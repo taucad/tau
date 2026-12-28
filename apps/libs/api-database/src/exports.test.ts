@@ -24,6 +24,7 @@ describe('package exports', () => {
       './service-roles': './src/service-roles.ts',
       './testing/database-reachable': './src/testing/database-reachable.ts',
       './testing/scratch-database': './src/testing/scratch-database.ts',
+      './testing/together': './src/testing/together.ts',
       './package.json': './package.json',
     });
   });

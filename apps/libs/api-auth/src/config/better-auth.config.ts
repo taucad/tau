@@ -418,7 +418,7 @@ export function getBetterAuthConfig(options: BetterAuthConfigOptions): BetterAut
     },
 
     // Runtime-specific configuration
-    database: drizzleAdapter(databaseService.database, {
+    database: drizzleAdapter(databaseService.prepared, {
       provider: 'pg',
     }),
 
@@ -542,6 +542,7 @@ export function getBetterAuthConfig(options: BetterAuthConfigOptions): BetterAut
       // the API host. Enabling it added `Domain=<AUTH_URL host>`, which also sent
       // the cookie to every subdomain of that host. Host-only is the narrowest scope.
       database: {
+        ...staticAuthConfig.advanced.database,
         generateId(options) {
           const prefix =
             prefixFromPluginModel[options.model] ?? prefixFromModel[options.model as Exclude<ModelNames, ''>];

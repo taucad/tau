@@ -27,6 +27,10 @@ name: Formal nightly
 # passes the read token, and the job runs in `nx-cache-write` there) reads and writes that cache. The release gate
 # passes no token and a dispatch writes none, so the gate always checks afresh. `formal:nightly` stays uncached:
 # its seed is the commit's.
+#
+# Checker: TLC judges every specification that changed, in the merge queue. The release gate checks again what the
+# queue has already judged, three times a day, so it passes `checker: tlx`: tlx repeats each configuration in
+# seconds, and TLC runs only those tlx refuses, cannot finish or answers differently from the recorded verdict.
 
 on:
   workflow_dispatch: {}
@@ -45,6 +49,13 @@ on:
         description: JSON array of the `formal:nightly` projects to run (default every one)
         type: string
         required: false
+      checker:
+        description: >-
+          What checks the TLA+ configurations: tlc, the judge, or tlx, which repeats recorded verdicts in seconds and
+          leaves to TLC what it cannot repeat (the release gate passes tlx)
+        type: string
+        required: false
+        default: tlc
       seed:
         description: Seed source, any string; FORMAL_SEED is derived from it (default a random seed per tool)
         type: string
@@ -64,6 +75,8 @@ env:
   # token is present (fork and Dependabot runs get none, and Nx fails on a tokenless 403).
   # `uncached` (the release gate, CI scaling review C2): no cache server, no token and `NX_SKIP_NX_CACHE`, so a
   # cached tier is never read at the gate. The caller's own workflow-level `env` does not reach this workflow.
+  # The formal runner refuses any value but tlc and tlx (formal verification policy § 6).
+  FORMAL_CHECKER: ${{ inputs.checker || 'tlc' }}
   NX_SKIP_NX_CACHE: ${{ inputs.uncached && 'true' || 'false' }}
   NX_SELF_HOSTED_REMOTE_CACHE_SERVER: ${{ !inputs.uncached && secrets.NX_SELF_HOSTED_REMOTE_CACHE_ACCESS_TOKEN != '' && vars.NX_SELF_HOSTED_REMOTE_CACHE_SERVER || '' }}
   NX_SELF_HOSTED_REMOTE_CACHE_ACCESS_TOKEN: ${{ !inputs.uncached && secrets.NX_SELF_HOSTED_REMOTE_CACHE_ACCESS_TOKEN || '' }}
@@ -145,6 +158,10 @@ jobs:
             # job per shard.
             shards=1
             if [ "$target" = formal:nightly:check ] && [ -f tools/formal/run-seconds.json ]; then shards=$CHECK_SHARDS; fi
+            # tlx leaves one runner's worth of work: Apalache and the few configurations TLC keeps. A release
+            # candidate whose lock has no tlx checks with TLC, on every shard.
+            if [ "$target" = formal:nightly:check ] && [ "$FORMAL_CHECKER" = tlx ] \
+              && jq -e .tlx tools/formal/toolchain.lock > /dev/null; then shards=1; fi
             if [ "$target" = formal:nightly:mutants ]; then shards=$MUTANT_SHARDS; fi
             tiers=$(jq -c --arg target "$target" --argjson projects "$selected" --argjson requested "$projects" \
               --argjson shards "$shards" \
@@ -190,6 +207,16 @@ jobs:
         uses: ./.github/actions/setup-formal
         with:
           tools: tlc,lean,apalache
+
+      # A few megabytes, verified against the lock like every other tool, so it needs no cache entry of its own.
+      - name: Provision tlx
+        if: inputs.checker == 'tlx'
+        run: |
+          if jq -e .tlx tools/formal/toolchain.lock > /dev/null; then
+            pnpm nx run formal:setup --tools=tlx
+          else
+            echo "This candidate's lock has no tlx: TLC checks every configuration."
+          fi
 
       # Streamed, because Nx holds a task's output until it ends and a job that reaches its budget
       # would lose it. With a caller's seed source, every seeded tool in the tier uses the one derived seed.

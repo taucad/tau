@@ -26,7 +26,7 @@ Run from the workspace root. These are available project targets; generation doe
 pnpm nx lint formal
 pnpm nx test formal --watch=false
 pnpm nx typecheck formal
-pnpm nx run formal:setup --tools=tlc,lean,apalache
+pnpm nx run formal:setup --tools=tlc,tlx,lean,apalache
 ```
 
 ## Local maintenance

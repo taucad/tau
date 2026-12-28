@@ -9,7 +9,7 @@ Run from the workspace root, usually through an owner's Nx target:
 
 | Command                                                                          | Nx target                | What it does                                                                                                                                                                                   |
 | -------------------------------------------------------------------------------- | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `formal setup --tools tlc,lean,apalache [--from <dir>]`                          | `formal:setup`           | Provisions each tool into `node_modules/.cache/formal`, refusing bytes whose sha256 differs from `toolchain.lock`                                                                              |
+| `formal setup --tools tlc,tlx,lean,apalache [--from <dir>]`                      | `formal:setup`           | Provisions each tool into `node_modules/.cache/formal`, refusing bytes whose sha256 differs from `toolchain.lock`                                                                              |
 | `formal check --tier pr <projectRoot>`                                           | `formal:tla`             | SANY, every pull-request config and log case against `expected.json`, graph and suite staleness                                                                                                |
 | `formal check --tier pr --family <family> <projectRoot>`                         | `formal:tla:<family>`    | The same for one family, the spec directory `specs/<family>/`; its summary goes under `pr/<family>/`                                                                                           |
 | `formal check --tier lean <projectRoot>`                                         | `formal:lean`            | Lean build, `sorry` and axiom audit, goldens current                                                                                                                                           |
@@ -24,6 +24,20 @@ Run from the workspace root, usually through an owner's Nx target:
 | `formal review-notes [--slug <slug>] [--date <yyyy-mm-dd>] <path/to/Module.tla>` |                          | Moves the notes above `EXTENDS` and the manifest's `sources` pins into a new `<Module>/reviews/<date>-<slug>.md`; skips notes a review holds, so it re-runs and converts a late old-format pin |
 
 A tool that is absent prints `SKIPPED` and exits 0 locally and 1 under `CI`.
+
+`FORMAL_CHECKER=tlx` gives the TLA+ configurations of `check` and `nightly` to
+[tlx](https://github.com/tlaplus-x/tlx), a checker in Rust that reads TLC's options and prints TLC's
+messages. TLC stays the judge: a configuration tlx refuses, cannot finish in 300 s or answers with
+anything but its recorded verdict runs on TLC in the same check, and `"checker": "tlc"` in
+`expected.json` sends one to TLC at once. The log line and `summary.json` name the checker of each
+configuration. SANY, graph exports, logs, simulations and Apalache do not change. The merge queue
+leaves the variable unset; the release gate, which repeats verdicts the queue already has, sets it.
+To try a long configuration while writing it:
+
+```bash
+pnpm nx run formal:setup --tools=tlc,tlx
+FORMAL_CHECKER=tlx pnpm nx run agent-host:formal:tla
+```
 
 `tools/formal.plugin.ts` infers `formal:tla` for every project whose `specs/` holds a directory with a
 `*.tla` file beside an `expected.json` without a `lean` section, and `formal:lean` for one with a
@@ -40,9 +54,9 @@ on its own (formal verification policy § 6). A project with a TLA+ spec at `spe
 `formal:tla`.
 
 `formal:nightly:check` is cached: its configs and Apalache commands read no seed, so its inputs (the
-specs, the project's `src/**/*.json`, the runner, the lock, `run-seconds.json` and the toolchain id)
-decide the verdict. `formal-nightly.yml` runs it as four `--shard` jobs, each with the runner's two
-JVMs; `run-seconds.json` holds each run's measured seconds (agent-host's from CI job 134332529778,
+specs, the project's `src/**/*.json`, the runner, the lock, `run-seconds.json`, `FORMAL_CHECKER` and
+the toolchain id) decide the verdict. `formal-nightly.yml` runs it as four `--shard` jobs, each with
+the runner's two JVMs, or as one job when tlx checks it; `run-seconds.json` holds each run's measured seconds (agent-host's from CI job 134332529778,
 api-billing's from CI job 140275188452, with `target-three-attempts` at its 900 s watchdog so it holds a shard alone),
 and a run it does not list weighs its `defaultSeconds`. Re-measure it when a long config is added.
 

@@ -4,13 +4,16 @@ import RevZeroCore
 /// The files a project is saved in, beside the model's own.
 ///
 /// `tau.json` and the values under `.tau/parameters` are Tau's own formats, and are the same on every device. The rest
-/// belongs to this one: `project.json` with dates and settings, and the conversation. Before that everything was in
-/// `project.json`, and such a project is taken apart when it is next saved.
+/// belongs to this one and is in `.rev0`: the record, with dates and settings, and the conversation. Before that
+/// everything was in `project.json`, and such a project is taken apart when it is next saved. The new place leaves that
+/// name free, because a repository from elsewhere can have a file called that.
 nonisolated struct ProjectParts {
-    static let record = "project.json"
+    /// Where everything was before.
+    static let former = "project.json"
     static let manifest = "tau.json"
     /// What is only for this device. No file of a model can be in it, because no name of one begins with a dot.
     static let own = ".rev0"
+    static let record = "\(own)/project.json"
     private static let conversation = "\(own)/conversation.json"
 
     private let project: Project
@@ -26,21 +29,26 @@ nonisolated struct ProjectParts {
         self.folder = folder
         let path = valuesPath(start: project.start)
         values = writeValues(values: project.overrideList, before: Self.bytes(folder.appending(path: path)))
-        let former = Self.bytes(folder.appending(path: Self.manifest)).flatMap { readManifest(bytes: $0)?.start }
-        leftovers = former.map { valuesPath(start: $0) }.filter { $0 != path }.map { [$0] } ?? []
+        let start = Self.bytes(folder.appending(path: Self.manifest)).flatMap { readManifest(bytes: $0)?.start }
+        let old = Self.bytes(folder.appending(path: Self.former)).flatMap { try? JSONDecoder.project.decode(Project.self, from: $0) }
+        leftovers = (start.map { valuesPath(start: $0) }.filter { $0 != path }.map { [$0] } ?? [])
+            // Only this project's own, not a file of the model that has the name.
+            + (old?.id == project.id ? [Self.former] : [])
     }
 
     // MARK: - Reading
 
     static func read(_ folder: URL) throws -> Project {
-        struct Form: Decodable { var form: UInt32? }
-        let data = try Data(contentsOf: folder.appending(path: record))
-        switch projectReading(form: try JSONDecoder().decode(Form.self, from: data).form) {
-        case .record: return try JSONDecoder.project.decode(Project.self, from: data)
+        struct Form: Decodable { var form: UInt32 }
+        let data = try contents(folder.appending(path: record))
+        let form = try data.map { try JSONDecoder().decode(Form.self, from: $0).form }
+        switch projectReading(form: form) {
+        case .former: return try JSONDecoder.project.decode(Project.self, from: Data(contentsOf: folder.appending(path: former)))
         case .newer: throw PartsError.newer
         case .parts: break
         }
-        guard let manifest = readManifest(bytes: try Data(contentsOf: folder.appending(path: manifest))) else { throw PartsError.unreadable(Self.manifest) }
+        guard let data else { throw PartsError.unreadable(record) }
+        guard let manifest = readManifest(bytes: try Data(contentsOf: folder.appending(path: Self.manifest))) else { throw PartsError.unreadable(Self.manifest) }
         var kept = try JSONDecoder().decode([String: JSONValue].self, from: data)
         kept["name"] = .string(manifest.name)
         kept["chat"] = []
@@ -79,7 +87,7 @@ nonisolated struct ProjectParts {
         (rest.entry, rest.chat) = (nil, [])
         rest.overrides = Dictionary(uniqueKeysWithValues: values.apart.map { ($0.name, $0.literal) })
         var kept = try JSONDecoder().decode([String: JSONValue].self, from: JSONEncoder.project.encode(rest))
-        // Without them no version from before opens it, and none can write over what it does not know.
+        // They have files of their own.
         (kept["name"], kept["chat"]) = (nil, nil)
         kept["form"] = .number(Double(projectForm()))
         return try JSONEncoder.project.encode(kept)

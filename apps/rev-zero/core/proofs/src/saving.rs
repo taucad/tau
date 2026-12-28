@@ -20,9 +20,10 @@ struct Folder {
     /// The start that `tau.json` names.
     manifest: Option<usize>,
     talk: Option<u8>,
-    /// The record: its form, and all of the project when it is of the first.
+    /// The form of the record.
     form: Option<u32>,
-    whole: Project,
+    /// The former record, with all of the project.
+    former: Option<Project>,
 }
 
 fn any_project() -> Project {
@@ -34,7 +35,7 @@ fn any_project() -> Project {
 /// As the app reads it. `None` when it cannot be opened.
 fn read(folder: &Folder) -> Option<Project> {
     let project = match project_reading(folder.form) {
-        ProjectReading::Record => folder.whole,
+        ProjectReading::Former => folder.former?,
         ProjectReading::Parts => {
             let start = folder.manifest?;
             // Without a file of values the model has its own, which are 0 here.
@@ -56,6 +57,7 @@ fn write(folder: &mut Folder, part: ProjectPart, new: Project) {
         ProjectPart::Leftovers => {
             folder.models[1 - new.start] = false;
             folder.values[1 - new.start] = None;
+            folder.former = None;
         }
     }
 }
@@ -68,7 +70,7 @@ fn any_folder(old: Project) -> Folder {
         manifest: if kani::any() { Some(any_project().start) } else { None },
         talk: kani::any(),
         form: kani::any(),
-        whole: any_project(),
+        former: if kani::any() { Some(any_project()) } else { None },
     };
     kani::assume(read(&folder) == Some(old));
     folder
@@ -90,7 +92,7 @@ fn save(folder: &mut Folder, new: Project) -> bool {
     true
 }
 
-/// A project of the first form is all there wherever the save that takes it apart stops: as it was, or as it is now.
+/// A project in the former record is all there wherever the save that takes it apart stops: as it was, or as it is now.
 #[kani::proof]
 #[kani::unwind(8)]
 fn a_project_from_before_is_never_half_moved() {

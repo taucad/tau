@@ -57,7 +57,7 @@ actor ProjectStore {
         return try (found?.compactMap { $0 as? URL } ?? []).compactMap { url in
             guard try url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else { return nil }
             let path = String(url.resolvingSymlinksInPath().path(percentEncoded: false).dropFirst(root.count).drop { $0 == "/" })
-            guard ![ProjectParts.record, ProjectParts.manifest, "thumbnail.png", "turntable.plist"].contains(path), !path.hasPrefix("\(ContextItem.folder)/"), !path.hasPrefix(".") else { return nil }
+            guard ![ProjectParts.former, ProjectParts.manifest, "thumbnail.png", "turntable.plist"].contains(path), !path.hasPrefix("\(ContextItem.folder)/"), !path.hasPrefix(".") else { return nil }
             return ProjectFile(path: path, bytes: try Data(contentsOf: url))
         }
     }

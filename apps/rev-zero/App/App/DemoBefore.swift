@@ -41,7 +41,7 @@ enum DemoBefore {
         let folder = await app.store.folder(id)
         func write(_ text: String, _ path: String) throws { try ProjectParts.write(Data(text.utf8), to: folder.appending(path: path)) }
         try write("width = 60; // [40:100]\ncube([width, 40, 20]);\n", "main.scad")
-        try write(record(id), ProjectParts.record)
+        try write(record(id), ProjectParts.former)
         // The app was stopped while it took the project apart, and the person had changed it by then.
         try write("{\"activeGroup\":\"default\",\"groups\":{\"default\":{\"values\":{\"width\":50}}}}", ".tau/parameters/main.scad.json")
         try write("[]", "\(ProjectParts.own)/conversation.json")

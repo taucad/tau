@@ -14,7 +14,7 @@ The app counts nothing itself, so it can never disagree with the bill. When Tau 
 
 ## D224: Feature flags has a switch for debugging, off at first. With it on, a project's settings offer a zip of the project
 
-A fault that depends on one model could not be looked into, because the model and the record of what the agents did exist only on the person's device. The zip is the project's folder as it is: the model's files, the changed values, `project.json` with its settings, the conversation, the agents' work with the pictures they saw, and what the person added. `about.json` says the rest: every value in force, why a build failed, the version of the app and the device. The turning picture stays out, because it is large and can be drawn again.
+A fault that depends on one model could not be looked into, because the model and the record of what the agents did exist only on the person's device. The zip is the project's folder as it is: the model's files, the changed values, the project's settings, the conversation, the agents' work with the pictures they saw, and what the person added. `about.json` says the rest: every value in force, why a build failed, the version of the app and the device. The turning picture stays out, because it is large and can be drawn again.
 
 The account is not in the folder, and nothing is read from anywhere else. The one thing in it about other projects is the list of them that an assistant is told, which an unfinished turn keeps, so those lines are taken out. The page says what is in the zip before it can be shared, and nothing leaves the device unless the person shares it.
 

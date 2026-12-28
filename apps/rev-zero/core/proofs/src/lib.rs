@@ -45,6 +45,7 @@ mod lines_proofs;
 mod measure_proofs;
 mod memory;
 mod offer;
+mod partners;
 mod model_memory;
 mod refusal;
 mod reuse_proofs;

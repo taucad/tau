@@ -24,6 +24,8 @@ pub enum Error {
     Script { path: String, fault: Fault },
     Failed(String),
     Stopped,
+    /// Says nothing about the model. The next run may do better.
+    OutOfMemory,
 }
 
 /// Asked between steps, from any thread. `true` ends the work.

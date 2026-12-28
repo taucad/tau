@@ -214,6 +214,7 @@ static void execute(RzEngine* e, RzPlan* p, const RzModule* modules, size_t coun
     }
   }
   if (ex && p->error == RzFine) { p->error = runtime()->stop() ? RzStopped : RzFailed; p->message = describe(c, ex); }
+  if (runtime()->ranShort) { p->error = RzMemory; p->message = "Out of memory"; }
   if (JSObjectRef o = object(c, ex)) { Val t = get(c, o, "stack"); if (JSValueIsString(c, t)) p->trace = text(c, t); }
   if (p->error != RzFine) p->parts.clear();
   for (JSObjectRef o : e->runtime.protos) JSValueUnprotect(c, o);
@@ -290,7 +291,9 @@ void rz_trim(RzEngine* e, size_t bytes) {
 }
 RzPlan* rz_run(RzEngine* e, const RzModule* modules, size_t count, RzText entry, RzText values, RzText font, RzStop stop) {
   auto* p = new RzPlan; Turn t(e, stop);
+  e->runtime.ranShort = false;
   try { execute(e, p, modules, count, entry, values, font); }
+  catch (const std::bad_alloc&) { p->error = RzMemory; p->message = "Out of memory"; p->parts.clear(); }
   catch (const std::exception& x) { p->error = RzFailed; p->message = x.what(); p->parts.clear(); }
   e->runtime.memory.finish(2);
   return p;
@@ -320,6 +323,8 @@ RzError rz_size(RzEngine* e, const RzShape* const* shapes, size_t count, double*
     });
     return RzFine;
   }
+  catch (const Standard_OutOfMemory&) { return RzMemory; }
+  catch (const std::bad_alloc&) { return RzMemory; }
   catch (const Standard_Failure&) { return RzFailed; }
   catch (const std::exception&) { return RzFailed; }
 }
@@ -327,6 +332,8 @@ RzMesh* rz_mesh(RzEngine* e, const RzShape* const* shapes, size_t count, double 
   auto* m = new RzMesh; Turn t(e, stop);
   try { guarded([&] { mesh(*m, shapes, count, tolerance, angle); }); }
   catch (const Stopped&) { m->error = RzStopped; }
+  catch (const Standard_OutOfMemory&) { m->error = RzMemory; }
+  catch (const std::bad_alloc&) { m->error = RzMemory; }
   catch (const Standard_Failure& x) { m->error = RzFailed; m->message = std::string(x.ExceptionType()) + " " + x.what(); }
   catch (const std::exception& x) { m->error = RzFailed; m->message = x.what(); }
   return m;
@@ -339,6 +346,8 @@ RzFile* rz_step(RzEngine* e, const RzShape* const* shapes, const RzText* titles,
   auto* f = new RzFile; Turn t(e, stop);
   try { guarded([&] { step(*f, shapes, titles, count); }); }
   catch (const Stopped&) { f->error = RzStopped; }
+  catch (const Standard_OutOfMemory&) { f->error = RzMemory; }
+  catch (const std::bad_alloc&) { f->error = RzMemory; }
   catch (const Standard_Failure& x) { f->error = RzFailed; f->message = std::string(x.ExceptionType()) + " " + x.what(); }
   catch (const std::exception& x) { f->error = RzFailed; f->message = x.what(); }
   return f;

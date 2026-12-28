@@ -86,10 +86,17 @@ extension WorkLog {
         }
         let started = others { $0.isSent && $0.kind == .task }
         let written = others { $0.isSent && $0.kind == .words && $0.other != 0 }.filter { item in !started.contains { $0.other == item.other } }
-        let reports = others { !$0.isSent && $0.kind == .report }
+        let back = others { !$0.isSent && $0.kind == .report }
+        // Of those that it started just now, only that they have finished is news.
+        let finished = back.filter { item in started.contains { $0.other == item.other } }
+        let reports = back.filter { item in !started.contains { $0.other == item.other } }
         var sentences: [String] = []
         if !reports.isEmpty { sentences.append("\(names(reports)) \(reports.count == 1 ? "has" : "have") reported back.") }
         if !started.isEmpty { sentences.append("I started \(names(started)).") }
+        if !finished.isEmpty {
+            let who = finished.count < started.count ? names(finished) : started.count == 1 ? "It" : started.count == 2 ? "Both" : "All of them"
+            sentences.append("\(who) \(finished.count == 1 ? "has" : "have") finished.")
+        }
         if !written.isEmpty { sentences.append("I wrote to \(names(written)).") }
         if hasChanged { sentences.append("I changed the model.") }
         guard sentences.isEmpty else { return sentences.joined(separator: " ") }

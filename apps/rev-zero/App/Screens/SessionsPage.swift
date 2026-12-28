@@ -13,6 +13,8 @@ struct SessionsList: View {
     @State private var isSearching = false
     @State private var words = ""
     @FocusState private var isTyping: Bool
+    /// As wide as the marks below it, so that all names begin at one line.
+    @ScaledMetric(relativeTo: .subheadline) private var markSide = 24
 
     /// Fewer are seen at one glance.
     private static let worthSearching = 8
@@ -88,7 +90,7 @@ struct SessionsList: View {
             app.panel = .conversation
         } label: {
             HStack(spacing: 8) {
-                Image(systemName: "text.bubble").styled(.words, .back).frame(width: 24)
+                Image(systemName: "text.bubble").styled(.words, .back).frame(width: markSide)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(app.document?.project.name ?? "").styled(.name)
                     Text(app.agent.activity?.words ?? "The main conversation").styled(.detail).lineLimit(1).contentTransition(.opacity)

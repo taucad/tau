@@ -99,6 +99,15 @@ nonisolated struct WorkLog: Codable, Hashable, Sendable {
         passed = (passed ?? []).filter { !(isArrival && $0.kind == .lost && $0.text == new.text) } + [new]
     }
 
+    /// This and what was done after it, as one.
+    func joined(with next: WorkLog) -> WorkLog {
+        var log = self
+        log.end = next.end
+        log.steps = Array((steps + next.steps).suffix(Self.limit))
+        for item in next.passed ?? [] { log.pass(item) }
+        return log
+    }
+
     /// The work is over. `nil` when there is nothing to show of it.
     var closed: WorkLog? {
         guard !steps.isEmpty || passed != nil else { return nil }

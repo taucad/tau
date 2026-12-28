@@ -16,6 +16,7 @@ struct Talk<Now: View>: View {
     /// The message whose start is the nearest one above what is in sight, while the person is on the way up.
     @State private var previous: TalkPart.ID?
     @State private var column = UUID()
+    @Environment(AppModel.self) private var app
 
     var body: some View {
         ScrollViewReader { list in

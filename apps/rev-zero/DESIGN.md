@@ -273,6 +273,7 @@ In Rev0:
 - Changes count at once. There is nothing to save, so closing never loses anything.
 - What most people never need is behind a switch in Feature flags, off at first, and adds nothing anywhere until it is on (D224).
 - What belongs to one project is in that project's settings, under its picture and name: General, Setup and Usage.
+- All work in a project is stopped by pausing it there, not by a button over the conversation (D227). While it is paused, one row with Resume takes the place of the composer.
 
 ### Conversation
 

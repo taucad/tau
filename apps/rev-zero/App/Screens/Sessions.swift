@@ -166,7 +166,11 @@ struct SessionPage: View {
                     AgentNote(content: .init(text: problem, isProblem: true), dismiss: app.agent.dismiss)
                         .background(Theme.card, in: .rect(cornerRadius: Theme.target / 2))
                 }
-                if session.role == .thread {
+                if app.agent.isPaused {
+                    PausedRow()
+                        .background(Theme.card, in: .capsule)
+                        .overlay { Capsule().strokeBorder(Theme.line) }
+                } else if session.role == .thread {
                     if team.state(of: session) == .resolved { closed }
                     composer
                 } else {

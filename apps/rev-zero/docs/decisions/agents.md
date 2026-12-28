@@ -125,6 +125,14 @@ Nobody waits for the main conversation then, so its words are dropped unless it 
 
 A tap on an answer that the session offered is not copied, because it belongs nowhere else. Every other message in a session costs one more request to the main conversation's model.
 
+## D227: All work in a project is stopped by pausing the project, in its settings
+
+“Stop all” stood over the conversation and in the list of sessions. It ended everything for good, one tap from where people scroll, and the next report could start work again. Now the project's settings have “Pause project”, and both buttons are gone. The composer's own Stop still ends one answer, and each session still has its own.
+
+While a project is paused nothing begins in it. A row with Resume takes the place of the composer, also in a session. The model can still be turned, measured and changed by hand. What was under way keeps where it was and goes on with Resume, also after the project or the app was closed. Pictures that were sent with a request to the assistant alone are not kept once the project is closed.
+
+For several agents it is one more reason to pause in the core, `Held`. The person's words do not end it, because only Resume does. The assistant alone has no tree, so `AgentSession.start` begins nothing in a paused project. There is no tool for it: an assistant that could resume a project would undo what the person did, and one that paused its own would stop in the middle of the answer.
+
 ## D236: Whoever starts others only leads, and only those that start nobody work on the model
 
 With Workers and Threads the assistant had every tool, and its instructions asked it to share the work out. So it could just as well do the work itself, or look at the model again after each report, while the person waited for it. Now the tools follow from the role. A role that can start others leads, and has no tool that reads the model's text, looks at it, measures it or changes it. That follows from `starts` in the topology, so a team that is added later cannot say otherwise. The core refuses such a call and the app does not offer the tool. The grants stay as they were, because they are what a role may hand on (D75).

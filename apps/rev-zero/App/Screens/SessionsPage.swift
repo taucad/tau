@@ -28,7 +28,6 @@ struct SessionsList: View {
                         if !its.isEmpty { group(heading, its) }
                     }
                     if sessions.isEmpty { nothing }
-                    if team.isMoving, !isSide { Button("Stop all", systemImage: "stop.fill", action: app.agent.stop) }
                     if !team.memory.isEmpty, !isSide { memory }
                 } else {
                     found

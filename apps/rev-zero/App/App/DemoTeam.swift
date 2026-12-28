@@ -262,7 +262,7 @@ enum DemoTeam {
 
     /// The views of `showLines`: what the main conversation says of its threads, and every mark one can have.
     private static let lines: Set<String> = [
-        "threads-started", "threads-silent", "threads-gathered", "threads-lost", "threads-steps", "threads-marks", "threads-search", "threads-failed", "threads-paused", "threads-unfinished", "threads-news",
+        "threads-started", "threads-silent", "threads-gathered", "threads-lost", "threads-steps", "threads-marks", "threads-search", "threads-failed", "threads-stopped", "threads-unfinished", "threads-news",
     ]
 
     /// Four threads are started, one and then three, get messages and answer, and one message goes to nobody.
@@ -322,7 +322,7 @@ enum DemoTeam {
         switch view {
         case "threads-marks", "threads-search", "threads-news": app.showSessions()
         case "threads-failed": thread(1).map(app.open)
-        case "threads-paused": thread(2).map(app.open)
+        case "threads-stopped": thread(2).map(app.open)
         case "threads-unfinished": thread(3).map(app.open)
         case "threads-steps": app.drawer = app.document?.project.chat.last { $0.work?.steps.contains { $0.failed == true } == true }?.work.map(SessionDrawer.work)
         default: break
@@ -385,7 +385,18 @@ enum DemoTeam {
         try await Task.sleep(for: .seconds(1))
         func open(_ title: String) { if let session = team.members.first(where: { $0.title == title }) { app.open(session) } }
         switch view {
-        case "threads-list": app.showSessions()
+        case "threads-paused":
+            guard let id = app.document?.id, let clasp = team.members.first(where: { $0.title == "Clasp" }) else { break }
+            // The wall is measured first, which can take a while on a busy machine.
+            for _ in 0..<200 where team.status(of: clasp) != "Waiting for “Spring”" { try await Task.sleep(for: .milliseconds(50)) }
+            await app.pause(id)
+            let paused = team.status(of: clasp)
+            await app.resume(id)
+            let resumed = team.status(of: clasp)
+            await app.pause(id)
+            print("paused: \(paused), then \(resumed), then \(team.status(of: clasp))") // lint: allow read by CI
+            open("Clasp")
+                case "threads-list": app.showSessions()
         case "threads-open": open("Lid")
         case "threads-working": open("Clasp")
         case "threads-nested": open("Spring")

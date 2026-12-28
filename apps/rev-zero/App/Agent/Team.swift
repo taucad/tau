@@ -86,6 +86,7 @@ final class Team {
         // Two reasons to pause are gone: they asked whether a request may cost more. A project saved during one goes on
         // when the person says so, as after any time away.
         var saved = record.tree
+        // The person's own pause has one of their bits now. It is written in the project, and `AgentSession.meet` gives it again.
         if saved.why >> 8 != 0 { saved.why = saved.why & 0xFF | pauseBit(why: .suspended) }
         // The same roles may have other limits by now.
         let rules = AgentTopology.allCases.map(\.rules).first { $0.roles == record.topology.roles } ?? record.topology
@@ -153,7 +154,7 @@ final class Team {
         coordinator.arrived += blocks
         isAsked = true
         spoke(to: 0, Self.words(in: blocks))
-        resume(treePauses(tree: tree))
+        resume(passing)
         step(.said(to: 0))
         try await coordinatorEnds()
     }
@@ -186,7 +187,7 @@ final class Team {
         stop()
         let coordinator = coordinator(pick)
         coordinator.pick = pick
-        resume(treePauses(tree: tree))
+        resume(passing)
         step(.said(to: 0))
         (coordinator.messages, coordinator.lastWords) = (messages, session.lastWords)
         try await coordinatorEnds()
@@ -203,6 +204,15 @@ final class Team {
         copies = []
         step(.stop)
     }
+
+    /// The person paused the project. Whoever is at work keeps where they are, and nobody begins.
+    func hold() { step(.interrupt(why: .held)) }
+
+    /// They resumed it.
+    func letGo() { step(.resume(why: .held)) }
+
+    /// The reasons to pause that end when somebody writes. The person's own pause does not.
+    private var passing: [Pause] { treePauses(tree: tree).filter { $0 != .held } }
 
     /// The project is closed. Whoever is at work goes on when it is opened again and the person says so.
     func close() async {
@@ -263,7 +273,7 @@ final class Team {
         member.changedAt = .now
         member.arrived.append(["type": "text", "text": .string(words)])
         member.arrived += pictures.map(\.block)
-        resume(treePauses(tree: tree))
+        resume(passing)
         step(.said(to: member.id))
     }
 
@@ -296,7 +306,7 @@ final class Team {
                 readAside([])
             }
             coordinator.arrived.append(["type": "text", "text": .string(words)])
-            resume(treePauses(tree: tree))
+            resume(passing)
             step(.said(to: 0))
         }
         settle(member, id, .passed(by: .person, to: .agent(id: decider?.id ?? 0)))
@@ -1257,13 +1267,13 @@ final class Team {
         }
         while isAtWork(0) || pumping != nil {
             if tree.phase == .paused, !isAway, pumping == nil {
-                throw TeamPaused(cause: cause, isClosed: treePauses(tree: tree).contains(.closed))
+                throw TeamPaused(cause: cause, isClosed: treePauses(tree: tree).contains(.closed), isHeld: treePauses(tree: tree).contains(.held))
             }
             if isFree, pumping == nil { return }
             await withTaskCancellationHandler {
                 await withCheckedContinuation { watchers.append($0) }
             } onCancel: {
-                Task { @MainActor in if tree.why & pauseBit(why: .closed) == 0 { stop() } }
+                Task { @MainActor in if tree.why & (pauseBit(why: .closed) | pauseBit(why: .held)) == 0 { stop() } }
             }
         }
         if let moved {
@@ -1299,6 +1309,8 @@ final class Team {
 struct TeamPaused: Error {
     var cause: any Error
     var isClosed: Bool
+    /// The person paused the project, so there is nothing to tell them.
+    var isHeld: Bool
 }
 
 /// The coordinator went on to another project in the middle of its turn.

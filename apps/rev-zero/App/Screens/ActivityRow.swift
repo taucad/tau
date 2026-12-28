@@ -16,8 +16,8 @@ struct ActivityRow: View {
             Text(activity.start, style: .timer)
                 .monospacedDigit()
         }
-        .font(.callout)
-        .foregroundStyle(.secondary)
+        .styled(.words, .back)
+        .surface(.talk)
         .animation(Theme.quick, value: activity.words)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(activity.words)

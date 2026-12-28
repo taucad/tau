@@ -184,12 +184,28 @@ pub fn mark_beside(size: TextSize) -> TextSize {
 }
 
 /// The size of a symbol that stands alone, such as on a round button or where a picture will be, from the side of what it
-/// stands in, in points: two fifths, so that more than half of it stays free. It does not grow with the text, because
-/// what it stands in does not. A large tile does not get a large symbol: nothing there is worth more than a title.
+/// stands in, in points: two fifths, so that more than half of it stays free. What is seen of a small button is less than
+/// a finger needs, and its symbol takes a little more of it, four ninths. It does not grow with the text, because what it
+/// stands in does not. A large tile does not get a large symbol: nothing there is worth more than a title.
+///
+/// A symbol smaller than words has the weight of a mark, or its lines would be too thin to see.
 #[cfg_attr(not(kani), uniffi::export)]
-pub fn symbol_in(side: u32) -> u32 {
-    (side.min(SYMBOL_MOST * 5 / 2) * 2 / 5).max(1)
+pub fn symbol_in(side: u32) -> SymbolStyle {
+    let side = side.min(SYMBOL_MOST * 5 / 2);
+    let points = if side < FINGER { (side * 4 + 4) / 9 } else { side * 2 / 5 };
+    let points = if side < FINGER { points.min(FINGER * 2 / 5) } else { points }.max(1);
+    let is_mark = points < points_at(TextSize::Small)[USUAL_SETTING];
+    SymbolStyle { points, weight: if is_mark { TextWeight::Semibold } else { TextWeight::Medium } }
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Record))]
+pub struct SymbolStyle {
+    pub points: u32,
+    pub weight: TextWeight,
+}
+
+const FINGER: u32 = super::spacing::TARGET;
 pub const SYMBOL_MOST: u32 = 34;
 
 /// The settings for the size of text, from the smallest: seven, and five more for people who need large text.

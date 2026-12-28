@@ -23,7 +23,7 @@ nonisolated struct DebugZip: Sendable {
         var project: UUID
         var name: String
         var start: String
-        /// Every parameter as it was in force. Missing when the project was not open; its changed values are in `project.json`.
+        /// Every parameter as it was in force. Missing when the project was not open; its changed values are in `.tau/parameters`.
         var values: [String: String]?
         /// Why the newest text did not build.
         var failure: String?
@@ -82,7 +82,7 @@ nonisolated struct DebugZip: Sendable {
             var members: [Member]
         }
         func names(_ path: String) -> [String] { (try? FileManager.default.contentsOfDirectory(atPath: folder.appending(path: path).path(percentEncoded: false))) ?? [] }
-        let project = try JSONDecoder.project.decode(Project.self, from: Data(contentsOf: folder.appending(path: "project.json")))
+        let project = try ProjectParts.read(folder)
         let team = try? JSONDecoder().decode(Members.self, from: Data(contentsOf: folder.appending(path: "\(ProjectStore.agents)/team.json")))
         let model = try ProjectStore.modelFiles(in: folder)
         let counts = [

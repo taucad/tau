@@ -21,6 +21,14 @@ extension View {
     /// A small symbol beside a text that has `role`, such as the arrow at the end of a row. It repeats what the words or
     /// the row already say, so it is faint.
     func mark(beside role: TextRole) -> some View { modifier(Mark(role: role)) }
+
+    /// A symbol alone in something with this side, such as a round button.
+    func symbol(in side: CGFloat = Theme.target, _ standing: Standing = .usual) -> some View {
+        font(.symbol(in: side)).modifier(Toned(tone: Styles.of(.action, on: .bar, standing).tone))
+    }
+
+    /// A symbol where a picture will be. It says only that there is none yet, so it is faint.
+    func placeholder(in side: CGFloat) -> some View { font(.symbol(in: side)).modifier(Toned(tone: .faint)) }
 }
 
 extension EnvironmentValues {
@@ -40,6 +48,17 @@ private struct Styled: ViewModifier {
             .font(style.hasEvenDigits ? font.monospacedDigit() : font)
             .foregroundStyle(style.tone.color(contrast))
     }
+}
+
+private struct Toned: ViewModifier {
+    let tone: Tone
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    func body(content: Content) -> some View { content.foregroundStyle(tone.color(contrast)) }
+}
+
+private extension Font {
+    static func symbol(in side: CGFloat) -> Font { .system(size: CGFloat(symbolIn(side: UInt32(side))), weight: .medium) }
 }
 
 private struct Mark: ViewModifier {

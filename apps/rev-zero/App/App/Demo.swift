@@ -78,6 +78,8 @@ enum Demo {
 
     /// A real version of one of Tau's own examples, from GitHub. `link-refused` names one that does not exist.
     private static func openLink(in app: AppModel) async throws {
+        // CI's Macs share their addresses, and GitHub answers only 60 requests an hour from one without a token.
+        if let token = ProcessInfo.processInfo.environment["GITHUB_TOKEN"], !token.isEmpty { app.links.token = { token } }
         let digits = "dea74ba02d354316ddeba0755db052ac29cd0a1", folder = "libs/tau-examples/src/kernels/openscad/fluted-vase"
         let link = VersionLink(repository: "911881422", version: digits + (view == "link-refused" ? "5" : "4"), folder: folder)
         guard let path = versionLinkPath(link: link), let address = URL(string: path, relativeTo: Configuration.web), app.links.open(address.absoluteURL, in: app) else {
@@ -174,6 +176,7 @@ enum Demo {
             if view == "repository" { return try await openFromRepository(in: app) }
             if view.hasPrefix("link") { return try await openLink(in: app) }
             if view == "samples" { return try await openEach(in: app) }
+            if view == "project-before" { return try await DemoBefore.run(in: app) }
             if view == "library" { return try await showLibrary(in: app) }
             if view.hasPrefix("arm") || view.hasPrefix("box"),
                let example = Example.with(id: view.hasPrefix("arm") ? "robot-arm" : "keepsake-box") {

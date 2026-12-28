@@ -20,7 +20,7 @@ struct AccountPage: View {
                 }
             } else {
                 Section {
-                    Text("Tau’s models need a Tau account. Models on this device, and everything else, work without one.").foregroundStyle(.secondary)
+                    Text("Tau’s models need a Tau account. Models on this device, and everything else, work without one.").styled(.words, .back)
                     SignInButton().listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 12, trailing: 16))
                 }
             }

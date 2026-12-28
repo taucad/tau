@@ -124,6 +124,8 @@ Where a candlestick has to stand depends on its own size, which nobody knows bef
 
 The step let such a camera count as drawing a shape without handing it anything, and the store could throw the shape away in the same step. `Owner::measure` hands it over before the store makes room, and `core/proofs/reach` stops when that comes too late or not at all.
 
+A picture has a camera of its own as well (`SceneHost::open_picture`). It reads one recorded version, so what the person or another agent does while it is being built changes nothing in it, and it never shows an older shape in place of one that cannot be built: that thing is left out and named. The app takes the picture once the camera's drawing is settled.
+
 ## D144: Whatever the person asks names the view they saw
 
 The screen and the owner of the scene run on different threads. An assistant can take an idea in while a touch on that idea is on its way, and the owner would then put the touch into the main scene. So `Ask::Hold`, `Ask::Move` and `Ask::Lift` name a view, as every other ask does, and the owner never fills in the one in front. When the work in that view has ended the answer is `Closed`, whatever else the ask names, and the app drops the touch. A hand still comes down only in the view in front, because the app shows what is under it there and nowhere else.

@@ -1008,8 +1008,40 @@ final class Team {
             return ToolResult(text: "Kept.")
         case .writeMemory, .readMemory:
             guard treeAllows(topology: topology, tree: tree, agent: seat, ticket: ticket, needs: permissionBit(permission: tool.needs)) else { return .failure(Denial.notPermitted.words) }
-            return tool == .readMemory ? ToolResult(text: memory.isEmpty ? "The project memory is empty." : memory.map { "\($0.title) (from \($0.author)): \($0.text)" }.joined(separator: "\n")) : write(input, by: member)
+            // The tree is saved with the memory when the tool's answer goes in.
+            return tool == .readMemory ? ToolResult(text: remembered) : write(input, by: member.title)
         }
+    }
+
+    // MARK: - The project's memory
+
+    /// The assistant alone reads or writes it.
+    func useMemory(_ tool: TeamTool, _ input: JSONValue) -> ToolResult {
+        guard tool == .writeMemory else { return ToolResult(text: remembered) }
+        let result = write(input, by: "")
+        if !result.failed { change() }
+        return result
+    }
+
+    private var remembered: String {
+        memory.isEmpty ? "The project memory is empty." : memory.map { "\($0.title) (from \($0.author)): \($0.text)" }.joined(separator: "\n")
+    }
+
+    /// Only what it is about. Who needs an entry reads it.
+    var memoryTitles: JSONValue? {
+        guard !memory.isEmpty else { return nil }
+        return ["type": "text", "text": .string("<project_memory>\nThe project memory has something about: \(memory.map(\.title).joined(separator: "; ")). Use read_memory to read it.\n</project_memory>")]
+    }
+
+    /// The newest of it in full, for a model on this device, which has no room for two more tools.
+    var memoryInShort: JSONValue? {
+        var room = 1_200
+        let kept = memory.reversed().prefix { entry in
+            room -= entry.title.count + entry.text.count
+            return room >= 0
+        }
+        guard !kept.isEmpty else { return nil }
+        return ["type": "text", "text": .string("Known about this project:\n" + kept.map { "- \($0.title): \($0.text)" }.joined(separator: "\n"))]
     }
 
     /// Words of one agent reach another, which goes on when it was at rest.
@@ -1030,15 +1062,15 @@ final class Team {
         "The person stopped “\(member.title)”. Leave that work, and do not give it to another agent, until they ask for it."
     }
 
-    /// The tree is saved with the memory when the tool's answer goes in.
-    private func write(_ input: JSONValue, by member: TeamMember) -> ToolResult {
+    /// `author` is the title of the session that writes, and empty for the assistant.
+    private func write(_ input: JSONValue, by author: String) -> ToolResult {
         func words(_ key: String) -> String { (input[key]?.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
         let (title, text) = (words("title"), words("text"))
         guard !title.isEmpty, title.count <= 80 else { return .failure("Give a title of at most 80 characters.") }
         guard text.count <= MemoryEntry.longest else { return .failure("That is \(text.count) characters. An entry has at most \(MemoryEntry.longest).") }
         memory.removeAll { $0.title.lowercased() == title.lowercased() }
         guard !text.isEmpty else { return ToolResult(text: "Taken away.") }
-        memory.append(MemoryEntry(title: title, text: text, author: member.title.isEmpty ? "the assistant" : member.title))
+        memory.append(MemoryEntry(title: title, text: text, author: author.isEmpty ? "the assistant" : author))
         memory.removeFirst(max(0, memory.count - MemoryEntry.limit))
         return ToolResult(text: "Kept.")
     }

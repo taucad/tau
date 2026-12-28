@@ -8,7 +8,7 @@ nonisolated extension AgentRole {
     func brief(in topology: Topology) -> String {
         let everyone = Self.reachable(from: [.coordinator, self], in: topology)
         guard everyone.count > 1 else {
-            return "You do all the work on the model here: you make, change, look at and check it yourself, with your own tools."
+            return "You do all the work on the model here: you make, change, look at and check it yourself, with your own tools. \(Self.memory)"
         }
         let lines = everyone.map { role in
             let name = role == self ? "You, \(role.called)," : role.called.prefix(1).uppercased() + String(role.called.dropFirst())
@@ -17,8 +17,11 @@ nonisolated extension AgentRole {
         let end = roleLeads(topology: topology, role: rawValue)
             ? "So every look at the model, every measurement and every change, however small, is a task you give to somebody else. Never say that you will do one yourself, never write a model or a part of one in your words to others, and go by their reports: do not state a size or a fault that nobody reported."
             : "You are the one who does it: use your tools, and leave nothing for the one that started you to do."
-        return "Who does what in this project. The app holds everyone to it:\n\(lines.joined(separator: "\n"))\n\(end)"
+        return "Who does what in this project. The app holds everyone to it:\n\(lines.joined(separator: "\n"))\n\(end) \(Self.memory)"
     }
+
+    /// The core gives it to every role.
+    private static let memory = "You can always read the project memory and write to it. Read what bears on your work before you begin, and save what others will need to know later."
 
     private var called: String {
         switch self {

@@ -7,6 +7,7 @@ import type { ChatMessageQueueProps } from '#components/chat-message-queue-view.
 import { chatIdSchema, commandIdSchema, runIdSchema } from '@taucad/agent-host/wire';
 import { idPrefix } from '@taucad/ids';
 import { examplePrefixedId } from '@taucad/ids/testing';
+import { messageIdSchema } from '@taucad/project-core/chat-history-id';
 
 const runIdOf = (seed: string) => runIdSchema.parse(examplePrefixedId(idPrefix.run, seed));
 const commandIdOf = (seed: string) => commandIdSchema.parse(examplePrefixedId(idPrefix.command, seed));
@@ -14,7 +15,7 @@ const commandIdOf = (seed: string) => commandIdSchema.parse(examplePrefixedId(id
 const fixture = (overrides: Partial<ChatMessageQueueProps> = {}): ChatMessageQueueProps => ({
   items: [
     {
-      id: 'one',
+      id: messageIdSchema.parse('one'),
       requestId: runIdOf('one'),
       message: { id: 'one', role: 'user', parts: [{ type: 'text', text: 'Keep the scope large' }] },
     },
@@ -43,7 +44,7 @@ describe('queued message adornment', () => {
     const items: ChatMessageQueueProps['items'] = [
       ...props.items,
       {
-        id: 'two',
+        id: messageIdSchema.parse('two'),
         requestId: runIdOf('two'),
         message: { id: 'two', role: 'user', parts: [{ type: 'text', text: 'Second' }] },
       },
@@ -51,7 +52,7 @@ describe('queued message adornment', () => {
     const { rerender } = render(<ChatMessageQueueView {...props} items={items} />);
     const handle = screen.getByRole('button', { name: 'Reorder queued message 2' });
     handle.focus();
-    rerender(<ChatMessageQueueView {...props} items={items} sendingId='one' />);
+    rerender(<ChatMessageQueueView {...props} items={items} sendingId={messageIdSchema.parse('one')} />);
     await user.keyboard('{ArrowUp}');
     expect(props.onMove).not.toHaveBeenCalled();
   });
@@ -60,7 +61,7 @@ describe('queued message adornment', () => {
     const user = userEvent.setup();
     const props = fixture();
     const second: ChatMessageQueueProps['items'][number] = {
-      id: 'two',
+      id: messageIdSchema.parse('two'),
       requestId: runIdOf('two'),
       message: { id: 'two', role: 'user', parts: [{ type: 'text', text: 'Second' }] },
     };
@@ -136,7 +137,7 @@ describe('queued message adornment', () => {
   it("should show an automatic send's words without a live region, which only the person's own Send now has", async () => {
     // The queue sends its next item by itself (when a turn ends, or a project open releases a queued send): that is not
     // the person's action, so the row adds no live region of its own.
-    render(<ChatMessageQueueView {...fixture({ sendingId: 'one' })} />);
+    render(<ChatMessageQueueView {...fixture({ sendingId: messageIdSchema.parse('one') })} />);
     expect(screen.getByRole('button', { name: 'Send now' })).toHaveTextContent('Sending…');
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
@@ -168,7 +169,7 @@ describe('queued message adornment', () => {
     // The steer settles: the row is no longer busy, and a later automatic send of it stays silent.
     rerender(<ChatMessageQueueView {...props} items={props.items} />);
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
-    rerender(<ChatMessageQueueView {...props} items={props.items} sendingId='one' />);
+    rerender(<ChatMessageQueueView {...props} items={props.items} sendingId={messageIdSchema.parse('one')} />);
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
   /* Staging re-check 7: a refused send's notice was a second alert beside the chat's own failure region. */
@@ -191,7 +192,7 @@ describe('queued message adornment', () => {
 
   it('should make uncertain deliveries immutable and expose a retry action', async () => {
     const user = userEvent.setup();
-    const props = fixture({ sendingId: 'one', error: 'Waiting for acknowledgement' });
+    const props = fixture({ sendingId: messageIdSchema.parse('one'), error: 'Waiting for acknowledgement' });
     render(<ChatMessageQueueView {...props} />);
     expect(screen.getByRole('button', { name: 'Send now' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Delete queued message 1' })).toBeDisabled();

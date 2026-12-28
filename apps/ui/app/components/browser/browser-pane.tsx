@@ -1,5 +1,7 @@
 import { Heading } from '@taucad/ui/components/heading';
 import { randomUuid } from '@taucad/utils/id';
+import { browserPaneLeaseIdSchema } from '@taucad/types/browser-pane-ids';
+import type { BrowserPaneTabId } from '@taucad/types/browser-pane-ids';
 import type { BrowserCommand, BrowserSnapshot } from '@taucad/types/browser';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getBrowserBridge, useBrowserSession } from '#components/browser/browser-bridge.js';
@@ -7,7 +9,7 @@ import { BrowserSurface } from '#components/browser/browser-surface.js';
 import { useSettingsDialog } from '#hooks/use-settings-dialog.js';
 
 /** Owns the native viewport lease; inactive panes and DOM overlays never leave a guest above Tau. */
-export function BrowserPane({ tabId }: { readonly tabId?: string } = {}): React.JSX.Element {
+export function BrowserPane({ tabId }: { readonly tabId?: BrowserPaneTabId } = {}): React.JSX.Element {
   const bridge = getBrowserBridge();
   const { snapshot, error, command } = useBrowserSession(bridge);
   const { open } = useSettingsDialog();
@@ -17,7 +19,7 @@ export function BrowserPane({ tabId }: { readonly tabId?: string } = {}): React.
   const attachViewport = useCallback<React.RefCallback<HTMLDivElement>>((element) => {
     setViewport(element ?? undefined);
   }, []);
-  const [leaseId] = useState(() => randomUuid());
+  const [leaseId] = useState(() => browserPaneLeaseIdSchema.parse(randomUuid()));
   const activeTabId = tabId ?? snapshot?.activeTabId;
   const activeUrl = snapshot?.tabs.find((tab) => tab.id === activeTabId)?.url;
   const activeZoom = snapshot?.tabs.find((tab) => tab.id === activeTabId)?.zoom;

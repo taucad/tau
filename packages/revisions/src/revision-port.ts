@@ -12,24 +12,22 @@
  * a conflicted revision never leaves the host that created it.
  */
 
+import type { ChangeId } from '#change-id.js';
 import type { GithubRepositoryId } from '#github-repository-id.js';
 import type { ImmutableRevisionTree, RevisionId } from '#algorithms/index.js';
-import type {
-  RecordedProvenance,
-  RevisionActor,
-  RevisionBranchName,
-  RevisionProvenance,
-  RevisionSummary,
-} from '#revision-authority.js';
+import type { RecordedProvenance, RevisionActor, RevisionProvenance, RevisionSummary } from '#revision-authority.js';
+import type { RevisionBranchName } from '#revision-branch-id.js';
 import type {
   RevisionDiffKind as ComparisonDiffKind,
   RevisionDiffEntry as ComparisonDiffEntry,
 } from '#algorithms/revision-comparison.js';
 import type { ObjectFormat } from '#object-hash.js';
+import type { RevisionVersionId } from '#revision-version-id.js';
 import type { RevisionCommitAuthor } from '#revision-headers.js';
 import type { LeasedRunName, ProjectId } from '#revision-ids.types.js';
-import type { ChatName } from '#chat-name.js';
+import type { ChatName } from '@taucad/project-core/stored-chat-id';
 import type { CheckoutId, TreeId } from '@taucad/project-core/checkout-id';
+import type { UserId } from '@taucad/project-core/user-id';
 /** Which of the two remote kinds a project's remote is. @public */
 export type RemoteKind = 'tau' | 'git';
 
@@ -92,8 +90,8 @@ export type RevisionReceipt = Readonly<{
   engine: RevisionEngine;
   /** Lowercase hexadecimal commit id. Equal to the revision id, so it is one. */
   commitId: RevisionId;
-  /** Rendered Jujutsu change id. */
-  changeId: string;
+  /** Rendered Jujutsu change id; absent on a commit that has none, or whose header is not one. */
+  changeId?: ChangeId;
   objectFormat: ObjectFormat;
   conflicted: boolean;
 }>;
@@ -122,7 +120,8 @@ export type RevisionRecord = Readonly<{
  */
 export type RevisionLogEntry = Readonly<{
   id: RevisionId;
-  changeId: string;
+  /** Rendered Jujutsu change id; absent on a commit that has none, or whose header is not one. */
+  changeId?: ChangeId;
   parents: readonly RevisionId[];
   /** Object id of the tree this revision carries, as {@link RevisionRecord.treeId}. */
   treeId: TreeId;
@@ -135,7 +134,7 @@ export type RevisionLogEntry = Readonly<{
    * record: one made with git under that person's Tau no-reply address. Absent
    * on a recorded commit and on any other address.
    */
-  authorAccountId?: string;
+  authorAccountId?: UserId;
   conflicted: boolean;
 }>;
 
@@ -572,7 +571,7 @@ export type RevisionTag = Readonly<{
    * rename or a move to another number. Two versions are the same version
    * exactly when their ids are equal (`isSameVersion`).
    */
-  id: string;
+  id: RevisionVersionId;
   /**
    * Its number, `V<n>`, once per project (blueprint B6), and its ref,
    * `refs/tags/v<n>`. V1 is the Start entry, which has no tag, so a tag's
@@ -626,7 +625,7 @@ export type CreateRevisionTagInput = Readonly<{
    * The version's id. Only a move to another number passes it, so the moved
    * version stays the same version; a new version mints its own.
    */
-  id?: string;
+  id?: RevisionVersionId;
   /** Milliseconds since the Unix epoch. Defaults to the store's clock. */
   createdAt?: number;
 }>;
@@ -842,7 +841,7 @@ export type RevisionPort = Readonly<{
    */
   deleteTag(number: number): Promise<void>;
   /** Rendered Jujutsu change id of one revision. */
-  changeId?(id: RevisionId): Promise<string | undefined>;
+  changeId?(id: RevisionId): Promise<ChangeId | undefined>;
   /**
    * Conflicted term trees and labels, or `undefined` when the revision is resolved.
    *

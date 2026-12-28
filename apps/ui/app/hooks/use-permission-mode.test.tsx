@@ -10,6 +10,10 @@ import type {
   PermissionMode,
 } from '@taucad/files-ui/filesystem/desktop-permissions';
 import { seedChatPermission, useChatPermissionMode } from '#hooks/use-permission-mode.js';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
+
+const bracket = routeKeyFixture('bracket');
+const browserProject = routeKeyFixture('browser-project');
 
 const bridge = vi.hoisted(() => ({ current: undefined as DesktopPermissions | undefined }));
 vi.mock('@taucad/files-ui/filesystem/desktop-permissions', () => ({ desktopPermissions: () => bridge.current }));
@@ -64,8 +68,8 @@ const wrapperOf =
 
 describe('seedChatPermission (R12)', () => {
   it('should copy the default into the new chat and answer its mode', async () => {
-    expect(await seedChatPermission('bracket', chatId)).toBe('bypass');
-    expect(bridge.current?.seedChat).toHaveBeenCalledWith({ projectRoot: '/home/person/bracket', chatId });
+    expect(await seedChatPermission(bracket, chatId)).toBe('bypass');
+    expect(bridge.current?.seedChat).toHaveBeenCalledWith({ projectRoot: `/home/person/${bracket}`, chatId });
     expect(toast.warning).not.toHaveBeenCalled();
   });
 
@@ -75,7 +79,7 @@ describe('seedChatPermission (R12)', () => {
       .mockRejectedValueOnce(new Error('not trusted yet'))
       .mockResolvedValueOnce('bypass');
     bridge.current = { ...bridge.current!, seedChat };
-    expect(await seedChatPermission('bracket', chatId)).toBe('bypass');
+    expect(await seedChatPermission(bracket, chatId)).toBe('bypass');
     expect(seedChat).toHaveBeenCalledTimes(2);
     expect(toast.warning).not.toHaveBeenCalled();
   });
@@ -83,7 +87,7 @@ describe('seedChatPermission (R12)', () => {
   it('should report a seed that still fails, rather than leave the chat in Ask in silence', async () => {
     const seedChat = vi.fn<DesktopPermissions['seedChat']>().mockRejectedValue(new Error('host down'));
     bridge.current = { ...bridge.current!, seedChat };
-    expect(await seedChatPermission('bracket', chatId)).toBeUndefined();
+    expect(await seedChatPermission(bracket, chatId)).toBeUndefined();
     expect(seedChat).toHaveBeenCalledTimes(3);
     expect(toast.warning).toHaveBeenCalledWith(
       'Tau could not apply your default permissions to this chat',
@@ -92,8 +96,8 @@ describe('seedChatPermission (R12)', () => {
   });
 
   it('should skip a project not stored on this computer without a warning', async () => {
-    roots.refused.add('browser-project');
-    expect(await seedChatPermission('browser-project', chatId)).toBeUndefined();
+    roots.refused.add(browserProject);
+    expect(await seedChatPermission(browserProject, chatId)).toBeUndefined();
     expect(bridge.current?.seedChat).not.toHaveBeenCalled();
     expect(toast.warning).not.toHaveBeenCalled();
   });
@@ -102,12 +106,12 @@ describe('seedChatPermission (R12)', () => {
 describe('useChatPermissionMode (R12)', () => {
   it('should read a mounted chat again once its seed lands', async () => {
     const client = new QueryClient();
-    const { result } = renderHook(() => useChatPermissionMode('bracket', chatId), { wrapper: wrapperOf(client) });
+    const { result } = renderHook(() => useChatPermissionMode(bracket, chatId), { wrapper: wrapperOf(client) });
     await waitFor(() => {
       expect(result.current.mode).toBe('ask');
     });
     await act(async () => {
-      await seedChatPermission('bracket', chatId);
+      await seedChatPermission(bracket, chatId);
     });
     await waitFor(() => {
       expect(result.current.mode).toBe('bypass');
@@ -125,7 +129,7 @@ describe('useChatPermissionMode (R12)', () => {
     });
     bridge.current = { ...bridge.current!, chatMode };
     const client = new QueryClient();
-    const { result } = renderHook(() => useChatPermissionMode('bracket', chatId), { wrapper: wrapperOf(client) });
+    const { result } = renderHook(() => useChatPermissionMode(bracket, chatId), { wrapper: wrapperOf(client) });
     await waitFor(
       () => {
         expect(result.current.isUnavailable).toBe(true);
@@ -147,7 +151,7 @@ describe('useChatPermissionMode (R12)', () => {
     const setChatMode = vi.fn<DesktopPermissions['setChatMode']>().mockRejectedValue(new Error('disk full'));
     bridge.current = { ...bridge.current!, setChatMode };
     const client = new QueryClient();
-    const { result } = renderHook(() => useChatPermissionMode('bracket', chatId), { wrapper: wrapperOf(client) });
+    const { result } = renderHook(() => useChatPermissionMode(bracket, chatId), { wrapper: wrapperOf(client) });
     await waitFor(() => {
       expect(result.current.mode).toBe('ask');
     });

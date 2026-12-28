@@ -28,6 +28,7 @@ mod adjust;
 #[cfg(feature = "agents")]
 mod agents;
 mod away;
+mod beat;
 mod behind;
 mod builds;
 mod choice;
@@ -42,6 +43,7 @@ mod github;
 mod glide;
 mod install;
 mod kernel;
+mod link;
 mod lines_proofs;
 mod measure_proofs;
 mod memory;

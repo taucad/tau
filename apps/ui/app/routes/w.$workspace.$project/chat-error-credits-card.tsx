@@ -9,6 +9,7 @@ import { useModels } from '#hooks/use-models.js';
 import { ChatErrorCard } from '#routes/w.$workspace.$project/chat-error-card.js';
 import { useChatComposerSubmit } from '#hooks/chat-composer-submit.js';
 import { formatWholeCredits, useCreditStanding } from '#hooks/use-credit-standing.js';
+import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
 
 type ChatErrorCreditsCardProps = {
   readonly className?: string;
@@ -156,7 +157,7 @@ export const ChatErrorCreditsCard = memo(function ({
   // The denial's `routeId` is the catalogue model id, so the reader sees the
   // model's own name rather than a route slug.
   const shortfall = shortfallCredits(details);
-  const routeId = typeof details?.['routeId'] === 'string' ? details['routeId'] : undefined;
+  const routeId = modelRouteIdSchema.safeParse(details?.['routeId']).data;
   const refusedAvailable = atoms(details?.['availableCreditAtoms']);
 
   // Credits arrived after the refusal and now cover its model: offer the kept draft.

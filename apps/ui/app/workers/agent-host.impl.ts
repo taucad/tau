@@ -50,7 +50,8 @@ import { createAgentLauncher, serveAgentChannel } from '@taucad/agent-host/launc
 import type { AgentLauncher, AgentLauncherOptions } from '@taucad/agent-host/launcher';
 import { createBrowserChatStore, createRootedLogObserver } from '@taucad/agent-host/browser';
 import type { BrowserChatStoreOptions } from '@taucad/agent-host/browser';
-import type { ChatId, GatewayHostLabels } from '@taucad/agent-host/wire';
+import { chatScopeIdSchema, agentWorkerIdSchema } from '@taucad/agent-host/wire';
+import type { ChatId, GatewayHostLabels, StoredRunId } from '@taucad/agent-host/wire';
 import { createDefaultKernelOptions } from '#constants/kernel-worker.constants.js';
 import { createSkillResolver } from '#lib/skill-resolver.js';
 import type { SkillResolver } from '#lib/skill-resolver.js';
@@ -71,7 +72,7 @@ import { createGeoSpecWorkerRpcClient } from '#workers/geospec-runner.client.js'
 import { createIdleRuntimeClient } from '#workers/idle-runtime-client.js';
 import { createWorkerEvidence } from '@taucad/agent-host-ui/workers/agent-host-evidence';
 import { projectIdSchema, workingCopyKeysSchema } from '@taucad/project-core/project-id';
-import type { ProjectId } from '@taucad/project-core/project-id';
+import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import type { HostEvidence, RatingAnswer, RunRating } from '@taucad/agent-observability/host-evidence';
 import { readBuildRelease, unknownBuildRelease } from '#lib/build-identity.js';
 import { forwardOperations } from '#telemetry/worker-forwarding.js';
@@ -80,6 +81,9 @@ import type { ForwardedClaimRefusal } from '#lib/chat-read-reporting.js';
 import type { IdleRuntimeClient } from '#workers/idle-runtime-client.js';
 import { systemSkillsOverlay } from '@taucad/agent-host-ui/workers/system-skills-overlay';
 import { loadCode } from '@taucad/ui-core/lib/code-loading';
+import type { AgentPageId, ProjectHostId } from '#workers/agent-host-ids.js';
+import type { WorkbenchViewId } from '@taucad/workbench';
+import type { StoredProjectId } from '@taucad/project-core/stored-project-id';
 
 type ProjectFileSystemBridge = Pick<
   FileSystemBridgeProxy,
@@ -110,12 +114,12 @@ type ProjectFileSystemBridge = Pick<
 /** What the worker as a whole gives each project host. */
 export type ResidentWorkerContext = Readonly<{
   /** This tab's id among the origin's tabs (RH-R5). */
-  tabId: string;
-  requestRebridge?: (projectId: string, hostId: string) => void;
+  tabId: AgentPageId;
+  requestRebridge?: (projectId: WorkingCopyId, hostId: ProjectHostId) => void;
   /** Runtime telemetry: one finished entry back to the page reporter (FR-14), fire-and-forget. */
   forwardTelemetry?: ForwardEntry;
   /** `arrange_workbench` set these leaves in a view: the page, which holds the device's storage, records them (BD7). */
-  viewFieldsSet?: (set: Readonly<{ projectId: string; viewId: string; fields: ViewFieldsSet }>) => void;
+  viewFieldsSet?: (set: Readonly<{ projectId: WorkingCopyId; viewId: WorkbenchViewId; fields: ViewFieldsSet }>) => void;
   visibility: NonNullable<BrowserChatStoreOptions['visibility']>;
   /** A composer took focus, a fact that precedes a send (C7); absent in tests that have no page. */
   composerFocus?: Readonly<{ subscribe: (listener: () => void) => () => void }>;
@@ -125,12 +129,12 @@ export type ResidentWorkerContext = Readonly<{
 
 /** One project host incarnation (RH-R4): its launcher serves every stream of the project. */
 export type BrowserProjectHost = Readonly<{
-  hostId: string;
+  hostId: ProjectHostId;
   needsRebridge: () => boolean;
   /** Read this host's current leadership actor without taking a lock. */
   stoppability: (chatId: ChatId) => ReturnType<AgentLauncher['stoppability']>;
   /** The page showed a live run's model text at `at`; reported with the run's summaries, when they are allowed (T10). */
-  presented: (chatId: ChatId, runId: string, at: number) => void;
+  presented: (chatId: ChatId, runId: StoredRunId, at: number) => void;
   /**
    * The account rated a run; reported at once, only on the feedback plane, when ratings are allowed (T12). Answers
    * `held` once settled; a host with no evidence (no signed-in account) has nothing to report it under (D11).
@@ -854,7 +858,7 @@ export const hostBuildOf = (release: string | undefined): string | undefined => 
  *   context is passed, so nothing guesses one.
  */
 export const agentProjectOf = (
-  provide: Readonly<{ projectStorage: Readonly<{ projectId: string }> }>,
+  provide: Readonly<{ projectStorage: Readonly<{ projectId: StoredProjectId }> }>,
 ): ProjectId | undefined => projectIdSchema.safeParse(provide.projectStorage.projectId).data;
 
 /**
@@ -1145,7 +1149,7 @@ const composeProjectHost = async (
   const placementConnection = (port: MessagePort): TurnPlacementChannel =>
     connectTurnPlacementChannel({
       port,
-      projectId: provide.authority.projectId,
+      scopeId: chatScopeIdSchema.parse(provide.authority.projectId),
       toolsFor: placedTools,
     });
   const diagnose = (event: Parameters<typeof recordChannelDiagnostic>[0]['event']): void => {
@@ -1226,10 +1230,10 @@ const composeProjectHost = async (
       worker.forwardTelemetry?.(refusal as unknown as Parameters<ForwardEntry>[0]);
     },
     chats: createBrowserChatStore({
-      projectId: provide.authority.projectId,
+      scopeId: chatScopeIdSchema.parse(provide.authority.projectId),
       /* Per incarnation: a released host drains beside its successor in this worker, and M2 never hears its own
        * sender, so each needs its own to hear the other's heartbeats (T3). */
-      tabId: `${worker.tabId}/${provide.hostId}`,
+      tabId: agentWorkerIdSchema.parse(`${worker.tabId}/${provide.hostId}`),
       build: agentHostWorkerBuild,
       log:
         opfs === undefined

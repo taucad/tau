@@ -5,6 +5,7 @@ import type { ParameterChange, ParameterSetRequest } from '@taucad/parameters';
 import { parameterSetMachine, submitParameterRequest } from '@taucad/parameters/set-machine';
 import type { ParameterSetActors } from '@taucad/parameters/set-machine';
 import type { CheckedFileWriteResult } from '@taucad/types';
+import { parameterRequestIdSchema } from '@taucad/project-core/parameter-request-id';
 
 const target = { authority: 'process-fixture', root: '/project', entry: 'main.ts' };
 const digest = `sha256:${'1'.repeat(64)}` as Parameters<typeof compileParameterManifest>[0]['dependency'];
@@ -32,7 +33,7 @@ const initial = resolveParameterSnapshot({
   bytes: null,
 });
 const request = (requestId: string): ParameterSetRequest => ({
-  requestId,
+  requestId: parameterRequestIdSchema.parse(requestId),
   fingerprint: requestId,
   expected: initial.identity,
   pressure: 'final',

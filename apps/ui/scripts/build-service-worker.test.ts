@@ -3,9 +3,10 @@
  * the built `/service-worker.js` is the retiring worker, run here in a recorded worker global.
  */
 // @vitest-environment node
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { runInNewContext } from 'node:vm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -16,7 +17,7 @@ import {
   serviceWorkerLists,
 } from '#scripts/build-service-worker.js';
 import { completeDocuments } from '#offline/service-worker-store.js';
-import { catalogueListFile, precacheListFile } from '#scripts/precache-list.js';
+import { catalogueListFile, packFileListFile, precacheListFile } from '#scripts/precache-list.js';
 import type { ClientBuildView } from '#scripts/precache-list.js';
 
 type Listener = (event: { waitUntil(promise: Promise<unknown>): void }) => void;
@@ -50,6 +51,8 @@ describe('the kill switch build (PL7)', () => {
     );
     expect(JSON.parse(readFileSync(join(buildDirectory, precacheListFile), 'utf8'))).toStrictEqual([]);
     expect(JSON.parse(readFileSync(join(buildDirectory, catalogueListFile), 'utf8'))).toStrictEqual([]);
+    // KA5a: the retiring worker carries no pack list, and the list beside it is empty.
+    expect(JSON.parse(readFileSync(join(buildDirectory, packFileListFile), 'utf8'))).toStrictEqual([]);
   });
 
   it('should activate at once, take every page, delete the worker’s caches and unregister, answering no fetch', async () => {
@@ -168,4 +171,92 @@ describe("the worker's lists (offline PWA blueprint revision 6, OW1)", () => {
       { url: '/assets/viewer-e.js', group: 'S1', bytes: 'viewer'.length },
     ]);
   });
+});
+
+describe("the worker's pack list (offline PWA blueprint KA5a)", () => {
+  const integrityOf = (text: string): string => `sha384-${createHash('sha384').update(text).digest('base64')}`;
+  // The real C# bundle's shape: a fingerprinted runtime script with an unfingerprinted source map beside it, which the
+  // receipt never lists, and its reference set, whose name ends like a precompressed twin's.
+  const output: Readonly<Record<string, string>> = {
+    'assets/opencascade_single-f.wasm': 'kernel',
+    'assets/core-g.wasm': 'core',
+    'assets/kcl-h.wasm': 'tool',
+    'assets/viewer-e.js': 'viewer',
+    'csharp-language/4567/_framework/dotnet.runtime.def.js': 'runtime',
+    'csharp-language/4567/_framework/dotnet.native.ghi.wasm': 'native',
+    'csharp-language/4567/_framework/blazor.boot.json': '{}',
+    'csharp-language/4567/references.bin.gz': 'references',
+    'csharp-language/4567/_framework/dotnet.runtime.js.map': '{"version":3}',
+  };
+  const receiptFiles = Object.keys(output).filter((path) => !path.endsWith('.map'));
+  const files: Readonly<Record<string, string>> = {
+    ...output,
+    'tau-kernel-assets.json': JSON.stringify({
+      packs: {
+        core: { variants: [{ files: [{ url: '/assets/core-g.wasm' }] }] },
+        opencascade: {
+          variants: [{ files: [{ url: '/assets/opencascade_single-f.wasm' }, { url: '/assets/core-g.wasm' }] }],
+        },
+      },
+    }),
+    'tau-asset-receipt.json': JSON.stringify({
+      schema: 'tau-ui-asset-receipt-v1',
+      algorithm: 'sha384',
+      assets: receiptFiles.map((path) => ({
+        path,
+        bytes: (output[path] ?? '').length,
+        integrity: integrityOf(output[path] ?? ''),
+      })),
+    }),
+  };
+  const tuple = (path: string, contentType: string): readonly [string, string, number, string] => [
+    `/${path}`,
+    integrityOf(output[path] ?? ''),
+    (output[path] ?? '').length,
+    contentType,
+  ];
+  const expected = [
+    tuple('assets/opencascade_single-f.wasm', 'application/wasm'),
+    tuple('csharp-language/4567/_framework/blazor.boot.json', 'application/json'),
+    tuple('csharp-language/4567/_framework/dotnet.native.ghi.wasm', 'application/wasm'),
+    tuple('csharp-language/4567/_framework/dotnet.runtime.def.js', 'text/javascript'),
+    tuple('csharp-language/4567/references.bin.gz', 'application/octet-stream'),
+  ];
+
+  it('should list every receipt entry isPackUrl names, with its integrity, size and type, and no source map', () => {
+    const lists = serviceWorkerLists({
+      documents: [],
+      build: {
+        readText: (relativePath) => files[relativePath],
+        exists: (relativePath) => relativePath in files,
+        manifest: {},
+        files: Object.keys(files),
+      },
+    });
+
+    expect(lists.packFiles).toStrictEqual(expected);
+  });
+
+  it('should embed the list in the built worker and write it beside the precache list', async () => {
+    const buildDirectory = mkdtempSync(join(tmpdir(), 'tau-pack-list-'));
+    try {
+      for (const [path, text] of Object.entries({ ...files, '.vite/manifest.json': '{}' })) {
+        mkdirSync(dirname(join(buildDirectory, 'client', path)), { recursive: true });
+        writeFileSync(join(buildDirectory, 'client', path), text);
+      }
+      await buildServiceWorker({
+        buildDirectory,
+        workerSourcePath: resolve(import.meta.dirname, '../app/offline/service-worker.ts'),
+        retiringWorkerSourcePath: resolve(import.meta.dirname, '../app/offline/service-worker-kill-switch.ts'),
+        classes: [],
+      });
+
+      const worker = readFileSync(join(buildDirectory, 'client', serviceWorkerFile), 'utf8');
+      expect(worker).toContain(JSON.stringify(expected));
+      expect(worker).not.toContain('__TAU_PACK_FILES');
+      expect(JSON.parse(readFileSync(join(buildDirectory, packFileListFile), 'utf8'))).toStrictEqual(expected);
+    } finally {
+      rmSync(buildDirectory, { recursive: true, force: true });
+    }
+  }, 120_000);
 });

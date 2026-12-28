@@ -15,6 +15,7 @@ import type { GeoSpecRunner } from 'geospec/runner/worker';
 
 import { createHostToolRegistry } from '#agent-tools.js';
 import { fakeRuntime } from '#agent-tools-runtime.fixture.js';
+import { storedRunIdSchema } from '@taucad/agent-host/wire';
 
 const roots: string[] = [];
 
@@ -53,7 +54,7 @@ describe('createHostToolRegistry project root', () => {
     }));
     const registry = createHostToolRegistry({
       workspaceRoot,
-      checkouts: new Map([['run-1', { cwd: checkout }]]),
+      checkouts: new Map([[storedRunIdSchema.parse('run-1'), { cwd: checkout }]]),
       runtimeClient: async () => fakeRuntime(),
       // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- the fake supplies exactly the runner slice the adapter drives.
       geospecRunner: async () => ({ run, close: async () => undefined }) as unknown as GeoSpecRunner,
@@ -63,7 +64,7 @@ describe('createHostToolRegistry project root', () => {
         toolCallId: testToolCallId(`call-${toolName}`),
         toolName,
         input,
-        ...(runId === undefined ? {} : { runId }),
+        ...(runId === undefined ? {} : { runId: storedRunIdSchema.parse(runId) }),
         signal: new AbortController().signal,
       });
 

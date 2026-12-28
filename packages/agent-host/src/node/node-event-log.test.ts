@@ -12,6 +12,7 @@ import type * as FilesystemNode from '@taucad/filesystem/backend/node';
 import { createNodeEventLog } from '#node.js';
 import { parseEventLog, serializeLogEvent } from '#log/serialization.js';
 import type { AgentLogEvent } from '#log/event-types.js';
+import { storedRunIdSchema } from '#wire/stored-ids.js';
 
 const temporaryDirectories: string[] = [];
 
@@ -21,7 +22,7 @@ const event = (sequence: number, content = `message-${sequence}`): AgentLogEvent
   leaderEpoch: 'epoch-a',
   sequence,
   recordedAt: '2026-08-31T00:00:00.000Z',
-  runId: 'run-a',
+  runId: storedRunIdSchema.parse('run-a'),
   message: { id: testMessageId(`message-${sequence}`), role: 'user', content },
 });
 

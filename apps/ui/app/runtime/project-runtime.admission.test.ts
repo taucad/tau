@@ -24,6 +24,9 @@ import type {
   ProjectAdmissionPorts,
 } from '#runtime/project-runtime.admission.js';
 import { testCheckoutId } from '#services/revision-ids.fixture.js';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
+
+const copyP = routeKeyFixture('p');
 
 /* The projection fields the facts read. */
 const projection = (fields: Partial<AdmissionRevisionStatus>): AdmissionRevisionStatus => ({
@@ -81,7 +84,7 @@ const startEditor = () => {
     saveEditorStateActor: fromSafeAsync(async (): Promise<void> => undefined),
   } satisfies Partial<MachineActors<typeof editorMachine>>;
   const editor = createActor(editorMachine.provide({ actors }), {
-    input: { projectId: 'p', requestedChatId: undefined },
+    input: { projectId: copyP, requestedChatId: undefined },
   });
   editor.start();
   return editor;

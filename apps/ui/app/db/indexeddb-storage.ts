@@ -19,6 +19,7 @@ import { announceCandidateConsent, withCandidateConsentLock } from '@taucad/ui-c
 import { metaConfig } from '#constants/meta.constants.js';
 import { KeyedMutex } from '@taucad/utils/keyed-mutex';
 import { armDatabaseOpenDeadline } from '@taucad/ui-core/lib/database-open-deadline';
+import type { JournaledOperationId } from '@taucad/project-library/types/journal-ids';
 
 /**
  * A library row as stored, re-validated through its two keys (project identity blueprint W5, I15): a minted key, or on a
@@ -443,7 +444,9 @@ export class IndexedDbStorageProvider implements StorageProvider {
     });
   }
 
-  public async getPendingProjectOperation(operationId: string): Promise<PendingProjectOperation | undefined> {
+  public async getPendingProjectOperation(
+    operationId: JournaledOperationId,
+  ): Promise<PendingProjectOperation | undefined> {
     const db = await this.getDb();
     return new Promise<PendingProjectOperation | undefined>((resolve, reject) => {
       const transaction = db.transaction(this.pendingProjectOperationsStoreName, 'readonly');
@@ -494,7 +497,7 @@ export class IndexedDbStorageProvider implements StorageProvider {
     });
   }
 
-  public async deletePendingProjectOperation(operationId: string): Promise<void> {
+  public async deletePendingProjectOperation(operationId: JournaledOperationId): Promise<void> {
     await this.deleteRecord(this.pendingProjectOperationsStoreName, operationId);
   }
 

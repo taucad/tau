@@ -8,9 +8,10 @@ import type { DatabaseService } from '@taucad/api-database';
 import type { OwnerLockTransaction } from '@taucad/api-database/owner-lock';
 import { projectCollaborator, projectDeletion, projectInvitation, user } from '@taucad/api-database/schema';
 import { ProjectAccessService } from '#collaboration/project-access.service.js';
-import { examplePrefixedId } from '@taucad/ids/testing';
+import { examplePrefixedId, exampleId } from '@taucad/ids/testing';
 import { idPrefix } from '@taucad/ids';
 import { projectIdSchema } from '@taucad/project-core/project-id';
+import { userIdSchema } from '@taucad/types/user-id';
 
 const projectIdOf = (seed: string) => projectIdSchema.parse(examplePrefixedId(idPrefix.project, seed));
 
@@ -130,29 +131,44 @@ describe('ProjectAccessService', () => {
   // === authorize ===
 
   it('should answer owner for the project owner at every need', async () => {
-    await expect(service.authorize(projectId, ownerId, 'read')).resolves.toMatchObject({ ownerId, role: 'owner' });
-    await expect(service.authorize(projectId, ownerId, 'write')).resolves.toMatchObject({ role: 'owner' });
-    await expect(service.authorize(projectId, ownerId, 'owner')).resolves.toMatchObject({ role: 'owner' });
+    await expect(service.authorize(projectId, exampleId(userIdSchema, ownerId), 'read')).resolves.toMatchObject({
+      ownerId,
+      role: 'owner',
+    });
+    await expect(service.authorize(projectId, exampleId(userIdSchema, ownerId), 'write')).resolves.toMatchObject({
+      role: 'owner',
+    });
+    await expect(service.authorize(projectId, exampleId(userIdSchema, ownerId), 'owner')).resolves.toMatchObject({
+      role: 'owner',
+    });
   });
 
   it('should carry the owner id for a write collaborator so the bytes stay on the owner plan', async () => {
     projectRow = { ownerId, role: 'write' };
-    await expect(service.authorize(projectId, collaboratorId, 'write')).resolves.toStrictEqual({
-      projectId,
-      ownerId,
-      role: 'write',
-    });
+    await expect(service.authorize(projectId, exampleId(userIdSchema, collaboratorId), 'write')).resolves.toStrictEqual(
+      {
+        projectId,
+        ownerId,
+        role: 'write',
+      },
+    );
   });
 
   it('should refuse a read collaborator write access without hiding the project', async () => {
     projectRow = { ownerId, role: 'read' };
-    await expect(service.authorize(projectId, collaboratorId, 'read')).resolves.toMatchObject({ role: 'read' });
-    await expect(service.authorize(projectId, collaboratorId, 'write')).rejects.toThrow(ForbiddenException);
+    await expect(service.authorize(projectId, exampleId(userIdSchema, collaboratorId), 'read')).resolves.toMatchObject({
+      role: 'read',
+    });
+    await expect(service.authorize(projectId, exampleId(userIdSchema, collaboratorId), 'write')).rejects.toThrow(
+      ForbiddenException,
+    );
   });
 
   it('should refuse a collaborator the owner-only surface', async () => {
     projectRow = { ownerId, role: 'write' };
-    await expect(service.authorize(projectId, collaboratorId, 'owner')).rejects.toThrow(ForbiddenException);
+    await expect(service.authorize(projectId, exampleId(userIdSchema, collaboratorId), 'owner')).rejects.toThrow(
+      ForbiddenException,
+    );
   });
 
   it.each([
@@ -160,7 +176,9 @@ describe('ProjectAccessService', () => {
     { label: 'a project that does not exist', row: undefined },
   ])('should answer 404 for $label', async ({ row }) => {
     projectRow = row;
-    await expect(service.authorize(projectId, strangerId, 'read')).rejects.toThrow(NotFoundException);
+    await expect(service.authorize(projectId, exampleId(userIdSchema, strangerId), 'read')).rejects.toThrow(
+      NotFoundException,
+    );
   });
 
   /* Revocation deletes the membership rather than marking it, so the join finds
@@ -168,26 +186,34 @@ describe('ProjectAccessService', () => {
      which is the point of deleting it instead of keeping a `revoked` row. */
   it('should answer 404 for a collaborator whose membership was revoked', async () => {
     projectRow = { ownerId, role: 'write' };
-    await expect(service.authorize(projectId, collaboratorId, 'write')).resolves.toMatchObject({ role: 'write' });
+    await expect(service.authorize(projectId, exampleId(userIdSchema, collaboratorId), 'write')).resolves.toMatchObject(
+      { role: 'write' },
+    );
 
     invitationRow = invitation({ acceptedBy: collaboratorId });
     viewerRow = { id: collaboratorId, email: 'invitee@example.test', emailVerified: true };
     await service.revoke({ projectId, email: 'invitee@example.test' });
     projectRow = { ownerId };
 
-    await expect(service.authorize(projectId, collaboratorId, 'read')).rejects.toThrow(NotFoundException);
+    await expect(service.authorize(projectId, exampleId(userIdSchema, collaboratorId), 'read')).rejects.toThrow(
+      NotFoundException,
+    );
   });
 
   // === cache (D22) ===
 
   it('should answer a repeated question from the short cache and drop it on a membership write', async () => {
     projectRow = { ownerId, role: 'write' };
-    await service.authorize(projectId, collaboratorId, 'read');
+    await service.authorize(projectId, exampleId(userIdSchema, collaboratorId), 'read');
     projectRow = undefined;
-    await expect(service.authorize(projectId, collaboratorId, 'read')).resolves.toMatchObject({ role: 'write' });
+    await expect(service.authorize(projectId, exampleId(userIdSchema, collaboratorId), 'read')).resolves.toMatchObject({
+      role: 'write',
+    });
 
     service.invalidate(projectId);
-    await expect(service.authorize(projectId, collaboratorId, 'read')).rejects.toThrow(NotFoundException);
+    await expect(service.authorize(projectId, exampleId(userIdSchema, collaboratorId), 'read')).rejects.toThrow(
+      NotFoundException,
+    );
   });
 
   /* F2: registration authorizes immediately after its insert, so a miss cached
@@ -197,11 +223,13 @@ describe('ProjectAccessService', () => {
     const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
     projectRow = { ownerId: 'not a user id', role: 'write' };
 
-    await expect(service.authorize(projectId, collaboratorId, 'read')).rejects.toThrow(NotFoundException);
+    await expect(service.authorize(projectId, exampleId(userIdSchema, collaboratorId), 'read')).rejects.toThrow(
+      NotFoundException,
+    );
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('set aside a project access row'));
 
     projectRow = { ownerId, role: 'write' };
-    await expect(service.authorize(projectId, collaboratorId, 'read')).resolves.toMatchObject({
+    await expect(service.authorize(projectId, exampleId(userIdSchema, collaboratorId), 'read')).resolves.toMatchObject({
       ownerId,
       role: 'write',
     });
@@ -210,20 +238,26 @@ describe('ProjectAccessService', () => {
 
   it('should not cache a miss, so a project created after one is authorized at once', async () => {
     projectRow = undefined;
-    await expect(service.authorize(projectId, ownerId, 'owner')).rejects.toThrow(NotFoundException);
+    await expect(service.authorize(projectId, exampleId(userIdSchema, ownerId), 'owner')).rejects.toThrow(
+      NotFoundException,
+    );
 
     projectRow = { ownerId };
-    await expect(service.authorize(projectId, ownerId, 'owner')).resolves.toMatchObject({ role: 'owner' });
+    await expect(service.authorize(projectId, exampleId(userIdSchema, ownerId), 'owner')).resolves.toMatchObject({
+      role: 'owner',
+    });
   });
 
   it('should stop answering from the cache once the entry is older than its TTL', async () => {
     vi.useFakeTimers();
     try {
       projectRow = { ownerId, role: 'write' };
-      await service.authorize(projectId, collaboratorId, 'read');
+      await service.authorize(projectId, exampleId(userIdSchema, collaboratorId), 'read');
       projectRow = undefined;
       vi.advanceTimersByTime(60_000);
-      await expect(service.authorize(projectId, collaboratorId, 'read')).rejects.toThrow(NotFoundException);
+      await expect(service.authorize(projectId, exampleId(userIdSchema, collaboratorId), 'read')).rejects.toThrow(
+        NotFoundException,
+      );
     } finally {
       vi.useRealTimers();
     }
@@ -246,7 +280,10 @@ describe('ProjectAccessService', () => {
     invitationRow = invitation();
     viewerRow = { id: collaboratorId, email: 'invitee@example.test', emailVerified: true };
 
-    await expect(service.accept('raw-token', collaboratorId)).resolves.toMatchObject({ projectId, role: 'write' });
+    await expect(service.accept('raw-token', exampleId(userIdSchema, collaboratorId))).resolves.toMatchObject({
+      projectId,
+      role: 'write',
+    });
     expect(collaboratorWrites).toStrictEqual([
       expect.objectContaining({ projectId, userId: collaboratorId, role: 'write' }),
     ]);
@@ -261,10 +298,12 @@ describe('ProjectAccessService', () => {
     invitationRow = invitation();
     viewerRow = { id: collaboratorId, email: 'invitee@example.test', emailVerified: false };
 
-    await expect(service.accept('raw-token', collaboratorId)).rejects.toMatchObject({
+    await expect(service.accept('raw-token', exampleId(userIdSchema, collaboratorId))).rejects.toMatchObject({
       response: { code: 'INVITATION_EMAIL_UNVERIFIED' },
     });
-    await expect(service.accept('raw-token', collaboratorId)).rejects.toThrow(ForbiddenException);
+    await expect(service.accept('raw-token', exampleId(userIdSchema, collaboratorId))).rejects.toThrow(
+      ForbiddenException,
+    );
     expect(collaboratorWrites).toStrictEqual([]);
   });
 
@@ -272,10 +311,12 @@ describe('ProjectAccessService', () => {
     invitationRow = invitation();
     viewerRow = { id: collaboratorId, email: 'someone.else@example.test', emailVerified: true };
 
-    await expect(service.accept('raw-token', collaboratorId)).rejects.toMatchObject({
+    await expect(service.accept('raw-token', exampleId(userIdSchema, collaboratorId))).rejects.toMatchObject({
       response: { code: 'INVITATION_EMAIL_MISMATCH' },
     });
-    await expect(service.accept('raw-token', collaboratorId)).rejects.toThrow(ForbiddenException);
+    await expect(service.accept('raw-token', exampleId(userIdSchema, collaboratorId))).rejects.toThrow(
+      ForbiddenException,
+    );
     expect(collaboratorWrites).toStrictEqual([]);
   });
 
@@ -283,7 +324,7 @@ describe('ProjectAccessService', () => {
     invitationRow = invitation();
     viewerRow = undefined;
 
-    await expect(service.accept('raw-token', collaboratorId)).rejects.toMatchObject({
+    await expect(service.accept('raw-token', exampleId(userIdSchema, collaboratorId))).rejects.toMatchObject({
       response: { code: 'INVITATION_EMAIL_UNVERIFIED' },
     });
     expect(collaboratorWrites).toStrictEqual([]);
@@ -296,7 +337,9 @@ describe('ProjectAccessService', () => {
     invitationRow = invitation(row);
     viewerRow = { id: collaboratorId, email: 'invitee@example.test', emailVerified: true };
 
-    await expect(service.accept('raw-token', collaboratorId)).rejects.toThrow(NotFoundException);
+    await expect(service.accept('raw-token', exampleId(userIdSchema, collaboratorId))).rejects.toThrow(
+      NotFoundException,
+    );
     expect(collaboratorWrites).toStrictEqual([]);
   });
 
@@ -306,7 +349,7 @@ describe('ProjectAccessService', () => {
       invitationRow = invitation({ projectId: `proj_${'a'.repeat(32)}` });
       viewerRow = { id: collaboratorId, email: 'invitee@example.test', emailVerified: true };
 
-      await expect(service.accept('raw-token', collaboratorId)).rejects.toMatchObject({
+      await expect(service.accept('raw-token', exampleId(userIdSchema, collaboratorId))).rejects.toMatchObject({
         response: { code: 'INVITATION_NOT_FOUND', message: 'This invitation is no longer valid' },
       });
       expect(collaboratorWrites).toStrictEqual([]);
@@ -319,7 +362,9 @@ describe('ProjectAccessService', () => {
 
   it('should answer 404 for a token that resolves to nothing', async () => {
     invitationRow = undefined;
-    await expect(service.accept('raw-token', collaboratorId)).rejects.toThrow(NotFoundException);
+    await expect(service.accept('raw-token', exampleId(userIdSchema, collaboratorId))).rejects.toThrow(
+      NotFoundException,
+    );
   });
 
   it.each([
@@ -329,10 +374,10 @@ describe('ProjectAccessService', () => {
     'should fence a cached $label on another replica as soon as deletion intent exists',
     async ({ userId, error, message }) => {
       projectRow = { ownerId, role: 'write' };
-      await service.authorize(projectId, userId, 'read');
+      await service.authorize(projectId, exampleId(userIdSchema, userId), 'read');
       // Another replica admits deletion without invalidating this service's cache.
       deletionRow = { projectId, ownerId };
-      const refusal = service.authorize(projectId, userId, 'read');
+      const refusal = service.authorize(projectId, exampleId(userIdSchema, userId), 'read');
       await expect(refusal).rejects.toThrow(error);
       await expect(refusal).rejects.toThrow(message);
     },
@@ -340,7 +385,7 @@ describe('ProjectAccessService', () => {
 
   it('should hide a deleted project from a stranger even if its project row remains', async () => {
     deletionRow = { projectId, ownerId };
-    const refusal = service.authorize(projectId, strangerId, 'read');
+    const refusal = service.authorize(projectId, exampleId(userIdSchema, strangerId), 'read');
     await expect(refusal).rejects.toThrow(NotFoundException);
     await expect(refusal).rejects.toThrow('Project not found');
   });
@@ -354,7 +399,7 @@ describe('ProjectAccessService', () => {
       reachedLock.resolve();
       await releaseLock.promise;
     };
-    const acceptance = service.accept('raw-token', collaboratorId);
+    const acceptance = service.accept('raw-token', exampleId(userIdSchema, collaboratorId));
     const refusal = expect(acceptance).rejects.toThrow(NotFoundException);
     try {
       await reachedLock.promise;
@@ -399,7 +444,7 @@ describe('ProjectAccessService', () => {
     beforeProjectLock = async () => {
       change();
     };
-    const acceptance = service.accept('raw-token', collaboratorId);
+    const acceptance = service.accept('raw-token', exampleId(userIdSchema, collaboratorId));
     await expect(acceptance).rejects.toThrow(NotFoundException);
     await expect(acceptance).rejects.toThrow('This invitation is no longer valid');
     expect(collaboratorWrites).toStrictEqual([]);
@@ -412,7 +457,10 @@ describe('ProjectAccessService', () => {
     beforeProjectLock = async () => {
       invitationRow = invitation({ role: 'read' });
     };
-    await expect(service.accept('raw-token', collaboratorId)).resolves.toStrictEqual({ projectId, role: 'read' });
+    await expect(service.accept('raw-token', exampleId(userIdSchema, collaboratorId))).resolves.toStrictEqual({
+      projectId,
+      role: 'read',
+    });
     expect(collaboratorWrites).toStrictEqual([{ projectId, userId: collaboratorId, role: 'read' }]);
     expect(invitationUpdates[0]).toMatchObject({ acceptedBy: collaboratorId });
   });
@@ -422,11 +470,16 @@ describe('ProjectAccessService', () => {
     async (operation) => {
       invitationRow = invitation();
       viewerRow = { id: collaboratorId, email: 'invitee@example.test', emailVerified: true };
-      await service.authorize(projectId, ownerId, 'owner');
+      await service.authorize(projectId, exampleId(userIdSchema, ownerId), 'owner');
       beforeProjectLock = async () => {
         deletionRow = { projectId, ownerId };
       };
-      const args = { projectId, ownerId, email: 'invitee@example.test', role: 'read' } as const;
+      const args = {
+        projectId,
+        ownerId: exampleId(userIdSchema, ownerId),
+        email: 'invitee@example.test',
+        role: 'read',
+      } as const;
       const mutation = service[operation](args);
       await expect(mutation).rejects.toThrow(GoneException);
       await expect(mutation).rejects.toThrow('deleted from the cloud');

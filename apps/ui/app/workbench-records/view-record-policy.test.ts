@@ -1,3 +1,4 @@
+import { measurementIdSchema } from '@taucad/project-core/measurement-id';
 import { describe, expect, it } from 'vitest';
 import {
   array,
@@ -57,7 +58,7 @@ const viewArbitrary: Arbitrary<WorkbenchView> = record({
   section: constant({ active: false, cuts: [] }),
   measurements: array(
     record({
-      id: constantFrom('m1', 'm2'),
+      id: constantFrom(measurementIdSchema.parse('m1'), measurementIdSchema.parse('m2')),
       frameId: constant('tau:root'),
       startPoint: constant([0, 0, 0] as [number, number, number]),
       endPoint: constant([1, 0, 0] as [number, number, number]),

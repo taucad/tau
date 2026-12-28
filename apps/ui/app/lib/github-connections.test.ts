@@ -1,4 +1,4 @@
-import { githubConnectionIdSchema } from '@taucad/types/github-connection-id';
+import { githubConnectionIdSchema, githubAttemptIdSchema } from '@taucad/types/github-connection-id';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   GithubRequestError,
@@ -61,7 +61,9 @@ describe('githubConnections', () => {
     expect(headersOf(fetch).has('content-type')).toBe(false);
 
     fetch.mockResolvedValueOnce(new Response(undefined, { status: 204 }));
-    await expect(githubConnections.cancel('attempt-1')).resolves.toBeUndefined();
+    await expect(
+      githubConnections.cancel(githubAttemptIdSchema.parse('5c9b4a3e-3f5e-4a8e-9a55-7f7ad8f0a3a1')),
+    ).resolves.toBeUndefined();
     expect(fetch.mock.lastCall?.[1]).toMatchObject({ method: 'DELETE' });
     expect(headersOf(fetch).has('content-type')).toBe(false);
   });

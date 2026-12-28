@@ -15,7 +15,7 @@ import { eq, inArray, sql } from 'drizzle-orm';
 import postgres from 'postgres';
 import * as schema from '@taucad/api-database/schema';
 import { staticAuthConfig } from '#config/auth-static.config.js';
-import { desktopClientId, desktopScopes } from '#config/desktop-oauth.js';
+import { desktopClientId, desktopScopes, rev0ClientId, rev0RedirectUri } from '#config/desktop-oauth.js';
 import { revokeDesktopSignIns } from '#desktop-sign-ins.js';
 import { pruneDesktopRefreshTokens } from '#desktop-sign-in-retention.js';
 
@@ -74,12 +74,15 @@ describe('Tau Desktop OAuth sign-in on PostgreSQL', () => {
   const signInBrowser = async (): Promise<string> =>
     cookieOf(await call('/sign-in/email', { method: 'POST', json: { email, password } }));
 
-  const signInDesktop = async (browserCookie: string) => {
+  const signInDesktop = async (
+    browserCookie: string,
+    clientId: string = desktopClientId,
+    redirect = `http://127.0.0.1:49152/cb/${randomBytes(24).toString('base64url')}`,
+  ) => {
     const verifier = randomBytes(32).toString('base64url');
-    const redirect = `http://127.0.0.1:49152/cb/${randomBytes(24).toString('base64url')}`;
     const query = new URLSearchParams({
       response_type: 'code',
-      client_id: desktopClientId,
+      client_id: clientId,
       scope: desktopScopes.join(' '),
       redirect_uri: redirect,
       state: 'state-1',
@@ -102,7 +105,7 @@ describe('Tau Desktop OAuth sign-in on PostgreSQL', () => {
         code: back.searchParams.get('code') ?? '',
         code_verifier: verifier,
         redirect_uri: redirect,
-        client_id: desktopClientId,
+        client_id: clientId,
       },
     });
     expect(token.status).toBe(200);
@@ -136,6 +139,18 @@ describe('Tau Desktop OAuth sign-in on PostgreSQL', () => {
       redirectUris: ['http://127.0.0.1/cb'],
       grantTypes: ['authorization_code', 'refresh_token'],
     });
+  });
+
+  it("should sign Rev0 in through its own seeded client and end it with the account's other apps", async () => {
+    const tokens = await signInDesktop(cookie, rev0ClientId, rev0RedirectUri);
+
+    await revokeDesktopSignIns(database, { id: userId });
+
+    const refreshed = await call('/oauth2/token', {
+      method: 'POST',
+      form: { grant_type: 'refresh_token', refresh_token: tokens.refresh_token, client_id: rev0ClientId },
+    });
+    expect(refreshed.status).toBe(400);
   });
 
   it('should issue, store hashed, and rotate tokens through the Drizzle adapter', async () => {

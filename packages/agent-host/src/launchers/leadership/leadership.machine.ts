@@ -33,8 +33,8 @@ import { setup, types } from 'xstate';
 import type { LeadershipMessage } from '#launchers/leadership/frames.js';
 import type { CommandAnswer, HostCommand } from '#wire/commands.schema.js';
 import type { ReadAnswer, ReadRequest } from '#wire/frames.schema.js';
-import { commandIdSchema, generateCommandId } from '#wire/ids.js';
-import type { CommandId } from '#wire/ids.js';
+import { generateCommandId } from '#wire/ids.js';
+import type { AgentWorkerId, CommandId } from '#wire/ids.js';
 import type { ChatId } from '@taucad/project-core/chat-id';
 
 /** The spec actions M2's transitions refine (`LogLeadership.tla`; the bridge table in its header). */
@@ -65,7 +65,7 @@ export type LockMode = 'ifAvailable' | 'steal' | 'queued';
 export type LeadershipInput = Readonly<{
   chatId: ChatId;
   /** The worker's `tabId` (RH-R5). */
-  sender: string;
+  sender: AgentWorkerId;
   /** The composition root's build and W4's wire version (RH-R7). */
   build: string;
   wire: number;
@@ -98,7 +98,7 @@ export const claimRetryMilliseconds = 1000;
 type Lock = Readonly<{ corr: string; mode: LockMode; granted: boolean }>;
 
 /** A holder this worker has heard on the chat's channel. */
-type Holder = Readonly<{ sender: string; epoch: number; foreign: boolean }>;
+type Holder = Readonly<{ sender: AgentWorkerId; epoch: number; foreign: boolean }>;
 
 /** A command this worker owes an answer: from its launcher, or forwarded by another tab (`from`). */
 type Write = Readonly<{
@@ -115,14 +115,14 @@ type Write = Readonly<{
 }>;
 
 /** A command running in this process, and where its answer goes. */
-type Running = Readonly<{ corr: string; commandId: CommandId; to?: Readonly<{ sender: string; corr: string }> }>;
+type Running = Readonly<{ corr: string; commandId: CommandId; to?: Readonly<{ sender: AgentWorkerId; corr: string }> }>;
 
 /** A read forwarded to the holder (`es`). */
 type Read = Readonly<{ corr: string; request: ReadRequest; sent: number }>;
 
 type LeadershipContext = Readonly<{
   chatId: ChatId;
-  sender: string;
+  sender: AgentWorkerId;
   build: string;
   wire: number;
   canSteal: boolean;
@@ -178,7 +178,7 @@ export type LeadershipEffectArgs = Readonly<{
   runLocal: Readonly<{ corr: string; command: HostCommand; epoch: number }>;
   answer: Readonly<{ corr: string; answer: CommandAnswer }>;
   readLocal: Readonly<{ corr: string; request: ReadRequest }>;
-  serveRead: Readonly<{ corr: string; request: ReadRequest; to: string; epoch: number }>;
+  serveRead: Readonly<{ corr: string; request: ReadRequest; to: AgentWorkerId; epoch: number }>;
   answerRead: Readonly<{ corr: string; answer: ReadAnswer }>;
   relinquish: Readonly<Record<string, never>>;
   wakeReads: Readonly<Record<string, never>>;
@@ -496,7 +496,7 @@ const serveFrame = (
   actions: Effects,
   message: LeadershipMessage,
 ): LeadingContext => {
-  const reply = (to: string, corr: string, answer: CommandAnswer | ForeignRefusal): void => {
+  const reply = (to: AgentWorkerId, corr: string, answer: CommandAnswer | ForeignRefusal): void => {
     run(enq, actions, 'broadcast', { kind: 'ans', epoch: context.epoch, body: { to, corr, answer } });
   };
   if (message.kind === 'unreadable') {
@@ -506,7 +506,7 @@ const serveFrame = (
         message.corr,
         refused(
           /* The sender correlates the answer by `corr`: a command whose key is no command id is refused under a fresh one. */
-          { commandId: commandIdSchema.safeParse(message.commandId).data ?? generateCommandId() },
+          { commandId: message.commandId ?? generateCommandId() },
           'COMMAND_UNREADABLE',
           `The leader of chat ${context.chatId} could not read that command.`,
           context.epoch,

@@ -12,9 +12,10 @@ import type { EventLogAppendOutcome } from '#log/event-log-appender.js';
 import type { AgentLogEvent, ProviderMessage, RunLifecycleState } from '#log/event-types.js';
 import type { SourceLiveEvent } from '#waist/ports.js';
 import { testChatId, testMessageId, testToolCallId } from '#test/wire-ids.fixture.js';
+import { storedRunIdSchema } from '#wire/stored-ids.js';
 
 const chatId = testChatId('chat-tail');
-const runId = 'run-tail';
+const runId = storedRunIdSchema.parse('run-tail');
 
 const at = (generation: string) => ({ chatId, runId, sourceGeneration: generation, contentIndex: 0 }) as const;
 
@@ -166,8 +167,8 @@ describe('createLiveTail', () => {
     const tail = opened();
     tail.observe(start('msg-a'));
     tail.observe(delta('msg-a', 'open'));
-    tail.observe({ ...start('msg-other'), runId: 'run-other' });
-    tail.observe({ ...delta('msg-other', 'other'), runId: 'run-other' });
+    tail.observe({ ...start('msg-other'), runId: storedRunIdSchema.parse('run-other') });
+    tail.observe({ ...delta('msg-other', 'other'), runId: storedRunIdSchema.parse('run-other') });
 
     tail.retire(chatId, [assistant('msg-a', true), lifecycle('paused')], [appended, appended]);
     expect(sent(tail)).toEqual(['msg-a:open', 'msg-other:other']);

@@ -1,3 +1,4 @@
+import { measurementIdSchema } from '@taucad/project-core/measurement-id';
 import { z } from 'zod';
 import {
   cameraPresets,
@@ -49,7 +50,7 @@ export const instructionCameraSchema = z.discriminatedUnion('kind', [
 
 /** A pinned measurement as the tool takes it: the page computes `distance` and defaults `frameId` to `tau:root`. */
 const measurementPatchSchema = z.strictObject({
-  id: z.string().min(1).max(64),
+  id: z.string().min(1).max(64).pipe(measurementIdSchema),
   startPoint: vector.describe('Metres in tau:root.'),
   endPoint: vector.describe('Metres in tau:root.'),
   name: z.string().max(200).optional(),

@@ -15,6 +15,11 @@ import {
   maxDeclarations,
 } from '#lib/editor-document-session.js';
 import { revisionId } from '@taucad/revisions/algorithms';
+import { exampleId } from '@taucad/ids/testing';
+import { workingCopyIdSchema } from '@taucad/project-core/project-id';
+
+/** The same working copy for the same seed. */
+const copyNamed = (seed: string) => exampleId(workingCopyIdSchema, seed);
 
 const bytes = (text: string): Uint8Array<ArrayBuffer> => new TextEncoder().encode(text);
 const outcome = (text: string): FileContentResult => ({ kind: 'text', content: bytes(text) });
@@ -54,7 +59,7 @@ function service(initial: string): {
 describe('EditorDocumentSession', () => {
   it('loads once, shares a document across holds, and saves through checked content authority', async () => {
     const { content } = service('one');
-    const session = new EditorDocumentSession({ contentService: content, projectId: 'p' });
+    const session = new EditorDocumentSession({ contentService: content, projectId: copyNamed('p') });
     const left = await session.acquire('main.ts');
     const right = await session.acquire('main.ts');
     expect(right).toBe(left);
@@ -76,7 +81,7 @@ describe('EditorDocumentSession', () => {
 
   it('retains document and undo identity across rename and redirects a later save', async () => {
     const { content, contentChange } = service('one');
-    const session = new EditorDocumentSession({ contentService: content, projectId: 'p' });
+    const session = new EditorDocumentSession({ contentService: content, projectId: copyNamed('p') });
     const document = await session.acquire('old.ts');
     session.apply('old.ts', { expectedVersion: 1, origin: 'view', changes: [{ from: 3, to: 3, insert: ' two' }] });
     contentChange({ type: 'renamed', oldPath: 'old.ts', newPath: 'new.ts' });
@@ -91,9 +96,9 @@ describe('EditorDocumentSession', () => {
     const { content } = service('one');
     const deferred = Promise.withResolvers<FileContentResult>();
     vi.mocked(content.resolve).mockReturnValueOnce(deferred.promise);
-    const session = new EditorDocumentSession({ contentService: content, projectId: 'old' });
+    const session = new EditorDocumentSession({ contentService: content, projectId: copyNamed('old') });
     const loading = session.acquire('main.ts');
-    session.setProjectSession('new');
+    session.setProjectSession(copyNamed('new'));
     deferred.resolve(outcome('old data'));
     expect(await loading).toBeUndefined();
     expect(session.get('main.ts')).toBeUndefined();
@@ -106,7 +111,7 @@ describe('EditorDocumentSession', () => {
     const changed: Extract<FileContentResult, { kind: 'text' }> = { kind: 'text', content: bytes('ONE\ntwo\n') };
     vi.mocked(content.saveEditor).mockRejectedValueOnce(new EditorSaveConflictError('main.ts', base));
     vi.mocked(content.peekOutcome).mockReturnValueOnce(changed).mockReturnValue(outcome('ONE\nTWO\n'));
-    const session = new EditorDocumentSession({ contentService: content, projectId: 'p' });
+    const session = new EditorDocumentSession({ contentService: content, projectId: copyNamed('p') });
     await session.acquire('main.ts');
     session.apply('main.ts', { expectedVersion: 1, origin: 'view', changes: [{ from: 4, to: 7, insert: 'TWO' }] });
     const saved = session.save('main.ts');
@@ -132,14 +137,14 @@ describe('EditorDocumentSession', () => {
     );
     const session = new EditorDocumentSession({
       contentService: content,
-      projectId: 'p',
+      projectId: copyNamed('p'),
       recordEditorConflict: record,
     });
     await session.acquire('main.ts');
     session.apply('main.ts', { expectedVersion: 1, origin: 'view', changes: [{ from: 0, to: 3, insert: 'mine' }] });
     await session.save('main.ts');
     expect(record).toHaveBeenCalledWith({ path: 'main.ts', base: 'one\n', mine: 'mine\n' });
-    expect(isRecordingEditorConflict('p')).toBe(false);
+    expect(isRecordingEditorConflict(copyNamed('p'))).toBe(false);
     expect(session.get('main.ts')?.text).toBe('theirs\n');
     session.dispose();
   });
@@ -152,14 +157,14 @@ describe('EditorDocumentSession', () => {
     const recorded = Promise.withResolvers<EditorConflictOutcome>();
     const session = new EditorDocumentSession({
       contentService: content,
-      projectId: 'p-answer',
+      projectId: copyNamed('p-answer'),
       recordEditorConflict: async () => recorded.promise,
     });
     await session.acquire('main.ts');
     session.apply('main.ts', { expectedVersion: 1, origin: 'view', changes: [{ from: 0, to: 3, insert: 'mine' }] });
     const saved = session.save('main.ts');
     await vi.waitFor(() => {
-      expect(isRecordingEditorConflict('p-answer')).toBe(true);
+      expect(isRecordingEditorConflict(copyNamed('p-answer'))).toBe(true);
     });
 
     const answer = session.conflictResolution(refusal);
@@ -196,7 +201,7 @@ describe('EditorDocumentSession', () => {
     );
     const session = new EditorDocumentSession({
       contentService: content,
-      projectId: 'p-binary',
+      projectId: copyNamed('p-binary'),
       recordEditorConflict: record,
     });
     await session.acquire('main.ts');
@@ -207,7 +212,7 @@ describe('EditorDocumentSession', () => {
     expect(record).toHaveBeenCalledWith({ path: 'main.ts', base: 'one\n', mine: 'mine\n' });
     await expect(session.conflictResolution(refusal)).resolves.toBeUndefined();
     expect(session.get('main.ts')).toBeUndefined();
-    expect(isRecordingEditorConflict('p-binary')).toBe(false);
+    expect(isRecordingEditorConflict(copyNamed('p-binary'))).toBe(false);
     session.dispose();
   });
 
@@ -226,7 +231,7 @@ describe('EditorDocumentSession', () => {
     );
     const session = new EditorDocumentSession({
       contentService: content,
-      projectId: 'p-large',
+      projectId: copyNamed('p-large'),
       recordEditorConflict: record,
     });
     await session.acquire('main.ts');
@@ -250,7 +255,7 @@ describe('EditorDocumentSession', () => {
     const refusal = new EditorSaveConflictError('main.ts', bytes('one\n'));
     vi.mocked(content.saveEditor).mockRejectedValueOnce(refusal);
     vi.mocked(content.peekOutcome).mockReturnValue({ kind: 'binary', size: 9, head: new Uint8Array([0]), revision: 2 });
-    const session = new EditorDocumentSession({ contentService: content, projectId: 'p-unrecorded' });
+    const session = new EditorDocumentSession({ contentService: content, projectId: copyNamed('p-unrecorded') });
     await session.acquire('main.ts');
     session.apply('main.ts', { expectedVersion: 1, origin: 'view', changes: [{ from: 0, to: 3, insert: 'mine' }] });
 
@@ -274,7 +279,7 @@ describe('EditorDocumentSession', () => {
     );
     const session = new EditorDocumentSession({
       contentService: content,
-      projectId: 'p',
+      projectId: copyNamed('p'),
       recordEditorConflict: record,
     });
     await session.acquire('main.ts');
@@ -296,7 +301,7 @@ describe('EditorDocumentSession library declarations', () => {
 
   it('serves a declaration from memory at its own path without touching the filesystem', async () => {
     const { content } = service('unused');
-    const session = new EditorDocumentSession({ contentService: content, projectId: 'p' });
+    const session = new EditorDocumentSession({ contentService: content, projectId: copyNamed('p') });
 
     const opened = session.openDeclaration(path, 'export fn circle() {}');
     const held = await session.acquire(path);
@@ -309,7 +314,7 @@ describe('EditorDocumentSession library declarations', () => {
 
   it('refuses edits and saves to a declaration', async () => {
     const { content } = service('unused');
-    const session = new EditorDocumentSession({ contentService: content, projectId: 'p' });
+    const session = new EditorDocumentSession({ contentService: content, projectId: copyNamed('p') });
     session.openDeclaration(path, 'fn a() {}');
     await session.acquire(path);
 
@@ -327,14 +332,14 @@ describe('EditorDocumentSession library declarations', () => {
 
   it('only opens paths under a library declaration root', () => {
     const { content } = service('unused');
-    const session = new EditorDocumentSession({ contentService: content, projectId: 'p' });
+    const session = new EditorDocumentSession({ contentService: content, projectId: copyNamed('p') });
     expect(session.openDeclaration('main.kcl', 'fn a() {}')).toBeUndefined();
     expect(session.hasDeclaration('main.kcl')).toBe(false);
   });
 
   it('reopens a released declaration and returns nothing for one it never served', async () => {
     const { content } = service('unused');
-    const session = new EditorDocumentSession({ contentService: content, projectId: 'p' });
+    const session = new EditorDocumentSession({ contentService: content, projectId: copyNamed('p') });
     session.openDeclaration(path, 'fn a() {}');
     await session.acquire(path);
     session.release(path);
@@ -347,7 +352,7 @@ describe('EditorDocumentSession library declarations', () => {
 
   it('keeps held declarations and drops the oldest unheld ones past the cap', async () => {
     const { content } = service('unused');
-    const session = new EditorDocumentSession({ contentService: content, projectId: 'p' });
+    const session = new EditorDocumentSession({ contentService: content, projectId: copyNamed('p') });
     session.openDeclaration('__kcl_std__/held.kcl', 'held');
     await session.acquire('__kcl_std__/held.kcl');
     for (let index = 0; index < maxDeclarations + 4; index++) {
@@ -361,9 +366,9 @@ describe('EditorDocumentSession library declarations', () => {
 
   it('forgets declarations when the project changes', () => {
     const { content } = service('unused');
-    const session = new EditorDocumentSession({ contentService: content, projectId: 'p' });
+    const session = new EditorDocumentSession({ contentService: content, projectId: copyNamed('p') });
     session.openDeclaration(path, 'fn a() {}');
-    session.setProjectSession('q');
+    session.setProjectSession(copyNamed('q'));
     expect(session.hasDeclaration(path)).toBe(false);
   });
 
@@ -382,7 +387,7 @@ describe('EditorDocumentSession library declarations', () => {
       vi.useFakeTimers();
       try {
         const { content } = service('one');
-        const session = new EditorDocumentSession({ contentService: content, projectId: 'p' });
+        const session = new EditorDocumentSession({ contentService: content, projectId: copyNamed('p') });
         await session.acquire('main.ts');
         edit(session, 'main.ts', { at: 3, insert: ' two' });
         const first = session.scheduleSave('main.ts');
@@ -420,7 +425,7 @@ describe('EditorDocumentSession library declarations', () => {
         const record = recorded();
         const session = new EditorDocumentSession({
           contentService: content,
-          projectId: 'p',
+          projectId: copyNamed('p'),
           recordEditorConflict: record,
         });
         await session.acquire('main.ts');
@@ -445,7 +450,7 @@ describe('EditorDocumentSession library declarations', () => {
         const record = recorded();
         const session = new EditorDocumentSession({
           contentService: content,
-          projectId: 'p',
+          projectId: copyNamed('p'),
           recordEditorConflict: record,
         });
         await session.acquire('main.ts');
@@ -473,7 +478,7 @@ describe('EditorDocumentSession library declarations', () => {
           .mockResolvedValue({ status: 'recorded', revisionId: revisionId('r2'), line: 'main', into: 'main' });
         const session = new EditorDocumentSession({
           contentService: content,
-          projectId: 'p',
+          projectId: copyNamed('p'),
           recordEditorConflict: record,
         });
         await session.acquire('main.ts');
@@ -506,7 +511,7 @@ describe('EditorDocumentSession library declarations', () => {
           .mockResolvedValue({ status: 'recorded', revisionId: revisionId('r2'), line: 'main', into: 'main' });
         const session = new EditorDocumentSession({
           contentService: content,
-          projectId: 'p',
+          projectId: copyNamed('p'),
           recordEditorConflict: record,
         });
         await session.acquire('main.ts');
@@ -520,7 +525,7 @@ describe('EditorDocumentSession library declarations', () => {
         await session.acquire('main.ts');
         first.resolve({ status: 'recorded', revisionId: revisionId('r1'), line: 'main', into: 'main' });
         await vi.waitFor(() => {
-          expect(isRecordingEditorConflict('p')).toBe(false);
+          expect(isRecordingEditorConflict(copyNamed('p'))).toBe(false);
         });
 
         expect(record).toHaveBeenCalledOnce();
@@ -536,7 +541,7 @@ describe('EditorDocumentSession library declarations', () => {
       vi.useFakeTimers();
       try {
         const { content, contentChange } = service('one');
-        const session = new EditorDocumentSession({ contentService: content, projectId: 'p' });
+        const session = new EditorDocumentSession({ contentService: content, projectId: copyNamed('p') });
         await session.acquire('main.ts');
         edit(session, 'main.ts', { at: 3, insert: '!' });
         const scheduled = session.scheduleSave('main.ts');
@@ -553,7 +558,7 @@ describe('EditorDocumentSession library declarations', () => {
       vi.useFakeTimers();
       try {
         const { content } = service('one');
-        const session = new EditorDocumentSession({ contentService: content, projectId: 'p' });
+        const session = new EditorDocumentSession({ contentService: content, projectId: copyNamed('p') });
         await session.acquire('main.ts');
         for (let step = 0; step < 5; step += 1) {
           edit(session, 'main.ts', { at: 3, insert: 'x' });
@@ -570,7 +575,7 @@ describe('EditorDocumentSession library declarations', () => {
 
     it('writes at once at a flush point, for one path or for all', async () => {
       const { content } = service('one');
-      const session = new EditorDocumentSession({ contentService: content, projectId: 'p' });
+      const session = new EditorDocumentSession({ contentService: content, projectId: copyNamed('p') });
       await session.acquire('a.ts');
       await session.acquire('b.ts');
       edit(session, 'a.ts', { at: 3, insert: '!' });
@@ -596,7 +601,7 @@ describe('EditorDocumentSession library declarations', () => {
         flusher = flush;
         return () => undefined;
       });
-      const session = new EditorDocumentSession({ contentService: content, projectId: 'p' });
+      const session = new EditorDocumentSession({ contentService: content, projectId: copyNamed('p') });
       await session.acquire('main.ts');
       edit(session, 'main.ts', { at: 3, insert: '!' });
       const pending = session.scheduleSave('main.ts');
@@ -610,7 +615,7 @@ describe('EditorDocumentSession library declarations', () => {
 
     it('writes the window when the session is disposed, and never writes it over a deleted file', async () => {
       const { content, contentChange } = service('one');
-      const session = new EditorDocumentSession({ contentService: content, projectId: 'p' });
+      const session = new EditorDocumentSession({ contentService: content, projectId: copyNamed('p') });
       await session.acquire('kept.ts');
       await session.acquire('gone.ts');
       edit(session, 'kept.ts', { at: 3, insert: '!' });
@@ -630,7 +635,7 @@ describe('EditorDocumentSession library declarations', () => {
 
     it('follows a rename while the window is open', async () => {
       const { content, contentChange } = service('one');
-      const session = new EditorDocumentSession({ contentService: content, projectId: 'p' });
+      const session = new EditorDocumentSession({ contentService: content, projectId: copyNamed('p') });
       await session.acquire('old.ts');
       edit(session, 'old.ts', { at: 3, insert: '!' });
       const pending = session.scheduleSave('old.ts');
@@ -645,7 +650,7 @@ describe('EditorDocumentSession library declarations', () => {
 
     it('refuses to schedule a save of a declaration or of no document', async () => {
       const { content } = service('one');
-      const session = new EditorDocumentSession({ contentService: content, projectId: 'p' });
+      const session = new EditorDocumentSession({ contentService: content, projectId: copyNamed('p') });
 
       await expect(session.scheduleSave('missing.ts')).rejects.toThrow('No active document');
       session.dispose();

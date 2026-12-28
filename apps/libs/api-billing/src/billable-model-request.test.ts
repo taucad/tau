@@ -14,6 +14,7 @@ import {
 import type { BillableModelRequest } from '@taucad/api-llm-gateway';
 import type { BillableModelProviderAdapter, BillableProviderWire } from '#billable-model-invocation.types.js';
 import type { ChatId } from '@taucad/agent-host/wire';
+import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
 
 const validPng = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
 const image = { type: 'image', mimeType: 'image/png', data: validPng } as const;
@@ -62,7 +63,7 @@ const capture = async (input: {
       attemptId: modelAttemptIdSchema.parse(`attempt-${input.providerKind}`),
       ...(input.chatId === undefined ? {} : { chatId: input.chatId }),
       invocationPurpose: input.invocationPurpose ?? 'generation',
-      modelId: input.modelId,
+      modelId: modelRouteIdSchema.parse(input.modelId),
       providerKind: input.providerKind,
       maxTokens: 16,
       systemPrompt: 'fixture-system',

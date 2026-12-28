@@ -32,6 +32,24 @@ import { qualifiedMeterContracts, validateCommercialPolicy } from '#billing-poli
 import type { CommercialPolicy } from '#billing-policy.js';
 import type { AccountSnapshot, QualifiedAdmissionInput, TerminalEvidence } from '#credit-ledger.types.js';
 import { testUserId } from '@taucad/types/testing/user-id.fixture';
+import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
+import { creditOperationIdSchema } from '@taucad/project-core/credit-operation-id';
+import { exampleId } from '@taucad/ids/testing';
+import {
+  billingBudgetIdSchema,
+  promotionProgramIdSchema,
+  reversalCaseIdSchema,
+  supplierRequestIdSchema,
+} from '@taucad/billing/ledger-ids';
+import {
+  billingRateIdSchema,
+  billingSubjectIdSchema,
+  creditTransactionIdSchema,
+  meterContractIdSchema,
+  policyActivationIdSchema,
+  supplierModelIdSchema,
+} from '@taucad/billing/billing-ids';
+import type { MeterContractId } from '@taucad/billing/billing-ids';
 
 const databaseUrl = process.env['BILLING_TEST_DATABASE_URL'];
 if (!databaseUrl) {
@@ -78,7 +96,7 @@ afterEach(async (context) => {
 type Fixture = Awaited<ReturnType<typeof createFixture>>;
 let ledgerHeadRevision = 0n;
 let ledgerHeadActivation: string | undefined;
-const ledgerMeterContracts: string[] = [];
+const ledgerMeterContracts: MeterContractId[] = [];
 
 const createFixture = async (
   assets?: {
@@ -109,9 +127,9 @@ const createFixture = async (
   const promotionPeriodEnd = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
   const sku = `sku-${suffix}`;
   const meterContractId = `meter-${suffix}`;
-  ledgerMeterContracts.push(meterContractId);
+  ledgerMeterContracts.push(exampleId(meterContractIdSchema, meterContractId));
   qualifiedMeterContracts.set(
-    meterContractId,
+    exampleId(meterContractIdSchema, meterContractId),
     new Set(partitionRates.map((item) => `${item.dimension}:${item.tier ?? ''}`)),
   );
   const validated = validateCommercialPolicy({
@@ -231,7 +249,7 @@ const createFixture = async (
 };
 
 const admission = (fixture: Fixture, attemptKey: string, authorizedAtoms: bigint): QualifiedAdmissionInput => {
-  qualifiedMeterContracts.set(fixture.meterContractId, new Set(['uncached_input:']));
+  qualifiedMeterContracts.set(exampleId(meterContractIdSchema, fixture.meterContractId), new Set(['uncached_input:']));
   return {
     environment: fixture.environment,
     authUserId: fixture.userId,
@@ -240,7 +258,7 @@ const admission = (fixture: Fixture, attemptKey: string, authorizedAtoms: bigint
     requestDigest: `sha256:${attemptKey}`,
     requestKeyVersion: 1,
     category: 'llm',
-    modelId: 'test-model',
+    modelId: exampleId(supplierModelIdSchema, 'test-model'),
     activity: 'test',
     sku: fixture.sku,
     maximumQuantities: [{ dimension: 'uncached_input', tier: null, quantity: authorizedAtoms }],
@@ -263,10 +281,13 @@ const publishFixturePolicy = async (
   const published = await firstPolicyService.publishPolicy({
     policyJson: JSON.stringify(policy),
     environment: fixture.environment,
-    activationId,
+    activationId: exampleId(policyActivationIdSchema, activationId),
     jobKey: `job-${randomUUID()}`,
     expectedHeadRevision: current.revision,
-    expectedPredecessorActivationId: current.currentActivationId ?? undefined,
+    expectedPredecessorActivationId:
+      current.currentActivationId === null
+        ? undefined
+        : exampleId(policyActivationIdSchema, current.currentActivationId),
     effectiveAt,
     replica: { schemaVersion: 1, meterContractIds: ledgerMeterContracts },
   });
@@ -481,8 +502,8 @@ describe('CreditLedgerService PostgreSQL foundation', () => {
     });
     expect(
       await firstLedger.applyReversalMutation({
-        accountId: fixture.accountId,
-        caseId: reversalId,
+        accountId: exampleId(billingSubjectIdSchema, fixture.accountId),
+        caseId: exampleId(reversalCaseIdSchema, reversalId),
         source: 'purchased',
         targetReversedAtoms: 30_000n,
         occurredAt: fixture.now,
@@ -505,7 +526,7 @@ describe('CreditLedgerService PostgreSQL foundation', () => {
     await firstLedger.markDispatchIntent(admittedA.operationId, 1n);
     const receiptA = await firstLedger.terminalizeOperation({
       operationId: admittedA.operationId,
-      accountId: fixture.accountId,
+      accountId: exampleId(billingSubjectIdSchema, fixture.accountId),
       requestDigest: 'sha256:attempt-a',
       expectedGeneration: 1n,
       evidence: {
@@ -523,7 +544,7 @@ describe('CreditLedgerService PostgreSQL foundation', () => {
     expect(
       await firstLedger.terminalizeOperation({
         operationId: admittedA.operationId,
-        accountId: fixture.accountId,
+        accountId: exampleId(billingSubjectIdSchema, fixture.accountId),
         requestDigest: 'sha256:attempt-a',
         expectedGeneration: 1n,
         evidence: { kind: 'provider_rejected' },
@@ -545,7 +566,7 @@ describe('CreditLedgerService PostgreSQL foundation', () => {
 
     const receiptB = await firstLedger.terminalizeOperation({
       operationId: admittedB.operationId,
-      accountId: fixture.accountId,
+      accountId: exampleId(billingSubjectIdSchema, fixture.accountId),
       requestDigest: 'sha256:attempt-b',
       expectedGeneration: 1n,
       evidence: { kind: 'provider_rejected' },
@@ -558,27 +579,27 @@ describe('CreditLedgerService PostgreSQL foundation', () => {
     const compensationId = `comp-${randomUUID()}`;
     expect(
       await firstLedger.applyCompensation({
-        accountId: fixture.accountId,
+        accountId: exampleId(billingSubjectIdSchema, fixture.accountId),
         originalTransactionId: receiptA.baseTransactionId,
-        compensationId,
+        compensationId: exampleId(creditTransactionIdSchema, compensationId),
         atoms: 10_000n,
         occurredAt: fixture.now,
       }),
     ).toBe(true);
     expect(
       await firstLedger.applyCompensation({
-        accountId: fixture.accountId,
+        accountId: exampleId(billingSubjectIdSchema, fixture.accountId),
         originalTransactionId: receiptA.baseTransactionId,
-        compensationId,
+        compensationId: exampleId(creditTransactionIdSchema, compensationId),
         atoms: 10_000n,
         occurredAt: fixture.now,
       }),
     ).toBe(false);
     await expect(
       firstLedger.applyCompensation({
-        accountId: fixture.accountId,
+        accountId: exampleId(billingSubjectIdSchema, fixture.accountId),
         originalTransactionId: receiptA.baseTransactionId,
-        compensationId: randomUUID(),
+        compensationId: exampleId(creditTransactionIdSchema, randomUUID()),
         atoms: receiptA.chargedAtoms + 1n,
         occurredAt: fixture.now,
       }),
@@ -612,7 +633,7 @@ describe('CreditLedgerService PostgreSQL foundation', () => {
     await firstLedger.markDispatchIntent(admitted.operationId, 1n);
     const receipt = await firstLedger.terminalizeOperation({
       operationId: admitted.operationId,
-      accountId: fixture.accountId,
+      accountId: exampleId(billingSubjectIdSchema, fixture.accountId),
       requestDigest: 'sha256:partial-compensation',
       expectedGeneration: 1n,
       evidence: {
@@ -637,16 +658,16 @@ describe('CreditLedgerService PostgreSQL foundation', () => {
       .insert(billingReversalCase)
       .values({ id: caseId, accountId: fixture.accountId, purchaseId, originalAtoms: 50n, source: 'purchased' });
     await firstLedger.applyReversalMutation({
-      accountId: fixture.accountId,
-      caseId,
+      accountId: exampleId(billingSubjectIdSchema, fixture.accountId),
+      caseId: exampleId(reversalCaseIdSchema, caseId),
       source: 'purchased',
       targetReversedAtoms: 50n,
       occurredAt: fixture.now,
     });
     const firstPartial = {
-      accountId: fixture.accountId,
+      accountId: exampleId(billingSubjectIdSchema, fixture.accountId),
       originalTransactionId: receipt.baseTransactionId,
-      compensationId: randomUUID(),
+      compensationId: exampleId(creditTransactionIdSchema, randomUUID()),
       atoms: 20n,
       occurredAt: fixture.now,
     };
@@ -668,16 +689,24 @@ describe('CreditLedgerService PostgreSQL foundation', () => {
     await expect(firstLedger.applyCompensation({ ...firstPartial, atoms: 21n })).rejects.toThrow(
       'owner or payload mismatch',
     );
-    const secondPartial = { ...firstPartial, compensationId: randomUUID(), atoms: 40n };
+    const secondPartial = {
+      ...firstPartial,
+      compensationId: exampleId(creditTransactionIdSchema, randomUUID()),
+      atoms: 40n,
+    };
     expect(await secondLedger.applyCompensation(secondPartial)).toBe(true);
     expect(await firstLedger.applyCompensation(secondPartial)).toBe(false);
     await expect(
-      firstLedger.applyCompensation({ ...firstPartial, compensationId: randomUUID(), atoms: 1n }),
+      firstLedger.applyCompensation({
+        ...firstPartial,
+        compensationId: exampleId(creditTransactionIdSchema, randomUUID()),
+        atoms: 1n,
+      }),
     ).rejects.toThrow('exceeds original charge');
     const other = await createFixture({ promoAtoms: 0n, planAtoms: 0n, purchasedAtoms: 0n });
-    await expect(firstLedger.applyCompensation({ ...firstPartial, accountId: other.accountId })).rejects.toThrow(
-      'owner or payload mismatch',
-    );
+    await expect(
+      firstLedger.applyCompensation({ ...firstPartial, accountId: exampleId(billingSubjectIdSchema, other.accountId) }),
+    ).rejects.toThrow('owner or payload mismatch');
     const journals = await firstDatabase
       .select()
       .from(schema.creditTransaction)
@@ -752,7 +781,7 @@ describe('CreditLedgerService PostgreSQL foundation', () => {
     await expect(
       firstLedger.terminalizeOperation({
         operationId: required(operationIds[0], 'operation id'),
-        accountId: otherAccountId,
+        accountId: exampleId(billingSubjectIdSchema, otherAccountId),
         requestDigest: request.requestDigest,
         expectedGeneration: 1n,
         evidence: { kind: 'provider_rejected' },
@@ -770,7 +799,7 @@ describe('CreditLedgerService PostgreSQL foundation', () => {
     expect(await firstLedger.markDispatchIntent(admitted.operationId, 1n)).toBe(true);
     const absorbedReceipt = await firstLedger.terminalizeOperation({
       operationId: admitted.operationId,
-      accountId: fixture.accountId,
+      accountId: exampleId(billingSubjectIdSchema, fixture.accountId),
       requestDigest: 'sha256:absorbed',
       expectedGeneration: 1n,
       evidence: { kind: 'absorbed_unknown' },
@@ -787,7 +816,7 @@ describe('CreditLedgerService PostgreSQL foundation', () => {
     });
     const lateReplay = await firstLedger.terminalizeOperation({
       operationId: admitted.operationId,
-      accountId: fixture.accountId,
+      accountId: exampleId(billingSubjectIdSchema, fixture.accountId),
       requestDigest: 'sha256:absorbed',
       expectedGeneration: 1n,
       evidence: { kind: 'provider_rejected' },
@@ -818,8 +847,8 @@ describe('CreditLedgerService PostgreSQL foundation', () => {
     });
     expect(
       await firstLedger.applyReversalMutation({
-        accountId: fixture.accountId,
-        caseId,
+        accountId: exampleId(billingSubjectIdSchema, fixture.accountId),
+        caseId: exampleId(reversalCaseIdSchema, caseId),
         source: 'purchased',
         targetReversedAtoms: 30n,
         occurredAt: new Date(),
@@ -848,8 +877,8 @@ describe('CreditLedgerService PostgreSQL foundation', () => {
       netAppliedAtoms: 0n,
     });
     await firstLedger.applyReversalMutation({
-      accountId: promoFixture.accountId,
-      caseId: promoCaseId,
+      accountId: exampleId(billingSubjectIdSchema, promoFixture.accountId),
+      caseId: exampleId(reversalCaseIdSchema, promoCaseId),
       source: 'purchased',
       targetReversedAtoms: 30n,
       occurredAt: new Date(),
@@ -870,7 +899,7 @@ describe('CreditLedgerService PostgreSQL foundation', () => {
       atoms: 25n,
       prepared: true,
     });
-    const grant = { accountId: fixture.accountId, causeId: purchaseId };
+    const grant = { accountId: exampleId(billingSubjectIdSchema, fixture.accountId), causeId: purchaseId };
     await expect(firstLedger.fulfillPaidPurchase(grant)).rejects.toThrow('not paid');
     await firstDatabase
       .update(billingPurchase)
@@ -884,7 +913,9 @@ describe('CreditLedgerService PostgreSQL foundation', () => {
     });
     expect(receipt.grantedAtoms).toBe(25n);
     expect(await firstLedger.fulfillPaidPurchase(grant)).toEqual(receipt);
-    await expect(firstLedger.fulfillPaidPurchase({ ...grant, accountId: 'other-account' })).rejects.toThrow();
+    await expect(
+      firstLedger.fulfillPaidPurchase({ ...grant, accountId: exampleId(billingSubjectIdSchema, 'other-account') }),
+    ).rejects.toThrow();
   });
 
   it('should issue a ceiling-limited promotion whole or zero under a global budget race', async () => {
@@ -907,12 +938,12 @@ describe('CreditLedgerService PostgreSQL foundation', () => {
     });
     const base = {
       environment: fixture.environment,
-      promotionProgramId: fixture.promotionProgramId,
+      promotionProgramId: exampleId(promotionProgramIdSchema, fixture.promotionProgramId),
       periodStart: fixture.promotionPeriodStart,
       periodEnd: fixture.promotionPeriodEnd,
       entitlementAtoms: 100n,
       accountCeilingAtoms: 50n,
-      budgetId: fixture.promotionBudgetId,
+      budgetId: exampleId(billingBudgetIdSchema, fixture.promotionBudgetId),
       occurredAt: fixture.now,
       enabled: true,
       replica: {
@@ -920,15 +951,18 @@ describe('CreditLedgerService PostgreSQL foundation', () => {
         meterContractIds: ledgerMeterContracts,
       },
     };
-    qualifiedMeterContracts.set(fixture.meterContractId, new Set(['uncached_input:']));
+    qualifiedMeterContracts.set(
+      exampleId(meterContractIdSchema, fixture.meterContractId),
+      new Set(['uncached_input:']),
+    );
     const issued = await Promise.all([
       firstLedger.applyPromotionIssuance({
         ...base,
-        accountId: fixture.accountId,
+        accountId: exampleId(billingSubjectIdSchema, fixture.accountId),
       }),
       secondLedger.applyPromotionIssuance({
         ...base,
-        accountId: secondAccountId,
+        accountId: exampleId(billingSubjectIdSchema, secondAccountId),
       }),
     ]);
     expect(issued.sort((a, b) => Number(a) - Number(b))).toEqual([false, true]);
@@ -951,10 +985,11 @@ describe('CreditLedgerService PostgreSQL foundation', () => {
       await firstPolicyService.publishPolicy({
         policyJson: validatedPolicy.canonicalContent,
         environment: fixture.environment,
-        activationId,
+        activationId: exampleId(policyActivationIdSchema, activationId),
         jobKey: randomUUID(),
         expectedHeadRevision: ledgerHeadRevision,
-        expectedPredecessorActivationId: ledgerHeadActivation,
+        expectedPredecessorActivationId:
+          ledgerHeadActivation === undefined ? undefined : exampleId(policyActivationIdSchema, ledgerHeadActivation),
         replica: { schemaVersion: 1, meterContractIds: ledgerMeterContracts },
       });
       ledgerHeadRevision += 1n;
@@ -966,7 +1001,12 @@ describe('CreditLedgerService PostgreSQL foundation', () => {
       policyVersion: randomUUID(),
       promotionalIssuance: { enabled: false, budgetCreditAtoms: '0', offer: null },
     });
-    expect(await firstLedger.applyPromotionIssuance({ ...base, accountId: fixture.accountId })).toBe(false);
+    expect(
+      await firstLedger.applyPromotionIssuance({
+        ...base,
+        accountId: exampleId(billingSubjectIdSchema, fixture.accountId),
+      }),
+    ).toBe(false);
     const { purchaseId: paidDuringOffId } = await seedPaidPurchase({
       database: firstDatabase,
       accountId: fixture.accountId,
@@ -985,19 +1025,24 @@ describe('CreditLedgerService PostgreSQL foundation', () => {
     await firstPolicyService.publishPolicy({
       policyJson: JSON.stringify({ ...fixture.canonicalPolicy, policyVersion: randomUUID() }),
       environment: fixture.environment,
-      activationId: futureActivationId,
+      activationId: exampleId(policyActivationIdSchema, futureActivationId),
       jobKey: `future-${randomUUID()}`,
       expectedHeadRevision: ledgerHeadRevision,
-      expectedPredecessorActivationId: offActivationId,
+      expectedPredecessorActivationId: exampleId(policyActivationIdSchema, offActivationId),
       effectiveAt: new Date(Date.now() + 3_600_000),
       replica: { schemaVersion: 1, meterContractIds: ledgerMeterContracts },
     });
     ledgerHeadRevision += 1n;
     ledgerHeadActivation = futureActivationId;
-    expect(await firstLedger.applyPromotionIssuance({ ...base, accountId: fixture.accountId })).toBe(false);
+    expect(
+      await firstLedger.applyPromotionIssuance({
+        ...base,
+        accountId: exampleId(billingSubjectIdSchema, fixture.accountId),
+      }),
+    ).toBe(false);
     await firstPolicyService.cancelPendingActivation({
       environment: fixture.environment,
-      activationId: futureActivationId,
+      activationId: exampleId(policyActivationIdSchema, futureActivationId),
       jobKey: `cancel-${randomUUID()}`,
       expectedHeadRevision: ledgerHeadRevision,
     });
@@ -1033,9 +1078,9 @@ describe('CreditLedgerService PostgreSQL foundation', () => {
     expect(
       await firstLedger.applyPromotionIssuance({
         ...base,
-        budgetId: replayBudgetId,
+        budgetId: exampleId(billingBudgetIdSchema, replayBudgetId),
         accountCeilingAtoms: 100n,
-        accountId: winnerAccountId,
+        accountId: exampleId(billingSubjectIdSchema, winnerAccountId),
       }),
     ).toBe(false);
     const issuanceRows = await firstDatabase
@@ -1059,7 +1104,7 @@ describe('CreditLedgerService PostgreSQL foundation', () => {
     await firstLedger.markDispatchIntent(admitted.operationId, 1n);
     const receipt = await firstLedger.terminalizeOperation({
       operationId: admitted.operationId,
-      accountId: fixture.accountId,
+      accountId: exampleId(billingSubjectIdSchema, fixture.accountId),
       requestDigest: 'sha256:overrun',
       expectedGeneration: 1n,
       evidence: {
@@ -1124,10 +1169,11 @@ describe('CreditLedgerService PostgreSQL foundation', () => {
     await firstPolicyService.publishPolicy({
       policyJson: nextPolicy.canonicalContent,
       environment: fixture.environment,
-      activationId: nextActivationId,
+      activationId: exampleId(policyActivationIdSchema, nextActivationId),
       jobKey: randomUUID(),
       expectedHeadRevision: ledgerHeadRevision,
-      expectedPredecessorActivationId: ledgerHeadActivation,
+      expectedPredecessorActivationId:
+        ledgerHeadActivation === undefined ? undefined : exampleId(policyActivationIdSchema, ledgerHeadActivation),
       replica: { schemaVersion: 1, meterContractIds: ledgerMeterContracts },
     });
     ledgerHeadRevision += 1n;
@@ -1136,7 +1182,7 @@ describe('CreditLedgerService PostgreSQL foundation', () => {
     await firstLedger.markDispatchIntent(oldAdmission.operationId, 1n);
     const oldReceipt = await firstLedger.terminalizeOperation({
       operationId: oldAdmission.operationId,
-      accountId: fixture.accountId,
+      accountId: exampleId(billingSubjectIdSchema, fixture.accountId),
       requestDigest: 'sha256:old-policy',
       expectedGeneration: 1n,
       evidence: {
@@ -1173,7 +1219,7 @@ describe('CreditLedgerService PostgreSQL foundation', () => {
     await firstLedger.markDispatchIntent(admitted.operationId, 1n);
     const receipt = await firstLedger.terminalizeOperation({
       operationId: admitted.operationId,
-      accountId: fixture.accountId,
+      accountId: exampleId(billingSubjectIdSchema, fixture.accountId),
       requestDigest: 'sha256:huge-retail',
       expectedGeneration: 1n,
       evidence: {
@@ -1213,7 +1259,7 @@ describe('CreditLedgerService PostgreSQL foundation', () => {
       await firstLedger.markDispatchIntent(admitted.operationId, 1n);
       const receipt = await firstLedger.terminalizeOperation({
         operationId: admitted.operationId,
-        accountId: fixture.accountId,
+        accountId: exampleId(billingSubjectIdSchema, fixture.accountId),
         requestDigest: `sha256:${attemptKey}`,
         expectedGeneration: 1n,
         evidence: {
@@ -1226,7 +1272,7 @@ describe('CreditLedgerService PostgreSQL foundation', () => {
       expect(receipt.chargedAtoms).toBe(expected);
       const replay = await firstLedger.terminalizeOperation({
         operationId: admitted.operationId,
-        accountId: fixture.accountId,
+        accountId: exampleId(billingSubjectIdSchema, fixture.accountId),
         requestDigest: `sha256:${attemptKey}`,
         expectedGeneration: 1n,
         evidence: { kind: 'provider_rejected' },
@@ -1267,7 +1313,7 @@ describe('CreditLedgerService PostgreSQL foundation', () => {
     await firstLedger.markDispatchIntent(pinned.operationId, 1n);
     const receipt = await firstLedger.terminalizeOperation({
       operationId: pinned.operationId,
-      accountId: fixture.accountId,
+      accountId: exampleId(billingSubjectIdSchema, fixture.accountId),
       requestDigest: 'sha256:r3-pinned',
       expectedGeneration: 1n,
       evidence: {
@@ -1289,13 +1335,13 @@ describe('CreditLedgerService PostgreSQL foundation', () => {
     const fixture = await createFixture({ promoAtoms: 0n, planAtoms: 0n, purchasedAtoms: 0n });
     const promotionInput = {
       environment: fixture.environment,
-      accountId: fixture.accountId,
-      promotionProgramId: fixture.promotionProgramId,
+      accountId: exampleId(billingSubjectIdSchema, fixture.accountId),
+      promotionProgramId: exampleId(promotionProgramIdSchema, fixture.promotionProgramId),
       periodStart: fixture.promotionPeriodStart,
       periodEnd: fixture.promotionPeriodEnd,
       entitlementAtoms: 100n,
       accountCeilingAtoms: 50n,
-      budgetId: fixture.promotionBudgetId,
+      budgetId: exampleId(billingBudgetIdSchema, fixture.promotionBudgetId),
       occurredAt: fixture.now,
       enabled: true,
       replica: { schemaVersion: 1, meterContractIds: ledgerMeterContracts },
@@ -1384,7 +1430,7 @@ describe('CreditLedgerService PostgreSQL foundation', () => {
     const fixture = await createFixture({ promoAtoms: 0n, planAtoms: 0n, purchasedAtoms: 10n });
     const admitted = await firstLedger.admitOperation({
       ...admission(fixture, 'together-model', 1n),
-      modelId: 'moonshotai/Kimi-K3.1-Pro',
+      modelId: exampleId(supplierModelIdSchema, 'moonshotai/Kimi-K3.1-Pro'),
       providerId: 'together',
     });
     if (admitted.status !== 'admitted') {
@@ -1419,7 +1465,7 @@ describe('CreditLedgerService PostgreSQL foundation', () => {
     expect(await firstLedger.markDispatchIntent(admitted.operationId, admitted.generation)).toBe(false);
     await firstLedger.terminalizeOperation({
       operationId: admitted.operationId,
-      accountId: fixture.accountId,
+      accountId: exampleId(billingSubjectIdSchema, fixture.accountId),
       requestDigest: 'sha256:history-time',
       expectedGeneration: admitted.generation,
       evidence: {
@@ -1443,7 +1489,7 @@ describe('CreditLedgerService PostgreSQL foundation', () => {
     await firstLedger.markDispatchIntent(partial.operationId, partial.generation);
     const result = await firstLedger.terminalizeOperation({
       operationId: partial.operationId,
-      accountId: fixture.accountId,
+      accountId: exampleId(billingSubjectIdSchema, fixture.accountId),
       requestDigest: 'sha256:history-partial',
       expectedGeneration: partial.generation,
       evidence: {
@@ -1478,7 +1524,7 @@ describe('CreditLedgerService PostgreSQL foundation', () => {
     }
     await firstLedger.terminalizeOperation({
       operationId: release.operationId,
-      accountId: fixture.accountId,
+      accountId: exampleId(billingSubjectIdSchema, fixture.accountId),
       requestDigest: 'sha256:history-release',
       expectedGeneration: release.generation,
       evidence: { kind: 'provider_rejected' },
@@ -1517,7 +1563,7 @@ describe('CreditLedgerService PostgreSQL foundation', () => {
       };
       const receipt = await firstLedger.terminalizeOperation({
         operationId: admitted.operationId,
-        accountId: fixture.accountId,
+        accountId: exampleId(billingSubjectIdSchema, fixture.accountId),
         requestDigest: `sha256:${attemptKey}`,
         expectedGeneration: admitted.generation,
         evidence,
@@ -1558,7 +1604,7 @@ describe('CreditLedgerService PostgreSQL foundation', () => {
     const scopedClaim = {
       environment: fixture.environment,
       category: 'llm',
-      accountId: fixture.accountId,
+      accountId: exampleId(billingSubjectIdSchema, fixture.accountId),
       pool: 'primary',
       limit: 100,
     } satisfies Parameters<CreditLedgerService['claimDueOperations']>[0];
@@ -1572,7 +1618,7 @@ describe('CreditLedgerService PostgreSQL foundation', () => {
     await expect(
       firstLedger.terminalizeOperation({
         operationId: admitted.operationId,
-        accountId: fixture.accountId,
+        accountId: exampleId(billingSubjectIdSchema, fixture.accountId),
         requestDigest: 'sha256:lost-ack',
         expectedGeneration: 1n,
         evidence: { kind: 'provider_rejected' },
@@ -1584,7 +1630,7 @@ describe('CreditLedgerService PostgreSQL foundation', () => {
 
 describe('credit ledger source arithmetic', () => {
   const account = (overrides: Partial<AccountSnapshot> = {}): AccountSnapshot => ({
-    accountId: 'account',
+    accountId: exampleId(billingSubjectIdSchema, 'account'),
     promoAtoms: 20n,
     planAtoms: 30n,
     purchasedAtoms: 50n,
@@ -1658,7 +1704,7 @@ describe('LLM durable evidence and fenced recovery', () => {
       expect(await firstLedger.getDispatchTimeRemaining(admitted.operationId, admitted.generation)).toBeGreaterThan(0);
       const identity = {
         operationId: admitted.operationId,
-        accountId: fixture.accountId,
+        accountId: exampleId(billingSubjectIdSchema, fixture.accountId),
         requestDigest: request.requestDigest,
       };
       const evidence: TerminalEvidence = {
@@ -1731,7 +1777,7 @@ describe('LLM durable evidence and fenced recovery', () => {
       }
       const identity = {
         operationId: admitted.operationId,
-        accountId: fixture.accountId,
+        accountId: exampleId(billingSubjectIdSchema, fixture.accountId),
         requestDigest: request.requestDigest,
       };
       if (dispatched) {
@@ -1747,7 +1793,7 @@ describe('LLM durable evidence and fenced recovery', () => {
             meterItems: [{ dimension: 'uncached_input', tier: null, quantity: 2n }],
             normalizationEvidence: {
               version: 'partial-v1',
-              providerRequestId: 'partial-request',
+              providerRequestId: exampleId(supplierRequestIdSchema, 'partial-request'),
               fields: { input: '2' },
             },
           },
@@ -1813,13 +1859,13 @@ describe('LLM durable evidence and fenced recovery', () => {
     }
     await firstLedger.recordInvocationEvidence({
       operationId: helper.operationId,
-      accountId: fixture.accountId,
+      accountId: exampleId(billingSubjectIdSchema, fixture.accountId),
       requestDigest: helperRequest.requestDigest,
       evidence: { kind: 'provider_rejected' },
     });
     await firstLedger.terminalizeOperation({
       operationId: helper.operationId,
-      accountId: fixture.accountId,
+      accountId: exampleId(billingSubjectIdSchema, fixture.accountId),
       requestDigest: helperRequest.requestDigest,
       expectedGeneration: helper.generation,
       evidence: { kind: 'provider_rejected' },
@@ -1958,7 +2004,7 @@ describe('LLM durable evidence and fenced recovery', () => {
       firstLedger.claimDueOperations({
         environment: fixture.environment,
         category: 'llm',
-        accountId: fixture.accountId,
+        accountId: exampleId(billingSubjectIdSchema, fixture.accountId),
         pool: 'primary',
         limit: 1,
       }),
@@ -2073,7 +2119,7 @@ it.each([
   await firstLedger.markDispatchIntent(admitted.operationId, admitted.generation);
   const identity = {
     operationId: admitted.operationId,
-    accountId: fixture.accountId,
+    accountId: exampleId(billingSubjectIdSchema, fixture.accountId),
     requestDigest: request.requestDigest,
   };
   await firstLedger.recordInvocationEvidence({
@@ -2116,7 +2162,7 @@ it.each([
     const fixture = await createFixture(undefined, undefined, partitions);
     const request = fundedInvocation(fixture, randomUUID());
     qualifiedMeterContracts.set(
-      fixture.meterContractId,
+      exampleId(meterContractIdSchema, fixture.meterContractId),
       new Set(partitions.map((item) => `${item.dimension}:${item.tier ?? ''}`)),
     );
     request.maximumQuantities = partitions.map((item) => ({
@@ -2149,7 +2195,7 @@ it.each([
     await firstLedger.markDispatchIntent(admitted.operationId, admitted.generation);
     const identity = {
       operationId: admitted.operationId,
-      accountId: fixture.accountId,
+      accountId: exampleId(billingSubjectIdSchema, fixture.accountId),
       requestDigest: request.requestDigest,
     };
     // Each partition is under ten; their sum is twelve. Retail remains below A.
@@ -2222,18 +2268,21 @@ it('should deny only the SKU whose meter contract this replica retired', async (
   const retiredContract = `retired-meter-${suffix}`;
   const retiredSku = `retired-sku-${suffix}`;
   const retiredRateId = `retired-rate-${suffix}`;
-  ledgerMeterContracts.push(retiredContract);
-  qualifiedMeterContracts.set(retiredContract, new Set(['uncached_input:']));
+  ledgerMeterContracts.push(exampleId(meterContractIdSchema, retiredContract));
+  qualifiedMeterContracts.set(exampleId(meterContractIdSchema, retiredContract), new Set(['uncached_input:']));
   const base = fixture.canonicalPolicy;
   await publishFixturePolicy(fixture, {
     ...base,
     policyVersion: `${base.policyVersion}-retired`,
-    fleet: { minimumSchemaVersion: 1, meterContractIds: [...base.fleet.meterContractIds, retiredContract] },
+    fleet: {
+      minimumSchemaVersion: 1,
+      meterContractIds: [...base.fleet.meterContractIds, exampleId(meterContractIdSchema, retiredContract)],
+    },
     rates: [
       ...base.rates,
       {
-        rateId: retiredRateId,
-        meterContractId: retiredContract,
+        rateId: exampleId(billingRateIdSchema, retiredRateId),
+        meterContractId: exampleId(meterContractIdSchema, retiredContract),
         dimension: 'uncached_input',
         tier: null,
         unit: 'token',
@@ -2245,10 +2294,10 @@ it('should deny only the SKU whose meter contract this replica retired', async (
     routes: [
       ...base.routes,
       {
-        routeId: `retired-route-${suffix}`,
+        routeId: exampleId(modelRouteIdSchema, `retired-route-${suffix}`),
         sku: retiredSku,
-        meterContractId: retiredContract,
-        rateIds: [retiredRateId],
+        meterContractId: exampleId(meterContractIdSchema, retiredContract),
+        rateIds: [exampleId(billingRateIdSchema, retiredRateId)],
         enabled: true,
       },
     ],
@@ -2256,7 +2305,7 @@ it('should deny only the SKU whose meter contract this replica retired', async (
 
   const request = admission(fixture, `retired-${suffix}`, 10n);
   // The catalogue drops the route after publication; the policy document keeps it.
-  qualifiedMeterContracts.delete(retiredContract);
+  qualifiedMeterContracts.delete(exampleId(meterContractIdSchema, retiredContract));
   const eligibility = {
     environment: fixture.environment,
     authUserId: fixture.userId,
@@ -2299,16 +2348,16 @@ it('should settle a long-context downgrade from a pinned policy naming a route t
   const suffix = randomUUID();
   const longContextSku = `${fixture.sku}:long-context`;
   const retiredContract = `settle-retired-meter-${suffix}`;
-  ledgerMeterContracts.push(retiredContract);
-  qualifiedMeterContracts.set(retiredContract, new Set(['uncached_input:']));
+  ledgerMeterContracts.push(exampleId(meterContractIdSchema, retiredContract));
+  qualifiedMeterContracts.set(exampleId(meterContractIdSchema, retiredContract), new Set(['uncached_input:']));
   const base = fixture.canonicalPolicy;
   const rate = (
     rateId: string,
     meterContractId: string,
     numeratorCreditAtoms: string,
   ): CommercialPolicy['rates'][number] => ({
-    rateId,
-    meterContractId,
+    rateId: exampleId(billingRateIdSchema, rateId),
+    meterContractId: exampleId(meterContractIdSchema, meterContractId),
     dimension: 'uncached_input',
     tier: null,
     unit: 'token',
@@ -2319,7 +2368,10 @@ it('should settle a long-context downgrade from a pinned policy naming a route t
   await publishFixturePolicy(fixture, {
     ...base,
     policyVersion: `${base.policyVersion}-tiered`,
-    fleet: { minimumSchemaVersion: 1, meterContractIds: [...base.fleet.meterContractIds, retiredContract] },
+    fleet: {
+      minimumSchemaVersion: 1,
+      meterContractIds: [...base.fleet.meterContractIds, exampleId(meterContractIdSchema, retiredContract)],
+    },
     rates: [
       ...base.rates.map((existing) => ({
         ...existing,
@@ -2331,17 +2383,17 @@ it('should settle a long-context downgrade from a pinned policy naming a route t
     routes: [
       ...base.routes,
       {
-        routeId: `long-route-${suffix}`,
+        routeId: exampleId(modelRouteIdSchema, `long-route-${suffix}`),
         sku: longContextSku,
-        meterContractId: fixture.meterContractId,
-        rateIds: [`long-rate-${suffix}`],
+        meterContractId: exampleId(meterContractIdSchema, fixture.meterContractId),
+        rateIds: [exampleId(billingRateIdSchema, `long-rate-${suffix}`)],
         enabled: true,
       },
       {
-        routeId: `settle-retired-route-${suffix}`,
+        routeId: exampleId(modelRouteIdSchema, `settle-retired-route-${suffix}`),
         sku: `settle-retired-sku-${suffix}`,
-        meterContractId: retiredContract,
-        rateIds: [`retired-rate-${suffix}`],
+        meterContractId: exampleId(meterContractIdSchema, retiredContract),
+        rateIds: [exampleId(billingRateIdSchema, `retired-rate-${suffix}`)],
         enabled: true,
       },
     ],
@@ -2369,10 +2421,10 @@ it('should settle a long-context downgrade from a pinned policy naming a route t
   await firstLedger.markDispatchIntent(admitted.operationId, admitted.generation);
 
   // Only now does the catalogue retire the unrelated route the pinned document still enables.
-  qualifiedMeterContracts.delete(retiredContract);
+  qualifiedMeterContracts.delete(exampleId(meterContractIdSchema, retiredContract));
   const identity = {
     operationId: admitted.operationId,
-    accountId: fixture.accountId,
+    accountId: exampleId(billingSubjectIdSchema, fixture.accountId),
     requestDigest: request.requestDigest,
   };
   const evidence: TerminalEvidence = {
@@ -2507,7 +2559,7 @@ describe('dispatch/customer CHECK (GI-S2, GI-R2)', () => {
     }
     const identity = {
       operationId: admitted.operationId,
-      accountId: fixture.accountId,
+      accountId: exampleId(billingSubjectIdSchema, fixture.accountId),
       requestDigest: request.requestDigest,
     };
     const evidence: TerminalEvidence = {
@@ -2596,7 +2648,11 @@ describe('credit operation model (GI-S2, GI-A4)', () => {
       .select()
       .from(creditOperation)
       .where(and(eq(creditOperation.accountId, accountId), eq(creditOperation.attemptKey, request.attemptKey)));
-    const identity = before && { operationId: before.id, accountId, requestDigest: request.requestDigest };
+    const identity = before && {
+      operationId: exampleId(creditOperationIdSchema, before.id),
+      accountId: exampleId(billingSubjectIdSchema, accountId),
+      requestDigest: request.requestDigest,
+    };
     const generation = (stale: boolean): bigint => (before?.generation ?? 0n) - (stale ? 1n : 0n);
     switch (command.kind) {
       case 'admit': {
@@ -2647,7 +2703,11 @@ describe('credit operation model (GI-S2, GI-A4)', () => {
         return before.customerState === 'pending' ? 'applied' : 'replayed';
       }
       case 'recover': {
-        await firstLedger.recoverDueLlmOperations({ environment, limit: 1, accountId });
+        await firstLedger.recoverDueLlmOperations({
+          environment,
+          limit: 1,
+          accountId: exampleId(billingSubjectIdSchema, accountId),
+        });
         return undefined;
       }
       case 'tick': {
@@ -2847,7 +2907,7 @@ describe('admission without supplier state', () => {
     };
     const identity = {
       operationId: settled.operationId,
-      accountId: fixture.accountId,
+      accountId: exampleId(billingSubjectIdSchema, fixture.accountId),
       requestDigest: settledRequest.requestDigest,
     };
     await firstLedger.recordInvocationEvidence({ ...identity, evidence });
@@ -2944,7 +3004,7 @@ describe('post-hoc supplier metering', () => {
       invocation: { ...qualified.invocation, supplierRates: [...qualified.invocation.supplierRates] },
     };
     qualifiedMeterContracts.set(
-      fixture.meterContractId,
+      exampleId(meterContractIdSchema, fixture.meterContractId),
       new Set(partitions.map(({ dimension, tier }) => `${dimension}:${tier ?? ''}`)),
     );
     const admitted = await firstLedger.admitOperation(request);
@@ -2958,7 +3018,7 @@ describe('post-hoc supplier metering', () => {
       dimensions: new Set(partitions.map(({ dimension, tier }) => `${dimension}:${tier ?? ''}`)),
       identity: {
         operationId: admitted.operationId,
-        accountId: fixture.accountId,
+        accountId: exampleId(billingSubjectIdSchema, fixture.accountId),
         requestDigest: request.requestDigest,
       },
     };

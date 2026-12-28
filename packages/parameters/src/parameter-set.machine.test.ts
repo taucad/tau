@@ -8,9 +8,10 @@ import { planParameterChange } from '#planning.js';
 import type { ParameterChange } from '#planning.js';
 import type { ParameterSetOutcome, ParameterSetRequest } from '#types.js';
 import type { ParameterSnapshot } from '#snapshot.js';
+import { parameterRequestIdSchema } from '@taucad/project-core/parameter-request-id';
 
 const groupRequest = (requestId: string, harness: { snapshot: ParameterSnapshot }): ParameterSetRequest => ({
-  requestId,
+  requestId: parameterRequestIdSchema.parse(requestId),
   fingerprint: requestId,
   pressure: 'final',
   expected: harness.snapshot.identity,
@@ -157,7 +158,7 @@ it('should accept a command after a readback that found foreign bytes', async ()
   await expect(submitParameterRequest(actor, groupRequest('after', fixture))).resolves.toMatchObject({
     status: 'committed',
   });
-  expect(settled.filter(({ requestId }) => requestId === 'uncertain')).toHaveLength(1);
+  expect(settled.filter(({ requestId }) => requestId === parameterRequestIdSchema.parse('uncertain'))).toHaveLength(1);
   actor.stop();
 });
 
@@ -232,7 +233,7 @@ it('cancels a queued command once without planning or applying it', async () => 
   const active = harness.submit(groupRequest('active', harness));
   await waitFor(harness.actor, (state) => state.matches({ open: 'applying' }));
   const pending = harness.submit(groupRequest('pending', harness));
-  harness.actor.send({ type: 'cancel', requestId: 'pending' });
+  harness.actor.send({ type: 'cancel', requestId: parameterRequestIdSchema.parse('pending') });
   await expect(pending).resolves.toEqual({ status: 'cancelled-before-apply', requestId: 'pending' });
   gate.resolve();
   await expect(active).resolves.toMatchObject({ status: 'committed' });
@@ -262,7 +263,7 @@ it('settles immediate startup submission and three edits with one load and no se
   let expected = snapshot.identity;
   for (const value of [30, 40, 50]) {
     const request: ParameterSetRequest = {
-      requestId: `edit:${value}`,
+      requestId: parameterRequestIdSchema.parse(`edit:${value}`),
       fingerprint: `label:${value}`,
       pressure: 'final',
       expected,
@@ -289,7 +290,7 @@ it('settles immediate startup submission and three edits with one load and no se
 it('refuses a re-delivered group creation from the record, without a durable receipt', async () => {
   const harness = await parameterSetHarness();
   const request: ParameterSetRequest = {
-    requestId: 'duplicate',
+    requestId: parameterRequestIdSchema.parse('duplicate'),
     fingerprint: 'untrusted-label',
     pressure: 'final',
     expected: harness.snapshot.identity,
@@ -306,7 +307,7 @@ it('rejects a reused request id while its original command is still in flight', 
   const gate = Promise.withResolvers<void>();
   const harness = await parameterSetHarness(false, { gate: gate.promise });
   const request: ParameterSetRequest = {
-    requestId: 'reused',
+    requestId: parameterRequestIdSchema.parse('reused'),
     fingerprint: 'label',
     pressure: 'final',
     expected: harness.snapshot.identity,
@@ -328,7 +329,7 @@ it('does not let a collision settle the original command and drains an escaped w
   const gate = Promise.withResolvers<void>();
   const harness = await parameterSetHarness(false, { gate: gate.promise });
   const request: ParameterSetRequest = {
-    requestId: 'in-flight',
+    requestId: parameterRequestIdSchema.parse('in-flight'),
     fingerprint: 'label',
     pressure: 'final',
     expected: harness.snapshot.identity,
@@ -351,7 +352,7 @@ it('does not let a collision settle the original command and drains an escaped w
 it('recovers a lost acknowledgement once without replaying the write', async () => {
   const harness = await parameterSetHarness(false, { loseReply: true });
   const result = await harness.submit({
-    requestId: 'lost',
+    requestId: parameterRequestIdSchema.parse('lost'),
     fingerprint: 'label',
     pressure: 'final',
     expected: harness.snapshot.identity,
@@ -366,7 +367,7 @@ it('settles queued commands on close while preserving an active checked write', 
   const gate = Promise.withResolvers<void>();
   const harness = await parameterSetHarness(false, { gate: gate.promise });
   const request: ParameterSetRequest = {
-    requestId: 'active',
+    requestId: parameterRequestIdSchema.parse('active'),
     fingerprint: 'label',
     pressure: 'final',
     expected: harness.snapshot.identity,
@@ -376,7 +377,7 @@ it('settles queued commands on close while preserving an active checked write', 
   await waitFor(harness.actor, (state) => state.matches({ open: 'applying' }));
   const pending = harness.submit({
     ...request,
-    requestId: 'pending',
+    requestId: parameterRequestIdSchema.parse('pending'),
     operation: { kind: 'create-group', group: 'third' },
   });
   harness.actor.send({ type: 'close' });
@@ -390,7 +391,7 @@ it('keeps invalid drafts open and settles a command across immediate re-resoluti
   const harness = await parameterSetHarness();
   harness.actor.send({ type: 'resolve' });
   const result = await harness.submit({
-    requestId: 'overlap',
+    requestId: parameterRequestIdSchema.parse('overlap'),
     fingerprint: 'label',
     pressure: 'final',
     expected: harness.snapshot.identity,
@@ -410,7 +411,7 @@ it('coalesces queued edits, settles every superseded request, and preserves fina
   const gate = Promise.withResolvers<void>();
   const harness = await parameterSetHarness(false, { gate: gate.promise });
   const request: ParameterSetRequest = {
-    requestId: 'active',
+    requestId: parameterRequestIdSchema.parse('active'),
     fingerprint: 'active',
     pressure: 'final',
     expected: harness.snapshot.identity,
@@ -418,10 +419,18 @@ it('coalesces queued edits, settles every superseded request, and preserves fina
   };
   const active = harness.submit(request);
   await waitFor(harness.actor, (snapshot) => snapshot.matches({ open: 'applying' }));
-  const transientA = harness.submit({ ...request, requestId: 'transient-a', pressure: 'transient' });
-  const transientB = harness.submit({ ...request, requestId: 'transient-b', pressure: 'transient' });
-  const final = harness.submit({ ...request, requestId: 'final' });
-  const late = harness.submit({ ...request, requestId: 'late', pressure: 'transient' });
+  const transientA = harness.submit({
+    ...request,
+    requestId: parameterRequestIdSchema.parse('transient-a'),
+    pressure: 'transient',
+  });
+  const transientB = harness.submit({
+    ...request,
+    requestId: parameterRequestIdSchema.parse('transient-b'),
+    pressure: 'transient',
+  });
+  const final = harness.submit({ ...request, requestId: parameterRequestIdSchema.parse('final') });
+  const late = harness.submit({ ...request, requestId: parameterRequestIdSchema.parse('late'), pressure: 'transient' });
   // Transients for the same operation displace each other; the final is never displaced and a later
   // transient queues behind it instead of being refused.
   expect(harness.actor.getSnapshot().context.pending.map(({ requestId }) => requestId)).toEqual(['final', 'late']);
@@ -493,7 +502,7 @@ it('rejects unsafe and over-budget requests before retaining or invoking them', 
   for (const [index, value] of invalid.entries()) {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- Exercise the public actor's untyped admission boundary.
     const request = {
-      requestId: `invalid:${index}`,
+      requestId: parameterRequestIdSchema.parse(`invalid:${index}`),
       fingerprint: 'invalid',
       expected: harness.snapshot.identity,
       pressure: 'final',
@@ -511,6 +520,22 @@ it('rejects unsafe and over-budget requests before retaining or invoking them', 
   harness.actor.stop();
 });
 
+it('answers a request it cannot read under its own id, or as unknown when the id is not one', async () => {
+  const harness = await parameterSetHarness();
+  await waitFor(harness.actor, (snapshot) => snapshot.matches({ open: 'ready' }));
+  const answered: string[] = [];
+  harness.actor.on('settled', (event) => {
+    answered.push(event.outcome.requestId);
+  });
+  const requests = ['kept', 'i'.repeat(257), '', 7].map((requestId) => JSON.stringify({ requestId }));
+  for (const text of requests) {
+    harness.actor.send({ type: 'submit', request: JSON.parse(text) as ParameterSetRequest });
+  }
+
+  expect(answered).toEqual(['kept', 'unknown', 'unknown', 'unknown']);
+  harness.actor.stop();
+});
+
 /**
  * The filesystem worker delivers `fileWritten` asynchronously, so every commit echoes back as a
  * change. The echo must never reject the command that follows it.
@@ -522,7 +547,7 @@ const widthEdit = (
   value: number,
   expected: ParameterSetRequest['expected'],
 ): ParameterSetRequest => ({
-  requestId,
+  requestId: parameterRequestIdSchema.parse(requestId),
   expected,
   pressure: 'final',
   operation: {
@@ -983,7 +1008,7 @@ const freshProjectActor = async () => {
   });
   await waitFor(actor, (state) => state.matches({ open: 'ready' }));
   const widthRequest = (requestId: string, value: number): ParameterSetRequest => ({
-    requestId,
+    requestId: parameterRequestIdSchema.parse(requestId),
     fingerprint: requestId,
     pressure: 'final',
     expected: actor.getSnapshot().context.current!.identity,
@@ -1087,7 +1112,7 @@ const widthGroupEdit = (
   edit: Readonly<{ value: number; base: number; editor: string }>,
   expected: ParameterSetRequest['expected'],
 ): ParameterSetRequest => ({
-  requestId,
+  requestId: parameterRequestIdSchema.parse(requestId),
   expected,
   pressure: 'final',
   operation: {

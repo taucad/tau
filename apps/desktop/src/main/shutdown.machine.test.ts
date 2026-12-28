@@ -12,6 +12,7 @@ import type {
   ShutdownResult,
   ShutdownStage,
 } from '#main/shutdown.machine.js';
+import { quitAttemptIdSchema } from '@taucad/types/desktop-ids';
 
 const results: readonly ShutdownResult[] = [
   'clear',
@@ -27,7 +28,9 @@ const results: readonly ShutdownResult[] = [
 ];
 const publicEvents: readonly ShutdownMachineEvent[] = [
   { type: 'quit' },
-  ...results.map((result): ShutdownMachineEvent => ({ type: 'done', attemptId: 'test:1', result })),
+  ...results.map(
+    (result): ShutdownMachineEvent => ({ type: 'done', attemptId: quitAttemptIdSchema.parse('test:1'), result }),
+  ),
 ];
 const harness = () => {
   const effects: ShutdownStage[] = [];
@@ -85,7 +88,7 @@ describe('shutdown owner', () => {
     done('cancel');
     done('settled');
     actor.send({ type: 'quit' });
-    done('clear', 'test:1');
+    done('clear', quitAttemptIdSchema.parse('test:1'));
     expect(actor.getSnapshot().matches('assessing')).toBe(true);
     done('review');
     done('force');

@@ -77,7 +77,7 @@ export const tuiCommand = defineCommand({
     const { runTui } = await import('#tui/app.js');
     await runTui({
       host: args.host,
-      chatId: args.chat,
+      chat: args.chat,
       from,
       ...(args.agent === undefined
         ? {}

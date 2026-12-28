@@ -8,6 +8,7 @@
  * {@link chatListShapeProjectLimit} projects by last use. A project never listed on this device has no shape, and its
  * loading frame keeps the default three rows.
  */
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 
 /** The `localStorage` key holding the record. */
 export const chatListShapeStorageKey = 'tau-chat-list-shape';
@@ -94,7 +95,7 @@ const readRecord = (): ChatListShapeRecord | undefined => {
  * @param projectId - The project.
  * @returns The rows, one character each, or undefined.
  */
-export const readChatListShape = (projectId: string): string | undefined => {
+export const readChatListShape = (projectId: WorkingCopyId): string | undefined => {
   const entry = readRecord()?.projects[projectId];
   return isEntry(entry) ? entry.rows : undefined;
 };
@@ -107,7 +108,7 @@ export const readChatListShape = (projectId: string): string | undefined => {
  * @param rows - The rows, one character each.
  * @param now - The time of use, for the cap.
  */
-export const writeChatListShape = (projectId: string, rows: string, now: number = Date.now()): void => {
+export const writeChatListShape = (projectId: WorkingCopyId, rows: string, now: number = Date.now()): void => {
   if (!shapePattern.test(rows)) {
     return;
   }

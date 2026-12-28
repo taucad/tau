@@ -29,7 +29,20 @@ final class RoomVisit {
     func start() {
         guard camera == nil else { return }
         come()
-        camera = RoomCamera(showing: room.anchor) { [weak self] camera, time in self?.update(camera, time) }
+        #if DEBUG
+        let isFast = FeatureFlag.kept.contains(.fastRoom) || Demo.view == "room-fast"
+        #else
+        let isFast = FeatureFlag.kept.contains(.fastRoom)
+        #endif
+        let camera = RoomCamera.make(showing: room.anchor, isFast: isFast) { [weak self] camera, time in
+            self?.update(camera, time)
+        }
+        camera.moment = { [weak room = self.room] in room?.moment ?? RoomMoment() }
+        camera.onReport = { [weak self] in
+            guard let self, isOpen else { return }
+            measurements.counted($0)
+        }
+        self.camera = camera
     }
 
     private func come() {
@@ -42,7 +55,7 @@ final class RoomVisit {
         // Nothing moves on before the viewer begins to fade.
         room.update(with: camera, after: isOpen ? time : 0)
         // Before that the viewer is what is seen, and it counts its own.
-        if isOpen { measurements.showedRoom(after: time) }
+        if isOpen, !camera.isFast { measurements.showedRoom(after: time) }
         guard !isOpen, !isLeaving else { return }
         drawn += 1
         // Seen from as near as the phone will show it. ARKit's focus changes the angle a hair, which is not worth a move.

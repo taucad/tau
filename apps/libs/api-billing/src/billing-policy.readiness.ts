@@ -73,7 +73,10 @@ export class BillingPolicyReadiness implements OnModuleInit {
     try {
       effective = await this.policy.selectEffectivePolicy({
         environment,
-        replica: { schemaVersion: 1, meterContractIds: [...qualifiedMeterContracts.keys()] },
+        replica: {
+          schemaVersion: 1,
+          meterContractIds: [...qualifiedMeterContracts.keys()],
+        },
       });
     } catch (error) {
       if (!(error instanceof BillingPolicyMissingError)) {

@@ -1,6 +1,7 @@
 import { testMessageId } from '#test/wire-ids.fixture.js';
 import { createOpfsEventLog } from '#browser.js';
 import type { AgentLogEvent } from '#log/event-types.js';
+import { storedRunIdSchema } from '#wire/stored-ids.js';
 
 /* HA0 OPFS spike, the writer: one dedicated worker holds the exclusive handle and appends `count` rows, one per append. */
 const event = (sequence: number): AgentLogEvent => ({
@@ -9,7 +10,7 @@ const event = (sequence: number): AgentLogEvent => ({
   leaderEpoch: 'cross-context-epoch',
   sequence,
   recordedAt: '2026-11-26T00:00:00.000Z',
-  runId: 'cross-context-run',
+  runId: storedRunIdSchema.parse('cross-context-run'),
   message: { id: testMessageId(`cross-context-${String(sequence)}`), role: 'user', content: 'x'.repeat(200) },
 });
 

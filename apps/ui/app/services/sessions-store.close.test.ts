@@ -52,7 +52,7 @@ vi.mock('#services/project-agent-host-registration.js', () => ({
 }));
 
 const project = createProjectFixture({
-  id: 'proj_closeaaaaaaaaaaaaaaaa',
+  id: routeIdOf('proj_closeaaaaaaaaaaaaaaaa'),
   name: 'Close project',
   description: '',
   tags: [],

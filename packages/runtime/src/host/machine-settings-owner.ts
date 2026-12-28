@@ -13,16 +13,18 @@ import {
   readMachineSettings,
   serializeMachineSettings,
   readMachineConfiguration,
+  machineProfileIdSchema,
 } from '#machines/settings.js';
-import type { MachineSettingsRecord, MachineTypeId, SettingsDefinition, SettingsSchema } from '#machines/settings.js';
+import type { MachineSettingsRecord, MachineType, SettingsDefinition, SettingsSchema } from '#machines/settings.js';
 
 import type { MachineSettingsSnapshot, MachineSettingsEdit, MachineSettingsSave } from '@taucad/types';
+import type { MachineSettingsEditId } from '@taucad/types/machine-settings-edit-id';
 
 type SettingsFileSystem = Pick<RootedFileSystem, 'readFileStream' | 'writeFileChecked'> &
   Pick<ComposedView, 'watch' | 'watchChangeSets'>;
 
 type Entry = {
-  typeId: MachineTypeId;
+  typeId: MachineType;
   snapshot?: MachineSettingsSnapshot;
   bytes?: Uint8Array<ArrayBuffer> | null;
   dirty: boolean;
@@ -98,7 +100,7 @@ const missing = (error: unknown): boolean =>
 export class MachineSettingsOwner {
   readonly #filesystem: SettingsFileSystem;
   readonly #definitions: ReadonlyArray<SettingsDefinition<SettingsSchema>>;
-  readonly #entries = new Map<MachineTypeId, Entry>();
+  readonly #entries = new Map<MachineType, Entry>();
   readonly #operations = new Map<
     string,
     {
@@ -136,7 +138,7 @@ export class MachineSettingsOwner {
     typeId,
     signal,
   }: Readonly<{
-    typeId: MachineTypeId;
+    typeId: MachineType;
     signal?: AbortSignal;
   }>): Promise<MachineSettingsSnapshot> {
     signal?.throwIfAborted();
@@ -168,7 +170,7 @@ export class MachineSettingsOwner {
    * @returns Idempotent release of the listener.
    */
   public subscribe(
-    typeId: MachineTypeId,
+    typeId: MachineType,
     handler: (snapshot: MachineSettingsSnapshot) => void,
     options?: Readonly<{ signal?: AbortSignal }>,
   ): () => void {
@@ -277,7 +279,7 @@ export class MachineSettingsOwner {
    * @param operationId - The captured save operation.
    * @returns Its terminal outcome or an explicit unresolved settlement.
    */
-  public async settlement(operationId: string): Promise<MachineSettingsSave> {
+  public async settlement(operationId: MachineSettingsEditId): Promise<MachineSettingsSave> {
     const operation = this.#operations.get(operationId);
     if (!operation) {
       return {
@@ -298,7 +300,7 @@ export class MachineSettingsOwner {
     this.#entries.clear();
   }
 
-  #entry(typeId: MachineTypeId): Entry {
+  #entry(typeId: MachineType): Entry {
     machineSettingsPath({ typeId });
     if (this.#closed) {
       throw new Error('Machine settings authority is closed.');
@@ -569,15 +571,19 @@ export class MachineSettingsOwner {
           return { status: 'conflict', message: errorMessage(error), current };
         }
       }
-      for (const [profileId, profile] of Object.entries(next.profiles)) {
+      for (const [key, profile] of Object.entries(next.profiles)) {
         if (!profile) {
           continue;
+        }
+        const profileId = machineProfileIdSchema.safeParse(key);
+        if (!profileId.success) {
+          return { status: 'refused', message: errorMessage(profileId.error) };
         }
         for (const definition of this.#definitions) {
           const sourceId = definition.manifest.source.id;
           if (
             equal(
-              current.status === 'current' ? current.record.profiles[profileId]?.configurations[sourceId] : undefined,
+              current.status === 'current' ? current.record.profiles[key]?.configurations[sourceId] : undefined,
               profile.configurations[sourceId],
             )
           ) {
@@ -585,7 +591,7 @@ export class MachineSettingsOwner {
           }
           const resolved = await readMachineConfiguration({
             settings: next,
-            profileId,
+            profileId: profileId.data,
             definition,
           });
           if (resolved.status === 'refused') {

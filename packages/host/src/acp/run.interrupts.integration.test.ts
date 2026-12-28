@@ -27,6 +27,7 @@ import type { AgentLogEvent, ToolRegistry } from '@taucad/agent-host';
 import { createAcpExternalAgentPort } from '#acp/run.js';
 import type { AcpAdapter } from '#acp/registry.js';
 import { testChatId, testCommandId, testMessageId, testRunId } from '#wire-ids.fixture.js';
+import { interruptIdSchema } from '@taucad/agent-host/wire';
 
 const fakeAgent: AcpAdapter = {
   id: 'codex',
@@ -282,7 +283,7 @@ describe('an approval nobody answers', () => {
       launcher.execute({
         type: 'resolve-interrupt',
         commandId: testCommandId('cmd-3'),
-        payload: { chatId, runId, interruptId: interruptId ?? '', outcome: 'approved' },
+        payload: { chatId, runId, interruptId: interruptIdSchema.parse(interruptId ?? ''), outcome: 'approved' },
       }),
     ).resolves.toMatchObject({ status: 'refused', code: 'INTERRUPT_NOT_PENDING', effect: 'not-applied' });
   }, 90_000);

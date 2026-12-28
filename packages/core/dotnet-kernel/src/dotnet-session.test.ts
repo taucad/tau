@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { NativeWorkerReportedError } from '@taucad/native-process-core';
+import { nativeRequestIdSchema, NativeWorkerReportedError } from '@taucad/native-process-core';
 import type * as NativeProcessCoreModule from '@taucad/native-process-core';
 import { createMockLogger } from '@taucad/runtime-testing';
 import { describe, expect, it, vi } from 'vitest';
@@ -56,7 +56,7 @@ const worker: DotnetWorker<Issue> = {
   readySchema: z.object({ protocolVersion: z.literal(3), type: z.literal('ready') }),
   responseSchema: z.object({
     protocolVersion: z.literal(3),
-    requestId: z.string(),
+    requestId: nativeRequestIdSchema,
     result: z.unknown().optional(),
     error: z.object({ issues: z.array(issueSchema).min(1) }).optional(),
   }),

@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { idPrefix } from '#id-prefix.js';
 import { prefixedIdFormat } from '#id-formats.js';
-import { generatePrefixedId, randomUuid } from '#id-mint.js';
+import { generatePrefixedId } from '#id-mint.js';
+import { randomUuid } from '#random-uuid.js';
 
 describe('generatePrefixedId', () => {
   it('should mint an id every prefix format accepts', () => {

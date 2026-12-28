@@ -65,7 +65,7 @@ import { createNodeLauncher } from '#node-launcher.fixture.js';
 import { testModelTool } from '#test-model-tool.fixture.js';
 import { projectIdSchema } from '@taucad/project-core/project-id';
 import { testChatId, testCommandId, testMessageId, testRunId, testToolCallId } from '#wire-ids.fixture.js';
-import { acpSessionIdSchema, startCommandIdOf } from '@taucad/agent-host/wire';
+import { acpSessionIdSchema, startCommandIdOf, interruptIdSchema, storedRunIdSchema } from '@taucad/agent-host/wire';
 
 /* The model is not decoration: the `codex` pin carries one (`registry.ts`), an
  * adapter override spreads the whole pin, and a fixture that offered no
@@ -444,7 +444,8 @@ const durableChat = (
   return {
     markers,
     eventsOf: (runId) => events.filter((event) => event.runId === runId),
-    turn: (runId, text, signal = new AbortController().signal) => {
+    turn: (run, text, signal = new AbortController().signal) => {
+      const runId = storedRunIdSchema.parse(run);
       const state = markers.findLast((marker) => typeof marker['acpSessionId'] === 'string');
       const marker: Record<string, JsonValue> = {};
       markers.push(marker);
@@ -466,7 +467,7 @@ const durableChat = (
         remember: async (remembered) => {
           Object.assign(marker, remembered);
         },
-        approve: async () => ({ interruptId: 'stub', outcome: 'approved' }),
+        approve: async () => ({ interruptId: interruptIdSchema.parse('stub'), outcome: 'approved' }),
       };
     },
   };
@@ -847,7 +848,12 @@ describe('the external agent run kind', () => {
         await resolveOnceSettled(launcher, {
           type: 'resolve-interrupt',
           commandId: testCommandId('cmd-2'),
-          payload: { chatId, runId, interruptId: pending?.interruptId ?? '', outcome: 'approved' },
+          payload: {
+            chatId,
+            runId,
+            interruptId: interruptIdSchema.parse(pending?.interruptId ?? ''),
+            outcome: 'approved',
+          },
         });
 
         await until(
@@ -965,7 +971,13 @@ describe('the external agent run kind', () => {
       await resolveOnceSettled(launcher, {
         type: 'resolve-interrupt',
         commandId: testCommandId('cmd-2'),
-        payload: { chatId, runId, interruptId: pending?.interruptId ?? '', outcome: 'approved', optionId },
+        payload: {
+          chatId,
+          runId,
+          interruptId: interruptIdSchema.parse(pending?.interruptId ?? ''),
+          outcome: 'approved',
+          optionId,
+        },
       });
 
       await until(
@@ -1078,7 +1090,12 @@ describe('the external agent run kind', () => {
     await resolveOnceSettled(launcher, {
       type: 'resolve-interrupt',
       commandId: testCommandId('approve-resumed'),
-      payload: { chatId, runId, interruptId: resumedPermission?.interruptId ?? '', outcome: 'approved' },
+      payload: {
+        chatId,
+        runId,
+        interruptId: interruptIdSchema.parse(resumedPermission?.interruptId ?? ''),
+        outcome: 'approved',
+      },
     });
     await until(
       async () => stopOf(await readLog(workspaceRoot, chatId), runId)?.state === 'completed',
@@ -1634,7 +1651,7 @@ describe('the external agent run kind', () => {
     await launcher.execute({
       type: 'resolve-interrupt',
       commandId: testCommandId('cmd-2'),
-      payload: { chatId, runId, interruptId: pending?.interruptId ?? '', outcome: 'denied' },
+      payload: { chatId, runId, interruptId: interruptIdSchema.parse(pending?.interruptId ?? ''), outcome: 'denied' },
     });
   }, 90_000);
 
@@ -1733,7 +1750,7 @@ const stubTurn = (appended: unknown[] = []): AcpPromptTurn => ({
   append: async (events) => {
     appended.push(...events);
   },
-  approve: async () => ({ interruptId: 'stub', outcome: 'approved' }),
+  approve: async () => ({ interruptId: interruptIdSchema.parse('stub'), outcome: 'approved' }),
   publishLive: async () => undefined,
   signal: new AbortController().signal,
 });
@@ -2785,7 +2802,7 @@ describe('restoring a session a cold start lost', () => {
         appended.push(...(events as readonly AgentLogEvent[]));
       },
       remember: async () => undefined,
-      approve: async () => ({ interruptId: 'stub', outcome: 'approved' }),
+      approve: async () => ({ interruptId: interruptIdSchema.parse('stub'), outcome: 'approved' }),
     });
     await port.closeChat?.(testChatId('chat-lost'));
 
@@ -2835,7 +2852,7 @@ describe('restoring a session a cold start lost', () => {
           appended.push(...(events as readonly AgentLogEvent[]));
         },
         remember: async () => undefined,
-        approve: async () => ({ interruptId: 'stub', outcome: 'approved' }),
+        approve: async () => ({ interruptId: interruptIdSchema.parse('stub'), outcome: 'approved' }),
       });
       await port.closeChat?.(testChatId('chat-unreadable-session'));
 
@@ -2888,7 +2905,7 @@ describe('restoring a session a cold start lost', () => {
           signal: new AbortController().signal,
           append: async () => undefined,
           remember: async () => undefined,
-          approve: async () => ({ interruptId: 'stub', outcome: 'approved' }),
+          approve: async () => ({ interruptId: interruptIdSchema.parse('stub'), outcome: 'approved' }),
         });
         await port.closeChat?.(testChatId('chat-unreadable-host'));
 
@@ -3144,11 +3161,11 @@ describe('authentication, initialize and prompt content', () => {
     const interrupts = eventsOfType(events, 'interrupt.recorded');
     expect(interrupts[0]).toMatchObject({
       phase: 'requested',
-      interruptId: 'login-1',
+      interruptId: interruptIdSchema.parse('login-1'),
       payload: { kind: 'external-agent-login', url: 'https://example.invalid/device', code: 'FAKE-CODE' },
     });
     expect(interrupts[0]?.reason).toContain('FAKE-CODE');
-    expect(interrupts[1]).toMatchObject({ phase: 'resolved', interruptId: 'login-1' });
+    expect(interrupts[1]).toMatchObject({ phase: 'resolved', interruptId: interruptIdSchema.parse('login-1') });
     expect(lifecycleOf(events).at(-1)).toBe('completed');
     /* The agent was told Tau can present one; that is why it offered the flow. */
     expect(
@@ -3348,7 +3365,7 @@ describe('authentication, initialize and prompt content', () => {
           agentId: fakeAgent.id,
           agent: { kind: 'acp', id: fakeAgent.id },
           chatId,
-          runId,
+          runId: storedRunIdSchema.parse(runId),
           attempt: 1,
           message: { id: testMessageId(`user-${runId}`), role: 'user', content: text },
           config: { systemPrompt: '', toolChoice: 'auto' },
@@ -3359,7 +3376,7 @@ describe('authentication, initialize and prompt content', () => {
           remember: async (next) => {
             record = { ...next };
           },
-          approve: async () => ({ interruptId: 'stub', outcome: 'approved' }),
+          approve: async () => ({ interruptId: interruptIdSchema.parse('stub'), outcome: 'approved' }),
         });
 
       try {
@@ -3435,7 +3452,7 @@ describe('authentication, initialize and prompt content', () => {
         remember: async (record) => {
           remembered.push({ ...record });
         },
-        approve: async () => ({ interruptId: 'stub', outcome: 'approved' }),
+        approve: async () => ({ interruptId: interruptIdSchema.parse('stub'), outcome: 'approved' }),
       });
       await port.closeChat?.(testChatId('chat-style-lost'));
 
@@ -3612,7 +3629,7 @@ describe('authentication, initialize and prompt content', () => {
       signal: new AbortController().signal,
       append: async () => undefined,
       remember: async () => undefined,
-      approve: async () => ({ interruptId: 'stub', outcome: 'approved' }),
+      approve: async () => ({ interruptId: interruptIdSchema.parse('stub'), outcome: 'approved' }),
     };
 
     await port.run(turn);
@@ -3655,7 +3672,7 @@ describe('authentication, initialize and prompt content', () => {
       signal: new AbortController().signal,
       append: async () => undefined,
       remember: async () => undefined,
-      approve: async () => ({ interruptId: 'stub', outcome: 'approved' }),
+      approve: async () => ({ interruptId: interruptIdSchema.parse('stub'), outcome: 'approved' }),
     });
     await port.closeChat?.(testChatId('chat-resource'));
 
@@ -3685,7 +3702,7 @@ describe('authentication, initialize and prompt content', () => {
       signal: new AbortController().signal,
       append: async () => undefined,
       remember: async () => undefined,
-      approve: async () => ({ interruptId: 'stub', outcome: 'approved' }),
+      approve: async () => ({ interruptId: interruptIdSchema.parse('stub'), outcome: 'approved' }),
     });
 
     const blind = createAcpExternalAgentPort({
@@ -3741,7 +3758,7 @@ describe('authentication, initialize and prompt content', () => {
         signal: new AbortController().signal,
         append: async () => undefined,
         remember: async () => undefined,
-        approve: async () => ({ interruptId: 'stub', outcome: 'approved' }),
+        approve: async () => ({ interruptId: interruptIdSchema.parse('stub'), outcome: 'approved' }),
       }),
     ).rejects.toMatchObject({ code: 'EXTERNAL_AGENT_CONTENT_UNSUPPORTED' });
     await port.closeChat?.(testChatId('chat-mixed-media'));

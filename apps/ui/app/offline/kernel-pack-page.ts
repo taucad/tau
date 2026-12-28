@@ -23,8 +23,14 @@
  * (`update`, which never pins one removed meanwhile); until a new pack seals the store reports it `on-device` with
  * reason `other-build`, and `downloading` with reason `update` while it runs. Not offline, and not under `Save-Data`,
  * where the Kernels section asks (KD3). A worker that installs while the rule runs runs it again once it ends, with
- * the index fetched then.
+ * the index fetched then. A worker already active when the page attaches announces no install, so a page with a pin runs
+ * the rule once at start when a worker of the page's own build controls it (KA5b; {@link controllerServesPage}). Under
+ * an older controller, which may not serve what a prepare stores (one built with `kernelPacksOnWeb` off answers nothing
+ * from the pack store), the start runs nothing: the page's own build's worker announces its install, or is found
+ * waiting, and the rule runs then.
  */
+import { activeVersionPath, versionStateCacheName } from '#offline/pwa-messages.js';
+import { readBuildId } from '#lib/build-identity.js';
 import {
   kernelPackLockName,
   kernelPackStateKey,
@@ -57,9 +63,13 @@ const isPackFile = (file: unknown): boolean =>
   typeof file['byteLength'] === 'number' &&
   typeof file['contentType'] === 'string';
 
-/** Whether a pack entry has the required packs and the variants, with their targets and files, the store reads. */
+/**
+ * Whether a pack entry has its integrity (part of every closure's identity, KA5b), the required packs and the variants,
+ * with their targets and files, the store reads.
+ */
 const isPackEntry = (pack: unknown): boolean =>
   isRecord(pack) &&
+  typeof pack['packIntegrity'] === 'string' &&
   Array.isArray(pack['requires']) &&
   pack['requires'].every((id) => typeof id === 'string') &&
   Array.isArray(pack['variants']) &&
@@ -154,6 +164,11 @@ export const createRestoreGate = (
       return false;
     }
     if (await lockContended(kernel)) {
+      return false;
+    }
+    if (accepted.has(kernel) && !deps.onLine()) {
+      // A yes kept from an earlier read is used only online, read again after the lock query (KA5b): it stays kept.
+      causes.set(kernel, 'offline');
       return false;
     }
     if (deps.saveData() && !accepted.has(kernel)) {
@@ -315,13 +330,56 @@ export type PageKernelPacksDeps = Readonly<{
   hasPins: () => Promise<boolean>;
   /** Open the page's store, with the running deploy's index fetched now. */
   open: () => KernelPackStore;
+  /**
+   * Whether a service worker of the page's own build already controls the page when it attaches (KA5b): no install
+   * event fires for it, so the update rule runs once at start. Not by default.
+   */
+  workerActive?: () => boolean | Promise<boolean>;
 }>;
+
+/**
+ * Whether the worker that controls the page is of the page's own build, by the `active` version pointer the worker
+ * writes when it activates (`tau-versions-v3`). Only then does the start run the update rule: an older controller may
+ * not serve what a prepare stores, and the page's own build's worker announces its install when it comes.
+ *
+ * @param input - Whether a worker controls the page, the page's build id (`0` when unknown) and the pointer's read.
+ * @returns Whether the controller is of the page's build; `false` when anything is unknown.
+ */
+export const controllerServesPage = async (
+  input: Readonly<{ controlled: boolean; buildId: number; readActiveBuild: () => Promise<number | undefined> }>,
+): Promise<boolean> => {
+  if (!input.controlled || input.buildId === 0) {
+    return false;
+  }
+  try {
+    return (await input.readActiveBuild()) === input.buildId;
+  } catch {
+    return false;
+  }
+};
+
+/** The `active` version pointer's build id, or `undefined` when none is stored. Opens no cache. */
+const readActiveBuild = async (): Promise<number | undefined> => {
+  const stored = await globalThis.caches.match(new URL(activeVersionPath, globalThis.location.origin).href, {
+    cacheName: versionStateCacheName,
+  });
+  const text = stored === undefined ? '' : await stored.text();
+  return /^\d+$/u.test(text) ? Number(text) : undefined;
+};
 
 const pageDeps = (): PageKernelPacksDeps => ({
   onLine: () => globalThis.navigator.onLine,
   saveData: saveDataOn,
   hasPins: hasPinnedKernels,
   open: () => openPageKernelPackStore().store,
+  workerActive: async () => {
+    const controller = (globalThis.navigator as Partial<Navigator> | undefined)?.serviceWorker?.controller;
+    return controllerServesPage({
+      controlled: controller !== null && controller !== undefined,
+      buildId: readBuildId(),
+      readActiveBuild,
+    });
+  },
 });
 
 /**
@@ -335,21 +393,11 @@ export const startPageKernelPacks = (
   deps: PageKernelPacksDeps = pageDeps(),
 ): Readonly<{ onWorkerInstalled: () => void; stop: () => void }> => {
   const life: { page?: KernelPackStore; stopped: boolean } = { stopped: false };
-  // async-iife: bootstrap -- opening the store never blocks the page; with no pin nothing is fetched.
-  void (async () => {
-    try {
-      const pinned = await deps.hasPins();
-      if (pinned && !life.stopped) {
-        life.page = deps.open();
-      }
-    } catch {
-      // No Cache Storage: the kernels load from the network as with no worker.
-    }
-  })();
   /** Set while the update rule runs; `dirty` when another worker installed meanwhile, which runs it again. */
   const update = { running: false, dirty: false };
   /** Whether a worker installed while the rule ran (read through a call: the loop's await changes it). */
   const rerun = (): boolean => update.dirty && !life.stopped;
+  const stopped = (): boolean => life.stopped;
   const runUpdates = async (): Promise<void> => {
     update.running = true;
     try {
@@ -366,14 +414,33 @@ export const startPageKernelPacks = (
       update.running = false;
     }
   };
-  return {
-    onWorkerInstalled: () => {
-      if (update.running) {
-        update.dirty = true;
-        return;
+  const onWorkerInstalled = (): void => {
+    if (update.running) {
+      update.dirty = true;
+      return;
+    }
+    void runUpdates();
+  };
+  // async-iife: bootstrap -- opening the store never blocks the page; with no pin nothing is fetched.
+  void (async () => {
+    try {
+      const pinned = await deps.hasPins();
+      if (pinned && !life.stopped) {
+        life.page = deps.open();
+        // A worker of the page's build already active at attach announces no install: its build may not be the pins'
+        // (KA5b). An older controller runs nothing here: the page's own build's worker announces its install.
+        const active = (await deps.workerActive?.()) === true;
+        // A stop during the question starts nothing (read through a call: the await changes it).
+        if (active && !stopped()) {
+          onWorkerInstalled();
+        }
       }
-      void runUpdates();
-    },
+    } catch {
+      // No Cache Storage: the kernels load from the network as with no worker.
+    }
+  })();
+  return {
+    onWorkerInstalled,
     stop: () => {
       life.stopped = true;
       life.page?.close();

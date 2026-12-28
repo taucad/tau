@@ -188,6 +188,31 @@ export const collectFieldGroundCasters = (root: Object3D): FieldGroundCaster[] =
   return casters;
 };
 
+/** A buffer's edit count; an interleaved attribute's is its buffer's. */
+const versionOf = (attribute: BufferGeometry['index'] | BufferGeometry['attributes'][string]): number =>
+  attribute === null ? -1 : 'data' in attribute ? attribute.data.version : attribute.version;
+
+/**
+ * Names what {@link mergeGroundCasters} would read of these meshes. Equal names mean the same drawn triangles in the
+ * same places, split alike between those that stop light and those that do not: the shadow baked for one is the other's.
+ *
+ * @param meshes - The caster meshes, with current world matrices.
+ * @returns The name.
+ * @public
+ */
+export const nameGroundCasters = (meshes: readonly Mesh[]): string =>
+  JSON.stringify(
+    meshes.map((mesh) => [
+      mesh.geometry.id,
+      versionOf(mesh.geometry.getAttribute('position')),
+      versionOf(mesh.geometry.index),
+      blocksLight(mesh),
+      // To the precision casters are drawn at: standing the model up again moves it by less.
+      ...mesh.matrixWorld.elements.map((value) => Math.fround(value)),
+      ...(isInstanced(mesh) ? [mesh.id, mesh.count, mesh.instanceMatrix.version] : []),
+    ]),
+  );
+
 const triangleCount = (geometry: BufferGeometry): number =>
   Math.floor((geometry.index?.count ?? geometry.getAttribute('position').count) / 3);
 

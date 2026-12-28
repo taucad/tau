@@ -18,6 +18,7 @@ import {
 } from '#chat-clients/_internal/host-attachment.js';
 import type { HostAttachmentStatus, RemoteCloseInfo } from '#chat-clients/_internal/host-attachment.js';
 import { testChatId, testMessageId } from '#services/agent-ids.fixture.js';
+import { storedRunIdSchema } from '@taucad/agent-host/wire';
 
 const chatId = testChatId('chat_remote');
 const healthy = { historyIntact: true, newerHistory: false, quarantined: false };
@@ -433,7 +434,7 @@ describe('hostAttachment remote live before the placement is known', () => {
     const block = 'x'.repeat(70_000);
     const live = {
       chatId,
-      runId: 'run_1',
+      runId: storedRunIdSchema.parse('run_1'),
       messageId: testMessageId('assistant_1'),
       contentIndex: 0,
       sourceGeneration: 'host-a',
@@ -565,7 +566,7 @@ describe('hostAttachment remote live before the placement is known', () => {
   };
   const live = {
     chatId,
-    runId: 'run_1',
+    runId: storedRunIdSchema.parse('run_1'),
     messageId: testMessageId('assistant_1'),
     contentIndex: 0,
     sourceGeneration: 'host-a',
@@ -602,7 +603,7 @@ describe('hostAttachment remote live before the placement is known', () => {
         lifecycleRow(0, 'admitted'),
         lifecycleRow(1, 'running'),
         logRow(2, {
-          runId: 'run_1',
+          runId: storedRunIdSchema.parse('run_1'),
           type: 'message.appended',
           message: { id: testMessageId('assistant_1'), role: 'assistant', content: [{ type: 'text', text: block }] },
         }),

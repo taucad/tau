@@ -49,10 +49,12 @@
     "./components/workbench-tab": "./src/components/workbench-tab.tsx",
     "./components/workbench-toggle": "./src/components/workbench-toggle.tsx",
     "./export/export-pane": "./src/export/export-pane.tsx",
+    "./export/export-settings": "./src/export/export-settings.ts",
     "./export/export-source": "./src/export/export-source.ts",
     "./files/file-selector": "./src/files/file-selector.tsx",
     "./files/files-pane": "./src/files/files-pane.tsx",
     "./files/files-source": "./src/files/files-source.ts",
+    "./host/pane-settings": "./src/host/pane-settings.ts",
     "./host/workbench-host": "./src/host/workbench-host.tsx",
     "./motion/motion-pane": "./src/motion/motion-pane.tsx",
     "./motion/motion-source": "./src/motion/motion-source.ts",
@@ -161,6 +163,11 @@
         "import": "./dist/export/export-pane.mjs",
         "default": "./dist/export/export-pane.mjs"
       },
+      "./export/export-settings": {
+        "types": "./dist/export/export-settings.d.mts",
+        "import": "./dist/export/export-settings.mjs",
+        "default": "./dist/export/export-settings.mjs"
+      },
       "./export/export-source": {
         "types": "./dist/export/export-source.d.mts",
         "import": "./dist/export/export-source.mjs",
@@ -180,6 +187,11 @@
         "types": "./dist/files/files-source.d.mts",
         "import": "./dist/files/files-source.mjs",
         "default": "./dist/files/files-source.mjs"
+      },
+      "./host/pane-settings": {
+        "types": "./dist/host/pane-settings.d.mts",
+        "import": "./dist/host/pane-settings.mjs",
+        "default": "./dist/host/pane-settings.mjs"
       },
       "./host/workbench-host": {
         "types": "./dist/host/workbench-host.d.mts",

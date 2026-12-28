@@ -3,6 +3,7 @@ import type { DirectoryPick } from '#constants/browser.constants.js';
 import { hostPathName } from '#filesystem/desktop-bridge.js';
 import type { Workspace } from '#filesystem/handle-store.js';
 import { eventSchemas, fromSafeAsync } from '@taucad/ui-core/lib/xstate.lib';
+import type { OperationId } from '@taucad/project-core/operation-id';
 
 export type PreparedWorkspaceCatalog = {
   readonly projectCount: number;
@@ -33,7 +34,7 @@ export type WorkspaceConnectionServices = {
 
 type WorkspaceConnectionContext = {
   readonly services: WorkspaceConnectionServices;
-  operationId: string | undefined;
+  operationId: OperationId | undefined;
   workspaceName: string | undefined;
   selection: DirectoryPick | undefined;
   workspace: RegisteredWorkspace | undefined;
@@ -50,11 +51,11 @@ export type WorkspaceConnectionFailedPhase = 'registering' | 'mounting' | 'disco
 
 /** Events accepted by workspaceConnectionMachine. @public */
 export type WorkspaceConnectionEvent =
-  | { readonly type: 'beginSelection'; readonly operationId: string }
+  | { readonly type: 'beginSelection'; readonly operationId: OperationId }
   | { readonly type: 'selectionCancelled' }
   | {
       readonly type: 'workspaceSelected';
-      readonly operationId: string;
+      readonly operationId: OperationId;
       readonly selection: DirectoryPick;
     }
   | { readonly type: 'retry' }
@@ -121,14 +122,14 @@ export const workspaceConnectionIgnoredEvents: ReadonlyArray<readonly [state: st
 
 export type WorkspaceConnectionState =
   | { readonly phase: 'idle' }
-  | { readonly phase: 'selecting'; readonly operationId: string }
-  | { readonly phase: 'registering'; readonly operationId: string; readonly workspaceName: string }
-  | { readonly phase: 'mounting'; readonly operationId: string; readonly workspace: Workspace }
-  | { readonly phase: 'browsing'; readonly operationId: string; readonly workspace: Workspace }
-  | { readonly phase: 'discovering'; readonly operationId: string; readonly workspace: Workspace }
+  | { readonly phase: 'selecting'; readonly operationId: OperationId }
+  | { readonly phase: 'registering'; readonly operationId: OperationId; readonly workspaceName: string }
+  | { readonly phase: 'mounting'; readonly operationId: OperationId; readonly workspace: Workspace }
+  | { readonly phase: 'browsing'; readonly operationId: OperationId; readonly workspace: Workspace }
+  | { readonly phase: 'discovering'; readonly operationId: OperationId; readonly workspace: Workspace }
   | {
       readonly phase: 'publishing';
-      readonly operationId: string;
+      readonly operationId: OperationId;
       readonly workspace: Workspace;
       readonly projectCount: number;
       readonly candidateCount: number;
@@ -136,7 +137,7 @@ export type WorkspaceConnectionState =
     }
   | {
       readonly phase: 'ready';
-      readonly operationId: string;
+      readonly operationId: OperationId;
       readonly workspace: Workspace;
       readonly projectCount: number;
       readonly candidateCount: number;
@@ -145,7 +146,7 @@ export type WorkspaceConnectionState =
     }
   | {
       readonly phase: 'failed';
-      readonly operationId: string;
+      readonly operationId: OperationId;
       readonly workspace?: Workspace;
       readonly workspaceName?: string;
       readonly failedPhase: WorkspaceConnectionFailedPhase;

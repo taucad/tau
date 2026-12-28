@@ -77,6 +77,7 @@ import type {
   AccessQueryContext,
 } from '@taucad/project-library/machines/library-access.machine';
 import { migratedWorkingCopyId, projectIdSchema } from '@taucad/types';
+import { journaledOperationIdSchema } from '@taucad/project-library/types/journal-ids';
 
 /** The route a cancelled delete names beside its project (project identity W2); the model's rows name no real id. */
 const cancelledProjectId = projectIdSchema.parse('proj_p00000000000000000000');
@@ -158,7 +159,7 @@ const listingOf = (roots: readonly string[]): ProjectDiscoveryResult =>
 
 /** The model's `"create"` and `"delete"` rows, as the journal holds a create and a permanent delete. */
 const rowInput = (operationId: string, name: string, kind: string): RecoveryRowInput => ({
-  operationId,
+  operationId: journaledOperationIdSchema.parse(operationId),
   /* The model's rows are migrated copies: a row's route is its project id's key. */
   routeId: keyOf(name),
   projectId: idOf(name),
@@ -308,7 +309,7 @@ const outcomeOf = (next: SpecState, operationId: string): ReplayOutcome => {
     return {
       status: 'cancelled',
       cancellation: {
-        operationId,
+        operationId: journaledOperationIdSchema.parse(operationId),
         routeId: cancelledRouteId,
         projectId: cancelledProjectId,
         reason: 'absent',
@@ -420,7 +421,7 @@ const apply = async (harness: Harness, state: SpecState): Promise<void> => {
         held.replay?.resolve(outcome);
         held.replay = undefined;
       } else {
-        recovery.send({ type: 'mutationSettled', operationId, outcome });
+        recovery.send({ type: 'mutationSettled', operationId: journaledOperationIdSchema.parse(operationId), outcome });
       }
       break;
     }
@@ -451,7 +452,11 @@ const apply = async (harness: Harness, state: SpecState): Promise<void> => {
       if (operationId === undefined) {
         throw new Error('PersonDiscarded: no row is discarded.');
       }
-      recovery.send({ type: 'discardAsked', requestId: 'x1', operationId });
+      recovery.send({
+        type: 'discardAsked',
+        requestId: 'x1',
+        operationId: journaledOperationIdSchema.parse(operationId),
+      });
       await flush();
       held.journal = held.journal.filter((id) => id !== operationId);
       held.discard?.resolve();

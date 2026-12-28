@@ -27,6 +27,8 @@ import { isSafeModeRequested } from '#lib/boot-signals.js';
 import { routeClassOfRouteId, startsFill } from '#lib/route-classes.js';
 import { kernelPacksOnWeb, stopCachingMessageType, usefulMarkName } from '#offline/pwa-messages.js';
 import type { startPageKernelPacks } from '#offline/kernel-pack-page.js';
+import { whenPageIdle } from '#offline/page-idle.js';
+import type { OfflineTelemetry } from '#offline/offline-telemetry.js';
 
 /**
  * Start the page's kernel packs (KA5, `kernel-pack-page.ts`) behind `kernelPacksOnWeb`. Never rejects: a chunk that
@@ -100,7 +102,8 @@ export const checkForRetiringWorker = async (): Promise<void> => {
 export const isWorkspacePath = (pathname: string): boolean => pathname.startsWith('/w/');
 
 /**
- * Run `start` once the page has loaded and the main thread is idle.
+ * Run `start` once the page has loaded and the main thread is idle (`page-idle.ts`: where `requestIdleCallback` is
+ * missing, the first quiet period after load, never a zero-delay timer; OW9, L1).
  *
  * @param start - Called once, after load and idle.
  * @returns Cancels a start that has not run yet.
@@ -108,17 +111,7 @@ export const isWorkspacePath = (pathname: string): boolean => pathname.startsWit
 const afterLoadAndIdle = (start: () => void): (() => void) => {
   let cancelIdle: (() => void) | undefined;
   const scheduleIdle = (): void => {
-    if ('requestIdleCallback' in globalThis) {
-      const idleCallback = requestIdleCallback(start, { timeout: registerIdleLimit });
-      cancelIdle = () => {
-        cancelIdleCallback(idleCallback);
-      };
-      return;
-    }
-    const idleTimer = setTimeout(start, 0);
-    cancelIdle = () => {
-      clearTimeout(idleTimer);
-    };
+    cancelIdle = whenPageIdle(start, { idleTimeout: registerIdleLimit });
   };
   if (document.readyState === 'complete') {
     scheduleIdle();
@@ -166,11 +159,12 @@ export const stopWorkerCaching = async (
 };
 
 /**
- * Safe mode (`?safe=1`) under a worker: stop the cache writes of the controlling worker and of every installing and
- * waiting worker (an update's diff batch runs in the installing worker's install event; offline PWA blueprint
- * revision 6, OW3), unregister every registration and then delete the worker caches, so the next load reaches the
- * network as if no worker were there (FP5). The workers keep running until they end, but write nothing more, so the
- * one sweep is final. A page in safe mode registers nothing.
+ * Safe mode (`?safe=1`) under a worker: stop the cache writes of the controlling worker, of every registration's active
+ * worker (which runs the fill for other pages even when it does not control this one, as after a forced reload; offline
+ * PWA blueprint revision 7, OW9, M6) and of every installing and waiting worker (an update's diff batch runs in the
+ * installing worker's install event; revision 6, OW3), unregister every registration and then delete the worker caches,
+ * so the next load reaches the network as if no worker were there (FP5). The workers keep running until they end, but
+ * write nothing more, so the one sweep is final. A page in safe mode registers nothing.
  */
 export const leaveServiceWorker = async (): Promise<void> => {
   try {
@@ -181,7 +175,7 @@ export const leaveServiceWorker = async (): Promise<void> => {
       workers.add(controller);
     }
     for (const registration of registrations) {
-      for (const worker of [registration.installing, registration.waiting]) {
+      for (const worker of [registration.active, registration.installing, registration.waiting]) {
         if (worker !== null) {
           workers.add(worker);
         }
@@ -196,6 +190,26 @@ export const leaveServiceWorker = async (): Promise<void> => {
     }
   } catch {
     // Storage refused: the next safe-mode load tries again.
+  }
+};
+
+/**
+ * Start the offline telemetry (OW9, `offline-telemetry.ts`). Never rejects: a chunk that does not load leaves the page
+ * without it, and the registration starts all the same.
+ *
+ * @param startsFillNow - Whether the page now shows a route whose class asks for the fill.
+ * @returns The telemetry, or `undefined` when its chunk did not load.
+ */
+const startTelemetry = async (startsFillNow: () => boolean): Promise<OfflineTelemetry | undefined> => {
+  // Client only (SSR bundle policy): the guard drops the telemetry's chunk and its graph from the server build.
+  if (import.meta.env.SSR) {
+    return undefined;
+  }
+  try {
+    const { startOfflineTelemetry } = await import('#offline/offline-telemetry.js');
+    return startOfflineTelemetry({ buildId, startsFill: startsFillNow });
+  } catch {
+    return undefined;
   }
 };
 
@@ -243,7 +257,26 @@ export function useServiceWorker(): void {
   }, [routeId, pathname]);
   useEffect(() => {
     if (!('serviceWorker' in globalThis.navigator)) {
-      return;
+      if (!isServiceWorkerBuild()) {
+        return;
+      }
+      // A browser with no service worker: the telemetry still counts it (`offline_state` `none`, `unsupported`).
+      let telemetry: OfflineTelemetry | undefined;
+      let left = false;
+      const cancelTelemetry = afterLoadAndIdle(() => {
+        // async-iife: bootstrap -- telemetry must never block the view.
+        void (async () => {
+          telemetry = await startTelemetry(() => false);
+          if (left) {
+            telemetry?.stop();
+          }
+        })();
+      });
+      return () => {
+        left = true;
+        cancelTelemetry();
+        telemetry?.stop();
+      };
     }
     if (isSafeModeRequested(globalThis.location.search)) {
       // async-iife: bootstrap -- leaving the worker must never block safe mode's view.
@@ -261,6 +294,7 @@ export function useServiceWorker(): void {
     }
     let stop: (() => void) | undefined;
     let stopKernelPacks: (() => void) | undefined;
+    let stopTelemetry: (() => void) | undefined;
     let stopped = false;
     const cancelStart = afterLoadAndIdle(() => {
       // async-iife: bootstrap -- registering must never block the view the visitor came for.
@@ -270,10 +304,13 @@ export function useServiceWorker(): void {
           // The kernel pack store (KA5): the page's store while a pin exists, and the update rule on a new build. A
           // failure there never keeps the worker from registering.
           const kernelPacks = await startKernelPacks(kernelPacksOnWeb);
+          const telemetry = await startTelemetry(() => startsFill(route.current.id));
           if (stopped) {
             kernelPacks?.stop();
+            telemetry?.stop();
           } else {
             stopKernelPacks = kernelPacks?.stop;
+            stopTelemetry = telemetry?.stop;
             stop = startServiceWorker({
               inWorkspace,
               verdict: { readServerVerdict, subscribeServerVerdict, queryLiveBuild },
@@ -296,6 +333,9 @@ export function useServiceWorker(): void {
                     .some(({ startTime, duration }) => startTime + duration >= route.current.openStart),
               },
               ...(kernelPacks === undefined ? {} : { onWorkerInstalled: kernelPacks.onWorkerInstalled }),
+              ...(telemetry === undefined
+                ? {}
+                : { onInstallOutcome: telemetry.onInstallOutcome, onFillEvent: telemetry.onFillEvent }),
             });
           }
         } catch {
@@ -308,6 +348,7 @@ export function useServiceWorker(): void {
       cancelStart();
       stop?.();
       stopKernelPacks?.();
+      stopTelemetry?.();
     };
   }, [inWorkspace]);
 }

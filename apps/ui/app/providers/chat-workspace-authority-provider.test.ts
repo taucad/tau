@@ -8,6 +8,7 @@
  * `packages/revisions/src/turn-placement.test.ts`.
  */
 
+import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
 import { testChatId } from '#services/agent-ids.fixture.js';
 import { createElement } from 'react';
 import type { PropsWithChildren } from 'react';
@@ -25,6 +26,11 @@ import {
 } from '#providers/chat-workspace-authority-provider.js';
 import type { FileManagerRef } from '#machines/file-manager.machine.types.js';
 import type { WorkerRevisionCommand, WorkerRevisionEvent } from '@taucad/revisions-ui/types/revision-worker-protocol';
+import { exampleId } from '@taucad/ids/testing';
+import { revisionIdSchema } from '@taucad/project-core/revision-id';
+import { projectIdSchema } from '@taucad/project-core/project-id';
+
+const revisionRevConflicted = exampleId(revisionIdSchema, 'rev-conflicted');
 
 const hookState = vi.hoisted(() => ({
   /* A project id as discovery parses one: the route's key is its migrated working-copy key. */
@@ -88,7 +94,11 @@ describe('ChatWorkspaceAuthorityProvider', () => {
     renderHook(() => useChatWorkspaceAuthority(), { wrapper: wrapper() });
 
     for (const listener of revisionRoot.eventListeners) {
-      listener({ type: 'chats.projected', projectId: hookState.projectId, chatIds: [testChatId('chat_remote')] });
+      listener({
+        type: 'chats.projected',
+        projectId: exampleId(projectIdSchema, hookState.projectId),
+        chatIds: [testChatId('chat_remote')],
+      });
     }
 
     await waitFor(() => {
@@ -103,7 +113,7 @@ describe('ChatWorkspaceAuthorityProvider', () => {
     renderHook(() => useChatWorkspaceAuthority(), { wrapper: wrapper() });
 
     for (const listener of revisionRoot.eventListeners) {
-      listener({ type: 'chats.projected', projectId: hookState.projectId, chatIds: [] });
+      listener({ type: 'chats.projected', projectId: exampleId(projectIdSchema, hookState.projectId), chatIds: [] });
     }
     await waitFor(() => {
       expect(hookState.invalidateProjectedChats).toHaveBeenCalledWith(hookState.routeKey, []);
@@ -111,7 +121,11 @@ describe('ChatWorkspaceAuthorityProvider', () => {
     expect(hookState.refreshFromStorage).not.toHaveBeenCalled();
 
     for (const listener of revisionRoot.eventListeners) {
-      listener({ type: 'chats.projected', projectId: hookState.projectId, chatIds: [testChatId('chat_remote')] });
+      listener({
+        type: 'chats.projected',
+        projectId: exampleId(projectIdSchema, hookState.projectId),
+        chatIds: [testChatId('chat_remote')],
+      });
     }
     await waitFor(() => {
       expect(hookState.refreshFromStorage).toHaveBeenCalledExactlyOnceWith('chat_remote');
@@ -125,7 +139,11 @@ describe('ChatWorkspaceAuthorityProvider', () => {
     renderHook(() => useChatWorkspaceAuthority(), { wrapper: wrapper() });
 
     for (const listener of revisionRoot.eventListeners) {
-      listener({ type: 'chats.projected', projectId: hookState.projectId, chatIds: [testChatId('chat_remote')] });
+      listener({
+        type: 'chats.projected',
+        projectId: exampleId(projectIdSchema, hookState.projectId),
+        chatIds: [testChatId('chat_remote')],
+      });
     }
 
     await waitFor(() => {
@@ -144,7 +162,7 @@ describe('ChatWorkspaceAuthorityProvider', () => {
   it('should write a chat’s checkout once when it is placed by id', async () => {
     const { result } = renderHook(() => useChatWorkspaceAuthority(), { wrapper: wrapper() });
 
-    await act(async () => result.current.placeChat(testChatId('chat_1'), 'checkout-branch'));
+    await act(async () => result.current.placeChat(testChatId('chat_1'), checkoutIdSchema.parse('checkout-branch')));
 
     expect(hookState.patchChat.mock.calls).toEqual([[hookState.projectId, 'chat_1', 'checkoutId', 'checkout-branch']]);
   });
@@ -157,9 +175,9 @@ describe('ChatWorkspaceAuthorityProvider', () => {
 
     act(() => {
       result.current.bindConflict(testChatId('chat_fix'), {
-        revisionId: 'rev-conflicted',
+        revisionId: revisionRevConflicted,
         paths: ['src/bracket.ts'],
-        checkoutId: 'checkout-fillet',
+        checkoutId: checkoutIdSchema.parse('checkout-fillet'),
       });
     });
 
@@ -178,9 +196,9 @@ describe('ChatWorkspaceAuthorityProvider', () => {
 
     act(() => {
       result.current.bindConflict(testChatId('chat_fix'), {
-        revisionId: 'rev-conflicted',
+        revisionId: revisionRevConflicted,
         paths: ['src/bracket.ts'],
-        checkoutId: 'checkout-fillet',
+        checkoutId: checkoutIdSchema.parse('checkout-fillet'),
       });
     });
 

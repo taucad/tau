@@ -1,3 +1,5 @@
+import { parameterRequestIdSchema } from '@taucad/project-core/parameter-request-id';
+import type { ParameterRequestId } from '@taucad/project-core/parameter-request-id';
 import { createActor, createCallbackLogic, createAsyncLogic, setup, types } from 'xstate';
 import type { ActorRefFrom, EnqueueObject } from 'xstate';
 import { parameterEntryPath } from '@taucad/types';
@@ -57,8 +59,8 @@ export type ParameterSetMachineEvent =
   | Readonly<{ type: 'watch.changed' }>
   /** `code` names why observation ended; without one the diagnostic is `WATCH_FAILED`. */
   | Readonly<{ type: 'watch.error'; message: string; code?: WatchFailureCode }>
-  | Readonly<{ type: 'confirm'; requestId: string; fingerprint: string }>
-  | Readonly<{ type: 'cancel'; requestId: string }>
+  | Readonly<{ type: 'confirm'; requestId: ParameterRequestId; fingerprint: string }>
+  | Readonly<{ type: 'cancel'; requestId: ParameterRequestId }>
   | Readonly<{ type: 'close'; invalidDrafts?: readonly string[] }>;
 /** Why a host's observation of the sidecar failed; `WATCH_RESET` (events lost) re-arms and reloads instead of disconnecting. @public */
 export type WatchFailureCode = 'WATCH_FAILED' | 'WATCH_RESET' | 'WATCH_CLOSED';
@@ -76,7 +78,7 @@ export type ParameterSetEmission =
   | Readonly<{ type: 'loaded'; current: ParameterSnapshot }>
   | Readonly<{
       type: 'confirmation-required';
-      requestId: string;
+      requestId: ParameterRequestId;
       fingerprint: string;
       confirmation: Extract<ParameterSetPlanResult, { status: 'confirmation-required' }>;
     }>
@@ -104,16 +106,18 @@ type ParameterSetActorMap = Readonly<{
   observeParameterSet: typeof observeParameterSet;
   planParameterSet: typeof planParameterSet;
 }>;
-const rejected = (requestId: string, code: string, message: string): ParameterSetOutcome => ({
+const rejected = (requestId: ParameterRequestId, code: string, message: string): ParameterSetOutcome => ({
   status: 'rejected',
   requestId,
   code,
   message,
 });
-const submittedId = (request: unknown): string =>
-  typeof request === 'object' && request !== null && 'requestId' in request && typeof request.requestId === 'string'
-    ? request.requestId
-    : 'unknown';
+/* A request the owner cannot read is still answered: under its own id when that much is readable. */
+const unreadableRequestId = parameterRequestIdSchema.parse('unknown');
+const submittedId = (request: unknown): ParameterRequestId =>
+  typeof request === 'object' && request !== null && 'requestId' in request
+    ? (parameterRequestIdSchema.safeParse(request.requestId).data ?? unreadableRequestId)
+    : unreadableRequestId;
 const errorMessage = (error: unknown): string =>
   error instanceof Error ? error.message : 'Parameter operation failed.';
 const errorDiagnostic = (

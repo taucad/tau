@@ -1,7 +1,8 @@
-import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { pairedDeviceIdSchema } from '@taucad/project-core/paired-device-id';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -28,7 +29,11 @@ describe('host credential store', () => {
   it('atomically persists only the typed credential with user-only permissions', async () => {
     temporaryDirectory = await mkdtemp(join(tmpdir(), 'tau-host-credential-'));
     process.env['TAU_CONFIG_DIR'] = temporaryDirectory;
-    const credential: HostCredential = { v: 1, deviceId: 'host_test', credential: 'x'.repeat(32) };
+    const credential: HostCredential = {
+      v: 1,
+      deviceId: pairedDeviceIdSchema.parse('host_test'),
+      credential: 'x'.repeat(32),
+    };
 
     await writeHostCredential(credential);
 
@@ -40,6 +45,24 @@ describe('host credential store', () => {
     expect(await readFile(hostCredentialPath(), 'utf8')).not.toContain('authorization');
     await removeHostCredential();
     expect(await readHostCredential()).toBeUndefined();
+  });
+
+  it('should keep an earlier pairing whose account id this build does not read, and write it back unchanged', async () => {
+    temporaryDirectory = await mkdtemp(join(tmpdir(), 'tau-host-credential-'));
+    process.env['TAU_CONFIG_DIR'] = temporaryDirectory;
+    const stored = {
+      v: 1,
+      deviceId: 'the workshop computer',
+      credential: 'x'.repeat(32),
+      accountId: 'an account / of another shape',
+    };
+    await writeFile(hostCredentialPath(), JSON.stringify(stored));
+
+    const credential = await readHostCredential();
+    expect(credential).toEqual(stored);
+
+    await writeHostCredential(credential!);
+    expect(JSON.parse(await readFile(hostCredentialPath(), 'utf8'))).toEqual(stored);
   });
 });
 

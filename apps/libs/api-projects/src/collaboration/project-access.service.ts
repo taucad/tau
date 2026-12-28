@@ -37,7 +37,7 @@ export type ProjectCollaboratorEntry = {
  * to show for it. Never an address: a name that looks like one is left out.
  */
 export type ProjectMemberName = {
-  readonly accountId: string;
+  readonly accountId: UserId;
   /** Absent when the account has no name to show. */
   readonly name?: string;
   /** The role held now; absent for an account named on request that is no longer a member. */
@@ -48,6 +48,17 @@ export type ProjectMemberName = {
 const shownName = (name: string): { name?: string } => {
   const trimmed = name.trim();
   return trimmed === '' || trimmed.includes('@') ? {} : { name: trimmed };
+};
+
+/** One account row as a member's name; an account id Tau never mints is logged and named to nobody. */
+const memberName = (
+  row: Readonly<Record<'accountId' | 'name', string>>,
+  role?: ProjectRole,
+): readonly ProjectMemberName[] => {
+  const accountId = readStoredOwnerId(row.accountId, 'member directory');
+  return accountId === undefined
+    ? []
+    : [{ accountId, ...shownName(row.name), ...(role === undefined ? {} : { role }) }];
 };
 
 /** How long an invitation link stays usable. Milliseconds. */
@@ -107,7 +118,7 @@ export class ProjectAccessService {
    * @throws NotFoundException When the project does not exist or the caller is not a member.
    * @throws ForbiddenException When the caller is a member whose role is below `need`.
    */
-  public async authorize(projectId: ProjectId, userId: string, need: ProjectNeed): Promise<ProjectAccess> {
+  public async authorize(projectId: ProjectId, userId: UserId, need: ProjectNeed): Promise<ProjectAccess> {
     // A deletion intent fences every replica immediately, including positive cache hits.
     await assertProjectActive(this.databaseService.database, projectId, userId);
     const access = await this.#resolve(projectId, userId);
@@ -151,7 +162,7 @@ export class ProjectAccessService {
    */
   public async invite(args: {
     projectId: ProjectId;
-    ownerId: string;
+    ownerId: UserId;
     email: string;
     role: 'read' | 'write';
   }): Promise<{ email: string; role: 'read' | 'write'; token: string; expiresAt: string }> {
@@ -216,7 +227,7 @@ export class ProjectAccessService {
    * @throws NotFoundException When the token is unknown, revoked or expired.
    * @throws ForbiddenException `INVITATION_EMAIL_UNVERIFIED` when the account holds no verified address, `INVITATION_EMAIL_MISMATCH` when its verified address is not the invited one.
    */
-  public async accept(token: string, userId: string): Promise<{ projectId: ProjectId; role: 'read' | 'write' }> {
+  public async accept(token: string, userId: UserId): Promise<{ projectId: ProjectId; role: 'read' | 'write' }> {
     const { database } = this.databaseService;
     const tokenHash = hashToken(token);
     // Resolve only the lock key here. Invitation validity and caller identity
@@ -444,14 +455,10 @@ export class ProjectAccessService {
         .orderBy(projectCollaborator.createdAt),
     ]);
     const members: ProjectMemberName[] = [
-      ...owners.map((row): ProjectMemberName => ({ accountId: row.accountId, ...shownName(row.name), role: 'owner' })),
-      ...collaborators.flatMap((row): ProjectMemberName[] =>
-        row.role === 'write' || row.role === 'read'
-          ? [{ accountId: row.accountId, ...shownName(row.name), role: row.role }]
-          : [],
-      ),
+      ...owners.flatMap((row) => memberName(row, 'owner')),
+      ...collaborators.flatMap((row) => (row.role === 'write' || row.role === 'read' ? memberName(row, row.role) : [])),
     ];
-    const known = new Set(members.map((member) => member.accountId));
+    const known = new Set<string>(members.map((member) => member.accountId));
     const missing = [...new Set(alsoNamed)].filter((accountId) => !known.has(accountId));
     if (missing.length === 0) {
       return members;
@@ -460,7 +467,7 @@ export class ProjectAccessService {
       .select({ accountId: user.id, name: user.name })
       .from(user)
       .where(inArray(user.id, missing));
-    return [...members, ...others.map((row) => ({ accountId: row.accountId, ...shownName(row.name) }))];
+    return [...members, ...others.flatMap((row) => memberName(row))];
   }
 
   /**

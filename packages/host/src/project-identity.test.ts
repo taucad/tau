@@ -7,6 +7,8 @@ import { NodeFsProvider } from '@taucad/filesystem/backend/node';
 import { readProjectId } from '#machine-host.js';
 import { projectManifestSchemaUrl, projectToManifest, serializeProjectManifest } from '@taucad/project-core';
 import { openNodeProjectFileSystem, resolveNodeProjectIdentity } from '#project-identity.js';
+import { exampleId } from '@taucad/ids/testing';
+import { projectIdSchema } from '@taucad/project-core/project-id';
 
 const roots: string[] = [];
 const originalConfig = process.env['TAU_CONFIG_DIR'];
@@ -32,7 +34,7 @@ const declaration = projectToManifest({
   tags: [],
   assets: { main: { entryPath: 'main.scad' } },
 });
-const preservedId = 'proj_AAAAAAAAAAAAAAAAAAAAA';
+const preservedId = exampleId(projectIdSchema, 'proj_AAAAAAAAAAAAAAAAAAAAA');
 const legacy = (): string =>
   JSON.stringify({ ...declaration, $schema: 'https://tau.new/schemas/tau-schema-v1.json', id: preservedId });
 
@@ -217,7 +219,10 @@ describe('native project identity', () => {
     const root = await project();
     await writeFile(join(root, 'tau.json'), legacy());
     await expect(
-      resolveNodeProjectIdentity({ workspaceRoot: root, projectId: 'proj_BBBBBBBBBBBBBBBBBBBBB' }),
+      resolveNodeProjectIdentity({
+        workspaceRoot: root,
+        projectId: exampleId(projectIdSchema, 'proj_BBBBBBBBBBBBBBBBBBBBB'),
+      }),
     ).rejects.toThrow('Project identity conflict');
     expect(await readFile(join(root, 'tau.json'), 'utf8')).toBe(legacy());
   });

@@ -7,16 +7,17 @@ import type {
   HostJobExecutionOutcome,
   HostJobExecutor,
 } from '#job-attempt-host.js';
+import { jobRunnerIdSchema, jobAttemptIdSchema, jobIdSchema } from '@taucad/jobs';
 
 type TestDefinition = { readonly value: string };
 type TestArtifact = { readonly path: string };
 type TestResult = { readonly value: string };
 
 const lease: HostJobAttemptLease<TestDefinition> = {
-  jobId: 'job-1',
-  attemptId: 'attempt-1',
+  jobId: jobIdSchema.parse('job-1'),
+  attemptId: jobAttemptIdSchema.parse('attempt-1'),
   attempt: 1,
-  runnerId: 'runner-1',
+  runnerId: jobRunnerIdSchema.parse('runner-1'),
   definition: { value: 'hello' },
   leaseExpiresAt: Date.now() + 10_000,
 };
@@ -72,7 +73,7 @@ describe('host job attempt host', () => {
       },
     };
     const host = startHostJobAttemptHost({
-      runner: { runnerId: 'runner-1', capabilities: { executor: 'deterministic' }, slots: 2 },
+      runner: { runnerId: jobRunnerIdSchema.parse('runner-1'), capabilities: { executor: 'deterministic' }, slots: 2 },
       coordinator,
       executor,
       pollInterval: 1,
@@ -112,7 +113,7 @@ describe('host job attempt host', () => {
       },
     };
     const host = startHostJobAttemptHost({
-      runner: { runnerId: 'runner-1', capabilities: { executor: 'deterministic' }, slots: 1 },
+      runner: { runnerId: jobRunnerIdSchema.parse('runner-1'), capabilities: { executor: 'deterministic' }, slots: 1 },
       coordinator,
       executor,
       pollInterval: 1,

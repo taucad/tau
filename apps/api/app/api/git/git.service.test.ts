@@ -87,12 +87,15 @@ import { eq } from 'drizzle-orm';
 import postgres from 'postgres';
 import * as schema from '@taucad/api-database/schema';
 import { project, projectDeletion, projectGit, user } from '@taucad/api-database/schema';
-import { examplePrefixedId } from '@taucad/ids/testing';
+import { examplePrefixedId, exampleId } from '@taucad/ids/testing';
 import { idPrefix } from '@taucad/ids';
 import { generateProjectId, projectIdSchema } from '@taucad/project-core/project-id';
 import { repositoryIdOfProject } from '@taucad/api-git-core/project-repository-id';
 import { testUserId } from '@taucad/types/testing/user-id.fixture';
 import type { UserId } from '@taucad/types/user-id';
+import { userIdSchema } from '@taucad/types/user-id';
+import { storageAccountIdSchema } from '@taucad/api-object-storage/storage-ids';
+import { gitCallerIdSchema } from '@taucad/api-git-core/git-ids';
 
 const projectIdOf = (seed: string) => projectIdSchema.parse(examplePrefixedId(idPrefix.project, seed));
 
@@ -370,7 +373,7 @@ const createService = (
     { getEntitlements: async () => ({ tier: 'pro', canSyncFiles: true }) } as unknown as CommercialEntitlementsService,
     mock<ObjectStorageService>({
       account: {
-        id: 'tau-default',
+        id: exampleId(storageAccountIdSchema, 'tau-default'),
         endpoint: 'http://localhost',
         region: 'test',
         bucket: 'test',
@@ -400,7 +403,7 @@ const access: GitAccess = {
   projectId,
   ownerId,
   role: 'owner',
-  callerId: ownerId,
+  callerId: exampleId(gitCallerIdSchema, ownerId),
   remainingBytes: 10 * 1024 ** 3,
   storageLimitBytes: 10 * 1024 ** 3,
 };
@@ -586,9 +589,9 @@ describe('GitRepositoryService derived state (D19)', () => {
     const cached = await service.authorize({ projectId, userId: ownerId, mode: 'read' });
     control.deleting = true;
     await expect(service.authorize({ projectId, userId: ownerId, mode: 'read' })).rejects.toBeInstanceOf(GoneException);
-    await expect(service.authorize({ projectId, userId: 'collaborator', mode: 'read' })).rejects.toBeInstanceOf(
-      NotFoundException,
-    );
+    await expect(
+      service.authorize({ projectId, userId: exampleId(userIdSchema, 'collaborator'), mode: 'read' }),
+    ).rejects.toBeInstanceOf(NotFoundException);
     const read = vi.spyOn(store, 'readManifest');
     try {
       await expect(service.advertiseRefs(cached, 'git-upload-pack')).rejects.toThrow('deleted');
@@ -1303,7 +1306,11 @@ describe('owner in-flight cap and slow bodies (DC1)', () => {
     /* Refused before a grant: tau-storage saw only owner A's first request. */
     expect(served).toHaveBeenCalledTimes(1);
 
-    const other: GitAccess = { ...access, ownerId: testUserId('user-dc1-other'), callerId: 'user-dc1-other' };
+    const other: GitAccess = {
+      ...access,
+      ownerId: testUserId('user-dc1-other'),
+      callerId: exampleId(gitCallerIdSchema, 'user-dc1-other'),
+    };
     const output = await service.uploadPack({ access: other, body: flushBody(), gzipped: false });
     output.resume();
     await finished(output);
@@ -1732,8 +1739,16 @@ describe('GitRepositoryService security floor (W9)', () => {
     /* Room for eight leases on this disk, whatever its size. */
     workerOf(service).leaseReservationFloorBytes = Math.floor((bavail * bsize) / 8.5);
     workerOf(service).admissionWaitMilliseconds = 0;
-    const ownerB: GitAccess = { ...access, ownerId: testUserId('user-w9-b'), callerId: 'user-w9-b' };
-    const ownerC: GitAccess = { ...access, ownerId: testUserId('user-w9-c'), callerId: 'user-w9-c' };
+    const ownerB: GitAccess = {
+      ...access,
+      ownerId: testUserId('user-w9-b'),
+      callerId: exampleId(gitCallerIdSchema, 'user-w9-b'),
+    };
+    const ownerC: GitAccess = {
+      ...access,
+      ownerId: testUserId('user-w9-c'),
+      callerId: exampleId(gitCallerIdSchema, 'user-w9-c'),
+    };
     const gate = Promise.withResolvers<void>();
     const held: Array<Promise<unknown>> = [];
     /** Starts one lease that stays open until the gate opens, and waits until it is admitted. */
@@ -1786,7 +1801,7 @@ describe('GitRepositoryService security floor (W9)', () => {
     const day = Math.floor(Date.now() / 86_400_000);
     counters.set(`git:hydrate:${ownerId}:caller:user-w9-reader:w86400:${String(day)}`, hydratesPerCallerPerDay);
     const service = createService(store, caughtUp(), { rateLimiter: limiter });
-    const reader: GitAccess = { ...access, role: 'read', callerId: 'user-w9-reader' };
+    const reader: GitAccess = { ...access, role: 'read', callerId: exampleId(gitCallerIdSchema, 'user-w9-reader') };
 
     await expect(fetchOnce(service, reader)).rejects.toMatchObject({
       status: 429,
@@ -1797,7 +1812,9 @@ describe('GitRepositoryService security floor (W9)', () => {
     /* The aggregate every non-owner shares: spent, it refuses a second reader
        too, and still never the owner. */
     counters.set(`git:hydrate:${ownerId}:others:w86400:${String(day)}`, hydratesFromOthersPerOwnerPerDay);
-    await expect(fetchOnce(service, { ...reader, callerId: 'user-w9-other-reader' })).rejects.toMatchObject({
+    await expect(
+      fetchOnce(service, { ...reader, callerId: exampleId(gitCallerIdSchema, 'user-w9-other-reader') }),
+    ).rejects.toMatchObject({
       status: 429,
     });
     await expect(fetchOnce(service, access)).resolves.toBeUndefined();
@@ -2836,7 +2853,7 @@ describe('GitRepositoryService admission by kind and real bytes (DA3)', () => {
         (name): GitAccess => ({
           ...bytesAccess,
           ownerId: testUserId(`user-da3-${name}`),
-          callerId: `user-da3-${name}`,
+          callerId: exampleId(gitCallerIdSchema, `user-da3-${name}`),
         }),
       );
       const closes: Array<() => Promise<void>> = [];
@@ -2848,7 +2865,7 @@ describe('GitRepositoryService admission by kind and real bytes (DA3)', () => {
       await expect(
         holdLease(
           service,
-          { ...bytesAccess, ownerId: testUserId('user-da3-g'), callerId: 'user-da3-g' },
+          { ...bytesAccess, ownerId: testUserId('user-da3-g'), callerId: exampleId(gitCallerIdSchema, 'user-da3-g') },
           async () => undefined,
         ),
       ).rejects.toMatchObject({ response: { code: 'GIT_LEASE_DISK_FULL' } });

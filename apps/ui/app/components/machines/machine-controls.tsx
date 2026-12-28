@@ -31,6 +31,7 @@ import type {
   MachineDirectoryEntry,
   MachineHoldDescriptor,
   MachineRemedy,
+  MachineId,
 } from '@taucad/runtime/machine';
 import { Badge } from '@taucad/ui/components/badge';
 import { Button } from '@taucad/ui/components/button';
@@ -257,7 +258,7 @@ export function ActionButton({
  * @returns The element id.
  * @public
  */
-export const stopControlId = (machineId: string): string => `machine-stop-${machineId}`;
+export const stopControlId = (machineId: MachineId): string => `machine-stop-${machineId}`;
 
 /**
  * What clears a refusal: an action remedy is its own button, a person's remedy is an instruction, and a `stop`

@@ -1,0 +1,342 @@
+import Metal
+import os
+import QuartzCore
+import RealityKit
+import RevZeroCore
+import simd
+import UIKit
+
+/// The camera's picture with the model in it, as often as the screen can show one.
+///
+/// ARView draws at most 60 times a second and cannot be asked for more, and the camera gives no more than that
+/// either. So this draws the model over each camera picture with RealityKit's own renderer, from where the phone was
+/// when it was taken. At the refresh between two of them it shows the finished picture again, moved to where the phone
+/// is by then (`RoomShot.turned`). Model and room move as one picture, so neither swims against the other, and the
+/// refresh costs one read for each point of the screen. `roomBeat`, proved in `core/proofs`, says which it is.
+// CUSTOM: no system view shows a room at 120 pictures a second.
+final class RoomScreen: UIView {
+    /// The camera's newest picture, for the way the phone is held.
+    var newest: () -> RoomShot? = { nil }
+    /// Runs before the model is drawn, with the seconds since the last time.
+    var onFrame: (TimeInterval) -> Void = { _ in }
+    var moment: () -> RoomMoment = { RoomMoment() }
+    var report: (RoomReport) -> Void = { _ in }
+    /// The room's light on the model.
+    var lighting: RealityRenderer.ImageBasedLight {
+        get { renderer.lighting }
+        set { renderer.lighting = newValue }
+    }
+
+    /// The camera picture that the model was last drawn on.
+    private(set) var shot: RoomShot?
+    private var earlier: RoomShot?
+    /// The last three, whose textures may still be read: at most two pictures wait to be drawn.
+    private var kept: [RoomShot] = []
+
+    private let tools: Tools
+    private let renderer: RealityRenderer
+    private let eye = Entity()
+    private let surface = CAMetalLayer()
+    private var picture: (texture: any MTLTexture, plain: any MTLTexture, output: RealityRenderer.CameraOutput)?
+    private var link: CADisplayLink?
+    private var beat = roomBeatInitial()
+    private var last: TimeInterval?
+    /// Time that `onFrame` has not been told of.
+    private var owed: TimeInterval = 0
+    /// The renderer works on a queue of its own. These numbers put its work between ours.
+    private var turn: UInt64 = 0
+    private var began: [UInt64: CFTimeInterval] = [:]
+    private var hasFailed = false
+
+    /// Made once and kept, like those of RoomLight.
+    private struct Tools {
+        let device: any MTLDevice
+        let queue: any MTLCommandQueue
+        let camera: any MTLRenderPipelineState
+        let turned: any MTLRenderPipelineState
+
+        init?() {
+            guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue(), let library = device.makeDefaultLibrary()
+            else { return nil }
+            func pipeline(_ name: String) throws -> any MTLRenderPipelineState {
+                let pipeline = MTLRenderPipelineDescriptor()
+                pipeline.label = name
+                pipeline.vertexFunction = library.makeFunction(name: "room_frame")
+                pipeline.fragmentFunction = library.makeFunction(name: name)
+                pipeline.colorAttachments[0].pixelFormat = .bgra8Unorm
+                return try device.makeRenderPipelineState(descriptor: pipeline)
+            }
+            do {
+                camera = try pipeline("room_camera")
+                turned = try pipeline("room_turned")
+            } catch {
+                return nil
+            }
+            self.device = device
+            self.queue = queue
+        }
+    }
+
+    private static let tools = Tools()
+    private let event: any MTLEvent
+
+    init?(showing content: Entity) {
+        guard let tools = Self.tools, let event = tools.device.makeEvent(), let renderer = try? RealityRenderer() else { return nil }
+        self.tools = tools
+        self.event = event
+        self.renderer = renderer
+        super.init(frame: .zero)
+        renderer.cameraSettings.colorBackground = .outputTexture()
+        renderer.cameraSettings.antialiasing = .multisample4X
+        renderer.entities.append(content)
+        renderer.entities.append(eye)
+        renderer.activeCamera = eye
+        surface.device = tools.device
+        surface.pixelFormat = .bgra8Unorm
+        surface.colorspace = CGColorSpace(name: CGColorSpace.sRGB)
+        surface.isOpaque = true
+        layer.addSublayer(surface)
+    }
+
+    @available(*, unavailable)
+    required init(coder: NSCoder) { fatalError("Never loaded from a nib") } // lint: allow required by UIKit, unavailable to call
+
+    // MARK: - Life cycle
+
+    /// Asks the screen for all it can give. It gives less when the phone is hot or saves power.
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        link?.invalidate()
+        link = nil
+        last = nil
+        guard let screen = window?.windowScene?.screen else { return }
+        let most = Float(screen.maximumFramesPerSecond)
+        let link = CADisplayLink(target: Ticker(screen: self), selector: #selector(Ticker.tick(_:)))
+        link.preferredFrameRateRange = CAFrameRateRange(minimum: min(80, most), maximum: most, preferred: most)
+        link.add(to: .main, forMode: .common)
+        self.link = link
+    }
+
+    func stop() {
+        link?.invalidate()
+        link = nil
+        renderer.entities.removeAll()
+        renderer.activeCamera = nil
+        shot = nil
+        earlier = nil
+        kept = []
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        surface.frame = bounds
+        surface.contentsScale = window?.windowScene?.screen.scale ?? 1
+        surface.drawableSize = CGSize(width: (bounds.width * surface.contentsScale).rounded(), height: (bounds.height * surface.contentsScale).rounded())
+        CATransaction.commit()
+    }
+
+    /// The screen's link holds on to its target, which would keep this view for ever.
+    private final class Ticker: NSObject {
+        private weak var screen: RoomScreen?
+        init(screen: RoomScreen) { self.screen = screen }
+        @objc func tick(_ link: CADisplayLink) { screen?.refresh(at: link.targetTimestamp) }
+    }
+
+    // MARK: - Drawing
+
+    private func refresh(at time: TimeInterval) {
+        owed += last.map { time - $0 } ?? 0
+        last = time
+        guard surface.drawableSize.width >= 1, surface.drawableSize.height >= 1 else { return }
+        let next = newest(), moment = self.moment()
+        let isNew = next.map { $0.time != shot?.time } ?? false
+        let step = roomBeat(state: beat, refresh: RoomRefresh(
+            at: UInt64(max(time, 0) * 1_000_000), isNew: isNew, isMoving: moment.isMoving, isCarried: moment.isCarried || !canTurn(for: moment)
+        ))
+        beat = step.next
+        switch step.picture {
+        case .keep:
+            // Whoever waits for a camera that gives nothing still has to be told that time passes.
+            guard owed > 0.25 else { return }
+            onFrame(owed)
+            owed = 0
+        case .draw(let ahead):
+            if isNew, let next {
+                earlier = shot
+                shot = next
+                kept = kept.suffix(2) + [next]
+            }
+            onFrame(owed)
+            draw(after: owed)
+            owed = 0
+            show(ahead: ahead, wasDrawn: true)
+        case .turn(let ahead):
+            onFrame(owed)
+            owed = 0
+            show(ahead: ahead, wasDrawn: false)
+        }
+    }
+
+    /// The camera's picture, and the model over it.
+    private func draw(after time: TimeInterval) {
+        turn += 2
+        guard let shot, let picture = target() else { return }
+        let reach = shot.reach(aspect: aspect)
+        eye.transform = Transform(matrix: shot.camera * shot.hold)
+        eye.components.set(PerspectiveCameraComponent(near: 0.01, far: 100, fieldOfViewInDegrees: 2 * atan(reach.y) * 180 / .pi, fieldOfViewOrientation: .vertical))
+        guard let commands = tools.queue.makeCommandBuffer() else { return }
+        commands.label = "camera"
+        fill(picture.plain, in: commands, with: tools.camera, reading: [shot.luma, shot.chroma], map: shot.map(reach: reach))
+        commands.encodeSignalEvent(event, value: turn - 1)
+        let turn = self.turn
+        commands.addCompletedHandler { @Sendable [weak self] done in
+            let start = done.gpuStartTime
+            Task { @MainActor in self?.began[turn] = start }
+        }
+        commands.commit()
+        do {
+            try renderer.updateAndRender(
+                deltaTime: time, cameraOutput: picture.output,
+                actionsBeforeRender: [.wait(for: event, value: turn - 1)], actionsAfterRender: [.signal(event, value: turn)]
+            )
+        } catch {
+            // The camera's picture is shown without the model, rather than nothing.
+            if !hasFailed { Logger(subsystem: "com.taucad.revzero", category: "room").error("Not drawn: \(error, privacy: .public)") }
+            hasFailed = true
+            let commands = tools.queue.makeCommandBuffer()
+            commands?.encodeSignalEvent(event, value: turn)
+            commands?.commit()
+        }
+    }
+
+    /// Bring the finished picture to the screen, as the phone sees it so many microseconds later.
+    private func show(ahead: UInt32, wasDrawn: Bool) {
+        guard let picture, let shot, let commands = tools.queue.makeCommandBuffer() else {
+            beat = roomBeatFinished(state: beat)
+            return
+        }
+        commands.label = "show"
+        let turn = self.turn
+        commands.encodeWaitForEvent(event, value: turn)
+        // Asked for last, because it can take a moment when the screen is behind.
+        if let drawable = surface.nextDrawable() {
+            let map = ahead > 0 ? turned(after: Float(ahead) / 1_000_000, of: shot, for: moment()) : nil
+            fill(drawable.texture, in: commands, with: tools.turned, reading: [picture.plain], map: map ?? matrix_identity_float3x3)
+            let rate = window?.windowScene?.screen.maximumFramesPerSecond ?? 60
+            drawable.whenShown { [weak self] in self?.report(.shown(at: $0, rate: rate)) }
+            commands.present(drawable)
+        }
+        commands.addCompletedHandler { @Sendable [weak self] done in
+            let (start, end) = (done.gpuStartTime, done.gpuEndTime)
+            Task { @MainActor in self?.finish(turn, from: start, to: end, wasDrawn: wasDrawn) }
+        }
+        commands.commit()
+    }
+
+    private func finish(_ turn: UInt64, from start: CFTimeInterval, to end: CFTimeInterval, wasDrawn: Bool) {
+        beat = roomBeatFinished(state: beat)
+        let first = wasDrawn ? began[turn] : start
+        began = began.filter { $0.key > turn }
+        // 0 when the graphics processor was taken away, as when the app goes to the background.
+        guard let first, first > 0, end > first else { return }
+        report(wasDrawn ? .drawn(milliseconds: (end - first) * 1_000) : .turned(milliseconds: (end - first) * 1_000))
+    }
+
+    private func fill(
+        _ target: any MTLTexture, in commands: any MTLCommandBuffer, with pipeline: any MTLRenderPipelineState,
+        reading textures: [any MTLTexture], map: simd_float3x3
+    ) {
+        let pass = MTLRenderPassDescriptor()
+        pass.colorAttachments[0].texture = target
+        pass.colorAttachments[0].loadAction = .dontCare
+        pass.colorAttachments[0].storeAction = .store
+        guard let encoder = commands.makeRenderCommandEncoder(descriptor: pass) else { return }
+        var map = map
+        encoder.setRenderPipelineState(pipeline)
+        encoder.setVertexBytes(&map, length: MemoryLayout<simd_float3x3>.stride, index: 0)
+        for (index, texture) in textures.enumerated() { encoder.setFragmentTexture(texture, index: index) }
+        encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        encoder.endEncoding()
+    }
+
+    private func target() -> (texture: any MTLTexture, plain: any MTLTexture, output: RealityRenderer.CameraOutput)? {
+        let (width, height) = (Int(surface.drawableSize.width), Int(surface.drawableSize.height))
+        if let picture, picture.texture.width == width, picture.texture.height == height { return picture }
+        let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm_srgb, width: width, height: height, mipmapped: false)
+        descriptor.usage = [.renderTarget, .shaderRead, .pixelFormatView]
+        descriptor.storageMode = .private
+        // The camera's colours are written as they are, and RealityKit reckons with light.
+        guard let texture = tools.device.makeTexture(descriptor: descriptor), let plain = texture.makeTextureView(pixelFormat: .bgra8Unorm),
+              let output = try? RealityRenderer.CameraOutput(.singleProjection(colorTexture: texture)) else { return nil }
+        picture = (texture, plain, output)
+        return picture
+    }
+
+    // MARK: - Between two camera pictures
+
+    /// The phone's way is known, and the next picture will not be far from this one.
+    private func canTurn(for moment: RoomMoment) -> Bool {
+        guard let shot else { return false }
+        return turned(after: Float(roomAhead()) / 1_000_000, of: shot, for: moment) != nil
+    }
+
+    private func turned(after seconds: Float, of shot: RoomShot, for moment: RoomMoment) -> simd_float3x3? {
+        guard let earlier, shot.isKnown, earlier.isKnown, (0.005...0.05).contains(shot.time - earlier.time) else { return nil }
+        let away = -((shot.camera * shot.hold).inverse * SIMD4(moment.middle, 1)).z
+        // Out of sight, only the room is seen, and most of a room is about that far.
+        let distance = away > 0.1 ? min(away, 5) : 2
+        let map = shot.turned(to: shot.camera(after: seconds, since: earlier), distance: distance, reach: shot.reach(aspect: aspect))
+        // A leap is ARKit finding its place again, and is not the phone's movement.
+        let isNear = [SIMD2<Float>(0, 0), [1, 0], [0, 1], [1, 1]].allSatisfy { corner in
+            let place = map * SIMD3(corner, 1)
+            return place.z > 0 && simd_length(SIMD2(place.x, place.y) / place.z - corner) < 0.05
+        }
+        return isNear ? map : nil
+    }
+
+    // MARK: - Looking
+
+    private var aspect: Float { Float(max(bounds.width, 1) / max(bounds.height, 1)) }
+
+    func ray(at place: CGPoint) -> (origin: SIMD3<Float>, direction: SIMD3<Float>)? {
+        guard let shot, !bounds.isEmpty else { return nil }
+        let reach = shot.reach(aspect: aspect), eye = shot.camera * shot.hold
+        let across = (2 * Float(place.x / bounds.width) - 1) * reach.x, upward = (1 - 2 * Float(place.y / bounds.height)) * reach.y
+        let ahead = eye * SIMD4(across, upward, -1, 0)
+        return ([eye.columns.3.x, eye.columns.3.y, eye.columns.3.z], simd_normalize(SIMD3(ahead.x, ahead.y, ahead.z)))
+    }
+
+    func project(_ point: SIMD3<Float>) -> CGPoint? {
+        guard let shot else { return nil }
+        let seen = (shot.camera * shot.hold).inverse * SIMD4(point, 1), reach = shot.reach(aspect: aspect)
+        guard seen.z < 0 else { return nil }
+        let place = SIMD2(seen.x, seen.y) / -seen.z / reach
+        return CGPoint(x: CGFloat(place.x + 1) / 2 * bounds.width, y: CGFloat(1 - place.y) / 2 * bounds.height)
+    }
+
+    /// The last drawn picture.
+    func image() async -> UIImage? {
+        guard let picture, let commands = tools.queue.makeCommandBuffer(), let blit = commands.makeBlitCommandEncoder() else { return nil }
+        let (width, height) = (picture.plain.width, picture.plain.height)
+        guard let buffer = tools.device.makeBuffer(length: width * height * 4, options: .storageModeShared) else { return nil }
+        blit.copy(
+            from: picture.plain, sourceSlice: 0, sourceLevel: 0, sourceOrigin: MTLOrigin(x: 0, y: 0, z: 0),
+            sourceSize: MTLSize(width: width, height: height, depth: 1),
+            to: buffer, destinationOffset: 0, destinationBytesPerRow: width * 4, destinationBytesPerImage: width * height * 4
+        )
+        blit.endEncoding()
+        await withCheckedContinuation { answer in
+            commands.addCompletedHandler { @Sendable _ in answer.resume() }
+            commands.commit()
+        }
+        let bytes = Data(bytes: buffer.contents(), count: buffer.length)
+        guard let provider = CGDataProvider(data: bytes as CFData), let space = CGColorSpace(name: CGColorSpace.sRGB), let image = CGImage(
+            width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4, space: space,
+            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue),
+            provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent
+        ) else { return nil }
+        return UIImage(cgImage: image, scale: surface.contentsScale, orientation: .up)
+    }
+}

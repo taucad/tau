@@ -5,6 +5,7 @@ import { gitExecutorKey } from '#forwarding/git-executor.js';
 import { defaultRoute } from '#routing/route.js';
 import { previewWriterKey } from '#project-preview-key.js';
 import type { PreviewWriter } from '#project-preview-store.js';
+import { gitCallerIdSchema } from '#git-ids.js';
 
 /**
  * The catalog-preview writer tau-api uses (DC1): the preview is validated here and
@@ -21,7 +22,7 @@ export const executorPreviewWriter =
       {
         owner: ownerId,
         project: projectId,
-        callerId: ownerId,
+        callerId: gitCallerIdSchema.parse(ownerId),
         committedBy: ownerId,
         remainingBytes: 0,
         storageLimitBytes: 0,

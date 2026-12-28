@@ -25,7 +25,7 @@ export type ToolPartLabel = Readonly<{ tool: string; toolKind: ToolKind }>;
 export type ToolPartBoundary = 'part' | 'message' | 'panel';
 
 /** Where the failed part was shown. */
-export type ToolPartSurface = 'transcript' | 'packages-panel';
+export type ToolPartSurface = 'transcript';
 
 /** Why the gate demoted a part. */
 export type ToolPartUnreadableReason = 'input' | 'output' | 'shape';

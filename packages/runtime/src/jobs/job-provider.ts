@@ -6,6 +6,7 @@ import { materializeConfigurationJsonSchema } from '#configuration/configuration
 import { admitJsonSchema } from '@taucad/parameters/schema';
 import type { ConfigurationDefinition, ConfigurationManifestV1, JsonSchema } from '#configuration/index.js';
 import { cloneBoundedJson } from '@taucad/parameters/json';
+import type { HostJobAttemptId, HostJobCommandId } from '#host/host-ids.js';
 import type { HostCapabilityRequirement } from '#host/capability-matching.js';
 import {
   attachRuntimePluginDefinition,
@@ -103,7 +104,7 @@ export type JobCheckpointPublication<Metadata> = Readonly<{
 /** Canonical host-owned services available to one fenced attempt. @public */
 export type JobProviderAttemptServices<CheckpointMetadata = never> = Readonly<{
   job: JobReference;
-  attemptId: string;
+  attemptId: HostJobAttemptId;
   signal: AbortSignal;
   workspace: RootedFileSystem;
   publishCheckpoint: [CheckpointMetadata] extends [never]
@@ -138,7 +139,7 @@ export type JobCommandDefinition<
   replayPolicy: JobCommandReplayPolicy;
   command(
     input: Readonly<{
-      commandId: string;
+      commandId: HostJobCommandId;
       expectedRevision: number;
       value: StandardSchemaV1.InferOutput<InputSchema>;
     }>,

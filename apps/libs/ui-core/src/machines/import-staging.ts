@@ -24,6 +24,7 @@
  * @module
  */
 
+import type { OperationId } from '@taucad/project-core/operation-id';
 import {
   directoryHandleImportSource,
   discardStagedImport,
@@ -146,7 +147,7 @@ export type ImportSession = Readonly<{
    * the staging once it settles, and then rejects.
    */
   stage: (
-    operationId: string,
+    operationId: OperationId,
     scope: StorageRootConfig,
     options: Readonly<{
       target: string;
@@ -164,16 +165,16 @@ export type ImportSession = Readonly<{
    * Hand a staging to the create that will journal it: the session no longer
    * removes it when it closes, but still holds its lease until {@link release}.
    */
-  handOff: (operationId: string) => Promise<void>;
+  handOff: (operationId: OperationId) => Promise<void>;
   /** Drop a handed-off staging's lease, once the create's journal row owns it (or nothing will). */
-  release: (operationId: string) => Promise<void>;
+  release: (operationId: OperationId) => Promise<void>;
   /** The bytes of some planned files, in the order asked, for the review's preview, up to a byte budget. */
   preview: (
     paths: readonly string[],
     maximumBytes: number,
   ) => Promise<Record<string, { content: Uint8Array<ArrayBuffer> }>>;
   /** Remove a staging that will not be committed. */
-  discard: (operationId: string, scope: StorageRootConfig) => Promise<void>;
+  discard: (operationId: OperationId, scope: StorageRootConfig) => Promise<void>;
   /** Remove every staging on a root that no journal row (`owned`) and no live session owns, once it is still. */
   sweep: (scope: StorageRootConfig, owned: readonly string[]) => Promise<readonly string[]>;
   /** Stop whatever runs, remove every staging this session still owns, and close the channel. */
@@ -185,15 +186,15 @@ type Request =
   | Readonly<{
       id: number;
       type: 'stage';
-      operationId: string;
+      operationId: OperationId;
       scope: StorageRootConfig;
       target: string;
       linked?: LinkedImportRequest;
     }>
-  | Readonly<{ id: number; type: 'handOff'; operationId: string }>
-  | Readonly<{ id: number; type: 'release'; operationId: string }>
+  | Readonly<{ id: number; type: 'handOff'; operationId: OperationId }>
+  | Readonly<{ id: number; type: 'release'; operationId: OperationId }>
   | Readonly<{ id: number; type: 'preview'; paths: readonly string[]; maximumBytes: number }>
-  | Readonly<{ id: number; type: 'discard'; operationId: string; scope: StorageRootConfig }>
+  | Readonly<{ id: number; type: 'discard'; operationId: OperationId; scope: StorageRootConfig }>
   | Readonly<{ id: number; type: 'sweep'; scope: StorageRootConfig; owned: readonly string[] }>
   | Readonly<{ id: number; type: 'cancel'; close?: boolean; plan?: number; stage?: number }>;
 
@@ -421,7 +422,7 @@ const heartbeatEvery = 60 * 1000;
  * @param touch - Write the staging's heartbeat.
  * @returns The release.
  */
-export const holdLease = async (operationId: string, touch: () => Promise<void>): Promise<() => Promise<void>> => {
+export const holdLease = async (operationId: OperationId, touch: () => Promise<void>): Promise<() => Promise<void>> => {
   const locks = (globalThis.navigator as Navigator | undefined)?.locks;
   liveInThisWorker.add(operationId);
   const done = (): void => {
@@ -514,7 +515,7 @@ export const serveImportChannel = (
     stageLinked?: (
       input: Readonly<{
         port: ImportStagingPort;
-        operationId: string;
+        operationId: OperationId;
         request: LinkedImportRequest;
         target: string;
         decode: ImportDecoder;
@@ -537,12 +538,12 @@ export const serveImportChannel = (
   const staging = new Map<number, AbortController>();
   let abort = new AbortController();
   /* What this session staged and still leases; `kept` once handed off, so closing leaves it for its create. */
-  const owned = new Map<string, { scope: StorageRootConfig; release: () => Promise<void>; kept: boolean }>();
+  const owned = new Map<OperationId, { scope: StorageRootConfig; release: () => Promise<void>; kept: boolean }>();
   const running = new Set<Promise<unknown>>();
   const answer = (message: Answer, transfer: Transferable[] = []): void => {
     port.postMessage(message, transfer);
   };
-  const release = async (operationId: string): Promise<void> => {
+  const release = async (operationId: OperationId): Promise<void> => {
     const held = owned.get(operationId);
     owned.delete(operationId);
     await held?.release();
@@ -827,9 +828,9 @@ export const createFromStagedImport = async <Location, Created>(
   input: Readonly<{
     session: ImportSession;
     target: ImportCreationTarget<Location>;
-    operationId: string;
-    create: (staging: Readonly<{ operationId: string; providerBasePath: string }>) => Promise<Created>;
-    owns: (operationId: string) => Promise<boolean>;
+    operationId: OperationId;
+    create: (staging: Readonly<{ operationId: OperationId; providerBasePath: string }>) => Promise<Created>;
+    owns: (operationId: OperationId) => Promise<boolean>;
     onProgress?: (progress: ImportStagingProgress) => void;
     /** A linked repository the worker fetches and stages instead of the session's plan. */
     linked?: LinkedImportRequest;

@@ -40,6 +40,8 @@ import { createTauCloudGatewayModelTransport } from '#transport/tau-cloud-gatewa
 import type { AgentLiveEventPayload, ModelTransport, SourceLiveEvent, ToolRegistry } from '#waist/ports.js';
 import { testChatId, testCommandId, testMessageId, testRunId, testToolCallId } from '#test/wire-ids.fixture.js';
 import type { ChatId } from '@taucad/project-core/chat-id';
+import { agentWorkerIdSchema } from '#wire/ids.js';
+import { storedRunIdSchema } from '#wire/stored-ids.js';
 
 const model = { id: 'fixture-model', providerKind: 'vertexai', contextWindow: 200_000, maxTokens: 4096 } as const;
 
@@ -473,9 +475,9 @@ describe('LiveResume host assumption: a relaying worker (W3)', () => {
   it("should post a delta still in the holder's broadcast window before the tail it answers an ls with (FlushFirst)", async () => {
     const chat = testChatId('relay-window');
     const fileSystem = memoryFileSystem();
-    const holder = relayTab(fileSystem, 'tab-a');
-    const relaying = relayTab(fileSystem, 'tab-b');
-    const { turn } = await startTurn(holder, chat, 'run-1');
+    const holder = relayTab(fileSystem, agentWorkerIdSchema.parse('tab-a'));
+    const relaying = relayTab(fileSystem, agentWorkerIdSchema.parse('tab-b'));
+    const { turn } = await startTurn(holder, chat, storedRunIdSchema.parse('run-1'));
     await turn.publishLive!(textStart('msg-1'));
     await turn.publishLive!(textDelta('msg-1', 'Held'));
     const first = subscribeRelayed(relaying.launcher, chat);
@@ -511,7 +513,7 @@ describe('LiveResume host assumption: a relaying worker (W3)', () => {
 
   it('should withhold the next delta of a block an lt holding nothing of it un-anchors, until its end (relay-fence)', async () => {
     const chat = testChatId('relay-fence');
-    const relaying = relayTab(memoryFileSystem(), 'tab-b');
+    const relaying = relayTab(memoryFileSystem(), agentWorkerIdSchema.parse('tab-b'));
     const holder = playHolder(chat, { sender: 'tab-a', epoch: 1 });
     /* Registered before any holder is heard; it anchors the block from relayed frames. */
     const subscription = subscribeRelayed(relaying.launcher, chat);

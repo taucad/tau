@@ -20,7 +20,7 @@ import { testOperationId } from '@taucad/project-library/types/operation-id.fixt
 import { testWorkspaceId } from '@taucad/files-ui/testing/workspace-id.fixture';
 
 const sourceProject: Project = createProjectFixture({
-  id: 'proj_bbbbbbbbbbbbbbbbbbbbb',
+  id: routeIdOf('proj_bbbbbbbbbbbbbbbbbbbbb'),
   name: 'Source',
   description: '',
   tags: [],
@@ -28,7 +28,7 @@ const sourceProject: Project = createProjectFixture({
 });
 const duplicateProject: Project = createProjectFixture({
   ...sourceProject,
-  id: 'proj_ccccccccccccccccccccc',
+  id: routeIdOf('proj_ccccccccccccccccccccc'),
   name: 'Source (Copy)',
 });
 const operationId = testOperationId('duplicate');
@@ -153,8 +153,8 @@ const pendingDuplicate: Extract<PendingProjectOperation, { kind: 'duplicate' }> 
   kind: 'duplicate',
   backend: 'indexeddb',
   providerBasePath: '/source-copy',
-  sourceProjectId: sourceProject.id,
-  projectId: duplicateProject.id,
+  sourceProjectId: projectIdSchema.parse(sourceProject.id),
+  projectId: projectIdSchema.parse(duplicateProject.id),
   manifest: projectToManifest(duplicateProject),
   /* W7: the duplicate is a new working copy, under a key minted for it. */
   library: {

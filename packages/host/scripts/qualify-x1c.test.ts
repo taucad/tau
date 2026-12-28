@@ -7,6 +7,7 @@ import { printCubeOutcome } from './print-cube-outcome.mjs';
 import { redactProjectFileReply, tapProjectFileReplies } from './project-file-reply.mjs';
 // oxlint-disable-next-line no-restricted-imports -- The reply type belongs to the same module.
 import type { ProjectFileReply } from './project-file-reply.mjs';
+import { machineRunIdSchema } from '@taucad/runtime/machine';
 
 const serial = '00M09C123456789';
 const address = '198.51.100.23';
@@ -147,19 +148,21 @@ describe('tapProjectFileReplies', () => {
 
 describe('print-cube monitor', () => {
   it('should finish on its own run reaching FINISH, which a Bambu printer keeps reporting', () => {
-    expect(printCubeOutcome({ runId: 'cube', state: 'completed' }, 'cube')).toBe('completed');
+    expect(printCubeOutcome({ runId: machineRunIdSchema.parse('cube'), state: 'completed' }, 'cube')).toBe('completed');
   });
 
   it('should end at once on its own run cancelled or failed', () => {
-    expect(printCubeOutcome({ runId: 'cube', state: 'cancelled' }, 'cube')).toBe('cancelled');
-    expect(printCubeOutcome({ runId: 'cube', state: 'failed' }, 'cube')).toBe('failed');
+    expect(printCubeOutcome({ runId: machineRunIdSchema.parse('cube'), state: 'cancelled' }, 'cube')).toBe('cancelled');
+    expect(printCubeOutcome({ runId: machineRunIdSchema.parse('cube'), state: 'failed' }, 'cube')).toBe('failed');
   });
 
   it('should keep printing while the run runs, and wait on any other run or none', () => {
-    expect(printCubeOutcome({ runId: 'cube', state: 'paused' }, 'cube')).toBe('printing');
+    expect(printCubeOutcome({ runId: machineRunIdSchema.parse('cube'), state: 'paused' }, 'cube')).toBe('printing');
     // The previous print's FINISH is not this stage's.
-    expect(printCubeOutcome({ runId: 'earlier', state: 'completed' }, 'cube')).toBe('waiting');
+    expect(printCubeOutcome({ runId: machineRunIdSchema.parse('earlier'), state: 'completed' }, 'cube')).toBe(
+      'waiting',
+    );
     expect(printCubeOutcome(undefined, 'cube')).toBe('waiting');
-    expect(printCubeOutcome({ runId: 'cube', state: 'running' }, undefined)).toBe('waiting');
+    expect(printCubeOutcome({ runId: machineRunIdSchema.parse('cube'), state: 'running' }, undefined)).toBe('waiting');
   });
 });

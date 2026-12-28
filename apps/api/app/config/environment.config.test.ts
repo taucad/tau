@@ -612,6 +612,19 @@ describe('environmentSchema', () => {
     }
   });
 
+  it('should refuse a partial Sign in with Apple configuration', () => {
+    const result = environmentSchema.safeParse({
+      ...baseEnvironment(),
+      NODE_ENV: 'development',
+      APPLE_CLIENT_ID: 'new.tau.signin',
+      APPLE_TEAM_ID: '',
+      APPLE_KEY_ID: 'KEY1234567',
+      APPLE_PRIVATE_KEY: String.raw`-----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY-----`,
+    });
+
+    expect(result.error?.issues.map((issue) => issue.path.join('.'))).toEqual(['APPLE_TEAM_ID']);
+  });
+
   it('should refuse evidence delivery without every Langfuse credential and the payload key', () => {
     const result = environmentSchema.safeParse({
       ...baseEnvironment(),

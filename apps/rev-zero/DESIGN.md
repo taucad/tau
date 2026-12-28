@@ -46,7 +46,7 @@ Typing, speaking, pictures, files and the choice of model all live in one card, 
 In Rev0:
 
 - `AgentBar` is that card, the same on every screen and in the room. Never show two: a sheet over a screen that has one goes without. The keyboard follows a finger that pulls a list down (`.scrollDismissesKeyboard(.interactively)`), and goes when the card is pulled down or the model is touched.
-- Photos open in the system's own sheet (`.photosPicker(isPresented:)`). Never set that picker into a card of ours: on a phone it takes no touch while anything changes how it is seen, and a simulator does not show it.
+- Photos open in a drawer under the words (`PhotoDrawer`), which can be pulled up to the top row. It holds the system's picker and slides in. Never fade or dim that picker: on a phone it takes no touch while its opacity is less than full, and a simulator does not show it.
 - What a person can do by hand, they can ask for, and the other way round. Both take the same path, so one Undo covers both.
 - Dictation and conversation are two things with two symbols. A microphone turns speech into words you can read before they go. A waveform starts a spoken conversation.
 
@@ -121,7 +121,7 @@ Rev0 has no warm palette, so its warmth comes from other places: plain words, pa
 ### Motion
 
 - Motion answers a touch and shows where something came from or went. Use `Theme.quick`.
-- Nothing moves on its own except signs of real work, such as the voice bars, the progress line and the model changing, and the models in the project list and on the page of projects and the parts of an assembly in their panel, which turn slowly so that every side can be seen. They rest after a minute, and stand still with Reduce Motion and in Low Power Mode.
+- Nothing moves on its own except signs of real work, such as the voice bars, the progress line and the model changing, and the models in the project list and on the pages of projects and examples and the parts of an assembly in their panel, which turn slowly so that every side can be seen. They rest after a minute, and stand still with Reduce Motion and in Low Power Mode.
 - A value under a finger follows it with no animation at all. A whole screen under a finger keeps the finger's speed when it is let go, comes to rest with `Theme.slide`, and can be caught again on its way.
 - A model glides from one build to the next and never jumps. What has no counterpart fades.
 - With Reduce Motion, things fade instead of travelling.

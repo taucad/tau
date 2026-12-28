@@ -1,5 +1,5 @@
 import { useCallback } from 'react';
-import { originAgentHostId } from '@taucad/project-core/agent-host-id';
+import { agentHostIdSchema, originAgentHostId } from '@taucad/project-core/agent-host-id';
 import type { CadAgentExecution } from '@taucad/chat';
 import type { ChatExecutionTarget } from '@taucad/chat/schemas';
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
@@ -29,12 +29,13 @@ import { peekRevisionClient, subscribeRevisionClients } from '@taucad/revisions-
 import { subscribeRevisionSessionUser } from '@taucad/revisions-ui/lib/revision-actor';
 import type { RevisionClient } from '@taucad/revisions-ui/types/revision-client.types';
 import { isFailedOpen } from '#hooks/use-project-availability.js';
+import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
 
 /**
  * This document's resident agent host, as a CAD turn's execution target names it. The host places the turn itself,
  * so the target names no checkout and no base (W8 TS-S5; `chatExecutionTargetSchema`).
  */
-export const browserHostId = `host_${randomUuid()}`;
+export const browserHostId = agentHostIdSchema.parse(`host_${randomUuid()}`);
 
 /* A refusal on the banner a placement refusal uses. */
 const placementRefusal = (message: string): Error =>
@@ -207,7 +208,8 @@ export const useTurnAdmission = (liveExecution: CadAgentExecution): TurnAdmissio
         const catalog = await ensureModelCatalog();
         const resolved = resolveModel(turnExecution.model);
         if (!resolved.isResolved) {
-          const { model } = turnExecution;
+          /* An execution with no model chosen holds the empty text, which is no route. */
+          const model = modelRouteIdSchema.safeParse(turnExecution.model).data;
           const reason =
             tauModelRefusal(model, tauModelReadiness(model, catalog)) ?? tauModelRefusal(model, 'not-offered');
           throw Object.assign(new Error(reason), { code: 'CHAT_PLACEMENT_UNAVAILABLE' });
@@ -233,7 +235,11 @@ export const useTurnAdmission = (liveExecution: CadAgentExecution): TurnAdmissio
          * gateway's own 402 would have carried. An unavailable balance or a
          * route with no published estimate returns silently — the server's
          * admission stays the authority, and a failed read never blocks a turn. */
-        creditPreflight(turnExecution.model, resolved.name);
+        /* A model a chat stored that names no route has no published estimate either. */
+        const modelId = modelRouteIdSchema.safeParse(turnExecution.model).data;
+        if (modelId !== undefined) {
+          creditPreflight(modelId, resolved.name);
+        }
       }
       /* Every host places its own turn: the daemon on its tree, the resident agent host through the file-manager
        * worker's revision root (W8 TS-S5). */

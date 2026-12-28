@@ -29,6 +29,28 @@ import type { MachineJob, MachinePreparedJob } from '#machines/machine-jobs.js';
 import type { MachineSnapshot } from '#machines/machine-observation.js';
 import { fixtureDescriptor, fixtureReport } from '#machines/machine-session.fixture.js';
 import type { MachineArtifactReference, MachineCandidate, MachineDescriptor } from '#machines/machine.js';
+import type {
+  MachineId,
+  MachineJobId,
+  MachineOperationId,
+  MachinePhysicalId,
+  MachinePreparationId,
+} from '#machines/machine-ids.js';
+import type { HostWorkspaceId } from '#host/host-ids.js';
+import {
+  machineIdSchema,
+  machineOperationIdSchema,
+  machinePhysicalIdSchema,
+  machineJobIdSchema,
+  machinePreparationIdSchema,
+  machineCandidateIdSchema,
+} from '#machines/machine-ids.js';
+import {
+  hostActorIdSchema,
+  hostAuthorityIdSchema,
+  hostInstanceIdSchema,
+  hostWorkspaceIdSchema,
+} from '#host/host-ids.js';
 
 const temporaryDirectories: string[] = [];
 const stores: Array<NodeMachineStore<Operation>> = [];
@@ -48,7 +70,7 @@ const operationSchema = z.strictObject({ type: z.literal('fixture'), value: z.st
 type Operation = z.infer<typeof operationSchema>;
 const observedAt = '2026-09-14T00:00:00.000Z';
 const digest = (digit: string): ContentDigest => contentDigestSchema.parse(`sha256:${digit.repeat(64)}`);
-const descriptorFor = (physicalId: string): MachineDescriptor => {
+const descriptorFor = (physicalId: MachinePhysicalId): MachineDescriptor => {
   const reported = fixtureDescriptor(physicalId);
   return {
     ...reported,
@@ -58,14 +80,14 @@ const descriptorFor = (physicalId: string): MachineDescriptor => {
 };
 const snapshot: MachineSnapshot = { ...fixtureReport({ observedAt }), operations: [] };
 const candidateFor = (id: string, serial: string, seenAt = observedAt): MachineCandidate => ({
-  id,
+  id: machineCandidateIdSchema.parse(id),
   name: `Printer ${id}`,
   endpoint: { transport: 'network', address: `${id}.local`, interface: 'manual' },
   claimedIdentity: { serial, model: 'X1C' },
   observedAt: seenAt,
   expiresAt: '2026-09-14T00:01:00.000Z',
 });
-const bindingFor = (name: string, physicalId: string): NewMachineBindingRecord => ({
+const bindingFor = (name: string, physicalId: MachinePhysicalId): NewMachineBindingRecord => ({
   name,
   providerId: 'bambu',
   physicalId,
@@ -87,27 +109,35 @@ const artifact: MachineArtifactReference = {
   contract: { id: 'manufacturing.toolpath.bambu-gcode-3mf', version: 1 },
   selectedMember: 'Metadata/plate_1.gcode',
 };
-const preparedFor = (machineId: string, preparedId: string, expiresAt: string): MachinePreparedJob => ({
+const preparedFor = (
+  machineId: MachineId,
+  preparedId: MachinePreparationId,
+  expiresAt: string,
+): MachinePreparedJob => ({
   preparedId,
   preparedDigest: digest('3'),
   configurationDigest: digest('4'),
   providerDataDigest: digest('6'),
   setupDigest: digest('5'),
   machineId,
-  physicalMachineId: 'physical-1',
+  physicalMachineId: machinePhysicalIdSchema.parse('physical-1'),
   artifact,
   remoteName: `tau-${preparedId}.gcode.3mf`,
   parser: { id: 'fixture-parser', version: '1' },
   preparedAt: observedAt,
   expiresAt,
 });
-const jobFor = (machineId: string, jobId: string, state: MachineJob['state'] = 'awaiting-approval'): MachineJob => ({
+const jobFor = (
+  machineId: MachineId,
+  jobId: MachineJobId,
+  state: MachineJob['state'] = 'awaiting-approval',
+): MachineJob => ({
   version: 1,
   jobId,
   machineId,
   artifact,
   configuration: {},
-  requestedBy: { kind: 'agent', id: 'agent-1', label: 'Tau agent' },
+  requestedBy: { kind: 'agent', id: hostActorIdSchema.parse('agent-1'), label: 'Tau agent' },
   state,
   createdAt: observedAt,
   updatedAt: observedAt,
@@ -181,7 +211,12 @@ const writeMigrationJournals = async (
     machineId,
     physicalId,
     seenAt = observedAt,
-  }: Readonly<{ workspaceId: string; machineId: string; physicalId: string; seenAt?: string }>) => ({
+  }: Readonly<{
+    workspaceId: HostWorkspaceId;
+    machineId: MachineId;
+    physicalId: MachinePhysicalId;
+    seenAt?: string;
+  }>) => ({
     type: 'machine-binding-committed',
     workspaceId,
     machineId,
@@ -191,7 +226,7 @@ const writeMigrationJournals = async (
     configuration: {},
     connection: { secretRef: `vault:machine/bambu/${physicalId}`, serviceTrust: {} },
   });
-  const upsert = (workspaceId: string, machineId: string, physicalId: string): CacheValue =>
+  const upsert = (workspaceId: HostWorkspaceId, machineId: MachineId, physicalId: MachinePhysicalId): CacheValue =>
     plainJson({
       type: 'machine-directory-upserted',
       hostId: 'host',
@@ -200,29 +235,45 @@ const writeMigrationJournals = async (
       revision: 1,
       entry: { machineId, providerId: 'bambu', descriptor: descriptorFor(physicalId), snapshot, freshness: 'current' },
     });
-  const effect = (type: string, operationId: string): CacheValue => ({ type, operationId });
-  const result = (operationId: string, status: string): CacheValue => ({
+  const effect = (type: string, operationId: MachineOperationId): CacheValue => ({ type, operationId });
+  const result = (operationId: MachineOperationId, status: string): CacheValue => ({
     type: 'machine-effect-result',
     operationId,
     receipt: { status },
   });
   const storeJournal = await writeLegacyJournal(root, [
     { type: 'host-authority-initialized', hostId: 'host', authorityId: 'authority', generation: 'generation-1' },
-    binding({ workspaceId: hostScope, machineId: 'Workshop X1C', physicalId: 'physical-host' }),
-    upsert(hostScope, 'Workshop X1C', 'physical-host'),
-    binding({ workspaceId: projectScope, machineId: 'studio-x1c', physicalId: 'physical-project' }),
-    binding({ workspaceId: projectScope, machineId: 'Old X1C', physicalId: 'physical-removed' }),
+    binding({
+      workspaceId: hostWorkspaceIdSchema.parse(hostScope),
+      machineId: machineIdSchema.parse('Workshop X1C'),
+      physicalId: machinePhysicalIdSchema.parse('physical-host'),
+    }),
+    upsert(
+      hostWorkspaceIdSchema.parse(hostScope),
+      machineIdSchema.parse('Workshop X1C'),
+      machinePhysicalIdSchema.parse('physical-host'),
+    ),
+    binding({
+      workspaceId: hostWorkspaceIdSchema.parse(projectScope),
+      machineId: machineIdSchema.parse('studio-x1c'),
+      physicalId: machinePhysicalIdSchema.parse('physical-project'),
+    }),
+    binding({
+      workspaceId: hostWorkspaceIdSchema.parse(projectScope),
+      machineId: machineIdSchema.parse('Old X1C'),
+      physicalId: machinePhysicalIdSchema.parse('physical-removed'),
+    }),
     { type: 'machine-binding-removed', workspaceId: projectScope, machineId: 'Old X1C' },
     binding({
-      workspaceId: projectScope,
-      machineId: 'Twice early',
-      physicalId: 'physical-twice',
+      workspaceId: hostWorkspaceIdSchema.parse(projectScope),
+      machineId: machineIdSchema.parse('Twice early'),
+      physicalId: machinePhysicalIdSchema.parse('physical-twice'),
       seenAt: '2026-09-13T00:00:00.000Z',
     }),
     binding({
-      workspaceId: hostScope,
-      machineId: 'Twice late',
-      physicalId: 'physical-twice',
+      workspaceId: hostWorkspaceIdSchema.parse(hostScope),
+      machineId: machineIdSchema.parse('Twice late'),
+      physicalId: machinePhysicalIdSchema.parse('physical-twice'),
       seenAt: '2026-09-14T00:00:00.000Z',
     }),
     {
@@ -235,18 +286,22 @@ const writeMigrationJournals = async (
       workspaceId: projectScope,
       request: { requestId: 'request-2', state: 'started' },
     },
-    effect('machine-effect-intent', 'upload-1'),
-    effect('machine-effect-sending', 'upload-1'),
-    effect('machine-effect-intent', 'start-1'),
-    effect('machine-effect-sending', 'start-1'),
-    result('start-1', 'unknown'),
-    effect('machine-effect-intent', 'start-2'),
-    effect('machine-effect-sending', 'start-2'),
-    result('start-2', 'accepted'),
-    effect('machine-effect-intent', 'pause-1'),
+    effect('machine-effect-intent', machineOperationIdSchema.parse('upload-1')),
+    effect('machine-effect-sending', machineOperationIdSchema.parse('upload-1')),
+    effect('machine-effect-intent', machineOperationIdSchema.parse('start-1')),
+    effect('machine-effect-sending', machineOperationIdSchema.parse('start-1')),
+    result(machineOperationIdSchema.parse('start-1'), 'unknown'),
+    effect('machine-effect-intent', machineOperationIdSchema.parse('start-2')),
+    effect('machine-effect-sending', machineOperationIdSchema.parse('start-2')),
+    result(machineOperationIdSchema.parse('start-2'), 'accepted'),
+    effect('machine-effect-intent', machineOperationIdSchema.parse('pause-1')),
   ]);
   const desktopJournal = await writeLegacyJournal(desktop, [
-    binding({ workspaceId: projectScope, machineId: 'Desk X1C', physicalId: 'physical-desktop' }),
+    binding({
+      workspaceId: hostWorkspaceIdSchema.parse(projectScope),
+      machineId: machineIdSchema.parse('Desk X1C'),
+      physicalId: machinePhysicalIdSchema.parse('physical-desktop'),
+    }),
   ]);
   // A torn tail is ignored, never repaired, and drops nothing that was committed.
   await writeFile(desktopJournal, `${await readFile(desktopJournal, 'utf8')}{"partial":`);
@@ -254,7 +309,7 @@ const writeMigrationJournals = async (
 };
 
 /** One legacy binding of a printer to the fixture provider. */
-const legacyBinding = (machineId: string, physicalId: string): CacheValue => ({
+const legacyBinding = (machineId: MachineId, physicalId: MachinePhysicalId): CacheValue => ({
   type: 'machine-binding-committed',
   workspaceId: 'workspace',
   machineId,
@@ -293,17 +348,25 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('m
   it('should write every record 0600 in a 0700 directory and read each back after a restart', async () => {
     const root = await temporaryDirectory();
     const first = await openStore(root);
-    const { record, log } = await first.store.createMachine(bindingFor('Workshop X1C', 'physical-1'));
+    const { record, log } = await first.store.createMachine(
+      bindingFor('Workshop X1C', machinePhysicalIdSchema.parse('physical-1')),
+    );
     expect(record).toMatchObject({ version: 2, id: 'workshop-x1c', name: 'Workshop X1C', physicalId: 'physical-1' });
     await log.append({ type: 'fixture', value: 'effect' });
     const preparation = await first.store.writePreparation({
       version: 2,
-      prepared: preparedFor('workshop-x1c', 'prepared-1', '2026-09-14T00:10:00.000Z'),
+      prepared: preparedFor(
+        machineIdSchema.parse('workshop-x1c'),
+        machinePreparationIdSchema.parse('prepared-1'),
+        '2026-09-14T00:10:00.000Z',
+      ),
       providerId: 'bambu',
       configuration: { plate: 1 },
       providerData: { memberMd5: 'fixture' },
     });
-    const job = await first.store.writeJob(jobFor('workshop-x1c', 'request-1'));
+    const job = await first.store.writeJob(
+      jobFor(machineIdSchema.parse('workshop-x1c'), machineJobIdSchema.parse('request-1')),
+    );
     await first.close();
 
     const machine = join(root, 'workshop-x1c');
@@ -373,7 +436,7 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('m
       ['a'.repeat(70), 'physical-6'],
     ] as const) {
       // oxlint-disable-next-line eslint/no-await-in-loop -- ids are claimed one at a time.
-      const { record } = await store.createMachine(bindingFor(name, physicalId));
+      const { record } = await store.createMachine(bindingFor(name, machinePhysicalIdSchema.parse(physicalId)));
       created.push([record.id, record.name]);
     }
     expect(created).toEqual([
@@ -397,8 +460,8 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('m
 
     const root = await temporaryDirectory();
     const first = await openStore(root);
-    await first.store.createMachine(bindingFor('Workshop X1C', 'physical-1'));
-    const escaping = jobFor('workshop-x1c', '../../escape');
+    await first.store.createMachine(bindingFor('Workshop X1C', machinePhysicalIdSchema.parse('physical-1')));
+    const escaping = jobFor(machineIdSchema.parse('workshop-x1c'), machineJobIdSchema.parse('../../escape'));
     await first.store.writeJob(escaping);
     await first.close();
     expect(await readdir(join(root, 'workshop-x1c', 'jobs'))).toEqual([machineStoreFileName('../../escape')]);
@@ -410,9 +473,13 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('m
   it('should keep two job ids that differ only in case apart', async () => {
     const root = await temporaryDirectory();
     const first = await openStore(root);
-    await first.store.createMachine(bindingFor('Workshop X1C', 'physical-1'));
-    const upper = await first.store.writeJob(jobFor('workshop-x1c', 'job-A', 'started'));
-    const lower = await first.store.writeJob(jobFor('workshop-x1c', 'job-a'));
+    await first.store.createMachine(bindingFor('Workshop X1C', machinePhysicalIdSchema.parse('physical-1')));
+    const upper = await first.store.writeJob(
+      jobFor(machineIdSchema.parse('workshop-x1c'), machineJobIdSchema.parse('job-A'), 'started'),
+    );
+    const lower = await first.store.writeJob(
+      jobFor(machineIdSchema.parse('workshop-x1c'), machineJobIdSchema.parse('job-a')),
+    );
     await first.close();
     expect(await sortedEntries(join(root, 'workshop-x1c', 'jobs'))).toHaveLength(2);
     const second = await openStore(root);
@@ -425,12 +492,16 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('m
     const root = await temporaryDirectory();
     const outside = await temporaryDirectory();
     const first = await openStore(root);
-    await first.store.createMachine(bindingFor('Printer A', 'physical-a'));
-    await first.store.createMachine(bindingFor('Printer B', 'physical-b'));
-    await first.store.writeJob(jobFor('printer-a', 'request-1'));
+    await first.store.createMachine(bindingFor('Printer A', machinePhysicalIdSchema.parse('physical-a')));
+    await first.store.createMachine(bindingFor('Printer B', machinePhysicalIdSchema.parse('physical-b')));
+    await first.store.writeJob(jobFor(machineIdSchema.parse('printer-a'), machineJobIdSchema.parse('request-1')));
     await first.store.writePreparation({
       version: 2,
-      prepared: preparedFor('printer-a', 'prepared-1', '2026-09-14T00:10:00.000Z'),
+      prepared: preparedFor(
+        machineIdSchema.parse('printer-a'),
+        machinePreparationIdSchema.parse('prepared-1'),
+        '2026-09-14T00:10:00.000Z',
+      ),
       providerId: 'bambu',
       configuration: {},
       providerData: {},
@@ -441,10 +512,16 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('m
     await writeFile(join(root, 'printer-b', 'machine.json'), '{"version":2}');
     await writeFile(join(root, 'printer-a', 'preparations', 'prepared-1.json'), '{"version":1}');
     // A valid record reached through a link is refused like any other.
-    await writeFile(join(outside, 'request-2.json'), JSON.stringify(jobFor('printer-a', 'request-2')));
+    await writeFile(
+      join(outside, 'request-2.json'),
+      JSON.stringify(jobFor(machineIdSchema.parse('printer-a'), machineJobIdSchema.parse('request-2'))),
+    );
     await symlink(join(outside, 'request-2.json'), join(requests, 'request-2.json'));
     // A job filed under the wrong name is refused too: its file name is not its id.
-    await writeFile(join(requests, 'request-9.json'), JSON.stringify(jobFor('printer-a', 'request-3')));
+    await writeFile(
+      join(requests, 'request-9.json'),
+      JSON.stringify(jobFor(machineIdSchema.parse('printer-a'), machineJobIdSchema.parse('request-3'))),
+    );
 
     const second = await openStore(root);
     expect(second.store.machines.map(({ record }) => record.id)).toEqual(['printer-a']);
@@ -457,13 +534,13 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('m
       'printer-a/preparations/prepared-1.json',
       'printer-b/machine.json',
     ]);
-    await expect(second.store.writeJob(jobFor('printer-a', 'request-1'))).rejects.toThrow(
-      'MACHINE_STORE_RECORD_INVALID',
-    );
-    await expect(second.store.writeJob(jobFor('printer-b', 'request-4'))).rejects.toThrow(
-      'MACHINE_STORE_UNKNOWN_MACHINE',
-    );
-    await second.store.writeJob(jobFor('printer-a', 'request-5'));
+    await expect(
+      second.store.writeJob(jobFor(machineIdSchema.parse('printer-a'), machineJobIdSchema.parse('request-1'))),
+    ).rejects.toThrow('MACHINE_STORE_RECORD_INVALID');
+    await expect(
+      second.store.writeJob(jobFor(machineIdSchema.parse('printer-b'), machineJobIdSchema.parse('request-4'))),
+    ).rejects.toThrow('MACHINE_STORE_UNKNOWN_MACHINE');
+    await second.store.writeJob(jobFor(machineIdSchema.parse('printer-a'), machineJobIdSchema.parse('request-5')));
     expect(await readFile(join(requests, 'request-1.json'), 'utf8')).toBe('not json');
     expect(await readFile(join(root, 'printer-b', 'machine.json'), 'utf8')).toBe('{"version":2}');
     const link = await lstat(join(requests, 'request-2.json'));
@@ -473,8 +550,8 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('m
   it('should drop a last-known identity with an unknown key or an out-of-bounds value and keep its binding', async () => {
     const root = await temporaryDirectory();
     const first = await openStore(root);
-    await first.store.createMachine(bindingFor('Printer A', 'physical-a'));
-    await first.store.createMachine(bindingFor('Printer B', 'physical-b'));
+    await first.store.createMachine(bindingFor('Printer A', machinePhysicalIdSchema.parse('physical-a')));
+    await first.store.createMachine(bindingFor('Printer B', machinePhysicalIdSchema.parse('physical-b')));
     await first.close();
     const edit = async (id: string, from: string, to: string): Promise<string> => {
       const path = join(root, id, 'machine.json');
@@ -499,7 +576,7 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('m
   it('should read a version 1 binding stored before endpoints named their transport, and write it as version 2', async () => {
     const root = await temporaryDirectory();
     const first = await openStore(root);
-    await first.store.createMachine(bindingFor('Printer A', 'physical-a'));
+    await first.store.createMachine(bindingFor('Printer A', machinePhysicalIdSchema.parse('physical-a')));
     await first.close();
     const path = join(root, 'printer-a', 'machine.json');
     const stored = JSON.parse(await readFile(path, 'utf8')) as {
@@ -527,11 +604,79 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('m
     });
   });
 
+  it('should read ids an earlier build stored, whatever text they hold, and leave their files as they are', async () => {
+    const root = await temporaryDirectory();
+    const first = await openStore(root);
+    await first.store.createMachine(bindingFor('Printer A', machinePhysicalIdSchema.parse('physical-a')));
+    await first.store.writeJob(
+      jobFor(machineIdSchema.parse('printer-a'), machineJobIdSchema.parse('call_0/1:a|b'), 'started'),
+    );
+    await first.close();
+    // Every id below is written as text, the way a build without id kinds wrote it: a serial with a space, a person's
+    // own name for an actor, and a printer's task name for a run.
+    const machinePath = join(root, 'printer-a', 'machine.json');
+    const storedText = await readFile(machinePath, 'utf8');
+    const machineText = storedText.replaceAll('physical-a', '01P 00A/β');
+    await writeFile(machinePath, machineText);
+    const [jobFile] = await readdir(join(root, 'printer-a', 'jobs'));
+    const jobPath = join(root, 'printer-a', 'jobs', jobFile!);
+    const job = JSON.parse(await readFile(jobPath, 'utf8')) as Record<string, unknown>;
+    const jobText = JSON.stringify({
+      ...job,
+      requestedBy: { kind: 'user', id: 'Ada (workshop)', label: 'Ada' },
+      run: { runId: 'Plate 1: été', outcome: 'running' },
+    });
+    await writeFile(jobPath, jobText);
+
+    const second = await openStore(root);
+
+    expect(second.onError).not.toHaveBeenCalled();
+    expect(second.store.machines.map(({ record }) => record.physicalId)).toEqual(['01P 00A/β']);
+    expect(second.store.machines[0]?.jobs).toMatchObject([
+      { jobId: 'call_0/1:a|b', requestedBy: { id: 'Ada (workshop)' }, run: { runId: 'Plate 1: été' } },
+    ]);
+    expect(await readFile(machinePath, 'utf8')).toBe(machineText);
+    expect(await readFile(jobPath, 'utf8')).toBe(jobText);
+  });
+
+  it('should read ids of the longest length an earlier build stored', async () => {
+    const root = await temporaryDirectory();
+    const longest = 'x'.repeat(256);
+    const first = await openStore(root);
+    await first.store.createMachine(bindingFor('Printer A', machinePhysicalIdSchema.parse('physical-a')));
+    await first.store.writeJob(
+      jobFor(machineIdSchema.parse('printer-a'), machineJobIdSchema.parse('job-1'), 'started'),
+    );
+    await first.close();
+    const machinePath = join(root, 'printer-a', 'machine.json');
+    const machineText = await readFile(machinePath, 'utf8');
+    await writeFile(machinePath, machineText.replace(/("physicalId":\s*)"physical-a"/u, `$1"${longest}"`));
+    const [jobFile] = await readdir(join(root, 'printer-a', 'jobs'));
+    const jobPath = join(root, 'printer-a', 'jobs', jobFile!);
+    const job = JSON.parse(await readFile(jobPath, 'utf8')) as Record<string, unknown>;
+    await writeFile(
+      jobPath,
+      JSON.stringify({
+        ...job,
+        requestedBy: { kind: 'user', id: longest, label: 'Ada' },
+        run: { runId: longest, outcome: 'running' },
+      }),
+    );
+
+    const second = await openStore(root);
+
+    expect(second.onError).not.toHaveBeenCalled();
+    expect(second.store.machines.map(({ record }) => record.physicalId)).toEqual([longest]);
+    expect(second.store.machines[0]?.jobs).toMatchObject([
+      { jobId: 'job-1', requestedBy: { id: longest }, run: { runId: longest } },
+    ]);
+  });
+
   it("should refuse a FIFO in a record's place without waiting on it", async () => {
     const root = await temporaryDirectory();
     const first = await openStore(root);
-    await first.store.createMachine(bindingFor('Workshop X1C', 'physical-1'));
-    await first.store.writeJob(jobFor('workshop-x1c', 'request-1'));
+    await first.store.createMachine(bindingFor('Workshop X1C', machinePhysicalIdSchema.parse('physical-1')));
+    await first.store.writeJob(jobFor(machineIdSchema.parse('workshop-x1c'), machineJobIdSchema.parse('request-1')));
     await first.close();
     execFileSync('mkfifo', [join(root, 'workshop-x1c', 'jobs', 'request-2.json')]);
     const second = await openStore(root);
@@ -542,7 +687,7 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('m
   it('should delete expired preparations when it opens', async () => {
     const root = await temporaryDirectory();
     const first = await openStore(root);
-    await first.store.createMachine(bindingFor('Workshop X1C', 'physical-1'));
+    await first.store.createMachine(bindingFor('Workshop X1C', machinePhysicalIdSchema.parse('physical-1')));
     for (const [preparedId, expiresAt] of [
       ['prepared-expired', '2026-09-14T00:10:00.000Z'],
       ['prepared-current', '2026-09-14T01:00:00.000Z'],
@@ -550,7 +695,11 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('m
       // oxlint-disable-next-line eslint/no-await-in-loop -- preparations are written one at a time.
       await first.store.writePreparation({
         version: 2,
-        prepared: preparedFor('workshop-x1c', preparedId, expiresAt),
+        prepared: preparedFor(
+          machineIdSchema.parse('workshop-x1c'),
+          machinePreparationIdSchema.parse(preparedId),
+          expiresAt,
+        ),
         providerId: 'bambu',
         configuration: {},
         providerData: {},
@@ -586,19 +735,23 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('m
     const root = await temporaryDirectory();
     const removedAt = Date.parse(observedAt);
     const first = await openStore(root);
-    await first.store.createMachine(bindingFor('Workshop X1C', 'physical-1'));
-    await first.store.writeJob(jobFor('workshop-x1c', 'request-1', 'started'));
-    await first.store.removeMachine('workshop-x1c');
+    await first.store.createMachine(bindingFor('Workshop X1C', machinePhysicalIdSchema.parse('physical-1')));
+    await first.store.writeJob(
+      jobFor(machineIdSchema.parse('workshop-x1c'), machineJobIdSchema.parse('request-1'), 'started'),
+    );
+    await first.store.removeMachine(machineIdSchema.parse('workshop-x1c'));
     const history = join(root, `workshop-x1c.removed-${removedAt}`);
     expect(await sortedEntries(history)).toEqual(['jobs', 'journal.jsonl', 'machine.json']);
     expect(await readdir(join(history, 'jobs'))).toEqual(['request-1.json']);
-    await expect(first.store.writeJob(jobFor('workshop-x1c', 'request-2'))).rejects.toThrow(
-      'MACHINE_STORE_UNKNOWN_MACHINE',
-    );
+    await expect(
+      first.store.writeJob(jobFor(machineIdSchema.parse('workshop-x1c'), machineJobIdSchema.parse('request-2'))),
+    ).rejects.toThrow('MACHINE_STORE_UNKNOWN_MACHINE');
     // The id is free again, and a second removal in the same millisecond keeps both histories.
-    const { record } = await first.store.createMachine(bindingFor('Workshop X1C', 'physical-2'));
+    const { record } = await first.store.createMachine(
+      bindingFor('Workshop X1C', machinePhysicalIdSchema.parse('physical-2')),
+    );
     expect(record.id).toBe('workshop-x1c');
-    await first.store.removeMachine('workshop-x1c');
+    await first.store.removeMachine(machineIdSchema.parse('workshop-x1c'));
     await first.close();
     expect(await sortedEntries(root)).toEqual([
       'authority',
@@ -623,7 +776,7 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('m
     expect(store.machines).toEqual([]);
     expect(invalidPaths(onError)).toEqual(['orphan/machine.json']);
     expect(await sortedEntries(root)).toEqual(['authority', 'orphan', 'store.json']);
-    const { record } = await store.createMachine(bindingFor('Half bound', 'physical-1'));
+    const { record } = await store.createMachine(bindingFor('Half bound', machinePhysicalIdSchema.parse('physical-1')));
     expect(record.id).toBe('half-bound');
   });
 
@@ -635,7 +788,7 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('m
       ['Printer B', 'physical-b'],
     ] as const) {
       // oxlint-disable-next-line eslint/no-await-in-loop -- machines are created one at a time.
-      const { log } = await first.store.createMachine(bindingFor(name, physicalId));
+      const { log } = await first.store.createMachine(bindingFor(name, machinePhysicalIdSchema.parse(physicalId)));
       // oxlint-disable-next-line eslint/no-await-in-loop -- one append per machine.
       await log.append({ type: 'fixture', value: name });
     }
@@ -673,7 +826,9 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('m
       { id: 'twice-late', name: 'Twice late', physicalId: 'physical-twice', last: undefined, jobs: 0 },
       { id: 'workshop-x1c', name: 'Workshop X1C', physicalId: 'physical-host', last: 'physical-host', jobs: 0 },
     ]);
-    expect(first.store.machines.find(({ record }) => record.id === 'workshop-x1c')?.record).toMatchObject({
+    expect(
+      first.store.machines.find(({ record }) => record.id === machineIdSchema.parse('workshop-x1c'))?.record,
+    ).toMatchObject({
       boundAt: observedAt,
       connection: { secretRef: 'vault:machine/bambu/physical-host' },
       last: { snapshot, observedAt: '2026-09-26T08:00:00.000Z' },
@@ -704,9 +859,9 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('m
     const host = await createNodeMachineHost({
       storeRoot: root,
       legacyStoreRoots: [desktop],
-      hostId: 'host',
-      authorityId: 'authority',
-      admission: createHostAdmissionAuthority({ hostId: 'host' }),
+      hostId: hostInstanceIdSchema.parse('host'),
+      authorityId: hostAuthorityIdSchema.parse('authority'),
+      admission: createHostAdmissionAuthority({ hostId: hostInstanceIdSchema.parse('host') }),
       providers: [],
       operations: mock<MachineChannelHostOperations>(),
       onError: vi.fn(),
@@ -715,7 +870,7 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('m
     host.serve({
       port: ports.port1,
       session: host.issueSession({
-        actor: { kind: 'user', id: 'operator' },
+        actor: { kind: 'user', id: hostActorIdSchema.parse('operator') },
         grants: [{ route: 'machines', operation: 'machines.list' }],
       }),
     });
@@ -780,9 +935,9 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('m
   it('should report a legacy journal whose bad frame hides the records after it', async () => {
     const root = await temporaryDirectory();
     const journal = await writeLegacyJournal(root, [
-      legacyBinding('Workshop X1C', 'physical-1'),
-      legacyBinding('Garage X1C', 'physical-2'),
-      legacyBinding('Studio X1C', 'physical-3'),
+      legacyBinding(machineIdSchema.parse('Workshop X1C'), machinePhysicalIdSchema.parse('physical-1')),
+      legacyBinding(machineIdSchema.parse('Garage X1C'), machinePhysicalIdSchema.parse('physical-2')),
+      legacyBinding(machineIdSchema.parse('Studio X1C'), machinePhysicalIdSchema.parse('physical-3')),
     ]);
     const frames = await readFile(journal, 'utf8');
     const [first = '', second = '', third = ''] = frames.split('\n');
@@ -802,7 +957,9 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('m
   it('should refuse a legacy journal reached through a link', async () => {
     const root = await temporaryDirectory();
     const elsewhere = await temporaryDirectory();
-    const journal = await writeLegacyJournal(elsewhere, [legacyBinding('Linked X1C', 'physical-1')]);
+    const journal = await writeLegacyJournal(elsewhere, [
+      legacyBinding(machineIdSchema.parse('Linked X1C'), machinePhysicalIdSchema.parse('physical-1')),
+    ]);
     await mkdir(join(root, 'authority'), { mode: 0o700 });
     await symlink(journal, join(root, 'authority', 'machine-events.jsonl'));
     const { store, onError } = await openStore(root);
@@ -817,7 +974,7 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('m
   it('should re-import after a crash before store.json under the same ids, keeping each machine already written', async () => {
     const root = await temporaryDirectory();
     await writeLegacyJournal(root, [
-      legacyBinding('Workshop X1C', 'physical-1'),
+      legacyBinding(machineIdSchema.parse('Workshop X1C'), machinePhysicalIdSchema.parse('physical-1')),
       plainJson({
         type: 'machine-directory-upserted',
         hostId: 'host',
@@ -827,12 +984,12 @@ describe.runIf(process.platform === 'darwin' || process.platform === 'linux')('m
         entry: {
           machineId: 'Workshop X1C',
           providerId: 'bambu',
-          descriptor: descriptorFor('physical-1'),
+          descriptor: descriptorFor(machinePhysicalIdSchema.parse('physical-1')),
           snapshot,
           freshness: 'current',
         },
       }),
-      legacyBinding('Garage X1C', 'physical-2'),
+      legacyBinding(machineIdSchema.parse('Garage X1C'), machinePhysicalIdSchema.parse('physical-2')),
     ]);
     await initializeStore(root);
     const written = await readFile(join(root, 'workshop-x1c', 'machine.json'));

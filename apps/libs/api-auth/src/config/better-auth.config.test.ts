@@ -27,7 +27,15 @@ const createConfig = (
     readonly domains?: readonly string[];
     readonly users?: Record<string, string>;
   } = {},
-  { rateLimitStore, sessionCacheMaxAge = 0 }: { rateLimitStore?: AuthRateLimitStore; sessionCacheMaxAge?: number } = {},
+  {
+    rateLimitStore,
+    sessionCacheMaxAge = 0,
+    apple = {},
+  }: {
+    rateLimitStore?: AuthRateLimitStore;
+    sessionCacheMaxAge?: number;
+    apple?: Readonly<Record<string, string>>;
+  } = {},
 ) => {
   const writes: RecordedWrite[] = [];
   const order: string[] = [];
@@ -92,6 +100,7 @@ const createConfig = (
         ['GITHUB_CLIENT_SECRET', 'github-secret'],
         ['GOOGLE_CLIENT_ID', 'google-id'],
         ['GOOGLE_CLIENT_SECRET', 'google-secret'],
+        ...Object.entries(apple),
       ]);
       return values.get(key) ?? '';
     }),
@@ -460,6 +469,29 @@ describe('getBetterAuthConfig abuse gates', () => {
     });
 
     expect(url.searchParams.get('scope')).toBe('read:user user:email');
+  });
+
+  it('offers Sign in with Apple, and trusts its form POST, only where it is configured', () => {
+    const { config: without } = createConfig();
+    const { config: configured } = createConfig(
+      'https://api.tau.new',
+      {},
+      {
+        /* eslint-disable @typescript-eslint/naming-convention -- environment variable names */
+        apple: {
+          APPLE_CLIENT_ID: 'new.tau.signin',
+          APPLE_TEAM_ID: 'TEAM123456',
+          APPLE_KEY_ID: 'KEY1234567',
+          APPLE_PRIVATE_KEY: 'pem',
+        },
+        /* eslint-enable @typescript-eslint/naming-convention -- environment variable names */
+      },
+    );
+
+    expect(without.socialProviders).not.toHaveProperty('apple');
+    expect(without.trustedOrigins).not.toContain('https://appleid.apple.com');
+    expect(configured.socialProviders).toHaveProperty('apple');
+    expect(configured.trustedOrigins).toContain('https://appleid.apple.com');
   });
 
   it('keeps bearer last in both lockstep plugin lists', async () => {

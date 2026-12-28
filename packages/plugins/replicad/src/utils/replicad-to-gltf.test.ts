@@ -145,7 +145,10 @@ describe('convertReplicadGeometriesToGltf', () => {
     expect(secondGlb).toEqual(firstGlb);
     const component = readTopologyPayload(firstGlb).payload.components[0]!;
     expect(component.faceGroups?.map(({ faceId }) => faceId)).toEqual([0, 1]);
-    expect(component.edgeGroups?.map(({ edgeId }) => edgeId)).toEqual([0, 1]);
+    expect(component.edgeGroups).toEqual([
+      { start: 0, count: 6, edgeId: 0 },
+      { start: 6, count: 6, edgeId: 1 },
+    ]);
   });
 
   it('should convert empty geometries array to valid GLB', async () => {
@@ -374,8 +377,8 @@ describe('convertReplicadGeometriesToGltf', () => {
       edges: {
         lines: new Float32Array([0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 1, 0]),
         edgeGroups: [
-          { start: 0, count: 6, edgeId: 1 },
-          { start: 6, count: 6, edgeId: 2 },
+          { start: 0, count: 2, edgeId: 1 },
+          { start: 2, count: 2, edgeId: 2 },
         ],
       },
     });
@@ -417,7 +420,7 @@ describe('convertReplicadGeometriesToGltf', () => {
       },
       edges: {
         lines: new Float32Array([0, 0, 0, 1, 0, 0]),
-        edgeGroups: [{ start: 0, count: 6, edgeId: 11 }],
+        edgeGroups: [{ start: 0, count: 2, edgeId: 11 }],
       },
     });
 
@@ -456,7 +459,7 @@ describe('convertReplicadGeometriesToGltf', () => {
       },
       edges: {
         lines: new Float32Array([0, 0, 0, 1, 0, 0]),
-        edgeGroups: [{ start: 0, count: 6, edgeId: 456 }],
+        edgeGroups: [{ start: 0, count: 2, edgeId: 456 }],
       },
     });
 
@@ -492,7 +495,7 @@ describe('convertReplicadGeometriesToGltf', () => {
       },
       edges: {
         lines: new Float32Array([0, 0, 0, 1, 0, 0]),
-        edgeGroups: [{ start: 0, count: 6, edgeId: 456 }],
+        edgeGroups: [{ start: 0, count: 2, edgeId: 456 }],
       },
     });
 

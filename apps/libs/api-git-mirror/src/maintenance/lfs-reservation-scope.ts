@@ -5,6 +5,7 @@ import { readStoredRepositoryId } from '@taucad/api-git-core/project-repository-
 import type { ProjectRepositoryId } from '@taucad/api-git-core/project-repository-id';
 import { readStoredOwnerId } from '@taucad/api-git-core/store/locator';
 import type { UserId } from '@taucad/types/user-id';
+import type { StorageAccountId } from '@taucad/api-object-storage/storage-ids';
 
 /*
  * What the LFS maintenance commands (`relocate-lfs`, `lfs-integrity`) visit:
@@ -61,7 +62,7 @@ const reservationPageSize = 500;
 export async function* activeLfsReservationPages(
   database: Database,
   args: {
-    readonly accountId: string;
+    readonly accountId: StorageAccountId;
     /**
      * The keyset cursor to resume after (`relocate-lfs --after`): any text, compared as Postgres orders the project
      * column, so an operator may resume from a line's `resumeAfter` or from text that names no project.

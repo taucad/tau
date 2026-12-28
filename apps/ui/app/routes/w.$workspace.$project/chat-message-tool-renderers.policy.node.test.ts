@@ -2,7 +2,7 @@
 /*
  * T-SEAM and T-REGISTRY (chat tool part isolation blueprint R4, R5, TPI-1, TPI-6). A tool card mounts only through the
  * renderer map, inside `ChatPart`: no file other than `chat-message-tool-renderers.tsx` imports a `chat-message-tool-*`
- * card, and no file other than the message (which mounts each card in its `ChatPart`) and the packages panel imports
+ * card, and no file other than the message (which mounts each card in its `ChatPart`) imports
  * the renderer map, which would mount a card outside `ChatPart` as surely. Cards may compose each other (the question card falls back to the external card), a type-only import mounts
  * nothing, a lower-case export (`sanitizeAgentPath`) is a helper, not a card, and tests mount cards directly. A
  * conformance test, not an oxlint `no-restricted-imports` override: an override's options replace the base rule's for
@@ -28,10 +28,7 @@ const cardModulePattern = /(?:^|\/)chat-message-tool-(?!renderers(?:\.|$))[\w-]+
 const seamModulePattern = /(?:^|\/)chat-message-tool-renderers(?:\.[jt]sx?)?$/u;
 
 /** The files that may import the renderer map's values: the message, which mounts each card in its `ChatPart`. */
-const seamImporters: ReadonlySet<string> = new Set([
-  'routes/w.$workspace.$project/chat-message.tsx',
-  'routes/w.$workspace.$project/packages-panel.tsx',
-]);
+const seamImporters: ReadonlySet<string> = new Set(['routes/w.$workspace.$project/chat-message.tsx']);
 
 /** Static `import … from` and `export … from` clauses, and dynamic `import(…)`. */
 const staticImportPattern = /\b(import|export)\s+(type\s+)?([^'";]*?)\s*from\s*['"]([^'"]+)['"]/gsu;

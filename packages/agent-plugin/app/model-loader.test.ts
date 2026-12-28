@@ -5,11 +5,12 @@ import { describe, expect, it } from 'vitest';
 import type { TauViewerModel, TauViewerReadInput } from '@taucad/mcp/viewer-protocol';
 import { tauViewerReadLimit } from '@taucad/mcp/viewer-protocol';
 import { loadModel } from '#app/model-loader.js';
+import { viewerModelIdSchema } from '@taucad/mcp';
 
 const bytes = new Uint8Array(tauViewerReadLimit + 1000).map((_, index) => index % 7);
 
 const model: TauViewerModel = {
-  id: 'm1',
+  id: viewerModelIdSchema.parse('m1'),
   title: 'surface',
   path: 'surface.glb',
   mimeType: 'model/gltf-binary',

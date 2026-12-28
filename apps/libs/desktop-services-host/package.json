@@ -41,6 +41,7 @@
     "./native-store": "./src/native-store.ts",
     "./project-roots": "./src/project-roots.ts",
     "./services-host": "./src/services-host.ts",
+    "./streaming-machines": "./src/streaming-machines.ts",
     "./windows-native-sandbox": "./src/windows-native-sandbox.ts",
     "./windows-native-sandbox-main": "./src/windows-native-sandbox-main.ts",
     "./package.json": "./package.json"
@@ -65,6 +66,7 @@
     "@taucad/gltf": "workspace:*",
     "@taucad/heif": "workspace:*",
     "@taucad/host": "workspace:*",
+    "@taucad/ids": "workspace:*",
     "@taucad/image": "workspace:*",
     "@taucad/jscad": "workspace:*",
     "@taucad/manifold": "workspace:*",

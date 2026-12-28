@@ -1,5 +1,13 @@
 /* eslint-disable @typescript-eslint/naming-convention -- Stripe request fields use provider wire names. */
 import type { Stripe } from 'stripe';
+import type {
+  StripeChargeId,
+  StripeCustomerId,
+  StripeDisputeId,
+  StripePaymentIntentId,
+  StripeRefundId,
+} from '@taucad/billing/stripe-ids';
+import type { Recorded } from '@taucad/billing/recorded-billing-id';
 
 const maximumPageSize = 100;
 
@@ -16,7 +24,7 @@ export type StripeCashPageRequest = {
 
 export async function retrieveStripeRefund(
   stripe: { readonly refunds: Pick<Stripe['refunds'], 'retrieve'> },
-  refundId: string,
+  refundId: Recorded<StripeRefundId>,
 ): Promise<Stripe.Refund> {
   assertId(refundId, 'Refund');
   return stripe.refunds.retrieve(refundId);
@@ -24,7 +32,7 @@ export async function retrieveStripeRefund(
 
 export async function retrieveStripeDispute(
   stripe: { readonly disputes: Pick<Stripe['disputes'], 'retrieve'> },
-  disputeId: string,
+  disputeId: Recorded<StripeDisputeId>,
 ): Promise<Stripe.Dispute> {
   assertId(disputeId, 'Dispute');
   return stripe.disputes.retrieve(disputeId);
@@ -32,7 +40,7 @@ export async function retrieveStripeDispute(
 
 export async function retrieveStripePaymentIntent(
   stripe: { readonly paymentIntents: Pick<Stripe['paymentIntents'], 'retrieve'> },
-  paymentIntentId: string,
+  paymentIntentId: Recorded<StripePaymentIntentId>,
 ): Promise<Stripe.PaymentIntent> {
   assertId(paymentIntentId, 'PaymentIntent');
   return stripe.paymentIntents.retrieve(paymentIntentId);
@@ -40,7 +48,7 @@ export async function retrieveStripePaymentIntent(
 
 export async function retrieveStripeCustomer(
   stripe: { readonly customers: Pick<Stripe['customers'], 'retrieve'> },
-  customerId: string,
+  customerId: Recorded<StripeCustomerId>,
 ): Promise<Stripe.Customer | Stripe.DeletedCustomer> {
   assertId(customerId, 'Customer');
   return stripe.customers.retrieve(customerId);
@@ -48,7 +56,7 @@ export async function retrieveStripeCustomer(
 
 export async function retrieveStripeCharge(
   stripe: { readonly charges: Pick<Stripe['charges'], 'retrieve'> },
-  chargeId: string,
+  chargeId: Recorded<StripeChargeId>,
 ): Promise<Stripe.Charge> {
   assertId(chargeId, 'Charge');
   return stripe.charges.retrieve(chargeId);
@@ -56,7 +64,7 @@ export async function retrieveStripeCharge(
 
 export async function listStripeDisputePage(
   stripe: { readonly disputes: Pick<Stripe['disputes'], 'list'> },
-  request: StripeCashPageRequest & { readonly chargeId: string },
+  request: StripeCashPageRequest & { readonly chargeId: Recorded<StripeChargeId> },
 ): Promise<StripeCashPage<Stripe.Dispute>> {
   assertPageRequest(request);
   assertId(request.chargeId, 'Charge');
@@ -118,7 +126,10 @@ export async function listStripeChargePage(
 
 export async function listStripeRefundPage(
   stripe: { readonly refunds: Pick<Stripe['refunds'], 'list'> },
-  request: StripeCashPageRequest & { readonly chargeId?: string; readonly paymentIntentId?: string },
+  request: StripeCashPageRequest & {
+    readonly chargeId?: Recorded<StripeChargeId>;
+    readonly paymentIntentId?: Recorded<StripePaymentIntentId>;
+  },
 ): Promise<StripeCashPage<Stripe.Refund>> {
   assertPageRequest(request);
   if (request.chargeId !== undefined && request.paymentIntentId !== undefined) {

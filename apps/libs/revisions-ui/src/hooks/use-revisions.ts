@@ -36,7 +36,7 @@ import type {
   StartReading,
 } from '@taucad/revisions';
 import type { RevisionFileComparison } from '@taucad/revisions/algorithms';
-import type { ProjectId } from '@taucad/project-core/project-id';
+import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import { entryTitleOf } from '#lib/revision-entry-title.js';
 import type { RevisionClient } from '#types/revision-client.types.js';
 import type { RevisionId } from '@taucad/project-core/revision-id';
@@ -217,7 +217,7 @@ export type RevisionPushRecords = Readonly<{
  * @public
  */
 export type RevisionSettlementStore = Readonly<{
-  observedChatIdsOf: (projectId: string) => readonly ChatId[];
+  observedChatIdsOf: (projectId: WorkingCopyId) => readonly ChatId[];
   subscribeMembership: (listener: () => void) => () => void;
   subscribeProjection: (chatId: ChatId, listener: () => void) => () => void;
   getProjection: (
@@ -233,7 +233,7 @@ export type RevisionSettlementStore = Readonly<{
  */
 export type RevisionHistoryServices = Readonly<{
   /** The open project's route key, which keys every store here. */
-  useProjectId: () => string;
+  useProjectId: () => WorkingCopyId;
   /** The Tau Cloud project the open copy holds, or `undefined` while it is not known: nothing is read from the cloud. */
   useCloudProjectId: () => ProjectId | undefined;
   /** This project's revision client, or `undefined` before the worker is connected. */
@@ -243,7 +243,7 @@ export type RevisionHistoryServices = Readonly<{
   /** The page's chat session store. */
   useSettlementStore: () => RevisionSettlementStore;
   /** Who made each entry, subscribed: a sign-in mid-session relabels every card. */
-  useRevisionAuthorship: (projectId: string) => RevisionAuthorship;
+  useRevisionAuthorship: (projectId: WorkingCopyId) => RevisionAuthorship;
   pushRecords: RevisionPushRecords;
 }>;
 
@@ -506,7 +506,7 @@ export const createRevisionHistoryHooks = (services: RevisionHistoryServices): R
     }, [accountId, backedUpAt, cloudProjectId, isTauCloud, projectId]);
   };
 
-  const useHostFinalizedTurns = (projectId: string): readonly FinalizedRevision[] => {
+  const useHostFinalizedTurns = (projectId: WorkingCopyId): readonly FinalizedRevision[] => {
     const store = services.useSettlementStore();
     const subscribe = useCallback(
       (listener: () => void) => {

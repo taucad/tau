@@ -53,10 +53,28 @@ enum Demo {
             window.center = CGPoint(x: sides[0] * scale / 2, y: sides[1] * scale / 2)
             window.traitOverrides.horizontalSizeClass = sides[0] < 600 ? .compact : .regular
         } else {
-            scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight)) { print("shape: \($0)") } // lint: allow read by CI
+            // A busy Mac can let the request run out. It is then answered on another queue, so the answer is no part of the main actor.
+            for _ in 0 ..< 5 where !scene.effectiveGeometry.interfaceOrientation.isLandscape {
+                scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight)) { @Sendable error in print("shape: \(error)") } // lint: allow read by CI
+                try? await Task.sleep(for: .seconds(1))
+            }
         }
         try? await Task.sleep(for: .seconds(1))
         print("shape: \(window.bounds.size), \(window.traitCollection.horizontalSizeClass.rawValue), \(scene.effectiveGeometry.interfaceOrientation.rawValue), \(scene.screen.bounds.size)") // lint: allow read by CI
+    }
+
+    /// A real version of one of Tau's own examples, from GitHub. `link-refused` names one that does not exist.
+    private static func openLink(in app: AppModel) async throws {
+        let digits = "dea74ba02d354316ddeba0755db052ac29cd0a1", folder = "libs/tau-examples/src/kernels/openscad/fluted-vase"
+        let link = VersionLink(repository: "911881422", version: digits + (view == "link-refused" ? "5" : "4"), folder: folder)
+        guard let path = versionLinkPath(link: link), let address = URL(string: path, relativeTo: Configuration.web), app.links.open(address.absoluteURL, in: app) else {
+            return print("demo failed: not a link") // lint: allow read by CI
+        }
+        if view == "link-reading" { return print("demo ready: link-reading") } // lint: allow read by CI
+        await app.links.settled()
+        await app.document?.settled()
+        print("link: \(app.problem ?? "opened \(app.document?.project.name ?? "nothing"), \(app.document?.scene == nil ? "not built" : "built")")") // lint: allow read by CI
+        print("demo ready: \(view ?? "")") // lint: allow read by CI
     }
 
     static func run(in app: AppModel) async {
@@ -124,6 +142,7 @@ enum Demo {
                 try await showShared(in: app)
                 return print("demo ready: vase-shared") // lint: allow read by CI
             }
+            if view.hasPrefix("link") { return try await openLink(in: app) }
             if view == "samples" { return try await openEach(in: app) }
             if view == "project-before" { return try await DemoBefore.run(in: app) }
             if view == "library" { return try await showLibrary(in: app) }
@@ -176,6 +195,13 @@ enum Demo {
                     try await Task.sleep(for: .seconds(2))
                 }
                 return print("demo ready: \(view)") // lint: allow read by CI
+            }
+            if view == "room-fast", let example = Example.with(id: "robot-arm") {
+                try await app.open(example)
+                await app.document?.settled()
+                guard try await enterRoom(in: app) else { return }
+                try await lookAtFastRoom(in: app)
+                return print("demo ready: room-fast in the room: \(app.isInRoom)") // lint: allow read by CI
             }
             if view == "room-house" {
                 try await app.create(named: "Dollhouse")
@@ -426,6 +452,23 @@ enum Demo {
         // Long enough for the viewer to fade and the model to come down.
         try await Task.sleep(for: .seconds(4))
         return true
+    }
+
+    /// The room that `RoomScreen` draws. A point where nothing hides the camera's picture has to have its very colour.
+    private static func lookAtFastRoom(in app: AppModel) async throws {
+        guard let picture = await app.roomPicture?()?.cgImage, let bytes = picture.dataProvider?.data as Data? else {
+            return print("room-fast: no picture") // lint: allow read by CI
+        }
+        // The middle of the fourth field of the top row (`StillCamera`), which is as tall as the screen.
+        let (width, height) = (Double(picture.width), Double(picture.height))
+        func colour(across: Double, down: Double) -> String {
+            let place = Int(down) * picture.bytesPerRow + Int(across) * 4
+            return "\(bytes[place + 2]) \(bytes[place + 1]) \(bytes[place])"
+        }
+        print("room-fast: camera colour \(colour(across: width / 2 - height / 12, down: height / 12))") // lint: allow read by CI
+        // The plate between the arm's two bars, which is orange.
+        print("room-fast: arm colour \(colour(across: width * 0.493, down: height * 0.34))") // lint: allow read by CI
+        print(Report(log: app.measurements.log).text) // lint: allow read by CI
     }
 
     /// Share the open model as USDZ, and show the file as RealityKit draws it. That is the renderer behind Apple's own

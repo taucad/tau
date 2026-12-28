@@ -25,6 +25,8 @@ import type { ProjectRevisionVerbs, RevisionBackupOutcome } from '@taucad/host';
 import { defineCommand } from 'citty';
 
 import { cliError, emit, exitCodes, writeStdout } from '#output.js';
+import { revisionIdSchema } from '@taucad/project-core/revision-id';
+import type { RevisionId } from '@taucad/project-core/revision-id';
 
 /** The Tau account a revision records, in the host's own shape. */
 type RevisionUserActor = NonNullable<Parameters<typeof openProjectRevisions>[0]['actor']>;
@@ -341,7 +343,7 @@ const provenanceLines = (provenance: EntryProvenance | undefined): readonly stri
  */
 const readVersions = async (
   workspaceRoot: string,
-): Promise<ReadonlyArray<Readonly<{ number: number; name: string; revisionId: string; note?: string }>>> => {
+): Promise<ReadonlyArray<Readonly<{ number: number; name: string; revisionId: RevisionId; note?: string }>>> => {
   const projectId = await readProjectId({
     stat: async (path) => stat(join(workspaceRoot, path)),
     readFile: async (path) => new Uint8Array(await readFile(join(workspaceRoot, path))),
@@ -353,7 +355,7 @@ const readVersions = async (
   return tags.map((tag) => ({
     number: tag.number,
     name: tag.name,
-    revisionId: String(tag.revisionId),
+    revisionId: tag.revisionId,
     ...(tag.note === undefined ? {} : { note: tag.note }),
   }));
 };
@@ -439,10 +441,11 @@ const versionCreateCommand = defineCommand({
   async run({ args }) {
     const { revisions } = await open(args.project, await optionalSession());
     try {
-      let revisionId = args.entry;
-      if (revisionId === undefined) {
-        ({ revisionId } = await revisions.describe());
+      const entry = args.entry === undefined ? undefined : revisionIdSchema.safeParse(args.entry);
+      if (entry?.success === false) {
+        throw cliError('NO_ENTRY', `This project has no history entry ${args.entry ?? ''}.`, exitCodes.refused);
       }
+      const { revisionId } = entry === undefined ? await revisions.describe() : { revisionId: entry.data };
       if (revisionId === undefined) {
         throw cliError(
           'NO_ENTRY',

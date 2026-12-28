@@ -7,6 +7,7 @@ import {
   findSsrFilesWithForbiddenDreiCoreImport,
   findWelcomeChunksWithThree,
   staticChunkFiles,
+  sumFileBytes,
 } from '#scripts/check-ssr-bundle-budget.mjs';
 
 let serverDirectory: string | undefined;
@@ -38,6 +39,32 @@ describe('findSsrFilesWithForbiddenDreiCoreImport', () => {
     );
 
     expect(findSsrFilesWithForbiddenDreiCoreImport(serverDirectory)).toEqual([offenderFilePath]);
+  });
+});
+
+describe('sumFileBytes', () => {
+  it('should add the exact length of every nested file and nothing for a directory', async () => {
+    serverDirectory = await mkdtemp(join(tmpdir(), 'tau-ssr-bundle-'));
+    await mkdir(join(serverDirectory, 'assets', 'nested'), { recursive: true });
+    await mkdir(join(serverDirectory, 'empty'));
+    await writeFile(join(serverDirectory, 'index.js'), 'a'.repeat(4097));
+    await writeFile(join(serverDirectory, 'assets', 'chunk.js'), 'é');
+    await writeFile(join(serverDirectory, 'assets', 'nested', 'chunk.css'), 'abc');
+
+    expect(sumFileBytes(serverDirectory)).toBe(4097 + 2 + 3);
+  });
+
+  it('should not change when files are written and deleted again, as the source maps are', async () => {
+    serverDirectory = await mkdtemp(join(tmpdir(), 'tau-ssr-bundle-'));
+    const directory = serverDirectory;
+    await writeFile(join(directory, 'index.js'), 'export {};');
+    const maps = Array.from({ length: 200 }, (_, index) =>
+      join(directory, `${String(index)}-${'chunk'.repeat(20)}.js.map`),
+    );
+    await Promise.all(maps.map(async (file) => writeFile(file, '{}')));
+    await Promise.all(maps.map(async (file) => rm(file)));
+
+    expect(sumFileBytes(directory)).toBe(10);
   });
 });
 

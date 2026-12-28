@@ -122,6 +122,8 @@ export type {
   OpenSharedMachineHostOptions,
   SharedMachineHost,
 } from '#local-machines.js';
+export { hostReleaseIdSchema } from '#host-ids.js';
+export type { HostReleaseId } from '#host-ids.js';
 export { keepAwakeWhileStreaming, platformKeepAwakeBlocker } from '#keep-awake.js';
 export type { KeepAwakeBlocker, KeepAwakeRelease, KeepAwakeWhileStreamingOptions } from '#keep-awake.js';
 export { completeMachineBinding } from '#machine-binding-ceremony.js';

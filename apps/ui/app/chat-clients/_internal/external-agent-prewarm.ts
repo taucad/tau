@@ -13,6 +13,7 @@ import type { CadAgentExecution } from '@taucad/chat';
 import { dialExecutionHost } from '#chat-clients/_internal/turn-body.js';
 import { assertOriginServesProject } from '#lib/agent-host-placement.js';
 import { hostChatIdOf } from '#services/agent-chat-id.js';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 
 /* The one session this window last asked for: a re-render, a remount or a second chat surface asks once (WP-18). */
 let asked: string | undefined;
@@ -25,7 +26,7 @@ let asked: string | undefined;
  * @param servesProject - Refuses the daemon that served this page when its folder is not the project's.
  */
 export const prewarmExternalAgent = async (
-  input: Readonly<{ projectId: string; chatId: ChatId; execution: CadAgentExecution }>,
+  input: Readonly<{ projectId: WorkingCopyId; chatId: ChatId; execution: CadAgentExecution }>,
   dial: typeof dialExecutionHost = dialExecutionHost,
   servesProject: typeof assertOriginServesProject = assertOriginServesProject,
 ): Promise<void> => {

@@ -71,6 +71,24 @@ actor ProjectStore {
         try save(project, writing: [:], removing: [])
     }
 
+    /// Start a project from files that came from elsewhere. Their paths come from `VersionReader`, so they stay in the
+    /// project's folder.
+    func add(_ project: Project, _ files: [ProjectFile]) throws {
+        let folder = folder(project.id)
+        do {
+            for file in files {
+                let place = folder.appending(path: file.path)
+                try FileManager.default.createDirectory(at: place.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try file.bytes?.write(to: place)
+            }
+            try save(project, writing: [:], removing: [])
+        } catch {
+            // Half a project is none.
+            try? FileManager.default.removeItem(at: folder)
+            throw error
+        }
+    }
+
     /// Write what changed. The paths come from `modelPath`, so they stay in the project's folder.
     ///
     /// `nextPart` gives the order, so that stopping in between leaves a file too many and never one too few.

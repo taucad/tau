@@ -19,6 +19,7 @@ import {
 } from '#graphics/three/materials/gltf-edges.js';
 import { Line2NodeMaterial } from '#graphics/three/materials/line2.material.js';
 import { sceneTag } from '#graphics/three/utils/scene-tags.js';
+import { holdGeometry, releaseGeometry } from '#graphics/three/utils/shared-geometry.js';
 import { markPlacementDirty } from '#graphics/three/utils/placement-upload.js';
 import type { GltfFatLineMaterial } from '#graphics/three/materials/gltf-edges.js';
 import type { ResolvedGraphicsBackend } from '#graphics/graphics-settings.js';
@@ -272,10 +273,17 @@ export function createEdgeBatch(
     color: number;
     /** Forces a layout; the cheaper one by default. */
     layout?: EdgeBatchLayout;
+    /** Geometry another batch built for the same prototype, capacity and layout. */
+    geometry?: InstancedBufferGeometry;
   }>,
 ): Mesh<InstancedBufferGeometry, GltfFatLineMaterial> {
-  const { backend, resolution, color, layout } = options;
-  const geometry = createEdgePrototypeGeometry(positions, capacity, layout);
+  const {
+    backend,
+    resolution,
+    color,
+    layout,
+    geometry = createEdgePrototypeGeometry(positions, capacity, layout),
+  } = options;
   const mesh = new Mesh(geometry, createEdgeBatchMaterial(backend, resolution, color));
   Object.defineProperty(mesh, 'type', { value: 'LineSegments2' });
   mesh.userData[sceneTag.gltfSurfacePresentation] = true;
@@ -291,6 +299,26 @@ type EdgeBatch = {
   sourceVersion: number;
 };
 
+/** What a new scene asks the presented one for: the batch geometry of a prototype, placed exactly so. */
+type EdgeBatchGeometryRequest = Readonly<{
+  prototype: BufferGeometry;
+  sourceVersion: number;
+  placements: readonly Matrix4[];
+}>;
+
+/** Private edge batches of one scene. */
+export type GltfEdgeBatches = Readonly<{
+  group: Group;
+  sync: () => void;
+  syncMatrices: (changed: readonly Object3D[]) => void;
+  /**
+   * Shares the geometry of a batch that draws precisely this, with its placement record, so neither scene can show the
+   * other's placements. The asking scene then holds the geometry too.
+   */
+  shareGeometry: (request: EdgeBatchGeometryRequest) => Pick<EdgeBatch, 'matrices' | 'mesh'> | undefined;
+  dispose: () => void;
+}>;
+
 /** Event-driven private cohorts use the aggregate presentation owner's existing layer registry. */
 export function createGltfEdgeBatches(
   root: Object3D,
@@ -303,14 +331,13 @@ export function createGltfEdgeBatches(
       suppress: (source: Mesh) => void;
       prepareMaterial: (material: Material) => void;
     }>;
+    /** The presented scene's batches, whose unchanged geometry this scene keeps. */
+    held?: GltfEdgeBatches;
   }>,
-): Readonly<{
-  group: Group;
-  sync: () => void;
-  syncMatrices: (changed: readonly Object3D[]) => void;
-  dispose: () => void;
-}> {
+): GltfEdgeBatches {
   const { backend, resolution, hooks } = options;
+  // Only the first sync replaces the presented batches; kept longer, this would keep every scene before this one.
+  let { held } = options;
   const group = new Group();
   group.userData[sceneTag.gltfSurfacePresentation] = true;
   root.add(group);
@@ -320,6 +347,7 @@ export function createGltfEdgeBatches(
   const descendants = new Map<Object3D, Set<Mesh>>();
   const slots = new Map<Mesh, { batch: EdgeBatch; slot: number } | 'canonical' | 'unsupported-transform'>();
   const affected = new Set<Mesh>();
+  const shared = new WeakSet<BufferGeometry>();
   let disposed = false;
   for (const source of sources) {
     for (
@@ -427,20 +455,31 @@ export function createGltfEdgeBatches(
           (getEdgeOccurrenceCapacity(batch.mesh.geometry) < list.length || batch.sourceVersion !== version)
         ) {
           batch.mesh.removeFromParent();
-          batch.mesh.geometry.dispose();
+          releaseGeometry(batch.mesh.geometry);
           batch.mesh.material.dispose();
           existing.delete(key);
           batch = undefined;
         }
         if (!batch) {
+          const taken = held?.shareGeometry({
+            prototype,
+            sourceVersion: version,
+            placements: list.map((member) => placement(member).clone()),
+          });
           const mesh = createEdgeBatch(endpoint.data.array, list.length, {
             backend,
             resolution,
             color: material.color.getHex(),
+            geometry: taken?.mesh.geometry,
           });
           hooks.prepareMaterial(mesh.material);
           group.add(mesh);
-          batch = { mesh, sources: [], matrices: [], sourceVersion: version };
+          batch = {
+            mesh,
+            sources: taken ? list : [],
+            matrices: taken?.matrices ?? [],
+            sourceVersion: version,
+          };
           existing.set(key, batch);
         }
         batch.mesh.material.color.copy(material.color);
@@ -466,6 +505,7 @@ export function createGltfEdgeBatches(
         batch.sources = list;
       }
     }
+    held = undefined;
   };
   return {
     group,
@@ -511,6 +551,25 @@ export function createGltfEdgeBatches(
         (entry.batch.matrices[entry.slot] ??= new Matrix4()).copy(matrix);
       }
     },
+    shareGeometry({ prototype, sourceVersion, placements }) {
+      if (disposed) {
+        return undefined;
+      }
+      const batch = [...(cohorts.get(prototype)?.values() ?? [])].find(
+        ({ mesh, matrices, ...candidate }) =>
+          !shared.has(mesh.geometry) &&
+          candidate.sourceVersion === sourceVersion &&
+          getEdgeOccurrenceCapacity(mesh.geometry) === placements.length &&
+          getEdgeOccurrenceCount(mesh.geometry) === placements.length &&
+          placements.every((matrix, slot) => matrices[slot]?.equals(matrix)),
+      );
+      if (batch) {
+        // Given once: two batches of one scene draw different counts from their own geometry.
+        shared.add(batch.mesh.geometry);
+        holdGeometry(batch.mesh.geometry);
+      }
+      return batch;
+    },
     dispose(): void {
       if (disposed) {
         return;
@@ -521,7 +580,7 @@ export function createGltfEdgeBatches(
       }
       for (const byMaterial of cohorts.values()) {
         for (const batch of byMaterial.values()) {
-          batch.mesh.geometry.dispose();
+          releaseGeometry(batch.mesh.geometry);
           batch.mesh.material.dispose();
         }
       }

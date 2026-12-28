@@ -48,6 +48,7 @@ import { ConfigurationFields, MachineDetails, fieldNames } from '#components/set
 import { SettingsSectionCard } from '@taucad/settings-ui/components/settings/settings-item';
 import { desktopBridge } from '@taucad/files-ui/filesystem/desktop-bridge';
 import { useKeybinding } from '@taucad/ui/components/keyboard';
+import { operator } from '#components/print/machine-operator.js';
 import { printersInUseElsewhere, useMachineDirectory, useMachinesFacet } from '#hooks/use-machines.js';
 
 type BindInput = {
@@ -266,9 +267,6 @@ const removalConsequence = (manifest: MachineManifest): string => {
     .filter((sentence) => sentence !== undefined)
     .join(' ');
 };
-
-/** Who turns Testing on or off from this card: the person at this computer. */
-const operator = { kind: 'user', id: 'operator', label: 'You' } as const;
 
 /**
  * The per-machine Testing switch. While it is on, controls designed for this machine but not yet qualified on it

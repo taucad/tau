@@ -5,6 +5,12 @@ import { z } from 'zod';
 import { financialIdentitySchema } from '@taucad/billing';
 import { DatabaseService } from '@taucad/api-database';
 import type { DatabaseType } from '@taucad/api-database';
+import type { Recorded } from '@taucad/billing/recorded-billing-id';
+import { recordedBillingIdOf } from '@taucad/billing/recorded-billing-id';
+import type { BillingPolicyId } from '@taucad/billing/ledger-ids';
+import { billingPolicyIdSchema } from '@taucad/billing/ledger-ids';
+import type { MeterContractId, PolicyActivationId } from '@taucad/billing/billing-ids';
+import { policyActivationIdSchema } from '@taucad/billing/billing-ids';
 import {
   assertPolicyFleetCompatibility,
   assertPolicySchemaCompatibility,
@@ -25,12 +31,12 @@ type PolicyDatabase = Pick<DatabaseType, 'execute'>;
 
 export type PolicyReplica = {
   schemaVersion: number;
-  meterContractIds: readonly string[];
+  meterContractIds: readonly MeterContractId[];
 };
 
 export type EffectivePolicy = {
-  policyId: string;
-  activationId: string;
+  policyId: Recorded<BillingPolicyId>;
+  activationId: Recorded<PolicyActivationId>;
   policy: CommercialPolicy;
   contentHash: string;
   selectedAt: Date;
@@ -47,17 +53,17 @@ export type EffectivePolicyRoute = EffectivePolicy & {
 export type PublishPolicyInput = {
   policyJson: string;
   environment: FinancialEnvironment;
-  activationId: string;
+  activationId: Recorded<PolicyActivationId>;
   jobKey: string;
   expectedHeadRevision: bigint;
-  expectedPredecessorActivationId?: string;
+  expectedPredecessorActivationId?: Recorded<PolicyActivationId>;
   effectiveAt?: Date;
   replica: PolicyReplica;
 };
 
 export type CancelPolicyActivationInput = {
   environment: FinancialEnvironment;
-  activationId: string;
+  activationId: Recorded<PolicyActivationId>;
   jobKey: string;
   expectedHeadRevision: bigint;
 };
@@ -77,7 +83,11 @@ export class BillingPolicyMissingError extends PolicyRouteUnavailableError {
   }
 }
 
-export type PolicyPublicationResult = { activationId: string; headRevision: bigint; replay: boolean };
+export type PolicyPublicationResult = {
+  activationId: Recorded<PolicyActivationId>;
+  headRevision: bigint;
+  replay: boolean;
+};
 export type SelectEffectivePolicyInput = {
   environment: FinancialEnvironment;
   replica: PolicyReplica;
@@ -86,23 +96,26 @@ export type SelectEffectivePolicyRouteInput = SelectEffectivePolicyInput & { sku
 
 const headRowSchema = z.object({
   revision: z.coerce.bigint(),
-  currentActivationId: z.string().nullable(),
-  pendingActivationId: z.string().nullable(),
-  observedActivationId: z.string().nullable(),
+  currentActivationId: recordedBillingIdOf(policyActivationIdSchema).nullable(),
+  pendingActivationId: recordedBillingIdOf(policyActivationIdSchema).nullable(),
+  observedActivationId: recordedBillingIdOf(policyActivationIdSchema).nullable(),
 });
 const activationRowSchema = z.object({
-  policyId: z.string(),
-  activationId: z.string(),
+  policyId: recordedBillingIdOf(billingPolicyIdSchema),
+  activationId: recordedBillingIdOf(policyActivationIdSchema),
   requestHash: z.string(),
   contentHash: z.string(),
   canonicalContent: z.string().nullable(),
   selectedAt: z.coerce.date(),
 });
 const observedRowSchema = z.object({
-  observedActivationId: z.string().nullable(),
-  activationId: z.string().nullable(),
+  observedActivationId: recordedBillingIdOf(policyActivationIdSchema).nullable(),
+  activationId: recordedBillingIdOf(policyActivationIdSchema).nullable(),
 });
-const publicationReplayRowSchema = z.object({ activationId: z.string(), requestHash: z.string() });
+const publicationReplayRowSchema = z.object({
+  activationId: recordedBillingIdOf(policyActivationIdSchema),
+  requestHash: z.string(),
+});
 
 const publicationRequestHash = (input: PublishPolicyInput, contentHash: string): string => {
   const request = {
@@ -327,7 +340,7 @@ export class BillingPolicyService {
         `);
         policyRow = existingPolicyRows[0];
       }
-      const policyId = z.object({ id: z.string() }).parse(policyRow).id;
+      const policyId = z.object({ id: recordedBillingIdOf(billingPolicyIdSchema) }).parse(policyRow).id;
       await transaction.execute(sql`
         insert into billing.billing_policy_activation
           (environment, id, policy_id, job_key, request_hash, expected_predecessor_activation_id, announced_at, effective_at)
@@ -371,7 +384,9 @@ export class BillingPolicyService {
         where environment = ${input.environment} and job_key = ${input.jobKey}
       `);
       if (replayRows[0] !== undefined) {
-        const replay = z.object({ activationId: z.string(), requestHash: z.string() }).parse(replayRows[0]);
+        const replay = z
+          .object({ activationId: recordedBillingIdOf(policyActivationIdSchema), requestHash: z.string() })
+          .parse(replayRows[0]);
         if (replay.requestHash !== requestHash) {
           throw new Error('policy cancellation job key conflicts with prior payload');
         }

@@ -19,7 +19,7 @@
  * a chat asks for it, a revision checkout rather than the authority root.
  */
 
-import { acpSessionIdSchema, agentHostIdSchema, messageIdSchema } from '@taucad/agent-host/wire';
+import { acpSessionIdSchema, agentHostIdSchema, messageIdSchema, storedRunIdSchema } from '@taucad/agent-host/wire';
 import { createHash, randomUUID } from 'node:crypto';
 import { access, mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
@@ -62,7 +62,9 @@ import type { AcpAdapter } from '#acp/registry.js';
 import type { AcpGrantLedger } from '#acp/acp-grants.js';
 import type { HostSystemSkillBundle } from '#agent-tools.js';
 import { defaultConfigDirectory } from '#credential-store.js';
-import type { AcpSessionId, AgentHostId, ChatId, MessageId } from '@taucad/agent-host/wire';
+import type { AcpSessionId, AgentHostId, ChatId, MessageId, StoredRunId } from '@taucad/agent-host/wire';
+import { acpRequestIdSchema } from '#host-ids.js';
+import type { AcpRequestId } from '#host-ids.js';
 
 /** Name the daemon's own MCP server carries inside an agent session. @public */
 export const tauMcpServerName = 'tau';
@@ -122,14 +124,14 @@ export type AcpExternalAgentPortOptions = {
   readonly mcp?:
     | {
         readonly url: string;
-        mint(input: { readonly runId: string; readonly chatId: ChatId }): {
+        mint(input: { readonly runId: StoredRunId; readonly chatId: ChatId }): {
           readonly token: string;
           /** ISO instant after which the endpoint rejects the token. */
           readonly expiresAt: string;
         };
         activate(input: {
           readonly token: string;
-          readonly runId: string;
+          readonly runId: StoredRunId;
           readonly chatId: ChatId;
           readonly signal: AbortSignal;
         }): () => void | Promise<void>;
@@ -478,7 +480,10 @@ const tailOf = (line: string, budget: number): string => {
  * @returns The block, or none when nothing is unseen or this turn sends no new message.
  * @internal
  */
-export const handoffBlocks = (turn: ExternalAgentTurn, sessionId: string | undefined): readonly ContentBlock[] => {
+export const handoffBlocks = (
+  turn: ExternalAgentTurn,
+  sessionId: AcpSessionId | undefined,
+): readonly ContentBlock[] => {
   const { transcript, message } = turn;
   if (transcript === undefined || message === undefined) {
     return [];
@@ -831,9 +836,9 @@ export const createAcpExternalAgentPort = (options: AcpExternalAgentPortOptions)
   const attachments = createNodeAttachmentReader(options.workspaceRoot);
   const warnedAbsent = new Set<string>();
   /* The seams of every lent turn, by request id: the machines hold only the id (MC-R5). */
-  const turns = new Map<string, AcpLentSeams & ExternalAgentTurn>();
-  const settlements = new Map<string, (outcome: AcpTurnResult) => void>();
-  const closes = new Map<string, (refusal: AcpFailure | undefined) => void>();
+  const turns = new Map<AcpRequestId, AcpLentSeams & ExternalAgentTurn>();
+  const settlements = new Map<AcpRequestId, (outcome: AcpTurnResult) => void>();
+  const closes = new Map<AcpRequestId, (refusal: AcpFailure | undefined) => void>();
 
   /**
    * The turn with its attachment references replaced by bytes (D15, D23).
@@ -967,7 +972,7 @@ export const createAcpExternalAgentPort = (options: AcpExternalAgentPortOptions)
   return {
     list: () => options.agents.map((adapter) => adapter.id),
     closeChat: async (chatId) => {
-      const requestId = `close:${createId()}`;
+      const requestId = acpRequestIdSchema.parse(`close:${createId()}`);
       const answered = new Promise<AcpFailure | undefined>((resolve) => {
         closes.set(requestId, resolve);
       });
@@ -995,7 +1000,10 @@ export const createAcpExternalAgentPort = (options: AcpExternalAgentPortOptions)
         return;
       }
       /* A capability for the chat, bound to a run only when a turn is lent the session (EA-R6). */
-      const capability = options.mcp?.mint({ runId: `prewarm:${createId()}`, chatId: input.chatId });
+      const capability = options.mcp?.mint({
+        runId: storedRunIdSchema.parse(`prewarm:${createId()}`),
+        chatId: input.chatId,
+      });
       const sessionMessageId = committedSessionMessageId(input);
       const priorUsage = acpSessionId === undefined ? undefined : usageField(ownedState);
       const limit = limitField(ownedState);
@@ -1078,7 +1086,7 @@ export const createAcpExternalAgentPort = (options: AcpExternalAgentPortOptions)
       const priorUsage = acpSessionId === undefined ? undefined : usageField(ownedState);
       const limit = limitField(ownedState);
       /* M1 opens attempt n+1 on every reopening, so one live turn per request id (W7 RA-S14). */
-      const requestId = `${turn.runId}:${String(turn.attempt)}`;
+      const requestId = acpRequestIdSchema.parse(`${turn.runId}:${String(turn.attempt)}`);
       const acquire: AcpAcquire = {
         requestId,
         key: sessionKeyOf(hostId, turn.agentId, turn.chatId),

@@ -5,7 +5,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 
 import { runInNativeSandbox } from '@taucad/native-process-core';
 import type { NativeSandboxCommand, NativeSandboxCommandResult } from '@taucad/native-process-core';
-import { PreparationError, systemLibraryRefusal } from '@taucad/runtime/preparation/node';
+import { PreparationError, preparationAttemptIdSchema, systemLibraryRefusal } from '@taucad/runtime/preparation/node';
 import type {
   ClosureLaunch,
   InstalledFile,
@@ -527,7 +527,11 @@ export const createPythonSeal =
         await assertOnlyBytecodeAdded({ ...input, root });
         return undefined;
       }
-      const blocked = systemLibraryRefusal({ package: input.package, output: imported.stderr, attemptId: '' });
+      const blocked = systemLibraryRefusal({
+        package: input.package,
+        output: imported.stderr,
+        attemptId: preparationAttemptIdSchema.parse('self-test'),
+      });
       if (blocked !== undefined) {
         // The host adds the attempt; the refusal carries the reason, the message and `detail.library`.
         const { status: _status, attemptId: _attemptId, ...refusal } = blocked;

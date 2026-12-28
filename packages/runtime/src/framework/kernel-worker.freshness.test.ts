@@ -12,6 +12,13 @@ import {
   createGeometryFile,
   createParameterDeclaration,
 } from '../../test/support/kernel-worker.fixture.js';
+import {
+  runtimeDocumentIdSchema,
+  runtimeOperationIdSchema,
+  runtimeRequestIdSchema,
+  runtimeSubscriptionIdSchema,
+} from '#types/runtime-ids.js';
+import type { RuntimeDocumentId } from '#types/runtime-ids.js';
 /* oxlint-enable no-restricted-imports, import/extensions */
 
 const workers: KernelRuntimeWorker[] = [];
@@ -114,10 +121,10 @@ const createHarness = async (
 const evaluationHash = async (
   worker: KernelRuntimeWorker,
   filename: string,
-  options?: { request?: { documentId: string; intent: number }; watch?: boolean },
+  options?: { request?: { documentId: RuntimeDocumentId; intent: number }; watch?: boolean },
 ): Promise<string> => {
   const request = options?.request;
-  const documentId = request?.documentId ?? randomUUID();
+  const documentId = request?.documentId ?? runtimeDocumentIdSchema.parse(randomUUID());
   let result: Parameters<NonNullable<KernelRuntimeWorker['onEvaluated']>>[0] | undefined;
   worker.onEvaluated = (event) => {
     if (event.documentId === documentId) {
@@ -154,7 +161,7 @@ describe('request-scoped freshness on a watchable filesystem', () => {
   it('reuses an unchanged watcherless evaluation and rebuilds after bytes change', async () => {
     const { worker, files, counts } = await createHarness({ 'main.ts': 'v1' }, { watchable: false });
 
-    const request = { documentId: 'retained', intent: 0 };
+    const request = { documentId: runtimeDocumentIdSchema.parse('retained'), intent: 0 };
     const first = await evaluationHash(worker, 'main.ts', { request });
     request.intent++;
     const second = await evaluationHash(worker, 'main.ts', { request });
@@ -183,7 +190,7 @@ describe('request-scoped freshness on a watchable filesystem', () => {
 
     const first = await evaluationHash(worker, 'main.ts');
     files.set('main.ts', 'v2');
-    const documentId = randomUUID();
+    const documentId = runtimeDocumentIdSchema.parse(randomUUID());
     worker.handleOpenDocument({
       documentId,
       intent: 0,
@@ -192,7 +199,11 @@ describe('request-scoped freshness on a watchable filesystem', () => {
       watch: false,
     });
     try {
-      const exported = await worker.exportDocument({ documentId, operationId: 'export', target: 'svg' });
+      const exported = await worker.exportDocument({
+        documentId,
+        operationId: runtimeOperationIdSchema.parse('export'),
+        target: 'svg',
+      });
       expect(exported).toMatchObject({ success: true, files: [{ name: 'model.svg', mimeType: 'image/svg+xml' }] });
       if (!exported.success) {
         throw new Error('Expected fresh document export');
@@ -360,16 +371,16 @@ describe('revalidation keeps the observation ledger coherent', () => {
       published.push(event);
     };
     harness.worker.handleOpenDocument({
-      documentId: 'live',
+      documentId: runtimeDocumentIdSchema.parse('live'),
       intent: 0,
       file: createGeometryFile('main.ts'),
       parameters: {},
       watch: true,
     });
     harness.worker.handleOpenView({
-      documentId: 'live',
-      subscriptionId: 'live-view',
-      requestId: 'initial',
+      documentId: runtimeDocumentIdSchema.parse('live'),
+      subscriptionId: runtimeSubscriptionIdSchema.parse('live-view'),
+      requestId: runtimeRequestIdSchema.parse('initial'),
       view: 'model',
     });
     await vi.waitFor(() => {
@@ -408,16 +419,16 @@ describe('revalidation keeps the observation ledger coherent', () => {
       published.push(event);
     };
     harness.worker.handleOpenDocument({
-      documentId: 'live',
+      documentId: runtimeDocumentIdSchema.parse('live'),
       intent: 0,
       file: createGeometryFile('main.ts'),
       parameters: {},
       watch: true,
     });
     harness.worker.handleOpenView({
-      documentId: 'live',
-      subscriptionId: 'live-view',
-      requestId: 'initial',
+      documentId: runtimeDocumentIdSchema.parse('live'),
+      subscriptionId: runtimeSubscriptionIdSchema.parse('live-view'),
+      requestId: runtimeRequestIdSchema.parse('initial'),
       view: 'model',
     });
     await vi.waitFor(() => {

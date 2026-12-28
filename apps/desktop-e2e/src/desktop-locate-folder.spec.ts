@@ -10,7 +10,7 @@ import { launchDesktopApp } from '#support/desktop-app.js';
 import type { DesktopSession } from '#support/desktop-app.js';
 import { expectVisible } from '#support/scenario.js';
 
-const projectId = 'proj_locatefolder00000000';
+const projectId = 'proj_locatefolder000000000';
 
 let session: DesktopSession | undefined;
 let profileRoot: string | undefined;

@@ -1,21 +1,25 @@
 import { addAbortSignal } from 'node:stream';
 import { and, asc, eq, gte, isNull, sql } from 'drizzle-orm';
-import { z } from 'zod';
+import type { z } from 'zod';
 import type { DatabaseType } from '@taucad/api-database';
 import { lockProjectLifecycle, readProjectDeletion } from '@taucad/api-database/project-lifecycle';
 import { blobRef, projectDeletionManifest, publication } from '@taucad/api-database/schema';
 import { storedPublicationManifestSchema } from '#publications/publications.dto.js';
 import type { ObjectStorageServiceContract } from '@taucad/api-object-storage';
+import { projectRepositoryIdSchema } from '@taucad/api-git-core/project-repository-id';
+import type { ProjectRepositoryId } from '@taucad/api-git-core/project-repository-id';
 
 /** Milliseconds allowed for fetching and reading one immutable manifest. */
 export const publicationManifestReadTimeout = 10_000;
 
 /**
- * A captured manifest as retirement reads it back. Its project id is only compared with the deleted project's, so it
- * is the stored string: a project whose id predates the project id format still releases its references.
+ * A captured manifest as retirement reads it back. Its project id is only compared with the id the deleted project's
+ * repository is stored under, so it is read as one: a project whose id predates the project id format still releases
+ * its references.
  */
-// oxlint-disable-next-line tau-lint/branded-id-field -- an id that predates the format is stored; it is compared, not parsed.
-const retiredPublicationManifestSchema = storedPublicationManifestSchema.extend({ projectId: z.string() });
+const retiredPublicationManifestSchema = storedPublicationManifestSchema.extend({
+  projectId: projectRepositoryIdSchema,
+});
 
 /** A captured manifest as retirement reads it back. */
 export type RetiredPublicationManifest = z.infer<typeof retiredPublicationManifestSchema>;
@@ -79,7 +83,7 @@ export const readRetiredManifest = async (
 export const releaseDeletedProjectPublicationReferences = async (args: {
   database: DatabaseType;
   storage: Pick<ObjectStorageServiceContract, 'getBlob'>;
-  projectId: string;
+  projectId: ProjectRepositoryId;
   at?: Date;
 }): Promise<number> => {
   const at = args.at ?? new Date();

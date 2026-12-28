@@ -1,0 +1,80 @@
+{
+  "configs": {
+    "ApplePurchase.arrival-order-CreditSettles.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "CreditSettles"
+      },
+      "kind": "witness",
+      "ref": "mutant: the last to arrive wins, so an old copy restores refunded credit"
+    },
+    "ApplePurchase.caller-OnlyOwnPurchases.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "OnlyOwnPurchases"
+      },
+      "kind": "witness",
+      "ref": "mutant: credit goes to whoever is signed in"
+    },
+    "ApplePurchase.early-refund-CreditSettles.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "CreditSettles"
+      },
+      "kind": "witness",
+      "ref": "mutant: a refund that overtakes its purchase is dropped"
+    },
+    "ApplePurchase.finish-first-ClosedMeansRecorded.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "ClosedMeansRecorded"
+      },
+      "kind": "witness",
+      "ref": "mutant: the phone closes the transaction when it sends it"
+    },
+    "ApplePurchase.no-dedup-CreditedAtMostOnce.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "CreditedAtMostOnce"
+      },
+      "kind": "witness",
+      "ref": "mutant: a repeated observation adds credit again"
+    },
+    "ApplePurchase.no-notification-CreditSettles.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "CreditSettles"
+      },
+      "kind": "witness",
+      "ref": "vacuity: a refund is known only from Apple's notification"
+    },
+    "ApplePurchase.no-offer-EveryPurchaseRecorded.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "EveryPurchaseRecorded"
+      },
+      "kind": "witness",
+      "ref": "vacuity: recording needs the phone to offer an open transaction again"
+    },
+    "ApplePurchase.target-CreditSettles.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "one notification of the last change arrives"
+    },
+    "ApplePurchase.target-EveryPurchaseRecorded.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "no notification is assumed to arrive"
+    },
+    "ApplePurchase.target-safety-reversed.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "one purchase refunded, restored and refunded again"
+    },
+    "ApplePurchase.target-safety.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "two purchases, one refund each"
+    }
+  }
+}

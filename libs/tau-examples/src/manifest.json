@@ -1361,6 +1361,19 @@
     "kind": "model",
     "geometry": "3d",
     "kernel": "replicad",
+    "name": "rev0-plate",
+    "mainFile": "main.ts",
+    "files": [
+      "README.md",
+      "main.ts",
+      "tau.json",
+      "wordmark.ts"
+    ]
+  },
+  {
+    "kind": "model",
+    "geometry": "3d",
+    "kernel": "replicad",
     "name": "simple-tray",
     "mainFile": "main.ts",
     "files": [

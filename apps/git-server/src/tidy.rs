@@ -1,6 +1,6 @@
 //! Keeps the number of packs small, and deletes what no manifest needs any more. Runs after the answer to a push.
 
-use crate::commit::{self, Outcome, commit, pack_files};
+use crate::commit::{self, Added, Outcome, commit, pack_files};
 use crate::manifest::{Draft, JOINER, ListedPack, Manifest, random_hex};
 use crate::refusal::Refusal;
 use crate::repository::{Known, Repositories, Snapshot, StoredPack, stored_limits};
@@ -84,7 +84,7 @@ pub async fn join(repositories: &Repositories, folder: &str) -> Result<Option<Sn
         tombstone: None,
     };
     let next = Manifest::after(Some(&base.manifest), draft, clock::now_ms());
-    match commit(repositories, folder, Some(&base), next, Vec::new(), started, commit::Kind::Join).await? {
+    match commit(repositories, folder, Some(&base), next, Added::default(), started, commit::Kind::Join).await? {
         Outcome::Done(known) => {
             repositories.keep_pack(folder, &joined);
             repositories.open(folder, Some(known)).await.map(Some)
@@ -120,6 +120,7 @@ fn join_parts(open: &Snapshot, parts: &[Arc<StoredPack>]) -> Result<(StoredPack,
         bytes: bytes.len() as u64,
         index_stored: true,
         pointers: Some(pointers.len() as u32),
+        carried: None,
     };
     let pack = Pack::open(bytes.clone(), index.clone(), stored_limits())?;
     let pointers = OnceLock::from(Arc::new(pointers.into_iter().collect()));

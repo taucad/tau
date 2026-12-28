@@ -14,6 +14,7 @@ use std::time::Duration;
 
 const MANIFEST: &str = "manifest.json";
 
+#[derive(Clone)]
 pub struct Storage {
     /// Tries again by itself. For files whose name only this writer knows, and for reading.
     files: AmazonS3,

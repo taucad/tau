@@ -2,6 +2,7 @@
 //! `apps/libs/api-git-core/src/store/manifest.ts` writes it. Everything else in the folder is only stored bytes.
 
 use crate::{clock, limits};
+use bytes::Bytes;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use tau_git_engine::ObjectId;
@@ -36,6 +37,10 @@ pub struct ListedPack {
     /// when the older server wrote the manifest, which ignores this field; the pack is then read to find out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pointers: Option<u32>,
+    /// The pack itself, for as long as nobody knows that its file is stored. The older server keeps this field and does
+    /// not read it.
+    #[serde(with = "base64_option", default, skip_serializing_if = "Option::is_none")]
+    pub carried: Option<Bytes>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -260,6 +265,24 @@ mod hex_id {
     pub fn deserialize<'de, D: Deserializer<'de>>(from: D) -> Result<ObjectId, D::Error> {
         let text = std::borrow::Cow::<str>::deserialize(from)?;
         ObjectId::from_hex(text.as_bytes()).ok_or_else(|| D::Error::custom("not an object name"))
+    }
+}
+
+mod base64_option {
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    use bytes::Bytes;
+    use serde::{Deserialize, Deserializer, Serializer, de::Error};
+
+    pub fn serialize<S: Serializer>(bytes: &Option<Bytes>, to: S) -> Result<S::Ok, S::Error> {
+        match bytes {
+            Some(bytes) => to.serialize_str(&STANDARD.encode(bytes)),
+            None => to.serialize_none(),
+        }
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(from: D) -> Result<Option<Bytes>, D::Error> {
+        let text = std::borrow::Cow::<str>::deserialize(from)?;
+        STANDARD.decode(text.as_bytes()).map(|bytes| Some(bytes.into())).map_err(D::Error::custom)
     }
 }
 

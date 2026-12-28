@@ -2,7 +2,7 @@
 //! one the change was decided on. The proved `writer_step` says what comes next after each event; this carries it out.
 
 use crate::derive::pointers_key;
-use crate::manifest::{Manifest, Next};
+use crate::manifest::{Draft, JOINER, Manifest, Next};
 use crate::refusal::Refusal;
 use crate::repository::{Known, Repositories, StoredPack, index_key};
 use crate::storage::{Read, Sort, Write};
@@ -42,6 +42,14 @@ impl Kind {
 /// Files to be stored before a manifest may name them.
 pub type Files = Vec<(String, Bytes, Sort)>;
 
+/// What a change brings.
+#[derive(Default)]
+pub struct Added<'a> {
+    pub files: Files,
+    /// A push's pack and its index. The next manifest lists it.
+    pub pack: Option<(&'a StoredPack, &'a Bytes)>,
+}
+
 /// The files of a pack.
 pub fn pack_files(held: &StoredPack, index: Bytes) -> Files {
     let key = &held.listed.key;
@@ -53,7 +61,10 @@ pub fn pack_files(held: &StoredPack, index: Bytes) -> Files {
     files
 }
 
-/// Stores `files`, then puts `next` in the place of `base`.
+/// Stores what is new, then puts `next` in the place of `base`.
+///
+/// A small pack travels in the manifest, which makes the push durable with a single write. Its files are written
+/// meanwhile, and nobody waits for them.
 ///
 /// `started` is when the first file of this change was stored, also if that was for an attempt that lost. A sweep takes
 /// a file that nothing lists once it is a day old, so a change that has been going on for too long is given up.
@@ -62,7 +73,7 @@ pub async fn commit(
     folder: &str,
     base: Option<&Known>,
     next: Next,
-    mut files: Files,
+    Added { mut files, pack }: Added<'_>,
     started: u64,
     kind: Kind,
 ) -> Result<Outcome, Refusal> {
@@ -78,7 +89,32 @@ pub async fn commit(
     if let Some((key, bytes)) = next.log {
         files.push((key, bytes.into(), Sort::Json));
     }
-    let manifest = next.manifest;
+    let mut manifest = next.manifest;
+    let mut carried = 0;
+    for listed in &mut manifest.packs {
+        // One that is listed and not carried has a file.
+        let is_stored = listed.carried.is_none() || repositories.filing.is_stored(folder, &listed.key);
+        if !must_carry(true, is_stored) {
+            listed.carried = None;
+        }
+        carried += listed.carried.as_ref().map_or(0, |pack| pack.len() as u64);
+    }
+    let mut to_be_filed = None;
+    if let Some((held, index)) = pack.filter(|(held, _)| !repositories.filing.is_stored(folder, &held.listed.key)) {
+        let has_pointers = held.pointers.get().is_none_or(|pointers| !pointers.is_empty());
+        let (one, all) = (limits::CARRIED_BYTES, limits::ALL_CARRIED_BYTES);
+        let listed = manifest.packs.iter_mut().find(|listed| listed.key == held.listed.key);
+        match listed {
+            Some(listed) if !has_pointers && may_carry(held.listed.bytes, carried, one, all) => {
+                listed.carried = Some(held.bytes.clone());
+                repositories.filing.begin(folder, &held.listed.key, held.bytes.clone(), Some(index.clone()));
+            }
+            _ => {
+                files.extend(pack_files(held, index.clone()));
+                to_be_filed = Some(&held.listed.key);
+            }
+        }
+    }
     let bytes = manifest.encode();
     let known = |etag: String| Arc::new(Known::new(manifest.clone(), &bytes, etag));
     // Time that earlier attempts took is no longer there.
@@ -114,6 +150,9 @@ pub async fn commit(
             },
             WriterEffect::WriteManifest => {
                 phase("object_puts", begun);
+                if let Some(key) = to_be_filed {
+                    repositories.filing.mark_stored(folder, key);
+                }
                 let asked = Instant::now();
                 let replaces = base.map(|base| base.etag.as_str());
                 let answer = repositories.storage.write_manifest(folder, bytes.clone(), replaces).await;
@@ -168,10 +207,48 @@ pub async fn tombstone(repositories: &Repositories, folder: &str, by: &str) -> R
         let now = clock::now_ms();
         let next = Manifest::tombstone(base.as_ref().map(|base| &base.manifest), by, now);
         if let Outcome::Done(known) =
-            commit(repositories, folder, base.as_deref(), next, Vec::new(), now, Kind::Tombstone).await?
+            commit(repositories, folder, base.as_deref(), next, Added::default(), now, Kind::Tombstone).await?
         {
             return Ok(known);
         }
     }
     Err(Refusal::raced())
+}
+
+/// Leaves nothing carried: every pack has its file, and the manifest says so. For a server that reads only files.
+pub async fn settle(repositories: &Repositories, folder: &str) -> Result<u64, Refusal> {
+    let _writer = repositories.writer(folder).await;
+    for _ in 0..3 {
+        let Some(base) = repositories.current(folder).await? else { return Ok(0) };
+        let manifest = &base.manifest;
+        if manifest.packs.iter().all(|listed| listed.carried.is_none()) {
+            return Ok(manifest.generation);
+        }
+        repositories.filing.finish(folder, &manifest.packs).await.map_err(Refusal::failed)?;
+        let now = clock::now_ms();
+        let draft = Draft {
+            refs: manifest.refs.clone(),
+            packs: manifest.packs.clone(),
+            committed_by: JOINER.into(),
+            via_device: None,
+            anonymous: false,
+            tombstone: manifest.tombstone.clone(),
+        };
+        let next = Manifest::after(Some(manifest), draft, now);
+        if let Outcome::Done(known) =
+            commit(repositories, folder, Some(&base), next, Added::default(), now, Kind::Join).await?
+        {
+            return Ok(known.manifest.generation);
+        }
+    }
+    Err(Refusal::raced())
+}
+
+/// Stands in for the rules of the same names until they are generated.
+fn may_carry(size: u64, carried: u64, limit: u64, total: u64) -> bool {
+    size <= limit && carried + size <= total
+}
+
+fn must_carry(listed: bool, file_stored: bool) -> bool {
+    listed && !file_stored
 }

@@ -101,7 +101,9 @@ const ask = async (args: {
 const serve = async (request: IncomingMessage, response: ServerResponse): Promise<void> => {
   const url = new URL(request.url ?? '/', 'http://gateway');
   /* An operation of its own for the tests: POST /<project>/<operation>?<grant facts as JSON in `facts`>. */
-  const plain = /^\/([\w-]+)\/(remove-ref|derive|git-read|tombstone|preview|version|version-name)$/u.exec(url.pathname);
+  const plain = /^\/([\w-]+)\/(remove-ref|derive|git-read|tombstone|preview|version|version-name|settle)$/u.exec(
+    url.pathname,
+  );
   if (plain !== null) {
     const answer = await ask({
       project: plain[1]!,

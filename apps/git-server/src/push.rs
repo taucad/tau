@@ -194,6 +194,7 @@ impl Incoming {
             bytes: pack.len() as u64,
             index_stored: true,
             pointers: Some(seen.pointers.len() as u32),
+            carried: None,
         };
         let pointers = OnceLock::from(Arc::new(seen.pointers.into_iter().collect()));
         let bytes = pack.clone();

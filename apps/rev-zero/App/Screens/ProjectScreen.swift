@@ -61,7 +61,7 @@ struct ProjectScreen: View {
             Button("Rename") { app.rename(document, to: name) }
         }
         // One sheet for every panel, so its buttons change what is in it and it stays up.
-        .sheet(isPresented: Binding(get: { isCovered }, set: { if !$0, isCovered { app.panel = nil } })) { PanelSheet(document: document).environment(app).preferredColorScheme(isRoomOpen ? .dark : app.appearance.scheme) }
+        .sheet(isPresented: Binding(get: { isCovered }, set: { if !$0, isCovered { app.panel = nil } })) { PanelSheet(document: document).environment(app).environment(\.isInPanelSheet, true).preferredColorScheme(isRoomOpen ? .dark : app.appearance.scheme) }
         .sheet(item: $exported) { ShareSheet(file: $0.url) }
         .toolbarColorScheme(scheme, for: .navigationBar)
         .onChange(of: app.isInRoom, initial: true) { if app.isInRoom { enterRoom() } else { leaveRoom() } }

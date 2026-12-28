@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { useMemo, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { personProfileSection, viewerPreferencesSection } from '@taucad/preferences';
+import { emptyWorkbenchPreferences, personProfileSection, viewerPreferencesSection } from '@taucad/preferences';
 import type { LeafPatch, PersonProfile, ViewerPreferences } from '@taucad/preferences';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import { PushPageHostProvider, usePushPageHostState } from '@taucad/ui/components/view-stack';
@@ -60,7 +60,17 @@ function Host({ children }: { readonly children: ReactNode }): React.JSX.Element
   const profile = useSyncExternalStore(subscribe, () => record.profile);
   const viewer = useSyncExternalStore(subscribe, () => record.viewer);
   const value = useMemo<PersonSettings>(
-    () => ({ profile, viewer, writeProfile, writeViewer, telemetry: host.telemetry, analytics, osClass }),
+    () => ({
+      profile,
+      viewer,
+      workbench: emptyWorkbenchPreferences,
+      writeProfile,
+      writeViewer,
+      writeWorkbench: () => 'saved',
+      telemetry: host.telemetry,
+      analytics,
+      osClass,
+    }),
     [profile, viewer],
   );
   return <PersonSettingsProvider value={value}>{children}</PersonSettingsProvider>;

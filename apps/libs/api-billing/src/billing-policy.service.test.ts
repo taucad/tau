@@ -3,6 +3,8 @@ import { validateCommercialPolicy } from '#billing-policy.js';
 import type { CommercialPolicy } from '#billing-policy.js';
 import { BillingPolicyMissingError, BillingPolicyService } from '#billing-policy.service.js';
 import type { DatabaseService } from '@taucad/api-database';
+import { exampleId } from '@taucad/ids/testing';
+import { billingOfferIdSchema } from '@taucad/billing/billing-ids';
 
 const policy = (): CommercialPolicy => ({
   schemaVersion: 1,
@@ -14,7 +16,7 @@ const policy = (): CommercialPolicy => ({
   routes: [],
   offers: [
     {
-      offerId: 'pro-monthly-v1',
+      offerId: exampleId(billingOfferIdSchema, 'pro-monthly-v1'),
       kind: 'pro_monthly',
       currency: 'usd',
       principalMinor: '2000',
@@ -22,7 +24,7 @@ const policy = (): CommercialPolicy => ({
       ceilingCreditAtoms: '40000000',
     },
     {
-      offerId: 'top-up-v1',
+      offerId: exampleId(billingOfferIdSchema, 'top-up-v1'),
       kind: 'top_up',
       currency: 'usd',
       minimumPrincipalMinor: '500',
@@ -74,6 +76,17 @@ describe('BillingPolicyService.selectEffectivePolicy', () => {
     // The second read is sent no document: the memo of the validated content answers it.
     expect(second).toEqual(first);
     expect(execute).toHaveBeenCalledTimes(2);
+  });
+
+  it('should select an activation whose stored ids have a shape no build writes', async () => {
+    const stored = { observedActivationId: 'older/activation é', activationId: 'older/activation é', policyId: '' };
+    const service = serviceWith(vi.fn().mockResolvedValueOnce([{ ...row(validated.canonicalContent), ...stored }]));
+
+    await expect(service.selectEffectivePolicy(input)).resolves.toMatchObject({
+      policyId: stored.policyId,
+      activationId: stored.activationId,
+      policy: validated.policy,
+    });
   });
 
   it('should refuse when no activation is effective', async () => {

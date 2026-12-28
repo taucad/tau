@@ -28,6 +28,7 @@ import {
   servingContextSchema,
 } from '#project-host.schemas.js';
 import type { ProjectHostContext, ProjectHostQueued, ProjectHostReleased } from '#project-host.schemas.js';
+import type { HostReleaseId } from '#host-ids.js';
 
 /** The `AttachGeneration.tla` actions `projectHost`'s transitions refine (MC-R27). */
 export type AttachGenerationAction = 'UConnect' | 'URelStart' | 'UCloseDone' | 'UCheck';
@@ -96,7 +97,7 @@ const notProvided = (name: keyof ProjectHostEffectArgs): never => {
 /* The one effect the helpers below take from `enq`. */
 type Emits = { emit(event: ProjectHostReleased): void };
 
-const stale = (enq: Emits, requestId: string): void => {
+const stale = (enq: Emits, requestId: HostReleaseId): void => {
   enq.emit({ type: 'released', requestId, outcome: 'stale', message: null });
 };
 

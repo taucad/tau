@@ -16,10 +16,11 @@ import { GitRepositoryService } from '#api/git/git.service.js';
 import type { RepositoryStore } from '@taucad/api-git-core/store/port';
 import { UsageController } from '#api/git/usage.controller.js';
 import type { PublicationRateLimiterService } from '@taucad/api-redis';
-import { examplePrefixedId } from '@taucad/ids/testing';
+import { examplePrefixedId, exampleId } from '@taucad/ids/testing';
 import { idPrefix } from '@taucad/ids';
 import { projectIdSchema } from '@taucad/project-core/project-id';
 import { testUserId } from '@taucad/types/testing/user-id.fixture';
+import { userIdSchema } from '@taucad/types/user-id';
 
 const projectIdOf = (seed: string) => projectIdSchema.parse(examplePrefixedId(idPrefix.project, seed));
 
@@ -97,7 +98,7 @@ const refusedBatch = async (
   userId: string,
   files: ReadonlyArray<{ oid: string; size: number }>,
 ) => {
-  const access = await repositories.authorize({ projectId, userId, mode: 'write' });
+  const access = await repositories.authorize({ projectId, userId: exampleId(userIdSchema, userId), mode: 'write' });
   vi.spyOn(repositories, 'reserveLfsObjects').mockResolvedValue({
     status: 'quota',
     shortfallBytes: files.reduce((total, file) => total + file.size, 0) - access.remainingBytes,

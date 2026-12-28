@@ -16,6 +16,7 @@ import {
   TableHeader,
   TableRow,
 } from '@taucad/ui/components/table';
+import type { CreditOperationId } from '@taucad/project-core/credit-operation-id';
 
 type UsageTokens = {
   inputTokens: number;
@@ -39,7 +40,7 @@ export function ChatDetailsUsageTable({
 }: {
   readonly isEnabled?: boolean;
   /** The charged total beneath the table, from the project's funded operations. */
-  readonly credits: (operationIds: readonly string[]) => ReactNode;
+  readonly credits: (operationIds: readonly CreditOperationId[]) => ReactNode;
 }): React.JSX.Element | undefined {
   const { routeKey } = useProject();
   const { chats } = useChatRecords(routeKey, { enabled: isEnabled });
@@ -54,7 +55,7 @@ export function ChatDetailsUsageTable({
       cacheWriteTokens: 0,
       parts: 0,
     };
-    const ids = new Set<string>();
+    const ids = new Set<CreditOperationId>();
 
     for (const chat of chats) {
       const summary = history.get(chat.id);

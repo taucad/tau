@@ -1,12 +1,14 @@
 /* oxlint-disable typescript/no-restricted-types -- The billing wire returns explicit JSON nulls; swapping them for `undefined` would stop modelling what the API returns. */
 import { useQuery } from '@tanstack/react-query';
+import { projectIdSchema } from '@taucad/project-core/project-id';
+import type { ProjectId } from '@taucad/project-core/project-id';
 
 /**
- * Reads one project's chat records, deleted ones included: the app's project manager
- * `getChatRecordsForResource`, which the usage route passes in.
+ * Reads one project's chat records, deleted ones included, from every copy of the project this device lists. The usage
+ * route passes it in.
  */
 export type ChatRecordsReader = (
-  resourceId: string,
+  projectId: ProjectId,
   options: { readonly includeDeleted: true },
 ) => Promise<ReadonlyArray<{ readonly id: string; readonly name: string }>>;
 
@@ -20,7 +22,8 @@ export type ChatRecordsReader = (
  * itself, including the prerendered offline shell, still renders with no local
  * source behind it.
  *
- * @param projectHint - `activity.projectHint`; the project whose storage holds the chat.
+ * @param projectHint - `activity.projectHint`; the project whose storage holds the chat. Text that is no project id
+ *   names no project, so nothing is read.
  * @param chatHint - `activity.chatHint`; the chat being named.
  * @param getChatRecordsForResource - Reads the chat records of the project named by `projectHint`.
  * @returns The name, `null` when there is nothing to look up or the lookup came
@@ -31,7 +34,8 @@ export const useChatName = (
   chatHint: string | null,
   getChatRecordsForResource: ChatRecordsReader,
 ): string | null | undefined => {
-  const enabled = projectHint !== null && chatHint !== null;
+  const projectId = projectIdSchema.safeParse(projectHint).data;
+  const enabled = projectId !== undefined && chatHint !== null;
   const { data, isPending } = useQuery({
     queryKey: ['usage-chat-name', projectHint, chatHint],
     enabled,
@@ -44,7 +48,7 @@ export const useChatName = (
     queryFn: async (): Promise<string | null> => {
       /* Deleted included: a receipt outlives the chat that earned it, and a
          soft-deleted chat still has the name its spend was made under. */
-      const chats = await getChatRecordsForResource(projectHint ?? '', { includeDeleted: true });
+      const chats = projectId === undefined ? [] : await getChatRecordsForResource(projectId, { includeDeleted: true });
       return chats.find((chat) => chat.id === chatHint)?.name ?? null;
     },
   });

@@ -8,6 +8,7 @@ import type { ExportResult } from '@taucad/runtime';
 import type * as RuntimeNode from '@taucad/runtime/node';
 import type * as RuntimePreparation from '@taucad/runtime/preparation/node';
 import { exitCodes } from '#output.js';
+import { runtimeEvaluationIdSchema } from '@taucad/runtime/types';
 
 vi.mock('@taucad/runtime/node', async (importOriginal) => ({
   ...(await importOriginal<typeof RuntimeNode>()),
@@ -48,7 +49,7 @@ const importedCliRuntime = async () =>
 const buildSuccessResult = (bytes: Uint8Array<ArrayBuffer>): ExportResult => ({
   success: true,
   exportId: 'fixture-export',
-  evaluationId: 'fixture-evaluation',
+  evaluationId: runtimeEvaluationIdSchema.parse('fixture-evaluation'),
   files: [
     {
       name: 'model.glb',
@@ -470,7 +471,7 @@ describe('exportCommand', () => {
     exportFunction.mockResolvedValueOnce({
       success: true,
       exportId: 'fixture-export',
-      evaluationId: 'fixture-evaluation',
+      evaluationId: runtimeEvaluationIdSchema.parse('fixture-evaluation'),
       files: [
         {
           name: 'model.gltf',
@@ -500,7 +501,7 @@ describe('exportCommand', () => {
     exportFunction.mockResolvedValueOnce({
       success: true,
       exportId: 'fixture-export',
-      evaluationId: 'fixture-evaluation',
+      evaluationId: runtimeEvaluationIdSchema.parse('fixture-evaluation'),
       files: [
         {
           name: 'model.gltf',
@@ -532,7 +533,7 @@ describe('exportCommand', () => {
     exportFunction.mockResolvedValueOnce({
       success: true,
       exportId: 'fixture-export',
-      evaluationId: 'fixture-evaluation',
+      evaluationId: runtimeEvaluationIdSchema.parse('fixture-evaluation'),
       files: [
         {
           name: 'model.gltf',
@@ -634,7 +635,7 @@ describe('exportCommand', () => {
     exportFunction.mockResolvedValueOnce({
       success: true,
       exportId: 'fixture-export',
-      evaluationId: 'fixture-evaluation',
+      evaluationId: runtimeEvaluationIdSchema.parse('fixture-evaluation'),
       files: [
         {
           name: 'model.gltf',
@@ -796,7 +797,7 @@ describe('exportCommand', () => {
     const csvResult = (name: string): ExportResult => ({
       success: true,
       exportId: name,
-      evaluationId: 'fixture-evaluation',
+      evaluationId: runtimeEvaluationIdSchema.parse('fixture-evaluation'),
       files: [{ name: `${name}.csv`, bytes: new Uint8Array([0x61, 0x0a]), mimeType: 'text/csv' }],
       issues: [],
     });
@@ -898,7 +899,7 @@ describe('exportCommand', () => {
     const result: ExportResult = {
       success: true,
       exportId: 'fixture-export',
-      evaluationId: 'fixture-evaluation',
+      evaluationId: runtimeEvaluationIdSchema.parse('fixture-evaluation'),
       files: [
         {
           name: 'warn.glb',

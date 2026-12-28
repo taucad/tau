@@ -1,6 +1,5 @@
 import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
-import { projectPreviewMaximumBytes } from '@taucad/api-git-core/project-preview-key';
 import { inviteEmailSkipReasons } from '@taucad/types/constants';
 import { projectIdSchema } from '@taucad/project-core/project-id';
 import {
@@ -8,6 +7,11 @@ import {
   projectShareIdSchema,
   publicationIdSchema,
 } from '@taucad/project-core/publication-id';
+import { userIdSchema } from '@taucad/types/user-id';
+import { revisionIdSchema } from '@taucad/project-core/revision-id';
+
+/** What a publish may name its version by: git's own commit id, in either of its lengths. */
+const revisionIdText = z.string().min(1).max(64);
 
 export const normalizedPublicationAccessEmailSchema = z.string().trim().toLowerCase().pipe(z.email());
 
@@ -33,7 +37,7 @@ export const publishRequestSchema = z
      */
     tag: z.string().regex(/^v[1-9]\d{0,8}$/u, 'tag must be a version tag, v<number>'),
     /** The revision that name points at, as the client observed it. */
-    revisionId: z.string().min(1).max(64),
+    revisionId: revisionIdText.pipe(revisionIdSchema),
     entryPath: z.string().min(1),
     description: z.string().optional(),
     visibility: publicationVisibilitySchema.optional(),
@@ -43,12 +47,15 @@ export const publishRequestSchema = z
      * client last looked keeps its own setting.
      */
     defaultVisibility: publicationVisibilitySchema.optional(),
-    /** The project's generated `thumbnail.webp`, base64: the picture the link's preview card shows. */
+    /**
+     * The project's generated `thumbnail.webp`, the picture the link's preview card shows: the raw bytes of a multipart
+     * publish's `thumbnail` part. JSON has no bytes, so whatever a JSON publish puts here is left out, not refused.
+     */
     thumbnail: z
-      .string()
-      .min(1)
-      .max(Math.ceil(projectPreviewMaximumBytes / 3) * 4)
-      .regex(/^[A-Za-z0-9+/]+={0,2}$/u)
+      .preprocess(
+        (value) => (value instanceof Uint8Array ? value : undefined),
+        z.instanceof(Uint8Array<ArrayBuffer>).optional(),
+      )
       .optional(),
   })
   .meta({ id: 'PublishRequest' });
@@ -72,7 +79,7 @@ export type StoredPublicationManifest = z.infer<typeof storedPublicationManifest
 
 export const publicationOwnerSnapshotSchema = z
   .object({
-    id: z.string(),
+    id: userIdSchema,
     name: z.string(),
     image: z.preprocess((value) => (value === null ? undefined : value), z.string().optional()),
   })
@@ -83,8 +90,12 @@ export const publicationRowSchema = z
     id: publicationIdSchema,
     projectId: projectIdSchema,
     tag: z.string(),
-    revisionId: z.string(),
-    ownerId: z.string(),
+    /**
+     * The commit the version shows. It is empty on a row that names no commit yet: the row is served, and the next repair
+     * writes the commit its tag names.
+     */
+    revisionId: z.union([revisionIdSchema, z.literal('')]),
+    ownerId: userIdSchema,
     parentPublicationId: publicationIdSchema.nullable(),
     visibility: publicationVisibilitySchema,
     runtimePin: z.string(),
@@ -189,12 +200,15 @@ export const projectShareSchema = z
     status: z.enum(['active', 'stopped']),
     stoppedAt: z.iso.datetime().nullable(),
     publishedAt: z.iso.datetime().nullable(),
-    /** The version the link shows; `revisionId` lets the client tell whether there are unpublished changes. */
+    /**
+     * The version the link shows; `revisionId` lets the client tell whether there are unpublished changes. It is empty
+     * when the stored version names no commit.
+     */
     currentVersion: z
       .object({
         publicationId: publicationIdSchema,
         tag: z.string(),
-        revisionId: z.string(),
+        revisionId: z.union([revisionIdSchema, z.literal('')]),
       })
       .nullable(),
     access: z.object({

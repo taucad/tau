@@ -28,6 +28,7 @@ mod adjust;
 #[cfg(feature = "agents")]
 mod agents;
 mod away;
+mod beat;
 mod behind;
 mod builds;
 mod choice;

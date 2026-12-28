@@ -1,17 +1,14 @@
+import type { ElectricalPoint, ElectricalPolyline, ElectricalShape, TauElectricalPayload } from '#types.js';
 import type {
   ElectricalBoardId,
   ElectricalComponentId,
   ElectricalLayerId,
   ElectricalNetId,
   ElectricalPadId,
-  ElectricalPoint,
-  ElectricalPolyline,
   ElectricalPourId,
-  ElectricalShape,
   ElectricalTraceId,
   ElectricalViaId,
-  TauElectricalPayload,
-} from '#types.js';
+} from '#electrical-ids.js';
 
 /**
  * One object under a board point. `layer` is the layer it was hit on: the visible layer of the object nearest the side

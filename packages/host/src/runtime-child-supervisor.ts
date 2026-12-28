@@ -8,6 +8,8 @@ import type { Readable, Writable } from 'node:stream';
 import { setTimeout as delay } from 'node:timers/promises';
 
 import { z } from 'zod';
+import { runtimeChildRequestIdSchema } from '#host-ids.js';
+import type { RuntimeChildRequestId } from '#host-ids.js';
 
 /** Milliseconds. */
 const childReadyTimeout = 30_000;
@@ -165,7 +167,7 @@ const deploymentsMessageSchema = z.object({ type: z.literal('native-deployments'
 
 const inspectMessageSchema = z.object({
   type: z.literal('native-closure:inspect'),
-  id: z.string().min(1).max(128),
+  id: runtimeChildRequestIdSchema,
   request: z.object({
     package: z.string().min(1).max(256),
     kernel: z.string().min(1).max(256),
@@ -177,7 +179,7 @@ const inspectMessageSchema = z.object({
 
 const workerLaunchMessageSchema = z.object({
   type: z.literal('native-worker:launch'),
-  id: z.string().min(1).max(128),
+  id: runtimeChildRequestIdSchema,
   launch: z.object({
     executablePath: z.string().min(1),
     executableSha256: z.string().regex(/^[\da-f]{64}$/iu),
@@ -197,20 +199,20 @@ const workerLaunchMessageSchema = z.object({
 
 const verifyMessageSchema = z.object({
   type: z.literal('native-worker:verify'),
-  id: z.string().min(1).max(128),
+  id: runtimeChildRequestIdSchema,
   runtimePath: z.string().min(1),
 });
 
 const workerControlMessageSchema = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('native-worker:stdin'), id: z.string(), data: z.base64() }),
-  z.object({ type: z.literal('native-worker:stdin-end'), id: z.string() }),
-  z.object({ type: z.literal('native-worker:terminate'), id: z.string() }),
+  z.object({ type: z.literal('native-worker:stdin'), id: runtimeChildRequestIdSchema, data: z.base64() }),
+  z.object({ type: z.literal('native-worker:stdin-end'), id: runtimeChildRequestIdSchema }),
+  z.object({ type: z.literal('native-worker:terminate'), id: runtimeChildRequestIdSchema }),
 ]);
 
 /* Observation only: the child asks for one resident sample of a worker's tree and gets `native-worker:resident`. */
 const sampleMessageSchema = z.object({
   type: z.literal('native-worker:sample'),
-  id: z.string().min(1).max(128),
+  id: runtimeChildRequestIdSchema,
   sample: z.string().min(1).max(128),
 });
 
@@ -305,7 +307,10 @@ const brokerNativeWorkers = (
       child.send(frame);
     }
   };
-  const launch = async (id: string, request: RuntimeChildWorkerLaunch): Promise<RuntimeChildWorker | undefined> => {
+  const launch = async (
+    id: RuntimeChildRequestId,
+    request: RuntimeChildWorkerLaunch,
+  ): Promise<RuntimeChildWorker | undefined> => {
     let worker: RuntimeChildWorker;
     try {
       const refusal =
@@ -363,7 +368,7 @@ const brokerNativeWorkers = (
       return { message: error instanceof Error ? error.message : String(error) };
     }
   };
-  const verify = (id: string, runtimePath: string): void => {
+  const verify = (id: RuntimeChildRequestId, runtimePath: string): void => {
     let pending = verifications.get(runtimePath);
     if (pending === undefined) {
       pending = verification(runtimePath);
@@ -379,7 +384,7 @@ const brokerNativeWorkers = (
       send({ type: 'native-worker:verified', id, ...(await pending) });
     })();
   };
-  const inspect = async (id: string, request: RuntimeChildClosureRequest): Promise<void> => {
+  const inspect = async (id: RuntimeChildRequestId, request: RuntimeChildClosureRequest): Promise<void> => {
     let reply: Readonly<Record<string, unknown>>;
     try {
       const { answer, roots } = await native.inspect(request);

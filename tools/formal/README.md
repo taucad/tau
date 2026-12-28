@@ -25,6 +25,20 @@ Run from the workspace root, usually through an owner's Nx target:
 
 A tool that is absent prints `SKIPPED` and exits 0 locally and 1 under `CI`.
 
+`FORMAL_CHECKER=tlx` gives the TLA+ configurations of `check` and `nightly` to
+[tlx](https://github.com/tlaplus-x/tlx), a checker in Rust that reads TLC's options and prints TLC's
+messages. TLC stays the judge: a configuration tlx refuses, cannot finish in 300 s or answers with
+anything but its recorded verdict runs on TLC in the same check, and `"checker": "tlc"` in
+`expected.json` sends one to TLC at once. The log line and `summary.json` name the checker of each
+configuration. SANY, graph exports, logs, simulations and Apalache do not change. The merge queue
+leaves the variable unset; the release gate, which repeats verdicts the queue already has, sets it.
+tlx is optional, and has no build for an Intel Mac. To try a long configuration while writing it:
+
+```bash
+pnpm nx run formal:setup --tools=tlc,tlx
+FORMAL_CHECKER=tlx pnpm nx run agent-host:formal:tla
+```
+
 `tools/formal.plugin.ts` infers `formal:tla` for every project whose `specs/` holds a directory with a
 `*.tla` file beside an `expected.json` without a `lean` section, and `formal:lean` for one with a
 `lean-toolchain` file beside an `expected.json` with it. An `expected.json` without its marker, and
@@ -40,9 +54,9 @@ on its own (formal verification policy § 6). A project with a TLA+ spec at `spe
 `formal:tla`.
 
 `formal:nightly:check` is cached: its configs and Apalache commands read no seed, so its inputs (the
-specs, the project's `src/**/*.json`, the runner, the lock, `run-seconds.json` and the toolchain id)
-decide the verdict. `formal-nightly.yml` runs it as four `--shard` jobs, each with the runner's two
-JVMs; `run-seconds.json` holds each run's measured seconds (agent-host's from CI job 134332529778,
+specs, the project's `src/**/*.json`, the runner, the lock, `run-seconds.json`, `FORMAL_CHECKER` and
+the toolchain id) decide the verdict. `formal-nightly.yml` runs it as four `--shard` jobs, each with
+the runner's two JVMs, or as one job when tlx checks it; `run-seconds.json` holds each run's measured seconds (agent-host's from CI job 134332529778,
 api-billing's from CI job 140275188452, with `target-three-attempts` at its 900 s watchdog so it holds a shard alone),
 and a run it does not list weighs its `defaultSeconds`. Re-measure it when a long config is added.
 

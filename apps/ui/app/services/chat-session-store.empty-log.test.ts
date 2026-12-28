@@ -11,7 +11,7 @@ import { createAgentLauncher } from '@taucad/agent-host/launcher';
 import { createNodeChatStore } from '@taucad/agent-host/node';
 import { createBrowserChatStore } from '@taucad/agent-host/browser';
 import { createTauCloudGatewayModelTransport } from '@taucad/agent-host';
-import { startCommandIdOf } from '@taucad/agent-host/wire';
+import { chatScopeIdSchema, startCommandIdOf, agentWorkerIdSchema } from '@taucad/agent-host/wire';
 import type { HostCommand } from '@taucad/agent-host/wire';
 import { testChatId, testRunId } from '#services/agent-ids.fixture.js';
 import type { AgentHostTransport } from '@taucad/chat-ui/services/agent-host-transport';
@@ -82,8 +82,8 @@ const memoryFileSystem = () => {
 const launchTab = (fileSystem: ReturnType<typeof memoryFileSystem>, tabId: string) =>
   createAgentLauncher({
     chats: createBrowserChatStore({
-      projectId: 'project-empty-log-tabs',
-      tabId,
+      scopeId: chatScopeIdSchema.parse('project-empty-log-tabs'),
+      tabId: agentWorkerIdSchema.parse(tabId),
       build: 'build-1',
       log: { kind: 'provider', fileSystem },
       delays: { heartbeatInterval: 100, heartbeatTimeout: 400, recoveryDelay: 400 },

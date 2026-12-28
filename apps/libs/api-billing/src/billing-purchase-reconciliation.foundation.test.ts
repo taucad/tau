@@ -7,6 +7,19 @@ import { drizzle } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
 import * as schema from '@taucad/api-database/schema';
 import type { PaidPaymentEvidence, PaymentOfferSnapshot } from '@taucad/api-database/schema/billing-payment.types';
+import { exampleId } from '@taucad/ids/testing';
+import {
+  stripeAccountIdSchema,
+  stripeChargeIdSchema,
+  stripeCustomerIdSchema,
+  stripeInvoiceIdSchema,
+  stripePaymentIntentIdSchema,
+  stripePriceIdSchema,
+  stripeSubscriptionIdSchema,
+  stripeSubscriptionItemIdSchema,
+} from '@taucad/billing/stripe-ids';
+import { billingPolicyIdSchema, cashScanIdSchema } from '@taucad/billing/ledger-ids';
+import { billingOfferIdSchema, billingSubjectIdSchema } from '@taucad/billing/billing-ids';
 import { assertCollectionNotSpendBlocked } from '#billing-cash-reconciliation.service.js';
 import { BillingPurchaseReconciliationService } from '#billing-purchase-reconciliation.service.js';
 import { createBillingStripeClient } from '#billing-stripe.js';
@@ -62,7 +75,7 @@ function reconciliation(secretKey: string): BillingPurchaseReconciliationService
   return new BillingPurchaseReconciliationService(
     { database: runtimeDatabase },
     createBillingStripeClient({ secretKey, fixtureUrl: stripeOrigin, requestTimeout: 2000 }),
-    { environment: 'development', stripeAccountId, livemode: false },
+    { environment: 'development', stripeAccountId: exampleId(stripeAccountIdSchema, stripeAccountId), livemode: false },
   );
 }
 
@@ -84,7 +97,7 @@ async function seedScan(offsetMilliseconds = 0): Promise<string> {
 
 async function run(scanId: string, secretKey: string) {
   return reconciliation(secretKey).runScan({
-    scanId,
+    scanId: exampleId(cashScanIdSchema, scanId),
     maximumObligations: 50,
     maximumGrants: 50,
     maximumSubscriptions: 50,
@@ -150,11 +163,11 @@ async function seedEntitlement(
   const paidAt = new Date();
   const offerSnapshot: PaymentOfferSnapshot = {
     version: 'payment-offer-v1',
-    policyId: 'purchase-reconciliation-policy',
-    offerId: 'pro-monthly',
+    policyId: exampleId(billingPolicyIdSchema, 'purchase-reconciliation-policy'),
+    offerId: exampleId(billingOfferIdSchema, 'pro-monthly'),
     environment: 'development',
-    accountId,
-    stripeAccountId,
+    accountId: exampleId(billingSubjectIdSchema, accountId),
+    stripeAccountId: exampleId(stripeAccountIdSchema, stripeAccountId),
     livemode: false,
     currency: 'usd',
     principalMinor: '500',
@@ -163,7 +176,7 @@ async function seedEntitlement(
     maximumGrossMinor: '500',
     creditAtoms: '1000',
     ceilingCreditAtoms: '1000',
-    stripePriceId: 'price_purchase_reconciliation',
+    stripePriceId: exampleId(stripePriceIdSchema, 'price_purchase_reconciliation'),
     stripeProductId: null,
     quantity: 1,
     term: 'month',
@@ -172,18 +185,18 @@ async function seedEntitlement(
   };
   const paidEvidence: PaidPaymentEvidence = {
     version: 'stripe-paid-v1',
-    stripeAccountId,
+    stripeAccountId: exampleId(stripeAccountIdSchema, stripeAccountId),
     livemode: false,
-    customerId,
+    customerId: exampleId(stripeCustomerIdSchema, customerId),
     currency: 'usd',
     principalMinor: '500',
     taxMinor: '0',
     grossMinor: '500',
-    paymentIntentIds: [paymentIntentId],
-    chargeIds: [chargeId],
-    invoiceId,
-    subscriptionId: stripeSubscriptionId,
-    subscriptionItemId: `si_${suffix}`,
+    paymentIntentIds: [exampleId(stripePaymentIntentIdSchema, paymentIntentId)],
+    chargeIds: [exampleId(stripeChargeIdSchema, chargeId)],
+    invoiceId: exampleId(stripeInvoiceIdSchema, invoiceId),
+    subscriptionId: exampleId(stripeSubscriptionIdSchema, stripeSubscriptionId),
+    subscriptionItemId: exampleId(stripeSubscriptionItemIdSchema, `si_${suffix}`),
     sourceDigest: '1'.repeat(64),
     paidAt: paidAt.toISOString(),
     paymentMethod: null,
@@ -319,7 +332,9 @@ describe('purchase and entitlement reconciliation foundation', () => {
       }),
     ]);
     // Tau owes this customer, so refusing their next payment would help no one: the collection check admits them.
-    await expect(assertCollectionNotSpendBlocked(runtimeDatabase, 'development', accountId)).resolves.toBeUndefined();
+    await expect(
+      assertCollectionNotSpendBlocked(runtimeDatabase, 'development', exampleId(billingSubjectIdSchema, accountId)),
+    ).resolves.toBeUndefined();
   });
 
   it('cases a paid Checkout obligation whose local purchase never left its pending state', async () => {

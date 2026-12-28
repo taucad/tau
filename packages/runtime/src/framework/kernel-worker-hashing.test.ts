@@ -17,6 +17,7 @@ import type { EvaluateResult } from '#types/runtime-kernel-v2.types.js';
 import type { WrapEvaluateHook } from '#types/runtime-middleware-v2.types.js';
 /* oxlint-disable no-restricted-imports, import/extensions -- Runtime-private white-box fixture. */
 import { createGeometryFile, createMockFileSystem } from '../../test/support/kernel-worker.fixture.js';
+import { runtimeDocumentIdSchema, runtimeRequestIdSchema, runtimeSubscriptionIdSchema } from '#types/runtime-ids.js';
 /* oxlint-enable no-restricted-imports, import/extensions */
 
 class AssetTestWorker extends KernelRuntimeWorker {
@@ -111,14 +112,14 @@ const createHarness = async (options?: HarnessOptions & { middleware?: readonly 
     const mark = evaluated.length;
     if (intent === 0) {
       worker.handleOpenDocument({
-        documentId: 'doc',
+        documentId: runtimeDocumentIdSchema.parse('doc'),
         intent: intent++,
         file: createGeometryFile('model.mock'),
         parameters: options?.parameters ?? {},
         watch: false,
       });
     } else {
-      worker.handleUpdateDocument({ documentId: 'doc', intent: intent++ });
+      worker.handleUpdateDocument({ documentId: runtimeDocumentIdSchema.parse('doc'), intent: intent++ });
     }
     await vi.waitFor(() => {
       expect(evaluated).toHaveLength(mark + 1);
@@ -132,9 +133,9 @@ const createHarness = async (options?: HarnessOptions & { middleware?: readonly 
       rendered.push(event);
     };
     worker.handleOpenView({
-      documentId: 'doc',
-      subscriptionId: `view-${intent}`,
-      requestId: `render-${intent}`,
+      documentId: runtimeDocumentIdSchema.parse('doc'),
+      subscriptionId: runtimeSubscriptionIdSchema.parse(`view-${intent}`),
+      requestId: runtimeRequestIdSchema.parse(`render-${intent}`),
       view: 'model',
     });
     await vi.waitFor(() => {

@@ -9,6 +9,8 @@ import type { Chat } from '@taucad/chat';
 import type { ChatError } from '@taucad/types';
 import { chatPersistenceIgnoredEvents, chatPersistenceMachine } from '#hooks/chat-persistence.machine.js';
 import type { ChatErrorReadOutput, ChatLoadOutput } from '#hooks/chat-persistence.machine.js';
+import { chatNameSchema } from '@taucad/project-core/stored-chat-id';
+import { storedProjectIdSchema } from '@taucad/project-core/stored-project-id';
 
 const refusal: ChatError = {
   category: 'generic',
@@ -18,8 +20,8 @@ const refusal: ChatError = {
 };
 
 const chat = (id: string): Chat => ({
-  id,
-  resourceId: 'project_1',
+  id: chatNameSchema.parse(id),
+  resourceId: storedProjectIdSchema.parse('project_1'),
   name: 'Chat',
   messages: [],
   createdAt: 0,
@@ -247,7 +249,7 @@ describe('chatPersistenceMachine', () => {
             run: async ({ input }) => {
               record.reads += 1;
               return options.read === undefined
-                ? { chatId: input.chatId, error: record.error }
+                ? { chatId: chatNameSchema.parse(input.chatId), error: record.error }
                 : options.read(input.chatId);
             },
           }),
@@ -402,7 +404,7 @@ describe('chatPersistenceMachine', () => {
           if (fail) {
             throw new Error('unreadable');
           }
-          return { chatId, error: record.error };
+          return { chatId: chatNameSchema.parse(chatId), error: record.error };
         },
       });
       record.error = otherRefusal;

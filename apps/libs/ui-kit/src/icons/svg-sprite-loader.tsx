@@ -16,7 +16,6 @@ export const svgSpriteElementId = 'tau-svg-sprite';
  * @param urls - The hashed sprite asset URLs, in document order.
  * @returns A promise that settles once the sprite is appended or the load has failed.
  */
-// oxlint-disable-next-line tau-lint/branded-id-signature -- a DOM element id, not an entity id.
 export const loadSvgSprite = async (id: string, urls: readonly string[]): Promise<void> => {
   const selector = `#${CSS.escape(id)}`;
   if (document.querySelector(selector)) {

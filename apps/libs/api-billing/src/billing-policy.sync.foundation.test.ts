@@ -7,6 +7,9 @@ import { sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import * as schema from '@taucad/api-database/schema';
+import { exampleId } from '@taucad/ids/testing';
+import { policyActivationIdSchema } from '@taucad/billing/billing-ids';
+import type { MeterContractId } from '@taucad/billing/billing-ids';
 import { BillingPolicyService } from '#billing-policy.service.js';
 import { billableModelRouteMeters, registerBillableModelMeterContracts } from '#billable-model-qualification.js';
 import { composeTariff, parseCommercialOverlay, syncPolicy } from '#billing-policy.sync.js';
@@ -43,7 +46,8 @@ describe.runIf(databaseUrl !== undefined)('billing policy sync PostgreSQL founda
   const clients: postgres.Sql[] = [];
   let service: BillingPolicyService;
   let database: ReturnType<typeof drizzle<typeof schema>>;
-  const replica = { schemaVersion: 1, meterContractIds: [] as string[] };
+  const noContracts: MeterContractId[] = [];
+  const replica = { schemaVersion: 1, meterContractIds: noContracts };
   const catalogue = [...billableModelRouteMeters];
   const retired = catalogue.slice(0, -1);
 
@@ -213,10 +217,12 @@ describe.runIf(databaseUrl !== undefined)('billing policy sync PostgreSQL founda
     await service.publishPolicy({
       policyJson: scheduled.canonicalContent,
       environment,
-      activationId,
+      activationId: exampleId(policyActivationIdSchema, activationId),
       jobKey: activationId,
       expectedHeadRevision: head.revision,
-      ...(head.currentActivationId === null ? {} : { expectedPredecessorActivationId: head.currentActivationId }),
+      ...(head.currentActivationId === null
+        ? {}
+        : { expectedPredecessorActivationId: exampleId(policyActivationIdSchema, head.currentActivationId) }),
       effectiveAt: new Date(databaseNow.getTime() + 1000),
       replica,
     });

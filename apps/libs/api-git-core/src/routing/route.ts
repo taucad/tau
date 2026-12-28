@@ -1,4 +1,5 @@
 import { HttpException, HttpStatus } from '@nestjs/common';
+import type { StorageMigrationId } from '#git-ids.js';
 
 /**
  * The per-repository route (Hosted Remote Storage DW1, W10 R1): which store
@@ -38,7 +39,7 @@ export type RepositoryRoute = {
   /** Until when requests are held; a freeze is a lease, so a dead writer's lapses on its own. */
   readonly frozenUntil?: Date;
   /** The migration or restore that holds the freeze. */
-  readonly migrationId?: string;
+  readonly migrationId?: StorageMigrationId;
   /** Whether the freeze that holds is the global one rather than this repository's own. */
   readonly global?: boolean;
 };

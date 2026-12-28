@@ -28,6 +28,8 @@ import { tauToolKinds } from '#harness/tools.js';
 import { interruptedToolOutput } from '#harness/interrupt-recovery.js';
 import { toolInputToProvider } from '#harness/session-record.js';
 import type { AgentLogEvent, LogEventBase, ProviderMessage } from '#log/event-types.js';
+import { interruptIdSchema } from '#wire/ids.js';
+import { storedRunIdSchema } from '#wire/stored-ids.js';
 
 /** One captured `tool_call` notification, exactly as the adapter sent it. */
 const capturedToolCall = {
@@ -61,7 +63,7 @@ const base = (sequence: number): LogEventBase => ({
   leaderEpoch: 'acp-epoch',
   sequence,
   recordedAt: '2026-09-07T00:00:00.000Z',
-  runId: 'run-acp',
+  runId: storedRunIdSchema.parse('run-acp'),
 });
 
 const externalMetadata = { tauInternal: { kind: 'external-tool', origin: 'external', agentId: 'codex' } } as const;
@@ -222,7 +224,7 @@ describe('the durable tool-call vocabulary', () => {
         ...base(1),
         type: 'approval.spent',
         phase: 'spent',
-        interruptId: 'interrupt-1',
+        interruptId: interruptIdSchema.parse('interrupt-1'),
         toolCallId: testToolCallId('tau-call-3'),
         approvalKey: 'shell:digest',
       },

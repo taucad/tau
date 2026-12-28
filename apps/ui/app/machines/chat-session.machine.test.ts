@@ -27,12 +27,22 @@ import type {
   ChatTurnGesture,
 } from './chat-session.machine.js';
 import { testChatId, testCommandId, testMessageId, testRunId, testTurnId } from '#services/agent-ids.fixture.js';
+import { modelAttemptIdSchema } from '@taucad/project-core/model-attempt-id';
+import { exampleId } from '@taucad/ids/testing';
+import type { StoredRunId } from '@taucad/agent-host/wire';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
+import { storedRunIdSchema } from '@taucad/agent-host/wire';
+import { messageIdSchema } from '@taucad/project-core/chat-history-id';
+
+const run2 = exampleId(storedRunIdSchema, 'run-2');
+
+const proj1 = routeKeyFixture('proj_1');
 
 const isMachine = (value: unknown): boolean =>
   typeof value === 'object' && value !== null && 'getInitialSnapshot' in value && 'transition' in value;
 
 const start = () => {
-  const actor = createActor(chatSessionMachine, { input: { chatId: testChatId('chat-1'), projectId: 'proj_1' } });
+  const actor = createActor(chatSessionMachine, { input: { chatId: testChatId('chat-1'), projectId: proj1 } });
   actor.start();
   return actor;
 };
@@ -81,7 +91,7 @@ describe('chatSessionMachine', () => {
       request: { kind: 'regenerate' },
     };
     const paths = getShortestPaths(chatSessionMachine, {
-      input: { chatId: testChatId('chat-1'), projectId: 'proj_1' },
+      input: { chatId: testChatId('chat-1'), projectId: proj1 },
       serializeState: (state) => JSON.stringify((state.value as { run: unknown }).run),
       events: [
         request({ kind: 'regenerate' }, 'quiet'),
@@ -196,7 +206,7 @@ describe('chatSessionMachine', () => {
  * `admitting` admits; the daemon owns settlement, and the store's one release function ends this page's turn.
  */
 describe('chatSessionMachine run ownership', () => {
-  const turnOf = (runId: string, leaseTurnId: string, attempt = 0): ChatTurn => ({
+  const turnOf = (runId: StoredRunId, leaseTurnId: string, attempt = 0): ChatTurn => ({
     runId,
     attempt,
     leaseTurnId: testTurnId(leaseTurnId),
@@ -226,7 +236,7 @@ describe('chatSessionMachine run ownership', () => {
   const startOwning = (actors: ReturnType<typeof turnActors>['actors']) => {
     const guard = guardActors({ ignore: { 'chat-session': chatSessionIgnoredEvents } });
     const actor = createActor(chatSessionMachine.provide({ actors }), {
-      input: { chatId: testChatId('chat-1'), projectId: 'proj_1' },
+      input: { chatId: testChatId('chat-1'), projectId: proj1 },
       inspect: guard.inspect,
     });
     actor.start();
@@ -356,7 +366,7 @@ describe('chatSessionMachine run ownership', () => {
   it('should hold only the replacing gesture’s turn when a second gesture replaces an admission', async () => {
     const first = Promise.withResolvers<ChatTurn>();
     const script = turnActors({
-      admit: async ({ gesture }) => (gesture.kind === 'regenerate' ? first.promise : turnOf('run-2', 'user-2')),
+      admit: async ({ gesture }) => (gesture.kind === 'regenerate' ? first.promise : turnOf(run2, 'user-2')),
     });
     const actor = startOwning(script.actors);
     const dispatched: Array<{ readonly request: unknown }> = [];
@@ -374,7 +384,7 @@ describe('chatSessionMachine run ownership', () => {
     await vi.waitFor(() => {
       expect(dispatched).toHaveLength(1);
     });
-    expect(selectChatTurn(actor.getSnapshot())).toEqual(turnOf('run-2', 'user-2'));
+    expect(selectChatTurn(actor.getSnapshot())).toEqual(turnOf(run2, 'user-2'));
     expect(runState(actor)).toBe('dispatched');
 
     actor.stop();
@@ -388,13 +398,13 @@ describe('chatSessionMachine run ownership', () => {
     actor.on('startTurnRequest', (event) => dispatched.push(event));
     const message: MyUIMessage = { id: 'msg-q', role: 'user', parts: [{ type: 'text', text: 'hi' }] };
 
-    actor.send(request({ kind: 'send', message, queueId: 'msg-q' }));
+    actor.send(request({ kind: 'send', message, queueId: messageIdSchema.parse('msg-q') }));
     expect(runState(actor)).toBe('admitting');
     /* Another send's Stop leaves this admission alone. */
-    actor.send({ type: 'withdrawTurn', queueId: 'other' });
+    actor.send({ type: 'withdrawTurn', queueId: messageIdSchema.parse('other') });
     expect(runState(actor)).toBe('admitting');
 
-    actor.send({ type: 'withdrawTurn', queueId: 'msg-q' });
+    actor.send({ type: 'withdrawTurn', queueId: messageIdSchema.parse('msg-q') });
     expect(runState(actor)).toBe('idle');
     expect(selectChatTurn(actor.getSnapshot())).toBeUndefined();
     expect(selectChatGesture(actor.getSnapshot())).toBeUndefined();
@@ -434,13 +444,16 @@ describe('chatSessionMachine run ownership', () => {
 
   it('withdraws a dispatched queued send by its queue id, and a held gesture then waits unread', async () => {
     const message: MyUIMessage = { id: 'msg-q', role: 'user', parts: [] };
-    const queued: ChatTurn = { ...turnOf('run-q', 'msg-q'), request: { kind: 'send', message, queueId: 'msg-q' } };
+    const queued: ChatTurn = {
+      ...turnOf(exampleId(storedRunIdSchema, 'run-q'), 'msg-q'),
+      request: { kind: 'send', message, queueId: messageIdSchema.parse('msg-q') },
+    };
     const actor = await dispatchedActor(turnActors({ admit: async () => queued }));
 
-    actor.send({ type: 'withdrawTurn', queueId: 'other' });
+    actor.send({ type: 'withdrawTurn', queueId: messageIdSchema.parse('other') });
     expect(runState(actor)).toBe('dispatched');
     actor.send(request(edit, 'live'));
-    actor.send({ type: 'withdrawTurn', queueId: 'msg-q' });
+    actor.send({ type: 'withdrawTurn', queueId: messageIdSchema.parse('msg-q') });
     expect(runState(actor)).toBe('holding.log.unread');
     expect(selectChatGesture(actor.getSnapshot())).toEqual(edit);
     actor.stop();
@@ -549,7 +562,7 @@ const pendingPlan: AutoResumePlan = {
   kind: 'modelPending',
   runId: testRunId('run-1'),
   attempt: 1,
-  attemptId: 'req_1:1:5',
+  attemptId: exampleId(modelAttemptIdSchema, 'req_1:1:5'),
   boundMilliseconds: 20_000,
   pollMilliseconds: 5000,
 };
@@ -566,7 +579,7 @@ describe('chatSessionMachine — the machine contract (PV-S5, MC-R17)', () => {
       (log) => ({ type: 'requestTurn', gesture: { kind: 'continue' }, log }) as const,
     ),
     { type: 'turnAdmitted', turn },
-    { type: 'withdrawTurn', queueId: 'q' },
+    { type: 'withdrawTurn', queueId: messageIdSchema.parse('q') },
     { type: 'withdrawTurn' },
     { type: 'turnReleased', cause: 'ended', runId: testRunId('r'), attempt: 1 },
     { type: 'turnReleased', cause: 'refused', commandId: undefined },
@@ -592,7 +605,7 @@ describe('chatSessionMachine — the machine contract (PV-S5, MC-R17)', () => {
   it('answers every sampled event, or declares it ignored, in every reachable state', () => {
     expect(
       unansweredEvents(chatSessionMachine, {
-        input: { chatId: testChatId('chat-1'), projectId: 'proj_1' },
+        input: { chatId: testChatId('chat-1'), projectId: proj1 },
         events,
         limit: 100_000,
         ignore: chatSessionIgnoredEvents,
@@ -612,7 +625,7 @@ describe('chatSessionMachine — the machine contract (PV-S5, MC-R17)', () => {
     const stalePlans: string[] = [];
     expect(
       unansweredEvents(chatSessionMachine, {
-        input: { chatId: testChatId('chat-1'), projectId: 'proj_1' },
+        input: { chatId: testChatId('chat-1'), projectId: proj1 },
         events: waitEvents,
         limit: 100_000,
         ignore: chatSessionIgnoredEvents,
@@ -646,7 +659,7 @@ describe('chatSessionMachine — the machine contract (PV-S5, MC-R17)', () => {
           })),
         },
       }),
-      { input: { chatId: testChatId('chat-1'), projectId: 'proj_1' }, inspect: guard.inspect },
+      { input: { chatId: testChatId('chat-1'), projectId: proj1 }, inspect: guard.inspect },
     ).start();
     actor.send({ type: 'requestTurn', gesture: { kind: 'continue' }, log: 'unknown' });
     actor.send({ type: 'logQuiet' });
@@ -678,7 +691,7 @@ describe('chatSessionMachine — the chat waits on its own clock (audit R5)', ()
       },
     });
     const actor = createActor(logic, {
-      input: { chatId: testChatId('chat-1'), projectId: 'proj_1' },
+      input: { chatId: testChatId('chat-1'), projectId: proj1 },
       clock,
       inspect: guard.inspect,
     }).start();
@@ -794,7 +807,7 @@ describe('chatSessionMachine — the chat waits on its own clock (audit R5)', ()
           }),
         },
       }),
-      { input: { chatId: testChatId('chat-1'), projectId: 'proj_1' }, clock },
+      { input: { chatId: testChatId('chat-1'), projectId: proj1 }, clock },
     ).start();
     const due: AutoResumePlan[] = [];
     actor.on('autoResumeDue', ({ plan }) => {
@@ -923,7 +936,7 @@ describe('chatSessionMachine — the chat waits on its own clock (audit R5)', ()
           }),
         },
       }),
-      { input: { chatId: testChatId('chat-1'), projectId: 'proj_1' }, clock },
+      { input: { chatId: testChatId('chat-1'), projectId: proj1 }, clock },
     ).start();
     actor.send({ type: 'autoResumeOffered', plan: pendingPlan });
     await clock.advanceAsync(0);

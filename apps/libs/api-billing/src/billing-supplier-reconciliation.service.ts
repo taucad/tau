@@ -6,6 +6,8 @@ import { financialEnvironmentSchema } from '@taucad/billing';
 import type { FinancialEnvironment } from '#billing-policy.js';
 import type { DatabaseService } from '@taucad/api-database';
 import { billingFinancialCase, creditOperation } from '@taucad/api-database/schema';
+import type { StripeAccountId } from '@taucad/billing/stripe-ids';
+import type { Recorded } from '@taucad/billing/recorded-billing-id';
 
 type Transaction = Parameters<Parameters<DatabaseService['database']['transaction']>[0]>[0];
 
@@ -70,7 +72,7 @@ export class BillingSupplierReconciliationService {
     private readonly databaseService: Pick<DatabaseService, 'database'>,
     private readonly config: {
       readonly environment: FinancialEnvironment;
-      readonly stripeAccountId: string;
+      readonly stripeAccountId: Recorded<StripeAccountId>;
       readonly livemode: boolean;
     },
   ) {}

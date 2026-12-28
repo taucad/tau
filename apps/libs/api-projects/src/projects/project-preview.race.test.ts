@@ -5,6 +5,7 @@ import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 import { ProjectAccessService } from '#collaboration/project-access.service.js';
+import type { HttpAdapterHost } from '@nestjs/core';
 import { ProjectPreviewController } from '#projects/project-preview.controller.js';
 import { objectStoragePreviewWriter } from '@taucad/api-git-core/project-preview-store';
 import { ProjectPreviewService } from '#projects/project-preview.service.js';
@@ -82,8 +83,9 @@ describe.skipIf(!process.env['CPD_ACCEPTANCE_POSTGRES_CONTAINER'])('preview PUT 
       new ProjectPreviewService(storage, objectStoragePreviewWriter(storage)),
       budget,
       databaseService,
+      mock<HttpAdapterHost>(),
     );
-    const body = { image: image().toString('base64') };
+    const body = { image: new Uint8Array(image()) };
     return { ...fixture, controller, storage, body };
   };
 

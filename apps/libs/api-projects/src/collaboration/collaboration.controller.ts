@@ -12,7 +12,8 @@ import {
   SetCollaboratorRoleDto,
 } from '#collaboration/collaboration.dto.js';
 import type { ProjectId } from '@taucad/project-core/project-id';
-import { projectIdPipe } from '#id-pipes.js';
+import { projectIdPipe, projectInviteePipe } from '#id-pipes.js';
+import type { ProjectInvitee } from '#id-pipes.js';
 import type { UserId } from '@taucad/types/user-id';
 
 /** Daily invite cap per owner, matching the publication invite budget it shares a limiter with. */
@@ -115,20 +116,19 @@ export class CollaboratorsController {
    * be holding the link they were already sent, and a role change is no reason
    * to break it. Works whether or not the address has accepted yet.
    *
-   * @param target - The project and the invited address, both from the path; the project id is parsed here.
+   * @param target - The project and the invited address, both from the path.
    * @param body - The role it should now hold.
    * @param userId - The signed-in caller, who must own the project.
    * @returns The address and its new role.
    */
   @Patch(':email')
   public async setRole(
-    @Param() target: { projectId: string; email: string },
+    @Param(projectInviteePipe) target: ProjectInvitee,
     @Body() body: SetCollaboratorRoleDto,
     @User('id') userId: UserId,
   ): Promise<{ email: string; role: 'read' | 'write' }> {
-    const projectId = projectIdPipe.transform(target.projectId);
-    await this.access.authorize(projectId, userId, 'owner');
-    return this.access.setRole({ projectId, email: target.email, role: body.role });
+    await this.access.authorize(target.projectId, userId, 'owner');
+    return this.access.setRole({ ...target, role: body.role });
   }
 
   /**

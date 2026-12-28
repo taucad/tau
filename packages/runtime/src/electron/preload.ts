@@ -7,6 +7,7 @@
 import { contextBridge, ipcRenderer } from 'electron';
 
 import { electronRuntimeChannel } from '#electron/constants.js';
+import type { ElectronRuntimeHostId, ElectronRuntimeRequestId } from '#electron/electron-runtime-ids.js';
 
 /**
  * Options for {@link exposeElectronRuntime}.
@@ -43,7 +44,7 @@ export type ElectronRuntimePreloadBridge = {
    * sanitizes and hands to its application fork resolver (e.g. `projectRoot`).
    * @returns Nothing.
    */
-  requestRuntimePort(requestId: string, context?: Record<string, string>): void;
+  requestRuntimePort(requestId: ElectronRuntimeRequestId, context?: Record<string, string>): void;
   /**
    * Release exactly one opaque utility host lease.
    *
@@ -51,7 +52,7 @@ export type ElectronRuntimePreloadBridge = {
    * @param reason - Requested shutdown or hard operation-timeout recovery.
    * @returns Nothing.
    */
-  releaseRuntimeHost(hostId: string, reason: 'requested' | 'operation-timeout'): void;
+  releaseRuntimeHost(hostId: ElectronRuntimeHostId, reason: 'requested' | 'operation-timeout'): void;
 };
 
 /**

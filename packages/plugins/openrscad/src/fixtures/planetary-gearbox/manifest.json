@@ -194,7 +194,7 @@
     "parent": "Bearing 1",
     "children": [],
     "attribution": "exact",
-    "triangleCount": 776,
+    "triangleCount": 700,
     "materialNames": ["#9AA3ADFF Material", "#D6DBE0FF Material"]
   },
   {
@@ -202,7 +202,7 @@
     "parent": "Housing",
     "children": [],
     "attribution": "ambiguous",
-    "triangleCount": 13314,
+    "triangleCount": 13318,
     "materialNames": ["#4F5B66FF Material", "#4F5B66FF Material"]
   },
   {
@@ -258,7 +258,7 @@
     "parent": "Planet Gear",
     "children": [],
     "attribution": "ambiguous",
-    "triangleCount": 2284,
+    "triangleCount": 2272,
     "materialNames": ["#B0843BFF Material", "#B0843BFF Material"]
   },
   {
@@ -266,7 +266,7 @@
     "parent": "Spur Gear",
     "children": [],
     "attribution": "exact",
-    "triangleCount": 8538,
+    "triangleCount": 8464,
     "materialNames": ["#C9A227FF Material"]
   },
   {
@@ -274,7 +274,7 @@
     "parent": "Planet Gear",
     "children": [],
     "attribution": "ambiguous",
-    "triangleCount": 2284,
+    "triangleCount": 2272,
     "materialNames": ["#B0843BFF Material", "#B0843BFF Material"]
   },
   {
@@ -282,7 +282,7 @@
     "parent": "Planet Gear",
     "children": [],
     "attribution": "ambiguous",
-    "triangleCount": 2284,
+    "triangleCount": 2272,
     "materialNames": ["#B0843BFF Material", "#B0843BFF Material"]
   },
   {
@@ -290,7 +290,7 @@
     "parent": "Planet Gear",
     "children": [],
     "attribution": "ambiguous",
-    "triangleCount": 2284,
+    "triangleCount": 2272,
     "materialNames": ["#B0843BFF Material", "#B0843BFF Material"]
   },
   {
@@ -330,7 +330,7 @@
     "parent": "Bearing 2",
     "children": [],
     "attribution": "exact",
-    "triangleCount": 776,
+    "triangleCount": 700,
     "materialNames": ["#9AA3ADFF Material", "#D6DBE0FF Material"]
   }
 ]

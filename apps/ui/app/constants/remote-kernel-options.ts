@@ -9,6 +9,7 @@ import {
   setRemoteComputePlacement,
 } from '@taucad/ui-core/lib/remote-compute-placement';
 import type { LazyKernelOptionsFactory } from '#types/runtime-client.alias.js';
+import type { PairedDeviceId } from '@taucad/project-core/paired-device-id';
 
 const failureState = (error: unknown): 'device-offline' | 'busy' | 'version-mismatch' | 'disconnected' => {
   if (!(error instanceof RemoteHostApiError)) {
@@ -36,7 +37,7 @@ const restartRedialDelays = [250, 500, 1000, 2000] as const;
 /** Set by a 1012 close; the next session request rides out the daemon's reconnect. */
 let redialAfterRestart = false;
 
-const createSessionAfterRestart = async (deviceId: string): Promise<RemoteHostSession> => {
+const createSessionAfterRestart = async (deviceId: PairedDeviceId): Promise<RemoteHostSession> => {
   for (const redialDelay of restartRedialDelays) {
     try {
       // oxlint-disable-next-line no-await-in-loop -- Each request waits on the previous one's answer.

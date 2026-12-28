@@ -8,8 +8,10 @@ import type { MessageAnnotations } from '@taucad/chat/annotations';
 import { eventSchemas, fromSafeAsync } from '@taucad/ui-core/lib/xstate.lib';
 import type { ChatMessageQueueIntent } from '@taucad/chat-ui/db/chat-message-queue-store';
 import type { StoredAttachmentRef } from '@taucad/chat-ui/utils/attachment.utils';
-import type { HostCommand, RunId } from '@taucad/agent-host/wire';
+import type { HostCommand, RunId, StoredRunId } from '@taucad/agent-host/wire';
 import type { AutoResumePlan } from '#utils/run-auto-resume-plan.js';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
+import type { ModelAttemptId } from '@taucad/project-core/model-attempt-id';
 
 /**
  * One chat's live state (D32, S45).
@@ -50,7 +52,7 @@ export type ChatRunPhase = 'admitted' | 'running' | 'paused' | 'completed' | 'fa
 /** The sync facet of the project's revision status, as this chat sees it. @public */
 export type ChatSyncState = 'synced' | 'pending' | 'conflicted';
 
-export type ChatRequest = Readonly<{ command?: HostCommand; queueId?: string }> &
+export type ChatRequest = Readonly<{ command?: HostCommand; queueId?: MessageId }> &
   (
     | { kind: 'send'; message: MyUIMessage }
     | { kind: 'regenerate' }
@@ -85,7 +87,7 @@ export type ChatTurnGesture =
       requestId?: RunId;
       execution?: CadAgentExecution;
       command?: Extract<HostCommand, { type: 'start' }>;
-      queueId?: string;
+      queueId?: MessageId;
       queueIntent?: ChatMessageQueueIntent;
     }>
   | Readonly<{
@@ -106,7 +108,7 @@ export type ChatTurnGesture =
 /** The one turn a chat holds: its run, the attempt it waits above, its lease and what it dispatches. @public */
 export type ChatTurn = Readonly<{
   /** The admission idempotency key, shared by the lease and the host request; a `continue` names the run it resumes. */
-  runId: string;
+  runId: StoredRunId;
   /**
    * The attempt the turn waits above (charter D8): 0 for a turn that starts its run; for a `continue`, the attempt the
    * admission's own caught-up read holds. Only an end above it releases the turn (TI4).
@@ -134,13 +136,13 @@ export type ChatLogAtGesture = 'quiet' | 'live' | 'unknown';
  * @public
  */
 export type ChatTurnRelease =
-  | Readonly<{ cause: 'ended'; runId: string; attempt: number }>
+  | Readonly<{ cause: 'ended'; runId: StoredRunId; attempt: number }>
   | Readonly<{ cause: 'refused' | 'nothing' | 'gone'; commandId: HostCommand['commandId'] | undefined }>;
 
 /** Input accepted when creating a chatSessionMachine actor; the store creates it as a root (PV-S5, L3 D10). @public */
 export type ChatSessionMachineInput = Readonly<{
   chatId: ChatId;
-  projectId: string;
+  projectId: WorkingCopyId;
 }>;
 
 /**
@@ -159,7 +161,7 @@ export type ChatSessionMachineInput = Readonly<{
  */
 export type ChatSessionMachineContext = Readonly<{
   chatId: ChatId;
-  projectId: string;
+  projectId: WorkingCopyId;
   /** An effect or child failure no transition modelled; the actor keeps answering (MC-R12). */
   fault: string | undefined;
   /** The last automatic resume a gesture superseded or the run's bound expired; it is never offered again. */
@@ -200,7 +202,7 @@ export type ChatSessionMachineEvent =
    * because the host places only a dispatched turn (V4). Without one (the sidebar Stop) it withdraws whatever gesture
    * is being admitted, and only that.
    */
-  | { readonly type: 'withdrawTurn'; readonly queueId?: string }
+  | { readonly type: 'withdrawTurn'; readonly queueId?: MessageId }
   /** The store's release (TD2, TD3): the turn's run ended above its attempt, or its command reached an outcome. */
   | ({ readonly type: 'turnReleased' } & ChatTurnRelease)
   /** The chat's log as last read holds no live run (TD2 L4). */
@@ -236,6 +238,9 @@ export type ChatSessionMachineEmitted =
 /** A live chat session actor. @public */
 export type ChatSessionActorRef = ActorRefFrom<typeof chatSessionMachine>;
 
+/** What `lookUpModelAttempt` asks about; `''` while no attempt is pending. */
+export type AttemptLookupInput = Readonly<{ attemptId: ModelAttemptId | '' }>;
+
 /** What `admitTurn` is asked with: the chat, its working copy and the gesture. */
 type AdmitTurnInput = { readonly chatId: ChatId; readonly routeKey: string; readonly gesture: ChatTurnGesture };
 
@@ -249,7 +254,7 @@ const chatSessionActors = {
     },
   ),
   /* The attempt route's answer for a pending model attempt (`lookUpModelAttempt`); the store provides it (MC-R8). */
-  lookUpModelAttempt: createAsyncLogic<'settled' | 'waiting', { readonly attemptId: string }>({
+  lookUpModelAttempt: createAsyncLogic<'settled' | 'waiting', AttemptLookupInput>({
     run: async () => {
       throw new Error('chat-session: lookUpModelAttempt was not provided.');
     },

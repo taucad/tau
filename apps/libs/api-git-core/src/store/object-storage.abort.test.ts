@@ -9,6 +9,8 @@ import { encodeManifest, spilledPushLog, succeedManifest, tombstoneManifest } fr
 import { commitTombstone } from '#store/commit.js';
 import { testRepositoryId } from '#testing/project-repository-id.fixture.js';
 import { testUserId } from '@taucad/types/testing/user-id.fixture';
+import { exampleId } from '@taucad/ids/testing';
+import { storageAccountIdSchema } from '@taucad/api-object-storage/storage-ids';
 
 const locator = { ownerId: testUserId('abort-owner'), projectId: testRepositoryId('abort-project') };
 
@@ -47,7 +49,7 @@ const stalledStore = async (phase: 'read' | 'write', manifest?: Uint8Array<Array
     throw new Error('Expected a loopback port');
   }
   const storage = new ObjectStorageService(new ConfigService<Environment, true>(), {
-    id: 'tau-default',
+    id: exampleId(storageAccountIdSchema, 'tau-default'),
     endpoint: `http://127.0.0.1:${String(address.port)}`,
     region: 'us-east-1',
     bucket: 'abort-test-only',

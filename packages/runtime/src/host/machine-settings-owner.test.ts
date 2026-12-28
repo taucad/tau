@@ -7,12 +7,14 @@ import { z } from 'zod';
 import { MachineSettingsOwner } from '#host/machine-settings-owner.js';
 import { machineSettingsPath, serializeMachineSettings } from '#machines/settings.js';
 import type { MachineSettingsRecord } from '#machines/settings.js';
+import { machineSettingsEditIdSchema } from '@taucad/types/machine-settings-edit-id';
+import { machineProfileIdSchema } from '@taucad/types/machine-profile-id';
 
 const typeId = 'bambu.x1c';
 const base: MachineSettingsRecord = {
   version: 1,
   typeId,
-  activeProfile: 'default',
+  activeProfile: machineProfileIdSchema.parse('default'),
   profiles: {
     default: {
       name: 'Default',
@@ -263,10 +265,10 @@ describe('root-owned machine settings', () => {
     const { owner, reads, writes } = fixture();
     await owner.read({ typeId });
     const input = {
-      operationId: 'select-fine',
+      operationId: machineSettingsEditIdSchema.parse('select-fine'),
       typeId,
       base,
-      next: { ...base, activeProfile: 'fine' },
+      next: { ...base, activeProfile: machineProfileIdSchema.parse('fine') },
     } as const;
     const [first, second] = await Promise.all([owner.edit(input), owner.edit(input)]);
     expect(first).toEqual(second);
@@ -281,7 +283,7 @@ describe('root-owned machine settings', () => {
     await owner.read({ typeId });
     replace(editValue(base, 'speed', 80));
     const result = await owner.edit({
-      operationId: 'walls',
+      operationId: machineSettingsEditIdSchema.parse('walls'),
       typeId,
       base,
       next: editValue(base, 'walls', 3),
@@ -299,7 +301,7 @@ describe('root-owned machine settings', () => {
     replace(editValue(result.record, 'walls', 4));
     expect(
       await owner.edit({
-        operationId: 'same-field',
+        operationId: machineSettingsEditIdSchema.parse('same-field'),
         typeId,
         base: result.record,
         next: editValue(result.record, 'walls', 5),
@@ -312,20 +314,22 @@ describe('root-owned machine settings', () => {
     await owner.read({ typeId });
     const deleted: MachineSettingsRecord = {
       ...base,
-      activeProfile: 'fine',
+      activeProfile: machineProfileIdSchema.parse('fine'),
       profiles: { fine: base.profiles['fine'] },
     };
     replace(deleted);
     expect(
       await owner.edit({
-        operationId: 'late-default',
+        operationId: machineSettingsEditIdSchema.parse('late-default'),
         typeId,
         base,
         next: editValue(base, 'walls', 3),
       }),
     ).toMatchObject({ status: 'conflict' });
     const mini: MachineSettingsRecord = { ...base, typeId: 'bambu.a1-mini' };
-    await expect(owner.edit({ operationId: 'wrong-type', typeId, base, next: mini })).rejects.toThrow('identity');
+    await expect(
+      owner.edit({ operationId: machineSettingsEditIdSchema.parse('wrong-type'), typeId, base, next: mini }),
+    ).rejects.toThrow('identity');
   });
   it('should detach a caller transition before awaits and retain unresolved writes independently of read health', async () => {
     const { owner, writes, external } = fixture();
@@ -337,7 +341,7 @@ describe('root-owned machine settings', () => {
     );
     expect(
       await owner.edit({
-        operationId: 'uncertain',
+        operationId: machineSettingsEditIdSchema.parse('uncertain'),
         typeId,
         base,
         next: editValue(base, 'walls', 3),
@@ -346,12 +350,12 @@ describe('root-owned machine settings', () => {
     external(base);
     const read = await owner.read({ typeId });
     expect(read.status).toBe('current');
-    expect(await owner.settlement('uncertain')).toMatchObject({
+    expect(await owner.settlement(machineSettingsEditIdSchema.parse('uncertain'))).toMatchObject({
       status: 'uncertain',
     });
     expect(
       await owner.edit({
-        operationId: 'no-retry',
+        operationId: machineSettingsEditIdSchema.parse('no-retry'),
         typeId,
         base,
         next: editValue(base, 'walls', 4),
@@ -364,7 +368,7 @@ describe('root-owned machine settings', () => {
     await owner.read({ typeId });
     await expect(
       owner.edit({
-        operationId: 'invalid',
+        operationId: machineSettingsEditIdSchema.parse('invalid'),
         typeId,
         base,
         next: editValue(base, 'walls', Number.NaN),
@@ -390,10 +394,11 @@ describe('root-owned machine settings', () => {
     await vi.waitFor(() => {
       expect(reads).toHaveBeenCalledOnce();
     });
-    external({ ...base, activeProfile: 'fine' });
+    const fine = machineProfileIdSchema.parse('fine');
+    external({ ...base, activeProfile: fine });
     finish();
     const results = await Promise.all(pending);
-    expect(results.every((result) => result.status === 'current' && result.record.activeProfile === 'fine')).toBe(true);
+    expect(results.every((result) => result.status === 'current' && result.record.activeProfile === fine)).toBe(true);
     expect(reads).toHaveBeenCalledTimes(2);
     owner.dispose();
   });
@@ -402,7 +407,14 @@ describe('root-owned machine settings', () => {
     const future = new TextEncoder().encode(JSON.stringify({ ...base, version: 2 }));
     bytes(future);
     expect(await owner.read({ typeId })).toMatchObject({ status: 'refused', code: 'NEWER_RECORD' });
-    expect(await owner.edit({ operationId: 'reset-future', typeId, base: null, next: base })).toMatchObject({
+    expect(
+      await owner.edit({
+        operationId: machineSettingsEditIdSchema.parse('reset-future'),
+        typeId,
+        base: null,
+        next: base,
+      }),
+    ).toMatchObject({
       status: 'refused',
     });
     expect(content()).toEqual(future);

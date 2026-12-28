@@ -32,6 +32,7 @@ import type {
 } from '@taucad/cache-core';
 import { validateComputeEntry } from '#cache/compute-store-records.js';
 import { createMemoryComputeEngine } from '#cache/memory-compute-engine.js';
+import { createResidentArtifacts, residentArtifactBytes } from '#cache/resident-artifacts.js';
 import type {
   ComputeAnnounceResult,
   ComputeAnnouncement,
@@ -471,7 +472,9 @@ const adaptSession = (options: {
       (entry.requiredContent?.length ?? 0) !== 0 ||
       entry.mediaType !== 'application/octet-stream' ||
       (await digestAction({ action: entry.action })) !== digest ||
-      (await digestContent({ bytes: entry.bytes })) !== input.digest ||
+      // The tier trusts its writer, so a leaf headed there is verified here. Without a tier the
+      // leaf goes straight to `readCache`, which verifies it before decoding.
+      (tier !== undefined && (await digestContent({ bytes: entry.bytes })) !== input.digest) ||
       !(await isCurrent(input.generation))
     ) {
       return undefined;
@@ -883,6 +886,7 @@ export const createComputeCapabilityHost = (input: {
    * publication is a caller too, until it settles, so the store adapter can still accept it.
    */
   const publications = new Map<ActionDigest, PublicationSource>();
+  const residents = createResidentArtifacts(residentArtifactBytes(memoryConstrained));
   const releasePublication = (digest: ActionDigest): void => {
     const source = publications.get(digest);
     if (source && --source.callers === 0) {
@@ -896,11 +900,10 @@ export const createComputeCapabilityHost = (input: {
   const holds = new WeakMap<AbortSignal, string>();
   /** Which edit and result kind each capability signal publishes, if its facet named them (D9). */
   const edits = new WeakMap<AbortSignal, DeferredPublicationFacet>();
-  /** Estimated held bytes of each computed value, from its compute until it is queued. */
-  const estimates = new Map<ActionDigest, number>();
   let sequence = 0;
   type DeferredPublication = {
     readonly task: ComputePublicationTask;
+    readonly generation: ComputeGeneration;
     readonly operationId: string;
     readonly edit: string | undefined;
     readonly kind: DeferredPublicationKind | undefined;
@@ -1078,15 +1081,14 @@ export const createComputeCapabilityHost = (input: {
     }
     source.callers += 1;
     const publication = task.signal && edits.get(task.signal);
-    const heldBytes = estimates.get(task.actionDigest) ?? 0;
-    estimates.delete(task.actionDigest);
     sequence += 1;
     const entry: DeferredPublication = {
       task,
+      generation: source.generation,
       operationId: (task.signal && operations.get(task.signal)) ?? 'unobserved',
       edit: publication ? publication.edit : undefined,
       kind: publication ? publication.kind : undefined,
-      heldBytes,
+      heldBytes: estimateHeldBytes(task.value) + (publication?.charge?.() ?? 0),
       sequence,
       permitted: false,
       hold: task.signal && holds.get(task.signal),
@@ -1110,6 +1112,14 @@ export const createComputeCapabilityHost = (input: {
     entry.startedAt ??= Date.now();
     try {
       const outcome = await entry.task.run({ signal: controller.signal });
+      if (outcome.status === 'stored') {
+        // This task's own value: another evaluation of the action may have computed one that differs.
+        residents.admit(entry.task.actionDigest, {
+          value: entry.task.value,
+          contentDigest: outcome.contentDigest,
+          generation: entry.generation,
+        });
+      }
       settleDeferred(entry, outcome.status, outcome.status === 'skipped' ? outcome.reason : undefined);
       if (outcome.status === 'stored') {
         // oxlint-disable-next-line unicorn/no-useless-spread -- settleDeferred mutates the queue.
@@ -1630,8 +1640,22 @@ export const createComputeCapabilityHost = (input: {
             });
           }
           try {
-            await publishBeforeLookup(digest);
+            // A required evaluation still needs the store's own pin and barrier.
+            const residentOf = () =>
+              evaluation.policy === 'best-effort' ? residents.get(digest, generation) : undefined;
+            let resident = residentOf();
+            if (!resident) {
+              await publishBeforeLookup(digest);
+              // Publishing first may be what admitted it.
+              resident = residentOf();
+            }
             const evaluationSignal = evaluation.signal ?? signal;
+            if (resident) {
+              evaluationSignal.throwIfAborted();
+              // The action names its codec, so the held value is of this evaluation's own type.
+              const value = resident.value as Awaited<ReturnType<typeof evaluation.compute>>;
+              return { source: 'cache', ...resident, value, actionDigest: digest };
+            }
             operations.set(evaluationSignal, operationId);
             if (hold === undefined) {
               holds.delete(evaluationSignal);
@@ -1643,7 +1667,7 @@ export const createComputeCapabilityHost = (input: {
             } else {
               edits.set(evaluationSignal, publication);
             }
-            return await service.evaluate({
+            const result = await service.evaluate({
               ...evaluation,
               compute: async (computeInput) => {
                 const value = await evaluation.compute(computeInput);
@@ -1660,7 +1684,6 @@ export const createComputeCapabilityHost = (input: {
                 } else {
                   edits.set(evaluationSignal, publication);
                 }
-                estimates.set(digest, estimateHeldBytes(value) + (publication?.charge?.() ?? 0));
                 return value;
               },
               codec: {
@@ -1678,8 +1701,11 @@ export const createComputeCapabilityHost = (input: {
               },
               signal: evaluationSignal,
             });
+            if (result.source === 'cache') {
+              residents.admit(digest, { ...result, generation });
+            }
+            return result;
           } finally {
-            estimates.delete(digest);
             releasePublication(digest);
           }
         },
@@ -1702,6 +1728,7 @@ export const createComputeCapabilityHost = (input: {
       for (const scope of [...scopes]) {
         settleOnce(scope, emptySettlement('abandoned', 'disposed'));
       }
+      residents.clear();
       if (sessionPromise) {
         const session = await sessionPromise;
         await session.close();

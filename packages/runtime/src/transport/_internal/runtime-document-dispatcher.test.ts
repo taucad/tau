@@ -5,6 +5,14 @@ import type { KernelWorker } from '#framework/kernel-worker.js';
 import { createDocumentWorkerDispatcher } from '#transport/_internal/runtime-document-dispatcher.js';
 import type { RuntimeDocumentProtocol } from '#types/runtime-document-protocol.types.js';
 import { runtimeDocumentProtocolSchemas } from '#types/runtime-document-protocol.schemas.js';
+import {
+  runtimeDocumentIdSchema,
+  runtimeEvaluationIdSchema,
+  runtimeOperationIdSchema,
+  runtimeRequestIdSchema,
+  runtimeSubscriptionIdSchema,
+} from '#types/runtime-ids.js';
+import type { RuntimeOperationId, RuntimeRequestId } from '#types/runtime-ids.js';
 
 describe('document worker dispatcher', () => {
   it('dispatches document commands and encodes public rendering/export bytes', async () => {
@@ -47,9 +55,9 @@ describe('document worker dispatcher', () => {
     client.onNotify('rendered', () => delivered.push('rendered'));
     emitLog?.({ level: 'debug', message: 'evaluation stopped' });
     worker.onEvaluated?.({
-      documentId: 'd1',
+      documentId: runtimeDocumentIdSchema.parse('d1'),
       intent: 0,
-      id: 'e1',
+      id: runtimeEvaluationIdSchema.parse('e1'),
       success: true,
       transient: false,
       views: [],
@@ -59,10 +67,14 @@ describe('document worker dispatcher', () => {
     await vi.waitFor(() => {
       expect(delivered).toEqual(['log', 'evaluated']);
     });
-    worker.onOperationSettled?.({ operation: 'evaluate', operationId: 'evaluate:d1:e1', outcome: 'succeeded' });
+    worker.onOperationSettled?.({
+      operation: 'evaluate',
+      operationId: runtimeOperationIdSchema.parse('evaluate:d1:e1'),
+      outcome: 'succeeded',
+    });
     delivered.length = 0;
     client.notify('open', {
-      documentId: 'd1',
+      documentId: runtimeDocumentIdSchema.parse('d1'),
       intent: 0,
       file: { path: '/', filename: 'main.ts' },
       parameters: {},
@@ -77,12 +89,12 @@ describe('document worker dispatcher', () => {
     client.onNotify('rendered', rendered.resolve);
     emitLog?.({ level: 'debug', message: 'render stopped' });
     worker.onRendered?.({
-      subscriptionId: 'v1',
+      subscriptionId: runtimeSubscriptionIdSchema.parse('v1'),
       intent: 0,
       success: true,
       view: 'preview',
-      requestId: 'r1',
-      evaluationId: 'e1',
+      requestId: runtimeRequestIdSchema.parse('r1'),
+      evaluationId: runtimeEvaluationIdSchema.parse('e1'),
       transient: false,
       issues: [],
       hash: 'h1',
@@ -93,8 +105,16 @@ describe('document worker dispatcher', () => {
       artifact: { content: { delivery: 'inline', bytes: new Uint8Array([3, 4]) } },
     });
     expect(delivered).toEqual(['log', 'rendered']);
-    worker.onOperationSettled?.({ operation: 'render', operationId: 'render:v1:e1:r1', outcome: 'succeeded' });
-    const exported = await client.call('export', { documentId: 'd1', operationId: 'op1', target: 'bom' });
+    worker.onOperationSettled?.({
+      operation: 'render',
+      operationId: runtimeOperationIdSchema.parse('render:v1:e1:r1'),
+      outcome: 'succeeded',
+    });
+    const exported = await client.call('export', {
+      documentId: runtimeDocumentIdSchema.parse('d1'),
+      operationId: runtimeOperationIdSchema.parse('op1'),
+      target: 'bom',
+    });
     expect(exported).toMatchObject({
       success: true,
       exportId: 'bom',
@@ -135,9 +155,9 @@ describe('document worker dispatcher', () => {
       order.length = 0;
       const evaluated = (id: string): void =>
         worker.onEvaluated?.({
-          documentId: 'd1',
+          documentId: runtimeDocumentIdSchema.parse('d1'),
           intent: 0,
-          id,
+          id: runtimeEvaluationIdSchema.parse(id),
           success: true,
           transient: false,
           views: [],
@@ -146,7 +166,11 @@ describe('document worker dispatcher', () => {
         });
 
       // Settled before its reply: the flush waits for the evaluated notify.
-      worker.onOperationSettled?.({ operation: 'evaluate', operationId: 'evaluate:d1:e1', outcome: 'succeeded' });
+      worker.onOperationSettled?.({
+        operation: 'evaluate',
+        operationId: runtimeOperationIdSchema.parse('evaluate:d1:e1'),
+        outcome: 'succeeded',
+      });
       expect(order).toEqual([]);
       evaluated('e1');
       expect(order).toEqual(['flush']);
@@ -154,11 +178,19 @@ describe('document worker dispatcher', () => {
       // Replied before it settled: the flush waits for the settlement.
       evaluated('e2');
       expect(order).toEqual(['flush']);
-      worker.onOperationSettled?.({ operation: 'evaluate', operationId: 'evaluate:d1:e2', outcome: 'succeeded' });
+      worker.onOperationSettled?.({
+        operation: 'evaluate',
+        operationId: runtimeOperationIdSchema.parse('evaluate:d1:e2'),
+        outcome: 'succeeded',
+      });
       expect(order).toEqual(['flush', 'flush']);
 
       // Abandoned: no reply will come, so the spans leave at settlement.
-      worker.onOperationSettled?.({ operation: 'render', operationId: 'render:v1:e3:r1', outcome: 'cancelled' });
+      worker.onOperationSettled?.({
+        operation: 'render',
+        operationId: runtimeOperationIdSchema.parse('render:v1:e3:r1'),
+        outcome: 'cancelled',
+      });
       expect(order).toEqual(['flush', 'flush', 'flush']);
       order.length = 0;
 
@@ -179,7 +211,7 @@ describe('document worker dispatcher', () => {
       setObservation: vi.fn(),
       setDevtoolsTelemetryEnabled: vi.fn(),
       setCompiledWasmModules: vi.fn(),
-      afterTerminalReply: vi.fn((operationId?: string) => flushed.push(operationId)),
+      afterTerminalReply: vi.fn((operationId?: RuntimeOperationId) => flushed.push(operationId)),
       capabilitiesManifest: { registrations: [], routes: [], renderCapabilities: {} },
       initialize: vi.fn(async () => undefined),
       permitComputePublication: vi.fn(),
@@ -194,16 +226,16 @@ describe('document worker dispatcher', () => {
       await client.ready;
       const evaluated = (id: string): void =>
         worker.onEvaluated?.({
-          documentId: 'd1',
+          documentId: runtimeDocumentIdSchema.parse('d1'),
           intent: 0,
-          id,
+          id: runtimeEvaluationIdSchema.parse(id),
           success: true,
           transient: false,
           views: [],
           exports: [],
           issues: [],
         });
-      const failedRender = (requestId: string): void =>
+      const failedRender = (requestId: RuntimeRequestId): void =>
         worker.onRendered?.({
           subscriptionId: 'v1',
           intent: 0,
@@ -215,17 +247,29 @@ describe('document worker dispatcher', () => {
         } as unknown as Parameters<NonNullable<KernelWorker['onRendered']>>[0]);
 
       // Duplicated after the settlement: the first notify runs the step, the copy finds nothing waiting.
-      worker.onOperationSettled?.({ operation: 'evaluate', operationId: 'evaluate:d1:e1', outcome: 'succeeded' });
+      worker.onOperationSettled?.({
+        operation: 'evaluate',
+        operationId: runtimeOperationIdSchema.parse('evaluate:d1:e1'),
+        outcome: 'succeeded',
+      });
       evaluated('e1');
       evaluated('e1');
       // Duplicated before the settlement: both copies wait for the one settlement.
       evaluated('e2');
       evaluated('e2');
-      worker.onOperationSettled?.({ operation: 'evaluate', operationId: 'evaluate:d1:e2', outcome: 'succeeded' });
+      worker.onOperationSettled?.({
+        operation: 'evaluate',
+        operationId: runtimeOperationIdSchema.parse('evaluate:d1:e2'),
+        outcome: 'succeeded',
+      });
       // A failed render's notify, duplicated around its settlement.
-      failedRender('r1');
-      worker.onOperationSettled?.({ operation: 'render', operationId: 'render:v1:e3:r1', outcome: 'issue' });
-      failedRender('r1');
+      failedRender(runtimeRequestIdSchema.parse('r1'));
+      worker.onOperationSettled?.({
+        operation: 'render',
+        operationId: runtimeOperationIdSchema.parse('render:v1:e3:r1'),
+        outcome: 'issue',
+      });
+      failedRender(runtimeRequestIdSchema.parse('r1'));
 
       expect(flushed).toEqual(['evaluate:d1:e1', 'evaluate:d1:e2', 'render:v1:e3:r1']);
     } finally {

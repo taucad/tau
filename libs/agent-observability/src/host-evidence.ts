@@ -61,7 +61,12 @@ export type HostEvidenceOptions = Readonly<{
 }>;
 
 /** One rating the account gave a run's reply on this device. @public */
-export type RunRating = Readonly<{ chatId: ChatId; runId: string; value: 'positive' | 'negative'; at: number }>;
+export type RunRating = Readonly<{
+  chatId: ChatId;
+  runId: ProjectedRun['runId'];
+  value: 'positive' | 'negative';
+  at: number;
+}>;
 
 /**
  * A host's answer to a rating (D11): `held` once its feedback reporter settled it, queued in the feedback outbox or
@@ -79,7 +84,7 @@ export type HostEvidence = Readonly<{
    * recent runs, and reported with the run once it has ended; a later time for the same run, as from another tab, or a
    * time in the future is dropped.
    */
-  onPresented: (chatId: ChatId, runId: string, at: number) => void;
+  onPresented: (chatId: ChatId, runId: ProjectedRun['runId'], at: number) => void;
   /**
    * The account rated a run's reply at `at`, on this device's clock: the chat is observed and the rated run reported
    * under the feedback grant at once. The reporter settles a run once, so a rating delivered again is counted once.

@@ -9,6 +9,7 @@ import {
   groundCasterBounds,
   groundCasterTriangleBudget,
   joinGroundCasters,
+  nameGroundCasters,
   setFieldGroundCaster,
   simplifyGroundCaster,
 } from '#graphics/three/ground/ground-caster.js';
@@ -185,5 +186,53 @@ describe('joinGroundCasters', () => {
     expect(joined.positions).toHaveLength(a.positions.length + b.positions.length);
     expect(joined.indices[a.indices.length]).toBe(b.indices[0]! + a.positions.length / 3);
     expect(joinGroundCasters([a])).toBe(a);
+  });
+});
+
+describe('nameGroundCasters', () => {
+  const createCaster = (geometry: BoxGeometry): Mesh => {
+    const mesh = new Mesh(geometry, new MeshBasicMaterial({ color: 0xff_00_00 }));
+    mesh.updateMatrixWorld();
+    return mesh;
+  };
+
+  it('should give another scene of the same solids the same name, whatever their colour', () => {
+    const geometry = new BoxGeometry();
+    const other = createCaster(geometry);
+    other.material = new MeshBasicMaterial({ color: 0x00_ff_00 });
+    expect(nameGroundCasters([other])).toBe(nameGroundCasters([createCaster(geometry)]));
+  });
+
+  it.each<[string, (mesh: Mesh) => void]>([
+    [
+      'a move',
+      (mesh) => {
+        mesh.position.x = 1;
+        mesh.updateMatrixWorld();
+      },
+    ],
+    [
+      'new vertices',
+      (mesh) => {
+        mesh.geometry.getAttribute('position').needsUpdate = true;
+      },
+    ],
+    [
+      'another shape',
+      (mesh) => {
+        mesh.geometry = new BoxGeometry();
+      },
+    ],
+    [
+      'a material that lets light through',
+      (mesh) => {
+        mesh.material = new MeshPhysicalMaterial({ transmission: 1 });
+      },
+    ],
+  ])('should give %s another name', (_change, apply) => {
+    const mesh = createCaster(new BoxGeometry());
+    const before = nameGroundCasters([mesh]);
+    apply(mesh);
+    expect(nameGroundCasters([mesh])).not.toBe(before);
   });
 });

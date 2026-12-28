@@ -2,6 +2,7 @@ import type { ProjectId } from '@taucad/project-core/project-id';
 import { describe, expect, it, vi } from 'vitest';
 import { HttpException } from '@nestjs/common';
 import type { MetricsService } from '@taucad/api-observability/metrics';
+import { exampleId } from '@taucad/ids/testing';
 import { MemoryInFlightRegistry } from '#routing/in-flight.js';
 import { RouteCache } from '#routing/route-cache.js';
 import { RepositoryRouteGuard } from '#routing/route-guard.js';
@@ -11,12 +12,13 @@ import { migrationFenceCommitter } from '#store/fence-marker.js';
 import { succeedManifest } from '#store/manifest.js';
 import type { Manifest } from '#store/manifest.js';
 import { testProjectId } from '#testing/project-id.fixture.js';
+import { storageMigrationIdSchema } from '#git-ids.js';
 
 const frozenFor = (milliseconds: number, migrationId = 'mig_a'): RepositoryRoute => ({
   store: 'r2',
   frozenAt: new Date(),
   frozenUntil: new Date(Date.now() + milliseconds),
-  migrationId,
+  migrationId: exampleId(storageMigrationIdSchema, migrationId),
 });
 
 const recordingMetrics = (): {

@@ -38,14 +38,15 @@ import {
   scalarRuntime,
   scalarRuntimeGlobal,
 } from '@taucad/scalar-core/tracer';
-import type { KernelAnswer, ScalarSite, ScalarTraceReport, ScalarTracer } from '@taucad/scalar-core/tracer';
+import type { KernelAnswer, ScalarNode, ScalarSite, ScalarTraceReport, ScalarTracer } from '@taucad/scalar-core/tracer';
 import { ReplayRefusal } from '#live-tier/operation-tier.js';
 import type { OperationTier, ReplayOutcome, ReplayRefusalReason } from '#live-tier/operation-tier.js';
 import { liftStream, reachOf } from '#parametric/lift-operations.js';
-import type { ReplicadLiftStream, TracedClause, TracedOperation } from '#parametric/lift-operations.js';
+import type { AskedEdge, ReplicadLiftStream, TracedClause, TracedOperation } from '#parametric/lift-operations.js';
 import { judgeAnswer } from '#tracer/library-answers.js';
 import { createOriginLedger, libraryObjectsIn, partsOf } from '#tracer/object-origins.js';
 import type { OriginLedger, Origins } from '#tracer/object-origins.js';
+import { redefinedBuiltIn } from '#tracer/rewrite/scalar-rewrite.js';
 import type { TraceRewriteGap } from '#tracer/source-transform.js';
 
 type ReplicadLibrary = typeof ReplicadModule;
@@ -188,6 +189,14 @@ const parametersIn = (value: unknown, into: Set<number>, depth = 0): Set<number>
   return into;
 };
 
+/** How many functions a value holds, as the seam looks for them. */
+const functionsIn = (value: unknown, depth = 0): number =>
+  typeof value === 'function'
+    ? 1
+    : depth > 6 || typeof value !== 'object' || value === null || !(Array.isArray(value) || isPlainObject(value))
+      ? 0
+      : Object.values(value).reduce((sum: number, item) => sum + functionsIn(item, depth + 1), 0);
+
 /** A value as it is now: a script may change an array or a plain object after it gave it to an operation. */
 const snapshotOf = (value: unknown, depth = 0): unknown => {
   if (typeof value !== 'object' || value === null || isScalar(value) || depth > 6) {
@@ -205,7 +214,18 @@ const snapshotOf = (value: unknown, depth = 0): unknown => {
  * The scalar runtime with its tests observed, so a structural reason can name the site that caused it. Every helper
  * behaves exactly as the runtime's.
  */
-const observedRuntime = (uses: TestUse[]): typeof scalarRuntime => {
+const observedRuntime = (uses: TestUse[], calls: { site: number }): typeof scalarRuntime => {
+  /** The same helper, with the call that runs now noted. */
+  const during = <F extends (...values: never[]) => unknown>(helper: F): F =>
+    ((...values: never[]) => {
+      const outer = calls.site;
+      calls.site = Number((values as readonly unknown[])[2] ?? -1);
+      try {
+        return helper(...values);
+      } finally {
+        calls.site = outer;
+      }
+    }) as F;
   const observe = <F extends (...values: never[]) => unknown>(kind: string, helper: F, siteIndex: number): F =>
     ((...values: never[]) => {
       const list: readonly unknown[] = values;
@@ -237,6 +257,8 @@ const observedRuntime = (uses: TestUse[]): typeof scalarRuntime => {
     str: observe('escape', runtime.str, 1),
     key: observe('escape', runtime.key, 1),
     bit: observe('escape', runtime.bit, 3),
+    call: during(runtime.call),
+    method: during(runtime.method),
   };
 };
 
@@ -315,11 +337,122 @@ export const executeTracedModule = async <T>(
   }
 };
 
+/** What a read of the middle of the edge a callback is asked about is named: a lift may know where that is. */
+const middle = 'middle';
+
+/**
+ * Whether a value comes from the middle of the edge a callback is asked about, and from that of no other: a script may
+ * keep one from an edge asked about before, and a lift would put this edge's in its place.
+ * @param value - The value.
+ * @param own - The numbers read from the middle of this edge.
+ */
+const isOfMiddle = (value: ScalarNode, own: ReadonlySet<unknown>): boolean => {
+  let isFound = false;
+  const pending: Array<ScalarNode | number> = [value];
+  const seen = new Set<unknown>();
+  for (const item of pending) {
+    if (typeof item === 'object' && !seen.has(item)) {
+      seen.add(item);
+      if (item.op === 'read' && String(item.label).startsWith(`${middle}.`)) {
+        if (!own.has(item)) {
+          return false;
+        }
+        isFound = true;
+      }
+      pending.push(...item.operands);
+    }
+  }
+  return isFound;
+};
+
+/** The edges a finder asks a callback about, while it does. */
+type Asking = {
+  /** Note what a callback is given; an edge is asked about until `answer`. */
+  readonly ask: (element: unknown) => void;
+  /** Note what the callback returned. */
+  readonly answer: (returned: unknown) => void;
+  /** Note a point a callback reads: the middle of `receiver` when that is the edge it is asked about. */
+  readonly place: (receiver: unknown, point: unknown) => void;
+  /** Whether an object is that middle. */
+  readonly isMiddle: (value: unknown) => boolean;
+  /** Note a coordinate read from it. */
+  readonly own: (coordinate: unknown) => void;
+  /** Hold a test of that middle for the lift. */
+  readonly hold: (value: ScalarNode, record: () => void) => boolean;
+  /** The edges asked about since, when the lift may answer for all of them; otherwise every test is recorded. */
+  readonly settle: (isCovered: boolean) => AskedEdge[] | undefined;
+};
+
+const createAsking = (
+  library: Pick<ReplicadLibrary, 'bypassOperationCache'>,
+  tracer: Pick<ScalarTracer, 'unwrap'>,
+): Asking => {
+  let edges: AskedEdge[] = [];
+  let records: Array<() => void> = [];
+  /** The edge asked about now; `middles` holds its middle, as the script got it, and the numbers read from that. */
+  let current: { readonly element: unknown; readonly edge: AskedEdge; readonly middles: Set<unknown> } | undefined;
+  return {
+    ask(element) {
+      const edge = { tests: [] };
+      edges.push(edge);
+      current = { element: tracer.unwrap(element), edge, middles: new Set() };
+    },
+    answer(returned) {
+      if (current && typeof returned === 'boolean') {
+        current.edge.kept = returned;
+      }
+      current = undefined;
+    },
+    place(receiver, point) {
+      if (!current || tracer.unwrap(receiver) !== current.element) {
+        return;
+      }
+      const { x, y, z } = library.bypassOperationCache(() => {
+        const own = point as Readonly<Record<'x' | 'y' | 'z', number>>;
+        return { x: own.x, y: own.y, z: own.z };
+      });
+      current.edge.point = [x, y, z];
+      current.middles.add(point);
+    },
+    isMiddle: (value) => current?.middles.has(value) === true,
+    own(coordinate) {
+      current?.middles.add(nodeOf(coordinate));
+    },
+    hold(value, record) {
+      if (!current || !isOfMiddle(value, current.middles)) {
+        return false;
+      }
+      current.edge.tests.push(value);
+      records.push(record);
+      return true;
+    },
+    settle(isCovered) {
+      const asked = edges;
+      const isKnown = isCovered && asked.length > 0 && asked.every(({ point, kept }) => point && kept !== undefined);
+      if (!isKnown) {
+        for (const record of records) {
+          record();
+        }
+      }
+      edges = [];
+      records = [];
+      current = undefined;
+      return isKnown ? asked : undefined;
+    },
+  };
+};
+
 /** The tracer cache: the seam's hooks on a scalar tracer, in front of the tier's cache. */
 const createTracerCache = (
   tier: OperationTier,
   tracer: ScalarTracer,
-  { recordOrigin }: OriginLedger,
+  how: Pick<OriginLedger, 'recordOrigin'> & {
+    /** Whether the call of the script that runs now hands over one callback, which keeps nothing. */
+    readonly isQuiet: () => boolean;
+    readonly asking: () => Pick<Asking, 'place' | 'isMiddle' | 'own'>;
+    /** Told when no operation runs any more. */
+    readonly onSettled: (operation: TracedOperation) => void;
+  },
 ): {
   readonly cache: OperationCache;
   /** The operations that run now, outermost first. */
@@ -342,6 +475,8 @@ const createTracerCache = (
   const lists = new WeakSet();
   const recorded = new Map<unknown, TracedOperation>();
   const running: TracedOperation[] = [];
+  /** Where on an edge the script asks for a point, while it does. */
+  let position: unknown;
   /** The same callback, counting the filters of the finder it returns: a lift certifies only clauses it saw. */
   const counted =
     (record: TracedOperation, callback: (...values: unknown[]) => unknown) =>
@@ -363,6 +498,7 @@ const createTracerCache = (
         clauses: [],
         returned: new Set(),
         handed: [],
+        isQuiet: running.length === 0 && how.isQuiet() && functionsIn(request.resolved) === 1,
       };
       operations.push(record);
       // The library and the tier share this array, so the counting callback replaces the argument in place.
@@ -384,13 +520,16 @@ const createTracerCache = (
         recorded.set(result, record);
         const isInPlace = result === record.receiver || record.op.startsWith('set:');
         if (isInPlace && isKernelObject(record.receiver)) {
-          recordOrigin(record.receiver, 'used', record.args);
+          how.recordOrigin(record.receiver, 'used', record.args);
         } else if (isKernelObject(result)) {
-          recordOrigin(result, 'given', [record.receiver, record.args]);
+          how.recordOrigin(result, 'given', [record.receiver, record.args]);
         }
         return result;
       } finally {
         running.pop();
+        if (running.length === 0) {
+          how.onSettled(record);
+        }
       }
     },
     step: (request) => tier.cache.step(request),
@@ -413,13 +552,27 @@ const createTracerCache = (
           clauses.at(-1)?.args.push(snapshotOf(value));
         }
       }
+      if (site.op === 'Shape.pointAt') {
+        position = value;
+      }
       const parameters = parametersIn(value, new Set());
       if (parameters.size > 0) {
         uses.push({ site, parameters });
       }
       return tracer.resolve(value, site);
     },
-    read: (op, _receiver, value) => tracer.read(value, op),
+    read(op, receiver, value) {
+      if (op === 'Shape.pointAt' && position === 0.5) {
+        how.asking().place(receiver, value);
+      }
+      position = undefined;
+      const isMiddle = /^get:Vector\.[xyz]$/u.test(op) && how.asking().isMiddle(receiver);
+      const answer = tracer.read(value, isMiddle ? `${middle}.${op.at(-1)!}` : op);
+      if (isMiddle) {
+        how.asking().own(answer);
+      }
+      return answer;
+    },
   };
   return {
     cache,
@@ -439,6 +592,13 @@ const createTracerCache = (
 type AnswerRecord = {
   readonly observe: (event: KernelAnswer) => void;
   readonly origins: Origins;
+  /** Record what a callback of the operations that run now learned from the library. */
+  readonly learn: (member: string, roots: readonly unknown[]) => void;
+  /**
+   * Say whether what the callbacks of an operation learned only chose in them, or may have reached the script. When all
+   * they learned was how often they were asked, `isHeld` says whether a lift may answer for that.
+   */
+  readonly settle: (operation: TracedOperation, isHeld: (isAll: boolean) => boolean) => void;
   /** Answers a parameter may change, with the values they were asked of. */
   readonly escapes: ReadonlyArray<Readonly<{ member: string; roots: readonly unknown[] }>>;
   /** Values of calls the library may refuse at other parameters. */
@@ -472,7 +632,30 @@ export const recordAnswers = (
 ): AnswerRecord => {
   const escapes: Array<{ member: string; roots: readonly unknown[] }> = [];
   const asked: unknown[] = [];
+  /** What callbacks of the operations that run now learned. */
+  const learned: Array<{ member: string; roots: readonly unknown[] }> = [];
+  const learn = (member: string, roots: readonly unknown[]): void => {
+    learned.push({
+      member,
+      roots: [...roots, ...running.flatMap((operation) => partsOf([operation.receiver, operation.args]))],
+    });
+  };
   return {
+    learn,
+    settle({ isQuiet, result }, isHeld) {
+      const found = learned.splice(0);
+      const isKept = isQuiet !== true || result === undefined;
+      if (isHeld(!isKept && found.every(({ member }) => member === 'when'))) {
+        return;
+      }
+      if (isKept) {
+        // The callback may have kept it, or thrown for it.
+        escapes.push(...found);
+      } else {
+        // It stays in the operation: no better than what the operation, which has no rule for it, leaves its parameters.
+        asked.push(...found.flatMap(({ roots }) => roots));
+      }
+    },
     origins,
     escapes,
     asked,
@@ -495,9 +678,7 @@ export const recordAnswers = (
         if (running.length === 0) {
           escapes.push({ member, roots });
         } else {
-          // What a callback decides stays in the operation that called it, or in the values of its script: no better
-          // than what the operation, which has no rule for it, leaves its parameters.
-          asked.push(...roots, ...running.flatMap((operation) => partsOf([operation.receiver, operation.args])));
+          learn(member, roots);
         }
       }
       const isSetter = ({ op, receiver: target }: TracedOperation): boolean =>
@@ -1027,9 +1208,17 @@ export const traceReplicadBuild = async (input: ReplicadTraceInput): Promise<Rep
         for (const object of libraryObjectsIn(values)) {
           ledger.recordOrigin(object, 'given', [operation.receiver, operation.args]);
         }
+        const [first] = values;
+        if (typeof first === 'object' && first !== null && 'element' in first) {
+          // How often a finder asks is an answer too: a shape has as many edges or faces.
+          answers.learn('when', []);
+          asking.ask(first.element);
+        }
       }
     },
+    onTest: (test, record) => asking.hold(test, record),
     onReturn: (returned, value) => {
+      asking.answer(value);
       running.at(-1)?.handed?.push(...libraryObjectsIn(tracer.unwrap(value)));
       uses.push({ site: { op: 'callback', index: -1 }, parameters: returned });
       for (const index of returned) {
@@ -1038,12 +1227,26 @@ export const traceReplicadBuild = async (input: ReplicadTraceInput): Promise<Rep
     },
   });
   const traced = tracer.parameters({ ...parameters });
+  const calls = { site: -1 };
+  const isRead = !(input.gaps ?? []).some(({ construct }) => construct === redefinedBuiltIn);
   const ledger = createOriginLedger();
   const { cache, operations, uses, looseClauses, elementOwners, running, isListed, takeRecorded } = createTracerCache(
     tier,
     tracer,
-    ledger,
+    {
+      ...ledger,
+      isQuiet: () => isRead && sites[calls.site]?.kind === 'quiet call',
+      asking: () => asking,
+      onSettled(operation) {
+        const asks = operation.clauses.filter(({ op }) => op === 'Finder.when').length;
+        answers.settle(operation, (isAll) => {
+          operation.asked = asking.settle(isAll && asks === 1 && operation.op === 'Shape.fillet');
+          return operation.asked !== undefined;
+        });
+      },
+    },
   );
+  const asking = createAsking(library, tracer);
   const answers = recordAnswers(tracer, ledger, { operations, running, isListed, takeRecorded });
   const tests: TestUse[] = [];
   const main =
@@ -1063,7 +1266,7 @@ export const traceReplicadBuild = async (input: ReplicadTraceInput): Promise<Rep
   let value: unknown;
   let thrown: unknown;
   try {
-    value = await withRuntime(observedRuntime(tests), async () => {
+    value = await withRuntime(observedRuntime(tests, calls), async () => {
       if (typeof main !== 'function') {
         return undefined;
       }

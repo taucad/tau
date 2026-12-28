@@ -35,6 +35,7 @@ import type { CheckoutCutTrigger } from '#checkout.machine.js';
 import { eventSchemas } from '#machine-schemas.js';
 import type { MachineActors } from '#machine-schemas.js';
 import type { RevisionPortErrorCode } from '#revision-port.js';
+import type { RevisionRequestId } from '#revision-request-id.js';
 import type { BranchOperation } from '#branch.types.js';
 import type { CheckoutId, ProjectId, RevisionId, TreeId } from '#revision-ids.types.js';
 
@@ -74,7 +75,7 @@ type BranchMachineContextFields = Readonly<{
   /** The verb in flight, or `undefined` while idle. */
   operation: BranchOperation | undefined;
   /** The id the verb in flight was asked under; its answer echoes it (RM-R1). */
-  requestId: string | undefined;
+  requestId: RevisionRequestId | undefined;
   /** The branch the verb acts on; for `create` it is the name being created. */
   branch: string | undefined;
   /** The new name a `rename` writes. */
@@ -118,26 +119,26 @@ export type BranchMachineEvent =
   /** Apply `head(branch)` to the live checkout — the root already resolved D10. */
   | Readonly<{
       type: 'switch';
-      requestId: string;
+      requestId: RevisionRequestId;
       branch: string;
       mode?: 'reroot' | 'applyToLive';
       checkoutId?: CheckoutId;
       /** The branch being left, as the root last selected it. */
       from?: string;
     }>
-  | Readonly<{ type: 'merge'; requestId: string; branch: string }>
-  | Readonly<{ type: 'discard'; requestId: string; branch: string; checkoutId?: CheckoutId }>
+  | Readonly<{ type: 'merge'; requestId: RevisionRequestId; branch: string }>
+  | Readonly<{ type: 'discard'; requestId: RevisionRequestId; branch: string; checkoutId?: CheckoutId }>
   /* `checkoutId` and `head` are the root's: only it knows where the person is
    * standing, and P3 makes a branch start from what they see. */
   | Readonly<{
       type: 'create';
-      requestId: string;
+      requestId: RevisionRequestId;
       name: string;
       from?: string;
       checkoutId?: CheckoutId;
       head?: string;
     }>
-  | Readonly<{ type: 'rename'; requestId: string; branch: string; name: string }>
+  | Readonly<{ type: 'rename'; requestId: RevisionRequestId; branch: string; name: string }>
   /** The workbench moved; *Merge into `<current>`* follows it. */
   | Readonly<{ type: 'selectBranch'; branch: string | undefined }>
   /** The registry made the checkout a `create` asked for. */
@@ -181,7 +182,7 @@ export type BranchMachineEmitted =
   | Readonly<{
       type: 'toast.branch';
       /** The id the verb was asked under (RM-R1). */
-      requestId: string;
+      requestId: RevisionRequestId | undefined;
       operation: BranchOperation;
       branch: string;
       /** What a `create` made, so a correlated caller needs no projection scrape. */
@@ -201,7 +202,7 @@ export type BranchMachineEmitted =
   | Readonly<{
       type: 'toast.error';
       /** The id the refused verb was asked under; a busy refusal names the verb it refused (RM-R11). */
-      requestId: string;
+      requestId: RevisionRequestId | undefined;
       operation?: BranchOperation;
       branch?: string;
       message: string;
@@ -829,7 +830,7 @@ const branchMachineDefinition = setup({
       entry: ({ context }, enq) => {
         enq.emit({
           type: 'toast.branch',
-          requestId: context.requestId ?? '',
+          requestId: context.requestId,
           operation: context.operation ?? 'switch',
           branch: context.branch ?? '',
           ...(context.checkoutRoot === undefined
@@ -875,7 +876,7 @@ const branchMachineDefinition = setup({
       entry: ({ context }, enq) => {
         enq.emit({
           type: 'toast.error',
-          requestId: context.requestId ?? '',
+          requestId: context.requestId,
           ...(context.operation === undefined ? {} : { operation: context.operation }),
           ...(context.branch === undefined ? {} : { branch: context.branch }),
           message: context.reason ?? 'That branch change failed.',

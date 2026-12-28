@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { creditStandingOf, formatWholeCredits } from '#hooks/use-credit-standing.js';
+import { exampleId } from '@taucad/ids/testing';
+import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
+
+const routeCheap = exampleId(modelRouteIdSchema, 'cheap');
 
 const facts = {
   availableAtoms: '0',
@@ -14,7 +18,7 @@ describe('creditStandingOf', () => {
 
     expect(standing?.isEmpty).toBe(true);
     expect(standing?.coversAnyRoute).toBe(false);
-    expect(standing?.covers('cheap')).toBe(false);
+    expect(standing?.covers(routeCheap)).toBe(false);
     expect(standing?.creditsPerUsd).toBe(100);
   });
 
@@ -22,9 +26,9 @@ describe('creditStandingOf', () => {
     const standing = creditStandingOf({ ...facts, availableAtoms: '5000' });
 
     expect(standing?.isEmpty).toBe(false);
-    expect(standing?.covers('cheap')).toBe(true);
-    expect(standing?.covers('premium')).toBe(false);
-    expect(standing?.covers('unpublished')).toBeUndefined();
+    expect(standing?.covers(routeCheap)).toBe(true);
+    expect(standing?.covers(exampleId(modelRouteIdSchema, 'premium'))).toBe(false);
+    expect(standing?.covers(exampleId(modelRouteIdSchema, 'unpublished'))).toBeUndefined();
     expect(standing?.coversAnyRoute).toBe(true);
   });
 

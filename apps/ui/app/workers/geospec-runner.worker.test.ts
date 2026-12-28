@@ -11,6 +11,13 @@ import type {
   GeoSpecRunnerWorkerRunRequest,
 } from '#workers/geospec-runner.types.js';
 import type { KernelEvidenceRuntime } from '#workers/geospec-runner.impl.js';
+import { exampleId } from '@taucad/ids/testing';
+import { geoSpecRequestIdSchema, geoSpecSessionIdSchema } from '#workers/geospec-runner-ids.js';
+import type { GeoSpecRequestId, GeoSpecSessionId } from '#workers/geospec-runner-ids.js';
+
+const request1 = exampleId(geoSpecRequestIdSchema, 'request-1');
+const progress1 = exampleId(geoSpecRequestIdSchema, 'progress-1');
+const phaseInitialize = exampleId(geoSpecRequestIdSchema, 'phase-initialize');
 
 const workerMocks = vi.hoisted(() => {
   const fsProxy = {
@@ -226,11 +233,11 @@ const defaultRuntimeConfig = {
 const initializeWorkerSession = async (options: {
   messageListener: WorkerMessageListener | undefined;
   postMessage: WorkerPostMessageMock;
-  requestId?: string;
-  sessionId?: string;
-}): Promise<string> => {
-  const sessionId = options.sessionId ?? 'session-1';
-  const requestId = options.requestId ?? `${sessionId}-initialize`;
+  requestId?: GeoSpecRequestId;
+  sessionId?: GeoSpecSessionId;
+}): Promise<GeoSpecSessionId> => {
+  const sessionId = options.sessionId ?? exampleId(geoSpecSessionIdSchema, 'session-1');
+  const requestId = options.requestId ?? exampleId(geoSpecRequestIdSchema, `${sessionId}-initialize`);
   options.messageListener?.({
     data: {
       type: 'initialize',
@@ -353,10 +360,10 @@ describe('geospec-runner.worker', () => {
 
     await import('#workers/geospec-runner.worker.js');
     const sessionId = await initializeWorkerSession({ messageListener, postMessage });
-    sendRunRequest({ messageListener, requestId: 'progress-1', sessionId, args: {} });
+    sendRunRequest({ messageListener, requestId: progress1, sessionId, args: {} });
 
     await vi.waitFor(() => {
-      expect(postMessage).toHaveBeenCalledWith(expect.objectContaining({ type: 'result', requestId: 'progress-1' }));
+      expect(postMessage).toHaveBeenCalledWith(expect.objectContaining({ type: 'result', requestId: progress1 }));
     });
     const posted = postMessage.mock.calls.map(([message]) => message);
     expect(posted.map((message) => (message.type === 'progress' ? message.event.type : message.type))).toStrictEqual([
@@ -365,7 +372,7 @@ describe('geospec-runner.worker', () => {
       'test-complete',
       'result',
     ]);
-    expect(posted.every((message) => !('requestId' in message) || message.requestId === 'progress-1')).toBe(true);
+    expect(posted.every((message) => !('requestId' in message) || message.requestId === progress1)).toBe(true);
     expect(handlers.size).toBe(0);
   });
 
@@ -489,7 +496,7 @@ describe('geospec-runner.worker', () => {
     messageListener?.({
       data: {
         type: 'initialize',
-        requestId: 'phase-initialize',
+        requestId: phaseInitialize,
         sessionId: 'phase-session',
         runtimeConfig: defaultRuntimeConfig,
         fileSystemPort: new MessageChannel().port1,
@@ -500,13 +507,13 @@ describe('geospec-runner.worker', () => {
     });
 
     const posted = postMessage.mock.calls.map(([message]) => message);
-    expect(posted.every((message) => !('requestId' in message) || message.requestId === 'phase-initialize')).toBe(true);
+    expect(posted.every((message) => !('requestId' in message) || message.requestId === phaseInitialize)).toBe(true);
     const phases = posted.flatMap((message) => (message.type === 'start-phase' ? [message.phase] : []));
     // `modules` and `runtime` run side by side, so only their place between `filesystem` and `engine` is fixed.
     expect(phases.slice(0, 2)).toEqual(['implementation', 'filesystem']);
     expect(new Set(phases.slice(2, 4))).toEqual(new Set(['modules', 'runtime']));
     expect(phases.slice(4)).toEqual(['engine']);
-    expect(posted.at(-1)).toEqual({ type: 'initialized', requestId: 'phase-initialize', sessionId: 'phase-session' });
+    expect(posted.at(-1)).toEqual({ type: 'initialized', requestId: phaseInitialize, sessionId: 'phase-session' });
   });
 
   it('should run tests with a worker-owned runtime client and bridged project filesystem', async () => {
@@ -560,7 +567,7 @@ describe('geospec-runner.worker', () => {
     await vi.waitFor(() => {
       expect(postMessage).toHaveBeenCalledWith({
         type: 'result',
-        requestId: 'request-1',
+        requestId: request1,
         candidates: [],
         result: {
           success: true,
@@ -1001,7 +1008,7 @@ describe('geospec-runner.worker', () => {
     await vi.waitFor(() => {
       expect(postMessage).toHaveBeenCalledWith({
         type: 'error',
-        requestId: 'request-invalid-config',
+        requestId: exampleId(geoSpecRequestIdSchema, 'request-invalid-config'),
         message:
           'RUNTIME_CONFIG_INVALID: ✖ expected string\n  → at tauApiUrl\n✖ expected string\n  → at tauWebSocketUrl',
       } satisfies GeoSpecRunnerWorkerResponse);
@@ -1096,7 +1103,7 @@ describe('geospec-runner.worker', () => {
     await vi.waitFor(() => {
       expect(postMessage).toHaveBeenCalledWith({
         type: 'error',
-        requestId: 'request-before-init',
+        requestId: exampleId(geoSpecRequestIdSchema, 'request-before-init'),
         message: 'GeoSpec worker session is not initialized.',
       } satisfies GeoSpecRunnerWorkerResponse);
     });
@@ -1348,8 +1355,8 @@ describe('geospec-runner.worker', () => {
     await vi.waitFor(() => {
       expect(postMessage).toHaveBeenCalledWith({
         type: 'initialized',
-        requestId: 'native-initialize',
-        sessionId: 'native-session',
+        requestId: exampleId(geoSpecRequestIdSchema, 'native-initialize'),
+        sessionId: exampleId(geoSpecSessionIdSchema, 'native-session'),
       } satisfies GeoSpecRunnerWorkerResponse);
     });
     expect(nativeMocks.initialize).toHaveBeenCalledOnce();
@@ -1411,7 +1418,7 @@ describe('geospec-runner.worker', () => {
     await vi.waitFor(() => {
       expect(postMessage).toHaveBeenCalledWith({
         type: 'closed',
-        requestId: 'request-close',
+        requestId: exampleId(geoSpecRequestIdSchema, 'request-close'),
         sessionId,
       } satisfies GeoSpecRunnerWorkerResponse);
     });
@@ -1458,7 +1465,7 @@ describe('geospec-runner.worker', () => {
       // assertion pins the prefix and that a cause rode along with it.
       expect(postMessage).toHaveBeenCalledWith({
         type: 'error',
-        requestId: 'request-1',
+        requestId: request1,
         message: expect.stringMatching(/^GeoSpec worker failed to load: .+/u) as unknown as string,
       } satisfies GeoSpecRunnerWorkerResponse);
     } finally {
@@ -1495,8 +1502,8 @@ describe('geospec-runner.worker', () => {
 
       const request = {
         type: 'initialize',
-        requestId: 'request-1',
-        sessionId: 'session-1',
+        requestId: request1,
+        sessionId: exampleId(geoSpecSessionIdSchema, 'session-1'),
         runtimeConfig: defaultRuntimeConfig,
         fileSystemPort: new MessageChannel().port1,
       } satisfies GeoSpecRunnerWorkerRequest;

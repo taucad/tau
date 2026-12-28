@@ -8,7 +8,7 @@
 import type { WorkingCopyId } from '@taucad/project-core/project-id';
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useMemo } from 'react';
-import type { Project } from '@taucad/types';
+import type { ProjectManifest } from '@taucad/types';
 import type { ProjectLocator } from '@taucad/filesystem';
 import type { ProjectManagerContextType } from '#hooks/use-project-manager.js';
 import type { CreatedProject, PermanentDeleteOutcome } from '#runtime/project-library-commands.js';
@@ -162,7 +162,7 @@ export function useProjects(inputs: ProjectsInputs, options?: { scope?: ProjectS
   );
 
   const handleAdoptProject = useCallback(
-    async (locator: ProjectLocator): Promise<Project> => adoptProject(locator),
+    async (locator: ProjectLocator): Promise<ProjectManifest> => adoptProject(locator),
     [adoptProject],
   );
 

@@ -30,6 +30,7 @@ import {
   toolPartRenderers,
 } from '#routes/w.$workspace.$project/chat-message-tool-renderers.js';
 import { ChatMessageToolExternalOrQuestion } from '#routes/w.$workspace.$project/chat-message-tool-ask-questions.js';
+import { storedRunIdSchema } from '@taucad/agent-host/wire';
 
 vi.mock('#hooks/use-cookie.js', () => ({ useCookie: () => [false, vi.fn(), vi.fn()] }));
 vi.mock('@taucad/files-ui/components/files/file-link', () => ({
@@ -68,7 +69,7 @@ const base = {
   leaderEpoch: 'leader-1',
   sequence: 1,
   recordedAt: '2026-09-08T00:00:00.000Z',
-  runId: 'run-1',
+  runId: storedRunIdSchema.parse('run-1'),
 } as const;
 
 const externalMetadata = { tauInternal: { kind: 'external-tool', origin: 'external', agentId: 'codex' } } as const;

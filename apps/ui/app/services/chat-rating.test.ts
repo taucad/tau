@@ -1,3 +1,4 @@
+import { storedRunIdSchema } from '@taucad/agent-host/wire';
 import { describe, expect, it, vi } from 'vitest';
 import type { Mock } from 'vitest';
 import { mock } from 'vitest-mock-extended';
@@ -10,6 +11,12 @@ import type { RatingAnswer, RatingDelivery, RunRating } from '#services/chat-rat
 import { ChatSessionStore } from '#services/chat-session-store.js';
 import type { ChatSessionDeps } from '#services/chat-session-store.js';
 import { testChatId } from '#services/agent-ids.fixture.js';
+import { exampleId } from '@taucad/ids/testing';
+import { turnIdSchema } from '@taucad/project-core/chat-history-id';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
+
+const turn1 = exampleId(turnIdSchema, 'turn-1');
+const project1 = routeKeyFixture('project_1');
 
 const chatId = testChatId('chat_rated');
 
@@ -39,31 +46,31 @@ describe('selectRatableRun', () => {
   it('should select the ended run that answered a turn, and no run for another turn', () => {
     const projection = readStore(rows(true)).getProjection(chatId);
 
-    expect(selectRatableRun(projection, 'turn-1')).toBe('run_1');
-    expect(selectRatableRun(projection, 'turn-other')).toBeUndefined();
+    expect(selectRatableRun(projection, turn1)).toBe('run_1');
+    expect(selectRatableRun(projection, exampleId(turnIdSchema, 'turn-other'))).toBeUndefined();
   });
 
   it('should select nothing before the chat has a projection', () => {
-    expect(selectRatableRun(undefined, 'turn-1')).toBeUndefined();
+    expect(selectRatableRun(undefined, turn1)).toBeUndefined();
   });
 
   it('should select nothing for a run that is still open', () => {
-    expect(selectRatableRun(readStore(rows(false)).getProjection(chatId), 'turn-1')).toBeUndefined();
+    expect(selectRatableRun(readStore(rows(false)).getProjection(chatId), turn1)).toBeUndefined();
   });
 
   it('should select nothing for a paused run, whose attempt ended but whose reply resumes', () => {
     const projection = readStore([...rows(false), lifecycleRow(3, 'paused')]).getProjection(chatId);
 
     expect(projection?.ledger.runs['run_1']?.appendState).toBe('terminal');
-    expect(selectRatableRun(projection, 'turn-1')).toBeUndefined();
+    expect(selectRatableRun(projection, turn1)).toBeUndefined();
   });
 
   it('should select the newest run of a regenerated turn, never the ended run it replaced', () => {
     const open = readStore([...rows(true), ...rows(false, 'run_2', 4)]).getProjection(chatId);
     const ended = readStore([...rows(true), ...rows(true, 'run_2', 4)]).getProjection(chatId);
 
-    expect(selectRatableRun(open, 'turn-1')).toBeUndefined();
-    expect(selectRatableRun(ended, 'turn-1')).toBe('run_2');
+    expect(selectRatableRun(open, turn1)).toBeUndefined();
+    expect(selectRatableRun(ended, turn1)).toBe('run_2');
   });
 
   it('should select the run only once the log is read past the page that folded its end', () => {
@@ -71,14 +78,14 @@ describe('selectRatableRun', () => {
     const log = [...rows(true), logRow(4, { type: 'turn.finalized', turnId: 'turn-1' })];
 
     publishLogPage(store, chatId, log.slice(0, 3), { cursor: 0, endCursor: 3 });
-    expect(selectRatableRun(store.getProjection(chatId), 'turn-1')).toBeUndefined();
+    expect(selectRatableRun(store.getProjection(chatId), turn1)).toBeUndefined();
 
     publishLogPage(store, chatId, log.slice(3, 4), { cursor: 3, endCursor: log.length });
     expect(store.getProjection(chatId)?.ledger.runs['run_1']?.lifecycle).toBe('completed');
-    expect(selectRatableRun(store.getProjection(chatId), 'turn-1')).toBeUndefined();
+    expect(selectRatableRun(store.getProjection(chatId), turn1)).toBeUndefined();
 
     publishLogPage(store, chatId, log.slice(4), { cursor: 4, endCursor: log.length });
-    expect(selectRatableRun(store.getProjection(chatId), 'turn-1')).toBe('run_1');
+    expect(selectRatableRun(store.getProjection(chatId), turn1)).toBe('run_1');
   });
 });
 
@@ -105,14 +112,15 @@ const device = () => {
     writes,
     /** What the record on disk says, read without any page. */
     stored: () => {
-      const bytes = files.get(chatRatingPath(composerRecordPaths.project('project_1')));
+      const bytes = files.get(chatRatingPath(composerRecordPaths.project(project1)));
       return bytes === undefined ? undefined : (JSON.parse(new TextDecoder().decode(bytes)) as unknown);
     },
     open: () => new ChatRatings({ client: () => client, lock: mutex.run.bind(mutex), now: () => 1000 }),
   };
 };
 
-const run = { chatId, runId: 'run1' } as const;
+const runId = storedRunIdSchema.parse('run1');
+const run = { chatId, runId };
 
 /** A project's hosts, answering each delivery with `answers` (one per host), and recording what each was given. */
 const hosts = (...answers: RatingAnswer[]) => {
@@ -141,15 +149,15 @@ describe('ChatRatings', () => {
     const disk = device();
     const page = disk.open();
 
-    await expect(page.rateRun('project_1', run, 'negative')).resolves.toBe('negative');
+    await expect(page.rateRun(project1, run, 'negative')).resolves.toBe('negative');
 
     const reloaded = disk.open();
     const woken = vi.fn();
-    reloaded.subscribe('project_1', woken);
+    reloaded.subscribe(project1, woken);
     await vi.waitFor(() => {
       expect(woken).toHaveBeenCalled();
     });
-    expect(selectRunRating(reloaded.snapshot('project_1'), chatId, 'run1')).toBe('negative');
+    expect(selectRunRating(reloaded.snapshot(project1), chatId, runId)).toBe('negative');
   });
 
   /* D21 round 1: a read that left before a rating was written never shows the run unrated after it. */
@@ -165,11 +173,11 @@ describe('ChatRatings', () => {
       await Promise.allSettled([before, late.promise]);
       return before;
     });
-    page.subscribe('project_1', () => undefined);
+    page.subscribe(project1, () => undefined);
     expect(stale).toHaveBeenCalledOnce();
 
-    await page.rateRun('project_1', run, 'negative');
-    expect(selectRunRating(page.snapshot('project_1'), chatId, 'run1')).toBe('negative');
+    await page.rateRun(project1, run, 'negative');
+    expect(selectRunRating(page.snapshot(project1), chatId, runId)).toBe('negative');
     late.resolve();
     await vi.waitFor(async () => {
       await expect(stale.mock.results[0]?.value).rejects.toThrow('ENOENT');
@@ -179,7 +187,7 @@ describe('ChatRatings', () => {
       setTimeout(resolve, 0);
     });
 
-    expect(selectRunRating(page.snapshot('project_1'), chatId, 'run1')).toBe('negative');
+    expect(selectRunRating(page.snapshot(project1), chatId, runId)).toBe('negative');
   });
 
   it('should keep showing what a later read found when an earlier read of the record answers after it', async () => {
@@ -193,13 +201,13 @@ describe('ChatRatings', () => {
       await Promise.allSettled([before, late.promise]);
       return before;
     });
-    page.subscribe('project_1', () => undefined);
+    page.subscribe(project1, () => undefined);
     expect(stale).toHaveBeenCalledOnce();
     /* Another page rates the run; this page reads it when its host connector is published. */
-    await disk.open().rateRun('project_1', run, 'positive');
+    await disk.open().rateRun(project1, run, 'positive');
     const { deliver } = hosts('pending');
-    await page.publishDelivery('project_1', deliver).redeliver();
-    expect(selectRunRating(page.snapshot('project_1'), chatId, 'run1')).toBe('positive');
+    await page.publishDelivery(project1, deliver).redeliver();
+    expect(selectRunRating(page.snapshot(project1), chatId, runId)).toBe('positive');
 
     late.resolve();
     await vi.waitFor(async () => {
@@ -209,22 +217,22 @@ describe('ChatRatings', () => {
       setTimeout(resolve, 0);
     });
 
-    expect(selectRunRating(page.snapshot('project_1'), chatId, 'run1')).toBe('positive');
+    expect(selectRunRating(page.snapshot(project1), chatId, runId)).toBe('positive');
   });
 
   it('should change nothing on a second rating of the same run', async () => {
     const disk = device();
     const { deliver } = hosts('held');
     const page = disk.open();
-    page.publishDelivery('project_1', deliver);
-    await page.rateRun('project_1', run, 'negative');
+    page.publishDelivery(project1, deliver);
+    await page.rateRun(project1, run, 'negative');
     await settled(deliver, () => {
       expect(deliver).toHaveBeenCalledOnce();
     });
     const before = disk.stored();
 
-    await expect(page.rateRun('project_1', run, 'positive')).resolves.toBe('negative');
-    await expect(disk.open().rateRun('project_1', run, 'positive')).resolves.toBe('negative');
+    await expect(page.rateRun(project1, run, 'positive')).resolves.toBe('negative');
+    await expect(disk.open().rateRun(project1, run, 'positive')).resolves.toBe('negative');
 
     expect(disk.stored()).toEqual(before);
     expect(deliver).toHaveBeenCalledOnce();
@@ -237,9 +245,9 @@ describe('ChatRatings', () => {
       expect(disk.stored()).toMatchObject({ chats: { [chatId]: { run1: { value: 'positive', at: 1000 } } } });
       throw new Error('worker gone');
     });
-    page.publishDelivery('project_1', deliver);
+    page.publishDelivery(project1, deliver);
 
-    await page.rateRun('project_1', run, 'positive');
+    await page.rateRun(project1, run, 'positive');
     await settled(deliver, () => {
       expect(deliver).toHaveBeenCalledOnce();
     });
@@ -251,12 +259,12 @@ describe('ChatRatings', () => {
     const disk = device();
     const { deliver } = hosts('held');
     const page = disk.open();
-    page.publishDelivery('project_1', deliver);
+    page.publishDelivery(project1, deliver);
     disk.client.writeFile.mockRejectedValueOnce(new Error('disk full'));
 
-    await expect(page.rateRun('project_1', run, 'positive')).rejects.toThrow('disk full');
+    await expect(page.rateRun(project1, run, 'positive')).rejects.toThrow('disk full');
 
-    expect(selectRunRating(page.snapshot('project_1'), chatId, 'run1')).toBeUndefined();
+    expect(selectRunRating(page.snapshot(project1), chatId, runId)).toBeUndefined();
     expect(disk.stored()).toBeUndefined();
     expect(deliver).not.toHaveBeenCalled();
   });
@@ -265,8 +273,8 @@ describe('ChatRatings', () => {
     const disk = device();
     const page = disk.open();
     const pending = hosts('held', 'pending');
-    const withdraw = page.publishDelivery('project_1', pending.deliver);
-    await page.rateRun('project_1', run, 'negative');
+    const withdraw = page.publishDelivery(project1, pending.deliver);
+    await page.rateRun(project1, run, 'negative');
     await settled(pending.deliver, () => {
       expect(pending.deliver).toHaveBeenCalledOnce();
     });
@@ -276,7 +284,7 @@ describe('ChatRatings', () => {
     /* The project's host connector is published again: a new worker, or the page reloaded. */
     const held = hosts('held', 'held');
     const next = disk.open();
-    next.publishDelivery('project_1', held.deliver);
+    next.publishDelivery(project1, held.deliver);
     await settled(held.deliver, () => {
       expect(held.delivered).toEqual([{ ...run, value: 'negative', at: 1000 }]);
     });
@@ -287,7 +295,7 @@ describe('ChatRatings', () => {
     });
     /* Delivered: a later connection does not deliver it again. */
     const later = hosts('held');
-    await disk.open().publishDelivery('project_1', later.deliver).redeliver();
+    await disk.open().publishDelivery(project1, later.deliver).redeliver();
     expect(later.deliver).not.toHaveBeenCalled();
   });
 
@@ -296,14 +304,14 @@ describe('ChatRatings', () => {
     const page = disk.open();
     /* The desktop bridge answers `pending` for a shell that answers nothing. */
     const { deliver } = hosts('held', 'pending');
-    page.publishDelivery('project_1', deliver);
+    page.publishDelivery(project1, deliver);
 
-    await page.rateRun('project_1', run, 'positive');
+    await page.rateRun(project1, run, 'positive');
     await settled(deliver, () => {
       expect(deliver).toHaveBeenCalledOnce();
     });
 
-    expect(selectRunRating(page.snapshot('project_1'), chatId, 'run1')).toBe('positive');
+    expect(selectRunRating(page.snapshot(project1), chatId, runId)).toBe('positive');
     expect(disk.stored()).toEqual({ version: 1, chats: { [chatId]: { run1: { value: 'positive', at: 1000 } } } });
   });
 
@@ -313,9 +321,9 @@ describe('ChatRatings', () => {
     /* The connector is published, but the project's browser host has not opened yet: it answers `pending`. */
     let opened = false;
     const deliver = vi.fn<RatingDelivery>(async () => [opened ? 'held' : 'pending']);
-    const delivery = page.publishDelivery('project_1', deliver);
+    const delivery = page.publishDelivery(project1, deliver);
 
-    await page.rateRun('project_1', run, 'positive');
+    await page.rateRun(project1, run, 'positive');
     await settled(deliver, () => {
       expect(deliver).toHaveBeenCalledOnce();
     });
@@ -331,10 +339,10 @@ describe('ChatRatings', () => {
   it('should deliver a rating made with no connector published once one is', async () => {
     const disk = device();
     const page = disk.open();
-    await page.rateRun('project_1', run, 'negative');
+    await page.rateRun(project1, run, 'negative');
     const { deliver, delivered } = hosts('held');
 
-    await page.publishDelivery('project_1', deliver).redeliver();
+    await page.publishDelivery(project1, deliver).redeliver();
 
     expect(delivered).toEqual([{ ...run, value: 'negative', at: 1000 }]);
     expect(disk.stored()).toMatchObject({ chats: { [chatId]: { run1: { delivered: true } } } });
@@ -354,14 +362,14 @@ describe('ChatRatings', () => {
     const files = { get: () => ({ client }), subscribe: () => () => undefined };
     const store = new ChatSessionStore({ files });
 
-    await store.ratings.rateRun('project_1', run, 'positive');
+    await store.ratings.rateRun(project1, run, 'positive');
 
-    expect(disk.writes).toEqual([chatRatingPath(composerRecordPaths.project('project_1'))]);
+    expect(disk.writes).toEqual([chatRatingPath(composerRecordPaths.project(project1))]);
     expect('rateRun' in store || 'ratingOf' in store).toBe(false);
     const reloaded = new ChatSessionStore({ files });
-    reloaded.ratings.subscribe('project_1', () => undefined);
+    reloaded.ratings.subscribe(project1, () => undefined);
     await vi.waitFor(() => {
-      expect(selectRunRating(reloaded.ratings.snapshot('project_1'), chatId, 'run1')).toBe('positive');
+      expect(selectRunRating(reloaded.ratings.snapshot(project1), chatId, runId)).toBe('positive');
     });
   });
 });

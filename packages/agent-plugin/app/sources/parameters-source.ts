@@ -10,6 +10,7 @@
  * read returned, and the controller runs one entry's operations one after another.
  */
 import type { ParameterManifest, ParameterSetOutcome } from '@taucad/parameters';
+import type { ParameterRequestId } from '@taucad/project-core/parameter-request-id';
 import type { FileParameterEntry } from '@taucad/types';
 import { tauViewerToolName } from '@taucad/mcp/viewer-protocol';
 import { createParameterController } from '@taucad/workbench-panes/parameters/parameter-controller';
@@ -51,7 +52,7 @@ export type ParametersSourceOptions = Readonly<{
   previewInterval?: number;
 }>;
 
-const outcomeOf = (answer: unknown, requestId: string): ParameterSetOutcome => {
+const outcomeOf = (answer: unknown, requestId: ParameterRequestId): ParameterSetOutcome => {
   const outcome = (answer as { outcome?: { status?: unknown } } | undefined)?.outcome;
   if (typeof outcome?.status === 'string') {
     return outcome as ParameterSetOutcome;

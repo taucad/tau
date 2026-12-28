@@ -5,10 +5,12 @@
  * its live runs before it closes (T3), outside that order, so a provide meanwhile opens a fresh host at once.
  */
 import type { AgentHostProjectProvide, AgentHostProjectRebridge } from '#workers/agent-host.contract.js';
+import type { ProjectHostId } from '#workers/agent-host-ids.js';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 
 /** What the registry needs of one project host incarnation. */
 export type ProjectHostIncarnation = Readonly<{
-  hostId: string;
+  hostId: ProjectHostId;
   /** Swap fresh bridges in; the host keeps its launcher and runs (RV1-F1). */
   rebridge: (ports: AgentHostProjectRebridge) => Promise<void>;
   /** Serve nothing new, and settle once every run this host admitted has ended, or `signal` ends (T3). */
@@ -19,23 +21,23 @@ export type ProjectHostIncarnation = Readonly<{
 /** The worker's project hosts, keyed by project. */
 export type ProjectHosts<Host extends ProjectHostIncarnation> = Readonly<{
   /** The host serving the project now, if any. */
-  hostOf: (projectId: string) => Host | undefined;
+  hostOf: (projectId: WorkingCopyId) => Host | undefined;
   /**
    * The named host once every control call sent for its project before this one settled; `undefined` when another
    * incarnation, or none, serves the project then. A connect sent right behind its provide reads the host that provide
    * opened, so the page need not wait for the provide's answer before connecting. It also waits behind a rebridge or
    * release in flight for the same project.
    */
-  connectable: (args: Readonly<{ projectId: string; hostId: string }>) => Promise<Host | undefined>;
+  connectable: (args: Readonly<{ projectId: WorkingCopyId; hostId: ProjectHostId }>) => Promise<Host | undefined>;
   /** Open the named host; a different registered one drains then closes once it opens, answered as `replaced`. */
-  provide: (args: AgentHostProjectProvide) => Promise<{ readonly replaced?: string | undefined }>;
+  provide: (args: AgentHostProjectProvide) => Promise<{ readonly replaced?: ProjectHostId | undefined }>;
   /** Swap bridges into the named host, registered or still draining; `needs`, and the ports closed, otherwise. */
   rebridge: (args: AgentHostProjectRebridge) => Promise<{ readonly status: 'rebridged' | 'needs' }>;
   /**
    * Drain, then close, the named host, answering once it closed; for a replaced host still draining, answer once it
    * closed. A release naming any other incarnation closes nothing (I31, T3).
    */
-  release: (args: Readonly<{ projectId: string; hostId: string }>) => Promise<void>;
+  release: (args: Readonly<{ projectId: WorkingCopyId; hostId: ProjectHostId }>) => Promise<void>;
 }>;
 
 /**
@@ -154,7 +156,7 @@ export const createProjectHosts = <Host extends ProjectHostIncarnation>(
    * Run one control call for the project once the previous one settled.
    * ponytail: one settled promise stays per project this document ever opened.
    */
-  const serial = async <Value>(projectId: string, run: () => Promise<Value>): Promise<Value> => {
+  const serial = async <Value>(projectId: WorkingCopyId, run: () => Promise<Value>): Promise<Value> => {
     const result = after(queues.get(projectId), run);
     queues.set(projectId, settled(result));
     return result;

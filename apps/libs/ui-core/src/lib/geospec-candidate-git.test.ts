@@ -12,6 +12,10 @@ import {
   readCandidateTree,
   validTree,
 } from '#lib/geospec-candidate-git.js';
+import { exampleId } from '@taucad/ids/testing';
+import { workingCopyIdSchema } from '@taucad/project-core/project-id';
+
+const copyP1 = exampleId(workingCopyIdSchema, 'p1');
 
 const encoder = new TextEncoder();
 const person = { kind: 'user', id: 'usr_candidate' } as const;
@@ -97,7 +101,14 @@ describe('raw candidate closure', () => {
     const filesystem = new MemoryProvider();
     try {
       const port = mock<RevisionPort>();
-      const common = { projectId: 'p1', port, filesystem, remote: 'origin', identity, readConsent: async () => false };
+      const common = {
+        projectId: copyP1,
+        port,
+        filesystem,
+        remote: 'origin',
+        identity,
+        readConsent: async () => false,
+      };
       await expect(fetchGeoSpecCandidates(common)).rejects.toThrow('off on this device');
       await expect(publishGeoSpecCandidate({ ...common, candidate: encoder.encode('{}') })).rejects.toThrow(
         'off on this device',
@@ -131,7 +142,7 @@ describe('raw candidate closure', () => {
       });
       await port.updateRef({ name: 'refs/heads/main', expectedHead: undefined, head });
       const status = await publishGeoSpecCandidate({
-        projectId: 'p1',
+        projectId: copyP1,
         port,
         filesystem,
         remote: 'origin',
@@ -167,7 +178,7 @@ describe('raw candidate closure', () => {
       let reads = 0;
       await expect(
         publishGeoSpecCandidate({
-          projectId: 'p1',
+          projectId: copyP1,
           port: { ...port, push },
           filesystem,
           remote: 'origin',

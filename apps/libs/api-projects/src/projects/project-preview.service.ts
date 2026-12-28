@@ -122,13 +122,10 @@ export class ProjectPreviewService {
   public async put(input: {
     ownerId: UserId;
     projectId: ProjectId;
-    image: string;
+    bytes: Uint8Array<ArrayBuffer>;
     createOnly?: boolean;
   }): Promise<{ version: string }> {
-    const bytes = Buffer.from(input.image, 'base64');
-    if (bytes.toString('base64') !== input.image) {
-      throw new BadRequestException('Invalid preview encoding');
-    }
+    const { bytes } = input;
     inspectProjectPreview(bytes);
     const version = createHash('sha256').update(bytes).digest('hex');
     const result = await this.writer({

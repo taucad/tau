@@ -15,6 +15,7 @@ import {
   initializeWorkerForTesting,
   seedTestFileSystem,
 } from '../../test/support/kernel-worker.fixture.js';
+import { runtimeDocumentIdSchema, runtimeRequestIdSchema, runtimeSubscriptionIdSchema } from '#types/runtime-ids.js';
 /* oxlint-enable no-restricted-imports, import/extensions */
 
 const entry = 'main.ts';
@@ -96,14 +97,19 @@ const evaluateKey = async (input: {
   await initializeWorkerForTesting(worker);
   try {
     worker.handleOpenDocument({
-      documentId: 'doc',
+      documentId: runtimeDocumentIdSchema.parse('doc'),
       intent: 0,
       file: createGeometryFile(entry),
       parameters: {},
       evaluateOptions: { lane: input.lane },
       watch: false,
     });
-    worker.handleOpenView({ documentId: 'doc', subscriptionId: 'view', requestId: 'initial', view: 'display' });
+    worker.handleOpenView({
+      documentId: runtimeDocumentIdSchema.parse('doc'),
+      subscriptionId: runtimeSubscriptionIdSchema.parse('view'),
+      requestId: runtimeRequestIdSchema.parse('initial'),
+      view: 'display',
+    });
     await vi.waitFor(() => {
       expect(keys).toHaveLength(1);
     });

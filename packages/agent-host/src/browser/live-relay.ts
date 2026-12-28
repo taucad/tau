@@ -29,12 +29,13 @@
 
 import type { LiveRelayGate, LiveRelaySink } from '#launchers/chat-store.js';
 import type { SourceLiveEvent } from '#waist/ports.js';
+import type { AgentWorkerId } from '#wire/ids.js';
 
 /** Who holds the chat, as this worker's leadership has it. @internal */
 export type RelayHolder =
   | Readonly<{ kind: 'self' }>
   | Readonly<{ kind: 'none' }>
-  | Readonly<{ kind: 'other'; sender: string; epoch: number; foreign: boolean }>;
+  | Readonly<{ kind: 'other'; sender: AgentWorkerId; epoch: number; foreign: boolean }>;
 
 /** A holder this worker can ask. @internal */
 export type AskedHolder = Extract<RelayHolder, { kind: 'other' }>;
@@ -50,7 +51,7 @@ export type LiveRelayOptions = Readonly<{
 /** An `lt` addressed to this worker. @internal */
 export type LiveRelayAnswer = Readonly<{
   corr: string;
-  sender: string;
+  sender: AgentWorkerId;
   epoch: number;
   events: readonly SourceLiveEvent[];
   withheldInputs: ReadonlySet<string>;
@@ -73,7 +74,7 @@ export type LiveRelay = Readonly<{
 type Subscriber = {
   readonly sink: LiveRelaySink;
   /** The ask whose `lt` this subscriber waits for: its id and the holder asked. */
-  awaiting: Readonly<{ corr: string; sender: string; epoch: number }> | undefined;
+  awaiting: Readonly<{ corr: string; sender: AgentWorkerId; epoch: number }> | undefined;
   /** Blocks whose start this subscriber was sent. */
   readonly relayed: Set<string>;
   /** Calls whose input start this subscriber was sent and whose input has not ended. */

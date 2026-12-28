@@ -25,7 +25,7 @@ import { WebSocket, WebSocketServer } from 'ws';
 import { createAgentChannelClient } from '@taucad/agent-host/channel-client';
 
 import { descendantsOf, reap } from '#process-teardown.test-utils.js';
-import { chatIdSchema, generateCommandId, runIdSchema } from '@taucad/agent-host/wire';
+import { chatIdSchema, generateCommandId, runIdSchema, interruptIdSchema } from '@taucad/agent-host/wire';
 import type { ChatId, RunId } from '@taucad/agent-host/wire';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -314,7 +314,7 @@ const raiseInterrupt = async (input: {
       payload: {
         chatId: input.chatId,
         runId: input.runId,
-        interruptId: input.interruptId,
+        interruptId: interruptIdSchema.parse(input.interruptId),
         kind: 'approval',
         prompt: 'May I write the plate?',
       },

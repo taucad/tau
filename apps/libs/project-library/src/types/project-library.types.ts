@@ -1,4 +1,4 @@
-import { migratedWorkingCopyId, projectIdSchema, workingCopyIdSchema } from '@taucad/project-core/project-id';
+import { migratedWorkingCopyId, projectIdSchema, routeIdSchema } from '@taucad/project-core/project-id';
 import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import type { Project, ProjectManifest, ProjectManifestParseIssue } from '@taucad/types';
 import type { ProjectLocator } from '@taucad/filesystem';
@@ -142,12 +142,8 @@ export const isUnknownWorkingCopy = (error: unknown): error is UnknownWorkingCop
  * @public
  */
 export const routeIdOrUndefined = (routeKey: string): WorkingCopyId | undefined => {
-  const minted = workingCopyIdSchema.safeParse(routeKey);
-  if (minted.success) {
-    return minted.data;
-  }
-  const migrated = projectIdSchema.safeParse(routeKey);
-  return migrated.success ? migratedWorkingCopyId(migrated.data) : undefined;
+  const parsed = routeIdSchema.safeParse(routeKey);
+  return parsed.success ? parsed.data : undefined;
 };
 
 /**
@@ -209,7 +205,7 @@ export const routeChatWorkingCopy = (routeKey: string): ChatWorkingCopy => {
  * @param copy - The row's keys, or the route's key.
  * @returns The working copy's key and the project it holds.
  */
-export const chatWorkingCopyOf = (copy: string | ChatWorkingCopy): ChatWorkingCopy =>
+export const chatWorkingCopyOf = (copy: WorkingCopyId | ChatWorkingCopy): ChatWorkingCopy =>
   typeof copy === 'string' ? routeChatWorkingCopy(copy) : copy;
 
 /**
@@ -218,7 +214,7 @@ export const chatWorkingCopyOf = (copy: string | ChatWorkingCopy): ChatWorkingCo
  * @param copy - The row's keys, or the route's key.
  * @returns The copy's key as the query key names it.
  */
-export const chatQueryKeyOf = (copy: string | ChatWorkingCopy): string =>
+export const chatQueryKeyOf = (copy: WorkingCopyId | ChatWorkingCopy): WorkingCopyId =>
   typeof copy === 'string' ? copy : copy.workingCopyId;
 
 /*

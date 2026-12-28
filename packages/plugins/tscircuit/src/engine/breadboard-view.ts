@@ -13,8 +13,8 @@
  *   the viewer's grid, readout and zoom measure the real board.
  */
 
-import { resistorBandColors } from '#resistor-bands.js';
-import type { BandColor } from '#resistor-bands.js';
+import { resistorBandColors } from '#engine/resistor-bands.js';
+import type { BandColor } from '#engine/resistor-bands.js';
 import {
   boardGap,
   boardOrigin,

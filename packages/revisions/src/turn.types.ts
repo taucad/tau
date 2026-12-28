@@ -1,5 +1,5 @@
 import type { RevisionId } from '#algorithms/index.js';
-import type { ChatName } from '#chat-name.js';
+import type { ChatName } from '@taucad/project-core/stored-chat-id';
 import type { ChatId, CheckoutId, LeasedRunName, LeasedShellExecutionName, TurnId } from '#revision-ids.types.js';
 /**
  * The attempt a turn event addresses, and the record its lease leaves on disk.

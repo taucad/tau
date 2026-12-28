@@ -154,6 +154,8 @@ Three ideas that cannot be told apart after a restart cannot be chosen from. A r
 
 `SceneHost::look` turns the screen to a version. The page then says that it is a look, with Undo and Redo off, and the app switches its controls off. The rules are not told, because a look changes nothing. Whatever turns the screen to another view ends the look. Agents do not read the page on the screen but `SceneHost::page_in`, which is a view as it is recorded.
 
+What an agent sees drawn is a surface of its own, from `SceneHost::open_surface_in`. It stays with one view, whatever the person turns to, and shows nothing that their hand has not let go of. So several agents can each see the idea they work in while the screen shows another. The shapes are shared: what two ideas have in common is built once.
+
 ## D148: The history is a panel, and a look lives as long as it is open
 
 A step, an idea and what can be done with them stand in one panel, opened from the project's title, so that the model stays in sight above it while the person taps through the steps. A tap looks and changes nothing. While an earlier version is on the screen every other control that changes the model is off, and only the panel has the way back, so closing it ends the look. What the person says ends it too: words are about a model that can be changed. An answer in the conversation keeps the version it was about, and its long-hold menu shows that version in the same panel.

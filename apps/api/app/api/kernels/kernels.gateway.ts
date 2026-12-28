@@ -17,6 +17,7 @@ import { MetricsService } from '@taucad/api-observability/metrics';
 import type { WsUpgradeRejection } from '@taucad/api-observability/metrics';
 import { Span } from '@taucad/api-observability';
 import { ShutdownService } from '@taucad/api-lifecycle/shutdown';
+import type { UserId } from '@taucad/types/user-id';
 
 const zooWebSocketPath = '/v1/kernels/zoo';
 
@@ -110,7 +111,7 @@ export class KernelsGateway implements OnModuleInit, OnModuleDestroy {
    * operator-owned capability without creating a billing account.
    */
   private async authorizeZooConnection(request: IncomingMessage): Promise<
-    | { ok: true; userId: string }
+    | { ok: true; userId: UserId }
     | {
         ok: false;
         code: number;

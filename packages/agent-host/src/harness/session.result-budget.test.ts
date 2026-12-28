@@ -4,6 +4,7 @@ import { createMemoryEventLog } from '#harness/harness.fixture.js';
 import { createAgentSession } from '#harness/session.js';
 import { createToolResultBatchBudget, toolResultBatchBudget } from '#harness/tool-result-budget.js';
 import { testChatId, testMessageId, testToolCallId } from '#test/wire-ids.fixture.js';
+import { storedRunIdSchema } from '#wire/stored-ids.js';
 
 /*
  * Regression review R4: the server agent plane capped what one batch of tool results put into context at 200,000
@@ -71,7 +72,7 @@ describe('the session batch budget', () => {
     };
     const session = await createAgentSession({
       chatId: testChatId('chat-1'),
-      runId: 'run-1',
+      runId: storedRunIdSchema.parse('run-1'),
       leaderEpoch: 'epoch-1',
       systemPrompt: 'Build CAD models.',
       model: { id: 'model-1', contextWindow: 400_000, maxTokens: 8192 },

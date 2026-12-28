@@ -2,6 +2,14 @@ import { describe, expect, it, vi } from 'vitest';
 import type { AgentLogEvent, JsonValue, UserProviderMessage } from '#log/event-types.js';
 import { observeOwnTurns, observeTurns } from '#log/turn-observation.js';
 import { testChatId, testMessageId, testModelAttemptId, testToolCallId, testTurnId } from '#test/wire-ids.fixture.js';
+import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
+import { interruptIdSchema } from '#wire/ids.js';
+import {
+  storedRunIdSchema,
+  storedRevisionIdSchema,
+  storedProjectIdSchema,
+  storedCreditOperationIdSchema,
+} from '#wire/stored-ids.js';
 
 const chatId = testChatId('chat-1');
 const start = Date.parse('2026-10-29T00:00:00.000Z');
@@ -46,9 +54,14 @@ const toolTurn: Body[] = [
     type: 'model.invocation-prepared',
     attemptId: testModelAttemptId('inv-1'),
     purpose: 'generation',
-    modelId: 'fixture-model',
+    modelId: modelRouteIdSchema.parse('fixture-model'),
   },
-  { type: 'model.invocation-bound', attemptId: testModelAttemptId('inv-1'), operationId: 'op-1', status: 'pending' },
+  {
+    type: 'model.invocation-bound',
+    attemptId: testModelAttemptId('inv-1'),
+    operationId: storedCreditOperationIdSchema.parse('op-1'),
+    status: 'pending',
+  },
   {
     type: 'message.appended',
     message: {
@@ -74,7 +87,7 @@ const toolTurn: Body[] = [
     type: 'model.invocation-settled',
     attemptId: testModelAttemptId('inv-1'),
     outcome: 'settled',
-    operationId: 'op-1',
+    operationId: storedCreditOperationIdSchema.parse('op-1'),
     chargedCreditAtoms: '10',
   },
   { type: 'run.lifecycle', state: 'completed', attempt: 1 },
@@ -83,11 +96,11 @@ const toolTurn: Body[] = [
     turnId: testTurnId('turn-1'),
     runId: 'run-1',
     chatId,
-    projectId: 'project-1',
-    revisionId: 'rev-1',
+    projectId: storedProjectIdSchema.parse('project-1'),
+    revisionId: storedRevisionIdSchema.parse('rev-1'),
     changedPaths: ['SYNTHETIC_CHANGED_PATH'],
     trigger: 'turn',
-    runIds: ['run-1'],
+    runIds: [storedRunIdSchema.parse('run-1')],
   },
 ];
 
@@ -316,10 +329,25 @@ describe('observeTurns', () => {
   it('measures an approval pause, and leaves an unanswered one open', () => {
     const answered = term('t1', [
       { type: 'run.lifecycle', state: 'running', attempt: 1 },
-      { type: 'interrupt.recorded', interruptId: 'ask-1', phase: 'requested', reason: 'approval' },
+      {
+        type: 'interrupt.recorded',
+        interruptId: interruptIdSchema.parse('ask-1'),
+        phase: 'requested',
+        reason: 'approval',
+      },
       { type: 'run.lifecycle', state: 'paused', attempt: 1 },
-      { type: 'interrupt.recorded', interruptId: 'ask-1', phase: 'resolved', reason: 'approval' },
-      { type: 'interrupt.recorded', interruptId: 'ask-2', phase: 'requested', reason: 'approval' },
+      {
+        type: 'interrupt.recorded',
+        interruptId: interruptIdSchema.parse('ask-1'),
+        phase: 'resolved',
+        reason: 'approval',
+      },
+      {
+        type: 'interrupt.recorded',
+        interruptId: interruptIdSchema.parse('ask-2'),
+        phase: 'requested',
+        reason: 'approval',
+      },
     ]);
 
     expect(observeTurns(chatId, answered)[0]?.intervals).toEqual([
@@ -344,7 +372,7 @@ describe('observeTurns', () => {
         type: 'model.invocation-prepared',
         attemptId: testModelAttemptId('inv-c'),
         purpose: 'compaction',
-        modelId: 'fixture-model',
+        modelId: modelRouteIdSchema.parse('fixture-model'),
       },
       {
         type: 'history.compacted',
@@ -387,21 +415,21 @@ describe('observeTurns', () => {
         type: 'model.invocation-prepared',
         attemptId: testModelAttemptId('inv-1'),
         purpose: 'generation',
-        modelId: 'fixture-model',
+        modelId: modelRouteIdSchema.parse('fixture-model'),
       },
       input('call-1'),
       {
         type: 'model.invocation-prepared',
         attemptId: testModelAttemptId('inv-c'),
         purpose: 'compaction',
-        modelId: 'fixture-model',
+        modelId: modelRouteIdSchema.parse('fixture-model'),
       },
       input('call-2'),
       {
         type: 'model.invocation-prepared',
         attemptId: testModelAttemptId('inv-2'),
         purpose: 'generation',
-        modelId: 'fixture-model',
+        modelId: modelRouteIdSchema.parse('fixture-model'),
       },
       input('call-3'),
     ]);

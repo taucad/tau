@@ -32,6 +32,8 @@ export type RayHit = Readonly<{
   /** The face parameters of the hit. */
   u: number;
   v: number;
+  /** Set for a part of a face the search could not settle: a hit there, if there is one, is at `t` or behind it. */
+  isUndecided?: true;
 }>;
 
 /**
@@ -44,18 +46,33 @@ export type IntersectOptions = Readonly<{
   tMax?: number;
   /** Include hidden instances. Default false. Operand instances are never drawn on their own. */
   includeHidden?: boolean;
+  /**
+   * Takes a hit or passes it by, so the nearest one taken is the answer. Called in no order, and also with hits that lie
+   * behind the nearest. One with `isUndecided` set stands for a part of a face, not a point: pass it by only if no hit in
+   * it could be taken.
+   */
+  accept?: (hit: RayHit) => boolean;
 }>;
 
 /** A hit, or with `isUndecided` the nearest place where a search that reached its limit may have left one. */
 type Hit = { t: number; u: number; v: number; face: number; isUndecided?: boolean };
 
+/** Whether a place where a ray meets a face, or where a search that reached its limit may have left one, counts. */
+type Accept = (hit: Hit) => boolean;
+
 type ParameterBox = readonly [number, number, number, number];
+
+/** A face's segments `u0 v0 u1 v1`, and the least and the largest `v` of each run of {@link segmentRun} of them. */
+type TrimSegments = Readonly<{ segments: Float64Array; runs: Float64Array }>;
+
+/** Segments a run holds: a ray's test in a face of many thousand segments reads the few runs its `v` is in. */
+const segmentRun = 32;
 
 type PartCache = {
   words: PartWords;
   hierarchy: Hierarchy;
   surfaces: Map<number, Surface | undefined>;
-  trims: Map<number, Float64Array>;
+  trims: Map<number, TrimSegments>;
   grids: WeakMap<Record<string, unknown>, Float64Array>;
 };
 
@@ -79,6 +96,13 @@ const partCache = (table: FaceTable, part: number): PartCache => {
     byPart.set(part, cache);
   }
   return cache;
+};
+
+const surfaceOf = (cache: PartCache, face: number): Surface | undefined => {
+  if (!cache.surfaces.has(face)) {
+    cache.surfaces.set(face, readSurface(cache.words, face));
+  }
+  return cache.surfaces.get(face);
 };
 
 const tau = Math.PI * 2;
@@ -190,13 +214,24 @@ const flattenTrims = (words: PartWords, face: number): Float64Array => {
   return Float64Array.from(out);
 };
 
-const trimSegments = (cache: PartCache, face: number): Float64Array => {
-  let segments = cache.trims.get(face);
-  if (!segments) {
-    segments = flattenTrims(cache.words, face);
-    cache.trims.set(face, segments);
+const trimSegments = (cache: PartCache, face: number): TrimSegments => {
+  let trims = cache.trims.get(face);
+  if (!trims) {
+    const segments = flattenTrims(cache.words, face);
+    const runs = new Float64Array(Math.ceil(segments.length / (segmentRun * 4)) * 2);
+    for (let run = 0; run * 2 < runs.length; run++) {
+      const [first, last] = [run * segmentRun * 4, Math.min((run + 1) * segmentRun * 4, segments.length)];
+      let [low, high] = [Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY];
+      for (let at = first + 1; at < last; at += 2) {
+        low = Math.min(low, segments[at]!);
+        high = Math.max(high, segments[at]!);
+      }
+      runs.set([low, high], run * 2);
+    }
+    trims = { segments, runs };
+    cache.trims.set(face, trims);
   }
-  return segments;
+  return trims;
 };
 
 // oxlint-disable-next-line max-params -- A face and a parameter pair.
@@ -211,12 +246,24 @@ const insideTrim = (cache: PartCache, face: number, u: number, v: number): boole
   if ((words.faces[face * recordWords.face + 4]! & faceFlag.untrimmed) !== 0) {
     return true;
   }
-  const segments = trimSegments(cache, face);
+  const { segments, runs } = trimSegments(cache, face);
   let inside = false;
-  for (let index = 0; index < segments.length; index += 4) {
-    const [au, av, bu, bv] = [segments[index]!, segments[index + 1]!, segments[index + 2]!, segments[index + 3]!];
-    if (av > v !== bv > v && au + ((v - av) * (bu - au)) / (bv - av) > u) {
-      inside = !inside;
+  for (let run = 0; run * 2 < runs.length; run++) {
+    // Every `v` of the run is on one side: none of its segments crosses.
+    if (runs[run * 2]! > v || runs[run * 2 + 1]! <= v) {
+      continue;
+    }
+    const last = Math.min((run + 1) * segmentRun * 4, segments.length);
+    for (let index = run * segmentRun * 4; index < last; index += 4) {
+      const av = segments[index + 1]!;
+      const bv = segments[index + 3]!;
+      if (av > v === bv > v) {
+        continue;
+      }
+      const au = segments[index]!;
+      if (au + ((v - av) * (segments[index + 2]! - au)) / (bv - av) > u) {
+        inside = !inside;
+      }
     }
   }
   return inside;
@@ -231,7 +278,7 @@ const isTrimmedAway = (cache: PartCache, face: number, [u0, u1, v0, v1]: Paramet
   if (u1 < faceU0 || u0 > faceU1 || v1 < faceV0 || v0 > faceV1) {
     return true;
   }
-  const segments = trimSegments(cache, face);
+  const { segments } = trimSegments(cache, face);
   for (let index = 0; index < segments.length; index += 4) {
     const [au, av, bu, bv] = [segments[index]!, segments[index + 1]!, segments[index + 2]!, segments[index + 3]!];
     if (Math.max(au, bu) >= u0 && Math.min(au, bu) <= u1 && Math.max(av, bv) >= v0 && Math.min(av, bv) <= v1) {
@@ -262,7 +309,10 @@ const quadratic = (a: number, b: number, c: number): number[] => {
   return [(-b - root) / (2 * a), (-b + root) / (2 * a)];
 };
 
-type Ray = Readonly<{ origin: Vector3; direction: Vector3; tMax: number }>;
+/** The slope and the distance in millimetres within which a ray is taken to run along a surface. */
+const [lineSlope, lineDistance] = [1e-9, 1e-9] as const;
+
+type Ray = Readonly<{ origin: Vector3; direction: Vector3; tMax: number; accept?: Accept }>;
 
 const toLocal = (
   frame: Readonly<{ origin: Vector3; x: Vector3; y: Vector3; z: Vector3 }>,
@@ -279,25 +329,49 @@ const toLocal = (
 const minimumT = 1e-9;
 
 /** Trimmed hits of a ray with one face, the nearest among them. One on an edge two pieces share may be there twice. */
-// oxlint-disable-next-line max-lines-per-function, complexity -- One case a surface kind.
 const intersectFace = (cache: PartCache, face: number, ray: Ray): Hit[] => {
-  let surface = cache.surfaces.get(face);
-  if (!cache.surfaces.has(face)) {
-    surface = readSurface(cache.words, face);
-    cache.surfaces.set(face, surface);
-  }
+  const surface = surfaceOf(cache, face);
   if (!surface) {
     return [];
   }
   const hits: Hit[] = [];
-  const [u0, u1, v0, v1] = faceParameterBox(cache.words, face);
   const consider = (t: number, u: number, v: number): boolean => {
-    const isHit = t > minimumT && t < ray.tMax && insideTrim(cache, face, u, v);
+    const hit = { t, u, v, face };
+    const isHit = t > minimumT && t < ray.tMax && insideTrim(cache, face, u, v) && ray.accept?.(hit) !== false;
     if (isHit) {
-      hits.push({ t, u, v, face });
+      hits.push(hit);
     }
     return isHit;
   };
+  const undecided = onSurface(cache, { face, surface }, ray, consider);
+  for (const { t, box } of undecided) {
+    const hit = { t, u: (box[0] + box[1]) / 2, v: (box[2] + box[3]) / 2, face, isUndecided: true };
+    if (!isTrimmedAway(cache, face, box) && ray.accept?.(hit) !== false) {
+      hits.push(hit);
+    }
+  }
+  return hits;
+};
+
+/** A part of a patch where a search ended without an answer: its least `t` and its box in the face's parameters. */
+type Undecided = Readonly<{ t: number; box: ParameterBox }>;
+
+/**
+ * Where a ray meets the surface of a face, trimmed or not: each place goes to `consider`, which says whether it is a hit.
+ * On a Bézier set the search leaves out what lies behind a hit.
+ *
+ * @returns The places the search could not settle. `onAlong` is told of a piece the ray runs along, which it crosses at no
+ *   one place and which is not among them.
+ */
+// oxlint-disable-next-line max-params, complexity -- The face, the ray and where its crossings go; one case a surface kind.
+const onSurface = (
+  cache: PartCache,
+  { face, surface }: Readonly<{ face: number; surface: Surface }>,
+  ray: Ray,
+  consider: (t: number, u: number, v: number) => boolean,
+  onAlong?: () => void,
+): readonly Undecided[] => {
+  const [u0, u1, v0, v1] = faceParameterBox(cache.words, face);
   switch (surface.kind) {
     case 'plane': {
       const [origin, direction] = toLocal(surface.frame, ray);
@@ -305,32 +379,40 @@ const intersectFace = (cache: PartCache, face: number, ray: Ray): Hit[] => {
         const t = -origin[2] / direction[2];
         consider(t, origin[0] + t * direction[0], origin[1] + t * direction[1]);
       }
-      return hits;
+      if (Math.abs(direction[2]) <= lineSlope * Math.hypot(...direction) && Math.abs(origin[2]) <= lineDistance) {
+        onAlong?.();
+      }
+      return [];
     }
     case 'cylinder':
     case 'cone':
     case 'sphere': {
       const [o, d] = toLocal(surface.frame, ray);
-      let roots: number[];
+      let terms: readonly [number, number, number];
       if (surface.kind === 'cylinder') {
-        roots = quadratic(
-          d[0] ** 2 + d[1] ** 2,
-          2 * (o[0] * d[0] + o[1] * d[1]),
-          o[0] ** 2 + o[1] ** 2 - surface.radius ** 2,
-        );
+        terms = [d[0] ** 2 + d[1] ** 2, 2 * (o[0] * d[0] + o[1] * d[1]), o[0] ** 2 + o[1] ** 2 - surface.radius ** 2];
       } else if (surface.kind === 'sphere') {
-        roots = quadratic(dot(d, d), 2 * dot(o, d), dot(o, o) - surface.radius ** 2);
+        terms = [dot(d, d), 2 * dot(o, d), dot(o, o) - surface.radius ** 2];
       } else {
         // On the cone's nappe, x² + y² = (R + z·tan α)².
         const slope = Math.tan(surface.semiAngle);
         const { radius } = surface;
-        roots = quadratic(
+        terms = [
           d[0] ** 2 + d[1] ** 2 - (d[2] * slope) ** 2,
           2 * (o[0] * d[0] + o[1] * d[1]) - 2 * (radius + o[2] * slope) * d[2] * slope,
           o[0] ** 2 + o[1] ** 2 - (radius + o[2] * slope) ** 2,
-        );
+        ];
       }
-      for (const t of roots) {
+      // A straight line of the surface: how far the ray is off it neither changes nor is anything.
+      const [speed, size] = [Math.hypot(...d), surface.radius + Math.hypot(...o)];
+      if (
+        Math.abs(terms[0]) <= lineSlope * speed ** 2 &&
+        Math.abs(terms[1]) <= lineSlope * speed * size &&
+        Math.abs(terms[2]) <= lineDistance * size
+      ) {
+        onAlong?.();
+      }
+      for (const t of quadratic(...terms)) {
         const p = along(o, d, t);
         const u = wrap(Math.atan2(p[1], p[0]), u0, u1);
         if (surface.kind === 'cylinder') {
@@ -341,24 +423,21 @@ const intersectFace = (cache: PartCache, face: number, ray: Ray): Hit[] => {
           consider(t, u, p[2] / Math.cos(surface.semiAngle));
         }
       }
-      return hits;
+      return [];
     }
     case 'torus': {
-      intersectTorus(surface, ray, (t, p) => {
-        const rho = Math.hypot(p[0], p[1]);
-        consider(t, wrap(Math.atan2(p[1], p[0]), u0, u1), wrap(Math.atan2(p[2], rho - surface.major), v0, v1));
+      intersectTorus(surface, ray, {
+        onRoot(t, p) {
+          const rho = Math.hypot(p[0], p[1]);
+          consider(t, wrap(Math.atan2(p[1], p[0]), u0, u1), wrap(Math.atan2(p[2], rho - surface.major), v0, v1));
+        },
+        onAlong,
       });
-      return hits;
+      return [];
     }
     case 'bezierSet': {
-      for (const patch of surface.patches) {
-        for (const { t, box } of intersectPatch([surface.degreeU, surface.degreeV], patch, ray, consider)) {
-          if (!isTrimmedAway(cache, face, box)) {
-            hits.push({ t, u: (box[0] + box[1]) / 2, v: (box[2] + box[3]) / 2, face, isUndecided: true });
-          }
-        }
-      }
-      return hits;
+      const degrees = [surface.degreeU, surface.degreeV] as const;
+      return surface.patches.flatMap((patch) => intersectPatch(degrees, patch, ray, consider, onAlong));
     }
     case 'revgen': {
       for (let piece = 0; piece < surface.pieces; piece++) {
@@ -373,51 +452,84 @@ const intersectFace = (cache: PartCache, face: number, ray: Ray): Hit[] => {
           consider,
         );
       }
-      return hits;
+      return [];
     }
   }
 };
 
+/** The real roots of `c[0] + c[1]·x + …` on an interval, where it changes sign; it goes one way between its turns. */
+const signChanges = (coefficients: readonly number[], low: number, high: number): number[] => {
+  const value = (x: number): number => {
+    let sum = 0;
+    for (let index = coefficients.length - 1; index >= 0; index--) {
+      sum = sum * x + coefficients[index]!;
+    }
+    return sum;
+  };
+  if (coefficients.length < 2) {
+    return [];
+  }
+  const slope = coefficients.slice(1).map((coefficient, index) => coefficient * (index + 1));
+  const ends = [low, ...signChanges(slope, low, high), high];
+  const roots: number[] = [];
+  for (const [index, to] of ends.slice(1).entries()) {
+    let [a, b] = [ends[index]!, to];
+    const isUp = value(a) < 0;
+    if (isUp === value(b) < 0) {
+      continue;
+    }
+    for (let iteration = 0; iteration < 100; iteration++) {
+      const middle = (a + b) / 2;
+      if (value(middle) < 0 === isUp) {
+        a = middle;
+      } else {
+        b = middle;
+      }
+    }
+    roots.push((a + b) / 2);
+  }
+  return roots;
+};
+
+/** Every place where a ray goes through a torus. `onAlong` is told when it comes too near to touching one to say. */
 const intersectTorus = (
   surface: Extract<Surface, { kind: 'torus' }>,
   ray: Ray,
-  onRoot: (t: number, local: Vector3) => void,
+  { onRoot, onAlong }: Readonly<{ onRoot: (t: number, local: Vector3) => void; onAlong?: () => void }>,
 ): void => {
   const [o, d] = toLocal(surface.frame, ray);
   const { major, minor } = surface;
-  const value = (t: number): number => {
-    const p = along(o, d, t);
-    const q = dot(p, p) + major * major - minor * minor;
-    return q * q - 4 * major * major * (p[0] ** 2 + p[1] ** 2);
-  };
-  const span = quadratic(dot(d, d), 2 * dot(o, d), dot(o, o) - (major + minor) ** 2);
-  if (span.length < 2) {
+  const speed = Math.hypot(...d);
+  // From the place nearest to the centre, by arc length: (|p|² + R² − r²)² = 4R²(x² + y²) is a quartic with no cube.
+  const nearest = -dot(o, d) / speed ** 2;
+  const p = along(o, d, nearest);
+  const [x, y] = [d[0] / speed, d[1] / speed];
+  const reach = major + minor;
+  const half = reach * reach - dot(p, p);
+  if (half <= 0) {
     return;
   }
-  const start = Math.max(span[0]!, 0);
-  const end = Math.min(span[1]!, ray.tMax);
-  const steps = 4000;
-  let previousT = start;
-  let previous = value(start);
-  for (let step = 1; step <= steps; step++) {
-    const t = start + ((end - start) * step) / steps;
-    const current = value(t);
-    if (previous === 0 || previous * current < 0) {
-      let [a, b, fa] = [previousT, t, previous];
-      for (let iteration = 0; iteration < 80; iteration++) {
-        const middle = (a + b) / 2;
-        const fm = value(middle);
-        if (fa * fm <= 0) {
-          b = middle;
-        } else {
-          [a, fa] = [middle, fm];
-        }
-      }
-      const root = (a + b) / 2;
-      onRoot(root, along(o, d, root));
+  const constant = dot(p, p) + major * major - minor * minor;
+  const four = 4 * major * major;
+  const quartic = [
+    constant * constant - four * (p[0] ** 2 + p[1] ** 2),
+    -2 * four * (p[0] * x + p[1] * y),
+    2 * constant - four * (x * x + y * y),
+    0,
+    1,
+  ];
+  // Past the sphere around the torus, so that a crossing on it is between the ends.
+  const end = Math.sqrt(half) + reach * 1e-6;
+  if (onAlong !== undefined) {
+    const turns = signChanges([quartic[1]!, 2 * quartic[2]!, 0, 4], -end, end);
+    const doubt = 1e-12 * reach ** 4;
+    if (turns.some((s) => Math.abs(quartic[0]! + s * (quartic[1]! + s * (quartic[2]! + s * s))) <= doubt)) {
+      onAlong();
     }
-    previousT = t;
-    previous = current;
+  }
+  for (const s of signChanges(quartic, -end, end)) {
+    const t = nearest + s / speed;
+    onRoot(t, along(o, d, t));
   }
 };
 
@@ -652,6 +764,7 @@ const depthRange = (node: NetNode): [number, number] => {
  * @param patch - The patch.
  * @param ray - The ray.
  * @param consider - Takes a crossing, and returns whether it is a hit.
+ * @param onAlong - Told of a piece the ray runs along.
  * @returns The pieces that may still hold a nearer crossing when the search reached its limit, by their least `t` and
  *   their box in the face's parameters; none when it is complete.
  */
@@ -661,7 +774,8 @@ const intersectPatch = (
   patch: BezierPatch,
   ray: Ray,
   consider: (t: number, u: number, v: number) => boolean,
-): Array<Readonly<{ t: number; box: ParameterBox }>> => {
+  onAlong?: () => void,
+): Undecided[] => {
   const length = Math.hypot(...ray.direction);
   const axisZ = unit(ray.direction);
   const [u0, u1, v0, v1] = patch.box;
@@ -713,6 +827,7 @@ const intersectPatch = (
       const thinnest = Math.min(...widths);
       const [near, far] = depthRange(node);
       if (thinnest <= point && thinnest < alongSlope * (far - near) * lightest) {
+        onAlong?.();
         continue;
       }
       const [s0, s1, r0, r1] = node.box;
@@ -997,6 +1112,7 @@ export function intersectRay(
   options: IntersectOptions = {},
 ): RayHit | undefined {
   const words = table.words(-1, 'instances');
+  const { accept } = options;
   let best: RayHit | undefined;
   let isUndecided = false;
   for (const [instance, entry] of table.header.instances.entries()) {
@@ -1008,22 +1124,25 @@ export function intersectRay(
     if (!local) {
       continue;
     }
+    const rayHitOf = ({ face, t, u, v, isUndecided: isUnsettled }: Hit): RayHit => ({
+      instance,
+      part: entry.part,
+      face,
+      t,
+      point: along(origin, direction, t),
+      u,
+      v,
+      ...(isUnsettled && { isUndecided: true }),
+    });
     const hit = castPart(partCache(table, entry.part), {
       origin: local[0],
       direction: local[1],
       tMax: best?.t ?? options.tMax ?? Infinity,
+      ...(accept && { accept: (candidate: Hit) => accept(rayHitOf(candidate)) }),
     });
     if (hit && (!best || hit.t < best.t)) {
       isUndecided = hit.isUndecided ?? false;
-      best = {
-        instance,
-        part: entry.part,
-        face: hit.face,
-        t: hit.t,
-        point: along(origin, direction, hit.t),
-        u: hit.u,
-        v: hit.v,
-      };
+      best = rayHitOf(hit);
     }
   }
   if (best && isUndecided) {
@@ -1032,4 +1151,57 @@ export function intersectRay(
     );
   }
   return best;
+}
+
+/**
+ * A place where a ray crosses the surface of a face.
+ *
+ * @public
+ */
+export type SurfaceCrossing = Readonly<{ t: number; u: number; v: number }>;
+
+/**
+ * Every place where a ray crosses the surface of a face, for a caller that counts them.
+ *
+ * The trims are not looked at: a crossing at parameters the face does not reach is among them. One on the border of two
+ * patches, or where the search halves one, is there once for each. The caller decides which of them are on the face.
+ *
+ * @param table - The table.
+ * @param place - The part and its face.
+ * @param origin - The ray origin in the part's frame.
+ * @param direction - The ray direction (any length; `t` is in its units).
+ * @returns The crossings, in no order; `undefined` when the ray runs along the surface or the search reached its limit, so
+ *   that no list is known to be whole.
+ * @public
+ */
+// oxlint-disable-next-line max-params -- A ray is an origin and a direction, as in intersectRay.
+export function crossSurface(
+  table: FaceTable,
+  { part, face }: Readonly<{ part: number; face: number }>,
+  origin: Vector3,
+  direction: Vector3,
+): readonly SurfaceCrossing[] | undefined {
+  const cache = partCache(table, part);
+  const surface = surfaceOf(cache, face);
+  // A `revgen` face is searched from seeds, which proves no list whole.
+  if (!surface || surface.kind === 'revgen') {
+    return undefined;
+  }
+  // Every limit of the search is a length, so the search goes by length.
+  const size = Math.hypot(...direction);
+  const crossings: SurfaceCrossing[] = [];
+  const state = { isAlong: false };
+  const undecided = onSurface(
+    cache,
+    { face, surface },
+    { origin, direction: [direction[0] / size, direction[1] / size, direction[2] / size], tMax: Infinity },
+    (t, u, v) => {
+      crossings.push({ t: t / size, u, v });
+      return false;
+    },
+    () => {
+      state.isAlong = true;
+    },
+  );
+  return state.isAlong || undecided.length > 0 ? undefined : crossings.filter(({ t }) => t * size > minimumT);
 }

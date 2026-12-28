@@ -31,7 +31,7 @@
  */
 
 import type { ChatStatus } from 'ai';
-import { desktopAgentHostId } from '@taucad/project-core/agent-host-id';
+import { desktopAgentHostId, agentHostIdSchema } from '@taucad/project-core/agent-host-id';
 import { replaceEqualDeep } from '@tanstack/react-query';
 import { Topic } from '@taucad/events';
 import { ObservationService } from '@taucad/fs-client/observation-service';
@@ -63,6 +63,7 @@ import { settleQueuedSend } from '#lib/queued-send-outcome.js';
 import type { QueuedSendOutcome } from '#lib/queued-send-outcome.js';
 import { chatSessionMachine, selectChatGesture, selectChatTurn } from '#machines/chat-session.machine.js';
 import type {
+  AttemptLookupInput,
   ChatLogAtGesture,
   ChatRequest,
   ChatSessionActorRef,
@@ -154,12 +155,22 @@ import type { AgentLiveEvent, ChatLedger, RowKey } from '@taucad/agent-host';
 import {
   generateCommandId,
   generateMessageId,
+  messageIdSchema,
   generateRunId,
   refusalOf,
   runIdSchema,
   startCommandIdOf,
+  interruptIdSchema,
 } from '@taucad/agent-host/wire';
-import type { ChatId, CommandAnswer, CommandId, HostCommand, RunId } from '@taucad/agent-host/wire';
+import type {
+  ChatId,
+  CommandAnswer,
+  CommandId,
+  HostCommand,
+  RunId,
+  InterruptId,
+  StoredRunId,
+} from '@taucad/agent-host/wire';
 import type { ChatStartupRequestId } from '@taucad/project-core/chat-id';
 import { commandableChatIdOf, hostChatIdOf } from '#services/agent-chat-id.js';
 import type { OwnSegmentSource, OwnSegmentVerdict } from '#services/chat-own-segment-source.js';
@@ -191,6 +202,10 @@ import { logFacts, presentationErrorFacts } from '#services/chat-presentation-di
 import { selectVisibleChatStatus } from '#services/chat-visible-status.js';
 import { ChatRatings } from '#services/chat-rating.js';
 import { withChatRatingLock } from '@taucad/chat-ui/db/chat-rating-store';
+import type { CreditOperationId } from '@taucad/project-core/credit-operation-id';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
+import type { MessageId } from '@taucad/project-core/chat-history-id';
+import { routeIdOrUndefined } from '@taucad/project-library/types/project-library.types';
 
 /** Retries of a transiently failed watch or transcript before it is latched as failed, per run. */
 
@@ -266,9 +281,9 @@ export type ChatRecordWrites = {
  * project reads nothing.
  */
 export type ChatSessionDeps = {
-  getChat: (chatId: ChatId, projectId?: string) => Promise<ChatEntity | undefined>;
+  getChat: (chatId: ChatId, projectId?: WorkingCopyId) => Promise<ChatEntity | undefined>;
   /** The record writes of the working copy a project route names. */
-  chatRecordsOf: (projectId: string) => ChatRecordWrites;
+  chatRecordsOf: (projectId: WorkingCopyId) => ChatRecordWrites;
   /**
    * The worker filesystem client. It reaches the Home workspace's
    * `/.tau/composers` records and each project's `.tau/chats` attachments from
@@ -283,7 +298,7 @@ export type ChatSessionDeps = {
   adoptLegacyChatPlacement?:
     | ((
         chatId: ChatId,
-        projectId: string | undefined,
+        projectId: WorkingCopyId | undefined,
         accept: (hostId: AgentHostId) => Promise<boolean>,
       ) => Promise<AgentHostId | undefined>)
     | undefined;
@@ -307,7 +322,7 @@ export type ChatSessionDeps = {
    * pull answers it (round 27): `false` where it was refused `CHAT_NOT_SHARED`. Absent: nothing is asked, and the run
    * holds until a pull happens anyway.
    */
-  pullRemote?: ((projectId: string, chatId: ChatId) => Promise<boolean>) | undefined;
+  pullRemote?: ((projectId: WorkingCopyId, chatId: ChatId) => Promise<boolean>) | undefined;
   /** Acknowledged observation through the root owning the chat records. */
   watchRecordFile?: (
     path: string,
@@ -420,7 +435,7 @@ export type CachedMessagePresentation = MessagePresentation & {
 
 /** A gesture the host accepted (`durable`) before the page folded its run's first row (T2, accepted gesture). */
 type AcceptedGesture = Readonly<{
-  runId: string;
+  runId: StoredRunId;
   request: Extract<ChatRequest, { kind: 'send' | 'edit' | 'regenerate' }>;
 }>;
 
@@ -563,7 +578,7 @@ export const presentMessages = (
 };
 
 export type ChatHistoricalUsage = Readonly<{
-  operationIds: readonly string[];
+  operationIds: readonly CreditOperationId[];
   lastActivityAt: number;
   inputTokens: number;
   outputTokens: number;
@@ -711,7 +726,7 @@ const usageOf = (messages: readonly MyUIMessage[]): ChatHistoricalUsage => {
   if (messages.length === 0) {
     return emptyHistoricalUsage;
   }
-  const ids = new Set<string>();
+  const ids = new Set<CreditOperationId>();
   let lastActivityAt = 0;
   let inputTokens = 0;
   let outputTokens = 0;
@@ -825,7 +840,7 @@ type InternalSession = ChatSession & {
    * *departing* (the cue reads it as starting, and it cannot be edited) only until the log has its request (`logged`),
    * and a Stop aims at its run until that run ends.
    */
-  handedOff: Readonly<{ message: MyUIMessage; runId: string; logged?: true }> | undefined;
+  handedOff: Readonly<{ queueId: MessageId; message: MyUIMessage; runId: StoredRunId; logged?: true }> | undefined;
   dispatchTask: Promise<void> | undefined;
   /** The chat's machine as the root this store started; `stateActorRef` is the same actor. */
   readonly chatRoot: Actor<typeof chatSessionMachine>;
@@ -877,7 +892,7 @@ type InternalSession = ChatSession & {
    * meanwhile is aimed at it, as the store's copy of the command aimed it (TD5). A turn an earlier release let go
    * leaves it unset.
    */
-  runRefusedWithCommandOut: string | undefined;
+  runRefusedWithCommandOut: StoredRunId | undefined;
   /** The seed's start asked for its turn and no dispatch, admission end or L3 refusal has followed (TD5). */
   seedAwaitsDispatch: boolean;
   /**
@@ -897,20 +912,20 @@ type InternalSession = ChatSession & {
    * log shows the host took it back (`TURN_WITHDRAWN`), however the Stop itself settled meanwhile: the keyed cancel may
    * land after this page let go of it.
    */
-  takeBackRunId: string | undefined;
+  takeBackRunId: StoredRunId | undefined;
   /** The stopped or refused send being offered back to the composer: it is no longer queued, so the strip omits it. */
-  offering: string | undefined;
+  offering: MessageId | undefined;
   /** The prepared send the host last refused with an owner wait, sent again by its key once its backoff runs out. */
   hostWait: HostWait | undefined;
   /**
    * R1 (HA-I4): the queued entry whose command was prepared for another placement than the one this page reaches now,
    * so it is never replayed here; it waits for the person's Remove or *Send here instead*.
    */
-  pinnedElsewhere?: Readonly<{ queueId: string; placement: string }>;
+  pinnedElsewhere?: Readonly<{ queueId: MessageId; placement: string }>;
   /** The live run this page saw before it had model text, so its first text can be timed (T10). */
   presentationWatch: string | undefined;
   /** The newest live run whose first model text this page has timed, or found already showing (T10). */
-  presentedRunId: string | undefined;
+  presentedRunId: StoredRunId | undefined;
   status: ChatStatus;
   /** The awaiting fact the sidebar row last read (TD4 rule 2), so `#refreshStatus` wakes it when only that moved. */
   rowAwaits: boolean;
@@ -921,7 +936,7 @@ type InternalSession = ChatSession & {
    */
   lastRead: ChatProjection | undefined;
   /** The project this chat belongs to, from its caller (PV-S4, L3 D9); never from focus. */
-  readonly projectId: string;
+  readonly projectId: WorkingCopyId;
   /** The chat machine's turn emits, subscribed once when its root is created. */
   turnSubscriptions: Array<{ unsubscribe: () => void }>;
   /** Read the chat's waits now (`#bindChatWaits`); bound with the root. */
@@ -943,11 +958,11 @@ export type ChatSessionLivenessSnapshot = Readonly<{
     Record<
       string,
       Readonly<{
-        projectId: string | undefined;
+        projectId: WorkingCopyId | undefined;
         status: ChatStatus;
         phase: ProjectedRunPhase;
         machineState: unknown;
-        activeRunId: string | undefined;
+        activeRunId: StoredRunId | undefined;
       }>
     >
   >;
@@ -1038,7 +1053,7 @@ const commandableRunId = (runId: string): RunId | undefined => runIdSchema.safeP
 export const startupRunIdOf = ({ id }: Pick<ChatStartupRequest, 'id'>): RunId =>
   runIdSchema.parse(`${idPrefix.run}_${id.slice(idPrefix.chatStartupRequest.length + 1)}`);
 
-const steerTargetEnded = (answer: CommandAnswer, runId: string): boolean =>
+const steerTargetEnded = (answer: CommandAnswer, runId: StoredRunId): boolean =>
   answer.status === 'refused' &&
   (answer.code === 'RUN_NOT_LIVE' ||
     (answer.code === 'CHAT_RUN_LIVE' && answer.details?.['runId'] !== undefined && answer.details['runId'] !== runId));
@@ -1064,9 +1079,9 @@ const unprepared = (item: QueuedChatMessage): QueuedChatMessage => {
  * outbox, and it is sent again by the same key once `due`.
  */
 type HostWait = Readonly<{
-  queueId: string;
-  commandId: string;
-  runId: string;
+  queueId: MessageId;
+  commandId: CommandId;
+  runId: StoredRunId;
   /** Refusals of this command in a row, which set the next backoff. */
   attempt: number;
   /** The backoff ran out, so the outbox may send it again. */
@@ -1107,16 +1122,16 @@ type PendingStop = Readonly<{
    * The departing send being taken back before the host has it: nothing delivers it while its removal waits for the
    * delivery lock.
    */
-  withdrawing: string | undefined;
+  withdrawing: MessageId | undefined;
   /**
    * The run this Stop must end once the log has it: a send taken back, prepared or handed over when Stop was pressed,
    * or the command then in flight. Otherwise the log's current run when the cancel goes out.
    */
-  target: string | undefined;
+  target: StoredRunId | undefined;
   /** The run whose cancel was sent, so a reattach or a log update never sends it twice. */
-  sent: string | undefined;
+  sent: StoredRunId | undefined;
   /** The cancel command this Stop sent: its answer settles this Stop and never a later one for the same run. */
-  cancelId: string | undefined;
+  cancelId: CommandId | undefined;
   /**
    * What the log showed when the sidebar's Stop was pressed (turn reduction TD4 rule 1): read only by
    * {@link ChatSessionStore.getChatPageFacts}, so a targeted sidebar Stop reads "Stopped" while the log still shows its
@@ -1234,7 +1249,7 @@ export type ChatSessionStoreOptions = Pick<ActorOptions<AnyActorLogic>, 'clock' 
      * to its live session again. Focus never names a chat's project: its caller does (PV-S4, L3 D9).
      */
     focusedProject?: Readonly<{
-      get: () => string | undefined;
+      get: () => WorkingCopyId | undefined;
       subscribe: (listener: () => void) => () => void;
     }>;
     /**
@@ -1265,7 +1280,7 @@ const connectionPlacement = (placement: { hostId?: string } | undefined): string
 type ObservedChat = {
   /** The copy's chat this observes ({@link ChatKey}); its route key is {@link ObservedChat.projectId}. */
   readonly key: ChatKey;
-  projectId: string;
+  projectId: WorkingCopyId;
   refs: number;
   attachment?: Actor<typeof hostAttachment>;
   /** Placement of that live connection, not the chat's desired execution. */
@@ -1398,7 +1413,7 @@ type ProjectHostConnector = Readonly<{
   placement?: (chatId: ChatId) => Promise<{ hostId: ReturnType<typeof daemonPlacementOf> } | undefined>;
   stoppability?: (chatId: ChatId) => Promise<'stoppable' | 'other-build' | 'background-window'>;
   /** The page showed a live run's model text at `at` (T10); best effort, and only the project's host reports it. */
-  presented?: (chatId: ChatId, runId: string, at: number) => Promise<void>;
+  presented?: (chatId: ChatId, runId: StoredRunId, at: number) => Promise<void>;
 }>;
 
 /** A client that may say when a file last changed on this device (the worker filesystem's metadata-only stat). */
@@ -1420,8 +1435,11 @@ const receivedAtOf = async (client: SegmentStatClient, path: string): Promise<Re
 };
 
 /* The attempt route, asked with the page's session cookie while a chat waits on a pending model attempt (RA-R1). */
-const modelAttemptLookup = createAsyncLogic<'settled' | 'waiting', { readonly attemptId: string }>({
+const modelAttemptLookup = createAsyncLogic<'settled' | 'waiting', AttemptLookupInput>({
   run: async ({ input, signal }) => {
+    if (input.attemptId === '') {
+      return 'waiting';
+    }
     const answer = await lookUpModelAttempt({ apiBaseUrl: ENV.TAU_API_URL, attemptId: input.attemptId, signal });
     signal.throwIfAborted();
     return answer;
@@ -1576,7 +1594,7 @@ export class ChatSessionStore {
    * ran it stays `busy` forever — never idle-closable, never a budget
    * candidate, *Close* asking for the life of the document.
    */
-  readonly #projectSessions = new Map<string, ProjectSessionActorRef>();
+  readonly #projectSessions = new Map<WorkingCopyId, ProjectSessionActorRef>();
   /** One unread record per project (D2, D9), kept for the store's lifetime. */
   readonly #unreadRecords = new Map<string, UnreadRecord>();
   /**
@@ -1591,7 +1609,7 @@ export class ChatSessionStore {
   readonly #projectionFrames = new Map<ChatKey, () => void>();
   readonly #frame: (callback: () => void) => () => void;
   readonly #inactiveProjections = new ChatKeyed<{
-    projectId: string;
+    projectId: WorkingCopyId;
     actor: Actor<typeof chatProjectionLogic>;
     weight: number;
   }>();
@@ -1705,8 +1723,9 @@ export class ChatSessionStore {
             this.#bindProjectSession(projectId, undefined);
           }
         }
-        for (const [projectId, ref] of Object.entries(live)) {
-          if (this.#projectSessions.get(projectId) !== ref) {
+        for (const [key, ref] of Object.entries(live)) {
+          const projectId = routeIdOrUndefined(key);
+          if (projectId !== undefined && this.#projectSessions.get(projectId) !== ref) {
             this.#bindProjectSession(projectId, ref);
           }
         }
@@ -1814,7 +1833,7 @@ export class ChatSessionStore {
   }
 
   /** Observe a listed chat's log without acquiring its SDK transcript or composer. @public */
-  public observe(chatId: ChatId, projectId: string): () => void {
+  public observe(chatId: ChatId, projectId: WorkingCopyId): () => void {
     // The registration probe, and a chat this tab already crashed on, is not owned by one project.
     if (isUnownedChatObservation(chatId)) {
       return () => undefined;
@@ -1856,12 +1875,12 @@ export class ChatSessionStore {
   }
 
   /** IDs whose projection is observed for this project, including unopened chats. @public */
-  public observedChatIdsOf(projectId: string): readonly ChatId[] {
+  public observedChatIdsOf(projectId: WorkingCopyId): readonly ChatId[] {
     return [...this.#observed].filter(([, chat]) => chat.projectId === projectId).map(([key]) => key.chatId);
   }
 
   /** Refold fetched foreign log files into the one transcript projection; never cache their bytes in chat.json. @public */
-  public async refreshRemoteSegments(chatId: ChatId, projectId: string): Promise<void> {
+  public async refreshRemoteSegments(chatId: ChatId, projectId: WorkingCopyId): Promise<void> {
     const key = this.#keyOf(chatId, projectId);
     const observation = this.#remoteObservations.get(key);
     if (observation === undefined) {
@@ -1888,7 +1907,7 @@ export class ChatSessionStore {
 
   /** Publish the active project's real W6 connector to every listed chat. @public */
   public publishProjectHostConnector(
-    projectId: string,
+    projectId: WorkingCopyId,
     connect: ProjectHostConnector['connect'],
     extras: Pick<ProjectHostConnector, 'placement' | 'stoppability' | 'presented'> = {},
   ): () => void {
@@ -2067,7 +2086,7 @@ export class ChatSessionStore {
   /** Answer only an interrupt the caught-up host log still holds, including after reload. @public */
   public async respondToProjectedApproval(
     chatId: ChatId | ChatKey,
-    interruptId: string,
+    interruptId: InterruptId,
     decision: Readonly<{
       approved: boolean;
       reason?: string;
@@ -2095,7 +2114,7 @@ export class ChatSessionStore {
       payload: {
         chatId: commandableChatIdOf(key.chatId),
         runId,
-        interruptId,
+        interruptId: interruptIdSchema.parse(interruptId),
         outcome: decision.approved ? 'approved' : 'denied',
         ...(decision.optionId === undefined ? {} : { optionId: decision.optionId }),
         ...(decision.reason === undefined ? {} : { payload: { reason: decision.reason } }),
@@ -2121,7 +2140,7 @@ export class ChatSessionStore {
   }
 
   /** Classify every observed live run before Close asks, without sending a command or taking a lock. @public */
-  public async getProjectClosePlan(projectId: string): Promise<ProjectClosePlan> {
+  public async getProjectClosePlan(projectId: WorkingCopyId): Promise<ProjectClosePlan> {
     const version = (this.#projectRunVersions.get(projectId) ?? 0) + 1;
     this.#projectRunVersions.set(projectId, version);
     const connector = this.#projectHostConnectors.get(projectId);
@@ -2236,7 +2255,7 @@ export class ChatSessionStore {
    * @param projectId - The chat's project, from its caller: focus never names it (PV-S4, L3 D9).
    * @returns The retained chat session.
    */
-  public acquire(chatId: ChatId, projectId: string): ChatSession {
+  public acquire(chatId: ChatId, projectId: WorkingCopyId): ChatSession {
     /* One session per working copy (audit row 22): this copy's chat, whatever another copy holds under its id. */
     const key = this.#keyOf(chatId, projectId);
     this.#inactiveProjections.delete(key);
@@ -2549,7 +2568,7 @@ export class ChatSessionStore {
   }
 
   /** Exact usage can be read only after both the host log and foreign segments reached this projection. */
-  public historicalUsageReady(chatId: ChatId, projectId: string): boolean {
+  public historicalUsageReady(chatId: ChatId, projectId: WorkingCopyId): boolean {
     const key = this.#keyOf(chatId, projectId);
     const projection = this.#projectionContext(key);
     return (
@@ -2633,7 +2652,7 @@ export class ChatSessionStore {
     const { afterTerminalRunId, steerRunId } = gesture.queueIntent ?? this.captureMessageQueueIntent(key);
     const execution = gesture.execution ?? (await this.getChatExecution(key));
     const item: QueuedChatMessage = {
-      id: gesture.message.id,
+      id: messageIdSchema.parse(gesture.message.id),
       requestId: gesture.requestId ?? generateRunId(),
       message: gesture.message,
       ...(afterTerminalRunId === undefined ? {} : { afterTerminalRunId }),
@@ -2715,7 +2734,7 @@ export class ChatSessionStore {
    * @public
    */
   public earlyOutbox(
-    projectId: string,
+    projectId: WorkingCopyId,
     chatId: ChatId | undefined,
   ): Readonly<{ store: ChatMessageQueueStore; path: string }> {
     const { client, queueLock } = this.#deps;
@@ -2738,7 +2757,7 @@ export class ChatSessionStore {
    * @public
    */
   public async queueEarlySend(
-    projectId: string,
+    projectId: WorkingCopyId,
     chatId: ChatId | undefined,
     text: string,
   ): Promise<ChatMessageQueueRecord> {
@@ -2778,7 +2797,7 @@ export class ChatSessionStore {
    * @returns Whether anything was stamped for this chat.
    * @public
    */
-  public async movePendingSends(projectId: string, chatId: ChatId): Promise<boolean> {
+  public async movePendingSends(projectId: WorkingCopyId, chatId: ChatId): Promise<boolean> {
     const key = this.#keyOf(chatId, projectId);
     const projection = this.#projectionContext(key);
     const ledger = projection !== undefined && selectCaughtUp(projection) ? projection.ledger : undefined;
@@ -2804,7 +2823,7 @@ export class ChatSessionStore {
    * @returns Their tab ids, each once.
    * @public
    */
-  public async pendingSendTabs(projectId: string): Promise<readonly string[]> {
+  public async pendingSendTabs(projectId: WorkingCopyId): Promise<readonly string[]> {
     const own = outboxTab();
     const { items } = await this.earlyOutbox(projectId, undefined).store.read();
     return [
@@ -2848,7 +2867,7 @@ export class ChatSessionStore {
   }
 
   /** Edit or remove an unsent entry under the same lock used by delivery. */
-  public async editQueuedMessage(chatId: ChatId | ChatKey, id: string, text: string | undefined): Promise<void> {
+  public async editQueuedMessage(chatId: ChatId | ChatKey, id: MessageId, text: string | undefined): Promise<void> {
     const key = this.#keyOf(chatId);
     const session = this.#sessions.get(key);
     if (session === undefined) {
@@ -2937,19 +2956,25 @@ export class ChatSessionStore {
    */
   public pinnedElsewhereOf(
     chatId: ChatId | ChatKey,
-  ): Readonly<{ queueId: string; hostId: string | undefined }> | undefined {
+  ): Readonly<{ queueId: MessageId; hostId: AgentHostId | undefined }> | undefined {
     const key = this.#keyOf(chatId);
     const pinned = this.#sessions.get(key)?.pinnedElsewhere;
     return pinned === undefined
       ? undefined
       : {
           queueId: pinned.queueId,
-          hostId: pinned.placement.startsWith('host:') ? pinned.placement.slice('host:'.length) : undefined,
+          hostId: pinned.placement.startsWith('host:')
+            ? agentHostIdSchema.safeParse(pinned.placement.slice('host:'.length)).data
+            : undefined,
         };
   }
 
   /** Move one unsent entry before another, or to the end, preserving its identity. */
-  public async moveQueuedMessage(chatId: ChatId | ChatKey, id: string, beforeId: string | undefined): Promise<void> {
+  public async moveQueuedMessage(
+    chatId: ChatId | ChatKey,
+    id: MessageId,
+    beforeId: MessageId | undefined,
+  ): Promise<void> {
     const key = this.#keyOf(chatId);
     const session = this.#sessions.get(key);
     if (session === undefined) {
@@ -2960,7 +2985,7 @@ export class ChatSessionStore {
   }
 
   /** Persist an explicit interruption targeted only at the run the person observed. */
-  public async steerQueuedMessage(chatId: ChatId | ChatKey, id: string): Promise<void> {
+  public async steerQueuedMessage(chatId: ChatId | ChatKey, id: MessageId): Promise<void> {
     const key = this.#keyOf(chatId);
     const session = this.#sessions.get(key);
     const projection = this.#projectionContext(key);
@@ -3064,7 +3089,7 @@ export class ChatSessionStore {
    * @param facts - Its dirty, sync and branch facts.
    * @public
    */
-  public setRevisionFacts(projectId: string, facts: ChatRevisionFacts): void {
+  public setRevisionFacts(projectId: WorkingCopyId, facts: ChatRevisionFacts): void {
     /* Each fact re-enters its region and announces the chat's status, so the same facts again tell no chat. */
     const stored = this.#revisionFacts.get(projectId);
     if (replaceEqualDeep(stored, facts) === stored) {
@@ -3085,7 +3110,7 @@ export class ChatSessionStore {
    * @returns Each live chat's machine by chat id.
    * @public
    */
-  public chatRootsOf(projectId: string): ReadonlyMap<ChatId, ChatSessionActorRef> {
+  public chatRootsOf(projectId: WorkingCopyId): ReadonlyMap<ChatId, ChatSessionActorRef> {
     return new Map(
       [...this.#sessions.values()]
         .filter((session) => session.projectId === projectId)
@@ -3142,11 +3167,11 @@ export class ChatSessionStore {
    * @returns The departing message's id, or `undefined` when nothing is leaving.
    * @public
    */
-  public departingSendOf(chatId: ChatId | ChatKey): string | undefined {
+  public departingSendOf(chatId: ChatId | ChatKey): MessageId | undefined {
     const key = this.#keyOf(chatId);
     const session = this.#sessions.get(key);
     const handedOff = session?.handedOff;
-    return session?.departing?.id ?? (handedOff?.logged === true ? undefined : handedOff?.message.id);
+    return session?.departing?.id ?? (handedOff?.logged === true ? undefined : handedOff?.queueId);
   }
   /**
    * The id of the send the queue strip leaves out: the departing send ({@link ChatSessionStore.departingSendOf}), or a
@@ -3156,7 +3181,7 @@ export class ChatSessionStore {
    * @returns The entry's id, or `undefined`.
    * @public
    */
-  public unqueuedSendOf(chatId: ChatId | ChatKey): string | undefined {
+  public unqueuedSendOf(chatId: ChatId | ChatKey): MessageId | undefined {
     const key = this.#keyOf(chatId);
     const session = this.#sessions.get(key);
     return this.departingSendOf(key) ?? session?.stop?.withdrawing ?? session?.offering;
@@ -3364,7 +3389,7 @@ export class ChatSessionStore {
    * @returns The running record actor.
    * @public
    */
-  public unreadRecordRef(projectId: string): ComposerRecordRef {
+  public unreadRecordRef(projectId: WorkingCopyId): ComposerRecordRef {
     return this.#unreadRecord(projectId).ref;
   }
 
@@ -3402,7 +3427,7 @@ export class ChatSessionStore {
    * @param projectId - The project being permanently deleted.
    * @public
    */
-  public async removeProject(projectId: string): Promise<void> {
+  public async removeProject(projectId: WorkingCopyId): Promise<void> {
     const chatIds = new Set([
       ...[...this.#inactiveProjections].filter(([, entry]) => entry.projectId === projectId).map(([id]) => id),
       ...[...this.#observed].filter(([, entry]) => entry.projectId === projectId).map(([id]) => id),
@@ -3708,7 +3733,7 @@ export class ChatSessionStore {
   }
 
   /** Bind the focused project's chats to its live session again, as focus arrives there (A7b). */
-  #bindFocusedProject(projectId: string | undefined): void {
+  #bindFocusedProject(projectId: WorkingCopyId | undefined): void {
     if (projectId === undefined) {
       return;
     }
@@ -3716,7 +3741,7 @@ export class ChatSessionStore {
   }
 
   /* Bind one live project's session as the registry reports it, or forget it when it closes (A7c). */
-  #bindProjectSession(projectId: string, ref: ProjectSessionActorRef | undefined): void {
+  #bindProjectSession(projectId: WorkingCopyId, ref: ProjectSessionActorRef | undefined): void {
     if (ref === undefined) {
       this.#projectSessions.delete(projectId);
     } else {
@@ -3818,7 +3843,7 @@ export class ChatSessionStore {
   async #connectQueuedCommand(
     session: InternalSession,
     connector: ProjectHostConnector,
-    { queueId, signal }: { queueId: string; signal: AbortSignal },
+    { queueId, signal }: { queueId: MessageId; signal: AbortSignal },
   ): ReturnType<ProjectHostConnector['connect']> {
     const client = await this.#connectForCommand(session.key, connector);
     try {
@@ -4201,7 +4226,11 @@ export class ChatSessionStore {
    */
   #holdForHost(
     session: InternalSession,
-    { queueId, command, refusal }: Readonly<{ queueId: string; command: QueuedStartCommand; refusal: CommandRefusal }>,
+    {
+      queueId,
+      command,
+      refusal,
+    }: Readonly<{ queueId: MessageId; command: QueuedStartCommand; refusal: CommandRefusal }>,
   ): void {
     const previous = session.hostWait;
     const same = previous?.commandId === command.commandId ? previous : undefined;
@@ -4327,7 +4356,7 @@ export class ChatSessionStore {
    * Drop the command a refused send was pinned to (H-1). Only that command: an entry that has since been prepared again
    * or delivered is left as it is. A failed write leaves the pin, which the outbox shows as undelivered, as before.
    */
-  async #unpinRefusedSend(session: InternalSession, queueId: string, commandId: string): Promise<void> {
+  async #unpinRefusedSend(session: InternalSession, queueId: MessageId, commandId: string): Promise<void> {
     try {
       await session.messageQueueStore.update((record) =>
         record.items.some((item) => item.id === queueId && item.command?.commandId === commandId)
@@ -4352,7 +4381,7 @@ export class ChatSessionStore {
     this.#remoteReadVersions.set(key, (this.#remoteReadVersions.get(key) ?? 0) + 1);
   }
 
-  #startRemoteObservation(key: ChatKey, projectId: string): boolean {
+  #startRemoteObservation(key: ChatKey, projectId: WorkingCopyId): boolean {
     const watch = this.#deps.watchRecordFile;
     if (watch === undefined) {
       return false;
@@ -4531,7 +4560,7 @@ export class ChatSessionStore {
     this.#invalidateRemoteRead(key);
   }
 
-  async #refreshRemoteSegmentsSafely(chatId: ChatId, projectId: string): Promise<void> {
+  async #refreshRemoteSegmentsSafely(chatId: ChatId, projectId: WorkingCopyId): Promise<void> {
     try {
       await this.refreshRemoteSegments(chatId, projectId);
     } catch (error) {
@@ -4958,12 +4987,12 @@ export class ChatSessionStore {
    */
   #handOff(
     session: InternalSession,
-    { queueId, message, runId }: Readonly<{ queueId: string; message: MyUIMessage; runId: string }>,
+    { queueId, message, runId }: Readonly<{ queueId: MessageId; message: MyUIMessage; runId: StoredRunId }>,
   ): void {
     if (session.departing?.id !== queueId) {
       return;
     }
-    session.handedOff = { message, runId };
+    session.handedOff = { queueId, message, runId };
     const projection = this.#projectionContext(session.key);
     if (projection !== undefined) {
       this.#settleHandedOff(session, projection);
@@ -4999,7 +5028,7 @@ export class ChatSessionStore {
    * @param accepted - The host just accepted this page's command for the run, so an ended attempt this page's log
    *   still shows is the one before it (a resume shares its run id), not proof that nothing runs.
    */
-  async #cancelSessionRun(session: InternalSession, target?: string, accepted = false): Promise<void> {
+  async #cancelSessionRun(session: InternalSession, target?: StoredRunId, accepted = false): Promise<void> {
     if (session.stop === undefined) {
       return;
     }
@@ -5120,7 +5149,7 @@ export class ChatSessionStore {
   /** Whether the cancel `cancelId` is still the pending Stop's, and the attempt it aimed at is still the live one. */
   #ownsLiveAttempt(
     session: InternalSession,
-    { cancelId, runId, attempt }: Readonly<{ cancelId: string; runId: string; attempt: number | undefined }>,
+    { cancelId, runId, attempt }: Readonly<{ cancelId: CommandId; runId: StoredRunId; attempt: number | undefined }>,
   ): boolean {
     if (sentCancel(session) !== cancelId) {
       return false;
@@ -5447,7 +5476,7 @@ export class ChatSessionStore {
    * @returns The release, called at the session's disposal.
    */
   #watchChatRecord(
-    projectId: string,
+    projectId: WorkingCopyId,
     chatId: ChatId,
     persistence: Pick<ChatSession['persistenceActorRef'], 'send'>,
   ): () => void {
@@ -7033,7 +7062,7 @@ export class ChatSessionStore {
    * time; it reads the fold (T3), not any one component, and a run that was already streaming or ended before this
    * page saw it is not timed, so replayed history never counts as shown.
    */
-  #timePresentation(session: InternalSession, runId: string): void {
+  #timePresentation(session: InternalSession, runId: StoredRunId): void {
     if (session.presentedRunId === runId) {
       return;
     }
@@ -7255,7 +7284,7 @@ export class ChatSessionStore {
     this.#chatTopics.get(session.chatId)?.emit();
   }
 
-  async #clearAcceptedSeed(chatId: ChatId, projectId: string, requestId: ChatStartupRequestId): Promise<void> {
+  async #clearAcceptedSeed(chatId: ChatId, projectId: WorkingCopyId, requestId: ChatStartupRequestId): Promise<void> {
     try {
       await this.#deps.chatRecordsOf(projectId).consumeChatStartupRequest(chatId, requestId);
     } catch (error) {
@@ -7264,7 +7293,7 @@ export class ChatSessionStore {
   }
 
   /** Refresh one project's run snapshot only when its projected run identities or classifications moved. */
-  #refreshProjectRuns(projectId: string): void {
+  #refreshProjectRuns(projectId: WorkingCopyId): void {
     const owner = this.#projectSessions.get(projectId);
     if (owner === undefined) {
       return;
@@ -7293,7 +7322,7 @@ export class ChatSessionStore {
     void this.#classifyProjectRuns(projectId);
   }
 
-  async #classifyProjectRuns(projectId: string): Promise<void> {
+  async #classifyProjectRuns(projectId: WorkingCopyId): Promise<void> {
     try {
       await this.getProjectClosePlan(projectId);
     } catch (error) {
@@ -7301,7 +7330,7 @@ export class ChatSessionStore {
     }
   }
 
-  #publishProjectRunPlan(projectId: string, plan: ProjectClosePlan): void {
+  #publishProjectRunPlan(projectId: WorkingCopyId, plan: ProjectClosePlan): void {
     const owner = this.#projectSessions.get(projectId);
     if (owner === undefined) {
       return;
@@ -7352,7 +7381,7 @@ export class ChatSessionStore {
    * Record that the person has seen a chat through `attention`, and clear its legacy mark (§5.8). Writes only what
    * moved; before the record is read, the clear is always written so the read cannot bring the mark back.
    */
-  #writeReceipt(projectId: string, chatId: string, attention: RowKey | undefined): void {
+  #writeReceipt(projectId: WorkingCopyId, chatId: string, attention: RowKey | undefined): void {
     const record = this.#unreadRecord(projectId);
     const receipt = record.readThrough.get(chatId);
     const moves = attention !== undefined && (receipt === undefined || !sameRowKey(receipt, attention));
@@ -7378,7 +7407,7 @@ export class ChatSessionStore {
   }
 
   /** Drop a deleted chat's receipt and mark (D11). */
-  #forgetReceipt(projectId: string, chatId: string): void {
+  #forgetReceipt(projectId: WorkingCopyId, chatId: string): void {
     const record = this.#unreadRecord(projectId);
     record.legacy.delete(chatId);
     record.readThrough.delete(chatId);
@@ -7389,7 +7418,7 @@ export class ChatSessionStore {
     this.#unreadTopic.emit();
   }
 
-  #unreadRecord(projectId: string): UnreadRecord {
+  #unreadRecord(projectId: WorkingCopyId): UnreadRecord {
     const existing = this.#unreadRecords.get(projectId);
     if (existing) {
       return existing;
@@ -7444,7 +7473,7 @@ export class ChatSessionStore {
     }
   }
 
-  #createSession(key: ChatKey, projectId: string): InternalSession {
+  #createSession(key: ChatKey, projectId: WorkingCopyId): InternalSession {
     // Defensive alias so actor closures always read through `this.#deps` (the latest provider snapshot).
     const depsRef = (): ChatSessionDeps => this.#deps;
 
@@ -7819,7 +7848,6 @@ export class ChatSessionStore {
       {
         input: {
           activeChatId: key.chatId,
-          resourceId: undefined,
         },
         ...this.#rootOptions,
       },
@@ -8121,7 +8149,7 @@ export class ChatSessionStore {
    * The run of the command in flight whose turn L3 released (TD5): a Stop stays that command's, owed until the log shows
    * its run. After a release that named the command first (L1, an outcome) there is none, and the Stop reads the log.
    */
-  #refusedReadCommandRun(session: InternalSession): string | undefined {
+  #refusedReadCommandRun(session: InternalSession): StoredRunId | undefined {
     return session.commandInFlight ? session.runRefusedWithCommandOut : undefined;
   }
 
@@ -8147,7 +8175,7 @@ export class ChatSessionStore {
   }
 
   /** The run the held turn dispatches: a Start's or a Resume's, else none. */
-  #turnRun(session: InternalSession): string | undefined {
+  #turnRun(session: InternalSession): StoredRunId | undefined {
     const command = this.#heldTurn(session)?.request.command;
     return command?.type === 'start' || command?.type === 'resume' ? command.payload.runId : undefined;
   }
@@ -8250,7 +8278,7 @@ export class ChatSessionStore {
     this.#remoteReadFailedVersions.delete(key);
   }
 
-  #retireProjection(key: ChatKey, projectId: string): void {
+  #retireProjection(key: ChatKey, projectId: WorkingCopyId): void {
     if (this.#sessions.has(key) || this.#observed.has(key)) {
       return;
     }
@@ -8334,17 +8362,17 @@ export class ChatSessionStore {
    * @param projectId - The project.
    * @returns Each chat id → its placement on this device.
    */
-  async #placementsOf(projectId: string): Promise<Readonly<Record<string, AgentHostId>>> {
+  async #placementsOf(projectId: WorkingCopyId): Promise<Readonly<Record<string, AgentHostId>>> {
     return readChatPlacementsShared(this.#deps.client, projectId);
   }
 
   /** This device's stored placement for a chat, when this tab reaches it (XD2). */
-  async #storedPlacement(projectId: string, chatId: string): Promise<AgentHostId | undefined> {
+  async #storedPlacement(projectId: WorkingCopyId, chatId: string): Promise<AgentHostId | undefined> {
     const placements = await this.#placementsOf(projectId);
     return reachablePlacement(this.#deps, placements[chatId]);
   }
 
-  async #readRemoteSegments(key: ChatKey, projectId: string, fence?: ObservationRead): Promise<void> {
+  async #readRemoteSegments(key: ChatKey, projectId: WorkingCopyId, fence?: ObservationRead): Promise<void> {
     if (this.#observed.get(key)?.projectId !== projectId && this.#sessions.get(key)?.projectId !== projectId) {
       return;
     }
@@ -8372,7 +8400,7 @@ export class ChatSessionStore {
 
   async #readRemoteSegmentsAt(scan: {
     readonly chatId: ChatId;
-    readonly projectId: string;
+    readonly projectId: WorkingCopyId;
     readonly version: number;
     readonly fence: ObservationRead | undefined;
   }): Promise<void> {

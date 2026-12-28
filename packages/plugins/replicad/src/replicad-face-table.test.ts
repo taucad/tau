@@ -10,7 +10,15 @@
 import * as replicad from 'replicad';
 import { extractFaceTableV1Bytes, hasFaceTableExtractor, mesh, meshEdges } from 'replicad/shape-functions';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { identityTransform, readFaceTable, writeFaceTable } from '@taucad/brep-table-core';
+import {
+  evaluateSurface,
+  identityTransform,
+  intersectRay,
+  partWordsOf,
+  readFaceTable,
+  readSurface,
+  writeFaceTable,
+} from '@taucad/brep-table-core';
 import type { FaceTablePartInput } from '@taucad/brep-table-core';
 import { decodeTfn2Part, initOcct, wrapOcForExceptions } from '@taucad/occt-core';
 import type { Tfn2Part } from '@taucad/occt-core';
@@ -169,6 +177,100 @@ const drilledCylinder = (size: number, past: number, degrees: number): replicad.
     .makeCylinder(160, 1000)
     .cut(replicad.makeBox([100, -past, 500], [170, size - past, 500 + size]).rotate(degrees, [0, 0, 0], [0, 0, 1]));
 
+type Vector = [number, number, number];
+
+const subtract = (a: ArrayLike<number>, b: ArrayLike<number>): Vector => [a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!];
+
+const cross = (a: Vector, b: Vector): Vector => [
+  a[1] * b[2] - a[2] * b[1],
+  a[2] * b[0] - a[0] * b[2],
+  a[0] * b[1] - a[1] * b[0],
+];
+
+const dot = (a: Vector, b: Vector): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+
+const along = (from: Vector, direction: Vector, distance: number): Vector => [
+  from[0] + direction[0] * distance,
+  from[1] + direction[1] * distance,
+  from[2] + direction[2] * distance,
+];
+
+/**
+ * Compares each face's outside in the table (`dU × dV`, turned round when the face is reversed) with the winding of the
+ * kernel's mesh, at the largest triangle of the face.
+ *
+ * @returns For each face, its kind and the cosine between the two normals.
+ */
+const outsides = (shape: replicad.Shape3D): Array<{ kind: number; cosine: number }> => {
+  const read = readFaceTable(written(decodedPart(shape).part), { strict: true });
+  if (!read.ok) {
+    throw new Error(read.issues.map((issue) => issue.code).join(', '));
+  }
+  const words = partWordsOf(read.value, 0);
+  const { vertices, triangles, faceGroups } = mesh(shape, meshTolerance);
+  const corner = (index: number): Vector => {
+    const at = triangles[index]! * 3;
+    return [vertices[at]!, vertices[at + 1]!, vertices[at + 2]!];
+  };
+  return faceGroups.map(({ start, count }, face) => {
+    let normal: Vector = [0, 0, 0];
+    let centre = normal;
+    for (let index = start; index < start + count; index += 3) {
+      const [a, b, c] = [corner(index), corner(index + 1), corner(index + 2)];
+      const winding = cross(subtract(b, a), subtract(c, a));
+      if (Math.hypot(...winding) > Math.hypot(...normal)) {
+        normal = winding;
+        centre = [(a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3, (a[2] + b[2] + c[2]) / 3];
+      }
+    }
+    const unit = along([0, 0, 0], normal, 1 / Math.hypot(...normal));
+    // The triangle lies within the deflection of the surface, on either side of it.
+    const reach = 2 * edgeTolerance.linear;
+    const down = along([0, 0, 0], unit, -1);
+    const hit = intersectRay(read.value, along(centre, unit, reach), down, { tMax: 2 * reach });
+    expect(hit?.face).toBe(face);
+    const { u, v } = hit!;
+    const surface = readSurface(words, face)!;
+    const at = (du: number, dv: number): Vector => evaluateSurface(surface, u + du, v + dv)! as Vector;
+    const natural = cross(subtract(at(1e-3, 0), at(-1e-3, 0)), subtract(at(0, 1e-3), at(0, -1e-3)));
+    // Flag bit 0 is `reversed`.
+    // oxlint-disable-next-line no-bitwise -- Face flags are a bit field.
+    const sign = (words.faces[face * 16 + 4]! & 1) === 0 ? 1 : -1;
+    return { kind: words.faces[face * 16]!, cosine: (sign * dot(natural, unit)) / Math.hypot(...natural) };
+  });
+};
+
+const profile = (): replicad.Drawing =>
+  replicad.draw([4, 0]).lineTo([10, 0]).lineTo([12, 5]).sagittaArcTo([6, 12], 1.5).lineTo([4, 12]).close();
+
+const revolve = (drawing: replicad.Drawing, angle = 360): replicad.Shape3D =>
+  (drawing.sketchOnPlane('XZ') as replicad.Sketch).revolve([0, 0, 1], { angle });
+
+/** Shapes whose kernel frames are left-handed on some faces: every mirrored one, and the first cap of a revolve. */
+const handed: Array<[string, () => replicad.Shape3D]> = [
+  ['box', () => replicad.makeBaseBox(10, 20, 30)],
+  ['mirrored box', () => replicad.makeBaseBox(10, 20, 30).mirror('XY')],
+  ['twice mirrored box', () => replicad.makeBaseBox(10, 20, 30).mirror('XY').mirror('XZ')],
+  ['revolved profile', () => revolve(profile())],
+  ['mirrored revolved profile', () => revolve(profile()).mirror('YZ', [30, 0, 0])],
+  ['part revolve', () => revolve(profile(), 140)],
+  ['mirrored part revolve', () => revolve(profile(), 140).mirror('XY')],
+  ['revolved spline', () => revolvedSpline()],
+  ['mirrored torus', () => revolve(replicad.drawCircle(3).translate([12, 0])).mirror('XY')],
+  ['mirrored sphere', () => replicad.makeSphere(8).translate([3, 2, 1]).mirror('XZ')],
+  [
+    'box fused with its mirror image',
+    () => {
+      const box = replicad.makeBaseBox(10, 20, 30).chamfer(2);
+      return box.clone().fuse(box.clone().mirror('YZ', [4, 0, 0]));
+    },
+  ],
+  [
+    'block cut by a mirrored revolve',
+    () => replicad.makeBaseBox(70, 70, 70).translate([0, 0, -35]).cut(revolve(profile()).mirror('XY')),
+  ],
+];
+
 describe('face-table extractor in the published replicad', () => {
   it('is present', () => {
     expect(hasFaceTableExtractor()).toBe(true);
@@ -312,6 +414,15 @@ describe('face-table extractor in the published replicad', () => {
       expect(area / (width * 400)).toBeLessThan(1.05);
     }
     expect(readFaceTable(written(part), { strict: true }).ok).toBe(true);
+    shape.delete();
+  });
+
+  it.each(handed)("puts every face's outside where the kernel's mesh does: %s", (_name, build) => {
+    const shape = build();
+    const faces = outsides(shape);
+
+    expect(faces.length).toBeGreaterThan(0);
+    expect(faces.filter(({ cosine }) => !(cosine > 0.9))).toEqual([]);
     shape.delete();
   });
 

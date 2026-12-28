@@ -10,11 +10,12 @@ import { createGatewayModelTransport } from '#transport/gateway-model-transport.
 import { createTauCloudGatewayModelTransport } from '#transport/tau-cloud-gateway-model-transport.js';
 import { authoritativeGatewayWireFixtures } from '#transport/gateway-wire.fixture.js';
 import { testMessageId, testModelAttemptId } from '#test/wire-ids.fixture.js';
+import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
 
 const request = (overrides: Partial<ModelStreamRequest> = {}): ModelStreamRequest => ({
   attemptId: testModelAttemptId('run-1:1:0'),
   invocationPurpose: 'generation',
-  modelId: 'fixture-model',
+  modelId: modelRouteIdSchema.parse('fixture-model'),
   providerKind: 'vertexai',
   maxTokens: 4096,
   systemPrompt: 'You are Tau.',

@@ -10,7 +10,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createActor } from 'xstate';
 import { errorCategory } from '@taucad/types/constants';
 import type { ChatError as ChatErrorPayload, ErrorCategory } from '@taucad/types';
-import { refusalOf, refusals } from '@taucad/agent-host/wire';
+import { refusalOf, refusals, commandIdSchema, storedRunIdSchema } from '@taucad/agent-host/wire';
 import type { RefusalCode, RetryClass } from '@taucad/agent-host/wire';
 import { cardOf } from '@taucad/chat-ui/utils/chat-error-card';
 import type { CombinedChatState } from '#hooks/use-chat.js';
@@ -19,6 +19,7 @@ import { ChatError } from '#routes/w.$workspace.$project/chat-error.js';
 import { chatProjectionLogic } from '#machines/chat-projection.logic.js';
 import { lifecycleRow, logRow } from '#machines/chat-projection.fixture.js';
 import { commandRefusalOf } from '#utils/run-auto-resume-plan.js';
+import { exampleId } from '@taucad/ids/testing';
 
 vi.mock('#cloud/use-deployment-mode.js', async () => {
   const fixture = await import('#cloud/funded-cloud.fixture.js');
@@ -254,8 +255,8 @@ const showRefusal = (code: string, over: RefusedOver): void => {
   const error = commandRefusalOf(
     { code, title: 'Something went wrong', message: rawMessageOf(code), category: errorCategory.generic },
     {
-      requestId: `cmd_${code}`,
-      runId: resume ? 'req_prior' : 'req_new',
+      requestId: exampleId(commandIdSchema, `cmd_${code}`),
+      runId: exampleId(storedRunIdSchema, resume ? 'req_prior' : 'req_new'),
       commandType: resume ? 'resume' : 'start',
       kind: resume ? 'continue' : 'send',
       projection: context,

@@ -14,6 +14,7 @@ export const settingsSectionSchema = z.enum([
   'billing',
   'data-controls',
   'viewer',
+  'workbench',
   'compute',
   'machines',
   'models',

@@ -310,6 +310,13 @@ impl Page {
     }
 }
 
+/// What a surface shows that stays with a view, whatever the person turns to.
+struct Desk {
+    view: View,
+    version: Version,
+    page: Arc<Page>,
+}
+
 /// The shapes that one drawing had, by item.
 type Drew = Vec<(Item, Arc<Model>)>;
 
@@ -323,7 +330,10 @@ struct Owner {
     page_version: Version,
     /// The version that the person looks at, in place of the newest one of the view in front.
     look: Option<Address>,
+    /// Those that show what the person has in front of them.
     surfaces: Vec<SurfaceName>,
+    /// Those of agents, which stay with the view that their work is in.
+    desks: HashMap<SurfaceName, Desk>,
     /// The cameras of agents, which read what they were made for.
     cameras: HashMap<SurfaceName, camera::Camera>,
     next: Option<Work>,
@@ -649,23 +659,41 @@ impl Owner {
     }
 
     fn is_taken(&self, name: SurfaceName) -> bool {
-        self.surfaces.contains(&name) || self.cameras.contains_key(&name)
+        self.surfaces.contains(&name) || self.desks.contains_key(&name) || self.cameras.contains_key(&name)
+    }
+
+    /// What a surface reads. `None` when there is none of that name: it must not be taken for the person's.
+    fn page_on(&self, name: SurfaceName) -> Option<&Arc<Page>> {
+        let desk = self.desks.get(&name).map(|desk| &desk.page);
+        desk.or_else(|| self.surfaces.contains(&name).then_some(&self.page))
     }
 
     /// Every surface shows the scene as it is now.
     fn turn_page(&mut self) {
-        let page = self.read_page();
-        let version = self.on_screen();
-        if version == self.page_version && page.hand == self.page.hand {
-            return;
-        }
-        self.page_version = version;
-        self.page = Arc::new(page);
-        let items = items(&self.page.registers());
         let reading = |page: &Arc<Page>| Arc::clone(page) as Arc<dyn Reading>;
-        let changed = self.surfaces.iter().map(|name| (*name, reading(&self.page), items.clone())).collect();
-        let work = self.view.read(changed);
-        self.went_on(work);
+        let mut changed = Vec::new();
+        let (page, version) = (self.read_page(), self.on_screen());
+        if version != self.page_version || page.hand != self.page.hand {
+            self.page_version = version;
+            self.page = Arc::new(page);
+            let items = items(&self.page.registers());
+            changed.extend(self.surfaces.iter().map(|name| (*name, reading(&self.page), items.clone())));
+        }
+        let turned = self.desks.iter().filter(|(_, desk)| self.newest(desk.view) != desk.version);
+        let turned: Vec<(SurfaceName, View)> = turned.map(|(name, desk)| (*name, desk.view)).collect();
+        for (name, view) in turned {
+            let desk = self.desk(view);
+            changed.push((name, reading(&desk.page), items(&desk.page.registers())));
+            self.desks.insert(name, desk);
+        }
+        if !changed.is_empty() {
+            let work = self.view.read(changed);
+            self.went_on(work);
+        }
+    }
+
+    fn desk(&self, view: View) -> Desk {
+        Desk { view, version: self.newest(view), page: Arc::new(self.recorded_page(view)) }
     }
 
     /// Takes in what a call of the view came to.
@@ -782,6 +810,7 @@ impl SceneHost {
             page_version: None,
             look: None,
             surfaces: Vec::new(),
+            desks: HashMap::new(),
             cameras: HashMap::new(),
             next: None,
             card: HashMap::new(),
@@ -1114,9 +1143,25 @@ impl SceneHost {
         owner.went_on(work);
     }
 
+    /// A surface for an agent, which shows `view` as it is recorded, whatever the person turns to and without what their
+    /// hand is doing. `name` is no other surface's and no camera's. `false` when there is no such view. A view whose work
+    /// has ended goes on being shown as it was then.
+    pub fn open_surface_in(&self, name: u32, view: String) -> bool {
+        let mut owner = self.owner();
+        let there = view_of(&view).filter(|view| find_view(&owner.log.state().views, *view).is_some());
+        let Some(view) = there.filter(|_| !owner.is_taken(name)) else { return false };
+        let desk = owner.desk(view);
+        let page = Arc::clone(&desk.page);
+        owner.desks.insert(name, desk);
+        let items = items(&page.registers());
+        let work = owner.view.make(name, Kind::Screen, page, items);
+        owner.went_on(work);
+        true
+    }
+
     pub fn close_surface(&self, name: u32) {
         let mut owner = self.owner();
-        if owner.surfaces.contains(&name) {
+        if owner.desks.remove(&name).is_some() || owner.surfaces.contains(&name) {
             owner.surfaces.retain(|there| *there != name);
             owner.drew.remove(&name);
             let work = owner.view.close(name);
@@ -1167,8 +1212,8 @@ impl SceneHost {
         let drawings = owner.view.drawings(name);
         let mut troubles = Vec::new();
         for drawing in &drawings {
-            if let Some(trouble) = drawing.trouble {
-                troubles.push(self.trouble(&owner.page, drawing.item, trouble));
+            if let (Some(trouble), Some(page)) = (drawing.trouble, owner.page_on(name)) {
+                troubles.push(self.trouble(page, drawing.item, trouble));
             }
         }
         let drew: Drew = drawings
@@ -1229,15 +1274,25 @@ impl SceneHost {
 
     /// What the person can change in the model. `None` when the text cannot be read.
     pub fn controls(&self) -> Option<Vec<Parameter>> {
-        let page = Arc::clone(&self.owner().page);
-        let Some(Value::Text(start)) = page.value(&Register::Start) else { return None };
-        self.engine.controls(&(page as Arc<dyn Reading>), &start).ok()
+        self.controls_of(Arc::clone(&self.owner().page))
+    }
+
+    /// The same for the model that a surface shows, which an agent may have to itself. `None` also without the surface.
+    pub fn controls_on(&self, name: u32) -> Option<Vec<Parameter>> {
+        let page = self.owner().page_on(name).cloned();
+        self.controls_of(page?)
     }
 
     /// Measures the first item as it would be exported. It takes as long as a build, and belongs where the jobs run.
     pub fn inspect(&self, expected: Option<Expectation>) -> Result<Inspection, EngineError> {
         let page = Arc::clone(&self.owner().page);
         self.engine.inspect(&(page as Arc<dyn Reading>), Item::FIRST, expected.as_ref())
+    }
+
+    /// The same for the model that a surface shows. `None` without the surface.
+    pub fn inspect_on(&self, name: u32, expected: Option<Expectation>) -> Result<Option<Inspection>, EngineError> {
+        let Some(page) = self.owner().page_on(name).cloned() else { return Ok(None) };
+        self.engine.inspect(&(page as Arc<dyn Reading>), Item::FIRST, expected.as_ref()).map(Some)
     }
 
     /// Asks for all items as one file. It is a job like the others; [`SceneHost::take_export`] has the file after it.
@@ -1302,6 +1357,11 @@ impl SceneHost {
 impl SceneHost {
     fn owner(&self) -> MutexGuard<'_, Owner> {
         lock(&self.owner)
+    }
+
+    fn controls_of(&self, page: Arc<Page>) -> Option<Vec<Parameter>> {
+        let Some(Value::Text(start)) = page.value(&Register::Start) else { return None };
+        self.engine.controls(&(page as Arc<dyn Reading>), &start).ok()
     }
 
     fn press(&self, view: &str, at: Option<String>, redo: bool) -> Result<SceneAnswer, SceneFault> {

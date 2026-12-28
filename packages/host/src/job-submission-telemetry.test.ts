@@ -185,7 +185,7 @@ const startHost = (
   onEvent?: (event: HostJobAttemptHostEvent) => void,
 ): HostJobAttemptHostHandle => {
   const host = startHostJobAttemptHost({
-    runner: { runnerId: 'runner-1', capabilities: { executor: 'deterministic' }, slots: 1 },
+    runner: { runnerId: jobRunnerIdSchema.parse('runner-1'), capabilities: { executor: 'deterministic' }, slots: 1 },
     coordinator,
     executor,
     pollInterval: 1,

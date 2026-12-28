@@ -918,6 +918,20 @@ describe('the page’s fill trigger (OW3, F6 page side)', () => {
     },
   );
 
+  it('should ask again at idle after the worker’s fill-wanted, though whole had ended its requests (KA5a)', async () => {
+    const harness = createDriverHarness();
+    harness.answer('whole');
+    harness.driver.schedule();
+    await harness.idle();
+    harness.driver.schedule();
+    await harness.idle();
+    expect(harness.ask).toHaveBeenCalledOnce();
+
+    harness.driver.onWanted();
+    await harness.idle();
+    expect(harness.ask).toHaveBeenCalledTimes(2);
+  });
+
   it('should ask again when another client’s hold lease ends on the fake clock', async () => {
     const harness = createDriverHarness();
     harness.answer('held', { until: harness.clock.now() + fillHoldLease });
@@ -1026,6 +1040,12 @@ describe('the switch’s announcement (OW4)', () => {
         setTimeout(resolve, 50);
       });
     };
+    // A browser with `requestIdleCallback` (Chrome's), idle at once: jsdom has none, and `page-idle.ts` would wait a quiet
+    // period per batch there (OW9, L1).
+    vi.stubGlobal('requestIdleCallback', (callback: () => void) => setTimeout(callback, 0));
+    vi.stubGlobal('cancelIdleCallback', (handle: ReturnType<typeof setTimeout>) => {
+      clearTimeout(handle);
+    });
     const { announceOfflineRequest } = await import('#offline/offline-request.js');
     const factory = new IDBFactory();
     Object.defineProperty(globalThis, 'indexedDB', { configurable: true, value: factory });
@@ -1090,6 +1110,7 @@ describe('the switch’s announcement (OW4)', () => {
       delete (globalThis.navigator as { connection?: unknown }).connection;
       // oxlint-disable-next-line @typescript-eslint/no-dynamic-delete -- removing the jsdom test double.
       delete (globalThis as { indexedDB?: unknown }).indexedDB;
+      vi.unstubAllGlobals();
     }
   });
 });
@@ -1157,5 +1178,179 @@ describe('a project open’s hold (OW3, H1)', () => {
     await clock.advance(1);
     expect(hold.isHolding()).toBe(false);
     expect(posted.at(-1)).toStrictEqual({ nonce: 'open-1', until: 0 });
+  });
+});
+
+describe('no post to the active worker while an update waits (OW9, M5)', () => {
+  const reported = { floor: undefined as ReportedBuildFloor | undefined, listeners: new Set<() => void>() };
+  const buildFloor = {
+    readReportedBuildFloor: () => reported.floor,
+    subscribeReportedBuildFloor: (listener: () => void) => {
+      reported.listeners.add(listener);
+      return () => {
+        reported.listeners.delete(listener);
+      };
+    },
+  };
+
+  /** A registration with an active controller, a waiting worker and an installing one, and a route the test drives. */
+  const setUp = () => {
+    const active = { scriptURL: 'https://tau.new/service-worker.js', postMessage: vi.fn(), state: 'activated' };
+    const installing = Object.assign(new EventTarget(), { postMessage: vi.fn(), state: 'installing' });
+    const waiting = { postMessage: vi.fn() };
+    const registration = {
+      active,
+      installing,
+      waiting,
+      update: vi.fn().mockResolvedValue(undefined),
+      addEventListener: vi.fn(),
+    } as unknown as ServiceWorkerRegistration;
+    Object.defineProperty(globalThis.navigator, 'serviceWorker', {
+      configurable: true,
+      value: {
+        controller: active,
+        register: vi.fn(async () => registration),
+        getRegistration: async () => registration,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      },
+    });
+    const route = { listeners: new Set<(openStarted: boolean) => void>() };
+    const fill = {
+      startsFill: () => false,
+      subscribeRoute: (listener: (openStarted: boolean) => void) => {
+        route.listeners.add(listener);
+        return () => {
+          route.listeners.delete(listener);
+        };
+      },
+      openUnderWay: () => false,
+    };
+    const openProject = (): void => {
+      for (const listener of route.listeners) {
+        listener(true);
+      }
+    };
+    return { active, installing, waiting, fill, openProject };
+  };
+
+  beforeEach(() => {
+    reported.floor = undefined;
+    reported.listeners.clear();
+  });
+
+  it('should post no build floor, hold or release to the active worker, and still hold an installing worker', async () => {
+    const { active, installing, fill, openProject } = setUp();
+    reported.floor = 7;
+    const stop = startServiceWorker({ inWorkspace: false, verdict, onInstallStatus, buildFloor, fill });
+    await vi.advanceTimersByTimeAsync(0);
+    openProject();
+    await vi.advanceTimersByTimeAsync(fillHoldLease);
+
+    expect(active.postMessage).not.toHaveBeenCalled();
+    const holds = installing.postMessage.mock.calls.map(([message]) => message as { type: string; until: number });
+    expect(holds.map(({ type }) => type)).toStrictEqual([fillHoldMessageType, fillHoldMessageType]);
+    expect(holds.at(-1)?.until).toBe(0);
+    stop();
+  });
+});
+
+describe('the install outcome (OW9, offline_install)', () => {
+  it('should report installed once for an install that completes', async () => {
+    const onInstallOutcome = vi.fn();
+    const stop = startServiceWorker({ inWorkspace: false, verdict, onInstallStatus, onInstallOutcome });
+    await vi.runAllTimersAsync();
+    await vi.advanceTimersByTimeAsync(1500);
+    current.installNewWorker();
+    await vi.runAllTimersAsync();
+    expect(onInstallOutcome).toHaveBeenCalledOnce();
+    expect(onInstallOutcome.mock.calls[0]?.[0]).toBe('installed');
+    expect(typeof onInstallOutcome.mock.calls[0]?.[1]).toBe('number');
+    stop();
+  });
+
+  it('should report redundant before and after the boot tier, and retired on the fleet rule’s retirement', async () => {
+    const { origin } = globalThis.location;
+    const records: Record<string, unknown> = {};
+    Object.defineProperty(globalThis, 'caches', {
+      configurable: true,
+      value: {
+        ...cacheStorage,
+        has: async (name: string) => name === versionStateCacheName,
+        open: async () => ({
+          match: async (key: string) => (key in records ? Response.json(records[key]) : undefined),
+        }),
+      },
+    });
+    const onInstallOutcome = vi.fn();
+    const stop = startServiceWorker({ inWorkspace: false, verdict, onInstallStatus, onInstallOutcome });
+    await vi.runAllTimersAsync();
+
+    records[versionRecordKeys.installStarted(origin)] = started('a', 2);
+    records[versionRecordKeys.bootTierStored(origin, 2)] = { nonce: 'a' };
+    current.failNewInstall();
+    await vi.runAllTimersAsync();
+    expect(onInstallOutcome.mock.calls.map(([outcome]) => outcome as string)).toStrictEqual([
+      'redundant-after-boot-tier',
+    ]);
+
+    for (let failure = 0; failure < failedInstallLimit; failure += 1) {
+      records[versionRecordKeys.installStarted(origin)] = started(`b${String(failure)}`, 3);
+      current.failNewInstall();
+      // oxlint-disable-next-line no-await-in-loop -- each install is judged before the next starts.
+      await vi.runAllTimersAsync();
+    }
+    expect(onInstallOutcome.mock.calls.map(([outcome]) => outcome as string)).toStrictEqual([
+      'redundant-after-boot-tier',
+      'redundant-before-boot-tier',
+      'redundant-before-boot-tier',
+      'retired',
+    ]);
+    stop();
+  });
+});
+
+describe('the worker’s fill-wanted message (KA5a)', () => {
+  it('should make a page whose requests whole ended ask for a batch again', async () => {
+    vi.useRealTimers();
+    vi.stubGlobal('requestIdleCallback', (callback: () => void) => setTimeout(callback, 0));
+    vi.stubGlobal('cancelIdleCallback', (handle: ReturnType<typeof setTimeout>) => {
+      clearTimeout(handle);
+    });
+    const asked: unknown[] = [];
+    const controller = {
+      postMessage: (message: { type?: string }, transfer?: Transferable[]) => {
+        if (message.type !== fillMessageType) {
+          return;
+        }
+        asked.push(message);
+        (transfer?.[0] as MessagePort | undefined)?.postMessage({ type: fillMessageType, result: 'whole' });
+      },
+    };
+    const container = Object.assign(new EventTarget(), {
+      register,
+      controller,
+      getRegistration: async () => current.registration,
+    });
+    Object.defineProperty(globalThis.navigator, 'serviceWorker', { configurable: true, value: container });
+    try {
+      const stop = startServiceWorker({
+        inWorkspace: false,
+        verdict,
+        onInstallStatus,
+        fill: { startsFill: () => true, subscribeRoute: () => () => undefined, openUnderWay: () => false },
+      });
+      await vi.waitFor(() => {
+        expect(asked).toHaveLength(1);
+      });
+
+      container.dispatchEvent(new MessageEvent('message', { data: { type: 'fill-wanted' } }));
+      await vi.waitFor(() => {
+        expect(asked).toHaveLength(2);
+      });
+      stop();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

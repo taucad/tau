@@ -1,9 +1,19 @@
 /* eslint-disable @typescript-eslint/naming-convention -- Fixture names mirror TLA+ modules and environment variables. */
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, expect, it } from 'vitest';
 import { checkProject, nightlyProject } from '#check.js';
+import type { Expectation } from '#expected.js';
 
 const roots: string[] = [];
 
@@ -168,4 +178,119 @@ it('should refuse a family at the lean tier', async () => {
 
   expect(status).toBe(2);
   expect(lines).toEqual(['packages/example:formal:lean:alpha: --family selects a TLA+ family; the lean tier has none']);
+});
+
+/*
+ * FORMAL_CHECKER=tlx: tlx repeats a recorded verdict, and TLC judges whatever tlx does not repeat. The stand-in
+ * checkers print one line per configuration and append their name to `calls`, so a test sees who checked what.
+ */
+const checkerProject = (
+  tlxSays: Readonly<Record<string, string>>,
+  tlcSays: string,
+  configs: Readonly<Record<string, Expectation>>,
+): {
+  /** The stand-in tlx's path. */
+  readonly tlx: string;
+  readonly run: (env: NodeJS.ProcessEnv) => Promise<number>;
+  readonly calls: () => string[];
+  readonly runs: () => unknown;
+} => {
+  const root = mkdtempSync(path.join(tmpdir(), 'formal-checker-'));
+  roots.push(root);
+  const projectRoot = path.join(root, 'packages/example');
+  const specs = path.join(projectRoot, 'specs');
+  const calls = path.join(root, 'calls');
+  mkdirSync(specs, { recursive: true });
+  writeFileSync(calls, '');
+  writeFileSync(path.join(specs, 'expected.json'), JSON.stringify({ configs }));
+  for (const config of Object.keys(configs)) {
+    writeFileSync(path.join(specs, config), tlxSays[config] ?? 'Error: not supported');
+  }
+  const standIn = (name: string, script: string): string => {
+    const bin = path.join(root, name);
+    writeFileSync(bin, `#!/bin/sh\n${script}\n`, { mode: 0o755 });
+    return bin;
+  };
+  const tools = {
+    java: { bin: standIn('java', `echo tlc >> '${calls}'; echo '${tlcSays}'`), major: 25 },
+    tlc: { jar: 'tla2tools.jar', community: 'CommunityModules-deps.jar' },
+    // The arguments are `check -tlc <module> -config <config> …`; each configuration holds what tlx answers.
+    tlx: { bin: standIn('tlx', `echo tlx >> '${calls}'; cat "$5"`) },
+  };
+  return {
+    tlx: tools.tlx.bin,
+    run: async (env) =>
+      checkProject(
+        { root, env: { PATH: process.env['PATH'], ...env } },
+        { tier: 'nightly', projectRoot, tools, log: () => undefined },
+      ),
+    calls: () => readFileSync(calls, 'utf8').split('\n').filter(Boolean),
+    runs: () =>
+      (
+        JSON.parse(
+          readFileSync(path.join(root, 'out/reports/formal/packages/example/nightly/summary.json'), 'utf8'),
+        ) as {
+          readonly runs: unknown;
+        }
+      ).runs,
+  };
+};
+const noError = 'Model checking completed. No error has been found.';
+const nightlyPass: Expectation = { tier: 'nightly', expect: 'pass' };
+
+it('should take a recorded verdict from tlx without starting TLC when FORMAL_CHECKER selects tlx', async () => {
+  const project = checkerProject({ 'A.cfg': noError }, noError, { 'A.cfg': nightlyPass });
+
+  expect(await project.run({ FORMAL_CHECKER: 'tlx' })).toBe(0);
+  expect(project.calls()).toEqual(['tlx']);
+  expect(project.runs()).toMatchObject([{ actual: 'pass', ok: true, checker: 'tlx' }]);
+});
+
+it('should check with TLC alone when FORMAL_CHECKER is unset, though tlx is installed', async () => {
+  const project = checkerProject({ 'A.cfg': noError }, noError, { 'A.cfg': nightlyPass });
+
+  expect(await project.run({})).toBe(0);
+  expect(project.calls()).toEqual(['tlc']);
+  expect(project.runs()).toMatchObject([{ checker: 'tlc' }]);
+});
+
+it.each([
+  { tlx: 'Error: exceeds the maximum supported size', note: 'tlx: error (Error: exceeds the maximum supported size)' },
+  { tlx: 'nothing it can read', note: 'tlx: error (no verdict in TLC output)' },
+  { tlx: 'Error: Invariant Safe is violated.', note: 'tlx: violated Safe' },
+])('should let TLC judge when tlx answers "$tlx"', async ({ tlx, note }) => {
+  const agreeing = checkerProject({ 'A.cfg': tlx }, noError, { 'A.cfg': nightlyPass });
+  expect(await agreeing.run({ FORMAL_CHECKER: 'tlx' })).toBe(0);
+  expect(agreeing.calls()).toEqual(['tlx', 'tlc']);
+  expect(agreeing.runs()).toMatchObject([{ actual: 'pass', ok: true, checker: 'tlc', note }]);
+
+  const failing = checkerProject({ 'A.cfg': tlx }, 'Error: Invariant Safe is violated.', { 'A.cfg': nightlyPass });
+  expect(await failing.run({ FORMAL_CHECKER: 'tlx' })).toBe(1);
+  expect(failing.runs()).toMatchObject([{ actual: 'violated Safe', ok: false, checker: 'tlc', note }]);
+});
+
+it('should never accept a pass from tlx where a violation is recorded unless TLC passes it too', async () => {
+  const witness: Expectation = { tier: 'nightly', expect: { violated: 'Safe' }, kind: 'witness' };
+  const project = checkerProject({ 'A.cfg': noError }, 'Error: Invariant Safe is violated.', { 'A.cfg': witness });
+
+  expect(await project.run({ FORMAL_CHECKER: 'tlx' })).toBe(0);
+  expect(project.calls()).toEqual(['tlx', 'tlc']);
+});
+
+it('should give a configuration recorded for TLC to TLC at once', async () => {
+  const project = checkerProject({ 'A.cfg': noError }, noError, { 'A.cfg': { ...nightlyPass, checker: 'tlc' } });
+
+  expect(await project.run({ FORMAL_CHECKER: 'tlx' })).toBe(0);
+  expect(project.calls()).toEqual(['tlc']);
+});
+
+it('should let TLC judge when tlx cannot start', async () => {
+  const project = checkerProject({ 'A.cfg': noError }, noError, { 'A.cfg': nightlyPass });
+  chmodSync(project.tlx, 0o644);
+
+  expect(await project.run({ FORMAL_CHECKER: 'tlx' })).toBe(0);
+  expect(project.calls()).toEqual(['tlc']);
+  expect(project.runs()).toMatchObject([
+    { ok: true, checker: 'tlc', note: expect.stringContaining('EACCES') as string },
+  ]);
 });

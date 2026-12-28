@@ -39,7 +39,7 @@ import { resolveLfsObjectLocation, tenantLfsObjectKey } from '@taucad/api-git-co
 import type { ObjectStorageServiceContract, PutBlobResult } from '@taucad/api-object-storage';
 import { blobKeyFromSha256Hex, servedBlobKey, sha256HexFromBytes } from '@taucad/api-object-storage/sha256';
 import * as schema from '@taucad/api-database/schema';
-import { examplePrefixedId } from '@taucad/ids/testing';
+import { examplePrefixedId, exampleId } from '@taucad/ids/testing';
 import { idPrefix } from '@taucad/ids';
 import { projectIdSchema } from '@taucad/project-core/project-id';
 import {
@@ -51,6 +51,10 @@ import { shareIdPipe } from '#id-pipes.js';
 import { repositoryIdOfProject } from '@taucad/api-git-core/project-repository-id';
 import { testRepositoryId } from '@taucad/api-git-core/testing/project-repository-id.fixture';
 import { testUserId } from '@taucad/types/testing/user-id.fixture';
+import { userIdSchema } from '@taucad/types/user-id';
+import { revisionIdSchema } from '@taucad/project-core/revision-id';
+import { multipartUploadIdSchema } from '@taucad/api-object-storage/storage-ids';
+import type { UserId } from '@taucad/types/user-id';
 
 const projectIdOf = (seed: string) => projectIdSchema.parse(examplePrefixedId(idPrefix.project, seed));
 const publicationIdOf = (seed: string) => publicationIdSchema.parse(examplePrefixedId(idPrefix.publication, seed));
@@ -320,7 +324,10 @@ function publishRequest(
     projectId: projectIdOf('1'),
     projectName: 'Demo',
     tag,
-    revisionId: repositoryPath === undefined ? 'b'.repeat(40) : seededRevision(repositoryPath, tag),
+    revisionId: exampleId(
+      revisionIdSchema,
+      repositoryPath === undefined ? 'b'.repeat(40) : seededRevision(repositoryPath, tag),
+    ),
     entryPath: 'main.ts',
     visibility: 'private',
     ...overrides,
@@ -586,7 +593,7 @@ function createStorageStub(): PublicationsServiceDeps[1] {
     deleteBlob: vi.fn(async () => undefined),
     presignGet: vi.fn(async () => 'https://example.invalid/get'),
     presignPut: vi.fn(async () => 'https://example.invalid/put'),
-    createMultipartUpload: vi.fn(async () => 'upload-id'),
+    createMultipartUpload: vi.fn(async () => exampleId(multipartUploadIdSchema, 'upload-id')),
     presignUploadPart: vi.fn(async () => 'https://example.invalid/part'),
     completeMultipartUpload: vi.fn(async () => undefined),
     abortMultipartUpload: vi.fn(async () => undefined),
@@ -746,7 +753,7 @@ describe('publication tree rules', () => {
         git: realGit,
         resolveLfsObject: lfsResolver(createStorageStub()),
       },
-      { directory: repositoryPath, projectId: projectIdOf('1'), ownerId: 'user_1', tag: 'v1' },
+      { directory: repositoryPath, projectId: projectIdOf('1'), ownerId: exampleId(userIdSchema, 'user_1'), tag: 'v1' },
     );
 
     expect([...files.keys()].sort()).toEqual(['.tau/parameters/main.ts.json', 'main.ts']);
@@ -768,7 +775,12 @@ describe('publication tree rules', () => {
           git: realGit,
           resolveLfsObject: lfsResolver(createStorageStub()),
         },
-        { directory: repositoryPath, projectId: projectIdOf('1'), ownerId: 'user_1', tag: 'v1' },
+        {
+          directory: repositoryPath,
+          projectId: projectIdOf('1'),
+          ownerId: exampleId(userIdSchema, 'user_1'),
+          tag: 'v1',
+        },
       ),
     ).rejects.toSatisfy((error: unknown) => isBadRequestWithCode(error, publicationApiCode.TOO_MANY_FILES));
   });
@@ -784,7 +796,12 @@ describe('publication tree rules', () => {
           git: realGit,
           resolveLfsObject: lfsResolver(createStorageStub()),
         },
-        { directory: repositoryPath, projectId: projectIdOf('1'), ownerId: 'user_1', tag: 'v9' },
+        {
+          directory: repositoryPath,
+          projectId: projectIdOf('1'),
+          ownerId: exampleId(userIdSchema, 'user_1'),
+          tag: 'v9',
+        },
       ),
     ).rejects.toThrow(NotFoundException);
   });
@@ -829,7 +846,7 @@ describe('publication tree rules', () => {
         git: realGit,
         resolveLfsObject: lfsResolver(storage),
       },
-      { directory: repositoryPath, projectId: projectIdOf('1'), ownerId: 'user_1', tag: 'v1' },
+      { directory: repositoryPath, projectId: projectIdOf('1'), ownerId: exampleId(userIdSchema, 'user_1'), tag: 'v1' },
     );
 
     expect(files.get('part.step')).toStrictEqual(stepBytes);
@@ -1022,7 +1039,10 @@ describe('PublicationsService.getProjectShareEnvelope', () => {
     const service = createLinkService(createTableDatabase([]));
 
     await expect(
-      service.getProjectShareEnvelope({ projectId: projectIdOf('missing'), ownerId: 'user_owner' }),
+      service.getProjectShareEnvelope({
+        projectId: projectIdOf('missing'),
+        ownerId: exampleId(userIdSchema, 'user_owner'),
+      }),
     ).resolves.toEqual({
       project: { id: projectIdOf('missing'), name: null, description: null },
       share: null,
@@ -1033,7 +1053,7 @@ describe('PublicationsService.getProjectShareEnvelope', () => {
     const service = createLinkService(seedLink({ link: false, project: { currentPublicationId: null } }));
 
     await expect(
-      service.getProjectShareEnvelope({ projectId: projectIdOf('x'), ownerId: 'user_owner' }),
+      service.getProjectShareEnvelope({ projectId: projectIdOf('x'), ownerId: exampleId(userIdSchema, 'user_owner') }),
     ).resolves.toEqual({
       project: { id: projectIdOf('x'), name: 'Tray', description: 'A tray' },
       share: null,
@@ -1044,7 +1064,7 @@ describe('PublicationsService.getProjectShareEnvelope', () => {
     const service = createLinkService(seedLink({ project: { ownerId: 'user_other' } }));
 
     await expect(
-      service.getProjectShareEnvelope({ projectId: projectIdOf('x'), ownerId: 'user_owner' }),
+      service.getProjectShareEnvelope({ projectId: projectIdOf('x'), ownerId: exampleId(userIdSchema, 'user_owner') }),
     ).rejects.toBeInstanceOf(ForbiddenException);
   });
 
@@ -1059,7 +1079,7 @@ describe('PublicationsService.getProjectShareEnvelope', () => {
     );
 
     await expect(
-      service.getProjectShareEnvelope({ projectId: projectIdOf('x'), ownerId: 'user_owner' }),
+      service.getProjectShareEnvelope({ projectId: projectIdOf('x'), ownerId: exampleId(userIdSchema, 'user_owner') }),
     ).resolves.toEqual({
       project: { id: projectIdOf('x'), name: 'Tray', description: 'A tray' },
       share: {
@@ -1086,6 +1106,21 @@ describe('PublicationsService.getProjectShareEnvelope', () => {
     });
   });
 
+  it('shows the owner the version a link serves even when its row names no commit', async () => {
+    const service = createLinkService(seedLink({ publication: { revisionId: '' } }));
+
+    const envelope = await service.getProjectShareEnvelope({
+      projectId: projectIdOf('x'),
+      ownerId: testUserId('user_owner'),
+    });
+
+    expect(envelope.share).toMatchObject({
+      id: shareIdOf('test'),
+      status: 'active',
+      currentVersion: { publicationId: publicationIdOf('test'), tag: 'v1', revisionId: '' },
+    });
+  });
+
   it('lists invited people newest first', async () => {
     const service = createLinkService(
       seedLink({
@@ -1104,7 +1139,10 @@ describe('PublicationsService.getProjectShareEnvelope', () => {
       }),
     );
 
-    const envelope = await service.getProjectShareEnvelope({ projectId: projectIdOf('x'), ownerId: 'user_owner' });
+    const envelope = await service.getProjectShareEnvelope({
+      projectId: projectIdOf('x'),
+      ownerId: exampleId(userIdSchema, 'user_owner'),
+    });
 
     expect(envelope.share?.access.grants.map((grant) => grant.id)).toEqual([
       shareAccessIdOf('new'),
@@ -1116,7 +1154,10 @@ describe('PublicationsService.getProjectShareEnvelope', () => {
     const stoppedAt = new Date('2026-02-01T00:00:00.000Z');
     const service = createLinkService(seedLink({ link: { disabledAt: stoppedAt } }));
 
-    const envelope = await service.getProjectShareEnvelope({ projectId: projectIdOf('x'), ownerId: 'user_owner' });
+    const envelope = await service.getProjectShareEnvelope({
+      projectId: projectIdOf('x'),
+      ownerId: exampleId(userIdSchema, 'user_owner'),
+    });
 
     expect(envelope.share).toMatchObject({ status: 'stopped', stoppedAt: stoppedAt.toISOString() });
   });
@@ -1130,7 +1171,10 @@ describe('PublicationsService.getProjectShareEnvelope', () => {
       { deliverability },
     );
 
-    const envelope = await service.getProjectShareEnvelope({ projectId: projectIdOf('x'), ownerId: 'user_owner' });
+    const envelope = await service.getProjectShareEnvelope({
+      projectId: projectIdOf('x'),
+      ownerId: exampleId(userIdSchema, 'user_owner'),
+    });
 
     expect(envelope.share?.access.grants.map((grant) => [grant.recipientEmail, grant.notDelivered]).toSorted()).toEqual(
       [
@@ -1311,6 +1355,18 @@ describe('PublicationsService.getShareForViewer', () => {
     }
   });
 
+  it.each([
+    ['the 40 digits of a SHA-1 repository', 'a1'.repeat(20)],
+    ['the 64 digits of a SHA-256 repository', 'a1'.repeat(32)],
+    ['empty, before the row names a commit', ''],
+  ])('serves a version whose stored revision id is %s', async (_, revisionId) => {
+    const service = createLinkService(seedLink({ link: { visibility: 'public' }, publication: { revisionId } }));
+
+    await expect(service.getShareForViewer({ shareId: shareIdOf('test') })).resolves.toMatchObject({
+      publication: { id: publicationIdOf('test'), revisionId },
+    });
+  });
+
   it('answers 410 for a stopped link, even for its owner', async () => {
     const service = createLinkService(seedLink({ link: { disabledAt: new Date() } }));
 
@@ -1423,7 +1479,7 @@ describe('PublicationsService.updateProjectShare', () => {
 
     const share = await service.updateProjectShare({
       projectId: projectIdOf('x'),
-      ownerId: 'user_owner',
+      ownerId: exampleId(userIdSchema, 'user_owner'),
       visibility: 'public',
     });
 
@@ -1446,7 +1502,11 @@ describe('PublicationsService.updateProjectShare', () => {
     const storage = createManifestStorageStub();
     const service = createLinkService(seedLink({ link: { visibility: 'public' } }), { storage });
 
-    await service.updateProjectShare({ projectId: projectIdOf('x'), ownerId: 'user_owner', visibility: 'private' });
+    await service.updateProjectShare({
+      projectId: projectIdOf('x'),
+      ownerId: exampleId(userIdSchema, 'user_owner'),
+      visibility: 'private',
+    });
 
     expect(blobPutsOf(storage)).toEqual([
       expect.objectContaining({ tier: 'private', cacheControl: 'private, no-cache' }),
@@ -1464,7 +1524,11 @@ describe('PublicationsService.updateProjectShare', () => {
     });
     const service = createLinkService(seedLink(), { storage });
 
-    await service.updateProjectShare({ projectId: projectIdOf('x'), ownerId: 'user_owner', visibility: 'public' });
+    await service.updateProjectShare({
+      projectId: projectIdOf('x'),
+      ownerId: exampleId(userIdSchema, 'user_owner'),
+      visibility: 'public',
+    });
 
     expect(vi.mocked(storage.putBlob)).not.toHaveBeenCalled();
   });
@@ -1476,7 +1540,11 @@ describe('PublicationsService.updateProjectShare', () => {
     const service = createLinkService(database, { storage });
 
     await expect(
-      service.updateProjectShare({ projectId: projectIdOf('x'), ownerId: 'user_owner', visibility: 'public' }),
+      service.updateProjectShare({
+        projectId: projectIdOf('x'),
+        ownerId: exampleId(userIdSchema, 'user_owner'),
+        visibility: 'public',
+      }),
     ).rejects.toThrow('bucket unavailable');
 
     expect(database.rows(schema.projectShare)[0]?.['visibility']).toBe('private');
@@ -1488,7 +1556,11 @@ describe('PublicationsService.updateProjectShare', () => {
     const service = createLinkService(database, { storage });
 
     await expect(
-      service.updateProjectShare({ projectId: projectIdOf('x'), ownerId: 'user_owner', visibility: 'private' }),
+      service.updateProjectShare({
+        projectId: projectIdOf('x'),
+        ownerId: exampleId(userIdSchema, 'user_owner'),
+        visibility: 'private',
+      }),
     ).resolves.toMatchObject({ visibility: 'private' });
 
     expect(database.writes).toEqual([]);
@@ -1505,7 +1577,11 @@ describe('PublicationsService.updateProjectShare', () => {
     const service = createLinkService(database, { storage });
 
     await expect(
-      service.updateProjectShare({ projectId: projectIdOf('x'), ownerId: 'user_owner', visibility: 'public' }),
+      service.updateProjectShare({
+        projectId: projectIdOf('x'),
+        ownerId: exampleId(userIdSchema, 'user_owner'),
+        visibility: 'public',
+      }),
     ).resolves.toMatchObject({ visibility: 'public' });
 
     expect(database.writes).toEqual([]);
@@ -1518,7 +1594,7 @@ describe('PublicationsService.updateProjectShare', () => {
     await expect(
       createLinkService(seedLink({ link: { visibility: 'public' } }), { billing }).updateProjectShare({
         projectId: projectIdOf('x'),
-        ownerId: 'user_owner',
+        ownerId: exampleId(userIdSchema, 'user_owner'),
         visibility: 'private',
       }),
     ).rejects.toMatchObject({ response: { code: publicationApiCode.ENTITLEMENT_REQUIRED } });
@@ -1526,7 +1602,7 @@ describe('PublicationsService.updateProjectShare', () => {
     await expect(
       createLinkService(seedLink(), { billing }).updateProjectShare({
         projectId: projectIdOf('x'),
-        ownerId: 'user_owner',
+        ownerId: exampleId(userIdSchema, 'user_owner'),
         visibility: 'public',
       }),
     ).resolves.toMatchObject({ visibility: 'public' });
@@ -1536,21 +1612,21 @@ describe('PublicationsService.updateProjectShare', () => {
     await expect(
       createLinkService(seedLink({ link: false })).updateProjectShare({
         projectId: projectIdOf('x'),
-        ownerId: 'user_owner',
+        ownerId: exampleId(userIdSchema, 'user_owner'),
         visibility: 'public',
       }),
     ).rejects.toBeInstanceOf(NotFoundException);
     await expect(
       createLinkService(seedLink({ link: { disabledAt: new Date() } })).updateProjectShare({
         projectId: projectIdOf('x'),
-        ownerId: 'user_owner',
+        ownerId: exampleId(userIdSchema, 'user_owner'),
         visibility: 'public',
       }),
     ).rejects.toBeInstanceOf(GoneException);
     await expect(
       createLinkService(seedLink({ project: { ownerId: 'user_other' } })).updateProjectShare({
         projectId: projectIdOf('x'),
-        ownerId: 'user_owner',
+        ownerId: exampleId(userIdSchema, 'user_owner'),
         visibility: 'public',
       }),
     ).rejects.toMatchObject({ response: { code: publicationApiCode.PROJECT_FORBIDDEN } });
@@ -1563,7 +1639,7 @@ describe('PublicationsService.stopProjectShare', () => {
     const billing = createBillingStub({ canCreatePrivateShares: false });
     const service = createLinkService(database, { billing });
 
-    await service.stopProjectShare({ projectId: projectIdOf('x'), ownerId: 'user_owner' });
+    await service.stopProjectShare({ projectId: projectIdOf('x'), ownerId: exampleId(userIdSchema, 'user_owner') });
 
     const [stopped] = database.rows(schema.projectShare);
     expect(stopped?.['id']).toBe(shareIdOf('test'));
@@ -1577,7 +1653,7 @@ describe('PublicationsService.stopProjectShare', () => {
     const database = seedLink({ link: { disabledAt: stoppedAt } });
     const service = createLinkService(database);
 
-    await service.stopProjectShare({ projectId: projectIdOf('x'), ownerId: 'user_owner' });
+    await service.stopProjectShare({ projectId: projectIdOf('x'), ownerId: exampleId(userIdSchema, 'user_owner') });
 
     expect(database.rows(schema.projectShare)[0]?.['disabledAt']).toBe(stoppedAt);
   });
@@ -1586,7 +1662,7 @@ describe('PublicationsService.stopProjectShare', () => {
     await expect(
       createLinkService(seedLink({ link: false })).stopProjectShare({
         projectId: projectIdOf('x'),
-        ownerId: 'user_owner',
+        ownerId: exampleId(userIdSchema, 'user_owner'),
       }),
     ).resolves.toBeUndefined();
   });
@@ -1595,7 +1671,7 @@ describe('PublicationsService.stopProjectShare', () => {
     await expect(
       createLinkService(seedLink({ project: { ownerId: 'user_other' } })).stopProjectShare({
         projectId: projectIdOf('x'),
-        ownerId: 'user_owner',
+        ownerId: exampleId(userIdSchema, 'user_owner'),
       }),
     ).rejects.toBeInstanceOf(ForbiddenException);
   });
@@ -1608,7 +1684,7 @@ describe('PublicationsService link invitations', () => {
   ): ReturnType<PublicationsService['inviteProjectShareAccess']> =>
     service.inviteProjectShareAccess({
       projectId: projectIdOf('x'),
-      ownerId: 'user_owner',
+      ownerId: exampleId(userIdSchema, 'user_owner'),
       recipientEmail: overrides.recipientEmail ?? ' New@Example.com ',
       ...(overrides.notifyRecipient === undefined ? {} : { notifyRecipient: overrides.notifyRecipient }),
     });
@@ -1790,7 +1866,7 @@ describe('PublicationsService link invitations', () => {
 
     const grant = await service.revokeProjectShareAccess({
       projectId: projectIdOf('x'),
-      ownerId: 'user_owner',
+      ownerId: exampleId(userIdSchema, 'user_owner'),
       accessId: shareAccessIdOf('1'),
     });
 
@@ -1805,7 +1881,7 @@ describe('PublicationsService link invitations', () => {
     await expect(
       service.revokeProjectShareAccess({
         projectId: projectIdOf('x'),
-        ownerId: 'user_owner',
+        ownerId: exampleId(userIdSchema, 'user_owner'),
         accessId: shareAccessIdOf('1'),
       }),
     ).rejects.toBeInstanceOf(NotFoundException);
@@ -1828,7 +1904,7 @@ describe('PublicationsService.recordView', () => {
     });
   }
 
-  const view = async (service: PublicationsService, identity: { viewerHash: string; sessionUserId?: string }) =>
+  const view = async (service: PublicationsService, identity: { viewerHash: string; sessionUserId?: UserId }) =>
     service.recordView({ publicationId: publicationIdOf('test'), identity });
 
   it('throws NotFoundException when the publication or its link is missing', async () => {
@@ -1892,14 +1968,14 @@ describe('PublicationsService.recordView', () => {
     const service = createViewService(database, { redis, metrics });
 
     await expect(view(service, { viewerHash: 'anonymous' })).rejects.toBeInstanceOf(UnauthorizedException);
-    await expect(view(service, { viewerHash: 'stranger', sessionUserId: 'user_stranger' })).rejects.toBeInstanceOf(
-      ForbiddenException,
-    );
+    await expect(
+      view(service, { viewerHash: 'stranger', sessionUserId: exampleId(userIdSchema, 'user_stranger') }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
     expect(redis.client.pfadd).not.toHaveBeenCalled();
     expect(database.writes).toEqual([]);
     expect(metrics.publicationViewsRejectedTotal.add).toHaveBeenCalledWith(1, { reason: 'invalid_publication' });
 
-    await view(service, { viewerHash: 'friend', sessionUserId: 'user_friend' });
+    await view(service, { viewerHash: 'friend', sessionUserId: exampleId(userIdSchema, 'user_friend') });
 
     expect(database.writes.filter((write) => write.table === schema.publication)).toHaveLength(1);
   });
@@ -1910,7 +1986,7 @@ describe('PublicationsService.recordView', () => {
     const metrics = createMetricsStub();
     const service = createViewService(seedLink(), { redis, rateLimiter, metrics });
 
-    await view(service, { viewerHash: 'h1', sessionUserId: 'user_owner' });
+    await view(service, { viewerHash: 'h1', sessionUserId: exampleId(userIdSchema, 'user_owner') });
 
     expect(rateLimiter.consumePublicationViewSlot).not.toHaveBeenCalled();
     expect(redis.client.pfadd).not.toHaveBeenCalled();
@@ -2011,7 +2087,7 @@ describe('PublicationsService.publishFromRevision storage tiers (R2/R8)', () => 
     await expect(
       service.publishFromRevision({
         ownerId: testUserId('user_1'),
-        request: publishRequest(repositoryPath, { revisionId: 'c'.repeat(40) }),
+        request: publishRequest(repositoryPath, { revisionId: exampleId(revisionIdSchema, 'c'.repeat(40)) }),
       }),
     ).rejects.toMatchObject({ response: { code: publicationApiCode.REVISION_MOVED } });
   });
@@ -2247,11 +2323,10 @@ describe('PublicationsService.publishFromRevision storage tiers (R2/R8)', () => 
       bytes.writeUInt16LE(480, 28);
       return new Uint8Array(bytes);
     };
-    const base64 = (bytes: Uint8Array<ArrayBuffer>): string => Buffer.from(bytes).toString('base64');
 
     /** Publishes over whatever row exists and answers what was written. */
     const publish = async (args: {
-      readonly thumbnail: string;
+      readonly thumbnail: Uint8Array<ArrayBuffer>;
       readonly files?: Map<string, Uint8Array<ArrayBuffer>>;
       readonly visibility?: 'private' | 'public';
       readonly heldManifestKey?: string;
@@ -2306,7 +2381,7 @@ describe('PublicationsService.publishFromRevision storage tiers (R2/R8)', () => 
     it.each(['public', 'private'] as const)('is a file of a %s version like any other', async (visibility) => {
       const sent = picture(640);
       const sha = sha256HexFromBytes(sent);
-      const { row, references, blobs, files } = await publish({ thumbnail: base64(sent), visibility });
+      const { row, references, blobs, files } = await publish({ thumbnail: sent, visibility });
 
       expect(files['thumbnail.webp']).toBe(`sha256:${sha}`);
       expect(references).toContain(sha);
@@ -2317,15 +2392,15 @@ describe('PublicationsService.publishFromRevision storage tiers (R2/R8)', () => 
     });
 
     it('makes the same revision a new manifest only when the picture changes', async () => {
-      const first = await publish({ thumbnail: base64(picture(640)) });
+      const first = await publish({ thumbnail: picture(640) });
       const heldManifestKey = String(first.row?.['manifestKey']);
       const again = await publish({
-        thumbnail: base64(picture(640)),
+        thumbnail: picture(640),
         heldManifestKey,
         repositoryPath: first.repositoryPath,
       });
       const redrawn = await publish({
-        thumbnail: base64(picture(800)),
+        thumbnail: picture(800),
         heldManifestKey,
         repositoryPath: first.repositoryPath,
       });
@@ -2342,7 +2417,7 @@ describe('PublicationsService.publishFromRevision storage tiers (R2/R8)', () => 
     it('gives way to a thumbnail the version itself holds', async () => {
       const own = validWebpSignature();
       const { files, row, repositoryPath } = await publish({
-        thumbnail: base64(picture(640)),
+        thumbnail: picture(640),
         files: new Map([
           ['main.ts', encodeUtf8('code')],
           ['thumbnail.webp', own],
@@ -2354,7 +2429,7 @@ describe('PublicationsService.publishFromRevision storage tiers (R2/R8)', () => 
     });
 
     it('never costs the publish when it is not a preview', async () => {
-      const { files, row } = await publish({ thumbnail: base64(encodeUtf8('not a picture')) });
+      const { files, row } = await publish({ thumbnail: encodeUtf8('not a picture') });
 
       expect(files).not.toHaveProperty('thumbnail.webp');
       expect(row?.['thumbnailKey']).toBe('defaults/thumb.webp');
@@ -2528,7 +2603,7 @@ describe('PublicationsService derived-state repair', () => {
       },
       {
         projectId: projectIdOf('1'),
-        ownerId: 'user_1',
+        ownerId: exampleId(userIdSchema, 'user_1'),
         directory: repositoryPath,
         tags: [{ ref: 'refs/tags/v1', oid: seededRevision(repositoryPath) }],
       },
@@ -2613,7 +2688,7 @@ describe('PublicationsService.resolvePublicationFile (R3)', () => {
     await expect(
       service.resolvePublicationFile({
         publicationId: publicationIdOf('test'),
-        viewerUserId: 'user_owner',
+        viewerUserId: exampleId(userIdSchema, 'user_owner'),
         path: 'main.ts',
       }),
     ).resolves.toEqual(resolved);
@@ -2625,7 +2700,7 @@ describe('PublicationsService.resolvePublicationFile (R3)', () => {
     await expect(
       service.resolvePublicationFile({
         publicationId: publicationIdOf('test'),
-        viewerUserId: 'user_friend',
+        viewerUserId: exampleId(userIdSchema, 'user_friend'),
         path: 'main.ts',
       }),
     ).resolves.toEqual(resolved);
@@ -2646,7 +2721,7 @@ describe('PublicationsService.resolvePublicationFile (R3)', () => {
     await expect(
       service.resolvePublicationFile({
         publicationId: publicationIdOf('test'),
-        viewerUserId: 'user_friend',
+        viewerUserId: exampleId(userIdSchema, 'user_friend'),
         path: 'main.ts',
       }),
     ).rejects.toBeInstanceOf(ForbiddenException);
@@ -2656,14 +2731,14 @@ describe('PublicationsService.resolvePublicationFile (R3)', () => {
     await expect(
       createFileService(seedLink({ link: { disabledAt: new Date() } })).service.resolvePublicationFile({
         publicationId: publicationIdOf('test'),
-        viewerUserId: 'user_owner',
+        viewerUserId: exampleId(userIdSchema, 'user_owner'),
         path: 'main.ts',
       }),
     ).rejects.toBeInstanceOf(GoneException);
     await expect(
       createFileService(seedLink({ link: false })).service.resolvePublicationFile({
         publicationId: publicationIdOf('test'),
-        viewerUserId: 'user_owner',
+        viewerUserId: exampleId(userIdSchema, 'user_owner'),
         path: 'main.ts',
       }),
     ).rejects.toBeInstanceOf(NotFoundException);
@@ -2675,7 +2750,7 @@ describe('PublicationsService.resolvePublicationFile (R3)', () => {
     await expect(
       service.resolvePublicationFile({
         publicationId: publicationIdOf('test'),
-        viewerUserId: 'user_owner',
+        viewerUserId: exampleId(userIdSchema, 'user_owner'),
         path: 'stolen.ts',
       }),
     ).rejects.toBeInstanceOf(NotFoundException);
@@ -2685,7 +2760,11 @@ describe('PublicationsService.resolvePublicationFile (R3)', () => {
     const { service } = createFileService(seedLink());
 
     await expect(
-      service.resolvePublicationFile({ publicationId: publicationIdOf('test'), viewerUserId: 'user_owner', path: '' }),
+      service.resolvePublicationFile({
+        publicationId: publicationIdOf('test'),
+        viewerUserId: exampleId(userIdSchema, 'user_owner'),
+        path: '',
+      }),
     ).rejects.toSatisfy((error: unknown) => isBadRequestWithCode(error, publicationApiCode.INVALID_PATH));
   });
 
@@ -2695,7 +2774,7 @@ describe('PublicationsService.resolvePublicationFile (R3)', () => {
     await expect(
       service.resolvePublicationFile({
         publicationId: publicationIdOf('test'),
-        viewerUserId: 'user_owner',
+        viewerUserId: exampleId(userIdSchema, 'user_owner'),
         path: 'main.ts',
       }),
     ).rejects.toBeInstanceOf(GoneException);
@@ -2718,7 +2797,7 @@ describe('PublicationsService.resolvePublicationFile (R3)', () => {
     await expect(
       service.resolvePublicationFile({
         publicationId: publicationIdOf('test'),
-        viewerUserId: 'user_owner',
+        viewerUserId: exampleId(userIdSchema, 'user_owner'),
         path: 'main.ts',
       }),
     ).rejects.toBeInstanceOf(NotFoundException);
@@ -2731,7 +2810,7 @@ describe('PublicationsService.resolvePublicationFile (R3)', () => {
     await expect(
       service.resolvePublicationFile({
         publicationId: publicationIdOf('test'),
-        viewerUserId: 'user_owner',
+        viewerUserId: exampleId(userIdSchema, 'user_owner'),
         path: './main.ts',
       }),
     ).resolves.toEqual(resolved);
@@ -2742,12 +2821,12 @@ describe('PublicationsService.resolvePublicationFile (R3)', () => {
 
     await service.resolvePublicationFile({
       publicationId: publicationIdOf('test'),
-      viewerUserId: 'user_owner',
+      viewerUserId: exampleId(userIdSchema, 'user_owner'),
       path: 'main.ts',
     });
     await service.resolvePublicationFile({
       publicationId: publicationIdOf('test'),
-      viewerUserId: 'user_owner',
+      viewerUserId: exampleId(userIdSchema, 'user_owner'),
       path: 'main.ts',
     });
 

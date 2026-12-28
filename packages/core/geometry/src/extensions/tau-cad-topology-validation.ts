@@ -1,8 +1,12 @@
 import { mechanismIntentIssues } from '#extensions/mechanism-intent-validation.js';
 import { admitMechanism } from '@taucad/kinematics';
-import type { TauCadTopologyPayload, TauCadTopologyPrimitiveRef } from '#extensions/tau-cad-topology.types.js';
+import type {
+  TauCadTopologyComponent,
+  TauCadTopologyPayload,
+  TauCadTopologyPrimitiveRef,
+} from '#extensions/tau-cad-topology.types.js';
 
-/** Primitive mode and index bounds used to validate topology references. @public */
+/** Primitive mode and index bounds (the vertex count of a non-indexed primitive) used to validate topology references. @public */
 export type TauCadTopologyPrimitiveBounds = { readonly mode: number; readonly indexCount: number };
 
 /** Document bounds used to validate topology references without owning a parser. @public */
@@ -40,6 +44,10 @@ const mechanismIssues = (mechanism: unknown, identifiers: ReadonlySet<string>): 
       .map((id) => `mechanism link ${linkId} references missing component ${id}`),
   );
 };
+
+// How many units of an edge group one vertex takes: `xyz-scalars-v1` counts each coordinate.
+const edgeSpanWidth = ({ sourceRefs }: TauCadTopologyComponent): number =>
+  sourceRefs?.['edgeGroupUnit'] === 'xyz-scalars-v1' ? 3 : 1;
 
 /**
  * Validate payload hierarchy, references and mechanism against one glTF document.
@@ -89,8 +97,9 @@ export const validateTauCadTopology = (
         issues.push(`${component.id} has ${label} groups without a matching primitive`);
         continue;
       }
+      const limit = primitiveBounds.indexCount * (mode === 1 ? edgeSpanWidth(component) : 1);
       for (const group of groups) {
-        if (group.start + group.count > primitiveBounds.indexCount) {
+        if (group.start + group.count > limit) {
           issues.push(`${component.id} ${label} group exceeds its primitive index count`);
         }
       }

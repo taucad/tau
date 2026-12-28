@@ -28,6 +28,7 @@ import type { AgentWireProtocol } from '#wire/frames.schema.js';
 import type { CommandAnswer, HostCommand } from '#wire/commands.schema.js';
 import { testChatId, testCommandId, testRunId } from '#test/wire-ids.fixture.js';
 import { agentHostIdSchema } from '@taucad/project-core/agent-host-id';
+import { agentWorkerIdSchema } from '#wire/ids.js';
 
 const answerFor = (command: HostCommand): CommandAnswer => ({
   commandId: command.commandId,
@@ -92,7 +93,12 @@ describe('serveAgentChannel', () => {
   });
 
   it('preserves live writer generation in the actual leader decoder and refuses missing or foreign generations', () => {
-    const self = { chatId: testChatId('chat-source'), sender: 'reader', wire: 3, build: 'candidate' };
+    const self = {
+      chatId: testChatId('chat-source'),
+      sender: agentWorkerIdSchema.parse('reader'),
+      wire: 3,
+      build: 'candidate',
+    };
     const event = {
       type: 'text-delta',
       chatId: self.chatId,

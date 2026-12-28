@@ -4,6 +4,16 @@ import type { DirectoryPick } from '@taucad/files-ui/constants/browser.constants
 import type { Workspace } from '@taucad/files-ui/filesystem/handle-store';
 import { selectWorkspaceConnectionState, workspaceConnectionMachine } from '#machines/workspace-connection.machine.js';
 import { testWorkspaceId } from '#testing/workspace-id.fixture.js';
+import { exampleId } from '@taucad/ids/testing';
+import { operationIdSchema } from '@taucad/project-core/operation-id';
+
+const operationCancelled = exampleId(operationIdSchema, 'req_cancelled');
+const operation1 = exampleId(operationIdSchema, 'req_1');
+const operationRetry = exampleId(operationIdSchema, 'req_retry');
+const operationNode = exampleId(operationIdSchema, 'req_node');
+const operationFirst = exampleId(operationIdSchema, 'req_first');
+const operationSecond = exampleId(operationIdSchema, 'req_second');
+const operationGood = exampleId(operationIdSchema, 'req_good');
 
 const workspace: Workspace = {
   workspaceId: testWorkspaceId('aaaaaaaaaaaaaaaaaaaaa'),
@@ -52,7 +62,7 @@ describe('workspaceConnectionMachine', () => {
       },
     });
     actor.start();
-    actor.send({ type: 'beginSelection', operationId: 'req_cancelled' });
+    actor.send({ type: 'beginSelection', operationId: operationCancelled });
     actor.send({ type: 'selectionCancelled' });
 
     expect(selectWorkspaceConnectionState(actor.getSnapshot())).toEqual({ phase: 'idle' });
@@ -86,13 +96,13 @@ describe('workspaceConnectionMachine', () => {
       },
     });
     actor.start();
-    actor.send({ type: 'beginSelection', operationId: 'req_1' });
+    actor.send({ type: 'beginSelection', operationId: operation1 });
     expect(selectWorkspaceConnectionState(actor.getSnapshot())).toEqual({
       phase: 'selecting',
-      operationId: 'req_1',
+      operationId: operation1,
     });
 
-    actor.send({ type: 'workspaceSelected', operationId: 'req_1', selection });
+    actor.send({ type: 'workspaceSelected', operationId: operation1, selection });
     expect(selectWorkspaceConnectionState(actor.getSnapshot())).toMatchObject({
       phase: 'registering',
       workspaceName: 'Workshop',
@@ -157,8 +167,8 @@ describe('workspaceConnectionMachine', () => {
       },
     });
     actor.start();
-    actor.send({ type: 'beginSelection', operationId: 'req_retry' });
-    actor.send({ type: 'workspaceSelected', operationId: 'req_retry', selection });
+    actor.send({ type: 'beginSelection', operationId: operationRetry });
+    actor.send({ type: 'workspaceSelected', operationId: operationRetry, selection });
     await waitFor(actor, (snapshot) => snapshot.matches('failed'));
 
     expect(selectWorkspaceConnectionState(actor.getSnapshot())).toMatchObject({
@@ -198,8 +208,8 @@ describe('workspaceConnectionMachine', () => {
       },
     });
     actor.start();
-    actor.send({ type: 'beginSelection', operationId: 'req_node' });
-    actor.send({ type: 'workspaceSelected', operationId: 'req_node', selection: nodeSelection });
+    actor.send({ type: 'beginSelection', operationId: operationNode });
+    actor.send({ type: 'workspaceSelected', operationId: operationNode, selection: nodeSelection });
 
     // The absolute path is the only name a node pick has.
     expect(selectWorkspaceConnectionState(actor.getSnapshot())).toMatchObject({
@@ -243,23 +253,23 @@ describe('workspaceConnectionMachine', () => {
       /* Without a root onError the fault stops the actor; the observer keeps it from being rethrown. */
       actor.subscribe({ error: () => undefined });
       actor.start();
-      actor.send({ type: 'beginSelection', operationId: 'req_first' });
-      actor.send({ type: 'workspaceSelected', operationId: 'req_first', selection: faultingSelection(first) });
+      actor.send({ type: 'beginSelection', operationId: operationFirst });
+      actor.send({ type: 'workspaceSelected', operationId: operationFirst, selection: faultingSelection(first) });
       expect(actor.getSnapshot().status).toBe('active');
       expect(actor.getSnapshot().context.fault).toBe('first fault');
 
-      actor.send({ type: 'beginSelection', operationId: 'req_second' });
-      actor.send({ type: 'workspaceSelected', operationId: 'req_second', selection: faultingSelection(second) });
+      actor.send({ type: 'beginSelection', operationId: operationSecond });
+      actor.send({ type: 'workspaceSelected', operationId: operationSecond, selection: faultingSelection(second) });
       expect(actor.getSnapshot().status).toBe('active');
       expect(actor.getSnapshot().context.fault).toBe('first fault');
       expect(faults.reported).toEqual([first]);
 
       /* It still answers: a good pick registers. */
-      actor.send({ type: 'beginSelection', operationId: 'req_good' });
-      actor.send({ type: 'workspaceSelected', operationId: 'req_good', selection });
+      actor.send({ type: 'beginSelection', operationId: operationGood });
+      actor.send({ type: 'workspaceSelected', operationId: operationGood, selection });
       expect(selectWorkspaceConnectionState(actor.getSnapshot())).toMatchObject({
         phase: 'registering',
-        operationId: 'req_good',
+        operationId: operationGood,
       });
       actor.stop();
     });

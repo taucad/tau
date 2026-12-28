@@ -8,6 +8,8 @@ import type { EnvelopeRejection } from '#forwarding/contract/signed-token.js';
 import { projectRepositoryIdSchema } from '#project-repository-id.js';
 import type { ProjectRepositoryId } from '#project-repository-id.js';
 import { userIdSchema } from '@taucad/types/user-id';
+import { storageAccountIdSchema } from '@taucad/api-object-storage/storage-ids';
+import { gitCallerIdSchema } from '#git-ids.js';
 
 /**
  * The storage grant: what tau-api tells tau-storage about one forwarded
@@ -83,9 +85,9 @@ const factsSchema = z.object({
   /** The project's repository: what every key the request touches names it by (`project-repository-id.ts`). */
   project: projectRepositoryIdSchema,
   /** The project's storage account when it is not Tau's default (D26). */
-  account: identifier.optional(),
+  account: identifier.pipe(storageAccountIdSchema).optional(),
   /** Who is asking: keys owner fairness on the worker, as it keyed the hydrate budget on the API. */
-  callerId: identifier,
+  callerId: gitCallerIdSchema,
   /** The authenticated pusher, from the session and never the body (D28, NI16). */
   committedBy: identifier,
   /** The cloud host the request came through (D21), recorded on the push (EQ11). */

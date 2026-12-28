@@ -308,6 +308,15 @@ final class Room {
     /// Set down in the air, for want of a surface.
     var isFloating: Bool { phase == .floating }
 
+    /// How it moves, for the pictures between two of the camera's.
+    var moment: RoomMoment {
+        RoomMoment(
+            isMoving: gliding != nil || passage != nil || isShaping || placement.phase == .held || isPlaced && stand.position != goal,
+            isCarried: !isPlaced || passage != nil,
+            middle: foot + stand.orientation(relativeTo: nil).act([0, size.y / 2 * scale, 0])
+        )
+    }
+
     /// Before every picture.
     func update(with camera: RoomCamera, after time: TimeInterval) {
         sinceScene += time

@@ -12,7 +12,8 @@
  *   passes the index it fetched, or the fetch still in flight. An open with a fetched index keeps a copy and points
  *   `current-index` at its build, both under the store lock: the pointer names the index of the last open that fetched
  *   online (a rollback can move it back). Only such an open moves it. When the fetch fails (offline), the store opens
- *   from the copy `current-index` names; with no copy, a status read reports `OFFLINE` and a prepare fails with it. An
+ *   from the copy `current-index` names; with no copy, a status read reports `OFFLINE` and a prepare fails with it, and
+ *   when an online open's copy or pointer write is refused for quota, both report `INSUFFICIENT_STORAGE` (KA5b). An
  *   install writes its own index's copy again under the store lock, never the pointer, and its pin names that build,
  *   so a tab of an older deploy installing never takes the pointer back. Collection keeps the copy the pointer names
  *   and every copy a pin's or receipt's build refers to, and drops the rest. It resolves each pin's closure in the
@@ -56,7 +57,8 @@
  *   a file a late record releases. When the record's own write is refused too, nothing is released: the attempt's pin
  *   keeps the files until the kernel's next install counts them or a remove collects them.
  * - **Store lock (KA5).** An install holds `tau-kernel-packs` shared for its whole download, and an open writes its
- *   index copy and the pointer under it shared (an offline open reads them under it), as the service worker writes a
+ *   index copy and the pointer under it shared (an offline open reads them under it), taking its build lock before it
+ *   lets go (KA5b, so no collection runs between the two), as the service worker writes a
  *   first use's blob and entry (`kernel-pack-route.ts`); status reads take none.
  *   Collection and the release request it exclusively with `ifAvailable`, so neither ever queues behind a download (a
  *   queued exclusive request would hold every later shared one, an open's included, behind it): one that finds the
@@ -204,10 +206,24 @@ export type PrepareOutcome =
  * ran, which a success in any tab clears.
  */
 export type KernelPackStatus =
-  | Readonly<{ state: 'not-downloaded'; reason?: 'evicted' }>
+  | Readonly<{
+      state: 'not-downloaded';
+      reason?: 'evicted';
+      /**
+       * The bytes of the kernel's own pack already stored when some are but the closure is incomplete (offline PWA
+       * blueprint KA5b); absent when none are.
+       */
+      presentBytes?: number;
+    }>
   | Readonly<{
       state: 'on-device';
       presentBytes: number;
+      /**
+       * Whether every file of the closure for this execution mode is present, in the pack store or the precache (KA5b).
+       * Always `true` for an unpinned kernel, which reads `not-downloaded` until it is; a pinned row can read `false`.
+       * Offline readiness is `available-offline`, or `on-device` with `complete`.
+       */
+      complete: boolean;
       /**
        * A pinned pack's only: its seal lost a file it counted from the precache, which a restore stores here
        * (`missing-precache-file`); it is sealed only for another build, which waits for the update rule's download
@@ -312,8 +328,10 @@ export type KernelPackStore = Readonly<{
   /**
    * Run every recorded release, then delete every stored file no pinned pack, or a pack it requires, a receipt, an
    * open older build or a first-use entry within the budget names, and every index copy but the one `current-index`
-   * names, those a receipt or pin is of and those of an open build. Skipped, and recorded for the next activation,
-   * remove or settled install, while the store lock is not free; returns the files deleted (0 when skipped).
+   * names, those a receipt or pin is of and those of an open build. With no index resolved it deletes no file while a
+   * pin exists, and with no pin it keeps only the first-use entries within the budget, every receipt's files and every
+   * open build's (KA5b). Skipped, and recorded for the next activation, remove or settled install, while the store
+   * lock is not free; returns the files deleted (0 when skipped).
    */
   collectGarbage: () => Promise<number>;
   /** The answer to `persist()`, asked at the first pin and never awaited by an install; `undefined` before. */
@@ -575,9 +593,35 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
   };
   const passed = settlePassed();
   /**
+   * Take the build's lock shared, held until `close`, and return once it is granted (no one takes it exclusively, so
+   * that is at once). Called while the open still holds the store lock shared, so no collection runs between the open's
+   * write or read of the index copy and the lock that keeps that copy and the build's files (KA5b). A store closed
+   * before then takes the lock and lets go of it at once.
+   */
+  const holdBuildLock = async (build: string): Promise<void> => {
+    if (options.holdBuild === false) {
+      return;
+    }
+    const granted = Promise.withResolvers<void>();
+    // async-iife: bootstrap -- held until `close`; only its grant is awaited.
+    void (async () => {
+      try {
+        await locks.request(kernelBuildLockName(build), { mode: 'shared' }, async () => {
+          granted.resolve();
+          await closing.promise;
+        });
+      } catch {
+        // Without Web Locks collection cannot see this tab; it still keeps every pin's and receipt's files.
+      } finally {
+        granted.resolve();
+      }
+    })();
+    await granted.promise;
+  };
+  /**
    * The index this store runs on: the one fetched, now kept and named by `current-index`, or else the copy
    * `current-index` names, or `undefined`. Both writes, or both reads, hold the store lock shared, so a collection
-   * never drops the copy between them.
+   * never drops the copy between them, and the build's lock is taken before the store lock is let go.
    */
   const resolveIndex = async (): Promise<KernelPackIndex | undefined> => {
     const index = await passed;
@@ -585,47 +629,61 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
       return locks.request(kernelPackStoreLockName, { mode: 'shared' }, async () => {
         const state = await storage.open(kernelStateCacheName);
         const current = await pointerBuild(state);
-        return current === undefined ? undefined : readJson<KernelPackIndex>(state, stateKey('indexes', current));
+        const copy =
+          current === undefined ? undefined : await readJson<KernelPackIndex>(state, stateKey('indexes', current));
+        if (copy !== undefined) {
+          await holdBuildLock(copy.build);
+        }
+        return copy;
       });
     }
     await locks.request(kernelPackStoreLockName, { mode: 'shared' }, async () => {
       const state = await storage.open(kernelStateCacheName);
       await storeIndex(state, index);
       await writeJson(state, currentIndexKey, { build: index.build });
+      await holdBuildLock(index.build);
     });
     return index;
   };
-  /** The index and the packs another pack requires (the core pack): installed with a kernel, never prepared alone. */
+  /**
+   * The index and the packs another pack requires (the core pack): installed with a kernel, never prepared alone. An
+   * open whose index copy or pointer write is refused for quota resolves to that refusal (KA5b), which a status read
+   * and a prepare report as `INSUFFICIENT_STORAGE`; any other failure, or no index, resolves to `undefined` (`OFFLINE`).
+   */
   const resolveContext = async (): Promise<
-    Readonly<{ index: KernelPackIndex; requiredPacks: ReadonlySet<string> }> | undefined
+    | Readonly<{ index: KernelPackIndex; requiredPacks: ReadonlySet<string> }>
+    | Readonly<{ refused: 'INSUFFICIENT_STORAGE'; message: string }>
+    | undefined
   > => {
     let index: KernelPackIndex | undefined;
     try {
       index = await resolveIndex();
-    } catch {
-      return undefined;
+    } catch (error) {
+      return isQuotaError(error)
+        ? {
+            refused: 'INSUFFICIENT_STORAGE',
+            message: `The kernel asset index cannot be kept on this device: ${describeError(error)}`,
+          }
+        : undefined;
     }
     return index === undefined
       ? undefined
       : { index, requiredPacks: new Set(Object.values(index.packs).flatMap((pack) => pack.requires)) };
   };
-  const context = resolveContext();
-  if (options.holdBuild !== false) {
-    // async-iife: bootstrap -- held until `close`; nothing waits for it, and no one takes this lock exclusively.
-    void (async () => {
-      const resolved = await context;
-      if (resolved === undefined) {
-        return;
-      }
-      try {
-        // A store closed before its index resolved takes the lock and lets go of it at once.
-        await locks.request(kernelBuildLockName(resolved.index.build), { mode: 'shared' }, async () => closing.promise);
-      } catch {
-        // Without Web Locks collection cannot see this tab; it still keeps every pin's and receipt's files.
-      }
-    })();
-  }
+  const resolution = resolveContext();
+  /** The index the store runs on, or `undefined` when it has none (offline with no copy, or its write refused). */
+  const context = (async () => {
+    const resolved = await resolution;
+    return resolved === undefined || 'refused' in resolved ? undefined : resolved;
+  })();
   const noIndex = 'The kernel asset index cannot be fetched and none is on this device.';
+  /** Why the store has no index, as a status read and a prepare report it. */
+  const noIndexError = async (): Promise<Readonly<{ code: KernelPackErrorCode; message: string }>> => {
+    const resolved = await resolution;
+    return resolved !== undefined && 'refused' in resolved
+      ? { code: resolved.refused, message: resolved.message }
+      : { code: 'OFFLINE', message: noIndex };
+  };
 
   /** Where a file is now: the pack store, the precache (by a per-file `match`), or nowhere. */
   const locate = async (stores: Stores, file: ClosureFile): Promise<'store' | 'precache' | 'missing'> => {
@@ -990,11 +1048,12 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
    * collection keeps, so a tab of another deploy or mode never deletes the files of a pack pinned but not yet sealed
    * there; only when that copy is missing does it resolve in this store's own index.
    *
-   * @param index - This store's own index, for a pin whose build has no copy.
+   * @param index - This store's own index, for a pin whose build has no copy; `undefined` when the store has none, which
+   *   collection allows only while no pin exists (KA5b).
    * @param state - The pins, receipts and index copies.
    * @param except - A kernel whose pin does not count, for the attempt of its own that is being released.
    */
-  const liveFiles = async (index: KernelPackIndex, state: Cache, except?: string): Promise<Set<string>> => {
+  const liveFiles = async (index: KernelPackIndex | undefined, state: Cache, except?: string): Promise<Set<string>> => {
     const kernels = await pinnedKernels(state);
     const pinned = kernels.filter((kernel) => kernel !== except);
     const [receipts, builds, pointer, firstUse] = await Promise.all([
@@ -1003,7 +1062,9 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
       pointerBuild(state),
       firstUseEntries(state),
     ]);
-    const copies = new Map<string, Promise<KernelPackIndex | undefined>>([[index.build, Promise.resolve(index)]]);
+    const copies = new Map<string, Promise<KernelPackIndex | undefined>>(
+      index === undefined ? [] : [[index.build, Promise.resolve(index)]],
+    );
     const copyOf = async (build: string): Promise<KernelPackIndex | undefined> => {
       let copy = copies.get(build);
       if (copy === undefined) {
@@ -1017,7 +1078,8 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
         const pin = await readJson<Pin>(state, stateKey('pins', kernel));
         const pinIndex = pin === undefined ? index : ((await copyOf(pin.build)) ?? index);
         const host = { threads: pin?.threads ?? threads, origin };
-        return (resolveClosure(pinIndex, kernel, host)?.files ?? []).map((file) => file.key);
+        const closure = pinIndex === undefined ? undefined : resolveClosure(pinIndex, kernel, host);
+        return (closure?.files ?? []).map((file) => file.key);
       }),
     );
     const openFiles = await Promise.all(
@@ -1115,13 +1177,16 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
         await opened.state.delete(pendingCollectionKey);
         try {
           await collectIndexes(opened.state);
-          if (resolved === undefined) {
-            // Without an index no pin's closure resolves, so every pinned file would look dead: delete none.
+          const pins = resolved === undefined ? await pinnedKernels(opened.state) : [];
+          if (pins.length > 0) {
+            // Without an index no pin's closure resolves, so every pinned file would look dead: delete none. With no
+            // pin, the first-use entries within the budget, every receipt's files and every open build's are kept
+            // and the rest deleted (KA5b), so first use stays bounded on a device that has no index copy.
             return 0;
           }
           const { dropped } = await firstUseEntries(opened.state);
           await Promise.all(dropped.map(async (entry) => opened.state.delete(stateKey('first-use', entry.url))));
-          const live = await liveFiles(resolved.index, opened.state);
+          const live = await liveFiles(resolved?.index, opened.state);
           const requests = await opened.blobs.keys();
           const dead = requests.filter((request) => !live.has(request.url));
           await Promise.all(dead.map(async (request) => opened.blobs.delete(request)));
@@ -1222,7 +1287,7 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
     const { signal, purpose } = prepareOptions;
     const resolved = await context;
     if (resolved === undefined) {
-      return settle({ status: 'failed', kernel, code: 'OFFLINE', message: noIndex });
+      return settle({ status: 'failed', kernel, ...(await noIndexError()) });
     }
     const { index, requiredPacks } = resolved;
     if (requiredPacks.has(kernel)) {
@@ -1399,7 +1464,7 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
         kernel,
         pinned,
         superseded: false,
-        status: { state: 'error', code: 'OFFLINE', message: noIndex, retryable: true },
+        status: { state: 'error', ...(await noIndexError()), retryable: true },
       };
     }
     const { index, requiredPacks } = resolved;
@@ -1420,14 +1485,22 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
       }
     }
     const seal = await judgeSeal(stores, kernel, closure);
-    if ('state' in seal) {
+    if ('state' in seal && seal.state !== 'not-downloaded') {
       return row(seal);
     }
+    const places = await Promise.all(closure.files.map(async (file) => locate(stores, file)));
+    // The bytes of the kernel's own files only: the packs it requires are every kernel's, so they say nothing of this
+    // one.
+    const presentBytes = sumBytes(
+      closure.files.filter((file, position) => file.pack === kernel && places[position] === 'store'),
+    );
+    if ('state' in seal) {
+      // A sealed pack partly evicted still reports the bytes it holds (owed from KA5b's review).
+      return row(presentBytes > 0 ? { ...seal, presentBytes } : seal);
+    }
     const { sealedMissingPrecache, sealedOtherBuild } = seal;
-    // The kernel's own files only: the packs it requires are every kernel's, so they say nothing of this one.
-    const ownFiles = closure.files.filter((file) => file.pack === kernel);
-    const stored = await Promise.all(ownFiles.map(async (file) => (await stores.blobs.match(file.key)) !== undefined));
-    const presentBytes = sumBytes(ownFiles.filter((_, position) => stored[position] === true));
+    // Every file of the closure, the packs it requires included, in the pack store or the precache (KA5b).
+    const complete = !places.includes('missing');
     if (pinned) {
       // Only a sealed pack whose re-check failed is restored, and never in a tab the pointer's build superseded, whose
       // restore would be refused. One sealed only for another build waits for the update rule (KA5); one never sealed
@@ -1438,10 +1511,15 @@ export const openKernelPackStore = (options: KernelPackStoreOptions): KernelPack
       return row({
         state: 'on-device',
         presentBytes,
+        complete,
         reason: sealedMissingPrecache ? 'missing-precache-file' : sealedOtherBuild ? 'other-build' : 'never-sealed',
       });
     }
-    return row(presentBytes > 0 ? { state: 'on-device', presentBytes } : { state: 'not-downloaded' });
+    // Unpinned: on this device only when the whole closure is present; a partial pack is not downloaded, with its bytes.
+    if (complete) {
+      return row({ state: 'on-device', presentBytes, complete });
+    }
+    return row(presentBytes > 0 ? { state: 'not-downloaded', presentBytes } : { state: 'not-downloaded' });
   };
 
   const remove = async (kernel: string): Promise<void> => {

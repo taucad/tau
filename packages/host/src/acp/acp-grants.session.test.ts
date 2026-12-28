@@ -17,6 +17,8 @@ import { grantKeyOf } from '#acp/acp-grants.js';
 import type { AcpGrantKey, AcpGrantLedger } from '#acp/acp-grants.js';
 import type { AcpAdapter } from '#acp/registry.js';
 import { protocolVersion } from '#acp/session.js';
+import { interruptIdSchema } from '@taucad/agent-host/wire';
+import { acpRequestIdSchema } from '#host-ids.js';
 
 vi.mock('#acp/grok-permission-readback.js', () => ({
   createGrokPermissionReadback: vi.fn(() => undefined),
@@ -109,7 +111,7 @@ const runRequest = async (input: {
         notices: false,
       },
       lend: {
-        requestId: 'run-1:0',
+        requestId: acpRequestIdSchema.parse('run-1:0'),
         prompt: { fresh: [{ type: 'text', text: 'hi' }] },
       },
       parentRef: parent.ref,
@@ -168,7 +170,7 @@ describe('the grant ledger in a lent turn', () => {
     const ledger = memoryLedger([key]);
     const { appended, approve, response } = await runRequest({
       ledger,
-      decide: async () => ({ interruptId: 'card', outcome: 'cancelled' }),
+      decide: async () => ({ interruptId: interruptIdSchema.parse('card'), outcome: 'cancelled' }),
     });
     expect(approve).not.toHaveBeenCalled();
     expect(response).toMatchObject(selected('allow'));
@@ -200,7 +202,7 @@ describe('the grant ledger in a lent turn', () => {
     const { approve, response } = await runRequest({
       ledger,
       decide: async () => ({
-        interruptId: 'card',
+        interruptId: interruptIdSchema.parse('card'),
         outcome: 'approved',
         optionId: 'allow_always',
       }),
@@ -226,9 +228,17 @@ describe('the grant ledger in a lent turn', () => {
   });
 
   it.each<[string, InterruptResolution, Record<string, unknown>]>([
-    ['allow once', { interruptId: 'card', outcome: 'approved', optionId: 'allow' }, selected('allow')],
-    ['deny', { interruptId: 'card', outcome: 'denied', optionId: 'reject' }, selected('reject')],
-    ['cancel', { interruptId: 'card', outcome: 'cancelled' }, cancelled],
+    [
+      'allow once',
+      { interruptId: interruptIdSchema.parse('card'), outcome: 'approved', optionId: 'allow' },
+      selected('allow'),
+    ],
+    [
+      'deny',
+      { interruptId: interruptIdSchema.parse('card'), outcome: 'denied', optionId: 'reject' },
+      selected('reject'),
+    ],
+    ['cancel', { interruptId: interruptIdSchema.parse('card'), outcome: 'cancelled' }, cancelled],
   ])('should record nothing when the person chooses %s', async (_case, resolution, expected) => {
     const ledger = memoryLedger();
     const { response } = await runRequest({
@@ -245,7 +255,7 @@ describe('the grant ledger in a lent turn', () => {
       ledger,
       abort: true,
       decide: async () => ({
-        interruptId: 'card',
+        interruptId: interruptIdSchema.parse('card'),
         outcome: 'approved',
         optionId: 'allow_always',
       }),
@@ -262,7 +272,7 @@ describe('the grant ledger in a lent turn', () => {
     const { approve, response } = await runRequest({
       ledger,
       decide: async () => ({
-        interruptId: 'card',
+        interruptId: interruptIdSchema.parse('card'),
         outcome: 'approved',
         optionId: 'allow',
       }),
@@ -277,7 +287,7 @@ describe('the grant ledger in a lent turn', () => {
     const { response } = await runRequest({
       ledger,
       decide: async () => ({
-        interruptId: 'card',
+        interruptId: interruptIdSchema.parse('card'),
         outcome: 'approved',
         optionId: 'allow_always',
       }),
@@ -288,7 +298,7 @@ describe('the grant ledger in a lent turn', () => {
   it('should leave the request unverified on a host with no ledger', async () => {
     const { approve } = await runRequest({
       decide: async () => ({
-        interruptId: 'card',
+        interruptId: interruptIdSchema.parse('card'),
         outcome: 'approved',
         optionId: 'allow_always',
       }),

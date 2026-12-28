@@ -13,6 +13,8 @@ struct WaitingMessage: View {
             Text(message.words)
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 14).padding(.vertical, 10)
+                // A long hold lifts this, and without anything behind them the words would be lost.
+                .background(Theme.canvas, in: .rect(cornerRadius: 20))
                 .overlay { RoundedRectangle(cornerRadius: 20).strokeBorder(Theme.line) }
                 .contentShape([.interaction, .contextMenuPreview], .rect(cornerRadius: 20))
                 .accessibilityValue("Waiting to be read")

@@ -287,7 +287,7 @@ enum Demo {
                 await app.close()
                 await app.pictured()
                 _ = await app.go(to: .projects)
-                if view == "projects" { await measureTurning("page") }
+                if view == "projects" { await waitForRest() }
             case "preview", "preview-landed", "tapped":
                 await app.close()
                 await app.pictured()
@@ -301,7 +301,7 @@ enum Demo {
                 _ = await app.go(to: .projects)
                 // Its own row turns once the model has been left alone.
                 try await Task.sleep(for: .seconds(5))
-                await measureTurning("turning")
+                await measureTurning()
             case "sidebar-conversation": app.panel = .conversation
             case "models", "models-project", "more-models", "effort", "kernels", "teams", "context":
                 if view != "models-project" { await app.close() }
@@ -503,24 +503,43 @@ enum Demo {
         print("stills: \(first) at first, \(count { app.places.spot(of: $0, in: .page) != nil }) in sight") // lint: allow read by CI
     }
 
-    /// What it costs to have every row turning, or a page of pictures that stand still.
-    private static func measureTurning(_ name: String) async {
+    /// Percent of one core that the app uses during the next second.
+    private static func nextSecond() async -> Int {
         func processorTime() -> Double {
             var usage = rusage()
             getrusage(RUSAGE_SELF, &usage)
             return Double(usage.ru_utime.tv_sec + usage.ru_stime.tv_sec) + Double(usage.ru_utime.tv_usec + usage.ru_stime.tv_usec) / 1_000_000
         }
+        let before = processorTime()
+        try? await Task.sleep(for: .seconds(1))
+        return Int((processorTime() - before) * 100)
+    }
+
+    /// What it costs to have every row turning.
+    private static func measureTurning() async {
         try? await Task.sleep(for: .seconds(2))
         let memory = Stress.megabytes()
-        // What goes on by itself is in every second. What a phone that has just started does once is in some.
         var seconds: [Int] = []
-        for _ in 0..<9 {
-            let before = processorTime()
-            try? await Task.sleep(for: .seconds(1))
-            seconds.append(Int((processorTime() - before) * 100))
-        }
-        print("\(name): \(seconds.sorted()[4]) % of one core, by the second \(seconds.map(String.init).joined(separator: " ")), \(memory) MB, then \(Stress.megabytes()) MB") // lint: allow read by CI
+        for _ in 0..<9 { seconds.append(await nextSecond()) }
+        print("turning: \(seconds.sorted()[4]) % of one core, by the second \(list(seconds)), \(memory) MB, then \(Stress.megabytes()) MB") // lint: allow read by CI
     }
+
+    /// A page of pictures that stand still costs nothing once what came before it is done. What goes on by itself, as
+    /// pictures that turn do, never lets three seconds in a row be this quiet.
+    private static func waitForRest() async {
+        var seconds: [Int] = []
+        while seconds.count < 40 {
+            seconds.append(await nextSecond())
+            if seconds.count >= 3, seconds.suffix(3).allSatisfy({ $0 <= 10 }) {
+                return print("page: at rest, by the second \(list(seconds)) % of one core") // lint: allow read by CI
+            }
+            // `screens.sh` then writes down what the app is doing.
+            if seconds.count == 5 { print("page: busy") } // lint: allow read by CI
+        }
+        print("page: never at rest, by the second \(list(seconds)) % of one core") // lint: allow read by CI
+    }
+
+    private static func list(_ numbers: [Int]) -> String { numbers.map(String.init).joined(separator: " ") }
 
     /// The first room of a run starts RealityKit, which takes a stalled machine a while.
     private static func enterRoom(in app: AppModel) async throws -> Bool {

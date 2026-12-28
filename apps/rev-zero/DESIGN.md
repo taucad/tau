@@ -215,6 +215,7 @@ In Rev0:
 - On a phone a part opens its page. On an iPad the list stays on the left, and something is always open on the right.
 - Every row does something or says something true. A part with nothing in it is not listed.
 - Changes count at once. There is nothing to save, so closing never loses anything.
+- What most people never need is behind a switch in Feature flags, off at first, and adds nothing anywhere until it is on (D224).
 - What belongs to one project is in that project's settings, under its picture and name: General, Setup and Usage.
 
 ### Conversation

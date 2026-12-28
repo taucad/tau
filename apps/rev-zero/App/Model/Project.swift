@@ -19,6 +19,8 @@ nonisolated struct Project: Codable, Identifiable, Hashable, Sendable {
     var cloudAccount: String?
     /// What it is called there. Missing means that the name comes from `id`.
     var cloudProject: String?
+    /// Made in Tau, and opened here before Rev0 left those alone. It is kept, but neither shown nor sent. Missing means no.
+    var isTaus: Bool?
     /// Set while the person has paused it. Nobody works here until they resume it.
     var pause: ProjectPause?
     /// What the person wants the assistant to keep in mind here.

@@ -70,7 +70,7 @@ nonisolated struct TauPlace: VersionPlace {
             return try await send(service, body)
         } catch PlaceError.unknown {
             // The first time, Tau has to hear of the project. If it is somebody else's, this fails too.
-            _ = try await cloud.request("v1/projects/\(project)", method: "PUT", JSONEncoder().encode(["name": name]))
+            try await cloud.register(project, name)
             return try await send(service, body)
         }
     }
@@ -96,11 +96,15 @@ nonisolated struct CloudProject: Decodable, Equatable, Sendable {
     private let updatedAt: String
     private let role: String
     private let cloudState: String
+    /// Which app made it. Missing means that Tau Cloud does not say so yet.
+    private let origin: String?
     /// Not when it is somebody else's.
     let canDeleteCloud: Bool
 
+    /// Whether it was made in Rev0, if that is known. One made in Tau stays in Tau.
+    var isOurs: Bool? { origin.map { $0 == TauCloud.origin } }
     /// Whether this device can bring it on.
-    var isOpen: Bool { role != "read" && cloudState == "active" }
+    var isOpen: Bool { isOurs == true && role != "read" && cloudState == "active" }
     var changed: Date { (try? Date(updatedAt, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true))) ?? .distantPast }
 
     /// A project that another device made has the same id on every device, so opening it twice does not make two.
@@ -126,6 +130,14 @@ nonisolated extension Project {
 /// An account's projects in Tau Cloud.
 nonisolated struct TauCloud: Sendable {
     let account: Account
+
+    /// What Tau Cloud calls a project made in Rev0.
+    static let origin = "rev0"
+
+    /// Tell Tau of a project made in Rev0. Again for one that it knows as made in Tau, because older versions did not say so.
+    func register(_ project: String, _ name: String) async throws {
+        _ = try await request("v1/projects/\(project)", method: "PUT", JSONEncoder().encode(["name": name, "origin": Self.origin]))
+    }
 
     func projects() async throws -> [CloudProject] {
         try JSONDecoder().decode([CloudProject].self, from: await request("v1/projects", method: "GET") ?? Data("[]".utf8))

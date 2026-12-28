@@ -30,6 +30,8 @@ struct Talk<Now: View>: View {
                             .padding(.top, place == 0 ? 0 : TalkPart.space(parts[place - 1], part))
                     }
                 }
+                .styled(.words)
+                .surface(.talk)
                 .padding(Theme.talk.margin)
                 // A line of words stays short enough to read on an iPad.
                 .frame(maxWidth: Theme.barWidth)
@@ -122,7 +124,7 @@ struct Talk<Now: View>: View {
         case .pictures(let names): SentPictureGrid(names: names)
         case .pictureCount(let count):
             Label(count == 1 ? "1 picture" : "\(count) pictures", systemImage: "photo")
-                .font(.footnote).foregroundStyle(.secondary)
+                .styled(.detail)
                 .padding(.trailing, Theme.talk.bubbleSide)
                 .frame(maxWidth: .infinity, alignment: .trailing)
         case .sessions(let passed, let side): if let team { ArcRow(team: team, passed: passed, side: side, isPersons: part.isPersons) }
@@ -149,8 +151,7 @@ struct Talk<Now: View>: View {
                 .placed(isPersons: true)
         case .assistant: Answer(entry: entry)
         case .problem:
-            Label { Text(entry.text) } icon: { Image(systemName: "exclamationmark.triangle").foregroundStyle(Theme.warning) }
-                .font(.callout)
+            Label { Text(entry.text) } icon: { Image(systemName: "exclamationmark.triangle").warningSign(beside: .words) }
                 .bubble(Theme.assistantBubble)
         }
     }
@@ -191,8 +192,7 @@ private final class Ends {
 extension View {
     /// Small words between the messages: high enough for a finger, however small they are.
     func quietLine() -> some View {
-        font(.footnote)
-            .foregroundStyle(.secondary)
+        styled(.detail)
             .padding(.vertical, Theme.talk.lineAir)
             .frame(maxWidth: .infinity, minHeight: Theme.target, alignment: .leading)
             .contentShape(.rect)
@@ -228,7 +228,7 @@ struct FoldedWords<Words: View>: View {
     @State private var folded: CGFloat = 0
     @State private var short: CGFloat = 0
     @State private var whole: CGFloat = 0
-    @ScaledMetric(relativeTo: .body) private var line = 22
+    @ScaledMetric(relativeTo: .callout) private var line = 21
 
     var body: some View {
         let isLong = whole > short + 1
@@ -253,7 +253,7 @@ struct FoldedWords<Words: View>: View {
                 }
             if isLong {
                 Text(isOpen ? "Show less" : "Show more")
-                    .font(.footnote).underline().foregroundStyle(.secondary)
+                    .underline().styled(.detail)
                     .accessibilityAddTraits(.isButton)
             }
         }

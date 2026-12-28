@@ -35,10 +35,10 @@ forbid 'import (WebKit|JavaScriptCore)' 'Native only: no web view and no JavaScr
 forbid '[^A-Za-z]Button\(.*systemImage: "xmark"|RoundButton\(.*symbol: "xmark"|placement: \.(confirmationAction|cancellationAction)' 'The way out of a sheet or panel is at its top left: use .closes or PanelHeader (App/DesignSystem/Closing.swift).' "${swift[@]}"
 forbid 'Rev[ ]Zero' 'The name is written Rev0.' App content project.yml docs README.md AGENTS.md
 
-# A text says what it is for, and the core picks its size, weight and colour. The files still listed do it by hand.
+# A text says what it is for, and the core picks its size, weight and colour.
 styled=()
 while IFS= read -r file; do styled+=("$file"); done < <(
-  find App -name '*.swift' ! -path App/DesignSystem/Styled.swift | sort | grep -vxFf <(grep -v '^#' scripts/unstyled.txt)
+  find App -name '*.swift' ! -path App/DesignSystem/Styled.swift | sort
 )
 forbid '\.font\(|\.fontWeight\(|foregroundStyle\(.*\.(secondary|tertiary)|placeholderText' \
   'Say what the text is for with .styled or .mark (App/AGENTS.md).' /dev/null "${styled[@]}"

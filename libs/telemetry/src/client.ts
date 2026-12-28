@@ -4,6 +4,7 @@
  * bounded, identity-pinned, policy-first delivery queue. Structural input only: no import of `@taucad/runtime`.
  */
 import { Topic } from '@taucad/events';
+import type { UserId } from '@taucad/project-core/user-id';
 import { boundMaxAge, createMemoryAnswerStore, isAnswerFresh, requestAnswer } from '@taucad/utils/origin-answer';
 import type { AnswerStore } from '@taucad/utils/origin-answer';
 import type { z } from 'zod';
@@ -943,7 +944,7 @@ export const nodeOsClass = (platform: string): 'windows' | 'macos' | 'linux' | '
 
 /** A Node host's send-time identity: never a rejection, `unresolved` while not known. @public */
 export type TauIdentity =
-  | Readonly<{ kind: 'signed-in'; authorization: string; principalId: string }>
+  | Readonly<{ kind: 'signed-in'; authorization: string; principalId: UserId }>
   | Readonly<{ kind: 'signed-out' }>
   | Readonly<{ kind: 'unresolved'; reason: 'keyring-error' | 'offline' | 'session-failed' | 'provider-threw' }>;
 

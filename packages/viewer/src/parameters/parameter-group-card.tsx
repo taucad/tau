@@ -1,6 +1,7 @@
 import { Fragment, useRef, useState } from 'react';
 import type { ComponentProps, ReactNode } from 'react';
 import { ChevronDown, ChevronRight, Info } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import { Button } from '@taucad/ui/components/button';
 import { ButtonBase } from '@taucad/ui/components/button-base';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
@@ -355,12 +356,54 @@ export function ParameterPageSections({
 }
 
 /**
+ * A glyph's tooltip that a tap opens too. The shared tooltip is for hover and keyboard focus, and a touch screen has
+ * neither; this one's words are nowhere else, so a tap shows them and the next one, on the glyph or beside it, ends it.
+ *
+ * @param props - The tooltip's content and the glyph's button.
+ * @returns The button and, while open, its tooltip.
+ */
+function TapTooltip({
+  content,
+  children,
+}: {
+  readonly content: ReactNode;
+  readonly children: ReactNode;
+}): React.JSX.Element {
+  const [isOpen, setIsOpen] = useState(false);
+  /* What the press now ending asks for. The tooltip closes on every press, so the click no longer knows it was open;
+   * and not every browser's click says which pointer made it. */
+  const isOpeningTap = useRef(false);
+  return (
+    <Tooltip open={isOpen} onOpenChange={setIsOpen}>
+      <TooltipTrigger
+        asChild
+        onPointerDown={(event) => {
+          isOpeningTap.current = event.pointerType !== 'mouse' && !isOpen;
+        }}
+        onClick={(event) => {
+          if (isOpeningTap.current) {
+            isOpeningTap.current = false;
+            /* A prevented click is one the primitive does not close on. */
+            event.preventDefault();
+            setIsOpen(true);
+          }
+        }}
+      >
+        {children}
+      </TooltipTrigger>
+      {content}
+    </Tooltip>
+  );
+}
+
+/**
  * An info glyph beside a field's name that explains it, such as an inferred unit.
  *
- * On desktop it is a ghost icon button with a tooltip. On a phone it is drawn inside the 20px text line of its row, a
- * 14px glyph in a 16px circle, so a described row keeps its height; its tap target grows invisibly to 32px (Mobile UI
- * Policy, Rule 1) and, apart from the row's other controls, meets WCAG 2.5.8 by spacing. Inside a push host a tap pushes
- * a page holding the explanation, as an About line does (OP78), never a popover; Back returns focus to the glyph.
+ * On desktop it is a ghost icon button with a tooltip, which a tap on a touch tablet opens. On a phone it is drawn
+ * inside the 20px text line of its row, a 14px glyph in a 16px circle, so a described row keeps its height; its tap
+ * target grows invisibly to 32px (Mobile UI Policy, Rule 1) and, apart from the row's other controls, meets WCAG 2.5.8
+ * by spacing. Inside a push host a tap pushes a page holding the explanation, as an About line does (OP78), never a
+ * popover; Back returns focus to the glyph.
  *
  * @param props - The glyph's accessible name, the page's title and the explanation.
  * @returns The glyph and, while open on a phone, its page.
@@ -369,12 +412,21 @@ export function ParameterPageSections({
 export function ParameterInfo({
   label,
   title,
+  icon: Icon = Info,
+  isStatus = false,
   children,
 }: {
   /** The glyph's accessible name, naming what it explains: `Inferred unit for Width`. */
   readonly label: string;
   /** The tooltip's text, and the title of the page a phone pushes. */
   readonly title: string;
+  /** The glyph. `Info` when absent. */
+  readonly icon?: LucideIcon;
+  /**
+   * The glyph tells the parameter's state and not a hint: it is drawn at full strength, and the tooltip holds the
+   * explanation under the title.
+   */
+  readonly isStatus?: boolean;
   /** The explanation a phone's page holds under its title. */
   readonly children: ReactNode;
 }): React.JSX.Element {
@@ -382,25 +434,33 @@ export function ParameterInfo({
   const canPush = useCanPushParameterPages();
   const [isOpen, setIsOpen] = useState(false);
   const triggerReference = useRef<HTMLButtonElement>(null);
+  const tooltip = isStatus ? (
+    <TooltipContent className='max-w-64 text-pretty'>
+      <p className='font-medium'>{title}</p>
+      <p>{children}</p>
+    </TooltipContent>
+  ) : (
+    <TooltipContent>{title}</TooltipContent>
+  );
 
   if (!isMobile) {
     return (
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Button
-            type='button'
-            variant='ghost'
-            size='icon-xs'
-            /* Stands alone beside the name: 4 px of free room on each side gives a touch tablet's circle its target
-             * (Rule 1); a fine pointer keeps the drawn shape. */
-            className='relative z-10 text-muted-foreground/60 touch-reach-1 hover:bg-transparent hover:text-foreground'
-            aria-label={label}
-          >
-            <Info aria-hidden='true' />
-          </Button>
-        </TooltipTrigger>
-        <TooltipContent>{title}</TooltipContent>
-      </Tooltip>
+      <TapTooltip content={tooltip}>
+        <Button
+          type='button'
+          variant='ghost'
+          size='icon-xs'
+          /* Stands alone beside the name: 4 px of free room on each side gives a touch tablet's circle its target
+           * (Rule 1); a fine pointer keeps the drawn shape. */
+          className={cn(
+            'relative z-10 touch-reach-1 hover:bg-transparent hover:text-foreground',
+            isStatus ? 'text-muted-foreground' : 'text-muted-foreground/60',
+          )}
+          aria-label={label}
+        >
+          <Icon aria-hidden='true' />
+        </Button>
+      </TapTooltip>
     );
   }
 
@@ -431,17 +491,12 @@ export function ParameterInfo({
           : undefined
       }
     >
-      <Info aria-hidden='true' />
+      <Icon aria-hidden='true' />
     </Button>
   );
 
   if (!canPush) {
-    return (
-      <Tooltip>
-        <TooltipTrigger asChild>{glyph}</TooltipTrigger>
-        <TooltipContent>{title}</TooltipContent>
-      </Tooltip>
-    );
+    return <TapTooltip content={tooltip}>{glyph}</TapTooltip>;
   }
 
   return (

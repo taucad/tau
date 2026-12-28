@@ -96,6 +96,7 @@ import {
   reportSchemas,
 } from '#acp/acp-machine-schemas.js';
 import type { AcpBusyContext, AcpSessionContext, AcpSessionEvent } from '#acp/acp-machine-schemas.js';
+import type { AcpRequestId } from '#host-ids.js';
 
 /** E16: milliseconds the adapter has to spawn, initialize and restore before it is closed. */
 export const acpStartTimeout = 30_000;
@@ -153,7 +154,7 @@ export type AcpTurnResult =
 /** One turn lent to a resting (or opening) child. */
 export type AcpLend = {
   /** `${runId}:${attempt}` (D15): the settlement and every cancel name it. */
-  readonly requestId: string;
+  readonly requestId: AcpRequestId;
   readonly model?: string | undefined;
   readonly configuration?: Readonly<Record<string, string | boolean>> | undefined;
   /** The prompt for the session the record names, and for any other (a fresh one carries Tau's context). */
@@ -279,7 +280,7 @@ export type AcpConnectionCommand =
 /** Input of the `lentTurn` actor. */
 export type AcpLentTurnInput = {
   readonly permissionReadback?: boolean | undefined;
-  readonly requestId: string;
+  readonly requestId: AcpRequestId;
   readonly key: string;
   readonly adapter: AcpAdapter;
   readonly cwd: string;
@@ -328,7 +329,7 @@ export type AcpSessionReport =
   | {
       readonly type: 'turnEnded';
       readonly key: string;
-      readonly requestId: string;
+      readonly requestId: AcpRequestId;
       readonly outcome: AcpTurnResult;
       /** False when the child closes after this turn. */
       readonly resting: boolean;
@@ -338,7 +339,7 @@ export type AcpSessionReport =
 type Report = AcpSessionReport;
 type ProbeReport = {
   readonly type: 'modelProbed';
-  readonly requestId: string;
+  readonly requestId: AcpRequestId | undefined;
   readonly configOptions: readonly SessionConfigOption[] | undefined;
   readonly failure: AcpFailure | undefined;
 };
@@ -2236,7 +2237,7 @@ const acpSessionMachineDefinition = machineDefinition.createMachine({
               if ('error' in event.answer) {
                 enq.emit({
                   type: 'modelProbed',
-                  requestId: context.probeRequestId ?? '',
+                  requestId: context.probeRequestId,
                   configOptions: undefined,
                   failure: failureOfCall(context, event.answer.error),
                 });
@@ -2254,7 +2255,7 @@ const acpSessionMachineDefinition = machineDefinition.createMachine({
               const configOptions = withGrokControls(context, event.answer.result.configOptions) ?? [];
               enq.emit({
                 type: 'modelProbed',
-                requestId: context.probeRequestId ?? '',
+                requestId: context.probeRequestId,
                 configOptions,
                 failure: undefined,
               });

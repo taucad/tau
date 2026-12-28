@@ -11,6 +11,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@tauc
 import { formatCredits } from '#utils/credits.utils.js';
 import { formatCreditAtomsDisplay } from '@taucad/billing';
 import type { WireUsageEvent } from '@taucad/billing';
+import type { CreditTransactionId } from '@taucad/billing/billing-ids';
 import { usageColumns, usageEventId, usageEventNetAtoms, usageEventStatus } from '#components/usage/columns.js';
 import { chatLabel, projectLabel } from '#components/usage/activity-names.js';
 import type { ProjectNames } from '#components/usage/activity-names.js';
@@ -28,8 +29,8 @@ type UsageTableProps = {
   readonly title?: string;
   readonly description?: string;
   /** Row whose credit explanation is open; owned by the page so a refresh keeps it. */
-  readonly openEventId: string | undefined;
-  readonly onOpenEventChange: (id: string | undefined) => void;
+  readonly openEventId: CreditTransactionId | undefined;
+  readonly onOpenEventChange: (id: CreditTransactionId | undefined) => void;
   /** Reads a project's chat records, so an opened receipt names its chat; read only once a row is opened. */
   readonly getChatRecordsForResource: ChatRecordsReader;
 };

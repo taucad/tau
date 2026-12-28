@@ -18,10 +18,10 @@ import { fromThreeRenderPoint } from '@taucad/three/spatial';
 import * as THREE from 'three';
 import { createCallbackLogic } from 'xstate';
 import type { ActorRefFrom, SnapshotFrom } from 'xstate';
-import type { MeasurementTarget } from '#graphics/three/utils/measurement-features.js';
+import type { MeasurementCarrier, MeasurementTarget } from '#graphics/three/utils/measurement-features.js';
 import { createRafCoalescer } from '#graphics/three/utils/raf-coalescer.js';
 import type { graphicsMachine, KinematicsRef } from '#machines/graphics.machine.js';
-import { selectCameraDragging, selectPresentedGeometryKey } from '#machines/graphics.machine.js';
+import { selectCameraDragging, selectMeasuredGeometryKey } from '#machines/graphics.machine.js';
 import { getModelInteractionUnitState } from '#machines/model-interaction.machine.js';
 import { selectKinematicsPoseMoving } from '#machines/kinematics.machine.js';
 import type {
@@ -75,8 +75,8 @@ export type MeasurePointerSnapshot = {
    * pick tree), so its targets may be incomplete: settles once one of those has, for the snapshot to be taken again.
    */
   readonly whenReady?: Promise<void>;
-  /** The mesh under the pointer while its feature graph is still being prepared: a press there waits on it first. */
-  readonly pendingSurface?: THREE.Mesh;
+  /** The object under the pointer while its feature graph is still being prepared: a press there waits on it first. */
+  readonly pendingSurface?: MeasurementCarrier;
 };
 
 /**
@@ -123,7 +123,7 @@ export type MeasureToolHost = Readonly<{
   /** Has the graph of the mesh under a waiting press built next. */
   prioritize: (snapshot: MeasurePointerSnapshot) => void;
   /** How many times the graph of `surface` failed to prepare. */
-  graphFailures: (surface: THREE.Mesh) => number;
+  graphFailures: (surface: MeasurementCarrier) => number;
   renderFrame: () => RenderFrame;
   currentStart: () => readonly [number, number, number] | undefined;
   /** The presented camera or pose changed: drop the candidates the tool holds in world space. */
@@ -183,7 +183,7 @@ type DeferredMeasurePress = Readonly<{
   cameraWorld: THREE.Matrix4;
   cameraProjection: THREE.Matrix4;
   /** The graph under the press and its failure count when released. */
-  pendingSurface?: THREE.Mesh;
+  pendingSurface?: MeasurementCarrier;
   failures: number;
 }>;
 
@@ -271,12 +271,12 @@ const selectUnitManifest = (
 
 /** What a pointer snapshot reads from graphics that, once changed, a waiting press no longer applies to. */
 const sourceOf = (snapshot: GraphicsSnapshot): string =>
-  `${selectPresentedGeometryKey(snapshot)}:${snapshot.context.pickableMeshesVersion}`;
+  `${selectMeasuredGeometryKey(snapshot)}:${snapshot.context.pickableMeshesVersion}`;
 
 /** What a target list is taken from: a change drops the list (the display revision comes from model interaction). */
 const catalogSourceOf = (snapshot: GraphicsSnapshot, displayRevision: number): string => {
   const { context } = snapshot;
-  return `${selectPresentedGeometryKey(snapshot)}:${context.pickableMeshesVersion}:${context.isMeasureActive}:${context.measureFilter}:${context.measureMode}:${displayRevision}`;
+  return `${selectMeasuredGeometryKey(snapshot)}:${context.pickableMeshesVersion}:${context.isMeasureActive}:${context.measureFilter}:${context.measureMode}:${displayRevision}`;
 };
 
 /** Why an exact query stopped with no answer, as its record then says. */
@@ -316,7 +316,7 @@ export const createMeasureToolAdapters = ({
     let cuts = first.context.committedSectionCuts;
     let source = sourceOf(first);
     let settings = hoverSettingsOf(first);
-    let geometryKey = selectPresentedGeometryKey(first);
+    let geometryKey = selectMeasuredGeometryKey(first);
     report({ type: 'measureActiveChanged', active: isActive });
     // The tool remembers the geometry it last measured on, so only a tool mounting after the geometry changed, not a
     // session rebuilt around a new surface, marks what it measured before out of date.
@@ -358,7 +358,7 @@ export const createMeasureToolAdapters = ({
         }
         report({ type: 'measureActiveChanged', active: isActive });
       }
-      const nextGeometryKey = selectPresentedGeometryKey(snapshot);
+      const nextGeometryKey = selectMeasuredGeometryKey(snapshot);
       if (nextGeometryKey !== geometryKey) {
         geometryKey = nextGeometryKey;
         host.current?.presentGeometry(geometryKey);
@@ -848,7 +848,7 @@ export const createMeasureToolAdapters = ({
         }
         const current = selectGraphics(graphics);
         if (
-          selectPresentedGeometryKey(current) !== input.geometryKey ||
+          selectMeasuredGeometryKey(current) !== input.geometryKey ||
           selectPoseRevision(kinematics) !== input.poseRevision ||
           current.context.committedSectionCuts !== cuts
         ) {
@@ -865,7 +865,9 @@ export const createMeasureToolAdapters = ({
                 startPoint: answer.pointAMeters,
                 endPoint: answer.pointBMeters,
                 evidenceDetails:
-                  'AP242 whole-shape minimum; unsigned, no interference classification; numerical tolerance not provided.',
+                  answer.source === 'brep-table'
+                    ? answer.evidenceDetails
+                    : 'AP242 whole-shape minimum; unsigned, no interference classification; numerical tolerance not provided.',
               }
             : { status: 'unavailable', unavailableReason: answer.reason },
         );

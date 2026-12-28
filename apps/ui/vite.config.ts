@@ -231,6 +231,10 @@ const uiTableModulePattern = /[\\/]packages[\\/]ui[\\/]src[\\/]components[\\/]ta
 const imageViewerModulePattern =
   /[\\/](?:apps[\\/]ui[\\/]app[\\/]components[\\/]ui[\\/]image-carousel-dialog\.tsx|packages[\\/]ui[\\/]src[\\/]components[\\/]carousel\.tsx|apps[\\/]libs[\\/]ui-kit[\\/]src[\\/]components[\\/]viewer-layer\.tsx|node_modules[\\/](?:.+[\\/])?embla-carousel[^\\/]*[\\/].+)$/u;
 
+/** The roots of the code that reads a chat's log and folds it into messages, pinned to one client chunk (gate G1). */
+export const chatLogModulePattern =
+  /[\\/](?:packages[\\/]agent-host[\\/]src[\\/](?:launchers[\\/]chat-store|log[\\/]event-log-appender)|apps[\\/]ui[\\/]app[\\/]machines[\\/]chat-projection\.logic)\.ts$/u;
+
 /**
  * The link preview tags (`@taucad/share-card`, `app/lib/site-origin.ts`), pinned to the `cloud-core` chunk that every
  * page loads (gate G1).
@@ -840,6 +844,15 @@ export default defineConfig(({ command, mode }) => {
                     name: 'image-viewer',
                     test: (id: string): boolean => imageViewerModulePattern.test(id) || isIdKindModule(id),
                   },
+                  /*
+                   * Gate G1: the code that reads a chat's log and folds it into messages, in one named chunk with the
+                   * dependencies the group takes (the chat schemas and the agent host's log and wire modules). The app's
+                   * client entry loads all of it on every page. Automatic chunking kept it in one chunk or cut it in
+                   * four depending on small changes elsewhere: the id kinds made it four, and Home measured 244 requests
+                   * and the project route 319. Pinned, they measured 231 and 306, and about 13 and 15 KB brotli less
+                   * (2026-12-22).
+                   */
+                  { name: 'chat-log', test: chatLogModulePattern },
                 ],
               },
             },

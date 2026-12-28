@@ -54,12 +54,13 @@ const isLeftHanded = (surfaces: FloatPair, offset: number): boolean => {
 };
 
 /**
- * Makes every face frame right-handed (face-table-v1.md § 6): negates `z` and toggles `reversed`; for kinds 1 to 4
- * also maps the parameter box `v0, v1 → −v1, −v0`, negates `v` of every line and Bézier trim point, negates `cv`,
- * `a0` and `sweep` of every arc, and negates a cone's semi-angle. Planes keep `(u, v)`. Kinds 7 to 9 are written
- * right-handed by their producers and are left as they are. Every sign flip is exact, so the `f32` words and the
- * shadows stay equal to within the `f32` rounding they already had. Runs before the table is written and before the
- * lift reads the shadows.
+ * Makes every face frame right-handed (face-table-v1.md § 6): negates `z`; for kinds 1 to 4 also toggles `reversed`,
+ * maps the parameter box `v0, v1 → −v1, −v0`, negates `v` of every line and Bézier trim point, negates `cv`, `a0` and
+ * `sweep` of every arc, and negates a cone's semi-angle. Planes keep `(u, v)` and `reversed`: a face's outside is
+ * `dU × dV`, turned round when reversed, and on a plane that is `x × y` whatever the hand of the frame. Kinds 7 to 9
+ * are written right-handed by their producers and are left as they are. Every sign flip is exact, so the `f32` words
+ * and the shadows stay equal to within the `f32` rounding they already had. Runs before the table is written and before
+ * the lift reads the shadows.
  *
  * @param part - A part as the kernel produced it.
  * @returns A new part; the input is not changed.
@@ -95,10 +96,10 @@ export function normalizeFrames(part: FaceTablePartInput): FaceTablePartInput {
     for (const word of [9, 10, 11]) {
       negate(surfacePair, offset + word);
     }
-    faces[base + 4]! ^= faceFlag.reversed;
     if (kind === faceKind.plane) {
       continue;
     }
+    faces[base + 4]! ^= faceFlag.reversed;
     const v0 = facePair.read(base + 9);
     const v1 = facePair.read(base + 10);
     facePair.write(base + 9, -v1);

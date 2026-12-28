@@ -13,6 +13,7 @@ import {
 import type { AttachmentDirectories } from '@taucad/chat-ui/hooks/use-attachment-source';
 import { formatBytes } from '@taucad/ui-core/lib/format-bytes';
 import { textLinkVariants } from '@taucad/ui/components/text-link.variants';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 
 /** The directories one project chat's attachment references resolve against. */
 export type ChatAttachmentDirectories = {
@@ -23,7 +24,7 @@ export type ChatAttachmentDirectories = {
 };
 
 /** Where a project chat's attachments live. */
-export const chatAttachmentDirectories = (projectId: string, chatId: ChatId): ChatAttachmentDirectories => ({
+export const chatAttachmentDirectories = (projectId: WorkingCopyId, chatId: ChatId): ChatAttachmentDirectories => ({
   transcript: chatAttachmentsPath(projectId, chatId),
   composer: recordAttachmentsPath(composerRecordPaths.chat(projectId, chatId)),
 });

@@ -205,7 +205,7 @@ type Mouth = { kind: 'knee' } | { kind: 'closed' } | { kind: 'open'; height: num
  * @param finish - The exposed finish's material.
  * @returns The material, `pcb-barrel`.
  */
-const barrelMaterial = (document: Document, finish: Material): Material => {
+export const barrelMaterial = (document: Document, finish: Material): Material => {
   const texture = document.createTexture('pcb-bore-visibility').setImage(boreOcclusionPng()).setMimeType('image/png');
   const material = finish.clone().setName('pcb-barrel').setOcclusionTexture(texture).setOcclusionStrength(1);
   // Coordinates past the lookup's far edge (a bore deeper than it covers) read its last texel.
@@ -220,14 +220,14 @@ const barrelMaterial = (document: Document, finish: Material): Material => {
 };
 
 /**
- * Append the bore wall of every plated drill as one indexed primitive in its own material, `pcb-barrel`.
+ * Append the bore wall of every plated drill as one indexed primitive.
  *
  * @param document - The glTF document.
  * @param node - The board node the primitive joins.
  * @param bore - The plating rings, from each bore out to its drill wall, cut by every other hole (the caller keeps
  *   ownership), the open bores (the union of every finished hole), the board's outline and each side's regions.
- * @param placement - The board's half thickness, the plating's thickness, the mouths' heights and the exposed
- *   finish's material, whose factors the barrel shares.
+ * @param placement - The board's half thickness, the plating's thickness, the mouths' heights and the plating's
+ *   material ({@link barrelMaterial}).
  * @returns Whether anything was drawn.
  * @public
  */
@@ -241,9 +241,9 @@ export const addBoreWall = (
     outline: CrossSection;
     sides: Record<'top' | 'bottom', BoreSide>;
   },
-  placement: { half: number; wall: number; mouths: BoreMouths; finish: Material; name: string },
+  placement: { half: number; wall: number; mouths: BoreMouths; material: Material; name: string },
 ): boolean => {
-  const { half, wall, mouths, finish, name } = placement;
+  const { half, wall, mouths, material, name } = placement;
   // Each vertex of an open bore's outline with its neighbours, to recognise the plating's edges that face a bore, and
   // whether that bore is open to the side: one the board's outline cuts sees out sideways, so it is not a cavity.
   const boreNeighbours = new Map<string, [Vec2, Vec2]>();
@@ -510,7 +510,7 @@ export const addBoreWall = (
   const vertexCount = positions.length / 3;
   const primitive = document
     .createPrimitive()
-    .setMaterial(barrelMaterial(document, finish))
+    .setMaterial(material)
     .setAttribute(
       'POSITION',
       document

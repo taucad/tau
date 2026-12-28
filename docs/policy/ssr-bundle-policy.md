@@ -3,7 +3,7 @@ title: 'SSR bundle policy (`apps/ui`)'
 description: Avoid pulling client-only CAD/kernel/Three.js graphs into the Netlify SSR function bundle.
 status: active
 created: '2026-05-06'
-updated: '2026-12-14'
+updated: '2026-12-24'
 related:
   - docs/research/ssr-bundle-audit.md
   - docs/research/netlify-production-performance-audit.md
@@ -27,7 +27,7 @@ The UI SSR bundle size directly drives Netlify Function cold-start latency. Keep
 
 ## Enforcement
 
-- Nx target **`pnpm nx run ui:size`** (after `ui:build`) — see `apps/ui/scripts/check-ssr-bundle-budget.mts`. Ratchets `build/server` + `index.js` as the bundle shrinks.
+- Nx target **`pnpm nx run ui:size`** (after `ui:build`) — see `apps/ui/scripts/check-ssr-bundle-budget.mts`. Ratchets `build/server` + `index.js` as the bundle shrinks. The size is the sum of the file sizes in `build/server`, so the same sources always give the same number. It is not `du`, which counts disk blocks and the directories themselves and varied by up to 28 KiB between two builds of one commit; the script records how the budget was converted.
 - Nx target **`pnpm nx run ui:check-server-output`** (and `docs:check-server-output`) — see `apps/ui/scripts/check-server-output.mts`. No server output of the web, desktop, `tau serve` or docs build holds a `.wasm` file, a worker bundle or a file also in its `client/assets`, or names an asset URL (`new URL('./<file>', import.meta.url)`) that resolves in neither output; the web server build imports `@taucad/openrscad` by name (rule 4). Construct workers in browser-only code (`new Worker(new URL(…, import.meta.url))`, which Vite bundles for the client only, or a `.client` module); a `?worker` import reachable from the server graph emits the worker bundle into `build/server`. Both targets run in CI's build lane.
 - Code review: any new `from '@taucad/runtime'` value import in `apps/ui/app/machines/` or `apps/ui/app/hooks/` requires an explicit SSR justification or refactor.
 - Production import/preload graph checks and browser request capture must prove zero editor-only requests from the page and its dedicated workers before a code pane is admitted, including hover, idle and hidden mobile tabs, and none in the service worker's boot tier. The service worker's fetches beyond the boot tier, the diff batch and the fill, are exempt: they go only to Cache Storage (rule 7). Follow [language contribution policy](language-contribution-policy.md).

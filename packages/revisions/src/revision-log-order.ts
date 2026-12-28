@@ -59,27 +59,27 @@ export const walkRevisionLog = async <Entry>(
   read: (id: RevisionId) => Promise<RevisionLogNode<Entry> | undefined>,
   limit = Number.POSITIVE_INFINITY,
 ): Promise<readonly Entry[]> => {
-  const known = new Map<string, RevisionLogNode<Entry>>();
+  const known = new Map<RevisionId, RevisionLogNode<Entry>>();
   /** Discovered children that have not been emitted yet. */
-  const children = new Map<string, number>();
+  const children = new Map<RevisionId, number>();
   /** Known, but whose parents have not been read. */
-  const unexpanded = new Set<string>();
-  const emitted = new Set<string>();
+  const unexpanded = new Set<RevisionId>();
+  const emitted = new Set<RevisionId>();
   const ordered: Entry[] = [];
-  const ready: string[] = [];
+  const ready: RevisionId[] = [];
 
-  const discover = async (id: string): Promise<void> => {
+  const discover = async (id: RevisionId): Promise<void> => {
     if (known.has(id)) {
       return;
     }
-    const node = await read(id as RevisionId);
+    const node = await read(id);
     if (node !== undefined) {
       known.set(id, node);
       unexpanded.add(id);
     }
   };
 
-  const expand = async (id: string): Promise<void> => {
+  const expand = async (id: RevisionId): Promise<void> => {
     if (!unexpanded.delete(id)) {
       return;
     }
@@ -92,7 +92,7 @@ export const walkRevisionLog = async <Entry>(
     }
   };
 
-  const offer = (ids: readonly string[]): void => {
+  const offer = (ids: readonly RevisionId[]): void => {
     /* Reversed onto a stack: the first parent is the next one taken, so a
      * first-parent chain is emitted before either side it merged. */
     for (const id of [...ids].reverse()) {
@@ -104,9 +104,9 @@ export const walkRevisionLog = async <Entry>(
 
   /* The newest unexpanded revision that could still be a descendant of `id`:
    * anything not older has to be expanded before `id` can be emitted. */
-  const blocking = (id: string): string | undefined => {
+  const blocking = (id: RevisionId): RevisionId | undefined => {
     const { seconds } = known.get(id)!;
-    let found: string | undefined;
+    let found: RevisionId | undefined;
     for (const candidate of unexpanded) {
       if (candidate !== id && known.get(candidate)!.seconds >= seconds) {
         found = found === undefined || known.get(candidate)!.seconds > known.get(found)!.seconds ? candidate : found;
@@ -229,8 +229,7 @@ const ancestorsOf = (start: RevisionId, parents: ReadonlyMap<string, readonly Re
  * @returns Both heads, in the one order every merge-base question uses.
  * @internal
  */
-export const mergeBaseHeads = (left: RevisionId, right: RevisionId): readonly RevisionId[] =>
-  [left, right].toSorted() as readonly RevisionId[];
+export const mergeBaseHeads = (left: RevisionId, right: RevisionId): readonly RevisionId[] => [left, right].toSorted();
 
 export const mergeBaseOf = (
   entries: readonly RevisionAncestryNode[],

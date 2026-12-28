@@ -7,11 +7,13 @@ import type { MachineDirectoryEntry } from '#machines/machine-directory.js';
 import { machineManifestFixture } from '#machines/machine-manifest.fixture.js';
 import type { ComponentObservation, MachineRun } from '#machines/machine-observation.js';
 import { fixtureDescriptor, fixtureObservation, fixtureReport } from '#machines/machine-session.fixture.js';
+import { machineIdSchema, machineOperationIdSchema, machineRunIdSchema } from '#machines/machine-ids.js';
+import { hostActorIdSchema } from '#host/host-ids.js';
 
 const qualified = { status: 'qualified', profileId: 'fixture-simulation' } as const;
 const now = Date.parse('2026-09-14T00:00:01.000Z');
 const run: MachineRun = {
-  runId: 'run-1',
+  runId: machineRunIdSchema.parse('run-1'),
   origin: 'tau',
   delivery: 'stored',
   state: 'running',
@@ -131,7 +133,9 @@ describe('checkMachineAction', () => {
   it('fences a run action to the run the caller saw', () => {
     const cancel = { componentId: 'controller', action: 'run.cancel', entry: { snapshot: printing } } as const;
     expect(check(cancel)).toMatchObject({ status: 'available' });
-    expect(check({ ...cancel, expectedRunId: 'run-0' })).toMatchObject({ code: 'MACHINE_ACTION_STALE_RUN' });
+    expect(check({ ...cancel, expectedRunId: machineRunIdSchema.parse('run-0') })).toMatchObject({
+      code: 'MACHINE_ACTION_STALE_RUN',
+    });
     expect(check({ ...cancel, expectedRunId: null })).toMatchObject({ code: 'MACHINE_ACTION_STALE_RUN' });
   });
 
@@ -282,7 +286,7 @@ describe('checkMachineActionAtSend', () => {
 describe('machineActionIntent', () => {
   it('addresses the action at the revision, version and run the caller saw', () => {
     const entry: MachineDirectoryEntry = {
-      machineId: 'machine-1',
+      machineId: machineIdSchema.parse('machine-1'),
       name: 'Fixture printer',
       providerId: 'fixture-provider',
       descriptor: {
@@ -298,8 +302,15 @@ describe('machineActionIntent', () => {
       freshness: 'current',
     };
     const [, pause] = entry.descriptor.capabilities.actions;
-    const requestedBy = { kind: 'agent', id: 'agent-1', label: 'Agent' } as const;
-    expect(pause && machineActionIntent(entry, pause, { operationId: 'op-1', parameters: {}, requestedBy })).toEqual({
+    const requestedBy = { kind: 'agent', id: hostActorIdSchema.parse('agent-1'), label: 'Agent' } as const;
+    expect(
+      pause &&
+        machineActionIntent(entry, pause, {
+          operationId: machineOperationIdSchema.parse('op-1'),
+          parameters: {},
+          requestedBy,
+        }),
+    ).toEqual({
       machineId: 'machine-1',
       componentId: 'controller',
       capabilityRevision: 'revision-1',

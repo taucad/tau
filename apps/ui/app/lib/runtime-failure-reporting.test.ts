@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { RuntimeObservationInput } from '@taucad/telemetry/client';
 import { RuntimeAttemptFailure, reportRuntimeFailures, runtimeFailureReport } from '#lib/runtime-failure-reporting.js';
+import { exampleId } from '@taucad/ids/testing';
+import { runtimeOperationIdSchema } from '@taucad/runtime/types';
+import type { RuntimeOperationId } from '@taucad/runtime/types';
 
 const reportUiError = vi.hoisted(() => vi.fn(async () => undefined));
 vi.mock('#lib/error-reporting.js', () => ({ reportUiError }));
@@ -9,10 +12,10 @@ afterEach(() => {
   reportUiError.mockClear();
 });
 
-type Attempt = RuntimeObservationInput & { operationId?: string; issues?: readonly string[] };
+type Attempt = RuntimeObservationInput & { operationId?: RuntimeOperationId; issues?: readonly string[] };
 
 const attempt = (overrides: Partial<Attempt>): Attempt => ({
-  operationId: 'op_1',
+  operationId: exampleId(runtimeOperationIdSchema, 'op_1'),
   operation: 'render',
   kernel: 'openscad',
   outcome: { type: 'succeeded' },
@@ -59,7 +62,7 @@ describe('runtimeFailureReport', () => {
 
     expect(JSON.stringify(report).toLowerCase()).not.toMatch(/memory|oom|out-of/u);
     expect(report?.details.contexts?.['tau.runtime']).toEqual({
-      operationId: 'op_1',
+      operationId: exampleId(runtimeOperationIdSchema, 'op_1'),
       heapBytes: 2_000_000_000,
       heapSource: 'kernel',
     });
@@ -80,7 +83,7 @@ describe('runtimeFailureReport', () => {
 
     expect(report?.details.tags).not.toHaveProperty('kernel');
     expect(report?.details.contexts?.['tau.runtime']).toEqual({
-      operationId: 'op_1',
+      operationId: exampleId(runtimeOperationIdSchema, 'op_1'),
       issues: ['KERNEL_ERROR'],
       code: 'DECODE_FAILED',
     });

@@ -6,6 +6,7 @@
  */
 import { scalarRuntimeGlobal } from '@taucad/scalar-core/tracer';
 import type { ScalarSite } from '@taucad/scalar-core/tracer';
+import { readQuietCallbacks } from '#tracer/rewrite/quiet-callbacks.js';
 
 /**
  * An ESTree node with source offsets. Every other field is read by name.
@@ -61,6 +62,9 @@ export type ScalarRewriteResult = Readonly<{
   /** Rewritten constructs by kind. */
   counts: Readonly<Record<string, number>>;
 }>;
+
+/** The gap of a definition that `quiet call` sites of every module depend on: with one, no such site can be trusted. */
+export const redefinedBuiltIn = 'definition under the name of a built-in';
 
 type Node = EstreeNode & Readonly<Record<string, unknown>>;
 type Context = ScalarSite['context'];
@@ -239,6 +243,7 @@ export function rewriteScalarSource(input: ScalarRewriteInput): ScalarRewriteRes
   const opened = new Set<Node>();
   /** Parts of an object literal: a spread among them copies the members of an object. */
   const spreads = new Set<Node>();
+  const { isQuiet, redefined } = readQuietCallbacks(input.program);
   let namespaces = 0;
   let temporaries = 0;
 
@@ -480,7 +485,7 @@ export function rewriteScalarSource(input: ScalarRewriteInput): ScalarRewriteRes
     }
     const calleeNode = node['callee'] as Node;
     const callee = unwrapCallee(calleeNode);
-    const id = site(node, 'call', context);
+    const id = site(node, isQuiet(node) ? 'quiet call' : 'call', context);
     const isOptional = node['optional'] === true;
     const values = (): string => listOf(node, calleeNode, context);
     bump('call');
@@ -909,6 +914,9 @@ export function rewriteScalarSource(input: ScalarRewriteInput): ScalarRewriteRes
     return input.text;
   };
 
+  for (const node of redefined) {
+    gap(node as Node, redefinedBuiltIn);
+  }
   const program = input.program as Node;
   const out = splice([0, code.length], [{ node: program, key: 'program' }], (child) =>
     print(child.node, {

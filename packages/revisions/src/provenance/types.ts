@@ -42,20 +42,19 @@ export type CommitReading = Readonly<{
   /** The committer is `Tau <noreply@tau.new>`. */
   tauWritten: boolean;
   /** The person a parsed version 2 user record names. */
-  // oxlint-disable-next-line tau-lint/branded-id-signature -- read from commit bytes, not parsed into a kind: an account, a device pseudonym or a pre-A1 OS login (I10)
   person?: Readonly<{ id: string; name?: string; anonymous?: boolean }>;
   /** The person a parsed version 2 agent record ran for. */
   onBehalfOf?: string;
   /** Present when a parsed version 2 record's source or actor is an agent. */
-  // oxlint-disable-next-line tau-lint/branded-id-signature -- a run id read from commit bytes, not parsed into a kind (branded-ids ID3)
+  // oxlint-disable-next-line tau-lint/branded-id-signature -- a run id as a commit records it, in any shape a build wrote; this module imports nothing outside itself (`boundary.test.ts`), so it cannot name the stored kind
   tauAgent?: Readonly<{ runId?: string }>;
   /** The git author's name. */
   authorName: string;
   /** The account a Tau no-reply author address names, when its local part is account-shaped. */
-  // oxlint-disable-next-line tau-lint/branded-id-signature -- an account-shaped token read from an author address, not parsed into a kind (branded-ids ID3)
+  // oxlint-disable-next-line tau-lint/branded-id-signature -- an account-shaped token of an author address; this module imports nothing outside itself (`boundary.test.ts`), so it cannot name `UserId`
   authorAccountId?: string;
   /** The same, for the committer. */
-  // oxlint-disable-next-line tau-lint/branded-id-signature -- an account-shaped token read from a committer address, not parsed into a kind (branded-ids ID3)
+  // oxlint-disable-next-line tau-lint/branded-id-signature -- an account-shaped token of a committer address; this module imports nothing outside itself (`boundary.test.ts`), so it cannot name `UserId`
   committerAccountId?: string;
   /**
    * Some record line of any version (`Tau-Metadata`, `Tau-Actor`) or a Tau
@@ -88,7 +87,7 @@ export type CommitReading = Readonly<{
  */
 export type TagReading = Readonly<{
   shape: 'tau/2' | 'invalid';
-  // oxlint-disable-next-line tau-lint/branded-id-signature -- a version id read from a tag, not parsed into a kind (branded-ids ID3)
+  // oxlint-disable-next-line tau-lint/branded-id-signature -- a version id, checked by `readTag`; this module imports nothing outside itself (`boundary.test.ts`), so it cannot name `RevisionVersionId`
   versionId?: string;
   name?: string;
   /** The object the tag names, or `''` when it names none. */
@@ -124,7 +123,7 @@ export type ServerBits = Readonly<{
 export type PushView = Readonly<{
   generation: number;
   /** `hidden`: the push carries the anonymous mark, the viewer is not the owner, and no claim lifted it. */
-  // oxlint-disable-next-line tau-lint/branded-id-signature -- an account id; no AccountId kind is declared yet (branded-ids ID3)
+  // oxlint-disable-next-line tau-lint/branded-id-signature -- a user id; this module imports nothing outside itself (`boundary.test.ts`), so it cannot name `UserId`
   pusher: Readonly<{ kind: 'account'; accountId: string; former?: true }> | Readonly<{ kind: 'hidden' }>;
   /** The owner's read of a hidden push only. */
   backedUpBy?: string;
@@ -150,7 +149,7 @@ export type Join = Readonly<{ push: PushView; bits: ServerBits }> | 'local' | 'p
  * @public
  */
 export type Viewer = Readonly<{
-  // oxlint-disable-next-line tau-lint/branded-id-signature -- an account id; no AccountId kind is declared yet (branded-ids ID3)
+  // oxlint-disable-next-line tau-lint/branded-id-signature -- a user id; this module imports nothing outside itself (`boundary.test.ts`), so it cannot name `UserId`
   accountId?: string;
   owner: boolean;
   sharedProject: boolean;
@@ -164,7 +163,7 @@ export type Viewer = Readonly<{
  *
  * @public
  */
-// oxlint-disable-next-line tau-lint/branded-id-signature -- an account id; no AccountId kind is declared yet (branded-ids ID3)
+// oxlint-disable-next-line tau-lint/branded-id-signature -- a user id; this module imports nothing outside itself (`boundary.test.ts`), so it cannot name `UserId`
 export type PusherRef = Readonly<{ accountId: string; former?: true }>;
 
 /**
@@ -176,7 +175,7 @@ export type PusherRef = Readonly<{ accountId: string; former?: true }>;
 export type Attribution =
   | Readonly<{
       kind: 'account';
-      // oxlint-disable-next-line tau-lint/branded-id-signature -- an account id; no AccountId kind is declared yet (branded-ids ID3)
+      // oxlint-disable-next-line tau-lint/branded-id-signature -- a user id; this module imports nothing outside itself (`boundary.test.ts`), so it cannot name `UserId`
       accountId: string;
       basis: 'record' | 'ownGit' | 'forge' | 'claim' | 'address';
       former?: true;

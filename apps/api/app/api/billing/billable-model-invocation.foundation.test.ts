@@ -64,6 +64,9 @@ import { seedBillingFixturePolicy } from '@taucad/api-billing/testing/billing-po
 import { generateProjectId } from '@taucad/project-core/project-id';
 import { testUserId } from '@taucad/types/testing/user-id.fixture';
 import type { UserId } from '@taucad/types/user-id';
+import { exampleId } from '@taucad/ids/testing';
+import { stripeAccountIdSchema, stripePriceIdSchema, stripeProductIdSchema } from '@taucad/billing/stripe-ids';
+import { meterContractIdSchema, paymentRequestIdSchema } from '@taucad/billing/billing-ids';
 
 /* The project a name-generator turn belongs to: the chat envelope parses it as a project id. */
 const fixtureProjectId = generateProjectId();
@@ -217,7 +220,10 @@ const createFixture = async (options: { promotion?: boolean; longContextPremium?
     });
   }
   for (const contractId of meterContractIds) {
-    qualifiedMeterContracts.set(contractId, new Set(['uncached_input:', 'cache_read:', 'cache_write:30m', 'output:']));
+    qualifiedMeterContracts.set(
+      exampleId(meterContractIdSchema, contractId),
+      new Set(['uncached_input:', 'cache_read:', 'cache_write:30m', 'output:']),
+    );
   }
   const tokenUnit = 'token';
   const rate = (
@@ -2331,7 +2337,11 @@ describe('account-scoped spend gate', () => {
       secretKey: 'sk_test_admission_collection',
       fixtureUrl: 'http://127.0.0.1:9/',
     });
-    const scope = { environment: 'development', stripeAccountId: 'acct_admission', livemode: false } as const;
+    const scope = {
+      environment: 'development',
+      stripeAccountId: exampleId(stripeAccountIdSchema, 'acct_admission'),
+      livemode: false,
+    } as const;
     const payments = new BillingPaymentsService(
       { database },
       stripe,
@@ -2340,7 +2350,11 @@ describe('account-scoped spend gate', () => {
         ...scope,
         uiOrigin: 'http://127.0.0.1:3000',
         webhookSecret: 'whsec_admission_collection',
-        collection: { kind: 'local_fixture', monthlyPriceId: 'price_admission', topupProductId: 'prod_admission' },
+        collection: {
+          kind: 'local_fixture',
+          monthlyPriceId: exampleId(stripePriceIdSchema, 'price_admission'),
+          topupProductId: exampleId(stripeProductIdSchema, 'prod_admission'),
+        },
       },
       policy,
       ledger,
@@ -2361,7 +2375,7 @@ describe('account-scoped spend gate', () => {
     });
     try {
       const prepared = await payments.prepareTopup(bystander.authUserId, {
-        requestId: randomUUID(),
+        requestId: exampleId(paymentRequestIdSchema, randomUUID()),
         returnPath: '/settings/billing',
         amountMinor: '1',
         method: 'checkout',

@@ -20,6 +20,10 @@ import { seedPaidPurchase, fulfillPaidFixture } from '#testing/billing-payment.f
 import type { QualifiedAdmissionInput, TerminalEvidence } from '#credit-ledger.types.js';
 import type { SupplierValuation } from '@taucad/api-database/schema/billing.types';
 import { testUserId } from '@taucad/types/testing/user-id.fixture';
+import { exampleId } from '@taucad/ids/testing';
+import { stripeAccountIdSchema } from '@taucad/billing/stripe-ids';
+import { supplierRequestIdSchema } from '@taucad/billing/ledger-ids';
+import { billingSubjectIdSchema, meterContractIdSchema, supplierModelIdSchema } from '@taucad/billing/billing-ids';
 
 const databaseUrl = process.env['BILLING_TEST_DATABASE_URL'];
 if (databaseUrl === undefined || process.env['BILLING_TEST_OWNED'] === undefined) {
@@ -28,7 +32,11 @@ if (databaseUrl === undefined || process.env['BILLING_TEST_OWNED'] === undefined
 const client = postgres(databaseUrl, { max: 2, prepare: false });
 const database = drizzle(client, { schema });
 const ledger = new CreditLedgerService({ database }, new BillingPolicyService({ database }));
-const config = { environment: 'development', stripeAccountId: 'acct_fixture', livemode: false } as const;
+const config = {
+  environment: 'development',
+  stripeAccountId: exampleId(stripeAccountIdSchema, 'acct_fixture'),
+  livemode: false,
+} as const;
 const reconciliation = new BillingSupplierReconciliationService({ database }, config);
 afterAll(async () => client.end());
 
@@ -52,7 +60,7 @@ const createFixture = async () => {
     .insert(user)
     .values({ id: userId, name: 'Supplier owner', email: `${suffix}@test.invalid`, emailVerified: true });
   const rateId = `supplier-rate-${suffix}`;
-  qualifiedMeterContracts.set(meterContractId, new Set(['uncached_input:']));
+  qualifiedMeterContracts.set(exampleId(meterContractIdSchema, meterContractId), new Set(['uncached_input:']));
   const policy = validateCommercialPolicy({
     schemaVersion: 1,
     environment,
@@ -119,7 +127,7 @@ const admission = (
   requestDigest: `sha256:${key}`,
   requestKeyVersion: 1,
   category: 'llm',
-  modelId: 'supplier-model',
+  modelId: exampleId(supplierModelIdSchema, 'supplier-model'),
   modelDisplayName: 'Supplier Model',
   activity: 'agent',
   sku: fixture.sku,
@@ -166,7 +174,11 @@ const settle = async (
         WHERE id = ${admitted.operationId}`;
     });
   }
-  const claim = { operationId: admitted.operationId, accountId: fixture.accountId, requestDigest: `sha256:${key}` };
+  const claim = {
+    operationId: admitted.operationId,
+    accountId: exampleId(billingSubjectIdSchema, fixture.accountId),
+    requestDigest: `sha256:${key}`,
+  };
   // A settlement follows a recorded dispatch intent (the credit_operation_dispatch CHECK).
   await ledger.markDispatchIntent(admitted.operationId, admitted.generation);
   await ledger.recordInvocationEvidence({ ...claim, evidence: input.evidence });
@@ -184,7 +196,11 @@ const usage = (quantity: bigint): TerminalEvidence => ({
   usageOccurredAt: new Date(),
   executionStatus: 'succeeded',
   meterItems: [{ dimension: 'uncached_input', tier: null, quantity }],
-  normalizationEvidence: { version: 'test-v1', providerRequestId: `request-${randomUUID()}`, fields: {} },
+  normalizationEvidence: {
+    version: 'test-v1',
+    providerRequestId: exampleId(supplierRequestIdSchema, `request-${randomUUID()}`),
+    fields: {},
+  },
 });
 
 const readOperation = async (operationId: string): Promise<typeof creditOperation.$inferSelect> => {

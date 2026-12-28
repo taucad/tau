@@ -13,6 +13,8 @@ export * from '#provider-account-refusal.js';
 export * from '#provider-account-stream.js';
 export * from '#provider-diagnostic.js';
 export * from '#upstream-refusal.js';
+export * from '#models/device-model.controller.js';
+export * from '#models/device-model.schema.js';
 export * from '#models/model.constants.js';
 export * from '#models/model.controller.js';
 export * from '#models/model.module.js';

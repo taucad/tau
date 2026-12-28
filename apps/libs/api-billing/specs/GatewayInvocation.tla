@@ -62,6 +62,8 @@
 (*                  its CAS makes a late one a no-op. FALSE is the awaited *)
 (*                  mark inside ApiDispatch                                *)
 (***************************************************************************)
+\* Branded ids GI5 (2026-12-22): `cancel` and `finish` hand the ledger the row's operation and account ids as kinds. The
+\* read refuses no id and keeps its text, so types only; no action or correspondence changes.
 EXTENDS Integers, FiniteSets
 
 CONSTANTS

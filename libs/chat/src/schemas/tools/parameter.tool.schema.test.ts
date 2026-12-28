@@ -1,3 +1,4 @@
+import { parameterRequestIdSchema } from '@taucad/project-core/parameter-request-id';
 import { describe, expect, it } from 'vitest';
 import { toolDescriptions, toolName } from '#constants/index.js';
 import {
@@ -5,7 +6,6 @@ import {
   applyParameterOperationOutputSchema,
   getParametersInputSchema,
   getParametersOutputSchema,
-  parameterRequestIdSchema,
   parameterSetOperationSchema,
 } from '#schemas/tools/parameter.tool.schema.js';
 

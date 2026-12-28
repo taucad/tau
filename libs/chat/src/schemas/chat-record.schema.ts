@@ -1,5 +1,8 @@
 import { z } from 'zod';
 import { agentHostIdSchema } from '@taucad/project-core/agent-host-id';
+import { chatNameSchema } from '@taucad/project-core/stored-chat-id';
+import { storedCheckoutIdSchema } from '@taucad/project-core/checkout-id';
+import { storedProjectIdSchema } from '@taucad/project-core/stored-project-id';
 import type { Chat } from '#types/chat.types.js';
 
 /**
@@ -24,6 +27,9 @@ import type { Chat } from '#types/chat.types.js';
  * both claim, so the loser's copy would overwrite the winner's on every replay —
  * through the very path AC17 says must lose no record.
  *
+ * The ids the record names are read as an earlier build wrote them: one its kind refuses is kept as its legacy kind,
+ * because the record is written back whole and a name read as absent would be lost on the next save.
+ *
  * A record written before the composer records existed also carries `draft`,
  * `messageEdits` and `hasUnreadTurn`. Those are this device's (a half-written
  * message, an unread badge) and now live in its composer records, so the reader
@@ -35,12 +41,12 @@ const timestamp = z.number().int().nonnegative();
 /** Runtime shape of the durable chat record. @public */
 export const chatRecordSchema = z
   .object({
-    id: z.string().min(1),
-    resourceId: z.string().min(1),
+    id: chatNameSchema,
+    resourceId: storedProjectIdSchema,
     name: z.string(),
     createdAt: timestamp,
     updatedAt: timestamp,
-    checkoutId: z.string().min(1).optional(),
+    checkoutId: storedCheckoutIdSchema.optional(),
     recencyAt: timestamp.optional(),
     deletedAt: timestamp.optional(),
     purgedAt: timestamp.optional(),

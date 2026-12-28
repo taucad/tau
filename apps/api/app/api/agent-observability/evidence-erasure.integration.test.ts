@@ -31,6 +31,8 @@ import type { ScratchDatabase } from '@taucad/api-database/testing/scratch-datab
 import { databaseReachable } from '@taucad/api-database/testing/database-reachable';
 import { testRepositoryId } from '@taucad/api-git-core/testing/project-repository-id.fixture';
 import { testUserId } from '@taucad/types/testing/user-id.fixture';
+import { exampleId } from '@taucad/ids/testing';
+import { spanIdSchema, traceIdSchema } from '@taucad/api-agent-observability/trace-ids';
 
 const key = Uint8Array.from(randomBytes(32));
 const environment = 'test';
@@ -191,7 +193,11 @@ describe.skipIf(!(await databaseReachable(process.env.DATABASE_URL)))('evidence 
       prepareSend(
         database,
         { receiptId, owner: 'worker-a' },
-        { traceId: 'b'.repeat(32), objectId: 'b'.repeat(16), observedAt: new Date() },
+        {
+          traceId: exampleId(traceIdSchema, 'b'.repeat(32)),
+          objectId: exampleId(spanIdSchema, 'b'.repeat(16)),
+          observedAt: new Date(),
+        },
       ),
     ).resolves.toBe('lost');
   });

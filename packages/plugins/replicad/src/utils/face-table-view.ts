@@ -121,19 +121,36 @@ const tableInvalid = (first: Readonly<{ code: string; message: string }>, part?:
 });
 
 /**
+ * The opacity glTF gives an authored material: its alpha counts only when the material blends or masks.
+ * @param material - The authored material.
+ * @returns 1 when opaque, the alpha when blended, and 1 or 0 either side of the cutoff when masked.
+ */
+const opacityOf = ({
+  alphaMode,
+  alphaCutoff = 0.5,
+  pbrMetallicRoughness,
+}: NonNullable<NamedInputShape['material']>): number => {
+  const alpha = pbrMetallicRoughness?.baseColorFactor?.[3] ?? 1;
+  if (alphaMode === 'BLEND') {
+    return alpha;
+  }
+  return alphaMode === 'MASK' && alpha < alphaCutoff ? 0 : 1;
+};
+
+/**
  * The table material of one shape, as the mesh view would colour it.
  * @param shape - The shape's config.
  * @returns The material.
  */
 const materialOf = (shape: NamedInputShape): MaterialInput => {
-  const pbr = shape.material?.pbrMetallicRoughness;
-  if (pbr) {
-    const [red = 1, green = 1, blue = 1, alpha = 1] = pbr.baseColorFactor ?? [];
+  if (shape.material) {
     // The glTF defaults for an authored material's absent factors.
+    const pbr = shape.material.pbrMetallicRoughness ?? {};
+    const [red = 1, green = 1, blue = 1] = pbr.baseColorFactor ?? [];
     return {
       authored: true,
       colour: [red, green, blue],
-      opacity: alpha,
+      opacity: opacityOf(shape.material),
       roughness: pbr.roughnessFactor ?? 1,
       metallic: pbr.metallicFactor ?? 1,
     };

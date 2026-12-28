@@ -1,5 +1,6 @@
 import { ShareError } from '#provider.js';
 import type { ShareProvider, ShareProviderDescriptor } from '#provider.js';
+import { projectShareIdSchema } from '@taucad/project-core/publication-id';
 
 /** Cloud link provider metadata: the project's one stable link, `tau~shr_…`. @public */
 export const tauShareProviderDescriptor = {
@@ -24,8 +25,9 @@ export const tauShareProvider: ShareProvider = {
     };
   },
   async resolve(input, context) {
-    const shareId = input.locator.reference;
-    if (!context.tau || input.locator.providerId !== 'tau' || !shareId) {
+    /* The reference is text from the address; one that is no link id names no link. */
+    const shareId = projectShareIdSchema.safeParse(input.locator.reference).data;
+    if (!context.tau || input.locator.providerId !== 'tau' || shareId === undefined) {
       throw new ShareError('SHARE_PROVIDER_UNAVAILABLE', "This cloud link isn't available.");
     }
     return context.tau.resolve({ shareId, signal: input.signal });

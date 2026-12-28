@@ -75,9 +75,12 @@ it('keeps newer local edits through its own watch/read acknowledgement without d
     }),
   });
   const { result } = renderHook(() => useExportPreferences(manager));
+  // Until the kept choices first arrive, the defaults stand in for them and say so.
+  expect(result.current[2].isLoading).toBe(true);
   await waitFor(() => {
     expect(result.current[0].shouldSaveToProject).toBe(true);
   });
+  expect(result.current[2].isLoading).toBe(false);
   // Wait until the initial authority read has settled before enabling the domain debounce clock.
   await act(async () => {
     await Promise.resolve();
@@ -117,6 +120,8 @@ it('keeps newer local edits through its own watch/read acknowledgement without d
   });
   expect(writeFiles).toHaveBeenCalledTimes(2);
   expect(result.current[0]).toMatchObject({ shouldDownload: false, zipMultiple: true });
+  // A refresh after a save keeps its value, so it never reads as loading again.
+  expect(result.current[2].isLoading).toBe(false);
 });
 
 it.each(['saved', 'failed'] as const)(

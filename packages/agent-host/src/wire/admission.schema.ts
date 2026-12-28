@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { agentHostIdSchema } from '@taucad/project-core/agent-host-id';
 
 import { jsonValueSchema, modelReasoningConfigSchema, userProviderMessageSchema } from '#log/event-schema.js';
+import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
 
 const nonEmptyString = z.string().min(1);
 
@@ -49,7 +50,7 @@ export const agentChannelModelCostSchema = z.strictObject({
 
 /** One catalog model row a client may name for its turn, and the row "Resume" selects (SC-G4). @public */
 export const agentChannelModelSchema = z.strictObject({
-  id: nonEmptyString,
+  id: modelRouteIdSchema,
   providerKind: z.enum(gatewayProviderKinds),
   contextWindow: z.number().int().positive(),
   maxTokens: z.number().int().positive().optional(),

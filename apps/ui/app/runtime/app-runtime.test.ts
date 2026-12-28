@@ -49,6 +49,8 @@ import { metaConfig } from '#constants/meta.constants.js';
 import { cookieName } from '@taucad/ui-core/constants/cookie.constants';
 import { modelsQueryKey } from '#lib/model-catalog.js';
 import { testWorkspaceId } from '@taucad/files-ui/testing/workspace-id.fixture';
+import { exampleId } from '@taucad/ids/testing';
+import { operationIdSchema } from '@taucad/project-core/operation-id';
 
 const keyP1 = routeKeyFixture('p1');
 
@@ -237,7 +239,10 @@ describe('app runtime root', () => {
 
     /* The library's actors report through the same hook. */
     onRejectedEvent.mockClear();
-    selectRuntimeProjectLibrary(runtime).workspaceConnection.send({ type: 'beginSelection', operationId: 'op1' });
+    selectRuntimeProjectLibrary(runtime).workspaceConnection.send({
+      type: 'beginSelection',
+      operationId: exampleId(operationIdSchema, 'op1'),
+    });
     expect(onRejectedEvent).toHaveBeenCalledWith(expect.objectContaining({ reason: 'stopped' }));
   });
 

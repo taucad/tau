@@ -2,6 +2,9 @@ import { z } from 'zod';
 import type { BillableInvocationEvidenceCollector, BillableProviderWire } from '#billable-model-invocation.types.js';
 import type { NormalizedMeterItem, TerminalEvidence } from '#credit-ledger.types.js';
 import { providerFailureOf } from '@taucad/api-llm-gateway';
+import { readStored } from '@taucad/ids';
+import { supplierRequestIdSchema } from '@taucad/billing/ledger-ids';
+import type { SupplierRequestId } from '@taucad/billing/ledger-ids';
 import {
   estimatedOutputTokensField,
   relayedOutputCharacters,
@@ -19,7 +22,7 @@ type Usage = {
   cacheWrite1h?: bigint;
   output?: bigint;
   reasoning?: bigint;
-  requestId?: string;
+  requestId?: SupplierRequestId;
   terminalReason?: string;
   costUsdTicks?: bigint;
 };
@@ -57,6 +60,13 @@ const outputUsageFrom = (
   };
 };
 
+/**
+ * The supplier's id for this request. It only helps to ask the supplier later, so an answer whose id is empty or longer
+ * than the ledger keeps is recorded without one: the usage beside it is money and must be stored.
+ */
+const supplierRequestIdOf = (response: Record<string, unknown>): SupplierRequestId | undefined =>
+  readStored(supplierRequestIdSchema, response['id']);
+
 const usageFrom = (wire: BillableProviderWire, providerId: string, value: unknown): Usage | undefined => {
   const root = record(value);
   if (!root) {
@@ -76,7 +86,7 @@ const usageFrom = (wire: BillableProviderWire, providerId: string, value: unknow
       cacheWrite5m: integer(cacheCreation?.['ephemeral_5m_input_tokens']),
       cacheWrite1h: integer(cacheCreation?.['ephemeral_1h_input_tokens']),
       output: integer(usage['output_tokens']),
-      requestId: typeof response['id'] === 'string' ? response['id'] : undefined,
+      requestId: supplierRequestIdOf(response),
     };
   }
   const inputDetails = record(usage['input_tokens_details']) ?? record(usage['prompt_tokens_details']);
@@ -88,7 +98,7 @@ const usageFrom = (wire: BillableProviderWire, providerId: string, value: unknow
     cacheRead: integer(inputDetails?.['cached_tokens']) ?? (providerId === 'vertexai' ? 0n : undefined),
     cacheWrite: integer(inputDetails?.['cache_write_tokens']),
     ...outputUsageFrom(wire, providerId, usage),
-    requestId: typeof response['id'] === 'string' ? response['id'] : undefined,
+    requestId: supplierRequestIdOf(response),
     terminalReason: typeof incompleteDetails?.['reason'] === 'string' ? incompleteDetails['reason'] : undefined,
     costUsdTicks: integer(usage['cost_in_usd_ticks']),
   };

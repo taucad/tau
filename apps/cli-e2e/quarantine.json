@@ -1,4 +1,15 @@
 {
   "$schema": "../../tools/vitest-ci/quarantine.schema.json",
-  "entries": []
+  "entries": [
+    {
+      "test": "src/commands/mcp.integration.test.ts > tau mcp with one thread per project > should stop every thread within the shutdown grace, even one running a model that never returns",
+      "owner": "rifont",
+      "issue": 346,
+      "tracker": "taucad/tau-brain",
+      "class": "unreproduced",
+      "created": "2026-12-25",
+      "expires": "2027-01-08",
+      "evidence": "100 flake events (retry 100) in its last 230 executions; runs 50076236070, 50113802998, 50119973257, 50147788739, 50152542132, 50152536010, 50166971217, 50214600680, 50222667926, 50227652227, …"
+    }
+  ]
 }

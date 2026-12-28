@@ -11,6 +11,8 @@ import type {
   ModelInvocationSurface,
 } from '@taucad/api-llm-gateway';
 import type { UserId } from '@taucad/types/user-id';
+import type { Recorded } from '@taucad/billing/recorded-billing-id';
+import type { CreditOperationId } from '@taucad/project-core/credit-operation-id';
 
 /**
  * Refusals a helper absorbs instead of surfacing (W6, W11a): an operator-paused route and a restricted account. Both
@@ -75,7 +77,7 @@ export class ChatService {
     attemptKey: string,
     hints: ChatGenerationHints,
     signal: AbortSignal,
-    onAdmitted?: (operationId: string) => void,
+    onAdmitted?: (operationId: Recorded<CreditOperationId>) => void,
   ): Promise<ModelInvocationResult> {
     return this.generate(
       'project_name',
@@ -96,7 +98,7 @@ export class ChatService {
     attemptKey: string,
     hints: ChatGenerationHints,
     signal: AbortSignal,
-    onAdmitted?: (operationId: string) => void,
+    onAdmitted?: (operationId: Recorded<CreditOperationId>) => void,
   ): Promise<ModelInvocationResult> {
     return this.generate(
       'commit_name',
@@ -119,7 +121,7 @@ export class ChatService {
     attemptKey: string,
     hints: ChatGenerationHints,
     signal: AbortSignal,
-    onAdmitted?: (operationId: string) => void,
+    onAdmitted?: (operationId: Recorded<CreditOperationId>) => void,
   ): Promise<ModelInvocationResult> {
     signal.throwIfAborted();
     const outcome = Promise.withResolvers<ModelInvocationResult>();

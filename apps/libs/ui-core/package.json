@@ -78,6 +78,7 @@
     "./lib/project-open-performance": "./src/lib/project-open-performance.ts",
     "./lib/project.fixture": "./src/lib/project.fixture.ts",
     "./lib/remote-compute-placement": "./src/lib/remote-compute-placement.ts",
+    "./lib/revision-actor-id": "./src/lib/revision-actor-id.ts",
     "./lib/revision-failure-copy": "./src/lib/revision-failure-copy.ts",
     "./lib/session-storage": "./src/lib/session-storage.ts",
     "./lib/testing/worker-stub": "./src/lib/testing/worker-stub.ts",

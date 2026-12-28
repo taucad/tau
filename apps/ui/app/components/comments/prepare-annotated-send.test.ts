@@ -4,6 +4,7 @@ import { attachmentUrl } from '@taucad/chat-ui/utils/attachment.utils';
 import type { StoredAttachment, StoredAttachmentRef } from '@taucad/chat-ui/utils/attachment.utils';
 import { prepareAnnotatedSend } from '#components/comments/prepare-annotated-send.js';
 import type { DraftAttachmentBytes } from '#components/comments/prepare-annotated-send.js';
+import { annotationImageIdSchema } from '@taucad/chat/annotations';
 
 const stored = (letter: string, mediaType = 'image/webp'): StoredAttachment =>
   // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- a test stand-in for what a store's `put` mints.
@@ -14,7 +15,7 @@ const photo = stored('b', 'image/png');
 const emptyPinPicture = stored('c');
 
 const image = (id: string, attachment: StoredAttachmentRef, patch: Partial<AnnotatedImage> = {}): AnnotatedImage => ({
-  id,
+  id: annotationImageIdSchema.parse(id),
   attachment: attachmentUrl(attachment),
   width: 100,
   height: 100,
@@ -26,8 +27,18 @@ const draft: MessageAnnotations = {
   version: 1,
   nextNumber: 4,
   comments: [
-    { number: 1, text: 'Round this edge', image: 'pin-picture', model: { point: [0, 0, 0], normal: [0, 0, 1] } },
-    { number: 3, text: '   ', image: 'empty-pin-picture', model: { point: [0, 0, 0], normal: [0, 0, 1] } },
+    {
+      number: 1,
+      text: 'Round this edge',
+      image: annotationImageIdSchema.parse('pin-picture'),
+      model: { point: [0, 0, 0], normal: [0, 0, 1] },
+    },
+    {
+      number: 3,
+      text: '   ',
+      image: annotationImageIdSchema.parse('empty-pin-picture'),
+      model: { point: [0, 0, 0], normal: [0, 0, 1] },
+    },
   ],
   images: [
     image('pin-picture', picture, { forPin: true }),

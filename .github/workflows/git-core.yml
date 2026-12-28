@@ -1,0 +1,57 @@
+name: Git core
+
+# The hand-written Rust of `libs/git-engine/core`: compared with stock Git on real repositories, and proved with Kani.
+# The same files always give the same verdict, so it runs only when one of them changed.
+on:
+  pull_request:
+    paths: &paths [libs/git-engine/core/**, .github/workflows/git-core.yml]
+  push:
+    branches: [main]
+    paths: *paths
+
+permissions:
+  contents: read
+
+concurrency:
+  group: git-core-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'push' }}
+
+defaults:
+  run:
+    working-directory: libs/git-engine/core
+
+jobs:
+  compare:
+    name: Agrees with stock Git
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          # Enough history to compare 50 versions.
+          fetch-depth: 80
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: scripts/check.sh
+
+  prove:
+    name: Proofs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          sparse-checkout: libs/git-engine
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.kani
+            ~/.cargo/bin/cargo-kani
+            ~/.cargo/bin/kani
+          key: kani-${{ runner.os }}-0.69.0
+      - name: Install Kani
+        run: command -v cargo-kani || { cargo install --locked kani-verifier --version 0.69.0 && cargo kani setup; }
+        working-directory: .
+      - run: cargo kani -j --output-format=terse

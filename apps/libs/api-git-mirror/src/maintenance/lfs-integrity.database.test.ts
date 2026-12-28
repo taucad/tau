@@ -6,6 +6,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { project, projectDeletion, projectGitLfsObject, storageAccount, user } from '@taucad/api-database/schema';
 import * as schema from '@taucad/api-database/schema';
 import { databaseReachable } from '@taucad/api-database/testing/database-reachable';
+import { exampleId } from '@taucad/ids/testing';
+import { storageAccountIdSchema } from '@taucad/api-object-storage/storage-ids';
 import { lfsIntegrityExclusions } from '#maintenance/lfs-integrity.js';
 import { activeLfsReservationPages } from '#maintenance/lfs-reservation-scope.js';
 
@@ -73,7 +75,9 @@ describe.skipIf(!(await databaseReachable(databaseUrl)))('lfs-integrity reservat
   });
 
   it('should read every reservation of an active project in this account once, in order, with its owner', async () => {
-    const pages = await Array.fromAsync(activeLfsReservationPages(database, { accountId: 'tau-default' }));
+    const pages = await Array.fromAsync(
+      activeLfsReservationPages(database, { accountId: exampleId(storageAccountIdSchema, 'tau-default') }),
+    );
     const rows = pages.flat().filter((candidate) => mine.has(candidate.projectId));
 
     expect(rows).toEqual([
@@ -85,11 +89,15 @@ describe.skipIf(!(await databaseReachable(databaseUrl)))('lfs-integrity reservat
 
   it('should count the rows of deleted projects and of another storage account as left out', async () => {
     // Other runs share the database, so the counts include at least this suite's rows.
-    const exclusions = await lfsIntegrityExclusions(database, { accountId: 'tau-default' });
+    const exclusions = await lfsIntegrityExclusions(database, {
+      accountId: exampleId(storageAccountIdSchema, 'tau-default'),
+    });
     expect(exclusions.skippedOtherAccount).toBeGreaterThanOrEqual(2);
     expect(exclusions.deletedProjectRows).toBeGreaterThanOrEqual(1);
     // Run as that account, its rows are read rather than left out.
-    const pages = await Array.fromAsync(activeLfsReservationPages(database, { accountId: otherAccountId }));
+    const pages = await Array.fromAsync(
+      activeLfsReservationPages(database, { accountId: exampleId(storageAccountIdSchema, otherAccountId) }),
+    );
     expect(pages.flat().filter((candidate) => candidate.projectId === ids.otherAccount)).toHaveLength(2);
   });
 });

@@ -4,11 +4,13 @@
  * that differ only in punctuation give the same one.
  */
 
+import { placementRequestIdSchema } from '@taucad/project-core/placement-request-id';
 import { idPrefix } from '@taucad/ids';
 import { examplePrefixedId } from '@taucad/ids/testing';
-import { commandIdSchema, modelAttemptIdSchema, placementRequestIdSchema } from '#wire/ids.js';
+import { commandIdSchema, modelAttemptIdSchema } from '#wire/ids.js';
 import { chatIdSchema } from '@taucad/project-core/chat-id';
-import type { CommandId, ModelAttemptId, PlacementRequestId } from '#wire/ids.js';
+import type { PlacementRequestId } from '@taucad/project-core/placement-request-id';
+import type { CommandId, ModelAttemptId } from '#wire/ids.js';
 import type { ChatId } from '@taucad/project-core/chat-id';
 import { messageIdSchema, runIdSchema, toolCallIdSchema, turnIdSchema } from '@taucad/project-core/chat-history-id';
 import type { MessageId, RunId, ToolCallId, TurnId } from '@taucad/project-core/chat-history-id';

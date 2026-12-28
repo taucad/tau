@@ -19,6 +19,7 @@ import {
   groundCasterBounds,
   joinGroundCasters,
   mergeGroundCasters,
+  nameGroundCasters,
   simplifyGroundCaster,
 } from '#graphics/three/ground/ground-caster.js';
 import type { GroundCaster, SurfaceCaster } from '#graphics/three/ground/ground-caster.js';
@@ -55,7 +56,29 @@ type PendingBake = {
   surfaces: KeyLightSurfaces | undefined;
   frame: GroundFrame;
   basis: GroundBasis;
+  from: BakeSource | undefined;
 };
+
+/** Everything a bake without fields is made from. */
+type BakeSource = Readonly<{
+  /** The casters' name, by `nameGroundCasters`. */
+  casters: string;
+  renderer: unknown;
+  baker: GroundShadowBaker;
+  keyLight: KeyLight | undefined;
+  basis: GroundBasis;
+  originLevel: number;
+  tier: Parameters<typeof resolveGroundFrame>[0]['tier'];
+}>;
+
+const isSameBake = (left: BakeSource, right: BakeSource): boolean =>
+  left.casters === right.casters &&
+  left.renderer === right.renderer &&
+  left.baker === right.baker &&
+  left.keyLight === right.keyLight &&
+  left.basis === right.basis &&
+  Math.fround(left.originLevel) === Math.fround(right.originLevel) &&
+  left.tier === right.tier;
 
 const scratchUp = new Vector3();
 
@@ -145,6 +168,8 @@ export function GroundShadow({
     dirty: true,
     pending: undefined as PendingBake | undefined,
     baked: false,
+    /** What the last bake was made from, while it still shows: a model that casts the same is not baked again. */
+    bakedFrom: undefined as BakeSource | undefined,
     /** The rested pose revision the last bake was prepared for. */
     poseRevision: undefined as number | undefined,
     // The meshes' merged caster, collected when the model changes; the fields trace theirs when their shape changes.
@@ -219,15 +244,17 @@ export function GroundShadow({
     occlusion.falloff.value = viewerRenderProfile.ground.occlusion.falloff * pending.frame.diagonal;
     occlusion.strength.value = isEnabled ? viewerRenderProfile.ground.occlusion.strength : 0;
     state.current.baked = true;
+    state.current.bakedFrom = pending.from;
   };
 
   const dropBake = (): void => {
     state.current.baked = false;
+    state.current.bakedFrom = undefined;
     occlusion.strength.value = 0;
   };
 
   /** Resolve the frame of a caster and queue its bake for the next frame. */
-  const prepare = (merged: GroundCaster, opaque: SurfaceCaster): void => {
+  const prepare = (merged: GroundCaster, opaque: SurfaceCaster, from?: BakeSource): void => {
     const frame =
       merged.triangles > 0
         ? resolveGroundFrame({
@@ -252,6 +279,7 @@ export function GroundShadow({
           : undefined,
       frame,
       basis,
+      from,
     };
     invalidate();
   };
@@ -305,25 +333,36 @@ export function GroundShadow({
     if (current.dirty && isEnabled && latestPose !== undefined) {
       const model = modelRef.current;
       const casters = model ? collectGroundCasters(model) : [];
-      const meshes = mergeGroundCasters(casters);
-      const solid = casters.filter((mesh) => blocksLight(mesh));
       const fields = model ? collectFieldGroundCasters(model) : [];
-      if (meshes.triangles > 0 || fields.length > 0) {
+      const from: BakeSource | undefined =
+        baker && fields.length === 0
+          ? { casters: nameGroundCasters(casters), renderer: gl, baker, keyLight, basis, originLevel, tier }
+          : undefined;
+      // A new finish, name or value draws the same solid in the same place: its shadow is already there.
+      if (from && current.bakedFrom && isSameBake(from, current.bakedFrom)) {
         current.dirty = false;
         current.poseRevision = latestPose;
-        current.meshes = meshes;
-        current.opaque = solid.length === casters.length ? meshes : mergeGroundCasters(solid);
-        current.fields.reset(fields);
-        if (fields.length === 0) {
-          prepare(meshes, current.opaque);
-        } else {
-          // The fields' traces take frames to land; until then the last bake may be another shape's.
-          keyLight?.dropBake();
-        }
       } else {
-        // Nothing casts yet, or every component is hidden: drop the last bake rather than show it again. The attempt
-        // stays open, because a model still mounting has no meshes until a later frame.
-        dropBake();
+        const meshes = mergeGroundCasters(casters);
+        const solid = casters.filter((mesh) => blocksLight(mesh));
+        if (meshes.triangles > 0 || fields.length > 0) {
+          current.dirty = false;
+          current.poseRevision = latestPose;
+          current.meshes = meshes;
+          current.opaque = solid.length === casters.length ? meshes : mergeGroundCasters(solid);
+          current.fields.reset(fields);
+          if (fields.length === 0) {
+            prepare(meshes, current.opaque, from);
+          } else {
+            // The fields' traces take frames to land; until then the last bake may be another shape's.
+            keyLight?.dropBake();
+            current.bakedFrom = undefined;
+          }
+        } else {
+          // Nothing casts yet, or every component is hidden: drop the last bake rather than show it again. The attempt
+          // stays open, because a model still mounting has no meshes until a later frame.
+          dropBake();
+        }
       }
     }
     castFields();

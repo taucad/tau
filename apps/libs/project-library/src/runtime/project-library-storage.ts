@@ -13,6 +13,7 @@
  *
  * @module
  */
+import { operationIdSchema } from '@taucad/project-core/operation-id';
 import type { ChatId } from '@taucad/project-core/chat-id';
 import type {
   LibraryDiscoveryEntry,
@@ -92,17 +93,13 @@ import type {
   SoleCopyCancellation,
   PendingProjectStorage,
 } from '#types/pending-project-operation.types.js';
-import {
-  operationIdSchema,
-  permanentDeleteRouteKeys,
-  recoveryRouteKeys,
-} from '#types/pending-project-operation.types.js';
+import { permanentDeleteRouteKeys, recoveryRouteKeys } from '#types/pending-project-operation.types.js';
 import type {
   ProjectLibraryEntry,
   ProjectLibraryState,
   ProjectLibraryStateLocator,
 } from '#types/project-library.types.js';
-import { routeKeysOf } from '#types/project-library.types.js';
+import { routeIdOrUndefined, routeKeysOf } from '#types/project-library.types.js';
 import { projectSlugsOf } from '@taucad/files-ui/utils/project-url.utils';
 import type { DiscoveryPlan, DiscoveryWrites } from '#machines/library-discovery.machine.js';
 import type { RecoveryRowInput, ReplayOutcome } from '#machines/library-recovery.machine.js';
@@ -111,6 +108,7 @@ import type {
   ProjectLibraryFileManager,
   ProjectLibraryObjectStore,
 } from '#types/project-library-io.types.js';
+import type { JournaledOperationId, JournaledWorkspaceId } from '#types/journal-ids.js';
 
 export type ProjectDiscoveryConflict =
   | Extract<LibraryDiscoveryEntry, { status: 'adoption-required' }>
@@ -186,7 +184,7 @@ const libraryRecoveryConcurrency = 16;
  * @returns The workspace id.
  * @throws {WorkspaceDirectoryRequiredError} `missing` when it is not a workspace id.
  */
-const journaledWorkspaceId = (workspaceId: string): WorkspaceId => {
+const journaledWorkspaceId = (workspaceId: JournaledWorkspaceId): WorkspaceId => {
   const parsed = workspaceIdSchema.safeParse(workspaceId);
   if (!parsed.success) {
     throw new WorkspaceDirectoryRequiredError('missing');
@@ -194,7 +192,10 @@ const journaledWorkspaceId = (workspaceId: string): WorkspaceId => {
   return parsed.data;
 };
 
-export const pendingStorageToConfig = (projectId: string, storage: PendingProjectStorage): ProjectFileSystemConfig => {
+export const pendingStorageToConfig = (
+  projectId: ProjectId,
+  storage: PendingProjectStorage,
+): ProjectFileSystemConfig => {
   if (storage.backend === 'webaccess') {
     return {
       projectId,
@@ -324,8 +325,8 @@ const readManifestActivityAt = async (client: ProjectLibraryFileClient, projectI
 
 export type PersistentStorageRoot =
   | { readonly backend: 'indexeddb' | 'opfs' }
-  /* Text: a journaled operation's storage, read back unparsed, derives its key here too. */
-  | { readonly backend: 'webaccess'; readonly workspaceId: string }
+  /* A journaled operation's storage derives its key here too. */
+  | { readonly backend: 'webaccess'; readonly workspaceId: JournaledWorkspaceId }
   /** `path` is absent on persisted rows, which name Home implicitly (see `ProjectFileSystemConfig`). */
   | { readonly backend: 'node'; readonly path?: string };
 
@@ -345,11 +346,19 @@ export type PersistentStorageRoot =
 const nodeRootPath = (path: string): { readonly path?: string } =>
   path === nodeHost()?.nodeFs.homeRoot ? {} : { path };
 
-export const persistentStorageRootKey = (root: PersistentStorageRoot): string =>
-  resolveStorageRootKey(
-    root.backend === 'node' ? { backend: 'node', path: root.path ?? nodeHomeRoot() } : root,
-    appMetaConfig.databasePrefix,
-  );
+export const persistentStorageRootKey = (root: PersistentStorageRoot): string => {
+  if (root.backend === 'node') {
+    return resolveStorageRootKey({ backend: 'node', path: root.path ?? nodeHomeRoot() }, appMetaConfig.databasePrefix);
+  }
+  if (root.backend !== 'webaccess') {
+    return resolveStorageRootKey(root, appMetaConfig.databasePrefix);
+  }
+  const workspaceId = workspaceIdSchema.safeParse(root.workspaceId).data;
+  // A journaled operation can name a workspace no build minted: its key is its own and names no root the worker holds.
+  return workspaceId === undefined
+    ? `webaccess:${root.workspaceId}`
+    : resolveStorageRootKey({ backend: 'webaccess', workspaceId }, appMetaConfig.databasePrefix);
+};
 
 /** The persisted route that binds a project id to exactly this discovered directory. */
 export const routeConfigFor = (projectId: ProjectId, locator: ProjectLocator): ProjectFileSystemConfig =>
@@ -450,7 +459,7 @@ export const projectOccurrences = (discovery: LibraryDiscoveryResult, projectId:
  * Rows without a live handle are disconnected, not absent — the remedy is
  * re-picking the folder, not connecting a first one (DF4).
  */
-export const resolveWorkspaceForWrite = async (journaled: string): Promise<WorkspaceEntry> => {
+export const resolveWorkspaceForWrite = async (journaled: JournaledWorkspaceId): Promise<WorkspaceEntry> => {
   if (directoryPicker().backend !== 'webaccess' || !directoryPicker().available) {
     const workspaceId = workspaceIdSchema.safeParse(journaled).data;
     throw new WorkspaceDirectoryRequiredError('unsupported', workspaceId === undefined ? undefined : { workspaceId });
@@ -491,7 +500,9 @@ export const pendingStorageToScope = async (storage: PendingProjectStorage): Pro
  * reads it and fails `workspace-unavailable` as before. A row on a Home backend or a native folder names no handle,
  * and is present, as today's retry treats it.
  */
-export const presentWorkspaceRows = async (rows: readonly RecoveryRowInput[]): Promise<readonly string[]> => {
+export const presentWorkspaceRows = async (
+  rows: readonly RecoveryRowInput[],
+): Promise<readonly JournaledOperationId[]> => {
   const present = await Promise.all(
     rows.map(async (row) => {
       if (row.storage.backend !== 'webaccess') {
@@ -624,7 +635,7 @@ export type DirectoryKey = Readonly<{ storageRootKey: string; relativeDirectory:
  */
 export const pendingDeleteExclusions = async (
   worker: Readonly<{ getPendingProjectOperations: () => Promise<readonly PendingProjectOperation[]> }>,
-  options: Readonly<{ exceptOperationId?: string; failed?: ReadonlySet<string> }> = {},
+  options: Readonly<{ exceptOperationId?: JournaledOperationId; failed?: ReadonlySet<JournaledOperationId> }> = {},
 ): Promise<DirectoryKey[]> => {
   const { exceptOperationId, failed } = options;
   const operations = await worker.getPendingProjectOperations();
@@ -765,7 +776,7 @@ export type CommitIo = Readonly<{
   chatStore: ProjectLibraryChatRecords;
   queryClient: QueryClient;
   /** The journal rows this tab saw fail, which a delete does not leave out of its proof (review N2). */
-  failedOperationIds?: ReadonlySet<string>;
+  failedOperationIds?: ReadonlySet<JournaledOperationId>;
   /** Forget a deleted copy's cloud intent with its other device state (W7). */
   releaseIntent?: (workingCopyId: WorkingCopyId) => void;
 }>;
@@ -802,14 +813,15 @@ export const commitPendingProjectOperation = async (
       /* Every other copy this device knows is a location the authority's index may not hold (after a reload it holds
        * none); the authority adds the index's and reads each under the project's lock (fast-path FW3). The directories
        * other deletes are removing prove nothing and are left out (review M2). */
-      const copies = await getWorkingCopiesOfProject(operation.projectId);
+      const keys = permanentDeleteRouteKeys(operation);
+      const copies = await getWorkingCopiesOfProject(keys.projectId);
       const routed = copies.flatMap((row) => (row.backend === 'memory' ? [] : [routeLocatorOf(row)]));
       const exclude = await pendingDeleteExclusions(worker, {
         exceptOperationId: operation.operationId,
         failed: failedOperationIds,
       });
       result = await fileManager.client.permanentlyDeleteProjectDirectory({
-        ...permanentDeleteRouteKeys(operation),
+        ...keys,
         providerBasePath: operation.storage.providerBasePath,
         scope: await pendingStorageToScope(operation.storage),
         ...(operation.copy === true ? { copy: true } : {}),
@@ -854,7 +866,9 @@ export const commitPendingProjectOperation = async (
   }
 
   let result;
+  let projectId: ProjectId;
   try {
+    projectId = projectIdSchema.parse(operation.projectId);
     if (operation.backend === 'indexeddb' || operation.backend === 'opfs') {
       await pinHomeStorageBackend(operation.backend);
     }
@@ -864,7 +878,7 @@ export const commitPendingProjectOperation = async (
      * so the bridge transfers them instead of copying the whole import. */
     const input = {
       providerBasePath: operation.providerBasePath,
-      projectId: projectIdSchema.parse(operation.projectId),
+      projectId,
       /* The route the committed directory mounts at: its row's key (project identity W7). */
       routeId: operation.library.workingCopyId,
       scope,
@@ -875,7 +889,9 @@ export const commitPendingProjectOperation = async (
         declaresManifest(operation.manifestBytes, operation.manifest)
           ? operation.manifestBytes
           : serializeProjectManifest(operation.manifest),
-      ...(operation.kind === 'create' && operation.staging !== undefined ? { staging: operation.staging } : {}),
+      ...(operation.kind === 'create' && operation.staging !== undefined
+        ? { staging: { operationId: operationIdSchema.parse(operation.staging.operationId) } }
+        : {}),
     };
     result = await fileManager.client.commitPendingProjectDirectory(Object.assign(input, { [consumableBytes]: true }));
   } catch (error) {
@@ -898,7 +914,7 @@ export const commitPendingProjectOperation = async (
      * fails as a local-state error the person can discard, and the copy stays listed under the other tab's key. */
     const [outcome] = await registerWorkingCopies([
       {
-        location: pendingStorageToConfig(operation.projectId, operation),
+        location: pendingStorageToConfig(projectId, operation),
         origin: 'created',
         recoveredKey: routeId,
       },
@@ -1030,21 +1046,6 @@ export const scanDiscovery = async (
     return manifestId !== undefined && manifestId !== claimedBy;
   });
   return { result: { ...discovered, entries }, rows, quarantinedLocators };
-};
-
-/**
- * A stored row's key as its kind: a minted key, or a migrated row's project id (OQ3).
- *
- * @param routeKey - The key as a plan carries it.
- * @returns The key, or `undefined` when it is neither shape.
- */
-const rowKeyOf = (routeKey: string): WorkingCopyId | undefined => {
-  const minted = workingCopyIdSchema.safeParse(routeKey);
-  if (minted.success) {
-    return minted.data;
-  }
-  const migrated = projectIdSchema.safeParse(routeKey);
-  return migrated.success ? migratedWorkingCopyId(migrated.data) : undefined;
 };
 
 /** The storage-root key a row names, or `undefined` for a memory row, which no pass reads. */
@@ -1677,12 +1678,12 @@ export const applyDiscovery = async (
      * read as one names no device state. */
     await Promise.all(
       deletes.flatMap((routeKey) => {
-        const key = rowKeyOf(routeKey);
+        const key = routeIdOrUndefined(routeKey);
         return key === undefined ? [] : [readied.deleteProjectResources(key)];
       }),
     );
     for (const routeKey of deletes) {
-      const key = rowKeyOf(routeKey);
+      const key = routeIdOrUndefined(routeKey);
       if (key !== undefined) {
         releaseIntent?.(key);
       }

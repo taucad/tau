@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ConfigService } from '@nestjs/config';
 import type { FastifyRequest } from 'fastify';
 import type { Environment } from '@taucad/api-core';
+import { userIdSchema } from '@taucad/types/user-id';
+import { exampleId } from '@taucad/ids/testing';
 import { ViewerIdentityService } from '#publications/viewer-identity.service.js';
 
 type ApiConfigService = ConfigService<Environment, true>;
@@ -53,7 +55,7 @@ describe('ViewerIdentityService', () => {
     const service = new ViewerIdentityService(createConfigService());
     const identity = service.resolveForRequest({
       request: createRequest('198.51.100.4'),
-      sessionUserId: 'user-123',
+      sessionUserId: exampleId(userIdSchema, 'user-123'),
     });
 
     expect(identity.viewerHash).toMatch(/^[0-9a-f]{64}$/u);

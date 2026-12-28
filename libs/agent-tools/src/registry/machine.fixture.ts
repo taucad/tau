@@ -11,6 +11,9 @@ import { bambuSettingsConfiguration } from '@taucad/bambu/settings';
 import {
   defineMachineAction,
   machineActionDescriptorOf,
+  machineIdSchema,
+  machinePhysicalIdSchema,
+  machineRunIdSchema,
   parseMachineManifest,
   parseMachineProvider,
   standardMachineAction,
@@ -19,10 +22,11 @@ import {
 import type {
   ComponentObservation,
   MachineActionDescriptor,
-  MachineComponentValue,
   MachineArtifactReference,
+  MachineComponentValue,
   MachineDirectoryEntry,
   MachineHaltOutcome,
+  MachineId,
   MachineManifest,
   MachineProvider,
   MachineRun,
@@ -387,7 +391,7 @@ export type FixtureTray = Readonly<{
 
 /** What one fixture machine shows. */
 export type FixtureEntryInput = Readonly<{
-  machineId?: string;
+  machineId?: MachineId;
   name?: string;
   status?: MachineSnapshot['state']['status'];
   /** The run it shows; `false` for none. */
@@ -409,7 +413,7 @@ export type FixtureEntryInput = Readonly<{
 
 /** The run the fixture printer shows by default. */
 export const fixtureRun: MachineRun = {
-  runId: 'run-1',
+  runId: machineRunIdSchema.parse('run-1'),
   origin: 'tau',
   delivery: 'stored',
   state: 'running',
@@ -487,13 +491,13 @@ export const fixtureEntry = (input: FixtureEntryInput = {}): MachineDirectoryEnt
     }),
   ];
   return {
-    machineId: input.machineId ?? 'machine-1',
+    machineId: input.machineId ?? machineIdSchema.parse('machine-1'),
     name: input.name ?? (generic ? 'Workshop MK4' : 'Workshop X1C'),
     providerId: generic ? 'prusa' : 'bambu',
     freshness: 'current',
     ...(input.testing === undefined ? {} : { testing: input.testing }),
     descriptor: {
-      id: 'physical-1',
+      id: machinePhysicalIdSchema.parse('physical-1'),
       name: 'X1C',
       vendor: manifest.identity.vendor,
       model: generic ? 'MK4' : 'X1C',

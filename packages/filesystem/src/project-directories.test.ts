@@ -26,7 +26,7 @@ import {
   projectIdSchema,
 } from '@taucad/types';
 import type { Project } from '@taucad/types';
-import { workingCopyIdSchema } from '@taucad/project-core/project-id';
+import { workingCopyIdSchema, migratedWorkingCopyId } from '@taucad/project-core/project-id';
 import {
   parseProjectIdentityBytes,
   projectIdentityPath,
@@ -63,7 +63,7 @@ describe('WorkspaceFileService', () => {
 
   describe('project discovery', () => {
     const manifestProject = (id: string, name = id): Project => ({
-      id,
+      id: migratedWorkingCopyId(projectIdSchema.parse(id)),
       ...projectToManifest({
         name,
         description: '',
@@ -1907,7 +1907,7 @@ describe('project discovery over unavailable roots (T-B13.3)', () => {
     const { home, hung, registry, nodeService } = discoveryOverHungRoot();
     mkdirSync(join(home, 'alpha'));
     const project: Project = {
-      id: homeProjectId,
+      id: migratedWorkingCopyId(homeProjectId),
       ...projectToManifest({ name: 'Alpha', description: '', tags: [], assets: { main: { entryPath: 'main.ts' } } }),
     };
     writeFileSync(join(home, 'alpha', 'tau.json'), serializeProjectManifest(projectToManifest(project)));

@@ -17,6 +17,8 @@
  * site data — which is exactly what "forget this device" should mean.
  */
 
+import { hostDeviceIdSchema } from '@taucad/project-core/host-device-id';
+import type { HostDeviceId } from '@taucad/project-core/host-device-id';
 import { randomUuid } from '@taucad/utils/id';
 
 /** Where the id lives; one per browser profile, not per workspace. @public */
@@ -31,18 +33,19 @@ export const deviceIdStorageKey = 'tau-device-id';
  * @returns This device's id, or a fresh per-call one when storage is unavailable.
  * @public
  */
-export const deviceId = (): string => {
+export const deviceId = (): HostDeviceId => {
   try {
-    const stored = globalThis.localStorage.getItem(deviceIdStorageKey);
-    if (stored !== null && stored !== '') {
+    /* Any text a build stored is this device's id, a UUID or not: chat segments on disk are named by it. */
+    const { data: stored } = hostDeviceIdSchema.safeParse(globalThis.localStorage.getItem(deviceIdStorageKey));
+    if (stored !== undefined) {
       return stored;
     }
-    const minted = randomUuid();
+    const minted = hostDeviceIdSchema.parse(randomUuid());
     globalThis.localStorage.setItem(deviceIdStorageKey, minted);
     return minted;
   } catch {
     /* A private window with storage denied is a device that forgets itself
      * between page loads; within one load it is still one device. */
-    return randomUuid();
+    return hostDeviceIdSchema.parse(randomUuid());
   }
 };

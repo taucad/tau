@@ -5,8 +5,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { Button } from '@taucad/ui/components/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@taucad/ui/components/card';
 import { authClient } from '#lib/auth-client.js';
-import { desktopAuthorizeUrl, desktopOauthClientName } from '#lib/desktop-oauth.js';
-import type { DesktopAuthorization } from '#lib/desktop-oauth.js';
+import { desktopAuthorizeUrl } from '#lib/desktop-oauth.js';
+import type { DesktopAuthorization, NativeOauthClient } from '#lib/desktop-oauth.js';
 
 /** How long a check or a send may show progress before the page says it failed (UX rule: no spinner past ~10 s). */
 const progressLimit = 10_000;
@@ -34,7 +34,7 @@ type ActionState = 'sending' | 'couldnt-send' | 'handed-off';
 type ConsentAnswer = { readonly url?: unknown };
 
 /**
- * Sends the consent answer and returns where the provider sends the browser next: Tau Desktop's loopback address,
+ * Sends the consent answer and returns where the provider sends the browser next: the app's own address,
  * with a code when accepted and an `access_denied` error when not.
  *
  * @param authorization - The signed request.
@@ -92,10 +92,10 @@ function HeldDelay({
 }
 
 /**
- * The consent page for Tau Desktop's OAuth sign-in (desktop sign-in execution plan DSI-3; audit R5; blueprint
+ * The consent page for a native app's OAuth sign-in (desktop sign-in execution plan DSI-3; audit R5; blueprint
  * revision 6 for the copy). The API's provider sends a signed-in browser here with `prompt=consent` on every sign-in.
  * It names the account, offers a different one, and answers the provider; the provider then sends the browser to the
- * listener Tau Desktop opened for this sign-in on `127.0.0.1`.
+ * listener Tau Desktop opened for this sign-in on `127.0.0.1`, or to the address iOS hands to Rev0.
  *
  * Nothing is answered without a click. The app's name comes from the client registration, never from the caller.
  *
@@ -109,7 +109,7 @@ export function DesktopConsent({ authorization }: { readonly authorization: Desk
   const [hasCheckTimedOut, setHasCheckTimedOut] = useState(false);
   const [action, setAction] = useState<ActionState | undefined>();
   const [isArmed, setIsArmed] = useState(false);
-  const { isContinuation } = authorization;
+  const { client, isContinuation } = authorization;
 
   const baseState: ConsentState =
     openedAt >= authorization.expiresAt
@@ -163,7 +163,7 @@ export function DesktopConsent({ authorization }: { readonly authorization: Desk
   const busy = state === 'checking' || state === 'continuing' || state === 'sending';
   const isAlert = state === 'couldnt-check' || state === 'couldnt-send' || state === 'expired';
 
-  const copy = consentCopy(state);
+  const copy = consentCopy(state, client);
 
   return (
     <div className='flex min-h-svh items-center justify-center p-6'>
@@ -210,12 +210,12 @@ export function DesktopConsent({ authorization }: { readonly authorization: Desk
             <div className='rounded-md border p-3 text-sm'>
               <p className='font-medium break-all'>{email}</p>
               {isNewAccount && <p className='text-muted-foreground'>New account, created just now</p>}
-              <p className='mt-2 text-muted-foreground'>App: {desktopOauthClientName}</p>
+              <p className='mt-2 text-muted-foreground'>App: {client.name}</p>
             </div>
             <p className='text-xs text-muted-foreground'>
-              Only continue if you just started signing in from {desktopOauthClientName} on this computer. If someone
-              sent you this link or is helping you sign in, cancel. {desktopOauthClientName} gets its own sign-in, which
-              you can end in Settings, Security.
+              Only continue if you just started signing in from {client.name} on this {client.device}. If someone sent
+              you this link or is helping you sign in, cancel. {client.name} gets its own sign-in, which you can end in
+              Settings, Security.
             </p>
             <div className='flex flex-col gap-2'>
               <Button
@@ -293,9 +293,13 @@ export function DesktopConsent({ authorization }: { readonly authorization: Desk
  * One title and body per state.
  *
  * @param state - The state the card shows.
+ * @param client - The app that asks to sign in.
  * @returns The copy.
  */
-const consentCopy = (state: ConsentState): { readonly title: string; readonly body: string } => {
+const consentCopy = (
+  state: ConsentState,
+  { name, device }: NativeOauthClient,
+): { readonly title: string; readonly body: string } => {
   switch (state) {
     case 'checking': {
       return { title: 'Checking this sign-in', body: 'Tau is checking which account this browser is signed in to.' };
@@ -304,30 +308,30 @@ const consentCopy = (state: ConsentState): { readonly title: string; readonly bo
       return { title: 'Couldn’t check this sign-in', body: 'Tau didn’t answer. Check your connection and try again.' };
     }
     case 'continuing': {
-      return { title: 'Continuing to Tau Desktop', body: 'Tau is opening the next step of this sign-in.' };
+      return { title: `Continuing to ${name}`, body: 'Tau is opening the next step of this sign-in.' };
     }
     case 'expired': {
-      return { title: 'This sign-in link expired', body: 'Go back to Tau Desktop and choose Sign in again.' };
+      return { title: 'This sign-in link expired', body: `Go back to ${name} and choose Sign in again.` };
     }
     case 'signed-out': {
       return {
         title: 'Sign in',
-        body: 'Sign in to continue to Tau Desktop. This page then asks you to confirm the account.',
+        body: `Sign in to continue to ${name}. This page then asks you to confirm the account.`,
       };
     }
     case 'consent': {
-      return { title: 'Sign in to Tau Desktop?', body: 'Tau Desktop is asking to sign in with your Tau account.' };
+      return { title: `Sign in to ${name}?`, body: `${name} is asking to sign in with your Tau account.` };
     }
     case 'sending': {
-      return { title: 'Sending your answer', body: 'Tau is passing your answer to Tau Desktop.' };
+      return { title: 'Sending your answer', body: `Tau is passing your answer to ${name}.` };
     }
     case 'couldnt-send': {
       return { title: 'Couldn’t send your answer', body: 'Check your connection and try again.' };
     }
     case 'handed-off': {
       return {
-        title: 'Opening Tau Desktop',
-        body: 'Your browser is passing the sign-in to Tau Desktop on this computer.',
+        title: `Opening ${name}`,
+        body: `Your browser is passing the sign-in to ${name} on this ${device}.`,
       };
     }
   }

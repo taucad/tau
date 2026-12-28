@@ -1,7 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { generateGithubConnectionId, githubConnectionIdSchema, readGithubConnectionId } from '#github-connection-id.js';
+import {
+  generateGithubConnectionId,
+  githubAttemptIdSchema,
+  githubConnectionIdSchema,
+  readGithubConnectionId,
+} from '#github-connection-id.js';
 
 describe('githubConnectionIdSchema', () => {
   it.each([
@@ -65,4 +70,22 @@ describe('readGithubConnectionId', () => {
     const id = randomUUID();
     expect(readGithubConnectionId(id)).toBe(id);
   });
+});
+
+describe('githubAttemptIdSchema', () => {
+  it.each([
+    randomUUID(),
+    randomUUID().toUpperCase(),
+    '22222222-2222-1222-a222-222222222222',
+    '22222222-2222-8222-B222-222222222222',
+  ])('admits %s', (value) => {
+    expect(githubAttemptIdSchema.safeParse(value).success).toBe(true);
+  });
+
+  it.each(['', 'attempt-1', '00000000-0000-0000-0000-000000000000', '22222222-2222-4222-7222-222222222222'])(
+    'refuses %j',
+    (value) => {
+      expect(githubAttemptIdSchema.safeParse(value).success).toBe(false);
+    },
+  );
 });

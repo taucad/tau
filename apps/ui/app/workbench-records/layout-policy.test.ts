@@ -1,3 +1,4 @@
+import { workbenchViewIdSchema } from '@taucad/workbench';
 import { describe, expect, it } from 'vitest';
 import { assert, boolean, constant, constantFrom, option, property, record, tuple } from 'fast-check';
 import type { Arbitrary } from 'fast-check';
@@ -8,13 +9,13 @@ const optional = <T>(arbitrary: Arbitrary<T>): Arbitrary<T | undefined> => optio
 
 const viewers: ViewerNode[] = [
   { kind: 'group', tabs: [] },
-  { kind: 'group', tabs: [{ kind: 'view', view: 'v-abcd1234' }] },
+  { kind: 'group', tabs: [{ kind: 'view', view: workbenchViewIdSchema.parse('v-abcd1234') }] },
   {
     kind: 'split',
     direction: 'row',
     children: [
-      { kind: 'group', tabs: [{ kind: 'view', view: 'v-abcd1234' }] },
-      { kind: 'group', size: 2, tabs: [{ kind: 'view', view: 'v-1234abcd' }] },
+      { kind: 'group', tabs: [{ kind: 'view', view: workbenchViewIdSchema.parse('v-abcd1234') }] },
+      { kind: 'group', size: 2, tabs: [{ kind: 'view', view: workbenchViewIdSchema.parse('v-1234abcd') }] },
     ],
   },
 ];

@@ -16,6 +16,7 @@ import {
   connectAttachmentIntakeTelemetry,
   disconnectAttachmentIntakeTelemetry,
 } from '#telemetry/attachment-intake-telemetry.js';
+import { admitOfflineCapture, declineOfflineCapture, releaseOfflineCapture } from '#telemetry/offline-capture.js';
 import type { Analytics } from '#hooks/use-analytics.js';
 import { loadCode } from '@taucad/ui-core/lib/code-loading';
 
@@ -156,6 +157,8 @@ function PostHogLifecycle({
       disconnectRemoteFlags();
       disconnectBaselineTelemetry();
       disconnectAttachmentIntakeTelemetry();
+      // The offline telemetry drops what it owes and deletes the worker's report records, unsent.
+      declineOfflineCapture();
       setConsoleClient(undefined);
       /* Nothing to stop where the singleton was never fetched: it captures nothing until `init`,
          which only an admission reaches. The storage a previous admission left is still cleared. */
@@ -213,6 +216,8 @@ function PostHogLifecycle({
       connectBaselineTelemetry(captureAdmitted);
       // The composer's attachment intake counter (outcome, probed format, declared type) follows admission too.
       connectAttachmentIntakeTelemetry(captureAdmitted);
+      // The offline telemetry sends what it owes and drains the worker's report records once the SDK has loaded.
+      admitOfflineCapture(captureAdmitted);
       // Replay follows admission in its own effect below, which also follows the address.
       setAdmittedGeneration(generation);
     };
@@ -226,6 +231,8 @@ function PostHogLifecycle({
       releaseRemoteFlags();
       disconnectBaselineTelemetry();
       disconnectAttachmentIntakeTelemetry();
+      // Not a decision: the offline telemetry holds its events and the report records.
+      releaseOfflineCapture();
       setConsoleClient(undefined);
     };
     // `options` is fixed per host, so only `isActive` re-runs this.

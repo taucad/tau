@@ -6,13 +6,16 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useState, useSyncExternalStore } from 'react';
 import type { DockviewApi, DockviewReadyEvent, IDockviewPanelProps } from 'dockview-react';
 import type { Evaluation } from '@taucad/runtime';
-import type { WorkbenchView } from '@taucad/workbench';
+import type { WorkbenchView, WorkbenchViewId } from '@taucad/workbench';
 import type { CommandPaletteItem } from '#components/layout/command-palette.js';
 import type { cadMachine } from '#machines/cad.machine.js';
 import type { ActorRefFrom } from 'xstate';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import { newViewRecord } from '@taucad/workbench-panes/records/view-record';
 import { viewerWidthTier } from '@taucad/workbench-panes/shell/viewer-width';
+import { runtimeEvaluationIdSchema } from '@taucad/runtime/types';
+import { exampleId } from '@taucad/ids/testing';
+import { workbenchViewIdSchema } from '@taucad/workbench';
 
 const state = vi.hoisted(() => ({
   records: new Map<string, WorkbenchView>(),
@@ -23,7 +26,7 @@ const state = vi.hoisted(() => ({
   singleView: false,
 }));
 const evaluation: Evaluation = {
-  id: 'browser-evaluation',
+  id: runtimeEvaluationIdSchema.parse('browser-evaluation'),
   success: true,
   transient: false,
   issues: [],
@@ -79,7 +82,7 @@ const { ViewerRightActions, ViewerProjectionCommandItems } =
   await import('#routes/w.$workspace.$project/chat-viewer-dockview.js');
 const { ViewerProjectionPicker } = await import('#routes/w.$workspace.$project/chat-viewer-projection-picker.js');
 
-type Params = { viewId: string; entryPath: string };
+type Params = { viewId: WorkbenchViewId; entryPath: string };
 function BrowserViewerPane({ params }: IDockviewPanelProps<Params>): React.JSX.Element {
   return (
     <div
@@ -135,7 +138,7 @@ function DockFixture({
       {api ? (
         <ViewerProjectionCommandItems
           cadActor={actor as ActorRefFrom<typeof cadMachine>}
-          viewId='pane-0'
+          viewId={exampleId(workbenchViewIdSchema, 'pane-0')}
           entryPath='main.tsx'
         />
       ) : null}

@@ -6,6 +6,7 @@ import { uiMessageTools } from '@taucad/chat';
 import type { MyUIMessage } from '@taucad/chat';
 import { unreadableToolPartText } from '@taucad/chat/schemas/tool-part-admission';
 import type * as ChatPartReporting from '#lib/chat-part-reporting.js';
+import { chatNameSchema } from '@taucad/project-core/stored-chat-id';
 
 /*
  * The display admission gate in `presentMessages` (chat tool part isolation blueprint R3, WP3): T-COST (TPI-7), the
@@ -88,7 +89,7 @@ describe('presentMessages display admission', () => {
   it('re-presents an unchanged 1,000-part transcript with no schema reads, and a changed part with at most 2', () => {
     const messages = transcript();
     expect(messages.flatMap((message) => message.parts)).toHaveLength(1000);
-    const first = presentMessages(messages, undefined, 'chat_cost');
+    const first = presentMessages(messages, undefined, chatNameSchema.parse('chat_cost'));
     const firstReads = safeParseCalls();
     /* 800 settled reads parse input and output; 100 R1a parts stop at their missing input. */
     expect(firstReads).toBe(1700);
@@ -96,9 +97,9 @@ describe('presentMessages display admission', () => {
     for (const spy of spies) {
       spy.mockClear();
     }
-    expect(presentMessages(messages, first, 'chat_cost')).toBe(first);
+    expect(presentMessages(messages, first, chatNameSchema.parse('chat_cost'))).toBe(first);
     /* A new transcript array holding the same message objects, presented without the previous index. */
-    presentMessages([...messages], undefined, 'chat_cost');
+    presentMessages([...messages], undefined, chatNameSchema.parse('chat_cost'));
     expect(safeParseCalls()).toBe(0);
 
     const changedAt = 50;
@@ -106,7 +107,7 @@ describe('presentMessages display admission', () => {
       ...messages[changedAt]!,
       parts: messages[changedAt]!.parts.map((part, index) => (index === 3 ? readFile('call_changed') : part)),
     };
-    const next = presentMessages(messages.with(changedAt, changed), first, 'chat_cost');
+    const next = presentMessages(messages.with(changedAt, changed), first, chatNameSchema.parse('chat_cost'));
     expect(safeParseCalls()).toBeLessThanOrEqual(2);
     expect(safeParseCalls()).toBe(2);
     expect(next.messagesById.get(changed.id)?.parts[3]).toBe(changed.parts[3]);
@@ -117,7 +118,7 @@ describe('presentMessages display admission', () => {
     const received = r1a('todos_r1a');
     const text: Part = { type: 'text', text: 'hello' };
     const message: MyUIMessage = { id: 'message_r1a', role: 'assistant', parts: [text, received] };
-    const presented = presentMessages([message], undefined, 'chat_r1a');
+    const presented = presentMessages([message], undefined, chatNameSchema.parse('chat_r1a'));
     const shown = presented.messagesById.get('message_r1a');
     expect(shown?.parts[0]).toBe(text);
     expect(shown?.parts[1]).toMatchObject({
@@ -139,11 +140,11 @@ describe('presentMessages display admission', () => {
   it('reports each demoted part once per identity, without its content', async () => {
     const received = r1a('todos_report');
     const message: MyUIMessage = { id: 'message_report', role: 'assistant', parts: [received] };
-    let presented = presentMessages([message], undefined, 'chat_report');
+    let presented = presentMessages([message], undefined, chatNameSchema.parse('chat_report'));
     for (let round = 0; round < 5; round += 1) {
       /* The fold replaces the message (a later part streams in) and keeps this part's identity. */
       const next: MyUIMessage = { ...message, parts: [received, { type: 'text', text: String(round) }] };
-      presented = presentMessages([next], presented, 'chat_report');
+      presented = presentMessages([next], presented, chatNameSchema.parse('chat_report'));
     }
     await vi.waitFor(() => {
       expect(reportsFor('chat_report')).toHaveLength(1);
@@ -162,7 +163,7 @@ describe('presentMessages display admission', () => {
     expect(JSON.stringify(reportsFor('chat_report'))).not.toContain(sentinel);
 
     /* A new part object for the same call is a new identity: it is reported again (the reporter dedupes per key). */
-    presentMessages([{ ...message, parts: [r1a('todos_report')] }], presented, 'chat_report');
+    presentMessages([{ ...message, parts: [r1a('todos_report')] }], presented, chatNameSchema.parse('chat_report'));
     await vi.waitFor(() => {
       expect(reportsFor('chat_report')).toHaveLength(2);
     });

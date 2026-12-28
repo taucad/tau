@@ -22,6 +22,8 @@ import type { BillingPolicyService } from '#billing-policy.service.js';
 import type { CreditLedgerService } from '#credit-ledger.service.js';
 import { createBillingStripeClient, stripeApiVersion } from '#billing-stripe.js';
 import * as schema from '@taucad/api-database/schema';
+import { exampleId } from '@taucad/ids/testing';
+import { stripeAccountIdSchema } from '@taucad/billing/stripe-ids';
 
 const databaseUrl = process.env['BILLING_TEST_DATABASE_URL'];
 if (!databaseUrl || !process.env['BILLING_TEST_OWNED']) {
@@ -68,7 +70,7 @@ const auth = {
           stripe,
           {
             environment: 'development',
-            stripeAccountId,
+            stripeAccountId: exampleId(stripeAccountIdSchema, stripeAccountId),
             livemode: false,
             uiOrigin: 'https://tau.test',
             webhookSecret,

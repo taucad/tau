@@ -21,8 +21,15 @@ import type {
   PreviousSettledInput,
   QualifiedBillableInvocation,
 } from '#billable-model-invocation.types.js';
-import type { MeterQuantity } from '#credit-ledger.types.js';
+import type { MeterQuantity, QualifiedAdmissionInput } from '#credit-ledger.types.js';
+import { voiceSecondTier } from '#voice-meter.js';
 import type { JointInputMaximum, SupplierValuation } from '@taucad/api-database/schema/billing.types';
+import type { ModelRouteId } from '@taucad/project-core/model-route-id';
+import type { Recorded } from '@taucad/billing/recorded-billing-id';
+import type { MeterContractId, SupplierModelId } from '@taucad/billing/billing-ids';
+import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
+import { recordedBillingId } from '@taucad/billing/recorded-billing-id';
+import { meterContractIdSchema, supplierModelIdSchema } from '@taucad/billing/billing-ids';
 
 type Rate = {
   dimension: MeterQuantity['dimension'];
@@ -30,7 +37,7 @@ type Rate = {
   numeratorPicoUsd: bigint;
 };
 type Route = {
-  routeId: string;
+  routeId: ModelRouteId;
   providerId: string;
   modelId: string;
   modelDisplayName: string;
@@ -100,17 +107,19 @@ const catalogRowsById = new Map(
  * @param routeId - The catalog `/v1/models` row id the funded route serves.
  * @returns The route's provider id and the supplier's own model id.
  */
-export const supplierIdentityForRoute = (routeId: string): { modelId: string; providerId: string } => {
+export const supplierIdentityForRoute = (
+  routeId: ModelRouteId,
+): { modelId: Recorded<SupplierModelId>; providerId: string } => {
   const row = catalogRowsById.get(routeId);
   if (!row) {
     throw new Error(`Funded route ${routeId} has no catalog row`);
   }
-  return { modelId: row.model, providerId: row.provider.id };
+  return { modelId: recordedBillingId(supplierModelIdSchema, row.model), providerId: row.provider.id };
 };
 
 // oxlint-disable-next-line max-params -- keeps the audited static route table compact.
 const route = (
-  routeId: string,
+  catalogRouteId: string,
   modelDisplayName: string,
   wire: BillableProviderWire,
   contextMaximum: number,
@@ -128,8 +137,8 @@ const route = (
     >
   >,
 ): Route => ({
-  routeId,
-  ...supplierIdentityForRoute(routeId),
+  routeId: modelRouteIdSchema.parse(catalogRouteId),
+  ...supplierIdentityForRoute(modelRouteIdSchema.parse(catalogRouteId)),
   modelDisplayName,
   wire,
   contextMaximum: BigInt(contextMaximum),
@@ -173,6 +182,15 @@ const routes = [
     { pricingRevision: anthropicOneHourRevision },
   ),
   route(
+    'anthropic-claude-opus-5.6',
+    'Opus 5.6',
+    'anthropic',
+    1_000_000,
+    128_000,
+    anthropicRates('4', '.2', '5', '20'),
+    { pricingRevision: '2026-12-22' },
+  ),
+  route(
     'anthropic-claude-opus-5.5',
     'Opus 5.5',
     'anthropic',
@@ -194,13 +212,22 @@ const routes = [
     { pricingRevision: anthropicOneHourRevision },
   ),
   route(
+    'anthropic-claude-sonnet-5.6',
+    'Sonnet 5.6',
+    'anthropic',
+    1_000_000,
+    128_000,
+    anthropicRates('2', '.1', '2.5', '10'),
+    { pricingRevision: '2026-12-22' },
+  ),
+  route(
     'anthropic-claude-sonnet-5.5',
     'Sonnet 5.5',
     'anthropic',
     1_000_000,
     128_000,
-    anthropicRates('2', '.2', '2.5', '10'),
-    { pricingRevision: anthropicOneHourRevision },
+    anthropicRates('2', '.1', '2.5', '10'),
+    { pricingRevision: '2026-12-25' },
   ),
   route(
     'anthropic-claude-sonnet-5',
@@ -308,6 +335,15 @@ const routes = [
     65_536,
     rates('3', '.15', undefined, '15'),
     { pricingRevision: '2026-11-19' },
+  ),
+  route(
+    'google-gemini-helium',
+    'Gemini 4 Helium',
+    'openai-completions',
+    1_048_576,
+    65_536,
+    rates('1.5', '.075', undefined, '7.5'),
+    { pricingRevision: '2026-12-27' },
   ),
   route(
     'google-gemini-4-hydrogen',
@@ -484,7 +520,7 @@ export const billableModelRouteIds = routes.map((entry) => entry.routeId);
 
 /* Clients speak the catalog `/v1/models` row id; provider model ids are never
  * accepted on the wire, so this table is keyed by route id alone. */
-const routeById = new Map(routes.map((entry) => [entry.routeId, entry]));
+const routeById = new Map<string, Route>(routes.map((entry) => [entry.routeId, entry]));
 
 /**
  * Refuse a premium tariff that no funded route can ever pin.
@@ -513,18 +549,21 @@ export type BillableModelQualificationDependencies = {
   executionTimeout: number;
 };
 
-/**
- * Read-only projection of every funded route's meter contract and supplier tariff.
- * The development policy generator reads it; it owns no behaviour of its own.
- */
-export const billableModelRouteMeters = routes.flatMap((entry) => {
+type RouteMeter = {
+  readonly routeId: string;
+  readonly meterContractId: MeterContractId;
+  readonly rates: readonly Rate[];
+  readonly validThrough?: string;
+};
+
+const modelRouteMeters = routes.flatMap((entry): RouteMeter[] => {
   if (entry.rates === undefined) {
     return [];
   }
   const tiered = tieredValuations.get(entry.routeId);
   const meter = (routeId: string, rates: readonly Rate[]) => ({
     routeId,
-    meterContractId: `model-meter-v1:${routeId}`,
+    meterContractId: meterContractIdSchema.parse(`model-meter-v1:${routeId}`),
     rates,
     // A tariff that expires is a supplier promotion; the catalog keeps showing the standard price.
     ...(entry.validThrough === undefined ? {} : { validThrough: entry.validThrough }),
@@ -532,6 +571,69 @@ export const billableModelRouteMeters = routes.flatMap((entry) => {
   return tiered === undefined
     ? [meter(entry.routeId, entry.rates)]
     : [meter(entry.routeId, tiered.baseRates), meter(contractRouteId(entry.routeId, true), entry.rates)];
+});
+
+/* Spoken conversation is billed by the second and has no request to qualify, so it is no model route: it shares only
+ * the tariff and the ledger with them. OpenAI's price is US$0.05 a minute of an open session, silence included
+ * (https://developers.openai.com/api/docs/pricing). A million seconds is rounded down to a whole pico-dollar, which
+ * leaves a full minute at exactly that price once the ledger rounds. */
+const voiceRoute = {
+  routeId: modelRouteIdSchema.parse('openai-gpt-live-1.2'),
+  modelId: 'gpt-live-1.2',
+  modelDisplayName: 'GPT-Live 1.2',
+  providerId: 'openai',
+  pricingRevision: '2026-12-26',
+  rates: [
+    { dimension: 'output', tier: voiceSecondTier, numeratorPicoUsd: (picoUsd('0.05') * million) / 60n },
+  ] satisfies readonly Rate[],
+};
+const voiceMeter: RouteMeter = {
+  routeId: voiceRoute.routeId,
+  meterContractId: meterContractIdSchema.parse(`model-meter-v1:${voiceRoute.routeId}`),
+  rates: voiceRoute.rates,
+};
+
+/**
+ * Read-only projection of every meter the tariff prices, with its contract and supplier tariff: the funded model
+ * routes and spoken conversation. The development policy generator reads it; it owns no behaviour of its own.
+ */
+export const billableModelRouteMeters = [...modelRouteMeters, voiceMeter];
+
+/* A block is held at most 20 s before it begins (the time a conversation has to open) and ends 60 s later. Its hold
+ * must outlive that, or the recovery sweep could take a block that is still being talked. */
+const voiceHoldLifetime = 120_000;
+
+/**
+ * What the ledger needs to admit one block of spoken conversation.
+ *
+ * @param seconds - The most the block can last.
+ * @returns The voice route's part of an admission.
+ */
+export const qualifiedVoiceBlock = (
+  seconds: number,
+): Pick<
+  QualifiedAdmissionInput,
+  'invocation' | 'maximumQuantities' | 'modelDisplayName' | 'modelId' | 'replica' | 'sku'
+> & { readonly providerId: string } => ({
+  modelId: recordedBillingId(supplierModelIdSchema, voiceRoute.modelId),
+  modelDisplayName: voiceRoute.modelDisplayName,
+  providerId: voiceRoute.providerId,
+  sku: `model:${voiceRoute.routeId}`,
+  maximumQuantities: voiceRoute.rates.map(({ dimension, tier }) => ({ dimension, tier, quantity: BigInt(seconds) })),
+  replica: { schemaVersion: 1, meterContractIds: [...qualifiedMeterContracts.keys()] },
+  invocation: {
+    contractVersion: 'voice-second-v1',
+    supplierRatesValidUntil: null,
+    supplierRates: valuationRates(voiceRoute.rates),
+    supplierValuation: {
+      version: 'supplier-valuation-v1',
+      sourceRevision: sourceRevision(voiceRoute),
+      longContextMinimumInputTokens: null,
+      baseRates: valuationRates(voiceRoute.rates),
+      longContextRates: null,
+    },
+    executionTimeout: voiceHoldLifetime,
+  },
 });
 
 /* The replica declares this process's whole fleet, matching the publisher and payment
@@ -687,7 +789,7 @@ export class CodeOwnedBillableModelQualificationResolver implements BillableMode
         ? { version: 'joint-input-v1', quantity: inputMaximum.toString() }
         : undefined;
       const contractId = contractRouteId(selected.routeId, pinned.longContext);
-      const meterContractId = `model-meter-v1:${contractId}`;
+      const meterContractId = meterContractIdSchema.parse(`model-meter-v1:${contractId}`);
       return {
         ...(selectedCount
           ? {
@@ -699,7 +801,7 @@ export class CodeOwnedBillableModelQualificationResolver implements BillableMode
         routeId: selected.routeId,
         surface: intent.surface,
         providerWire: selected.wire,
-        modelId: selected.modelId,
+        modelId: recordedBillingId(supplierModelIdSchema, selected.modelId),
         modelDisplayName: selected.modelDisplayName,
         providerId: selected.providerId,
         sku: `model:${contractId}`,

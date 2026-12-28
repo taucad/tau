@@ -2,6 +2,8 @@ import type { ModelMessage } from 'ai';
 import type { FinancialActivityKind } from '@taucad/billing';
 import type { agentPlacements, kernelIds, turnGaps, turnSteps } from '@taucad/telemetry';
 import type { UserId } from '@taucad/types/user-id';
+import type { Recorded } from '@taucad/billing/recorded-billing-id';
+import type { CreditOperationId } from '@taucad/project-core/credit-operation-id';
 
 export const modelInvocationServiceKey = Symbol('modelInvocationService');
 
@@ -54,17 +56,17 @@ export type ModelInvocationIntent = {
     readonly maximumOutputTokens: number;
   };
   /** Cloud mode binds a durable funded operation; self-host mode leaves it unused. */
-  readonly onAdmitted?: ((operationId: string) => void) | undefined;
+  readonly onAdmitted?: ((operationId: Recorded<CreditOperationId>) => void) | undefined;
 };
 
 export type ModelInvocationResult =
   | {
       readonly state: 'streaming';
-      readonly operationId?: string;
+      readonly operationId?: Recorded<CreditOperationId>;
       readonly response: Response;
       readonly completion: Promise<void>;
     }
-  | { readonly state: 'pending' | 'terminal'; readonly operationId: string };
+  | { readonly state: 'pending' | 'terminal'; readonly operationId: Recorded<CreditOperationId> };
 
 export type ModelInvocationService = {
   invoke(intent: ModelInvocationIntent): Promise<ModelInvocationResult>;

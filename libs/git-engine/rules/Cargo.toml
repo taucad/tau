@@ -1,0 +1,17 @@
+[package]
+name = "tau-git-rules"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+description = "What a Git server and a device that saves to it decide, generated from the Lean model that proves it"
+
+# Generated beside the model, so that one check holds both to it. See `../README.md`.
+[[test]]
+name = "trial"
+path = "../specs/lean/corpus/trial.expected"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[workspace]

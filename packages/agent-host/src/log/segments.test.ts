@@ -1,8 +1,12 @@
 import { testMessageId } from '#test/wire-ids.fixture.js';
 import { describe, expect, it } from 'vitest';
-import { mergeLogSegments, mergeSegmentsUpTo, parseLogSegments } from '#log/segments.js';
+import { mergeLogSegments, mergeSegmentRows, mergeSegmentsUpTo, parseLogSegments } from '#log/segments.js';
 import { serializeLogEvent } from '#log/serialization.js';
 import type { AgentLogEvent } from '#log/event-types.js';
+import { segmentDeviceIdSchema } from '#wire/ids.js';
+import { storedRunIdSchema } from '#wire/stored-ids.js';
+import type { MergeableLogSegment } from '#log/segments.js';
+import type { SegmentDeviceId } from '#wire/ids.js';
 
 const encoder = new TextEncoder();
 
@@ -11,7 +15,7 @@ const record = (input: { leaderEpoch: string; sequence: number; recordedAt: stri
   leaderEpoch: input.leaderEpoch,
   sequence: input.sequence,
   recordedAt: input.recordedAt,
-  runId: `run-${input.leaderEpoch}`,
+  runId: storedRunIdSchema.parse(`run-${input.leaderEpoch}`),
   type: 'message.appended',
   message: {
     id: testMessageId(`${input.leaderEpoch}-${String(input.sequence)}`),
@@ -23,9 +27,15 @@ const record = (input: { leaderEpoch: string; sequence: number; recordedAt: stri
 const segment = (
   deviceId: string,
   events: readonly AgentLogEvent[],
-): { deviceId: string; bytes: Uint8Array<ArrayBuffer> } => ({
-  deviceId,
+): { deviceId: SegmentDeviceId; bytes: Uint8Array<ArrayBuffer> } => ({
+  deviceId: segmentDeviceIdSchema.parse(deviceId),
   bytes: encoder.encode(events.map((event) => serializeLogEvent(event)).join('')),
+});
+
+/** The rows a writer reads as its own: a segment under no device id. */
+const ownRows = (events: readonly AgentLogEvent[]): MergeableLogSegment => ({
+  ...parseLogSegments([segment('own', events)])[0]!,
+  deviceId: '',
 });
 
 const ids = (events: readonly AgentLogEvent[]): readonly string[] =>
@@ -70,8 +80,8 @@ describe('mergeLogSegments', () => {
     const phone = [record({ leaderEpoch: 'epoch-z-phone', sequence: 0, recordedAt: at, text: 'phone' })];
     const desktop = [record({ leaderEpoch: 'epoch-a-desktop', sequence: 0, recordedAt: at, text: 'desktop' })];
 
-    const onPhone = ids(mergeLogSegments([segment('', phone), segment('device-desktop', desktop)]));
-    const onDesktop = ids(mergeLogSegments([segment('', desktop), segment('device-phone', phone)]));
+    const onPhone = ids(mergeSegmentRows([ownRows(phone), ...parseLogSegments([segment('device-desktop', desktop)])]));
+    const onDesktop = ids(mergeSegmentRows([ownRows(desktop), ...parseLogSegments([segment('device-phone', phone)])]));
 
     expect(onPhone).toEqual(onDesktop);
   });
@@ -189,7 +199,7 @@ describe('mergeLogSegments', () => {
   /* Exactly what a single log does: a torn tail is dropped, not thrown. */
   it('drops a torn tail in one segment without losing the others', () => {
     const torn = {
-      deviceId: 'device-a',
+      deviceId: segmentDeviceIdSchema.parse('device-a'),
       bytes: encoder.encode(
         `${serializeLogEvent(record({ leaderEpoch: 'epoch-a', sequence: 0, recordedAt: '2026-09-13T06:00:00.000Z', text: 'a0' }))}{"ver`,
       ),

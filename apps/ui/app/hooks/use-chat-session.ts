@@ -18,6 +18,7 @@ import type { ChatId } from '@taucad/project-core/chat-id';
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { ChatKey, ChatSession, ChatSessionStore } from '#services/chat-session-store.js';
 import { useChatSessionStore } from '#hooks/chat-session-store-provider.js';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 
 /**
  * Hold a view of one chat for the lifetime of the calling component.
@@ -26,12 +27,12 @@ import { useChatSessionStore } from '#hooks/chat-session-store-provider.js';
  * @param projectId - The chat's own project; focus never names it (PV-S4, L3 D9).
  * @returns The committed session (previous chat during a same-project handoff), or `undefined` before acquisition.
  */
-export function useChatSession(chatId: ChatId | undefined, projectId: string): ChatSession | undefined {
+export function useChatSession(chatId: ChatId | undefined, projectId: WorkingCopyId): ChatSession | undefined {
   const store = useChatSessionStore();
 
   const [acquired, setAcquired] = useState<{
     readonly store: ChatSessionStore;
-    readonly projectId: string;
+    readonly projectId: WorkingCopyId;
     readonly session: ChatSession;
   }>();
 

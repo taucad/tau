@@ -109,6 +109,8 @@ const brepTableMesh = vi.hoisted(() => ({
   backendUnsupported: false,
   /** The refusal the mesh reports for the table it is given. */
   refusal: undefined as undefined | { code: string; detail: string; message: string; issues: readonly unknown[] },
+  /** The parts the mesh reports as cut and not closed. */
+  uncappedParts: [] as readonly string[],
 }));
 
 vi.mock('#graphics/three/react/brep-table-mesh.jsx', async () => {
@@ -122,8 +124,10 @@ vi.mock('#graphics/three/react/brep-table-mesh.jsx', async () => {
       artifact,
       onBackendUnsupported,
       onRefusal,
+      onUncappedParts,
     }: {
       readonly artifact: { readonly content: Uint8Array<ArrayBuffer> };
+      readonly onUncappedParts?: (names: readonly string[]) => void;
       readonly onBackendUnsupported?: () => void;
       readonly onRefusal?: (refusal: typeof brepTableMesh.refusal, content: Uint8Array<ArrayBuffer>) => void;
     }) => {
@@ -133,6 +137,7 @@ vi.mock('#graphics/three/react/brep-table-mesh.jsx', async () => {
           onBackendUnsupported?.();
         }
         onRefusal?.(brepTableMesh.refusal, content);
+        onUncappedParts?.(brepTableMesh.uncappedParts);
         // The real mesh reports once for each table's bytes.
         // oxlint-disable-next-line react-hooks/exhaustive-deps -- keyed by the table's bytes alone.
       }, [content]);
@@ -187,6 +192,7 @@ describe('CadViewer capability wait', () => {
     brepTableMesh.hasPresenter = true;
     brepTableMesh.backendUnsupported = false;
     brepTableMesh.refusal = undefined;
+    brepTableMesh.uncappedParts = [];
     canvasMounts.count = 0;
   });
 
@@ -423,6 +429,18 @@ describe('CadViewer capability wait', () => {
     brepTableMesh.refusal = { code: 'BREP_TABLE_INVALID', detail: '', message: '', issues: [] };
     render(<CadViewer artifact={artifact} onBrepTableRefused={onBrepTableRefused} />);
     expect(onBrepTableRefused.mock.calls).toEqual([[artifact.content]]);
+  });
+
+  it.each([
+    [['shell'], 'The section leaves shell open: its surface is not closed'],
+    [['a', 'b', 'c', 'd', 'e'], 'The section leaves a, b, c and 2 more open: their surfaces are not closed'],
+  ])('should name the parts a section cuts and cannot cap: %j', (names, message) => {
+    graphics.context = { ...graphics.context, webGpuAvailable: true };
+    graphics.probing = false;
+    brepTableMesh.uncappedParts = names;
+    render(<CadViewer artifact={createTableArtifact()} />);
+    expect(screen.getByRole('status').textContent).toContain(message);
+    expect(screen.getByRole('status').textContent).toContain('TABLE_PART_NOT_CLOSED');
   });
 
   it('should name the first validator code of an invalid table', () => {

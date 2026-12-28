@@ -46,6 +46,7 @@ import type { ChatSidebarStatus, ProjectSidebarRow } from '#hooks/use-sidebar-st
 import { publishRecordIssue } from '#workbench-records/record-issues.js';
 import { toSnapshotCallback } from '@taucad/ui-core/lib/xstate-test.utils';
 import type { SnapshotListener } from '@taucad/ui-core/lib/xstate-test.utils';
+import type { StoredRunId } from '@taucad/agent-host/wire';
 
 const keyGearbox = routeKeyFixture('gearbox');
 const keyQuadcopter = routeKeyFixture('quadcopter');
@@ -98,7 +99,7 @@ vi.mock('#machines/chat-projection.logic.js', async (importOriginal) => {
         ? actual.selectOpenInterrupts(projection)
         : Object.fromEntries(Array.from({ length: facts.approvals }, (_, index) => [`interrupt_${String(index)}`, {}]));
     },
-    selectRunFailure: (projection: ProjectionLogic.ChatProjection, runId: string) => {
+    selectRunFailure: (projection: ProjectionLogic.ChatProjection, runId: StoredRunId) => {
       const facts = standIn(projection);
       return facts === undefined ? actual.selectRunFailure(projection, runId) : facts.failure;
     },
@@ -479,7 +480,7 @@ const drive = (actor: ChatSessionActorRef, event: TableEvent): void => {
 };
 
 /** One open chat: its live machine, and its log, driven by the events the architecture's table names. */
-const driveChat = (projectId: string, chatId: ChatId, events: readonly TableEvent[]): ChatSessionActorRef => {
+const driveChat = (projectId: WorkingCopyId, chatId: ChatId, events: readonly TableEvent[]): ChatSessionActorRef => {
   const actor = createActor(chatSessionMachine, { input: { chatId, projectId } });
   actor.start();
   chatIdsByRoot.set(actor, chatId);

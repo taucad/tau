@@ -24,6 +24,7 @@ import { projectAgentHostEvent, projectAgentHostLiveEvent } from '#services/agen
 import type { AgentHostLiveBlocks } from '#services/agent-host-event-projection.js';
 import { reduceChunks } from '#services/ui-message-reducer.js';
 import { generateProjectId } from '@taucad/project-core/project-id';
+import { storedRunIdSchema } from '@taucad/agent-host/wire';
 
 const todoInput = { items: [{ id: 'todo-1', content: 'Sketch the base plate', status: 'pending' }] };
 const todoOutput = { counts: { pending: 1, done: 0 } };
@@ -67,7 +68,7 @@ const incidentDelivery = (): Readonly<{ delivered: UIMessageChunk[]; durable: UI
       {
         type: 'tool-input-start',
         chatId: chatIdSchema.parse('chat-1'),
-        runId: 'run-1',
+        runId: storedRunIdSchema.parse('run-1'),
         messageId: messageIdSchema.parse('assistant-1'),
         contentIndex: 0,
         toolCallId: toolCallIdSchema.parse('call-1'),

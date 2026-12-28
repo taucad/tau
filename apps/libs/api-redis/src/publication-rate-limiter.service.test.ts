@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { RedisService } from '#redis.service.js';
 import { PublicationRateLimiterService } from '#publication-rate-limiter.service.js';
-import { examplePrefixedId } from '@taucad/ids/testing';
+import { examplePrefixedId, exampleId } from '@taucad/ids/testing';
 import { idPrefix } from '@taucad/ids';
 import { publicationIdSchema } from '@taucad/project-core/publication-id';
+import { userIdSchema } from '@taucad/project-core/user-id';
 
 const publicationIdOf = (seed: string) => publicationIdSchema.parse(examplePrefixedId(idPrefix.publication, seed));
 
@@ -65,8 +66,8 @@ describe('PublicationRateLimiterService', () => {
   it('should allow an invite-email batch that lands on the daily cap and reject the batch that crosses it', async () => {
     const { service } = createServiceWithEvalReturns([200, 201]);
 
-    const atCap = await service.consumeInviteEmailSlots({ ownerId: 'user_1', count: 50 });
-    const overCap = await service.consumeInviteEmailSlots({ ownerId: 'user_1', count: 1 });
+    const atCap = await service.consumeInviteEmailSlots({ ownerId: exampleId(userIdSchema, 'user_1'), count: 50 });
+    const overCap = await service.consumeInviteEmailSlots({ ownerId: exampleId(userIdSchema, 'user_1'), count: 1 });
 
     expect(atCap).toEqual({ allowed: true, count: 200 });
     expect(overCap).toEqual({ allowed: false, count: 201 });
@@ -75,7 +76,7 @@ describe('PublicationRateLimiterService', () => {
   it('should pass the owner-scoped key, 86400s TTL, and batch count to the INCRBY script', async () => {
     const { service, evalSpy } = createServiceWithEvalReturns([7]);
 
-    await service.consumeInviteEmailSlots({ ownerId: 'user_42', count: 7 });
+    await service.consumeInviteEmailSlots({ ownerId: exampleId(userIdSchema, 'user_42'), count: 7 });
 
     const lastCall = evalSpy.mock.calls[0];
     expect(lastCall).toBeDefined();

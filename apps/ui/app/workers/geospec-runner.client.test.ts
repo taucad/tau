@@ -8,6 +8,9 @@ import type { RpcFileSystem } from '@taucad/chat/rpc';
 import type { openFileSystemBridge as OpenFileSystemBridgeFunction } from '@taucad/fs-bridge';
 import { createGeoSpecWorkerRpcClient, geoSpecClientWorstCaseTimeout } from '#workers/geospec-runner.client.js';
 import type { GeoSpecRunnerWorkerRequest, GeoSpecRunnerWorkerResponse } from '#workers/geospec-runner.types.js';
+import { exampleId } from '@taucad/ids/testing';
+import type { GeoSpecRequestId } from '#workers/geospec-runner-ids.js';
+import { geoSpecRequestIdSchema } from '#workers/geospec-runner-ids.js';
 
 type WorkerMessageListener = (event: MessageEvent<GeoSpecRunnerWorkerResponse>) => void;
 type WorkerErrorListener = (event: ErrorEvent) => void;
@@ -23,7 +26,7 @@ beforeAll(async () => {
   ({ filesystemBridgeConnectMessageType, openFileSystemBridge } = await import('@taucad/fs-bridge'));
 });
 
-const successResult = (requestId: string): Extract<GeoSpecRunnerWorkerResponse, { type: 'result' }> => ({
+const successResult = (requestId: GeoSpecRequestId): Extract<GeoSpecRunnerWorkerResponse, { type: 'result' }> => ({
   type: 'result',
   requestId,
   result: {
@@ -195,7 +198,10 @@ describe('createGeoSpecWorkerRpcClient', () => {
     if (firstRequest.type !== 'run') {
       throw new Error('Expected run request.');
     }
-    geoSpecWorker.emitMessage({ ...successResult('unsolicited'), candidates: [candidate] });
+    geoSpecWorker.emitMessage({
+      ...successResult(exampleId(geoSpecRequestIdSchema, 'unsolicited')),
+      candidates: [candidate],
+    });
     controller.abort();
     geoSpecWorker.emitMessage({ ...successResult(firstRequest.requestId), candidates: [candidate] });
     await expect(first).resolves.toMatchObject({ success: false });
@@ -833,7 +839,7 @@ describe('createGeoSpecWorkerRpcClient', () => {
     });
 
     // Unsolicited close: no close() request is in flight, so the run must fail rather than hang.
-    geoSpecWorker.emitMessage({ type: 'closed', requestId: 'unsolicited-close' });
+    geoSpecWorker.emitMessage({ type: 'closed', requestId: exampleId(geoSpecRequestIdSchema, 'unsolicited-close') });
 
     await expect(runPromise).resolves.toEqual({
       success: false,

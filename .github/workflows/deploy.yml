@@ -14,6 +14,10 @@
 # (`FLY_STORAGE_API_TOKEN`, from HCP tau-repo `fly_storage_deploy_token_<env>`),
 # Flycast only (no Sentry upload, no CORS smoke); it must end with no public IP
 # and must leave every `tau-api` Machine as it found it.
+# The Rust Git server (`git-server`: `tau-git-staging`, Tau Brain
+# research/rev0-git-persistence-charter.md) is staging-only and held to the same checks
+# as `storage`, with its own Dockerfile and token (`FLY_GIT_SERVER_API_TOKEN`, from HCP
+# tau-repo `fly_git_server_deploy_token_staging`). It is never prebuilt.
 #
 # Staging builds once: `fly-images.yml` builds every API-family image a push deploys
 # in one job (the shared `deps`/`build`/`pruned` stages once, one registry cache ref)
@@ -52,7 +56,7 @@ on:
       app:
         required: true
         type: string
-        description: 'App to deploy (api, mirror, maintenance or storage)'
+        description: 'App to deploy (api, mirror, maintenance, storage or git-server)'
       prebuilt:
         required: false
         type: boolean
@@ -77,6 +81,7 @@ on:
           - mirror
           - maintenance
           - storage
+          - git-server
 
 jobs:
   deploy:
@@ -189,7 +194,7 @@ jobs:
       # update) and images; not state, which the proxy changes by autostop. The time
       # lets the check tell this deploy's effect from an API release made meanwhile.
       - name: Snapshot the API Machines before a storage deploy
-        if: inputs.app == 'storage' && steps.superseded.outputs.superseded != 'true'
+        if: (inputs.app == 'storage' || inputs.app == 'git-server') && steps.superseded.outputs.superseded != 'true'
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
           API_APP: ${{ steps.targets.outputs.api_app }}
@@ -242,13 +247,13 @@ jobs:
           echo "Deploying ${{ steps.targets.outputs.image }} to ${{ inputs.environment }}"
           # `--ha=false` keeps each private singleton at one Machine (tau-maintenance: charter
           # D21); `--no-public-ips` keeps a first deploy of a private app (tau-mirror,
-          # tau-maintenance, tau-storage) from allocating any.
+          # tau-maintenance, tau-storage, tau-git) from allocating any.
           flyctl deploy \
             --app "${{ steps.targets.outputs.fly_app }}" \
             --config "${{ steps.targets.outputs.config_file }}" \
             --image "${{ steps.targets.outputs.image }}" \
             ${{ (inputs.app == 'mirror' || inputs.app == 'maintenance') && '--ha=false --no-public-ips' || '' }} \
-            ${{ inputs.app == 'storage' && '--no-public-ips' || '' }}
+            ${{ (inputs.app == 'storage' || inputs.app == 'git-server') && '--no-public-ips' || '' }}
         env:
           FLY_API_TOKEN: ${{ secrets[steps.targets.outputs.token_secret] }}
 
@@ -306,7 +311,7 @@ jobs:
       # below), and staging tau-storage scales to zero, so both start here too:
       # each deploy proves the new image boots.
       - name: Start a stopped ${{ inputs.app }} Machine
-        if: (inputs.app == 'mirror' || inputs.app == 'maintenance' || inputs.app == 'storage') && steps.superseded.outputs.superseded != 'true'
+        if: (inputs.app == 'mirror' || inputs.app == 'maintenance' || inputs.app == 'storage' || inputs.app == 'git-server') && steps.superseded.outputs.superseded != 'true'
         env:
           FLY_API_TOKEN: ${{ secrets[steps.targets.outputs.token_secret] }}
           FLY_APP: ${{ steps.targets.outputs.fly_app }}
@@ -399,7 +404,7 @@ jobs:
       # tau-api release created since the snapshot accounts for, with every Machine on
       # a tau-api image, passes with a notice naming the release.
       - name: Verify the storage app is private and the API untouched
-        if: inputs.app == 'storage' && steps.superseded.outputs.superseded != 'true'
+        if: (inputs.app == 'storage' || inputs.app == 'git-server') && steps.superseded.outputs.superseded != 'true'
         env:
           FLY_STORAGE_TOKEN: ${{ secrets[steps.targets.outputs.token_secret] }}
           FLY_API_READ_TOKEN: ${{ secrets.FLY_API_TOKEN }}
@@ -415,7 +420,7 @@ jobs:
           fi
           started=$(FLY_API_TOKEN="$FLY_STORAGE_TOKEN" flyctl machines list --app "$FLY_APP" --json \
             | jq '[.[] | select(.state == "started")] | length')
-          echo "storage Machines started: ${started}"
+          echo "${FLY_APP} Machines started: ${started}"
           [ "$started" -ge 1 ] || { echo "::error::No ${FLY_APP} Machine is started."; exit 1; }
           FLY_API_TOKEN="$FLY_API_READ_TOKEN" flyctl machines list --app "$API_APP" --json \
             | jq -S '[.[] | {id, instance_id, image: .config.image}] | sort_by(.id)' > "$RUNNER_TEMP/api-machines-after.json"

@@ -322,7 +322,7 @@ final class Team {
         guard let place = member.chat.firstIndex(where: { $0.id == id }), var question = member.chat[place].question else { return .refuse }
         let effect = question.take(event)
         guard effect != .refuse else { return effect }
-        if let answer { (question.answer, question.origin) = (answer, question.isInTheirWords ? origin : nil) }
+        if let answer { (question.answer, question.answeredAt, question.origin) = (answer, .now, question.isInTheirWords ? origin : nil) }
         switch (question.state.phase, question.state.holder) {
         case (.byAgent(let agent), _), (.forPerson(let agent), _), (.open, .agent(let agent)): question.agent = name(of: agent)
         default: break

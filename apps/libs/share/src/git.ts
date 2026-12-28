@@ -45,7 +45,7 @@ export const gitShareProvider: ShareProvider = {
     if (response.status === 404) {
       throw new ShareError(
         'SHARE_PROVIDER_UNAVAILABLE',
-        'This version is not there any more, or its repository is private.',
+        'This version is not on GitHub, or its repository is private.',
       );
     }
     if (response.status === 413) {

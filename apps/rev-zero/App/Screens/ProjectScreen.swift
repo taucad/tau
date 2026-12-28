@@ -97,6 +97,7 @@ struct ProjectScreen: View {
     private var isRoomBlind: Bool { visit.map { !$0.isOpen && $0.camera?.isBlind == true } ?? false }
 
     private func enterRoom() {
+        document.measurements.began("going to the room")
         if let visit { return visit.comeBack() }
         let visit = RoomVisit(viewpoint: viewpoint, isStill: isStill, measurements: document.measurements)
         self.visit = visit
@@ -118,6 +119,7 @@ struct ProjectScreen: View {
     }
 
     private func leaveRoom() {
+        document.measurements.began("coming back from the room")
         visit?.leave { visit = nil }
     }
 

@@ -18,6 +18,9 @@ struct Report {
             }
             sections.append((["Pictures while something moved"] + lines).joined(separator: "\n"))
         }
+        if !log.waits.isEmpty {
+            sections.append((["Waits over 50 ms outside the room, after, in ms: times, usual, slowest in 20, longest"] + rows(log.waits)).joined(separator: "\n"))
+        }
         if !log.room.isEmpty {
             sections.append((["Graphics work on a picture, in ms: pictures, usual, slowest in 20, longest"] + rows(log.room)).joined(separator: "\n"))
         }

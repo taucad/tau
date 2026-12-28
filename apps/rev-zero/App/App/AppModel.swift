@@ -548,6 +548,7 @@ final class AppModel {
             if opening == project.id { opening = nil }
         }
         if session === agent {
+            measurements.began("opening a project")
             if !isVisiting { isDrawerOpen = false }
             opening = project.id
         }
@@ -570,6 +571,7 @@ final class AppModel {
         )
         await document.saveNow()
         document.onRest = { [weak self] document in
+            self?.measurements.began("drawing its pictures")
             // First, because it is quick: a project that is left then has its picture already.
             await self?.photograph(document)
             guard !Task.isCancelled, !document.isPictured, let scene = document.scene, await self?.picture(scene, of: document.id) == true else { return }
@@ -1206,6 +1208,7 @@ final class AppModel {
 
     /// The button of a panel opens it, and closes it again. A session has the place of the others, and makes room for them.
     func toggle(_ panel: Panel) {
+        measurements.began("opening or closing a panel")
         let wasCovered = isAtSessions && panel != .conversation
         if wasCovered { closeSessions() }
         self.panel = self.panel == panel && !wasCovered ? nil : panel

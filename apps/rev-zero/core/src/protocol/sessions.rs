@@ -1,0 +1,135 @@
+//! How sessions show where they stand, and how what passes between them is told in a conversation.
+//!
+//! Three small tables, so that every screen says the same thing in the same way:
+//!
+//! 1. `session_mark`: the one mark beside a session's name, wherever that name stands.
+//! 2. `session_group`: under which heading the page of all sessions has it.
+//! 3. `passed_place` and `passed_form`: whether something that passed between two sessions is a line with the full name, a
+//!    source of the answer, or part of one line that sums up.
+
+/// The mark of a session, the most settled first. The order is the rule: of all that could be shown, the last one is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[cfg_attr(not(kani), derive(uniffi::Enum))]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
+pub enum SessionMark {
+    /// Somebody said that it is done with.
+    Resolved,
+    /// Nothing is left to do.
+    Done,
+    /// Some of its tasks are not begun.
+    Open,
+    /// Something is begun and does not go on.
+    Paused,
+    Working,
+    /// Its work ended without a result.
+    Failed,
+    /// It cannot go on without the person.
+    Waiting,
+}
+
+/// How a session itself stands, whatever its tasks say.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Enum))]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
+pub enum SessionStands {
+    /// It asked the person something.
+    Asks,
+    AtWork,
+    AtRest,
+    Stopped,
+    Failed,
+    Resolved,
+}
+
+/// The most unresolved of the session and its tasks. `is_moving` is false while the whole project stands still. `open` and
+/// `doing` are how many of its tasks are not begun and how many are under way.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn session_mark(stands: SessionStands, is_moving: bool, open: u32, doing: u32) -> SessionMark {
+    let own = match stands {
+        // Whoever resolved it has seen its tasks.
+        SessionStands::Resolved => return SessionMark::Resolved,
+        SessionStands::Asks => SessionMark::Waiting,
+        SessionStands::Failed => SessionMark::Failed,
+        SessionStands::AtWork if is_moving => SessionMark::Working,
+        SessionStands::AtWork | SessionStands::Stopped => SessionMark::Paused,
+        SessionStands::AtRest => SessionMark::Done,
+    };
+    let tasks = if doing > 0 {
+        SessionMark::Paused
+    } else if open > 0 {
+        SessionMark::Open
+    } else {
+        SessionMark::Done
+    };
+    own.max(tasks)
+}
+
+/// Where the page of all sessions has one, by its own mark and the most unresolved mark `inside` it, among the sessions it
+/// started. One that rests while a part of its work goes on, or waits for the person, stands where that part would. What
+/// went wrong inside is for the session that started it to deal with.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn session_group(own: SessionMark, inside: Option<SessionMark>) -> SessionMark {
+    match inside {
+        Some(inside @ (SessionMark::Waiting | SessionMark::Working)) => own.max(inside),
+        _ => own,
+    }
+}
+
+/// What can pass between two sessions.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Enum))]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
+pub enum PassedKind {
+    /// A session was started with it.
+    Task,
+    Words,
+    Report,
+    Question,
+    Stop,
+    Resolve,
+    /// Words that did not arrive.
+    Lost,
+}
+
+/// Where it is told.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Enum))]
+pub enum PassedPlace {
+    /// Over the answer that tells of it, with its full name in a line of its own.
+    Started,
+    /// Over the answer, which rests on it. Several are counted.
+    Source,
+    /// In the one quiet line that sums up everything else.
+    Summed,
+}
+
+/// `is_below` is whether the other session is one that this one started, or any at all for the main conversation.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn passed_place(kind: PassedKind, is_sent: bool, is_below: bool) -> PassedPlace {
+    match kind {
+        PassedKind::Task if is_sent => PassedPlace::Started,
+        PassedKind::Words | PassedKind::Report | PassedKind::Question if is_below && !is_sent => PassedPlace::Source,
+        _ => PassedPlace::Summed,
+    }
+}
+
+/// How the quiet line says one thing that happened `times` times with `others` different sessions.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Enum))]
+pub enum PassedForm {
+    /// "From Lid"
+    Name,
+    /// "3 messages from Lid"
+    CountAndName,
+    /// "3 messages from 2 threads"
+    Counts,
+}
+
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn passed_form(times: u32, others: u32) -> PassedForm {
+    match (times, others) {
+        (_, 2..) => PassedForm::Counts,
+        (2.., _) => PassedForm::CountAndName,
+        _ => PassedForm::Name,
+    }
+}

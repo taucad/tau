@@ -79,3 +79,33 @@ fn a_row_that_goes_on_looks_so() {
     let side = picture_side(width, count);
     assert!(is_cut(width, side));
 }
+
+/// Pictures of a message always end in line and fit the narrowest phone, a finger finds each, and no row but the last has
+/// a gap. Nothing is hidden before there are more than the rows hold.
+#[kani::proof]
+fn sent_pictures_stand_in_full_rows() {
+    let count: u32 = kani::any();
+    let SentLayout { columns, side, shown } = sent_layout(count);
+    assert!(columns * side + (columns - 1) * SENT_GAP == SENT_WIDTH);
+    assert!(side >= TARGET);
+    assert!(shown.div_ceil(columns) <= SENT_ROWS);
+    assert!(shown == count || shown == columns * SENT_ROWS);
+    // One picture alone in a row is the only one there is, or follows two full rows.
+    assert!(count > 4 || count <= 1 || shown % columns != 1);
+}
+
+/// The way back is only offered when there is somewhere to go, never at the end of the conversation and never on the way
+/// down. A finger at rest changes nothing.
+#[kani::proof]
+fn the_way_back_comes_on_the_way_up() {
+    let (is_offered, moved, behind, has_previous): (bool, i32, u32, bool) = kani::any();
+    let offers = offers_previous(is_offered, moved, behind, has_previous);
+    let can = has_previous && behind > LEFT_BEHIND;
+    assert!(!offers || (can && moved < TURN));
+    if can && moved <= -TURN {
+        assert!(offers);
+    }
+    if can && -TURN < moved && moved < TURN {
+        assert!(offers == is_offered);
+    }
+}

@@ -59,6 +59,8 @@ final class Team {
     @ObservationIgnored private var isReportAside = false
     /// Whether a request of the person's waits for the coordinator.
     @ObservationIgnored private var isAttended = false
+    /// The person said something that the coordinator has not read.
+    @ObservationIgnored private var isAsked = false
     /// The answer the coordinator is giving, and whether the person broke it off to have their words read.
     @ObservationIgnored private var speaking: Task<Reply, any Error>?
     @ObservationIgnored private var spoken = ""
@@ -112,7 +114,9 @@ final class Team {
     var goesOn: Bool { isMoving || isAway }
 
     /// The pictures that can still go along with a message that is passed on.
-    var sent: SentPictures { session.sent }
+    func sentPicture(_ name: UUID) -> Data? {
+        session.sent.picture(name)?.data ?? (try? Data(contentsOf: app.store.sentPicture(name, of: project)))
+    }
 
     /// The team that the person chose for this project.
     var choice: TeamChoice { app.team(in: session.document) }
@@ -128,9 +132,9 @@ final class Team {
     func isAtWork(_ id: UInt32) -> Bool { agent(id).map { $0.phase != .resting } ?? false }
 
     /// The coordinator only waits for threads, which the person can see by themselves. So they can go on talking with it.
-    private var isFree: Bool {
-        agent(0)?.phase == .waiting && !members.contains { $0.starter == 0 && $0.id != 0 && $0.role != .thread && isAtWork($0.id) }
-    }
+    private var isFree: Bool { agent(0)?.phase == .waiting && !isWaitingForWorkers }
+
+    private var isWaitingForWorkers: Bool { members.contains { $0.starter == 0 && $0.id != 0 && $0.role != .thread && isAtWork($0.id) } }
 
     /// Work under other rules from now on. Not while anybody is at work: those keep the rules they began with. What only
     /// waits after a pause ends when the person `chose` another team and asks for something, or their choice would be
@@ -148,6 +152,7 @@ final class Team {
         let coordinator = coordinator(pick)
         if isIdle { coordinator.pick = pick }
         coordinator.arrived += blocks
+        isAsked = true
         spoke(to: 0, Self.words(in: blocks))
         resume(passing)
         step(.said(to: 0))
@@ -162,6 +167,7 @@ final class Team {
     func hear(_ blocks: [JSONValue]) {
         guard isAttending, let coordinator = member(0) else { return }
         coordinator.arrived += blocks
+        isAsked = true
         spoke(to: 0, Self.words(in: blocks))
         step(.said(to: 0))
     }
@@ -183,7 +189,7 @@ final class Team {
         coordinator.pick = pick
         resume(passing)
         step(.said(to: 0))
-        coordinator.messages = messages
+        (coordinator.messages, coordinator.lastWords) = (messages, session.lastWords)
         try await coordinatorEnds()
     }
 
@@ -248,7 +254,7 @@ final class Team {
         if let open, open.choices?.contains(where: { $0.title == words }) == true { return answer(open.id, of: member, with: words) }
         guard isSeated(member) else { return }
         let note = startsThreads ? "\n\n(From the app: The main conversation has a copy, and may move work that does not belong here. Answer the person as always.)" : ""
-        let entry = ChatEntry(role: .person, text: words, pictures: pictures.isEmpty ? nil : pictures.count)
+        let entry = ChatEntry(words, with: pictures)
         tell(member, entry, "The person writes to you: \(words)\(note)", pictures)
         if let open { settle(member, open.id, .personAnswered, answer: words) }
         guard startsThreads else { return }
@@ -262,6 +268,7 @@ final class Team {
         member.halt = nil
         spoke(to: member.id, isWritten ? entry.text : "")
         session.sent.keep(pictures, of: entry.id)
+        session.savePictures(of: entry, in: project)
         member.chat.append(entry)
         member.changedAt = .now
         member.arrived.append(["type": "text", "text": .string(words)])
@@ -418,6 +425,13 @@ final class Team {
         change()
     }
 
+    /// The person has it open, or had until now.
+    func saw(_ member: TeamMember) {
+        let hadNews = hasNews(member)
+        member.seenAt = .now
+        if hadNews { change() }
+    }
+
     /// The person takes an entry out of the memory.
     func forget(_ entry: MemoryEntry) {
         memory.removeAll { $0.id == entry.id }
@@ -473,6 +487,7 @@ final class Team {
         if !isAttended, event != .said(to: 0), does, !did || isNews {
             if isReportAside { readAside([]) } else if let onWake {
                 (isAttended, origins, reading) = (true, nil, [])
+                member(0)?.lastWords = .woken
                 onWake()
             }
         }
@@ -489,6 +504,7 @@ final class Team {
         guard let member = member(old.id) else { return }
         let parent = Int(old.parent)
         let asking = outcome == .asked ? member.asking : nil
+        if old.id != 0, outcome == .done, let last = member.lastWords.said(isLast: true, of: member.log, in: self) { member.said = last.words }
         var words = [member.said, asking?.text ?? ""].filter { !$0.isEmpty }.joined(separator: "\n\n")
         let isHeard = old.id != 0 && Self.unread(tree.agents[parent]) > Self.unread(before.agents[parent])
         if isHeard, let starter = self.member(tree.agents[parent].id) {
@@ -644,6 +660,10 @@ final class Team {
         guard !app.models.isPrivate(app.content.pack, in: app.project(project)) else { return pause(.modelPaused, for: TeamError.keptHere) }
         // Also when somebody begins to wait for it in the middle of this answer: it is asked again for them.
         let isAside = origins != nil
+        if !member.arrived.isEmpty {
+            if member.id != 0 || isAsked { member.lastWords.beAsked() } else { member.lastWords.hearNews() }
+            if member.id == 0 { isAsked = false }
+        }
         if member.id == 0, !isAside {
             if !member.arrived.isEmpty { onRead?(member.messages.last?["role"]?.string == "assistant") }
             onText?(nil)
@@ -722,9 +742,28 @@ final class Team {
         // The supplier refuses an empty message.
         member.messages.append(["role": "assistant", "content": .array(reply.content.isEmpty ? [["type": "text", "text": "Done."]] : reply.content)])
         if !reply.text.isEmpty { member.said = reply.text }
+        member.lastWords.hear(reply)
+        if ending == .done, owesWords(member, isLast: member.id != 0 || isLast) {
+            // To the core this is an answer whose tools have nothing to do: the model is asked again.
+            member.lastWords.ask()
+            member.messages.append(["role": "user", "content": [LastWords.request]])
+            (member.answer, member.results, member.running) = (nil, [:], [:])
+            step(.reply(agent: seat, ticket: ticket, ending: .tools))
+            return
+        }
         (member.answer, member.results, member.running) = (ending == .tools || ending == .cutOff || !reply.calls.isEmpty ? reply : nil, [:], [:])
         step(.reply(agent: seat, ticket: ticket, ending: ending))
     }
+
+    /// Whether the model of an agent whose turn is about to end is asked for words first. Not when more has arrived, which it
+    /// reads anyway, and not for what the coordinator reads beside its work.
+    private func owesWords(_ member: TeamMember, isLast: Bool) -> Bool {
+        guard member.arrived.isEmpty, member.id != 0 || isAttended && origins == nil else { return false }
+        return member.lastWords.end(isLast: isLast) == .asks
+    }
+
+    /// Nobody beside the coordinator is at work, so nothing more will come in.
+    var isLast: Bool { !members.contains { $0.id != 0 && isAtWork($0.id) } }
 
     /// Why no answer came, in the core's terms. What stands in everybody's way pauses all of them.
     private func fail(_ error: any Error, for member: TeamMember, _ seat: UInt8, _ ticket: UInt32) {
@@ -778,9 +817,17 @@ final class Team {
                 await placeIsFree(for: tool, call.input ?? [:], by: member, seat, ticket)
                 guard isCurrent(seat, ticket) else { return }
                 let detail = tool.detail(of: call.input)
-                if let words = tool.words(for: call.input, as: word, to: { self.title(of: $0) }) { note(for: member) { $0.begin(words, detail, call: call.id) } }
+                let named = addressed(by: call.input?["agent"])
+                let other = named.map { $0.id == 0 ? self.name(of: 0) : $0.title }
+                if let words = tool.words(for: call.input, as: word, about: other) { note(for: member) { $0.begin(words, detail, session: named?.id, call: call.id) } }
                 result = run(tool, call.input ?? [:], by: member, seat, ticket)
-                if let words = tool.words(for: call.input, as: word, to: { self.title(of: $0) }) { note(for: member) { $0.finish(call: call.id, as: words, failed: result.failed) } }
+                if let words = tool.words(for: call.input, as: word, about: other, failed: result.failed) {
+                    let started = tool == .startAgent && !result.failed ? members.last?.id : nil
+                    note(for: member) { $0.finish(call: call.id, as: words, failed: result.failed, session: started) }
+                }
+                if tool == .messageAgent, result.failed, let detail, named !== member {
+                    note(for: member) { $0.pass(Passed(kind: .lost, isSent: true, other: named?.id ?? .max, title: named?.title ?? "", text: detail)) }
+                }
                 // A question ends the turn.
                 guard isCurrent(seat, ticket) else { return }
                 member.results[call.id] = result
@@ -788,10 +835,18 @@ final class Team {
                 guard let ran = await run(call, by: member, seat, ticket) else { return }
                 result = ran
             }
+            if member.work.changes != before { member.lastWords.hasChanged = true }
             step(.toolResult(agent: seat, ticket: ticket, failed: result.failed, changed: member.work.changes != before))
         }
         guard isCurrent(seat, ticket) else { return }
-        let results = calls.map { (member.results[$0.id] ?? .failure("It did not run.")).message(for: $0) }
+        var results = calls.map { (member.results[$0.id] ?? .failure("It did not run.")).message(for: $0) }
+        var rests = calls.contains { $0.name == TeamTool.wait.rawValue }
+        // The person's request is over when the coordinator only waits for threads.
+        if rests, member.id == 0, !isWaitingForWorkers, owesWords(member, isLast: false) {
+            member.lastWords.ask()
+            results.append(LastWords.request)
+            rests = false
+        }
         if !results.isEmpty { member.messages.append(["role": "user", "content": .array(results)]) }
         (member.answer, member.results, member.running) = (nil, [:], [:])
         if let document = session.document, document.id != project {
@@ -800,7 +855,7 @@ final class Team {
             stop()
             return
         }
-        step(.toolsDone(agent: seat, ticket: ticket, wait: calls.contains { $0.name == TeamTool.wait.rawValue }))
+        step(.toolsDone(agent: seat, ticket: ticket, wait: rests))
     }
 
     /// One of the assistant's own tools. It finishes also when its agent is stopped, so a change is whole or not made, and
@@ -814,7 +869,7 @@ final class Team {
             return keep(.failure("Other agents are at work in this project. Wait for them or stop them first."), of: call, for: member)
         }
         say(tool.progress, for: member)
-        note(for: member) { $0.begin(tool.progress, tool.detail(of: call.input), call: call.id) }
+        note(for: member) { $0.begin(tool.progress, tool.detail(of: call.input), isCode: tool.showsCode, call: call.id) }
         let task = member.running[call.id] ?? Task {
             var work = member.work
             work.isLeading = roleLeads(topology: topology, role: member.role.rawValue)
@@ -845,10 +900,14 @@ final class Team {
             default: ToolResult(text: words)
             }
         }
-        // A thread that is opened again gets a new number. Its old ones still lead to it.
-        let number = input["agent"]?.number.flatMap { UInt32(exactly: $0) } ?? .max
-        let named = number == 0 ? self.member(0) : session(numbered: number)
+        let named = addressed(by: input["agent"])
+        let number = Self.number(in: input["agent"]) ?? named?.id ?? .max
         let other = named?.id ?? number
+        /// So that words for somebody who is not found can be sent again to the right one.
+        var nobody: ToolResult {
+            let known = reach(of: member).map { "\($0.id) “\($0.title)”" }.joined(separator: ", ")
+            return .failure("\(Denial.noSuchAgent.words) Nothing was delivered. " + (known.isEmpty ? "You have started nobody yet." : "You can write to: \(known). Send it again to the right one, also when that one has finished: it goes on with it."))
+        }
         switch tool {
         case .wait:
             // One that waits for nobody would ask its model again at once, for as long as there is credit.
@@ -887,7 +946,7 @@ final class Team {
         case .messageAgent:
             let (words, forwards) = (input["text"]?.string ?? "", input["forward"]?.number.flatMap { Int(exactly: $0) } ?? 0)
             guard !words.isEmpty || forwards > 0 else { return .failure("There are no words.") }
-            guard let reader = named else { return .failure(Denial.noSuchAgent.words) }
+            guard let reader = named else { return nobody }
             guard forwards < 1 || reader.id != 0 else { return .failure("The person's words go down to the agents you started or to one beside you. Tell the main conversation in words of your own.") }
             let passedOn = forwards > 0 ? forwarding(forwards, from: member, to: reader) : []
             guard let passedOn else { return .failure(Self.nothingToForward) }
@@ -979,9 +1038,9 @@ final class Team {
             return ToolResult(text: "Answered. “\(named.title)” goes on with it.")
         case .passQuestion:
             guard let named, let entry = openQuestion(of: named), let question = entry.question else { return .failure("It has no open question.") }
-            let to = input["to"]?.number.flatMap { UInt32(exactly: $0) }
-            let decider = to.flatMap { $0 == 0 ? self.member(0) : session(numbered: $0) }
-            if to != nil, decider == nil { return .failure(Denial.noSuchAgent.words) }
+            let to = input["to"]
+            let decider = addressed(by: to)
+            if to?.number != nil || to?.string != nil, decider == nil { return .failure(Denial.noSuchAgent.words) }
             func event() -> QuestionEvent { .passed(by: .agent(id: member.id), to: decider.map { .agent(id: $0.id) } ?? .person) }
             guard questionStep(state: question.state, event: event()).effect == .show else {
                 return .failure("You cannot pass that question there. Answer it, or leave out to, which gives it to the person.")
@@ -1011,6 +1070,20 @@ final class Team {
             // The tree is saved with the memory when the tool's answer goes in.
             return tool == .readMemory ? ToolResult(text: remembered) : write(input, by: member.title)
         }
+    }
+
+    /// The one a model means. Most write the number, some a text with it or the title. A thread that is opened again gets a
+    /// new number, and its old ones still lead to it.
+    private func addressed(by value: JSONValue?) -> TeamMember? {
+        if let number = Self.number(in: value) { return number == 0 ? member(0) : session(numbered: number) }
+        guard let title = value?.string?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(), !title.isEmpty else { return nil }
+        let found = members.filter { $0.title.lowercased() == title }
+        // Of two with one title nobody can say which is meant.
+        return found.count == 1 ? found[0] : nil
+    }
+
+    private static func number(in value: JSONValue?) -> UInt32? {
+        value?.number.flatMap { UInt32(exactly: $0) } ?? value?.string.flatMap { UInt32($0.trimmingCharacters(in: .whitespacesAndNewlines).drop { $0 == "#" }) }
     }
 
     // MARK: - The project's memory
@@ -1220,7 +1293,10 @@ final class Team {
     /// Returns when the coordinator has ended and is content with it, or has nothing left but to wait for threads.
     func coordinatorEnds() async throws {
         (isAttended, origins, reading) = (true, nil, [])
-        defer { isAttended = false }
+        defer {
+            isAttended = false
+            if let coordinator = member(0) { session.lastWords = coordinator.lastWords }
+        }
         while isAtWork(0) || pumping != nil {
             if tree.phase == .paused, !isAway, pumping == nil {
                 throw TeamPaused(cause: cause, isClosed: treePauses(tree: tree).contains(.closed), isHeld: treePauses(tree: tree).contains(.held))

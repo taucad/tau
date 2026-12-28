@@ -143,6 +143,8 @@ final class AgentSession {
 
     /// Whether the model has answered anything to this request. From then on another one cannot take over unseen.
     @ObservationIgnored private var hasAnswer = false
+    /// What the person was not told yet of the request under way.
+    @ObservationIgnored var lastWords = LastWords()
     /// Whether the system ended the request while the app was away.
     @ObservationIgnored private var wasCutShort = false
     /// Whether the person paused the project during the request, which the assistant has alone.
@@ -291,7 +293,7 @@ final class AgentSession {
     private func hear(_ messages: [FollowUp]) {
         heard += messages
         for message in messages {
-            let entry = ChatEntry(role: .person, text: message.words, pictures: message.pictures.isEmpty ? nil : message.pictures.count, answers: message.answers)
+            let entry = ChatEntry(message.words, with: message.pictures, answers: message.answers)
             sent.keep(message.pictures, of: entry.id)
             unsaid.append(entry)
         }
@@ -304,8 +306,16 @@ final class AgentSession {
             // Whatever they write after a question is their answer to it.
             if entry.role == .person, entry.answers == nil, let open = document.openQuestion { document.settle(open.id, .personAnswered, answer: entry.text) }
             document.say(entry)
+            savePictures(of: entry, in: document.id)
         }
         unsaid = []
+    }
+
+    /// The conversation shows them from these files once the app was closed.
+    func savePictures(of entry: ChatEntry, in project: UUID) {
+        let pictures = sent[entry.id]
+        guard !pictures.isEmpty else { return }
+        Task { await app.store.keep(sent: pictures, of: project) }
     }
 
     /// The project's agents have a rule of their own for words that arrive while the coordinator is busy: it reads them
@@ -591,6 +601,8 @@ final class AgentSession {
         clearReply()
         problem = nil
         hasAnswer = false
+        // The project's agents keep their own.
+        lastWords = LastWords()
         obeyed = nil
         offer = nil
         objection = nil
@@ -599,8 +611,8 @@ final class AgentSession {
         chosen = app.models.choice(app.content.pack, in: own)
         count += 1
         let staysHere = request.standIn != nil || app.models.isPrivate(app.content.pack, in: own) ? true : nil
-        let entry = ChatEntry(role: .person, text: request.words, pictures: request.pictures.isEmpty ? nil : request.pictures.count, staysHere: staysHere, answers: request.answers)
-        if staysHere == nil { sent.keep(request.pictures, of: entry.id) }
+        let entry = ChatEntry(request.words, with: request.pictures, staysHere: staysHere, answers: request.answers)
+        sent.keep(request.pictures, of: entry.id)
         task = Task {
             let place = self.document?.id
             var (isHeld, isAnswered) = (false, false)
@@ -708,8 +720,14 @@ final class AgentSession {
             }
             var work = log?.closed
             log = nil
+            // Nobody who asked for something is left without a word, whatever the model does.
+            var isByApp = false
+            if isAnswered, problem == nil, asking == nil, reply.allSatisfy(\.isWhitespace) {
+                clearReply()
+                if let last = lastWords.said(isLast: team?.isLast ?? true, of: work, in: team) { (reply, isByApp) = last }
+            }
             if !reply.isEmpty {
-                self.document?.say(ChatEntry(role: .assistant, text: reply, staysHere: staysHere, author: isDone ? ChatEntry.app : pick.model, work: work))
+                self.document?.say(ChatEntry(role: .assistant, text: reply, staysHere: staysHere, author: isDone || isByApp ? ChatEntry.app : pick.model, work: work))
                 work = nil
             }
             if isAnswered, let question = asking?.text, sayQuestion(by: pick.model, staysHere: staysHere, work: work) {
@@ -1052,6 +1070,7 @@ final class AgentSession {
             let joined = join(pick.model)
             if !joined.isEmpty {
                 messages.add(joined)
+                lastWords.beAsked()
                 state = turnHeard(state: state)
             }
             // It began without a project and has made or opened one, which has agents.
@@ -1069,6 +1088,7 @@ final class AgentSession {
                 continue
             }
             hasAnswer = true
+            lastWords.hear(answer)
             app.models.answered(pick.model)
             try Task.checkCancellation()
             if answer.stopReason == "max_tokens" { throw GatewayError.stream("That was too much for one go. Ask for a smaller step.") }
@@ -1087,7 +1107,13 @@ final class AgentSession {
             case .finish, .check:
                 // The last words come at the same pace.
                 await writing?.value
-                return
+                // A model on this device has no room for another round. The app speaks for it.
+                guard lastWords.end(isLast: true) == .asks, !ModelCatalog.isOnDevice(pick.model) else { return }
+                lastWords.ask()
+                messages.append(["role": "assistant", "content": .array(answer.content.isEmpty ? [["type": "text", "text": "Done."]] : answer.content)])
+                messages.append(["role": "user", "content": [LastWords.request]])
+                progress = "Thinking"
+                continue
             case .finishFlawed:
                 problem = "One thing is still not right. \(check.plain)"
                 return
@@ -1122,17 +1148,18 @@ final class AgentSession {
                     continue
                 }
                 progress = tool?.progress ?? "Working"
-                note { $0.begin(progress, tool?.detail(of: call.input), call: call.id) }
+                // What is no tool of ours did nothing, so there is nothing to tell.
+                if let tool { note { $0.begin(tool.progress, tool.detail(of: call.input), isCode: tool.showsCode, call: call.id) } }
                 let before = self.document.map { ($0.id, $0.revision) }
                 let result = await app.run(call, work: &work, in: self)
                 // Asked without a project, and this made or opened one: its conversation begins with the request.
                 sayUnsaid()
                 let changed = self.document.map { $0.id == before?.0 && $0.revision != before?.1 } ?? false
+                if changed { lastWords.hasChanged = true }
                 state = turnToolResult(state: state, failed: result.failed, changed: changed)
                 var picture: UUID?
                 if let image = result.image, let id = self.document?.id { picture = await app.store.keep(picture: image, of: id) }
-                let words = result.failed ? "\(tool?.progress ?? "It") did not work" : tool?.done ?? "Done"
-                note { $0.finish(call: call.id, as: words, failed: result.failed, picture: picture) }
+                if let tool { note { $0.finish(call: call.id, as: result.failed ? "\(tool.progress) did not work" : tool.done, failed: result.failed, picture: picture) } }
                 results.append(result.message(for: call))
             }
             guard asking == nil else {
@@ -1148,10 +1175,10 @@ final class AgentSession {
     private func useMemory(_ tool: TeamTool, _ call: ToolCall) -> ToolResult {
         // It is kept with the project.
         guard let team, team.project == self.document?.id else { return .failure("No project is open, so there is no memory yet.") }
-        let words = tool.words(for: call.input, as: team.word, to: { team.title(of: $0) }) ?? ""
-        note { $0.begin(words, tool.detail(of: call.input), call: call.id) }
+        func words(failed: Bool = false) -> String { tool.words(for: call.input, as: team.word, about: nil, failed: failed) ?? "" }
+        note { $0.begin(words(), tool.detail(of: call.input), call: call.id) }
         let result = team.useMemory(tool, call.input ?? [:])
-        note { $0.finish(call: call.id, as: words, failed: result.failed) }
+        note { $0.finish(call: call.id, as: words(failed: result.failed), failed: result.failed) }
         return result
     }
 

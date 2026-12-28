@@ -58,12 +58,12 @@ The tree of sessions under an answer said who was started and how far they were,
 
 | What passed                             | How it shows                                                                                              |
 | --------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| Down to a session this one started      | An arc under the answer, to the session's name and state                                                  |
+| Down to a session this one started      | An arc to the session's name: under the answer at first, over it since D239                               |
 | Up from such a session                  | An arc over the answer that rests on it                                                                   |
 | Down and answered in the same turn      | Only the arc over the answer                                                                              |
 | From or to the one above, or one beside | A grey line, such as "From Box, sent to Clasp", that opens to every message and the way to the other side |
 
-A session at work shows how many of its tasks are done, with no moving dots. One session opens with a tap. Several are a number, and a drawer asks which one. The assistant writes a session's name as a link to its number. A session keeps its former numbers, so an old link still finds it. Conversations from before this show the sessions they started and nothing more. The whole tree stays in the drawer of all sessions.
+A session at work shows how many of its tasks are done, with no moving dots. One session opens with a tap. Several are a number, and a drawer asks which one. The assistant writes a session's name as a link to its number. A session keeps its former numbers, so an old link still finds it. Conversations from before this show the sessions they started and nothing more. The whole tree stays in the drawer of all sessions. The page of all sessions has since taken the place of that drawer, and a session one mark that says how it stands (D239).
 
 A resolved session says who resolved it and can be reopened without a message.
 

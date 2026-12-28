@@ -85,17 +85,6 @@ export class GithubController {
     this.frontendOrigin = new URL(config.get('TAU_FRONTEND_URL', { infer: true })).origin;
   }
 
-  /**
-   * Refuses a request another site's page could have caused. Rev0 has no page, so it sends no `Origin`. That is
-   * accepted only with a native app's access token, which a browser never attaches by itself.
-   */
-  private requireOrigin(request: FastifyRequest, client: AuthClientKind): void {
-    const { origin } = request.headers;
-    if (origin === undefined ? client !== 'desktop' : origin !== this.frontendOrigin && origin !== 'app://tau') {
-      throw new BadRequestException({ code: 'ORIGIN_INVALID' });
-    }
-  }
-
   @Post('connections/start')
   public async start(
     @User('id') userId: UserId,
@@ -305,5 +294,16 @@ export class GithubController {
     // The head is refused (400) before an unknown connection (401), as when the service checked both in that order.
     githubTreeHeadOf(head);
     return this.github.tree(userId, ownedConnectionOf(connection), repository, head);
+  }
+
+  /**
+   * Refuses a request another site's page could have caused. Rev0 has no page, so it sends no `Origin`. That is
+   * accepted only with a native app's access token, which a browser never attaches by itself.
+   */
+  private requireOrigin(request: FastifyRequest, client: AuthClientKind): void {
+    const { origin } = request.headers;
+    if (origin === undefined ? client !== 'desktop' : origin !== this.frontendOrigin && origin !== 'app://tau') {
+      throw new BadRequestException({ code: 'ORIGIN_INVALID' });
+    }
   }
 }

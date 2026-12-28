@@ -52,6 +52,7 @@ import {
   unflaggedPagingRefusalCodes,
 } from '@taucad/api-git-core/hook-refusals';
 import type { HookRefusal } from '@taucad/api-git-core/hook-refusals';
+import { GitRequestStages } from '#api/git/git-request-stages.js';
 import type { ReceivePackReply, RefRemoval } from '#api/git/git.service.js';
 import { PublicationRateLimiterService } from '@taucad/api-redis';
 import { gitExecutionKey } from '@taucad/api-git-core/forwarding/git-execution';
@@ -59,6 +60,7 @@ import type { GitExecution } from '@taucad/api-git-core/forwarding/git-execution
 import { AttributeKey, TauMetrics } from '@taucad/telemetry';
 import { MetricsService } from '@taucad/api-observability/metrics';
 import type {
+  GitOperation,
   SyncHookRefusalAttributes,
   SyncOperationAttributes,
   SyncOperationDurationAttributes,
@@ -309,6 +311,7 @@ export class GitController implements OnModuleInit {
   ): Promise<StreamableFile> {
     const projectId = this.requireProjectId(repository);
     const viaDevice = hostDeviceOf(request.raw)?.deviceId;
+    const stages = this.stagesOf(reply, 'advertise');
     applyHeaders(reply, noCacheHeaders);
     await this.admitRequest(reply, {
       userId,
@@ -341,11 +344,13 @@ export class GitController implements OnModuleInit {
         mode: service === 'git-receive-pack' ? 'write' : 'read',
         viaDevice,
       });
-      return this.repositories.advertiseRefs(access, service);
+      return this.repositories.advertiseRefs(access, service, stages);
     }).catch((error: unknown) => {
+      stages.fail();
       this.recordFailure(operation, error, startedAt);
       throw error;
     });
+    stages.finish();
     this.recordSync('advertise', 'ok', startedAt);
     return new StreamableFile(
       Buffer.concat([Buffer.from(serviceAdvertisementPrefix(service), 'utf8'), advertisement]),
@@ -365,6 +370,7 @@ export class GitController implements OnModuleInit {
   ): Promise<StreamableFile> {
     const projectId = this.requireProjectId(repository);
     const viaDevice = hostDeviceOf(request.raw)?.deviceId;
+    const stages = this.stagesOf(reply, 'upload_pack');
     await this.admitRequest(reply, {
       userId,
       viaDevice,
@@ -390,12 +396,15 @@ export class GitController implements OnModuleInit {
              push's quarantine (DA3); the API streams both through unread. */
           gzipped: request.headers['content-encoding'] === 'gzip',
           abort: this.abortWhenClientLeaves(reply),
+          stages,
         }),
       );
     } catch (error) {
+      stages.fail();
       this.recordFailure('fetch', error, startedAt);
       throw error;
     }
+    stages.finish();
     /* A fetch's outcome and size are known once the pack has streamed out, not when it starts. */
     let bytes = 0;
     const counted = new Transform({
@@ -437,6 +446,7 @@ export class GitController implements OnModuleInit {
   ): Promise<StreamableFile> {
     const projectId = this.requireProjectId(repository);
     const viaDevice = hostDeviceOf(request.raw)?.deviceId;
+    const stages = this.stagesOf(reply, 'receive_pack');
     await this.admitRequest(reply, {
       userId,
       viaDevice,
@@ -463,12 +473,15 @@ export class GitController implements OnModuleInit {
           body: request.raw,
           gzipped: request.headers['content-encoding'] === 'gzip',
           abort: this.abortWhenClientLeaves(reply),
+          stages,
         }),
       );
     } catch (error) {
+      stages.fail();
       this.recordFailure('push', error, startedAt);
       throw error;
     }
+    stages.finish();
     const output = answer.report;
     const outcome = receivePackOutcome(output);
     if (outcome !== undefined) {
@@ -734,6 +747,11 @@ export class GitController implements OnModuleInit {
         throw refusal;
       }
     }
+  }
+
+  /** The request's stage clock, started with the time sign-in already took. */
+  private stagesOf(reply: FastifyReply, operation: GitOperation): GitRequestStages {
+    return new GitRequestStages({ metrics: this.metrics, operation, elapsedMilliseconds: reply.elapsedTime });
   }
 
   private requireProjectId(repository: string): ProjectId {

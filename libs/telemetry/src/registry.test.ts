@@ -8,7 +8,7 @@ describe('TauMetrics', () => {
   const metrics = Object.values(TauMetrics);
 
   it('should define all canonical metrics', () => {
-    expect(metrics).toHaveLength(223);
+    expect(metrics).toHaveLength(224);
   });
 
   /* Hosted Remote Storage DA2/OB2: the W14 catalogue's names, exported as the Prometheus series it lists. */
@@ -176,6 +176,7 @@ describe('TauMetrics', () => {
         TauMetrics.gitRouteHolds,
         TauMetrics.gitRouteHoldDuration,
         TauMetrics.gitRouteLookupDuration,
+        TauMetrics.gitRequestStageDuration,
       ].map((metric) => [toPrometheusName(metric.name, metric.type), { type: metric.type, unit: metric.unit }]),
     );
     expect(exported).toEqual({
@@ -184,6 +185,7 @@ describe('TauMetrics', () => {
       tau_git_route_holds_total: { type: 'counter', unit: '{request}' },
       tau_git_route_hold_duration: { type: 'histogram', unit: 's' },
       tau_git_route_lookup_duration: { type: 'histogram', unit: 's' },
+      tau_git_request_stage_duration: { type: 'histogram', unit: 's' },
     });
   });
 

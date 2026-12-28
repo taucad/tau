@@ -58,6 +58,7 @@ import { unconfiguredExecutor } from '@taucad/api-git-core/forwarding/unconfigur
 import { refusalCode, refusalFor } from '@taucad/api-git-core/git-refusals';
 import { resolveLfsObjectLocation } from '@taucad/api-git-core/lfs-keys';
 import { copyPendingOnAdvance } from '@taucad/api-git-mirror/mirror/watermark';
+import type { GitRequestStages } from '#api/git/git-request-stages.js';
 import { writeLfsReachability } from '#api/git/lfs-reachability-marks.js';
 import { RepositoryRouteGuard } from '@taucad/api-git-core/routing/route-guard';
 import { RepositoryStoreError } from '@taucad/api-git-core/store/errors';
@@ -670,16 +671,22 @@ export class GitRepositoryService implements PublicationRepositoryLeases {
    *
    * @param access - What `authorize` resolved.
    * @param service - The service the client named.
+   * @param stages - The request's stage clock.
    * @returns The advertisement bytes, without the service prefix.
    * @throws HttpException `429 GIT_REPOSITORY_FROZEN` when the freeze hold is spent, or `429 GIT_OWNER_IN_FLIGHT_LIMIT` over the owner's in-flight cap (DA6).
    */
-  public async advertiseRefs(access: GitAccess, service: GitSmartService): Promise<Uint8Array<ArrayBuffer>> {
+  public async advertiseRefs(
+    access: GitAccess,
+    service: GitSmartService,
+    stages?: GitRequestStages,
+  ): Promise<Uint8Array<ArrayBuffer>> {
     const routed = await this.routes.admit(access.projectId);
     let owned: () => void = () => undefined;
     try {
       /* DA6: after the route step, so a held request holds no owner slot; before the manifest read. */
       owned = await this.owners.admit({ ownerId: access.ownerId, operation: 'advertise' });
       const locator = await this.resolveActiveLocator(access);
+      stages?.enter('storage');
       const read = await this.store.readManifest(locator);
       const manifest = read === undefined ? undefined : decodeManifest(read.manifest);
       if (isTombstoned(manifest)) {
@@ -706,7 +713,7 @@ export class GitRepositoryService implements PublicationRepositoryLeases {
    * manifest ahead of the generation this API recorded (FR5) — is applied
    * before the first byte is relayed, as the lease-side repair was.
    *
-   * @param args - The access, the request body and the client's abort signal.
+   * @param args - The access, the request body, the client's abort signal and the request's stage clock.
    * @returns The stream the response is written from.
    */
   public async uploadPack(args: {
@@ -714,12 +721,14 @@ export class GitRepositoryService implements PublicationRepositoryLeases {
     body: Readable;
     gzipped: boolean;
     abort?: AbortSignal;
+    stages?: GitRequestStages;
   }): Promise<Readable> {
     const { access } = args;
     const release = await this.admitRpc(access, 'upload_pack');
     try {
       const facts = await this.grantFacts(access, { committedBy: access.callerId, authoritative: false });
       await this.spendHydrate(access, 'upload_pack');
+      args.stages?.enter('storage');
       const { output, receipt } = await this.executor.uploadPack(facts, {
         body: args.body,
         gzipped: args.gzipped,
@@ -728,6 +737,7 @@ export class GitRepositoryService implements PublicationRepositoryLeases {
       /* The slot is held until the pack has been relayed; `release` runs once. */
       output.once('end', release);
       output.once('close', release);
+      args.stages?.enter('record');
       await this.applyReceipt(receipt, access);
       return output;
     } catch (error) {
@@ -747,7 +757,7 @@ export class GitRepositoryService implements PublicationRepositoryLeases {
    * before the receipt was applied: the receipt is then applied against the
    * compacted manifest ({@link applyReceipt}).
    *
-   * @param args - The access, the pusher, the request body and the abort signal.
+   * @param args - The access, the pusher, the request body, the abort signal and the request's stage clock.
    * @returns Git's report-status, verbatim (NI13), and whether the manifest the push was prepared against held a
    *   branch or tag (`undefined` when the worker did not say), which tells a first backup's refusal apart.
    */
@@ -758,6 +768,7 @@ export class GitRepositoryService implements PublicationRepositoryLeases {
     body: Readable;
     gzipped: boolean;
     abort?: AbortSignal;
+    stages?: GitRequestStages;
   }): Promise<ReceivePackReply> {
     const { access } = args;
     const release = await this.admitRpc(access, 'receive_pack');
@@ -767,6 +778,7 @@ export class GitRepositoryService implements PublicationRepositoryLeases {
         this.linkedForge(access.projectId),
       ]);
       await this.spendHydrate(access, 'receive_pack');
+      args.stages?.enter('storage');
       const result = await this.forwardWrite(access, async () =>
         this.executor.receivePack(forge === undefined ? facts : { ...facts, forge }, {
           body: args.body,
@@ -774,6 +786,7 @@ export class GitRepositoryService implements PublicationRepositoryLeases {
           ...(args.abort === undefined ? {} : { abort: args.abort }),
         }),
       );
+      args.stages?.enter('record');
       if (result.bodyBytes > flushPacketBytes || result.receipt !== undefined) {
         await this.applyReceipt(result.receipt, access);
       }

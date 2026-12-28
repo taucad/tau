@@ -65,6 +65,7 @@ const replyStub = (): {
 } => {
   const headers: Record<string, string> = {};
   const reply = {
+    elapsedTime: 12,
     header: (name: string, value: string) => {
       headers[name] = value;
       return reply;
@@ -482,6 +483,7 @@ describe('GitController sync telemetry', () => {
   const metrics = () => ({
     syncOperations: { add: vi.fn() },
     syncOperationDuration: { record: vi.fn() },
+    gitRequestStageDuration: { record: vi.fn() },
     syncPackBytes: { record: vi.fn() },
     syncRefusals: { add: vi.fn() },
     syncHookRefusals: { add: vi.fn() },

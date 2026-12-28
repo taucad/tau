@@ -19,7 +19,7 @@
     "dashboards/slo-executive.json": "ee49a67a413e739c117ce2b8c26484dc8bb2f13d72215b51f56b11645fd637cd",
     "dashboards/storage-critical.json": "c4ee80b5c3d5b72d0de405ee0b0bd70c2153f64163b1a63a876497eafdcdb7ad",
     "dashboards/system-overview.json": "dcddff671c3a75e30f2094d1df5b76ffbd06ba2c4aa18b1ff728775b30924a8f",
-    "dashboards/tau-sync.json": "a06aeacaca46f5ca4ccaf6c6842fd957c53d5ec5d495e023044a7cc83821825e",
+    "dashboards/tau-sync.json": "fc490800dd83917a95ea8646fcbbec889dc9149f4d4b084133ff30cf73ced2d5",
     "dashboards/websocket-rpc.json": "4b79c58efc8e1ae5215b956e1346d4629a4f83a50215eb1b5ba4fc0fcd05a3fd",
     "alerts/tau-critical.json": "aeb310a1d2763330b1513ed23bd0f24ad30f166224adcd920bc480127e280fd6",
     "alerts/tau-storage-critical.json": "35586fa3d7c00117607cb8eabab379f966bdd15f9d26dc253d6b1ba21edb1a26",

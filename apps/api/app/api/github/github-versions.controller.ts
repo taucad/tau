@@ -30,6 +30,10 @@ export class GithubVersionsController {
   ): Promise<void> {
     const readLease = async (repositoryId: number): Promise<string | undefined> =>
       this.github.readLease(userId, repositoryId);
-    await relayResponse(async (signal) => this.repositories.getVersion(query, ip, signal, readLease), request, reply);
+    await relayResponse(
+      async (signal) => this.repositories.getVersion(query, { ip, requestSignal: signal, readLease }),
+      request,
+      reply,
+    );
   }
 }

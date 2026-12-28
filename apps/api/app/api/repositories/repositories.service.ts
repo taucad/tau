@@ -843,17 +843,23 @@ export class RepositoriesService {
    * project in a large repository costs its own size, and the answer is what GitHub has, byte for byte.
    *
    * @param query - The link's reference.
-   * @param ip - The caller's address, whose hourly requests are counted.
-   * @param requestSignal - Aborted when the caller goes away.
-   * @param readLease - Opens a repository for the person who asks. Without it only a public one is read.
+   * @param caller - Who asks.
+   * @param caller.ip - The caller's address, whose hourly requests are counted.
+   * @param caller.requestSignal - Aborted when the caller goes away.
+   * @param caller.readLease - Opens a repository for the person who asks. Without it only a public one is read.
    * @returns The objects, or why there are none.
    */
-  // oxlint-disable-next-line max-params -- the three facets of the request, and who asks.
   public async getVersion(
     query: VersionQueryDto,
-    ip: string,
-    requestSignal: AbortSignal,
-    readLease?: (repositoryId: number) => Promise<string | undefined>,
+    {
+      ip,
+      requestSignal,
+      readLease,
+    }: Readonly<{
+      ip: string;
+      requestSignal: AbortSignal;
+      readLease?: (repositoryId: number) => Promise<string | undefined>;
+    }>,
   ): Promise<Response> {
     await this.consumeArchiveSlot(ip);
     const deadline = new AbortController();

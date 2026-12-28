@@ -107,9 +107,7 @@ const getVersion = async (
   config.get.mockReturnValue('token');
   return new RepositoriesService(config, redis).getVersion(
     { reference },
-    '203.0.113.7',
-    new AbortController().signal,
-    readLease,
+    { ip: '203.0.113.7', requestSignal: new AbortController().signal, readLease },
   );
 };
 

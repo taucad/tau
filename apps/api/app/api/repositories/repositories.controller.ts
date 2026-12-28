@@ -35,7 +35,11 @@ export class RepositoriesController {
     @Req() request: FastifyRequest,
     @Res() reply: FastifyReply,
   ): Promise<void> {
-    await relayResponse(async (signal) => this.repositoriesService.getVersion(query, ip, signal), request, reply);
+    await relayResponse(
+      async (signal) => this.repositoriesService.getVersion(query, { ip, requestSignal: signal }),
+      request,
+      reply,
+    );
   }
 
   @Get('branches')

@@ -9,10 +9,12 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
+use crate::bulk::Bulk;
 use crate::circuit::Circuit;
 use crate::field::Fields;
 use crate::inspect::{self, Expectation, Inspection};
 use crate::kernel::{self, Input, Kernel, Plan, Recipe, ShapeKey, Stop};
+use crate::listing::{self, ListedPart, Look};
 use crate::matrix::Matrix;
 use crate::mesh::PartMesh;
 use crate::openrscad::OpenRscad;
@@ -26,7 +28,7 @@ use crate::store::{Kind, Store};
 use crate::usd::{self, Usd};
 
 /// Placed parts before a model is refused, so a runaway loop cannot fill the draw list.
-const MAXIMUM_PARTS: usize = 20_000;
+pub(crate) const MAXIMUM_PARTS: usize = 20_000;
 /// The evaluator recurses; a secondary iOS thread's default 512 KiB stack is far too small.
 const STACK_BYTES: usize = 64 << 20;
 /// Builds a mesh stays resident after its last use, so scrubbing back is instant.
@@ -130,6 +132,8 @@ impl Finish {
 #[derive(uniffi::Record, Clone, Debug, PartialEq)]
 pub struct Build {
     pub instances: Vec<Instance>,
+    /// The parts that have a name, each once however often the model has it, in the order they first come.
+    pub parts: Vec<ListedPart>,
     pub handles: Vec<Handle>,
     pub pictures: Vec<Picture>,
     pub bounds: Option<Bounds>,
@@ -168,6 +172,7 @@ struct Region {
     mode: DisplayMode,
     corners: Vec<[f64; 3]>,
     triangles: u64,
+    bulk: Option<Bulk>,
 }
 
 struct Shape {
@@ -284,6 +289,7 @@ impl State {
                 mode: region.mode,
                 corners: region.corners,
                 triangles: u64::from(region.mesh.triangle_count),
+                bulk: region.bulk,
             });
             if !held.contains(&mesh_key) {
                 self.meshes.insert(mesh_key, region.mesh);
@@ -359,6 +365,7 @@ impl State {
         let mut warnings = plan.warnings.clone();
         let mut degradations = plan.errors.clone();
         let mut instances = Vec::with_capacity(plan.parts.len());
+        let mut pieces = Vec::new();
         let mut bounds: Option<([f64; 3], [f64; 3])> = None;
         let mut triangles = 0u64;
         for part in &plan.parts {
@@ -379,11 +386,17 @@ impl State {
                     grow(&mut bounds, &part.transform, &region.corners);
                 }
                 triangles += region.triangles;
+                let color = region.color.or(part.color);
+                if let Some(name) = part.name.as_deref() {
+                    let look = Look { color, finish: part.finish, mode };
+                    let (mesh_key, transform) = (region.mesh_key, part.transform);
+                    pieces.push((name, listing::Piece { mesh_key, transform, look, bulk: region.bulk }));
+                }
                 instances.push(Instance {
                     mesh_key: region.mesh_key,
                     name: part.name.as_deref().map(str::to_owned),
                     transform: part.transform.to_columns_f32(),
-                    color: region.color.or(part.color).map(Vec::from),
+                    color: color.map(Vec::from),
                     finish: part.finish,
                     mode,
                     source_start: part.span.map(|s| s.0),
@@ -394,6 +407,7 @@ impl State {
         let reused_parts = shapes.len() as u32 - rebuilt;
         let build = Build {
             instances,
+            parts: listing::list(pieces),
             handles: plan.handles.clone(),
             pictures: plan.pictures.clone(),
             bounds: bounds.map(|(min, max)| Bounds { min: min.to_vec(), max: max.to_vec() }),
@@ -425,7 +439,7 @@ impl State {
     }
 }
 
-fn grow(bounds: &mut Option<([f64; 3], [f64; 3])>, transform: &Matrix, points: &[[f64; 3]]) {
+pub(crate) fn grow(bounds: &mut Option<([f64; 3], [f64; 3])>, transform: &Matrix, points: &[[f64; 3]]) {
     for point in points {
         let p = transform.apply(*point);
         let (min, max) = bounds.get_or_insert((p, p));
@@ -436,9 +450,21 @@ fn grow(bounds: &mut Option<([f64; 3], [f64; 3])>, transform: &Matrix, points: &
     }
 }
 
+/// Every kernel of the app.
+pub(crate) fn planner() -> Planner {
+    Planner::new(vec![
+        Box::new(OpenRscad::default()),
+        Box::new(Circuit::default()),
+        Box::new(Fields),
+        Box::new(Usd),
+        #[cfg(feature = "replicad")]
+        Box::new(crate::replicad::Replicad::default()),
+    ])
+}
+
 /// Run engine work on its own deep stack and turn a panic into an error, so a
 /// kernel bug costs one failed build instead of the app.
-fn on_deep_stack<T: Send>(work: impl FnOnce() -> Result<T, EngineError> + Send) -> Result<T, EngineError> {
+pub(crate) fn on_deep_stack<T: Send>(work: impl FnOnce() -> Result<T, EngineError> + Send) -> Result<T, EngineError> {
     std::thread::scope(|scope| {
         std::thread::Builder::new()
             .name("rev-zero-engine".to_owned())
@@ -491,14 +517,7 @@ impl Engine {
         Self {
             state: Mutex::default(),
             project: Mutex::new(Project { files: ProjectFiles::default(), entry: ENTRY.to_owned() }),
-            planner: Planner::new(vec![
-                Box::new(OpenRscad::default()),
-                Box::new(Circuit::default()),
-                Box::new(Fields),
-                Box::new(Usd),
-                #[cfg(feature = "replicad")]
-                Box::new(crate::replicad::Replicad::default()),
-            ]),
+            planner: planner(),
             stop: Stop::default(),
             cache_bytes: usize::try_from(cache_bytes).unwrap_or(usize::MAX),
             store: folder.and_then(|folder| Store::new(PathBuf::from(folder)).ok()),
@@ -524,14 +543,17 @@ impl Engine {
     }
 
     /// What the person can change in the model, in order. Empty while it cannot be read.
-    pub fn controls(&self, source: String) -> Vec<Parameter> {
+    ///
+    /// Nothing at all when the text cannot be read, as while somebody is halfway through a change. That is not the
+    /// same as a model without parameters.
+    pub fn controls(&self, source: String) -> Option<Vec<Parameter>> {
         let project = self.snapshot(&source);
         on_deep_stack(|| {
             let files = Recorder::new(&(Arc::new(project.files) as Arc<dyn Files>));
             let input = Input { path: &project.entry, files: &files, overrides: &[], planner: &self.planner };
             self.planner.kernel(&project.entry)?.controls(&input)
         })
-        .unwrap_or_default()
+        .ok()
     }
 
     /// Build the model, reusing every part whose shape did not change. `held`

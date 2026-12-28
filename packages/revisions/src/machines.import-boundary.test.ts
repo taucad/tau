@@ -29,12 +29,14 @@ const importsOf = (file: string): readonly Import[] =>
 
 const importsXstate = (specifier: string): boolean => specifier === 'xstate';
 const importsSiblingMachine = (specifier: string): boolean => /^#[a-z-]+\.machine\.js$/u.test(specifier);
-/* `#github-repository-id.js` holds the GitHub repository id kind a remote records (ID9d); machines take its type. */
+/* `#github-repository-id.js` and `#revision-request-id.js` hold id kinds the machines' records and events carry; machines
+ * take their types. */
 const importsPackageContract = (specifier: string): boolean =>
   specifier === '#revision-port.js' ||
   specifier === '#revision-authority.js' ||
   specifier === '#remotes.js' ||
-  specifier === '#github-repository-id.js';
+  specifier === '#github-repository-id.js' ||
+  specifier === '#revision-request-id.js';
 
 /*
  * The leaf modules a machine may call at runtime. I20/AC22 is about host

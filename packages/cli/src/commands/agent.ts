@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path';
 import { defineCommand } from 'citty';
 import type { AgentChannelClient } from '@taucad/agent-host/channel-client';
 import { generateCommandId, generateMessageId, generateRunId } from '@taucad/agent-host/wire';
-import type { ChatId, CommandAnswer } from '@taucad/agent-host/wire';
+import type { ChatId, CommandAnswer, RunId } from '@taucad/agent-host/wire';
 
 import {
   asChatId,
@@ -87,7 +87,7 @@ const stateOf = (answer: AppliedAnswer): string | undefined => {
  */
 const reportOperation = async (input: {
   readonly operation: string;
-  readonly runId: string;
+  readonly runId: RunId;
   readonly answer: AppliedAnswer;
   readonly json: boolean;
 }): Promise<void> => {
@@ -368,7 +368,7 @@ const cancelCommand = defineCommand({
         payload: { chatId, runId },
       }),
     );
-    await reportOperation({ operation: 'cancel', runId: args.run, answer, json: args.json === true });
+    await reportOperation({ operation: 'cancel', runId, answer, json: args.json === true });
     /* A durable answer is the terminal row itself (I18); one that recorded
      * nothing names the state the run was already in. */
     const state = stateOf(answer);
@@ -404,7 +404,7 @@ const steerCommand = defineCommand({
         payload: { chatId, runId, message: args.message },
       }),
     );
-    await reportOperation({ operation: 'steer', runId: args.run, answer, json: args.json === true });
+    await reportOperation({ operation: 'steer', runId, answer, json: args.json === true });
   },
 });
 
@@ -451,7 +451,8 @@ const respondCommand = defineCommand({
 
     const answer = await withChannel(args.host, async (client) => {
       const pending = await pendingInterrupts({ client, chatId });
-      if (!pending.some((request) => request.interruptId === args.interrupt)) {
+      const named = pending.find((request) => request.interruptId === args.interrupt);
+      if (named === undefined) {
         throw cliError(
           'INTERRUPT_NOT_PENDING',
           `Chat ${args.chat} has no unresolved interrupt "${oneLine(args.interrupt)}". Pending: ${pending.length === 0 ? 'none' : pending.map((request) => request.interruptId).join(', ')}.`,
@@ -464,14 +465,14 @@ const respondCommand = defineCommand({
         payload: {
           chatId,
           runId,
-          interruptId: args.interrupt,
+          interruptId: named.interruptId,
           outcome,
           ...(args.option === undefined ? {} : { optionId: args.option }),
         },
       });
     });
 
-    await reportOperation({ operation: 'resolve-interrupt', runId: args.run, answer, json: args.json === true });
+    await reportOperation({ operation: 'resolve-interrupt', runId, answer, json: args.json === true });
   },
 });
 

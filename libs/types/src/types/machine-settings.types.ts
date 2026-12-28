@@ -1,4 +1,7 @@
 /* oxlint-disable typescript/no-restricted-types -- Persisted JSON admits null, and checked transitions use null for observed file absence. */
+import type { MachineProfileId } from '#machine-profile-id.js';
+import type { MachineSettingsEditId } from '#machine-settings-edit-id.js';
+
 /** Deeply immutable JSON value in persisted machine preferences. @public */
 export type MachineSettingsValue =
   | null
@@ -7,10 +10,8 @@ export type MachineSettingsValue =
   | boolean
   | readonly MachineSettingsValue[]
   | { readonly [key: string]: MachineSettingsValue };
-/** Stable namespaced machine type. Admission requires canonical, path-safe spelling. @public */
-export type MachineTypeId = `${string}.${string}`;
-/** Stable profile slug independent of its label. @public */
-export type MachineProfileId = string;
+/** The dotted name a machine package's author gave a machine type. Admission requires canonical, path-safe spelling. @public */
+export type MachineType = `${string}.${string}`;
 /** Source-versioned sparse configuration values. @public */
 export type SavedMachineConfiguration = Readonly<{
   version: string;
@@ -24,9 +25,10 @@ export type MachineSettingsProfile = Readonly<{
 /** Canonical versioned machine preferences wire record. @public */
 export type MachineSettingsRecord = Readonly<{
   version: 1;
-  typeId: MachineTypeId;
+  typeId: MachineType;
   activeProfile: MachineProfileId;
-  profiles: Readonly<Partial<Record<MachineProfileId, MachineSettingsProfile>>>;
+  /** By profile id. Its keys read as text, as any object's do; `activeProfile` and each lookup carry the kind. */
+  profiles: Readonly<Partial<Record<string, MachineSettingsProfile>>>;
 }>;
 /** Envelope refusal; callers preserve original bytes. @public */
 export type MachineSettingsFailure = Readonly<{
@@ -47,8 +49,8 @@ export type MachineSettingsSnapshot =
     }>;
 /** Captured, idempotent record transition. @public */
 export type MachineSettingsEdit = Readonly<{
-  operationId: string;
-  typeId: MachineTypeId;
+  operationId: MachineSettingsEditId;
+  typeId: MachineType;
   base: MachineSettingsRecord | null;
   next: MachineSettingsRecord;
 }>;
@@ -63,7 +65,7 @@ export type MachineSettingsSave =
   | Readonly<{ status: 'refused' | 'uncertain'; message: string }>;
 /** Machine preference facet served only from an admitted rooted host. @public */
 export type MachineSettingsService = Readonly<{
-  readMachineSettings(typeId: MachineTypeId): Promise<MachineSettingsSnapshot>;
+  readMachineSettings(typeId: MachineType): Promise<MachineSettingsSnapshot>;
   editMachineSettings(input: MachineSettingsEdit): Promise<MachineSettingsSave>;
-  machineSettingsSettlement(operationId: string): Promise<MachineSettingsSave>;
+  machineSettingsSettlement(operationId: MachineSettingsEditId): Promise<MachineSettingsSave>;
 }>;

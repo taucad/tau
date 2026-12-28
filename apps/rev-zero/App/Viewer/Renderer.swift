@@ -106,6 +106,8 @@ final class Renderer {
         fileprivate var motion: Motion?
         var low = SIMD3<Float>(-50, -50, 0)
         var high = SIMD3<Float>(50, 50, 0)
+        /// The height of the grid.
+        var foot: Float = 0
         var isEmpty: Bool { batches.isEmpty }
     }
 
@@ -166,7 +168,7 @@ final class Renderer {
     /// `held` are the names of parts in a hand. `focus` keeps one part solid and fades the others. With `motion` the
     /// parts are on their way, and `only` leaves out the rest.
     func drawing(
-        of scene: ModelScene?, selection: Range<UInt32>?, part: String? = nil, held: Set<String> = [], palette: Palette, focus: InspectedPart? = nil,
+        of scene: ModelScene?, selection: Range<UInt32>?, parts: Set<String> = [], held: Set<String> = [], palette: Palette, focus: InspectedPart? = nil,
         motion: Motion? = nil, only: Set<Int>? = nil
     ) -> Drawing {
         guard let scene else { return Drawing() }
@@ -176,7 +178,7 @@ final class Renderer {
             guard let mesh = scene.meshes[instance.meshKey] else { continue }
             // One that could not be read counts as none.
             let texture = instance.finish.texture.flatMap { scene.pictures[$0.key] == nil ? nil : $0 }
-            let isMarked = instance.isSelected(by: selection, part: part) || instance.name.map(held.contains) == true
+            let isMarked = instance.isSelected(by: selection, parts: parts) || instance.name.map(held.contains) == true
             var uniforms = InstanceUniforms(
                 transform: simd_float4x4(columnMajor: instance.transform),
                 color: Self.color(of: instance, palette: palette),
@@ -211,6 +213,7 @@ final class Renderer {
         }
         drawing.motion = motion
         drawing.instances = buffer(drawing.uniforms)
+        drawing.foot = scene.foot
         if let bounds = scene.build.bounds, let low = SIMD3<Float>(bounds.min), let high = SIMD3<Float>(bounds.max) {
             drawing.low = low
             drawing.high = high
@@ -291,7 +294,7 @@ final class Renderer {
         guard let commands = queue.makeCommandBuffer() else { return nil }
         if let motion = drawing.motion, !motion.steps.isEmpty {
             // Asked for again with the next frame when this one is lost.
-            guard take(motion.steps, in: commands) else { return nil }
+            guard Self.take(motion.steps, in: commands, with: bend) else { return nil }
             motion.steps = []
         }
         guard let encoder = commands.makeRenderCommandEncoder(descriptor: pass) else { return nil }
@@ -306,7 +309,7 @@ final class Renderer {
             edgeWidth: 0.55 * scale,
             // Ten millimetre squares for something hand-sized, scaled in tens from there.
             gridStep: pow(10, (log10(extent) - 0.8).rounded(.down)),
-            grid: SIMD4(center.x, center.y, min(low.z, 0), extent * 1.6)
+            grid: SIMD4(center.x, center.y, drawing.motion?.foot(drawing.foot) ?? drawing.foot, extent * 1.6)
         )
         if let cut { frame.cut = cut }
         encoder.setVertexBytes(&frame, length: MemoryLayout<FrameUniforms>.stride, index: 2)
@@ -379,7 +382,7 @@ final class Renderer {
     }
 
     /// Work out where the points of new meshes start from. It takes the place and speed they are drawn with now.
-    private func take(_ steps: [Motion.Step], in commands: any MTLCommandBuffer) -> Bool {
+    static func take(_ steps: [Motion.Step], in commands: any MTLCommandBuffer, with bend: any MTLComputePipelineState) -> Bool {
         guard let encoder = commands.makeComputeCommandEncoder() else { return false }
         encoder.setComputePipelineState(bend)
         for step in steps {
@@ -406,21 +409,34 @@ final class Renderer {
 
     /// A square PNG that is see-through where there is no model, so it suits a light and a dark project list.
     func thumbnail(of scene: ModelScene, size: Int) -> Data? {
-        let drawing = drawing(of: scene, selection: nil, palette: .light)
-        let camera = Camera().facing(.corner).framing(low: drawing.low, high: drawing.high, aspect: 1)
+        let (drawing, camera) = portrait(of: scene)
         return picture(drawing, camera: camera, size: size, isOpaque: false)?.pngData()
     }
 
+    /// What the still picture of a project shows, and from where. A model that turns under a finger begins with the same.
+    func portrait(of scene: ModelScene) -> (drawing: Drawing, camera: Camera) {
+        let drawing = drawing(of: scene, selection: nil, palette: .light)
+        return (drawing, Camera().facing(.corner).framing(low: drawing.low, high: drawing.high, aspect: 1))
+    }
+
+    /// How heavy its lines are.
+    static let portraitScale: Float = 2
+
     /// The model from every side, one picture after another, so that the main thread and the screen keep their pace.
     /// `nil` when it could not be drawn whole, as when the app has left the screen.
-    func turntable(of scene: ModelScene) async -> [Data]? {
-        let drawing = drawing(of: scene, selection: nil, palette: .light)
+    ///
+    /// With `part` only that part of an assembly is drawn, as large as the pictures allow. `begin` gets the first side as
+    /// soon as it is there.
+    func turntable(of scene: ModelScene, part: String? = nil, sides: Int = Turntable.count, begin: (Data) -> Void = { _ in }) async -> [Data]? {
+        let only = part.map { part in Set(scene.build.instances.indices.filter { scene.build.instances[$0].name == part }) }
+        let drawing = drawing(of: scene, selection: nil, palette: .light, only: only)
         let size = Turntable.size
         guard !drawing.isEmpty, let targets = Targets(device: device, width: size, height: size), let texture = canvas(size) else { return nil }
         // Framed by the ball around the model, so no side of it leaves the picture.
-        var camera = Camera().facing(.corner).framing(low: drawing.low, high: drawing.high, aspect: 1)
+        let box = part.flatMap { scene.box(of: nil, parts: [$0]) } ?? (drawing.low, drawing.high)
+        var camera = Camera().facing(.corner).framing(low: box.low, high: box.high, aspect: 1)
         var pictures: [Data] = []
-        for _ in 0..<Turntable.count {
+        for side in 0..<sides {
             guard !Task.isCancelled else { return nil }
             var commands: (any MTLCommandBuffer)?
             await withCheckedContinuation { done in
@@ -432,6 +448,7 @@ final class Renderer {
             }
             guard commands?.status == .completed, let picture = await Self.png(pixels(of: texture), size: size) else { return nil }
             pictures.append(picture)
+            if side == 0, !Task.isCancelled { begin(picture) }
             camera.yaw += 2 * .pi / Float(Turntable.count)
         }
         return pictures
@@ -455,7 +472,10 @@ final class Renderer {
     func picture(_ drawing: Drawing, leaving: Drawing? = nil, camera: Camera, size: Int, isOpaque: Bool, cut: SIMD4<Float>? = nil) -> UIImage? {
         guard !drawing.isEmpty, let targets = Targets(device: device, width: size, height: size), let texture = canvas(size) else { return nil }
         // Waiting takes a few milliseconds, and only when a picture is asked for.
-        draw(drawing, leaving: leaving, camera: camera, palette: .light, scale: 2, targets: targets, into: texture, isOpaque: isOpaque, cut: cut)?.waitUntilCompleted()
+        let commands = draw(drawing, leaving: leaving, camera: camera, palette: .light, scale: Self.portraitScale, targets: targets, into: texture, isOpaque: isOpaque, cut: cut)
+        commands?.waitUntilCompleted()
+        // Not drawn when the app has just left the screen. What the texture holds then is no picture.
+        guard commands?.status == .completed else { return nil }
         return Self.image(of: pixels(of: texture), size: size, isOpaque: isOpaque).map { UIImage(cgImage: $0) }
     }
 
@@ -496,16 +516,34 @@ nonisolated extension Instance {
     /// Made by the same statement. One in a loop makes several parts, which then stay solid together.
     func belongs(to part: InspectedPart) -> Bool {
         // A part of an assembly has a name in place of a statement, without the assembly's own.
-        if let name { return name.split(separator: "/").dropFirst().joined(separator: "/") == part.name }
+        if let name, sourceStart == nil { return name.split(separator: "/").dropFirst().joined(separator: "/") == part.name }
         return sourceStart == part.sourceStart && sourceEnd == part.sourceEnd
     }
 
-    /// A tapped statement selects the parts it makes, and a part is selected from any row inside it. A part of an
-    /// assembly is selected by its name.
-    func isSelected(by selection: Range<UInt32>?, part: String? = nil) -> Bool {
-        if let name { return name == part }
+    /// A tapped statement selects the parts it makes, and a part is selected from any row inside it. A tapped
+    /// part is selected by its name, which leaves out others from the same statement.
+    func isSelected(by selection: Range<UInt32>?, parts: Set<String> = []) -> Bool {
+        if !parts.isEmpty { return name.map(parts.contains) == true }
         guard let selection, let start = sourceStart, let end = sourceEnd else { return false }
         return (selection.lowerBound <= start && end <= selection.upperBound) || (start <= selection.lowerBound && selection.upperBound <= end)
+    }
+}
+
+nonisolated extension ModelScene {
+    /// The box around what is selected, or `nil` when nothing is.
+    func box(of selection: Range<UInt32>?, parts: Set<String>) -> (low: SIMD3<Float>, high: SIMD3<Float>)? {
+        var box: (low: SIMD3<Float>, high: SIMD3<Float>)?
+        for instance in build.instances where instance.isSelected(by: selection, parts: parts) {
+            guard let mesh = meshes[instance.meshKey] else { continue }
+            let place = simd_float4x4(columnMajor: instance.transform)
+            for corner in 0..<8 {
+                let side = SIMD3<Float>(corner & 1 == 0 ? 0 : 1, corner & 2 == 0 ? 0 : 1, corner & 4 == 0 ? 0 : 1)
+                let point = place * SIMD4(mesh.low + (mesh.high - mesh.low) * side, 1)
+                let spot = SIMD3(point.x, point.y, point.z)
+                box = box.map { (simd_min($0.low, spot), simd_max($0.high, spot)) } ?? (spot, spot)
+            }
+        }
+        return box
     }
 }
 

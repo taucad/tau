@@ -55,20 +55,16 @@ type DeleteNestedValue<T extends Record<string, unknown>, Path extends readonly 
 >;
 
 /**
- * Sets a value in a nested object using a path array
- * @param object - The object to modify
- * @param path - Array of property keys to follow
- * @param value - The value to set
- * @returns A new object with the value set at the specified path
+ * {@link setValueAtPath}, before its result has a type.
+ *
+ * @param object - The object to copy.
+ * @param path - Property keys to follow.
+ * @param value - The value to set.
+ * @returns The new object.
  */
-export function setValueAtPath<T extends Record<string, unknown>, const Path extends readonly string[], Value>(
-  object: T,
-  path: Path,
-  value: Value,
-): SetNestedValue<T, Path, Value> {
+function withValueAtPath(object: Record<string, unknown>, path: readonly string[], value: unknown): unknown {
   if (path.length === 0) {
-    // oxlint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-return -- Generic type constraint requires cast
-    return object as any;
+    return object;
   }
 
   // Work with mutable version for internal mutations
@@ -99,8 +95,22 @@ export function setValueAtPath<T extends Record<string, unknown>, const Path ext
     current[finalKey] = value;
   }
 
-  // oxlint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-return -- Generic type constraint requires cast
-  return result as any;
+  return result;
+}
+
+/**
+ * Sets a value in a nested object using a path array
+ * @param object - The object to modify
+ * @param path - Array of property keys to follow
+ * @param value - The value to set
+ * @returns A new object with the value set at the specified path
+ */
+export function setValueAtPath<T extends Record<string, unknown>, const Path extends readonly string[], Value>(
+  object: T,
+  path: Path,
+  value: Value,
+): SetNestedValue<T, Path, Value> {
+  return withValueAtPath(object, path, value) as SetNestedValue<T, Path, Value>;
 }
 
 /**
@@ -127,18 +137,15 @@ export function getValueAtPath<T extends Record<string, unknown>, Path extends r
 }
 
 /**
- * Deletes a value from a nested object using a path array without mutating the original object.
- * @param object - The object to modify
- * @param path - Array of property keys to follow
- * @returns A new object with the value deleted at the specified path
+ * {@link deleteValueAtPath}, before its result has a type.
+ *
+ * @param object - The object to copy.
+ * @param path - Property keys to follow.
+ * @returns The new object.
  */
-export function deleteValueAtPath<T extends Record<string, unknown>, const Path extends readonly string[]>(
-  object: T,
-  path: Path,
-): DeleteNestedValue<T, Path> {
+function withoutValueAtPath(object: Record<string, unknown>, path: readonly string[]): unknown {
   if (path.length === 0) {
-    // oxlint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-return -- Generic type constraint requires cast
-    return object as any;
+    return object;
   }
 
   // Work with mutable version for internal mutations
@@ -150,12 +157,10 @@ export function deleteValueAtPath<T extends Record<string, unknown>, const Path 
     if (key !== undefined) {
       // Create a new object without the specified key
       const { [key]: _, ...rest } = result;
-      // oxlint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-return -- Generic type constraint requires cast
-      return rest as any;
+      return rest;
     }
 
-    // oxlint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-return -- Generic type constraint requires cast
-    return result as any;
+    return result;
   }
 
   let current: Record<string, unknown> = result;
@@ -171,8 +176,7 @@ export function deleteValueAtPath<T extends Record<string, unknown>, const Path 
       current = current[key] as Record<string, unknown>;
     } else {
       // Path doesn't exist, nothing to delete
-      // oxlint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-return -- Generic type constraint requires cast
-      return result as any;
+      return result;
     }
   }
 
@@ -198,14 +202,25 @@ export function deleteValueAtPath<T extends Record<string, unknown>, const Path 
       if (parentKey !== undefined && parentPath.length === 1) {
         // Parent is at root level, delete it
         const { [parentKey]: _, ...rootRest } = result;
-        // oxlint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-return -- Generic type constraint requires cast
-        return rootRest as any;
+        return rootRest;
       }
     }
   }
 
-  // oxlint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-return -- Generic type constraint requires cast
-  return result as any;
+  return result;
+}
+
+/**
+ * Deletes a value from a nested object using a path array without mutating the original object.
+ * @param object - The object to modify
+ * @param path - Array of property keys to follow
+ * @returns A new object with the value deleted at the specified path
+ */
+export function deleteValueAtPath<T extends Record<string, unknown>, const Path extends readonly string[]>(
+  object: T,
+  path: Path,
+): DeleteNestedValue<T, Path> {
+  return withoutValueAtPath(object, path) as DeleteNestedValue<T, Path>;
 }
 
 /**

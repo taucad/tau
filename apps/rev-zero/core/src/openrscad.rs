@@ -8,12 +8,14 @@ use openrscad_geom::{
     self as geom, GeomCache, Mesh, render_cached_diag, render_groups_cached,
 };
 use openrscad_ir::Node;
+use openrscad_syntax::Program;
 
 use crate::engine::{EngineError, ExportFormat, Finish};
 use crate::inspect::{CONTACT, Measured, MeasuredPart, Place, Surface};
 use crate::kernel::{Identity, Input, Kernel, KeyHasher, Part, Plan, Recipe, Region, Shape, ShapeKey, Stop, no_exact_surfaces};
 use crate::libraries;
 use crate::memo::{Memo, Steps};
+use crate::modules::Modules;
 use crate::outline::{OutlineKind, OutlineNode};
 use crate::parts::{self, DisplayMode};
 use crate::reads::{Files, folder, resolve};
@@ -106,19 +108,33 @@ fn error_at(text: &str, span: Option<std::ops::Range<usize>>, reason: String) ->
     }
 }
 
-fn evaluate(input: &Input<'_>) -> Result<(EvalOutput, Vec<String>), EngineError> {
+/// Starts the numbers of `rands` from the beginning. They go on from one evaluation to the next, so without this a part
+/// would get another shape for what was built before it. Only `rands` with a seed can set them, and this seed gives the
+/// numbers that a new thread begins with.
+fn restart_random_numbers(resolver: &Resolver<'_>) -> Result<(), EngineError> {
+    let seed = f64::from_bits(0x9E37_79B9_7F4A_7C15 ^ 0x2545_F491_4F6C_DD1D);
+    let failed = |reason| EngineError::Internal { reason };
+    let restart = format!("numbers = rands(0, 1, 0, {seed:e});");
+    let program = openrscad_syntax::parse(&restart).map_err(|e| failed(e.message))?;
+    eval_program_with_budget(&program, resolver, "", EVALUATION_BUDGET).map_err(|e| failed(e.message))?;
+    Ok(())
+}
+
+fn evaluate(input: &Input<'_>) -> Result<(EvalOutput, Program, Vec<String>), EngineError> {
     let text = &*input.text()?;
     let mut program = openrscad_syntax::parse(text)
         .map_err(|e| EngineError::Source { line: source::line_of(text, e.span.start), reason: e.message })?;
     let mut warnings = source::apply_overrides(&mut program, input.overrides);
     let dir = folder(input.path);
-    let output = eval_program_with_budget(&program, &Resolver(input.files), dir, EVALUATION_BUDGET)
+    let resolver = Resolver(input.files);
+    restart_random_numbers(&resolver)?;
+    let output = eval_program_with_budget(&program, &resolver, dir, EVALUATION_BUDGET)
         .map_err(|e| error_at(text, e.span, e.message))?;
     warnings.extend(output.warnings.iter().map(|w| match &w.span {
         Some(span) => format!("Line {}: {}", source::line_of(text, span.start), w.message),
         None => w.message.clone(),
     }));
-    Ok((output, warnings))
+    Ok((output, program, warnings))
 }
 
 impl Kernel for OpenRscad {
@@ -135,12 +151,14 @@ impl Kernel for OpenRscad {
     }
 
     fn plan(&self, input: &Input<'_>, stop: &Stop) -> Result<Plan, EngineError> {
-        let (output, warnings) = evaluate(input)?;
+        let (output, program, warnings) = evaluate(input)?;
         stop.check()?;
+        let names = Modules::of(&program).names(&output.node);
         let parts = parts::split(output.node)
             .into_iter()
-            .map(|piece| Part {
-                name: None,
+            .zip(names)
+            .map(|(piece, name)| Part {
+                name,
                 recipe: Arc::new(Subtree::new(piece.node, Arc::clone(&self.kept))),
                 transform: piece.transform,
                 color: piece.color,
@@ -153,7 +171,7 @@ impl Kernel for OpenRscad {
     }
 
     fn export(&self, input: &Input<'_>, format: ExportFormat, stop: &Stop) -> Result<Vec<u8>, EngineError> {
-        let (output, _) = evaluate(input)?;
+        let (output, ..) = evaluate(input)?;
         stop.check()?;
         let node: &Node = &output.node;
         let (mesh, diagnostics) =
@@ -174,7 +192,7 @@ impl Kernel for OpenRscad {
     }
 
     fn measure(&self, input: &Input<'_>, most: usize, stop: &Stop) -> Result<Measured, EngineError> {
-        let (output, _) = evaluate(input)?;
+        let (output, ..) = evaluate(input)?;
         stop.check()?;
         let text = &*input.text()?;
         let outline = crate::engine::model_outline(text.to_owned());

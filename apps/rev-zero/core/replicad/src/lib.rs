@@ -24,6 +24,8 @@ pub enum Error {
     Script { path: String, fault: Fault },
     Failed(String),
     Stopped,
+    /// Says nothing about the model. The next run may do better.
+    OutOfMemory,
 }
 
 /// Asked between steps, from any thread. `true` ends the work.
@@ -37,6 +39,20 @@ pub struct Part {
     pub color: Option<[f64; 4]>,
     /// What the model calls it. Empty when it does not.
     pub title: String,
+    /// The shape it is a copy of.
+    pub whole: Piece,
+    /// If it is a compound, each shape that the script put into it. Otherwise empty.
+    pub pieces: Vec<Piece>,
+}
+
+/// A shape where it was made, and where a part has it. Copies share the shape and its name, however they were moved,
+/// turned and mirrored.
+pub struct Piece {
+    pub shape: Shape,
+    /// The same on every launch for the same steps.
+    pub name: [u8; 16],
+    /// Three rows of a matrix. The fourth is 0, 0, 0, 1.
+    pub placed: [[f64; 4]; 3],
 }
 
 pub struct Model {
@@ -129,6 +145,11 @@ impl Engine {
         // Every function of Replicad that writes text has the word in its name.
         let writes = program.modules.values().any(|it| it.code.contains("text") || it.code.contains("Text"));
         self.0.run(program, values, if writes { FONT } else { "" }, stop)
+    }
+
+    /// The diagonal of the box around all the shapes, in mm.
+    pub fn size(&self, shapes: &[&Shape]) -> Result<f64, Error> {
+        self.0.size(shapes)
     }
 
     /// The outer surface of some shapes, fused when there are several. No triangle strays from the

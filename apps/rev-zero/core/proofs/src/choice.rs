@@ -53,3 +53,17 @@ fn demand_follows_the_likelihoods() {
     kani::assume(less <= quick && more >= demanding);
     assert!(demand(less, more) >= demand(quick, demanding));
 }
+
+#[kani::proof]
+fn a_chosen_device_model_never_leaves() {
+    let ready = kani::any();
+    let answer = route(true, kani::any(), ready);
+    assert!(answer != Route::Tau && (answer == Route::Device) == ready);
+}
+
+#[kani::proof]
+fn auto_always_has_somewhere() {
+    let (named, ready) = (kani::any(), kani::any());
+    let answer = route(false, named, ready);
+    assert!(answer != Route::Nowhere && (answer == Route::Device) == (named && ready));
+}

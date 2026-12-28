@@ -23,6 +23,8 @@ import type { AttachmentClient, AttachmentStore } from '#db/attachment-store.js'
 import { KeyedMutex } from '@taucad/utils/keyed-mutex';
 import { isRecord } from '@taucad/utils/schema';
 import { attachmentReferenceOf, attachmentUrl, isSupportedAttachmentMediaType } from '#utils/attachment.utils.js';
+import type { ChatName } from '@taucad/project-core/stored-chat-id';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 
 const composersRoot = '/.tau/composers';
 
@@ -35,7 +37,7 @@ export const composerRecordPaths = {
    * migrated copy shares with its project id, so no record moves, and which is minted for every row added since W7.
    */
   /** One record per working-copy chat: draft, message edits, tool choice and mode. */
-  chat: (routeKey: string, chatId: string): string => `${composersRoot}/chats/${routeKey}/${chatId}.json`,
+  chat: (routeKey: WorkingCopyId, chatId: ChatName): string => `${composersRoot}/chats/${routeKey}/${chatId}.json`,
   /** One record per working copy holding each chat's read receipt, so the sidebar reads them in one call. */
   unread: (routeKey: string): string => `${composersRoot}/chats/${routeKey}/unread.json`,
   /**

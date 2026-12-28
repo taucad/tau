@@ -1,90 +1,108 @@
 import SwiftUI
 
-/// The picture of a project, as large as the place it is in.
+/// Where a project or an example has its picture, for the one to be found that a finger holds.
+enum ProjectPlace { case list, page }
+
+/// The pictures that are on screen now. Nobody watches it, because it changes with every frame of a scroll.
+final class ProjectPlaces {
+    struct Spot {
+        var frame = CGRect.zero
+        var image: UIImage?
+        /// Which side of the model a turning picture shows.
+        var step: Int?
+    }
+
+    private struct Key: Hashable {
+        let piece: Piece.ID
+        let place: ProjectPlace
+    }
+
+    private var spots: [Key: Spot] = [:]
+    /// What the bars leave of the page.
+    var page: CGRect?
+
+    func spot(of piece: Piece.ID, in place: ProjectPlace) -> Spot? { spots[Key(piece: piece, place: place)] }
+    func leave(_ piece: Piece.ID, in place: ProjectPlace) { spots[Key(piece: piece, place: place)] = nil }
+    func put(_ frame: CGRect, of piece: Piece.ID, in place: ProjectPlace) { spots[Key(piece: piece, place: place), default: Spot()].frame = frame }
+    func show(_ image: UIImage?, step: Int?, of piece: Piece.ID, in place: ProjectPlace) {
+        let key = Key(piece: piece, place: place)
+        spots[key, default: Spot()].image = image
+        spots[key, default: Spot()].step = step
+    }
+}
+
+/// A project or an example that a finger has picked up or tapped, and where it was.
+struct Peek: Identifiable {
+    let id = UUID()
+    let piece: Piece.ID
+    /// The project that the viewer shows in the end. An example has none before its copy is made.
+    var project: UUID?
+    let place: ProjectPlace
+    let spot: ProjectPlaces.Spot
+    /// It goes straight to the viewer, without a card on the way.
+    let opens: Bool
+    /// What could be seen of the place it was in. A picture half under a bar comes out from under it.
+    let window: CGRect?
+}
+
+/// The picture of a project or an example, as large as the place it is in.
 struct StillPicture: View {
-    let project: UUID
+    let piece: Piece.ID
+    let place: ProjectPlace
     @Environment(AppModel.self) private var app
-    @State private var image: UIImage?
 
     var body: some View {
+        let still = app.stills[piece]
         ZStack {
-            if let image {
-                Image(uiImage: image).resizable().scaledToFill()
-            } else {
-                Image(systemName: "cube").font(.largeTitle).foregroundStyle(.tertiary)
+            if let image = still?.image {
+                Image(uiImage: image).resizable().scaledToFill().opacity(app.spinner.shows(piece) ? 0 : 1)
+            } else if still != nil {
+                Image(systemName: "cube").placeholder(in: Theme.tile)
             }
+            SpinPicture(piece: piece, isHere: app.peek?.piece != piece)
         }
         .accessibilityHidden(true)
-        // The count rises when the picture is written, which is after the page is already back on screen.
-        .task(id: app.pictures[project, default: 0]) {
-            // The file is written when a project closes, so the open one is drawn as it is now.
-            if app.document?.id == project, let scene = app.document?.scene, let now = app.renderer?.thumbnail(of: scene, size: 512) {
-                image = UIImage(data: now)
-                return
-            }
-            image = await Self.read(app.store.thumbnail(of: project))
-        }
+        // Its version rises when the picture is written, which is after the page is already back on screen.
+        .onChange(of: app.still(of: piece), initial: true) { if let want = $1 { app.stills.show(want) } }
+        .onDisappear { app.stills.leave(piece) }
+        .modifier(PickedUp(piece: piece, place: place, image: still?.image, step: nil))
     }
 
-    /// Unpacked at the size of a tile: a grid of full pictures is how a project list runs out of memory.
-    @concurrent private nonisolated static func read(_ file: URL) async -> UIImage? {
-        await UIImage(contentsOfFile: file.path(percentEncoded: false))?.byPreparingThumbnail(ofSize: CGSize(width: 512, height: 512))
+    static func picture(of piece: Piece.ID, in app: AppModel) async -> UIImage? {
+        let project: UUID
+        switch piece {
+        case .project(let id): project = id
+        case .example(let id):
+            guard let file = Example.with(id: id)?.picture else { return nil }
+            return await Stills.image(in: file)
+        }
+        // The file is written when a project closes, so the open one is drawn as it is now.
+        if app.document?.id == project, let scene = app.document?.scene, let now = app.renderer?.thumbnail(of: scene, size: 512) {
+            return UIImage(data: now)
+        }
+        return await Stills.image(in: app.store.thumbnail(of: project))
     }
 }
 
-/// Its name, and when it was last changed.
-struct ProjectCaption: View {
-    let project: Project
-    @Environment(\.dynamicTypeSize) private var textSize
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 4) {
-                Text(project.name).font(.subheadline.weight(.medium)).lineLimit(textSize.isAccessibilitySize ? 3 : 1)
-                if project.isPinned { Image(systemName: "pin.fill").font(.caption2).foregroundStyle(.secondary).accessibilityLabel("Pinned") }
-            }
-            Text(project.updatedAt, format: .relative(presentation: .named)).font(.caption).foregroundStyle(.secondary)
-        }
-    }
-}
-
-/// What a long hold on a project shows: the model large enough to know it by, without opening it.
-struct ProjectPreview: View {
-    let project: Project
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            StillPicture(project: project.id)
-                .frame(width: Self.side, height: Self.side)
-                .clipped()
-            ProjectCaption(project: project).padding(.horizontal, Theme.pad).padding(.vertical, Theme.gap)
-        }
-        .frame(width: Self.side)
-        .background(Theme.card)
-    }
-
-    private static let side: CGFloat = 240
-}
-
-/// The same long hold wherever a project is listed.
-private struct ProjectMenu: ViewModifier {
-    let project: Project
-    @Binding var doomed: Project?
+/// A picture that a long hold picks up. While it is in the air it is not in its place, so there is only ever one.
+struct PickedUp: ViewModifier {
+    let piece: Piece.ID
+    let place: ProjectPlace
+    let image: UIImage?
+    let step: Int?
     @Environment(AppModel.self) private var app
 
     func body(content: Content) -> some View {
-        content.contextMenu { // NATIVE: a touch beside it closes it, and what was held is where it was
-            if app.document?.id != project.id {
-                Button("Open", systemImage: "arrow.up.forward") { Task { await app.visit(project) } }
-            }
-            PinButton(project: project)
-            Button("Project settings", systemImage: "gearshape") { app.projectInSettings = project }
-            Button("Delete", systemImage: "trash", role: .destructive) { doomed = project }
-        } preview: {
-            // The system shows it in a place of its own, which knows nothing of the app.
-            ProjectPreview(project: project).environment(app)
-        }
+        content
+            .opacity(isInTheAir ? 0 : 1)
+            // A list that stands beside the viewer is still there when the picture has landed. The row fills again softly.
+            .animation(isInTheAir ? nil : Theme.quick, value: isInTheAir)
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { app.places.put($0, of: piece, in: place) }
+            .onChange(of: image, initial: true) { app.places.show(image, step: step, of: piece, in: place) }
+            .onDisappear { app.places.leave(piece, in: place) }
     }
+
+    private var isInTheAir: Bool { app.peek?.piece == piece && app.peek?.place == place }
 }
 
 struct PinButton: View {
@@ -98,7 +116,8 @@ struct PinButton: View {
     }
 }
 
-private struct DeletesProject: ViewModifier {
+/// The question before a project is deleted.
+struct DeleteQuestion: ViewModifier {
     @Binding var doomed: Project?
     @Environment(AppModel.self) private var app
 
@@ -108,17 +127,61 @@ private struct DeletesProject: ViewModifier {
             titleVisibility: .visible, presenting: doomed
         ) { project in
             Button("Delete project", role: .destructive) { Task { await app.delete(project) } }
-        } message: { _ in
-            Text("It exists only on this device, so this cannot be undone.")
+        } message: { project in
+            Text(app.loss(of: [project]))
         }
     }
 }
 
 extension View {
-    /// A long hold shows the project in a small bubble, with what can be done to it. `doomed` is what
-    /// `deletesProject` then asks about.
-    func projectMenu(_ project: Project, doomed: Binding<Project?>) -> some View { modifier(ProjectMenu(project: project, doomed: doomed)) }
+    /// A long hold picks it up and shows it larger, with what can be done to it.
+    func picksUp(_ piece: Piece.ID, in place: ProjectPlace, isEnabled: Bool = true) -> some View {
+        modifier(PicksUp(piece: piece, place: place, isEnabled: isEnabled))
+    }
 
     /// Asks before a project is deleted.
-    func deletesProject(_ doomed: Binding<Project?>) -> some View { modifier(DeletesProject(doomed: doomed)) }
+    func deletesProject(_ doomed: Binding<Project?>) -> some View { modifier(DeleteQuestion(doomed: doomed)) }
+}
+
+private struct PicksUp: ViewModifier {
+    let piece: Piece.ID
+    let place: ProjectPlace
+    let isEnabled: Bool
+    @Environment(AppModel.self) private var app
+
+    func body(content: Content) -> some View {
+        content
+            .gesture(Hold(isEnabled: isEnabled) { app.pickUp(piece, from: place) })
+            .accessibilityActions { if isEnabled { Button("Show preview") { app.pickUp(piece, from: place) } } }
+    }
+}
+
+/// The system's own recognizer for a hold, which leaves scrolling, swiping and tapping alone until it is one.
+private struct Hold: UIGestureRecognizerRepresentable {
+    let isEnabled: Bool
+    let action: () -> Void
+
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
+
+    func makeUIGestureRecognizer(context: Context) -> UILongPressGestureRecognizer {
+        let recognizer = UILongPressGestureRecognizer()
+        recognizer.minimumPressDuration = 0.35
+        recognizer.delegate = context.coordinator
+        return recognizer
+    }
+
+    func updateUIGestureRecognizer(_ recognizer: UILongPressGestureRecognizer, context: Context) { recognizer.isEnabled = isEnabled }
+
+    func handleUIGestureRecognizerAction(_ recognizer: UILongPressGestureRecognizer, context: Context) {
+        guard recognizer.state == .began else { return }
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        action()
+    }
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        /// The button beneath has the touch already. A list must not go on scrolling under what was picked up.
+        func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+            !(other is UIPanGestureRecognizer)
+        }
+    }
 }

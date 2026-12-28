@@ -1,6 +1,7 @@
 import { Heading } from '@taucad/ui/components/heading';
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode, Ref } from 'react';
+import type { BrowserPaneTabId } from '@taucad/types/browser-pane-ids';
 import type { BrowserCommand, BrowserSnapshot } from '@taucad/types/browser';
 import {
   ArrowLeft,
@@ -42,7 +43,7 @@ export function BrowserSurface({
   initialPanel = 'page',
 }: {
   readonly snapshot: BrowserSnapshot;
-  readonly tabId?: string;
+  readonly tabId?: BrowserPaneTabId;
   readonly command: (command: BrowserCommand) => Promise<void>;
   readonly error?: string;
   readonly viewportRef?: Ref<HTMLDivElement>;

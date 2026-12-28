@@ -37,6 +37,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./check": "./src/check/index.ts",
+    "./rules": "./src/rules/index.ts",
     "./package.json": "./package.json"
   },
   "publishConfig": {
@@ -51,6 +52,11 @@
         "types": "./dist/check/index.d.mts",
         "import": "./dist/check/index.mjs",
         "default": "./dist/check/index.mjs"
+      },
+      "./rules": {
+        "types": "./dist/rules/index.d.mts",
+        "import": "./dist/rules/index.mjs",
+        "default": "./dist/rules/index.mjs"
       },
       "./package.json": "./package.json"
     },

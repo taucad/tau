@@ -8,8 +8,8 @@ struct RzEngine; struct RzPlan; struct RzShape; struct RzMesh; struct RzFile;
 struct RzStop { bool (*asked)(const void*); const void* who; };
 struct RzText { const char* at; size_t length; };
 struct RzModule { RzText path, code; };
-// Why a call gave no answer.
-enum RzError : uint32_t { RzFine = 0, RzFailed = 1, RzStopped = 2 };
+// Why a call gave no answer. Memory that ran short says nothing about the model: the next call may do better.
+enum RzError : uint32_t { RzFine = 0, RzFailed = 1, RzStopped = 2, RzMemory = 3 };
 
 RzEngine* rz_open(RzText library);
 void rz_close(RzEngine*);
@@ -24,12 +24,21 @@ RzPlan* rz_run(RzEngine*, const RzModule* modules, size_t count, RzText entry, R
 RzError rz_plan_error(const RzPlan*, RzText* message, RzText* trace);
 size_t rz_plan_parts(const RzPlan*);
 const RzShape* rz_plan_part(const RzPlan*, size_t, uint8_t name[16], double color[4], bool* painted, RzText* title);
+// What a part is a copy of. Copies of one shape have one name, wherever they are.
+struct RzPiece { const RzShape* shape; uint8_t name[16]; double move[12]; };  // `move` is three rows of four
+RzPiece rz_plan_whole(const RzPlan*, size_t part);
+// The same for each shape that was put into the part, if it is a compound that a script made.
+size_t rz_plan_pieces(const RzPlan*, size_t part);
+RzPiece rz_plan_piece(const RzPlan*, size_t part, size_t);
 size_t rz_plan_echoes(const RzPlan*);
 RzText rz_plan_echo(const RzPlan*, size_t);
 void rz_plan_free(RzPlan*);
 
 RzShape* rz_shape_share(const RzShape*);
 void rz_shape_free(RzShape*);
+
+// The diagonal of the box around all the shapes, in mm. From their exact surfaces, so a little generous.
+RzError rz_size(RzEngine*, const RzShape* const* shapes, size_t count, double* size);
 
 // Triangles of one shape, or of several fused into one. They face outward.
 RzMesh* rz_mesh(RzEngine*, const RzShape* const* shapes, size_t count, double tolerance, double angle, RzStop);

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { workbenchIdSchema } from '@taucad/workbench';
+import { workbenchViewIdSchema } from '@taucad/workbench';
 import { rootedFilePathSchema } from '#schemas/rooted-path.schema.js';
 import { sourceRevisionSchema } from '#schemas/tools/source-revision.schema.js';
 import { parameterOverridesSchema } from '#schemas/tools/parameter.tool.schema.js';
@@ -73,7 +73,7 @@ export const screenshotInputSchema = z
       .describe(
         'Source file path of the geometry unit to screenshot (e.g. "main.ts", "lib/bracket.scad"). Required unless workbenchView names a view.',
       ),
-    workbenchView: workbenchIdSchema
+    workbenchView: workbenchViewIdSchema
       .optional()
       .describe(
         'A view id arrange_workbench wrote (.tau/workbench/views/<id>.json): capture its file, kernel view, camera, field of view, section cuts and display, as the viewer shows them.',

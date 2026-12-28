@@ -1,6 +1,6 @@
 /**
- * Shading constants shared by the presentation board's slabs (`board-geometry.ts`) and relief surfaces
- * (`engine/board-relief.ts`).
+ * Shading constants shared by the presentation board's slabs (`board-geometry.ts`), relief surfaces
+ * (`engine/board-relief.ts`) and part markings (`engine/markings.ts`).
  */
 
 /**

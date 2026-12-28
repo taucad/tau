@@ -16,6 +16,8 @@ import {
 import type { OwnerInFlightCap, OwnerSlot } from '#admission/owner-in-flight.js';
 import { testUserId } from '@taucad/types/testing/user-id.fixture';
 import type { UserId } from '@taucad/types/user-id';
+import { exampleId } from '@taucad/ids/testing';
+import { gitInstanceIdSchema } from '#git-ids.js';
 
 const redisReachable = async (url: string | undefined): Promise<boolean> => {
   if (url === undefined) {
@@ -183,7 +185,7 @@ describe.skipIf(!(await redisReachable(process.env.REDIS_URL)))('the Redis cap',
     } = {},
   ) => {
     const cap = new RedisOwnerInFlightCap(client, {
-      instanceId: `test-${randomBytes(4).toString('hex')}`,
+      instanceId: exampleId(gitInstanceIdSchema, `test-${randomBytes(4).toString('hex')}`),
       keyPrefix: `test:da6:${randomBytes(4).toString('hex')}`,
       ...options,
     });
@@ -196,11 +198,11 @@ describe.skipIf(!(await redisReachable(process.env.REDIS_URL)))('the Redis cap',
   it('is one cap across Machines: two processes together hold at most ten of one owner’s requests', async () => {
     const keyPrefix = `test:da6:${randomBytes(4).toString('hex')}`;
     const one = new RedisOwnerInFlightCap(client, {
-      instanceId: 'machine-one',
+      instanceId: exampleId(gitInstanceIdSchema, 'machine-one'),
       keyPrefix,
     });
     const two = new RedisOwnerInFlightCap(client, {
-      instanceId: 'machine-two',
+      instanceId: exampleId(gitInstanceIdSchema, 'machine-two'),
       keyPrefix,
     });
     caps.push(one, two);
@@ -263,7 +265,7 @@ describe.skipIf(!(await redisReachable(process.env.REDIS_URL)))('the Redis cap',
           throw new Error('connection lost');
         },
       } as unknown as Redis,
-      { instanceId: 'broken' },
+      { instanceId: exampleId(gitInstanceIdSchema, 'broken') },
     );
     caps.push(broken);
     const slot = await broken.acquire(testUserId('user_da6_broken'), 'push');

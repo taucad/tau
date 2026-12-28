@@ -9,13 +9,16 @@ import { parseEventLog, serializeLogEvent } from '#log/serialization.js';
 import { reduceEventLog } from '#log/reducer.js';
 import type { AgentLogEvent, LogEventBase, MessageAppendedEvent, ProviderMessage } from '#log/event-types.js';
 import { testMessageId, testModelAttemptId, testToolCallId } from '#test/wire-ids.fixture.js';
+import { storedRunIdSchema, storedCreditOperationIdSchema } from '#wire/stored-ids.js';
+import { interruptIdSchema } from '#wire/ids.js';
+import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
 
 const base = (sequence: number): LogEventBase => ({
   version: 1,
   leaderEpoch: 'epoch-a',
   sequence,
   recordedAt: '2026-08-31T00:00:00.000Z',
-  runId: 'run-a',
+  runId: storedRunIdSchema.parse('run-a'),
 });
 
 /** A lifecycle row of run `run-a`: `admitted` at 0, `running` after. */
@@ -96,19 +99,23 @@ describe('event-log reducer properties', () => {
       type: 'model.invocation-prepared',
       attemptId: testModelAttemptId('attempt-1'),
       purpose: 'generation',
-      modelId: 'model-1',
+      modelId: modelRouteIdSchema.parse('model-1'),
     };
     const bound: AgentLogEvent = {
       ...base(1),
       type: 'model.invocation-bound',
       attemptId: testModelAttemptId('attempt-1'),
-      operationId: 'operation-1',
+      operationId: storedCreditOperationIdSchema.parse('operation-1'),
       status: 'pending',
     };
     expect(reduceEventLog([prepared, bound])).toEqual([]);
     expect(() => reduceEventLog([{ ...bound, sequence: 0 }])).toThrow('must be prepared before binding');
     expect(() =>
-      reduceEventLog([prepared, bound, { ...bound, sequence: 2, operationId: 'operation-2', status: 'terminal' }]),
+      reduceEventLog([
+        prepared,
+        bound,
+        { ...bound, sequence: 2, operationId: storedCreditOperationIdSchema.parse('operation-2'), status: 'terminal' },
+      ]),
     ).toThrow('cannot bind to two operations');
   });
 
@@ -133,7 +140,7 @@ describe('event-log reducer properties', () => {
     const projection: AgentLogEvent = {
       ...base(3),
       type: 'turn.history-projection-committed',
-      runId: 'run-b',
+      runId: storedRunIdSchema.parse('run-b'),
       retainedMessageIds: [events[0]!.message.id],
       message: projected,
       context: { version: 1, systemPrompt: 'system', initialMessages: [], postCompactionMessages: [] },
@@ -178,7 +185,7 @@ describe('event-log reducer properties', () => {
       {
         ...base(2),
         type: 'interrupt.recorded',
-        interruptId: 'interrupt-1',
+        interruptId: interruptIdSchema.parse('interrupt-1'),
         phase: 'requested',
         reason: 'approval',
         payload: { tool: 'inspect' },
@@ -194,7 +201,7 @@ describe('event-log reducer properties', () => {
     const rewind: AgentLogEvent = {
       ...base(4),
       type: 'history.rewound',
-      runId: 'run-retry',
+      runId: storedRunIdSchema.parse('run-retry'),
       trigger: 'retry',
       retainedMessageIds: events.slice(0, 2).map((event) => event.message.id),
     };
@@ -301,7 +308,7 @@ describe('event-log appender durability', () => {
       leaderEpoch: 'e00',
       sequence: 0,
       recordedAt: '2026-09-01T00:00:00.001Z',
-      runId: 'r3',
+      runId: storedRunIdSchema.parse('r3'),
       type: 'run.lifecycle',
       state: 'failed',
       detail: { message: 'rate', code: 'RATE_LIMITED' },
@@ -432,7 +439,7 @@ describe('event-log appender durability', () => {
     const log = await createEventLogAppender(withLength(storage));
     const record = await createSessionRecord({
       log,
-      runId: 'run-concurrent',
+      runId: storedRunIdSchema.parse('run-concurrent'),
       leaderEpoch: 'epoch-concurrent',
       now: () => '2026-09-01T00:00:00.000Z',
     });

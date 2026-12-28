@@ -21,6 +21,14 @@ nonisolated enum TauService: String, Sendable {
         }
     }
 
+    /// Where the files of downloaded models are, each named by its hash.
+    var files: URL {
+        switch self {
+        case .production: Self.url("https://dependencies.tau.new")
+        case .staging: Self.url("https://dependencies.taucad.dev")
+        }
+    }
+
     /// The name something of this service's is stored under. Production has the plain name.
     func key(_ name: String) -> String { self == .production ? name : "\(name).\(rawValue)" }
 
@@ -30,6 +38,7 @@ nonisolated enum TauService: String, Sendable {
 nonisolated enum Configuration {
     static let api = TauService.current.api
     static let web = TauService.current.web
+    static let files = TauService.current.files
     /// From Info.plist. The same pack serves both services.
     static let contentPack = (Bundle.main.object(forInfoDictionaryKey: "RevZeroContentPack") as? String).flatMap { URL(string: $0) } ?? URL(filePath: "/")
 }

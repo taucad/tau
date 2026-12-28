@@ -29,7 +29,7 @@ pub enum TurnDecision {
     FinishFlawed,
     /// The person pressed stop.
     Stopped,
-    /// Too many steps, or the same failure again and again.
+    /// One failure after another. Work that gets somewhere has no limit.
     GiveUp,
 }
 
@@ -37,7 +37,6 @@ pub enum TurnDecision {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(not(kani), derive(uniffi::Record))]
 pub struct TurnState {
-    pub steps: u32,
     /// Tool failures in a row.
     pub failures: u32,
     /// Times the findings were sent back.
@@ -47,7 +46,6 @@ pub struct TurnState {
     pub told: bool,
 }
 
-pub const MAXIMUM_TURN_STEPS: u32 = 24;
 pub const MAXIMUM_FAILURES_IN_A_ROW: u32 = 5;
 pub const MAXIMUM_REPAIRS: u32 = 3;
 
@@ -61,21 +59,20 @@ pub struct TurnStep {
 /// A turn begins with nothing changed, so there is nothing to check.
 #[cfg_attr(not(kani), uniffi::export)]
 pub fn turn_initial() -> TurnState {
-    TurnState { steps: 0, failures: 0, repairs: 0, verdict: Verdict::Sound, told: false }
+    TurnState { failures: 0, repairs: 0, verdict: Verdict::Sound, told: false }
 }
 
 /// The model answered.
 #[cfg_attr(not(kani), uniffi::export)]
 pub fn turn_step(state: TurnState, wants_tools: bool, stopped: bool) -> TurnStep {
-    let next = TurnState { steps: state.steps.saturating_add(1), ..state };
     if stopped {
-        TurnStep { next, decision: TurnDecision::Stopped }
+        TurnStep { next: state, decision: TurnDecision::Stopped }
     } else if !wants_tools {
-        settle(next)
-    } else if next.steps >= MAXIMUM_TURN_STEPS || next.failures >= MAXIMUM_FAILURES_IN_A_ROW {
-        TurnStep { next, decision: TurnDecision::GiveUp }
+        settle(state)
+    } else if state.failures >= MAXIMUM_FAILURES_IN_A_ROW {
+        TurnStep { next: state, decision: TurnDecision::GiveUp }
     } else {
-        TurnStep { next, decision: TurnDecision::RunTools }
+        TurnStep { next: state, decision: TurnDecision::RunTools }
     }
 }
 
@@ -93,9 +90,7 @@ fn settle(state: TurnState) -> TurnStep {
     let decision = match state.verdict {
         Verdict::Unchecked => TurnDecision::Check,
         Verdict::Sound => TurnDecision::Finish,
-        Verdict::Doubtful | Verdict::Broken
-            if !state.told && state.repairs < MAXIMUM_REPAIRS && state.steps < MAXIMUM_TURN_STEPS =>
-        {
+        Verdict::Doubtful | Verdict::Broken if !state.told && state.repairs < MAXIMUM_REPAIRS => {
             let next = TurnState { repairs: state.repairs + 1, told: true, ..state };
             return TurnStep { next, decision: TurnDecision::Repair };
         }
@@ -104,6 +99,13 @@ fn settle(state: TurnState) -> TurnStep {
         Verdict::Doubtful | Verdict::Broken => TurnDecision::FinishFlawed,
     };
     TurnStep { next: state, decision }
+}
+
+/// The person's words went in during the turn. They are a new request, so it has as much room as any other. What is known
+/// about the model stays as it is.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn turn_heard(state: TurnState) -> TurnState {
+    TurnState { failures: 0, repairs: 0, ..state }
 }
 
 /// Count one tool result. `changed` means the tool changed the model.

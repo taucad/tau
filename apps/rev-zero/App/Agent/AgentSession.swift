@@ -2,32 +2,104 @@ import Foundation
 import Observation
 import RevZeroCore
 
-/// One request at a time, from what the person said to a finished change.
+/// One request at a time in one project, from what the person said to a finished change.
+///
+/// Each project at work has a session of its own, so several go on at once. The one on the screen is `AppModel.agent`.
 ///
 /// Earlier turns are replayed as plain words and the model's current text is sent fresh with each request.
 /// Nothing stale can be edited, and a long conversation stays cheap.
 @Observable
 final class AgentSession {
+    /// The project it works on, whether the person sees it or not. `nil` before there is one, and once its work off the
+    /// screen is over. Everything here reads the project through this, never through what is on the screen.
+    private(set) var document: ModelDocument?
+    /// Which project that is, or was last.
+    private(set) var project: UUID?
+    /// On its way to be put away, once nothing has come for a moment.
+    @ObservationIgnored var resting: Task<Void, Never>?
+    /// Being saved for the last time.
+    @ObservationIgnored var closing: Task<Void, Never>?
+    /// Whether anybody works for it, or will again without the person.
+    var isAtWork: Bool { isWorking || team?.goesOn == true }
+
     private(set) var isWorking = false
-    /// What it is doing, in a few words.
-    private(set) var progress = ""
+    /// When the request under way began.
+    private(set) var began: Date?
+    /// What it is doing, in a few words. Screens show it through `activity`.
+    private(set) var progress = "" {
+        didSet { if progress != oldValue { away.say(progress) } }
+    }
+    /// What was done for the request under way.
+    private(set) var log: WorkLog?
     /// The reply as it arrives, and the last one until it is dismissed.
     private(set) var reply = ""
     private(set) var problem: String?
     /// True when `problem` is that nobody is signed in.
     private(set) var needsSignIn = false
+    /// True when `problem` is that the account has too little credit.
+    private(set) var needsCredit = false
+    /// True when `problem` is the question whether requests may go to an outside AI.
+    private(set) var needsPermission = false
+    /// The companies that question names.
+    private(set) var recipients: [String] = []
+    /// True when `problem` is that the request ended while the person was in another app.
+    private(set) var canGoOn = false
+    /// How the device would make what this request asks for. `either` when it is no new model, or is not clear.
+    private(set) var making = Making.either
+
+    /// Sent while the assistant works, in order. `followStep` in the core says when they go in.
+    private(set) var waiting: [FollowUp] = []
+    /// Why something sent while the assistant works was not taken.
+    private(set) var objection: String?
+    /// What the bar holds.
+    var draft = Draft()
+    /// Counts what came back into `draft`, for the bar to open.
+    private(set) var returns = 0
 
     /// Another model to offer, when the one the person chose did not answer.
     private(set) var alternative: String?
+    /// A model on this device to offer for one request, when Tau could not answer it. It never takes over by itself.
+    private(set) var standIn: String?
 
     private struct Request {
         var words: String
         var pictures: [Attachment]
+        /// The question it answers with a tap.
+        var answers: ChatEntry.ID?
         /// Whether the conversation has it already.
         var isSaid = false
         /// Whether the person wants the assistant for it, and not a quick change.
         var isForAssistant = false
+        /// The model on this device the person wants for this request alone.
+        var standIn: String?
+        /// Whether some of it may be done already.
+        var isResumed = false
+        /// What the project's agents are to do, when it is not to begin something new.
+        var team = TeamPart.new
+
+        /// Asked again, it has all that was said during it.
+        mutating func take(in messages: [FollowUp]) {
+            words = ([words] + messages.map(\.words)).filter { !$0.isEmpty }.joined(separator: "\n\n")
+            pictures = Array((pictures + messages.flatMap(\.pictures)).prefix(Attachment.limit))
+        }
     }
+
+    private enum TeamPart {
+        /// The words are new.
+        case new
+        /// They stand still, and the person says to go on.
+        case held
+        /// They have gone on by themselves: an agent reported to the coordinator.
+        case woken
+    }
+
+    /// What the assistant asks the person at the end of this request.
+    @ObservationIgnored private var asking: Asking?
+
+    /// The agents of the open project. The assistant that talks with the person is one of them.
+    private(set) var team: Team?
+    /// Whether the person paused the project. Nothing begins here then.
+    var isPaused: Bool { self.document?.project.isPaused == true }
 
     /// Values changed on the device, without the assistant.
     private struct Quick {
@@ -41,61 +113,299 @@ final class AgentSession {
 
     /// Whether the last request was answered by a quick change that is still the newest one.
     var canTakeBack: Bool {
-        guard let quick, let document = app.document, document.id == quick.project else { return false }
+        guard let quick, let document = self.document, document.id == quick.project else { return false }
         return editIsCurrent(base: quick.revision, current: document.revision)
     }
 
+    /// A command done or a question answered on the device, without the assistant.
+    private struct Obeyed {
+        var request: Request
+        /// The change it took back or made again, to be reversed when the words were read wrongly.
+        var step: (command: Command, project: UUID, revision: UInt64)?
+    }
+    private var obeyed: Obeyed?
+
+    /// An example that already is what was asked for, and the request it was found for.
+    private var offer: (example: Example, request: UInt64)?
+    /// Counts the requests.
+    private var count: UInt64 = 0
+
+    /// The example to show beside the work, while the work goes on.
+    var example: Example? {
+        offer.flatMap { offerStands(offeredFor: $0.request, current: count, isWorking: isWorking) ? $0.example : nil }
+    }
+
+    /// Whether the assistant can still have the last request, which the app answered by itself.
+    var canAskInstead: Bool { canTakeBack || obeyed != nil }
+
+    /// What a request may wait for the readings on the device, all together. After that the assistant gets it.
+    private static let patience = Duration.milliseconds(1_500)
+
     /// Whether the model has answered anything to this request. From then on another one cannot take over unseen.
     @ObservationIgnored private var hasAnswer = false
-    /// What to ask again with `alternative`.
+    /// What the person was not told yet of the request under way.
+    @ObservationIgnored var lastWords = LastWords()
+    /// Whether the system ended the request while the app was away.
+    @ObservationIgnored private var wasCutShort = false
+    /// Whether the person paused the project during the request, which the assistant has alone.
+    @ObservationIgnored private var wasHeld = false
+    private var away: AwayWork { app.away }
+    /// What to ask again with `alternative` or `standIn`, after it was cut short, or once there is credit or permission.
     @ObservationIgnored private var unanswered: Request?
     @ObservationIgnored private var task: Task<Void, Never>?
+    /// What went in during this request.
+    @ObservationIgnored private var heard: [FollowUp] = []
+    /// What the conversation gets once there is a project to have one.
+    @ObservationIgnored private var unsaid: [ChatEntry] = []
+    /// For messages that are passed on.
+    @ObservationIgnored var sent = SentPictures()
+    /// How far the app is with a project for a request that began without one.
+    @ObservationIgnored private var placing = Placing.idle
+    @ObservationIgnored private var naming: Task<Void, Never>?
+    /// The person's choice of a model when this request began.
+    @ObservationIgnored private var chosen: String?
+    /// The project is about to be left, so nothing that waits may begin.
+    @ObservationIgnored private var isLeaving = false
+    /// The answer that is being given to the assistant's own question, and the model that gives it.
+    @ObservationIgnored private var answering: (task: Task<Reply, any Error>, model: String)?
+    /// Whether the person broke that answer off to have a message read.
+    @ObservationIgnored private var isBrokenOff = false
     /// Words that arrived and are not on the screen yet.
     @ObservationIgnored private var arrived: [Character] = []
     @ObservationIgnored private var writing: Task<Void, Never>?
-    @ObservationIgnored private unowned let app: AppModel
+    @ObservationIgnored unowned let app: AppModel
 
     init(app: AppModel) { self.app = app }
 
-    func send(_ words: String, pictures: [Attachment] = []) {
+    /// While the assistant works this waits for the first moment that does not interrupt it. Returns false when it was
+    /// not taken, and `objection` says why.
+    @discardableResult
+    func send(_ words: String, pictures: [Attachment] = [], answering question: ChatEntry.ID? = nil) -> Bool {
         let words = words.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !words.isEmpty || !pictures.isEmpty else { return }
-        start(Request(words: words.isEmpty ? "Use this picture." : words, pictures: pictures))
+        guard !words.isEmpty || !pictures.isEmpty else { return false }
+        let message = FollowUp(words: words.isEmpty ? "Use this picture." : words, pictures: pictures, answers: question)
+        objection = nil
+        guard !isPaused else {
+            objection = "This project is paused. Resume it to go on."
+            return false
+        }
+        guard isWorking else {
+            // The device would read an answer without its question as a command of its own.
+            start(Request(words: message.words, pictures: message.pictures, answers: question, isForAssistant: question != nil))
+            return true
+        }
+        if let refusal = Refusals.reason(for: message.words) {
+            objection = refusal.plain
+            return false
+        }
+        if follow(.sent) == .wait { waiting.append(message) }
+        handOver()
+        return true
+    }
+
+    func dismissObjection() { objection = nil }
+
+    // MARK: - Its own questions
+
+    /// The assistant ends its turn with this question. `nil` takes it back.
+    func ask(_ question: Asking?) { asking = question }
+
+    /// The person takes one of the answers the assistant offers, or another one later.
+    func answer(_ id: ChatEntry.ID, with choice: String) {
+        guard let entry = self.document?.project.chat.first(where: { $0.id == id }), let question = entry.question, question.answer != choice else { return }
+        switch self.document?.settle(id, .personAnswered, answer: choice) {
+        case .deliver: send(choice, answering: id)
+        case .correct: send("I decided otherwise. \(entry.text) \(choice)")
+        default: break
+        }
+    }
+
+    /// Put the question into the conversation, where it is answered, and into the note over the bar.
+    private func sayQuestion(by model: String?, staysHere: Bool? = nil, work: WorkLog? = nil) -> Bool {
+        guard let asking, let document = self.document else { return false }
+        self.asking = nil
+        // It asks something else now.
+        if let open = document.openQuestion { document.settle(open.id, .dropped) }
+        document.say(asking.entry(from: 0, by: model, staysHere: staysHere, work: work))
+        return true
+    }
+
+    // MARK: - What waits
+
+    /// Those that wait here, and not with the project's agents.
+    private var kept: [FollowUp] { waiting.filter { !$0.isHanded } }
+
+    private func follow(_ event: FollowEvent) -> FollowEffect {
+        followStep(state: FollowState(isWorking: isWorking, waiting: UInt32(kept.count)), event: event).effect
+    }
+
+    /// The person wants to change it before it goes in.
+    func takeBack(_ id: FollowUp.ID) {
+        guard let message = kept.first(where: { $0.id == id }) else { return }
+        waiting.removeAll { $0.id == id }
+        draft.take(back: message)
+        returns += 1
+    }
+
+    /// Whose choice of a model counts: this session's project, also while another one is on screen.
+    private var own: Project? { self.document?.project }
+
+    /// Whether the person can have it read at once. The project's agents would all have to stop for a message that may not
+    /// go to them, and that is for the stop button.
+    func canHurry(_ message: FollowUp) -> Bool { message.isHanded || team?.isAttending != true }
+
+    /// The person does not want it to wait. An answer that is being given is broken off and asked for again with the message.
+    /// Tools that run are left to finish, so no change is half made, and the message goes in right after them.
+    func hurry(_ id: FollowUp.ID) {
+        guard let place = waiting.firstIndex(where: { $0.id == id }), canHurry(waiting[place]) else { return }
+        guard !waiting[place].isHanded else {
+            team?.cutIn()
+            return
+        }
+        switch follow(.hurried(canJoin: answering.map { canJoin($0.model) } ?? true)) {
+        case .cutIn:
+            isBrokenOff = answering != nil
+            answering?.task.cancel()
+        case .takeOver:
+            waiting.insert(waiting.remove(at: place), at: 0)
+            stop()
+        case .none, .begin, .wait, .join, .next, .giveBack, .keep: break
+        }
+    }
+
+    /// Whether what waits may go to the model that is at work. Not when the person has picked another one since, which
+    /// can be one on this device so that nothing leaves it.
+    private func canJoin(_ model: String) -> Bool {
+        !ModelCatalog.isOnDevice(model) && app.models.choice(app.content.pack, in: own) == chosen
+            && (app.models.canSee(model) || kept.allSatisfy(\.pictures.isEmpty))
+    }
+
+    /// The assistant is about to be asked, so this is the moment for what waits.
+    private func join(_ model: String) -> [JSONValue] {
+        guard follow(.asking(canJoin: canJoin(model))) == .join else { return [] }
+        let joining = kept
+        waiting.removeAll { !$0.isHanded }
+        hear(joining)
+        return joining.flatMap(\.blocks)
+    }
+
+    /// These are part of the request now.
+    private func hear(_ messages: [FollowUp]) {
+        heard += messages
+        for message in messages {
+            let entry = ChatEntry(message.words, with: message.pictures, answers: message.answers)
+            sent.keep(message.pictures, of: entry.id)
+            unsaid.append(entry)
+        }
+        sayUnsaid()
+    }
+
+    private func sayUnsaid() {
+        guard let document = self.document else { return }
+        for entry in unsaid {
+            // Whatever they write after a question is their answer to it.
+            if entry.role == .person, entry.answers == nil, let open = document.openQuestion { document.settle(open.id, .personAnswered, answer: entry.text) }
+            document.say(entry)
+            savePictures(of: entry, in: document.id)
+        }
+        unsaid = []
+    }
+
+    /// The conversation shows them from these files once the app was closed.
+    func savePictures(of entry: ChatEntry, in project: UUID) {
+        let pictures = sent[entry.id]
+        guard !pictures.isEmpty else { return }
+        Task { await app.store.keep(sent: pictures, of: project) }
+    }
+
+    /// The project's agents have a rule of their own for words that arrive while the coordinator is busy: it reads them
+    /// when it is next asked, and does not end before that.
+    private func handOver() {
+        guard let team, team.isAttending, let model = team.member(0)?.pick.model, canJoin(model) else { return }
+        for place in waiting.indices where !waiting[place].isHanded {
+            waiting[place].isHanded = true
+            team.hear(waiting[place].blocks)
+        }
+    }
+
+    /// The coordinator reads what it was handed. An answer it had finished stays in the conversation.
+    private func handedAreRead(after isAnswered: Bool) {
+        let read = waiting.filter(\.isHanded)
+        guard !read.isEmpty else { return }
+        if isAnswered {
+            finishWriting()
+            if !reply.isEmpty { self.document?.say(ChatEntry(role: .assistant, text: reply, author: team?.member(0)?.pick.model)) }
+            clearReply()
+        }
+        waiting.removeAll(where: \.isHanded)
+        hear(read)
+    }
+
+    /// The request is over. What still waits begins now, or goes back to the person.
+    private func settle(_ end: RequestEnd) {
+        switch follow(.ended(how: end)) {
+        case .next:
+            guard let next = kept.first else { return }
+            waiting.removeAll { $0.id == next.id }
+            isWorking = false
+            start(Request(words: next.words, pictures: next.pictures, answers: next.answers, isForAssistant: next.answers != nil))
+        case .giveBack:
+            for message in kept.reversed() { draft.take(back: message) }
+            waiting = []
+            returns += 1
+        case .keep:
+            hear(kept)
+            waiting = []
+        case .none, .begin, .wait, .join, .cutIn, .takeOver: break
+        }
     }
 
     /// Ask again with the model that was offered. It takes the place of the person's choice, if they made one.
     func retry() {
         guard let alternative, let unanswered, !isWorking else { return }
         // Auto passes over the model that failed by itself.
-        if app.models.choice(app.content.pack) != nil { app.models.choose(alternative) }
+        if app.models.choice(app.content.pack, in: own) != nil { app.choose(alternative, for: own?.id) }
         start(unanswered)
+    }
+
+    /// Ask again on this device, this once. Auto stays chosen.
+    func askHere() {
+        guard let standIn, var request = unanswered, !isWorking else { return }
+        request.standIn = standIn
+        if request.isSaid { self.document?.keepRequestHere() }
+        start(request)
     }
 
     /// Take the quick change back.
     func takeBack() {
         guard canTakeBack, !isWorking else { return }
-        app.document?.undo()
+        self.document?.undo()
         quick = nil
         dismiss()
     }
 
     /// It was read wrongly: take it back, and let the assistant have the same words.
     func askInstead() {
-        guard canTakeBack, !isWorking, var request = quick?.request else { return }
-        takeBack()
+        guard canAskInstead, !isWorking, var request = obeyed?.request ?? quick?.request else { return }
+        if let step = obeyed?.step, let document = self.document, document.id == step.project,
+           editIsCurrent(base: step.revision, current: document.revision) {
+            step.command == .undo ? document.redo() : document.undo()
+        }
+        if obeyed == nil { takeBack() }
+        dismiss()
         (request.isSaid, request.isForAssistant) = (true, true)
         start(request)
     }
 
     /// Change the values a request asks for, when it asks for nothing else. Returns whether it is dealt with.
-    private func change(_ request: Request) async -> Bool {
+    private func change(_ request: Request, within patience: Duration) async -> Bool {
         let last = canTakeBack ? quick?.values ?? [] : []
         quick = nil
-        guard !request.isForAssistant, request.pictures.isEmpty, let document = app.document, !document.isEmpty else { return false }
+        guard !request.isForAssistant, request.pictures.isEmpty, let document = self.document, !document.isEmpty else { return false }
         let base = document.revision
-        let values = await QuickChange.reading(of: request.words, in: document, last: last)
+        let values = await QuickChange.reading(of: request.words, in: document, last: last, within: patience)
         // Stopped, or the project was closed: there is nothing left to answer.
-        guard !Task.isCancelled, app.document === document else { return true }
+        guard !Task.isCancelled, self.document === document else { return true }
         var step = quickStep(phase: .reading, event: .read(understood: values != nil, base: base, current: document.revision))
         guard step.effect == .change, let values else { return false }
         progress = "Adjusting sizes"
@@ -103,7 +413,7 @@ final class AgentSession {
         step = quickStep(phase: step.next, event: .changed(revision: document.revision))
         let revision = document.revision
         await document.settled()
-        guard app.document === document else { return true }
+        guard self.document === document else { return true }
         step = quickStep(phase: step.next, event: .built(succeeded: document.failure == nil, current: document.revision))
         switch step.effect {
         case .answer:
@@ -117,85 +427,572 @@ final class AgentSession {
         }
     }
 
-    private func start(_ request: Request) {
+    /// Do what a request commands, or answer it from the model. Returns whether it is dealt with.
+    private func obey(_ request: Request, within patience: Duration) async -> Bool {
+        // Many of these are about the screen, so they are for the project on it.
+        guard !request.isForAssistant, request.pictures.isEmpty, app.agent === self else { return false }
+        let document = self.document
+        let base = document?.revision ?? 0
+        let command = await QuickCommand.reading(of: request.words, in: app, within: patience)
+        guard !Task.isCancelled, self.document === document else { return true }
+        // Something else was changed meanwhile, and “undo” would take that back.
+        guard app.agent === self, let command, editIsCurrent(base: base, current: document?.revision ?? 0) else { return false }
+        guard let said = await app.obey(command) else { return Task.isCancelled }
+        reply = said
+        obeyed = Obeyed(request: request)
+        if let document, changesModel(command: command.command) {
+            obeyed?.step = (command.command, document.id, document.revision)
+        }
+        return true
+    }
+
+    /// Look for an example beside the assistant's work, which does not wait for it.
+    private func findExample(for words: String) {
+        let request = count
+        Task {
+            guard let example = await ExampleOffer.example(for: words, measurements: app.measurements) else { return }
+            if offerStands(offeredFor: request, current: count, isWorking: isWorking) { offer = (example, request) }
+        }
+    }
+
+    /// Open a copy of the example that was offered, in place of the assistant's work.
+    func openExample() {
+        guard let example else { return }
+        offer = nil
+        Task { do { try await app.open(example, inPlaceOfWork: true) } catch { app.problem = message(for: error) } }
+    }
+
+    /// Nothing has gone out yet. What was asked goes now; a conversation is started by its own button.
+    func allow() {
+        guard needsPermission, !isWorking else { return }
+        app.models.allowed.formUnion(recipients)
+        if let unanswered { start(unanswered) } else { dismiss() }
+    }
+
+    /// The question names every company that a request can go to now, so that a yes is asked for once.
+    private func ask(for company: String) {
+        let voice = app.conversation.isAvailable ? [Sending.voiceRecipient] : []
+        recipients = Set(app.models.recipients + voice + [company]).sorted()
+        needsPermission = true
+    }
+
+    /// Before a spoken conversation, which has no request to wait with.
+    func askPermission(for company: String) {
         guard !isWorking else { return }
+        dismiss()
+        problem = PermissionError.question
+        ask(for: company)
+    }
+
+    /// Ask again after credit was added. It costs some, so only the person's tap does this.
+    func askAgain() {
+        guard needsCredit, let unanswered, !isWorking else { return }
+        start(unanswered)
+    }
+
+    /// Go on with a request that ended while the person was away.
+    func goOn() {
+        guard canGoOn, var request = unanswered, !isWorking else { return }
+        // Not a quick change: that could be made twice.
+        (request.isForAssistant, request.isResumed) = (true, true)
+        start(request)
+    }
+
+    /// The project that was opened, with the agents it had. Some of them may have been at work when it was closed.
+    func meet(_ document: ModelDocument) async {
+        let record = await app.store.team(of: document.id)
+        guard self.document === document, team?.project != document.id else { return }
+        let team = Team(document, record, app: app, session: self)
+        team.onProgress = { [weak self] in self?.progress = $0 }
+        team.onText = { [weak self] text in if let text { self?.write(text) } else { self?.clearReply() } }
+        team.onWake = { [weak self] in
+            guard let self else { return }
+            Task { [weak self] in
+                await self?.finished()
+                self?.start(Request(words: "", pictures: [], isSaid: true, isForAssistant: true, team: .woken))
+            }
+        }
+        team.onHold = { [weak self] cause in
+            guard let self else { return }
+            Task { [weak self] in
+                await self?.finished()
+                // It may go on by now, or have been said already.
+                guard let self, let team = self.team, team.isPaused, !isWorking, !canGoOn else { return }
+                dismiss()
+                if isPaused { return keepForLater() }
+                tell(cause)
+                hold()
+            }
+        }
+        team.onRest = { [weak self] in
+            guard let self, !isWorking else { return }
+            away.end(for: self, succeeded: self.team?.isIdle == true)
+            app.cameToRest(self)
+        }
+        self.team = team
+        team.onRead = { [weak self] isAnswered in self?.handedAreRead(after: isAnswered) }
+        if isPaused { team.hold() }
+        guard !isWorking else { return }
+        if isPaused, let words = document.project.pause?.request, team.isIdle, !canGoOn {
+            // What the assistant alone was asked before the person paused it.
+            canGoOn = true
+            unanswered = Request(words: words, pictures: [], isSaid: true)
+        }
+        guard !team.isIdle else { return }
+        if isPaused { return hold() }
+        // It may have said already what is in the way.
+        if problem == nil { problem = message(for: TeamError.leftOpen) }
+        hold()
+    }
+
+    /// The person can let the agents of the project go on. Buying credit and giving permission have a button of their own.
+    private func hold() {
+        canGoOn = !needsCredit && !needsPermission
+        unanswered = Request(words: "", pictures: [], isSaid: true, isForAssistant: true, team: .held)
+    }
+
+    /// The person paused the project. What is under way stops where it is.
+    func pause() {
+        let isShared = team?.isIdle == false
+        team?.hold()
+        // The agents' own request ends by itself once they stand still.
+        guard isWorking, !isShared else { return }
+        wasHeld = true
+        task?.cancel()
+    }
+
+    /// The person resumed it, so what stood still goes on.
+    func resume() async {
+        // It may not have come to a stand yet.
+        await finished()
+        guard !isPaused else { return }
+        team?.letGo()
+        goOn()
+    }
+
+    /// Agents stand still because the person paused the project, with nobody waiting for the coordinator.
+    private func keepForLater() {
+        hold()
+        self.document?.note { $0.pause?.request = "" }
+    }
+
+    private func start(_ request: Request) {
+        guard !isWorking, !isPaused else { return }
+        // Before anything else reads it, on the device or outside.
+        if let refusal = Refusals.reason(for: request.words) {
+            dismiss()
+            problem = refusal.plain
+            return
+        }
         isWorking = true
+        began = .now
+        // An agent that was woken by a report may have begun already.
+        if log == nil || request.team == .new { log = WorkLog() }
         needsSignIn = false
+        needsCredit = false
+        needsPermission = false
+        canGoOn = false
+        wasCutShort = false
+        wasHeld = false
         alternative = nil
+        standIn = nil
         unanswered = nil
         progress = "Thinking"
         clearReply()
         problem = nil
         hasAnswer = false
-        let entry = ChatEntry(role: .person, text: request.words, pictures: request.pictures.isEmpty ? nil : request.pictures.count)
+        // The project's agents keep their own.
+        lastWords = LastWords()
+        obeyed = nil
+        offer = nil
+        objection = nil
+        heard = []
+        if request.team == .new { asking = nil }
+        chosen = app.models.choice(app.content.pack, in: own)
+        count += 1
+        let staysHere = request.standIn != nil || app.models.isPrivate(app.content.pack, in: own) ? true : nil
+        let entry = ChatEntry(request.words, with: request.pictures, staysHere: staysHere, answers: request.answers)
+        sent.keep(request.pictures, of: entry.id)
         task = Task {
-            let place = app.document?.id
+            let place = self.document?.id
+            var (isHeld, isAnswered) = (false, false)
+            let isNew = self.document?.isEmpty ?? true
             // A request made on the project list belongs to the project it ends up in.
-            if place != nil, !request.isSaid { app.document?.say(entry) }
-            let isDone = await change(request)
+            if !request.isSaid { unsaid = [entry] }
+            if place != nil { sayUnsaid() }
+            let end = ContinuousClock.now + Self.patience
+            let isGoingOn = request.team != .new
+            var isDone = isGoingOn ? false : await change(request, within: Self.patience)
+            if !isDone, !isGoingOn { isDone = await obey(request, within: end - .now) }
             progress = isDone ? "" : "Thinking"
+            if !isDone, !isGoingOn, !Task.isCancelled { findProject(for: request) }
             let pack = app.content.pack
-            let isAuto = app.models.choice(pack) == nil
-            let demand = isAuto && !isDone ? await Router.demand(of: request.words, pictures: request.pictures.count, in: app.document, measurements: app.measurements) : .standard
-            var pick = app.models.pick(for: demand, pack)
+            // Beside the choice of a model, so that the two wait once. A picture has to be understood, which the words
+            // do not show.
+            let kernel = !isDone && !isGoingOn && request.pictures.isEmpty && app.awaitsKernel(in: self.document) ? Task { await KernelChoice.making(of: request.words, measurements: app.measurements) } : nil
+            let isAuto = app.models.choice(pack, in: own) == nil && request.standIn == nil
+            let demand = (isAuto || app.team(in: self.document) == .auto) && !isDone && !isGoingOn ? await Router.demand(of: request.words, pictures: request.pictures.count, in: self.document, measurements: app.measurements) : .standard
+            var pick = request.standIn.map { ModelPick(model: $0, effort: app.models.effort(in: pack, for: $0, of: own)) } ?? app.models.pick(for: demand, pack, in: own)
+            making = await kernel?.value ?? .either
+            // After what the assistant waits for, so that this does not hold it up.
+            if !isDone, isNew, !request.isForAssistant, request.pictures.isEmpty { findExample(for: request.words) }
             do {
+                // Paused while the words were read, so nothing was done about them.
+                if isPaused, reply.isEmpty { wasHeld = true }
+                if wasHeld, reply.isEmpty { throw CancellationError() }
+                if !isDone, app.models.destination(of: pick, pack, in: own) == .nowhere {
+                    let trouble = app.models.trouble(with: pick.model, pack) ?? "\(app.models.name(of: pick.model)) cannot answer now."
+                    throw DeviceModelError.cannotAnswer("\(trouble) Pick another model to go on.")
+                }
+                let topology = app.team(in: self.document).topology ?? AgentTopology(for: demand)
+                let isLeading = isLeading(topology, request)
+                @MainActor func next() -> ModelPick {
+                    guard isLeading else { return app.models.pick(for: demand, pack, in: own) }
+                    return app.models.pick(for: .coordinator, startedBy: .coordinator, in: topology.rules, pack, in: own)
+                }
+                if isLeading { pick = next() }
                 while !isDone {
                     do {
-                        try await turn(request, with: pick)
+                        if isGoingOn || isForTeam(topology, request) {
+                            pick = team?.member(0)?.pick ?? pick
+                            try await share(request, topology)
+                            pick = team?.member(0)?.pick ?? pick
+                        } else {
+                            do { try await turn(request, with: pick, topology) } catch let moved as TeamMoved {
+                                try await share(moved, topology)
+                                pick = team?.member(0)?.pick ?? pick
+                            }
+                        }
                         break
                     } catch let error where isAuto && !hasAnswer && Self.isFailure(of: error) {
                         // Nothing was said or changed yet, so the next model can take over. A model that failed is not
                         // picked again, so this ends.
                         let failed = pick.model
                         app.models.rest(failed)
-                        pick = app.models.pick(for: demand, pack)
+                        pick = next()
                         if pick.model == failed { throw error }
                     }
                 }
+                isAnswered = true
+            } catch let paused as TeamPaused where paused.isClosed {
+                // It asks when it is opened again.
+            } catch let paused as TeamPaused {
+                if !paused.isHeld { tell(paused.cause) }
+                canGoOn = !needsCredit && !needsPermission
+                isHeld = true
+            } catch where wasHeld {
+                canGoOn = true
+            } catch let error where wasCutShort || error is AwayError {
+                problem = message(for: AwayError.stopped)
+                canGoOn = true
             } catch is CancellationError {
             } catch let error as URLError where error.code == .cancelled {
             } catch {
-                problem = message(for: error)
-                if case AccountError.signedOut = error { needsSignIn = true }
+                tell(error)
                 if Self.isFailure(of: error) {
                     problem = "\(app.models.name(of: pick.model)) did not answer. \(message(for: error))"
                     app.models.rest(pick.model)
-                    let other = app.models.substitute(for: demand, pack).model
+                    let other = app.models.substitute(for: demand, pack, in: own).model
                     if other != pick.model { alternative = other }
                 }
+                // Pictures would be lost on a model here, because none of them sees any.
+                if isAuto, !hasAnswer, request.pictures.isEmpty, Self.isOutOfReach(error) { standIn = app.models.standIn(pack) }
             }
+            await endPlacing()
             // The conversation keeps all of it, also after a stop.
             finishWriting()
-            if place == nil, !request.isSaid { app.document?.say(entry) }
-            if alternative != nil {
-                unanswered = request
-                unanswered?.isSaid = request.isSaid || app.document != nil
+            let ending: RequestEnd = isLeaving ? .left : isPaused || wasHeld ? .failed : isAnswered ? .answered : Task.isCancelled && !wasCutShort ? .stopped : .failed
+            if isAnswered || isHeld || isLeaving {
+                // Agents that stand still keep it, and read it when they go on.
+                handedAreRead(after: false)
+            } else {
+                // Agents whose work is over forget what they had not read.
+                for place in waiting.indices { waiting[place].isHanded = false }
             }
-            if !reply.isEmpty { app.document?.say(ChatEntry(role: .assistant, text: reply)) }
-            if let problem { app.document?.say(ChatEntry(role: .problem, text: problem)) }
+            sayUnsaid()
+            unsaid = []
+            if alternative != nil || standIn != nil || needsCredit || needsPermission || canGoOn {
+                unanswered = request
+                unanswered?.isSaid = request.isSaid || self.document != nil
+                unanswered?.take(in: heard)
+                if isHeld { unanswered?.team = .held }
+                if isPaused { self.document?.note { $0.pause?.request = isHeld ? "" : unanswered?.words } }
+            }
+            var work = log?.closed
+            log = nil
+            // Nobody who asked for something is left without a word, whatever the model does.
+            var isByApp = false
+            if isAnswered, problem == nil, asking == nil, reply.allSatisfy(\.isWhitespace) {
+                clearReply()
+                if let last = lastWords.said(isLast: team?.isLast ?? true, of: work, in: team) { (reply, isByApp) = last }
+            }
+            if !reply.isEmpty {
+                self.document?.say(ChatEntry(role: .assistant, text: reply, staysHere: staysHere, author: isDone || isByApp ? ChatEntry.app : pick.model, work: work))
+                work = nil
+            }
+            if isAnswered, let question = asking?.text, sayQuestion(by: pick.model, staysHere: staysHere, work: work) {
+                (reply, work) = (question, nil)
+            }
+            // A question is no part of what was said.
+            if let problem, !needsPermission {
+                self.document?.say(ChatEntry(role: .problem, text: problem, work: work))
+                work = nil
+            }
+            if let work { self.document?.keep(work) }
+            // The app may be suspended as soon as the system hears that this is over.
+            if away.isAway { await self.document?.saveNow() }
+            // Threads may be at work still.
+            let goesOn = follow(.ended(how: ending)) == .next
+            if team?.isMoving != true, !goesOn { away.end(for: self, succeeded: problem == nil && !canGoOn && !Task.isCancelled) }
+            settle(ending)
+            if goesOn {
+                // Unless it was refused.
+                if !isWorking { app.cameToRest(self) }
+                return
+            }
             isWorking = false
             progress = ""
+            team?.passOnCopies()
+            app.cameToRest(self)
         }
     }
 
-    func stop() { task?.cancel() }
+    // MARK: - Something new
+
+    private func place(_ event: PlacingEvent) -> PlacingEffect {
+        let step = placingStep(state: placing, event: event)
+        placing = step.next
+        return step.effect
+    }
+
+    /// The assistant may think for minutes before it asks for a project. A small model finds the name meanwhile, so that
+    /// the project is there at once: it can be left, and is in the list. When no name comes, the assistant makes it.
+    private func findProject(for request: Request) {
+        // Whoever chose a model on this device was told that nothing leaves it.
+        guard request.standIn == nil, !app.models.isPrivate(app.content.pack, in: own), let words = app.content.pack.naming,
+              place(.began(hasProject: self.document != nil)) == .ask
+        else { return }
+        naming = Task { [weak self] in
+            let name = await self?.name(for: request, words)
+            guard let self, !Task.isCancelled, place(.named(found: name != nil, hasProject: self.document != nil)) == .make, let name else { return }
+            // The assistant makes one when this fails.
+            try? await app.create(named: name, in: self)
+            _ = place(.made(succeeded: self.document != nil))
+            sayUnsaid()
+        }
+    }
+
+    private func name(for request: Request, _ words: [String]) async -> String? {
+        #if DEBUG
+        if Demo.view != nil { return await DemoTogether.nextName() }
+        #endif
+        let pack = app.content.pack
+        let projects = app.projects.prefix(30).map(\.name).joined(separator: "\n")
+        let ask: JSONValue = ["type": "text", "text": .string("<projects>\n\(projects)\n</projects>\n\nThe person says: \(request.words)")]
+        // Another model gets a try when the first one is down.
+        for _ in 0..<2 {
+            guard let pick = app.models.pickForAside(pack, in: own) else { return nil }
+            do {
+                let reply = try await send(
+                    [["role": "user", "content": .array(request.pictures.map(\.block) + [ask])]], to: pick,
+                    as: [["type": "text", "text": .string(words.joined(separator: "\n\n"))]], with: [], atMost: 1_000
+                ) { _ in }
+                return Self.name(in: reply.text)
+            } catch let error where Self.isFailure(of: error) {
+                app.models.rest(pick.model)
+            } catch { return nil }
+        }
+        return nil
+    }
+
+    /// `nil` for a hyphen, which says that nothing new is asked for, and for what cannot be a name.
+    private static func name(in answer: String) -> String? {
+        let name = answer.trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: "-–—.*`\"“”")))
+        guard !name.isEmpty, name.count <= 48, !name.contains(where: \.isNewline), Refusals.reason(for: name) == nil else { return nil }
+        return name
+    }
+
+    /// Returns once no project is being made for the request.
+    func placed() async { if placing == .making { await naming?.value } }
+
+    /// The assistant wants a new project. Returns whether it has the one that was made for it.
+    func takesEarlyProject() async -> Bool {
+        await placed()
+        let effect = place(.newWanted(isEmpty: self.document?.isEmpty ?? true))
+        if effect == .own { naming?.cancel() }
+        return effect == .take
+    }
+
+    /// The assistant opens another project. Returns the one that was made for it, when that has to go.
+    func leavesEarlyProject() async -> Project? {
+        await placed()
+        let effect = place(.otherWanted(isEmpty: self.document?.isEmpty ?? true))
+        if effect == .own { naming?.cancel() }
+        return effect == .replace ? self.document?.project : nil
+    }
+
+    /// What was said in a project that goes belongs to the one that is open now.
+    func bring(_ chat: [ChatEntry]) {
+        unsaid = chat + unsaid
+        sayUnsaid()
+    }
+
+    /// The request is over. A project that is being made is still finished, so that what was said has its place.
+    private func endPlacing() async {
+        await placed()
+        _ = place(.ended)
+        naming?.cancel()
+        naming = nil
+    }
+
+    /// Write down what the assistant did, also when it goes on by itself.
+    func note(_ change: (inout WorkLog) -> Void) {
+        var new = log ?? WorkLog()
+        change(&new)
+        log = new
+    }
+
+    /// The coordinator has read what the person wrote in a session, with nobody waiting for it here. The conversation says
+    /// so only when it did something about it.
+    func endAside(_ words: String, otherwise: String, by model: String?, changed: Bool) {
+        // A new request has begun, and has its own.
+        guard !isWorking else { return }
+        let work = log?.closed
+        log = nil
+        if changed || work?.passed?.contains(where: \.isSent) == true {
+            self.document?.say(ChatEntry(role: .assistant, text: words.isEmpty ? otherwise : words, author: model, work: work))
+        }
+        _ = sayQuestion(by: model)
+    }
+
+    /// What went wrong, and what the person can do about it.
+    private func tell(_ error: any Error) {
+        problem = message(for: error)
+        if case AccountError.signedOut = error { needsSignIn = true }
+        if case PermissionError.missing(let company) = error { ask(for: company) }
+        if case GatewayError.status(402, _) = error {
+            needsCredit = true
+            app.credit.forgetAdded()
+        }
+    }
+
+    /// Whether the project's agents get a request, and not the assistant alone. They do when they are at work already.
+    private func isForTeam(_ topology: AgentTopology, _ request: Request) -> Bool {
+        guard let team, team.project == self.document?.id else { return false }
+        guard mayShare(request) else {
+            // Nothing may leave the device any more, so nobody goes on with what was begun elsewhere.
+            team.stop()
+            return false
+        }
+        return topology != .solo || !team.isIdle
+    }
+
+    /// Whether other agents may have a part of a request. None may where nothing leaves the device.
+    private func mayShare(_ request: Request) -> Bool {
+        request.standIn == nil && !app.models.isPrivate(app.content.pack, in: own) && hasRoles
+    }
+
+    /// Whether the assistant leads others in a request, and so has no tool for the model itself, also before there is a project.
+    private func isLeading(_ topology: AgentTopology, _ request: Request) -> Bool { topology.isLed && mayShare(request) }
+
+    private var hasRoles: Bool { AgentRole.allCases.allSatisfy { app.content.pack.roles?[$0.name] != nil } }
+
+    /// The project's agents answer a request, or go on.
+    private func share(_ request: Request, _ topology: AgentTopology) async throws {
+        guard let team else { return }
+        // They look for another model by themselves.
+        hasAnswer = true
+        do {
+            switch request.team {
+            case .held: try await team.goOn()
+            case .woken: try await team.coordinatorEnds()
+            case .new:
+                team.adopt(topology, chose: app.team(in: self.document).topology != nil)
+                let words: JSONValue = ["type": "text", "text": .string(request.words)]
+                let pick = team.pick(for: .coordinator)
+                let said = heard.flatMap(\.blocks) + join(pick.model)
+                try await team.talk([words] + request.pictures.map(\.block) + said, with: pick)
+            }
+        } catch let moved as TeamMoved {
+            try await share(moved, topology)
+        }
+        // The last words come at the same pace.
+        await writing?.value
+    }
+
+    /// The assistant opened another project in the middle of its turn, and goes on there.
+    private func share(_ moved: TeamMoved, _ topology: AgentTopology) async throws {
+        guard let team, team.project == self.document?.id else { throw AwayError.stopped }
+        // What the agents of the project before had not read goes along.
+        for place in waiting.indices { waiting[place].isHanded = false }
+        var messages = moved.messages
+        let joined = join(moved.pick.model)
+        if !joined.isEmpty { messages.add(joined) }
+        do {
+            team.adopt(topology, chose: app.team(in: self.document).topology != nil)
+            try await team.take(messages, with: moved.pick)
+        } catch let again as TeamMoved {
+            try await share(again, topology)
+        }
+        await writing?.value
+    }
+
+    /// Ends the request, and everything that was started for it. What was sent meanwhile is worked on next.
+    func stop() {
+        task?.cancel()
+        if !isWorking { team?.stop() }
+    }
 
     /// Stop and say goodbye to the open project, before another takes its place. What was said stays in its conversation.
     func leave() async {
+        isLeaving = true
+        defer { isLeaving = false }
+        // What the project's agents were at is kept with it.
+        await team?.close()
+        team = nil
         if isWorking {
             task?.cancel()
             await task?.value
         }
         dismiss()
+        draft = Draft()
     }
 
-    /// Returns when nothing is being worked on.
-    func finished() async { await task?.value }
+    // MARK: - Its project
+
+    func take(_ document: ModelDocument) { (self.document, project) = (document, document.id) }
+
+    /// - Parameter ofPlace: Whether it forgets which project it was, too.
+    func letGo(ofPlace: Bool = true) {
+        document = nil
+        if ofPlace { project = nil }
+    }
+
+    /// Its work off the screen is over. What it said stays until the person has been back, and what they can do about a
+    /// problem. Its agents are read from disk again then.
+    func rest() async {
+        await team?.close()
+        team = nil
+        // A copy that is read again counts its changes from the start.
+        (quick, obeyed, offer) = (nil, nil, nil)
+    }
+
+    /// Nothing that waits begins from now on, because `leave` follows.
+    func beginToLeave() { isLeaving = true }
+
+    /// Returns when nothing is being worked on, and nothing waits.
+    func finished() async { while isWorking, let task { await task.value } }
 
     /// Whether the model or the way to it failed, so that another one may do better.
     private static func isFailure(of error: any Error) -> Bool {
         guard case GatewayError.status(let code, _) = error else { return false }
         return code == 404 || code == 429 || code >= 500
+    }
+
+    /// Whether Tau could not answer at all: offline, signed out, without credit or permission, or down.
+    private static func isOutOfReach(_ error: any Error) -> Bool {
+        if case GatewayError.status(402, _) = error { return true }
+        return error is URLError || error is AccountError || error is PermissionError || isFailure(of: error)
     }
 
     // MARK: - Writing the reply
@@ -204,6 +1001,7 @@ final class AgentSession {
     /// reply is never far behind and never jumps.
     private func write(_ words: String) {
         arrived += words
+        if progress == "Thinking" { progress = "Writing" }
         guard writing == nil else { return }
         writing = Task { [weak self] in
             while !Task.isCancelled, self?.writeNext() == true { try? await Task.sleep(for: .milliseconds(16)) }
@@ -241,25 +1039,56 @@ final class AgentSession {
         clearReply()
         problem = nil
         needsSignIn = false
+        needsCredit = false
+        needsPermission = false
+        canGoOn = false
         alternative = nil
+        standIn = nil
         unanswered = nil
+        obeyed = nil
     }
 
-    private func turn(_ request: Request, with pick: ModelPick) async throws {
+    private func turn(_ request: Request, with pick: ModelPick, _ topology: AgentTopology) async throws {
         let pack = app.content.pack
-        var messages = history()
-        let words: JSONValue = ["type": "text", "text": .string(app.screenDescription(for: pick) + "\n\n" + request.words)]
-        messages.append(["role": "user", "content": .array([words] + request.pictures.map(\.block))])
-        var work = TurnWork(base: app.document?.revision ?? 0)
+        var messages = history(toTau: !ModelCatalog.isOnDevice(pick.model))
+        let earlier = messages.count
+        let resumed = request.isResumed ? "\n\n(You were stopped while you worked on this, so some of it may be done. Look at the model before you change it.)" : ""
+        let team = isLeading(topology, request) ? topology.rules : nil
+        let words: JSONValue = ["type": "text", "text": .string(app.screenDescription(for: pick, in: self, isLeading: team != nil) + "\n\n" + request.words + resumed)]
+        let memory = ModelCatalog.isOnDevice(pick.model) ? [] : [self.team?.memoryTitles].compactMap(\.self)
+        // Another model may have heard some of it already, and not have answered.
+        messages.append(["role": "user", "content": .array([words] + memory + request.pictures.map(\.block) + heard.flatMap(\.blocks))])
+        let isBrief = ModelCatalog.isOnDevice(pick.model) && pack.profile(for: pick.model)?.pictures == false
+        var work = TurnWork(base: self.document?.revision ?? 0, isBrief: isBrief, isLeading: team != nil)
         var state = turnInitial()
         var check = ModelCheck.sound
-        var added = await context(of: app.document?.project)
+        var added = await context(of: self.document?.project)
+        let place = self.document?.id
 
         while true {
+            // The tools have finished, so this interrupts nothing. Results come first in a message; the provider wants that.
+            let joined = join(pick.model)
+            if !joined.isEmpty {
+                messages.add(joined)
+                lastWords.beAsked()
+                state = turnHeard(state: state)
+            }
+            // It began without a project and has made or opened one, which has agents.
+            if place == nil, self.document != nil, isForTeam(topology, request) { throw TeamMoved(messages: messages, pick: pick) }
             // The request may have opened another project, which brings its own.
-            if app.document?.id != added.project { added = await context(of: app.document?.project) }
-            let answer = try await ask(pack, pick, Self.with(added.blocks, messages))
+            if self.document?.id != added.project { added = await context(of: self.document?.project) }
+            let answer: Reply
+            do {
+                answer = try await breakable(pick.model) { [self, messages, added] in
+                    try await askThrough(pack, pick, messages, request, after: earlier, with: added.blocks, leading: team)
+                }
+            } catch where isBrokenOff && !Task.isCancelled {
+                if let said = keepHalf(by: pick.model) { messages.append(said) }
+                progress = "Thinking"
+                continue
+            }
             hasAnswer = true
+            lastWords.hear(answer)
             app.models.answered(pick.model)
             try Task.checkCancellation()
             if answer.stopReason == "max_tokens" { throw GatewayError.stream("That was too much for one go. Ask for a smaller step.") }
@@ -267,7 +1096,9 @@ final class AgentSession {
             var step = turnStep(state: state, wantsTools: answer.stopReason == "tool_use", stopped: Task.isCancelled)
             if step.decision == .check {
                 progress = "Checking the model"
-                check = await app.check(&work)
+                let start = Date.now
+                check = await app.check(&work, of: self.document)
+                note { $0.checked(since: start, check) }
                 step = turnChecked(state: step.next, verdict: check.verdict, stopped: Task.isCancelled)
             }
             state = step.next
@@ -276,7 +1107,13 @@ final class AgentSession {
             case .finish, .check:
                 // The last words come at the same pace.
                 await writing?.value
-                return
+                // A model on this device has no room for another round. The app speaks for it.
+                guard lastWords.end(isLast: true) == .asks, !ModelCatalog.isOnDevice(pick.model) else { return }
+                lastWords.ask()
+                messages.append(["role": "assistant", "content": .array(answer.content.isEmpty ? [["type": "text", "text": "Done."]] : answer.content)])
+                messages.append(["role": "user", "content": [LastWords.request]])
+                progress = "Thinking"
+                continue
             case .finishFlawed:
                 problem = "One thing is still not right. \(check.plain)"
                 return
@@ -294,50 +1131,259 @@ final class AgentSession {
             var results: [JSONValue] = []
             for call in answer.calls {
                 try Task.checkCancellation()
-                progress = AgentTool(rawValue: call.name)?.progress ?? "Working"
-                let before = app.document.map { ($0.id, $0.revision) }
-                let result = await app.run(call, work: &work)
-                let changed = app.document.map { $0.id == before?.0 && $0.revision != before?.1 } ?? false
+                if call.name == TeamTool.askPerson.rawValue {
+                    results.append(ask(as: call).message(for: call))
+                    continue
+                }
+                if let tool = TeamTool(calledAs: call.name), TeamTool.memory.contains(tool) {
+                    let result = useMemory(tool, call)
+                    results.append(result.message(for: call))
+                    state = turnToolResult(state: state, failed: result.failed, changed: false)
+                    continue
+                }
+                let tool = AgentTool(rawValue: call.name)
+                if let team, let tool, !AgentTool.offered(to: .coordinator, in: team).contains(tool) {
+                    results.append(ToolResult.failure(Denial.notPermitted.words).message(for: call))
+                    state = turnToolResult(state: state, failed: true, changed: false)
+                    continue
+                }
+                progress = tool?.progress ?? "Working"
+                // What is no tool of ours did nothing, so there is nothing to tell.
+                if let tool { note { $0.begin(tool.progress, tool.detail(of: call.input), isCode: tool.showsCode, call: call.id) } }
+                let before = self.document.map { ($0.id, $0.revision) }
+                let result = await app.run(call, work: &work, in: self)
+                // Asked without a project, and this made or opened one: its conversation begins with the request.
+                sayUnsaid()
+                let changed = self.document.map { $0.id == before?.0 && $0.revision != before?.1 } ?? false
+                if changed { lastWords.hasChanged = true }
                 state = turnToolResult(state: state, failed: result.failed, changed: changed)
+                var picture: UUID?
+                if let image = result.image, let id = self.document?.id { picture = await app.store.keep(picture: image, of: id) }
+                if let tool { note { $0.finish(call: call.id, as: result.failed ? "\(tool.progress) did not work" : tool.done, failed: result.failed, picture: picture) } }
                 results.append(result.message(for: call))
+            }
+            guard asking == nil else {
+                await writing?.value
+                return
             }
             messages.append(["role": "user", "content": .array(results)])
             progress = "Thinking"
         }
     }
 
-    private func ask(_ pack: ContentPack, _ pick: ModelPick, _ messages: [JSONValue]) async throws -> Reply {
+    /// The assistant alone reads or writes the project's memory.
+    private func useMemory(_ tool: TeamTool, _ call: ToolCall) -> ToolResult {
+        // It is kept with the project.
+        guard let team, team.project == self.document?.id else { return .failure("No project is open, so there is no memory yet.") }
+        func words(failed: Bool = false) -> String { tool.words(for: call.input, as: team.word, about: nil, failed: failed) ?? "" }
+        note { $0.begin(words(), tool.detail(of: call.input), call: call.id) }
+        let result = team.useMemory(tool, call.input ?? [:])
+        note { $0.finish(call: call.id, as: words(failed: result.failed), failed: result.failed) }
+        return result
+    }
+
+    /// The assistant alone asks the person. That ends its turn.
+    private func ask(as call: ToolCall) -> ToolResult {
+        // There is no conversation yet to answer it in.
+        guard self.document != nil else { return .failure("No project is open. Ask in your answer instead.") }
+        do { asking = try Asking(call.input ?? [:]) } catch { return .failure(error.words) }
+        return ToolResult(text: "Asked.")
+    }
+
+    /// An answer that `hurry` can break off, without an end to the request.
+    private func breakable(_ model: String, _ ask: @escaping @MainActor () async throws -> Reply) async throws -> Reply {
+        let task = Task { try await ask() }
+        answering = (task, model)
+        isBrokenOff = false
+        defer { answering = nil }
+        return try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
+    }
+
+    /// What was said before an answer was broken off stays in the conversation, and the assistant is told that it said it.
+    private func keepHalf(by model: String) -> JSONValue? {
+        finishWriting()
+        let said = reply.trimmingCharacters(in: .whitespacesAndNewlines)
+        clearReply()
+        // Without anything to read now, the answer is simply asked for again.
+        guard !said.isEmpty, !kept.isEmpty else { return nil }
+        hasAnswer = true
+        unsaid.append(ChatEntry(role: .assistant, text: said, author: model))
+        sayUnsaid()
+        return ["role": "assistant", "content": [["type": "text", "text": .string(said)]]]
+    }
+
+    /// Ask, and ask again when the connection broke only because the app was away.
+    private func askThrough(
+        _ pack: ContentPack, _ pick: ModelPick, _ messages: [JSONValue], _ request: Request, after earlier: Int, with added: [JSONValue],
+        leading team: Topology?
+    ) async throws -> Reply {
+        var pickUps: UInt32 = 0
+        while true {
+            // A model on this device needs the graphics processor, which an app in the background may not use.
+            if !ModelCatalog.isOnDevice(pick.model) { away.begin(for: self) { [weak self] in await self?.cutShort() } }
+            let (wasAway, departures) = (away.isAway, away.departures)
+            do {
+                return try await ask(pack, pick, messages, request, after: earlier, with: added, leading: team)
+            } catch let error where Self.isBrokenLine(error) {
+                switch lineBroke(left: wasAway || away.departures != departures, isAway: away.isAway, pickUps: pickUps) {
+                case .tell: throw error
+                case .offer: throw AwayError.stopped
+                case .wait:
+                    away.end(for: self, succeeded: false)
+                    try await away.untilBack()
+                case .askAgain: break
+                }
+                try Task.checkCancellation()
+                pickUps += 1
+                progress = "Going on"
+            }
+        }
+    }
+
+    /// The system ended the time in the background, or the person did on the Lock Screen.
+    private func cutShort() async {
+        if let team, !team.isIdle { team.suspend() }
+        guard isWorking else { return }
+        guard team?.isIdle != false else {
+            // They keep where they are, and the request ends by itself.
+            await self.document?.saveNow()
+            return
+        }
+        wasCutShort = true
+        task?.cancel()
+        // The app is suspended right after this, perhaps before the request has come to its end.
+        await self.document?.saveNow()
+    }
+
+    /// Whether the connection ended before the reply did.
+    private static func isBrokenLine(_ error: any Error) -> Bool {
+        switch error {
+        case let error as URLError: error.code != .cancelled
+        case GatewayError.unfinished, AccountError.unreachable: true
+        default: false
+        }
+    }
+
+    /// `messages` has `request` after the `earlier` ones. `added` is what the person gave the project. `team` is whom the
+    /// assistant leads once there is a project.
+    private func ask(
+        _ pack: ContentPack, _ pick: ModelPick, _ messages: [JSONValue], _ request: Request, after earlier: Int, with added: [JSONValue],
+        leading team: Topology?
+    ) async throws -> Reply {
         #if DEBUG
-        if Demo.view == "talk-working" { try await Task.sleep(for: .seconds(60)) }
+        if ["talk-working", "offer", "working", "working-conversation", "working-list", "working-parameters", "working-typing", "working-waiting"].contains(Demo.view) { try await Task.sleep(for: .seconds(600)) }
+        try Demo.breakLine(of: away)
+        try await Demo.linger { clearReply(); write($0) }
+        if let scripted = try await DemoTogether.nextReply(in: document?.project.name) {
+            reply = scripted.text
+            return scripted
+        }
         if let scripted = Demo.nextReply(to: messages) {
             reply = scripted.text
             return scripted
         }
+        if Demo.view == "no-credit" { throw GatewayError.status(402, nil) }
         #endif
+        // Only the newest reply is shown; what came before a tool call was a step, not the answer.
+        clearReply()
+        if ModelCatalog.isOnDevice(pick.model) {
+            let ask = DeviceAsk(
+                words: request.words, pictures: request.pictures.count, added: added + [self.team?.memoryInShort].compactMap(\.self),
+                earlier: Array(messages.prefix(earlier)), steps: Array(messages.dropFirst(earlier + 1))
+            )
+            return try await app.reply(to: ask, from: pick, pack, in: self) { [weak self] text in self?.write(text) }
+        }
+        if let team {
+            let tools = AgentTool.offered(to: .coordinator, in: team)
+            return try await send(
+                Self.with(added, messages), to: pick, as: system(pack, words(for: .coordinator, in: team, pack), for: tools),
+                with: .array(tools.map(\.definition) + TeamTool.alone)
+            ) { [weak self] text in self?.write(text) }
+        }
+        let canSee = app.models.canSee(pick.model)
+        return try await send(
+            Self.with(added, messages), to: pick, as: system(pack, pack.instructions + [AgentRole.coordinator.brief(in: AgentTopology.solo.rules)]),
+            with: .array(((canSee ? AgentTool.definitions : AgentTool.definitionsWithoutPictures).array ?? []) + TeamTool.alone)
+        ) { [weak self] text in self?.write(text) }
+    }
+
+    /// Every request that leaves the device passes here, so none goes out unasked.
+    private func send(
+        _ messages: [JSONValue], to pick: ModelPick, as system: [JSONValue], with tools: JSONValue, atMost limit: Int? = nil,
+        onText: @escaping @MainActor @Sendable (String) -> Void
+    ) async throws -> Reply {
+        guard let company = app.models.recipient(of: pick.model) else { throw PermissionError.unnamed }
+        guard app.models.allowed.contains(company) else { throw PermissionError.missing(company) }
         let body: JSONValue = [
             "model": .string(pick.model),
-            "max_tokens": .number(Double(pack.maximumTokens)),
+            "max_tokens": .number(Double(limit ?? app.content.pack.maximumTokens)),
             "stream": true,
             "thinking": ["type": "adaptive", "display": "omitted"],
             "output_config": ["effort": .string(pick.effort.rawValue)],
-            "system": .array(system(pack)),
-            "tools": AgentTool.definitions,
-            "messages": .array(Self.marked(messages)),
+            "system": .array(system),
+            "tools": tools,
+            "messages": .array(Self.marked(app.models.canSee(pick.model) ? messages : messages.map(\.withoutPictures))),
         ]
-        // One retry, for an access token that ended early.
-        for attempt in 0... {
-            let token = try await app.account.accessToken()
-            // Only the newest reply is shown; what came before a tool call was a step, not the answer.
-            clearReply()
-            do {
-                return try await Gateway.reply(to: body, token: token, project: app.document?.id, kernel: app.kernelLabel) { [weak self] text in
-                    self?.write(text)
-                }
-            } catch GatewayError.status(401, _) where attempt == 0 {
-                app.account.reject(token)
-            }
+        let origin = RequestOrigin(project: self.document?.id, kernel: app.kernelLabel(in: self))
+        return try await app.providers.provider(for: pick.model).reply(to: body, for: origin, onText: onText)
+    }
+
+    // MARK: - One agent among several
+
+    /// How a turn of an agent begins: what was said before, and the model as it is now.
+    func opening(for member: TeamMember) async -> (earlier: [JSONValue], blocks: [JSONValue], showsModel: Bool) {
+        let chat = member.role == .coordinator ? self.document?.project.chat ?? [] : member.chat
+        let isLeading = team.map { roleLeads(topology: $0.topology, role: member.role.rawValue) } ?? false
+        let screen: String? = switch member.role {
+        case .coordinator: app.screenDescription(for: member.pick, in: self, isLeading: isLeading)
+        case .thread, .builder, .reader: self.document.map { document in
+            let brief = member.role == .builder ? app.kernelBrief(in: self).map { "\n\($0)" } ?? "" : ""
+            return "<model_now>\n\(document.summary(withSource: !isLeading))\(brief)\n</model_now>"
         }
-        throw AccountError.signedOut
+        // It goes by what it sees.
+        case .inspector: nil
+        }
+        var blocks: [JSONValue] = screen.map { [["type": "text", "text": .string($0)]] } ?? []
+        if let titles = team?.memoryTitles { blocks.append(titles) }
+        // It has not seen their numbers before: earlier turns are only what was said.
+        if let sessions = team?.roster(for: member) { blocks.append(["type": "text", "text": .string(sessions)]) }
+        return (turns(of: chat, toTau: true), blocks, screen != nil)
+    }
+
+    /// Ask an agent's model.
+    func ask(
+        for member: TeamMember, in topology: Topology, onText: @escaping @MainActor @Sendable (String) -> Void
+    ) async throws -> Reply {
+        away.begin(for: self) { [weak self] in await self?.cutShort() }
+        #if DEBUG
+        if member.role == .coordinator { try await Demo.linger(onText) }
+        if let scripted = try await DemoTeam.nextReply(for: member) {
+            onText(scripted.text)
+            return scripted
+        }
+        #endif
+        let pack = app.content.pack
+        var tools = AgentTool.offered(to: member.role, in: topology)
+        if !app.models.canSee(member.pick.model) { tools.removeAll { $0 == .lookAtModel } }
+        if member.added == nil { member.added = member.role == .inspector ? [] : await context(of: self.document?.project).blocks }
+        let words = words(for: member.role, in: topology, pack)
+        return try await send(
+            Self.with(member.added ?? [], member.messages), to: member.pick, as: system(pack, words, for: tools),
+            with: .array(tools.map(\.definition) + TeamTool.definitions(of: member.role, in: topology, naming: app.models.offers(pack, in: own))), onText: onText
+        )
+    }
+
+    /// What an agent of this role is told: how Rev0 works, who does what in this team, how to do its own part, and what the
+    /// person chose the team for.
+    private func words(for role: AgentRole, in topology: Topology, _ pack: ContentPack) -> [String] {
+        let isLead = role == .coordinator && roleLeads(topology: topology, role: role.rawValue)
+        let own = isLead ? pack.roles?["lead"] ?? pack.roles?[role.name] : pack.roles?[role.name]
+        var words = (own?.blocks ?? []).filter(pack.instructions.indices.contains).map { pack.instructions[$0] }
+        words.append(role.brief(in: topology))
+        words += own?.words ?? []
+        if role != .coordinator { return words + [pack.teams?["tasks"]].compactMap(\.self) }
+        let team = AgentTopology.allCases.first { $0.rules == topology }
+        return words + [team.flatMap { pack.teams?[$0.rawValue] }].compactMap(\.self)
     }
 
     /// What the person added to a project, as it is sent.
@@ -357,16 +1403,41 @@ final class AgentSession {
     }
 
     /// The person's own instructions come last, so that a change to them leaves the rest in the provider's cache.
-    private func system(_ pack: ContentPack) -> [JSONValue] {
-        var blocks: [JSONValue] = [["type": "text", "text": .string(Self.instructions(pack)), "cache_control": ["type": "ephemeral"]]]
-        let own = app.standingInstructions
+    private func system(_ pack: ContentPack, _ words: [String]? = nil, for tools: [AgentTool] = AgentTool.allCases) -> [JSONValue] {
+        var blocks = instructions(pack, words ?? pack.instructions, for: tools)
+        let own = app.standingInstructions(in: self.document)
         if !own.isEmpty { blocks.append(["type": "text", "text": .string(own)]) }
         return blocks
     }
 
-    /// The same text every time, so the provider's prompt cache holds.
-    private static func instructions(_ pack: ContentPack) -> String {
-        (pack.instructions + AgentTool.allCases.compactMap { pack.guides?[$0.rawValue] }).joined(separator: "\n\n")
+    /// First what every request has, in the same words every time, so the provider's prompt cache holds. Then what only
+    /// one kernel needs, without the kernel that was decided against.
+    ///
+    /// The provider takes four cache marks at most: these two, the one after a project's context, and the newest message.
+    private func instructions(_ pack: ContentPack, _ words: [String], for tools: [AgentTool]) -> [JSONValue] {
+        let open = self.document.flatMap { document -> Making? in
+            guard !document.isEmpty else { return nil }
+            return switch document.project.kernel {
+            case .openscad: .solids
+            case .replicad: .exact
+            default: .either
+            }
+        }
+        let explained = makingToExplain(decided: making, open: open)
+        let unneeded: [AgentTool] = switch explained {
+        case .either: []
+        case .solids: [.writeExactModel]
+        case .exact: [.lookUpLibrary]
+        }
+        let ofOneKernel = [AgentTool.lookUpLibrary, .writeExactModel].filter(tools.contains)
+        func guides(_ tools: [AgentTool]) -> [String] { tools.compactMap { pack.guides?[$0.rawValue] } }
+        let parts = [
+            words + guides(tools.filter { !ofOneKernel.contains($0) }),
+            guides(ofOneKernel.filter { !unneeded.contains($0) }),
+        ]
+        return parts.filter { !$0.isEmpty }.map {
+            ["type": "text", "text": .string($0.joined(separator: "\n\n")), "cache_control": ["type": "ephemeral"]]
+        }
     }
 
     /// Mark the end of the newest message, so each step of a turn reads the one before from cache.
@@ -380,19 +1451,35 @@ final class AgentSession {
     }
 
     /// Earlier turns in words. Neighbouring entries of one role are joined, because the roles must alternate.
-    private func history() -> [JSONValue] {
+    /// What was said to a model on this device stays out of what goes to Tau.
+    func history(toTau: Bool) -> [JSONValue] {
         // The newest entry is the request itself, which is sent with the screen.
-        let entries = (app.document?.project.chat.dropLast() ?? []).filter { $0.role != .problem }.suffix(20)
+        turns(of: self.document?.project.chat.dropLast() ?? [], toTau: toTau)
+    }
+
+    private func turns(of chat: some Sequence<ChatEntry>, toTau: Bool) -> [JSONValue] {
+        let entries = chat.filter { $0.role != .problem && !(toTau && $0.staysHere == true) }.suffix(20)
         var turns: [(role: String, text: String)] = []
         for entry in entries {
             let role = entry.role == .person ? "user" : "assistant"
             // A picture goes with its own request only.
-            let text = entry.text + (entry.pictures.map { "\n(They added pictures here: \($0). They are not shown again.)" } ?? "")
+            let text = (team?.words(of: entry) ?? entry.questionInWords) + (entry.pictures.map { "\n(They added pictures here: \($0). They are not shown again.)" } ?? "")
             if turns.last?.role == role { turns[turns.count - 1].text += "\n\n" + text } else { turns.append((role, text)) }
         }
         if turns.first?.role == "assistant" { turns.removeFirst() }
         // The request that follows is the person's, so an unanswered one before it is dropped.
         if turns.last?.role == "user" { turns.removeLast() }
         return turns.map { ["role": .string($0.role), "content": [["type": "text", "text": .string($0.text)]]] }
+    }
+}
+
+private extension [JSONValue] {
+    /// Put more into the newest message, which is the person's.
+    mutating func add(_ blocks: [JSONValue]) {
+        guard case .object(var last) = self.last, last["role"]?.string == "user", case .array(let said) = last["content"] else {
+            return append(["role": "user", "content": .array(blocks)])
+        }
+        last["content"] = .array(said + blocks)
+        self[count - 1] = .object(last)
     }
 }

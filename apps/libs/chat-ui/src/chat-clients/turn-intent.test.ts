@@ -1,3 +1,4 @@
+import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
 import { messageIdSchema } from '@taucad/project-core/chat-history-id';
 import { describe, expect, it } from 'vitest';
 import type { MyUIMessage } from '@taucad/chat';
@@ -5,6 +6,7 @@ import { commandOf, turnIntentOf } from '#chat-clients/turn-intent.js';
 import { chatIdSchema, commandIdSchema, runIdSchema, startCommandIdOf } from '@taucad/agent-host/wire';
 import { idPrefix } from '@taucad/ids';
 import { examplePrefixedId } from '@taucad/ids/testing';
+import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
 
 const message = (id: string, role: 'user' | 'assistant'): MyUIMessage =>
   // oxlint-disable-next-line @typescript-eslint/consistent-type-assertions -- a transcript row is `id` and `role` as far as the rewind point is concerned.
@@ -118,7 +120,7 @@ describe('commandOf', () => {
     commandId: startCommandIdOf(runId),
     runId,
     config: { systemPrompt: 'Build CAD.', toolChoice: 'auto' },
-    checkoutId: 'checkout-1',
+    checkoutId: checkoutIdSchema.parse('checkout-1'),
   } as const;
 
   it('sends one keyed start from a fresh user message', () => {
@@ -133,7 +135,7 @@ describe('commandOf', () => {
         message: { id: 'u1', role: 'user', content: 'u1' },
         trigger: 'submit',
         config: context.config,
-        checkoutId: 'checkout-1',
+        checkoutId: checkoutIdSchema.parse('checkout-1'),
       },
     });
   });
@@ -166,7 +168,11 @@ describe('commandOf', () => {
   });
 
   it('resumes only the named run with the current model selection', () => {
-    const selection = { id: 'openai-gpt-5.5', providerKind: 'openai', contextWindow: 200_000 } as const;
+    const selection = {
+      id: modelRouteIdSchema.parse('openai-gpt-5.5'),
+      providerKind: 'openai',
+      contextWindow: 200_000,
+    } as const;
     expect(
       commandOf({ kind: 'continue' }, refusedSecondTurn, {
         ...context,

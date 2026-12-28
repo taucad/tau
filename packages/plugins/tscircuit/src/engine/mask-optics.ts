@@ -23,6 +23,9 @@ export const maskThicknessOverCopper = 0.01;
  */
 export const maskThicknessOverKnee = 0.006;
 
+/** How far a mask opening reaches past its pad on every side unless the pad says otherwise, millimetres. */
+export const maskExpansion = 0.05;
+
 /**
  * Natural (unpigmented) FR-4: woven E-glass in an epoxy resin, which a routed edge shows as a pale cream to
  * yellow-green (NEMA LI 1 grade FR-4 is sold as "natural" in that tone; the board appearance audit's fabricator
@@ -160,29 +163,38 @@ export const maskScattering = (mask: Rgb): number => {
 };
 
 /**
- * A mask's colour on some backing, derived from its colour over laminate. A mask colour is what the mask looks like
- * at {@link maskThicknessOverLaminate} on {@link laminateColor}, through its own surface
- * ({@link internalReflection}). Its scattering, the same in every channel as a filler's and a white pigment's broadly
- * is, comes from its colour ({@link maskScattering}); per channel, that fixes the absorption of its dye or pigment.
- * The same layer at another thickness on another backing is the colour there. No colour is chosen per mask.
+ * A mask's optical thicknesses over laminate, solved from its colour. A mask colour is what the mask looks like at
+ * {@link maskThicknessOverLaminate} on {@link laminateColor}, through its own surface ({@link internalReflection}).
+ * Its scattering, the same in every channel as a filler's and a white pigment's broadly is, comes from its colour
+ * ({@link maskScattering}); per channel, that fixes the absorption of its dye or pigment.
+ * @param mask - The mask's colour over laminate.
+ * @returns The layer's `S·X`, and its `K·X` per channel.
+ */
+const maskLayer = (mask: Rgb): { scatter: number; absorption: Rgb } => {
+  const scatter = maskScattering(mask);
+  const absorption = perChannel((index) => {
+    const target = underSurface(toLinear(mask[index]));
+    const laminate = toLinear(laminateColor[index]);
+    // Past the most a full pigment load can show, the layer absorbs nothing.
+    return layerReflectance(0, scatter, laminate) <= target
+      ? 0
+      : crossing((value) => layerReflectance(value, scatter, laminate), target);
+  });
+  return { scatter, absorption };
+};
+
+/**
+ * A mask's colour on some backing, derived from its colour over laminate ({@link maskLayer}): the same layer at another thickness on another backing is the colour there. No colour is chosen per mask.
  * @param mask - The mask's colour over laminate.
  * @param thickness - The layer's thickness as a multiple of {@link maskThicknessOverLaminate}.
  * @param backing - The reflectance under the layer, linear RGB.
  * @returns The colour of the mask there.
  */
 const maskOn = (mask: Rgb, thickness: number, backing: Rgb): Rgb => {
-  const scatter = maskScattering(mask);
-  const channel = (index: 0 | 1 | 2): number => {
-    const target = underSurface(toLinear(mask[index]));
-    const laminate = toLinear(laminateColor[index]);
-    // Past the most a full pigment load can show, the layer absorbs nothing.
-    const absorption =
-      layerReflectance(0, scatter, laminate) <= target
-        ? 0
-        : crossing((value) => layerReflectance(value, scatter, laminate), target);
-    return toSrgb(throughSurface(layerReflectance(absorption * thickness, scatter * thickness, backing[index])));
-  };
-  return [channel(0), channel(1), channel(2)];
+  const { scatter, absorption } = maskLayer(mask);
+  return perChannel((index) =>
+    toSrgb(throughSurface(layerReflectance(absorption[index] * thickness, scatter * thickness, backing[index]))),
+  );
 };
 
 /**
@@ -203,3 +215,63 @@ export const maskOverCopper = (mask: Rgb): Rgb =>
  * @returns The colour of the mask over a hole.
  */
 export const maskOverHole = (mask: Rgb): Rgb => maskOn(mask, 1, [0, 0, 0]);
+
+/**
+ * The laminate's moulded top and bottom faces far from any mask or copper, as linear reflectance. An estimate, not a
+ * measurement: glass cloth in an index-matched epoxy scatters weakly, so a 1.6 mm sheet over a dark back returns
+ * roughly a fifth of the light, less in the blue. Replace it with a reading of bare laminate over black and over white.
+ * The mask's layer model reads the lighter {@link laminateColor} as its backing instead.
+ */
+const openLaminate: Rgb = [0.24, 0.22, 0.1];
+
+/**
+ * The share of the light under the mask beside a pad that still reaches the laminate in the pad's clearance: the pad is
+ * opaque, so no light comes in on its side. From a Monte Carlo of a mask, a clearance and a pad on translucent
+ * laminate, for a 0.6 mm pad.
+ */
+const padShadow = 0.75;
+
+/** The width, millimetres, at which an opening's own light is half of what its laminate shows (same Monte Carlo). */
+const laminateReach = 1.5;
+
+/**
+ * The transmittance of a pigmented layer alone, by the two-flux solution {@link layerReflectance} uses.
+ * @param absorption - The layer's absorption optical thickness, `K·X`.
+ * @param scatter - The layer's scattering optical thickness, `S·X`, above zero.
+ * @returns The share of diffuse light the layer lets through.
+ */
+const layerTransmittance = (absorption: number, scatter: number): number => {
+  const a = 1 + absorption / scatter;
+  const b = Math.sqrt(a * a - 1);
+  if (b < 1e-9) {
+    return 1 / (1 + scatter);
+  }
+  const depth = Math.min(b * scatter, 300);
+  return b / (a * Math.sinh(depth) + b * Math.cosh(depth));
+};
+
+/**
+ * What bare laminate in a mask opening looks like. Laminate is translucent: light travels sideways in it for
+ * millimetres, so nearly all the light seen in a pad's narrow clearance entered through the mask around it. It passed
+ * the mask once, not twice as the light seen through the mask did, so a dyed mask's clearance shows the mask's hue,
+ * and an opaque mask's (black or white) is dark because little light gets under it. The wider the opening, the more
+ * of its light entered through the opening itself, up to {@link openLaminate}. No occlusion by the clearance's walls
+ * belongs on top: the light does not arrive between them.
+ * @param mask - The colour, over laminate, of the mask around the opening.
+ * @param width - The width of the bare laminate, millimetres; infinite where no mask or copper bounds it.
+ * @returns The laminate's reflectance there, linear RGB.
+ */
+export const laminateInOpening = (mask: Rgb, width: number): Rgb => {
+  const { scatter, absorption } = maskLayer(mask);
+  const own = 1 / (1 + laminateReach / width);
+  return perChannel((index) => {
+    const laminate = toLinear(laminateColor[index]);
+    const under =
+      ((1 - internalReflection) * laminate * layerTransmittance(absorption[index], scatter)) /
+      ((1 - layerReflectance(absorption[index], scatter, 0) * laminate) *
+        (1 - internalReflection * layerReflectance(absorption[index], scatter, laminate)));
+    const open = openLaminate[index];
+    const narrow = Math.min(open, padShadow * under);
+    return narrow + (open - narrow) * own;
+  });
+};

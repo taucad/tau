@@ -6,6 +6,7 @@ import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { getEnvironment } from '@taucad/api-core';
+import { exampleId } from '@taucad/ids/testing';
 import { concatUint8Arrays } from '#concat-uint8-arrays.js';
 import { StorageModule } from '#storage.module.js';
 import { blobKeyFromSha256Hex, sha256HexFromBytes } from '#sha256.utils.js';
@@ -13,6 +14,7 @@ import { ObjectStorageService, isPreconditionFailed } from '#object-storage.serv
 import type { PutBlobResult } from '#object-storage.service.js';
 import { assertDestructiveTestBucketAllowed } from '#testing/destructive-test-bucket-guard.js';
 import { storageHealthProbeKey } from '#storage.constants.js';
+import { storageAccountIdSchema, multipartUploadIdSchema } from '#storage-ids.js';
 
 const scaleIt = process.env['TAU_SCALE_TESTS'] === '1' ? it : it.skip;
 
@@ -736,7 +738,11 @@ describe('ObjectStorageService', () => {
     it('should return the same instance for the default account and a distinct instance for another account', () => {
       expect(service.forAccount(service.account)).toBe(service);
 
-      const other = service.forAccount({ ...service.account, id: 'conformance', bucket: 'tau-content' });
+      const other = service.forAccount({
+        ...service.account,
+        id: exampleId(storageAccountIdSchema, 'conformance'),
+        bucket: 'tau-content',
+      });
 
       expect(other).not.toBe(service);
       expect(other.account.bucket).toBe('tau-content');
@@ -752,7 +758,7 @@ describe('ObjectStorageService', () => {
 
     const driverFor = (id: string, endpoint: string): ObjectStorageService =>
       service.forAccount({
-        id,
+        id: exampleId(storageAccountIdSchema, id),
         endpoint,
         region: 'auto',
         bucket: 'tau-content',
@@ -766,7 +772,7 @@ describe('ObjectStorageService', () => {
     const partArgs = {
       namespace: 'blobs',
       key: 'jobs/test/checksums/part',
-      uploadId: 'upload-1',
+      uploadId: exampleId(multipartUploadIdSchema, 'upload-1'),
       partNumber: 1,
       checksumSha256: checksum,
       expiresInSeconds: 60,
@@ -818,7 +824,7 @@ describe('ObjectStorageService', () => {
         const args = {
           namespace: 'blobs',
           key: partArgs.key,
-          uploadId: partArgs.uploadId,
+          uploadId: exampleId(multipartUploadIdSchema, partArgs.uploadId),
           parts: [{ partNumber: 1, etag: 'etag-1', checksumSha256: checksum }],
         } as const;
         await r2().completeMultipartUpload(args);

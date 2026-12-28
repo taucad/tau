@@ -4,9 +4,10 @@ import { testChatId } from '#services/agent-ids.fixture.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
+import { routeIdOf } from '@taucad/project-library/types/project-library.types';
 
 /* A project id as discovery parses one; the session's route key is its migrated working-copy key. */
-const projectA = 'proj_a00000000000000000000';
+const projectA = routeIdOf('proj_a00000000000000000000');
 const harness = vi.hoisted(() => ({
   projectManager: {
     getChat: vi.fn().mockResolvedValue(undefined),

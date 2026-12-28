@@ -3,6 +3,7 @@ import { useCallback, useEffect, useSyncExternalStore } from 'react';
 import { Topic } from '@taucad/events';
 import type { WorkbenchEntries } from '@taucad/workbench';
 import type { RecordHealth } from '#workbench-records/record-health.js';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 
 /**
  * Where a settings record stands, most urgent first. Every state is a problem a
@@ -87,7 +88,7 @@ const empty: readonly RecordIssue[] = [];
  * @param id - The record's stable id within the project (its path).
  * @param issue - The issue, or `undefined` once the record is fine or its host unmounts.
  */
-export function publishRecordIssue(projectId: string, id: string, issue: RecordIssue | undefined): void {
+export function publishRecordIssue(projectId: WorkingCopyId, id: string, issue: RecordIssue | undefined): void {
   const records = projects.get(projectId) ?? new Map<string, RecordIssue>();
   if (issue === undefined ? !records.has(id) : records.get(id) === issue) {
     return;
@@ -119,7 +120,7 @@ export function publishRecordIssue(projectId: string, id: string, issue: RecordI
  * @param projectId - The project.
  * @returns Its issues.
  */
-export const readRecordIssues = (projectId: string): readonly RecordIssue[] => snapshots.get(projectId) ?? empty;
+export const readRecordIssues = (projectId: WorkingCopyId): readonly RecordIssue[] => snapshots.get(projectId) ?? empty;
 
 /**
  * Wake on a project's record issues.
@@ -128,7 +129,7 @@ export const readRecordIssues = (projectId: string): readonly RecordIssue[] => s
  * @param listener - Called after each change.
  * @returns Unsubscribe.
  */
-export function subscribeRecordIssues(projectId: string, listener: () => void): () => void {
+export function subscribeRecordIssues(projectId: WorkingCopyId, listener: () => void): () => void {
   // ponytail: one topic for every project; listeners filter by id, keyed topics if many projects stay open.
   return changes.subscribe((changed) => {
     if (changed === projectId) {
@@ -143,7 +144,7 @@ export function subscribeRecordIssues(projectId: string, listener: () => void): 
  * @param projectId - The project.
  * @returns Its issues, most urgent first.
  */
-export function useRecordIssues(projectId: string): readonly RecordIssue[] {
+export function useRecordIssues(projectId: WorkingCopyId): readonly RecordIssue[] {
   const subscribe = useCallback((listener: () => void) => subscribeRecordIssues(projectId, listener), [projectId]);
   const read = useCallback(() => readRecordIssues(projectId), [projectId]);
   return useSyncExternalStore(subscribe, read, read);
@@ -156,7 +157,7 @@ export function useRecordIssues(projectId: string): readonly RecordIssue[] {
  * @param id - The record's id (its path).
  * @param issue - The current issue, or `undefined` while the record is fine.
  */
-export function usePublishRecordIssue(projectId: string, id: string, issue: RecordIssue | undefined): void {
+export function usePublishRecordIssue(projectId: WorkingCopyId, id: string, issue: RecordIssue | undefined): void {
   useEffect(() => {
     publishRecordIssue(projectId, id, issue);
   }, [id, issue, projectId]);

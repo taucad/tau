@@ -12,7 +12,12 @@ struct RevZeroApp: App {
                 .tint(Theme.accent)
                 .preferredColorScheme(app.appearance.scheme)
                 .task { await app.start() }
+                .onOpenURL { app.links.open($0, in: app) }
                 .task(id: app.account.isSignedIn) { await app.conversation.refresh() }
+                .task(id: app.account.isSignedIn) { await app.syncAll() }
+                .task(id: phase) { if phase == .active { await app.lookForNews() } }
+                // A model on this device was chosen, and the voice of a conversation is Tau's.
+                .onChange(of: app.models.isPrivate(app.content.pack, in: app.document?.project)) { if $1 { app.conversation.leave() } }
                 .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
                     app.releaseMemory()
                 }
@@ -23,16 +28,24 @@ struct RevZeroApp: App {
                 .onChange(of: phase) {
                     switch phase {
                     case .active:
+                        app.away.returned()
+                        app.language.enterForeground()
                         app.measurements.resume()
+                        Task { await app.credit.offerOpen() }
                         Task {
                             await app.content.refresh()
                             await app.models.refresh()
+                            await app.deviceModels.refresh()
                             if !app.conversation.isOn { await app.conversation.refresh() }
                         }
-                    case .background: Task { await app.enterBackground() }
+                    case .background:
+                        app.away.left()
+                        Task { await app.enterBackground() }
                     default: break
                     }
                 }
         }
+        // The system starts the app when a file of a model has arrived.
+        .backgroundTask(.urlSession(ModelDownloads.identifier)) { [app] in await app.deviceModels.catchUp() }
     }
 }

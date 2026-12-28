@@ -27,6 +27,10 @@ export const archiveQuerySchema = z.object({
 
 export class ArchiveQueryDto extends createZodDto(archiveQuerySchema) {}
 
+export const versionQuerySchema = z.object({ reference: z.string().min(1).max(2048) });
+
+export class VersionQueryDto extends createZodDto(versionQuerySchema) {}
+
 export type GithubBranchesResponse = {
   readonly branches: ReadonlyArray<{ name: string; sha: string; updatedAt: number }>;
   readonly hasMore: boolean;

@@ -56,7 +56,7 @@ fn main() -> Result<(), Error> {
             engine.set_files(changes);
             let text = String::from_utf8(files.get(entry).ok_or("the entry file is missing")?.clone())?;
             if known.is_empty() {
-                for control in engine.controls(text.clone()) {
+                for control in engine.controls(text.clone()).ok_or("the parameters cannot be read")? {
                     let about = control.summary.map(|text| format!(", {text}")).unwrap_or_default();
                     println!("  {} = {}: {:?}{about}", control.name, control.literal, control.control);
                 }
@@ -77,7 +77,7 @@ fn main() -> Result<(), Error> {
                 found.findings.iter().for_each(|f| println!("  {:?}: {}", f.weight, f.text));
             }
             if trials {
-                let controls = engine.controls(text.clone());
+                let controls = engine.controls(text.clone()).unwrap_or_default();
                 let before = engine.inspect(text.clone(), set.clone(), None)?;
                 for trial in control_trials(controls.clone(), set.clone()) {
                     let mut values: Vec<_> = set.iter().filter(|value| value.name != trial.name).cloned().collect();
@@ -105,6 +105,9 @@ fn main() -> Result<(), Error> {
                         build.triangle_count
                     );
                     println!("  depends on {}", build.read_files.join(", "));
+                    for part in &build.parts {
+                        println!("  part {} × {}: {}", part.title, part.names.len(), part.names.join(", "));
+                    }
                     for h in &build.handles {
                         let (way, parts) = (if h.turns { "turns" } else { "slides" }, h.parts.join(", "));
                         println!("  a hand on {parts} {way} {} ({} to {})", h.control, h.min, h.max);

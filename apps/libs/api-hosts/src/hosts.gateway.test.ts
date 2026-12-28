@@ -21,6 +21,8 @@ import type { RedisService } from '@taucad/api-redis';
 import { ShutdownService } from '@taucad/api-lifecycle/shutdown';
 import { UpgradeRouter } from '@taucad/api-lifecycle';
 import { MetricsService } from '@taucad/api-observability/metrics';
+import { pairedDeviceIdSchema } from '@taucad/project-core/paired-device-id';
+import { exampleId } from '@taucad/ids/testing';
 
 /** A `ws` socket as the gateway uses one: it closes, listens, and holds its frames while paused. */
 const routeSocket = (): WebSocket =>
@@ -384,9 +386,9 @@ describe('HostsGateway control admission', () => {
         readyState: 1,
       }) as unknown as WebSocket;
 
-    await service.registerControl('device-1', controlSocket());
+    await service.registerControl(exampleId(pairedDeviceIdSchema, 'device-1'), controlSocket());
     const first = JSON.parse(values.get('host:online:device-1') ?? '{}') as { connectionId?: string };
-    await service.registerControl('device-1', controlSocket());
+    await service.registerControl(exampleId(pairedDeviceIdSchema, 'device-1'), controlSocket());
     const second = JSON.parse(values.get('host:online:device-1') ?? '{}') as { connectionId?: string };
     expect(second.connectionId).not.toBe(first.connectionId);
 

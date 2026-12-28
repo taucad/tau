@@ -60,6 +60,8 @@ pub struct Inspection {
     pub findings: Vec<Finding>,
     pub parts: Vec<InspectedPart>,
     pub bodies: u32,
+    /// Of all bodies, without sealed hollows, in cubic millimetres. `None` when it was not measured.
+    pub volume: Option<f64>,
     /// The measurements, one a line.
     pub summary: String,
 }
@@ -143,7 +145,7 @@ impl Inspection {
             Verdict::Unchecked | Verdict::Sound => 2,
         });
         let verdict = findings.first().map_or(Verdict::Sound, |f| f.weight);
-        Self { verdict, findings, parts, bodies, summary }
+        Self { verdict, findings, parts, bodies, volume: None, summary }
     }
 }
 
@@ -313,7 +315,7 @@ pub(crate) fn inspect(measured: Measured, expected: Option<&Expectation>) -> Ins
             })
         })
         .collect();
-    number_repeats(&mut inspected);
+    number_repeats(inspected.iter_mut().map(|part| &mut part.name), " ");
 
     for place in &measured.empty {
         note(
@@ -564,20 +566,27 @@ pub(crate) fn inspect(measured: Measured, expected: Option<&Expectation>) -> Ins
         rows.push(format!("- and {} more", solids.len() - MAXIMUM_ROWS));
     }
     let count = solids.len() as u32;
-    Inspection::new(findings, inspected, count, rows.join("\n"))
+    // A hollow is wound inwards, so its volume is negative.
+    let volume = solids.iter().chain(&hollows).map(|body| body.volume).sum();
+    Inspection { volume: Some(volume), ..Inspection::new(findings, inspected, count, rows.join("\n")) }
 }
 
 /// Four parts called `leg` become `leg 1` to `leg 4`.
-fn number_repeats(parts: &mut [InspectedPart]) {
+pub(crate) fn number_repeats<'a>(names: impl Iterator<Item = &'a mut String>, gap: &str) {
+    let mut names: Vec<&mut String> = names.collect();
     let mut totals: HashMap<String, u32> = HashMap::new();
-    for part in parts.iter() {
-        *totals.entry(part.name.clone()).or_default() += 1;
+    for name in &names {
+        *totals.entry((*name).clone()).or_default() += 1;
     }
     let mut seen: HashMap<String, u32> = HashMap::new();
-    for part in parts.iter_mut().filter(|p| totals.get(&p.name).is_some_and(|n| *n > 1)) {
-        let index = seen.entry(part.name.clone()).or_default();
+    for name in names.iter_mut().filter(|name| totals.get(**name).is_some_and(|n| *n > 1)) {
+        let index = seen.entry((*name).clone()).or_default();
         *index += 1;
-        part.name = format!("{} {index}", part.name);
+        // Another one may be called `leg 1` already.
+        while totals.contains_key(&format!("{name}{gap}{index}")) {
+            *index += 1;
+        }
+        **name = format!("{name}{gap}{index}");
     }
 }
 

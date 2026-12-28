@@ -69,7 +69,7 @@ struct ValueControl: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             row
-            if let detail, !detail.isEmpty { Text(detail).font(.caption).foregroundStyle(.secondary) }
+            if let detail, !detail.isEmpty { Text(detail).styled(.detail) }
         }
         .padding(.vertical, 4)
     }
@@ -163,12 +163,15 @@ struct NumberRow: View {
             let row = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())
             row {
                 Text(title).frame(maxWidth: .infinity, alignment: .leading)
+                    // The field and the slider both say it.
+                    .accessibilityHidden(true)
                 TextField(title, value: Binding(get: { value }, set: { set($0); end() }), format: .number.precision(.fractionLength(0...3)))
                     .keyboardType(.numbersAndPunctuation)
+                    .accessibilityLabel(title)
                     .multilineTextAlignment(textSize.isAccessibilitySize ? .leading : .trailing)
                     .monospacedDigit()
                     .frame(maxWidth: textSize.isAccessibilitySize ? .infinity : 96)
-                    .foregroundStyle(.secondary)
+                    .styled(.words, .back)
             }
             Slider( // NATIVE
                 value: Binding(get: { min(max(value, range.lowerBound), range.upperBound) }, set: { set(snapped($0, in: range)) }),
@@ -177,6 +180,8 @@ struct NumberRow: View {
                 held = isEditing ? self.range : nil
                 if !isEditing { end() }
             }
+            // The system would say how far along it is, in percent.
+            .accessibilityValue(value.formatted(.number.precision(.fractionLength(0...3))))
         }
         .sensoryFeedback(.selection, trigger: step == nil ? 0 : value)
     }

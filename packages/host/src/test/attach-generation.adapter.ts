@@ -29,6 +29,7 @@ import { guardActors, recordTransitions, validated } from '@taucad/xstate-testin
 
 import { projectHostIgnoredEvents, projectHostMachine } from '#project-host.machine.js';
 import type { ProjectHostInput } from '#project-host.machine.js';
+import { hostReleaseIdSchema } from '#host-ids.js';
 
 /** `AttachGeneration.export.cfg`'s scope. */
 const ids = ['a', 'b'] as const;
@@ -262,7 +263,7 @@ export const perform = (harness: AttachGenerationHarness, op: AttachOp): void =>
         harness.replied = true;
         return;
       }
-      live.actor.send({ type: 'release', gen: message.g, requestId: message.id });
+      live.actor.send({ type: 'release', gen: message.g, requestId: hostReleaseIdSchema.parse(message.id) });
       if (live.draining !== undefined) {
         const drain = live.draining;
         live.draining = undefined;

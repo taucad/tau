@@ -32,11 +32,13 @@ import {
 import type { AcpSessionsContext, AcpSessionsEvent } from '#acp/acp-machine-schemas.js';
 import type { AcpFailure, AcpLend, AcpOpening, AcpSessionsAction, AcpTurnResult } from '#acp/acp-session.machine.js';
 import type { AcpSessionId, AgentHostId, ChatId } from '@taucad/agent-host/wire';
+import type { AcpRequestId } from '#host-ids.js';
+import { acpRequestIdSchema } from '#host-ids.js';
 
 /** One turn asking for its chat's session. */
 export type AcpAcquire = {
   /** `${runId}:${attempt}` (D15). */
-  readonly requestId: string;
+  readonly requestId: AcpRequestId;
   /** `${agentId}:${chatId}`. */
   readonly key: string;
   readonly chatId: ChatId;
@@ -72,7 +74,7 @@ type SlotBase = {
 /** The parent's record for one key: a map record, not a state. */
 export type AcpSlot = SlotBase &
   (
-    | { readonly status: 'opening' | 'lent'; readonly requestId: string }
+    | { readonly status: 'opening' | 'lent'; readonly requestId: AcpRequestId }
     /* A prewarm still opening: no turn holds it yet. */
     | { readonly status: 'warming' }
     | { readonly status: 'resting' }
@@ -109,9 +111,9 @@ export type AcpSessionsInput = {
 
 /** What the parent tells the facade. */
 export type AcpSessionsEmitted =
-  | { readonly type: 'turnSettled'; readonly requestId: string; readonly outcome: AcpTurnResult }
-  | { readonly type: 'chatClosed'; readonly requestId: string }
-  | { readonly type: 'refused'; readonly requestId: string; readonly failure: AcpFailure }
+  | { readonly type: 'turnSettled'; readonly requestId: AcpRequestId; readonly outcome: AcpTurnResult }
+  | { readonly type: 'chatClosed'; readonly requestId: AcpRequestId }
+  | { readonly type: 'refused'; readonly requestId: AcpRequestId; readonly failure: AcpFailure }
   /** A prewarm closed before any turn was lent it, and why (WP-18: the facade stops prewarming a logged-out agent). */
   | { readonly type: 'warmClosed'; readonly key: string; readonly failure: AcpFailure | undefined };
 
@@ -147,7 +149,7 @@ const base = (slot: AcpSlot): SlotBase => ({
 });
 
 /* A lent slot is no longer a prewarm. */
-const lentFrom = (slot: AcpSlot, requestId: string, status: 'opening' | 'lent'): AcpSlot => {
+const lentFrom = (slot: AcpSlot, requestId: AcpRequestId, status: 'opening' | 'lent'): AcpSlot => {
   const { warm: _warm, ...kept } = base(slot);
   return { ...kept, status, requestId };
 };
@@ -245,7 +247,7 @@ const spawnFor = (args: SpawnArgs, enq: Enqueue, acquire: AcpAcquire): AcpSlot =
   };
 };
 
-const settled = (enq: Enqueue, requestId: string, outcome: AcpTurnResult): void => {
+const settled = (enq: Enqueue, requestId: AcpRequestId, outcome: AcpTurnResult): void => {
   enq.emit({ type: 'turnSettled', requestId, outcome });
 };
 
@@ -258,16 +260,16 @@ const chatRunLive = (chatId: ChatId): AcpFailure => ({
 
 /* Answer every `closeChat` whose chat has no slots left. */
 const answerCloses = (
-  closeRequests: Readonly<Record<string, string>>,
+  closeRequests: Readonly<Record<string, ChatId>>,
   slots: Slots,
   enq: Enqueue,
-): Record<string, string> => {
-  const pending: Record<string, string> = {};
+): Record<string, ChatId> => {
+  const pending: Record<string, ChatId> = {};
   for (const [requestId, chatId] of Object.entries(closeRequests)) {
     if (Object.values(slots).some((slot) => slot.chatId === chatId)) {
       pending[requestId] = chatId;
     } else {
-      enq.emit({ type: 'chatClosed', requestId });
+      enq.emit({ type: 'chatClosed', requestId: acpRequestIdSchema.parse(requestId) });
     }
   }
   return pending;
@@ -315,7 +317,7 @@ export const acpSessionsMachine = machineDefinition.createMachine({
       }
     }
     for (const requestId of Object.keys(context.closeRequests)) {
-      enq.emit({ type: 'chatClosed', requestId });
+      enq.emit({ type: 'chatClosed', requestId: acpRequestIdSchema.parse(requestId) });
     }
     return { target: '.failed', context: { slots: {}, closeRequests: {} } };
   }),

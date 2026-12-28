@@ -165,6 +165,17 @@ describe('measureAlignment', () => {
     });
   });
 
+  it('should judge a lead by every edge that crosses the board, whichever way its vertices are numbered', () => {
+    // A wall no other triangle shares an edge with: it crosses the board at x = 0.45 and, back up, at x = 0.9.
+    const positions = [0.9, 0, 3, 0, 0, -3, 0.9, 0, -3];
+    for (const triangles of [
+      [0, 1, 2],
+      [2, 1, 0],
+    ]) {
+      expect(measureAlignment({ positions, triangles }, twoHoles, top)).toMatchObject({ rule: 'tht', residual: 0.4 });
+    }
+  });
+
   it('should refuse a model that sinks into a board without holes', () => {
     expect(measureAlignment(box([-1.5, -1, 0.3], [1.5, 1, 1.5]), twoPads, top)).toEqual({
       rule: 'tht',

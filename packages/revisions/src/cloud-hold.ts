@@ -32,6 +32,7 @@
  * @module
  */
 
+import type { RecordDeviceId } from '@taucad/project-core/record-device-id';
 import { controlPlaneFiles, jsonRecord, readControlRecord, writeControlRecord } from '#control-plane-records.js';
 import type { ControlPlaneFiles } from '#control-plane-records.js';
 import type { RevisionFileSystem } from '#revision-effects.types.js';
@@ -75,8 +76,8 @@ export type CloudHoldRecord = Readonly<{
  * @public
  */
 export type OwnRecordDevices = Readonly<{
-  current: readonly string[];
-  retired: readonly string[];
+  current: readonly RecordDeviceId[];
+  retired: readonly RecordDeviceId[];
 }>;
 
 /**

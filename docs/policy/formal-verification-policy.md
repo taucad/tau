@@ -3,7 +3,7 @@ title: 'Formal Verification Policy'
 description: 'Rules for TLA+ specs, Lean proofs and their TypeScript conformance: spec homes, expected verdicts, the formal runner, trace and log formats, differential tests, pinned toolchains and the drift gate.'
 status: active
 created: '2026-09-25'
-updated: '2026-11-27'
+updated: '2026-12-28'
 related:
   - docs/research/agent-substrate-formal-methods-blueprint.md
   - docs/research/verified-agent-substrate-charter.md
@@ -100,7 +100,9 @@ Liveness configurations use no `SYMMETRY`, and fairness applies only to actions 
 
 Run models only through `formal:*` Nx targets or `node tools/formal/src/cli.ts`. The runner gives each JVM a 1 GB heap, two workers and a watchdog (300 s in the pull-request tier, 900 s nightly), runs at most two JVMs at once, refuses to start below 3 GiB free disk, puts `-metadir` under `node_modules/.cache/formal/tlc/`, and passes `-noGenerateSpecTE`. Verdicts come from TLC's text, never from its exit code alone; unreadable output is an error, never a pass.
 
-**Why**: An unbounded TLC run filled the disk in spike S1, and `-cleanup` deletes the whole `./states` directory, other models' runs included.
+TLC is the judge of every specification: `formal:tla` and `formal:nightly:check` run it in the merge queue whenever a specification, the runner or a pinned tool changes. `FORMAL_CHECKER=tlx` selects tlx, which repeats a recorded verdict in seconds, and only a run over specifications TLC has already judged may set it in CI (the release gate). tlx never decides against the record: a configuration it refuses, cannot finish within 300 s or answers with any other verdict runs on TLC in the same check. A configuration tlx cannot handle carries `"checker": "tlc"` in `expected.json`. Never record a verdict only tlx gave.
+
+**Why**: An unbounded TLC run filled the disk in spike S1, and `-cleanup` deletes the whole `./states` directory, other models' runs included. tlx is young and does not read all of TLA+, so its agreement with a recorded verdict is a repeat, and its disagreement is a question for TLC.
 
 CORRECT:
 

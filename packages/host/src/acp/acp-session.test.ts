@@ -15,6 +15,8 @@ import type { AcpLentSeams } from '#acp/acp-session-logic.js';
 import type { AcpAdapter } from '#acp/registry.js';
 import { protocolVersion } from '#acp/session.js';
 import { createGrokPermissionReadback } from '#acp/grok-permission-readback.js';
+import { acpRequestIdSchema } from '#host-ids.js';
+import { interruptIdSchema } from '@taucad/agent-host/wire';
 
 vi.mock('#acp/grok-permission-readback.js', () => ({ createGrokPermissionReadback: vi.fn(() => undefined) }));
 
@@ -40,7 +42,7 @@ describe('provideAcpSession', () => {
     });
     const seams: AcpLentSeams = {
       append: async () => undefined,
-      approve: async () => ({ interruptId: 'unused', outcome: 'denied' }),
+      approve: async () => ({ interruptId: interruptIdSchema.parse('unused'), outcome: 'denied' }),
       signal: new AbortController().signal,
       remember,
     };
@@ -62,7 +64,7 @@ describe('provideAcpSession', () => {
           sessionCommitted: false,
           notices: true,
         },
-        lend: { requestId: 'run-1:0', prompt: { fresh: [{ type: 'text', text: 'hi' }] } },
+        lend: { requestId: acpRequestIdSchema.parse('run-1:0'), prompt: { fresh: [{ type: 'text', text: 'hi' }] } },
         parentRef: parent.ref,
       },
     });
@@ -110,7 +112,7 @@ it('should not present a stale approval when cancelled while preparing settings 
   vi.mocked(createGrokPermissionReadback).mockReturnValueOnce({ prepare });
   const controller = new AbortController();
   const approve = vi.fn<AcpLentSeams['approve']>(async () => ({
-    interruptId: 'stale',
+    interruptId: interruptIdSchema.parse('stale'),
     outcome: 'approved',
     optionId: 'always-allow',
   }));
@@ -133,7 +135,7 @@ it('should not present a stale approval when cancelled while preparing settings 
         sessionCommitted: false,
         notices: false,
       },
-      lend: { requestId: 'run-1:0', prompt: { fresh: [{ type: 'text', text: 'hi' }] } },
+      lend: { requestId: acpRequestIdSchema.parse('run-1:0'), prompt: { fresh: [{ type: 'text', text: 'hi' }] } },
       parentRef: parent.ref,
     },
   });
@@ -188,7 +190,10 @@ it.each([
   ['an empty title', { toolCallId: 'call-unknown', title: '' }, 'Allow call-unknown?'],
   ['no title and an empty id', { toolCallId: '' }, 'Allow this tool call?'],
 ])('should put a non-empty prompt before the person for a request with %s (E-6)', async (_case, toolCall, prompt) => {
-  const approve = vi.fn<AcpLentSeams['approve']>(async () => ({ interruptId: 'i-1', outcome: 'cancelled' }));
+  const approve = vi.fn<AcpLentSeams['approve']>(async () => ({
+    interruptId: interruptIdSchema.parse('i-1'),
+    outcome: 'cancelled',
+  }));
   const seams: AcpLentSeams = { append: async () => undefined, approve, signal: new AbortController().signal };
   const fakes = createFakeCallbackActors();
   const parent = createFakeParent();
@@ -208,7 +213,7 @@ it.each([
         sessionCommitted: false,
         notices: false,
       },
-      lend: { requestId: 'run-1:0', prompt: { fresh: [{ type: 'text', text: 'hi' }] } },
+      lend: { requestId: acpRequestIdSchema.parse('run-1:0'), prompt: { fresh: [{ type: 'text', text: 'hi' }] } },
       parentRef: parent.ref,
     },
   });

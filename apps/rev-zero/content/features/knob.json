@@ -1,0 +1,18 @@
+{
+  "name": "Knob for a D shaft",
+  "size": [36, 36, 20],
+  "bodies": [
+    {
+      "name": "knob",
+      "colour": "black",
+      "solids": [
+        { "shape": "cylinder", "d": 36, "h": 16, "at": [0, 0, 0] },
+        { "shape": "cone", "d_bottom": 36, "d_top": 30, "h": 4, "at": [0, 0, 16] }
+      ],
+      "cuts": [
+        { "cut": "d_hole", "at": [0, 0], "d": 6.2, "flat": 1.5 },
+        { "cut": "ring_groove", "at": [0, 0], "d_outer": 36, "depth": 1, "width": 3, "z": 8 }
+      ]
+    }
+  ]
+}

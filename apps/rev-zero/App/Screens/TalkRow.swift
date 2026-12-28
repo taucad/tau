@@ -12,14 +12,12 @@ struct TalkRow: View {
                 .accessibilityLabel("End the conversation")
             VStack(alignment: .leading, spacing: 2) {
                 Text(words)
-                    .font(.subheadline)
-                    .foregroundStyle(app.conversation.caption.isEmpty ? .secondary : .primary)
+                    .styled(app.conversation.caption.isEmpty ? .hint : .words)
                     .lineLimit(app.agent.isWorking ? 1 : 2)
                     .truncationMode(.head)
-                if app.agent.isWorking {
-                    Text(app.agent.progress)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                if let activity = app.agent.activity, !app.isActivityInSight {
+                    Text(activity.words)
+                        .styled(.detail)
                         .lineLimit(1)
                         .contentTransition(.opacity)
                         .transition(.opacity)
@@ -35,7 +33,9 @@ struct TalkRow: View {
                     .accessibilityLabel("Stop")
             }
         }
-        .animation(Theme.quick, value: app.agent.progress)
+        .surface(.bar)
+        .animation(Theme.quick, value: app.agent.activity)
+        .animation(Theme.quick, value: app.isActivityInSight)
         .accessibilityElement(children: .contain)
     }
 

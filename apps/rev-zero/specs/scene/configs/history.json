@@ -1,0 +1,173 @@
+{
+  "check": "INVARIANTS TypeOK ValidLogs ShownIsFunction SameEventsSameScene UnanimousIntent StepsAreGestures FollowsOnlyShown RedoUndoesUndo RewindIsExact UndoKeepsTheRest UndoUndoesGoingBack ChangeClearsRedo LinearUndo",
+  "base": {
+    "devices": ["phone", "tablet"],
+    "regs": ["a", "b"],
+    "MaxReqs": 2,
+    "MaxEvents": 4,
+    "MaxUndo": 1,
+    "MaxRedo": 1,
+    "MaxRewind": 0,
+    "MaxCrashes": 0,
+    "MaxRestores": 0,
+    "Admission": "closed",
+    "Winner": "stamp",
+    "Marks": "length",
+    "Restart": "check",
+    "Steps": "fresh",
+    "Parents": "shown",
+    "Early": "retry",
+    "Fresh": "checked",
+    "Back": "change",
+    "Scope": "all",
+    "HashOrder": "same"
+  },
+  "configs": {
+    "target": {
+      "ref": "Two devices, two registers, four events, one Undo and one Redo, one crash",
+      "MaxCrashes": 1
+    },
+    "target-buttons": {
+      "ref": "One device alone, eight events, four presses of Undo and of Redo: the buttons walk one line",
+      "devices": ["phone"],
+      "MaxEvents": 8,
+      "MaxUndo": 4,
+      "MaxRedo": 4
+    },
+    "target-rewind": {
+      "ref": "Going back to an earlier version on two devices, with an Undo and a Redo around it",
+      "MaxEvents": 4,
+      "MaxUndo": 1,
+      "MaxRedo": 1,
+      "MaxRewind": 1
+    },
+    "target-two-undo": {
+      "ref": "Five events and two presses of Undo, pressed at once on two devices or one after the other",
+      "tier": "nightly",
+      "MaxEvents": 5,
+      "MaxUndo": 2,
+      "MaxRedo": 1
+    },
+    "target-restore": {
+      "ref": "Three events, a crash and a device restored from an older backup",
+      "MaxEvents": 3,
+      "MaxUndo": 1,
+      "MaxRedo": 1,
+      "MaxCrashes": 1,
+      "MaxRestores": 1
+    },
+    "target-own": {
+      "ref": "Undo and Redo scoped to the presser's own changes",
+      "MaxEvents": 4,
+      "MaxUndo": 2,
+      "MaxRedo": 1,
+      "Scope": "own"
+    },
+    "target-reverse": {
+      "ref": "The order of content addresses reversed, so no rule leans on it",
+      "MaxCrashes": 1,
+      "HashOrder": "reverse"
+    },
+    "mistake-apply-on-arrival": {
+      "check": "INVARIANT ValidLogs",
+      "Admission": "arrival"
+    },
+    "mistake-latest-arrival-wins": {
+      "check": "INVARIANT SameEventsSameScene",
+      "Winner": "arrival"
+    },
+    "mistake-undo-toggles": {
+      "check": "INVARIANT UnanimousIntent",
+      "Marks": "toggle",
+      "MaxUndo": 2,
+      "MaxRedo": 0
+    },
+    "mistake-trust-saved-scene": {
+      "check": "INVARIANT ShownIsFunction",
+      "Restart": "trust",
+      "MaxCrashes": 1
+    },
+    "mistake-step-counter": {
+      "check": "INVARIANT StepsAreGestures",
+      "Steps": "counter",
+      "MaxRestores": 1
+    },
+    "mistake-follow-unseen": {
+      "check": "INVARIANT FollowsOnlyShown",
+      "Parents": "held"
+    },
+    "mistake-forget-early": {
+      "spec": "FairSpec",
+      "symmetry": false,
+      "check": "PROPERTY Settles",
+      "Early": "forget",
+      "MaxEvents": 3,
+      "MaxUndo": 1,
+      "MaxRedo": 0
+    },
+    "mistake-redo-after-change": {
+      "check": "INVARIANT ChangeClearsRedo",
+      "Fresh": "ignored"
+    },
+    "target-restore-four": {
+      "ref": "Four events and a device restored from an older backup",
+      "tier": "nightly",
+      "MaxEvents": 4,
+      "MaxUndo": 1,
+      "MaxRedo": 0,
+      "MaxCrashes": 0,
+      "MaxRestores": 1
+    },
+    "target-settles-restore": {
+      "ref": "Liveness with a crash and a restore from backup",
+      "tier": "nightly",
+      "spec": "FairSpec",
+      "symmetry": false,
+      "check": "PROPERTY Settles",
+      "MaxEvents": 3,
+      "MaxUndo": 1,
+      "MaxRedo": 0,
+      "MaxCrashes": 1,
+      "MaxRestores": 1
+    },
+    "target-settles": {
+      "ref": "Liveness: with fair delivery every device comes to show the same scene (crash)",
+      "spec": "FairSpec",
+      "symmetry": false,
+      "check": "PROPERTY Settles",
+      "MaxEvents": 3,
+      "MaxUndo": 1,
+      "MaxRedo": 0,
+      "MaxCrashes": 1,
+      "MaxRestores": 0
+    },
+    "mistake-go-back-by-mark": {
+      "check": "INVARIANT UndoUndoesGoingBack",
+      "Back": "mark",
+      "MaxEvents": 4,
+      "MaxUndo": 1,
+      "MaxRedo": 0,
+      "MaxRewind": 1
+    },
+    "target-back-line": {
+      "ref": "One device alone, six events, Undo, Redo and going back to a version twice, inside a request or on its own: one line",
+      "devices": ["phone"],
+      "MaxEvents": 6,
+      "MaxUndo": 2,
+      "MaxRedo": 2,
+      "MaxRewind": 2
+    },
+    "mistake-step-is-the-request": {
+      "check": "INVARIANT LinearUndo",
+      "Steps": "request"
+    },
+    "target-presses-after-backup": {
+      "ref": "One device presses Undo and Redo after a backup that lost its presses was put back, and the lost presses come back later",
+      "devices": ["phone"],
+      "MaxEvents": 5,
+      "MaxUndo": 2,
+      "MaxRedo": 2,
+      "MaxRestores": 1
+    }
+  }
+}

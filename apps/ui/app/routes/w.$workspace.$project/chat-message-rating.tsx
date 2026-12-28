@@ -10,6 +10,7 @@ import { useTelemetryPurposes } from '#hooks/use-telemetry-purposes.js';
 import { selectRatableRun, selectRunRating } from '#services/chat-rating.js';
 import type { RunRating } from '#services/chat-rating.js';
 import { commandableChatIdOf } from '#services/agent-chat-id.js';
+import { turnIdSchema } from '@taucad/project-core/chat-history-id';
 
 /** Refusals the user's own rating answers: no feedback decision yet, one under an older notice, or a withdrawal. */
 const answeredByRating = new Set(['no-decision', 'notice-superseded', 'withdrawn']);
@@ -47,7 +48,7 @@ export function ChatMessageRating({ messageId }: Readonly<{ messageId: string }>
     return group?.messageIds.at(-1) === messageId &&
       first !== messageId &&
       state.messagesById.get(first ?? '')?.role === messageRole.user
-      ? first
+      ? turnIdSchema.safeParse(first).data
       : undefined;
   });
   /* Read inside the chat selector, so the log wakes the control when it says the run ended (D10). */

@@ -31,18 +31,26 @@ import {
   maxSectionCapOutlineFaces,
   sectionCapOutlineBlending,
 } from '#graphics/three/materials/section-cap-outline.material.js';
+import type { SectionOutlineSurface } from '#graphics/three/materials/model-own-materials.js';
 import type { SectionCapOutlineFaces } from '#graphics/three/materials/section-cap-outline.material.js';
 
 type SectionCapOutlineNodes = Readonly<{ coverage: Node<'float'>; depth: Node<'float'> }>;
 
-const nodesByFaces = new WeakMap<SectionCapOutlineFaces, SectionCapOutlineNodes>();
+type NodesBySurface = WeakMap<SectionOutlineSurface | SectionCapOutlineFaces, SectionCapOutlineNodes>;
+
+/** By the surface outlined, or by the faces themselves for the drawn triangles. */
+const nodesByFaces = new WeakMap<SectionCapOutlineFaces, NodesBySurface>();
 
 /** One coverage graph per face set, so every outline colour reads the same uniforms, written in place. */
-const outlineNodes = (faces: SectionCapOutlineFaces): SectionCapOutlineNodes => {
-  const existing = nodesByFaces.get(faces);
+const outlineNodes = (faces: SectionCapOutlineFaces, surface?: SectionOutlineSurface): SectionCapOutlineNodes => {
+  const bySurface: NodesBySurface = nodesByFaces.get(faces) ?? new WeakMap();
+  nodesByFaces.set(faces, bySurface);
+  const existing = bySurface.get(surface ?? faces);
   if (existing) {
     return existing;
   }
+  const position = surface?.world ?? (positionWorld as unknown as Node<'vec3'>);
+  const isInside = surface?.isInside ?? (frontFacing.not() as unknown as Node<'bool'>);
   const settings = uniform(faces.settings);
   const eye = uniform(faces.eye);
   const forward = uniform(faces.forward);
@@ -52,8 +60,8 @@ const outlineNodes = (faces: SectionCapOutlineFaces): SectionCapOutlineNodes => 
   // cannot mix neighboring triangles when the GPU merges fragment quads.
   // `x` is the coverage, `y` how far back along the view ray the nearest crossing of a face's plane lies, or 0.
   const outline = Fn(() => {
-    const point = positionWorld;
-    const { dx, dy } = triangleWorldDerivatives();
+    const point = position;
+    const { dx, dy } = triangleWorldDerivatives(surface);
     const isOrthographic = forward.w.greaterThan(0.5);
     const pixelWorld = eye.w.mul(select(isOrthographic, float(1), point.sub(eye.xyz).dot(forward.xyz))).toVar();
     const ray = select(isOrthographic, forward.xyz, point.sub(eye.xyz)).toVar();
@@ -76,7 +84,7 @@ const outlineNodes = (faces: SectionCapOutlineFaces): SectionCapOutlineNodes => 
           const faceCoverage = squarePixelStripCoverage(gradient.div(slope), pixels.sub(halfWidth), halfWidth).toVar();
           result.x.assign(max(result.x, faceCoverage));
           const along = ray.dot(plane.xyz).toVar();
-          If(faceCoverage.greaterThan(0).and(frontFacing.not()).and(along.lessThan(0)), () => {
+          If(faceCoverage.greaterThan(0).and(isInside).and(along.lessThan(0)), () => {
             result.y.assign(min(result.y, distance.negate().div(along)));
           });
         });
@@ -97,12 +105,12 @@ const outlineNodes = (faces: SectionCapOutlineFaces): SectionCapOutlineNodes => 
       throw new Error('Requalify section-outline raster depth for this Three revision');
     }
     const original = builder.renderer.logarithmicDepthBuffer
-      ? logarithmicGeometryDepth(positionView.z)
-      : (expression(`${fragmentCoordinate.slice(0, -2)}z`, 'float') as unknown as Node<'float'>);
+      ? logarithmicGeometryDepth((surface?.view ?? positionView).z)
+      : (surface?.depth ?? (expression(`${fragmentCoordinate.slice(0, -2)}z`, 'float') as unknown as Node<'float'>));
     const result = original.toVar();
     If(outline.y.lessThan(0), () => {
-      const ray = select(forward.w.greaterThan(0.5), forward.xyz, positionWorld.sub(eye.xyz));
-      const view = cameraViewMatrix.mul(vec4(positionWorld.add(ray.mul(outline.y)), 1)).toVar();
+      const ray = select(forward.w.greaterThan(0.5), forward.xyz, position.sub(eye.xyz));
+      const view = cameraViewMatrix.mul(vec4(position.add(ray.mul(outline.y)), 1)).toVar();
       if (builder.renderer.logarithmicDepthBuffer) {
         result.assign(logarithmicGeometryDepth(view.z));
       } else {
@@ -114,18 +122,25 @@ const outlineNodes = (faces: SectionCapOutlineFaces): SectionCapOutlineNodes => 
     return result;
   })();
   const nodes = { coverage, depth };
-  nodesByFaces.set(faces, nodes);
+  bySurface.set(surface ?? faces, nodes);
   return nodes;
 };
 
-/** The WebGPU cap outline in one colour, mirroring `section-cap-outline.material.ts`. */
+/**
+ * The WebGPU cap outline in one colour, mirroring `section-cap-outline.material.ts`.
+ *
+ * @param faces - The faces of the caps, whose uniforms every colour reads.
+ * @param color - The line's colour, as an sRGB hex.
+ * @param surface - The surface to outline, for a mesh whose geometry is not the surface it shows.
+ */
 export const createSectionCapOutlineNodeMaterial = (
   faces: SectionCapOutlineFaces,
   color: number,
+  surface?: SectionOutlineSurface,
 ): MeshBasicNodeMaterial => {
   const material = new MeshBasicNodeMaterial({
-    name: 'TauSectionCapOutline',
-    side: DoubleSide,
+    name: surface === undefined ? 'TauSectionCapOutline' : `TauSectionCapOutline-${surface.name}`,
+    side: surface?.side ?? DoubleSide,
     ...sectionCapOutlineBlending,
     depthTest: true,
     depthWrite: false,
@@ -134,10 +149,14 @@ export const createSectionCapOutlineNodeMaterial = (
   });
   material.lights = false;
   material.colorNode = uniform(new Color(color));
-  const { coverage, depth } = outlineNodes(faces);
+  const { coverage, depth } = outlineNodes(faces, surface);
+  if (surface !== undefined) {
+    material.positionNode = surface.position;
+  }
   material.opacityNode = coverage;
   material.maskNode = Fn(() => {
-    const visible = coverage.greaterThan(0);
+    const covered = coverage.greaterThan(0);
+    const visible = surface === undefined ? covered : covered.and(surface.mask);
     // The owner adds padded clipping to this mask. Reject the rest of the
     // source surface before that work; TSL eagerly builds both AND operands.
     visible.not().discard();

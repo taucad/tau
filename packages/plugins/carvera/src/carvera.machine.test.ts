@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-import { parseMachineProvider } from '@taucad/runtime/machine';
+import { parseMachineProvider, machineCandidateIdSchema } from '@taucad/runtime/machine';
 import type {
   MachineConnectionRuntime,
   MachineDatagram,
@@ -209,7 +209,7 @@ describe('carveraMachine', () => {
     const connecting = definition.connect(
       {
         candidate: {
-          id: 'carvera:10.0.5.9',
+          id: machineCandidateIdSchema.parse('carvera:10.0.5.9'),
           name: 'Carvera at 10.0.5.9',
           endpoint: { transport: 'network', address: '10.0.5.9', interface: 'manual' },
           claimedIdentity: { model: 'Carvera' },
@@ -284,7 +284,7 @@ describe('carveraMachine', () => {
     const session = await definition.connect(
       {
         candidate: {
-          id: 'carvera:192.168.1.50',
+          id: machineCandidateIdSchema.parse('carvera:192.168.1.50'),
           name: 'Workshop Carvera',
           endpoint: { transport: 'network', address: '192.168.1.50', interface: 'en0' },
           claimedIdentity: { model: 'Carvera' },

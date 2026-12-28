@@ -1,0 +1,62 @@
+{
+  "check": "INVARIANTS TypeOK WorksWhenNeeded PassedOverOnce\nPROPERTIES StartedOnlyIfNeeded BuildFollowsItsLook",
+  "base": {
+    "lanes": [1, 2],
+    "MaxMoves": 0,
+    "Hand": "endless",
+    "Follow": "build",
+    "Pick": "longest",
+    "Failed": "kept",
+    "symmetry": false
+  },
+  "configs": {
+    "target": {
+      "ref": "Two lanes whose values change for ever, one worker: every order of changes, looks, builds, failures and answers from the store"
+    },
+    "target-three-lanes": {
+      "ref": "Three lanes, so a lane can be passed over by two others, with two changes of value",
+      "lanes": [1, 2, 3],
+      "Hand": "bounded",
+      "MaxMoves": 2
+    },
+    "target-keeps-showing": {
+      "ref": "Liveness: a lane whose value changes for ever keeps being given shapes",
+      "spec": "FairSpec",
+      "check": "PROPERTY KeepsShowing"
+    },
+    "target-rests": {
+      "ref": "Liveness: when the values stop changing, the worker comes to rest",
+      "spec": "FairSpec",
+      "check": "PROPERTY Rests",
+      "Hand": "bounded",
+      "MaxMoves": 3
+    },
+    "mistake-look-first": {
+      "spec": "FairSpec",
+      "check": "PROPERTY KeepsShowing",
+      "Follow": "look",
+      "lanes": [1]
+    },
+    "mistake-build-later": {
+      "check": "PROPERTY BuildFollowsItsLook",
+      "Follow": "look"
+    },
+    "mistake-lowest-lane-first": {
+      "check": "INVARIANT PassedOverOnce",
+      "Pick": "lowest"
+    },
+    "mistake-failed-build-again": {
+      "spec": "FairSpec",
+      "check": "PROPERTY Rests",
+      "Failed": "again",
+      "Hand": "bounded",
+      "MaxMoves": 1,
+      "lanes": [1]
+    },
+    "mistake-only-after-a-taken-look": {
+      "spec": "FairSpec",
+      "check": "PROPERTY KeepsShowing",
+      "Follow": "taken"
+    }
+  }
+}

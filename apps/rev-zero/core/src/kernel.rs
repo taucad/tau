@@ -16,6 +16,7 @@ use manifold_rust::cancel::CancelToken;
 use openrscad_geom::Mesh;
 use sha2::{Digest, Sha256};
 
+use crate::bulk::Bulk;
 use crate::engine::{EngineError, ExportFormat, Finish, Handle, Picture};
 use crate::inspect::Measured;
 use crate::matrix::Matrix;
@@ -29,7 +30,7 @@ use crate::source::{Parameter, ParameterOverride};
 /// It covers the kernel, its version and everything that decides the geometry. It leaves out
 /// where the part sits and its colour, so moving or repeating a part never builds it again.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub(crate) struct ShapeKey(pub [u8; 16]);
+pub struct ShapeKey(pub [u8; 16]);
 
 impl ShapeKey {
     /// The key a host uses for one mesh of the shape while the app runs.
@@ -183,6 +184,8 @@ pub(crate) trait Kernel: Send + Sync {
 #[derive(Default)]
 pub(crate) struct Plan {
     pub parts: Vec<Part>,
+    /// Where the file puts its own root. The parts and handles have it in them.
+    pub root: Option<Matrix>,
     pub handles: Vec<Handle>,
     pub pictures: Vec<Picture>,
     pub warnings: Vec<String>,
@@ -191,7 +194,8 @@ pub(crate) struct Plan {
     pub echoes: Vec<String>,
 }
 
-/// One placed part.
+/// One placed part. A kernel keeps the place out of the recipe wherever it can: all copies of a shape then have one key, and
+/// its triangles are made once.
 #[derive(Clone)]
 pub(crate) struct Part {
     /// Where it is in an assembly, such as `/HeatExchanger/Core`.
@@ -212,7 +216,7 @@ pub(crate) trait Recipe: Send + Sync {
 }
 
 #[derive(Default)]
-pub(crate) struct Shape {
+pub struct Shape {
     /// One for each colour. Most shapes have exactly one.
     pub regions: Vec<Region>,
     pub warnings: Vec<String>,
@@ -225,12 +229,14 @@ pub(crate) fn no_exact_surfaces() -> EngineError {
     EngineError::Geometry { reason: "Only a model made of exact shapes can be shared as STEP".to_owned() }
 }
 
-pub(crate) struct Region {
+pub struct Region {
     pub mesh: PartMesh,
     pub color: Option<[f32; 4]>,
     pub mode: DisplayMode,
     /// The corners of the region's box.
     pub corners: Vec<[f64; 3]>,
+    /// What the parts list knows it by.
+    pub(crate) bulk: Option<Bulk>,
 }
 
 /// The eight corners of a box.
@@ -247,6 +253,6 @@ impl Region {
     /// With another angle than the usual between faces that shade as one.
     pub fn creased(mesh: &Mesh, color: Option<[f32; 4]>, mode: DisplayMode, crease_cosine: f64) -> Option<Self> {
         let (lo, hi) = mesh.bbox()?;
-        Some(Self { mesh: PartMesh::new(mesh, crease_cosine), color, mode, corners: corners(lo, hi) })
+        Some(Self { mesh: PartMesh::new(mesh, crease_cosine), color, mode, corners: corners(lo, hi), bulk: Bulk::of(mesh) })
     }
 }

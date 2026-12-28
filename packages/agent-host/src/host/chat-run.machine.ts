@@ -22,7 +22,7 @@
 import { setup, types } from 'xstate';
 import type { AnyActor, EventObject, MachineContext, Sources, StateMachine, StateSchema } from 'xstate';
 
-import { chatRunState, executionRefusal, reopens } from '#log/chat-ledger.js';
+import { chatRunState, executionRefusal, pendingInterruptIds, reopens } from '#log/chat-ledger.js';
 import type { ChatLedger, LogRowBody, RunEntry } from '#log/chat-ledger.js';
 import type { JsonValue, RunFailureDetail, TurnPlacement } from '#log/event-types.js';
 import { isResumableRun, retainsTurn, turnSupersededCode, turnWithdrawnCode } from '#log/resumable.js';
@@ -42,12 +42,14 @@ import type {
 } from '#host/chat-run-events.js';
 import type { TurnAttemptKey, TurnSettlementRow } from '#waist/ports.js';
 import type { CommandAnswer } from '#wire/commands.schema.js';
-import type { CommandId } from '#wire/ids.js';
+import type { CommandId, InterruptId } from '#wire/ids.js';
 import type { ChatId } from '@taucad/project-core/chat-id';
 import { runNameOf, runTurnIdOf } from '#wire/ids.js';
 import { refusalOf } from '#wire/refusals.js';
 import type { RefusalCode } from '#wire/refusals.js';
 import type { RunId } from '@taucad/project-core/chat-history-id';
+import type { CheckoutId } from '@taucad/project-core/checkout-id';
+import type { Stored, StoredRunId } from '#wire/stored-ids.js';
 
 /** One incarnation's identity: its chat, the term its rows are stamped under, and whether placement is wired. */
 export type ChatRunInput = Readonly<{
@@ -129,7 +131,7 @@ type Ending = Readonly<{
   commandId?: CommandId;
   /** What the cancel asked beyond a Stop ({@link CancelCause}). */
   cause?: CancelCause;
-  interrupt?: Readonly<{ interruptId: string; kind: string; prompt: string; payload?: JsonValue }>;
+  interrupt?: Readonly<{ interruptId: InterruptId; kind: string; prompt: string; payload?: JsonValue }>;
   outcome?: DriverOutcome;
   failure?: RunFailureDetail;
   stopReason?: string;
@@ -145,7 +147,7 @@ type Slot = Readonly<{
   /** Attempt `0` until the intent rows are durable and the ledger names it. */
   key: TurnAttemptKey;
   mode: 'start' | 'continue' | 'complete';
-  checkoutId?: string;
+  checkoutId?: Stored<CheckoutId>;
   /** The text of the person's request, which placement records as the result's title (Q9). */
   request?: string;
   /** Attempt 1's start rows before `running`. */
@@ -163,7 +165,7 @@ type Slot = Readonly<{
    * The external requests this attempt wrote, including any whose batch is ordered but not yet committed to the
    * ledger: the ending resolves them too (NoPendingAfterEnd).
    */
-  asked?: readonly string[];
+  asked?: readonly InterruptId[];
 }>;
 
 /** One attempt owed settlement (W8). */
@@ -394,13 +396,13 @@ const cancelledRow = (
   });
 
 /** Every request an external run still holds, resolved `cancelled`: nothing will ever answer it once the run ends. */
-const cancelPending = (ledger: ChatLedger, runId: string, code?: string): LogRowBody[] =>
-  Object.keys(ledger.runs[runId]?.pendingInterrupts ?? {}).map((interruptId) =>
+const cancelPending = (ledger: ChatLedger, runId: StoredRunId, code?: string): LogRowBody[] =>
+  pendingInterruptIds(ledger.runs[runId]).map((interruptId) =>
     resolvedRow({ interruptId, outcome: 'cancelled' }, code === undefined ? {} : { code }),
   );
 
 /** The requests the slot asked that the ledger has neither pending nor resolved: their batch has not committed. */
-const unseenAsks = (ledger: ChatLedger, slot: Slot): readonly string[] => {
+const unseenAsks = (ledger: ChatLedger, slot: Slot): readonly InterruptId[] => {
   const entry = ledger.runs[slot.key.runId];
   return (slot.asked ?? []).filter(
     (interruptId) =>
@@ -592,7 +594,7 @@ const slotFor = (
     verb: 'start' | 'resume';
     runId: RunId;
     kind?: ChatRunKind;
-    checkoutId?: string;
+    checkoutId?: Stored<CheckoutId>;
   }>,
 ): Slot => ({
   commandId: input.commandId,
@@ -665,7 +667,7 @@ const stoppedAt = (context: SlotContext): SlotContext => ({
 });
 
 /** The checkout attempt 1's `running` row placed the run on, if it was placed. */
-const runCheckout = (ledger: ChatLedger, runId: string): string | undefined =>
+const runCheckout = (ledger: ChatLedger, runId: StoredRunId): Stored<CheckoutId> | undefined =>
   ledger.runs[runId]?.placement?.checkoutId;
 
 const settlementOf = (ledger: ChatLedger, key: TurnAttemptKey): boolean =>
@@ -780,7 +782,7 @@ const request = (
     request: asked,
   }: Readonly<{
     context: SlotContext;
-    interruptId: string;
+    interruptId: InterruptId;
     request: ApprovalRequest;
   }>,
 ): AttemptStep | Readonly<Record<never, never>> => {
@@ -1264,7 +1266,7 @@ const chatRunMachineDefinition = setup({
                   answer: refused(context.ledger, event.commandId, {
                     code: 'INTERRUPT_PENDING',
                     message: 'Resolve the pending request before resuming this run.',
-                    details: { interruptIds: Object.keys(entry?.pendingInterrupts ?? {}) },
+                    details: { interruptIds: pendingInterruptIds(entry) },
                   }),
                 });
                 return {};
@@ -1775,7 +1777,7 @@ const chatRunMachineDefinition = setup({
             return {};
           }
           enq(actions.abortDriver, { key: context.slot.key, reason: 'cancel' });
-          for (const interruptId of Object.keys(context.ledger.runs[context.slot.key.runId]?.pendingInterrupts ?? {})) {
+          for (const interruptId of pendingInterruptIds(context.ledger.runs[context.slot.key.runId])) {
             enq(actions.decideApproval, { key: context.slot.key, resolution: { interruptId, outcome: 'cancelled' } });
           }
           return {

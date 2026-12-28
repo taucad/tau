@@ -39,6 +39,7 @@ import { ChatErrorAccountRestricted } from '#routes/w.$workspace.$project/chat-e
 import { useOpenNewChat } from '#routes/w.$workspace.$project/use-open-new-chat.js';
 import { externalAgentStopCodes, externalAgentStopSchema } from '@taucad/agent-host/wire';
 import { selectCurrentRun } from '#machines/chat-projection.logic.js';
+import type { StoredRunId } from '@taucad/agent-host/wire';
 
 /** The chat's visible failure, if any. */
 export function selectVisibleChatError(
@@ -662,13 +663,13 @@ function codedErrorCard({
 }
 
 /** The current run's failed attempt, when the page knows it. */
-const autoResumeTarget = (runId: string | undefined, attempt: number | undefined): AutoResumeTarget | undefined =>
+const autoResumeTarget = (runId: StoredRunId | undefined, attempt: number | undefined): AutoResumeTarget | undefined =>
   runId !== undefined && attempt !== undefined ? { runId, attempt } : undefined;
 
 /** The machine waits out the visible failure's own resume; a wait for another attempt is not this card's. */
 const waitingFor = (
   offered: AutoResumePlan | undefined,
-  runId: string | undefined,
+  runId: StoredRunId | undefined,
   attempt: number | undefined,
 ): AutoResumePlan | undefined =>
   offered !== undefined && offered.runId === runId && offered.attempt === attempt ? offered : undefined;

@@ -1,0 +1,234 @@
+{
+  "check": "INVARIANTS TypeOK NothingElseIsDrawn PlacementIsCurrent LastGoodIsOwn DrawnIsHeld BuiltOnce PictureIsExact ShowsWhatIsBuilt\nPROPERTIES NoStepBack EveryBuildShows ForwardOnly KeepsLastGood StartedOnlyIfWanted FadesAreKept",
+  "base": {
+    "views": ["screen", "camera"],
+    "cameras": ["camera"],
+    "items": [1, 2],
+    "keys": ["k1", "k2"],
+    "places": ["p1", "p2"],
+    "Workers": 1,
+    "MaxTurns": 3,
+    "MaxShots": 1,
+    "MaxEvictions": 1,
+    "MaxMisfits": 0,
+    "Match": "key",
+    "Place": "now",
+    "Deliver": "forward",
+    "Jobs": "shared",
+    "Free": "after",
+    "Shoot": "settled",
+    "Pin": "held",
+    "Serve": "all",
+    "Morph": "screens",
+    "Reuse": "at-turn",
+    "Lanes": "item",
+    "Queue": "none",
+    "Fail": "keep",
+    "Tell": "turn",
+    "Lens": "exact",
+    "fails": [],
+    "Failure": "told",
+    "Fade": "whole"
+  },
+  "configs": {
+    "target": {
+      "ref": "A screen and a camera, two items, two meshes, two placements, one worker, two changes of the scene",
+      "MaxTurns": 2
+    },
+    "mistake-lanes-by-position": {
+      "check": "INVARIANT LastGoodIsOwn",
+      "Match": "position"
+    },
+    "mistake-placement-waits": {
+      "check": "INVARIANT PlacementIsCurrent",
+      "Place": "with-mesh"
+    },
+    "mistake-late-delivery": {
+      "check": "PROPERTY NoStepBack",
+      "Deliver": "asked"
+    },
+    "mistake-job-per-view": {
+      "check": "INVARIANT BuiltOnce",
+      "Jobs": "per-view",
+      "Workers": 2
+    },
+    "mistake-free-while-morphing": {
+      "check": "INVARIANT DrawnIsHeld",
+      "Free": "eager"
+    },
+    "mistake-picture-at-once": {
+      "check": "INVARIANT PictureIsExact",
+      "Shoot": "at-once"
+    },
+    "mistake-front-only": {
+      "spec": "FairSpec",
+      "symmetry": false,
+      "check": "PROPERTY Settles",
+      "Serve": "front",
+      "MaxTurns": 2,
+      "places": ["p1"]
+    },
+    "target-three-turns": {
+      "ref": "Three changes of the scene, so a mesh can go out of use and come back",
+      "MaxTurns": 3,
+      "places": ["p1"]
+    },
+    "target-two-workers": {
+      "ref": "Two workers building at once",
+      "MaxTurns": 2,
+      "Workers": 2,
+      "MaxShots": 1,
+      "MaxEvictions": 1
+    },
+    "target-settles": {
+      "ref": "Liveness: every surface comes to show exactly what it wants",
+      "spec": "FairSpec",
+      "symmetry": false,
+      "check": "PROPERTY Settles",
+      "MaxTurns": 2,
+      "places": ["p1"],
+      "MaxShots": 1,
+      "MaxEvictions": 1
+    },
+    "mistake-camera-turns": {
+      "check": "INVARIANT PictureIsExact",
+      "Pin": "loose"
+    },
+    "mistake-camera-morphs": {
+      "check": "INVARIANT PictureIsExact",
+      "Morph": "all"
+    },
+    "mistake-only-what-is-wanted-now": {
+      "check": "PROPERTY EveryBuildShows",
+      "Deliver": "wanted"
+    },
+    "mistake-forward-without-order": {
+      "check": "PROPERTY ForwardOnly",
+      "Deliver": "waiting",
+      "views": ["screen"],
+      "cameras": [],
+      "items": [1],
+      "keys": ["k1", "k2", "k3"],
+      "places": ["p1"],
+      "Workers": 2,
+      "MaxShots": 0,
+      "MaxEvictions": 0
+    },
+    "mistake-built-shape-waits": {
+      "check": "INVARIANT ShowsWhatIsBuilt",
+      "Reuse": "at-build"
+    },
+    "mistake-lane-stays": {
+      "check": "INVARIANT NothingElseIsDrawn",
+      "Lanes": "stay"
+    },
+    "mistake-queue-kept": {
+      "check": "PROPERTY StartedOnlyIfWanted",
+      "Queue": "kept"
+    },
+    "mistake-failure-blanks": {
+      "check": "PROPERTY KeepsLastGood",
+      "Fail": "blank"
+    },
+    "target-three-shapes": {
+      "ref": "One item that wants three meshes in turn while two workers build: the bounds at which the order by turn matters",
+      "views": ["screen"],
+      "cameras": [],
+      "items": [1],
+      "keys": ["k1", "k2", "k3"],
+      "places": ["p1"],
+      "Workers": 2,
+      "MaxTurns": 4,
+      "MaxShots": 0,
+      "MaxEvictions": 0
+    },
+    "target-two-screens": {
+      "ref": "The screen and the room, which are not cameras, with a camera beside them",
+      "views": ["screen", "room", "camera"],
+      "cameras": ["camera"],
+      "items": [1],
+      "keys": ["k1", "k2"],
+      "places": ["p1"],
+      "Workers": 2,
+      "MaxTurns": 4,
+      "MaxShots": 1,
+      "MaxEvictions": 0
+    },
+    "mistake-job-not-told": {
+      "check": "PROPERTY EveryBuildShows",
+      "Tell": "start"
+    },
+    "mistake-job-not-told-again": {
+      "check": "PROPERTY ForwardOnly",
+      "Tell": "start",
+      "views": ["screen"],
+      "cameras": [],
+      "items": [1],
+      "keys": ["k1", "k2", "k3"],
+      "places": ["p1"],
+      "Workers": 2,
+      "MaxTurns": 4,
+      "MaxShots": 0,
+      "MaxEvictions": 0
+    },
+    "mistake-camera-as-screen": {
+      "spec": "FairSpec",
+      "symmetry": false,
+      "check": "PROPERTY Settles",
+      "Lens": "screen",
+      "MaxTurns": 2,
+      "places": ["p1"]
+    },
+    "target-build-fails": {
+      "ref": "A shape whose build fails, with a screen and a camera that want it: the failure is none for both, and the picture shows it so",
+      "fails": ["k1"],
+      "MaxTurns": 2
+    },
+    "target-settles-build-fails": {
+      "ref": "Liveness with a shape whose build fails: every surface settles and every picture is taken",
+      "spec": "FairSpec",
+      "symmetry": false,
+      "check": "PROPERTY Settles",
+      "MaxTurns": 2,
+      "places": ["p1"],
+      "MaxShots": 1,
+      "MaxEvictions": 1,
+      "fails": ["k1"]
+    },
+    "mistake-camera-waits-for-failed": {
+      "spec": "FairSpec",
+      "symmetry": false,
+      "check": "PROPERTY Settles",
+      "MaxTurns": 2,
+      "places": ["p1"],
+      "MaxShots": 1,
+      "MaxEvictions": 1,
+      "fails": ["k1"],
+      "Failure": "camera-waits"
+    },
+    "target-does-not-fit": {
+      "ref": "A screen and the room with one item and three meshes, two of which do not fit on the graphics card when a lane has taken them",
+      "views": ["screen", "room"],
+      "cameras": [],
+      "items": [1],
+      "keys": ["k1", "k2", "k3"],
+      "places": ["p1"],
+      "MaxTurns": 4,
+      "MaxShots": 0,
+      "MaxEvictions": 1,
+      "MaxMisfits": 2
+    },
+    "mistake-fade-forgets": {
+      "check": "PROPERTY FadesAreKept",
+      "Fade": "last",
+      "views": ["screen"],
+      "cameras": [],
+      "items": [1],
+      "keys": ["k1", "k2", "k3"],
+      "places": ["p1"],
+      "MaxTurns": 3,
+      "MaxShots": 0,
+      "MaxEvictions": 0
+    }
+  }
+}

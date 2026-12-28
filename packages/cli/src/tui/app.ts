@@ -15,7 +15,7 @@
 import type { AgentLogEvent, ProjectionSourceHealth } from '@taucad/agent-host';
 import type { AgentChannelClient } from '@taucad/agent-host/channel-client';
 import { generateCommandId, generateMessageId, generateRunId, runIdSchema } from '@taucad/agent-host/wire';
-import type { ChatId, RunId } from '@taucad/agent-host/wire';
+import type { ChatId, InterruptId, RunId, StoredRunId } from '@taucad/agent-host/wire';
 import { Box, Text, render, useApp, useInput, useStdin, useStdout } from 'ink';
 import { createElement, useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactElement } from 'react';
@@ -60,8 +60,8 @@ type ApprovalOption = {
 
 /** The approval a run is paused on. */
 type Approval = {
-  readonly interruptId: string;
-  readonly runId: string;
+  readonly interruptId: InterruptId;
+  readonly runId: StoredRunId;
   readonly prompt: string;
   readonly options: readonly ApprovalOption[];
 };
@@ -73,7 +73,7 @@ type Row = { readonly key: string; readonly text: string };
 type Session = {
   readonly rows: readonly Row[];
   readonly state: string | undefined;
-  readonly runId: string | undefined;
+  readonly runId: StoredRunId | undefined;
   readonly approval: Approval | undefined;
   /** The external agent the last admitted turn actually ran on. */
   readonly agent: ExternalAgentFacts | undefined;
@@ -254,7 +254,7 @@ type PendingAdmission = {
  * @param runId - The exact run to cancel.
  * @returns The host's cancel answer as a notice.
  */
-const cancelRun = async (client: AgentChannelClient, chatId: ChatId, runId: string): Promise<string> => {
+const cancelRun = async (client: AgentChannelClient, chatId: ChatId, runId: StoredRunId): Promise<string> => {
   const answer = await sendCommand(client, {
     type: 'cancel',
     commandId: generateCommandId(),
@@ -271,7 +271,7 @@ const cancelRun = async (client: AgentChannelClient, chatId: ChatId, runId: stri
  * @returns The run id.
  * @throws {Error} When the run was recorded under an id no command accepts.
  */
-const commandedRunId = (runId: string): RunId => {
+const commandedRunId = (runId: StoredRunId): RunId => {
   const parsed = runIdSchema.safeParse(runId);
   if (parsed.success) {
     return parsed.data;
@@ -718,7 +718,7 @@ const TauTui = ({ client, origin, chatId, from, agent }: AppProps): ReactElement
 export type TuiOptions = {
   readonly host: string | undefined;
   /** The chat as typed; a malformed one is a usage error before the first frame. */
-  readonly chatId: string;
+  readonly chat: string;
   readonly from: number;
   /** External ACP agent every turn is admitted with; absent runs Tau's own. */
   readonly agent?: AgentSelection | undefined;
@@ -744,7 +744,7 @@ export const runTui = async (options: TuiOptions): Promise<void> => {
    * first frame names what the caller asked for, or says it is resolving one. */
   const props = {
     origin: options.host ?? 'the configured host',
-    chatId: asChatId(options.chatId),
+    chatId: asChatId(options.chat),
     from: options.from,
     ...(options.agent === undefined ? {} : { agent: options.agent }),
   };

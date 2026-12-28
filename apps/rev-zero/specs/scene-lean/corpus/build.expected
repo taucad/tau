@@ -1,0 +1,24 @@
+T dynamic
+B 6 20 ran=5,6 hit=- input=1,2 facts=2
+B 6 20 ran=- hit=5,6 input=1,2 facts=2
+B 6 20 ran=- hit=5,6 input=1,2 facts=2
+B 6 109 ran=5,6 hit=- input=1,2,3 facts=4
+B 6 20 ran=- hit=5,6 input=1,2 facts=4
+E 0
+B 6 20 ran=5,6 hit=- input=1,2 facts=2
+B 7 9 ran=7 hit=- input=- facts=3
+T cutoff
+B 5 5 ran=4,5 hit=- input=1,2 facts=2
+B 5 5 ran=4 hit=5 input=1,2 facts=3
+T shared-between-versions
+B 6 21 ran=5,6 hit=- input=1,2,3 facts=2
+B 8 4 ran=8 hit=- input=1 facts=3
+B 8 4 ran=- hit=8 input=1 facts=3
+B 6 15 ran=5,6 hit=- input=1,2,3 facts=5
+B 6 21 ran=- hit=5,6 input=1,2,3 facts=5
+T cycle
+B 5 ! cycle
+B 7 ! cycle
+T chain-as-long-as-the-table
+B 71 1 ran=2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71 hit=- input=1 facts=70
+B 71 1 ran=- hit=2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71 input=1 facts=70

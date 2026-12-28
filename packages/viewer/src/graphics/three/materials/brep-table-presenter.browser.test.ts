@@ -45,7 +45,7 @@ import {
   Scene,
   Vector3,
 } from 'three';
-import type { Camera, Material } from 'three';
+import type { Camera, Material, Vector4 } from 'three';
 import { MeshBasicNodeMaterial, StorageBufferAttribute, WebGPURenderer } from 'three/webgpu';
 import type { Node } from 'three/webgpu';
 import {
@@ -77,11 +77,15 @@ import { startBrepTableLoad } from '#graphics/three/materials/brep-table-loader.
 import type { BrepTableUpload, BrepTableUploadBackend } from '#graphics/three/materials/brep-table-upload.js';
 import { brepTableWorkerClient } from '#graphics/three/materials/brep-table-worker-client.js';
 import type { BrepTableWorkerClient } from '#graphics/three/materials/brep-table-worker-client.js';
+import { gltfEdgeLineWidth } from '#graphics/three/materials/gltf-edges.js';
+import { applyGltfSurfaceDepthBias } from '#graphics/three/materials/gltf-surface-depth-bias.js';
 import { createBrepTablePresenter } from '#graphics/three/materials/brep-table-presenter.node.js';
 import { createBrepTablePreview } from '#graphics/three/materials/brep-table-preview.js';
 import type { BrepTablePreview } from '#graphics/three/materials/brep-table-preview.js';
 import type { BrepTablePresenter } from '#graphics/three/materials/brep-table-presenter.node.js';
 import { getModelOwnMaterials } from '#graphics/three/materials/model-own-materials.js';
+import { namedUniformArray } from '#graphics/three/materials/named-uniform-array.js';
+import { createSectionClip } from '#graphics/three/materials/section-clip.js';
 import { setModelPickId } from '#graphics/three/materials/model-pick.material.js';
 import {
   brepHostDrawWords,
@@ -359,6 +363,12 @@ const meshGeometryOf = (glb: Uint8Array<ArrayBuffer>): BufferGeometry => {
   return geometry;
 };
 
+/**
+ * What a frame writes for the section: Three writes a uniform array of an object each time it draws it, changed or not, so
+ * both half-spaces of its eight pieces go to each of a table's four draws.
+ */
+const sectionBytes = 4 * 2 * 8 * 16;
+
 /** What the wrapped device counted, as running totals. */
 type DeviceCounts = {
   shaderModules: number;
@@ -367,8 +377,11 @@ type DeviceCounts = {
   bindGroups: number;
   buffers: number;
   textures: number;
+  /** Writes of what a table is in: every buffer but the uniform ones. */
   writes: number;
   bytes: number;
+  /** Bytes written to uniform buffers. */
+  uniformBytes: number;
   /** Storage buffers destroyed (`GPUBuffer.destroy`). */
   destroyed: number;
 };
@@ -402,6 +415,7 @@ const createInstrumentedDevice = async (): Promise<InstrumentedDevice> => {
     textures: 0,
     writes: 0,
     bytes: 0,
+    uniformBytes: 0,
     destroyed: 0,
   };
   const modules: Array<{ code: string; module: any }> = [];
@@ -466,8 +480,14 @@ const createInstrumentedDevice = async (): Promise<InstrumentedDevice> => {
     const sizeArgument = parameters[4] as number | undefined;
     const element = ArrayBuffer.isView(data) ? ((data as any).BYTES_PER_ELEMENT ?? 1) : 1;
     const length = ArrayBuffer.isView(data) ? data.byteLength / element : (data as ArrayBuffer).byteLength;
+    const bytes = (sizeArgument ?? length - dataOffset) * element;
+    // oxlint-disable-next-line no-bitwise -- GPUBufferUsage.UNIFORM (0x40) of a bit field.
+    if ((parameters[0].usage & 0x40) !== 0) {
+      counts.uniformBytes += bytes;
+      return;
+    }
     counts.writes += 1;
-    counts.bytes += (sizeArgument ?? length - dataOffset) * element;
+    counts.bytes += bytes;
   });
   return { device, counts, modules, errors };
 };
@@ -1044,21 +1064,27 @@ const createRig = async (): Promise<Rig> => {
   return { instrumented, renderer, target, scene: new Scene() };
 };
 
+/** The CPU picture's id of a draw record: its instance and its face's place among all parts' faces. */
+const idOfDraw = ({ host, table }: BrepTablePack): ((draw: number) => number) => {
+  const bases = faceBases(table);
+  return (draw) => {
+    const at = host[2]! + draw * brepHostDrawWords;
+    return host[at]! * 65_536 + bases[host[at + 1]!]! + host[at + 2]!;
+  };
+};
+
 /** Draws the id material and reads it back: `(draw + 1, world hit)` where a face is hit. */
 const gpuPicture = async (rig: Rig, presenter: BrepTablePresenter, camera: Camera): Promise<Picture> => {
   rig.renderer.setRenderTarget(rig.target);
   rig.renderer.render(rig.scene, camera);
   rig.renderer.setRenderTarget(null);
   const pixels = (await rig.renderer.readRenderTargetPixelsAsync(rig.target, 0, 0, size, size)) as Float32Array;
-  const { host, table } = presenter.pack();
-  const bases = faceBases(table);
+  const idOf = idOfDraw(presenter.pack());
   const ids = new Int32Array(size * size).fill(-1);
   const points = new Float64Array(size * size * 3);
   for (let index = 0; index < size * size; index++) {
     if (pixels[index * 4]! > 0.5) {
-      const draw = Math.round(pixels[index * 4]!) - 1;
-      const at = host[2]! + draw * brepHostDrawWords;
-      ids[index] = host[at]! * 65_536 + bases[host[at + 1]!]! + host[at + 2]!;
+      ids[index] = idOf(Math.round(pixels[index * 4]!) - 1);
       points.set(pixels.subarray(index * 4 + 1, index * 4 + 4), index * 3);
     }
   }
@@ -1094,9 +1120,12 @@ const probePass = async (
 ): Promise<Float32Array> => {
   const words = new StorageBufferAttribute(new Uint32Array(pack.words), 1);
   const host = new StorageBufferAttribute(new Uint32Array(pack.host), 1);
+  const section = createSectionClip('webgpu');
   const library = wgsl(brepTableLibrary, [
     storage(words, 'uint', words.count).toReadOnly().setName('tau_brep_words'),
     storage(host, 'uint', host.count).toReadOnly().setName('tau_brep_host'),
+    namedUniformArray(section.first as Vector4[], 'tauSectionFirst'),
+    namedUniformArray(section.second as Vector4[], 'tauSectionSecond'),
   ]);
   const material = new MeshBasicNodeMaterial({ toneMapped: false, fog: false });
   material.lights = false;
@@ -1137,6 +1166,9 @@ const probeHits = async (
         ro: vec3(...(origin as [number, number, number])),
         rd: vec3(...(direction as [number, number, number])),
         near: float(0),
+        wo: vec3(0),
+        wd: vec3(0),
+        cut: vec2(0),
       }) as unknown as Node<'vec4'>,
   );
 };
@@ -1156,7 +1188,8 @@ const proxyPixels = async (
   for (const [index, mesh] of [presenter.mesh, ...presenter.freeformMeshes].entries()) {
     if (mesh.visible) {
       const proxy = new Mesh(mesh.geometry, materialOf(mesh));
-      setModelPickId(proxy, index + 1);
+      // A run of ids a mesh, as the picker gives them: one a draw.
+      setModelPickId(proxy, index * presenter.pack().counts.draws + 1);
       scene.add(proxy);
     }
   }
@@ -1415,6 +1448,8 @@ describe('BRep table presenter in the scene pass', () => {
     const { material } = presenter.mesh;
     const normalUp = cameraWorldMatrix.mul(vec4(hit.normalView, 0)).z;
     const hits = presenter.createHitMaterial(vec4(1, hit.world.z, normalUp, 1) as unknown as Node<'vec4'>, 'TauHits');
+    // At the lit pass's depth, which gives way to the edge lines: where two faces meet, both passes show the same one.
+    hits.depthNode = (material as typeof hits).depthNode;
     presenter.mesh.material = hits;
     rig.scene.clear();
     rig.scene.add(presenter.mesh);
@@ -1454,6 +1489,85 @@ describe('BRep table presenter in the scene pass', () => {
     expect(judged).toBeGreaterThanOrEqual(minimumInteriorHits);
     expect(darkest).toBeLessThan(0.75);
     expect(worst).toBeLessThan(0.01);
+  });
+
+  /**
+   * The scene material gives up depth to the edge lines and the pick does not, so beside a rim they can answer different
+   * surfaces. A part's own back never comes forward of its front; what is left is another surface that starts within the
+   * depth given up: another tooth or another body. The bench's exporter wrote every part as open; these are solids.
+   */
+  it.each([
+    { name: 'hollow-box', share: 0.001 },
+    { name: 'helical-gear', share: 0.01 },
+    { name: 'six-axis-arm', share: 0.02 },
+  ])('should light the face the pick answers, but for one within the depth given to the lines, $name', async (row) => {
+    const pack = await loadPack({ name: row.name, path: `${benchRoot}/${row.name}.table.bin.gz` });
+    for (const part of pack.table.header.parts.keys()) {
+      // The part's `closed` word in the directory (face-table-v1.md § 4).
+      pack.words[16 + 16 * part + 11] = 1;
+    }
+    const presenter = createBrepTablePresenter(pack);
+    const lit = presenter.mesh.material as MeshBasicNodeMaterial;
+    const litGrids = presenter.freeformMeshes[0]!.material as MeshBasicNodeMaterial;
+    const idMaterials = (): readonly [MeshBasicNodeMaterial, MeshBasicNodeMaterial] => {
+      showIds(rig, presenter);
+      return [presenter.mesh.material, presenter.freeformMeshes[0]!.material] as [
+        MeshBasicNodeMaterial,
+        MeshBasicNodeMaterial,
+      ];
+    };
+    const picture = async ([analytic, grids]: ReturnType<typeof idMaterials>, camera: Camera): Promise<Picture> => {
+      presenter.mesh.material = analytic;
+      for (const levelMesh of presenter.freeformMeshes) {
+        levelMesh.material = grids;
+      }
+      return gpuPicture(rig, presenter, camera);
+    };
+    const atPickDepth = idMaterials();
+    const atLitDepth = idMaterials();
+    atLitDepth[0].depthNode = lit.depthNode;
+    atLitDepth[1].positionNode = litGrids.positionNode;
+    applyGltfSurfaceDepthBias(atLitDepth[1], 'webgpu');
+    const rows: Array<Readonly<{ view: string; covered: number; other: number; deepest: number; most: number }>> = [];
+    for (const view of [views[0]!, views[2]!]) {
+      const camera = cameraFor(pack.table, view);
+      // oxlint-disable-next-line no-await-in-loop -- One picture after another.
+      const picked = await picture(atPickDepth, camera);
+      // oxlint-disable-next-line no-await-in-loop -- One picture after another.
+      const drawn = await picture(atLitDepth, camera);
+      const forward = new Vector3(0, 0, -1).transformDirection(camera.matrixWorld);
+      const depthAt = ({ points }: Picture, index: number): number =>
+        new Vector3()
+          .fromArray(points, index * 3)
+          .sub(camera.position)
+          .dot(forward);
+      let [covered, other, deepest, most] = [0, 0, 0, 0];
+      for (const [index, id] of picked.ids.entries()) {
+        covered += id >= 0 ? 1 : 0;
+        if (id === drawn.ids[index]) {
+          continue;
+        }
+        other += 1;
+        const front = depthAt(picked, index);
+        const behind = depthAt(drawn, index) - front;
+        const scale = camera.projectionMatrix.elements[5] * size;
+        // Half a stroke and half a pixel, in millimetres there, and the chords' depth, over the least facing.
+        const stroke = (2 * (gltfEdgeLineWidth / 2 + 0.5) * (view.orthographic ? 1 : front)) / scale;
+        const given = ((pack.table.header.tolerance.edge?.linear ?? 0) + stroke) / 0.02;
+        [deepest, most] = behind / given > deepest / (most || 1) ? [behind, given] : [deepest, most];
+      }
+      rows.push({ view: view.name, covered, other, deepest, most });
+    }
+    evidence[`lit/${row.name}`] = rows;
+    presenter.dispose();
+    rig.scene.clear();
+
+    expect(rig.instrumented.errors).toEqual([]);
+    for (const { covered, other, deepest, most } of rows) {
+      expect(covered).toBeGreaterThanOrEqual(minimumInteriorHits);
+      expect(other / covered).toBeLessThanOrEqual(row.share);
+      expect(deepest).toBeLessThanOrEqual(most);
+    }
   });
 
   describe.each([...benchTables, ...corpusTables, hemisphere, ...referenceBenchTables])(
@@ -2097,13 +2211,15 @@ describe('BRep table presenter in the scene pass', () => {
     const camera = cameraFor(pack.table, views[0]!);
     const drawn = await gpuPicture(rig, presenter, camera);
     const pixels = await proxyPixels(rig, presenter, camera, (mesh) => getModelOwnMaterials(mesh)!.pick());
+    const idOf = idOfDraw(pack);
     let picked = 0;
     let wrong = 0;
     let worst = 0;
     for (let index = 0; index < size * size; index++) {
       const isPicked = pixels[index * 4]! > 0.5;
-      picked += isPicked && pixels[index * 4]! > 1.5 ? 1 : 0;
-      wrong += isPicked === drawn.ids[index]! >= 0 ? 0 : 1;
+      const id = pixels[index * 4]! - 1;
+      picked += id >= pack.counts.draws ? 1 : 0;
+      wrong += (isPicked ? idOf(id % pack.counts.draws) : -1) === drawn.ids[index]! ? 0 : 1;
       if (isPicked) {
         const point = new Vector3(...pixels.subarray(index * 4 + 1, index * 4 + 4));
         worst = Math.max(worst, point.distanceTo(new Vector3().fromArray(drawn.points, index * 3)));
@@ -2754,6 +2870,7 @@ describe('BRep table presenter in the scene pass', () => {
         buffers: 0,
         writes: 2,
         bytes: 9 * 4,
+        uniformBytes: sectionBytes,
       });
     }
 
@@ -3004,6 +3121,7 @@ describe('BRep table presenter in the scene pass', () => {
       bindGroups: 0,
       writes: 1,
       bytes: stepWords * 4,
+      uniformBytes: sectionBytes,
     });
   });
 });

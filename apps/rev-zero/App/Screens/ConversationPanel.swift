@@ -6,60 +6,67 @@ import SwiftUI
 struct ConversationPanel: View {
     let document: ModelDocument
     @Environment(AppModel.self) private var app
+    @Environment(\.isPanelBeside) private var isPanelBeside
     @Environment(\.accessibilityReduceTransparency) private var isOpaque
 
     var body: some View {
-        ScrollViewReader { list in
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: Theme.gap) {
-                    ForEach(document.project.chat) { entry in
-                        VStack(spacing: 6) {
-                            bubble(entry.role, entry.text)
-                            if let count = entry.pictures {
-                                Label(count == 1 ? "1 picture" : "\(count) pictures", systemImage: "photo")
-                                    .font(.caption).foregroundStyle(.secondary)
-                                    .frame(maxWidth: .infinity, alignment: .trailing)
-                            }
-                        }
-                    }
-                    if app.agent.isWorking, !app.agent.reply.isEmpty { bubble(.assistant, app.agent.reply) }
-                }
-                .padding(Theme.pad)
-                // A line of words stays short enough to read on an iPad.
-                .frame(maxWidth: Theme.barWidth)
-                .frame(maxWidth: .infinity)
-            }
-            .defaultScrollAnchor(.bottom)
-            .scrollDismissesKeyboard(.interactively)
-            // CUSTOM: a veil of the canvas, not glass, which would blur the model away. It leaves the words a contrast of at
-            // least 4.5 to 1 over a black part in light and over a white one in dark.
-            .background { Theme.canvas.opacity(isOpaque ? 0.96 : 0.6).ignoresSafeArea() }
-            .task(id: app.messageToShow) {
-                // A long message is read from its start.
-                guard let message = app.messageToShow else { return }
-                list.scrollTo(message, anchor: .top)
-                app.messageToShow = nil
-            }
-            .overlay {
-                if document.project.chat.isEmpty {
-                    ContentUnavailableView("No conversation yet", systemImage: "text.bubble", description: Text("Tap the microphone and say what to change."))
-                }
+        Talk(parts: parts, team: team, message: Bindable(app).messageToShow) {
+            if let activity = app.activity(in: document.id) { LiveWork(log: showsWork ? app.agent.log : nil) { ActivityRow(activity: activity) } }
+        }
+        // CUSTOM: a veil of the canvas, not glass, which would blur the model away. It leaves the words a contrast of at
+        // least 4.5 to 1 over a black part in light and over a white one in dark.
+        .background { Theme.canvas.opacity(isOpaque ? 0.96 : 0.6).ignoresSafeArea() }
+        .opensSessions(of: team, in: app)
+        .modifier(SessionDrawers(isInFront: app.path.isEmpty && (isPanelBeside || !app.showsSessions)))
+        .overlay {
+            // Nothing was said, and nothing goes on that the list shows.
+            if parts.isEmpty {
+                ContentUnavailableView("No conversation yet", systemImage: "text.bubble", description: Text("Tap the microphone and say what to change."))
             }
         }
     }
 
-    @ViewBuilder private func bubble(_ role: ChatEntry.Role, _ text: String) -> some View {
-        switch role {
-        case .person:
-            Text(text)
-                .padding(.horizontal, 14).padding(.vertical, 10)
-                .background(Theme.accent.opacity(0.14), in: .rect(cornerRadius: 20))
-                .frame(maxWidth: .infinity, alignment: .trailing)
-                .padding(.leading, 48)
-        case .assistant:
-            Text(LocalizedStringKey(text)).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
-        case .problem:
-            Label(text, systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(Theme.warning)
+    /// Everything that was said, and what goes on now in the order it will stand in once it is over.
+    private var parts: [TalkPart] {
+        let (chat, agent) = (document.project.chat.withoutRepeats, app.agent)
+        let unnamed = team?.unnamed(in: chat, and: agent.log, of: 0) ?? [:]
+        let heard = team?.heard(in: chat) ?? [:]
+        var parts = chat.flatMap { [TalkPart].message($0, in: team, place: 0, unnamed: unnamed[$0.id], heard: heard[$0.id], showsWork: showsWork) }
+        let (passed, answer) = agent.isWorking ? (agent.log?.passed, agent.reply) : (nil, "")
+        parts.add(
+            (answer.isEmpty ? team?.traffic(passed, of: 0) : team?.traffic(passed, of: 0, saying: answer, after: heard[TalkPart.live] ?? [])) ?? Traffic(),
+            answer: answer,
+            isWorking: app.activity(in: document.id) != nil
+        )
+        parts += agent.waiting.map { TalkPart(id: .init(message: $0.id, place: .words), content: .waiting($0), isPersons: true) }
+        return parts.joined
+    }
+
+    /// Once sessions share the work, only they stand between the messages. What the assistant did beside that is under a long
+    /// hold on its answer. An assistant that works alone has nobody else to show.
+    private var showsWork: Bool { team?.sessions(of: 0).isEmpty != false }
+
+    private var team: Team? { app.agent.team.flatMap { $0.project == document.id ? $0 : nil } }
+}
+
+/// The way to all sessions. A dot says that one of them waits for the person.
+struct SessionsButton: View {
+    let team: Team
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        let waiting = team.members.count { team.state(of: $0) == .waitingOnYou }
+        Button {
+            app.showSessions()
+        } label: {
+            // CUSTOM: the system's badge is red and has a number, and nothing is wrong here. Not a `Label`, because a bar
+            // draws only the symbol of one and leaves the dot out.
+            ZStack(alignment: .topTrailing) {
+                Image(systemName: "checklist")
+                if waiting > 0 { Circle().fill(Theme.warning).frame(width: 8, height: 8).offset(x: 3, y: -3) }
+            }
         }
+        .accessibilityLabel(team.word.titles)
+        .accessibilityValue(waiting > 0 ? "\(waiting) waiting on you" : "")
     }
 }

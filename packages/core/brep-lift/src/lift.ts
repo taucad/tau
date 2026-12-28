@@ -15,14 +15,12 @@ import type { ScalarGuard, ScalarGuardSource, ScalarReason, ScalarSlot } from '@
 
 import { evaluateRecord as evaluateRecordPoint, implicitOf, readBase } from '#base.js';
 import type { BaseCurve, BaseFace, BaseRecord } from '#base.js';
-import { createLowering, Unliftable } from '#expression.js';
+import { createLowering, pointersOf, Unliftable } from '#expression.js';
 import type { SlotResolver } from '#expression.js';
-import { guardFinders } from '#finder.js';
 import { arithmetic, createTape, hiddenOf, valuesOf } from '#tape.js';
 import type { Term, Vec, Vec3 } from '#tape.js';
-import { interpret, pointersOf } from '#rules.js';
 import { solveVertices } from '#vertices.js';
-import type { LiftControls, LiftMark } from '#rules.js';
+import type { LiftControls, LiftMark } from '#rules/interpret.js';
 import { equations, newtonIterations } from '#solve.js';
 import { createRecorder, plainRecord, recordWords } from '#surfaces.js';
 import type { FramedRecord, RuleSurface, ScalarRecord } from '#surfaces.js';
@@ -103,6 +101,14 @@ type Hit = Readonly<{ surface: RuleSurface; record: ScalarRecord; error: number;
 
 /** Candidate surfaces compared with a face between yields. */
 const matchChunk = 32;
+/**
+ * The shortest edge and the least radius of one that a drag may draw, in mm. From about 5 µm down the kernel leaves
+ * edges out, draws arcs as lines, or fails.
+ */
+const leastEdge = 0.01;
+
+/** Brings 1e-7, the most an identity may be off, to the margin of a topology guard. */
+const identityScale = scalarGuardMargins.topology / 1e-7;
 
 /**
  * Compare a candidate's record with the kernel's: the cheap tests first, for most candidates fail them and the points
@@ -215,27 +221,36 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
   const coincidences: Array<{ value: Term; detail: string }> = [];
 
   // ---- 1. surfaces by rule
-  const interpretation = yield* interpret(tape, input, resolve, controls);
+  const base = yield* readBase(input.table, input.shadows);
+  const interpretation = yield* input.interpreter.interpret(
+    tape,
+    input,
+    resolve,
+    base.flatMap(({ faces }) => faces.flatMap(({ record }) => record ?? [])),
+    controls,
+  );
   for (const item of interpretation.guards) {
-    guard(item.name, item.value, item.source);
+    guard(item.name, item.value, 'rule');
   }
   const marks: LiftMark[] = [...interpretation.marks];
   const candidates = Map.groupBy(
     new Set(interpretation.solids.flatMap((solid) => solid.surfaces)),
     (surface) => surface.shape.kind,
   );
-  const auxSurfaces = interpretation.solids.flatMap((solid) => [
+  let auxSurfaces = interpretation.solids.flatMap((solid) => [
     ...solid.aux,
-    ...solid.surfaces.filter((surface) => surface.definite && surface.shape.kind === 'plane'),
+    ...solid.surfaces.filter((surface) => !surface.offer && surface.shape.kind === 'plane'),
   ]);
+
+  /** Where the profiles turn: vertices on them need no choice between roots. */
+  const corners = interpretation.solids.flatMap((solid) => solid.corners);
 
   // Generic slot values for the program-only comparison of candidates that coincide at the base.
   const genericSlots = input.slots.map((slot, index) =>
     slot.base === 0 ? 0.0137 * (index + 1) : slot.base * (1 + 0.0137 * (index + 1)),
   );
-  const generic = [genericSlots, genericSlots.map((slot) => slot * 1.0371 + 0.0029)].map((slots) =>
-    tape.builder.follow(slots),
-  );
+  const genericPoints = [genericSlots, genericSlots.map((slot) => slot * 1.0371 + 0.0029)];
+  let generic = genericPoints.map((slots) => tape.builder.follow(slots));
   /** Bring the generic points up to the tape, a little at a time. */
   const follow = (): void => {
     for (const registers of generic) {
@@ -247,10 +262,67 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
     const scale = 1 + Math.abs(value.v);
     return generic.every((registers) => Math.abs(registers()[value.r]!) <= 1e-9 * scale);
   };
+
+  // ---- booleans: what keeps their operands' faces apart, crossing or together
+  const separation = yield* input.interpreter.guardBooleans({
+    tape,
+    resolve,
+    ...interpretation,
+    identical,
+  });
+  for (const item of separation.guards) {
+    guard(item.detail, item.value, 'topology');
+  }
+  marks.push(...separation.marks);
+  coincidences.push(...separation.identities);
+  // A buried end is no face, though it lies on one at the base.
+  auxSurfaces = auxSurfaces.filter((surface) => !separation.buried.has(surface));
+  if (separation.coincidences.length > 0) {
+    // Surfaces that coincide at the base alone: a parameter that parts them is `equality`, so no program ever moves it,
+    // and everything after this reads it as the constant it is.
+    const frozen = new Set<number>();
+    for (const [index, slot] of input.slots.entries()) {
+      yield;
+      const moved = input.slots.map(({ base }, other) => (other === index ? genericSlots[index]! : base));
+      const registers = tape.builder.follow(moved)();
+      const parting = separation.coincidences.find(({ value }) => Math.abs(registers[value.r]!) > 1e-9);
+      if (slot.level !== 'structural' && parting) {
+        frozen.add(index);
+        marks.push({ values: [], pointers: [slot.pointer], reason: 'equality', detail: parting.detail });
+      }
+    }
+    generic = genericPoints.map((slots) =>
+      tape.builder.follow(slots.map((value, index) => (frozen.has(index) ? input.slots[index]!.base : value))),
+    );
+    // What two of them part together only is caught here, with every other parameter in it.
+    coincidences.push(...separation.coincidences);
+  }
   const recorder = createRecorder(math);
+  /** Values that are zero while two records of one kind, on one surface at the base, are on one surface. */
+  const apart = (a: ScalarRecord, b: ScalarRecord): Term[] => {
+    const offset = vsub(b.origin, a.origin);
+    const along = vdot(offset, a.z);
+    const out: Term[] = a.kind === 'sphere' ? [] : [...math.vcross(a.z, b.z)];
+    if (a.kind === 'plane') {
+      return [...out, along];
+    }
+    out.push(...(a.kind === 'torus' || a.kind === 'sphere' ? offset : vsub(offset, vmul(a.z, along))));
+    const grown = a.semiAngle ? add(a.radius!, mul(along, math.tan(a.semiAngle))) : a.radius;
+    for (const [x, y] of [
+      [grown, b.radius],
+      [a.semiAngle, b.semiAngle],
+      [a.major, b.major],
+      [a.minor, b.minor],
+    ]) {
+      if (x && y) {
+        // A cone's angle and a torus's radius may have either sign.
+        out.push(sub(x, mul(y, Math.sign(x.v * y.v))));
+      }
+    }
+    return out;
+  };
   yield;
 
-  const base = yield* readBase(input.table, input.shadows);
   const outputs: PendingOutput[] = [];
   const statistics = {
     faces: 0,
@@ -266,9 +338,28 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
     instructionsBuilt: 0,
   };
   const matched = new Set<RuleSurface>();
+  /** The shells and fillets that made a face. */
+  const working = new Set<RuleSurface['offer']>();
+  /** The shells with two faces on one surface: the kernel makes them where a wall has no room or two walls cross. */
+  const doubled = new Set<RuleSurface['offer']>();
   const notLiftedFaces: Array<{ part: number; face: number }> = [];
 
   for (const part of base) {
+    const nameOf = (face: BaseFace): string => `part ${String(part.index)} face ${String(face.index)}`;
+    /** Write words of the part, one after another; `isAngle` says which are angles. */
+    // oxlint-disable-next-line max-params -- where the words are, what they hold and which are angles.
+    const put = (
+      section: LiftOutput['section'],
+      first: number,
+      values: readonly Term[],
+      isAngle: (k: number) => boolean,
+    ): void => {
+      for (const [k, value] of values.entries()) {
+        outputs.push({ value, part: part.index, section, word: first + k, angle: isAngle(k) });
+      }
+    };
+    /** The surfaces with a face of this part: a solid that is in the build twice has each of them twice. */
+    const own = new Set<RuleSurface>();
     // ---- 2 and 3. base-point match and frame convention
     const records: Array<ScalarRecord | undefined> = [];
     const plain: Array<BaseRecord | undefined> = [];
@@ -287,7 +378,7 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
       follow();
       const recordOf = recorder(kernel);
       const hits: Hit[] = [];
-      const all = candidates.get(kernel.kind) ?? [];
+      const all = (candidates.get(kernel.kind) ?? []).filter((surface) => !separation.buried.has(surface));
       for (let first = 0; first < all.length; first += matchChunk) {
         yield;
         for (const surface of all.slice(first, first + matchChunk)) {
@@ -299,39 +390,17 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
       }
       let best = hits.sort((a, b) => a.fit - b.fit || a.error - b.error)[0];
       if (best && hits.length > 1) {
-        // Candidates that coincide at the base must be the same surface at a generic point, or the face is ambiguous.
-        const registers = generic[0]!();
-        const at = (record: ScalarRecord): BaseRecord => {
-          const vec = (v: Vec): Vec3 => [registers[v[0].r]!, registers[v[1].r]!, registers[v[2].r]!];
-          const word = (value: Term | undefined): number => (value ? registers[value.r]! : 0);
-          return {
-            kind: record.kind,
-            origin: vec(record.origin),
-            x: vec(record.x),
-            y: vec(record.y),
-            z: vec(record.z),
-            radius: word(record.radius),
-            semiAngle: word(record.semiAngle),
-            major: word(record.major),
-            minor: word(record.minor),
-          };
-        };
-        // The same surface at the generic point: the best candidate's points there lie on every other candidate.
-        const reference = at(best.record);
-        const probes = gridPoints(reference, face.box);
-        const scale = 1 + Math.max(...probes.map((q) => Math.hypot(q[0], q[1], q[2])));
-        const differ = hits.some((hit) => {
-          const other = at(hit.record);
-          return (
-            probes.some((q) => Math.abs(implicitOf(other, q)) > 1e-9 * scale) ||
-            Math.abs(Math.abs(other.radius) - Math.abs(reference.radius)) > 1e-9 * scale ||
-            Math.abs(Math.abs(other.minor) - Math.abs(reference.minor)) > 1e-9 * scale ||
-            Math.abs(other.major - reference.major) > 1e-9 * scale
-          );
-        });
+        // Candidates that coincide at the base must be the same surface at the generic points, or the face is
+        // ambiguous.
+        const { record } = best;
+        const same = hits.flatMap((hit) => (hit.record === record ? [] : apart(record, hit.record)));
+        const differ = same.some((value) => tape.live(value) && !identical(value));
         if (differ) {
           statistics.ambiguous += 1;
           best = undefined;
+        } else {
+          const detail = `${nameOf(face)}: two surfaces are one`;
+          coincidences.push(...same.map((value) => ({ value, detail })));
         }
       }
       if (!best) {
@@ -341,26 +410,35 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
         continue;
       }
       statistics.facesMatched += 1;
+      if (own.has(best.surface) && !best.surface.isPieced) {
+        doubled.add(best.surface.offer);
+      }
+      own.add(best.surface);
       matched.add(best.surface);
-      const label = `part ${String(part.index)} face ${String(face.index)}`;
+      if (hits.every(({ surface }) => surface.offer)) {
+        for (const { surface } of hits) {
+          working.add(surface.offer);
+        }
+      }
+      const label = nameOf(face);
       const { record } = recordOf(best.surface, { guard, label });
+      const { turn, way } = best.surface;
+      if (way && record.kind === 'torus') {
+        // An arc turned about an axis is a torus to the kernel while it is a ring, and another kind of surface after.
+        guard(`${label}: torus stays a ring`, math.held(sub(record.major!, record.minor!)), 'topology');
+      }
+      if (turn) {
+        guard(`${label}: the corner of a fillet keeps its turn`, turn, 'topology');
+      }
       records.push(record);
       plain.push(plainRecord(record));
       for (const key of ['radius', 'major', 'minor'] as const) {
         const value = record[key];
         if (value && tape.live(value) && Math.abs(value.v) > 1e-12 && !(record.kind === 'cone' && key === 'radius')) {
-          guard(`${label}: ${record.kind} ${key} keeps its sign`, mul(value, Math.sign(value.v)), 'rule');
+          guard(`${label}: ${record.kind} ${key} keeps its sign`, math.held(value), 'rule');
         }
       }
-      for (const [index, value] of recordWords(record).entries()) {
-        outputs.push({
-          value,
-          part: part.index,
-          section: 'surfaces',
-          word: face.offset + index,
-          angle: false,
-        });
-      }
+      put('surfaces', face.offset, recordWords(record), () => false);
     }
 
     // ---- 4. topology
@@ -385,6 +463,8 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
       plain,
       auxPlanes,
       auxScalar,
+      corners,
+      identical,
       guard,
       coincidence: (value, detail) => coincidences.push({ value, detail }),
     });
@@ -428,6 +508,11 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
           ];
         }
         case 'sphere': {
+          if (Math.hypot(l[0].v, l[1].v) < 1e-7) {
+            // At a pole, where every meridian ends.
+            coincidences.push({ value: l[0], detail: label }, { value: l[1], detail: label });
+            return [term(reference[0]), term(reference[1])];
+          }
           return [
             wrap(atan2(l[1], l[0]), reference[0], label, Math.hypot(l[0].v, l[1].v)),
             atan2(l[2], hypot(l[0], l[1])),
@@ -453,7 +538,7 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
         for (const [curveIndex, curve] of loop.entries()) {
           yield;
           const ref = topology.curves[face.index]![loopIndex]![curveIndex]!;
-          const label = `part ${String(part.index)} face ${String(face.index)} curve ${String(curve.index)}`;
+          const label = `${nameOf(face)} curve ${String(curve.index)}`;
           const p0 = ref.v0 >= 0 ? solved[ref.v0] : undefined;
           const p1 = ref.v1 >= 0 ? solved[ref.v1] : undefined;
           // A kept trim's words are not outputs: the check below demotes every slot that reaches the build (D27).
@@ -470,27 +555,23 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
           const direction: Vec3 = [b1[0] - b0[0], b1[1] - b0[1], b1[2] - b0[2]];
           const length = Math.hypot(...direction);
           const word = curve.index * 8;
-          if (curve.type === 'line') {
-            const a = uvOf(record, p0, curve.start, label);
-            const b = uvOf(record, p1, curve.end, label);
+          const keepDirection = (): void => {
             if (length > 1e-9) {
+              const [x, y, z] = direction;
               guard(
                 `${label}: edge keeps its direction`,
-                vdot(vsub(p1, p0), math.kv([direction[0] / length, direction[1] / length, direction[2] / length])),
+                sub(vdot(vsub(p1, p0), math.kv([x / length, y / length, z / length])), leastEdge),
                 'topology',
               );
             }
+          };
+          if (curve.type === 'line') {
+            const a = uvOf(record, p0, curve.start, label);
+            const b = uvOf(record, p1, curve.end, label);
+            keepDirection();
             extents.push(a, b);
             const flags = [periodicU, periodicV, periodicU, periodicV];
-            for (const [k, value] of [a[0], a[1], b[0], b[1]].entries()) {
-              outputs.push({
-                value,
-                part: part.index,
-                section: 'curves',
-                word: word + 1 + k,
-                angle: flags[k]!,
-              });
-            }
+            put('curves', word + 1, [...a, ...b], (k) => flags[k]!);
             statistics.curvesLifted += 1;
             continue;
           }
@@ -513,20 +594,14 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
           const a0 = wrap(atan2(sub(s0[1], centre[1]), sub(s0[0], centre[0])), a0base, label, r.v);
           const a1 = atan2(sub(s1[1], centre[1]), sub(s1[0], centre[0]));
           const sweep = wrap(sub(a1, a0), sweepBase, label, r.v);
-          guard(`${label}: arc radius > 0`, r, 'topology');
+          guard(`${label}: arc radius > 0`, sub(r, leastEdge), 'topology');
           radii.set(curve.index, r);
           // A full circle starts and ends on one vertex, so its sweep is ±2π by construction, within the table's
           // `|sweep| ≤ fround(2π)` (V10). A partial arc keeps its sign and stays within one turn (PA-2 § 6).
           if (Math.abs(sweepBase) < tau - 1e-9) {
             guard(`${label}: arc sweep keeps its sign`, mul(sweep, Math.sign(sweepBase)), 'topology', r.v);
             guard(`${label}: arc sweep stays within a turn`, sub(tau, abs(sweep)), 'topology', r.v);
-            if (length > 1e-9) {
-              guard(
-                `${label}: edge keeps its direction`,
-                vdot(vsub(p1, p0), math.kv([direction[0] / length, direction[1] / length, direction[2] / length])),
-                'topology',
-              );
-            }
+            keepDirection();
           }
           extents.push(s0, s1);
           const low = Math.min(a0base, a0base + sweepBase);
@@ -542,32 +617,17 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
           const angleHigh = sweep.v >= 0 ? add(a0, sweep) : a0;
           const inner = Math.ceil(low / quarter - 1e-12);
           const outer = Math.floor(high / quarter + 1e-12);
-          // An end on a quarter point at the base: the box extreme is that end only while it stays there.
-          if (Math.abs(low - inner * quarter) > 1e-9) {
-            guard(`${label}: parameter-box extremes held (low end)`, sub(inner * quarter, angleLow), 'topology', r.v);
-          } else {
-            coincidences.push({
-              value: sub(angleLow, inner * quarter),
-              detail: `${label}: arc end on a quarter point`,
-            });
+          // How far each end is past the last quarter point of the arc. One on it at the base must stay there; any other
+          // stays before the next one too, whose extreme the box would lack.
+          for (const past of [sub(inner * quarter, angleLow), sub(angleHigh, outer * quarter)]) {
+            if (Math.abs(past.v) > 1e-9) {
+              const held = min(past, sub(quarter, past));
+              guard(`${label}: parameter-box extremes held`, held, 'topology', r.v);
+            } else {
+              coincidences.push({ value: past, detail: `${label}: arc end on a quarter point` });
+            }
           }
-          if (Math.abs(high - outer * quarter) > 1e-9) {
-            guard(`${label}: parameter-box extremes held (high end)`, sub(angleHigh, outer * quarter), 'topology', r.v);
-          } else {
-            coincidences.push({
-              value: sub(angleHigh, outer * quarter),
-              detail: `${label}: arc end on a quarter point`,
-            });
-          }
-          for (const [k, value] of [centre[0], centre[1], r, a0, sweep].entries()) {
-            outputs.push({
-              value,
-              part: part.index,
-              section: 'curves',
-              word: word + 1 + k,
-              angle: k === 3,
-            });
-          }
+          put('curves', word + 1, [...centre, r, a0, sweep], (k) => k === 3);
           statistics.curvesLifted += 1;
         }
       }
@@ -591,11 +651,7 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
           if (Math.hypot(au - bu, av - bv) > 1e-7 || Math.abs(ar - br) < 1e-9) {
             continue;
           }
-          guard(
-            `part ${String(part.index)} face ${String(face.index)}: concentric loops keep their order`,
-            mul(sub(a.radius, b.radius), Math.sign(ar - br)),
-            'topology',
-          );
+          guard(`${nameOf(face)}: concentric loops keep their order`, math.held(sub(a.radius, b.radius)), 'topology');
         }
       }
       if (complete.all && extents.length > 0) {
@@ -607,41 +663,63 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
           return out;
         };
         const words = [extreme(0, min), extreme(0, max), extreme(1, min), extreme(1, max)];
-        for (const [k, value] of words.entries()) {
-          outputs.push({
-            value,
-            part: part.index,
-            section: 'faces',
-            word: face.index * 16 + 7 + k,
-            angle: k < 2 ? periodicU : periodicV,
-          });
-        }
+        put('faces', face.index * 16 + 7, words, (k) => (k < 2 ? periodicU : periodicV));
       }
     }
   }
 
-  // ---- coincidences at the base: identities for every slot value, or `equality`
-  for (const { value, detail } of coincidences) {
-    if (tape.live(value) && !identical(value)) {
-      marks.push({ values: [value], pointers: [], reason: 'equality', detail });
+  if (base.length === 0 || base.some(({ faces }) => faces.length === 0)) {
+    // No table word says when a part that is empty at the base stops being so.
+    marks.push({
+      values: interpretation.reached,
+      pointers: [],
+      reason: 'no-guard',
+      detail: 'a part with no face at the base',
+    });
+  }
+
+  for (const offer of new Set([...candidates.values()].flat().map((surface) => surface.offer))) {
+    if (offer && (!working.has(offer) || doubled.has(offer))) {
+      // The kernel left the solid as it was, or made a hollow that crosses itself: no table word says from which shape
+      // on it does not.
+      marks.push({
+        values: offer,
+        pointers: [],
+        reason: 'no-guard',
+        detail: 'a shell or fillet that made no face, or one face twice',
+      });
     }
   }
-  yield;
 
   // ---- finder-clause guards (candidates are the operand's surfaces that exist)
-  const finderGuards = yield* guardFinders({
+  const finderGuards = yield* input.interpreter.guardFinders({
     tape,
     input,
     resolve,
-    finders: interpretation.finders,
-    exists: (surface) => surface.definite || matched.has(surface),
-    identical,
+    finders: separation.finders,
+    exists: (surface) => !surface.offer || matched.has(surface),
   });
   for (const item of finderGuards.guards) {
     guard(item.name, item.value, 'topology');
   }
   marks.push(...finderGuards.marks);
+  coincidences.push(...finderGuards.coincidences);
 
+  yield;
+
+  // ---- coincidences at the base: identities for every slot value, or `equality`
+  const identities = new Map<number, { value: Term; detail: string }>();
+  for (const { value, detail } of coincidences) {
+    if (tape.live(value) && !identical(value)) {
+      marks.push({ values: [value], pointers: [], reason: 'equality', detail });
+    } else if (tape.live(value) && tape.pieced(value)) {
+      identities.set(value.r, { value, detail });
+    }
+  }
+  for (const { value, detail } of identities.values()) {
+    // An identity through `max(r - t, 1)` holds on one piece only, and the generic points are near the base.
+    guard(`${detail}: still holds`, sub(identityScale * 2e-7, mul(abs(value), identityScale)), 'topology');
+  }
   yield;
 
   // ---- script guards

@@ -7,6 +7,7 @@
 ```sh
 scripts/specs.sh         # everything
 scripts/specs.sh quick   # the small models and the mistakes
+scripts/specs.sh fast    # every model in seconds, with tlx
 ```
 
 `expected.json` records the verdict of every configuration, and a changed verdict fails the run.

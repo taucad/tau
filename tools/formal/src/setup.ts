@@ -12,10 +12,11 @@ import {
   writeFileSync,
 } from 'node:fs';
 import path from 'node:path';
-import type { FormalContext, LeanPlatform, Pinned, ToolchainLock } from '#toolchain.js';
+import { setTimeout as sleep } from 'node:timers/promises';
+import type { FormalContext, LeanPlatform, Pinned, TlxPlatform, ToolchainLock } from '#toolchain.js';
 import { cacheDirectory, readLock, toolDirectories } from '#toolchain.js';
 
-export type SetupTool = 'tlc' | 'apalache' | 'lean';
+export type SetupTool = 'tlc' | 'tlx' | 'apalache' | 'lean';
 
 export type SetupOptions = {
   readonly tools: readonly SetupTool[];
@@ -23,6 +24,8 @@ export type SetupOptions = {
   readonly from?: string;
   readonly lock?: ToolchainLock;
   readonly fetch?: typeof fetch;
+  /** Waits before a download is tried again. */
+  readonly wait?: (milliseconds: number) => Promise<unknown>;
   readonly log?: (line: string) => void;
 };
 
@@ -71,6 +74,41 @@ type Obtain = {
   readonly destination: string;
 };
 
+const retryDelays = [2000, 8000, 20_000] as const;
+
+/** A busy server (429 or 5xx) or a lost connection is tried again; any other refusal is final. */
+const download = async (
+  options: SetupOptions,
+  url: string,
+  delays: readonly number[] = retryDelays,
+): Promise<Uint8Array<ArrayBuffer>> => {
+  const attempt = async (): Promise<
+    Uint8Array<ArrayBuffer> | { readonly problem: Error; readonly isFinal: boolean }
+  > => {
+    try {
+      const response = await (options.fetch ?? fetch)(url);
+      return response.ok
+        ? new Uint8Array(await response.arrayBuffer())
+        : {
+            problem: new Error(`download ${url}: HTTP ${response.status}`),
+            isFinal: response.status !== 429 && response.status < 500,
+          };
+    } catch (error) {
+      return { problem: new Error(`download ${url}: ${String(error)}`, { cause: error }), isFinal: false };
+    }
+  };
+  const result = await attempt();
+  if (result instanceof Uint8Array) {
+    return result;
+  }
+  const [delay, ...rest] = delays;
+  if (result.isFinal || delay === undefined) {
+    throw result.problem;
+  }
+  await (options.wait ?? sleep)(delay);
+  return download(options, url, rest);
+};
+
 /** Places a verified copy at `destination`, from `--from` when it holds one of `names`, otherwise by download. */
 const obtain = async (install: Install, { names, pin, destination }: Obtain): Promise<'local' | 'download'> => {
   const { from } = install.options;
@@ -79,11 +117,7 @@ const obtain = async (install: Install, { names, pin, destination }: Obtain): Pr
   if (local) {
     copyFileSync(local, staged);
   } else {
-    const response = await (install.options.fetch ?? fetch)(pin.url);
-    if (!response.ok) {
-      throw new Error(`download ${pin.url}: HTTP ${response.status}`);
-    }
-    writeFileSync(staged, Buffer.from(await response.arrayBuffer()));
+    writeFileSync(staged, await download(install.options, pin.url));
   }
   verify(staged, pin.sha256, names[0] ?? destination);
   mkdirSync(path.dirname(destination), { recursive: true });
@@ -99,6 +133,12 @@ const run = (command: string, arguments_: readonly string[], cwd: string): void 
 };
 
 export const leanPlatform = (): LeanPlatform => (process.platform === 'darwin' ? 'darwin-arm64' : 'linux-x64');
+
+/** This machine's tlx build, or `undefined` where tlx publishes none the lock pins. */
+export const tlxPlatform = (
+  lock: ToolchainLock,
+  machine = `${process.platform}-${process.arch}`,
+): TlxPlatform | undefined => (Object.keys(lock.tlx.assets) as TlxPlatform[]).find((platform) => platform === machine);
 
 const removeExcept = (directory: string, keep: (entry: string) => boolean): void => {
   for (const entry of readdirSync(directory)) {
@@ -145,6 +185,31 @@ const installTlc = async (install: Install): Promise<void> => {
     }),
   ]);
   install.log(`tlc ${lock.tlc.build}: installed (${how}) at ${directories.tlc}`);
+};
+
+const installTlx = async (install: Install): Promise<void> => {
+  const { lock, directories, scratch } = install;
+  const binary = path.join(directories.tlx, 'tlx');
+  const platform = tlxPlatform(lock);
+  if (!platform) {
+    throw new Error(`tlx: the lock pins no build for ${process.platform}-${process.arch}`);
+  }
+  const asset = lock.tlx.assets[platform];
+  if (existsSync(binary) && sha256(binary) === asset.binarySha256) {
+    install.log(`tlx ${lock.tlx.version}: present`);
+    return;
+  }
+  const archive = path.join(scratch, 'tlx.tar.gz');
+  await obtain(install, { names: [path.basename(asset.url)], pin: asset, destination: archive });
+  run('tar', ['-xzf', archive], scratch);
+  const extracted = findFile(scratch, 'tlx');
+  if (!extracted) {
+    throw new Error('tlx: archive holds no tlx');
+  }
+  verify(extracted, asset.binarySha256, 'tlx');
+  mkdirSync(directories.tlx, { recursive: true });
+  renameSync(extracted, binary);
+  install.log(`tlx ${lock.tlx.version}: installed at ${directories.tlx}`);
 };
 
 const installApalache = async (install: Install): Promise<void> => {
@@ -196,7 +261,7 @@ const installLean = async (install: Install): Promise<void> => {
   install.log(`lean ${lock.lean.version}: installed (trimmed) at ${directories.lean}`);
 };
 
-const installers = { tlc: installTlc, apalache: installApalache, lean: installLean } as const;
+const installers = { tlc: installTlc, tlx: installTlx, apalache: installApalache, lean: installLean } as const;
 
 /** `formal setup`: provision each requested tool into `node_modules/.cache/formal`, verifying before extracting. */
 export const setup = async (context: FormalContext, options: SetupOptions): Promise<void> => {

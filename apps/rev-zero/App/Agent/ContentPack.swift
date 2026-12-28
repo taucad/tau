@@ -34,6 +34,48 @@ nonisolated struct ContentPack: Codable, Hashable, Sendable {
         var effort: String?
     }
 
+    /// How to talk to models that cannot take what every other model gets. What is left out is as it is for those.
+    struct Profile: Codable, Hashable, Sendable {
+        struct Example: Codable, Hashable, Sendable {
+            var ask: String
+            /// The JSON object that answers it, as text, because the order of its fields matters.
+            var step: String
+        }
+
+        /// How their ids begin. The longest that fits a model is its profile.
+        var `for`: String
+        /// The line under the model's name.
+        var description: String?
+        /// In place of the pack's instructions and guides.
+        var instructions: [String]?
+        /// The names of the tools offered.
+        var tools: [String]?
+        /// Whether a tool that cannot work on what is open is left out.
+        var narrow: Bool?
+        /// How much of the open model is sent: `source`, `features` or `values`.
+        var screen: String?
+        /// `everything` of the request so far, or only its newest `step`.
+        var keeps: String?
+        /// Whether earlier requests are sent, when there is room.
+        var history: Bool?
+        var pictures: Bool?
+        /// The longest reply, in tokens.
+        var reply: Int?
+        /// Whether Apple's model also reads the schema in words, which takes room.
+        var schemaInPrompt: Bool?
+        var temperature: Double?
+        var examples: [Example]?
+    }
+
+    /// What an agent of one role begins with, where several share the work.
+    struct Role: Codable, Hashable, Sendable {
+        /// Which of the pack's `instructions` it reads, by their place.
+        var blocks: [Int]
+        /// What only this role reads, after those.
+        var words: [String]
+        var effort: String?
+    }
+
     var schema: Int
     /// Higher wins. Raise it with every change.
     var version: Int
@@ -49,13 +91,28 @@ nonisolated struct ContentPack: Codable, Hashable, Sendable {
     var instructions: [String]
     /// How the voice of a spoken conversation behaves. Without it there is none.
     var conversation: [String]?
+    /// How a model finds the name for a new project, while the assistant begins with the work. Without it the assistant
+    /// makes the project by itself.
+    var naming: [String]?
     /// How to use one tool well, by the tool's name. An app leaves out what is about a tool it does not have, so new
     /// tools can be explained here without misleading an older app.
     var guides: [String: String]?
     var starters: [Starter]
+    /// By the names of `AgentRole`. Without all of them the assistant works alone. Under `lead`, what the assistant reads in
+    /// place of `coordinator` where others do the work. Who does what is not in here: see `RoleBrief`.
+    var roles: [String: Role]?
+    /// What the one that leads reads besides, by the name of the team the person chose (`AgentTopology`).
+    /// Under `tasks`, what all others read about their list of tasks. An older app has no such list and passes this over.
+    var teams: [String: String]?
+    /// Only models on the device have one. Without it such a model is not offered.
+    var profiles: [Profile]?
 
     /// The model to ask the service this app uses for.
     var currentModel: String { TauService.current == .staging ? stagingModel ?? model : model }
+
+    func profile(for model: String) -> Profile? {
+        profiles?.filter { model.hasPrefix($0.for) }.max { $0.for.count < $1.for.count }
+    }
 
     func pause(of model: String) -> Pause? {
         guard TauService.current == .staging else { return nil }

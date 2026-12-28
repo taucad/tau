@@ -1,0 +1,223 @@
+import Foundation
+import Observation
+import RevZeroCore
+
+/// One agent as the app keeps it, beside the core's `Agent`, which knows only its number, its place and its state.
+///
+/// Like the assistant alone, it reads earlier turns as plain words and gets the model as it is now with each new turn. So
+/// a thread that lives for weeks stays cheap, and nothing stale can be edited.
+@Observable
+final class TeamMember: Identifiable {
+    /// A thread that is opened again gets a new one.
+    var id: UInt32
+    /// The numbers it had before, which older messages name it by.
+    var former: [UInt32] = []
+    let role: AgentRole
+    /// The number of the agent that started it.
+    var starter: UInt32
+    var title: String
+    var pick: ModelPick
+    /// The model and the effort that the one who started it named, if any. They come before the project's own.
+    var asked = TeamRecord.Asked()
+    /// What was said in it, for the person. The coordinator's words are the project's own conversation.
+    var chat: [ChatEntry] = []
+    /// What it is doing, in a few words.
+    var progress = ""
+    /// What it has done in this turn.
+    var log: WorkLog?
+    /// Its own list of what there is to do.
+    var tasks: [SessionTask] = []
+    /// What was said last in the turn that last changed the tasks. `nil` while that turn goes on.
+    var tasksPlace: ChatEntry.ID?
+    /// Set while it has no seat.
+    var aside: TeamRecord.Aside?
+    /// The coordinator told it, beside its other work, what became of words the person wrote here. Its report is no news.
+    @ObservationIgnored var isToldAside = false
+    /// Set when the person stopped it, until it goes on.
+    var halt: TeamRecord.Halt?
+    /// The person's request that a thread was started for. The conversation shows the thread under the answer to it.
+    var request: ChatEntry.ID?
+    /// What the person has written to it and not sent. It waits here while they look at another session.
+    var draft = Draft()
+    /// When it was last started, spoken to or done.
+    var changedAt = Date.now
+    /// When the person last had it open.
+    var seenAt = Date.now
+
+    /// This turn as its model reads it. Empty before the first request of a turn.
+    @ObservationIgnored var messages: [JSONValue] = []
+    /// What arrived and no request carries yet: words, pictures and reports.
+    @ObservationIgnored var arrived: [JSONValue] = []
+    /// The answer whose tools run now, and what they gave so far.
+    @ObservationIgnored var answer: Reply?
+    @ObservationIgnored var results: [String: ToolResult] = [:]
+    @ObservationIgnored var running: [String: Task<ToolResult, Never>] = [:]
+    /// What the last check found, until its model has read it.
+    @ObservationIgnored var finding: ModelCheck?
+    @ObservationIgnored var plain = ""
+    @ObservationIgnored var work = TurnWork(base: 0, seen: [:])
+    /// The last thing its model said in this turn.
+    @ObservationIgnored var said = ""
+    /// What the person was not told yet in this turn.
+    @ObservationIgnored var lastWords = LastWords()
+    /// What it has asked, until its turn ends.
+    @ObservationIgnored var asking: Asking?
+    /// Why its model did not answer.
+    @ObservationIgnored var failure: (any Error)?
+    /// What the person gave the project, once it is read. It is sent before everything else and is not kept with the turn.
+    @ObservationIgnored var added: [JSONValue]?
+
+    init(id: UInt32, role: AgentRole, starter: UInt32, title: String, pick: ModelPick) {
+        (self.id, self.role, self.starter, self.title, self.pick) = (id, role, starter, title, pick)
+    }
+
+    /// A turn begins, or its work is over: what was its last turn is words from now on.
+    func forget() {
+        (messages, answer, results, running) = ([], nil, [:], [:])
+        (finding, plain, said, asking, failure, added) = (nil, "", "", nil, nil, nil)
+        (work, lastWords) = (TurnWork(base: 0, seen: [:]), LastWords())
+    }
+}
+
+/// A project's agents on disk: the core's tree with the topology it runs under, and what the app keeps of each agent.
+/// It is one file, so that the two never disagree.
+nonisolated struct TeamRecord: Codable, Sendable {
+    struct Member: Codable, Sendable {
+        var id: UInt32
+        var role: AgentRole
+        var starter: UInt32
+        var title: String
+        var model: String
+        var effort: String
+        var chat: [ChatEntry]
+        var tasksPlace: ChatEntry.ID?
+        var messages: [JSONValue]
+        var arrived: [JSONValue]
+        var calls: [ToolCall]
+        var results: [String: JSONValue]
+        var aside: Aside?
+        var request: ChatEntry.ID?
+        var changedAt: Date?
+        var seenAt: Date?
+        var log: WorkLog?
+        var tasks: [SessionTask]?
+        var former: [UInt32]?
+        var asked: Asked?
+        var halt: Halt?
+    }
+
+    /// The person stopped a session. Other agents leave it alone.
+    enum Halt: String, Codable, Sendable {
+        /// The person has said nothing since to the agent that started it.
+        case fresh
+        /// They have, and may have asked for more of its work.
+        case past
+    }
+
+    /// What an agent named for one it started.
+    struct Asked: Codable, Sendable {
+        var model: String?
+        var effort: String?
+    }
+
+    /// What is kept of an agent that has left its seat. A thread can be opened again as it was.
+    struct Aside: Codable, Sendable {
+        /// How its work ended.
+        var outcome: Outcome
+        /// Whether the agent that started it is still to hear of it.
+        var reports: Bool
+        /// The person or its starter is done with it. Otherwise it only made room.
+        var isResolved: Bool
+        /// It was the person who said so.
+        var isByPerson: Bool?
+    }
+
+    var tree: Tree
+    var topology: Topology
+    var members: [Member]
+    /// The project's memory. It is saved under the name it had first.
+    var notes: [MemoryEntry]?
+}
+
+/// Something one agent learned that the others can use, and the agents after them.
+nonisolated struct MemoryEntry: Codable, Hashable, Identifiable, Sendable {
+    var title: String
+    var text: String
+    /// Who wrote it, as the person knows them.
+    var author: String
+    var id: String { title }
+
+    static let longest = 600
+    /// The oldest makes room.
+    static let limit = 32
+}
+
+extension TeamMember {
+    var record: TeamRecord.Member {
+        TeamRecord.Member(
+            id: id, role: role, starter: starter, title: title, model: pick.model, effort: pick.effort.rawValue, chat: chat, tasksPlace: tasksPlace,
+            messages: messages, arrived: arrived, calls: answer?.calls ?? [], results: results.mapValues(\.kept), aside: aside,
+            request: request, changedAt: changedAt, seenAt: seenAt, log: log, tasks: tasks, former: former, asked: asked, halt: halt
+        )
+    }
+
+    convenience init(_ record: TeamRecord.Member) {
+        self.init(
+            id: record.id, role: record.role, starter: record.starter, title: record.title,
+            pick: ModelPick(model: record.model, effort: Effort(rawValue: record.effort) ?? .medium)
+        )
+        chat = record.chat
+        messages = record.messages
+        arrived = record.arrived
+        aside = record.aside
+        request = record.request
+        changedAt = record.changedAt ?? .now
+        seenAt = record.seenAt ?? .now
+        log = record.log
+        tasks = record.tasks ?? []
+        // An older app did not write the place down.
+        tasksPlace = record.tasksPlace ?? (record.log == nil ? record.chat.last?.id : nil)
+        former = record.former ?? []
+        asked = record.asked ?? .init()
+        halt = record.halt
+        guard !record.calls.isEmpty else { return }
+        answer = Reply(calls: record.calls)
+        // What was running when the app ended may have changed the model or not. The agent has to look.
+        for call in record.calls {
+            let kept = record.results[call.id]
+            results[call.id] = kept.map { ToolResult(text: $0["text"]?.string ?? "", failed: $0["failed"]?.bool ?? false) }
+                ?? .failure("The app was closed while this ran, so it may be done or not. Read the model before you change it.")
+        }
+    }
+}
+
+private extension ToolResult {
+    var kept: JSONValue { ["text": .string(text), "failed": .bool(failed)] }
+}
+
+extension ProjectStore {
+    /// The folder of a project's agents. No file of a model can be in it, because no name of one begins with a dot.
+    static let agents = ".agents"
+    private static let team = "\(agents)/team.json"
+
+    /// Without the pictures, which are large. An agent that goes on after the app was closed is told where one was.
+    func save(_ record: TeamRecord, of id: UUID) throws {
+        let folder = folder(id)
+        // The project may be deleted by now.
+        guard FileManager.default.fileExists(atPath: folder.path(percentEncoded: false)) else { return }
+        var record = record
+        for index in record.members.indices {
+            record.members[index].messages = record.members[index].messages.map(Self.kept)
+            record.members[index].arrived = record.members[index].arrived.map(Self.kept)
+        }
+        try FileManager.default.createDirectory(at: folder.appending(path: Self.agents), withIntermediateDirectories: true)
+        try JSONEncoder().encode(record).write(to: folder.appending(path: Self.team), options: .atomic)
+    }
+
+    private static func kept(_ message: JSONValue) -> JSONValue { message.replacingPictures(with: "(A picture was here. It was not kept.)") }
+
+    func team(of id: UUID) -> TeamRecord? {
+        guard let data = try? Data(contentsOf: folder(id).appending(path: Self.team)) else { return nil }
+        return try? JSONDecoder().decode(TeamRecord.self, from: data)
+    }
+}

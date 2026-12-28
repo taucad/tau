@@ -29,8 +29,19 @@ openusd-schemas = { version = "0.9", default-features = false, features = ["geom
 manifold-rust = { git = "https://github.com/taucad/openrscad", rev = "31b056db2cdb2c17f7b944c9016974860c7ce4ec" }
 # Shape keys that stay the same across launches and devices.
 sha2 = "0.10"
-# Circuit boards arrive as Circuit JSON.
-serde_json = "1"
+# Circuit boards arrive as Circuit JSON. What a project shares with Tau is JSON too: Tau's order of its fields is kept,
+# and a number reads back as the one that was written.
+serde_json = { version = "1", features = ["float_roundtrip", "preserve_order"] }
+# Versions of a project: Git's bytes, also for a link to one on GitHub, and the proved rules of when to record, send and bring in.
+# Shared with the Git server.
+tau-git-engine = { path = "../../../libs/git-engine/core" }
+tau-git-rules = { path = "../../../libs/git-engine/rules" }
+# Tells the disk to finish writing. Rust's own way makes Apple's drives empty all they hold, for every single file.
+rustix = { version = "1", features = ["fs"] }
+# Finds the lines that differ between two texts, for merging them.
+similar = { version = "3", default-features = false, features = ["std"] }
+# Signatures on versions and seals. Shared with the Git server.
+tau-git-signing = { path = "../../../libs/git-engine/signing" }
 thiserror = "2"
 uniffi = "0.33"
 rev-zero-replicad = { path = "replicad", optional = true }

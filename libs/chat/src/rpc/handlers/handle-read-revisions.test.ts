@@ -1,3 +1,4 @@
+import { revisionIdSchema } from '@taucad/project-core/revision-id';
 import { describe, expect, it } from 'vitest';
 
 import { handleReadRevisions } from '#rpc/handlers/handle-read-revisions.js';
@@ -7,7 +8,7 @@ const client: RpcRevisionsClient = {
   log: async ({ limit }) =>
     [
       {
-        revisionId: 'b'.repeat(40),
+        revisionId: revisionIdSchema.parse('b'.repeat(40)),
         who: { kind: 'recorded', identity: { kind: 'user', id: 'ada' } } as const,
         source: 'user',
         createdAt: 1_789_000_000_000,
@@ -16,7 +17,7 @@ const client: RpcRevisionsClient = {
         versions: [{ name: 'Ready for print', number: 3 }],
       },
       {
-        revisionId: 'a'.repeat(40),
+        revisionId: revisionIdSchema.parse('a'.repeat(40)),
         who: { kind: 'recorded', identity: { kind: 'user', id: 'ada' } } as const,
         source: 'user',
         createdAt: 1_788_000_000_000,
@@ -27,15 +28,15 @@ const client: RpcRevisionsClient = {
   diff: async (from, to) => [{ path: `${from ?? 'nothing'}-to-${to}.ts`, kind: 'modified' }],
   describe: async () => ({
     branch: 'main',
-    revisionId: 'b'.repeat(40),
-    branches: [{ name: 'main', revisionId: 'b'.repeat(40) }],
+    revisionId: revisionIdSchema.parse('b'.repeat(40)),
+    branches: [{ name: 'main', revisionId: revisionIdSchema.parse('b'.repeat(40)) }],
     line: 'main',
   }),
   /* One conflict waits on `main`, recorded as `c…c`. */
   conflict: async (revision) =>
     revision === undefined || revision === 'c'.repeat(40)
       ? {
-          revisionId: 'c'.repeat(40),
+          revisionId: revisionIdSchema.parse('c'.repeat(40)),
           labels: { ours: 'main', theirs: 'laptop' },
           files: [
             { path: 'bracket.ts', chooseOne: false, base: 'width = 10', ours: 'width = 20', theirs: 'width = 30' },
@@ -74,13 +75,15 @@ describe('handleReadRevisions', () => {
 
   it('names no position on a branch for any branch', async () => {
     const result = await handleReadRevisions({ action: 'describe' }, client);
-    expect(result.success && result.branches).toStrictEqual([{ name: 'main', revisionId: 'b'.repeat(40) }]);
+    expect(result.success && result.branches).toStrictEqual([
+      { name: 'main', revisionId: revisionIdSchema.parse('b'.repeat(40)) },
+    ]);
   });
 
   /* B2: a host's row carries its trailer and ids for its own pane; the agent reads the schema's row and no more. */
   it('hands the agent the typed who and none of the host row’s diagnostics', async () => {
     const hostRow = {
-      revisionId: 'a'.repeat(40),
+      revisionId: revisionIdSchema.parse('a'.repeat(40)),
       who: { kind: 'unrecorded', authorName: 'octo-dev' },
       source: 'import',
       createdAt: 1_788_000_000_000,
@@ -92,7 +95,7 @@ describe('handleReadRevisions', () => {
     const result = await handleReadRevisions({ action: 'log' }, { ...client, log: async () => [hostRow] });
     expect(result.success && result.revisions).toStrictEqual([
       {
-        revisionId: 'a'.repeat(40),
+        revisionId: revisionIdSchema.parse('a'.repeat(40)),
         who: { kind: 'unrecorded', authorName: 'octo-dev' },
         source: 'import',
         createdAt: 1_788_000_000_000,
@@ -114,7 +117,7 @@ describe('handleReadRevisions', () => {
       success: true,
       where: 'main',
       conflict: {
-        revisionId: 'c'.repeat(40),
+        revisionId: revisionIdSchema.parse('c'.repeat(40)),
         labels: { ours: 'main', theirs: 'laptop' },
         files: [
           { path: 'bracket.ts', chooseOne: false, base: 'width = 10', ours: 'width = 20', theirs: 'width = 30' },
@@ -154,7 +157,7 @@ describe('handleReadRevisions', () => {
       {
         ...client,
         conflict: async () => ({
-          revisionId: 'c'.repeat(40),
+          revisionId: revisionIdSchema.parse('c'.repeat(40)),
           labels: { ours: 'main', theirs: 'laptop' },
           files: [{ path: 'big.ts', chooseOne: false, base: huge, ours: huge, theirs: huge }],
         }),

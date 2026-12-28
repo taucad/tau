@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { Readable } from 'node:stream';
+import type { ObjectVersionId } from '@taucad/api-object-storage/storage-ids';
 import type { MirrorDestination } from '#mirror/destination.js';
 import { MirrorFailure, failAt } from '#mirror/failure.js';
 
@@ -112,7 +113,7 @@ export type TransferArguments = {
 };
 
 export type Transferred = {
-  readonly versionId: string;
+  readonly versionId: ObjectVersionId;
   readonly bytes: number;
   readonly sha256Hex: string;
 };
@@ -129,7 +130,7 @@ export const transferObject = async (args: TransferArguments): Promise<Transferr
   verify(args.key, scanned, args.verification, args.expectedBytes);
 
   const body = scanned.held ?? (async (): Promise<Readable> => args.open());
-  let versionId: string;
+  let versionId: ObjectVersionId;
   try {
     ({ versionId } = await args.destination.put(
       args.key,

@@ -99,7 +99,7 @@ describe('rewriteScalarSource', () => {
     ['for (const { [k]: v } of o);', 'pattern that may take an object of the kernel library apart'],
     ['const { a: { b, ...rest } } = o;', 'pattern that may take an object of the kernel library apart'],
   ])('should report %s as a leak', (code, construct) => {
-    expect(rewrite(code).gaps).toMatchObject([{ construct, leaks: true }]);
+    expect(rewrite(code).gaps.filter(({ leaks }) => leaks)).toMatchObject([{ construct }]);
   });
 
   it('should give a tag its holes as arguments', () => {

@@ -7,6 +7,11 @@ import { act, render, renderHook } from '@testing-library/react';
 import type { ComponentType, ReactNode } from 'react';
 import { Activity, StrictMode, Suspense, lazy, useEffect, useLayoutEffect, useState } from 'react';
 import type { ChatSession, ChatSessionStore } from '#services/chat-session-store.js';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
+
+const projB = routeKeyFixture('proj_b');
+const projA = routeKeyFixture('proj_a');
 
 const harness = vi.hoisted(() => ({
   projectManager: {
@@ -56,7 +61,7 @@ const gate = vi.hoisted(() => {
   };
 });
 vi.mock('#hooks/use-project.js', () => ({
-  useProject: () => ({ routeKey: 'proj_a', editorRef: gate.editorRef }),
+  useProject: () => ({ routeKey: projA, editorRef: gate.editorRef }),
 }));
 vi.mock('#chat-clients/chat-turn-host.js', () => ({ ChatTurnHost: () => null }));
 vi.mock('#routes/w.$workspace.$project/chat-sign-in-return.js', () => ({ ChatSignInReturn: () => null }));
@@ -77,7 +82,7 @@ vi.mock('#hooks/active-chat-provider.js', async () => {
     }: {
       readonly children: ReactNode;
       readonly chatId: ChatId;
-      readonly projectId: string;
+      readonly projectId: WorkingCopyId;
     }) {
       const session = useSession(chatId, projectId);
       return session === undefined ? undefined : (
@@ -124,7 +129,7 @@ describe('useChatSession', () => {
 
     function Inner() {
       captured.store = useChatSessionStore();
-      useChatSession(testChatId('chat_a'), 'proj_a');
+      useChatSession(testChatId('chat_a'), projA);
       return null;
     }
 
@@ -147,7 +152,7 @@ describe('useChatSession', () => {
       return null;
     }
     function ProbeSession() {
-      useChatSession(testChatId('chat_a'), 'proj_a');
+      useChatSession(testChatId('chat_a'), projA);
       return null;
     }
 
@@ -178,7 +183,7 @@ describe('useChatSession', () => {
       return null;
     }
     function ProbeSession() {
-      useChatSession(testChatId('chat_a'), 'proj_a');
+      useChatSession(testChatId('chat_a'), projA);
       return null;
     }
 
@@ -217,25 +222,25 @@ describe('useChatSession', () => {
   });
 
   it('returns the session record', () => {
-    const { result } = renderHook(() => useChatSession(testChatId('chat_a'), 'proj_a'), { wrapper: createWrapper() });
+    const { result } = renderHook(() => useChatSession(testChatId('chat_a'), projA), { wrapper: createWrapper() });
     expect(result.current?.chatId).toBe('chat_a');
     expect(result.current?.persistenceActorRef).toBeDefined();
     expect(result.current?.draftActorRef).toBeDefined();
   });
 
   it('should not expose the previous project session during a project switch', () => {
-    const seen: Array<{ projectId: string; chatId: string | undefined }> = [];
+    const seen: Array<{ projectId: WorkingCopyId; chatId: string | undefined }> = [];
     const { result, rerender } = renderHook(
       ({ chatId, projectId }) => {
         const session = useChatSession(chatId, projectId);
         seen.push({ projectId, chatId: session?.chatId });
         return session;
       },
-      { wrapper: createWrapper(), initialProps: { chatId: testChatId('chat_a'), projectId: 'proj_a' } },
+      { wrapper: createWrapper(), initialProps: { chatId: testChatId('chat_a'), projectId: projA } },
     );
-    rerender({ chatId: testChatId('chat_b'), projectId: 'proj_b' });
+    rerender({ chatId: testChatId('chat_b'), projectId: projB });
     expect(result.current?.chatId).toBe('chat_b');
-    expect(seen).not.toContainEqual({ projectId: 'proj_b', chatId: 'chat_a' });
+    expect(seen).not.toContainEqual({ projectId: projB, chatId: 'chat_a' });
   });
 
   it('survives strict-mode-style mount/unmount/mount cycles without losing the session', () => {
@@ -245,7 +250,7 @@ describe('useChatSession', () => {
       return null;
     }
     function ProbeSession() {
-      useChatSession(testChatId('chat_a'), 'proj_a');
+      useChatSession(testChatId('chat_a'), projA);
       return null;
     }
 
@@ -276,7 +281,7 @@ describe('useChatSession', () => {
       // Never settles: the render stays abandoned.
     });
     function AbandonedSession(): never {
-      useChatSession(testChatId('chat_a'), 'proj_a');
+      useChatSession(testChatId('chat_a'), projA);
       // oxlint-disable-next-line @typescript-eslint/only-throw-error -- Suspense protocol: the render is abandoned.
       throw never;
     }
@@ -303,7 +308,7 @@ describe('useChatSession', () => {
     const captured: { store?: ChatSessionStore; session?: ChatSession } = {};
     function Probe() {
       captured.store = useChatSessionStore();
-      captured.session = useChatSession(testChatId('chat_a'), 'proj_a');
+      captured.session = useChatSession(testChatId('chat_a'), projA);
       return null;
     }
     const tree = (mode: 'visible' | 'hidden') => (
@@ -401,7 +406,7 @@ describe('useChatSession', () => {
       return null;
     }
     function ProbeSession() {
-      useChatSession(testChatId('chat_a'), 'proj_a');
+      useChatSession(testChatId('chat_a'), projA);
       return null;
     }
 
@@ -432,7 +437,7 @@ describe('useChatSessionSnapshot', () => {
     const { result } = renderHook(
       () => {
         renderCount += 1;
-        captured.session = useChatSession(testChatId('chat_a'), 'proj_a');
+        captured.session = useChatSession(testChatId('chat_a'), projA);
         captured.store = useChatSessionStore();
         return useChatSessionSnapshot(testChatId('chat_a'), (session) => session?.messages);
       },
@@ -461,7 +466,7 @@ describe('useChatSessionSnapshot', () => {
     const captured: { store?: ChatSessionStore } = {};
     const { result } = renderHook(
       () => {
-        useChatSession(testChatId('chat_a'), 'proj_a');
+        useChatSession(testChatId('chat_a'), projA);
         const store = useChatSessionStore();
         captured.store = store;
         return useChatSessionSnapshot(testChatId('chat_a'), () => store.getChatStatus(testChatId('chat_a')));
@@ -483,14 +488,14 @@ describe('useChatSessionSnapshot', () => {
 
     function ProbeA() {
       renderCountA += 1;
-      useChatSession(testChatId('chat_a'), 'proj_a');
+      useChatSession(testChatId('chat_a'), projA);
       useChatSessionSnapshot(testChatId('chat_a'), (session) => session?.messages);
       return null;
     }
 
     const captured: { store?: ChatSessionStore } = {};
     function ProbeB() {
-      useChatSession(testChatId('chat_b'), 'proj_a');
+      useChatSession(testChatId('chat_b'), projA);
       captured.store = useChatSessionStore();
       return null;
     }

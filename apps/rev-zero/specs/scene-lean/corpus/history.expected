@@ -1,0 +1,398 @@
+T lww
+OK 1
+V 10 7
+V 11 1
+W 10 3
+H 3
+P 3
+V 10 7
+OK 0
+T concurrent
+V 10 3
+P 2,3
+H 2,3
+P 4
+V 10 9
+H 4
+A 1
+A 0
+A 0
+T undo-keeps-later-edit
+V 20 4
+V 21 15
+V 22 1
+U 1:1,2:1
+U 3:1
+OK 1
+V 20 -
+V 21 15
+V 22 -
+S 1 0
+H 4
+R 1:2,2:2
+R 1:2,2:2
+V 20 4
+V 21 15
+V 22 1
+R -
+U 3:1
+T undo-redo-round-trip
+V 10 2
+V 11 5
+V 12 9
+U 2:1,3:1
+V 10 1
+V 11 -
+V 12 -
+R 2:2,3:2
+U 1:1
+V 10 2
+V 11 5
+V 12 9
+R -
+U 2:3,3:3
+T redo-off-after-new-change
+V 10 1
+R 2:2
+U 1:1
+R -
+U 4:1
+V 10 1
+T two-devices-undo-once
+L 2 1
+V 10 1
+R 2:2
+L 2 2
+V 10 2
+T restore
+V 10 3
+X 10=1,11=0 reads=-
+OK 1
+G 10 1
+G 11 0
+V 11 0
+X - reads=-
+X 10=2,11=7 reads=-
+X 10=3,11=7 reads=-
+X - reads=-
+R -
+U 4:1
+G 10 3
+G 11 7
+R 4:2
+U 3:1
+H 5
+T restore-from-another-view
+X 10=8,12=4 reads=-
+G 10 8
+G 12 4
+X - reads=-
+T adopt
+Y 10=5,11=6 conflicts=- reads=-
+G 10 5
+G 11 6
+G 12 9
+Y - conflicts=- reads=-
+U 5:1
+Y 10=5,11=6 conflicts=11 reads=-
+Y 10=5 conflicts=- reads=-
+T adopt-with-reads
+Y 10=5,11=6 conflicts=12 reads=10,12,13
+Y 10=5,11=6 conflicts=- reads=10,12,13
+Y 10=5,11=6 conflicts=11,12 reads=10,12,13
+T adopt-into-another-alternative
+I 1
+I 1,2,4
+I 1,2,3
+OK 1
+OK 1
+Y 11=8 conflicts=12 reads=12
+I 1,2,5
+Y 10=4,11=8 conflicts=- reads=12
+I 1,6
+Y 10=4,11=8 conflicts=12 reads=12
+T decide
+Q lands
+Q lands
+Q out-of-date 11
+Q out-of-date 11
+Q out-of-date 11,12
+Q lands
+Q out-of-date 11
+Q lands
+Q lands
+Q lands
+Q out-of-date 13
+Q malformed
+Q not-allowed
+Q not-allowed
+Q closed
+Q closed
+Q lands
+K -
+K 11
+K 11,12
+K 11,12
+K 11
+K 11,12
+T views-between-devices
+I 1,2,3
+I 1,2,3
+I 1,4
+I 1,4
+G 10 3
+G 10 3
+G 10 9
+G 10 9
+G 11 0
+OK 1
+I 1
+G 10 1
+T marks-read-first-entry
+L 1 1
+S 1 0
+L 1 1
+OK 1
+OK 0
+T decide-form
+Q lands
+Q malformed
+Q malformed
+Q malformed
+Q malformed
+Q malformed
+Q malformed
+Q malformed
+T undo-during-a-turn
+F 100
+F 100
+F 101
+U 1:1
+Q out-of-date 10
+Q lands
+F 102
+OK 1
+G 10 0
+G 11 2
+U 3:1
+R -
+G 11 0
+R 3:2
+T an-assistant-takes-its-own-change-back
+Q lands
+X 10=1 reads=-
+Q out-of-date 11
+Q lands
+Q out-of-date 10
+T the-buttons-after-an-assistant-went-back
+Q lands
+X 10=1 reads=-
+R -
+U 3:1
+G 10 5
+R 3:2
+U 2:1
+T an-agent-cannot-bring-back-what-care-would-stop
+I 1
+I 1,2
+Q lands
+U 3:1
+G 10 1
+G 12 9
+R -
+Q conflict 12
+Q out-of-date 12
+X 10=5,12=1 reads=10,12
+Q lands
+Q out-of-date 10,12
+T an-agent-goes-back-only-within-its-view
+Q malformed
+Q lands
+X 11=1,12=1 reads=-
+Q out-of-date 10
+Q malformed
+Q not-allowed
+Q closed
+Q unchanged
+Q malformed
+Q malformed
+Q malformed
+T going-back-keeps-what-was-read
+I 1,2
+I 1,2,3
+X 11=8 reads=12
+I 1,6
+I 1,2,5
+Y 10=4,11=8 conflicts=12 reads=12
+Q conflict 12
+T undo-in-an-alternative-keeps-care
+U 3:1
+I 1,2,3,5
+I 1,2,3,4
+OK 1
+G 10 5
+W 10 2
+Y 10=5 conflicts=12 reads=10,12
+Q conflict 12
+Y 10=5 conflicts=- reads=10,12
+Q lands
+T redo-in-an-alternative-keeps-care
+R 2:2
+I 1,2,3,5
+I 1,2,3,4
+G 10 5
+Y 10=5 conflicts=12 reads=10,12
+Q conflict 12
+T a-value-brought-back-keeps-care-at-depth
+I 1,2,3
+I 1,2,3,4
+Y 10=5 conflicts=- reads=10,12
+Q lands
+I 1,2,3,7
+I 1,2,3,6
+Y 10=5 conflicts=12 reads=10,12
+Q conflict 12
+T taking-in-answers
+Q lands
+Q not-allowed
+Q not-allowed
+Q closed
+Q unchanged
+Q conflict 10
+Q not-allowed
+Q closed
+Y 10=5 conflicts=10 reads=-
+Q lands
+Q not-allowed
+Q unchanged
+T limit-a-register-set-back-counts-as-untouched
+Y 10=5 conflicts=- reads=10
+Q lands
+Q conflict 10
+T flagged-only-when-the-values-differ
+P 2,3
+J 10 0
+P 4,5
+J 11 1
+V 11 8
+J 12 0
+T a-flag-lasts-until-that-register-is-written-on-top
+J 10 1
+OK 1
+H 4
+P 2,3
+J 10 1
+P 5
+J 10 0
+T going-back-leaves-the-flags-of-the-present
+G 10 5
+J 10 1
+J 10 0
+X - reads=-
+T limit-undo-against-a-change-elsewhere-raises-no-flag
+OK 1
+G 10 100
+G 10 300
+G 10 300
+P 4
+J 10 0
+T a-mark-waits-for-what-it-marks
+OK 0
+OK 1
+T between-two-versions
+K 11,12,13
+K 11,12,13
+K -
+K 13
+K 13
+T limit-half-a-step-between-devices
+U 1:1
+OK 1
+G 10 0
+G 11 2
+U 2:1
+R -
+T redo-does-not-depend-on-addresses-one
+OK 1
+R -
+T redo-does-not-depend-on-addresses-two
+OK 1
+R -
+T redo-is-on-whichever-address-is-greater-one
+OK 1
+S 2 0
+S 5 0
+R 5:2
+T redo-is-on-whichever-address-is-greater-two
+OK 1
+S 2 0
+S 5 0
+R 5:2
+T limit-of-two-presses-made-apart-redo-takes-one-back-one
+OK 1
+R 3:2
+OK 1
+G 11 0
+G 12 3
+R -
+T limit-of-two-presses-made-apart-redo-takes-one-back-two
+OK 1
+R 2:2
+OK 1
+G 11 2
+G 12 0
+R -
+T a-write-reads-what-it-overwrites
+Q malformed
+Q malformed
+Q malformed
+Q lands
+Q out-of-date 10
+Q out-of-date 10
+Q lands
+Q lands
+Q lands
+Q out-of-date 10,11
+Q lands
+Q out-of-date 11
+T the-hand-holds-a-proposal
+Q held 11
+Q held 11
+Q lands
+Q out-of-date 12
+Q held 11
+Q malformed
+Q not-allowed
+Q closed
+Q held 10,11
+Q lands
+Q held 11
+Q out-of-date 12
+Q held 11
+Q not-allowed
+T the-hand-holds-taking-in
+Y 10=5 conflicts=- reads=12
+Q lands
+Q held 10
+Q held 12
+Q lands
+Q not-allowed
+Q held-in-source 11
+Q not-allowed
+Q malformed
+Q malformed
+Q malformed
+T a-step-can-begin-before-its-alternative
+I 1,2
+F 101
+I 1,2
+I 1,2,3
+U 2:1,3:1
+U 2:1
+I 1,2
+I 1,2,3,4
+G 10 5
+G 10 1
+G 11 1
+Y 10=1 conflicts=- reads=11
+F 102

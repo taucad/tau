@@ -1,0 +1,343 @@
+import Foundation
+import RevZeroCore
+
+/// How the assistant shares out its work. Each is a value of the core's `Topology`, and all of them name the same roles.
+nonisolated enum AgentTopology: String, CaseIterable, Codable, Identifiable, Sendable {
+    /// The coordinator alone.
+    case solo
+    /// The coordinator leads, and its workers do the work.
+    case flat
+    /// The coordinator leads threads that stay with the project, those lead workers, and the workers do the work.
+    case threaded
+
+    var id: String { rawValue }
+
+    /// Who may start whom, with which permissions, and how much one request may use.
+    var rules: Topology {
+        switch self {
+        case .solo: topologySolo()
+        case .flat: topologyFlat()
+        case .threaded: topologyThreaded()
+        }
+    }
+
+    /// Whether the assistant leads others, and so has no tool for the model itself.
+    var isLed: Bool { roleLeads(topology: rules, role: AgentRole.coordinator.rawValue) }
+
+    /// What Auto takes for a request of this size. One ordinary object is made fastest by one assistant with all the tools:
+    /// somebody else would have to be told of it first, and would report back.
+    init(for demand: Demand) {
+        self = switch demand {
+        case .quick, .standard: .solo
+        case .demanding: .threaded
+        }
+    }
+}
+
+/// What the person chose: one way to share out the work, or the app's pick for each request.
+nonisolated enum TeamChoice: String, CaseIterable, Codable, Identifiable, Sendable {
+    case auto, solo, flat, threaded
+
+    var id: String { rawValue }
+
+    /// `nil` when each request gets its own.
+    var topology: AgentTopology? { AgentTopology(rawValue: rawValue) }
+
+    var title: String {
+        switch self {
+        case .auto: "Auto"
+        case .solo: "Solo"
+        case .flat: "Workers"
+        case .threaded: "Threads"
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .auto: "Works alone, and leads threads when a design is big"
+        case .solo: "One assistant does everything"
+        case .flat: "The assistant only leads. The sessions it starts do all the work, several at a time"
+        case .threaded: "The assistant only leads. Each big part gets a thread of its own that you can open and reply to"
+        }
+    }
+
+    /// Drawn for this app, in the asset catalog.
+    var picture: String { "Team\(rawValue.capitalized)" }
+}
+
+/// The roles every topology names, by their place in it.
+nonisolated enum AgentRole: UInt8, CaseIterable, Codable, Sendable {
+    case coordinator, thread, builder, reader, inspector
+
+    /// Its name for the models and in the content pack.
+    var name: String { "\(self)" }
+
+    /// For the person, when the one that started it gave it no name.
+    var title: String {
+        switch self {
+        case .coordinator: "Session"
+        case .thread: "Thread"
+        case .builder: "Building"
+        case .reader: "Finding out"
+        case .inspector: "Checking"
+        }
+    }
+
+    init?(name: String) {
+        guard let role = Self.allCases.first(where: { $0.name == name }) else { return nil }
+        self = role
+    }
+}
+
+extension AgentTool {
+    /// What an agent has to be allowed to run it.
+    var needs: Permission {
+        switch self {
+        case .lookAtModel: .look
+        case .readModel, .lookUpLibrary: .read
+        case .writeModel, .writeExactModel, .writeAssembly, .editModel, .setParameters, .writeFeatures, .undo: .change
+        case .createProject, .openProject, .renameProject, .pinProject, .show, .setAppearance, .setChoices, .setInstructions: .steer
+        }
+    }
+
+    /// Those an agent of this role has. One that leads others has none that reads, looks at or changes the model.
+    static func offered(to role: AgentRole, in topology: Topology) -> [AgentTool] {
+        among(several: roleUses(topology: topology, role: role.rawValue))
+    }
+
+    /// Those of one agent among several. None of them can take a change back, because the newest one may be another's.
+    private static func among(several grants: UInt16) -> [AgentTool] {
+        allCases.filter { $0 != .writeFeatures && $0 != .undo && permits(grants: grants, needs: permissionBit(permission: $0.needs)) }
+    }
+}
+
+/// What an agent can do with the others. Every answer comes from the core.
+nonisolated enum TeamTool: String, CaseIterable, Sendable {
+    case startAgent = "start_agent"
+    case messageAgent = "message_agent"
+    case listAgents = "list_agents"
+    case readAgent = "read_agent"
+    case wait
+    case stopAgent = "stop_agent"
+    case resolveThread = "resolve_thread"
+    case renameAgent = "rename_agent"
+    case askPerson = "ask_person"
+    case answerQuestion = "answer_question"
+    case passQuestion = "pass_question"
+    case writeMemory = "write_memory"
+    case readMemory = "read_memory"
+    case setTasks = "set_tasks"
+
+    /// The tool a call means. Conversations from before the project's memory had its name still call it notes.
+    init?(calledAs name: String) {
+        switch name {
+        case "write_note": self = .writeMemory
+        case "read_notes": self = .readMemory
+        default: self.init(rawValue: name)
+        }
+    }
+
+    var needs: Permission {
+        switch self {
+        case .startAgent, .wait, .stopAgent, .resolveThread, .renameAgent: .start
+        case .messageAgent, .listAgents, .readAgent, .answerQuestion, .passQuestion: .message
+        case .askPerson: .ask
+        // The core gives this to every agent, whatever its role.
+        case .writeMemory, .readMemory, .setTasks: .note
+        }
+    }
+
+    /// What it did, in the person's words. `nil` for what shows elsewhere: the tasks, a question, and the waiting. `other` is
+    /// what the session is called that it is about. Every tool has its words here, or the app does not build.
+    func words(for input: JSONValue?, as word: TeamWord, about other: String?, failed: Bool = false) -> String? {
+        let name = other.map { "“\($0)”" } ?? "a \(word.one)"
+        let title = input?["title"]?.string ?? ""
+        return switch self {
+        case .startAgent: failed ? "Could not start “\(title)”" : "Started “\(title)”"
+        case .messageAgent: failed ? other == nil ? "A message did not arrive" : "A message to \(name) did not arrive" : "Wrote to \(name)"
+        case .answerQuestion: failed ? "Could not answer \(name)" : "Answered \(name)"
+        case .passQuestion where failed: "Could not pass on a question"
+        case .passQuestion: input?["to"]?.number == nil ? "Left a question of \(name) to you" : "Passed on a question of \(name)"
+        case .stopAgent: failed ? "Could not stop \(name)" : "Stopped \(name)"
+        case .resolveThread: failed ? "Could not resolve \(name)" : "Resolved \(name)"
+        case .renameAgent: failed ? "Could not rename \(name)" : "Renamed a \(word.one) to “\(title)”"
+        case .listAgents: "Looked through the \(word.many)"
+        case .readAgent: failed ? "Could not read \(name)" : "Read \(name)"
+        case .writeMemory where failed: "Could not save “\(title)” in the project memory"
+        case .writeMemory: input?["text"]?.string?.isEmpty == false ? "Remembered “\(title)”" : "Took “\(title)” out of the project memory"
+        case .readMemory: "Read the project memory"
+        case .wait, .askPerson, .setTasks: nil
+        }
+    }
+
+    /// What is one tap away from those words, always sentences.
+    func detail(of input: JSONValue?) -> String? {
+        let text: String? = switch self {
+        case .messageAgent, .writeMemory: input?["text"]?.string
+        case .answerQuestion: input?["answer"]?.string
+        // The other session has it at its top.
+        case .startAgent: nil
+        case .listAgents, .readAgent, .wait, .stopAgent, .resolveThread, .renameAgent, .askPerson, .passQuestion, .readMemory, .setTasks: nil
+        }
+        return text?.isEmpty == false ? text : nil
+    }
+
+    private var summary: String {
+        switch self {
+        case .startAgent: "Give a task to a new agent. It works by itself, beside you, and reports back to you. Say everything it needs: it has not read this conversation. Use wait to rest until a report comes. For more work on something an agent already had, use message_agent instead."
+        case .messageAgent: "Write to an agent you started, to the one that started you, or to a thread beside you. One at work reads this with its next request. One that has finished or is closed goes on from what was said in it, and one you started reports back to you again. A thread beside you does not report back; ask it to write to you. Leave one that the person stopped until they ask for its work."
+        case .listAgents: "See the agents you can write to: their numbers, titles, how far they are and what they said last. Your request already names the latest. Use this when they may have changed since."
+        case .readAgent: "Read what was said in another agent's conversation, and its tasks. It does not disturb that agent."
+        case .wait: "Rest until an agent you started reports. Returns at once if a report is already here."
+        case .stopAgent: "Stop an agent you started, and everything it started."
+        case .resolveThread: "Close a thread you started whose work is finished. It opens again when you or the person write to it."
+        case .renameAgent: "Give an agent you started another title, when its work is no longer what the title says."
+        case .askPerson: "Ask one question and rest until the answer comes, which begins your next turn. Ask early, before you build on a guess, and only when the answer changes the result. What the model, the memory or the conversation shows, find out by yourself; what is easy to change later, decide by yourself and say so. The person sees your question on a card and may have read nothing else, so it has to make sense alone. When you can name the likely answers, give them as choices to tap; they can always write something else. Say what kind of question it is: a preference or a permission goes to the person, and a fact or an approach first to the agent that started you, if there is one. Never ask for passwords or other secrets."
+        case .answerQuestion: "Answer the open question of another agent, which goes on with it at once. Only when you know it from the conversation, the model or the memory, not to be helpful with a guess. What is the person's to decide you can answer only with their own words, given as quote."
+        case .passQuestion: "Give a question you were asked to somebody who knows the answer: another thread, the main conversation, which is 0, or the person."
+        case .writeMemory: "Save something in the project memory, for every agent of this project, also later ones: a size that has to fit, a choice the person made, what was tried and did not work. An entry with the same title is replaced, and one without text is taken away. Not for reports or for what the model shows by itself."
+        case .readMemory: "Read the project memory: what the agents of this project have saved for each other."
+        case .setTasks: "Keep the list of your tasks, which the person watches. Give the whole list each time: it replaces the one before. Call it in the same answer as your next other tool, so that it costs no time."
+        }
+    }
+
+    private func input(_ roles: [AgentRole], _ models: [ContentPack.Route]) -> JSONValue {
+        func object(_ properties: JSONValue, _ required: JSONValue) -> JSONValue {
+            ["type": "object", "properties": properties, "required": required, "additionalProperties": false]
+        }
+        let agent: JSONValue = ["type": "integer", "description": "The agent's number."]
+        let forward: JSONValue = ["type": "integer", "description": .string("Passes on the person's own newest messages here, word for word and with their pictures: 1 for the last one, at most \(Forwarding.limit). The app copies them, and the person sees them there as theirs. Leave out when this is not about what they wrote.")]
+        let title: JSONValue = ["type": "string", "description": "Two to four words for the work, in sentence case."]
+        switch self {
+        case .startAgent:
+            var properties: [String: JSONValue] = [
+                "role": ["type": "string", "enum": .array(roles.map { .string($0.name) })],
+                "title": title,
+                "forward": forward,
+                "task": ["type": "string", "description": "All it needs to know beside a message you forward: what to do, which files or parts are its own, the sizes that have to fit, and what to report."],
+                "effort": ["type": "string", "enum": .array(Effort.allCases.map { .string($0.rawValue) }), "description": "How hard it thinks: more for a part where shape or fit is hard to get right. Leave out for the project's usual. Beside threads, the others you start yourself always take the least."],
+            ]
+            if !models.isEmpty {
+                let uses = models.map { "\($0.model) for \($0.suits) work" }.joined(separator: ", ")
+                properties["model"] = [
+                    "type": "string", "enum": .array(models.map { .string($0.model) }),
+                    "description": .string("Which model it uses: \(uses). Leave out for the project's usual."),
+                ]
+            }
+            return object(.object(properties), ["role", "title", "task"])
+        case .messageAgent: 
+            return object(["agent": agent, "text": ["type": "string", "description": "Your own words. Leave out when a message you forward says it all."], "forward": forward], ["agent"])
+        case .listAgents:
+            let states = ThreadState.allCases.map { JSONValue.string($0.name) }
+            return object(["state": ["type": "string", "enum": .array(states), "description": "Only those in this state. Leave out for all."]], [])
+        case .readAgent:
+            return object([
+                "agent": agent,
+                "last": ["type": "integer", "description": .string("How many of the newest messages, at most \(Team.mostRead). Leave out for \(Team.usuallyRead).")],
+            ], ["agent"])
+        case .renameAgent: return object(["agent": agent, "title": title], ["agent", "title"])
+        case .wait: return object([:], [])
+        case .stopAgent, .resolveThread: return object(["agent": agent], ["agent"])
+        case .askPerson:
+            let choice = object([
+                "title": ["type": "string", "description": "The answer as the person would say it, in one to five words. It is sent to you when they tap it."],
+                "detail": ["type": "string", "description": "What follows from it, good and bad, in one short sentence."],
+                "advised": ["type": "boolean", "description": "True for the one you would take, if you have a reason. The detail says the reason."],
+            ], ["title"])
+            return object([
+                "question": ["type": "string", "description": "One question in one sentence, in the person's words, that names the part it is about."],
+                "why": ["type": "string", "description": "What the answer changes, in one short sentence. Leave out when the question or its choices say it."],
+                "kind": [
+                    "type": "string", "enum": .array(QuestionKind.allNamed.map { .string($0.name) }),
+                    "description": "preference: what the person wants or likes. permission: something that costs, cannot be taken back or removes what they made. fact: a size or a fact that another agent may know. approach: how to do the work, where the result is the same for the person. When in doubt, preference.",
+                ],
+                "choices": ["type": "array", "items": choice, "description": "2 to 4 answers that differ. Leave out for an open question. Do not add one for something else."],
+            ], ["question", "kind"])
+        case .answerQuestion:
+            return object([
+                "agent": ["type": "integer", "description": "The number of the agent that asks."],
+                "answer": ["type": "string", "description": "The answer, with what it stands on."],
+                "quote": ["type": "string", "description": "The person's exact words to you that answer it. Needed when the question is theirs."],
+            ], ["agent", "answer"])
+        case .passQuestion:
+            return object([
+                "agent": ["type": "integer", "description": "The number of the agent that asks."],
+                "to": ["type": "integer", "description": "The number of the one to give it to. Leave out for the person."],
+            ], ["agent"])
+        case .writeMemory:
+            return object([
+                "title": ["type": "string", "description": "What it is about, in a few words. Every agent sees the titles."],
+                "text": ["type": "string", "description": .string("At most \(MemoryEntry.longest) characters.")],
+            ], ["title", "text"])
+        case .readMemory: return object([:], [])
+        case .setTasks:
+            let task = object([
+                "title": ["type": "string", "description": "What is done when it is done, in a few words, such as: Add hinges to the doors."],
+                "state": ["type": "string", "enum": .array(SessionTask.State.allCases.map { .string($0.rawValue) })],
+            ], ["title", "state"])
+            return object(["tasks": ["type": "array", "items": task, "description": .string("Between 1 and \(SessionTask.limit), in order.")]], ["tasks"])
+        }
+    }
+
+    /// What an agent of this role is offered, in the same words every time. `models` are those it may name for another.
+    static func definitions(of role: AgentRole, in topology: Topology, naming models: [ContentPack.Route]) -> [JSONValue] {
+        let rule = topology.roles[Int(role.rawValue)]
+        let uses = roleUses(topology: topology, role: role.rawValue)
+        let starts = AgentRole.allCases.filter { rule.starts & (1 << $0.rawValue) != 0 }
+        return allCases.filter { tool in
+            // The core keeps it for those that rest on a question. The coordinator ends its turn with one.
+            if tool == .askPerson, role == .coordinator { return true }
+            guard permits(grants: uses, needs: permissionBit(permission: tool.needs)) else { return false }
+            if tool == .askPerson { return true }
+            // The person follows the coordinator by its conversation.
+            if tool == .setTasks { return role != .coordinator }
+            if memory.contains(tool) { return true }
+            // An agent that starts nobody has nobody to wait for.
+            return !starts.isEmpty || tool == .messageAgent && role != .coordinator
+        }
+        .map { $0.definition(starts, models) }
+    }
+
+    static let memory = [writeMemory, readMemory]
+
+    /// What the assistant alone is offered beside its own tools.
+    static let alone = ([askPerson] + memory).map { $0.definition() }
+
+    /// As it is sent to a model.
+    func definition(_ starts: [AgentRole] = [], _ models: [ContentPack.Route] = []) -> JSONValue {
+        ["name": .string(rawValue), "description": .string(summary), "input_schema": input(starts, models)]
+    }
+}
+
+extension Denial {
+    /// As the model that asked reads it.
+    var words: String {
+        switch self {
+        case .notRunning: "Everything is paused."
+        case .notAllowed: "You cannot do that to that agent."
+        case .notPermitted: "Your role does not allow that."
+        case .tooManyAtOnce: "Too many agents are at work. Wait for one to report first."
+        case .noRoom: "There is no room for another agent now."
+        case .noSuchAgent: "No agent has that number."
+        case .gone: "That agent has finished and is not at work."
+        case .busy: "It, or an agent it started, is still working, or it waits for the person's answer."
+        case .unread: "Something arrived that you have not read. Read it first."
+        case .answering: "It has words it has not answered yet. Try again later."
+        }
+    }
+}
+
+extension Outcome {
+    /// How an agent's work ended, for the one that started it.
+    var words: String {
+        switch self {
+        case .done: "finished"
+        case .flawed: "finished, but the app still finds a fault in the model"
+        case .gaveUp: "gave up"
+        case .failed: "failed, because its model did not answer"
+        case .declined: "declined the task"
+        case .stopped: "was stopped before it finished"
+        case .asked: "asked a question and waits for the answer"
+        }
+    }
+}

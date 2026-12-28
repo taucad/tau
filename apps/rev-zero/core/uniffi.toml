@@ -1,0 +1,3 @@
+# The app keeps some of these with a project, such as the state of its agents.
+[bindings.swift]
+generate_codable_conformance = true

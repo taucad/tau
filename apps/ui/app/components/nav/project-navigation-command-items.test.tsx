@@ -149,7 +149,7 @@ describe('ProjectNavigationCommandItems', () => {
     const refused = {
       workingCopyId: projects[0]!.id,
       chat: {
-        id: 'chat/refused',
+        id: 'chat+refused',
         resourceId: 'proj_projectone00000000000',
         name: 'Stored before chat ids were checked',
         messages: [],

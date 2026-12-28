@@ -27,9 +27,10 @@ const ports: MessagePort[] = [];
 /**
  * A client over a real worker thread, its own record, and the worker's.
  *
+ * @param operationTimeout - Milliseconds before the client gives up on an operation.
  * @returns The client, the client's record and the worker's record.
  */
-const connect = () => {
+const connect = (operationTimeout = deadline) => {
   const worker: WorkerRecord[] = [];
   const { port1, port2 } = new MessageChannel();
   port1.on('message', (line: WorkerRecord) => {
@@ -55,7 +56,7 @@ const connect = () => {
       workerCtor: RecordingWorker,
       fileSystem: fromMemoryFs({}),
     }),
-    operationTimeout: deadline,
+    operationTimeout,
   });
   opened.push(client);
   const observations: RuntimeOperationObservation[] = [];
@@ -190,6 +191,23 @@ describe('T23: stuck or late work against independent logs', () => {
       'succeeded',
     ]);
   }, 15_000);
+
+  it('T23: should end a thread that never yields when its client shuts down', async () => {
+    const { client, worker } = connect(60_000);
+    const described = rejectionOf(client.describe({ source: { files: { 'spin.circuit': 'x' } } }));
+    await vi.waitFor(
+      () => {
+        expect(worker).toContainEqual({ kind: 'entered', operation: 'describe' });
+      },
+      { timeout: 10_000 },
+    );
+
+    const started = performance.now();
+    await client.shutdown();
+    /* The three seconds a worker has to acknowledge its cleanup, and the thread's own end. */
+    expect(performance.now() - started).toBeLessThan(4500);
+    expect(isRuntimeTerminatedError(await described)).toBe(true);
+  }, 20_000);
 
   it('T23: should fire a deadline with no waiter attached and record it the same on both sides', async () => {
     const escaped = escapes();

@@ -1,0 +1,166 @@
+# Decisions: several agents behind one project
+
+The rules themselves are D70 to D86 in [the charter](../charter.md). These are about the app that carries them out.
+
+## D87: `Team` gives every agent what the core says it is owed, in one loop, and saves the tree before it does
+
+`App/Agent/Team.swift` puts every event through `tree_step`, writes `.agents/team.json`, and only then starts a request, a tool, a check or a wait, each with a deadline. The file holds the tree, the topology it runs under and what the app keeps of each agent, so the three never disagree. It is written after every step and leaves the pictures out. A project that is opened with somebody still at work offers to go on.
+
+The assistant alone keeps the loop it had, in `AgentSession`. It is also what a model on the device gets, so nothing of the agents ever asks a model elsewhere for a person who chose to stay on the device.
+
+## D88: Among several agents a change is refused only when something it writes was changed since its agent read it
+
+The assistant alone is refused after any change by the person, because it is cheap to look again. Two builders that change different files would refuse each other all the time that way. So the document keeps a version for each file and each value, and `change_lands` compares only those that are written.
+
+## D89: Earlier turns of a thread are plain words, as they are for the assistant alone
+
+A turn begins with what was said and the model as it is now. What tools gave in earlier turns is gone. A thread that lives for weeks stays cheap, and nothing stale can be edited.
+
+## D197: A thread takes the place of the panel at the right, and is a screen of its own on a phone
+
+The conversation with the assistant and one thread are read side by side, and the core's rule for columns stays as it is. The list of all threads has the same place, one step back. Under the answer to a request a line leads to each thread it started, with moving dots while it works. Workers are not shown: what they do is one line of the thread that started them.
+
+## D198: The choice of a team belongs to the project it is made in, and to the settings where no project is open
+
+The names on screen are Auto, Solo, Workers and Threads. The person's choice of a model holds for every agent; with Auto each role gets the model and effort the content pack names. Solo stays the usual choice until the others were tried with real models, because what they cost is not measured yet.
+
+## D199: What one agent learns, the others can read in the project memory
+
+A project has one memory of at most 32 entries of 600 characters, saved with the tree. Every turn names their titles, and an agent reads them when it needs one, so they cost little in requests that do not. An entry with the same title is replaced. The person finds the memory under the list of sessions and can delete what is in it.
+
+It was called shared notes at first. What was saved then is read as before, and older conversations that call `write_note` and `read_notes` reach the same tools. Every agent has it, whatever its role and whatever the team (D240).
+
+## D200: Everything said in a conversation has a bubble, teal for the person and grey for the assistant
+
+The assistant's words used to lie straight on the veil over the model, where they were hard to tell from the model and from the next message. The person's bubble is a light shade of Tau's teal and stands at the right. The assistant's is grey and stands at the left, as are the task a thread was given and what went wrong. Both are solid, so the words keep a contrast of at least 9 to 1 whatever part lies behind them.
+
+## D202: Every session can be opened, shows its steps and keeps a list of tasks
+
+This takes back what D197 says about workers. The person chose a team, the assistant shared out the work, and nothing on screen said so. Now each agent is a session: a row under the message that started it, indented under the session it belongs to, and a page with its conversation, its steps and its result. The steps are the calls of its tools in plain words, with the time each took and the picture where it looked at the model. They are written by the app, so they show what happened and not what a model says about it. The assistant alone shows its steps too.
+
+Every session but the one at the top keeps a list of tasks with a tool of its own. A finished worker leaves its seat in the core as before, and the app keeps the last 60 to read. Tasks, all sessions and earlier steps open in a drawer. What one can do with a session is a menu, because it is a handful of short commands.
+
+## D203: The team the person chose decides whether work is shared out, not the assistant's thrift
+
+The roles tell the assistant to do the work itself where it can. With Threads chosen, that read as leave to start none. The content pack now has words for each team, read after those of the role: a request that touches two or more parts, or asks for more detail in the whole model, is shared out. A question, a value or one small change still is not. The team is chosen in the menu behind plus and in the project's settings. The composer has no button for it.
+
+## D204: On an iPad on its side the tree, the model and the open session stand side by side
+
+While a session is open at the right, the column at the left shows the tree of sessions in place of the projects, with the open one marked. It is the same column with the same width, so the core's rule for columns stays as it is, and an iPad held upright still shows one of the two. Closing the session brings the projects back.
+
+## D205: Another team chosen during a pause ends what was paused
+
+Agents that are at work keep the rules they began with. A pause counted as work, so a project that stopped for want of credit, or because the app was left, went on under the old team when the person had chosen another and asked for something. Nothing said so. Now their next request ends what was paused and begins with the new team, and what was made stays in the project. "Go on" still finishes the paused work as it was begun. With Auto nothing is ended, because the person chose no other team.
+
+## D207: A conversation shows what it sent to other sessions and what came from them
+
+The tree of sessions under an answer said who was started and how far they were, but not who said what to whom. Now the app writes down everything that passes between two agents, on both sides: a task, words, a report, a question, a stop and a resolve. No model is asked for it. The conversation shows it by its direction, as Claude does.
+
+| What passed                             | How it shows                                                                                              |
+| --------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| Down to a session this one started      | An arc to the session's name: under the answer at first, over it since D239                               |
+| Up from such a session                  | An arc over the answer that rests on it                                                                   |
+| Down and answered in the same turn      | Only the arc over the answer                                                                              |
+| From or to the one above, or one beside | A grey line, such as "From Box, sent to Clasp", that opens to every message and the way to the other side |
+
+A session at work shows how many of its tasks are done, with no moving dots. One session opens with a tap. Several are a number, and a drawer asks which one. The assistant writes a session's name as a link to its number. A session keeps its former numbers, so an old link still finds it. Conversations from before this show the sessions they started and nothing more. The whole tree stays in the drawer of all sessions. The page of all sessions has since taken the place of that drawer, and a session one mark that says how it stands (D239).
+
+A resolved session says who resolved it and can be reopened without a message.
+
+## D208: The task list looks like Claude's
+
+A finished task has a blue tick on a pale disc and struck words, and a blue line leads on to the next task. A task at work has dots on the same disc and bold words, and one that waits has an empty ring. The drawer says "2/4 tasks", with its close button at the left as in every drawer of a session. The header of a session holds its state, name and count in one pill, and a tap on it opens the tasks.
+
+The blue is Claude's. It is the one place in the app with it, so that what is done stands out from what is not.
+
+## D226: The task list stands in the session where it last changed
+
+A session's conversation shows the list as a card at the turn that last changed it, before the answer of that turn. While the session works, the card stands over the steps that go on. There is one card, which moves with each change, so no old copy says something else. The header and the drawer keep the list too.
+
+The card is drawn as Claude draws it in a thread: a ring that turns for the task at work, dotted rings for those that wait, and no line between them.
+
+## D217: Work has no limit on its cost, its length or its agents
+
+A request with five threads on a car stopped after five minutes with 7 of 22 tasks done, because it had cost two dollars. The number was ours, not the person's. So the limits on cost, on answers of models, on steps in a turn, and on agents and messages in a request are gone, and with them the time after which an answer, a tool or a measurement was given up. This takes back the limits in D77 and in the first design.
+
+What still ends work: the model finds nothing more to do, the person presses Stop, credit runs out, a connection stays silent for five minutes, or an agent fails five times in a row. A fault is sent back three times at most, then the person is told. How many agents work at the same moment stays limited by the eight seats. That makes nothing stop, others only start later.
+
+An agent that waits while nobody it started is at work is told so, and that counts as a failure. Without it such an agent would ask its model again at once, for as long as there is credit.
+
+The proof that every request ends by itself went with the limits. What is proved instead is that only an answer of a model makes more work, and that an agent which does not fail again and again is never cut off.
+
+## D209: On Auto, an agent may name the model of one it starts
+
+Every role used the same model, so a quick measurement cost as much per word as the hardest part. Now `start_agent` takes an optional model beside the effort. It offers one for quick, one for ordinary and one for demanding work: the first of each kind in the pack's `routes` that Tau offers and the person allowed. So a new model needs no new build. Without a name the session's default answers (D219).
+
+The person's choice of a model still holds for every agent, and then the tool does not mention models at all. What an agent named is kept with the session. A thread that is written to later follows a choice the person has made since, and returns to what was named when they go back to Auto. A named model that cannot answer gives way to the default.
+
+## D219: A session's model comes from the project, and the project's from the settings
+
+The content pack named Opus 5.6 for every role, so with Auto a session did not follow what Auto picks. The pack now says only how hard a role thinks. A project can have a model and an effort of its own, as it has a team (D198). Without one it follows the settings. The order is the project's choice, the choice in the settings, then Auto, which takes the first model that can answer in the pack's `routes`. A choice that is gone or paused gives way to the next in that order.
+
+A model picked in an open project is that project's own. Before, it changed the model of every project. The project's settings and the list of models both offer "As in the settings".
+
+## D216: An agent goes on with a session that exists, and cannot start a second one for the same work
+
+One project ended up with two sessions of the same name. The first had finished its part, and the second knew nothing of it. Two things could lead there. A new turn of the assistant did not say which sessions exist or what their numbers are, because earlier turns are plain words (D89). And an agent that wrote to a session without a seat was refused, though the person's own words open it again.
+
+Now a request names the sessions its agent can write to, with their state and last words. `message_agent` reaches every one of them: a thread that made room or was closed gets its seat again, and a worker that has finished is started again in the same session, with what was said in it. A number from before still leads there. `start_agent` refuses a title that a session of the same role under the same agent already has, and names that session. So a second one takes another title, on purpose.
+
+Three tools are new. `list_agents` shows the sessions as they are now, `read_agent` shows what was said in one without disturbing it, and `rename_agent` gives one another title when its work has changed. The core decides about seats and permissions as before.
+
+An agent can also go on with a session that the person closed. New words from the person on that part are a reason to open it, and a second session would know nothing of the first.
+
+## D218: What the person stops is left alone, and a question can be answered with a tap
+
+An agent could go on with a session right after the person had stopped it, because writing to a session opens it again (D216). Now `message_agent` and a second `start_agent` for it are refused until the person has spoken to the agent that started it. From then on the session is listed as stopped by the person, and the agent reads in their words whether they want more of it. Writing to the session takes the mark away. Stop for everything marks nothing, because people often say to go on after it.
+
+`ask_person` takes 2 to 4 choices beside the question, each with a title and a line on what follows. They stand under the question while the session waits. A tap sends the title as the person's own words, and the composer stays for any other answer. The choices are kept with the question, and an agent that is told of the question reads them too. The assistant in the main conversation still asks by answering, without choices: the core keeps `ask_person` for threads.
+
+## D223: The main conversation reads what the person writes in a session, and speaks only when it moved something
+
+A session knows only its own part. What the person writes there may be work for another one, and only the main conversation can start a session. Now it gets a copy of the words when Threads is the team. The session answers the person as always. The main conversation can write to another session or start one, and tells the first one what it moved.
+
+Nobody waits for the main conversation then, so its words are dropped unless it started or wrote to a session, stopped or closed one, or changed the model. So the person does not get two answers. The report of the session that was told is dropped in the same way, and a report of work that was moved is not. When the person writes in the main conversation meanwhile, that is answered as always. While it is at work on a request, copies wait for its end.
+
+A tap on an answer that the session offered is not copied, because it belongs nowhere else. Every other message in a session costs one more request to the main conversation's model.
+
+## D227: All work in a project is stopped by pausing the project, in its settings
+
+“Stop all” stood over the conversation and in the list of sessions. It ended everything for good, one tap from where people scroll, and the next report could start work again. Now the project's settings have “Pause project”, and both buttons are gone. The composer's own Stop still ends one answer, and each session still has its own.
+
+While a project is paused nothing begins in it. A row with Resume takes the place of the composer, also in a session. The model can still be turned, measured and changed by hand. What was under way keeps where it was and goes on with Resume, also after the project or the app was closed. Pictures that were sent with a request to the assistant alone are not kept once the project is closed.
+
+For several agents it is one more reason to pause in the core, `Held`. The person's words do not end it, because only Resume does. The assistant alone has no tree, so `AgentSession.start` begins nothing in a paused project. There is no tool for it: an assistant that could resume a project would undo what the person did, and one that paused its own would stop in the middle of the answer.
+
+## D236: Whoever starts others only leads, and only those that start nobody work on the model
+
+With Workers and Threads the assistant had every tool, and its instructions asked it to share the work out. So it could just as well do the work itself, or look at the model again after each report, while the person waited for it. Now the tools follow from the role. A role that can start others leads, and has no tool that reads the model's text, looks at it, measures it or changes it. That follows from `starts` in the topology, so a team that is added later cannot say otherwise. The core refuses such a call and the app does not offer the tool. The grants stay as they were, because they are what a role may hand on (D75).
+
+| Team    | Leads                                                                          | Works on the model               |
+| ------- | ------------------------------------------------------------------------------ | -------------------------------- |
+| Solo    | nobody                                                                         | the assistant                    |
+| Workers | the assistant                                                                  | builders, readers and inspectors |
+| Threads | the assistant leads threads and has workers for small things, threads lead too | builders, readers and inspectors |
+
+One that leads still reads the size, the parts and the parameter values, because without them it could not tell what a request is about. It steers the app: it opens, names and pins projects, and keeps the project memory. The app still measures the whole model at the end by itself, with no model asked, and one that leads has each finding corrected by the agent that made the part.
+
+Those that lead may take at most half of the places at work, so there is always one for somebody who works. With Threads eight agents work at the same time, four of them leading at most. When every place is taken, the app waits for one before it answers `start_agent`, so that no model is asked again and again.
+
+What each agent is told about who does what is written from the same topology, in `RoleBrief.swift`, so words and tools cannot differ. The content pack holds how to do it: `lead` for the assistant of a team, `thread`, and a text for each team. An app from before reads `coordinator` as it did.
+
+This takes back what D203 says about a value or a small change: with a team that is led, one worker gets it. So a small change takes longer there than with Solo. For that reason Auto now works alone for a quick or an ordinary request and takes Threads only for a demanding one. What the difference costs is not measured with real models yet.
+
+## D237: An agent has the model and effort its starter names, and the project's when none is named
+
+The assistant of a team always thinks at low effort, because it hands work out and passes on what came of it. With Threads the workers it starts itself do too: they are for small things, and what needs thought gets a thread. The core decides both (`effort_of`).
+
+Every other agent takes what `start_agent` names for it, a model, an effort or both. What is not named comes from the project's settings, then the settings, then Auto (D219). This takes back a part of D209: a model the person chose is now the usual one and no longer the only one, so the tool offers others beside it. A company the person did not allow is never offered and never used, and a model on this device still answers alone.
+
+## D240: Every agent has the project memory, and every session keeps a task list
+
+The memory was a permission of a role, so an inspector had none, and Solo had none either. Now the core gives it to every role in every topology (`ALWAYS`), so no team that is added later can leave it out. An inspector still goes by what it sees, but it learns what was settled, such as a size the person chose. The assistant alone reads and writes the same memory, which is saved with the project and shown in the list of sessions.
+
+A model on this device has room for a few tools only. It gets the newest entries with the request, up to 1,200 characters, and cannot write any.
+
+The task list needed the permission to look at the model. D236 took that from threads, and the list went with it. It needs no permission of a role any more. The assistant in the main conversation has none, because the person follows it by what it says.

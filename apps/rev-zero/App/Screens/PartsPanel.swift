@@ -1,28 +1,37 @@
 import RevZeroCore
 import SwiftUI
 
-/// The whole model as a tree: every operation, and every value in it, changeable in place.
+/// The whole model as a tree: every operation, and every value in it, changeable in place. If it has a part several times,
+/// its parts are counted above that.
 struct PartsPanel: View {
     let document: ModelDocument
     /// Rows whose children are hidden, and rows whose values are shown, by position in the outline.
     @State private var folded: Set<Int> = []
     @State private var opened: Int?
+    @State private var shown = PartRows.Shown()
+    @State private var hidesParts = false
     @ScaledMetric private var symbolWidth = 24.0
 
     var body: some View {
         ScrollViewReader { reader in
             List { // NATIVE
-                ForEach(visible, id: \.self) { index in
-                    // The tree is rebuilt under a finger that is dragging a value; positions stay put.
-                    if document.outline.indices.contains(index) { row(index, document.outline[index]) }
+                if hasCopies {
+                    Section {
+                        if !hidesParts { PartRows(document: document, shown: $shown) }
+                    } header: { partsHeader }
+                    Section("Steps") { steps }
+                } else {
+                    steps
                 }
             }
             .listStyle(.plain)
+            .finds(partsOf: document, shown: $shown, in: reader)
             .onChange(of: document.selection, initial: true) {
                 guard let index = selected, index != opened else { return }
                 withAnimation(Theme.quick) {
                     reveal(index)
-                    reader.scrollTo(index, anchor: .center)
+                    // The list goes to the part instead, where it has a row for that.
+                    if document.parts.isEmpty || !hasCopies || hidesParts { reader.scrollTo(index, anchor: .center) }
                 }
             }
         }
@@ -37,15 +46,39 @@ struct PartsPanel: View {
         }
     }
 
+    private var hasCopies: Bool { document.scene?.build.parts.contains { $0.names.count > 1 } == true }
+
+    private var steps: some View {
+        ForEach(visible, id: \.self) { index in
+            // The tree is rebuilt under a finger that is dragging a value; positions stay put.
+            if document.outline.indices.contains(index) { row(index, document.outline[index]) }
+        }
+    }
+
+    /// Many parts would put the steps out of reach, so they can be hidden.
+    private var partsHeader: some View {
+        Button { withAnimation(Theme.quick) { hidesParts.toggle() } } label: {
+            HStack {
+                Text("Parts")
+                Spacer()
+                Image(systemName: "chevron.right").mark(beside: .name).rotationEffect(.degrees(hidesParts ? 0 : 90))
+            }
+            .frame(minHeight: Theme.target)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(hidesParts ? "Show parts" : "Hide parts")
+    }
+
     @ViewBuilder private func row(_ index: Int, _ node: OutlineNode) -> some View {
         let naming = Naming.operation(node)
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: Theme.gap) {
-                Image(systemName: naming.symbol).foregroundStyle(node.kind == .control ? .secondary : Theme.accent).frame(width: symbolWidth)
+                Image(systemName: naming.symbol).styled(.words, node.kind == .control ? .back : .usual).frame(width: symbolWidth)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(naming.title)
                     if opened != index, let digest = digest(of: node) {
-                        Text(digest).font(.caption).foregroundStyle(.secondary).lineLimit(1).monospacedDigit()
+                        Text(digest).monospacedDigit().styled(.detail).lineLimit(1)
                     }
                 }
                 Spacer()
@@ -54,14 +87,26 @@ struct PartsPanel: View {
                         withAnimation(Theme.quick) { folded.formSymmetricDifference([index]) }
                     }
                     .labelStyle(.iconOnly).buttonStyle(.plain)
-                    .font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                    .mark(beside: .name)
                     .rotationEffect(.degrees(folded.contains(index) ? 0 : 90))
-                    .frame(width: 32, height: 32)
+                    .frame(width: Theme.target, height: Theme.target)
+                    .contentShape(.rect)
+                    // A finger has all of it, and the row keeps its height.
+                    .padding(.vertical, -6)
                 }
             }
             .contentShape(.rect)
             .onTapGesture { withAnimation(Theme.quick) { tap(index, node) } }
-            .accessibilityAddTraits(.isButton)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(naming.title)
+            .accessibilityValue(digest(of: node) ?? "")
+            .accessibilityAddTraits(opened == index ? [.isButton, .isSelected] : .isButton)
+            .accessibilityAction { tap(index, node) }
+            .accessibilityActions {
+                if hasChildren(index) {
+                    Button(folded.contains(index) ? "Show inside" : "Hide inside") { folded.formSymmetricDifference([index]) }
+                }
+            }
             if opened == index {
                 ForEach(node.arguments.indices, id: \.self) { value(node: index, argument: $0, node.arguments[$0]) }
                     .padding(.leading, symbolWidth + Theme.gap)
@@ -88,7 +133,7 @@ struct PartsPanel: View {
             // The value is one of the sliders, so it is that slider.
             ParameterRow(document: document, parameter: parameter)
         } else {
-            LabeledContent(title, value: "Follows other sizes").font(.subheadline).foregroundStyle(.secondary)
+            LabeledContent(title, value: "Follows other sizes").styled(.words, .back)
         }
     }
 
@@ -137,6 +182,9 @@ struct PartsPanel: View {
     }
 
     private func tap(_ index: Int, _ node: OutlineNode) {
+        // A step can be anywhere in the model.
+        document.showWhole()
+        document.parts = []
         if opened == index {
             opened = nil
             document.selection = nil

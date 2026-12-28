@@ -20,7 +20,7 @@ import { join } from 'node:path';
 import { z } from 'zod';
 import type { RequestPermissionRequest } from '@agentclientprotocol/sdk';
 import type { ExternalAgentLogEvent, ExternalAgentTurn, JsonValue } from '@taucad/agent-host';
-import { providerPermissionSchema } from '@taucad/agent-host/wire';
+import { interruptIdSchema, providerPermissionSchema } from '@taucad/agent-host/wire';
 import { isRecord } from '@taucad/utils/schema';
 
 import type { AcpAdapter } from '#acp/registry.js';
@@ -327,7 +327,7 @@ export const answeringFromLedger = <Turn extends Pick<ExternalAgentTurn, 'append
     if (permission?.answeredBy !== 'host-ledger' || once === undefined) {
       return turn.approve(request);
     }
-    const interruptId = context.createId();
+    const interruptId = interruptIdSchema.parse(context.createId());
     const rows: ExternalAgentLogEvent[] = [
       {
         type: 'interrupt.recorded',

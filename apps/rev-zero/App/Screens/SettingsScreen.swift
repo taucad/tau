@@ -3,22 +3,39 @@ import SwiftUI
 /// The parts of the settings. To add one, name it here, put it in a group and give it a page in `content`. The list,
 /// the two columns of an iPad and the assistant's knowledge of what is there all follow from it.
 enum SettingsPage: String, CaseIterable, Identifiable {
-    case account, usage, assistant, appearance, privacy, speed, about
+    case account, usage, credit, assistant, models, appearance, github, privacy, signatures, speed, flags, about
 
     /// Parts that belong together stand together. The account has the row at the top.
-    static let groups: [[SettingsPage]] = [[.usage], [.assistant, .appearance], [.privacy, .speed, .about]]
+    static let groups: [[SettingsPage]] = [[.usage, .credit], [.assistant, .models, .appearance, .github], [.privacy, .signatures, .speed, .flags, .about]]
+
+    /// Without those that are behind a switch which is off.
+    static func groups(in app: AppModel) -> [[SettingsPage]] {
+        groups.map { $0.filter { ($0 != .github || app.flags.contains(.github)) && ($0 != .signatures || app.flags.contains(.signatures)) } }
+    }
 
     var id: String { rawValue }
-    var title: String { rawValue.capitalized }
+    var title: String {
+        switch self {
+        case .github: "GitHub"
+        case .models: "Models on this device"
+        case .flags: "Feature flags"
+        default: rawValue.capitalized
+        }
+    }
 
     var symbol: String {
         switch self {
         case .account: "person"
         case .usage: "gauge.with.dots.needle.50percent"
+        case .credit: "plus.circle"
         case .assistant: "sparkles"
+        case .models: "cpu"
         case .appearance: "circle.lefthalf.filled"
+        case .github: "arrow.triangle.branch"
         case .privacy: "hand.raised"
+        case .signatures: "signature"
         case .speed: "stopwatch"
+        case .flags: "flag"
         case .about: "info.circle"
         }
     }
@@ -26,7 +43,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     /// What is chosen there, where one word says it.
     func value(in app: AppModel) -> String? {
         switch self {
-        case .assistant: app.models.choice(app.content.pack).map(app.models.name(of:)) ?? "Auto"
+        case .assistant: app.models.choice(app.content.pack, in: nil).map(app.models.name(of:)) ?? "Auto"
         case .appearance: app.appearance.title
         default: nil
         }
@@ -36,10 +53,15 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         switch self {
         case .account: AccountPage()
         case .usage: UsagePage()
+        case .credit: CreditPage()
         case .assistant: AssistantPage()
+        case .models: DeviceModelsPage()
         case .appearance: AppearancePage()
+        case .github: GitHubPage()
         case .privacy: PrivacyPage()
+        case .signatures: SignaturesPage()
         case .speed: SpeedPage()
+        case .flags: FeatureFlagsPage()
         case .about: AboutPage()
         }
     }
@@ -83,7 +105,7 @@ struct SettingsScreen: View {
             Section {
                 Button { app.settingsPage = .account } label: { chevron { AccountLabel() } }
             }
-            ForEach(SettingsPage.groups, id: \.self) { group in
+            ForEach(SettingsPage.groups(in: app), id: \.self) { group in
                 Section {
                     ForEach(group) { page in
                         Button { app.settingsPage = page } label: { chevron { PageLabel(page: page) } }
@@ -93,13 +115,13 @@ struct SettingsScreen: View {
         }
         .buttonStyle(.plain)
         .page("Settings")
-        .toolbar { close }
+        .closes { dismiss() }
     }
 
     private func chevron(@ViewBuilder _ label: () -> some View) -> some View {
         HStack(spacing: Theme.gap) {
             label()
-            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary).accessibilityHidden(true)
+            Image(systemName: "chevron.right").mark(beside: .words).accessibilityHidden(true)
         }
         .contentShape(.rect)
     }
@@ -110,7 +132,7 @@ struct SettingsScreen: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 2) {
                 pill(.account) { AccountLabel() }
-                ForEach(SettingsPage.groups, id: \.self) { group in
+                ForEach(SettingsPage.groups(in: app), id: \.self) { group in
                     Color.clear.frame(height: Theme.pad)
                     ForEach(group) { page in pill(page) { PageLabel(page: page) } }
                 }
@@ -118,7 +140,7 @@ struct SettingsScreen: View {
             .padding(Theme.gap)
         }
         .page("Settings")
-        .toolbar { close }
+        .closes { dismiss() }
     }
 
     private func pill(_ page: SettingsPage, @ViewBuilder label: () -> some View) -> some View {
@@ -127,15 +149,11 @@ struct SettingsScreen: View {
                 .padding(.horizontal, Theme.gap)
                 .padding(.vertical, 6)
                 .frame(minHeight: Theme.target)
-                .background(page == open ? Theme.fill : .clear, in: .rect(cornerRadius: 22))
-                .contentShape(.rect(cornerRadius: 22))
+                .background(page == open ? Theme.fill : .clear, in: .rect(cornerRadius: Theme.rowRadius))
+                .contentShape(.rect(cornerRadius: Theme.rowRadius))
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(page == open ? .isSelected : [])
-    }
-
-    private var close: some ToolbarContent {
-        ToolbarItem(placement: .topBarLeading) { Button("Close", systemImage: "xmark") { dismiss() } }
     }
 }
 
@@ -161,7 +179,7 @@ private struct PageLabel: View {
             words {
                 Text(page.title)
                 if !isLarge { Spacer(minLength: 0) }
-                if let value = page.value(in: app) { Text(value).foregroundStyle(.secondary).lineLimit(isLarge ? nil : 1) }
+                if let value = page.value(in: app) { Text(value).styled(.words, .back).lineLimit(isLarge ? nil : 1) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -178,8 +196,9 @@ struct AccountLabel: View {
         let account = app.account
         HStack(spacing: Theme.gap) {
             Group {
-                if let initials = account.initials { Text(initials).font(.system(size: 15, weight: .semibold)) } else { Image(systemName: "person").font(.system(size: 17)) }
+                if let initials = account.initials { Text(initials) } else { Image(systemName: "person") }
             }
+            .symbol(in: Theme.target)
             .frame(width: Theme.target, height: Theme.target)
             .background(Theme.fill, in: .circle)
             .accessibilityHidden(true)
@@ -187,12 +206,12 @@ struct AccountLabel: View {
                 Text(account.isSignedIn ? account.name ?? "Tau account" : "Sign in")
                 Group {
                     if !account.isSignedIn {
-                        Text("For the assistant")
+                        Text("For Tau’s models")
                     } else if let email = account.email, email != account.name {
                         Text(email).truncationMode(.middle)
                     }
                 }
-                .font(.footnote).foregroundStyle(.secondary).lineLimit(textSize.isAccessibilitySize ? nil : 1)
+                .styled(.detail).lineLimit(textSize.isAccessibilitySize ? nil : 1)
             }
             Spacer(minLength: 0)
         }

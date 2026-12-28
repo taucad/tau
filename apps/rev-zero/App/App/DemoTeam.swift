@@ -1,0 +1,500 @@
+#if DEBUG
+import Foundation
+import RevZeroCore
+
+/// Several agents on one model, with their models' answers written down here, because nobody is signed in in the simulator.
+enum DemoTeam {
+    /// What each agent answers, in order. The coordinator has no title. The last words are said again when the app's own
+    /// check asks once more.
+    private static var script: [String: [Reply]] = [:]
+
+    /// The sessions whose models never answer, so that they can be photographed at work. The coordinator has no title.
+    private static var held: Set<String> = []
+
+    /// Whether the assistant was refused a tool that its role lacks.
+    private static var wasRefused = false
+
+    static func nextReply(for member: TeamMember) async throws -> Reply? {
+        let results = member.messages.last?["content"]?.array?.flatMap { $0["content"]?.array ?? [] } ?? []
+        if member.id == 0, results.contains(where: { $0["text"]?.string == Denial.notPermitted.words }) { wasRefused = true }
+        // It is seen after its first step.
+        if held.contains(member.title), member.title.isEmpty ? script[""]?.count == 1 : member.messages.count > 1 { try await Task.sleep(for: .seconds(3_600)) }
+        guard let replies = script[member.title], let next = replies.first else { return nil }
+        if replies.count > 1 { script[member.title]?.removeFirst() }
+        return next
+    }
+
+    static func run(in app: AppModel) async throws {
+        try await app.create(named: "Stand")
+        app.team = .threaded
+        app.document?.write(
+            ["assembly.usda": Demo.stand, "plate.scad": Demo.plate, "post.scad": Demo.post], start: "assembly.usda"
+        )
+        await app.document?.settled()
+
+        func edit(_ file: String, _ old: String, _ new: String) -> Reply {
+            Demo.call("edit_model", ["edits": [["file": .string(file), "find": .string(old), "replace": .string(new)]]])
+        }
+        script = [
+            // It leads, so its own change is refused.
+            "": [edit("post.scad", "d = 12", "d = 20"), says(start(.builder, "Plate"), start(.builder, "Posts"), wait), says(wait), says("The stand has thicker feet and taller posts.")],
+            "Plate": [edit("plate.scad", "60, 6]", "60, 8]"), says("The plate is 8 mm thick.")],
+            "Posts": [edit("post.scad", "d = 12", "d = 14"), says("The posts are 14 mm across.")],
+        ]
+        try await play("Make it sturdier", in: app)
+        let files = app.document?.files ?? [:]
+        let isChanged = files["plate.scad"]?.contains("60, 8]") == true && files["post.scad"]?.contains("d = 14") == true
+        let workers = app.agent.team?.members.filter { $0.role == .builder && $0.aside == nil }.count ?? 0
+        let leads = AgentTool.offered(to: .coordinator, in: AgentTopology.threaded.rules).contains { [.look, .read, .change].contains($0.needs) }
+        let effort = app.agent.team?.members.first?.pick.effort.rawValue ?? "none"
+        print("team: the assistant has tools for the model: \(leads), was refused one: \(wasRefused), effort: \(effort)") // lint: allow read by CI
+        let offers = AgentTopology.allCases.flatMap { topology in
+            AgentRole.allCases.map { role in (role, Set(TeamTool.definitions(of: role, in: topology.rules, naming: []).compactMap { $0["name"]?.string })) }
+        }
+        let remember = offers.allSatisfy { $0.1.isSuperset(of: ["write_memory", "read_memory"]) }
+        let keepTasks = offers.allSatisfy { $0.0 == .coordinator || $0.1.contains("set_tasks") }
+        print("team: every agent has the memory: \(remember), every session has a task list: \(keepTasks)") // lint: allow read by CI
+        print("team: both parts changed: \(isChanged), workers left: \(workers), answer: \(last(in: app))") // lint: allow read by CI
+
+        script = [
+            "": [says(start(.thread, "Lid"), wait), says("The lid waits for your answer."), says("The lid is round, as you asked.")],
+            "Lid": [says(ToolCall(id: "ask", name: "ask_person", input: ["question": "Round or square?", "choices": [["title": "Round"], ["title": "Square"]]])), says("It is round now.")],
+        ]
+        try await play("Give it a lid", in: app)
+        guard let team = app.agent.team, let lid = team.members.first(where: { $0.title == "Lid" }) else { return print("demo failed: no thread") } // lint: allow read by CI
+        print("team: the thread asks: \(lid.chat.last?.text ?? "nothing"), answer: \(last(in: app))") // lint: allow read by CI
+        // As if the first answer was tapped.
+        team.say(lid.chat.last?.choices?.first?.title ?? "", to: lid.id)
+        for _ in 0..<200 where !team.isIdle || last(in: app) != "The lid is round, as you asked." { try await Task.sleep(for: .milliseconds(50)) }
+        print("team: after the answer: \(last(in: app))") // lint: allow read by CI
+
+        // More work for a thread that was closed and for a worker that has finished: each goes on, and no second one appears.
+        team.resolve(lid.id)
+        guard let plate = team.members.first(where: { $0.title == "Plate" }) else { return print("demo failed: no worker") } // lint: allow read by CI
+        func write(_ words: String, to session: TeamMember) -> ToolCall {
+            ToolCall(id: "write_\(session.title)", name: "message_agent", input: ["agent": .number(Double(session.id)), "text": .string(words)])
+        }
+        script = [
+            "": [says(start(.thread, "Lid")), says(write("Make it 4 mm thick.", to: lid), write("Make it 10 mm thick.", to: plate), wait), says(wait), says("Both are thicker.")],
+            "Lid": [says("It is 4 mm thick.")],
+            "Plate": [edit("plate.scad", "60, 8]", "60, 10]"), says("The plate is 10 mm thick.")],
+        ]
+        try await play("Make the lid and the plate thicker", in: app)
+        for _ in 0..<200 where !team.isIdle || last(in: app) != "Both are thicker." { try await Task.sleep(for: .milliseconds(50)) }
+        let titles = team.members.filter { $0.id != 0 }.map(\.title).sorted().joined(separator: ", ")
+        print("team: went on: \(titles), lid: \(lid.chat.last?.text ?? "nothing"), plate: \(plate.chat.last?.text ?? "nothing"), answer: \(last(in: app))") // lint: allow read by CI
+
+        // The person stops the lid while it is at work. The assistant leaves it, until they speak again.
+        let more = says(write("Go on.", to: lid), start(.thread, "Lid"))
+        script = [
+            "": [says(write("Make it 5 mm thick.", to: lid), wait), more, says("I left the lid as it is.")],
+            "Lid": [says("It is 5 mm thick.")],
+        ]
+        held = ["Lid"]
+        app.agent.send("Make the lid thicker still")
+        for _ in 0..<200 where !team.isAtWork(lid.id) { try await Task.sleep(for: .milliseconds(50)) }
+        team.stop(lid.id)
+        held = []
+        while app.agent.isWorking || team.isMoving { try await Task.sleep(for: .milliseconds(50)) }
+        let isLeft = team.state(of: lid) == .idle && lid.chat.last?.text != "It is 5 mm thick."
+        script[""] = [says(write("Go on.", to: lid), wait), says("The lid is thicker.")]
+        try await play("Go on with the lid", in: app)
+        for _ in 0..<200 where !team.isIdle || last(in: app) != "The lid is thicker." { try await Task.sleep(for: .milliseconds(50)) }
+        print("team: stopped by the person: left alone: \(isLeft), then: \(lid.chat.last?.text ?? "nothing"), lids: \(team.members.count { $0.title == "Lid" })") // lint: allow read by CI
+
+        // The person writes in a session. The main conversation gets a copy and says nothing, until something has to move.
+        var count = app.document?.project.chat.count ?? 0
+        script = ["": [says("It belongs there.")], "Lid": [says("Yes, it is flat.")]]
+        team.say("Is it flat?", to: lid.id)
+        while team.isMoving || app.agent.isWorking { try await Task.sleep(for: .milliseconds(50)) }
+        let isQuiet = app.document?.project.chat.count == count && lid.chat.last?.text == "Yes, it is flat."
+        script = [
+            "": [says(start(.thread, "Paint"), write("Paint has the color now.", to: lid)), says("The color has a session of its own."), says("The posts are red.")],
+            "Lid": [says("I leave the color.")],
+            "Paint": [says("Red it is.")],
+        ]
+        count = app.document?.project.chat.count ?? 0
+        team.say("Make the posts red", to: lid.id)
+        for _ in 0..<200 where !team.isIdle || app.agent.isWorking || last(in: app) != "The posts are red." { try await Task.sleep(for: .milliseconds(50)) }
+        print("team: copies: quiet: \(isQuiet), moved: \((app.document?.project.chat ?? []).dropFirst(count).map(\.text).joined(separator: " / "))") // lint: allow read by CI
+
+        // The person has something read in the middle of the coordinator's answer.
+        let before = app.document?.project.chat.count ?? 0
+        script = ["": [says("The lid is flat and blue.")]]
+        Demo.half = ("I make the lid flat.", {
+            app.agent.send("Blue, please")
+            if let last = app.agent.waiting.last { app.agent.hurry(last.id) }
+        })
+        try await play("Make the lid flat", in: app)
+        print("team: sent now: \((app.document?.project.chat ?? []).dropFirst(before).map { "\($0.role.rawValue): \($0.text)" }.joined(separator: " / "))") // lint: allow read by CI
+        try await settleQuestions(with: lid, of: team, in: app)
+        print("demo ready: team") // lint: allow read by CI
+    }
+
+    private static func ask(_ question: String, _ kind: QuestionKind, why: String? = nil, _ choices: [JSONValue] = []) -> ToolCall {
+        var input: [String: JSONValue] = ["question": .string(question), "kind": .string(kind.name)]
+        if let why { input["why"] = .string(why) }
+        if !choices.isEmpty { input["choices"] = .array(choices) }
+        return ToolCall(id: "ask_\(question)", name: "ask_person", input: .object(input))
+    }
+
+    private static func answer(_ session: TeamMember, _ words: String, quote: String? = nil) -> ToolCall {
+        var input: [String: JSONValue] = ["agent": .number(Double(session.id)), "answer": .string(words)]
+        if let quote { input["quote"] = .string(quote) }
+        return ToolCall(id: "answer_\(words)", name: "answer_question", input: .object(input))
+    }
+
+    private static func become(_ isTrue: () -> Bool) async throws {
+        for _ in 0..<200 where !isTrue() { try await Task.sleep(for: .milliseconds(50)) }
+    }
+
+    /// Every way in which a question finds its answer (D231).
+    private static func settleQuestions(with lid: TeamMember, of team: Team, in app: AppModel) async throws {
+        func question(_ text: String) -> Question? { lid.chat.last { $0.text == text && $0.question != nil }?.question }
+        func isShown(_ text: String) -> Bool { app.document?.project.chat.contains { $0.text == text && $0.asks != nil } == true }
+        func begin(_ words: String) -> Reply { says(ToolCall(id: "begin_\(words)", name: "message_agent", input: ["agent": .number(Double(lid.id)), "text": .string(words)]), wait) }
+
+        // The one that started it knows a fact, so the person never sees the question.
+        let fact = "How thick is the wall?"
+        script = ["": [begin("Fit the wall."), says(answer(lid, "3 mm")), says("The lid fits.")], "Lid": [says(ask(fact, .fact)), says("It fits a wall of 3 mm.")]]
+        try await play("Fit the lid to the wall", in: app)
+        try await become { team.isIdle && lid.chat.last?.text == "It fits a wall of 3 mm." }
+        print("question: a fact: \(question(fact)?.answer ?? "open"), shown to the person: \(isShown(fact))") // lint: allow read by CI
+
+        // It does not know, so the person gets it, and it does not stay with an agent that has finished.
+        let size = "How wide is your phone?"
+        script = ["": [begin("Make room for the phone."), says("I do not know.")], "Lid": [says(ask(size, .fact)), says("There is room for 75 mm.")]]
+        try await play("Make room for my phone", in: app)
+        try await become { team.state(of: lid) == .waitingOnYou }
+        print("question: nobody knows: with the person: \(question(size)?.isWithPerson == true), shown to the person: \(isShown(size))") // lint: allow read by CI
+        team.say("75 mm", to: lid.id)
+        try await become { team.isIdle && !app.agent.isWorking && lid.chat.last?.text == "There is room for 75 mm." }
+
+        // An agent cannot decide what the person wants, but it can pass on what they wrote.
+        let shape = "Round corners, or sharp ones?"
+        script = [
+            "": [begin("Shape the corners."), says(answer(lid, "Round")), says("The lid asks you about its corners.")],
+            "Lid": [says(ask(shape, .preference, [["title": "Round"], ["title": "Sharp"]])), says("The corners are sharp.")],
+        ]
+        try await play("Work on the corners of the lid", in: app)
+        try await become { team.state(of: lid) == .waitingOnYou && !team.isMoving }
+        let isLeft = question(shape)?.isWithPerson == true
+        script[""] = [says(answer(lid, "Sharp", quote: "sharp corners")), says("The corners of the lid are sharp.")]
+        try await play("I want sharp corners", in: app)
+        try await become { team.isIdle && lid.chat.last?.text == "The corners are sharp." }
+        print("question: what the person wants: left to them: \(isLeft), from their words: \(question(shape)?.answer ?? "open")") // lint: allow read by CI
+
+        // The person decides otherwise later.
+        guard let entry = lid.chat.last(where: { $0.text == shape && $0.question != nil }) else { return print("demo failed: no question") } // lint: allow read by CI
+        script["Lid"] = [says("The corners are round now.")]
+        team.answer(entry.id, of: lid, with: "Round")
+        try await become { team.isIdle && lid.chat.last?.text == "The corners are round now." }
+        print("question: decided otherwise: \(question(shape)?.answer ?? "open"), then: \(lid.chat.last?.text ?? "nothing")") // lint: allow read by CI
+
+        // The assistant itself asks, and its turn ends with that.
+        script = ["": [says(ask("One stand, or two?", .preference, [["title": "One"], ["title": "Two"]])), says("Two stands it is.")]]
+        try await play("Make it ready to print", in: app)
+        let own = app.document?.openQuestion
+        if let own { app.agent.answer(own.id, with: "Two") }
+        while app.agent.isWorking || team.isMoving { try await Task.sleep(for: .milliseconds(50)) }
+        print("question: the assistant's own: \(own?.text ?? "nothing"), then: \(last(in: app)), left open: \(app.document?.openQuestion != nil)") // lint: allow read by CI
+
+        // Also when it works alone. Whatever the person writes next is the answer.
+        app.team = .solo
+        let color = ToolCall(id: "color", name: "write_memory", input: ["title": "Color", "text": "Green like moss, as the person chose."])
+        Demo.script = [says(ask("Which color?", .preference)), says(color), says("It is green now.")]
+        try await play("Paint it", in: app)
+        let alone = app.document?.openQuestion
+        try await play("Something like moss", in: app)
+        let settled = app.document?.project.chat.first { $0.id == alone?.id }?.question
+        print("team: the assistant alone remembers: \(app.agent.team?.memory.last?.text ?? "nothing")") // lint: allow read by CI
+        print("question: alone: \(alone?.text ?? "nothing"), answered: \(settled?.answer ?? "open"), then: \(last(in: app))") // lint: allow read by CI
+    }
+
+    /// Questions as the person sees them: open, answered, opened again, and settled by an agent.
+    static func showQuestions(_ view: String, in app: AppModel) async throws {
+        try await app.create(named: "Box")
+        app.team = .threaded
+        app.document?.write(Demo.plate)
+        await app.document?.settled()
+        let ways: [JSONValue] = [
+            ["title": "Hinge at the back", "detail": "It stays with the box, but needs a pin and 6 mm more room."],
+            ["title": "Lift off", "detail": "The simplest to print, and it can be put aside.", "advised": true],
+            ["title": "Slide", "detail": "Nothing sticks out, but it opens only to one side."],
+        ]
+        let question = "Should the lid of the box lift off, slide, or turn on a hinge?"
+        if view == "questions-own" {
+            script = ["": [says(ask(question, .preference, why: "The walls get their final shape from it, so it is hard to change later.", ways))]]
+            try await play("Give it a lid", in: app)
+        } else {
+            let isFact = view == "questions-agent"
+            script = [
+                "": [says(start(.thread, "Lid", "Work out the lid and how it opens."), wait), says("The lid has a question for you.")],
+                "Lid": [says(isFact ? ask("How thick are the walls that the lid sits on?", .fact) : ask(question, .preference, ways)), says(isFact ? "The lid sits on walls of 3 mm." : "The lid lifts off, with a lip of 2 mm that keeps it in place.")],
+            ]
+            app.agent.send("Give it a lid")
+            try await become { app.agent.team?.threads.first != nil }
+            guard let team = app.agent.team, let lid = team.threads.first else { return print("demo failed: no thread") } // lint: allow read by CI
+            if isFact { script[""] = [says(answer(lid, "3 mm, as in the project memory")), says("The lid fits the walls.")] }
+            try await become { !app.agent.isWorking && !team.isMoving && (isFact || team.state(of: lid) == .waitingOnYou) }
+            if ["questions-answered", "questions-opened"].contains(view), let entry = team.openQuestion(of: lid) {
+                script[""] = [says("The box has a lid that lifts off.")]
+                team.answer(entry.id, of: lid, with: "Lift off")
+                try await become { team.isIdle && !app.agent.isWorking && last(in: app) == "The box has a lid that lifts off." }
+            }
+            if view == "questions-forwarded", let entry = team.openQuestion(of: lid) {
+                // An agent answers with what the person wrote to it.
+                script[""] = [says(answer(lid, "Lift off", quote: "simple to print")), says("The lid lifts off.")]
+                try await play("Whatever is simple to print", in: app)
+                try await become { team.isIdle && lid.chat.last { $0.id == entry.id }?.question?.isOpen == false && last(in: app) == "The lid lifts off." }
+                app.open(lid)
+            }
+            if view == "questions-passed", let entry = team.openQuestion(of: lid) {
+                // The person lets another thread decide.
+                script["Wall"] = [says("The wall is 3 mm thick and flat.")]
+                script[""] = [says(start(.thread, "Wall", "Look at the wall."), wait), says("The wall is flat.")]
+                try await play("Look at the wall", in: app)
+                guard let wall = team.threads.first(where: { $0.title == "Wall" }) else { return print("demo failed: no second thread") } // lint: allow read by CI
+                script["Wall"] = [says(answer(lid, "Lift off")), says("The lid lifts off, because the wall has no room for a pin.")]
+                team.pass(entry.id, of: lid, to: wall)
+                try await become { team.isIdle && wall.chat.last?.text.hasPrefix("The lid lifts off") == true }
+                app.open(wall)
+            }
+            if isFact { app.open(lid) }
+        }
+        app.panel = .conversation
+        try await Task.sleep(for: .seconds(1))
+        Ruler.report()
+        print("demo ready: \(view)") // lint: allow read by CI
+    }
+
+    /// The views of `showLines`: what the main conversation says of its threads, and every mark one can have.
+    private static let lines: Set<String> = [
+        "threads-started", "threads-silent", "threads-gathered", "threads-lost", "threads-steps", "threads-marks", "threads-search", "threads-failed", "threads-stopped", "threads-unfinished", "threads-news",
+    ]
+
+    /// Four threads are started, one and then three, get messages and answer, and one message goes to nobody.
+    private static func showLines(_ view: String, in app: AppModel) async throws {
+        try await app.create(named: "Land Rover")
+        app.team = .threaded
+        app.document?.write(Demo.plate)
+        await app.document?.settled()
+        func write(_ title: String, _ words: String) -> ToolCall {
+            ToolCall(id: "write_\(title)_\(words)", name: "message_agent", input: ["agent": .string(title), "text": .string(words)])
+        }
+        let titles = ["Doors and bonnet that open on their hinges", "Suspension", "Engine bay", "Cabin controls"]
+        let memory = ToolCall(id: "memory", name: "write_memory", input: ["title": "Who owns which file", "text": "Suspension has the chassis and the wheels. Engine bay has the engine. Nobody changes a shared size."])
+        for title in titles { script[title] = [says("My part is in place.")] }
+        let begins = titles.dropLast().map { start(.thread, $0) } + [wait]
+        // One coordinator says what it did when the app asks for it, and the other never says anything.
+        let isSilent = view == "threads-silent"
+        // Three threads can work beside the coordinator at once, so the fourth comes before them.
+        script[""] = [does([memory, start(.thread, titles[3]), wait], saying: ""), says(isSilent ? "" : "The cabin has a thread of its own now."), says(isSilent ? "" : "The controls are in the cabin.")]
+        try await play("Put the controls in the cabin", in: app)
+        script[""] = isSilent ? [does(begins, saying: ""), says("")] : [
+            does(begins, saying: ""), says("The doors, the suspension and the engine bay each have a thread now. They keep to the sizes in the project memory."),
+            says(wait), says(wait), says("All three parts are in place, and the doors open without touching the body."),
+        ]
+        try await play("Do it all, and make it move like the real one", in: app)
+        guard let team = app.agent.team, team.threads.count == 4 else { return print("demo failed: no threads") } // lint: allow read by CI
+        // Neither the start nor the end goes without words.
+        try await become { !(app.document?.project.chat.last?.text ?? "").hasPrefix("The doors") && last(in: app) != "nothing" }
+        let said = (app.document?.project.chat ?? []).filter { $0.role == .assistant }
+        print("threads: answers: \(said.count), by the app: \(said.count { $0.author == ChatEntry.app }), blank: \(said.count { $0.text.isEmpty })") // lint: allow read by CI
+        /// What passed since the person last wrote.
+        func passed() -> [Passed] { (app.document?.project.chat ?? []).reversed().prefix { $0.role != .person }.flatMap { $0.work?.passed ?? [] } }
+        if !["threads-started", "threads-silent"].contains(view) {
+            script[""] = [
+                says(write("Suspension", "Keep below 25 mm at full travel."), write("Suspension", "The front is at the left."), write("Engine bay", "The suspension stays below 25 mm."), wait),
+                says(wait),
+                says("Both know where they meet now."),
+            ]
+            try await play("The wheels touch the engine", in: app)
+            let line = passed().count { $0.isSent && $0.kind == .words }
+            print("threads: messages that went by title: \(line)") // lint: allow read by CI
+        }
+        if ["threads-lost", "threads-steps"].contains(view) {
+            script[""] = [says(memory, write("Gearbox", "Go ahead: build the gearbox as you proposed, with five gears."), write("Cabin controls", "Leave room for the gear stick."), wait), says("The cabin leaves room for the gear stick.")]
+            try await play("Go ahead with the gearbox", in: app)
+            let steps = (app.document?.project.chat ?? []).compactMap(\.work).flatMap(\.steps)
+            print("threads: lost: \(passed().count { $0.kind == .lost }), step: \(steps.first { $0.failed == true }?.title ?? "none")") // lint: allow read by CI
+        }
+        app.panel = .conversation
+        try await Task.sleep(for: .seconds(1))
+        func thread(_ place: Int) -> TeamMember? { team.members.first { $0.title == titles[place] } }
+        // As they would stand after a day of work.
+        thread(1)?.aside = .init(outcome: .failed, reports: false, isResolved: false)
+        thread(2)?.aside = .init(outcome: .stopped, reports: false, isResolved: false)
+        thread(3)?.tasks = [.init(title: "Shape the wheel", state: .done), .init(title: "Put the sticks on joints", state: .open)]
+        if view != "threads-news" { for member in team.members { member.seenAt = .now } } else { thread(0)?.seenAt = .distantPast }
+        switch view {
+        case "threads-marks", "threads-search", "threads-news": app.showSessions()
+        case "threads-failed": thread(1).map(app.open)
+        case "threads-stopped": thread(2).map(app.open)
+        case "threads-unfinished": thread(3).map(app.open)
+        case "threads-steps": app.drawer = app.document?.project.chat.last { $0.work?.steps.contains { $0.failed == true } == true }?.work.map(SessionDrawer.work)
+        default: break
+        }
+        try await Task.sleep(for: .seconds(1))
+        Ruler.report()
+        print("demo ready: \(view)") // lint: allow read by CI
+    }
+
+    /// Four threads, one for each place a thread can stand, and what the person sees of them.
+    static func show(_ view: String, in app: AppModel) async throws {
+        if lines.contains(view) { return try await showLines(view, in: app) }
+        try await app.create(named: "Box")
+        app.team = .threaded
+        app.document?.write(Demo.plate)
+        await app.document?.settled()
+        func prepare(_ titles: String..., answer: String) {
+            script[""] = [says(titles.map { start(.thread, $0, "Work out the \($0.lowercased()) of the box and say what you chose.") } + [wait]), says(answer)]
+        }
+        script = ["Feet": [says(view == "threads-table" ? table : "Four round feet, 12 mm across and 5 mm tall.")]]
+        prepare("Feet", answer: "The box stands on four round feet.")
+        try await play("Give it feet. They should be round and wide enough that the box stands still on a table that is not quite even, low enough that nothing rolls under it, and they must not scratch the wood. Four of them, one near each corner, and leave the middle of the floor free so that I can stick a label there. Use the same radius as the corners of the box if that works.", in: app)
+        if let feet = app.agent.team?.threads.first { app.agent.team?.resolve(feet.id) }
+        script["Base"] = [
+            says(tasks(3, "Look at the base", "Make its floor 3 mm", "Write the thickness down")),
+            says(ToolCall(id: "memory", name: "write_memory", input: ["title": "Wall and floor", "text": "3 mm everywhere, as the person asked."])),
+            says("The base is 60 mm square with a floor of 3 mm."),
+        ]
+        prepare("Base", answer: "The floor of the base is 3 mm now.")
+        try await play("Make the base thicker", in: app)
+        script["Lid"] = [says([ToolCall(id: "ask", name: "ask_person", input: ["question": "Should the lid lift off, or turn on a hinge at the back?", "choices": [
+            ["title": "Lift off", "detail": "Simple to print, and it can be put aside."], ["title": "Hinge at the back", "detail": "It stays with the box, but needs a pin and more room."],
+        ]])])]
+        func tasks(_ done: Int, _ titles: String...) -> ToolCall {
+            ToolCall(id: "tasks", name: "set_tasks", input: ["tasks": .array(titles.enumerated().map { place, title in
+                ["title": .string(title), "state": place < done ? "done" : place == done ? "doing" : "open"]
+            })])
+        }
+        let look = ToolCall(id: "look", name: "look_at_model", input: ["from": "corner", "expecting": "The wall where the clasp goes, 3 mm thick."])
+        script["Clasp"] = [
+            says(tasks(0, "Look at the wall it goes on", "Shape the clasp", "Shape the spring behind it", "Check that a thumb opens it")),
+            says(tasks(2, "Look at the wall it goes on", "Shape the clasp", "Shape the spring behind it", "Check that a thumb opens it"), start(.inspector, "Wall", "Measure the wall."), start(.builder, "Spring", "Make the spring behind the clasp: 0.8 mm thick, 12 mm long."), wait),
+            says(wait),
+        ]
+        script["Wall"] = [says("The wall is 3 mm thick and flat.")]
+        script["Spring"] = [says(tasks(1, "Look at the clasp", "Bend the spring", "Check its thickness"), look), says("")]
+        held = view == "threads-asked" ? ["Spring", ""] : ["Spring"]
+        script[""] = [says([start(.thread, "Lid", "Work out the lid and how it opens.", forward: view == "threads-forwarded" ? 1 : 0), start(.thread, "Clasp", "Work out a clasp that a thumb can open.\n\nShared sizes:\n- The wall is 3 mm thick and 40 mm high.\n- The lid lies 2 mm over the edge.\n- Leave 0.3 mm between parts that move.\n\nMake it one piece with the wall, without a screw, and say how far the spring bends when it is opened.", forward: 1)]), says(["threads-status", "threads-previous"].contains(view) ? status : "[Lid](#3) and [Clasp](#4) each have a thread now.")]
+        var pictures: [Attachment] = []
+        // Five stand in rows of three, and two in one row.
+        let count = ["threads-pictures": 5, "threads-forwarded": 2, "threads-previous": 2][view] ?? 0
+        for data in Demo.photos(of: app, count: count) { if let picture = await Attachment.make(from: data) { pictures.append(picture) } }
+        app.agent.send("It needs a lid and a clasp", pictures: pictures)
+        guard let team = app.agent.team else { return print("demo failed: no team") } // lint: allow read by CI
+        for _ in 0..<100 where app.agent.reply.isEmpty && view != "threads-asked" || !team.threads.contains(where: { team.state(of: $0) == .waitingOnYou }) { try await Task.sleep(for: .milliseconds(50)) }
+        print("threads: " + ThreadState.allCases.map { state in // lint: allow read by CI
+            "\(state.title): \(team.threads.filter { team.state(of: $0) == state }.map(\.title).joined(separator: ", "))"
+        }.joined(separator: "; ") + "; Memory: \(team.memory.map(\.title).joined(separator: ", "))")
+        app.panel = .conversation
+        try await Task.sleep(for: .seconds(1))
+        func open(_ title: String) { if let session = team.members.first(where: { $0.title == title }) { app.open(session) } }
+        switch view {
+        case "threads-paused":
+            guard let id = app.document?.id, let clasp = team.members.first(where: { $0.title == "Clasp" }) else { break }
+            // The wall is measured first, which can take a while on a busy machine.
+            for _ in 0..<200 where team.status(of: clasp) != "Waiting for “Spring”" { try await Task.sleep(for: .milliseconds(50)) }
+            await app.pause(id)
+            let paused = team.status(of: clasp)
+            await app.resume(id)
+            let resumed = team.status(of: clasp)
+            await app.pause(id)
+            print("paused: \(paused), then \(resumed), then \(team.status(of: clasp))") // lint: allow read by CI
+            open("Clasp")
+                case "threads-list": app.showSessions()
+        case "threads-open": open("Lid")
+        case "threads-working": open("Clasp")
+        case "threads-nested": open("Spring")
+        case "threads-messages", "threads-message":
+            open("Clasp")
+            try await Task.sleep(for: .seconds(1))
+            let task = app.session.flatMap { session in session.chat.lazy.compactMap { team.passed($0, isTask: true) }.first }
+            let words = "The wall is thick enough for a clasp of one piece. I need to know whether the lid has a lip at the front, because the hook has to hold on to something that does not bend. If there is none, I add one of 1.5 mm, 12 mm wide, in the middle, and keep the rest of the edge as it is."
+            app.drawer = .messages([task, view == "threads-message" ? nil : Passed(kind: .words, isSent: true, other: 0, title: "", text: words)].compactMap(\.self))
+        case "threads-draft":
+            open("Lid")
+            for data in Demo.photos(of: app, count: 2) { if let picture = await Attachment.make(from: data) { app.session?.draft.pictures.append(picture) } }
+            app.session?.draft.words = "On a hinge, like the one here"
+        case "threads-pictures", "threads-forwarded":
+            // They are files by now, or nobody would see them after the app was closed.
+            guard let project = app.document?.id, pictures.count == count, pictures.allSatisfy({ (try? Data(contentsOf: app.store.sentPicture($0.id, of: project))) == $0.data }) else { return print("demo failed: the pictures were not kept") } // lint: allow read by CI
+            if view == "threads-forwarded" { open("Lid") }
+        case "threads-previous":
+            // The one before the last: nearer to the end nothing is offered.
+            app.messageToShow = app.document?.project.chat.filter { $0.role == .person && $0.author == nil }.dropLast().last?.id
+        case "threads-behind": app.messageToShow = app.document?.project.chat.first?.id
+        case "threads-tasks":
+            open("Clasp")
+            try await Task.sleep(for: .seconds(1))
+            app.drawer = app.session.map(SessionDrawer.tasks)
+        case "threads-work":
+            app.drawer = team.members.first { $0.title == "Base" }?.chat.lazy.compactMap(\.work).first.map(SessionDrawer.work)
+        case "threads-base": open("Base")
+        case "threads-resolved", "threads-table": open("Feet")
+        case "threads-several": app.drawer = (app.document?.project.chat.last?.work?.passed ?? app.agent.log?.passed).flatMap { app.agent.team?.once($0.filter { !$0.isSent || $0.kind == .task }) }.map(SessionDrawer.passed)
+        default: break
+        }
+        try await Task.sleep(for: .seconds(1))
+        Ruler.report()
+        print("demo ready: \(view)") // lint: allow read by CI
+    }
+
+    /// Its first column has names of sessions, which can be opened.
+    private static let table = """
+        The feet touch these parts:
+
+        | Session | What it makes | Gap |
+        |---|---|--:|
+        | [Base](#2) | the floor that the feet stand under | 0 mm |
+        | [The lid](#3) | nothing here | 40.5 mm |
+        """
+
+    /// How things stand, as the instructions ask for it. The last name is of a session that does not exist.
+    private static let status = """
+        Two of four parts are done, and [the lid](#3) needs a word from you.
+
+        **Done**
+        - [Four round feet](#1): 12 mm across and 5 mm tall.
+        - [Base](#2) is 60 mm square, with a floor of 3 mm.
+
+        **Still working**
+        - [The clasp a thumb can open](#4) is shaped, and the spring behind it comes next. It has to fit [the lid](#3), so the two go on together.
+
+        **Needs you**
+        - [Lid](#3): should it lift off, or turn on a hinge at the back? A [handle](#99) can wait until then.
+        """
+
+    private static let wait = ToolCall(id: "wait", name: "wait", input: [:])
+
+    private static func start(_ role: AgentRole, _ title: String, _ task: String = "Change your part.", forward: Int = 0) -> ToolCall {
+        ToolCall(id: "start_\(title)", name: "start_agent", input: ["role": .string(role.name), "title": .string(title), "task": .string(task), "forward": .number(Double(forward))])
+    }
+
+    private static func play(_ words: String, in app: AppModel) async throws {
+        app.agent.send(words)
+        while app.agent.isWorking || app.agent.team?.isMoving == true { try await Task.sleep(for: .milliseconds(50)) }
+        if let problem = app.agent.problem { print("team: problem: \(problem)") } // lint: allow read by CI
+    }
+
+    private static func last(in app: AppModel) -> String { app.document?.project.chat.last { $0.role == .assistant }?.text ?? "nothing" }
+
+    private static func says(_ words: String) -> Reply {
+        Reply(content: [["type": "text", "text": .string(words)]], text: words, stopReason: "end_turn")
+    }
+
+    private static func says(_ calls: ToolCall...) -> Reply { says(calls) }
+
+    /// Whoever gives work away and rests says so.
+    private static func says(_ calls: [ToolCall]) -> Reply {
+        does(calls, saying: calls.count > 1 && calls.contains { $0.name == wait.name } ? "The work is shared out." : "")
+    }
+
+    private static func does(_ calls: [ToolCall], saying words: String) -> Reply {
+        let content: [JSONValue] = calls.map { ["type": "tool_use", "id": .string($0.id), "name": .string($0.name), "input": $0.input ?? [:]] }
+        return Reply(content: (words.isEmpty ? [] : [["type": "text", "text": .string(words)]]) + content, text: words, calls: calls, stopReason: "tool_use")
+    }
+}
+#endif

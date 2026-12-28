@@ -4,7 +4,7 @@ import type { EvidenceReceipt, SubmitOutcome } from '#delivery.js';
 import { createEvidenceOutbox, evidenceContentType, memoryPendingStore, submitEvidence } from '#delivery.js';
 import { projectRun } from '#projection.js';
 import { verifyEvidenceDigest } from '#identity.js';
-import { chatIdSchema } from '@taucad/agent-host/wire';
+import { chatIdSchema, storedRunIdSchema } from '@taucad/agent-host/wire';
 
 const at = Date.parse('2026-10-29T00:00:00.000Z');
 
@@ -18,7 +18,7 @@ const envelopes = async (
       projectRun(
         {
           chatId: chatIdSchema.parse('chat-1'),
-          runId: `run-${index}`,
+          runId: storedRunIdSchema.parse(`run-${index}`),
           termination: 'completed',
           tools: [],
           intervals: [],
@@ -191,7 +191,7 @@ describe('a content envelope the API will not take (LW6)', () => {
     const projection = await projectRun(
       {
         chatId: chatIdSchema.parse('chat-1'),
-        runId: 'run-1',
+        runId: storedRunIdSchema.parse('run-1'),
         termination: 'completed',
         tools: [],
         intervals: [],

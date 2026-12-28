@@ -55,8 +55,9 @@ import {
   terminalViewOptions,
 } from '#components/terminal/terminal-view-options.js';
 import type { TerminalRendererLoader } from '#components/terminal/terminal-view-options.js';
+import type { TerminalAccessRequestId } from '@taucad/types/desktop-ids';
 
-type AccessRequest = Readonly<{ requestId: string; access: TerminalAccess; expiresAt: string }>;
+type AccessRequest = Readonly<{ requestId: TerminalAccessRequestId; access: TerminalAccess; expiresAt: string }>;
 
 type PaneState =
   | Readonly<{ phase: 'idle' }>

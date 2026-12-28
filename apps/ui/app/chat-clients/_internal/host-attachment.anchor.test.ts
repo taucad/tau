@@ -13,6 +13,7 @@ import { hostAttachment } from '#chat-clients/_internal/host-attachment.js';
 import type { HostAttachmentInput, HostAttachmentStatus } from '#chat-clients/_internal/host-attachment.js';
 import { testChatId, testMessageId, testToolCallId, testTurnId } from '#services/agent-ids.fixture.js';
 import type { ChatId } from '@taucad/agent-host/wire';
+import { storedRunIdSchema } from '@taucad/agent-host/wire';
 
 const chatId = testChatId('chat_anchor');
 const admitted = { ...lifecycleRow(0, 'admitted'), admission: { kind: 'tau', turnId: testTurnId('user_1') } };
@@ -28,7 +29,7 @@ type Kind = 'text' | 'thinking';
 const block = (kind: Kind = 'text', runId = 'run_1', sourceGeneration = 'host-a') =>
   ({
     chatId,
-    runId,
+    runId: storedRunIdSchema.parse(runId),
     messageId: testMessageId('assistant_1'),
     contentIndex: kind === 'text' ? 0 : 1,
     sourceGeneration,
@@ -259,7 +260,7 @@ describe('hostAttachment anchored presentation (D6)', () => {
   it('should change nothing on a repeated tool start and set the whole input on the tool end', async () => {
     const tool = {
       chatId,
-      runId: 'run_1',
+      runId: storedRunIdSchema.parse('run_1'),
       messageId: testMessageId('assistant_1'),
       contentIndex: 2,
       toolCallId: testToolCallId('call_1'),

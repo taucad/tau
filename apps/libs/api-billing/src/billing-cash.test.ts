@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 /* eslint-disable @typescript-eslint/naming-convention -- Stripe wire fixtures use provider field names. */
 import type { Stripe } from 'stripe';
+import { exampleId } from '@taucad/ids/testing';
+import {
+  stripeAccountIdSchema,
+  stripeChargeIdSchema,
+  stripeCustomerIdSchema,
+  stripePaymentIntentIdSchema,
+} from '@taucad/billing/stripe-ids';
 import { qualifyStripeCashProjection } from '#billing-cash.service.js';
 import type { CashDisputeSource } from '#billing-cash.service.js';
 
@@ -35,11 +42,11 @@ const refund = (
 });
 
 const base = {
-  stripeAccountId: 'acct_1',
+  stripeAccountId: exampleId(stripeAccountIdSchema, 'acct_1'),
   livemode: false,
-  customerId: 'cus_1',
-  paymentIntentId: 'pi_1',
-  chargeId: 'ch_1',
+  customerId: exampleId(stripeCustomerIdSchema, 'cus_1'),
+  paymentIntentId: exampleId(stripePaymentIntentIdSchema, 'pi_1'),
+  chargeId: exampleId(stripeChargeIdSchema, 'ch_1'),
   currency: 'usd',
   originalPrincipalMinor: 2000n,
   originalTaxMinor: 200n,
@@ -64,6 +71,18 @@ describe('Stripe cash source qualification', () => {
     expect(result).toMatchObject({
       status: 'qualified',
       evidence: { principalLossMinor: '400', taxLossMinor: '100', grossLossMinor: '500' },
+    });
+  });
+
+  it('qualifies a refund whatever text Stripe names it by', () => {
+    const result = qualifyStripeCashProjection({
+      ...base,
+      refunds: [refund({ id: 'not a refund shape/é', amount: 2200, status: 'succeeded' })],
+      refundAllocations: { 'not a refund shape/é': { principalMinor: 2000n, taxMinor: 200n } },
+    });
+    expect(result).toMatchObject({
+      status: 'qualified',
+      evidence: { refundIds: ['not a refund shape/é'], grossLossMinor: '2200' },
     });
   });
 

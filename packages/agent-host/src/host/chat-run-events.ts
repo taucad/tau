@@ -15,9 +15,12 @@ import type { TurnAttemptKey, TurnSettlementRow } from '#waist/ports.js';
 import { commandPayloads } from '#wire/commands.schema.js';
 import type { CommandAnswer, CommandVerb } from '#wire/commands.schema.js';
 import { commandIdSchema } from '#wire/ids.js';
-import type { CommandId } from '#wire/ids.js';
+import type { CommandId, InterruptId } from '#wire/ids.js';
 import type { ChatId } from '@taucad/project-core/chat-id';
 import type { MessageId, TurnId } from '@taucad/project-core/chat-history-id';
+import type { CheckoutId } from '@taucad/project-core/checkout-id';
+import type { RevisionId } from '@taucad/project-core/revision-id';
+import type { Stored, StoredRunId } from '#wire/stored-ids.js';
 
 /** One command verb M1 serves: every wire verb but `attach`, which is a read (RH-R1). */
 export type ChatRunVerb = Exclude<CommandVerb, 'attach'>;
@@ -61,7 +64,7 @@ export type ChatRunCommandSchemas = {
 };
 
 /** One row M1 or reconciliation writes, with the command id it carries (RA-R2). */
-export type ChatRunRow = Readonly<{ runId: string; body: LogRowBody; commandId?: CommandId }>;
+export type ChatRunRow = Readonly<{ runId: StoredRunId; body: LogRowBody; commandId?: CommandId }>;
 
 /** The turn an attempt runs: a Tau loop, or an external agent (W10). */
 export type ChatRunKind = 'tau' | 'external';
@@ -78,7 +81,7 @@ export type PreparedAdmission = Readonly<{
   /** Attempt 1's start rows before `running`: the external marker message, or nothing. */
   start: readonly LogRowBody[];
   /** The checkout the person chose, for placement (W8 TS-R12). */
-  checkoutId?: string;
+  checkoutId?: Stored<CheckoutId>;
   /** The text of the person's request, which titles the turn's result in History (Q9). */
   request?: string;
 }>;
@@ -99,7 +102,7 @@ export type ApprovalRequest = Readonly<{ prompt: string; payload?: JsonValue; ag
 
 /** A person's decision on one pending request. */
 export type ApprovalResolution = Readonly<{
-  interruptId: string;
+  interruptId: InterruptId;
   outcome: 'approved' | 'denied' | 'cancelled';
   optionId?: string;
   payload?: JsonValue;
@@ -134,7 +137,7 @@ export type ChatRunOutcomeEvent =
       message: string;
       effect: 'not-applied' | 'unknown';
       /** A base the attempt minted before the root released it, which its row names (W8.r1 L2). */
-      revisionId?: string;
+      revisionId?: Stored<RevisionId>;
     }>
   | Readonly<{
       type: 'completeAnswered';
@@ -153,7 +156,7 @@ export type ChatRunOutcomeEvent =
       failure?: RunFailureDetail;
       stopReason?: string;
     }>
-  | Readonly<{ type: 'approvalRequested'; key: TurnAttemptKey; interruptId: string; request: ApprovalRequest }>
+  | Readonly<{ type: 'approvalRequested'; key: TurnAttemptKey; interruptId: InterruptId; request: ApprovalRequest }>
   | Readonly<{ type: 'logClosed' }>;
 
 /** Host signals: `close` stops with writes allowed; `relinquish` stops with none (W6). */
@@ -177,12 +180,12 @@ export type ChatRunEffectArgs = {
   openLog: Readonly<{ chatId: ChatId }>;
   appendRows: AppendRowsArgs;
   prepareAdmission: Readonly<{ commandId: CommandId; payload: JsonValue }>;
-  prepareResume: Readonly<{ commandId: CommandId; runId: string; payload: JsonValue }>;
+  prepareResume: Readonly<{ commandId: CommandId; runId: StoredRunId; payload: JsonValue }>;
   startDriver: StartDriverArgs;
   steerDriver: Readonly<{ key: TurnAttemptKey; commandId: CommandId; message: string }>;
   abortDriver: Readonly<{ key: TurnAttemptKey; reason: 'cancel' | 'interrupt' | 'close' | 'relinquish' }>;
   decideApproval: Readonly<{ key: TurnAttemptKey; resolution: ApprovalResolution }>;
-  admitPlacement: Readonly<{ key: TurnAttemptKey; checkoutId?: string; request?: string }>;
+  admitPlacement: Readonly<{ key: TurnAttemptKey; checkoutId?: Stored<CheckoutId>; request?: string }>;
   completePlacement: Readonly<{ key: TurnAttemptKey; cut: boolean }>;
   abandonPlacement: Readonly<{ key: TurnAttemptKey }>;
   acknowledgePlacement: Readonly<{ key: TurnAttemptKey }>;

@@ -21,6 +21,7 @@ import {
 import type { RepositoryLocator } from '#store/port.js';
 import type { ProjectRepositoryId } from '#project-repository-id.js';
 import type { UserId } from '@taucad/types/user-id';
+import { storageAccountIdSchema } from '@taucad/api-object-storage/storage-ids';
 
 export type ProjectDeletionStatus = {
   projectId: ProjectRepositoryId;
@@ -206,7 +207,9 @@ export async function completeProjectDeletion(input: {
         locator: repositoryLocator({
           ownerId: storableOwnerId(deletion.ownerId),
           projectId: input.projectId,
-          ...(deletion.storageAccountId === null ? {} : { accountId: deletion.storageAccountId }),
+          ...(deletion.storageAccountId === null
+            ? {}
+            : { accountId: storageAccountIdSchema.parse(deletion.storageAccountId) }),
         }),
         committedBy: deletion.requestedBy,
         at,

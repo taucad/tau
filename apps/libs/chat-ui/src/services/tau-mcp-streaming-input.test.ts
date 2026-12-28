@@ -16,6 +16,7 @@ import { admitToolPart, isToolMessagePart } from '@taucad/chat/schemas/tool-part
 import { projectAgentHostEvent, projectAgentHostLiveEvent } from '#services/agent-host-event-projection.js';
 import type { AgentHostLiveBlocks } from '#services/agent-host-event-projection.js';
 import { reduceChunks } from '#services/ui-message-reducer.js';
+import { storedRunIdSchema } from '@taucad/agent-host/wire';
 
 const toolCallId = toolCallIdSchema.parse('call-1');
 const tauInternal = { kind: 'external-tool', origin: 'external', agentId: 'claude', presentation: 'tau-mcp' };
@@ -46,7 +47,7 @@ const inputRow = (content: unknown, internal: Record<string, unknown>): Record<s
 const progress: AgentLiveEvent = {
   type: 'tool-output-update',
   chatId: chatIdSchema.parse('chat-1'),
-  runId: 'run-1',
+  runId: storedRunIdSchema.parse('run-1'),
   messageId: messageIdSchema.parse('input-1'),
   contentIndex: 0,
   toolCallId,

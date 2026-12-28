@@ -4,6 +4,7 @@ import type { ChatSnapshot, SnapshotKernel } from '@taucad/chat';
 import { buildSnapshotKernel } from '@taucad/chat/prompts';
 import type { KernelOwner, KernelRoutingProfile } from '@taucad/chat/prompts';
 import type { KernelPreference } from '@taucad/types/constants';
+import { workbenchViewIdSchema } from '@taucad/workbench';
 import type { WorkbenchEntries, WorkbenchNode, WorkbenchTab, WorkbenchView } from '@taucad/workbench';
 import type { FileEntry } from '@taucad/types';
 import { cadReferenceFromGeometryComponent, maxCadReferences } from '@taucad/chat/references';
@@ -51,12 +52,22 @@ export const projectWorkbenchSnapshot = ({
     return undefined;
   }
   const { layout, refused, layoutDigest } = current;
-  const views = [...(viewRecords ?? new Map<string, WorkbenchView>())].slice(0, 16).map(([id, view]) => ({
-    id,
-    name: viewName(view),
-    entryPath: view.entryPath,
-    camera: view.camera.kind === 'preset' ? view.camera.preset : view.camera.kind,
-  }));
+  // A file whose name is no view id has no tab and no way to be named in a call, so the snapshot leaves it out.
+  const views = [...(viewRecords ?? new Map<string, WorkbenchView>())]
+    .flatMap(([key, view]) => {
+      const id = workbenchViewIdSchema.safeParse(key).data;
+      return id === undefined
+        ? []
+        : [
+            {
+              id,
+              name: viewName(view),
+              entryPath: view.entryPath,
+              camera: view.camera.kind === 'preset' ? view.camera.preset : view.camera.kind,
+            },
+          ];
+    })
+    .slice(0, 16);
   const entries = Object.entries(entriesRecord?.entries ?? {})
     .slice(0, 16)
     .map(([path, settings]) => ({

@@ -12,6 +12,7 @@ export type WireArtifact = Readonly<{
   content: BinaryContentDelivery | string;
   units?: Readonly<CadUnits>;
   tessellation?: TessellationReport;
+  digest?: string;
 }>;
 
 /** A rendering whose binary content has not yet been materialized. @public */

@@ -13,6 +13,8 @@ import { BillingRecoveryNoticeEmailTransport } from '#billing-recovery-notice.tr
 import { createBillingStripeClient } from '#billing-stripe.js';
 import { CreditLedgerService } from '#credit-ledger.service.js';
 import { testUserId } from '@taucad/types/testing/user-id.fixture';
+import { exampleId } from '@taucad/ids/testing';
+import { stripeAccountIdSchema, stripePriceIdSchema, stripeProductIdSchema } from '@taucad/billing/stripe-ids';
 
 const databaseUrl = process.env['BILLING_TEST_DATABASE_URL'];
 if (!databaseUrl) {
@@ -56,17 +58,21 @@ const payments = new BillingPaymentsService(
   stripe,
   {
     environment: 'development',
-    stripeAccountId: 'acct_notice_native',
+    stripeAccountId: exampleId(stripeAccountIdSchema, 'acct_notice_native'),
     livemode: false,
     uiOrigin: 'http://127.0.0.1:3000',
     webhookSecret: 'whsec_notice_native_12345',
-    collection: { kind: 'local_fixture', monthlyPriceId: 'price_notice', topupProductId: 'prod_notice' },
+    collection: {
+      kind: 'local_fixture',
+      monthlyPriceId: exampleId(stripePriceIdSchema, 'price_notice'),
+      topupProductId: exampleId(stripeProductIdSchema, 'prod_notice'),
+    },
   },
   policy,
   ledger,
   new BillingCashService({ database: workerDatabase }, stripe, ledger, {
     environment: 'development',
-    stripeAccountId: 'acct_notice_native',
+    stripeAccountId: exampleId(stripeAccountIdSchema, 'acct_notice_native'),
     livemode: false,
   }),
   new BillingRecoveryNoticeEmailTransport({ database: workerDatabase }, email, {

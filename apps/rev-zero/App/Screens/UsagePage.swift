@@ -40,7 +40,7 @@ struct UsageSections: View {
     var body: some View {
         if reader.needsSignIn {
             Section {
-                Text("What the assistant uses is kept with your Tau account.").foregroundStyle(.secondary)
+                Text("What the assistant uses is kept with your Tau account.").styled(.words, .back)
                 SignInButton().listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 12, trailing: 16))
             }
         } else if let usage = reader.usage {
@@ -51,7 +51,7 @@ struct UsageSections: View {
         }
         if let problem = reader.problem {
             Section {
-                Text(problem).foregroundStyle(.secondary)
+                Text(problem).styled(.words, .back)
                 Button("Try again") { Task { await reader.read(of: project, for: app.account) } }
             }
         }
@@ -60,14 +60,15 @@ struct UsageSections: View {
     private func left(_ balance: Usage.Balance, plan: String?) -> some View {
         Section("Credits left") {
             VStack(alignment: .leading, spacing: 2) {
-                Text(Usage.words(balance.left)).font(.title.weight(.semibold)).monospacedDigit()
-                if let plan { Text("\(plan) plan").font(.footnote).foregroundStyle(.secondary) }
+                Text(Usage.words(balance.left)).styled(.figure)
+                if let plan { Text("\(plan) plan").styled(.detail) }
             }
             .accessibilityElement(children: .combine)
             if balance.monthly > 0 { row("From your plan", balance.monthly) }
             if balance.bought > 0 { row("Bought", balance.bought) }
             if balance.given > 0 { row("Given by Tau", balance.given) }
             if balance.owed > 0 { row("Owed", balance.owed) }
+            Button("Add credit") { app.settingsPage = .credit }
         }
     }
 
@@ -79,16 +80,16 @@ struct UsageSections: View {
         Section {
             if let used = usage.used {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("\(Usage.words(used)) credits").font(.title.weight(.semibold)).monospacedDigit()
+                    Text("\(Usage.words(used)) credits").styled(.figure)
                     Text(usage.requests == 1 ? "In 1 step of the assistant" : "In \(usage.requests.formatted()) steps of the assistant")
-                        .font(.footnote).foregroundStyle(.secondary)
+                        .styled(.detail)
                 }
                 .accessibilityElement(children: .combine)
                 ForEach(usage.models) { model in
                     bar(model.name ?? app.models.name(of: model.id), model.credits, of: used)
                 }
             } else {
-                Text("Tau cannot say just now. Nothing is lost.").foregroundStyle(.secondary)
+                Text("Tau cannot say just now. Nothing is lost.").styled(.words, .back)
             }
         } header: {
             Text(project == nil ? "Used in the last 30 days" : "Used by this project")

@@ -21,6 +21,7 @@ import { rootedPathOf } from '@taucad/fs-client/rooted-content-client';
 import type { RootedContentClient } from '@taucad/fs-client/rooted-content-client';
 import { watchByChangeSets } from '@taucad/filesystem';
 import type { WatchEvent, WorkspaceScope } from '@taucad/filesystem';
+import type { WorkspaceId } from '@taucad/project-core/workspace-id';
 import { pathRegistry } from '@taucad/filesystem/path-registry';
 import { Topic } from '@taucad/events';
 import { FileManagerNotReadyError } from '@taucad/ui-core/filesystem/workspace-errors';
@@ -125,7 +126,7 @@ export function servicesOf(settled: FileManagerSnapshot): FileManagerServices {
  *
  * @public
  */
-export const selectActiveWorkspaceId = (fileManagerRef: FileManagerRef): string | undefined =>
+export const selectActiveWorkspaceId = (fileManagerRef: FileManagerRef): WorkspaceId | undefined =>
   fileManagerRef.getSnapshot().context.activeWorkspaceId;
 
 /**

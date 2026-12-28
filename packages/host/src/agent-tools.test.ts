@@ -40,6 +40,8 @@ import { createHostRootMutationQueues, createHostToolRegistry } from '#agent-too
 import type { HostImageClient, HostRuntimeClient, HostToolRegistryOptions } from '#agent-tools.js';
 import { fakeDocument, fakeRuntime, glb, webpFile } from '#agent-tools-runtime.fixture.js';
 import { projectIdSchema } from '@taucad/project-core/project-id';
+import { runtimeEvaluationIdSchema, runtimeRequestIdSchema } from '@taucad/runtime/types';
+import { storedRunIdSchema, interruptIdSchema } from '@taucad/agent-host/wire';
 
 const roots: string[] = [];
 
@@ -138,7 +140,7 @@ const printFixture = () => {
   const slice = vi.fn<RuntimeDocument['export']>(async () => ({
     success: true,
     exportId: 'gcode.3mf',
-    evaluationId: 'evaluation',
+    evaluationId: runtimeEvaluationIdSchema.parse('evaluation'),
     files: [{ name: 'main.gcode.3mf', mimeType: 'application/vnd.bambulab.gcode-3mf', bytes: sliced }],
     issues: [],
   }));
@@ -776,7 +778,7 @@ describe('createHostToolRegistry', () => {
     await registry.answerApproval?.({
       toolName: 'request_job',
       payload: { kind: 'job', jobId: 'call-1', machineId: 'machine-1' },
-      resolution: { interruptId: 'interrupt-1', outcome: 'cancelled' },
+      resolution: { interruptId: interruptIdSchema.parse('interrupt-1'), outcome: 'cancelled' },
     });
     expect(withdrawJob).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ jobId: 'call-1' }));
   });
@@ -806,7 +808,7 @@ describe('createHostToolRegistry', () => {
       toolCallId: testToolCallId('call-1'),
       toolName: 'request_job',
       input: { targetFile: 'main.ts' },
-      runId: 'mcp:project',
+      runId: storedRunIdSchema.parse('mcp:project'),
       signal: new AbortController().signal,
     });
     expect(requested).toMatchObject({ isError: false, content: { job: { state: 'awaiting-approval' } } });
@@ -819,7 +821,7 @@ describe('createHostToolRegistry', () => {
       toolCallId: testToolCallId('call-2'),
       toolName: 'request_job',
       input: { targetFile: 'main.ts' },
-      runId: 'mcp:unnamed',
+      runId: storedRunIdSchema.parse('mcp:unnamed'),
       signal: new AbortController().signal,
     });
     expect(refused).toMatchObject({
@@ -832,7 +834,7 @@ describe('createHostToolRegistry', () => {
       toolCallId: testToolCallId('call-3'),
       toolName: 'list_machines',
       input: {},
-      runId: 'mcp:unnamed',
+      runId: storedRunIdSchema.parse('mcp:unnamed'),
       signal: new AbortController().signal,
     });
     expect(projectIdOf.mock.calls.map(([root]) => root)).toEqual([project, unnamed]);
@@ -1015,7 +1017,7 @@ describe('createHostToolRegistry', () => {
           toolCallId: testToolCallId(`call-${runId}`),
           toolName: 'read_file',
           input: { targetFile: 'main.ts' },
-          runId,
+          runId: storedRunIdSchema.parse(runId),
           signal: new AbortController().signal,
         });
 
@@ -1052,7 +1054,7 @@ describe('createHostToolRegistry', () => {
         toolCallId: testToolCallId('candidate-read'),
         toolName: 'read_file',
         input: { targetFile: 'main.ts' },
-        runId: 'run-1',
+        runId: storedRunIdSchema.parse('run-1'),
         signal: new AbortController().signal,
       });
       const { 0: candidateOptions } = built.mock.calls.at(-1) ?? [];
@@ -1102,7 +1104,7 @@ describe('createHostToolRegistry', () => {
             export: vi.fn<RuntimeDocument['export']>(async (format) => ({
               success: true,
               exportId: format,
-              evaluationId: `${label}:evaluation`,
+              evaluationId: runtimeEvaluationIdSchema.parse(`${label}:evaluation`),
               issues: [],
               files: [
                 {
@@ -1351,7 +1353,7 @@ describe('createHostToolRegistry', () => {
       parts: [{ id: 'part', name: 'Part' }],
     });
     const fieldEvaluation: Evaluation = {
-      id: 'field-evaluation',
+      id: runtimeEvaluationIdSchema.parse('field-evaluation'),
       success: true,
       transient: false,
       views: [
@@ -1363,7 +1365,7 @@ describe('createHostToolRegistry', () => {
     };
     const fieldRendering: Rendering = {
       success: true,
-      requestId: 'field-render',
+      requestId: runtimeRequestIdSchema.parse('field-render'),
       evaluationId: fieldEvaluation.id,
       transient: false,
       view: 'field',
@@ -1373,7 +1375,7 @@ describe('createHostToolRegistry', () => {
     };
     const meshRendering: Rendering = {
       success: true,
-      requestId: 'model-render',
+      requestId: runtimeRequestIdSchema.parse('model-render'),
       evaluationId: fieldEvaluation.id,
       transient: false,
       view: 'model',
@@ -1429,8 +1431,8 @@ describe('createHostToolRegistry', () => {
   it('uses the evaluated SVG coordinate unit and keeps unitless capture free of a fabricated physical scale', async () => {
     let svgRendering: Rendering = {
       success: true,
-      requestId: 'drawing-render',
-      evaluationId: 'drawing-evaluation',
+      requestId: runtimeRequestIdSchema.parse('drawing-render'),
+      evaluationId: runtimeEvaluationIdSchema.parse('drawing-evaluation'),
       transient: false,
       view: 'drawing',
       artifact: {
@@ -1442,7 +1444,7 @@ describe('createHostToolRegistry', () => {
       issues: [],
     };
     const svgEvaluation: Evaluation = {
-      id: 'drawing-evaluation',
+      id: runtimeEvaluationIdSchema.parse('drawing-evaluation'),
       success: true,
       transient: false,
       views: [{ id: 'drawing', title: 'Drawing', mimeType: 'image/svg+xml' }],

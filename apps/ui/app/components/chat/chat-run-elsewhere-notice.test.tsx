@@ -2,6 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import type { ForeignRun } from '@taucad/agent-host';
+import { storedRunIdSchema, segmentDeviceIdSchema } from '@taucad/agent-host/wire';
 
 /**
  * A chat whose run is in flight on another of the person's devices (cross-device chat handoff, XD3): the composer
@@ -18,8 +19,8 @@ vi.mock('#hooks/active-chat-provider.js', () => ({
 const { ChatRunElsewhereNotice } = await import('#components/chat/chat-run-elsewhere-notice.js');
 
 const running: ForeignRun = {
-  deviceId: 'device-desktop',
-  runId: 'run-desktop',
+  deviceId: segmentDeviceIdSchema.parse('device-desktop'),
+  runId: storedRunIdSchema.parse('run-desktop'),
   state: 'running',
   lastRecordedAt: Date.parse('2026-10-23T10:00:00.000Z'),
   tip: { leaderEpoch: 'epoch-desktop', sequence: 2 },

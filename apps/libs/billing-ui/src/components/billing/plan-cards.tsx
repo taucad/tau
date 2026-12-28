@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { Check } from 'lucide-react';
 import { Link } from 'react-router';
 import type { BillingTier, PlanCatalogEntry, WirePaymentAction } from '@taucad/billing';
+import type { PaymentRequestId } from '@taucad/billing/billing-ids';
 import { tauPlanCatalog } from '@taucad/billing';
 import { PlanCards as SharedPlanCards } from '@taucad/ui-kit/components/plan-cards';
 import { useBillingSession } from '@taucad/billing/hooks/billing-session';
@@ -58,7 +59,7 @@ function SubscribeButton({
   if (scopeRef.current.key !== generation) {
     scopeRef.current = { key: generation, value: scopeRef.current.value + 1 };
   }
-  const requestIdRef = useRef<string>(undefined);
+  const requestIdRef = useRef<PaymentRequestId>(undefined);
   const [isStarting, setIsStarting] = useState(false);
   const [isPending, setIsPending] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string>();

@@ -1,0 +1,21 @@
+# Decisions: style
+
+## D234: A text says what it is for, and the core picks its size, weight and colour
+
+The owner asked for a reasoned graph that picks the font of every surface, kept in code and in AGENTS.md, and then for the same for weight and colour. Every view had picked its own: about thirty combinations of size and weight, six of them fixed sizes, and three greys. A task that went on was semibold, so its lines could break elsewhere when its turn came. The name in the top row was 17 points where the Claude app has 15, and the system's secondary grey had a contrast of 2.9 to 3.7 to 1, below the 4.5 the design guide asks for.
+
+The graph is `text_style` in `core/src/protocol/style.rs`, with three questions: where the text stands, what it is for, how it stands now. The design guide draws it.
+
+- **A role is a step from the words around it, not a size.** So the same row is right in a sheet and in a conversation, and one number changes a whole surface.
+- **The sizes 12 and 20 are gone.** They are too near to 13 and 22 to look meant. 16 stays for the conversation alone.
+- **The greys are parts of the ink**, 62 and 44 of 100, and let the ground through. On the teal bubble the grey becomes a little teal by itself.
+- **Problem is a darker orange on light**, because the system's cannot be read as words there (2.2 to 1).
+- **The proofs use the system's table of sizes**, for all twelve settings. A debug build compares that table with the system, and CI fails when Apple changes it.
+
+What the proofs cannot say is whether it is beautiful. `--demo styles` puts every role on every surface on one screen, for the eye.
+
+The screens moved over in steps, because others were at work on them. The conversation came last, and with it what is said went from 17 points to the 16 of its surface. No file picks its own style since then, and `scripts/lint.sh` has no exceptions.
+
+**A symbol alone takes its size from what it stands in** (`symbol_in`), added with the second group of screens: two fifths of the side, at most 34 points, and four ninths where a button is seen smaller than 44. Below the size of any words it is semibold, as marks are. It gives the 17 that the round buttons already had, and leaves more than half of the button free. The symbol does not grow with the text, because the button does not. The system shows a large one when such a button is held.
+
+**Corners, lines and fills** came third (`Corner` and `Shade`). There were six radii and eight strengths of ink, among them 0.06 and 0.07, and 0.25, 0.3 and 0.4 for lines that mean the same. Now there are four radii and five strengths. A line that says something by itself is as strong as a mark, because it has to be seen at 3 to 1, and the edge of a card is that strong when the person asks for more contrast. The dot and the signs of a problem have an orange of their own, not the system's, which has 2.2 to 1 on white. For a day they had that of the words, which looked brown on a small dot. A mark needs 3 to 1 where words need 4.5, so it can be livelier, and the core checks both.

@@ -126,7 +126,7 @@ vi.mock('#machines/cad.machine.js', async (importOriginal) => {
 });
 
 const project = createProjectFixture({
-  id: 'proj_aaaaaaaaaaaaaaaaaaaaa',
+  id: routeIdOf('proj_aaaaaaaaaaaaaaaaaaaaa'),
   name: 'Runtime project',
   description: '',
   tags: [],

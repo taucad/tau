@@ -1,0 +1,253 @@
+# One surface of the machine. Each item keeps what its last look read, each register with its value. It is looked
+# at again exactly when one of them reads another value, and the store it shares with every other surface answers
+# what was built before.
+T look-only-at-what-changed
+# Item 21 is there when register 1 is not 0 and is built from registers 11 and 12. Item 22 (register 2) is built
+# from register 13 and a shared part, task 30, which reads register 15. Item 23 (register 3) is the shared part
+# alone.
+TASK 30 SUM 15
+TASK 21 SUM 11,12
+TASK 22 SUM 13,30
+TASK 23 SUM 30
+ITEM 21 1
+ITEM 22 2
+ITEM 23 3
+C 1 1 0 100 - 1=1,2=1,11=4,12=5,13=6,15=7
+SET v1 1
+LOOK v1
+SETTLE
+# A change to a register under one item: only that item is looked at.
+C 2 2 0 101 1 11=6
+SET v2 1,2
+LOOK v2
+SETTLE
+# Nothing changed: nothing is looked at.
+SETTLE
+# A new item: it is built, and the shared part it needs is not run again.
+C 3 3 0 102 2 3=1
+SET v3 1,2,3
+LOOK v3
+SETTLE
+# A change to the shared part: the two items over it are looked at, and the third is not.
+C 4 4 0 103 3 15=8
+SET v4 1,2,3,4
+LOOK v4
+SETTLE
+# An item is taken away: it leaves in the step of the turn, one patch and no look.
+C 5 5 0 104 4 2=0
+SET v5 1,2,3,4,5
+LOOK v5
+SETTLE
+# The surface turns to an earlier version: what reads differently is looked at, and stored facts answer.
+LOOK v2
+SETTLE
+# Undo of the change to register 11: one look, one patch and no run.
+M 6 3 0 105 2 2:1
+SET v6 1,2,6
+LOOK v6
+SETTLE
+# Redo: the same.
+M 7 4 0 106 6 2:2
+SET v7 1,2,6,7
+LOOK v7
+SETTLE
+# A change that writes a register no shown item reads: nothing is looked at.
+C 8 5 0 107 7 99=1
+SET v8 1,2,6,7,8
+LOOK v8
+SETTLE
+# After every fact is thrown away the surface still shows its version, and nothing is looked at.
+EVICT 0
+SETTLE
+T an-alternative-shares-the-store
+# A second version, on another branch, is shown after the first. What both need is built once.
+TASK 21 SUM 11,12
+TASK 22 SUM 13
+ITEM 21 1
+ITEM 22 2
+C 1 1 0 100 - 1=1,2=1,11=4,12=5,13=6
+C 2 2 5 101 1 13=9 view=1
+SET main 1
+SET alt 1,2
+LOOK main
+SETTLE
+LOOK alt
+SETTLE
+LOOK main
+SETTLE
+T a-register-written-with-the-value-it-had
+# A change writes register 11 with the value it has, as a tool does that writes a file again unchanged. No
+# register reads differently, so nothing is looked at, with the facts or without them.
+TASK 30 SUM 15
+TASK 21 SUM 11,12
+TASK 22 SUM 13,30
+ITEM 21 1
+ITEM 22 2
+C 1 1 0 100 - 1=1,2=1,11=4,12=5,13=6,15=7
+SET v1 1
+LOOK v1
+SETTLE
+C 2 2 0 101 1 11=4,15=7
+SET v2 1,2
+BETWEEN v1 v2
+LOOK v2
+SETTLE
+EVICT 0
+C 3 3 0 102 2 15=7
+SET v3 1,2,3
+LOOK v3
+SETTLE
+T undo-of-a-change-that-had-lost
+# Register 11 is written by change 2 and then by change 3. A mark hides change 2 only: the value is still 3's,
+# and nothing is looked at.
+TASK 21 SUM 11,12
+ITEM 21 1
+C 1 1 0 100 - 1=1,11=4,12=5
+C 2 2 0 101 1 11=6
+C 3 3 0 102 2 11=7
+SET v3 1,2,3
+LOOK v3
+SETTLE
+M 4 4 0 103 3 2:1
+SET v4 1,2,3,4
+BETWEEN v3 v4
+LOOK v4
+SETTLE
+T a-branch-with-the-same-values
+# Two branches from change 1 each write register 11 to the same value. Turning from one to the other looks at
+# nothing.
+TASK 21 SUM 11,12
+ITEM 21 1
+C 1 1 0 100 - 1=1,11=4,12=5
+C 2 2 0 101 1 11=6
+C 3 2 5 102 1 11=6 view=1
+SET a 1,2
+SET b 1,3
+LOOK a
+SETTLE
+LOOK b
+SETTLE
+T the-scene-moves-on-while-a-look-is-in-progress
+# The item reads register 1, then register 2 when that is even and register 3 when it is odd.
+TASK 10 SEL 1 2 3
+ITEM 10 4
+C 1 1 0 100 - 4=1,1=0,2=5,3=7
+SET v0 1
+LOOK v0
+SETTLE
+# Change 2 writes register 1: the item now reads register 3. Its look begins.
+C 2 2 0 101 1 1=1
+SET v1 1,2
+LOOK v1
+BEGIN 10
+# Change 3 writes register 3 before that look has ended. The item has a look in progress, so none begins.
+C 3 3 0 102 2 3=9
+SET v2 1,2,3
+LOOK v2
+BEGIN 10
+# The look ends with the value of v1 and is taken: the surface is seen to change. What it read is recorded, and
+# register 3 reads another value now, so the item is to be looked at again.
+END 10
+TOLOOK
+BEGIN 10
+END 10
+TOLOOK
+T a-look-that-ends-late-is-not-taken
+# The look begins for v1. Before it ends the change is undone, and the item shows what the surface reads again:
+# the late answer is not taken, and its facts stay in the store.
+TASK 21 SUM 11,12
+ITEM 21 1
+C 1 1 0 100 - 1=1,11=4,12=5
+SET v0 1
+LOOK v0
+SETTLE
+C 2 2 0 101 1 11=6
+SET v1 1,2
+LOOK v1
+BEGIN 21
+M 3 3 0 102 2 2:1
+SET v2 1,2,3
+LOOK v2
+END 21
+TOLOOK
+# Redo: the fact that the late look left answers.
+M 4 4 0 103 3 2:2
+SET v3 1,2,3,4
+LOOK v3
+SETTLE
+T an-item-leaves-while-its-look-is-in-progress
+TASK 21 SUM 11,12
+TASK 22 SUM 13
+ITEM 21 1
+ITEM 22 2
+C 1 1 0 100 - 1=1,2=1,11=4,12=5,13=6
+SET v1 1
+LOOK v1
+BEGIN 21
+BEGIN 22
+C 2 2 0 101 1 2=0
+SET v2 1,2
+LOOK v2
+END 22
+END 21
+TOLOOK
+T two-items-over-one-part-looked-at-together
+# Both items are first looked at one after the other, and the second finds the shared part in the store. What is
+# recorded under the second still holds the register under the shared part, so a change to it reaches both.
+TASK 30 SUM 15
+TASK 22 SUM 13,30
+TASK 23 SUM 30
+ITEM 22 2
+ITEM 23 3
+C 1 1 0 100 - 2=1,3=1,13=6,15=7
+SET v1 1
+LOOK v1
+BEGIN 22
+BEGIN 23
+END 22
+END 23
+C 2 2 0 101 1 15=8
+SET v2 1,2
+LOOK v2
+SETTLE
+T one-item-without-a-value
+# Item 22 has a task that needs itself, which a ranked table cannot have. Its look never ends, and the other item
+# is looked at, shown and looked at again as if it were alone.
+TASK 21 SUM 11,12
+TASK 22 SUM 13,22
+ITEM 21 1
+ITEM 22 2
+C 1 1 0 100 - 1=1,2=1,11=4,12=5,13=6
+SET v1 1
+LOOK v1
+SETTLE
+C 2 2 0 101 1 11=8
+SET v2 1,2
+LOOK v2
+SETTLE
+END 22
+T a-value-under-the-hand
+# A finger moves a slider: register 11 reads 9 under the hand and nothing is recorded. The item over it is looked
+# at, and no other. When the hand lifts where it came down, the item reads as before and the stored fact answers.
+TASK 21 SUM 11,12
+TASK 22 SUM 13
+ITEM 21 1
+ITEM 22 2
+C 1 1 0 100 - 1=1,2=1,11=4,12=5,13=6
+SET v1 1
+LOOK v1
+SETTLE
+HAND 11=9
+SETTLE
+HAND 11=10
+SETTLE
+HAND -
+SETTLE
+# The drag is recorded as one change with the last value: the surface reads what it read under the hand, so
+# nothing is looked at.
+HAND 11=10
+SETTLE
+C 2 2 0 101 1 11=10
+SET v2 1,2
+LOOK v2
+SETTLE

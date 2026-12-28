@@ -1,4 +1,4 @@
-import { parseMachineManifest } from '@taucad/runtime/machine';
+import { parseMachineManifest, machineCandidateIdSchema } from '@taucad/runtime/machine';
 import type { MachineConnectionRuntime, MachineDiscoveryRuntime } from '@taucad/runtime/machine';
 import { resolveRuntimePluginDefinition } from '@taucad/runtime/plugin';
 import { describe, expect, it } from 'vitest';
@@ -87,7 +87,7 @@ describe('grblMachine', () => {
   it('opens the candidate port through the host and refuses a host without serial access', async () => {
     const definition = await resolveRuntimePluginDefinition('machine', grblMachine());
     const candidate = {
-      id: 'serial:/dev/tty.usbmodem1101',
+      id: machineCandidateIdSchema.parse('serial:/dev/tty.usbmodem1101'),
       name: 'Grbl',
       endpoint: { transport: 'serial', path: '/dev/tty.usbmodem1101' } as const,
       claimedIdentity: {},

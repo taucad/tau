@@ -2,6 +2,30 @@
 
 Tau workbench panes (parameters, model, motion, export, share) shared by the Tau app and the agent plugin viewer
 
+## Pane settings
+
+A pane keeps a setting for the person, across projects, by declaring it next to its own code with `definePaneSetting` from `@taucad/workbench-panes/host/pane-settings`, and reading it during render through the host's `usePaneSetting`:
+
+```typescript
+import { definePaneSetting } from '@taucad/workbench-panes/host/pane-settings';
+
+export const layerHeight = definePaneSetting({
+  pane: 'plugin.slicer',
+  key: 'layerHeight',
+  parse: (value) => (typeof value === 'number' && value > 0 ? value : undefined),
+});
+
+// In the pane: const usePaneSetting = host.usePaneSetting ?? useMountedPaneSetting;
+// const [height, setHeight] = usePaneSetting(layerHeight);
+```
+
+- The pane id is lowercase words joined by hyphens, namespaced with dots (`paneIdPattern`); the key is camel case (`settingKeyPattern`). `definePaneSetting` throws a `TypeError` for any other id, so a bad id fails where it is declared.
+- `parse` is the only reader of a stored value and its migration point: it returns `undefined` for anything this build does not accept, and an unset setting reads as `undefined`. Values are plain JSON without `null`; writing `undefined` resets the setting.
+- A host that keeps the person's settings passes `usePaneSetting` on `WorkbenchPanesHost`. The Tau app stores them in the person record's `workbench-preferences` section and passes the hook only on the mounts whose panes declare a setting. Without it, `useMountedPaneSetting` keeps a setting for as long as the pane is mounted.
+- Keep a pane's `*-settings.ts` module free of component imports: the Tau app's Settings page imports it to list the setting, and must not load the pane with it.
+
+The Export pane declares `exportPaneSettings.preferredFormat` (chosen in Settings) and `exportPaneSettings.lastFormat` (written by the pane on each pick and each export). A project's own choice wins over both; `resolveInitialExportFormat` gives the order.
+
 ## Viewer shell
 
 The viewer chrome around the panes is shared too, so the Tau app's viewer and the agent plugin viewer page draw the same composites and cannot drift. Each host keeps only its model source, its layout container (dockview or `PaneLane`) and its app-only slot content. None of these modules loads dockview at runtime.

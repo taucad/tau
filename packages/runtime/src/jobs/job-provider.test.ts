@@ -8,6 +8,7 @@ import { resolveRuntimePluginDefinition, runtimePluginDefinitionSymbol } from '#
 
 import type { JobProviderAttemptServices, JobProviderExecuteInput } from '#jobs/job-provider.js';
 import { defineJobCommand, defineJobProvider, defineJobQuery } from '#jobs/job-provider.js';
+import { hostJobCommandIdSchema } from '#host/host-ids.js';
 
 type Configuration = { readonly iterations: number };
 const configurationSchema: StandardSchemaV1<Configuration, Configuration> &
@@ -351,7 +352,7 @@ describe('defineJobProvider', () => {
     await expect(definition.queries?.[1]?.query({ index: 7 })).resolves.toEqual({ label: '7' });
     await expect(
       definition.commands?.[1]?.command(
-        { commandId: 'command-1', expectedRevision: 1, value: { size: 2 } },
+        { commandId: hostJobCommandIdSchema.parse('command-1'), expectedRevision: 1, value: { size: 2 } },
         mock<JobProviderAttemptServices>(),
       ),
     ).resolves.toEqual({ accepted: true });

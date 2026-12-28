@@ -36,6 +36,7 @@
     "./repository-byte-ceiling": "./src/repository-byte-ceiling.ts",
     "./seed": "./src/storage-seed.ts",
     "./sha256": "./src/sha256.utils.ts",
+    "./storage-ids": "./src/storage-ids.ts",
     "./testing/destructive-test-bucket-guard": "./src/testing/destructive-test-bucket-guard.ts",
     "./package.json": "./package.json"
   },
@@ -55,6 +56,8 @@
     "@taucad/api-redis": "workspace:*",
     "@taucad/billing": "workspace:*",
     "@taucad/file-links": "workspace:*",
+    "@taucad/ids": "workspace:*",
+    "@taucad/project-core": "workspace:*",
     "@taucad/telemetry": "workspace:*",
     "drizzle-orm": "^0.45.2",
     "ioredis": "^5.11.1"

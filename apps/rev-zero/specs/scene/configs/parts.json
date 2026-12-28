@@ -1,0 +1,147 @@
+{
+  "check": "INVARIANTS TypeOK ShowsWhatIsHeld NoEmptyBuild FailedIsKnown MakesNothingDrawn FailedRunCounts CardIsLean",
+  "base": {
+    "lanes": [1, 2, 3],
+    "second": [3],
+    "shapes": [[1], [1, 2], [2, 3], [1, 3]],
+    "MaxTurns": 2,
+    "MaxEvictions": 1,
+    "Handout": "held",
+    "broken": [],
+    "AfterFailure": "held",
+    "Blame": "mesh",
+    "Need": "held",
+    "Makes": "lacking",
+    "AtFailure": "goes on",
+    "Keeps": "for the job",
+    "symmetry": false,
+    "MaxPassing": 0,
+    "Cards": "one",
+    "Frees": "at once",
+    "GiveUp": "until held",
+    "Told": "shape"
+  },
+  "configs": {
+    "target": {
+      "ref": "Three lanes on two surfaces, four shapes that share three meshes, two turns and one mesh thrown out: every order"
+    },
+    "target-settles": {
+      "ref": "Liveness: every lane comes to draw what its item wants, also where another lane's build completed it",
+      "spec": "FairSpec",
+      "check": "PROPERTY AllDrawn",
+      "MaxTurns": 1
+    },
+    "target-mesh-fails": {
+      "ref": "The same with one mesh that cannot be made: the build makes the others, they serve the other lanes, and the mesh is tried once",
+      "broken": [3]
+    },
+    "target-settles-mesh-fails": {
+      "ref": "Liveness with one mesh that cannot be made: every other shape is drawn and the worker rests",
+      "spec": "FairSpec",
+      "check": "PROPERTY AllDrawn",
+      "MaxTurns": 1,
+      "broken": [3]
+    },
+    "mistake-own-shape-only": {
+      "check": "INVARIANT ShowsWhatIsHeld",
+      "Handout": "own",
+      "MaxTurns": 0,
+      "MaxEvictions": 0
+    },
+    "mistake-completed-by-another": {
+      "spec": "FairSpec",
+      "check": "PROPERTY AllDrawn",
+      "Handout": "own",
+      "MaxTurns": 0,
+      "MaxEvictions": 0
+    },
+    "mistake-build-with-nothing-to-make": {
+      "check": "INVARIANT NoEmptyBuild",
+      "Handout": "own",
+      "Need": "drawn",
+      "MaxTurns": 0,
+      "MaxEvictions": 0
+    },
+    "mistake-failure-hands-out-nothing": {
+      "check": "INVARIANT ShowsWhatIsHeld",
+      "AfterFailure": "nothing",
+      "broken": [3],
+      "MaxTurns": 0,
+      "MaxEvictions": 0
+    },
+    "mistake-failure-kept-under-the-shape": {
+      "check": "INVARIANT FailedIsKnown",
+      "Blame": "shape",
+      "broken": [3],
+      "MaxTurns": 0,
+      "MaxEvictions": 0
+    },
+    "target-meshes-fail": {
+      "ref": "Two of three meshes cannot be made, and one is thrown out",
+      "broken": [1, 3],
+      "MaxTurns": 1
+    },
+    "mistake-makes-what-is-drawn": {
+      "check": "INVARIANT MakesNothingDrawn",
+      "Makes": "unstored",
+      "MaxTurns": 1
+    },
+    "mistake-stops-at-a-failure": {
+      "check": "INVARIANT FailedRunCounts",
+      "AtFailure": "stops",
+      "broken": [3],
+      "MaxTurns": 0,
+      "MaxEvictions": 0
+    },
+    "target-job-shows": {
+      "ref": "Every build that ends well shows its shape where it was asked for, with one mesh thrown out and a lane that lets go of another meanwhile",
+      "check": "PROPERTY JobShows"
+    },
+    "mistake-lets-go-during-a-job": {
+      "check": "PROPERTY JobShows",
+      "Keeps": "what is drawn"
+    },
+    "target-fails-in-passing": {
+      "ref": "A build that is short of memory, with one mesh that cannot be made: the items give up, and take their shapes when another build completes them",
+      "MaxPassing": 1,
+      "broken": [3],
+      "MaxTurns": 1
+    },
+    "target-settles-fails-in-passing": {
+      "ref": "Liveness with a build that is short of memory: the worker rests, and every item that did not give up is drawn",
+      "spec": "FairSpec",
+      "check": "PROPERTY AllDrawn",
+      "MaxPassing": 1,
+      "MaxTurns": 1,
+      "MaxEvictions": 0
+    },
+    "target-own-build-failed": {
+      "ref": "An item gives its shape up only when a build of that shape was short of memory",
+      "check": "PROPERTY OwnBuildFailed",
+      "MaxPassing": 1,
+      "MaxTurns": 1
+    },
+    "mistake-gives-up-untried": {
+      "check": "PROPERTY OwnBuildFailed",
+      "Told": "mesh",
+      "MaxPassing": 1,
+      "MaxTurns": 0,
+      "MaxEvictions": 0
+    },
+    "mistake-gives-up-for-good": {
+      "check": "INVARIANT ShowsWhatIsHeld",
+      "GiveUp": "until a look",
+      "MaxPassing": 1,
+      "MaxTurns": 1,
+      "MaxEvictions": 0
+    },
+    "mistake-card-for-each-surface": {
+      "check": "INVARIANT MakesNothingDrawn",
+      "Cards": "each"
+    },
+    "mistake-frees-later": {
+      "check": "INVARIANT CardIsLean",
+      "Frees": "later"
+    }
+  }
+}

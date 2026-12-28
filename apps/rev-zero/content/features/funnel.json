@@ -1,0 +1,26 @@
+{
+  "name": "Funnel",
+  "size": [100, 100, 95],
+  "bodies": [
+    {
+      "name": "funnel",
+      "colour": "yellow",
+      "solids": [
+        {
+          "shape": "revolve",
+          "profile": [
+            [50, 95],
+            [50, 92],
+            [8, 40],
+            [6, 0],
+            [4, 0],
+            [6, 40],
+            [48, 95]
+          ],
+          "at": [0, 0, 0]
+        }
+      ],
+      "cuts": []
+    }
+  ]
+}

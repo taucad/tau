@@ -20,6 +20,8 @@ import {
   validateAnthropicHeaders,
 } from '@taucad/api-llm-gateway';
 import type { ModelInvocationIntent } from '@taucad/api-llm-gateway';
+import { exampleId } from '@taucad/ids/testing';
+import { creditOperationIdSchema } from '@taucad/project-core/credit-operation-id';
 import { HttpExceptionFilter } from '#filters/http-exception.filter.js';
 
 const request = (headers: Record<string, string> = {}, rawHeaders?: string[]): FastifyRequest =>
@@ -204,7 +206,7 @@ describe('gateway receipt attribution', () => {
     const gateway = new LlmGatewayService({
       invoke: async (intent) => {
         intents.push(intent);
-        return { state: 'terminal', operationId: 'op_boundary' };
+        return { state: 'terminal', operationId: exampleId(creditOperationIdSchema, 'op_boundary') };
       },
     });
     await new LlmGatewayController(gateway).openai(

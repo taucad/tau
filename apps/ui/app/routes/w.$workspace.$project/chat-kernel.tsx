@@ -150,8 +150,11 @@ function KernelPaneview({
 // Kernel content
 // ---------------------------------------------------------------------------
 
-/** No pane source: the telemetry only needs the host's models, the model on screen and their icons. */
-const noPaneSources = {};
+/**
+ * No pane source and no person-level setting: the telemetry only needs the host's models, the model on screen and their
+ * icons.
+ */
+const noPaneSources = { usePaneSetting: undefined };
 
 /**
  * One model's telemetry under a hosted header (a phone drawer): the shared hosted-unit pane, the model pill as the

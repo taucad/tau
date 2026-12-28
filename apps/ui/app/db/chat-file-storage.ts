@@ -28,6 +28,8 @@ import { chatPlacementOf, portableExecutionOf, withChatPlacement } from '@taucad
 import { chatStartupRequestIdSchema, generateChatId } from '@taucad/project-core/chat-id';
 import { messageIdSchema } from '@taucad/project-core/chat-history-id';
 import type { ChatId } from '@taucad/project-core/chat-id';
+import { parseChatName } from '@taucad/project-core/stored-chat-id';
+import type { ChatName } from '@taucad/project-core/stored-chat-id';
 
 /**
  * The chat store, on the filesystem.
@@ -109,11 +111,11 @@ const purgedDirectories: ReadonlySet<string> = new Set(['events', 'attachments']
 
 /**
  * What a chat directory holding only a log reads as, until its record lands. It names the project its working copy
- * holds; a copy this profile does not list names none, an empty `resourceId` no project id equals, and is never written.
+ * holds; a copy this profile does not list names none, and is never written.
  */
-const placeholderRecord = (projectId: ProjectId | undefined, chatId: string): Chat => ({
+const placeholderRecord = (projectId: ProjectId | undefined, chatId: ChatName): Chat => ({
   id: chatId,
-  resourceId: projectId ?? '',
+  ...(projectId === undefined ? {} : { resourceId: projectId }),
   name: defaultNavigationChatName,
   messages: [],
   createdAt: 0,
@@ -307,10 +309,11 @@ export function createChatFileStore(options: ChatFileStoreOptions): ChatStorage 
           // This chat has no projected foreign segment yet.
         }
       }
-      if (!ownLog && !foreignLog) {
+      const name = parseChatName(chatId);
+      if (name === undefined || (!ownLog && !foreignLog)) {
         return undefined;
       }
-      return placeholderRecord(await projectOf(workingCopyId), chatId);
+      return placeholderRecord(await projectOf(workingCopyId), name);
     };
 
     /** Read navigation metadata without deriving a host-log transcript. */
@@ -339,7 +342,7 @@ export function createChatFileStore(options: ChatFileStoreOptions): ChatStorage 
       reads: Readonly<{
         perChat: (workingCopyId: WorkingCopyId, chatId: string) => Promise<Row | undefined>;
         fromRecord: (record: ChatRecord) => Promise<Row> | Row;
-        fromLog: (projectId: ProjectId | undefined, chatId: string) => Row;
+        fromLog: (projectId: ProjectId | undefined, chatId: ChatName) => Row;
       }>,
     ): Promise<Row[]> => {
       const batched = await readChatChildren(workingCopyId);
@@ -373,13 +376,14 @@ export function createChatFileStore(options: ChatFileStoreOptions): ChatStorage 
               listed.add(chatId);
               return reads.perChat(workingCopyId, chatId);
             }
-            if (present.length === 0) {
+            const name = parseChatName(chatId);
+            if (name === undefined || present.length === 0) {
               return undefined;
             }
             listed.add(chatId);
             hosts.delete(chatId);
             projectId ??= projectOf(workingCopyId);
-            return reads.fromLog(await projectId, chatId);
+            return reads.fromLog(await projectId, name);
           }),
         );
         /* A directory the call left out holds no record: forget a legacy host read from one, as a record read does. */
@@ -467,7 +471,7 @@ export function createChatFileStore(options: ChatFileStoreOptions): ChatStorage 
    * @throws Error when the record names no project: a log-only chat of a working copy this profile does not list.
    */
   const writeRecord = async (workingCopyId: WorkingCopyId, chat: Chat, legacy?: AgentHostId): Promise<void> => {
-    if (chat.resourceId === '') {
+    if (chat.resourceId === undefined) {
       throw new Error('This chat cannot be saved: the project that holds it is not listed on this device.');
     }
     const portable = withPortableExecution(chat);
@@ -586,7 +590,7 @@ export function createChatFileStore(options: ChatFileStoreOptions): ChatStorage 
    * its attachment directory together and treats an absent one as done, so a
    * chat that never had a draft deletes exactly as cleanly.
    */
-  const removeComposerRecord = async (workingCopyId: WorkingCopyId, chatId: string): Promise<void> => {
+  const removeComposerRecord = async (workingCopyId: WorkingCopyId, chatId: ChatName): Promise<void> => {
     await createComposerRecordStore(options.client, composerRecordPaths.chat(workingCopyId, chatId)).remove();
     await createChatMessageQueueStore(
       options.client,
@@ -600,7 +604,7 @@ export function createChatFileStore(options: ChatFileStoreOptions): ChatStorage 
    * brings it back. One left behind is only delivered once more. Ratings are kept per project, not per copy; a copy
    * this profile does not list names no project to clean.
    */
-  const forgetRatings = async (workingCopyId: WorkingCopyId, chatId: string): Promise<void> => {
+  const forgetRatings = async (workingCopyId: WorkingCopyId, chatId: ChatName): Promise<void> => {
     try {
       const projectId = await projectOf(workingCopyId);
       if (projectId !== undefined) {
@@ -675,7 +679,7 @@ export function createChatFileStore(options: ChatFileStoreOptions): ChatStorage 
    * the chat was already tombstoned — by another device, or a repeated delete —
    * because this device's record travels nowhere and nothing else removes it.
    */
-  const tombstone = async (workingCopyId: WorkingCopyId, chatId: string): Promise<Chat | undefined> => {
+  const tombstone = async (workingCopyId: WorkingCopyId, chatId: ChatName): Promise<Chat | undefined> => {
     const deleted = await patch({ workingCopyId, chatId }, (chat) => {
       if (isDeleted(chat)) {
         return false;

@@ -83,6 +83,20 @@ kernel void bend(uint id [[thread_position_in_grid]],
     out[id].turn = normal / max(length(normal), 1e-6) - float3(vertices[id].normal);
 }
 
+// The points where they are now, for the room, whose renderer takes a mesh and no offsets.
+kernel void bent(uint id [[thread_position_in_grid]],
+                 const device PackedVertex *vertices [[buffer(0)]],
+                 const device Bend *bends [[buffer(1)]],
+                 constant Move &move [[buffer(2)]],
+                 constant uint &count [[buffer(3)]],
+                 device PackedVertex *out [[buffer(4)]]) {
+    if (id >= count) return;
+    Bend bend = bends[id];
+    out[id].position = float3(vertices[id].position) + float3(bend.offset) * move.offset + float3(bend.speed) * move.speed;
+    float3 normal = float3(vertices[id].normal) + float3(bend.turn) * move.offset;
+    out[id].normal = normal / max(length(normal), 1e-6);
+}
+
 struct SurfaceOut {
     float4 position [[position]];
     float kept [[clip_distance]] [1];

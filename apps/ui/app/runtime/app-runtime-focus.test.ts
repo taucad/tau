@@ -27,6 +27,7 @@ import { createSessionsRegistryLogic } from '#services/sessions-store.js';
 import type { SessionRuntimeOpener } from '#services/sessions-store.js';
 import { openSessionFileManagerStandIn } from '#runtime/session-file-manager.fixture.js';
 import { sessionRuntimeOpenerStandIn } from '#runtime/project-runtime.session.fixture.js';
+import { routeIdOf } from '@taucad/project-library/types/project-library.types';
 
 const keyP1 = routeKeyFixture('p1');
 const keyP2 = routeKeyFixture('p2');
@@ -38,7 +39,7 @@ vi.mock('#services/project-agent-host-registration.js', () => ({
 const ready = (projectId: string): FocusAccessAnswer => ({
   status: 'ready',
   project: createProjectFixture({
-    id: projectId,
+    id: routeIdOf(projectId),
     name: projectId,
     description: '',
     tags: [],

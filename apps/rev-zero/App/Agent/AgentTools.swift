@@ -1,5 +1,6 @@
 import Foundation
 import RevZeroCore
+import UIKit
 
 /// What a tool gives back to the model.
 struct ToolResult {
@@ -39,6 +40,8 @@ enum AgentTool: String, CaseIterable {
     case setAppearance = "set_appearance"
     case setChoices = "set_choices"
     case setInstructions = "set_instructions"
+    /// For models on the device only: see `definitions(for:document:)`.
+    case writeFeatures = "write_features"
 
     /// Shown while it runs.
     var progress: String {
@@ -47,7 +50,7 @@ enum AgentTool: String, CaseIterable {
         case .openProject: "Opening the project"
         case .renameProject: "Renaming"
         case .pinProject: "Arranging your projects"
-        case .writeModel, .writeExactModel: "Building the model"
+        case .writeModel, .writeExactModel, .writeFeatures: "Building the model"
         case .writeAssembly: "Putting the parts together"
         case .editModel: "Changing the model"
         case .lookUpLibrary: "Looking up how to make it"
@@ -62,9 +65,9 @@ enum AgentTool: String, CaseIterable {
         }
     }
 
-    private var summary: String {
+    var summary: String {
         switch self {
-        case .createProject: "Create an empty project and open it. Follow it with write_model."
+        case .createProject: "Create an empty project and open it. Something new needs one before it is made."
         case .openProject: "Open a project from the list on the person's screen."
         case .renameProject: "Rename the open project."
         case .pinProject: "Pin a project, which keeps it at the top of the project list, or unpin it."
@@ -79,12 +82,13 @@ enum AgentTool: String, CaseIterable {
         case .undo: "Take back the last change to the open model."
         case .show: "Take the person to a view: the model, its parameters, its parts, the conversation, the room (augmented reality), the list of their projects, the app's settings or the settings of the open project."
         case .setAppearance: "Make the app light, dark, or follow the phone."
-        case .setChoices: "Change how the app works, only when the person asks for it: the kernel new models are made with, the model that answers from their next request on, how hard it thinks, and whether the viewer draws lines on the model's edges and a grid under it."
+        case .setChoices: "Change how the app works, only when the person asks for it: the kernel new models are made with, the model that answers from their next request on and how hard it thinks (in the open project, or in every project when none is open), and whether the viewer draws lines on the model's edges and a grid under it."
         case .setInstructions: "Write down what the person wants you to keep in mind from now on, only when they ask you to remember something or to always do it. It replaces the instructions for that place, which you have been given if there are any, so repeat what should stay. An empty text clears them."
+        case .writeFeatures: "Make or remake the whole model from a list of solids and cuts, and build it. The result reports its size and problems."
         }
     }
 
-    private var input: JSONValue {
+    var input: JSONValue {
         func object(_ properties: JSONValue, required: JSONValue) -> JSONValue {
             ["type": "object", "properties": properties, "required": required, "additionalProperties": false]
         }
@@ -142,7 +146,10 @@ enum AgentTool: String, CaseIterable {
             ], required: ["from", "expecting"])
         case .show:
             let views = JSONValue.array(Destination.allCases.map { .string($0.rawValue) })
-            return object(["view": ["type": "string", "enum": views]], required: ["view"])
+            return object([
+                "view": ["type": "string", "enum": views],
+                "part": ["type": "string", "description": "With the view of the model: a part from the list of parts, to show it alone and as large as fits. Leave out for the whole model."],
+            ], required: ["view"])
         case .setAppearance:
             let choices = JSONValue.array(Appearance.allCases.map { .string($0.rawValue) })
             return object(["appearance": ["type": "string", "enum": choices]], required: ["appearance"])
@@ -152,6 +159,8 @@ enum AgentTool: String, CaseIterable {
                 "model": ["type": "string", "description": "The model's name, such as GPT-6.2 Sol, or Auto, which picks a model for each request."],
                 "effort": ["type": "string", "enum": .array(Effort.allCases.map { .string($0.rawValue) })],
                 "lines": ["type": "boolean", "description": "Lines on the edges of the model."],
+                "debugging": ["type": "boolean", "description": "Offer a debug zip of each project in its settings. It is a feature flag."],
+                "github": ["type": "boolean", "description": "Offer a page in the settings to connect GitHub, open models from repositories and send changes back. It is a feature flag."],
                 "grid": ["type": "boolean", "description": "The grid under the model."],
             ], required: [])
         case .setInstructions:
@@ -163,13 +172,22 @@ enum AgentTool: String, CaseIterable {
             return object(["file": ["type": "string", "description": "The path of one file of an assembly, for its text alone."]], required: [])
         case .undo:
             return object([:], required: [])
+        case .writeFeatures:
+            // The core has it, as text: see `definitions(for:document:)`.
+            return [:]
         }
     }
 
-    /// The same bytes every time, so the provider's prompt cache holds.
-    static let definitions = JSONValue.array(allCases.map { tool in
-        ["name": .string(tool.rawValue), "description": .string(tool.summary), "input_schema": tool.input]
-    })
+    /// What a hosted model is offered. The same bytes every time, so the provider's prompt cache holds.
+    static let definitions = offer(allCases.filter { $0 != .writeFeatures })
+    /// For a model that cannot see.
+    static let definitionsWithoutPictures = offer(allCases.filter { $0 != .writeFeatures && $0 != .lookAtModel })
+
+    private static func offer(_ tools: [AgentTool]) -> JSONValue {
+        .array(tools.map(\.definition))
+    }
+
+    var definition: JSONValue { ["name": .string(rawValue), "description": .string(summary), "input_schema": input] }
 }
 
 /// Searches a few megabytes of text, so away from the main actor.
@@ -178,63 +196,88 @@ enum AgentTool: String, CaseIterable {
 }
 
 extension AppModel {
-    /// Run one tool. `work` remembers what the assistant last saw of the model.
-    func run(_ call: ToolCall, work: inout TurnWork) async -> ToolResult {
+    /// Run one tool on the project of the assistant that called it. `work` remembers what it last saw of the model.
+    func run(_ call: ToolCall, work: inout TurnWork, in session: AgentSession) async -> ToolResult {
         guard let tool = AgentTool(rawValue: call.name) else { return .failure("There is no tool named \(call.name).") }
         guard let input = call.input else { return .failure("The input was cut off. Send it again, shorter.") }
+        if let refusal = await Refusals.reason(forInput: input) { return .failure(refusal.brief) }
 
         switch tool {
         case .createProject:
+            if await session.takesEarlyProject(), let document = session.document {
+                work.base = document.revision
+                return ToolResult(text: "Created and opened, with the name “\(document.project.name)”. The model is empty.")
+            }
             do {
-                try await create(named: input["name"]?.string ?? "Untitled")
+                try await create(named: input["name"]?.string ?? "Untitled", in: session)
             } catch {
                 return .failure(message(for: error))
             }
-            work.base = document?.revision ?? 0
+            work.base = session.document?.revision ?? 0
             return ToolResult(text: "Created and opened. The model is empty.")
         case .openProject:
             guard let id = input["id"]?.string.flatMap(UUID.init(uuidString:)), let project = projects.first(where: { $0.id == id })
             else { return .failure("No project has that id.") }
-            do { try await open(project) } catch { return .failure(message(for: error)) }
-            guard let document else { return .failure("The project did not open.") }
-            work = TurnWork(base: 0)
+            guard !project.isPaused else { return .failure("The person paused “\(project.name)”. Only they can resume it, in its settings.") }
+            let early = await session.leavesEarlyProject()
+            do { try await open(project, in: session) } catch { return .failure(message(for: error)) }
+            if let early, early.id != project.id {
+                session.bring(early.chat)
+                await delete(early)
+            }
+            guard let document = session.document else { return .failure("The project did not open.") }
+            work = TurnWork(base: 0, isBrief: work.isBrief, isLeading: work.isLeading, seen: work.seen == nil ? nil : [:])
             return await report(on: document, work: &work, withSource: true)
         case .pinProject:
             guard let isPinned = input["pinned"]?.bool else { return .failure("Say whether it is pinned.") }
-            let id = input["id"]?.string.flatMap(UUID.init(uuidString:)) ?? document?.id
+            let id = input["id"]?.string.flatMap(UUID.init(uuidString:)) ?? session.document?.id
             guard let project = projects.first(where: { $0.id == id }) else { return .failure("No project has that id.") }
             await pin(project, isPinned)
             return ToolResult(text: "“\(project.name)” is \(isPinned ? "pinned" : "not pinned").")
         case .show:
             guard let destination = input["view"]?.string.flatMap(Destination.init(rawValue:)) else { return .failure("Unknown view.") }
-            return await go(to: destination)
-                ? ToolResult(text: "Done.") : .failure("Open or create a project first.")
+            // The screen is the person's own while they are elsewhere.
+            guard session === agent else { return .failure("The person is in another part of the app, so nothing was shown. Go on without it.") }
+            guard destination != .room || RoomCamera.isSupported else { return .failure("This \(ThisDevice.name) cannot show a model in the room. An iPhone or an iPad can.") }
+            guard await go(to: destination) else { return .failure("Open or create a project first.") }
+            if destination == .model, let document {
+                await document.settled()
+                let part = input["part"]?.string ?? ""
+                guard document.showAlone(partTitled: part) else {
+                    return .failure("There is no part “\(part)” to show alone. There are: \(document.listedTitles.joined(separator: ", ")).")
+                }
+            }
+            return ToolResult(text: "Done.")
         case .setAppearance:
             guard let choice = input["appearance"]?.string.flatMap(Appearance.init(rawValue:)) else { return .failure("Unknown appearance.") }
             appearance = choice
             return ToolResult(text: "Done.")
         case .setChoices:
             if let named = input["model"]?.string, named.lowercased() == "auto" {
-                models.choose(nil)
+                choose(nil, for: session.document?.id)
             } else if let named = input["model"]?.string, !named.isEmpty {
-                guard let model = models.models.first(where: { $0.name.localizedCaseInsensitiveContains(named) }) else {
-                    return .failure("There is no such model. There are: \(models.models.map(\.name).joined(separator: ", ")).")
+                let all = models.models + models.deviceModels
+                guard let model = all.first(where: { $0.name.localizedCaseInsensitiveContains(named) }) else {
+                    return .failure("There is no such model. There are: \(all.map(\.name).joined(separator: ", ")).")
                 }
-                if let pause = content.pack.pause(of: model.id) { return .failure("\(model.name) cannot answer now. \(pause.reason)") }
-                models.choose(model.id)
+                let reason = ModelCatalog.isOnDevice(model.id) ? models.trouble(with: model.id, content.pack) : content.pack.pause(of: model.id)?.reason
+                if let reason { return .failure("\(model.name) cannot answer now. \(reason)") }
+                choose(model.id, for: session.document?.id)
             }
             if let choice = input["kernel"]?.string.flatMap(Kernel.init(rawValue:)) { kernel = choice }
-            let model = models.inUse(content.pack)
+            let model = models.inUse(content.pack, in: session.document?.project)
             if let effort = input["effort"]?.string.flatMap(Effort.init(rawValue:)) {
                 guard models.levels(of: model).contains(effort) else {
                     return .failure("\(models.name(of: model)) takes \(models.levels(of: model).map(\.rawValue).joined(separator: ", ")).")
                 }
-                models.choose(effort, usual: content.pack)
+                choose(effort, for: session.document?.id)
             }
             if let lines = input["lines"]?.bool { showsLines = lines }
+            if let debugging = input["debugging"]?.bool { turn(.debugging, on: debugging) }
+            if let github = input["github"]?.bool { turn(.github, on: github) }
             if let grid = input["grid"]?.bool { showsGrid = grid }
-            let answers = models.choice(content.pack) == nil ? "the model Auto picks for it" : models.name(of: model)
-            return ToolResult(text: "New models: \(kernel.title). The next request goes to \(answers) with \(models.effort(in: content.pack, for: model).rawValue) effort. Lines are \(showsLines ? "on" : "off") and the grid is \(showsGrid ? "on" : "off").")
+            let answers = models.choice(content.pack, in: session.document?.project) == nil ? "the model Auto picks for it" : models.name(of: model)
+            return ToolResult(text: "New models: \(kernel.title). The next request goes to \(answers) with \(models.effort(in: content.pack, for: model, of: session.document?.project).rawValue) effort. Lines are \(showsLines ? "on" : "off") and the grid is \(showsGrid ? "on" : "off").")
         case .setInstructions:
             guard let text = input["text"]?.string, text.count <= Self.longestInstructions else {
                 return .failure("Give the text, in at most \(Self.longestInstructions) characters.")
@@ -242,16 +285,20 @@ extension AppModel {
             if input["place"]?.string == "everywhere" {
                 instructions = text
             } else {
-                guard let document else { return .failure("No project is open. Create or open one first, or write it down for every project.") }
+                guard let document = session.document else { return .failure("No project is open. Create or open one first, or write it down for every project.") }
                 await note(document.id) { $0.instructions = text.isEmpty ? nil : text }
             }
             return ToolResult(text: "Written down.")
         case .lookUpLibrary:
             return ToolResult(text: await reference(for: input["query"]?.string ?? ""))
+        case .writeFeatures: return await writeFeatures(input, work: &work, in: session)
         default: break
         }
 
-        guard let document else { return .failure("No project is open. Create or open one first.") }
+        if session.document == nil { await session.placed() }
+        guard let document = session.document else { return .failure("No project is open. Create or open one first.") }
+        // It was made after the assistant was told that there is none. An empty model has nothing to overlook.
+        if work.base == 0, document.isEmpty { work.base = document.revision }
         switch tool {
         case .renameProject:
             rename(document, to: input["name"]?.string ?? "")
@@ -259,6 +306,7 @@ extension AppModel {
         case .readModel:
             guard let named = input["file"]?.string, !named.isEmpty else { return await report(on: document, work: &work, withSource: true) }
             guard let file = document.file(at: named) else { return .failure(document.noFile(at: named)) }
+            work.seen?[file.path] = document.versions[file.path]
             // The rest of the model was not read again, so this does not make an older view of it current.
             return ToolResult(text: "<file path=\"\(file.path)\">\n\(file.text)\n</file>")
         case .lookAtModel:
@@ -280,66 +328,46 @@ extension AppModel {
         default: break
         }
 
-        // From here on the tool changes the model, so it must have seen the newest one.
-        guard editIsCurrent(base: work.base, current: document.revision) else {
+        // From here on the tool changes the model, so it must have seen the newest one. Among several agents it must have
+        // seen the newest of what it writes, so that two of them can work on different parts at the same time.
+        func refused(_ why: String) async -> ToolResult {
             var result = await report(on: document, work: &work, withSource: true)
-            result.text = "Not applied: the person changed the model while you were working. This is the model now.\n" + result.text
+            result.text = "Not applied: \(why). This is the model now.\n" + result.text
             result.failed = true
             return result
         }
+        guard work.seen != nil || editIsCurrent(base: work.base, current: document.revision) else {
+            return await refused("the person changed the model while you were working")
+        }
         let before = document.scene?.build.instances
-        switch tool {
-        case .writeModel:
-            guard let source = input["source"]?.string, !source.isEmpty else { return .failure("The model was empty.") }
-            guard !document.project.isAssembly else {
-                return .failure("This project is an assembly of several models. Use write_assembly or edit_model, or create a project for a new model.")
-            }
-            guard kernel != .replicad || !document.isEmpty else { return .failure("The person chose exact models. Use write_exact_model.") }
-            // Someone who picked OpenSCAD may want an exact model made again in it.
-            guard !document.project.isExact || document.isEmpty || kernel == .openscad else {
-                return .failure("This project is an exact model. Use write_exact_model or edit_model, or create a project for a new model.")
-            }
-            document.write(source, startingIn: Project.defaultEntry)
-        case .writeExactModel:
-            guard let source = input["source"]?.string, !source.isEmpty else { return .failure("The model was empty.") }
-            guard !document.project.isAssembly else {
-                return .failure("This project is an assembly of several models. Use write_assembly or edit_model, or create a project for a new model.")
-            }
-            guard kernel != .openscad || !document.isEmpty else { return .failure("The person chose OpenSCAD for new models. Use write_model.") }
-            document.write(source, startingIn: Project.exactEntry)
-        case .writeAssembly:
-            do { try document.writeAssembly(input) } catch { return .failure("\(message(for: error)) Nothing was changed.") }
-        case .editModel:
-            var files = document.files
-            for edit in input["edits"]?.array ?? [] {
-                guard let find = edit["find"]?.string, !find.isEmpty, let replace = edit["replace"]?.string else {
-                    return .failure("Each edit needs `find` and `replace`. Nothing was changed.")
-                }
-                let named = edit["file"]?.string.flatMap { $0.isEmpty ? nil : $0 } ?? document.project.start
-                guard let path = document.file(at: named)?.path, var text = files[path] else {
-                    return .failure("\(document.noFile(at: named)) Nothing was changed.")
-                }
-                let places = text.ranges(of: find)
-                guard places.count == 1, let place = places.first else {
-                    return .failure("This text occurs \(places.count) times in \(path), not once. Nothing was changed.\n\(find)")
-                }
-                text.replaceSubrange(place, with: replace)
-                files[path] = text
-            }
-            document.write(files, start: document.project.start)
-        case .setParameters:
+        let revision = document.revision
+        if tool == .setParameters {
             var values: [String: String] = [:]
             for value in input["values"]?.array ?? [] {
                 if let name = value["name"]?.string { values[name] = value["value"]?.string ?? value["value"]?.number.map(Literal.format) }
             }
+            if let seen = work.seen, !document.takes(values.keys.map { "=\($0)" }, seen: seen) {
+                return await refused("the person or another agent changed one of these values after you read it")
+            }
             let unknown = document.set(values)
+            work.wrote(document, after: revision)
             guard unknown.isEmpty else {
                 var result = await report(on: document, work: &work, withSource: false)
                 result.text = "There is no parameter named \(unknown.joined(separator: ", ")).\n" + result.text
                 result.failed = true
                 return result
             }
-        default: break
+        } else {
+            let next: (files: [String: String], start: String)
+            switch rewritten(document, by: tool, input) {
+            case .success(let files): next = files
+            case .failure(let refusal): return .failure(refusal.words)
+            }
+            if let seen = work.seen, !document.takes(next.files, seen: seen) {
+                return await refused("the person or another agent changed what this writes after you read it")
+            }
+            document.write(next.files, start: next.start)
+            work.wrote(document, after: revision)
         }
         if tool != .setParameters, let expect = input["expect"] {
             work.expectation = Expectation(size: expect["size"]?.array?.compactMap(\.number) ?? [], bodies: expect["bodies"]?.number.flatMap { UInt32(exactly: $0) })
@@ -350,7 +378,7 @@ extension AppModel {
         guard !result.failed else { return result }
         if before == document.scene?.build.instances {
             result.text += "\nNothing visible changed: every shape, place and colour is the same as before."
-        } else if tool != .setParameters, let seen = look(at: document, from: .corner, part: nil, expecting: work.look) {
+        } else if tool != .setParameters, !work.isBrief, let seen = look(at: document, from: .corner, part: nil, expecting: work.look) {
             // Sent along at once: asking for it would cost another round.
             result.text += "\n\n" + seen.text
             result.image = seen.image
@@ -358,12 +386,62 @@ extension AppModel {
         return result
     }
 
+    private struct NotWritten: Error { var words: String }
+
+    /// The model's files as a tool wants them. Nothing is changed yet.
+    private func rewritten(
+        _ document: ModelDocument, by tool: AgentTool, _ input: JSONValue
+    ) -> Result<(files: [String: String], start: String), NotWritten> {
+        let isAnAssembly = "This project is an assembly of several models. Use write_assembly or edit_model, or create a project for a new model."
+        switch tool {
+        case .writeModel:
+            guard let source = input["source"]?.string, !source.isEmpty else { return .failure(.init(words: "The model was empty.")) }
+            guard !document.project.isAssembly else { return .failure(.init(words: isAnAssembly)) }
+            guard kernel != .replicad || !document.isEmpty else { return .failure(.init(words: "The person chose exact models. Use write_exact_model.")) }
+            // Someone who picked OpenSCAD may want an exact model made again in it.
+            guard !document.project.isExact || document.isEmpty || kernel == .openscad else {
+                return .failure(.init(words: "This project is an exact model. Use write_exact_model or edit_model, or create a project for a new model."))
+            }
+            return .success(document.replaced(by: source, startingIn: Project.defaultEntry))
+        case .writeExactModel:
+            guard let source = input["source"]?.string, !source.isEmpty else { return .failure(.init(words: "The model was empty.")) }
+            guard !document.project.isAssembly else { return .failure(.init(words: isAnAssembly)) }
+            guard kernel != .openscad || !document.isEmpty else {
+                return .failure(.init(words: "The person chose OpenSCAD for new models. Use write_model."))
+            }
+            return .success(document.replaced(by: source, startingIn: Project.exactEntry))
+        case .writeAssembly:
+            do { return .success(try document.assembled(from: input)) } catch {
+                return .failure(.init(words: "\(message(for: error)) Nothing was changed."))
+            }
+        default:
+            var files = document.files
+            for edit in input["edits"]?.array ?? [] {
+                guard let find = edit["find"]?.string, !find.isEmpty, let replace = edit["replace"]?.string else {
+                    return .failure(.init(words: "Each edit needs `find` and `replace`. Nothing was changed."))
+                }
+                let named = edit["file"]?.string.flatMap { $0.isEmpty ? nil : $0 } ?? document.project.start
+                guard let path = document.file(at: named)?.path, var text = files[path] else {
+                    return .failure(.init(words: "\(document.noFile(at: named)) Nothing was changed."))
+                }
+                let places = text.ranges(of: find)
+                guard places.count == 1, let place = places.first else {
+                    return .failure(.init(words: "This text occurs \(places.count) times in \(path), not once. Nothing was changed.\n\(find)"))
+                }
+                text.replaceSubrange(place, with: replace)
+                files[path] = text
+            }
+            return .success((files, document.project.start))
+        }
+    }
+
     /// Wait for the build, measure it and describe it.
-    private func report(on document: ModelDocument, work: inout TurnWork, withSource: Bool) async -> ToolResult {
+    func report(on document: ModelDocument, work: inout TurnWork, withSource: Bool) async -> ToolResult {
         await document.settled()
         work.base = document.revision
-        var result = ToolResult(text: document.summary(withSource: withSource), failed: document.failure != nil)
-        guard !result.failed, !document.isEmpty else { return result }
+        if withSource, work.seen != nil { work.seen = document.versions }
+        var result = ToolResult(text: document.summary(withSource: withSource && !work.isBrief && !work.isLeading), failed: document.failure != nil)
+        guard !result.failed, !document.isEmpty, !work.isLeading else { return result }
         do {
             let expected = work.expected(at: document.revision)
             result.text += "\n" + (try await document.engine.inspect(source: document.source, overrides: document.overrideList, expected: expected)).report
@@ -381,7 +459,12 @@ extension AppModel {
     /// A model tends to approve of its own work. Its expectation was written before it saw the picture, and the
     /// words beside the picture ask for the differences first.
     func look(at document: ModelDocument, from direction: ViewDirection, part: InspectedPart?, expecting: String) -> ToolResult? {
-        guard let scene = document.scene, let picture = renderer?.closeUp(of: scene, from: direction, part: part, size: 768) else { return nil }
+        guard let scene = document.scene else { return nil }
+        // The system takes the GPU away from an app that has left the screen.
+        guard UIApplication.shared.applicationState != .background else {
+            return ToolResult(text: "There is no picture, because the person is in another app and the model cannot be drawn until they are back. Go by the measurements.")
+        }
+        guard let picture = renderer?.closeUp(of: scene, from: direction, part: part, size: 768) else { return nil }
         let subject = part.map { "\($0.name), with the rest faded," } ?? "The whole model"
         var text = "\(subject) \(direction.caption). The picture is \(Literal.format(Double(picture.width.rounded()))) mm wide at its middle."
         if !expecting.isEmpty { text += " You expected: \(expecting)" }
@@ -405,8 +488,10 @@ private extension InspectedPart {
 }
 
 extension ModelDocument {
+    func summary(withSource: Bool) -> String { summary(withSource ? .source : .values) }
+
     /// The model as the assistant reads it.
-    func summary(withSource: Bool) -> String {
+    func summary(_ detail: ModelDetail) -> String {
         var lines: [String] = []
         if let failure {
             lines.append("It does not build. \(failure)\nThe person still sees the last version that did.")
@@ -414,6 +499,10 @@ extension ModelDocument {
             let size = zip(bounds.min, bounds.max).map { Literal.format($1 - $0) }.joined(separator: " × ")
             let low = bounds.min.map(Literal.format).joined(separator: ", ")
             lines.append("Built: \(size) mm, lowest corner at (\(low)), drawn in \(build.instances.count) pieces.")
+            if !build.parts.isEmpty {
+                let parts = build.parts.prefix(60).map { $0.names.count == 1 ? Naming.words($0.title) : "\(Naming.words($0.title)) × \($0.names.count)" }
+                lines.append("Parts: \(parts.joined(separator: ", "))\(build.parts.count > 60 ? " and \(build.parts.count - 60) more kinds" : "").")
+            }
             // A wrong boolean must never pass for a good one.
             lines += build.degradations.map { "PROBLEM, the shape on screen is wrong: \($0)" }
             lines += build.warnings.prefix(10).map { "Warning: \($0)" }
@@ -428,9 +517,11 @@ extension ModelDocument {
             lines.append("Parameters: " + parameters.map { "\($0.name) = \(literal(of: $0))\(isChanged($0) ? " (model text says \($0.literal))" : "")" }
                 .joined(separator: "; "))
         }
-        if withSource, project.isAssembly {
+        if detail == .features, let list = featuresOf(source: source) {
+            lines.append("<features>\n\(list)\n</features>")
+        } else if detail != .values, project.isAssembly {
             lines += texts()
-        } else if withSource {
+        } else if detail != .values {
             lines.append("<model>\n\(source)\n</model>")
         }
         return lines.joined(separator: "\n")
@@ -458,8 +549,8 @@ extension ModelDocument {
         "There is no file \(path). The files are: \(files.keys.sorted().joined(separator: ", "))."
     }
 
-    /// Add, replace and remove files as one change. A single model becomes an assembly and stays as a file it can use.
-    func writeAssembly(_ input: JSONValue) throws {
+    /// Files to add, replace and remove as one change. A single model becomes an assembly and stays as a file it can use.
+    func assembled(from input: JSONValue) throws -> (files: [String: String], start: String) {
         var files = files
         let start = project.isAssembly ? project.start : "assembly.usda"
         if let assembly = input["assembly"]?.string, !assembly.isEmpty {
@@ -478,7 +569,7 @@ extension ModelDocument {
         }
         // What an empty project began with.
         if files[Project.defaultEntry]?.allSatisfy(\.isWhitespace) == true { files[Project.defaultEntry] = nil }
-        write(files, start: start)
+        return (files, start)
     }
 
     /// The text of the part the person tapped.

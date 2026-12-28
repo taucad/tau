@@ -12,7 +12,6 @@ fn any_verdict() -> Verdict {
 
 fn any_turn() -> TurnState {
     TurnState {
-        steps: kani::any(),
         failures: kani::any(),
         repairs: kani::any(),
         verdict: any_verdict(),
@@ -29,18 +28,15 @@ fn any_turn_move(state: TurnState) -> TurnStep {
     }
 }
 
-/// Every turn ends: the step count rises each time and tools stop at the limit.
+/// Work goes on for as long as the model asks for tools, and ends only by a stop or by failures one after another.
 #[kani::proof]
-fn turns_are_bounded() {
-    let state = any_turn();
-    let step = turn_step(state, kani::any(), kani::any());
-    if step.decision == TurnDecision::RunTools {
-        assert!(step.next.steps > state.steps && step.next.steps < MAXIMUM_TURN_STEPS);
-        assert!(state.failures < MAXIMUM_FAILURES_IN_A_ROW);
-    }
+fn only_failures_in_a_row_or_a_stop_end_work() {
+    let (state, stopped) = (any_turn(), kani::any());
+    let step = turn_step(state, true, stopped);
+    assert!((step.decision == TurnDecision::RunTools) == (!stopped && state.failures < MAXIMUM_FAILURES_IN_A_ROW));
 }
 
-/// Findings go back a limited number of times, and never past the step limit.
+/// Findings go back a limited number of times.
 #[kani::proof]
 fn repairs_are_bounded() {
     let state = any_turn();
@@ -48,7 +44,7 @@ fn repairs_are_bounded() {
     assert!(step.next.repairs >= state.repairs);
     if step.decision == TurnDecision::Repair {
         assert!(step.next.repairs > state.repairs && step.next.repairs <= MAXIMUM_REPAIRS);
-        assert!(step.next.steps < MAXIMUM_TURN_STEPS && step.next.told);
+        assert!(step.next.told);
     }
 }
 
@@ -83,6 +79,15 @@ fn looking_does_not_clear_a_finding() {
     let state = any_turn();
     let next = turn_tool_result(state, kani::any(), false);
     assert!(next.verdict == state.verdict && next.told == state.told);
+}
+
+/// The person's words give the turn room again, and hide neither a change nor a finding.
+#[kani::proof]
+fn words_do_not_clear_a_finding() {
+    let state = any_turn();
+    let next = turn_heard(state);
+    assert!(next.verdict == state.verdict && next.told == state.told);
+    assert!(turn_step(next, true, false).decision == TurnDecision::RunTools);
 }
 
 #[kani::proof]

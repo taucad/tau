@@ -7,7 +7,9 @@ nonisolated struct AssistantModel: Codable, Hashable, Identifiable, Sendable {
     struct Maker: Codable, Hashable, Sendable { var name: String }
     struct Support: Codable, Hashable, Sendable {
         struct Reasoning: Codable, Hashable, Sendable { var levels: [String]? }
+        struct Kinds: Codable, Hashable, Sendable { var input: [String]? }
         var reasoning: Reasoning?
+        var modalities: Kinds?
     }
 
     var id: String
@@ -20,9 +22,12 @@ nonisolated struct AssistantModel: Codable, Hashable, Identifiable, Sendable {
     /// How hard it can be asked to think, least first. Only what this app has a name for.
     var levels: [Effort] { (support?.reasoning?.levels ?? []).compactMap(Effort.init(rawValue:)).sorted() }
 
+    /// Whether it takes pictures. Tau says so of each model; one it says nothing about does.
+    var canSee: Bool { support?.modalities?.input?.contains("image") ?? true }
+
     /// One short line, as in a list of a few. A family that is new here has Tau's own words.
     var line: String? {
-        for (family, line) in Self.lines where name.localizedCaseInsensitiveContains(family) { return line }
+        for (family, line) in Self.lines where name.localizedCaseInsensitiveContains(family) { return canSee ? line : line + ". Cannot see pictures" }
         return description
     }
     private static let lines = [
@@ -30,6 +35,12 @@ nonisolated struct AssistantModel: Codable, Hashable, Identifiable, Sendable {
         ("Sonnet", "Most efficient for simpler tasks"), ("Haiku", "Fastest for quick changes"),
         ("Astra", "For whole assemblies and the hardest work"), ("Sol", "For complex work at a lower cost"),
         ("Terra", "Fast, and good at reading drawings"), ("Luna", "Fastest for quick changes"),
+        ("Neon", "For complex work at a lower cost"), ("Argon", "Careful with complex shapes"),
+        ("Carbon", "For long projects with many parts"), ("Hydrogen", "Fast, for everyday changes"),
+        ("Helium", "Fast, for changes that take several steps"),
+        ("Kimi", "An open model for complex work"), ("GLM 5.3 Flash", "A fast open model for quick changes"),
+        ("GLM", "An open model for long work"), ("MiniMax", "A low-cost open model for many small steps"),
+        ("DeepSeek", "An open model that plans complex shapes"),
     ]
 }
 
@@ -39,6 +50,9 @@ nonisolated enum Effort: String, CaseIterable, Comparable, Identifiable, Sendabl
 
     var id: String { rawValue }
     var title: String { self == .xhigh ? "Extra" : rawValue.capitalized }
+    /// How many steps above the least, as the core counts them.
+    var step: UInt8 { UInt8(clamping: Self.allCases.firstIndex(of: self) ?? 0) }
+    init(step: UInt8) { self = Self.allCases.dropFirst(Int(step)).first ?? .max }
     static func < (one: Effort, other: Effort) -> Bool {
         (allCases.firstIndex(of: one) ?? 0) < (allCases.firstIndex(of: other) ?? 0)
     }
@@ -48,8 +62,6 @@ nonisolated enum Effort: String, CaseIterable, Comparable, Identifiable, Sendabl
 struct ModelPick {
     var model: String
     var effort: Effort
-    /// Why it is not the model that was wanted.
-    var reason: String?
 }
 
 /// Which model answers. Auto picks one for each request, until the person picks one for all.
@@ -71,12 +83,37 @@ final class ModelCatalog {
         didSet { UserDefaults.standard.set(chosenEffort?.rawValue, forKey: "effort") }
     }
     @ObservationIgnored private var checkedAt: Date?
+    /// The companies that the person allowed to receive a request.
+    var allowed = Set(UserDefaults.standard.stringArray(forKey: "allowed") ?? []) {
+        didSet { UserDefaults.standard.set(allowed.sorted(), forKey: "allowed") }
+    }
+    /// Where the models on this device come from, and what is known of talking to them.
+    @ObservationIgnored private var providers: Providers?
+    @ObservationIgnored private var content: ContentLibrary?
 
     private static let key = TauService.current.key("assistant-model")
     private static let saved: URL = .applicationSupportDirectory.appending(path: "\(TauService.current.key("models")).json")
 
     init() {
         models = (try? Self.read(Data(contentsOf: Self.saved))) ?? []
+    }
+
+    func join(_ providers: Providers, _ content: ContentLibrary) {
+        self.providers = providers
+        self.content = content
+    }
+
+    /// Whether the model runs on this device. No other model has such an id.
+    nonisolated static func isOnDevice(_ id: String) -> Bool { id.hasPrefix("device-") }
+
+    /// Those that run on this device, also the ones that cannot answer now. `models` is Tau's list alone.
+    var deviceModels: [AssistantModel] {
+        (providers?.onDevice ?? []).flatMap(\.models).compactMap { model in
+            guard let profile = content?.pack.profile(for: model.id) else { return nil }
+            var model = model
+            model.description = profile.description
+            return model
+        }
     }
 
     /// Look for a newer list, at most once an hour. A failure keeps the last one.
@@ -96,38 +133,106 @@ final class ModelCatalog {
         try JSONDecoder().decode([AssistantModel].self, from: data).filter { Gateway.speaks(to: $0.id) }
     }
 
+    /// The company that runs a model and so receives the request, which need not be the one that made it. Tau's list says
+    /// so. Before the first list arrives, the id begins with it.
+    func recipient(of id: String) -> String? {
+        if let model = models.first(where: { $0.id == id }) { return model.provider.name }
+        return Self.companies[String(id.prefix { $0 != "-" })]
+    }
+    private static let companies = ["anthropic": "Anthropic", "openai": "OpenAI", "google": "Google", "together": "Together AI", "xai": "xAI"]
+
+    /// Every company that a request can go to now.
+    var recipients: [String] { Set(models.map(\.provider.name)).sorted() }
+
+    /// Auto passes over a company that was not allowed. While none is, the first request asks.
+    private func mayReceive(_ id: String) -> Bool {
+        if Self.isOnDevice(id) { return true }
+        guard let company = recipient(of: id) else { return false }
+        return allowed.isEmpty || allowed.contains(company)
+    }
+
     /// The person's own choice, while it can answer. `nil` is Auto. A choice that is gone or paused gives way to Auto, so
-    /// nobody is left on a model that cannot answer.
-    func choice(_ pack: ContentPack) -> String? {
-        chosen.flatMap { absence(of: $0, pack) == nil ? $0 : nil }
+    /// nobody is left on a model that cannot answer. A model on this device stays chosen: whoever picked it was told that
+    /// nothing leaves the device.
+    ///
+    /// The open project's own choice comes first, then the one in the settings, then Auto.
+    func choice(_ pack: ContentPack, in project: Project?) -> String? {
+        if project?.model == Self.auto { return nil }
+        return [project?.model, chosen].compactMap(\.self).first { Self.isOnDevice($0) || absence(of: $0, pack) == nil }
+    }
+
+    /// What a project keeps when Auto, or the usual effort, was chosen for it alone.
+    nonisolated static let auto = "auto", usual = "usual"
+
+    /// Whether the person chose a model on this device, and so was told that nothing leaves it.
+    func isPrivate(_ pack: ContentPack, in project: Project?) -> Bool { choice(pack, in: project).map(Self.isOnDevice) ?? false }
+
+    /// A model on this device that can answer now, to offer when Tau cannot.
+    func standIn(_ pack: ContentPack) -> String? { deviceModels.first { trouble(with: $0.id, pack) == nil }?.id }
+
+    /// Where a request with this pick goes. `nowhere` when the person chose a model on this device that cannot answer.
+    func destination(of pick: ModelPick, _ pack: ContentPack, in project: Project?) -> RevZeroCore.Route {
+        let isOnDevice = Self.isOnDevice(pick.model)
+        return route(chosen: isPrivate(pack, in: project) || isOnDevice, named: isOnDevice, ready: isOnDevice && trouble(with: pick.model, pack) == nil)
     }
 
     /// The choice, or what Auto takes for ordinary work.
-    func inUse(_ pack: ContentPack) -> String { pick(for: .standard, pack).model }
+    func inUse(_ pack: ContentPack, in project: Project?) -> String { pick(for: .standard, pack, in: project).model }
 
-    /// Pass `nil` for Auto.
-    func choose(_ id: String?) { chosen = id }
+    /// For every project without a choice of its own. Pass `nil` for Auto.
+    func choose(_ id: String?) {
+        chosen = id
+        if id.map(Self.isOnDevice) != true { LanguageHost.shared.rest() }
+    }
 
-    /// The model for a request. The person's choice comes first, then `wanted`, then the routes of the pack.
-    func pick(for demand: Demand, _ pack: ContentPack, preferring wanted: String? = nil) -> ModelPick {
-        if let choice = choice(pack) { return ModelPick(model: choice, effort: effort(in: pack, for: choice)) }
-        return substitute(for: demand, pack, preferring: wanted)
+    /// The model for a request. The person's choice comes first, then the routes of the pack. `level` is how hard the model is
+    /// asked to think, when the person has not said.
+    func pick(for demand: Demand, _ pack: ContentPack, in project: Project?, at level: String? = nil) -> ModelPick {
+        if let choice = choice(pack, in: project) { return ModelPick(model: choice, effort: effort(in: pack, for: choice, of: project, route: level)) }
+        return substitute(for: demand, pack, in: project, at: level)
+    }
+
+    /// The model for one agent among several, started by one of the role `starter`. What was named for it comes first, then
+    /// the project's choice, the one in the settings, and Auto. The core decides who always thinks as little as it can.
+    func pick(for role: AgentRole, startedBy starter: AgentRole, in topology: Topology, asked: TeamRecord.Asked = .init(), _ pack: ContentPack, in project: Project?) -> ModelPick {
+        let usual = pick(for: .standard, pack, in: project, at: pack.roles?[role.name]?.effort)
+        // One that is named goes nowhere the person did not allow, and never replaces a model on this device.
+        let named = asked.model.flatMap { !isPrivate(pack, in: project) && !Self.isOnDevice($0) && mayReceive($0) && trouble(with: $0, pack) == nil ? $0 : nil }
+        let model = named ?? usual.model
+        let thinks = named.map { effort(in: pack, for: $0, of: project, route: pack.roles?[role.name]?.effort) } ?? usual.effort
+        let level = effortLevel(topology: topology, starter: starter.rawValue, role: role.rawValue, asked: asked.effort.flatMap(Effort.init(rawValue:))?.step, usual: thinks.step)
+        return ModelPick(model: model, effort: accepted(Effort(step: level), by: model, pack))
     }
 
     /// The same, whatever the person chose.
-    func substitute(for demand: Demand, _ pack: ContentPack, preferring wanted: String? = nil) -> ModelPick {
-        var reason: String?
-        if let wanted {
-            reason = trouble(with: wanted, pack)
-            if reason == nil { return ModelPick(model: wanted, effort: effort(in: pack, for: wanted)) }
-        }
+    func substitute(for demand: Demand, _ pack: ContentPack, in project: Project?, at level: String? = nil) -> ModelPick {
         let routes = (pack.routes ?? []).compactMap { route in Demand(route.suits).map { (route, $0) } }
-        let offers = routes.map { ModelOffer(suits: $1, canAnswer: trouble(with: $0.model, pack) == nil) }
+        let offers = routes.map { ModelOffer(suits: $1, canAnswer: trouble(with: $0.model, pack) == nil && mayReceive($0.model)) }
         guard let place = pickModel(offers: offers, demand: demand) else {
-            return ModelPick(model: pack.currentModel, effort: effort(in: pack, for: pack.currentModel), reason: reason)
+            return ModelPick(model: pack.currentModel, effort: effort(in: pack, for: pack.currentModel, of: project, route: level))
         }
         let route = routes[Int(place)].0
-        return ModelPick(model: route.model, effort: effort(in: pack, for: route.model, route: route.effort), reason: reason)
+        return ModelPick(model: route.model, effort: effort(in: pack, for: route.model, of: project, route: level ?? route.effort))
+    }
+
+    /// What an agent may name for one it starts: for each kind of work, the first model of the pack's routes that Tau offers
+    /// and the person allowed. The person's choice of a model is what an agent gets when none is named. Empty when they chose
+    /// one on this device, which answers alone.
+    func offers(_ pack: ContentPack, in project: Project?) -> [ContentPack.Route] {
+        guard !isPrivate(pack, in: project) else { return [] }
+        return ["quick", "standard", "demanding"].compactMap { kind in
+            pack.routes?.first { $0.suits == kind && mayReceive($0.model) && absence(of: $0.model, pack) == nil }
+        }
+    }
+
+    /// The model for something small that the person did not ask for by itself, thinking as little as it can. `nil` when
+    /// the first of the pack's quick ones may not get a request: this never asks for permission.
+    func pickForAside(_ pack: ContentPack, in project: Project?) -> ModelPick? {
+        var pick = substitute(for: .quick, pack, in: project)
+        guard !Self.isOnDevice(pick.model), let company = recipient(of: pick.model), allowed.contains(company), trouble(with: pick.model, pack) == nil
+        else { return nil }
+        pick.effort = levels(of: pick.model).first ?? .low
+        return pick
     }
 
     /// Why a model cannot answer now, or `nil` when nothing speaks against it.
@@ -145,19 +250,29 @@ final class ModelCatalog {
     }
 
     private func absence(of id: String, _ pack: ContentPack) -> String? {
+        if Self.isOnDevice(id) {
+            guard pack.profile(for: id) != nil, let providers else { return "Rev0 does not offer it now." }
+            return providers.provider(for: id).trouble(with: id)
+        }
         if !models.isEmpty, !models.contains(where: { $0.id == id }) { return "Tau does not offer it now." }
         return pack.pause(of: id)?.reason
     }
+
+    func canSee(_ id: String) -> Bool { models.first { $0.id == id }?.canSee ?? true }
 
     func levels(of id: String) -> [Effort] { models.first { $0.id == id }?.levels ?? [] }
 
     /// What the content pack asks for.
     func usualEffort(_ pack: ContentPack) -> Effort { Effort(rawValue: pack.effort) ?? .medium }
 
-    /// How hard this model is asked to think: the person's choice, then the route's, then the pack's. A model that does
-    /// not accept it gets the most below it.
-    func effort(in pack: ContentPack, for id: String, route: String? = nil) -> Effort {
-        let wanted = chosenEffort ?? route.flatMap(Effort.init(rawValue:)) ?? usualEffort(pack)
+    /// How hard this model is asked to think: the person's choice for the project, the one in the settings, then the
+    /// route's, then the pack's. A model that does not accept it gets the most below it.
+    func effort(in pack: ContentPack, for id: String, of project: Project?, route: String? = nil) -> Effort {
+        let picked: Effort? = project?.effort.map(Effort.init(rawValue:)) ?? chosenEffort
+        return accepted(picked ?? route.flatMap(Effort.init(rawValue:)) ?? usualEffort(pack), by: id, pack)
+    }
+
+    private func accepted(_ wanted: Effort, by id: String, _ pack: ContentPack) -> Effort {
         let levels = levels(of: id)
         // Before the first list arrives, every model takes the usual one.
         guard !levels.isEmpty else { return min(wanted, usualEffort(pack)) }
@@ -167,7 +282,8 @@ final class ModelCatalog {
     func choose(_ effort: Effort, usual: ContentPack) { chosenEffort = effort == usualEffort(usual) ? nil : effort }
 
     func name(of id: String) -> String {
-        if let model = models.first(where: { $0.id == id }) { return model.name }
+        let known = Self.isOnDevice(id) ? (providers?.onDevice ?? []).flatMap(\.models) : models
+        if let model = known.first(where: { $0.id == id }) { return model.name }
         // Before the first list arrives: “openai-gpt-6.2-sol” reads “GPT-6.2 Sol”.
         let words = id.split(separator: "-").dropFirst().filter { $0 != "claude" }.map { $0 == "gpt" ? "GPT" : $0.capitalized }
         return words.joined(separator: " ").replacing("GPT ", with: "GPT-")

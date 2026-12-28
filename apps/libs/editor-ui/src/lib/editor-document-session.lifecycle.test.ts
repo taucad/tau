@@ -7,6 +7,11 @@ import type {
   OutcomeChangeEvent,
 } from '@taucad/fs-client/file-content-service';
 import { EditorDocumentSession, maxBackgroundDocuments } from '#lib/editor-document-session.js';
+import { exampleId } from '@taucad/ids/testing';
+import { workingCopyIdSchema } from '@taucad/project-core/project-id';
+
+/** The same working copy for the same seed. */
+const copyNamed = (seed: string) => exampleId(workingCopyIdSchema, seed);
 
 const bytes = (text: string): Uint8Array<ArrayBuffer> => new TextEncoder().encode(text);
 const text = (value: string): FileContentResult => ({ kind: 'text', content: bytes(value) });
@@ -61,7 +66,7 @@ describe('EditorDocumentSession lifecycle', () => {
   ] satisfies FileContentResult[])('does not materialize a document for a non-text outcome: $kind', async (result) => {
     const { content } = fixture();
     vi.mocked(content.resolve).mockResolvedValue(result);
-    const session = new EditorDocumentSession({ contentService: content, projectId: 'p' });
+    const session = new EditorDocumentSession({ contentService: content, projectId: copyNamed('p') });
     expect(await session.acquire('main.ts')).toBeUndefined();
     expect(session.get('main.ts')).toBeUndefined();
     session.release('main.ts');
@@ -70,7 +75,7 @@ describe('EditorDocumentSession lifecycle', () => {
 
   it('keeps a held document while evicting least-recent clean background documents', async () => {
     const { content } = fixture();
-    const session = new EditorDocumentSession({ contentService: content, projectId: 'p' });
+    const session = new EditorDocumentSession({ contentService: content, projectId: copyNamed('p') });
     const held = await session.acquire('held.ts');
     await Promise.all(
       Array.from({ length: maxBackgroundDocuments + 1 }, async (_, index) =>
@@ -86,7 +91,7 @@ describe('EditorDocumentSession lifecycle', () => {
 
   it('keeps a dirty background document while evicting clean backgrounds', async () => {
     const { content } = fixture();
-    const session = new EditorDocumentSession({ contentService: content, projectId: 'p' });
+    const session = new EditorDocumentSession({ contentService: content, projectId: copyNamed('p') });
     const dirty = await session.acquire('dirty.ts');
     session.apply('dirty.ts', { origin: 'view', expectedVersion: 1, changes: [{ from: 0, to: 4, insert: 'mine' }] });
     session.release('dirty.ts');
@@ -103,7 +108,7 @@ describe('EditorDocumentSession lifecycle', () => {
 
   it('does not create unopened documents from batch writes and adopts only external writes', async () => {
     const { content, contentChange, outcomes } = fixture();
-    const session = new EditorDocumentSession({ contentService: content, projectId: 'p' });
+    const session = new EditorDocumentSession({ contentService: content, projectId: copyNamed('p') });
     outcomes.set('unopened.ts', text('external'));
     contentChange({ type: 'batchWritten', paths: ['unopened.ts'], source: 'machine' });
     expect(session.get('unopened.ts')).toBeUndefined();
@@ -123,7 +128,7 @@ describe('EditorDocumentSession lifecycle', () => {
       await gate.promise;
       outcomes.set(path, { kind: 'text', content: data });
     });
-    const session = new EditorDocumentSession({ contentService: content, projectId: 'p' });
+    const session = new EditorDocumentSession({ contentService: content, projectId: copyNamed('p') });
     const document = await session.acquire('main.ts');
     session.apply('main.ts', { origin: 'view', expectedVersion: 1, changes: [{ from: 0, to: 4, insert: 'mine' }] });
     const saved = session.save('main.ts');
@@ -138,7 +143,7 @@ describe('EditorDocumentSession lifecycle', () => {
   it('retains unsaved text after a failed save and accepts the next checked save', async () => {
     const { content, outcomes } = fixture();
     vi.mocked(content.saveEditor).mockRejectedValueOnce(new Error('offline'));
-    const session = new EditorDocumentSession({ contentService: content, projectId: 'p' });
+    const session = new EditorDocumentSession({ contentService: content, projectId: copyNamed('p') });
     const document = await session.acquire('main.ts');
     session.apply('main.ts', { origin: 'view', expectedVersion: 1, changes: [{ from: 0, to: 4, insert: 'mine' }] });
     await expect(session.save('main.ts')).rejects.toThrow('offline');
@@ -151,7 +156,7 @@ describe('EditorDocumentSession lifecycle', () => {
 
   it('keeps dirty text and undo when a pre-save edit receives an unchanged-base refresh', async () => {
     const { content, contentChange, outcomeChange, outcomes } = fixture();
-    const session = new EditorDocumentSession({ contentService: content, projectId: 'p' });
+    const session = new EditorDocumentSession({ contentService: content, projectId: copyNamed('p') });
     const document = await session.acquire('main.ts');
     session.apply('main.ts', { origin: 'view', expectedVersion: 1, changes: [{ from: 0, to: 4, insert: 'mine' }] });
 
@@ -172,7 +177,7 @@ describe('EditorDocumentSession lifecycle', () => {
   it('keeps the original checked base and dirty text when fresh authority arrives after a failed save', async () => {
     const { content, outcomes, outcomeChange } = fixture();
     vi.mocked(content.saveEditor).mockRejectedValueOnce(new Error('offline'));
-    const session = new EditorDocumentSession({ contentService: content, projectId: 'p' });
+    const session = new EditorDocumentSession({ contentService: content, projectId: copyNamed('p') });
     const document = await session.acquire('main.ts');
     session.apply('main.ts', { origin: 'view', expectedVersion: 1, changes: [{ from: 0, to: 4, insert: 'mine' }] });
     await expect(session.save('main.ts')).rejects.toThrow('offline');
@@ -192,7 +197,7 @@ describe('EditorDocumentSession lifecycle', () => {
       await gate.promise;
       outcomes.set(path, { kind: 'text', content: data });
     });
-    const session = new EditorDocumentSession({ contentService: content, projectId: 'p' });
+    const session = new EditorDocumentSession({ contentService: content, projectId: copyNamed('p') });
     const document = await session.acquire('main.ts');
     session.apply('main.ts', { origin: 'view', expectedVersion: 1, changes: [{ from: 0, to: 4, insert: 'mine' }] });
     const saving = session.save('main.ts');
@@ -207,7 +212,7 @@ describe('EditorDocumentSession lifecycle', () => {
   it('ignores late authoritative ingress after a failed save until checked retry settles', async () => {
     const { content, contentChange, outcomes } = fixture();
     vi.mocked(content.saveEditor).mockRejectedValueOnce(new Error('offline'));
-    const session = new EditorDocumentSession({ contentService: content, projectId: 'p' });
+    const session = new EditorDocumentSession({ contentService: content, projectId: copyNamed('p') });
     const document = await session.acquire('main.ts');
     session.apply('main.ts', { origin: 'view', expectedVersion: 1, changes: [{ from: 0, to: 4, insert: 'mine' }] });
     await expect(session.save('main.ts')).rejects.toThrow('offline');
@@ -223,7 +228,7 @@ describe('EditorDocumentSession lifecycle', () => {
   it('carries a failed edit through rename and adopts external content after successful recovery', async () => {
     const { content, contentChange, outcomeChange, outcomes } = fixture();
     vi.mocked(content.saveEditor).mockRejectedValueOnce(new Error('offline'));
-    const session = new EditorDocumentSession({ contentService: content, projectId: 'p' });
+    const session = new EditorDocumentSession({ contentService: content, projectId: copyNamed('p') });
     const document = await session.acquire('main.ts');
     session.apply('main.ts', { origin: 'view', expectedVersion: 1, changes: [{ from: 0, to: 4, insert: 'mine' }] });
     await expect(session.save('main.ts')).rejects.toThrow('offline');
@@ -244,7 +249,7 @@ describe('EditorDocumentSession lifecycle', () => {
     const { content, outcomes } = fixture();
     const older = Promise.withResolvers<void>();
     vi.mocked(content.saveEditor).mockImplementationOnce(async () => older.promise);
-    const session = new EditorDocumentSession({ contentService: content, projectId: 'p' });
+    const session = new EditorDocumentSession({ contentService: content, projectId: copyNamed('p') });
     const document = await session.acquire('main.ts');
     session.apply('main.ts', { origin: 'view', expectedVersion: 1, changes: [{ from: 0, to: 4, insert: 'first' }] });
     const firstSave = session.save('main.ts');
@@ -259,7 +264,7 @@ describe('EditorDocumentSession lifecycle', () => {
 
   it('retains a held orphan but removes an orphaned background document', async () => {
     const { content, outcomeChange } = fixture();
-    const session = new EditorDocumentSession({ contentService: content, projectId: 'p' });
+    const session = new EditorDocumentSession({ contentService: content, projectId: copyNamed('p') });
     const held = await session.acquire('main.ts');
     outcomeChange({ path: 'main.ts', result: { kind: 'orphaned' } });
     expect(session.get('main.ts')).toBe(held);
@@ -271,7 +276,7 @@ describe('EditorDocumentSession lifecycle', () => {
 
   it('retains an empty held document and its identity across rename', async () => {
     const { content, contentChange } = fixture('');
-    const session = new EditorDocumentSession({ contentService: content, projectId: 'p' });
+    const session = new EditorDocumentSession({ contentService: content, projectId: copyNamed('p') });
     const document = await session.acquire('empty.ts');
     contentChange({ type: 'renamed', oldPath: 'empty.ts', newPath: 'renamed.ts' });
     expect(session.get('empty.ts')).toBeUndefined();

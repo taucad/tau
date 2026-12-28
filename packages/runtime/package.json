@@ -78,6 +78,7 @@
     "./nextjs/config": "./src/nextjs/config.ts",
     "./nextjs/browser-node-builtins": "./src/nextjs/browser-node-builtins.ts",
     "./package.json": "./package.json",
+    "./machine/ids": "./src/machines/machine-ids.ts",
     "./machine/settings": "./src/machines/settings.ts"
   },
   "publishConfig": {
@@ -289,6 +290,11 @@
         "default": "./dist/nextjs/browser-node-builtins.mjs"
       },
       "./package.json": "./package.json",
+      "./machine/ids": {
+        "types": "./dist/machines/machine-ids.d.mts",
+        "import": "./dist/machines/machine-ids.mjs",
+        "default": "./dist/machines/machine-ids.mjs"
+      },
       "./machine/settings": {
         "types": "./dist/machines/settings.d.mts",
         "import": "./dist/machines/settings.mjs",

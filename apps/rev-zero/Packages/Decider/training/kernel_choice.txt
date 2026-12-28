@@ -1,0 +1,90 @@
+solids a phone stand for my desk
+solids Make a small plant pot with drainage holes and a matching saucer.
+solids wall hook for keys and a bag, two screw holes
+solids a box for a deck of cards with a lid that fits snugly
+solids name plate that says Workshop with raised letters
+solids cookie cutter in the shape of a fox
+solids I want a dice tower
+solids can you make a spur gear with 24 teeth, module 1.5
+solids rack and pinion
+solids an M8 bolt with a matching nut
+solids jar with a screw on lid
+solids chess set, just the pawns
+solids a toy castle with four towers
+solids honeycomb pen holder
+solids pegboard hook
+solids a drawer organiser with 6 compartments
+solids articulated print in place snake
+solids model of the Eiffel tower
+solids lego style brick 2 by 4
+solids simple twisted vase
+solids a low poly owl
+solids Dollhouse with rooms and stairs
+solids key ring with my name, Priya
+solids 40mm fan grille
+solids cable clip
+solids spacer 30 outside 8 inside 12 tall
+solids a maze for marbles
+solids stencil of the number 7
+solids something to stop the door from slamming
+solids planetary gear set I can print
+solids lithophane frame
+solids test tube rack for 12 tubes
+solids napkin ring with hearts cut out
+solids hinge that prints in one piece
+solids lampshade with lots of little triangles
+solids a birdhouse, quick and simple
+solids stackable crates for screws
+solids use OpenSCAD and make me a bracket
+solids christmas star for the tree
+solids threaded rod 100 mm long, 10 mm thick
+exact I need a STEP file of a motor mount for a NEMA 17
+exact bearing housing for a 6204, H7 bore, to be machined from aluminium
+exact Design a computer mouse shell with smooth blended edges
+exact a bent tube handrail, 22 mm pipe swept through three bends
+exact transition duct from a 100 mm round pipe to an 80 by 60 rectangle
+exact something my machine shop can open in SolidWorks, a flange with six bolt holes
+exact injection moulded cover, 2 mm even wall all round, with fillets everywhere
+exact a perfume bottle with soft shoulders that is hollow inside with the same wall everywhere
+exact CNC milled bracket with 5 mm internal fillets
+exact exhaust manifold with four pipes that flow into one
+exact make a coat hanger out of one bent rod
+exact use replicad for this: a small tray
+exact hydraulic valve block, tolerances for machining, send as STEP
+exact an ergonomic knife handle, no hard edges, flowing shape
+exact Boat hull lofted from five sections
+exact sheet metal enclosure with bend radii
+exact a tap spout that curves over and gets thinner to the end
+exact die cast lever with draft and generous radii
+exact turned steel shaft with a shoulder, a keyway and chamfers for the lathe
+exact handle for a drawer, a bar that sweeps up and back down with smooth ends
+exact shampoo bottle, oval at the bottom and round at the neck
+exact precise CAD solid of a pipe elbow I can import in Fusion
+exact a game controller body with rounded, blended grips
+exact intake funnel that goes smoothly from square to round
+exact paper clip shape from 1 mm wire
+exact I want true curves, not facets, on this knob
+exact heat sink base plate for milling, with a step export
+exact aluminium bicycle stem, filleted where the clamps meet the body
+exact kettle body with a constant 1.5 mm wall and a big fillet at the base
+exact a crane hook, forged look, everything blended
+other what can you do?
+other open my last project
+other hello
+other delete the old lamp project
+other switch to dark mode
+other which filament is best for outdoors?
+other what is a STEP file?
+other thanks, that was great
+other show me the examples
+other what's the difference between OpenSCAD and Replicad?
+other yes
+other rename the hook to kitchen hook
+other how do I export to my printer?
+other use a faster model from now on
+other how strong is PETG compared to aluminium?
+other can you make things for a CNC machine?
+other start a new project
+other never mind
+other why did the last print fail
+other sign me out

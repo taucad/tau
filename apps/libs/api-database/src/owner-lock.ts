@@ -34,7 +34,7 @@ export type OwnerLockTransaction = Parameters<Parameters<Database['transaction']
  */
 export async function withOwnerLock<T>(
   database: Database,
-  ownerId: string,
+  ownerId: (typeof project.$inferSelect)['ownerId'],
   body: (transaction: OwnerLockTransaction) => Promise<T>,
 ): Promise<T> {
   return database.transaction(async (transaction) => {
@@ -55,7 +55,7 @@ export async function withOwnerLock<T>(
  */
 export async function readOwnerUsage(
   transaction: OwnerLockTransaction,
-  ownerId: string,
+  ownerId: (typeof project.$inferSelect)['ownerId'],
 ): Promise<{ storageBytes: number; lfsBytes: number }> {
   const rows = await transaction
     .select({

@@ -1,0 +1,20 @@
+{
+  "name": "Drawer organiser",
+  "size": [200, 120, 40],
+  "bodies": [
+    {
+      "name": "tray",
+      "colour": "green",
+      "solids": [{ "shape": "box", "size": [200, 120, 40], "at": [0, 0, 0] }],
+      "cuts": [
+        {
+          "cut": "pocket",
+          "at": [0, 0],
+          "size": [62, 112],
+          "depth": 37,
+          "grid": { "nx": 3, "ny": 1, "pitch_x": 65, "pitch_y": 0 }
+        }
+      ]
+    }
+  ]
+}

@@ -4,11 +4,17 @@
 
 The list (D65) stays beside or beneath what is open, and "Projects" at its top leads back to the page. A new project is a page of its own, which "New project" opens. Before the first project there is nothing to show, so the app opens there.
 
-The pictures on the page stand still. The turning ones (D66) are 144 pixels wide, made for a row, and larger ones for every project would take room on the device and work to draw.
+The pictures on the page stand still. For a day they turned as those in the list do (D66), each from 96 pictures of 512 pixels. The owner's phone then stuttered: every tile in sight unpacked two JPEGs twelve times a second and put them together on the processor, and drawing the sets for older projects kept the graphics and the engine busy meanwhile. A page at rest now costs nothing, which CI measures.
+
+They also came one after another, because each tile read its own. `Stills` reads those that come into sight together side by side and shows them in one go, has the first of them before the page is shown at the start of the app, and reads the rest of the page ahead of a scroll. How many it keeps follows `memory_plan`.
+
+One model turns while it is touched, which the owner asked for, and goes on turning on the card that a hold makes of it. It is drawn live on one surface that all tiles share (`Spinner`), at the pace of the screen. Its geometry is on the disk already, so nothing is drawn or stored ahead: the examples took 4 to 150 ms to open again in the simulator. The other ways were weighed: sets of pictures jump from side to side, take megabytes for each model and have to be drawn before anyone asks, a video has the same faults and is slow to start, and a surface for each tile costs memory for tiles that nobody touches.
+
+The surface begins with the drawing that made the still picture, from the same side and at the same size, takes its place only once it is drawn, and picks up speed from rest. Let go, it goes back the shorter way along the curve of a glide, whose proofs say that it starts at the speed it had and ends exactly at rest. Which tile has the surface is a proved rule too (`core/src/protocol/spin.rs`): only a touch starts a turn, a turning picture is never cut off by the next, and after the last touch nothing is drawn. A touch that begins a scroll starts nothing, because the system holds it back from the button.
 
 ## D181: A long hold on a project shows it in a bubble, the same in the list and on the page
 
-It is the system's context menu with a preview of our own: the picture, the name and when it was last changed, with Open, Pin, Project settings and Delete beside it. A touch anywhere else closes it. `projectMenu` is the one place it is made.
+It was the system's context menu until D186. `picksUp` is the one place it is made.
 
 ## D182: Our own rows of buttons take the measures of the system's navigation bar, from `topRow` and `bottomRow`
 
@@ -26,4 +32,43 @@ The first time, the system lays a card over the photos that says the app sees on
 
 The size, its lock, "Place again" and the hints made a second and a third row in the room, the viewer settings a second one outside it, and replies and problems a card of up to six lines above the bar. On a phone that left the model little more than half the height. Now the title says the size in the room and holds the lock, undo, redo and the viewer settings, and a reply takes the place of the composer until it is dismissed. The price is one more tap for each of those. The hints in the room are gone, because the model hangs before the camera and a tap sets it down.
 
+Work takes the place of the other buttons too, but not of the one for the conversation. The conversation covers the model and has no other way out, so without its button nobody could see the model until the work was done.
+
 The title is a menu of our own. The system's cannot show the size, and with a long name the system put undo, redo and the way out of the room behind a button with dots.
+
+## D186: What a long hold picks up is one picture, from the row to the card to the viewer
+
+The owner asked for the card to open the project, with the same picture all the way. The system's context menu cannot do that: it draws the preview in a window of its own and takes it away again before the project opens. So the hold is the system's recognizer, and the card, its three actions and the way there are ours (`ProjectFlight`).
+
+The picture of a project and the viewer look at a model from the same side and frame it by the same rule, so the square that lies exactly over the model can be worked out (`ModelView.square`). The picture is taken from nearer by than a tall window looks from, so the viewer begins as deep as the picture (`isPictured`) and takes its own depth once the picture is gone. The picture waits there until the viewer has drawn the model. A picture in the list turns, so on its way to the card it goes the shorter way round to the side that the viewer begins with. With Reduce Motion the card fades in and out and nothing travels.
+
+## D187: A tap on the page of projects takes the picture to the viewer too
+
+The owner asked for the way from the page to a project to be as seamless as the one from the card. It is the same flight without the stop at the card, so there is one component for both. A tile that is half under a bar comes out from under it rather than jumping in front. The project opens when the picture has arrived, about half a second after the tap, because opening keeps the main thread busy and would hold the picture up. Without a picture, and with Reduce Motion, the project opens as it did before.
+
+## D196: The examples are a page like that of the projects, made of the same parts
+
+The owner asked for it. They were a list of names in a sheet, so what a model looked like was seen only after opening it. Now `PiecePage`, `PieceTile` and `PieceCaption` in `App/DesignSystem/Pieces.swift` draw both pages, and `ProjectFlight` takes a picture from either to the viewer, so a change to one is a change to both. A `Piece` is a project or an example. What differs is only what is true of one of them: an example has headings around it and says what it shows, and its card offers a copy where a project's offers to pin, set up and delete.
+
+Being a page, it takes the place of the open project, as the page of projects does. Leaving a project keeps everything.
+
+The pictures come with the app, about as large as those that it keeps of projects, because building all of the examples on a phone takes minutes. The app draws them itself, so each lies exactly over the model in the viewer. They are `thumbnail.png` in the example's folder, which is also the name of a project's picture, so a copy has its picture from the start.
+
+## D208: The page of projects has Claude's search and filter, with the rows that mean something here
+
+The owner asked for both, and for the same symbol on the button that shows the list. That symbol is two lines of our own drawing (`ListLines`), because SF Symbols has none like it. A wide screen keeps the system's symbol for a column at the side.
+
+Of the rows in Claude's menu, Pinned and Select projects came across. Yours, Team and Shared did not, because every project is the person's own and on this device, and Archived did not, because there is no archive. In their place are what the list could already sort and filter by: single models, assemblies and the order. The page and the list sort alike. What the page leaves out is forgotten when the app starts again, because the app opens there and projects would seem to be lost.
+
+Buttons that belong together stand in one capsule everywhere: `ButtonGroup` in our own rows and the system's own group in a navigation bar. The three over a model were the first to move. The capsule is 16 points narrower than three round buttons with space between them, which the bar to ask in gets.
+
+## D238: A tap in the list opens the project at once, with its model
+
+The owner asked for it, so that changing project does not load the scene again. The screen came back from the side with the old model on it, stood empty for a moment and then showed the new one. Now it comes back with the new model on it.
+
+At first the picture in the row flew to the viewer and turned into the model, as it does from the page (D187). The owner had that taken out on the same day: a picture as small as a row's is grainy when it grows to the width of the screen, and on a phone the way there stuttered. A picture on the page is larger, and still flies.
+
+- **The new project is on the screen before the screen moves.** The row is marked at the tap. The project is opened behind the list, and the screen comes back once the viewer has drawn the model, so nothing is made ready while it slides. After 0.3 seconds it comes back anyway, without the old model.
+- **The engine starts away from the main thread**, and the old project is saved behind the scenes. Until then it counts as closing, so nobody reads it half written. Where less than 512 MB is left, one goes before the other comes, as before (`opens_beside`).
+- **The models of the projects left last stay on the GPU** (`ReadyScenes`), up to twelve and at most a sixteenth of the memory that is left, never more than 192 MB. They go on a memory warning. This is an exception to the rule that closing frees everything. Such a model is only shown first: the project is built as well, so an old one can never stay. The engine is told which meshes are there already and brings no other.
+- **The last tap wins** (`visit`, proved). While a project is being opened a tap on another waits for that, because opening cannot be stopped halfway, and the list stays until the last one is there.

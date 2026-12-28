@@ -8,7 +8,9 @@ nonisolated struct ModelScene: Sendable {
     var build: Build
     var meshes: [UInt64: GPUMesh]
     var pictures: [UInt64: GPUPicture]
-    let id = UUID()
+    var id = UUID()
+    /// Not all of the model: some parts shown alone.
+    var excerpt: Excerpt?
     /// How it follows from the scene before, for whoever shows it first.
     var handover = Handover(nil)
 }
@@ -25,6 +27,7 @@ actor EngineHost {
     private let engine: Engine
     private let device: any MTLDevice
     private let gpuBudget: Int
+    private var isBehind = false
     private var meshes: [UInt64: GPUMesh] = [:]
     /// Those of the last build.
     private var pictures: [UInt64: GPUPicture] = [:]
@@ -33,14 +36,23 @@ actor EngineHost {
     private var generation = 0
     private var last: ModelScene?
 
-    /// `folder` is where finished geometry is kept, if not with that of every other project.
-    init(device: any MTLDevice, project: Project, files: [ProjectFile], folder: URL? = nil) {
+    /// `folder` is where finished geometry is kept, if not with that of every other project. The meshes of `scene` are on
+    /// the GPU already, so the first build brings only what it lacks.
+    init(device: any MTLDevice, project: Project, files: [ProjectFile], folder: URL? = nil, scene: ModelScene? = nil) {
         let plan = memoryPlan(available: UInt64(Self.available))
         engine = Engine(cacheBytes: plan.engineCacheBytes, folder: (folder ?? Self.folder())?.path(percentEncoded: false))
         engine.setEntry(path: project.start)
         engine.setFiles(files: files)
         gpuBudget = Int(plan.gpuBytes)
         self.device = device
+        meshes = scene?.meshes ?? [:]
+        pictures = scene?.pictures ?? [:]
+        recent = meshes.mapValues { _ in 0 }
+    }
+
+    /// The same, off the main thread.
+    @concurrent nonisolated static func start(_ project: Project, files: [ProjectFile], showing scene: ModelScene?, on device: any MTLDevice) async -> EngineHost {
+        EngineHost(device: device, project: project, files: files, scene: scene)
     }
 
     /// Bytes the app may still use. The simulator has no limit and says 0, which would leave no room for caches,
@@ -49,7 +61,10 @@ actor EngineHost {
         #if targetEnvironment(simulator)
         2 * 1_024 * 1_048_576
         #else
-        os_proc_available_memory()
+        let left = os_proc_available_memory()
+        // A Mac may set no limit and say 0 too. Half of its memory leaves room for its other apps.
+        guard left == 0, ProcessInfo.processInfo.isiOSAppOnMac else { return left }
+        return Int(ProcessInfo.processInfo.physicalMemory / 2)
         #endif
     }
 
@@ -78,6 +93,17 @@ actor EngineHost {
         return next
     }
 
+    /// The finished model of a project that nobody has open, or `nil` where there is none or the task is cancelled. One
+    /// that had to be made is kept on the disk.
+    @concurrent nonisolated static func model(of project: Project, files: [ProjectFile], on device: any MTLDevice) async -> ModelScene? {
+        guard let text = files.first(where: { $0.path == project.start })?.bytes.flatMap({ String(data: $0, encoding: .utf8) }), !Task.isCancelled
+        else { return nil }
+        let host = EngineHost(device: device, project: project, files: files)
+        let scene = await withTaskCancellationHandler { try? await host.build(source: text, overrides: project.overrideList) } onCancel: { host.stop() }
+        if scene != nil { Task(priority: .utility) { await host.save() } }
+        return scene
+    }
+
     /// Tell the engine what the project's files say now. It does not wait for a build, which keeps the files it began with.
     nonisolated func setFiles(_ files: [String: String], start: String, insteadOf old: [String: String]) {
         let gone = old.keys.filter { files[$0] == nil }.map { ProjectFile(path: $0, bytes: nil) }
@@ -87,7 +113,8 @@ actor EngineHost {
     }
 
     /// What the person can change. It reads text and makes no geometry, and does not wait for a build.
-    nonisolated func controls(source: String) -> [Parameter] { engine.controls(source: source) }
+    /// `nil` when the text cannot be read, which is not the same as a model that offers nothing.
+    nonisolated func controls(source: String) -> [Parameter]? { engine.controls(source: source) }
 
     /// Measure the model. Meshes stay in the engine, so nothing on screen changes.
     func inspect(source: String, overrides: [ParameterOverride], expected: Expectation?) throws -> Inspection {
@@ -132,6 +159,12 @@ actor EngineHost {
         engine.tidy(free: UInt64(max(0, free)))
     }
 
+    /// Whether nobody sees the model now. Then it keeps no older geometry.
+    func stand(behind isBehind: Bool) {
+        self.isBehind = isBehind
+        if isBehind { releaseMemory() }
+    }
+
     /// Give back everything except what is on screen, which the scene itself holds.
     func releaseMemory() {
         // What is waiting for the disk goes there now instead of being lost.
@@ -147,7 +180,7 @@ actor EngineHost {
     private func trim() {
         var held = meshes.values.reduce(0) { $0 + $1.byteCount } + pictures.values.reduce(0) { $0 + $1.byteCount }
         for (key, used) in recent.sorted(by: { $0.value < $1.value }) {
-            guard held > gpuBudget || used + 16 < generation, used < generation else { continue }
+            guard isBehind || held > gpuBudget || used + 16 < generation, used < generation else { continue }
             held -= meshes.removeValue(forKey: key)?.byteCount ?? 0
             recent[key] = nil
         }

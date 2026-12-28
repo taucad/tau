@@ -3,16 +3,27 @@ import { EventLogError } from '#log/event-log-error.js';
 import { modelProviderKinds, storageDurabilityClasses } from '#log/event-types.js';
 import { attachmentExtensions } from '@taucad/utils/attachment-media';
 import type { AgentLogEvent, FileRefContentBlock, JsonValue } from '#log/event-types.js';
-import { modelAttemptIdSchema } from '#wire/ids.js';
+import { interruptIdSchema, modelAttemptIdSchema } from '#wire/ids.js';
+import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
 import { chatIdSchema } from '@taucad/project-core/chat-id';
 import { messageIdSchema, toolCallIdSchema, turnIdOf, turnIdSchema } from '@taucad/project-core/chat-history-id';
+import {
+  storedCheckoutIdSchema,
+  storedCommandIdSchema,
+  storedCreditOperationIdSchema,
+  storedModelRouteIdSchema,
+  storedProjectIdSchema,
+  storedRevisionIdSchema,
+  storedRunIdSchema,
+  storedTreeIdSchema,
+} from '#wire/stored-ids.js';
 
 const nonEmptyString = z.string().min(1);
-const opaqueInvocationId = z
-  .string()
-  .min(1)
-  .max(128)
-  .regex(/^[\u0021-\u007E]+$/u);
+/*
+ * The ids a row names. A row this build cannot parse is carried opaque and never folded, so an id is read as its kind or
+ * as the text an earlier build wrote (`Stored`), and a tighter kind never hides a turn, an answer or a change from its
+ * chat. No id is changed by the read: rows are compared, digested and written back as they were.
+ */
 /** Recursive schema for any durable JSON value. @public */
 export const jsonValueSchema: z.ZodType<JsonValue> = z.lazy(() =>
   z.union([
@@ -173,9 +184,9 @@ const envelopeFields = {
   leaderEpoch: nonEmptyString,
   sequence: position,
   recordedAt: nonEmptyString,
-  runId: nonEmptyString,
+  runId: storedRunIdSchema,
   epoch: counter.optional(),
-  commandId: nonEmptyString.optional(),
+  commandId: storedCommandIdSchema.optional(),
   attempt: counter.optional(),
 };
 const eventBase = { version: z.literal(1), ...envelopeFields };
@@ -189,9 +200,9 @@ const rowEnvelopeSchema = z.looseObject({
   type: nonEmptyString,
 });
 const turnPlacementSchema = z.looseObject({
-  checkoutId: nonEmptyString,
+  checkoutId: storedCheckoutIdSchema,
   branch: nonEmptyString.optional(),
-  baseRevisionId: nonEmptyString.optional(),
+  baseRevisionId: storedRevisionIdSchema.optional(),
   mode: z.enum(['direct', 'candidate']),
 });
 const systemPromptBlockSchema = z.strictObject({
@@ -214,7 +225,7 @@ const turnContextSchema = z.strictObject({
   systemPromptBlocks: z.array(systemPromptBlockSchema).optional(),
   model: z
     .strictObject({
-      id: nonEmptyString,
+      id: storedModelRouteIdSchema,
       contextWindow: z.number().int().positive(),
       maxTokens: z.number().int().positive().optional(),
       providerKind: z.enum(modelProviderKinds).optional(),
@@ -305,7 +316,7 @@ const sharedEventShapes = {
   },
   interruptRecorded: {
     type: z.literal('interrupt.recorded'),
-    interruptId: nonEmptyString,
+    interruptId: interruptIdSchema,
     phase: z.enum(['requested', 'resolved']),
     reason: nonEmptyString,
     payload: jsonValueSchema.optional(),
@@ -313,7 +324,7 @@ const sharedEventShapes = {
   approvalSpent: {
     type: z.literal('approval.spent'),
     phase: z.enum(['spent', 'released']),
-    interruptId: nonEmptyString,
+    interruptId: interruptIdSchema,
     toolCallId: toolCallIdSchema,
     approvalKey: nonEmptyString,
   },
@@ -322,32 +333,32 @@ const sharedEventShapes = {
     turnId: turnIdSchema,
     chatId: chatIdSchema,
     attempt: z.number().int().positive(),
-    checkoutId: nonEmptyString,
+    checkoutId: storedCheckoutIdSchema,
   },
   turnFinalized: {
     type: z.literal('turn.finalized'),
     turnId: turnIdSchema,
     chatId: chatIdSchema,
-    projectId: nonEmptyString,
-    checkoutId: nonEmptyString.optional(),
-    revisionId: nonEmptyString.optional(),
+    projectId: storedProjectIdSchema,
+    checkoutId: storedCheckoutIdSchema.optional(),
+    revisionId: storedRevisionIdSchema.optional(),
     branch: nonEmptyString.optional(),
     changedPaths: z.array(z.string()),
-    treeId: nonEmptyString.optional(),
+    treeId: storedTreeIdSchema.optional(),
     trigger: z.literal('turn'),
-    runIds: z.array(nonEmptyString),
+    runIds: z.array(storedRunIdSchema),
   },
   turnConflicted: {
     type: z.literal('turn.conflicted'),
     turnId: turnIdSchema,
     chatId: chatIdSchema,
-    checkoutId: nonEmptyString.optional(),
+    checkoutId: storedCheckoutIdSchema.optional(),
   },
   turnFailed: {
     type: z.literal('turn.failed'),
     turnId: turnIdSchema,
     chatId: chatIdSchema,
-    checkoutId: nonEmptyString.optional(),
+    checkoutId: storedCheckoutIdSchema.optional(),
     reason: z.string(),
     code: nonEmptyString.optional(),
   },
@@ -356,20 +367,20 @@ const sharedEventShapes = {
     type: z.literal('model.invocation-prepared'),
     attemptId: modelAttemptIdSchema,
     purpose: z.enum(['generation', 'compaction']),
-    modelId: z.string().min(1).max(256),
+    modelId: modelRouteIdSchema,
     principal: z.string().min(1).max(256).optional(),
   },
   modelInvocationBound: {
     type: z.literal('model.invocation-bound'),
     attemptId: modelAttemptIdSchema,
-    operationId: opaqueInvocationId,
+    operationId: storedCreditOperationIdSchema,
     status: z.enum(['pending', 'terminal', 'unavailable']),
   },
   modelInvocationSettledCharged: {
     type: z.literal('model.invocation-settled'),
     attemptId: modelAttemptIdSchema,
     outcome: z.enum(['settled', 'released', 'absorbed']),
-    operationId: opaqueInvocationId,
+    operationId: storedCreditOperationIdSchema,
     chargedCreditAtoms: z.string().regex(/^\d+$/u),
   },
   modelInvocationSettledVoided: {

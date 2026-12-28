@@ -1,3 +1,4 @@
+import type { OperationId } from '@taucad/project-core/operation-id';
 import { generateChatId } from '@taucad/project-core/chat-id';
 import type { ChatId } from '@taucad/project-core/chat-id';
 import type { CreatedChat } from '@taucad/project-library/types/chat-storage.types';
@@ -12,9 +13,8 @@ import type {
   ProjectLibraryLocatorUpdate,
 } from '@taucad/project-library/types/project-library.types';
 import { projectIdSchema } from '@taucad/project-core/project-id';
-import { generateOperationId } from '@taucad/project-library/types/pending-project-operation.types';
+import { generateOperationId } from '@taucad/project-core/operation-id';
 import type {
-  OperationId,
   PendingCreateProjectOperation,
   PendingDuplicateProjectOperation,
   PendingProjectOperation,
@@ -25,6 +25,7 @@ import { generateEditorPaneId } from '@taucad/ui-core/types/editor-pane-id';
 import { mergePanelState } from '@taucad/ui-core/utils/panel-state.utils';
 import { compareChatsByRecency } from '@taucad/chat-ui/utils/chat-recency.utils';
 import { seedInitialWorkbenchFiles } from '#workbench-records/initial-files.js';
+import type { JournaledOperationId } from '@taucad/project-library/types/journal-ids';
 
 // Create a singleton instance of the storage provider
 const storage = new IndexedDbStorageProvider();
@@ -129,7 +130,7 @@ const objectStoreWorker = {
   /** Prepare stable replay data before any cross-store project creation writes. */
   async prepareProjectCreation(options: {
     manifest: ProjectManifest;
-    projectId: string;
+    projectId: ProjectId;
     /** The created copy's key, which its library row and layout are stored under (project identity W5). */
     workingCopyId: WorkingCopyId;
     /** Omitted to create the project and no chat at all (review R5). */
@@ -140,7 +141,7 @@ const objectStoreWorker = {
     deferInitialView?: boolean;
     files: Record<string, { content: Uint8Array<ArrayBuffer>; mode?: '100644' | '100755' }>;
     /** A staged import's locator, journaled in place of its bytes (W7). */
-    staging?: { readonly operationId: string };
+    staging?: { readonly operationId: OperationId };
     /** `false` when the staged import carries its own workbench layout. */
     seedWorkbench?: boolean;
     /** The authored `tau.json` bytes the commit writes when they declare `manifest` exactly (W7.3). */
@@ -196,10 +197,10 @@ const objectStoreWorker = {
 
   /** Prepare stable replay data before any cross-store duplicate writes. */
   async prepareProjectDuplicate(options: {
-    sourceProjectId: string;
+    sourceProjectId: ProjectId;
     /** The duplicated copy's key, whose layout the duplicate starts from (project identity W5). */
     sourceWorkingCopyId: WorkingCopyId;
-    targetProjectId: string;
+    targetProjectId: ProjectId;
     /** The duplicate's key, which its library row and layout are stored under. */
     targetWorkingCopyId: WorkingCopyId;
     targetManifest: ProjectManifest;
@@ -288,7 +289,7 @@ const objectStoreWorker = {
    * @param operationId - The operation to replay.
    * @returns The chats whose records the caller still has to write.
    */
-  async resumePendingProjectOperationResources(operationId: string): Promise<readonly Chat[]> {
+  async resumePendingProjectOperationResources(operationId: JournaledOperationId): Promise<readonly Chat[]> {
     const operation = await storage.getPendingProjectOperation(operationId);
     if (!operation || operation.kind === 'permanent-delete') {
       return [];
@@ -303,12 +304,12 @@ const objectStoreWorker = {
     return operation.chat === undefined ? [] : [operation.chat];
   },
 
-  async completePendingProjectOperation(operationId: string): Promise<void> {
+  async completePendingProjectOperation(operationId: JournaledOperationId): Promise<void> {
     await storage.deletePendingProjectOperation(operationId);
   },
 
   async beginPermanentDeleteProject(
-    projectId: string,
+    projectId: ProjectId,
     storageConfig: PendingProjectStorage,
     options: Readonly<{ routeId: WorkingCopyId; copy?: boolean }>,
   ): Promise<OperationId> {

@@ -6,8 +6,9 @@ import type { runtime } from '#runtime/ui-runtime.definition.js';
 import type { LazyKernelOptionsFactory } from '#types/runtime-client.alias.js';
 import type { ComputeReuseMode } from '@taucad/ui-core/lib/compute-reuse-preference';
 import { loadCode } from '@taucad/ui-core/lib/code-loading';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 
-export const desktopProjectRoot = async (projectId: string): Promise<string> => {
+export const desktopProjectRoot = async (projectId: WorkingCopyId): Promise<string> => {
   const config = await getProjectFileSystemConfig(projectId);
   if (config?.backend !== 'node') {
     throw new Error(`Project ${projectId} is not on disk, so no host path can root the desktop kernel.`);
@@ -34,7 +35,11 @@ export const desktopProjectRoot = async (projectId: string): Promise<string> => 
  * @returns The lazy options factory for this project's desktop kernel.
  */
 export const desktopKernelOptions =
-  (projectId: string, nativeKernelId: string | undefined, computeMode: ComputeReuseMode): LazyKernelOptionsFactory =>
+  (
+    projectId: WorkingCopyId,
+    nativeKernelId: string | undefined,
+    computeMode: ComputeReuseMode,
+  ): LazyKernelOptionsFactory =>
   async () => {
     const projectRoot = await desktopProjectRoot(projectId);
     const bridge = desktopBridge();

@@ -4,7 +4,7 @@ use std::ffi::c_void;
 use std::ptr::NonNull;
 use std::slice;
 
-use crate::{Asked, Error, Model, Part, Program};
+use crate::{Asked, Error, Model, Part, Piece, Program};
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -53,8 +53,25 @@ impl StopCall {
     }
 }
 
+#[repr(C)]
+struct RawPiece {
+    shape: *const RawShape,
+    name: [u8; 16],
+    placed: [[f64; 4]; 3],
+}
+
+impl RawPiece {
+    /// # Safety
+    /// The plan it is from is still there.
+    unsafe fn share(self) -> Result<Piece, Error> {
+        let shape = Shape(Owned::new(unsafe { rz_shape_share(self.shape) }, rz_shape_free)?);
+        Ok(Piece { shape, name: self.name, placed: self.placed })
+    }
+}
+
 const FINE: u32 = 0;
 const STOPPED: u32 = 2;
+const OUT_OF_MEMORY: u32 = 3;
 
 #[repr(C)]
 struct RawEngine([u8; 0]);
@@ -91,11 +108,15 @@ unsafe extern "C" {
         painted: *mut bool,
         title: *mut Text,
     ) -> *const RawShape;
+    fn rz_plan_whole(plan: *const RawPlan, part: usize) -> RawPiece;
+    fn rz_plan_pieces(plan: *const RawPlan, part: usize) -> usize;
+    fn rz_plan_piece(plan: *const RawPlan, part: usize, index: usize) -> RawPiece;
     fn rz_plan_echoes(plan: *const RawPlan) -> usize;
     fn rz_plan_echo(plan: *const RawPlan, index: usize) -> Text;
     fn rz_plan_free(plan: *mut RawPlan);
     fn rz_shape_share(shape: *const RawShape) -> *mut RawShape;
     fn rz_shape_free(shape: *mut RawShape);
+    fn rz_size(engine: *mut RawEngine, shapes: *const *const RawShape, count: usize, size: *mut f64) -> u32;
     fn rz_mesh(
         engine: *mut RawEngine,
         shapes: *const *const RawShape,
@@ -125,7 +146,7 @@ struct Owned<T>(NonNull<T>, unsafe extern "C" fn(*mut T));
 
 impl<T> Owned<T> {
     fn new(made: *mut T, free: unsafe extern "C" fn(*mut T)) -> Result<Self, Error> {
-        NonNull::new(made).map(|made| Self(made, free)).ok_or_else(|| Error::Failed("Out of memory".to_owned()))
+        NonNull::new(made).map(|made| Self(made, free)).ok_or(Error::OutOfMemory)
     }
 }
 
@@ -155,6 +176,7 @@ fn outcome(code: u32, message: Text) -> Result<(), Error> {
     match code {
         FINE => Ok(()),
         STOPPED => Err(Error::Stopped),
+        OUT_OF_MEMORY => Err(Error::OutOfMemory),
         // SAFETY: the message belongs to the plan or mesh the caller still holds.
         _ => Err(Error::Failed(unsafe { message.read() })),
     }
@@ -167,7 +189,7 @@ impl Engine {
     }
 
     fn raw(&self) -> Result<*mut RawEngine, Error> {
-        self.0.as_ref().map(|engine| engine.0.as_ptr()).ok_or_else(|| Error::Failed("Out of memory".to_owned()))
+        self.0.as_ref().map(|engine| engine.0.as_ptr()).ok_or(Error::OutOfMemory)
     }
 
     pub fn run(&self, program: &Program, values: &str, font: &str, stop: Asked<'_>) -> Result<Model, Error> {
@@ -201,12 +223,27 @@ impl Engine {
                     &raw mut title,
                 );
                 let shape = Shape(Owned::new(rz_shape_share(shape), rz_shape_free)?);
-                Ok(Part { shape, name, color: painted.then_some(color), title: title.read() })
+                let whole = rz_plan_whole(raw, index).share()?;
+                let pieces = (0..rz_plan_pieces(raw, index)).map(|piece| rz_plan_piece(raw, index, piece).share());
+                let pieces = pieces.collect::<Result<_, Error>>()?;
+                Ok(Part { shape, name, color: painted.then_some(color), title: title.read(), whole, pieces })
             });
             Ok(Model {
                 parts: parts.collect::<Result<_, Error>>()?,
                 echoes: (0..rz_plan_echoes(raw)).map(|index| rz_plan_echo(raw, index).read()).collect(),
             })
+        }
+    }
+
+    pub fn size(&self, shapes: &[&Shape]) -> Result<f64, Error> {
+        let shapes: Vec<*const RawShape> = shapes.iter().map(|shape| shape.0.0.as_ptr().cast_const()).collect();
+        let mut size = 0.0;
+        // SAFETY: as in `run`.
+        let code = unsafe { rz_size(self.raw()?, shapes.as_ptr(), shapes.len(), &raw mut size) };
+        match code {
+            FINE => Ok(size),
+            OUT_OF_MEMORY => Err(Error::OutOfMemory),
+            _ => Err(Error::Failed("The model could not be measured".to_owned())),
         }
     }
 

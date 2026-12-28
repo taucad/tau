@@ -46,6 +46,7 @@ Typing, speaking, pictures, files and the choice of model all live in one card, 
 In Rev0:
 
 - `AgentBar` is that card, the same on every screen and in the room. Never show two: a sheet over a screen that has one goes without. The keyboard follows a finger that pulls a list down (`.scrollDismissesKeyboard(.interactively)`), and goes when the card is pulled down or the model is touched.
+- Photos open in a drawer under the words (`PhotoDrawer`), which can be pulled up to the top row. It holds the system's picker and slides in. Never fade or dim that picker: on a phone it takes no touch while its opacity is less than full, and a simulator does not show it.
 - What a person can do by hand, they can ask for, and the other way round. Both take the same path, so one Undo covers both.
 - Dictation and conversation are two things with two symbols. A microphone turns speech into words you can read before they go. A waveform starts a spoken conversation.
 
@@ -56,6 +57,8 @@ Too little detail and a person cannot tell whether the assistant is on track; to
 In Rev0:
 
 - While the assistant works, one line says what it is doing now, in the person's words: "Rounding the edges".
+- That line is one state with one wording (`Activity`). It is the last line of the conversation, with the time the work has taken, and stands under the project's name in the list and on the page of projects. Work that ended while the person was elsewhere leaves one quiet line there, until they have been back: "The answer is ready" or "Waits for you". The bar says it wherever the conversation's line is not in sight.
+- A time stands only beside the work as a whole. A single step never shows how long it took: that is noise.
 - Show the model as soon as there is one, and let it change in place. A half-finished shape says more than a spinner.
 - Never show code, tool names or raw errors.
 - Afterwards, one or two sentences: what changed, and one thing worth knowing. The rest is a tap away.
@@ -66,7 +69,8 @@ People can stop Claude and redirect it at any moment, and it takes special care 
 
 In Rev0:
 
-- Stop is always in the place where Send was. It works at once and keeps what is already good.
+- Stop is always in the place where Send was, and beside it once there is something to send. It works at once and keeps what is already good.
+- Nobody has to wait to say more. A message sent while the assistant works goes in at its next step and does not interrupt it (D201). Send now, under a long hold on it, does (D215).
 - Do the sensible thing and make it easy to undo. Ask first only when the readings lead to clearly different objects, or when a step cannot be undone.
 - Confirm only what cannot be undone, and say what will be lost.
 - Keep the person's own values and everything they did not mention.
@@ -102,22 +106,74 @@ Rev0 has no warm palette, so its warmth comes from other places: plain words, pa
 
 ## The look
 
-| Part        | Rule                                                                                                                                                                                                                |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Colour      | Black, white and grey through `Theme`. Orange is for a problem only. Teal marks the selected part in the viewer and is used nowhere else. State is never shown by colour alone.                                     |
-| Emphasis    | One filled black control in a group: the main action, or whatever is on. In dark it is white. If two things are filled, one of them is wrong.                                                                       |
-| Type        | The system typeface in the system's text styles, so it grows with the person's setting. Two sizes and two weights are enough for most screens. Sentence case everywhere. Numbers that change are monospaced digits. |
-| Surfaces    | Three layers: the canvas, paper cards for reading and writing, glass for small controls that float. Never put glass behind text to be read, or a card inside a card.                                                |
-| Edges       | A hairline and a faint shadow lift a card. Not a heavy shadow, a gradient or a coloured border.                                                                                                                     |
-| Corners     | Buttons are circles, short labels are capsules, cards have `Theme.cardRadius`. A shape inside a card has a smaller radius than the card.                                                                            |
-| Space       | `Theme.pad` at the edge of the screen and `Theme.gap` between neighbours. Nothing touches a divider, the status bar or another control. When a screen looks crowded, remove something before you shrink it.         |
-| Symbols     | SF Symbols in one weight. A symbol alone needs to be one that people already know, and always has an accessibility label.                                                                                           |
-| Line length | Words stop at `Theme.barWidth` on an iPad.                                                                                                                                                                          |
+| Part        | Rule                                                                                                                                                                                                                                                                                                                                                        |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Colour      | Black, white and grey through `Theme`. Orange is for a problem only. Teal, Tau's own colour, marks the selected part in the viewer and lies behind the person's words in a conversation, and is used nowhere else. State is never shown by colour alone.                                                                                                    |
+| Emphasis    | One filled black control in a group: the main action, or whatever is on. In dark it is white. If two things are filled, one of them is wrong.                                                                                                                                                                                                               |
+| Type        | The system typeface in the system's text styles, so it grows with the person's setting. Nobody picks one: [the graph](#choosing-a-text-style) does. Sentence case everywhere. Numbers that change are monospaced digits.                                                                                                                                    |
+| Surfaces    | Three layers: the canvas, paper cards for reading and writing, glass for small controls that float. Never put glass behind text to be read, or a card inside a card.                                                                                                                                                                                        |
+| Edges       | Lines and fills are parts of the ink, on the scale of the greys: 3 of 100 for the ground beside the main one, 6 behind a small button or the open row, 10 behind a name in a sentence, 12 for the edge of a card, 44 for a line that says something itself. A hairline and a faint shadow lift a card. Not a heavy shadow, a gradient or a coloured border. |
+| Corners     | Buttons are circles, short labels are capsules. The rest goes by what it is: 40 for what reaches the edges of the screen, 26 for a card, 22 for what can be as low as one row, 12 for a picture among words. Inside another shape a corner is the outer one less the distance between them, so the two run side by side.                                    |
+| Space       | `Theme.pad` at the edge of the screen and `Theme.gap` between neighbours. Nothing touches a divider, the status bar or another control. When a screen looks crowded, remove something before you shrink it.                                                                                                                                                 |
+| Symbols     | SF Symbols in medium, and semibold when smaller than any words. One beside words is a step smaller than they are. One alone fills two fifths of its button or tile, at most 34 points, and four ninths of a button that is seen smaller than 44. It needs to be one that people already know, and always has an accessibility label.                        |
+| Line length | Words stop at `Theme.barWidth` on an iPad.                                                                                                                                                                                                                                                                                                                  |
+
+### Choosing a text style
+
+Three questions lead to one size, weight and colour. `text_style` in `core/src/protocol/style.rs` is this graph, and a view gives the answers with `.surface` and `.styled`.
+
+```mermaid
+flowchart TD
+  S{"1. Where does it stand?"}
+  S -->|"Bar: shares a row with buttons, so a small name shows more letters"| B["words are 15"]
+  S -->|"Talk: read in sentences"| T["words are 16"]
+  S -->|"Rows: looked through, many at once"| R["words are 15"]
+  S -->|"Page: the system draws the rows around it"| P["words are 17"]
+  B & T & R & P --> Q{"2. What is it for?"}
+  Q -->|"the one number of a page"| F["28, semibold"]
+  Q -->|"title: where you are"| TI["semibold: 15 in a bar, 16 in talk, 17 over rows, 22 on a page"]
+  Q -->|"heading: names a group"| H["as the words, semibold"]
+  Q -->|"name: one thing among several"| N["as the words, medium (regular on a page)"]
+  Q -->|"words"| W["as the words, regular"]
+  Q -->|"action: what a tap does"| A["medium: as the words in a bar and on a page, else 13"]
+  Q -->|"choice: what is chosen now"| C["13, regular"]
+  Q -->|"detail, count"| D["13, regular, quiet"]
+  Q -->|"hint: what to write"| I["as the words, quiet"]
+  F & TI & H & N & W & A & C & D & I --> G{"3. How does it stand now?"}
+  G -->|"usual"| K["ink, or quiet where it says so"]
+  G -->|"back: done, not begun, for somebody else"| KQ["quiet"]
+  G -->|"problem"| KP["orange"]
+  G -->|"filled button"| KO["the colour on ink"]
+```
+
+The reasons are rules that hold everywhere, and each is proved for every surface, role, state and size of text a person can set (`core/proofs/src/style.rs`):
+
+| Rule                                                       | Why                                                                                              |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| What matters less is never larger, heavier or darker       | The eye finds the order of a screen before it reads a word                                       |
+| Two sizes on one surface are the same or 2 points apart    | One point of difference looks like a mistake                                                     |
+| At most three sizes on a surface, besides one large number | Balance comes from few steps, used again                                                         |
+| Nothing is louder than the title but that number           | There is one place to start                                                                      |
+| A change of state changes the colour and nothing else      | Letters keep their width, so no line breaks elsewhere when a task begins or ends                 |
+| A detail differs from its words in size and in colour      | At the smallest setting the system draws both sizes alike, and the colour still tells them apart |
+| Words are never as small as a mark, and never faint        | 11 points and the faint tone are for arrows, which repeat what the row says                      |
+
+Four tones are enough. Whether they can be read on the canvas, a card and both bubbles, on light and dark, is checked when the core is compiled, so a colour that fails does not build:
+
+| Tone    | What                                                           | Contrast at least | With Increase Contrast |
+| ------- | -------------------------------------------------------------- | ----------------- | ---------------------- |
+| Ink     | Black, white on dark                                           |                   |                        |
+| Quiet   | 62 of 100 parts of ink, so it takes on the bubble              | 4.5               | 7                      |
+| Faint   | 44 parts, for marks                                            | 3                 | 4.5                    |
+| Problem | Dark orange, bright on dark; a dot or symbol is livelier, at 3 | 4.5               | 7                      |
+
+The system's own secondary grey is not used: measured on a phone it had 2.9 to 3.7 to 1, where the Claude app has 6.
 
 ### Motion
 
 - Motion answers a touch and shows where something came from or went. Use `Theme.quick`.
-- Nothing moves on its own except signs of real work, such as the voice bars, the progress line and the model changing, and the models in the project list, which turn slowly so that every side can be seen. They rest after a minute, and stand still with Reduce Motion and in Low Power Mode.
+- Nothing moves on its own except signs of real work, such as the voice bars, the progress line and the model changing, and the models in the project list and the parts of an assembly in their panel, which turn slowly so that every side can be seen. They rest after a minute, and stand still with Reduce Motion and in Low Power Mode.
+- On the pages of projects and examples every model stands still. One turns while a finger or a pointer is on it, and on the card that a hold makes of it, and goes back to its first side when it is let go. With Reduce Motion it does not turn.
 - A value under a finger follows it with no animation at all. A whole screen under a finger keeps the finger's speed when it is let go, comes to rest with `Theme.slide`, and can be caught again on its way.
 - A model glides from one build to the next and never jumps. What has no counterpart fades.
 - With Reduce Motion, things fade instead of travelling.
@@ -129,14 +185,16 @@ Rev0 has no warm palette, so its warmth comes from other places: plain words, pa
 
 The [open composer](#2-quiet-until-touched) in the Claude app measures as follows on a phone 393 points wide. These are sizes to feel at home with, not a drawing to trace.
 
-| Part                | Measured                                                                |
-| ------------------- | ----------------------------------------------------------------------- |
-| Card                | 8 points from the sides of the screen and from the keyboard             |
-| Row below the words | Discs of 36 points, about 9 apart and about 9 from the card's edge      |
-| Order               | Plus, model, then a gap, then conversation, dictation and send          |
-| Colour              | Pale grey behind each control, near-black behind send alone             |
-| Pictures            | A strip above the words, each with its own remove button                |
-| Plus menu           | Rows about 52 points high, a symbol and one word, opening over the card |
+| Part                | Measured                                                                    |
+| ------------------- | --------------------------------------------------------------------------- |
+| Card                | 8 points from the sides of the screen and from the keyboard                 |
+| Row below the words | Discs of 36 points, about 9 apart and about 9 from the card's edge          |
+| Words to the row    | 23 points from the foot of the letters to the discs                         |
+| Model's name        | 13 points, two sizes smaller than the words                                 |
+| Order               | Plus, model, then a gap, then conversation, dictation and send              |
+| Colour              | Pale grey behind each control, near-black behind send alone                 |
+| Pictures            | 80 points, 4 apart, 8 from the card's edge, each with its own remove button |
+| Plus menu           | Rows about 52 points high, a symbol and one word, opening over the card     |
 
 In Rev0:
 
@@ -145,23 +203,36 @@ In Rev0:
 - A 36-point disc still has a 44-point target.
 - Send appears filled only when there is something to send.
 - Listening, working and writing use the same card in the same place.
+- While the assistant works the row says what it does, and a tap on it opens the card as ever. What was sent and has not gone in yet stands pale at the end of the conversation, where it can be taken back.
 
 ### Panels
 
-- The button that opens a panel closes it, and shows that it is on.
+- The button that opens a panel closes it, and shows that it is on. The one for the conversation stays while the assistant works or talks, because the conversation covers the model. The one for the parameters stays then too, and beside an answer or a problem nobody has read yet: they are for the hands, whatever the assistant is doing.
 - Going from one panel to another is one tap.
-- On a phone a panel covers the lower half and the model stays usable above it. On an iPad it stands beside the model.
+- On an upright phone a panel covers the lower half and the model stays usable above it. Where the window is wide enough, as on an iPad and on a phone on its side, it stands beside the model.
 - What changes in a panel changes in the model at the same moment, and in the room.
-- What acts on everything in a panel is a button at its top right, before the one that closes it, such as "Reset all" for the parameters. It asks first, and is pale while there is nothing to do.
-- Touching a part in the model and touching it in the list select the same thing.
+- What closes a sheet or a panel is a cross at its top left, everywhere (D233). A sheet gets it from `.closes`, and a panel beside the model from `PanelHeader`. `scripts/lint.sh` refuses one drawn by hand. A row at the bottom, such as the search, still ends with its way out.
+- What acts on everything in a panel is a button at its top right, such as "Reset all" for the parameters. It is pale while there is nothing to do, and asks first if something would be lost.
+- Touching a part in the model marks its row in the list, and touching the row selects it too. The parts of an assembly each turn beside their name, as the projects do in their list.
+- A tap on a part in the list shows it alone, as large as fits, and "Show whole model" leads back, as does a second tap on the row. While a panel is open that is a small button at its top right. When the panel closes it grows into one with words over the bar, and it shrinks back when a panel opens. The rest fades and nothing jumps. A tap in the model only selects.
+- A part that is there several times is one row with its number at the end, as in "Bolt × 8". A tap shows all of them, and the arrow beside the number lists each. A new list of things that repeat does the same.
+- A model written as steps shows its parts above the steps if it has any of them more than once. The heading hides them, so that the steps are never far.
+
+### Windows of every shape
+
+- Never ask which device it is. Ask how much room there is: `columns` in the core shares out the width, and `window`, `isPanelBeside` and `isLow` in the environment say how it went.
+- An iPad window can be as narrow as a phone, and a phone on its side is wide and very low. Look at both.
+- In a low window the words and their controls come before pictures, the name and empty space.
+- The keyboard covers a window and does not make it smaller. Nothing beside the model moves because somebody types.
 
 ### Rows of buttons
 
 - A screen has one row of buttons at the top and one at the bottom, at the same heights everywhere. A button never moves up or down from one screen to the next.
 - The system places the buttons of a navigation bar. A row of our own takes the same measures from `topRow` and `bottomRow` in `App/DesignSystem/Rows.swift`, and adds none of its own above or below.
 - Every button in them is `Theme.target` high.
-- Between the two rows there is only the model. Nothing is stacked below the top row or above the bottom one: no hint, no second row of buttons, no card.
-- What a row holds follows what is going on. Over the drawn model the top row has the name and what was done, in the room the size and "Place again". The bottom row has the composer, and in its place what is heard, what is being done, what the assistant answered or what went wrong.
+- Buttons that belong together share one capsule. In a navigation bar the system draws it around a `ToolbarItemGroup`; in a row of our own it is a `ButtonGroup` of `GroupButton`s, such as those at the left of the bar over a model. What is on is a filled disc inside the capsule. A button that stands alone, such as the way out, is a `RoundButton`.
+- Between the two rows there is only the model. Nothing is stacked below the top row or above the bottom one: no hint, no second row of buttons, no card. The one exception is the way back from a part shown alone (`WholeModelButton`), because without it the rest of the model would seem lost.
+- What a row holds follows what is going on. Over the drawn model the top row has the name and what was done, in the room the size and "Place again". Over a conversation, which covers the model, it has the name and one button for all sessions, with a dot when one waits for the person. Undo, redo and the room come back with the model. The bottom row has the composer, and in its place what is heard, what is being done, what the assistant answered or what went wrong.
 - What does not fit goes into the title's menu (`ProjectTitle`). The buttons that stay are those that are pressed often, and the way out.
 - Words in a row are two lines at most, and a tap shows all of them.
 
@@ -179,16 +250,24 @@ In Rev0:
 - Place, paleness and what lies underneath follow one number, so they never drift apart. The finger holds that number both ways.
 - A button opens it, and so does a drag from the left edge. Where nothing else needs sideways drags, one from any place does (`opensAnywhere`). Over a model only the edge does, because a drag there turns the model.
 - A tap or a drag on the edge that is left closes it. So does the escape gesture of VoiceOver.
-- What lies underneath exists only while it can be seen. On a wide screen it stands beside instead (`isEnabled`).
+- What lies underneath exists only while it can be seen. In a window with room it stands beside instead (`isEnabled`).
 
 ### Projects
 
 - The app starts on a page with every project as a picture, pinned ones first. Before the first project it starts at a new one.
-- One list, by name, each with its model turning beside it: pinned ones first, then the latest, with "View all" for the rest. "Projects" at its top leads back to the page.
-- A long hold on a project, in the list or on the page, shows it in a bubble with what can be done to it. A touch beside it goes back.
-- On an iPad it stands beside the open project and can be put away. The account is at its lower left and a new project at its lower right.
+- One list, by name, each with its model turning beside it: pinned ones first, then the latest, with "View all" for the rest. "Projects" at its top leads back to the page, and "Examples" to that of the examples.
+- At the top right of the page are the search and the choice of what is shown, in one capsule. The search puts its field where the bar to ask in was, above the keyboard, and looks through every project whatever is left out otherwise. The choice says which projects are shown and how they are sorted, and its symbol is filled while some are left out.
+- "Select projects" in the same menu marks several, to pin or delete them at once. The row at the bottom then holds what can be done to them, and the way back.
+- A long hold on a project, in the list or on the page, picks its picture up and shows it on a card with what can be done to it. A tap on the card opens the project, and a touch beside it puts the picture back.
+- A tap on a project on the page takes the same picture straight to the viewer, without the card.
+- The examples are a page of the same parts (`PiecePage`, `PieceTile`), under headings. A tap opens a copy, and a long hold shows the card with that one action. A new page of models uses these parts too.
+- It is one picture all the way (`ProjectFlight`): it grows out of the row, turns to its first side, and ends where the viewer draws the same model. Only a picture that is large enough makes that journey. A row's is not: a tap in the list opens the project behind the list, and the screen comes back with the new model on it. Never cut from one picture of a thing to another when one can become the other.
+- On an iPad it stands beside the open project and can be put away. In a narrow window it makes way while a panel is open. The account is at its lower left and a new project at its lower right.
 - On an iPhone it lies underneath. The open screen [moves aside](#something-underneath) to show it.
 - The open project is marked with a grey field. Changing to another is one tap, with nothing in between.
+- Projects of other devices are in the same list and look the same. The first tap downloads one, and its row says so while that takes a moment. There is no button to sync and no sign for it.
+- When two devices changed the same thing, the model goes on with one of them, and a card above the bar has a picture of each. A tap on one is the answer. The card can be put away, and nothing waits for it.
+- The question before a deletion says where the project will be gone: here, or on all devices.
 
 ### Settings
 
@@ -196,14 +275,101 @@ In Rev0:
 - On a phone a part opens its page. On an iPad the list stays on the left, and something is always open on the right.
 - Every row does something or says something true. A part with nothing in it is not listed.
 - Changes count at once. There is nothing to save, so closing never loses anything.
+- What most people never need is behind a switch in Feature flags, off at first, and adds nothing anywhere until it is on (D224).
 - What belongs to one project is in that project's settings, under its picture and name: General, Setup and Usage.
+- All work in a project is stopped by pausing it there, not by a button over the conversation (D227). While it is paused, one row with Resume takes the place of the composer.
 
 ### Conversation
 
 - It lies over the model behind a thin veil, so the words and the thing they are about are seen together.
-- The person's words are in a pale bubble on the right. The assistant's are plain text on the left with no bubble, name or picture, because they are the content.
+- The person's words are in a pale teal bubble on the right, everyone else's in a grey one on the left, with no name or picture.
+- [Where everything stands](#where-things-stand) comes from the core. A view in a conversation has no measures of its own.
 - Words keep a contrast of at least 4.5 to 1 over the darkest and lightest model. With Reduce Transparency the veil is nearly solid.
-- A new reply does not pull someone away from what they are reading. Offer a way down instead.
+- A long hold on an answer names the model that wrote it and offers Copy, Show steps and Report. Neither stands in the conversation itself, so the words stay the quietest thing there.
+- Everything that can be done to a message is under a long hold on it (D215), which lifts the bubble as it is. What the person sent offers Copy. A message that waits offers Send now, Edit and Copy, and its paleness alone says that it waits. There are no buttons, rows or explanations under messages, except where the work cannot go on without the person.
+- A new reply does not pull someone away from what they are reading. A round button with an arrow takes them down.
+- What sessions wrote to each other is one grey line that says from whom and to whom, however many messages there were. A tap opens them in a drawer: which way each went, when, and its first lines.
+- Long words show their first lines, the last one fading, with "Show more". Never fold what would only hide a line.
+- The agents beside the assistant are threads when the team is Threads, and sessions when it is Workers. `TeamWord` has the word, and no screen writes it by itself. This guide says session for both.
+- No turn ends without words for the person (`closing.rs`). A model that says nothing is asked once more, and then the app says what was done.
+- A session that was started is named in full over the answer that tells of it, each in a line of its own on one arc. The person has not heard of it before, so it is never only counted. A tap opens it.
+- Over an answer an arc holds the sessions it rests on: those that reported and those it names. One is named, several are counted ("3 threads"), and a tap opens the session or the list. No symbol and no state stands on these lines.
+- In a conversation whose work is shared out, only sessions stand between the messages. What the assistant did beside that, such as a saved memory or a change of its own, is under Show steps, and the memory itself is on the page of all sessions. A session, and an assistant that works alone, has its "Worked for" line.
+- A message of the person's that an agent passes on stands in the other conversation as theirs, word for word and with its pictures. Under it an arc and "Forwarded from" say where they wrote it, and a tap goes there. The app copies the words; a model never writes in the person's name.
+- [A question](#questions) is a card of its own, in the session that asks and in the main conversation.
+- A session that is named in an answer is a small label in the assistant's own words, and a tap opens it. A name that belongs to no session stays plain words.
+- An answer with headings has a bubble for each, so that "Done", "Still working" and "Needs you" are seen before they are read. In a list the words stand in line and the marks beside them.
+- Pictures that were sent stand over the words of their message, large when there are few. A tap shows one as large as the screen.
+- On the way up "Previous message" leads to the start of the message above. On the way down it is gone.
+- Answers are read as Markdown by the system, and `SaidWords` draws all that a model commonly writes: tables, lists in lists, numbers, boxes to tick, quotes, code, lines across, links and words that are struck out. No sign of it is ever seen, also while the answer is still coming in (D235).
+- [A table](#where-things-stand) keeps its short columns whole and breaks the lines of the long ones. One that is still too wide moves under a finger, to the edge of its bubble. VoiceOver hears a row at a time, each value with the name of its column.
+- What is written in one session and not sent waits there while the person looks at another.
+
+### Marks and lines of sessions
+
+One mark stands beside a session's name wherever that is. Each has a shape of its own, and `session_mark` picks the most unresolved of the session and its tasks (D239). The rows below stand in that order.
+
+| Mark                  | Means                                                             | Heading        |
+| --------------------- | ----------------------------------------------------------------- | -------------- |
+| Half a disc, orange   | It asked the person something                                     | Waiting on you |
+| Exclamation, orange   | Its work ended without a result                                   | Did not work   |
+| The system's wheel    | At work                                                           | Working        |
+| Pause                 | Something is begun and does not go on: it, a task, or the project | Paused         |
+| Dotted ring           | It rests, and some of its tasks are not begun                     | Not finished   |
+| Tick in a ring        | Nothing is left to do                                             | Done           |
+| Tick in a filled disc | Somebody said that it is done with                                | Resolved       |
+
+What passes between sessions has one of three forms (`passed_place`), also when one answer has all of them.
+
+| What passed                                  | Where it stands                                                                        |
+| -------------------------------------------- | -------------------------------------------------------------------------------------- |
+| A session was started                        | Its full name over the answer that tells of it                                         |
+| A report or message came from one it started | Over the answer, counted when there are several                                        |
+| Everything else                              | One quiet line, such as "3 messages from 2 threads, sent to Lid". A tap shows them all |
+| A message that did not arrive                | In that line, with a sign of warning: "1 message did not arrive"                       |
+| A message of the person's, passed on         | Their bubble, with "Forwarded from"                                                    |
+| A question                                   | A card                                                                                 |
+
+Names on one arc belong together, so 8 points lie between them (`SESSIONS_BETWEEN`), and the line beside them is one line without marks where the rows meet. Each name can be tapped over the whole width, 28 points high, which is the least that Apple allows.
+
+- The page of all sessions lies between the project and one session, on every way there. The way back leads from a session to the page, and from the page to where the person was. On a wide screen it stands beside the model, and at the left while a session is open.
+- It has a heading for each mark, and a session is under the one of its most unresolved part. A dot says that there is something new. What is resolved is folded.
+- No screen shows what a tool was given. Each tool has its words in `words(for:)`, or the app does not build, and a tap leads to the session or unfolds what was said.
+
+### Questions
+
+- The card is as wide as an answer, on paper with a hairline. In the main conversation its first line names the session that asks, in grey and as large as the question, with a bubble before it. A tap opens the session.
+- One question at a time. It makes sense to someone who has read nothing else, and says what the answer changes when the answers do not.
+- Two to four answers to tap, each with what follows from it. The one the assistant would take stands first and is marked "Recommended", and nothing is chosen beforehand. Other words are always possible.
+- Once it is answered, the question and the answer stay and the rest folds away. A tap on the question or the answer opens it again, without moving the question. The answer is a filled row with a tick, in the same weight as the question, because there is nothing left to choose.
+- A small line under the answer says how it was settled and when: "Chosen · 7:24 AM", or who answered when that was not the person. When an agent has it, the card says that too, and the person can still answer.
+- An answer taken from what the person wrote elsewhere has "Forwarded from" under it, with the arc, and a tap goes there. A question the person gives to another session stands there in the same way.
+- "You decide", "Ask another thread" (or session) and "Change the answer" are under a long hold (D215).
+- It waits for as long as it takes. No question times out, and none answers itself.
+
+### Where things stand
+
+`core/src/protocol/spacing.rs` has every measure of a conversation and of the pictures in the composer, with proofs (D230). `Talk` draws both the project's conversation and a session from one list of parts, and asks the core for the room between any two. Change a number there, never in a view.
+
+| Rule                                                     | Measure                                                                                               |
+| -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| What belongs to one message is closer than anything else | 8 within a message, 16 to the next from the same side, 24 when the side changes                       |
+| Sessions are nearest to their own message                | The arc ends 5 from it. Nothing comes between the words and the arc                                   |
+| An arc grows from the bubble it belongs to               | At the left under an answer, at the right under the person's words. Above for "came from"             |
+| Words of a list stand in line                            | 24 in, with the mark in that room. 8 between its lines, and between the bubbles of one answer         |
+| Bubbles                                                  | 16 from the edge of the screen, words 16 and 12 inside, corners 22                                    |
+| Whose words they are is seen at once                     | The person's leave at least 36 free at the left                                                       |
+| Everything that can be tapped is at least 44 high        | The line of sessions is 36 beside its message, and 8 more on the side away from it                    |
+| Room for a finger looks empty, so it counts as space     | A quiet line leaves 12 free above and below its words, and that much less stands around it            |
+| A corner inside a corner follows it                      | Pictures stand 8 inside the card of 26, so theirs are 18                                              |
+| An answer to tap lines up with its question              | A card's words are 20 inside it. An answer lies 4 inside, with corners of 22 and its words 16 further |
+| A row that goes on looks as if it did                    | Pictures are 80, or a little more or less so that the last one in sight is cut near its middle        |
+| Pictures of a message end in line                        | Rows are 288 wide: two of 141, or three of 92, with 6 between. Three rows, and then "+3"              |
+| Done and going on line up                                | One square of 20 for every mark, and the words 8 from it (`Marked`)                                   |
+| A number in a table is never broken                      | Only the widest columns give way, none below its longest word (`table.rs`). 16 between columns        |
+| Folding is worth a tap                                   | Six lines of the person's words, four of a message between sessions, and at least two more            |
+
+In CI every photographed conversation is measured on screen, and the job fails when a part stands elsewhere (`App/App/Ruler.swift`).
 
 ### The room
 
@@ -259,9 +425,10 @@ Write as a helpful colleague at the next bench would speak.
 3. Is the model visible, and is it the most colourful thing there?
 4. Can everything on it be asked for, stopped and undone?
 5. Read each sentence aloud. Would you say it to someone?
-6. Look at it in light, dark, the largest text, Reduce Motion, Reduce Transparency, and on an iPad.
+6. Look at it in light, dark, the largest text, Reduce Motion, Reduce Transparency, on an iPad, in a window half as wide, and on a phone on its side.
 7. Look at it empty, waiting, failed and with far too much in it.
-8. Go through it with VoiceOver. Is every control reached and named?
+8. Go through it with VoiceOver. Is every control reached and named? Can what takes a drag be done with an action, and is what arrives by itself read out?
+9. What each sheet, cover and popover shows has its own `.environment(app)`. On a Mac the system builds it before it inherits one, and the app would crash.
 
 ## Sources
 

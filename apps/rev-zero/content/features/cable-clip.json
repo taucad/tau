@@ -1,0 +1,19 @@
+{
+  "name": "Cable clip",
+  "size": [30, 16, 12],
+  "bodies": [
+    {
+      "name": "clip",
+      "solids": [
+        { "shape": "box", "size": [30, 16, 4], "at": [0, 0, 0] },
+        { "shape": "box", "size": [14, 16, 12], "at": [0, 0, 0] }
+      ],
+      "cuts": [
+        { "cut": "side_hole", "at": [0, 0], "d": 6, "axis": "y", "z": 8 },
+        { "cut": "box", "at": [0, 0, 8], "size": [4, 16, 4] },
+        { "cut": "hole", "at": [-11, 0], "d": 3.4 },
+        { "cut": "hole", "at": [11, 0], "d": 3.4 }
+      ]
+    }
+  ]
+}

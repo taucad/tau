@@ -11,10 +11,15 @@ struct ModelView: UIViewRepresentable {
     var grid = true
     /// Out of sight behind the room: nothing is drawn.
     var isAway = false
+    /// The picture from the list stands in for the model, which is drawn as deep as the picture until it takes over.
+    var isPictured = false
     let viewpoint: Viewpoint
+    /// The first picture of the model is there.
+    var onSight: () -> Void = {}
     /// Points covered by floating controls, so the model is centred in what is left.
     var bottomInset: CGFloat = 0
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var isCalm
 
     func makeUIView(context: Context) -> ModelCanvas {
         let canvas = ModelCanvas(
@@ -27,6 +32,7 @@ struct ModelView: UIViewRepresentable {
             },
             onLetGo: { [document] in document.endGesture() }
         )
+        canvas.onSight = onSight
         viewpoint.canvas = canvas
         return canvas
     }
@@ -34,11 +40,33 @@ struct ModelView: UIViewRepresentable {
     func updateUIView(_ canvas: ModelCanvas, context: Context) {
         canvas.isAway = isAway
         guard !isAway else { return }
-        canvas.show(document.scene, selection: document.selection, part: document.part, palette: colorScheme == .dark ? .dark : .light, lines: lines, grid: grid)
+        canvas.isPictured = isPictured && !isCalm
+        canvas.accessibilityLabel = "Model of \(document.project.name)"
+        canvas.accessibilityValue = document.isolatedTitle.map { "\($0) shown alone" } ?? document.selectedTitle.map { "\($0) selected" }
+        canvas.show(document.shown, selection: document.marked.selection, parts: document.marked.parts, look: document.look, palette: colorScheme == .dark ? .dark : .light, lines: lines, grid: grid)
         canvas.bottomInset = bottomInset
     }
 
     static func dismantleUIView(_ canvas: ModelCanvas, coordinator: ()) { canvas.stop() }
+
+    /// What the bar covers at rest.
+    static let restInset: CGFloat = 60
+
+    /// How much of the height a model may have: as much as the view is wide, and in a low view no more than the rows of
+    /// buttons above and below leave.
+    static func shape(of size: CGSize) -> CGFloat {
+        let height = max(size.height, 1)
+        return min(size.width / height, max(1 - 2 * restInset / height, 0.4))
+    }
+
+    /// Where a square picture of a model lies exactly over the model, when the viewer has just opened in a part of the
+    /// window. Both are drawn from the same side and framed by the same rule (`Camera.framing`).
+    static func square(in region: CGRect) -> CGRect {
+        let rise = CGFloat(tan(Camera.fieldOfView / 2))
+        let shape = Self.shape(of: region.size)
+        let side = shape * region.height * sqrt((1 + rise * rise) / (1 + rise * rise * shape * shape))
+        return CGRect(x: region.midX - side / 2, y: region.midY - restInset / 2 - side / 2, width: side, height: side)
+    }
 }
 
 /// Where the viewer looks from, for the room to take the model over from it.
@@ -60,9 +88,12 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     private let onSelect: (Instance?) -> Void
     private let onWork: (String, Double) -> Void
     private let onLetGo: () -> Void
+    /// Called once, when the first picture with a model on it is drawn.
+    var onSight: (() -> Void)?
     private var scene: ModelScene?
     private var selection: Range<UInt32>?
-    private var part: String?
+    private var parts: Set<String> = []
+    private var look: Int?
     private var palette = Renderer.Palette.light
     private var (lines, grid) = (true, true)
     private var drawing = Renderer.Drawing()
@@ -78,16 +109,28 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     private var goal = Camera()
     /// How much is seen at once, on its way to what is asked for.
     private var rise = Camera().rise
+    /// How much of the way up from the bar is the picture's (`Camera.lift`), and not the camera's.
+    private var lift: Float = 0
     /// Asked for by the room, so that both pictures show the same depth. `nil` is as usual.
     var wide: Float? {
         didSet { if wide != oldValue { wake() } }
     }
-    var isWidened: Bool { rise == goalRise }
+    /// As deep as a square picture of the model, which is taken from nearer by than a tall view looks from.
+    var isPictured = false {
+        didSet { if isPictured != oldValue { wake() } }
+    }
+    var isWidened: Bool { rise == goalRise && lift == goalLift }
+    /// From as near as a picture of the model is taken, a camera that slides would see another side of it.
+    private var goalLift: Float { isPictured ? 1 : 0 }
     private var goalRise: Float {
         let usual = Camera().rise
         // As near as that, but never inside the model.
         let radius = max(length(drawing.high - drawing.low) / 2, 0.5)
-        return max(usual, min(wide ?? usual, goal.distance * usual / (radius * 1.2)))
+        return max(usual, min(isPictured ? pictureRise : wide ?? usual, goal.distance * usual / (radius * 1.2)))
+    }
+    private var pictureRise: Float {
+        let half = Camera.fieldOfView / 2
+        return tan(half) * sin(half) / sin(atan(tan(half) * shape))
     }
     private var spin = SIMD2<Float>.zero
     private var isTouched = false
@@ -107,7 +150,12 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     private var run = UUID()
 
     var bottomInset: CGFloat = 0 {
-        didSet { if bottomInset != oldValue { redraw() } }
+        didSet {
+            guard bottomInset != oldValue else { return }
+            // A part shown alone goes on filling what a panel leaves when that opens or closes.
+            if hasFramed, newest?.excerpt != nil { goal.zoom(by: fit(over: bottomInset) / fit(over: oldValue)) }
+            redraw()
+        }
     }
 
     var isAway = false {
@@ -139,9 +187,19 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         isPaused = true
         enableSetNeedsDisplay = false
         isAccessibilityElement = true
-        accessibilityLabel = "Model"
-        accessibilityHint = "Drag to turn, pinch to zoom, tap a part to select it, hold a jointed part to move it"
+        accessibilityHint = "Double-tap to turn it with a finger, or choose an action"
         accessibilityTraits = .allowsDirectInteraction
+        // It fills the screen. Without this a flick to the next button would turn the model, and nobody could leave it.
+        accessibilityDirectTouchOptions = .requiresActivation
+        accessibilityCustomActions = [
+            turn("Turn left", by: [-.pi / 4, 0]), turn("Turn right", by: [.pi / 4, 0]),
+            turn("See more from above", by: [0, .pi / 6]), turn("See more from below", by: [0, -.pi / 6]),
+            UIAccessibilityCustomAction(name: "See all of it") { [weak self] _ in
+                guard let self, !drawing.isEmpty else { return false }
+                frameModel(animated: true)
+                return true
+            },
+        ]
 
         let orbit = UIPanGestureRecognizer(target: self, action: #selector(orbit(_:)))
         orbit.maximumNumberOfTouches = 1
@@ -158,6 +216,15 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         for recognizer in [orbit, pan, pinch, fit, select, work] {
             recognizer.delegate = self
             addGestureRecognizer(recognizer)
+        }
+    }
+
+    private func turn(_ name: String, by angle: SIMD2<Float>) -> UIAccessibilityCustomAction {
+        UIAccessibilityCustomAction(name: name) { [weak self] _ in
+            guard let self else { return false }
+            goal.orbit(by: angle)
+            wake()
+            return true
         }
     }
 
@@ -181,9 +248,10 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         releaseDrawables()
     }
 
-    func show(_ scene: ModelScene?, selection: Range<UInt32>?, part: String?, palette: Renderer.Palette, lines: Bool, grid: Bool) {
+    func show(_ scene: ModelScene?, selection: Range<UInt32>?, parts: Set<String>, look: Int, palette: Renderer.Palette, lines: Bool, grid: Bool) {
         let wasEmpty = drawing.isEmpty
-        if scene?.id != (waiting?.scene ?? self.scene)?.id {
+        let showsOthers = scene?.excerpt?.names != newest?.excerpt?.names
+        if scene?.id != newest?.id {
             waiting = nil
             if let scene, motion?.isFading == true {
                 waiting = (scene, scene.handover.take())
@@ -192,12 +260,16 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
             }
         }
         self.selection = selection
-        self.part = part
+        self.parts = parts
         self.palette = palette
         (self.lines, self.grid) = (lines, grid)
         compose()
         // The view follows a model that appears; after that the person holds the camera.
         if wasEmpty, !drawing.isEmpty { frameModel(animated: hasFramed) }
+        else if let last = self.look, last != look, !drawing.isEmpty { frame(scene?.box(of: selection, parts: parts)) }
+        // A part shown alone fills the view, and so does the whole model after it.
+        else if showsOthers, !drawing.isEmpty { frameModel(animated: true) }
+        self.look = look
         redraw()
     }
 
@@ -218,6 +290,9 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         self.scene = scene
     }
 
+    /// What the picture is, or will be once a fade is over.
+    private var newest: ModelScene? { waiting?.scene ?? scene }
+
     /// The picture is not the newest build yet.
     var isGliding: Bool { motion != nil }
 
@@ -230,15 +305,32 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     }
 
     private func compose() {
-        drawing = renderer.drawing(of: scene, selection: selection, part: part, held: Set(grasp?.handle.parts ?? []), palette: palette, motion: motion)
+        drawing = renderer.drawing(of: scene, selection: selection, parts: parts, held: Set(grasp?.handle.parts ?? []), palette: palette, motion: motion)
     }
 
     private var aspect: Float { Float(bounds.width / max(bounds.height, 1)) }
+    private var shape: Float { Float(ModelView.shape(of: bounds.size)) }
+
+    /// How much of the height a part shown alone may have: what the row of buttons at the top and a panel leave.
+    private func fit(over inset: CGFloat) -> Float {
+        let height = max(bounds.height, 1), top = (window?.safeAreaInsets.top ?? 0) + Theme.target + 10 + Theme.gap
+        return min(shape, max(Float((height - inset - 2 * top) / height), 0.2))
+    }
+
+    /// Move to a part, with some of what is around it, or to the whole model.
+    private func frame(_ box: (low: SIMD3<Float>, high: SIMD3<Float>)?) {
+        guard let box else { return frameModel(animated: true) }
+        goal = shownCamera.framing(low: box.low, high: box.high, aspect: shape)
+        goal.distance *= 1.3
+        wake()
+    }
 
     private func frameModel(animated: Bool) {
-        goal = shownCamera.framing(low: drawing.low, high: drawing.high, aspect: aspect)
-        if !animated { shownCamera = goal }
-        hasFramed = bounds.width > 0
+        let bounds = newest?.build.bounds
+        let low = bounds.flatMap { SIMD3<Float>($0.min) } ?? drawing.low, high = bounds.flatMap { SIMD3<Float>($0.max) } ?? drawing.high
+        goal = shownCamera.framing(low: low, high: high, aspect: newest?.excerpt == nil ? shape : fit(over: bottomInset))
+        if !animated { (shownCamera, rise, lift) = (goal, goalRise, goalLift) }
+        hasFramed = self.bounds.width > 0
         wake()
     }
 
@@ -262,7 +354,7 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         targets = nil
         if !hasFramed, !drawing.isEmpty { frameModel(animated: false) }
         // A narrower view would cut off the sides, as when a panel opens beside it.
-        let shape = min(aspect, 1)
+        let shape = self.shape
         if hasFramed, let framedShape, shape != framedShape { goal.zoom(by: shape / framedShape) }
         framedShape = hasFramed ? shape : nil
         redraw()
@@ -280,6 +372,7 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         }
         shownCamera = shownCamera.isClose(to: goal) ? goal : shownCamera.moved(towards: goal, by: 1 - exp(-18 * elapsed))
         rise = abs(goalRise - rise) < 0.002 ? goalRise : rise + (goalRise - rise) * (1 - exp(-12 * elapsed))
+        lift = abs(goalLift - lift) < 0.002 ? goalLift : lift + (goalLift - lift) * (1 - exp(-12 * elapsed))
         let isResting = !isTouched && spin == .zero && shownCamera == goal && isWidened
 
         // Asking for a drawable while the GPU is behind would block every tap and slider until it catches up.
@@ -304,7 +397,13 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         drawable.whenShown { [onShow, run, rate = preferredFramesPerSecond] in onShow($0, run, rate) }
         let commands = renderer.draw(
             drawing, leaving: leaving, camera: camera, palette: palette, scale: Float(contentScaleFactor), targets: targets,
-            into: drawable.texture, presenting: drawable, lines: lines, grid: grid, onFinish: { [weak self] in self?.isDrawing = false }
+            into: drawable.texture, presenting: drawable, lines: lines, grid: grid,
+            onFinish: { [weak self, hasModel = !drawing.isEmpty] in
+                self?.isDrawing = false
+                guard hasModel, let onSight = self?.onSight else { return }
+                self?.onSight = nil
+                onSight()
+            }
         )
         isDrawing = commands != nil
         if commands != nil { glided = 0 }
@@ -364,8 +463,10 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     /// The camera as drawn, with the model centred above the floating controls.
     var camera: Camera {
         var camera = shownCamera
-        camera.pan(by: [0, Float(-bottomInset / 2)], height: Float(bounds.height))
+        let height = Float(max(bounds.height, 1))
+        camera.pan(by: [0, Float(-bottomInset / 2) * (1 - lift)], height: height)
         camera.widen(to: rise)
+        camera.lift = lift * Float(bottomInset) / height
         return camera
     }
 

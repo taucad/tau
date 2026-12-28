@@ -47,7 +47,7 @@ describe('formal nightly workflow', () => {
     expect(Object.keys(workflow.on).sort()).toEqual(['workflow_call', 'workflow_dispatch']);
     expect(workflow.on).not.toHaveProperty('schedule');
     const call = workflow.on['workflow_call'] as { readonly inputs?: Record<string, unknown> };
-    expect(Object.keys(call.inputs ?? {}).sort()).toEqual(['projects', 'ref', 'seed', 'uncached']);
+    expect(Object.keys(call.inputs ?? {}).sort()).toEqual(['checker', 'projects', 'ref', 'seed', 'uncached']);
     // Dispatches share one group; a caller (the queue, the release gate) passes `ref`.
     expect(workflow.concurrency).toEqual({
       group: `formal-nightly\${{ inputs.ref && format('-{0}-{1}', inputs.ref, github.run_id) || '' }}`,
@@ -140,6 +140,21 @@ describe('formal nightly check shards and cache', () => {
     expect(callers('.github/workflows/release-gate.yml').map((job) => job.secrets)).toEqual([undefined]);
   });
 
+  it('should judge with TLC in the merge queue and a dispatch, and repeat with tlx only at the release gate', () => {
+    type Call = { readonly inputs: Record<string, { readonly default?: unknown }> };
+    expect((workflow.on['workflow_call'] as Call).inputs['checker']?.default).toBe('tlc');
+    expect((workflow as { readonly env?: Record<string, string> }).env?.['FORMAL_CHECKER']).toBe(
+      `\${{ inputs.checker || 'tlc' }}`,
+    );
+    const checkerOf = (file: string): unknown[] =>
+      callers(file).map((job) => (job as { readonly with?: Record<string, unknown> }).with?.['checker']);
+    expect(checkerOf('.github/workflows/ci.yml')).toEqual([undefined]);
+    expect(checkerOf('.github/workflows/release-gate.yml')).toEqual(['tlx']);
+    const provision = shard?.steps?.find((candidate) => candidate.name === 'Provision tlx');
+    expect(provision?.if).toBe("inputs.checker == 'tlx' && matrix.tier.target != 'formal:nightly:mutants'");
+    expect(provision?.run).toContain('pnpm nx run formal:setup --tools=tlx');
+  });
+
   it('should cache formal:nightly:check on its specs, the formal runner, the run seconds and the toolchain', () => {
     expect(nx.targetDefaults['formal:nightly:check']).toMatchObject({
       cache: true,
@@ -150,6 +165,7 @@ describe('formal nightly check shards and cache', () => {
         '{workspaceRoot}/tools/formal/src/**/*',
         '{workspaceRoot}/tools/formal/toolchain.lock',
         '{workspaceRoot}/tools/formal/run-seconds.json',
+        { env: 'FORMAL_CHECKER' },
         { runtime: 'node tools/formal/src/cli.ts toolchain-id' },
       ],
       outputs: ['{workspaceRoot}/out/reports/formal/{projectRoot}/nightly'],

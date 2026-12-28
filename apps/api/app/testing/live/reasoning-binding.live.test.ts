@@ -102,9 +102,11 @@ const post = async (
 const question = (limit: number): string =>
   `How many integers from 1 to ${String(limit)} are divisible by 6 or 14 but not by 4? Work it out step by step, then give the number.`;
 
-/** The models the replay rows rely on the control for; Fable 5.2 refuses with or without it. */
+/** The models the replay rows rely on the control for; Fable 5.2, Opus 5.6 and Sonnet 5.6 refuse with or without it. */
 const boundModelIds = [
   'anthropic-claude-fable-5.2',
+  'anthropic-claude-opus-5.6',
+  'anthropic-claude-sonnet-5.6',
   'anthropic-claude-opus-5.5',
   'anthropic-claude-sonnet-5.5',
   'anthropic-claude-haiku-5.5',

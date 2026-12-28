@@ -8,6 +8,8 @@ import { chatComposerTrayClassName } from '@taucad/chat-ui/components/chat-input
 import type { ChatMessageQueueProps } from '@taucad/chat-ui/components/chat-message-queue-view';
 import { ChatMessageQueueView } from '@taucad/chat-ui/components/chat-message-queue-view';
 import { testRunId } from '#services/agent-ids.fixture.js';
+import { askIdSchema } from '@taucad/chat';
+import { messageIdSchema } from '@taucad/project-core/chat-history-id';
 
 /* Send now explains itself with a shared Tooltip, which needs the app's provider. */
 const render = (ui: React.ReactElement): ReturnType<typeof renderBare> => renderBare(ui, { wrapper: TooltipProvider });
@@ -34,7 +36,7 @@ vi.mock('#lib/agent-host-placement.js', () => ({ externalAgentDisplayName: (id: 
 vi.mock('#flags/use-feature.js', () => ({ useFeature: () => false }));
 const { ChatQuestionQueue } = await import('#components/chat/chat-question-queue.js');
 const ask: Ask = {
-  id: 'mount',
+  id: askIdSchema.parse('ask_mount'),
   source: 'tau',
   answerVersion: 2,
   askedAt: new Date(0).toISOString(),
@@ -50,7 +52,7 @@ const ask: Ask = {
   ],
 };
 const items = ['one', 'two'].map<ChatMessageQueueProps['items'][number]>((id) => ({
-  id,
+  id: messageIdSchema.parse(id),
   requestId: testRunId(id),
   message: { id, role: 'user', parts: [{ type: 'text', text: `Update the engine task ${id}` }] },
 }));

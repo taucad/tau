@@ -17,6 +17,8 @@
 
 /* oxlint-disable no-bitwise -- Jujutsu's change-id rendering packs and unpacks nibbles. */
 
+import { changeIdSchema } from '#change-id.js';
+import type { ChangeId } from '#change-id.js';
 import { assertObjectFormat, bytesToHex, concatBytes, digest, objectIdByteLength } from '#object-hash.js';
 import type { ObjectFormat } from '#object-hash.js';
 import { treeIdSchema } from '@taucad/project-core/checkout-id';
@@ -95,8 +97,8 @@ export type DecodedCommit = Readonly<{
   author: GitSignature;
   committer: GitSignature;
   message: string;
-  /** Rendered Jujutsu change id, or `undefined` when the commit predates Tau. */
-  changeId: string | undefined;
+  /** Rendered Jujutsu change id, or `undefined` when the commit has none, or a header that is not one. */
+  changeId: ChangeId | undefined;
   conflictedTrees: readonly string[] | undefined;
   conflictLabels: readonly string[] | undefined;
 }>;
@@ -209,7 +211,7 @@ const parseSignature = (value: string): GitSignature => {
  * @returns The 32-character reverse-hex rendering.
  * @public
  */
-export const renderChangeId = (changeId: Uint8Array<ArrayBuffer>): string => {
+export const renderChangeId = (changeId: Uint8Array<ArrayBuffer>): ChangeId => {
   if (changeId.length !== 16) {
     throw new GitObjectError('INVALID_COMMIT', 'A Jujutsu change id is 16 bytes.');
   }
@@ -217,7 +219,7 @@ export const renderChangeId = (changeId: Uint8Array<ArrayBuffer>): string => {
   for (const byte of changeId) {
     rendered += changeIdAlphabet[byte >>> 4]! + changeIdAlphabet[byte & 0x0f]!;
   }
-  return rendered;
+  return changeIdSchema.parse(rendered);
 };
 
 /**
@@ -228,7 +230,7 @@ export const renderChangeId = (changeId: Uint8Array<ArrayBuffer>): string => {
  * @public
  */
 export const parseChangeId = (rendered: string): Uint8Array<ArrayBuffer> => {
-  if (rendered.length !== 32 || ![...rendered].every((character) => changeIdAlphabet.includes(character))) {
+  if (!changeIdSchema.safeParse(rendered).success) {
     throw new GitObjectError('INVALID_COMMIT', 'Invalid rendered Jujutsu change id.');
   }
   const bytes = new Uint8Array(new ArrayBuffer(16));
@@ -429,6 +431,7 @@ export const decodeCommit = (body: Uint8Array<ArrayBuffer>): DecodedCommit => {
   if (!treeId.success) {
     throw new GitObjectError('INVALID_COMMIT', 'Commit object names a tree that is not a Git object id.');
   }
+  const changeId = changeIdSchema.safeParse(headers.get('change-id')?.[0]);
   const labels = headers.get('jj:conflict-labels')?.[0];
   const trees = headers.get('jj:trees')?.[0];
   return Object.freeze({
@@ -437,7 +440,7 @@ export const decodeCommit = (body: Uint8Array<ArrayBuffer>): DecodedCommit => {
     author: parseSignature(author),
     committer: parseSignature(committer),
     message: text.slice(separator + 2),
-    changeId: headers.get('change-id')?.[0],
+    changeId: changeId.data,
     conflictLabels: labels === undefined ? undefined : Object.freeze(labels.split('\n').filter((line) => line !== '')),
     conflictedTrees: trees === undefined ? undefined : Object.freeze(trees.split(' ')),
   });

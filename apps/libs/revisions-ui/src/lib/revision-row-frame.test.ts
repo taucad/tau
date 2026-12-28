@@ -11,7 +11,6 @@ const tree = 'd'.repeat(40);
 const row = (over: Partial<RevisionRowFrame> = {}): RevisionRowFrame => ({
   revisionNumber: 2,
   revisionId: head,
-  changeId: 'change-1',
   treeId: tree,
   who: { kind: 'unrecorded', authorName: 'Ada' },
   source: 'agent',

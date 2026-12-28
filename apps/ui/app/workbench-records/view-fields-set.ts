@@ -7,11 +7,12 @@
  * exception this device could not store are returned, and the agent path warns about them.
  */
 import { tauViewDefaults, viewFieldPaths, viewRecordV1Defaults } from '@taucad/workbench';
-import type { ViewFieldPath, ViewFieldValues } from '@taucad/workbench';
+import type { ViewFieldPath, ViewFieldValues, WorkbenchViewId } from '@taucad/workbench';
 import type { PersonalViewDefaults } from '@taucad/preferences';
 import type { SectionWriteResult } from '#preferences/section-store.js';
 import { personRecordStores } from '#preferences/person-record.store.js';
 import { viewExceptions } from '#workbench-records/view-exceptions.js';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 
 const hasPersonalDefault = (defaults: PersonalViewDefaults, leaf: ViewFieldPath): boolean =>
   (defaults as Readonly<Partial<Record<ViewFieldPath, unknown>>>)[leaf] !== undefined;
@@ -35,11 +36,11 @@ export const isViewFieldException = <Leaf extends ViewFieldPath>(
 
 /** The ports the exception rule reads and writes. */
 export type ViewFieldExceptionPorts = Readonly<{
-  projectId: string;
+  projectId: WorkingCopyId;
   /** The person's own view defaults on this device, read at the moment of the write. */
   personDefaults: () => PersonalViewDefaults;
-  addException: (projectId: string, viewId: string, leaf: ViewFieldPath) => SectionWriteResult;
-  removeException: (projectId: string, viewId: string, leaf: ViewFieldPath) => SectionWriteResult;
+  addException: (projectId: WorkingCopyId, viewId: WorkbenchViewId, leaf: ViewFieldPath) => SectionWriteResult;
+  removeException: (projectId: WorkingCopyId, viewId: WorkbenchViewId, leaf: ViewFieldPath) => SectionWriteResult;
 }>;
 
 /**
@@ -53,7 +54,7 @@ export type ViewFieldExceptionPorts = Readonly<{
  */
 export const recordViewFieldException = <Leaf extends ViewFieldPath>(
   ports: ViewFieldExceptionPorts,
-  viewId: string,
+  viewId: WorkbenchViewId,
   [leaf, value]: readonly [Leaf, ViewFieldValues[Leaf]],
 ): SectionWriteResult =>
   isViewFieldException(ports.personDefaults(), leaf, value)
@@ -71,7 +72,7 @@ export const recordViewFieldException = <Leaf extends ViewFieldPath>(
  */
 export const markViewFieldsSet = (
   ports: ViewFieldExceptionPorts,
-  viewId: string,
+  viewId: WorkbenchViewId,
   fields: Readonly<Partial<ViewFieldValues>>,
 ): ViewFieldPath[] => {
   const unsaved: ViewFieldPath[] = [];
@@ -91,7 +92,7 @@ export const markViewFieldsSet = (
  * @returns The leaves whose exception this device could not store; each is warned about, as the worker gets no reply.
  */
 export const markDeviceViewFieldsSet = (
-  set: Readonly<{ projectId: string; viewId: string; fields: Readonly<Partial<ViewFieldValues>> }>,
+  set: Readonly<{ projectId: WorkingCopyId; viewId: WorkbenchViewId; fields: Readonly<Partial<ViewFieldValues>> }>,
 ): ViewFieldPath[] => {
   const unsaved = markViewFieldsSet(
     {

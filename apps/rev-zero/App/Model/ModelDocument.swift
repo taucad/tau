@@ -3,7 +3,7 @@ import Metal
 import Observation
 import RevZeroCore
 
-/// The open project: its files and values, and the newest geometry built from them.
+/// An open project, on the screen or off it: its files and values, and the newest geometry built from them.
 ///
 /// Every change goes through `change`, which records an undo step, saves and asks for a build. The order
 /// of builds is decided by `buildScheduleStep`, which is proved in `core/proofs`.
@@ -12,21 +12,35 @@ final class ModelDocument: Identifiable {
     private(set) var project: Project
     /// The text of every file of the model, by path. Most models have one.
     private(set) var files: [String: String]
+    /// While the newest text cannot be read these are the last that could be, like the geometry on screen.
     private(set) var parameters: [Parameter] = []
     private(set) var outline: [OutlineNode] = []
     private(set) var scene: ModelScene?
+    /// What the viewer and the room show: `scene`, or the parts of it that are shown alone.
+    private(set) var shown: ModelScene?
+    /// The names of those parts. Empty while the whole model is shown.
+    private(set) var isolated: Set<String> = []
     /// Why the newest text did not build. The last good geometry stays on screen.
     private(set) var failure: String?
     private(set) var schedule = buildScheduleInitial()
     /// Counts every change, so an edit prepared against older text can be refused.
     private(set) var revision: UInt64 = 0
+    /// The revision that last changed each file, by its path, and each value, by its name after a `=`. A change prepared
+    /// against older ones of what it writes is refused where several agents work on the model.
+    @ObservationIgnored private(set) var versions: [String: UInt64] = [:]
     /// Bytes of the statement the person tapped, in the model or in the tree.
     var selection: Range<UInt32>?
-    /// The name of the assembly part the person tapped, which has no statement of its own.
-    var part: String?
+    /// The names of the parts the person tapped: one of them, or every copy of one. They say more than `selection`, which
+    /// is the statement that made them if the model is written as steps.
+    var parts: Set<String> = []
+    /// Counts the requests to bring what is selected into view, or the whole model when nothing is.
+    var look = 0
+    /// The viewer shows the model, and nothing has to stand in for it any more.
+    var isInSight = false
 
     @ObservationIgnored let engine: EngineHost
     @ObservationIgnored let measurements: Measurements
+    @ObservationIgnored let keeper: VersionKeeper
     @ObservationIgnored private let store: ProjectStore
     @ObservationIgnored private var undoSteps: [Snapshot] = []
     @ObservationIgnored private var redoSteps: [Snapshot] = []
@@ -41,7 +55,7 @@ final class ModelDocument: Identifiable {
     @ObservationIgnored private var waiting: [CheckedContinuation<Void, Never>] = []
 
     /// What the disk holds, so that only what changed is written.
-    @ObservationIgnored private var written: [String: String]
+    @ObservationIgnored private var written: (files: [String: String], project: Project)
 
     private struct Snapshot {
         var files: [String: String]
@@ -57,44 +71,150 @@ final class ModelDocument: Identifiable {
     private(set) var canUndo = false
     private(set) var canRedo = false
 
-    init(project: Project, files: [ProjectFile], store: ProjectStore, device: any MTLDevice, measurements: Measurements) {
+    /// - Parameters:
+    ///   - engine: One that has these files already.
+    ///   - scene: The model as it was when the project was left, to be shown until the engine has built it.
+    init(
+        project: Project, files: [ProjectFile], store: ProjectStore, device: any MTLDevice, measurements: Measurements,
+        engine: EngineHost? = nil, scene: ModelScene? = nil
+    ) {
         self.project = project
         self.store = store
         self.measurements = measurements
+        keeper = VersionKeeper(of: project.id, in: store)
         isPictured = store.isPictured(project)
-        // Anything else in the folder is for the engine to read, and stays as it is.
-        let texts: [String: String] = files.reduce(into: [:]) { texts, file in
+        let texts = Self.texts(of: files, in: project)
+        written = (texts, project)
+        versions = Dictionary(uniqueKeysWithValues: (Array(texts.keys) + project.overrides.keys.map { "=\($0)" }).map { ($0, 1) })
+        revision = 1
+        self.files = texts.merging([project.start: ""]) { text, _ in text }
+        self.engine = engine ?? EngineHost(device: device, project: project, files: files, scene: scene)
+        readSource()
+        keeper.onLanded = { [weak self] in await self?.takeLanded() }
+        if let scene { take(scene) }
+    }
+
+    /// Anything else in the folder is for the engine to read, and stays as it is.
+    nonisolated static func texts(of files: [ProjectFile], in project: Project) -> [String: String] {
+        files.reduce(into: [:]) { texts, file in
             guard modelPath(path: file.path) == file.path || file.path == project.start else { return }
             texts[file.path] = file.bytes.flatMap { String(data: $0, encoding: .utf8) }
         }
-        written = texts
-        self.files = texts.merging([project.start: ""]) { text, _ in text }
-        engine = EngineHost(device: device, project: project, files: files)
-        readSource()
     }
 
     /// Show the model. The engine answers from disk when nothing changed since it was last built.
     func open() {
+        // The app may have ended before it recorded the last changes, and a project from before versions has none.
+        keeper.recordSoon()
         if !isEmpty { advance(.changed) }
+    }
+
+    // MARK: - What another device has instead
+
+    /// Take the other device's changes where both had changed something, or keep what is shown. Either is an answer, and
+    /// the first can be undone like any change.
+    func choose(_ asked: OtherVersion, takesOther: Bool) async throws {
+        await saveNow()
+        // As it is with everything that was changed since it was asked.
+        guard let question = await keeper.asked(), question.version == asked.version else { return }
+        if takesOther {
+            let (other, all) = try await store.other(question, of: id)
+            let texts = Self.texts(of: all, in: other)
+            try await store.put(question.files.filter { modelPath(path: $0.path) != $0.path && $0.path != ProjectParts.manifest && !$0.path.hasPrefix(".") }, in: id)
+            if other.name != project.name { project.name = other.name }
+            change(files: texts, start: other.start, overrides: other.overrides)
+            await saveNow()
+        }
+        await keeper.answer(question)
     }
 
     // MARK: - Selection
 
     /// Select what a tap met, or nothing.
     func select(_ instance: Instance?) {
-        part = instance?.name
+        parts = instance?.name.map { [$0] } ?? []
         selection = instance.flatMap { instance in
-            guard instance.name == nil, let start = instance.sourceStart, let end = instance.sourceEnd, start < end else { return nil }
+            guard let start = instance.sourceStart, let end = instance.sourceEnd, start < end else { return nil }
             return start..<end
         }
     }
 
     /// The selected part in plain words.
     var selectedTitle: String? {
-        // An edit can take the part away.
-        if let part { return scene?.build.instances.contains { $0.name == part } == true ? Naming.part(part).title ?? project.name : nil }
+        if !parts.isEmpty { return title(of: parts) }
         guard let selection else { return nil }
         return outline.last { $0.start <= selection.lowerBound && selection.upperBound <= $0.end }.map { Naming.operation($0).title }
+    }
+
+    private func title(of names: Set<String>) -> String? {
+        // An edit can take the part away.
+        guard let name = names.first, let line = scene?.build.parts.first(where: { $0.names.contains(name) }) else { return nil }
+        return names.count == 1 ? Naming.part(name).title ?? project.name : "\(Naming.words(line.title)) × \(names.count)"
+    }
+
+    /// The parts list has rows that can be shown alone. A model written as steps lists its parts only if it repeats one.
+    var listsSeveralParts: Bool {
+        guard let parts = scene?.build.parts, parts.count > 1 else { return false }
+        return project.isAssembly || !project.hasOutline || parts.contains { $0.names.count > 1 }
+    }
+
+    // MARK: - Parts shown alone
+
+    /// What is shown alone, in plain words.
+    var isolatedTitle: String? { title(of: isolated) }
+
+    /// What to mark in the picture. Where nothing else is shown a mark says nothing, and hides how the part looks.
+    var marked: (selection: Range<UInt32>?, parts: Set<String>) {
+        !isolated.isEmpty && parts == isolated ? (nil, []) : (selection, parts)
+    }
+
+    /// What a tap on a part in the list does: show it alone, or go back when it is.
+    func toggleAlone(_ names: Set<String>) {
+        if parts == names, isolated == names || scene?.hasMore(than: names) != true { return showWhole() }
+        selection = nil
+        parts = names
+        isolate(names)
+    }
+
+    /// Back to the whole model. One of the parts that was tapped in the picture meanwhile stays selected.
+    func showWhole() {
+        if isolated.isEmpty || parts == isolated { (selection, parts) = (nil, []) }
+        isolate([])
+    }
+
+    /// What the rows of the parts list are called.
+    var listedTitles: [String] { (scene?.build.parts ?? []).map { Naming.words($0.title) } }
+
+    /// The same as a tap in the list, for the assistant. No name is the whole model. False when there is no such part.
+    func showAlone(partTitled title: String) -> Bool {
+        if title.isEmpty {
+            showWhole()
+            return true
+        }
+        // It may say the number too, as in "Bolt × 8".
+        let name = title.split(separator: " × ").first.map(String.init) ?? title
+        guard let place = listedTitles.firstIndex(where: { $0.localizedCaseInsensitiveCompare(name) == .orderedSame }),
+              let part = scene?.build.parts[place]
+        else { return false }
+        if isolated != Set(part.names) || parts != isolated { toggleAlone(Set(part.names)) }
+        return true
+    }
+
+    private func isolate(_ names: Set<String>) {
+        guard names != isolated, let scene else { return }
+        isolated = scene.hasMore(than: names) ? names : []
+        shown = scene.showing(isolated, after: shown)
+    }
+
+    /// A new build, with the same parts shown alone as long as it has them.
+    private func take(_ scene: ModelScene) {
+        if !isolated.isEmpty {
+            let names = scene.names(for: isolated, in: self.scene)
+            if parts == isolated { parts = names }
+            isolated = scene.hasMore(than: names) ? names : []
+        }
+        self.scene = scene
+        shown = scene.showing(isolated, after: shown)
     }
 
     // MARK: - Changes
@@ -152,20 +272,21 @@ final class ModelDocument: Identifiable {
         write(files, start: project.start)
     }
 
-    /// Replace the text of a model that is one file, which may change the language it is in.
-    func write(_ source: String, startingIn start: String) {
+    /// The files with other text for a model that is one file, which may change the language it is in.
+    func replaced(by source: String, startingIn start: String) -> (files: [String: String], start: String) {
         var files = files
         files[project.start] = nil
         files[start] = source
-        write(files, start: start)
+        return (files, start)
     }
 
-    /// Replace the model's files, and say which one it starts in. Values for parameters that no longer exist go with them.
+    /// Replace the model's files, and say which one it starts in. Values for parameters that no longer exist go with them,
+    /// but text that cannot be read says nothing about which exist.
     func write(_ files: [String: String], start: String) {
         // An assembly's parameters depend on its other files, so the engine needs those first.
         engine.setFiles(files, start: start, insteadOf: self.files)
-        let names = Set(engine.controls(source: files[start] ?? "").map(\.name))
-        change(files: files, start: start, overrides: project.overrides.filter { names.contains($0.key) })
+        let names = engine.controls(source: files[start] ?? "").map { Set($0.map(\.name)) }
+        change(files: files, start: start, overrides: project.overrides.filter { names?.contains($0.key) ?? true })
     }
 
     func undo() { restore(from: \.undoSteps, to: \.redoSteps) }
@@ -184,15 +305,74 @@ final class ModelDocument: Identifiable {
         save()
     }
 
+    /// An answer that is word for word the one just above it is not said twice. What was done for it goes to that one.
     func say(_ entry: ChatEntry) {
-        project.chat.append(entry)
+        if entry.role == .assistant, entry.question == nil, entry.asks == nil, let last = project.chat.last,
+           last.role == .assistant, last.question == nil, last.asks == nil, last.text == entry.text {
+            if let work = entry.work { project.chat[project.chat.count - 1].work = last.work?.joined(with: work) ?? work }
+        } else {
+            project.chat.append(entry)
+        }
+        save()
+    }
+
+    /// Nothing was said at the end of this work, so it stays with the request it was for.
+    func keep(_ work: WorkLog) {
+        guard let place = project.chat.lastIndex(where: { $0.role == .person }) else { return }
+        project.chat[place].work = work
+        save()
+    }
+
+    /// What became of the assistant's own question.
+    @discardableResult
+    func settle(_ id: ChatEntry.ID, _ event: QuestionEvent, answer: String? = nil) -> QuestionEffect {
+        guard let place = project.chat.firstIndex(where: { $0.id == id }), let effect = project.chat[place].question?.take(event) else { return .refuse }
+        guard effect != .refuse else { return effect }
+        if let answer {
+            project.chat[place].question?.answer = answer
+            project.chat[place].question?.answeredAt = .now
+        }
+        save()
+        return effect
+    }
+
+    /// The assistant's newest question that nobody has answered.
+    var openQuestion: ChatEntry? { project.chat.last { $0.question?.isOpen == true } }
+
+    /// The newest request goes to a model on this device after all.
+    func keepRequestHere() {
+        guard let place = project.chat.lastIndex(where: { $0.role == .person }) else { return }
+        project.chat[place].staysHere = true
         save()
     }
 
     /// The end of a drag: the next change starts a new undo step.
-    func endGesture() { gesture = nil }
+    func endGesture() {
+        guard gesture != nil else { return }
+        gesture = nil
+        keeper.recordSoon()
+    }
+
+    /// Whether a finger is on a control.
+    var isHeld: Bool { gesture != nil }
 
     private var snapshot: Snapshot { Snapshot(files: files, start: project.start, overrides: project.overrides) }
+
+    /// The files and values, as `versions` names them, that are not the same in both.
+    private static func differences(_ one: Snapshot, _ other: Snapshot) -> [String] {
+        let files = Set(one.files.keys).union(other.files.keys).filter { one.files[$0] != other.files[$0] }
+        let values = Set(one.overrides.keys).union(other.overrides.keys).filter { one.overrides[$0] != other.overrides[$0] }
+        return files + values.map { "=\($0)" }
+    }
+
+    /// Whether files, or values, can be written by somebody who read what `seen` says: nobody has changed any of them since.
+    func takes(_ files: [String: String], seen: [String: UInt64]) -> Bool {
+        takes(Set(files.keys).union(self.files.keys).filter { files[$0] != self.files[$0] }, seen: seen)
+    }
+
+    func takes(_ names: some Sequence<String>, seen: [String: UInt64]) -> Bool {
+        changeLands(written: names.map { Written(base: seen[$0] ?? 0, current: versions[$0] ?? 0) })
+    }
 
     /// What is left out stays as it is.
     private func change(files: [String: String]? = nil, start: String? = nil, overrides: [String: String]? = nil, gesture: String? = nil) {
@@ -219,6 +399,8 @@ final class ModelDocument: Identifiable {
 
     private func apply(_ snapshot: Snapshot) {
         let textChanged = snapshot.files != files || snapshot.start != project.start
+        revision += 1
+        for key in Self.differences(snapshot, self.snapshot) { versions[key] = revision }
         if textChanged { engine.setFiles(snapshot.files, start: snapshot.start, insteadOf: files) }
         files = snapshot.files
         project.start = snapshot.start
@@ -227,7 +409,6 @@ final class ModelDocument: Identifiable {
         isPictured = false
         canUndo = !undoSteps.isEmpty
         canRedo = !redoSteps.isEmpty
-        revision += 1
         if textChanged {
             readSource()
             // Byte ranges moved with the text. A drag in the tree keeps its row, which has the same start.
@@ -238,7 +419,7 @@ final class ModelDocument: Identifiable {
     }
 
     private func readSource() {
-        parameters = engine.controls(source: source)
+        if let readable = engine.controls(source: source) { parameters = readable }
         outline = project.hasOutline ? modelOutline(source: source) : []
     }
 
@@ -259,7 +440,7 @@ final class ModelDocument: Identifiable {
         schedule = step.next
         switch result {
         case .success(let scene) where step.show:
-            self.scene = scene
+            take(scene)
             failure = nil
         case .failure(let error): failure = message(for: error)
         default: break
@@ -294,6 +475,7 @@ final class ModelDocument: Identifiable {
 
     /// Writes half a second after the last change, so a drag is one write.
     private func save() {
+        keeper.edited()
         saving?.cancel()
         saving = Task { [weak self] in
             do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
@@ -306,6 +488,7 @@ final class ModelDocument: Identifiable {
         savingGeometry = Task { [weak self, engine] in
             do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
             self?.scene?.handover.take()
+            self?.shown?.handover.take()
             await engine.save()
         }
     }
@@ -323,26 +506,61 @@ final class ModelDocument: Identifiable {
     func saveNow() async {
         saving?.cancel()
         saving = nil
-        let (before, now) = (written, files)
+        let edit = await keeper.willSave()
+        let (before, now) = (written, (files: files, project: project))
         // Set before the wait, so that a save which starts meanwhile goes on from this one.
         written = now
+        var isSaved = false
         do {
-            try await store.save(project, writing: now.filter { before[$0.key] != $0.value }, removing: before.keys.filter { now[$0] == nil })
+            try await store.save(
+                now.project, writing: now.files.filter { before.files[$0.key] != $0.value }, removing: before.files.keys.filter { now.files[$0] == nil }
+            )
+            isSaved = true
         } catch {
             written = before
             failure = "This project could not be saved: \(error.localizedDescription)"
         }
+        keeper.didSave(edit, isSaved)
     }
+
+    /// The files are of another version now, with what other devices made. It is one change, which can be undone like any
+    /// other. Whatever the person changed while the files were written stays theirs.
+    private func takeLanded() async {
+        guard let (landed, texts) = try? await store.again(id) else { return }
+        let before = written
+        written = (texts, landed)
+        var files = texts
+        for path in Set(self.files.keys).union(before.files.keys) where self.files[path] != before.files[path] {
+            guard let mine = self.files[path], let theirs = texts[path], let old = before.files[path] else {
+                files[path] = self.files[path]
+                continue
+            }
+            files[path] = bringText(old: old, first: mine, other: theirs)
+        }
+        var overrides = landed.overrides
+        for name in Set(project.overrides.keys).union(before.project.overrides.keys) where project.overrides[name] != before.project.overrides[name] {
+            overrides[name] = project.overrides[name]
+        }
+        if project.name == before.project.name { project.name = landed.name }
+        let start = project.start == before.project.start ? landed.start : project.start
+        change(files: files, start: files[start] == nil ? project.start : start, overrides: overrides)
+    }
+
+    /// Off the screen it keeps only what its newest model needs.
+    func stand(behind isBehind: Bool) { Task { [engine] in await engine.stand(behind: isBehind) } }
 
     /// The project is going away: a build still running is of no use to anyone.
     func stop() {
         resting?.cancel()
+        keeper.stop()
         engine.stop()
     }
 
     /// Save everything, including the picture for the project list and the finished geometry.
     func close(thumbnail: Data?) async {
+        gesture = nil
         await saveNow()
+        await keeper.record()
         if let thumbnail { try? await store.saveThumbnail(thumbnail, of: id) }
         savingGeometry?.cancel()
         await engine.save()
@@ -357,6 +575,7 @@ nonisolated func message(for error: any Error) -> String {
     case EngineError.Geometry(let reason): reason
     case EngineError.StaleEdit: "That value changed a moment ago. Try again."
     case EngineError.Internal: "The model engine stopped. Your project is safe; undo the last change or try again."
+    case SigningError.Form: "The signature could not be made."
     default: error.localizedDescription
     }
 }

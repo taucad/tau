@@ -105,8 +105,7 @@ pub(crate) fn plain(name: String, text: &str) -> Option<Parameter> {
     Some(Parameter { name, group: String::new(), summary: None, literal: literal(&value), control })
 }
 
-/// The same literal as JSON, for models that are not written in OpenSCAD.
-#[cfg(feature = "replicad")]
+/// The same literal as JSON, for models that are not written in OpenSCAD and for the files a project shares.
 pub(crate) fn json(text: &str) -> Option<String> {
     let value = literal(&customizer::parse_value(text)?);
     // A literal differs from JSON only in the control characters a string may hold as they are.

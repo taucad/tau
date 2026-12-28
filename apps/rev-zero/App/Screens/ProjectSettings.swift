@@ -31,14 +31,15 @@ struct ProjectSettings: View {
                     Section {
                         VStack(spacing: Theme.gap) {
                             ProjectPicture(project: project)
-                            Text(project.name).font(.title3.weight(.semibold)).multilineTextAlignment(.center)
+                            Text(project.name).styled(.title).multilineTextAlignment(.center)
                             Picker("Part", selection: $tab) { ForEach(Tab.allCases) { Text($0.title).tag($0) } }
                                 .pickerStyle(.segmented) // NATIVE
                                 .labelsHidden()
                                 .padding(.top, 8)
                         }
                         .frame(maxWidth: .infinity)
-                        .listRowInsets(EdgeInsets())
+                        // The row is cut to the round corners of a card, even with no card to see. The tabs stay above them.
+                        .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: Theme.gap, trailing: 0))
                         .listRowBackground(Color.clear)
                     }
                     switch tab {
@@ -49,9 +50,7 @@ struct ProjectSettings: View {
                 }
                 .scrollDismissesKeyboard(.interactively)
                 .page("Project settings")
-                .toolbar {
-                    ToolbarItem(placement: .topBarLeading) { Button("Close", systemImage: "xmark") { dismiss() } }
-                }
+                .closes { dismiss() }
             }
         }
         .task(id: Reading(isWanted: tab == .usage, isSignedIn: app.account.isSignedIn)) {
@@ -71,7 +70,7 @@ private struct ProjectPicture: View {
             if let image {
                 Image(uiImage: image).resizable().scaledToFit().padding(8)
             } else {
-                Image(systemName: "cube").font(.title).foregroundStyle(.tertiary)
+                Image(systemName: "cube").placeholder(in: 96)
             }
         }
         .frame(width: 96, height: 96)
@@ -99,6 +98,7 @@ private struct ProjectGeneral: View {
     @FocusState private var isNaming: Bool
 
     var body: some View {
+        if let source = project.source { GitHubSection(project: project, source: source) }
         Section("Name") {
             TextField("Name", text: $name)
                 .focused($isNaming)
@@ -118,6 +118,22 @@ private struct ProjectGeneral: View {
             LabeledContent("Made with", value: project.isAssembly ? "Several models, put together" : project.kernel?.title ?? "A finished file")
             LabeledContent("Started") { Text(project.createdAt, format: .dateTime.day().month().year()) }
             LabeledContent("Last changed") { Text(project.updatedAt, format: .relative(presentation: .named)) }
+        } footer: {
+            if let trouble = app.trouble(in: project.id) { Text(trouble.words) }
+        }
+        Section {
+            Button(project.isPaused ? "Resume project" : "Pause project") {
+                Task { if project.isPaused { await app.resume(project.id) } else { await app.pause(project.id) } }
+            }
+        } footer: {
+            Text(project.isPaused ? "What was under way goes on from where it stopped." : "Stops all work in this project. Nothing starts here again until you resume it.")
+        }
+        if app.flags.contains(.debugging) {
+            Section {
+                NavigationLink("Debug zip") { DebugZipPage(project: project.id) }
+            } footer: {
+                Text("A copy of the project to look into a fault with. The next page says what is in it.")
+            }
         }
         Section {
             Button("Delete project", role: .destructive) { isDeleting = true }
@@ -127,7 +143,7 @@ private struct ProjectGeneral: View {
                         Task { await app.delete(project) }
                     }
                 } message: {
-                    Text("It exists only on this device, so this cannot be undone.")
+                    Text(app.loss(of: [project]))
                 }
         }
     }
@@ -141,6 +157,55 @@ private struct ProjectGeneral: View {
     }
 }
 
+/// The repository the project came from, and the way back to it.
+private struct GitHubSection: View {
+    let project: Project
+    let source: GitHubSource
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        let projects = app.gitHubProjects
+        Section {
+            LabeledContent("Repository", value: "\(source.owner)/\(source.name)")
+            if source.canChange {
+                Picker("Send to", selection: Binding(get: { source.sendsToMain == true }, set: { isMain in Task { await app.note(project.id) { $0.source?.sendsToMain = isMain ? true : nil } } })) {
+                    Text("Own branch").tag(false)
+                    Text(source.main.name).tag(true)
+                }
+                .disabled(projects.sending != nil)
+                Button { Task { await projects.send(project.id, in: app) } } label: {
+                    HStack {
+                        Text("Send changes")
+                        Spacer()
+                        if projects.sending == project.id { ProgressView().accessibilityLabel("Sending") }
+                    }
+                    .contentShape(.rect)
+                }
+                .disabled(projects.sending != nil)
+            }
+            if let outcome = projects.outcomes[project.id] { Text(outcome).styled(.words, .back) }
+            if let page = source.page { Link("See it on GitHub", destination: page) }
+            if let link = source.link { ShareLink("Share a link", item: link) } // NATIVE
+        } header: {
+            Text("GitHub")
+        } footer: {
+            Text("\(hint) \(linkHint)")
+        }
+    }
+
+    private var linkHint: String {
+        source.link == nil
+            ? "There is no link to share, because the folder holds several models and a link cannot say which one."
+            : "A link opens the project as you last opened or sent it, for people who can see the repository."
+    }
+
+    private var hint: String {
+        guard source.canChange else { return "GitHub does not let you change this repository. What you change stays on this device." }
+        guard source.sendsToMain != true else { return "Your changes go straight into \(source.main.name), for everybody who uses the repository." }
+        return "Your changes go to \(source.own.map { "the branch \($0.name)" } ?? "a branch of their own"). The branch \(source.main.name) stays as it is until you take them in on GitHub."
+    }
+}
+
 /// What the assistant gets with every request here.
 private struct ProjectSetup: View {
     let project: Project
@@ -149,6 +214,7 @@ private struct ProjectSetup: View {
     @State private var picksPhotos = false
     @State private var picksFiles = false
     @State private var isAdding = false
+    @State private var picksModel = false
     @State private var problem: String?
 
     var body: some View {
@@ -161,13 +227,30 @@ private struct ProjectSetup: View {
             Text("Instructions")
         }
         Section {
+            Button { picksModel = true } label: {
+                LabeledContent("Model") { Text(project.model == nil ? "As in the settings (\(model))" : model) }.contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .sheet(isPresented: $picksModel) { ModelChooser(project: project.id) { picksModel = false }.environment(app) } // NATIVE
+        } footer: {
+            Text(answers)
+        }
+        Section {
+            Picker("Team", selection: Binding(get: { project.team }, set: { team in Task { await app.note(project.id) { $0.team = team } } })) {
+                Text("As in the settings (\(app.usualTeam.title))").tag(TeamChoice?.none)
+                ForEach(TeamChoice.allCases) { Text($0.title).tag(TeamChoice?.some($0)) }
+            }
+        } footer: {
+            Text("\((project.team ?? app.usualTeam).detail).")
+        }
+        Section {
             ForEach(context) { item in
                 HStack(spacing: Theme.gap) {
                     Image(systemName: item.symbol).frame(width: 28)
                     Text(item.name).lineLimit(1).truncationMode(.middle)
                     Spacer(minLength: 0)
                     Button { Task { await app.remove(item, from: project.id) } } label: {
-                        Image(systemName: "xmark").foregroundStyle(.secondary).frame(width: Theme.target, height: Theme.target).contentShape(.rect)
+                        Image(systemName: "xmark").symbol(in: Theme.target, .back).frame(width: Theme.target, height: Theme.target).contentShape(.rect)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Remove \(item.name)")
@@ -190,13 +273,23 @@ private struct ProjectSetup: View {
             .photosPicker(isPresented: $picksPhotos, selection: $photos, maxSelectionCount: max(1, ContextItem.limit - context.count), matching: .images)
             .fileImporter(isPresented: $picksFiles, allowedContentTypes: ContextItem.kinds, allowsMultipleSelection: true) { add($0) }
             .onChange(of: photos) { addPhotos() }
-            if let problem { Text(problem).font(.footnote).foregroundStyle(.secondary) }
+            if let problem { Text(problem).styled(.detail) }
         } header: {
             Text("Context")
         } footer: {
-            Text("Pictures, notes or data sheets. The assistant gets all of them with every request here, so long ones use more credits.")
+            Text("Pictures, notes or data sheets. The assistant gets all of them with every request here, so long ones use more credits. Models on this device read the words when there is room, and see no pictures.")
         }
     }
+
+    /// What the choice above is for.
+    private var answers: String {
+        let team = project.team ?? app.usualTeam
+        let word = TeamWord(for: team).one
+        guard team.topology?.isLed == true else { return "Answers here, and in every \(word) started here." }
+        return "The usual model and effort of every \(word) here. The assistant can take others for one of them. It leads with this model too, always at low effort."
+    }
+
+    private var model: String { app.models.choice(app.content.pack, in: project).map(app.models.name(of:)) ?? "Auto" }
 
     private func add(_ picked: Result<[URL], any Error>) {
         switch picked {

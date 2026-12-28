@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { defineConfiguration } from '#configuration/configuration.js';
 import { setMachineConfiguration } from '#machines/settings.js';
 import type { MachineSettingsRecord, SavedSettingsValues, SettingsDefinition } from '#machines/settings.js';
+import { machineProfileIdSchema } from '@taucad/types/machine-profile-id';
 
 const schema = z.strictObject({ points: z.array(z.strictObject({ x: z.number() })).optional() });
 const definition = defineConfiguration({ id: 'cam.preferences', version: '1', schema, ui: { version: 1, rjsf: {} } });
@@ -16,14 +17,14 @@ describe('machine settings authoring', () => {
     const record: MachineSettingsRecord = {
       version: 1,
       typeId: 'cnc.router',
-      activeProfile: 'default',
+      activeProfile: machineProfileIdSchema.parse('default'),
       profiles: { default: { name: 'Default', configurations: {} } },
     };
     // @ts-expect-error -- persisted records are deeply readonly.
     record.profiles['default']!.name = 'Changed';
     void setMachineConfiguration({
       settings: record,
-      profileId: 'default',
+      profileId: machineProfileIdSchema.parse('default'),
       definition,
       // @ts-expect-error -- schema-correlated authoring rejects incorrectly typed values.
       values: { points: [{ x: '1' }] },

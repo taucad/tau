@@ -6,6 +6,8 @@
  * the registry and the chat store the library was built with, with nothing mounted (row L7). Each command's own
  * behaviour is pinned through the hook suites, which call it through `useProjectManager()`.
  */
+import { chatNameSchema } from '@taucad/project-core/stored-chat-id';
+import { storedProjectIdSchema } from '@taucad/project-core/stored-project-id';
 import { chatIdSchema } from '@taucad/project-core/chat-id';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { QueryClient } from '@tanstack/react-query';
@@ -47,7 +49,7 @@ const stores = vi.hoisted(() => new WeakMap<WeakKey, readonly unknown[]>());
 const logs = vi.hoisted(() => new Map<string, string>());
 const leases = vi.hoisted(() => ({
   ledElsewhere: undefined as string | undefined,
-  taken: [] as Array<Readonly<{ projectId: string; chatIds: readonly string[] }>>,
+  taken: [] as Array<Readonly<{ scopeId: string; chatIds: readonly string[] }>>,
   released: 0,
 }));
 /* The log's fold is `unsettledLogRun`'s own suite (`@taucad/agent-host`); here a log names its run's state. */
@@ -57,7 +59,7 @@ vi.mock('@taucad/agent-host', async (importOriginal) => ({
     new TextDecoder().decode(bytes) === 'running' ? { runId: 'run_1', state: 'running' } : undefined,
 }));
 vi.mock('@taucad/agent-host/browser', () => ({
-  leaseChatLogs: async (input: { projectId: string; chatIds: readonly string[] }) => {
+  leaseChatLogs: async (input: { scopeId: string; chatIds: readonly string[] }) => {
     if (leases.ledElsewhere !== undefined) {
       return { status: 'led-elsewhere', chatId: leases.ledElsewhere };
     }
@@ -322,7 +324,14 @@ vi.mock('#runtime/project-library-observations.js', async (importOriginal) => ({
   }),
 }));
 
-const chatOf = (id: string): Chat => ({ id, resourceId: p1, name: id, messages: [], createdAt: 0, updatedAt: 0 });
+const chatOf = (id: string): Chat => ({
+  id: chatNameSchema.parse(id),
+  resourceId: storedProjectIdSchema.parse(p1),
+  name: id,
+  messages: [],
+  createdAt: 0,
+  updatedAt: 0,
+});
 
 /** A root file facade whose chat store holds `chats` for every project. */
 const facadeWith = (chats: readonly Chat[]): ProjectLibraryRootFacade => {
@@ -411,7 +420,7 @@ describe('ProjectLibrary project commands (A4a, row L7)', () => {
     logs.set('c1', logWithRun(true));
     const library = createLibrary(registryOf([]), chatSessionsOf({}), [chatOf('c1')]);
     await expect(library.commands.verifyProjectQuiescent(routeIdOf(p1))).resolves.toBeUndefined();
-    expect(leases.taken).toEqual([{ projectId: p1, chatIds: ['c1'] }]);
+    expect(leases.taken).toEqual([{ scopeId: p1, chatIds: ['c1'] }]);
     expect(leases.released).toBe(1);
   });
 
@@ -423,7 +432,7 @@ describe('ProjectLibrary project commands (A4a, row L7)', () => {
       logs.set('c1', logWithRun(true));
       const library = createLibrary(registryOf([]), chatSessionsOf({}), [chatOf('c1')]);
       await expect(library.commands.verifyProjectQuiescent(routeIdOf(minted))).resolves.toBeUndefined();
-      expect(leases.taken).toEqual([{ projectId: minted, chatIds: ['c1'] }]);
+      expect(leases.taken).toEqual([{ scopeId: minted, chatIds: ['c1'] }]);
     } finally {
       separation.routeId = '';
     }
@@ -446,7 +455,7 @@ describe('ProjectLibrary project commands (A4a, row L7)', () => {
     await expect(library.commands.verifyProjectQuiescent(routeIdOf(p1))).rejects.toThrow(
       'The chat "my chat" has a run that has not ended (running).',
     );
-    expect(leases.taken).toEqual([{ projectId: p1, chatIds: ['c1'] }]);
+    expect(leases.taken).toEqual([{ scopeId: p1, chatIds: ['c1'] }]);
   });
 
   it('should refuse a project with no live session while another tab leads one of its chats', async () => {
@@ -1023,7 +1032,7 @@ describe('ProjectCommands.makeSeparateProject (project identity W9, OQ1, OQ22)',
     /* What a separation into p2 wrote before its mark was dropped and its tab closed. */
     copy.files.set(`/projects/${minted}/.tau/project.json`, identityOf(p2));
     for (const chat of copy.chats.values()) {
-      copy.chats.set(chat.id, { ...chat, resourceId: p2 });
+      copy.chats.set(chat.id, { ...chat, resourceId: storedProjectIdSchema.parse(p2) });
     }
     separation.rows.set(minted, { ...separation.rows.get(minted)!, rollingBack: { projectId: p2 } });
 
@@ -1100,7 +1109,7 @@ describe('ProjectCommands.makeSeparateProject (project identity W9, OQ1, OQ22)',
     const copy = separateWith(minted);
     const identityPath = `/projects/${minted}/.tau/project.json`;
     copy.files.set(identityPath, '{ not json');
-    copy.chats.set('c1', { ...copy.chats.get('c1')!, resourceId: p2 });
+    copy.chats.set('c1', { ...copy.chats.get('c1')!, resourceId: storedProjectIdSchema.parse(p2) });
     separation.rows.set(minted, { ...separation.rows.get(minted)!, rollingBack: { projectId: p2 } });
     copy.disk.identityFailure = Object.assign(new Error('I/O error'), { code: 'EIO' });
 

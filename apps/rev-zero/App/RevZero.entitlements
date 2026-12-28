@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- A language model needs more than the usual share of a phone's memory. -->
+	<key>com.apple.developer.kernel.increased-memory-limit</key>
+	<true/>
+	<!-- A link to a version of a project opens here. Each site names this app in its apple-app-site-association file. -->
+	<key>com.apple.developer.associated-domains</key>
+	<array>
+		<string>applinks:tau.new</string>
+		<string>applinks:taucad.dev</string>
+	</array>
+</dict>
+</plist>

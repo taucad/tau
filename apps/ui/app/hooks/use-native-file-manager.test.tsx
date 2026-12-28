@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { workingCopyIdSchema } from '@taucad/project-core/project-id';
+import { exampleId } from '@taucad/ids/testing';
+import { projectIdSchema, workingCopyIdSchema } from '@taucad/project-core/project-id';
 import { act, render, renderHook } from '@testing-library/react';
 import { mock } from 'vitest-mock-extended';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -12,6 +13,9 @@ import {
   useOpenProjectInFileManager,
   useRevealInFileManager,
 } from '#hooks/use-native-file-manager.js';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
+
+const projOne = routeKeyFixture('proj_one');
 
 let bridge: DesktopBridge | undefined;
 let config: ProjectFileSystemConfig | undefined;
@@ -54,7 +58,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   bridge = mock<DesktopBridge>({ directories });
   config = {
-    projectId: 'proj_one',
+    projectId: exampleId(projectIdSchema, 'one'),
     backend: 'node',
     path: '/picked',
     providerBasePath: 'One',
@@ -63,30 +67,30 @@ beforeEach(() => {
 
 describe('revealProjectPathInFileManager', () => {
   it('should reveal a project-relative path under the project folder on disk', async () => {
-    await revealProjectPathInFileManager('proj_one', 'src/./main.ts');
+    await revealProjectPathInFileManager(projOne, 'src/./main.ts');
     expect(mockReveal).toHaveBeenCalledWith('/picked/One/src/main.ts');
   });
 
   it('should reveal the project folder itself for the root path and resolve Home projects', async () => {
     config = {
-      projectId: 'proj_one',
+      projectId: exampleId(projectIdSchema, 'one'),
       backend: 'node',
       providerBasePath: 'projects/One',
     };
-    await revealProjectPathInFileManager('proj_one', '');
+    await revealProjectPathInFileManager(projOne, '');
     expect(mockReveal).toHaveBeenCalledWith('/home/projects/One');
   });
 
   it('should refuse browser-stored projects, escaping paths and hosts without a file manager', async () => {
-    await expect(revealProjectPathInFileManager('proj_one', '../outside')).rejects.toThrow();
+    await expect(revealProjectPathInFileManager(projOne, '../outside')).rejects.toThrow();
     config = {
-      projectId: 'proj_one',
+      projectId: exampleId(projectIdSchema, 'one'),
       backend: 'indexeddb',
       providerBasePath: 'one',
     };
-    await expect(revealProjectPathInFileManager('proj_one', 'main.ts')).rejects.toThrow('stored in the browser');
+    await expect(revealProjectPathInFileManager(projOne, 'main.ts')).rejects.toThrow('stored in the browser');
     bridge = undefined;
-    await expect(revealProjectPathInFileManager('proj_one', 'main.ts')).rejects.toThrow('cannot open');
+    await expect(revealProjectPathInFileManager(projOne, 'main.ts')).rejects.toThrow('cannot open');
     expect(mockReveal).not.toHaveBeenCalled();
   });
 });
@@ -95,11 +99,11 @@ describe('useRevealInFileManager', () => {
   it('should be absent without a native file manager or an open project', () => {
     expect(renderHook(() => useRevealInFileManager(undefined)).result.current).toBeUndefined();
     bridge = undefined;
-    expect(renderHook(() => useRevealInFileManager('proj_one')).result.current).toBeUndefined();
+    expect(renderHook(() => useRevealInFileManager(projOne)).result.current).toBeUndefined();
   });
 
   it('should use the host label and report failures by file name', async () => {
-    const { result } = renderHook(() => useRevealInFileManager('proj_one'));
+    const { result } = renderHook(() => useRevealInFileManager(projOne));
     expect(result.current).toMatchObject({
       label: 'Reveal in Finder',
       icon: 'finder',

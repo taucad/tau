@@ -15,6 +15,8 @@ import {
   storeScreenshotImages,
 } from '#harness/screenshot-attachments.js';
 import type { JsonObject, ProviderMessage } from '#log/event-types.js';
+import { storedRunIdSchema } from '#wire/stored-ids.js';
+import { interruptIdSchema } from '#wire/ids.js';
 
 describe('ToolInputCompatibility', () => {
   it('heals test_model bracket arrays and rooted project paths before validation', () => {
@@ -65,7 +67,7 @@ describe('EagerDispatch', () => {
         throw new DOMException('signal is aborted without reason', 'AbortError');
       },
     };
-    const [tool] = createAgentTools({ registry, runId: 'run-abort' });
+    const [tool] = createAgentTools({ registry, runId: storedRunIdSchema.parse('run-abort') });
     const result = await tool!.execute('call-abort', {}, controller.signal);
     expect(result.details).toMatchObject({
       isError: true,
@@ -85,7 +87,7 @@ describe('EagerDispatch', () => {
         return { content: { errorCode: 'WRITE_FAILED', message: 'Write outcome is known.' }, isError: true };
       },
     };
-    const [tool] = createAgentTools({ registry, runId: 'run-abort' });
+    const [tool] = createAgentTools({ registry, runId: storedRunIdSchema.parse('run-abort') });
     const result = await tool!.execute('call-write', {}, controller.signal);
     expect(result.details).toMatchObject({
       isError: true,
@@ -107,7 +109,7 @@ describe('EagerDispatch', () => {
     };
     const [tool] = createAgentTools({
       registry,
-      runId: 'run-1',
+      runId: storedRunIdSchema.parse('run-1'),
       substitute: async () => ({ content: { cached: true }, isError: false }),
     });
 
@@ -121,7 +123,7 @@ describe('EagerDispatch', () => {
 
   it('forwards the run approval to every registry invocation', async () => {
     const approve = vi.fn<NonNullable<HostToolInvocation['approve']>>(async () => ({
-      interruptId: 'interrupt-1',
+      interruptId: interruptIdSchema.parse('interrupt-1'),
       outcome: 'approved',
     }));
     const seen: Array<HostToolInvocation['approve']> = [];
@@ -132,8 +134,8 @@ describe('EagerDispatch', () => {
         return { content: null, isError: false };
       },
     };
-    const [withApproval] = createAgentTools({ registry, runId: 'run-approval', approve });
-    const [withoutApproval] = createAgentTools({ registry, runId: 'run-approval' });
+    const [withApproval] = createAgentTools({ registry, runId: storedRunIdSchema.parse('run-approval'), approve });
+    const [withoutApproval] = createAgentTools({ registry, runId: storedRunIdSchema.parse('run-approval') });
 
     await withApproval!.execute('call-1', {});
     await withoutApproval!.execute('call-2', {});
@@ -153,7 +155,7 @@ describe('EagerDispatch', () => {
         return { content: 'done', isError: false };
       },
     };
-    const [tool] = createAgentTools({ registry, runId: 'run-progress' });
+    const [tool] = createAgentTools({ registry, runId: storedRunIdSchema.parse('run-progress') });
 
     await tool!.execute('call-progress', {}, undefined, update);
 
@@ -217,7 +219,7 @@ const namedCaptureResult = async (views: readonly string[]) => ({
 });
 
 const captureToolResult = async (views: readonly string[]): Promise<AgentMessage> => {
-  const [tool] = createAgentTools({ registry: captureRegistry(views), runId: 'run-capture' });
+  const [tool] = createAgentTools({ registry: captureRegistry(views), runId: storedRunIdSchema.parse('run-capture') });
   const result = await tool!.execute('call-capture', { targetFile: 'main.scad', angles: [...views] });
   // Restated rather than read off `AgentToolResult`, whose `details` is `any`.
   const details: HostToolExecutionDetails = {
@@ -390,7 +392,7 @@ describe('CaptureToolResults', () => {
         isError: false,
       }),
     };
-    const [tool] = createAgentTools({ registry, runId: 'run-card' });
+    const [tool] = createAgentTools({ registry, runId: storedRunIdSchema.parse('run-card') });
     const result = await tool!.execute('call-card', { targetFile: 'main.scad', angles: ['front'] });
 
     // Live: the model reads the capture and its reference, not the card picture.
@@ -475,7 +477,7 @@ describe('CaptureToolResults', () => {
       list: () => [{ name: 'evaluate_model', description: 'Render', inputSchema: { type: 'object' } }],
       invoke: async () => ({ content: { success: true, status: 'ready' }, isError: false }),
     };
-    const [tool] = createAgentTools({ registry, runId: 'run-1' });
+    const [tool] = createAgentTools({ registry, runId: storedRunIdSchema.parse('run-1') });
 
     const result = await tool!.execute('call-1', { targetFile: 'main.scad' });
 

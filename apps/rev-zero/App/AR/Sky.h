@@ -2,16 +2,22 @@
 
 // How much of the room's light reaches a point of a model or of the floor under it.
 //
-// The model is drawn once from each of `count` directions, spread evenly over the half of the sky above it, into one
+// The model is drawn once from each of 24 directions, spread evenly over the half of the sky above it, into one
 // atlas of small height maps. Each keeps the farthest surface towards the sky and the farthest away from it, so one map
 // answers for its direction and for the opposite one. A point sees the light of a direction when no surface stands
 // between them. Added up, that is the soft shadow of the whole room: dark where parts meet, and inside a hollow.
+//
+// Adding it up takes hundreds of reads, far too many for every pixel of every picture. So it is done ahead, once for
+// each change, for the cells of a grid laid over the model. Each cell keeps how much light is missing there and from
+// which side, and a pixel reads the grid twice, whatever the model. What is worked out ahead is shared out over many
+// pictures (`shade_step`, proved in `core/proofs`).
 //
 // Everything is in millimetres from the middle of the model's box, Z up.
 
 constant int skyColumns = 6;
 constant int skyRows = 4;
 constant int skyTile = 256;
+constant int skyCount = 24;
 /// What the atlas holds where a direction meets no surface.
 constant float skyEmpty = -4;
 
@@ -21,7 +27,6 @@ struct Sky {
     /// Where most of the room's light comes from, and how many times brighter it is than the rest.
     float3 toward;
     float gain;
-    int count;
 };
 
 struct SkyAxis {
@@ -33,7 +38,7 @@ struct SkyAxis {
 };
 
 static inline SkyAxis sky_axis(int index, Sky sky) {
-    float z = (float(index) + 0.5f) / float(sky.count);
+    float z = (float(index) + 0.5f) / float(skyCount);
     float level = sqrt(1.0f - z * z);
     // Steps of the golden angle leave no two directions in line.
     float turn = float(index) * 2.39996323f;
@@ -88,50 +93,103 @@ static inline SkyHit sky_hit(Atlas atlas, int index, SkyAxis axis, float side, f
     return hit;
 }
 
-/// The share of the room's light that reaches a surface point, from 0 to 1. `height` is above the floor, which is dim
-/// close to the model; `taps` are the reads that soften each direction's outline, turned by `noise` from pixel to pixel so
-/// that a few of them do for many.
+// MARK: - The grid
+
+/// The grid lies round the middle of the model's box. Its layers lie side by side in one picture (`shade_grid`).
+struct SkyGrid {
+    /// Cells along each side, and layers in one row of the picture.
+    float4 cells;
+    /// The side of a cell, in millimetres.
+    float size;
+};
+
+constant float2 skyGridPicture = float2(1024.0f, 512.0f);
+
+/// The light that is missing at a point in the air: how much in `x`, and towards which side in the others. The room's
+/// light is taken for a wide soft lobe about a surface's normal, so that these four numbers serve every normal.
 template <typename Atlas>
-static inline float sky_share(Atlas atlas, Sky sky, float3 point, float3 normal, float height, float noise, int taps) {
+static inline float4 sky_missing(Atlas atlas, Sky sky, float3 point) {
+    const int taps = 6;
     float texel = 2.0f * length(sky.box) / float(skyTile);
-    // The facets of a round wall stand a little off the smooth surface that their normals describe.
-    float3 from = point + normal * texel * 0.6f;
-    float start = texel * 0.25f, end = texel * 0.9f;
-    float floorLight = 1.0f - 0.6f * exp(-height / (0.25f * length(sky.box)));
-
-    float total = 1e-4f, lit = 0, blocked = 0, distance = 0;
-    for (int index = 0; index < sky.count; index++) {
+    // The floor is dim close to the model.
+    float floorLight = 1.0f - 0.6f * exp(-max(point.z + sky.box.z, 0.0f) / (0.25f * length(sky.box)));
+    float blocked = 0, distance = 0;
+    for (int index = 0; index < skyCount; index++) {
         SkyAxis axis = sky_axis(index, sky);
-        float side = dot(normal, axis.along) >= 0.0f ? 1.0f : -1.0f;
-        float facing = abs(dot(normal, axis.along));
-        float weight = facing * sky_light(axis.along * side, sky);
-        SkyHit hit = sky_hit(atlas, index, axis, side, from, normal, facing, float2(0.0f, 0.0f));
-        float shade = smoothstep(start, end, hit.above);
-        total += weight;
-        blocked += weight * shade;
-        distance += weight * shade * hit.distance;
-        lit += weight * (1.0f - shade) * (side < 0.0f ? floorLight : 1.0f);
-    }
-    if (blocked <= 0.0f) return lit / total;
-
-    // Neighbouring directions throw their outlines this far apart. Reads on a ring as wide join them into one soft edge.
-    float ring = max(distance / blocked * 1.7f / sqrt(float(sky.count)), texel * 0.7f);
-    lit = 0;
-    for (int index = 0; index < sky.count; index++) {
-        SkyAxis axis = sky_axis(index, sky);
-        float side = dot(normal, axis.along) >= 0.0f ? 1.0f : -1.0f;
-        float facing = abs(dot(normal, axis.along));
-        float weight = facing * sky_light(axis.along * side, sky) * (side < 0.0f ? floorLight : 1.0f);
-        float shade = 0;
-        for (int tap = 0; tap < taps; tap++) {
-            float turn = (float(tap) + float(index) * 0.37f) * 2.39996323f + noise * 6.2831853f;
-            float2 step = float2(cos(turn), sin(turn)) * ring * sqrt((float(tap) + fract(noise * 7.0f + float(index) * 0.618034f)) / float(taps));
-            shade += smoothstep(start, end, sky_hit(atlas, index, axis, side, from, normal, facing, step).above);
+        for (int turned = 0; turned < 2; turned++) {
+            float side = turned == 0 ? 1.0f : -1.0f;
+            SkyHit hit = sky_hit(atlas, index, axis, side, point, axis.along * side, 1.0f, float2(0.0f, 0.0f));
+            float shade = smoothstep(0.0f, texel, hit.above);
+            blocked += shade;
+            distance += shade * hit.distance;
         }
-        lit += weight * (1.0f - shade / float(taps));
     }
-    return lit / total;
+    // Neighbouring directions throw their outlines this far apart. Reads on a ring as wide join them into one soft edge.
+    float ring = max(distance / max(blocked, 1e-6f) * 1.7f / sqrt(float(skyCount)), texel * 0.7f);
+    float4 missing = float4(0.0f, 0.0f, 0.0f, 0.0f);
+    for (int index = 0; index < skyCount; index++) {
+        SkyAxis axis = sky_axis(index, sky);
+        for (int turned = 0; turned < 2; turned++) {
+            float side = turned == 0 ? 1.0f : -1.0f;
+            float3 direction = axis.along * side;
+            float shade = 0;
+            for (int tap = 0; tap < taps && blocked > 0.0f; tap++) {
+                float turn = (float(tap) + float(index) * 0.37f) * 2.39996323f;
+                float2 step = float2(cos(turn), sin(turn)) * (ring * sqrt((float(tap) + 0.5f) / float(taps)));
+                shade += smoothstep(0.0f, texel, sky_hit(atlas, index, axis, side, point, direction, 1.0f, step).above);
+            }
+            float seen = (1.0f - shade / float(taps)) * (side < 0.0f ? floorLight : 1.0f);
+            float lost = sky_light(direction, sky) * (1.0f - seen) / float(2 * skyCount);
+            missing = missing + float4(1.0f, 2.0f * direction.x, 2.0f * direction.y, 2.0f * direction.z) * lost;
+        }
+    }
+    return missing;
 }
+
+/// The middle of the cell that a texel of the grid's picture holds. `w` is 0 for a texel that holds none.
+static inline float4 sky_cell(uint2 at, SkyGrid grid) {
+    float column = floor((float(at.x) + 0.5f) / grid.cells.x), row = floor((float(at.y) + 0.5f) / grid.cells.y);
+    float layer = row * grid.cells.w + column;
+    if (column >= grid.cells.w || layer >= grid.cells.z) return float4(0.0f, 0.0f, 0.0f, 0.0f);
+    float3 cell = float3(float(at.x) - column * grid.cells.x, float(at.y) - row * grid.cells.y, layer);
+    float3 point = (cell + 0.5f - float3(grid.cells.x, grid.cells.y, grid.cells.z) * 0.5f) * grid.size;
+    return float4(point.x, point.y, point.z, 1.0f);
+}
+
+/// Where the two layers next to a point are in the grid's picture, and how near it is to the upper one. `at` is in cells
+/// from the grid's corner.
+struct SkyPlace {
+    float2 lower;
+    float2 upper;
+    float share;
+};
+
+static inline SkyPlace sky_place(float3 at, float4 cells) {
+    float x = clamp(at.x, 0.5f, cells.x - 0.5f), y = clamp(at.y, 0.5f, cells.y - 0.5f);
+    float z = clamp(at.z - 0.5f, 0.0f, cells.z - 1.0f);
+    float layer = min(floor(z), cells.z - 2.0f);
+    // Half a layer more, because a division may come out a hair too small.
+    float row = floor((layer + 0.5f) / cells.w), next = floor((layer + 1.5f) / cells.w);
+    SkyPlace place;
+    place.lower = float2((layer - row * cells.w) * cells.x + x, row * cells.y + y) / skyGridPicture;
+    place.upper = float2((layer + 1.0f - next * cells.w) * cells.x + x, next * cells.y + y) / skyGridPicture;
+    place.share = z - layer;
+    return place;
+}
+
+/// The share of the room's light that reaches a surface, from 0 to 1.
+static inline float sky_share(float4 missing, float3 normal, float3 toward, float gain) {
+    float lean = dot(normal, toward);
+    // What `sky_light` adds up to over everything a surface sees, but for a hundredth.
+    float total = 1.0f + gain * (0.1f + 0.1666667f * lean + 0.0714286f * (1.5f * lean * lean - 0.5f));
+    float lost = missing.x + missing.y * normal.x + missing.z * normal.y + missing.w * normal.z;
+    return clamp(1.0f - lost / total, 0.0f, 1.0f);
+}
+
+/// How far off its surface a point looks, in cells, so that it reads air and not the inside of its own wall.
+constant float skyOff = 1.5f;
+
+// MARK: - The floor
 
 /// The share of the room's light that reaches the floor. It is worked out once for a picture of the shadow, so it can
 /// afford to look for what shades each direction by itself, which keeps a shadow crisp where the model touches the floor.
@@ -142,9 +200,9 @@ static inline float sky_floor(Atlas atlas, Sky sky, float2 place) {
     float texel = 2.0f * length(sky.box) / float(skyTile);
     float start = texel * 0.5f, end = texel * 1.5f;
     // From the middle of what one direction stands for to its edge.
-    float spread = 1.9f / sqrt(float(sky.count));
+    float spread = 1.9f / sqrt(float(skyCount));
     float total = 1e-4f, lit = 0;
-    for (int index = 0; index < sky.count; index++) {
+    for (int index = 0; index < skyCount; index++) {
         SkyAxis axis = sky_axis(index, sky);
         float weight = axis.along.z * sky_light(axis.along, sky);
         total += weight;

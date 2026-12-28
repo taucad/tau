@@ -4,6 +4,7 @@ import { createEventLogAppender } from '#log/event-log-appender.js';
 import type { EventLogStorage } from '#log/event-log-appender.js';
 import { memoryEventLogStorage } from '#log/event-log-storage.fixture.js';
 import type { AgentLogEvent } from '#log/event-types.js';
+import { storedRunIdSchema } from '#wire/stored-ids.js';
 
 const row = (sequence: number): AgentLogEvent => ({
   version: 1,
@@ -11,7 +12,7 @@ const row = (sequence: number): AgentLogEvent => ({
   epoch: 1,
   sequence,
   recordedAt: '2026-09-26T00:00:00.000Z',
-  runId: 'run-1',
+  runId: storedRunIdSchema.parse('run-1'),
   type: 'run.lifecycle',
   state: sequence === 0 ? 'admitted' : 'running',
 });
@@ -124,7 +125,7 @@ const message = (sequence: number, text: string): AgentLogEvent => ({
   epoch: 1,
   sequence,
   recordedAt: '2026-09-26T00:00:00.000Z',
-  runId: 'run-1',
+  runId: storedRunIdSchema.parse('run-1'),
   type: 'message.appended',
   message: { id: testMessageId(`m-${sequence}`), role: 'user', content: [{ type: 'text', text }] },
 });

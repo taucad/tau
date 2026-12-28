@@ -1,0 +1,33 @@
+T one-at-a-time
+O 2
+SW 10 2
+O 2
+SW 10 2
+O 3
+SW 10 3
+O 4
+SW 10 2
+SL 3 1
+SL 2 0
+SW 11 1
+SW 12 -
+W 10 2
+L 3 1
+L 2 0
+W 11 1
+W 12 -
+T another-order
+O 4
+SW 10 2
+SL 3 1
+SL 2 0
+SW 11 1
+T redo-through-the-saved-scene
+O 3
+SW 10 1
+SL 2 1
+O 4
+SW 10 2
+SL 2 2
+W 10 2
+L 2 2

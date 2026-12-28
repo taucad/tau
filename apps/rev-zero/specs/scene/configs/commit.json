@@ -1,0 +1,276 @@
+{
+  "check": "INVARIANTS TypeOK NoStaleRead LandsWhereAsked OnlyPermitted ClosedIsFinal TakenInIsClosed NoFalseRefusal Isolated ReadYourWrites AdoptIsExact OneUndoRevertsAdoption CarefulIsFresh AgentsTakeInWithCare TakenUpTheLine BackSawEverything BackIsExact EndedLandsNothing",
+  "base": {
+    "admins": ["admin"],
+    "builders": ["builder"],
+    "viewers": ["viewer"],
+    "regs": ["a", "b"],
+    "views": ["main", "alt"],
+    "MaxEvents": 4,
+    "MaxProposals": 2,
+    "MaxGrants": 0,
+    "MaxBacks": 0,
+    "MaxDrafts": 0,
+    "Check": "reads",
+    "Target": "named",
+    "Stale": "refuse",
+    "Grants": "checked",
+    "Adoption": "squash",
+    "Closing": "final",
+    "Insist": "person",
+    "Back": "checked",
+    "Drafts": "held",
+    "Screen": "one"
+  },
+  "configs": {
+    "target": {
+      "ref": "A person, an admin, a builder and a viewer, two views, two events, two proposals in flight",
+      "MaxEvents": 2,
+      "MaxProposals": 2
+    },
+    "target-admin": {
+      "ref": "A person, an admin and a builder, three events: the person and an agent change the main view at once",
+      "viewers": [],
+      "MaxEvents": 3,
+      "MaxProposals": 2
+    },
+    "target-roles": {
+      "ref": "A person, an admin, a builder and a viewer, four events",
+      "Screen": "any",
+      "tier": "nightly",
+      "heap": 4,
+      "MaxEvents": 4,
+      "MaxProposals": 2
+    },
+    "target-four": {
+      "ref": "A person, a builder and a viewer, four events",
+      "Screen": "any",
+      "tier": "nightly",
+      "admins": [],
+      "MaxEvents": 4,
+      "MaxProposals": 2
+    },
+    "target-two-builders": {
+      "ref": "Two builders and three views, three events, the person looking at and editing any view",
+      "Screen": "any",
+      "tier": "nightly",
+      "heap": 4,
+      "admins": [],
+      "builders": ["builder", "second"],
+      "viewers": [],
+      "views": ["main", "alt", "other"],
+      "MaxEvents": 3,
+      "MaxProposals": 2
+    },
+    "target-decided": {
+      "ref": "Liveness: every proposal is landed or refused (builder and viewer, three events)",
+      "spec": "FairSpec",
+      "symmetry": false,
+      "check": "PROPERTY Decided",
+      "admins": [],
+      "MaxEvents": 3,
+      "MaxProposals": 2
+    },
+    "target-decided-admin": {
+      "ref": "Liveness with an admin and a builder, two events",
+      "spec": "FairSpec",
+      "symmetry": false,
+      "check": "PROPERTY Decided",
+      "viewers": [],
+      "MaxEvents": 2,
+      "MaxProposals": 2
+    },
+    "mistake-land-unchecked": {
+      "check": "INVARIANT NoStaleRead",
+      "Check": "none"
+    },
+    "mistake-whole-version-check": {
+      "check": "INVARIANT NoFalseRefusal",
+      "Check": "version"
+    },
+    "mistake-land-on-screen": {
+      "check": "INVARIANT LandsWhereAsked",
+      "Target": "front"
+    },
+    "mistake-hold-stale": {
+      "spec": "FairSpec",
+      "symmetry": false,
+      "check": "PROPERTY Decided",
+      "Stale": "hold",
+      "admins": [],
+      "MaxEvents": 3,
+      "MaxProposals": 2
+    },
+    "mistake-trust-the-author": {
+      "check": "INVARIANT OnlyPermitted",
+      "Grants": "ignored"
+    },
+    "mistake-adopt-by-union": {
+      "check": "INVARIANT OneUndoRevertsAdoption",
+      "Adoption": "union"
+    },
+    "mistake-adopt-brings-events": {
+      "check": "INVARIANT Isolated",
+      "Adoption": "union"
+    },
+    "mistake-land-in-closed": {
+      "check": "INVARIANT ClosedIsFinal",
+      "Closing": "ignored"
+    },
+    "mistake-adopt-ignores-reads": {
+      "check": "INVARIANT CarefulIsFresh",
+      "Adoption": "writes"
+    },
+    "target-rights": {
+      "ref": "Rights given and taken back twice while a proposal waits (admin and builder, one event)",
+      "viewers": [],
+      "MaxEvents": 1,
+      "MaxProposals": 1,
+      "MaxGrants": 2
+    },
+    "target-nested": {
+      "ref": "A builder and three views, four events, the person staying on the main view: an alternative taken into another alternative, and that one into the main view",
+      "admins": [],
+      "viewers": [],
+      "views": ["main", "alt", "other"],
+      "MaxEvents": 4,
+      "MaxProposals": 1,
+      "constraint": "PersonStays"
+    },
+    "mistake-rights-when-proposed": {
+      "check": "INVARIANT OnlyPermitted",
+      "Grants": "proposed",
+      "MaxGrants": 1
+    },
+    "mistake-agents-insist": {
+      "check": "INVARIANT AgentsTakeInWithCare",
+      "Insist": "anyone"
+    },
+    "target-rights-wide": {
+      "ref": "Rights given and taken back twice, two events and two proposals in flight",
+      "Screen": "any",
+      "tier": "nightly",
+      "viewers": [],
+      "MaxEvents": 2,
+      "MaxProposals": 2,
+      "MaxGrants": 2
+    },
+    "mistake-adopt-forgets-reads": {
+      "check": "INVARIANT CarefulIsFresh",
+      "Adoption": "forgets",
+      "admins": [],
+      "viewers": [],
+      "views": ["main", "alt", "other"],
+      "MaxEvents": 4,
+      "MaxProposals": 1,
+      "constraint": "PersonStays"
+    },
+    "target-two-builders-short": {
+      "ref": "Two builders and three views, two events",
+      "admins": [],
+      "builders": ["builder", "second"],
+      "viewers": [],
+      "views": ["main", "alt", "other"],
+      "MaxEvents": 2,
+      "MaxProposals": 2
+    },
+    "target-go-back": {
+      "ref": "An admin asks to go back to an earlier version of the main view while the person edits it, a second proposal waits and a right is taken away",
+      "builders": [],
+      "viewers": [],
+      "views": ["main"],
+      "MaxEvents": 4,
+      "MaxProposals": 2,
+      "MaxGrants": 1,
+      "MaxBacks": 1
+    },
+    "mistake-go-back-unseen": {
+      "check": "INVARIANT BackSawEverything",
+      "Back": "unseen",
+      "builders": [],
+      "viewers": [],
+      "views": ["main"],
+      "MaxEvents": 3,
+      "MaxProposals": 1,
+      "MaxBacks": 1
+    },
+    "target-drafts": {
+      "ref": "The person's hand is on a register twice while an admin and a builder propose, go back, take in and close",
+      "viewers": [],
+      "MaxEvents": 3,
+      "MaxProposals": 2,
+      "MaxDrafts": 2,
+      "MaxBacks": 1
+    },
+    "mistake-land-under-the-hand": {
+      "check": "INVARIANT NoStaleRead",
+      "Drafts": "ignored",
+      "builders": [],
+      "viewers": [],
+      "views": ["main"],
+      "MaxEvents": 3,
+      "MaxProposals": 1,
+      "MaxDrafts": 1
+    },
+    "target-go-back-in-alternative": {
+      "ref": "A builder goes back to an earlier version of its alternative, and the alternative is then taken into the main view with care",
+      "admins": [],
+      "viewers": [],
+      "MaxEvents": 4,
+      "MaxProposals": 2,
+      "MaxBacks": 1
+    },
+    "target-go-back-then-taken-in": {
+      "ref": "An admin goes back in an alternative to a version from before its start, the person changes the main view, and the alternative is taken in with care: five events, the person staying on the main view",
+      "builders": [],
+      "viewers": [],
+      "MaxEvents": 5,
+      "MaxProposals": 1,
+      "MaxBacks": 1,
+      "constraint": "PersonStays"
+    },
+    "mistake-go-back-forgets-reads": {
+      "check": "INVARIANT CarefulIsFresh",
+      "Back": "forgets",
+      "builders": [],
+      "viewers": [],
+      "MaxEvents": 5,
+      "MaxProposals": 1,
+      "MaxBacks": 1,
+      "constraint": "PersonStays"
+    },
+    "mistake-write-read-from-base": {
+      "check": "INVARIANT NoStaleRead",
+      "Check": "base"
+    },
+    "mistake-grant-after-end": {
+      "check": "INVARIANT EndedLandsNothing",
+      "Grants": "regrant",
+      "viewers": [],
+      "MaxEvents": 1,
+      "MaxProposals": 1,
+      "MaxGrants": 2
+    },
+    "mistake-fork-without-right": {
+      "check": "INVARIANT OnlyPermitted",
+      "Grants": "fork"
+    },
+    "mistake-close-without-right": {
+      "check": "INVARIANT OnlyPermitted",
+      "Grants": "close"
+    },
+    "mistake-taken-in-stays-open": {
+      "check": "INVARIANT TakenInIsClosed",
+      "Adoption": "open"
+    },
+    "mistake-take-in-anywhere": {
+      "check": "INVARIANT TakenUpTheLine",
+      "Adoption": "anywhere",
+      "admins": [],
+      "viewers": [],
+      "views": ["main", "alt", "other"],
+      "MaxEvents": 3,
+      "MaxProposals": 1
+    }
+  }
+}

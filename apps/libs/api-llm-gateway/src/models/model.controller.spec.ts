@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
+import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
 import type { Model } from '@taucad/chat/model-catalog';
 import { ModelController } from '#models/model.controller.js';
 import { ModelService } from '#models/model.service.js';
@@ -8,7 +9,7 @@ import { ModelService } from '#models/model.service.js';
 // Mock data for testing
 const mockModels: Model[] = [
   {
-    id: 'anthropic-claude-4-sonnet',
+    id: modelRouteIdSchema.parse('anthropic-claude-4-sonnet'),
     providerKind: 'tau-hosted',
     name: 'Claude 4 Sonnet',
     provider: {
@@ -36,7 +37,7 @@ const mockModels: Model[] = [
     },
   },
   {
-    id: 'openai-gpt-4o',
+    id: modelRouteIdSchema.parse('openai-gpt-4o'),
     providerKind: 'tau-hosted',
     name: 'GPT-4o',
     provider: {

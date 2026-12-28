@@ -1,24 +1,30 @@
 import Foundation
+import RevZeroCore
 
 /// A finished model that comes with the app, in `content/examples`.
-nonisolated struct Example: Identifiable, Sendable {
+nonisolated struct Example: Identifiable, Hashable, Sendable {
     /// The name of its folder.
     let id: String
     let name: String
     let symbol: String
     /// What it shows, in a few words.
     let detail: String
+    /// What somebody would call it who does not know its name. The decision model reads it (`ExampleOffer`).
+    let meaning: String
     let entry: String
 
-    init(_ id: String, _ name: String, _ symbol: String, _ detail: String, entry: String) {
+    init(_ id: String, _ name: String, _ symbol: String, _ detail: String, is meaning: String, entry: String) {
         self.id = id
         self.name = name
         self.symbol = symbol
         self.detail = detail
+        self.meaning = meaning
         self.entry = entry
     }
 
     var folder: URL? { Bundle.main.url(forResource: id, withExtension: nil, subdirectory: "examples") }
+    /// Drawn by the app itself, from the side that the viewer begins with. A copy of the example has it from the start.
+    var picture: URL? { folder?.appending(path: "thumbnail.png") }
 
     struct Group: Identifiable, Sendable {
         let name: String
@@ -33,44 +39,46 @@ nonisolated struct Example: Identifiable, Sendable {
     /// First those that mix ways of modelling, then each way on its own.
     static let groups = [
         Group(name: "Everything together", detail: "Each puts parts from different kinds of model into one object.", examples: [
-            Example("lantern", "Lantern", "lightbulb", "All four kinds in one, with a sleeve that slides", entry: "lantern.usda"),
-            Example("sensor-case", "Sensor in a case", "sensor", "A circuit board in an exact case, under a lid", entry: "sensor-case.usda"),
-            Example("gearbox", "Gearbox", "gearshape.2", "An exact housing around two gears that turn", entry: "gearbox.usda"),
-            Example("heat-exchanger", "Heat exchanger", "thermometer.variable", "An exact housing around a folded core", entry: "heat-exchanger.usda"),
-            Example("light-bracket", "Light bracket", "books.vertical", "An exact frame filled with a lattice", entry: "light-bracket.usda"),
-            Example("desk-lamp", "Desk lamp", "lamp.desk", "A turned stand and a shade that tilts", entry: "desk-lamp.usda"),
+            Example("lantern", "Lantern", "lightbulb", "All four kinds in one, with a sleeve that slides", is: "a lamp to carry", entry: "lantern.usda"),
+            Example("sensor-case", "Sensor in a case", "sensor", "A circuit board in an exact case, under a lid", is: "a case for an electronic sensor", entry: "sensor-case.usda"),
+            Example("gearbox", "Gearbox", "gearshape.2", "An exact housing around two gears that turn", is: "gears in a housing", entry: "gearbox.usda"),
+            Example("heat-exchanger", "Heat exchanger", "thermometer.variable", "An exact housing around a folded core", is: "a cooler for liquids", entry: "heat-exchanger.usda"),
+            Example("light-bracket", "Light bracket", "books.vertical", "An exact frame filled with a lattice", is: "a light, strong shelf bracket", entry: "light-bracket.usda"),
+            Example("desk-lamp", "Desk lamp", "lamp.desk", "A turned stand and a shade that tilts", is: "a lamp for a desk", entry: "desk-lamp.usda"),
         ]),
         Group(name: "Exact shapes", detail: "True curves, fillets and bevels. They can be shared as STEP.", examples: [
-            Example("bearing-block", "Bearing block", "circle.circle", "Fillets, bevels and sunk holes", entry: "main.ts"),
-            Example("duct", "Duct", "wind", "A loft from a rectangle to a circle, with an even wall", entry: "main.ts"),
-            Example("grab-handle", "Grab handle", "hand.raised", "A bar swept along a bent path", entry: "main.ts"),
-            Example("bottle", "Bottle", "waterbottle", "A hollow body with a threaded neck", entry: "main.ts"),
-            Example("twisted-vase", "Twisted vase", "camera.macro", "Twist and an S-shaped profile", entry: "main.ts"),
-            Example("storage-box", "Storage box", "tray", "Stacks on a standard grid", entry: "main.ts"),
-            Example("helical-gear", "Helical gear", "gearshape", "Curved teeth with bevelled ends", entry: "main.ts"),
-            Example("copper-lamp", "Copper lamp", "light.recessed", "Eight thin turned parts", entry: "main.ts"),
-            Example("bench-vise", "Bench vise", "wrench.and.screwdriver", "Many parts and a real thread", entry: "main.ts"),
-            Example("v8-engine", "V8 engine", "engine.combustion", "The heaviest one. Give it a while", entry: "main.ts"),
+            Example("bearing-block", "Bearing block", "circle.circle", "Fillets, bevels and sunk holes", is: "a pillow block that holds a bearing", entry: "main.ts"),
+            Example("duct", "Duct", "wind", "A loft from a rectangle to a circle, with an even wall", is: "an adapter from a square duct to a round pipe", entry: "main.ts"),
+            Example("grab-handle", "Grab handle", "hand.raised", "A bar swept along a bent path", is: "a handle to hold on to", entry: "main.ts"),
+            Example("bottle", "Bottle", "waterbottle", "A hollow body with a threaded neck", is: "a bottle with a screw top", entry: "main.ts"),
+            Example("twisted-vase", "Twisted vase", "camera.macro", "Twist and an S-shaped profile", is: "a vase for flowers", entry: "main.ts"),
+            Example("storage-box", "Storage box", "tray", "Stacks on a standard grid", is: "a stacking bin, as in Gridfinity", entry: "main.ts"),
+            Example("helical-gear", "Helical gear", "gearshape", "Curved teeth with bevelled ends", is: "a gear with slanted teeth", entry: "main.ts"),
+            Example("copper-lamp", "Copper lamp", "light.recessed", "Eight thin turned parts", is: "a hanging lamp of copper", entry: "main.ts"),
+            Example("bench-vise", "Bench vise", "wrench.and.screwdriver", "Many parts and a real thread", is: "a vice for a workbench", entry: "main.ts"),
+            Example("v8-engine", "V8 engine", "engine.combustion", "The heaviest one. Give it a while", is: "a car engine", entry: "main.ts"),
         ]),
         Group(name: "Plain solids", detail: "Built from simple shapes, joined and cut.", examples: [
-            Example("gears-and-screws", "Gears and screws", "gearshape.2", "Made with a library of standard parts", entry: "main.scad"),
-            Example("fluted-vase", "Fluted vase", "camera.macro", "One seamless surface", entry: "main.scad"),
-            Example("dollhouse", "Dollhouse", "house", "Many small parts from several files", entry: "main.scad"),
-            Example("quadcopter", "Quadcopter", "airplane", "More than thirty kinds of part", entry: "main.scad"),
-            Example("chess-set", "Chess set", "crown", "Thirty-two pieces and a board", entry: "main.scad"),
+            Example("gears-and-screws", "Gears and screws", "gearshape.2", "Made with a library of standard parts", is: "standard gears and screws", entry: "main.scad"),
+            Example("fluted-vase", "Fluted vase", "camera.macro", "One seamless surface", is: "a vase with grooves", entry: "main.scad"),
+            Example("dollhouse", "Dollhouse", "house", "Many small parts from several files", is: "a house for dolls", entry: "main.scad"),
+            Example("quadcopter", "Quadcopter", "airplane", "More than thirty kinds of part", is: "a drone", entry: "main.scad"),
+            Example("chess-set", "Chess set", "crown", "Thirty-two pieces and a board", is: "a board with chess pieces", entry: "main.scad"),
         ]),
         Group(name: "Lattices", detail: "Grown from a formula, one small cell at a time.", examples: [
-            Example("gyroid-ball", "Gyroid ball", "circle.grid.cross", "One folded wall, cut to a ball", entry: "main.field"),
-            Example("lattice-tube", "Lattice tube", "cylinder", "A net of struts between two rims", entry: "main.field"),
-            Example("wave-shade", "Wave shade", "lamp.ceiling", "A waving wall with openings", entry: "main.field"),
+            Example("gyroid-ball", "Gyroid ball", "circle.grid.cross", "One folded wall, cut to a ball", is: "a ball of gyroid", entry: "main.field"),
+            Example("lattice-tube", "Lattice tube", "cylinder", "A net of struts between two rims", is: "a tube of struts", entry: "main.field"),
+            Example("wave-shade", "Wave shade", "lamp.ceiling", "A waving wall with openings", is: "a lampshade with waves", entry: "main.field"),
         ]),
         Group(name: "Circuit boards", detail: "Finished boards, as their own editor saved them.", examples: [
-            Example("led-board", "LED board", "cpu", "Parts on one side", entry: "main.circuit.json"),
-            Example("two-sided-board", "Two-sided board", "memorychip", "Parts on both sides", entry: "main.circuit.json"),
+            Example("led-board", "LED board", "cpu", "Parts on one side", is: "a circuit board with lights", entry: "main.circuit.json"),
+            Example("two-sided-board", "Two-sided board", "memorychip", "Parts on both sides", is: "a circuit board with parts on both sides", entry: "main.circuit.json"),
         ]),
         Group(name: "Moving parts", detail: "Take hold of a part and move it.", examples: [
-            Example("robot-arm", "Robot arm", "gearshape.arrow.triangle.2.circlepath", "Four joints and a gripper", entry: "robot-arm.usda"),
-            Example("keepsake-box", "Keepsake box", "shippingbox", "Wood, stone and brass, with a hinged lid", entry: "keepsake-box.usda"),
+            Example("robot-arm", "Robot arm", "gearshape.arrow.triangle.2.circlepath", "Four joints and a gripper", is: "a robotic arm with a gripper", entry: "robot-arm.usda"),
+            Example("keepsake-box", "Keepsake box", "shippingbox", "Wood, stone and brass, with a hinged lid", is: "a small jewellery box with a hinged lid", entry: "keepsake-box.usda"),
         ]),
     ]
+
+    @concurrent func files() async -> [ProjectFile]? { folder.flatMap { try? ProjectStore.modelFiles(in: $0) } }
 }

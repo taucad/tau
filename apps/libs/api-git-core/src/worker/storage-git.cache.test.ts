@@ -12,6 +12,8 @@ import { StorageGitService } from '#worker/storage-git.service.js';
 import { createMemoryRepositoryStore, seedLease } from '#testing/publication-lease.fixture.js';
 import { testRepositoryId } from '#testing/project-repository-id.fixture.js';
 import { testUserId } from '@taucad/types/testing/user-id.fixture';
+import { exampleId } from '@taucad/ids/testing';
+import { gitCallerIdSchema } from '#git-ids.js';
 
 /**
  * DC2 on the worker: tau-storage's leases draw their packs from the pack cache
@@ -39,7 +41,7 @@ describe('StorageGitService pack cache (DC2)', () => {
         path: storagePath(project, 'git-read'),
         owner,
         project,
-        callerId: owner,
+        callerId: exampleId(gitCallerIdSchema, owner),
         committedBy: owner,
         remainingBytes: 1024 ** 3,
         storageLimitBytes: 1024 ** 3,

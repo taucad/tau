@@ -16,9 +16,10 @@ import {
   serializeQuestionsFile,
 } from '#schemas/questions.schema.js';
 import type { AnswersFile, Ask, AskedQuestion } from '#schemas/questions.schema.js';
+import { askIdSchema } from '#schemas/ask-id.js';
 
 const ask: Ask = {
-  id: 'ask_1',
+  id: askIdSchema.parse('ask_1'),
   askedAt: '2026-10-03T00:00:00.000Z',
   deadline: '2026-10-03T00:02:00.000Z',
   source: 'tau',
@@ -51,10 +52,10 @@ describe('questions record', () => {
   it('skips an ask this build does not read with a warning and keeps the rest of the record', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     try {
-      const text = serializeQuestionsFile({ version: 2, asks: [ask, { ...ask, id: 'ask_2' }] }).replace(
-        'id: ask_2',
-        'id: not-an-ask',
-      );
+      const text = serializeQuestionsFile({
+        version: 2,
+        asks: [ask, { ...ask, id: askIdSchema.parse('ask_2') }],
+      }).replace('id: ask_2', 'id: not-an-ask');
       expect(parseQuestionsFile(text).asks).toEqual([ask]);
       expect(readQuestionsFile(text).skippedAsks).toBe(1);
       expect(readQuestionsFile(text).skippedAskKeys).toEqual(['id:not-an-ask']);

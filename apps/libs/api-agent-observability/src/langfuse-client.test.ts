@@ -1,9 +1,11 @@
 import { randomBytes } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
+import { exampleId } from '@taucad/ids/testing';
 import { evidenceFixture, toolFact } from '#testing/evidence.fixture.js';
 import { classifyScoreResponse, classifySendError, classifySendResponse, LangfuseClient } from '#langfuse-client.js';
 import { langfuseObservation, pseudonymKey } from '#langfuse-observation.js';
 import type { LangfuseScore } from '#langfuse-observation.js';
+import { spanIdSchema, traceIdSchema } from '#trace-ids.js';
 
 const target = { baseUrl: 'https://langfuse.test.invalid', publicKey: 'pk-test', secretKey: 'sk-test' };
 const span = async () => {
@@ -186,8 +188,8 @@ describe('LangfuseClient', () => {
   describe('score', () => {
     const score: LangfuseScore = {
       id: 'a'.repeat(32),
-      traceId: 'b'.repeat(32),
-      observationId: 'c'.repeat(16),
+      traceId: exampleId(traceIdSchema, 'b'.repeat(32)),
+      observationId: exampleId(spanIdSchema, 'c'.repeat(16)),
       name: 'run-termination',
       value: 'completed',
       dataType: 'CATEGORICAL',

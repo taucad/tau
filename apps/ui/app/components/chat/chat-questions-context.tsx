@@ -1,14 +1,15 @@
 import { createContext, use, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { Topic } from '@taucad/events';
-import type { Ask } from '@taucad/chat';
+import type { Ask, AskId } from '@taucad/chat';
 import { useCadChatClient } from '#chat-clients/use-cad-chat-client.js';
 import { useChatContext } from '#hooks/use-chat.js';
 import { useChatQuestions } from '@taucad/chat-surfaces/hooks/use-chat-questions';
 import type { ChatQuestions } from '@taucad/chat-surfaces/hooks/use-chat-questions';
+import type { ToolCallId } from '@taucad/project-core/chat-history-id';
 
 /** Which asks have a card on screen now; the tray shows the rest (agent questions blueprint D8). */
 type OnScreenStore = {
-  readonly add: (askId: string) => () => void;
+  readonly add: (askId: AskId) => () => void;
   readonly subscribe: (listener: () => void) => () => void;
   readonly snapshot: () => ReadonlySet<string>;
 };
@@ -77,7 +78,7 @@ export const useOptionalChatQuestions = (): ChatQuestionsContextValue | undefine
  * @param element - The card's element.
  * @public
  */
-export const useReportAskOnScreen = (askId: string | undefined, element: HTMLElement | undefined): void => {
+export const useReportAskOnScreen = (askId: AskId | undefined, element: HTMLElement | undefined): void => {
   const store = use(ChatQuestionsContext)?.onScreen;
   useEffect(() => {
     if (store === undefined || askId === undefined || element === undefined) {
@@ -133,7 +134,7 @@ export const useOnScreenAskIds = (): ReadonlySet<string> => {
 export const findAskForCall = (
   asks: readonly Ask[],
   call: {
-    readonly callId: string;
+    readonly callId: ToolCallId;
     readonly questions?: ReadonlyArray<{ readonly id: string; readonly question: string }>;
   },
 ): Ask | undefined => {

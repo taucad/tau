@@ -8,17 +8,15 @@ struct WaitingMessage: View {
     let message: FollowUp
     @Environment(AppModel.self) private var app
 
-    /// As wide as the words are here, so that they do not break differently on the card.
-    @State private var width: CGFloat = 0
-
     var body: some View {
         VStack(alignment: .trailing, spacing: 6) {
-            words
+            Text(message.words)
                 .foregroundStyle(.secondary)
-                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
                 .padding(.horizontal, 14).padding(.vertical, 10)
+                // A long hold lifts this, and without anything behind them the words would be lost.
+                .background(Theme.canvas, in: .rect(cornerRadius: 20))
                 .overlay { RoundedRectangle(cornerRadius: 20).strokeBorder(Theme.line) }
-                .contentShape(.rect(cornerRadius: 20))
+                .contentShape([.interaction, .contextMenuPreview], .rect(cornerRadius: 20))
                 .accessibilityValue("Waiting to be read")
                 .contextMenu { // NATIVE
                     if app.agent.canHurry(message) {
@@ -29,10 +27,6 @@ struct WaitingMessage: View {
                         Button("Edit", systemImage: "pencil") { app.agent.takeBack(message.id) }
                     }
                     Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = message.words }
-                } preview: {
-                    words.frame(idealWidth: width, maxWidth: width, alignment: .leading)
-                        .padding(.horizontal, 14).padding(.vertical, 10)
-                        .background(Theme.personBubble)
                 }
             if !message.pictures.isEmpty {
                 Label(message.pictures.count == 1 ? "1 picture" : "\(message.pictures.count) pictures", systemImage: "photo")
@@ -42,6 +36,4 @@ struct WaitingMessage: View {
         .frame(maxWidth: .infinity, alignment: .trailing)
         .padding(.leading, 48)
     }
-
-    private var words: some View { Text(message.words) }
 }

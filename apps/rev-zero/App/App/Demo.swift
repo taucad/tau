@@ -83,6 +83,14 @@ enum Demo {
                 if view == "assembly-shared" { try await showShared(in: app) }
                 return print("demo ready: \(view) \(app.document?.summary(withSource: false) ?? "")") // lint: allow read by CI
             }
+            // Parts of the list shown without the rest: every copy of one, one copy, and from a script. Then the way back.
+            if view.hasPrefix("alone"), let example = Example.with(id: view == "alone-script" ? "v8-engine" : "heat-exchanger") {
+                try await app.open(example)
+                await app.document?.settled()
+                _ = await app.go(to: .parts)
+                try await showAlone(in: app)
+                return print("demo ready: \(view)") // lint: allow read by CI
+            }
             // A script that names its parts, with every copy of one selected.
             if view == "engine-parts", let example = Example.with(id: "v8-engine") {
                 try await app.open(example)
@@ -145,6 +153,7 @@ enum Demo {
                 try await ask(for: "Twisted vase", in: app)
                 return print("demo ready: offer") // lint: allow read by CI
             }
+            if view == "started" { return try await startProject(in: app) }
             if view == "device" { return try await makeFromList(in: app) }
             if view == "stress" {
                 let passed = try await Stress.run(in: app)
@@ -452,6 +461,32 @@ enum Demo {
         scene?.keyWindow?.rootViewController?.present(screen, animated: false)
     }
 
+    /// What taps on rows of the parts list do, and the button that leads back. The view is left as its name says.
+    private static func showAlone(in app: AppModel) async throws {
+        guard let document = app.document, let whole = document.scene?.build.instances.count,
+              let part = document.scene?.build.parts.first(where: { $0.names.count > 1 }), let one = part.names.first
+        else { return print("demo failed: no part that repeats") } // lint: allow read by CI
+        func report(_ what: String) {
+            let count = document.shown?.build.instances.count ?? 0
+            print("alone: \(what): \(count == whole ? "everything" : "\(count)"), \(document.isolatedTitle ?? "nothing") alone") // lint: allow read by CI
+        }
+        let all = Set(part.names)
+        // Seen before it goes, as by a person.
+        try await Task.sleep(for: .seconds(1))
+        document.toggleAlone(all)
+        report("a row")
+        document.toggleAlone([one])
+        report("one copy")
+        document.toggleAlone([one])
+        report("the same again")
+        document.toggleAlone(all)
+        document.showWhole()
+        report("the button")
+        document.toggleAlone(view == "alone-copy" ? [one] : all)
+        if view == "alone" { app.panel = nil }
+        try await Task.sleep(for: .seconds(2))
+    }
+
     /// Take hold of the forearm and pull it, as a finger would, then undo and redo. The hand stays on it for the photograph.
     private static func workByHand(in app: AppModel) async throws {
         // The view appears first and finds its size.
@@ -654,6 +689,20 @@ enum Demo {
         app.agent.send("Make me a vase with a twist")
         while app.agent.example == nil, app.agent.isWorking { try await Task.sleep(for: .milliseconds(50)) }
         print("offer: \(app.agent.example?.name ?? "nothing")") // lint: allow read by CI
+    }
+
+    /// A request made without a project, seen in the conversation of the one the assistant has just made for it.
+    private static func startProject(in app: AppModel) async throws {
+        picks = ["None of these", "From simple solids", "None of these"]
+        script = [call("create_project", ["name": .string(name)])]
+        // The answer after that never comes to its end.
+        meanwhile = [{ half = ("", {}) }]
+        app.agent.send("Make a desk tidy with a pen cup and a tray")
+        while app.document == nil, app.agent.isWorking { try await Task.sleep(for: .milliseconds(50)) }
+        app.panel = .conversation
+        try await Task.sleep(for: .seconds(2))
+        print("started: working: \(app.agent.isWorking), said: \((app.document?.project.chat ?? []).map(\.text).joined(separator: " / "))") // lint: allow read by CI
+        print("demo ready: started") // lint: allow read by CI
     }
 
     /// A file that is half written, as while the assistant works on it. What the person can set stays, and so does what

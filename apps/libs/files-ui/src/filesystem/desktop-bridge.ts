@@ -482,12 +482,20 @@ export type DesktopAgentInstalls = {
   onChanged(listener: () => void): () => void;
 };
 
-/** Each agent on its own: one that does not parse never hides the others. */
+/** Each agent on its own: one that does not parse is reported and never hides the others. An answer that is no list throws. */
 const parsedInstalls = (answer: unknown): readonly AgentInstalls[] =>
-  (z.array(z.unknown()).max(16).safeParse(answer).data ?? []).flatMap((entry) => {
-    const { data } = agentInstallsSchema.safeParse(entry);
-    return data === undefined ? [] : [data];
-  });
+  z
+    .array(z.unknown())
+    .max(16)
+    .parse(answer)
+    .flatMap((entry) => {
+      const { data, error } = agentInstallsSchema.safeParse(entry);
+      if (data === undefined) {
+        console.error('[desktopBridge] an agent CLI entry could not be read', error);
+        return [];
+      }
+      return [data];
+    });
 
 const agentInstallsOver = (shell: DesktopAgentInstallsShell): DesktopAgentInstalls => ({
   list: async () => parsedInstalls(await shell.list()),

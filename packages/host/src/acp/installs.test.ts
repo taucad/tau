@@ -93,6 +93,19 @@ describe('listAcpCliInstalls', () => {
     expect(gone?.installs).toHaveLength(1);
   });
 
+  it('should list a copy by the path the person chose when another link to it is found first', async () => {
+    const claude = '/Users/ada/.local/bin/claude';
+    const [agent] = await listAcpCliInstalls({
+      ...machine(
+        { '/usr/bin/claude': claudeInstaller, [claude]: claudeInstaller },
+        { environment: { PATH: '/usr/bin:/Users/ada/.local/bin' } },
+      ),
+      chosenExecutables: { claude },
+    });
+
+    expect(agent?.installs.map(({ executablePath, isOnPath }) => [executablePath, isOnPath])).toEqual([[claude, true]]);
+  });
+
   it('should count two links to one file as one copy', async () => {
     const [agent] = await listAcpCliInstalls(
       machine(
@@ -173,6 +186,13 @@ describe('isAcpCliOlder', () => {
     ['0.169.0', '0.169.0-alpha.11.1', false],
     ['0.169.0-alpha.9', '0.169.0-alpha.11', true],
     ['0.169.0-alpha.11.1', '0.168.0', false],
+    ['0.169.0-alpha-beta', '0.169.0-alpha.beta', false],
+    ['0.169.0-alpha.beta', '0.169.0-alpha-beta', true],
+    ['0.169.0-alpha.1', '0.169.0-alpha.beta', true],
+    ['0.169.0-alpha.beta', '0.169.0-alpha.1', false],
+    ['0.169.0-alpha', '0.169.0-alpha.1', true],
+    ['0.169.0-alpha.1', '0.169.0-alpha', false],
+    ['0.169.0-alpha.1', '0.169.0-alpha.1', false],
     ['2.1.99', '2.1.100', true],
     ['2.1.358', '2.1.358', false],
   ])('should compare %s with %s', (installed, available, isOlder) => {

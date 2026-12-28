@@ -84,6 +84,32 @@ const versionPattern = /\d+\.\d+\.\d+(?:-[\dA-Za-z.-]+)?/u;
  */
 const partsOf = (version: string): readonly string[] => /^([^-]+)(?:-(.+))?$/u.exec(version)?.slice(1) ?? [version];
 
+/**
+ * Whether one prerelease part comes before another, by SemVer 2.0.0 rule 11.4.
+ *
+ * @param left - Dot-separated identifiers, such as `alpha.11.1`.
+ * @param right - The part to compare it with.
+ * @returns `true` when `left` is the older one.
+ */
+const isPrereleaseOlder = (left: string, right: string): boolean => {
+  const rights = right.split('.');
+  const lefts = left.split('.');
+  const index = lefts.findIndex((identifier, position) => identifier !== rights[position]);
+  if (index === -1) {
+    return lefts.length < rights.length;
+  }
+  const [a = '', b] = [lefts[index], rights[index]];
+  if (b === undefined) {
+    return false;
+  }
+  const [isNumberA, isNumberB] = [/^\d+$/u.test(a), /^\d+$/u.test(b)];
+  if (isNumberA && isNumberB) {
+    return Number(a) < Number(b);
+  }
+  /* A number comes before a word, and words compare by character code. */
+  return isNumberA === isNumberB ? a < b : isNumberA;
+};
+
 const localRealPath = (path: string): string => {
   try {
     return realpathSync(path);
@@ -215,6 +241,9 @@ export const listAcpCliInstalls = async (options: AcpCliInstallOptions = {}): Pr
         if (!copies.has(real)) {
           /* Only the first PATH copy is what the bare name starts. */
           copies.set(real, { executablePath, isOnPath: copies.size === 0 && executableSource === 'path' });
+        } else if (executablePath === chosen) {
+          /* The copy keeps the path the person picked, which is how a caller finds it again. */
+          copies.set(real, { executablePath, isOnPath: copies.get(real)?.isOnPath === true });
         }
       }
       const installs = await Promise.all(
@@ -255,8 +284,7 @@ export const isAcpCliOlder = (installed: string, available: string): boolean => 
   }
   return (
     installedPrerelease !== undefined &&
-    (availablePrerelease === undefined ||
-      installedPrerelease.localeCompare(availablePrerelease, 'en', { numeric: true }) < 0)
+    (availablePrerelease === undefined || isPrereleaseOlder(installedPrerelease, availablePrerelease))
   );
 };
 

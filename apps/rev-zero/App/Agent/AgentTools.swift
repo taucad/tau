@@ -67,7 +67,7 @@ enum AgentTool: String, CaseIterable {
 
     var summary: String {
         switch self {
-        case .createProject: "Create an empty project and open it. Follow it with write_model."
+        case .createProject: "Create an empty project and open it. Something new needs one before it is made."
         case .openProject: "Open a project from the list on the person's screen."
         case .renameProject: "Rename the open project."
         case .pinProject: "Pin a project, which keeps it at the top of the project list, or unpin it."
@@ -225,7 +225,7 @@ extension AppModel {
                 await delete(early)
             }
             guard let document = session.document else { return .failure("The project did not open.") }
-            work = TurnWork(base: 0, isBrief: work.isBrief, seen: work.seen == nil ? nil : [:])
+            work = TurnWork(base: 0, isBrief: work.isBrief, isLeading: work.isLeading, seen: work.seen == nil ? nil : [:])
             return await report(on: document, work: &work, withSource: true)
         case .pinProject:
             guard let isPinned = input["pinned"]?.bool else { return .failure("Say whether it is pinned.") }
@@ -439,8 +439,8 @@ extension AppModel {
         await document.settled()
         work.base = document.revision
         if withSource, work.seen != nil { work.seen = document.versions }
-        var result = ToolResult(text: document.summary(withSource: withSource && !work.isBrief), failed: document.failure != nil)
-        guard !result.failed, !document.isEmpty else { return result }
+        var result = ToolResult(text: document.summary(withSource: withSource && !work.isBrief && !work.isLeading), failed: document.failure != nil)
+        guard !result.failed, !document.isEmpty, !work.isLeading else { return result }
         do {
             let expected = work.expected(at: document.revision)
             result.text += "\n" + (try await document.engine.inspect(source: document.source, overrides: document.overrideList, expected: expected)).report

@@ -16,6 +16,10 @@ final class ModelDocument: Identifiable {
     private(set) var parameters: [Parameter] = []
     private(set) var outline: [OutlineNode] = []
     private(set) var scene: ModelScene?
+    /// What the viewer and the room show: `scene`, or the parts of it that are shown alone.
+    private(set) var shown: ModelScene?
+    /// The names of those parts. Empty while the whole model is shown.
+    private(set) var isolated: Set<String> = []
     /// Why the newest text did not build. The last good geometry stays on screen.
     private(set) var failure: String?
     private(set) var schedule = buildScheduleInitial()
@@ -100,13 +104,74 @@ final class ModelDocument: Identifiable {
 
     /// The selected part in plain words.
     var selectedTitle: String? {
-        // An edit can take the part away.
-        if let name = parts.first {
-            guard let line = scene?.build.parts.first(where: { $0.names.contains(name) }) else { return nil }
-            return parts.count == 1 ? Naming.part(name).title ?? project.name : "\(Naming.words(line.title)) × \(parts.count)"
-        }
+        if !parts.isEmpty { return title(of: parts) }
         guard let selection else { return nil }
         return outline.last { $0.start <= selection.lowerBound && selection.upperBound <= $0.end }.map { Naming.operation($0).title }
+    }
+
+    private func title(of names: Set<String>) -> String? {
+        // An edit can take the part away.
+        guard let name = names.first, let line = scene?.build.parts.first(where: { $0.names.contains(name) }) else { return nil }
+        return names.count == 1 ? Naming.part(name).title ?? project.name : "\(Naming.words(line.title)) × \(names.count)"
+    }
+
+    // MARK: - Parts shown alone
+
+    /// What is shown alone, in plain words.
+    var isolatedTitle: String? { title(of: isolated) }
+
+    /// What to mark in the picture. Where nothing else is shown a mark says nothing, and hides how the part looks.
+    var marked: (selection: Range<UInt32>?, parts: Set<String>) {
+        !isolated.isEmpty && parts == isolated ? (nil, []) : (selection, parts)
+    }
+
+    /// What a tap on a part in the list does: show it alone, or go back when it is.
+    func toggleAlone(_ names: Set<String>) {
+        if parts == names, isolated == names || scene?.hasMore(than: names) != true { return showWhole() }
+        selection = nil
+        parts = names
+        isolate(names)
+    }
+
+    /// Back to the whole model. One of the parts that was tapped in the picture meanwhile stays selected.
+    func showWhole() {
+        if isolated.isEmpty || parts == isolated { (selection, parts) = (nil, []) }
+        isolate([])
+    }
+
+    /// What the rows of the parts list are called.
+    var listedTitles: [String] { (scene?.build.parts ?? []).map { Naming.words($0.title) } }
+
+    /// The same as a tap in the list, for the assistant. No name is the whole model. False when there is no such part.
+    func showAlone(partTitled title: String) -> Bool {
+        if title.isEmpty {
+            showWhole()
+            return true
+        }
+        // It may say the number too, as in "Bolt × 8".
+        let name = title.split(separator: " × ").first.map(String.init) ?? title
+        guard let place = listedTitles.firstIndex(where: { $0.localizedCaseInsensitiveCompare(name) == .orderedSame }),
+              let part = scene?.build.parts[place]
+        else { return false }
+        if isolated != Set(part.names) || parts != isolated { toggleAlone(Set(part.names)) }
+        return true
+    }
+
+    private func isolate(_ names: Set<String>) {
+        guard names != isolated, let scene else { return }
+        isolated = scene.hasMore(than: names) ? names : []
+        shown = scene.showing(isolated, after: shown)
+    }
+
+    /// A new build, with the same parts shown alone as long as it has them.
+    private func take(_ scene: ModelScene) {
+        if !isolated.isEmpty {
+            let names = scene.names(for: isolated, in: self.scene)
+            if parts == isolated { parts = names }
+            isolated = scene.hasMore(than: names) ? names : []
+        }
+        self.scene = scene
+        shown = scene.showing(isolated, after: shown)
     }
 
     // MARK: - Changes
@@ -316,7 +381,7 @@ final class ModelDocument: Identifiable {
         schedule = step.next
         switch result {
         case .success(let scene) where step.show:
-            self.scene = scene
+            take(scene)
             failure = nil
         case .failure(let error): failure = message(for: error)
         default: break
@@ -363,6 +428,7 @@ final class ModelDocument: Identifiable {
         savingGeometry = Task { [weak self, engine] in
             do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
             self?.scene?.handover.take()
+            self?.shown?.handover.take()
             await engine.save()
         }
     }

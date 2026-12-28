@@ -21,9 +21,9 @@ struct SignaturesPage: View {
                     ProgressView().frame(maxWidth: .infinity).accessibilityLabel("Making the keys")
                 }
             } header: {
-                Text("This \(DeviceModels.name)")
+                Text("This \(ThisDevice.name)")
             } footer: {
-                Text("With its keys Rev0 can sign the versions of your projects, so that a change by anyone else shows. A project is also sealed in a way that quantum computers can’t forge. The keys never leave this \(DeviceModels.name).")
+                Text("With its keys Rev0 can sign the versions of your projects, so that a change by anyone else shows. A project is also sealed in a way that quantum computers can’t forge. The keys never leave this \(ThisDevice.name).")
             }
             others
             if !app.account.isSignedIn {
@@ -93,7 +93,7 @@ struct SignaturesPage: View {
         } header: {
             Text("GitHub")
         } footer: {
-            Text("Copy the key and paste it there once. GitHub then marks what you send from this \(DeviceModels.name) as verified, if \(app.account.email ?? "your address") is one of your addresses there.")
+            Text("Copy the key and paste it there once. GitHub then marks what you send from this \(ThisDevice.name) as verified, if \(app.account.email ?? "your address") is one of your addresses there.")
         }
     }
 

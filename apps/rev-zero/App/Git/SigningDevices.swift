@@ -53,8 +53,8 @@ final class SigningDevices {
                 keys = own
             }
             if !devices.contains(where: { $0.id == own.device.id() }) {
-                let new = own
-                let body = try await Self.work { try new.joining(owner, as: DeviceModels.name) }
+                let (new, label) = (own, ThisDevice.name)
+                let body = try await Self.work { try new.joining(owner, as: label) }
                 _ = try await account.answer(to: Self.path, sending: body)
                 devices = try await list()
             }

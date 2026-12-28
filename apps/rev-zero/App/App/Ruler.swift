@@ -5,9 +5,9 @@ extension View {
     func ruled(_ part: TalkPart, in column: UUID) -> some View {
         #if DEBUG
         return onGeometryChange(for: CGRect.self) { $0.frame(in: .scrollView) } action: { Ruler.keep($0, of: part, in: column) }
-            // Out of sight it may be kept without being told where it went.
-            .onScrollVisibilityChange(threshold: 0.01) { if !$0 { Ruler.forget(part, in: column) } }
-            .onDisappear { Ruler.forget(part, in: column) }
+            // Out of sight it may be kept without being told where it went, or be told late.
+            .onScrollVisibilityChange(threshold: 0.01) { Ruler.notice(part, in: column, isSeen: $0) }
+            .onDisappear { Ruler.notice(part, in: column, isSeen: false) }
         #else
         return self
         #endif
@@ -30,6 +30,8 @@ extension View {
 /// Holds what was drawn against the core's rules (D230): the proofs are about the numbers, and this is about the screen.
 enum Ruler {
     private static var columns: [UUID: [TalkPart.ID: CGRect]] = [:]
+    /// What went out of sight and has not come back. Its last place says nothing.
+    private static var gone: [UUID: Set<TalkPart.ID>] = [:]
     static var covered: Set<UUID> = []
     /// What each conversation holds, in its order.
     static var parts: [UUID: [TalkPart]] = [:]
@@ -40,7 +42,9 @@ enum Ruler {
         columns[column, default: [:]][part.id] = frame
     }
 
-    static func forget(_ part: TalkPart, in column: UUID) { columns[column]?[part.id] = nil }
+    static func notice(_ part: TalkPart, in column: UUID, isSeen: Bool) {
+        if isSeen { gone[column]?.remove(part.id) } else { gone[column, default: []].insert(part.id) }
+    }
 
     static func report() {
         var (count, faults) = (0, [String]())
@@ -48,7 +52,7 @@ enum Ruler {
             // A part that is out of sight, above or below, may keep the place it had before the list moved.
             let height = heights[id] ?? .infinity
             func isSeen(_ frame: CGRect) -> Bool { frame.maxY > 0 && frame.minY < height }
-            let parts = parts[id] ?? []
+            let (parts, column) = (parts[id] ?? [], column.filter { gone[id]?.contains($0.key) != true })
             for (place, part) in parts.enumerated() {
                 guard let frame = column[part.id] else { continue }
                 count += 1

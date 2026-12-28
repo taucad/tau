@@ -283,13 +283,13 @@ impl<F: Fn(Seen<'_>) -> Result<()> + Sync> Work<'_, F> {
             }
             // A name here can also be another open delta of this pack, which the store then does not have.
             let before = added.len();
-            for id in &wanted {
-                if is_open(id)
-                    && let Some(object) = self.ingest.bases.map_or(Ok(None), |bases| bases.read(id))?
-                {
+            if let Some(bases) = self.ingest.bases {
+                let found = wanted.par_iter().filter(|id| is_open(id)).map(|id| {
+                    let Some(object) = bases.read(id)? else { return Ok(None) };
                     self.rebuild(entries, &children, None, id, object.kind, &object.data)?;
-                    added.push((*id, object.kind, object.data));
-                }
+                    Ok(Some((*id, object.kind, object.data)))
+                });
+                added.extend(found.collect::<Result<Vec<_>>>()?.into_iter().flatten());
             }
             if added.len() == before {
                 return Err(Error::Missing(wanted[0]));

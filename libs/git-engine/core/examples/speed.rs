@@ -1,6 +1,6 @@
 //! Times each part of this crate next to the `git` on the PATH that does the same. Medians, in milliseconds.
 //!
-//! `cargo run --release --example speed -- <repository or .pack file> [--runs <n>] [--back <n>]`
+//! `cargo run --release --example speed -- <repository or .pack file> [--runs <n>] [--back <n>] [--new-only]`
 
 use std::hint::black_box;
 use std::path::{Path, PathBuf};
@@ -56,6 +56,11 @@ fn main() -> Any<()> {
     names.retain(|name| name.extension().is_some_and(|end| end == "pack"));
     for name in names {
         let (data, index) = (std::fs::read(&name)?, std::fs::read(name.with_extension("idx"))?);
+        // Whole packs can take minutes; `--new-only` leaves them out.
+        if args.iter().any(|arg| arg == "--new-only") {
+            packs.push(Pack::open(data, index, limits)?);
+            continue;
+        }
         for (how, sha1) in [("fast SHA-1", Sha1::Fast), ("checked SHA-1", Sha1::Checked)] {
             time(&format!("take in a whole pack, {how}"), runs.min(5), || {
                 Ok(Ingest { limits, sha1, strict: true, bases: None }

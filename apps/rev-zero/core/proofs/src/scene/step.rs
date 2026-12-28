@@ -83,7 +83,8 @@ fn expect_events(before: &State<K, V>, after: &Outcome<K, V>, who: Who, expected
 
 /// A proposal is answered by the first reason against it. It lands as one event in the view it names, in that view and in
 /// no other, only when the table allows it now, the work there goes on, no hand of the person is on what it read, and
-/// nothing it read has changed (`OnlyPermitted`, `NoStaleRead`, `LandsWhereAsked`, H28 to H30, H42, H43).
+/// nothing it read has changed (`OnlyPermitted`, `NoStaleRead`, `LandsWhereAsked`, H28 to H30, H42, H43). One that asks
+/// for what is there already makes no event, and is told so (H45).
 #[kani::proof]
 #[kani::unwind(6)]
 #[kani::stub(crate::protocol::scene::touched_since, super::world::touched_since)]
@@ -93,8 +94,9 @@ fn a_proposal_lands_only_when_nothing_is_against_it() {
     let (world, state, who, view) = (World::any(), any_state(), any_who(), any_view());
     let (read, written): (K, K) = (crate::any_below(2) as K, crate::any_below(2) as K);
     let (mut reads, mut writes) = (List::new(), List::new());
+    let value: Option<V> = kani::any();
     reads.push((read, None));
-    writes.push((written, kani::any()));
+    writes.push((written, value));
     let listed = if kani::any() { Some(List::new()) } else { None };
     let read_list = listed.is_some();
     let base = if kani::any() { version_of(view) } else { named(0) };
@@ -108,7 +110,11 @@ fn a_proposal_lands_only_when_nothing_is_against_it() {
         !person && (hand_on(&state, view, read) || (read_list && hand_on(&state, view, 1))),
         world.stale,
     ]);
-    expect_events(&state, &after, who, expected, Some(view));
+    // Its author saw no value there. When it asks for none, there is nothing to write.
+    expect_events(&state, &after, who, expected, value.map(|_| view));
+    if expected.is_none() && value.is_none() {
+        assert!(after.answer == Answer::Unchanged { view, version: view_of(&after.state, view).newest });
+    }
     if let Answer::Landed { view: landed, version, .. } = after.answer {
         assert!(landed == view && version == view_of(&after.state, view).newest);
         // The event keeps that the list was read, for whoever takes it in later.

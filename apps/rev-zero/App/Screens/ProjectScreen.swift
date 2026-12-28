@@ -50,7 +50,6 @@ struct ProjectScreen: View {
         .animation(Theme.quick, value: app.panel)
         .animation(Theme.quick, value: app.isAtSessions)
         .animation(Theme.quick, value: document.keeper.question)
-        .modifier(SessionScreens())
         // Only the history shows how to come back from a look.
         .onChange(of: app.panel) { old, _ in if old == .history { Task { await document.look(at: nil) } } }
         .navigationTitle(document.project.name)

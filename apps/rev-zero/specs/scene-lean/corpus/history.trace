@@ -237,6 +237,11 @@ DECIDE later base 20=1 20=0,12=1,11=1 1 0
 # A register that changed and changed back reads as it did, so the proposal lands.
 DECIDE back base 20=1 20=0,12=1 1 0
 DECIDE back base 20=1 20=0,12=1,11=1 1 0
+# One that asks for what its author saw there is no change and makes no event, unless it is refused for a read, or
+# asks for something new as well.
+DECIDE now base 10=1 10=1 1 0
+DECIDE now base 11=1 11=1 1 0
+DECIDE now base 10=1,20=1 10=1,20=0 1 0
 # So does one whose change was undone.
 DECIDE undone base 20=1 20=0,11=1 1 0
 # A read taken after the change holds.

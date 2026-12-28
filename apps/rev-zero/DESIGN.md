@@ -210,9 +210,10 @@ In Rev0:
 - Going from one panel to another is one tap.
 - On an upright phone a panel covers the lower half and the model stays usable above it. Where the window is wide enough, as on an iPad and on a phone on its side, it stands beside the model.
 - What changes in a panel changes in the model at the same moment, and in the room.
-- What acts on everything in a panel is a button at its top right, before the one that closes it, such as "Reset all" for the parameters. It asks first, and is pale while there is nothing to do.
+- What closes a sheet or a panel is a cross at its top left, everywhere (D233). A sheet gets it from `.closes`, and a panel beside the model from `PanelHeader`. `scripts/lint.sh` refuses one drawn by hand. A row at the bottom, such as the search, still ends with its way out.
+- What acts on everything in a panel is a button at its top right, such as "Reset all" for the parameters. It is pale while there is nothing to do, and asks first if something would be lost.
 - Touching a part in the model marks its row in the list, and touching the row selects it too. The parts of an assembly each turn beside their name, as the projects do in their list.
-- A tap on a part in the list shows it alone, as large as fits, and "Show whole model" over the bar leads back, as does a second tap on the row. The rest fades and nothing jumps. A tap in the model only selects.
+- A tap on a part in the list shows it alone, as large as fits, and "Show whole model" leads back, as does a second tap on the row. While a panel is open that is a small button at its top right. When the panel closes it grows into one with words over the bar, and it shrinks back when a panel opens. The rest fades and nothing jumps. A tap in the model only selects.
 - A part that is there several times is one row with its number at the end, as in "Bolt × 8". A tap shows all of them, and the arrow beside the number lists each. A new list of things that repeat does the same.
 - A model written as steps shows its parts above the steps if it has any of them more than once. The heading hides them, so that the steps are never far.
 

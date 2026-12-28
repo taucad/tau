@@ -142,7 +142,7 @@ struct SearchBar: View {
             .overlay { Capsule().strokeBorder(Theme.line) }
             .contentShape(.capsule)
             .onTapGesture { isTyping.wrappedValue = true }
-            RoundButton("Close search", symbol: "xmark", action: close)
+            RoundButton("Close search", symbol: "xmark", action: close) // lint: allow it ends the row at the bottom
         }
         .padding(.horizontal, Theme.pad)
         .bottomRow()
@@ -181,7 +181,7 @@ private struct PickedBar: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
                 .frame(maxWidth: .infinity)
-            RoundButton("Done", symbol: "xmark", action: done)
+            RoundButton("Done", symbol: "xmark", action: done) // lint: allow it ends the row at the bottom
         }
         .padding(.horizontal, Theme.pad)
         .bottomRow()

@@ -31,6 +31,8 @@ final class TeamMember: Identifiable {
     var aside: TeamRecord.Aside?
     /// The person's request that a thread was started for. The conversation shows the thread under the answer to it.
     var request: ChatEntry.ID?
+    /// What the person has written to it and not sent. It waits here while they look at another session.
+    var draft = Draft()
     /// When it was last started, spoken to or done.
     var changedAt = Date.now
 

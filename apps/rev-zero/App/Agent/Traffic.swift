@@ -41,7 +41,7 @@ extension Team {
     /// What is written down in a session as said to it by another one.
     func passed(_ entry: ChatEntry, isTask: Bool) -> Passed? {
         guard entry.role == .person, let other = entry.author.flatMap({ UInt32($0) }) else { return nil }
-        return Passed(id: entry.id, kind: isTask ? .task : .words, isSent: false, other: other, title: session(numbered: other)?.title ?? "", text: entry.text)
+        return Passed(id: entry.id, kind: isTask ? .task : .words, isSent: false, other: other, title: session(numbered: other)?.title ?? "", text: entry.text, at: entry.at)
     }
 
     /// The sessions of a conversation from before the app wrote down what was passed, by the last thing that was said about
@@ -56,7 +56,7 @@ extension Team {
             let isLast = place == chat.count - 1
             guard isLast || chat[place + 1].role == .person else { continue }
             let its = waiting.filter { $0.request == request || $0.request == nil || isLast }
-            if !its.isEmpty { rows[entry.id] = its.map { Passed(kind: .task, isSent: true, other: $0.id, title: $0.title) } }
+            if !its.isEmpty { rows[entry.id] = its.map { Passed(kind: .task, isSent: true, other: $0.id, title: $0.title, at: nil) } }
             waiting.removeAll { member in its.contains { $0 === member } }
         }
         return rows

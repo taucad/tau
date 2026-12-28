@@ -182,7 +182,7 @@ final class Team {
     func stop(_ id: UInt32) { step(.stopOne(agent: id)) }
 
     /// The person's words for a thread, which is given its seat again when it had left it.
-    func say(_ words: String, to id: UInt32) {
+    func say(_ words: String, pictures: [Attachment] = [], to id: UInt32) {
         guard let member = member(id), member.role == .thread else { return }
         // The same words are refused here as in the project's own conversation.
         if let refusal = Refusals.reason(for: words) {
@@ -190,9 +190,10 @@ final class Team {
             return change()
         }
         guard isSeated(member) else { return }
-        member.chat.append(ChatEntry(role: .person, text: words))
+        member.chat.append(ChatEntry(role: .person, text: words, pictures: pictures.isEmpty ? nil : pictures.count))
         member.changedAt = .now
         member.arrived.append(["type": "text", "text": .string("The person writes to you: \(words)")])
+        member.arrived += pictures.map(\.block)
         resume(treePauses(tree: tree))
         step(.said(to: member.id))
     }

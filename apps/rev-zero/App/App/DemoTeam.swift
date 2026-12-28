@@ -7,12 +7,12 @@ enum DemoTeam {
     /// check asks once more.
     private static var script: [String: [Reply]] = [:]
 
-    /// The session whose model never answers, so that it can be photographed at work.
-    private static var held: String?
+    /// The sessions whose models never answer, so that they can be photographed at work. The coordinator has no title.
+    private static var held: Set<String> = []
 
     static func nextReply(for member: TeamMember) async throws -> Reply? {
         // It is seen after its first step.
-        if member.title == held, member.messages.count > 1 { try await Task.sleep(for: .seconds(3_600)) }
+        if held.contains(member.title), member.title.isEmpty ? script[""]?.count == 1 : member.messages.count > 1 { try await Task.sleep(for: .seconds(3_600)) }
         guard let replies = script[member.title], let next = replies.first else { return nil }
         if replies.count > 1 { script[member.title]?.removeFirst() }
         return next
@@ -74,7 +74,7 @@ enum DemoTeam {
         }
         script = ["Feet": [says("Four round feet, 12 mm across and 5 mm tall.")]]
         prepare("Feet", answer: "The box stands on four round feet.")
-        try await play("Give it feet", in: app)
+        try await play("Give it feet. They should be round and wide enough that the box stands still on a table that is not quite even, low enough that nothing rolls under it, and they must not scratch the wood. Four of them, one near each corner, and leave the middle of the floor free so that I can stick a label there. Use the same radius as the corners of the box if that works.", in: app)
         if let feet = app.agent.team?.threads.first { app.agent.team?.resolve(feet.id) }
         script["Base"] = [
             says(ToolCall(id: "look", name: "look_at_model", input: ["from": "corner", "expecting": "A flat plate."])),
@@ -97,11 +97,11 @@ enum DemoTeam {
         ]
         script["Wall"] = [says("The wall is 3 mm thick and flat.")]
         script["Spring"] = [says(tasks(1, "Look at the clasp", "Bend the spring", "Check its thickness"), look), says("")]
-        held = "Spring"
-        script[""] = [says([start(.thread, "Lid", "Work out the lid and how it opens."), start(.thread, "Clasp", "Work out a clasp that a thumb can open.")]), says("[Lid](#3) and [Clasp](#4) each have a thread now.")]
+        held = view == "threads-asked" ? ["Spring", ""] : ["Spring"]
+        script[""] = [says([start(.thread, "Lid", "Work out the lid and how it opens."), start(.thread, "Clasp", "Work out a clasp that a thumb can open.\n\nShared sizes:\n- The wall is 3 mm thick and 40 mm high.\n- The lid lies 2 mm over the edge.\n- Leave 0.3 mm between parts that move.\n\nMake it one piece with the wall, without a screw, and say how far the spring bends when it is opened.")]), says("[Lid](#3) and [Clasp](#4) each have a thread now.")]
         app.agent.send("It needs a lid and a clasp")
         guard let team = app.agent.team else { return print("demo failed: no team") } // lint: allow read by CI
-        for _ in 0..<100 where app.agent.reply.isEmpty || !team.threads.contains(where: { team.state(of: $0) == .waitingOnYou }) { try await Task.sleep(for: .milliseconds(50)) }
+        for _ in 0..<100 where app.agent.reply.isEmpty && view != "threads-asked" || !team.threads.contains(where: { team.state(of: $0) == .waitingOnYou }) { try await Task.sleep(for: .milliseconds(50)) }
         print("threads: " + ThreadState.allCases.map { state in // lint: allow read by CI
             "\(state.title): \(team.threads.filter { team.state(of: $0) == state }.map(\.title).joined(separator: ", "))"
         }.joined(separator: "; ") + "; Notes: \(team.notes.map(\.title).joined(separator: ", "))")
@@ -113,6 +113,17 @@ enum DemoTeam {
         case "threads-open": open("Lid")
         case "threads-working": open("Clasp")
         case "threads-nested": open("Spring")
+        case "threads-messages", "threads-message":
+            open("Clasp")
+            try await Task.sleep(for: .seconds(1))
+            let task = app.session.flatMap { session in session.chat.first.flatMap { team.passed($0, isTask: true) } }
+            let words = "The wall is thick enough for a clasp of one piece. I need to know whether the lid has a lip at the front, because the hook has to hold on to something that does not bend. If there is none, I add one of 1.5 mm, 12 mm wide, in the middle, and keep the rest of the edge as it is."
+            app.drawer = .messages([task, view == "threads-message" ? nil : Passed(kind: .words, isSent: true, other: 0, title: "", text: words)].compactMap(\.self))
+        case "threads-draft":
+            open("Lid")
+            for data in Demo.photos(of: app, count: 2) { if let picture = await Attachment.make(from: data) { app.session?.draft.pictures.append(picture) } }
+            app.session?.draft.words = "On a hinge, like the one here"
+        case "threads-behind": app.messageToShow = app.document?.project.chat.first?.id
         case "threads-tasks":
             open("Clasp")
             try await Task.sleep(for: .seconds(1))
@@ -125,6 +136,7 @@ enum DemoTeam {
         default: break
         }
         try await Task.sleep(for: .seconds(1))
+        Ruler.report()
         print("demo ready: \(view)") // lint: allow read by CI
     }
 

@@ -38,3 +38,23 @@ Send now does not end the request, because what was asked before still counts:
 - **The message may not go to the model at work** (D201). The request is stopped, and the message is worked on next, before others that wait.
 
 All that waits goes in together, in the order it was sent. With several agents only the coordinator's answer is broken off and the threads go on. To `tree_step` it is an answer that ended with words still unread, for which it already asks the coordinator again. A message the agents may not have offers no Send now, because it would stop all of them. The proofs say that only the person's word breaks anything off, and that the message then goes in at once.
+
+## D230: The core says where everything in a conversation stands
+
+The owner asked for the grouping of sessions, the messages between sessions and the pictures in the composer to work as in the Claude app, with every layout rule found and followed by design.
+
+The screens were measured, and the measures with the rules behind them are in `core/src/protocol/spacing.rs`. The proofs say that parts of one message are always closer than two messages, that the names of sessions are always nearer to their own message than to any other, and that a row of pictures that goes on is always cut where it shows. Numbers that depend on each other are checked when the core is compiled.
+
+A conversation is one list of parts (`TalkPart`) that one view draws, for the project and for every session. Before, both put their lines together on their own. A question or a new kind of line is a new part, and gets its place from the same rules.
+
+**Differs from what was there**
+
+- The arc under the person's words stands at their side. It used to begin at the left, under nothing.
+- What a session was asked is no longer printed in full at its start. It is a quiet line like all other messages between sessions, and opens in a drawer.
+- Steps, pictures and sessions of a message keep one order, with the sessions always at the words.
+
+**Differs from the Claude app**
+
+- The other session is named, and a tap on its name goes there. "Another thread" says less.
+- A message that stands alone in the drawer is open at once.
+- Pictures change their size by a few points so that a row never looks complete when it is not.

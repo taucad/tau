@@ -1,0 +1,198 @@
+import RevZeroCore
+import SwiftUI
+
+/// A conversation: everything that was said in it, one below the other. The project's own and that of every session are
+/// this same view, so a rule that holds in one holds in all. It has no measures of its own (D230).
+struct Talk<Now: View>: View {
+    let parts: [TalkPart]
+    let team: Team?
+    /// A message to be read from its start.
+    var message: Binding<ChatEntry.ID?> = .constant(nil)
+    @ViewBuilder let now: () -> Now
+
+    /// The person reads further up.
+    @State private var isBehind = false
+    @State private var column = UUID()
+
+    var body: some View {
+        ScrollViewReader { list in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(parts.enumerated()), id: \.element.id) { place, part in
+                        view(of: part)
+                            .ruled(part, below: place == 0 ? nil : parts[place - 1], in: column)
+                            .padding(.top, place == 0 ? 0 : TalkPart.space(parts[place - 1], part))
+                    }
+                }
+                .padding(Theme.talk.margin)
+                // A line of words stays short enough to read on an iPad.
+                .frame(maxWidth: Theme.barWidth)
+                .frame(maxWidth: .infinity)
+                .id(TalkEnd.end)
+            }
+            .defaultScrollAnchor(.bottom)
+            .scrollDismissesKeyboard(.interactively)
+            .onScrollGeometryChange(for: Bool.self) { place in
+                place.contentSize.height + place.contentInsets.bottom - place.bounds.maxY > Theme.talk.leftBehind
+            } action: { isBehind = $1 }
+            // What is new never pulls anyone away from what they read. This is the way down instead.
+            .overlay(alignment: .bottom) {
+                if isBehind {
+                    RoundButton("To the end", symbol: "arrow.down") { withAnimation(Theme.quick) { list.scrollTo(TalkEnd.end, anchor: .bottom) } }
+                        .padding(.bottom, Theme.talk.within)
+                        .transition(.scale(scale: 0.6).combined(with: .opacity))
+                }
+            }
+            .animation(Theme.quick, value: isBehind)
+            .task(id: message.wrappedValue) {
+                guard let wanted = message.wrappedValue else { return }
+                if let part = parts.first(where: { $0.id.message == wanted }) { list.scrollTo(part.id, anchor: .top) }
+                message.wrappedValue = nil
+            }
+        }
+    }
+
+    @ViewBuilder private func view(of part: TalkPart) -> some View {
+        switch part.content {
+        case .words(let entry): words(entry)
+        case .answer(let words): SaidWords(words: words).bubble(Theme.assistantBubble)
+        case .pictures(let count):
+            Label(count == 1 ? "1 picture" : "\(count) pictures", systemImage: "photo")
+                .font(.footnote).foregroundStyle(.secondary)
+                .padding(.trailing, Theme.talk.bubbleSide)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+        case .sessions(let passed, let side): if let team { ArcRow(team: team, passed: passed, side: side, isPersons: part.isPersons) }
+        case .messages(let passed): if let team { MessagesLine(team: team, passed: passed) }
+        case .work(let log): WorkLine(log: log)
+        case .note(let words): Text(words).font(.footnote).foregroundStyle(.secondary)
+        case .now: now()
+        case .waiting(let message): WaitingMessage(message: message)
+        }
+    }
+
+    @ViewBuilder private func words(_ entry: ChatEntry) -> some View {
+        switch entry.role {
+        case .person: FoldedWords(words: entry.text, lines: Int(Theme.talk.foldPerson)).bubble(Theme.personBubble, isPersons: true)
+        case .assistant: Answer(entry: entry)
+        case .problem:
+            Label { Text(entry.text) } icon: { Image(systemName: "exclamationmark.triangle").foregroundStyle(Theme.warning) }
+                .font(.callout)
+                .bubble(Theme.assistantBubble)
+        }
+    }
+}
+
+private nonisolated enum TalkEnd { case end }
+
+extension View {
+    /// The shape behind everything that is said. The person's stands at the right, all others at the left.
+    // CUSTOM: the system has no message bubble.
+    func bubble(_ colour: Color, isPersons: Bool = false) -> some View {
+        padding(.horizontal, Theme.talk.bubbleSide).padding(.vertical, Theme.talk.bubbleTop)
+            .background(colour, in: .rect(cornerRadius: Theme.talk.bubbleRadius))
+            .frame(maxWidth: .infinity, alignment: isPersons ? .trailing : .leading)
+            .padding(.leading, isPersons ? Theme.talk.personFree : 0)
+    }
+}
+
+/// Long words, the first lines of them until the person wants the rest. The last line fades, so that nobody takes it for
+/// the end.
+// CUSTOM: the system cuts words with three dots and offers no way to the rest.
+struct FoldedWords: View {
+    let words: String
+    let lines: Int
+    @State var isOpen = false
+    /// With one line fewer than makes folding worth it, and with that one.
+    @State private var short: CGFloat = 0
+    @State private var long: CGFloat = 0
+    @ScaledMetric(relativeTo: .body) private var line = 22
+
+    var body: some View {
+        let isLong = long > short + 1
+        let isFolded = isLong && !isOpen
+        VStack(alignment: .leading, spacing: 4) {
+            Text(words)
+                .lineLimit(isFolded ? lines : nil)
+                .mask {
+                    VStack(spacing: 0) {
+                        Color.black
+                        LinearGradient(colors: [.black, .black.opacity(isFolded ? 0.1 : 1)], startPoint: .top, endPoint: .bottom).frame(height: line)
+                    }
+                }
+                .background(alignment: .top) {
+                    ZStack(alignment: .top) {
+                        measure(lines + Int(Theme.talk.foldLeast) - 1) { short = $0 }
+                        measure(lines + Int(Theme.talk.foldLeast)) { long = $0 }
+                    }
+                }
+            if isLong {
+                Text(isOpen ? "Show less" : "Show more")
+                    .font(.footnote).underline().foregroundStyle(.secondary)
+                    .accessibilityAddTraits(.isButton)
+            }
+        }
+        .contentShape(.rect)
+        // All of it, because the two words alone are a small thing to hit.
+        .onTapGesture { if isLong { withAnimation(Theme.quick) { isOpen.toggle() } } }
+    }
+
+    private func measure(_ lines: Int, _ keep: @escaping (CGFloat) -> Void) -> some View {
+        Text(words)
+            .lineLimit(lines)
+            .fixedSize(horizontal: false, vertical: true)
+            .hidden()
+            .accessibilityHidden(true)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { keep($0) }
+    }
+}
+
+/// A finished answer. A long hold on it says what wrote it, and copies or reports it.
+private struct Answer: View {
+    let entry: ChatEntry
+    @Environment(AppModel.self) private var app
+    @Environment(\.openURL) private var openURL
+
+    /// As wide as the words are here, so that they do not break differently on the card.
+    @State private var width: CGFloat = 0
+
+    var body: some View {
+        words
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+            .bubble(Theme.assistantBubble)
+            .contentShape(.rect)
+            .contextMenu { // NATIVE
+                Section(author) {
+                    Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = entry.text.withoutSessionLinks }
+                    Button("Report", systemImage: "flag", action: report)
+                }
+            } preview: {
+                // Only the bubble is lifted, not the empty room beside it. The system makes it narrower when it is too tall for
+                // the screen, so the width is no more than a wish.
+                words.frame(idealWidth: width, maxWidth: width, alignment: .leading)
+                    .padding(.horizontal, Theme.talk.bubbleSide).padding(.vertical, Theme.talk.bubbleTop)
+                    .background(Theme.assistantBubble)
+            }
+    }
+
+    private var words: some View { SaidWords(words: entry.text) }
+
+    /// Tells Tau about an answer that is wrong or offensive, in a mail the person reads and sends. App Review asks for a
+    /// way to do this (1.2).
+    private func report() {
+        guard let mail = AboutPage.mail(
+            subject: AboutPage.report, body: "What is wrong with it?\n\n\n\n\(author). The answer:\n\(entry.text.prefix(4000))"
+        ) else { return }
+        openURL(mail) { isOpened in
+            if !isOpened { app.problem = "No mail app is set up here. Write to \(AboutPage.address)." }
+        }
+    }
+
+    private var author: String {
+        switch entry.author {
+        case nil: "Model not recorded"
+        case ChatEntry.app: "Answered by Rev0 itself"
+        case ChatEntry.voice: "Spoken by \(Sending.voiceRecipient)’s voice model"
+        case let model?: "Answered by \(app.models.name(of: model))"
+        }
+    }
+}

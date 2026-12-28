@@ -1,3 +1,4 @@
+import PhotosUI
 import RevZeroCore
 import SwiftUI
 
@@ -222,51 +223,22 @@ struct SessionPage: View {
     @Environment(AppModel.self) private var app
     @Environment(\.isPanelBeside) private var isPanelBeside
     @Environment(\.dynamicTypeSize) private var typeSize
-    @State private var draft = ""
+    @State private var photos: [PhotosPickerItem] = []
     @FocusState private var isTyping: Bool
 
     var body: some View {
-        let unnamed = team.unnamed(in: session.chat, and: session.log, of: session.id)
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: Theme.gap) {
-                if session.starter != 0 {
-                    Text(([app.document?.project.name ?? ""] + team.path(to: session).map(\.title)).joined(separator: " › "))
-                        .font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4)
-                }
-                ForEach(lines) { line in
-                    if line.passed.isEmpty {
-                        ChatLine(entry: line.entry, team: team, place: session.id, unnamed: unnamed[line.id])
-                    } else {
-                        // What it was asked to do is worth reading at once.
-                        TrafficLine(team: team, passed: line.passed, isOpen: line.id == session.chat.first?.id)
-                        // What was done for it, when nothing was said at the end.
-                        if let work = line.entry.work { WorkOnly(team: team, work: work, place: session.id) }
+        Talk(parts: parts, team: team) {
+            LiveWork(log: session.log) {
+                HStack(spacing: 8) {
+                    SessionSymbol(team: team, session: session)
+                    Text(team.status(of: session)).font(.callout).foregroundStyle(.secondary).contentTransition(.opacity)
+                    if let start = session.log?.start, team.isMoving(session) {
+                        Text(start, style: .timer).font(.callout).monospacedDigit().foregroundStyle(.secondary)
                     }
                 }
-                if let resolver { Text(resolver).font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4) }
-                if team.isAtWork(session.id) {
-                    let traffic = team.traffic(session.log?.passed, of: session.id)
-                    if !traffic.from.isEmpty { ArcRow(team: team, passed: traffic.from, side: .below) }
-                    if !traffic.to.isEmpty { ArcRow(team: team, passed: traffic.to, side: .below) }
-                    if !traffic.beside.isEmpty { TrafficLine(team: team, passed: traffic.beside) }
-                    LiveWork(log: session.log) {
-                        HStack(spacing: 8) {
-                            SessionSymbol(team: team, session: session)
-                            Text(team.status(of: session)).font(.callout).foregroundStyle(.secondary).contentTransition(.opacity)
-                            if let start = session.log?.start, team.isMoving(session) {
-                                Text(start, style: .timer).font(.callout).monospacedDigit().foregroundStyle(.secondary)
-                            }
-                        }
-                        .accessibilityElement(children: .combine)
-                    }
-                }
+                .accessibilityElement(children: .combine)
             }
-            .padding(Theme.pad)
-            .frame(maxWidth: Theme.barWidth)
-            .frame(maxWidth: .infinity)
         }
-        .defaultScrollAnchor(.bottom)
-        .scrollDismissesKeyboard(.interactively)
         .background(Theme.canvas)
         .safeAreaBar(edge: .bottom) { // NATIVE: blurs the messages that scroll beneath
             VStack(spacing: 8) {
@@ -294,23 +266,17 @@ struct SessionPage: View {
         }
     }
 
-    /// One thing that was said here, or all that other sessions wrote to it in a row.
-    private struct Line: Identifiable {
-        var entry: ChatEntry
-        var passed: [Passed]
-        var id: ChatEntry.ID { entry.id }
-    }
-
-    private var lines: [Line] {
-        session.chat.enumerated().reduce(into: []) { lines, next in
-            let passed = team.passed(next.element, isTask: next.offset == 0)
-            // The task stands by itself, because it is open.
-            if let passed, next.element.work == nil, lines.count > 1, let last = lines.last, !last.passed.isEmpty, last.entry.work == nil {
-                lines[lines.count - 1].passed.append(passed)
-            } else {
-                lines.append(Line(entry: next.element, passed: passed.map { [$0] } ?? []))
-            }
+    private var parts: [TalkPart] {
+        let unnamed = team.unnamed(in: session.chat, and: session.log, of: session.id)
+        var parts: [TalkPart] = []
+        if session.starter != 0 {
+            let path = [app.document?.project.name ?? ""] + team.path(to: session).map(\.title)
+            parts.append(TalkPart(id: .init(message: TalkPart.start, place: .note), content: .note(path.joined(separator: " › "))))
         }
+        parts += session.chat.flatMap { [TalkPart].message($0, in: team, place: session.id, unnamed: unnamed[$0.id]) }
+        if let resolver { parts.append(TalkPart(id: .init(message: TalkPart.end, place: .note), content: .note(resolver))) }
+        if team.isAtWork(session.id) { parts.add(team.traffic(session.log?.passed, of: session.id), answer: "", isWorking: true) }
+        return parts.joined
     }
 
     /// Who said that it is done with.
@@ -362,38 +328,64 @@ struct SessionPage: View {
 
     private var composer: some View {
         let shape = RoundedRectangle(cornerRadius: Theme.cardRadius)
-        return HStack(alignment: .bottom, spacing: 0) {
-            TextField("Reply in \(session.title)", text: $draft, axis: .vertical)
-                .lineLimit(1...5)
-                .font(.callout)
-                .focused($isTyping)
-                .padding(.leading, Theme.pad).padding(.vertical, 12)
-            if team.isAtWork(session.id), !isReady {
-                Button { team.stop(session.id) } label: { Chip(symbol: "stop.fill", isMain: true) }
+        return VStack(alignment: .leading, spacing: 0) {
+            if !session.draft.pictures.isEmpty { PictureStrip(pictures: Bindable(session).draft.pictures) }
+            HStack(alignment: .bottom, spacing: 0) {
+                PhotosPicker(selection: $photos, maxSelectionCount: max(1, room), selectionBehavior: .ordered, matching: .images) { Chip(symbol: "plus") } // NATIVE
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Stop this session")
-            } else {
-                Button(action: send) { Chip(symbol: "arrow.up", isMain: true).opacity(isReady ? 1 : 0.3) }
-                    .buttonStyle(.plain)
-                    .disabled(!isReady)
-                    .accessibilityLabel("Send")
+                    .disabled(room == 0)
+                    .accessibilityLabel("Add pictures")
+                TextField("Reply in \(session.title)", text: Bindable(session).draft.words, axis: .vertical)
+                    .lineLimit(1...5)
+                    .font(.callout)
+                    .focused($isTyping)
+                    .padding(.leading, 8).padding(.vertical, 12)
+                if team.isAtWork(session.id), !isReady {
+                    Button { team.stop(session.id) } label: { Chip(symbol: "stop.fill", isMain: true) }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Stop this session")
+                } else {
+                    Button(action: send) { Chip(symbol: "arrow.up", isMain: true).opacity(isReady ? 1 : 0.3) }
+                        .buttonStyle(.plain)
+                        .disabled(!isReady)
+                        .accessibilityLabel("Send")
+                }
             }
+            .padding(4)
         }
-        .padding(4)
         .contentShape(.rect)
         .onTapGesture { isTyping = true }
         // CUSTOM: paper and a hairline, as the assistant's own bar.
         .background(Theme.card, in: shape)
         .overlay { shape.strokeBorder(Theme.line) }
         .shadow(color: .black.opacity(0.06), radius: 12, y: 4)
+        .animation(Theme.quick, value: session.draft.pictures)
+        .onChange(of: photos) { addPhotos() }
     }
 
-    private var isReady: Bool { !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    private var isReady: Bool { !session.draft.pictures.isEmpty || !session.draft.words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    private var room: Int { max(0, Attachment.limit - session.draft.pictures.count) }
+
+    private func addPhotos() {
+        let chosen = photos
+        guard !chosen.isEmpty else { return }
+        // The next time it opens with nothing chosen.
+        photos = []
+        Task {
+            for item in chosen {
+                var picture: Attachment?
+                if let data = try? await item.loadTransferable(type: Data.self) { picture = await Attachment.make(from: data) }
+                if let picture { if room > 0 { session.draft.pictures.append(picture) } } else { app.problem = "That picture could not be read." }
+            }
+            isTyping = true
+        }
+    }
 
     private func send() {
         guard isReady else { return }
-        team.say(draft.trimmingCharacters(in: .whitespacesAndNewlines), to: session.id)
-        draft = ""
+        let words = session.draft.words.trimmingCharacters(in: .whitespacesAndNewlines)
+        team.say(words.isEmpty ? "Use this picture." : words, pictures: session.draft.pictures, to: session.id)
+        session.draft = Draft()
         isTyping = false
     }
 }

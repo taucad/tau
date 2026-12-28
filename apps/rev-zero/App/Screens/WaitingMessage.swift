@@ -12,13 +12,18 @@ struct WaitingMessage: View {
     @State private var width: CGFloat = 0
 
     var body: some View {
-        VStack(alignment: .trailing, spacing: 6) {
+        VStack(alignment: .trailing, spacing: Theme.talk.within) {
+            if !message.pictures.isEmpty {
+                Label(message.pictures.count == 1 ? "1 picture" : "\(message.pictures.count) pictures", systemImage: "photo")
+                    .font(.footnote).foregroundStyle(.secondary)
+                    .padding(.trailing, Theme.talk.bubbleSide)
+            }
             words
                 .foregroundStyle(.secondary)
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-                .padding(.horizontal, 14).padding(.vertical, 10)
-                .overlay { RoundedRectangle(cornerRadius: 20).strokeBorder(Theme.line) }
-                .contentShape(.rect(cornerRadius: 20))
+                .padding(.horizontal, Theme.talk.bubbleSide).padding(.vertical, Theme.talk.bubbleTop)
+                .overlay { RoundedRectangle(cornerRadius: Theme.talk.bubbleRadius).strokeBorder(Theme.line) }
+                .contentShape(.rect(cornerRadius: Theme.talk.bubbleRadius))
                 .accessibilityValue("Waiting to be read")
                 .contextMenu { // NATIVE
                     if app.agent.canHurry(message) {
@@ -31,16 +36,12 @@ struct WaitingMessage: View {
                     Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = message.words }
                 } preview: {
                     words.frame(idealWidth: width, maxWidth: width, alignment: .leading)
-                        .padding(.horizontal, 14).padding(.vertical, 10)
+                        .padding(.horizontal, Theme.talk.bubbleSide).padding(.vertical, Theme.talk.bubbleTop)
                         .background(Theme.personBubble)
                 }
-            if !message.pictures.isEmpty {
-                Label(message.pictures.count == 1 ? "1 picture" : "\(message.pictures.count) pictures", systemImage: "photo")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
         }
         .frame(maxWidth: .infinity, alignment: .trailing)
-        .padding(.leading, 48)
+        .padding(.leading, Theme.talk.personFree)
     }
 
     private var words: some View { Text(message.words) }

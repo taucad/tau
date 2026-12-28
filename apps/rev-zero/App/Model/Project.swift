@@ -71,6 +71,8 @@ nonisolated struct ChatEntry: Codable, Identifiable, Hashable, Sendable {
     var author: String?
     /// What was done before this was said.
     var work: WorkLog?
+    /// When it was said. Missing in what is older than this.
+    var at: Date? = .now
 
     /// The app answered by itself, without the assistant.
     static let app = "app"

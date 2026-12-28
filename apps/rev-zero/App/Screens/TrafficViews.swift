@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The sessions that one answer went to or came from, on an arc from the answer. A single one is named and opens. Of
+/// The sessions that a message went to or came from, on an arc from the message. A single one is named and opens. Of
 /// several the person picks one in a drawer.
 struct ArcRow: View {
     nonisolated enum Side { case above, below }
@@ -8,6 +8,8 @@ struct ArcRow: View {
     let team: Team
     let passed: [Passed]
     let side: Side
+    /// The arc grows from the bubble at its own side, so under the person's words it stands at the right.
+    var isPersons = false
     @Environment(AppModel.self) private var app
 
     /// Of the one session, or how many there are.
@@ -29,18 +31,19 @@ struct ArcRow: View {
                     }
                     if team.state(of: shown) == .waitingOnYou { Text("Waiting on you").foregroundStyle(Theme.warning).lineLimit(1) }
                 }
-                Spacer(minLength: 0)
             }
             .font(.subheadline)
             .foregroundStyle(.secondary)
-            .padding(.leading, Arc.width + 8)
-            .frame(minHeight: 36)
-            .background(alignment: .leading) {
-                Arc(side: side)
+            .padding(isPersons ? .trailing : .leading, Theme.talk.arcWords)
+            .frame(maxWidth: .infinity, minHeight: Theme.talk.sessionsNear, alignment: isPersons ? .trailing : .leading)
+            .background(alignment: isPersons ? .trailing : .leading) {
+                Arc(side: side, isMirrored: isPersons)
                     .stroke(Color.primary.opacity(0.3), style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
-                    .frame(width: Arc.width)
+                    .frame(width: Theme.talk.arcEnd)
                     .accessibilityHidden(true)
             }
+            // Room for the finger, at the side away from the message.
+            .padding(side == .below ? .bottom : .top, Theme.talk.sessionsFar)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -54,104 +57,110 @@ struct ArcRow: View {
 /// From the edge of the words to a session: down from those above it, or up to those below it.
 // CUSTOM: the system draws no line between a message and what came of it.
 private struct Arc: Shape {
-    static let width: CGFloat = 22
     let side: ArcRow.Side
+    let isMirrored: Bool
 
     nonisolated func path(in area: CGRect) -> Path {
-        // Just inside the round corner of the bubble.
-        let (left, middle) = (area.minX + 8, area.midY)
-        let edge = side == .below ? area.minY : area.maxY
+        let (start, free) = (CGFloat(Theme.talk.arcStart), CGFloat(Theme.talk.arcFree))
+        let left = isMirrored ? area.maxX - start : area.minX + start
+        let end = isMirrored ? area.minX : area.maxX
+        let edge = side == .below ? area.minY + free : area.maxY - free
         return Path { path in
             path.move(to: CGPoint(x: left, y: edge))
-            path.addQuadCurve(to: CGPoint(x: area.maxX, y: middle), control: CGPoint(x: left, y: middle))
+            path.addQuadCurve(to: CGPoint(x: end, y: area.midY), control: CGPoint(x: left, y: area.midY))
         }
     }
 }
 
-/// What a session heard from the one that started it or one beside it, and what it wrote to them, in one line. A tap shows
-/// every message, with the way to the other side.
-struct TrafficLine: View {
+/// What passed between this session and others, in one quiet line. A tap shows the messages.
+struct MessagesLine: View {
     let team: Team
     let passed: [Passed]
-    @State var isOpen = false
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        Button {
             // An answer that went to one other stands above. There is nothing more to show than the way there.
-            if passed.count == 1, passed[0].text.isEmpty {
-                Button { app.open(number: passed[0].other) } label: { summary(symbol: "chevron.right", isTurned: false) }
-                    .buttonStyle(.plain)
-                    .accessibilityHint("Opens the other side")
-            } else {
-                Button { withAnimation(Theme.quick) { isOpen.toggle() } } label: { summary(symbol: "chevron.right", isTurned: isOpen) }
-                    .buttonStyle(.plain)
-                    .accessibilityValue(isOpen ? "Shown" : "Hidden")
-                if isOpen {
-                    ForEach(passed) { item in
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(phrase(item, isFirst: true)).font(.footnote.weight(.medium))
-                            Text(item.text.isEmpty ? "The answer above." : LocalizedStringKey(item.text)).font(.callout).textSelection(.enabled)
-                        }
-                        .foregroundStyle(.secondary)
-                        .accessibilityElement(children: .combine)
-                    }
-                    ForEach(others, id: \.self) { other in
-                        Button("View \(name(of: other))") { app.open(number: other) }
-                            .font(.callout)
-                            .frame(minHeight: 32)
-                    }
-                }
+            if passed.count == 1, passed[0].text.isEmpty { app.open(number: passed[0].other) } else { app.drawer = .messages(passed) }
+        } label: {
+            HStack(spacing: 6) {
+                Text(summary).lineLimit(2).multilineTextAlignment(.leading)
+                Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
             }
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, minHeight: Theme.target, alignment: .leading)
+            .contentShape(.rect)
         }
-        .padding(.horizontal, 4)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .buttonStyle(.plain)
+        .accessibilityHint(passed.count == 1 && passed[0].text.isEmpty ? "Opens the other side" : "Shows the messages")
     }
 
-    private func summary(symbol: String, isTurned: Bool) -> some View {
-        var seen: [String] = []
-        for item in passed {
-            let phrase = phrase(item, isFirst: seen.isEmpty)
-            if !seen.contains(where: { $0.lowercased() == phrase.lowercased() }) { seen.append(phrase) }
+    /// Whom it heard from and wrote to, each once.
+    private var summary: String {
+        passed.map { $0.way(in: team, main: app.document?.project.name) }.reduce(into: [String]()) { ways, way in
+            let next = ways.isEmpty ? way : way.prefix(1).lowercased() + way.dropFirst()
+            if !ways.contains(where: { $0.lowercased() == next.lowercased() }) { ways.append(next) }
         }
-        return HStack(spacing: 6) {
-            Text(seen.joined(separator: ", ")).multilineTextAlignment(.leading)
-            Image(systemName: symbol).font(.caption2.weight(.semibold)).rotationEffect(.degrees(isTurned ? 90 : 0))
-            Spacer(minLength: 0)
-        }
-        .font(.footnote)
-        .foregroundStyle(.secondary)
-        .frame(minHeight: 36)
-        .contentShape(.rect)
-    }
-
-    private func phrase(_ item: Passed, isFirst: Bool) -> String {
-        let name = name(of: item.other)
-        return isFirst ? (item.isSent ? "Sent to \(name)" : "From \(name)") : (item.isSent ? "sent to \(name)" : "from \(name)")
-    }
-
-    private var others: [UInt32] { passed.map(\.other).reduce(into: []) { if !$0.contains($1) { $0.append($1) } } }
-
-    private func name(of id: UInt32) -> String {
-        guard id != 0 else { return app.document?.project.name ?? "the main conversation" }
-        return team.session(numbered: id)?.title ?? passed.first { $0.other == id }?.title ?? "another session"
+        .joined(separator: ", ")
     }
 }
 
-/// Work that ended without a word.
-struct WorkOnly: View {
+/// The messages that one line stands for: which way each went, when, and its first lines.
+struct MessagesList: View {
     let team: Team
-    let work: WorkLog
-    /// The session it was done in.
-    let place: UInt32
+    let passed: [Passed]
+    @Environment(AppModel.self) private var app
 
     var body: some View {
-        let traffic = team.traffic(work.passed, of: place)
-        VStack(alignment: .leading, spacing: 0) {
-            if !work.steps.isEmpty { WorkLine(log: work) }
-            if case let all = team.once(traffic.from + traffic.to), !all.isEmpty { ArcRow(team: team, passed: all, side: .below) }
-            if !traffic.beside.isEmpty { TrafficLine(team: team, passed: traffic.beside) }
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: Theme.talk.margin) {
+                ForEach(passed) { item in
+                    VStack(alignment: .leading, spacing: 0) {
+                        // Large words need the whole width for the name.
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: Theme.gap) { way(item); Spacer(minLength: 0); time(item) }
+                            VStack(alignment: .leading, spacing: 0) { way(item); time(item) }
+                        }
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        // One alone was asked for, so it is open at once.
+                        FoldedWords(words: item.text.isEmpty ? "The answer in the conversation." : item.text.withoutSessionLinks, lines: Int(Theme.talk.foldPassed), isOpen: passed.count == 1)
+                            .font(.subheadline)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            .padding(.horizontal, Theme.talk.margin).padding(.vertical, Theme.talk.within)
         }
+    }
+
+    private func way(_ item: Passed) -> some View {
+        Button { app.open(number: item.other) } label: {
+            HStack(spacing: 6) {
+                Text(item.way(in: team, main: app.document?.project.name)).lineLimit(1)
+                Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
+            }
+            .frame(minHeight: Theme.target)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .disabled(item.other != 0 && team.session(numbered: item.other) == nil)
+        .accessibilityHint("Opens the other side")
+    }
+
+    @ViewBuilder private func time(_ item: Passed) -> some View {
+        if let at = item.at {
+            Text(at, format: Calendar.current.isDateInToday(at) ? .dateTime.hour().minute() : .dateTime.day().month().hour().minute()).lineLimit(1)
+        }
+    }
+}
+
+extension Passed {
+    /// Which way it went. `main` is what the project's own conversation is called.
+    fileprivate func way(in team: Team, main: String?) -> String {
+        let name = other == 0 ? main ?? "the main conversation" : team.session(numbered: other)?.title ?? (title.isEmpty ? "another session" : title)
+        return isSent ? "Sent to \(name)" : "From \(name)"
     }
 }
 

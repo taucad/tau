@@ -697,7 +697,8 @@ impl Owner {
     /// What a surface reads. `None` when there is none of that name: it must not be taken for the person's.
     fn page_on(&self, name: SurfaceName) -> Option<&Arc<Page>> {
         let desk = self.desks.get(&name).map(|desk| &desk.page);
-        desk.or_else(|| self.surfaces.contains(&name).then_some(&self.page))
+        let own = desk.or_else(|| self.cameras.get(&name).map(|camera| &camera.page));
+        own.or_else(|| self.surfaces.contains(&name).then_some(&self.page))
     }
 
     /// Every surface shows the scene as it is now.

@@ -52,8 +52,12 @@ struct PhotoDrawer: View {
             // It leaves the edges of the screen on the way up, and meets them there.
             let margin = Self.edge * (1 - min(max((top - low) / (tall - low), 0), 1))
             let shape = RoundedRectangle(cornerRadius: 40, style: .continuous)
+            let width = max(space.size.width - 2 * margin, 0)
+            let height = max(top + space.safeAreaInsets.bottom - margin, 0)
             ZStack {
-                photos
+                // Wider than tall, the picker takes itself to lie sideways and shows five small photos in a row. So it is a
+                // little taller than the drawer when that is low, and the drawer cuts off its lower end.
+                Color.clear.overlay(alignment: .top) { photos.frame(width: width, height: max(height, width + 1)) }
                 VStack(spacing: 0) {
                     ZStack(alignment: .top) {
                         handle(low: low, tall: tall, top: top)
@@ -63,7 +67,7 @@ struct PhotoDrawer: View {
                     actions.padding(.horizontal, 24).padding(.bottom, 24)
                 }
             }
-            .frame(width: max(space.size.width - 2 * margin, 0), height: max(top + space.safeAreaInsets.bottom - margin, 0))
+            .frame(width: width, height: height)
             .background(Theme.card)
             .clipShape(shape)
             .overlay { shape.strokeBorder(Theme.line).allowsHitTesting(false) }

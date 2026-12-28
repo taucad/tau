@@ -1265,7 +1265,8 @@ impl SceneHost {
                 Some((drawing.item, Arc::clone(model)))
             })
             .collect();
-        let made = std::mem::take(&mut owner.made);
+        // What was made is counted once, for a screen.
+        let made = if owner.cameras.contains_key(&name) { 0 } else { std::mem::take(&mut owner.made) };
         let build = (!drew.is_empty()).then(|| {
             let build = compose(&drawings, &owner.card);
             let shapes: BTreeSet<ShapeKey> = drew.iter().flat_map(|(_, model)| model.shapes()).collect();

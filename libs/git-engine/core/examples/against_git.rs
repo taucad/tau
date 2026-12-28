@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
 use std::time::Instant;
+use tau_git_engine::history::Shallow;
 use tau_git_engine::object::{Commit, Link};
 use tau_git_engine::pack::{self, Choice, Index, Ingest, Item, Pack, Packs};
 use tau_git_engine::tree::{self, Side};
@@ -139,7 +140,7 @@ fn main() -> Any<()> {
         let range = format!("{old}..{newest}");
         let gits: BTreeSet<ObjectId> =
             ids(&git(&folder, &["rev-list", "--objects", &range], None)?)?.into_iter().collect();
-        let needed = match history::missing(&packs, &[newest], &[old]) {
+        let needed = match history::missing(&packs, &[newest], &[old], &Shallow::default()) {
             Err(tau_git_engine::Error::Missing(_)) => continue,
             other => other?,
         };
@@ -212,6 +213,7 @@ fn main() -> Any<()> {
     }
     report.line("packs that Git accepts, and Git's packs", sizes.join("; "));
 
+    check_shallow(&folder, &scratch, &packs, newest, &mut report)?;
     check_damage(&scratch, &packs, newest, &mut report)?;
     Ok(())
 }
@@ -325,6 +327,56 @@ fn check_ancestry(folder: &Path, packs: &Packs<Vec<u8>>, line: &[ObjectId], repo
     })?;
     let (right, yes, edge) = *answers.lock().map_err(|_| "poisoned")?;
     report.line("does one version contain another", format!("{right} pairs, {yes} yes, {edge} beyond the clone"));
+    Ok(())
+}
+
+/// A shallow copy, then a deeper one, then the rest: after each, Git finds everything it should have.
+fn check_shallow(
+    folder: &Path,
+    scratch: &Path,
+    packs: &Packs<Vec<u8>>,
+    newest: ObjectId,
+    report: &mut Report,
+) -> Any<()> {
+    let target = empty(&scratch.join("shallow"), None)?;
+    let mut shallow = Shallow::default();
+    let mut haves: Vec<ObjectId> = Vec::new();
+    let mut steps = Vec::new();
+    for depth in [1, 3, 10] {
+        shallow.new = history::cut(packs, &[newest], depth)?;
+        let needed = match history::missing(packs, &[newest], &haves, &shallow) {
+            // The edge of this clone.
+            Err(tau_git_engine::Error::Missing(_)) => break,
+            other => other?,
+        };
+        let bodies: Vec<_> = needed.iter().map(|needed| packs.need(&needed.link.id)).collect::<Result<_, _>>()?;
+        let items: Vec<Item<'_>> = needed
+            .iter()
+            .zip(&bodies)
+            .map(|(needed, object)| Item { id: needed.link.id, kind: object.kind, data: &object.data, like: None })
+            .collect();
+        let built = pack::build(&items, false, Level::Fast)?;
+        git(&target, &["index-pack", "--stdin"], Some(&built.pack))?;
+        let mut ends: Vec<String> = shallow.new.iter().map(|id| format!("{id}\n")).collect();
+        ends.sort();
+        std::fs::write(target.join("shallow"), ends.concat())?;
+        git(&target, &["update-ref", "refs/heads/main", &newest.to_string()], None)?;
+        git(&target, &["fsck", "--connectivity-only"], None)?;
+        let counted = git(&target, &["rev-list", "--count", "main"], None)?;
+        // `--depth` through Git's own transport, for the same number of commits. Git takes minutes over a large one.
+        if packs.0.iter().map(|pack| pack.bytes().len()).sum::<usize>() < 200 << 20 {
+            let other = scratch.join(format!("git-depth-{depth}"));
+            let url = format!("file://{}", folder.display());
+            git(scratch, &["init", "-q", "--bare", &other.to_string_lossy()], None)?;
+            git(&other, &["fetch", "-q", &format!("--depth={depth}"), &url, "HEAD"], None)?;
+            let gits = git(&other, &["rev-list", "--count", "FETCH_HEAD"], None)?;
+            ensure(counted == gits, || format!("depth {depth}: another number of commits than git"))?;
+        }
+        steps.push(format!("depth {depth}: {} more objects", needed.len()));
+        haves = vec![newest];
+        shallow.old = std::mem::take(&mut shallow.new);
+    }
+    report.line("shallow copies that grow", steps.join("; "));
     Ok(())
 }
 

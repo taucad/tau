@@ -103,18 +103,22 @@ pub fn sizes(delta: &[u8]) -> Result<(u64, u64)> {
     Ok((base, result))
 }
 
-/// Rebuilds an object from its base. `limit` bounds the size of the result.
-pub fn apply(base: &[u8], delta: &[u8], limit: u64) -> Result<Vec<u8>> {
+/// Goes through the pieces a delta puts one after the other. When it succeeds, they have exactly the size the delta
+/// claims, which is at most `limit`; until then, they never had more. `each` can stop it.
+pub(crate) fn pieces<'a>(
+    base: &'a [u8],
+    delta: &'a [u8],
+    limit: u64,
+    mut each: impl FnMut(&'a [u8]) -> Result<()>,
+) -> Result<()> {
     let (from, rest) = split_size(delta)?;
-    let (size, mut rest) = split_size(rest)?;
+    let (mut left, mut rest) = split_size(rest)?;
     if from != base.len() as u64 {
         return Err(Error::Malformed("delta base size"));
     }
-    if size > limit {
+    if left > limit {
         return Err(Error::TooLarge("object size"));
     }
-    let size = usize::try_from(size).map_err(|_| Error::TooLarge("object size"))?;
-    let mut out = Vec::with_capacity(size);
     while !rest.is_empty() {
         let (step, after) = split_step(rest)?;
         let piece = match step {
@@ -124,36 +128,34 @@ pub fn apply(base: &[u8], delta: &[u8], limit: u64) -> Result<Vec<u8>> {
             }
             Step::Insert(new) => new,
         };
-        if piece.len() > size - out.len() {
-            return Err(Error::Malformed("delta result size"));
-        }
-        out.extend_from_slice(piece);
+        left = left.checked_sub(piece.len() as u64).ok_or(RESULT_SIZE)?;
+        each(piece)?;
         rest = after;
     }
-    if out.len() == size { Ok(out) } else { Err(Error::Malformed("delta result size")) }
+    if left == 0 { Ok(()) } else { Err(RESULT_SIZE) }
+}
+
+const RESULT_SIZE: Error = Error::Malformed("delta result size");
+
+/// Rebuilds an object from its base. `limit` bounds the size of the result.
+pub fn apply(base: &[u8], delta: &[u8], limit: u64) -> Result<Vec<u8>> {
+    let size = usize::try_from(sizes(delta)?.1.min(limit)).map_err(|_| Error::TooLarge("object size"))?;
+    let mut out = Vec::with_capacity(size);
+    pieces(base, delta, limit, |piece| {
+        out.extend_from_slice(piece);
+        Ok(())
+    })?;
+    Ok(out)
 }
 
 /// Whether `delta` turns `base` into exactly `target`. Allocates nothing.
-pub(crate) fn rebuilds(base: &[u8], delta: &[u8], target: &[u8]) -> Result<bool> {
-    let (from, rest) = split_size(delta)?;
-    let (size, mut rest) = split_size(rest)?;
+pub(crate) fn rebuilds(base: &[u8], delta: &[u8], target: &[u8]) -> bool {
     let mut left = target;
-    if from != base.len() as u64 || size != target.len() as u64 {
-        return Ok(false);
-    }
-    while !rest.is_empty() {
-        let (step, after) = split_step(rest)?;
-        let piece = match step {
-            Step::Copy { from, length } => from.checked_add(length).and_then(|end| base.get(from..end)),
-            Step::Insert(new) => Some(new),
-        };
-        match piece.and_then(|piece| left.strip_prefix(piece)) {
-            Some(after) => left = after,
-            None => return Ok(false),
-        }
-        rest = after;
-    }
-    Ok(left.is_empty())
+    let matches = pieces(base, delta, target.len() as u64, |piece| {
+        left = left.strip_prefix(piece).ok_or(RESULT_SIZE)?;
+        Ok(())
+    });
+    matches.is_ok() && left.is_empty()
 }
 
 struct Writer {
@@ -259,7 +261,7 @@ pub fn encode(base: &[u8], target: &[u8], limit: usize) -> Option<Vec<u8>> {
         search(base, middle, &mut writer)?;
     }
     writer.copy(base.len() - end, end);
-    if writer.is_over() || rebuilds(base, &writer.out, target) != Ok(true) { None } else { Some(writer.out) }
+    if writer.is_over() || !rebuilds(base, &writer.out, target) { None } else { Some(writer.out) }
 }
 
 fn search(base: &[u8], target: &[u8], writer: &mut Writer) -> Option<()> {

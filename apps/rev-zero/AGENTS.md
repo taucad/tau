@@ -21,7 +21,7 @@ These rules win over the repository's here.
 
 Growth is a defect.
 
-- Only the project on screen and those an agent works in, through its own `AgentSession.document`, are open. Closing frees all it held but its model, which `ReadyScenes` keeps within a budget (D238).
+- Only the project on screen and those agents work in (`AgentSession.document`) are open. Closing frees all `ReadyScenes` does not keep.
 - Rebuild only what changed. The core keeps no mesh copy. A build's inputs are all in its key or recorded reads.
 - Caches have a byte budget from `memory_plan` and empty on a memory warning.
 - A model at rest uses no GPU. Anti-aliasing and depth textures are memoryless.

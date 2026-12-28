@@ -245,4 +245,5 @@ ok 'and all is there after a restart'
 same tombstone "$(operation tombstone '{}' | jq 'has("purgeAfter")')" true
 refused 410 git ls-remote "$P"
 refused 410 git ls-remote "$SECOND/project.git"
+refused 410 git push "$P" main
 echo 'All agree.'

@@ -13,7 +13,8 @@ export type ToolchainLock = {
   readonly community: Pinned;
   readonly tlx: {
     readonly version: string;
-    readonly assets: Readonly<Record<TlxPlatform, Pinned>>;
+    /** `binarySha256` is the extracted executable's, checked again before an installed copy is kept. */
+    readonly assets: Readonly<Record<TlxPlatform, Pinned & { readonly binarySha256: string }>>;
   };
   readonly apalache: Pinned & { readonly version: string; readonly jarSha256: string };
   readonly lean: {

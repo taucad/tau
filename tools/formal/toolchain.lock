@@ -14,15 +14,18 @@
     "assets": {
       "linux-x64": {
         "url": "https://github.com/tlaplus-x/tlx/releases/download/v0.3.3/tlx-x86_64-unknown-linux-gnu-v0.3.3.tar.gz",
-        "sha256": "7fefbd27f02f45eb0508eb647a7bad41bd5771b633c289b1286c5f8c21cd164a"
+        "sha256": "7fefbd27f02f45eb0508eb647a7bad41bd5771b633c289b1286c5f8c21cd164a",
+        "binarySha256": "95f3417f7c2d57dcbb1a3d702dd17c0b4e4a87944e59f455d3692c7f96a11cca"
       },
       "linux-arm64": {
         "url": "https://github.com/tlaplus-x/tlx/releases/download/v0.3.3/tlx-aarch64-unknown-linux-gnu-v0.3.3.tar.gz",
-        "sha256": "5978c40729e151b88e8caa03f36270f75e523dd2ebc67a6c37863be9d3451f3b"
+        "sha256": "5978c40729e151b88e8caa03f36270f75e523dd2ebc67a6c37863be9d3451f3b",
+        "binarySha256": "bbf042cec5b9dc6a7e99de8b22a89746e9f7471b27f851161a1e3576ad652934"
       },
       "darwin-arm64": {
         "url": "https://github.com/tlaplus-x/tlx/releases/download/v0.3.3/tlx-aarch64-apple-darwin-v0.3.3.tar.gz",
-        "sha256": "99032b7daf8165cc19ec6a231c7fa208b3ff05710426ec6b525232826e5b39f8"
+        "sha256": "99032b7daf8165cc19ec6a231c7fa208b3ff05710426ec6b525232826e5b39f8",
+        "binarySha256": "3336fd6820f933222af804693c3aed576e80c7aaf79893183d29df3ec8c5e6f6"
       }
     }
   },

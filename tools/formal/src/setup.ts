@@ -190,15 +190,15 @@ const installTlc = async (install: Install): Promise<void> => {
 const installTlx = async (install: Install): Promise<void> => {
   const { lock, directories, scratch } = install;
   const binary = path.join(directories.tlx, 'tlx');
-  if (existsSync(binary)) {
-    install.log(`tlx ${lock.tlx.version}: present`);
-    return;
-  }
   const platform = tlxPlatform(lock);
   if (!platform) {
     throw new Error(`tlx: the lock pins no build for ${process.platform}-${process.arch}`);
   }
   const asset = lock.tlx.assets[platform];
+  if (existsSync(binary) && sha256(binary) === asset.binarySha256) {
+    install.log(`tlx ${lock.tlx.version}: present`);
+    return;
+  }
   const archive = path.join(scratch, 'tlx.tar.gz');
   await obtain(install, { names: [path.basename(asset.url)], pin: asset, destination: archive });
   run('tar', ['-xzf', archive], scratch);
@@ -206,6 +206,7 @@ const installTlx = async (install: Install): Promise<void> => {
   if (!extracted) {
     throw new Error('tlx: archive holds no tlx');
   }
+  verify(extracted, asset.binarySha256, 'tlx');
   mkdirSync(directories.tlx, { recursive: true });
   renameSync(extracted, binary);
   install.log(`tlx ${lock.tlx.version}: installed at ${directories.tlx}`);

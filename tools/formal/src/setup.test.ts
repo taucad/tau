@@ -136,6 +136,7 @@ describe('tlx', () => {
       sha256: createHash('sha256')
         .update(readFileSync(path.join(from, 'tlx-build.tar.gz')))
         .digest('hex'),
+      binarySha256: digest('tlx bytes'),
     };
     return {
       context,
@@ -152,6 +153,19 @@ describe('tlx', () => {
     const { tlx } = locateTools(context, lock);
     expect(readFileSync(tlx?.bin ?? '', 'utf8')).toBe('tlx bytes');
     expect(toolchainId(locateTools(context, lock), lock)).toContain('tlx:1.2.3');
+  });
+
+  it('should replace an installed tlx whose bytes are not the pinned ones', async () => {
+    const { context, from, lock } = packedTlx();
+    const install = async (): Promise<void> =>
+      setup(context, { tools: ['tlx'], from, lock, fetch: refusingFetch, log: () => undefined });
+    await install();
+    const bin = locateTools(context, lock).tlx?.bin ?? '';
+    writeFileSync(bin, 'other bytes');
+
+    await install();
+
+    expect(readFileSync(bin, 'utf8')).toBe('tlx bytes');
   });
 
   it('should refuse an archive whose sha256 differs from the lock', async () => {

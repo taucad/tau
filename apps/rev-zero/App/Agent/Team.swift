@@ -739,8 +739,7 @@ final class Team {
         case "refusal": .refused
         default: .done
         }
-        // The supplier refuses an empty message.
-        member.messages.append(["role": "assistant", "content": .array(reply.content.isEmpty ? [["type": "text", "text": "Done."]] : reply.content)])
+        member.messages.append(reply.message)
         if !reply.text.isEmpty { member.said = reply.text }
         member.lastWords.hear(reply)
         if ending == .done, owesWords(member, isLast: member.id != 0 || isLast) {
@@ -779,7 +778,7 @@ final class Team {
         case GatewayError.status(let code, _):
             guard code == 404 || code == 429 || code >= 500 else { return failed(.rejected) }
             app.models.rest(member.pick.model)
-            // Another model can take over while this one has said nothing: each supplier has its own form for what was said.
+            // Another model takes over only while this one has said nothing.
             let hasAnswered = member.messages.contains { $0["role"]?.string == "assistant" && $0["content"]?.array?.contains { $0["type"]?.string != "text" } == true }
             if app.models.choice(app.content.pack, in: app.project(project)) != member.pick.model, !hasAnswered { member.pick = pick(for: member) }
             failed(code == 404 && hasAnswered ? .rejected : .transient)

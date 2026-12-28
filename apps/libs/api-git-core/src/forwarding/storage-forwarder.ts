@@ -26,6 +26,7 @@ import type { AdvertisementDialect } from '#advertisement.js';
 import type {
   GitExecutor,
   GitReadRequest,
+  GitVersionQuestion,
   GrantFacts,
   ReceivePackAnswer,
   RpcBody,
@@ -63,7 +64,13 @@ export const forwardTimeoutMilliseconds = gitRpcTimeoutMilliseconds + commitDead
  * read, and the tombstone, which answers its existing tombstone. A push, a
  * ref removal or a preview write is retried only if none of it was sent.
  */
-const idempotentOperations: ReadonlySet<StorageOperation> = new Set(['derive', 'git-read', 'tombstone']);
+const idempotentOperations: ReadonlySet<StorageOperation> = new Set([
+  'derive',
+  'git-read',
+  'tombstone',
+  'version',
+  'version-name',
+]);
 
 /** Socket errors that mean a pooled connection had been closed by the other side before this request used it. */
 const staleSocketCodes: ReadonlySet<string | undefined> = new Set(['ECONNRESET', 'EPIPE']);
@@ -71,7 +78,7 @@ const staleSocketCodes: ReadonlySet<string | undefined> = new Set(['ECONNRESET',
 /** Refusal bodies and JSON answers are small; anything larger is not one. */
 const jsonResponseLimitBytes = 1024 * 1024;
 
-/** Room for `cat-file --batch` of a 50 MB publication. */
+/** Room for `cat-file --batch` of a 50 MB publication, and for a version of the same size. */
 const gitReadResponseLimitBytes = 72 * 1024 * 1024;
 
 /**
@@ -245,6 +252,31 @@ export class StorageForwarder implements GitExecutor {
       contentType: 'application/json',
     });
     response.resume();
+  }
+
+  public async version(facts: GrantFacts, question: GitVersionQuestion): Promise<Uint8Array<ArrayBuffer>> {
+    const response = await this.#forward('version', facts, {
+      bytes: new TextEncoder().encode(JSON.stringify(question)),
+      contentType: 'application/json',
+    });
+    return readAll(response, gitReadResponseLimitBytes);
+  }
+
+  public async versionName(facts: GrantFacts, commit: string): Promise<string> {
+    const response = await this.#forward('version-name', facts, {
+      bytes: new TextEncoder().encode(JSON.stringify({ commit })),
+      contentType: 'application/json',
+    });
+    try {
+      const body = (await readJson(response)) as { name?: unknown };
+      if (typeof body.name === 'string' && /^[0-9a-f]{64}$/u.test(body.name)) {
+        return body.name;
+      }
+    } catch {
+      /* Refused below, as any answer that is not one. */
+    }
+    this.#failed('malformed_response');
+    throw restarting();
   }
 
   public async tombstone(facts: GrantFacts, request?: { readonly abort?: AbortSignal }): Promise<StorageTombstone> {

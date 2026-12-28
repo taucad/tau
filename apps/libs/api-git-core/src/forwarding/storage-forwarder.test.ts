@@ -78,6 +78,44 @@ const listen = async (
   return { forwarder, server };
 };
 
+describe('versions by their SHA-256 name', () => {
+  const name = 'ab'.repeat(32);
+
+  it('should ask for a version and hand its answer over as it came', async () => {
+    const asked: unknown[] = [];
+    const { forwarder } = await listen((request, response) => {
+      let body = '';
+      request.on('data', (chunk: Uint8Array<ArrayBuffer>) => {
+        body += new TextDecoder().decode(chunk);
+      });
+      request.once('end', () => {
+        asked.push([request.url?.split('/').at(-1), JSON.parse(body)]);
+        if (request.url?.endsWith('/version-name') === true) {
+          response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ name }));
+        } else {
+          response.writeHead(200, { 'content-type': 'application/gzip' }).end(Buffer.from([1, 2, 3]));
+        }
+      });
+    });
+    await expect(forwarder.versionName(facts, '0'.repeat(40))).resolves.toBe(name);
+    await expect(forwarder.version(facts, { name, folder: 'house' })).resolves.toEqual(new Uint8Array([1, 2, 3]));
+    expect(asked).toEqual([
+      ['version-name', { commit: '0'.repeat(40) }],
+      ['version', { name, folder: 'house' }],
+    ]);
+  });
+
+  it('should not pass on a name that is not one', async () => {
+    const { forwarder } = await listen((request, response) => {
+      request.resume();
+      request.once('end', () => {
+        response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ name: 'main' }));
+      });
+    });
+    await expect(forwarder.versionName(facts, '0'.repeat(40))).rejects.toMatchObject({ status: 503 });
+  });
+});
+
 describe('storage forwarder connections (DC1 review)', () => {
   it('should outlast the worker’s own bound on a push and cut an idle hop at Fly’s idle timeout (S2)', () => {
     expect(forwardTimeoutMilliseconds).toBeGreaterThan(gitRpcTimeoutMilliseconds + commitDeadlineMilliseconds);

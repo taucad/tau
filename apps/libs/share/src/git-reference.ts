@@ -1,4 +1,6 @@
 import { base64url } from 'jose';
+import { projectIdSchema } from '@taucad/project-core/project-id';
+import type { ProjectId } from '@taucad/project-core/project-id';
 import { isSafePathSegment, shareArtifactLimits } from '#artifact.js';
 import { ShareError } from '#provider.js';
 
@@ -6,25 +8,28 @@ import { ShareError } from '#provider.js';
  * One exact version of a Git repository, as a `git~` link names it:
  * `<place>.<version>[.<path>]`.
  *
- * - The place only says where to ask. `github-<repository id>` survives a rename.
- * - The version is the commit's own hash. What arrives is checked against it, so
- *   a wrong or dishonest place can fail to answer but cannot answer with other content.
+ * - The place only says where to ask: `github-<repository id>`, which survives a rename, or `tau-<project id>`.
+ * - The version is the commit's own hash: SHA-1 on GitHub, as Git names it there, and SHA-256 in Tau.
+ *   What arrives is checked against it, so a wrong or dishonest place can fail to answer but cannot
+ *   answer with other content.
  * - The path is the project's folder, in base64url, and is absent for the repository's root.
  *
  * @public
  */
 export type GitReference = {
-  readonly place: { readonly host: 'github'; readonly repositoryId: number };
-  /** The commit's name, 40 lowercase hexadecimal characters. */
+  readonly place:
+    | { readonly host: 'github'; readonly repositoryId: number }
+    | { readonly host: 'tau'; readonly projectId: ProjectId };
+  /** The commit's name in lowercase hexadecimal: 40 digits on GitHub, 64 in Tau. */
   readonly version: string;
   /** The project's folder; `''` is the repository's root. */
   readonly root: string;
 };
 
-const referencePattern = /^github-(?<id>[1-9]\d{0,15})\.(?<version>[0-9a-f]{40})(?:\.(?<path>[\w-]+))?$/u;
+const referencePattern = /^(?<host>github|tau)-(?<id>\w+)\.(?<version>[0-9a-f]+)(?:\.(?<path>[\w-]+))?$/u;
 // eslint-disable-next-line @typescript-eslint/naming-convention -- the platform's own option name.
 const strictText = { fatal: true, ignoreBOM: true } as const;
-const versionPattern = /^[0-9a-f]{40}$/u;
+const versionPatterns = { github: /^[0-9a-f]{40}$/u, tau: /^[0-9a-f]{64}$/u } as const;
 
 const fail = (): never => {
   throw new ShareError('SHARE_LOCATOR_INVALID', 'This link does not name a version.');
@@ -41,6 +46,22 @@ const isRoot = (root: string): boolean => {
   );
 };
 
+/** The place's id as a link writes it, or nothing when it is not one. */
+const idOf = (place: GitReference['place']): string | undefined => {
+  if (place.host === 'tau') {
+    return place.projectId;
+  }
+  return Number.isSafeInteger(place.repositoryId) && place.repositoryId > 0 ? String(place.repositoryId) : undefined;
+};
+
+const placeOf = (host: string | undefined, id: string): GitReference['place'] | undefined => {
+  if (host === 'github') {
+    return { host, repositoryId: Number(id) };
+  }
+  const projectId = projectIdSchema.safeParse(id).data;
+  return projectId === undefined ? undefined : { host: 'tau', projectId };
+};
+
 /**
  * Write the reference of a `git~` link.
  *
@@ -50,16 +71,12 @@ const isRoot = (root: string): boolean => {
  * @public
  */
 export const formatGitReference = ({ place, version, root }: GitReference): string => {
-  if (
-    !Number.isSafeInteger(place.repositoryId) ||
-    place.repositoryId <= 0 ||
-    !versionPattern.test(version) ||
-    !isRoot(root)
-  ) {
+  const id = idOf(place);
+  if (id === undefined || !versionPatterns[place.host].test(version) || !isRoot(root)) {
     return fail();
   }
   const path = root === '' ? '' : `.${base64url.encode(new TextEncoder().encode(root))}`;
-  return `${place.host}-${String(place.repositoryId)}.${version}${path}`;
+  return `${place.host}-${id}.${version}${path}`;
 };
 
 /**
@@ -71,8 +88,9 @@ export const formatGitReference = ({ place, version, root }: GitReference): stri
  * @public
  */
 export const parseGitReference = (reference: string): GitReference => {
-  const { id, version, path } = referencePattern.exec(reference)?.groups ?? {};
-  if (id === undefined || version === undefined) {
+  const { host, id, version, path } = referencePattern.exec(reference)?.groups ?? {};
+  const place = id === undefined ? undefined : placeOf(host, id);
+  if (place === undefined || version === undefined) {
     return fail();
   }
   let root = '';
@@ -83,6 +101,6 @@ export const parseGitReference = (reference: string): GitReference => {
       return fail();
     }
   }
-  const parsed: GitReference = { place: { host: 'github', repositoryId: Number(id) }, version, root };
+  const parsed: GitReference = { place, version, root };
   return formatGitReference(parsed) === reference ? parsed : fail();
 };

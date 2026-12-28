@@ -39,6 +39,8 @@ const cachedReadAllowlist: Readonly<Record<string, string>> = {
   'app/api/git/git.controller.ts#GET :repo/info/refs':
     'Smart-HTTP ref advertisement; LFS links are signed only behind the POST batch',
   'app/api/git/pushes.controller.ts#GET :projectId/git/pushes': 'Push history read; no signed link',
+  'app/api/git/versions.controller.ts#GET :projectId/git/versions': 'One name; no signed link',
+  'app/api/git/versions.controller.ts#GET :projectId/git/versions/:name': 'One version read; no signed link',
   'app/api/git/usage.controller.ts#GET :projectId/usage': 'Storage usage read; no signed link',
   'app/api/github/github-gist.controller.ts#GET capability':
     'Reports whether gist sharing is available; the token stays server-side',

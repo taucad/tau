@@ -59,7 +59,7 @@ import type { VerificationKeys } from '@taucad/api-git-core/forwarding/contract/
 import { verifyReceipt } from '@taucad/api-git-core/forwarding/contract/receipt';
 import type { StorageReceipt } from '@taucad/api-git-core/forwarding/contract/receipt';
 import { gitExecutorKey } from '@taucad/api-git-core/forwarding/git-executor';
-import type { GitExecutor, GrantFacts } from '@taucad/api-git-core/forwarding/git-executor';
+import type { GitExecutor, GitVersionQuestion, GrantFacts } from '@taucad/api-git-core/forwarding/git-executor';
 import { noPendingRecords, pendingRecordsKey } from '@taucad/api-git-core/forwarding/pending-records';
 import type { PendingRecord, PendingRecords } from '@taucad/api-git-core/forwarding/pending-records';
 import { memoryReceiptLedger } from '@taucad/api-git-core/forwarding/receipt-ledger';
@@ -710,6 +710,28 @@ export class GitRepositoryService implements PublicationRepositoryLeases {
       session: directory,
     });
   };
+
+  /**
+   * One version of a project, found by the SHA-256 name a link carries.
+   *
+   * @param access - What `authorize` resolved.
+   * @param question - The version, and the folder in it.
+   * @returns Its objects in the form Git hashes, gzipped as a whole.
+   */
+  public async readVersion(access: GitAccess, question: GitVersionQuestion): Promise<Uint8Array<ArrayBuffer>> {
+    return this.askStorage(access, async (facts) => this.executor.version(facts, question));
+  }
+
+  /**
+   * The SHA-256 name a link gives a version.
+   *
+   * @param access - What `authorize` resolved.
+   * @param commit - The version's commit, as the repository names it.
+   * @returns Its name.
+   */
+  public async nameVersion(access: GitAccess, commit: string): Promise<string> {
+    return this.askStorage(access, async (facts) => this.executor.versionName(facts, commit));
+  }
 
   /**
    * `info/refs?service=…`: the ref advertisement, answered from the manifest
@@ -1443,6 +1465,20 @@ export class GitRepositoryService implements PublicationRepositoryLeases {
   /** The route step: already taken by {@link authorizeRequest}, or taken here for a caller that is no request. */
   private async admitRoute(access: GitAccess): Promise<() => void> {
     return access.request?.release ?? this.routes.admit(access.projectId);
+  }
+
+  /** One read of the live repository that needs no lease: routed, budgeted and granted as the leased ones are. */
+  private async askStorage<T>(access: GitAccess, ask: (facts: GrantFacts) => Promise<T>): Promise<T> {
+    const routed = await this.routes.admit(access.projectId);
+    try {
+      await this.resolveActiveLocator(access);
+      await this.spendHydrate(access, 'derive');
+      return await ask(await this.grantFacts(access, { committedBy: access.callerId, authoritative: false }));
+    } catch (error) {
+      throw refusalFor(error, this.#logger);
+    } finally {
+      routed();
+    }
   }
 
   /**

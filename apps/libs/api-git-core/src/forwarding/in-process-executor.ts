@@ -1,4 +1,5 @@
 import { createPublicKey, generateKeyPairSync, randomBytes } from 'node:crypto';
+import { BadRequestException } from '@nestjs/common';
 import type { ShutdownService } from '@taucad/api-lifecycle/shutdown';
 import type { ObjectStorageService } from '@taucad/api-object-storage';
 import type { MetricsService } from '@taucad/api-observability/metrics';
@@ -38,6 +39,14 @@ import type { PreviewWriter } from '#project-preview-store.js';
  */
 export const inProcessPreviewWriter = (objects: ObjectStorageService): PreviewWriter =>
   objectStoragePreviewWriter(objects);
+
+/** Versions have SHA-256 names in tau-git alone. */
+const unnamed = async (): Promise<never> => {
+  throw new BadRequestException({
+    code: 'GIT_READ_REFUSED',
+    message: 'This server does not name versions by SHA-256; tau-git does.',
+  });
+};
 
 /** A signing key and the verification keys that accept it. */
 type KeyPair = { readonly signing: SigningKey; readonly verifying: VerificationKeys };
@@ -105,6 +114,8 @@ export const createInProcessExecutor = (args: {
     endRead: async (facts, session) => {
       worker.endReadSession(grantFor(facts, 'git-read'), session);
     },
+    version: unnamed,
+    versionName: unnamed,
     tombstone: async (facts) => worker.tombstone(grantFor(facts, 'tombstone')),
     dialect: async () => worker.dialect(),
     putPreview: async (facts, bytes) => worker.putPreview(grantFor(facts, 'preview'), bytes),

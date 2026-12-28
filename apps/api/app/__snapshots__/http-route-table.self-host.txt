@@ -45,6 +45,8 @@ GET /projects/:projectId/collaborators | v1 | AuthGuard | required | Collaborato
 GET /projects/:projectId/deletion | v1 | AuthGuard | required | ProjectDeletionController.status
 GET /projects/:projectId/git/catalogue | v1 | AuthGuard | required | GitCatalogueController.catalogue
 GET /projects/:projectId/git/pushes | v1 | AuthGuard | required | GitPushesController.pushes
+GET /projects/:projectId/git/versions | v1 | AuthGuard | required | GitVersionsController.name
+GET /projects/:projectId/git/versions/:name | v1 | AuthGuard | required | GitVersionsController.version
 GET /projects/:projectId/preview | v1 | AuthGuard | required | ProjectPreviewController.get
 GET /projects/:projectId/usage | v1 | AuthGuard | required | UsageController.usage
 GET /publications/:id/files | v1 | AuthGuard | optional | PublicationsController.getPublicationFile

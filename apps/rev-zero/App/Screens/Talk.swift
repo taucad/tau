@@ -48,7 +48,12 @@ struct Talk<Now: View>: View {
             .animation(Theme.quick, value: isBehind)
             .task(id: message.wrappedValue) {
                 guard let wanted = message.wrappedValue else { return }
-                if let part = parts.first(where: { $0.id.message == wanted }) { list.scrollTo(part.id, anchor: .top) }
+                if let part = parts.first(where: { $0.id.message == wanted }) {
+                    list.scrollTo(part.id, anchor: .top)
+                    // When something new comes in at the same moment, the list stays at its end instead.
+                    try? await Task.sleep(for: .milliseconds(350))
+                    list.scrollTo(part.id, anchor: .top)
+                }
                 message.wrappedValue = nil
             }
         }

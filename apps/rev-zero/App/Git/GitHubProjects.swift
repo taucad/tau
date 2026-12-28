@@ -113,8 +113,8 @@ final class GitHubProjects {
     @concurrent private nonisolated static func read(_ model: RepositoryModel, at version: String, from place: GitHubVersion) async throws -> Opened {
         let reader = try await place.read(version, folder: model.folder)
         if let finding = reader.tree()?.findings.first { throw GitHubProjectError.obstructed(finding) }
-        let start = try reader.start()
-        guard let entry = model.entry ?? start.entry else { throw GitHubProjectError.noModels }
+        let start = try reader.start(picked: model.entry)
+        guard let entry = start.entry else { throw GitHubProjectError.noModels }
         return Opened(start: start, entry: entry, files: try reader.files())
     }
 

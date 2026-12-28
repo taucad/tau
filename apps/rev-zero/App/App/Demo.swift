@@ -53,7 +53,11 @@ enum Demo {
             window.center = CGPoint(x: sides[0] * scale / 2, y: sides[1] * scale / 2)
             window.traitOverrides.horizontalSizeClass = sides[0] < 600 ? .compact : .regular
         } else {
-            scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight)) { print("shape: \($0)") } // lint: allow read by CI
+            // A busy Mac can let the request run out. It is then answered on another queue, so the answer is no part of the main actor.
+            for _ in 0 ..< 5 where !scene.effectiveGeometry.interfaceOrientation.isLandscape {
+                scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight)) { @Sendable error in print("shape: \(error)") } // lint: allow read by CI
+                try? await Task.sleep(for: .seconds(1))
+            }
         }
         try? await Task.sleep(for: .seconds(1))
         print("shape: \(window.bounds.size), \(window.traitCollection.horizontalSizeClass.rawValue), \(scene.effectiveGeometry.interfaceOrientation.rawValue), \(scene.screen.bounds.size)") // lint: allow read by CI

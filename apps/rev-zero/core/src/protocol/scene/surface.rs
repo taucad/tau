@@ -50,6 +50,9 @@ pub trait Owner: Names {
     fn mesh(&self, mesh: &Self::Mesh) -> Mesh;
     /// The mesh goes to the graphics card. The store has it at this moment, and may not after the step.
     fn hand_over(&mut self, mesh: &Self::Mesh);
+    /// A camera that draws nothing takes the box of a mesh, and what the kernel said of it, and keeps them until it is gone.
+    /// The mesh is in the store or on the graphics card at this moment, and may not be after the step. It is told again.
+    fn measure(&mut self, surface: &Self::Surface, mesh: &Self::Mesh);
     /// The mesh leaves the graphics card. No surface shows it any more.
     fn take_off(&mut self, mesh: &Self::Mesh);
     /// Brings the store within its budget, if it is over it. No job runs.
@@ -302,6 +305,9 @@ impl<O: Owner + ?Sized> Surfaces<O> {
     fn fill_card(&mut self, owner: &mut O) {
         for surface in self.surfaces.iter() {
             for placed in surface.items.iter() {
+                if let (Kind::Measure, Some(drawn)) = (placed.lane.kind, &placed.lane.draws) {
+                    owner.meshes(&drawn.named.shape).iter().for_each(|mesh| owner.measure(&surface.name, mesh));
+                }
                 for shape in placed.lane.on_card() {
                     for mesh in owner.meshes(shape).iter() {
                         if !has(&self.card, mesh) {

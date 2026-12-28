@@ -47,6 +47,8 @@ struct Specimen: View {
         HStack(spacing: Theme.gap) {
             RoundButton("Symbol on a button", symbol: "plus") {}
             RoundButton("Symbol on a button that is on", symbol: "plus", isOn: true) {}
+            Image(systemName: "plus").symbol(in: Theme.chip).frame(width: Theme.chip, height: Theme.chip).background(Theme.fill, in: .circle)
+            Image(systemName: "xmark").symbol(in: 24, .filled).frame(width: 24, height: 24).background(Theme.accent, in: .circle)
             Image(systemName: "cube").placeholder(in: Theme.picture).frame(width: Theme.picture, height: Theme.picture)
                 .background(Theme.fill, in: .rect(cornerRadius: 10))
         }

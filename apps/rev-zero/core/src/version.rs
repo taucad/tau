@@ -14,6 +14,7 @@ use tau_git_engine::pack::Ingest;
 use tau_git_engine::{Error, Kind, Limits, ObjectId, Sha1};
 
 use crate::engine::ProjectFile;
+use crate::shared::{read_manifest, read_values, values_path};
 use crate::protocol::{
     GITHUB_DIGITS, LinkEntry, LinkRefusal, LinkStep, LinkWalk, folder_bytes, folder_letters, link_parts, link_step, stays_inside,
 };
@@ -139,9 +140,11 @@ impl From<Error> for VersionError {
     }
 }
 
-/// What the app may take for its own in a project's folder.
+/// Rev0 kept projects in a file of this name once, so the app does not show one from elsewhere. Nothing reads or changes it.
 pub(crate) const PROJECT: &str = "project.json";
 pub(crate) const MANIFEST: &str = "tau.json";
+/// Where Tau keeps the values that are set over a model's own (`shared.rs`).
+const VALUES: &str = ".tau/parameters";
 /// Trees are small, and a repository can have very many.
 pub(crate) const TREES: Limits = Limits { object_bytes: 16 << 20, objects: 400_000, total_bytes: 64 << 20, delta_depth: 4096, kept_bytes: 32 << 20 };
 pub(crate) const FILES: Limits = Limits { object_bytes: 50 << 20, objects: 1000, total_bytes: 50 << 20, delta_depth: 4096, kept_bytes: 32 << 20 };
@@ -227,7 +230,8 @@ impl VersionReader {
         self.reading().tree.clone()
     }
 
-    /// The model's files, exactly as the version has them, by path from the project's folder.
+    /// The model's files, exactly as the version has them, by path from the project's folder. With them come `tau.json`
+    /// and the files of values, so that what they hold beyond Rev0's use is kept.
     pub fn files(&self) -> Result<Vec<ProjectFile>, VersionError> {
         let reading = self.reading();
         reading.check()?;
@@ -235,30 +239,29 @@ impl VersionReader {
         files.map(|file| Ok(ProjectFile { path: file.path.clone(), bytes: Some(reading.bytes(file)?.to_vec()) })).collect()
     }
 
-    /// Where the model starts: as the project says, or else at the one file that can only be it.
-    pub fn start(&self) -> Result<VersionStart, VersionError> {
+    /// Where the model starts: in the file that was `picked`, or as the project says, or else in the one file that can
+    /// only be it. The values are those for that file.
+    pub fn start(&self, picked: Option<String>) -> Result<VersionStart, VersionError> {
         let reading = self.reading();
         reading.check()?;
-        let json = |path: &str| {
+        let content = |path: &str| {
             let file = reading.files.iter().find(|file| file.path == path)?;
-            serde_json::from_slice::<serde_json::Value>(reading.bytes(file).ok()?).ok()
+            Some(reading.bytes(file).ok()?.to_vec())
         };
-        let text = |value: &serde_json::Value| value.as_str().map(str::to_owned);
-        let (project, manifest) = (json(PROJECT).unwrap_or_default(), json(MANIFEST).unwrap_or_default());
-        let named = text(&project["entry"]).or_else(|| text(&manifest["assets"]["main"]["entryPath"]));
+        let manifest = content(MANIFEST).and_then(read_manifest);
         let has = |path: &str| is_model(path) && reading.files.iter().any(|file| file.path == path);
-        let entry = match named {
+        let entry = match picked.or_else(|| manifest.as_ref()?.start.clone()) {
             Some(path) => Some(path).filter(|path| has(path)),
             None => ["main.scad", "main.ts", "main.field"].into_iter().find(|path| has(path)).map(str::to_owned).or_else(|| {
                 let mut models = reading.files.iter().filter(|file| is_model(&file.path));
                 models.next().filter(|_| models.next().is_none()).map(|file| file.path.clone())
             }),
         };
-        let overrides = project["overrides"].as_object().into_iter().flatten();
+        let values = entry.clone().and_then(|entry| content(&values_path(entry))).and_then(read_values).unwrap_or_default();
         Ok(VersionStart {
-            name: text(&project["name"]).or_else(|| text(&manifest["name"])).filter(|name| !name.trim().is_empty()),
+            name: manifest.map(|manifest| manifest.name).filter(|name| !name.trim().is_empty()),
             entry,
-            overrides: overrides.filter_map(|(name, value)| Some((name.clone(), text(value)?))).collect(),
+            overrides: values.into_iter().map(|value| (value.name, value.literal)).collect(),
         })
     }
 }
@@ -299,9 +302,20 @@ pub(crate) fn is_plain_model(path: &str) -> bool {
     [".scad", ".field", ".usda", ".circuit.json"].iter().any(|ending| path.ends_with(ending))
 }
 
-/// Whether a path in a project's folder is the app's or Tau's own. What is hidden is never part of a model.
+/// Whether a path in a project's folder is the app's or Tau's own. What is hidden is never part of a model, and only the
+/// values set over it are taken from there.
 fn is_private(path: &[u8]) -> bool {
-    path.starts_with(b".") || matches!(path, b"thumbnail.png" | b"turntable.plist")
+    let is_values = path.strip_prefix(VALUES.as_bytes()).is_some_and(|rest| rest.starts_with(b"/"));
+    path.starts_with(b".") && !is_values && !holds_values(path) || matches!(path, b"thumbnail.png" | b"turntable.plist")
+}
+
+fn holds_values(path: &[u8]) -> bool {
+    path == b".tau" || path == VALUES.as_bytes()
+}
+
+/// Whether a file that was taken is one that Tau describes the project with.
+pub(crate) fn is_shared(path: &str) -> bool {
+    path == MANIFEST || path.starts_with(VALUES)
 }
 
 fn need(held: &Held, object: ObjectId, kind: Kind) -> Result<&[u8], VersionError> {
@@ -350,6 +364,8 @@ pub(crate) fn walk(held: &Held, version: ObjectId, folder: &str) -> Result<(Vers
                 (_, LinkStep::Refuse(LinkRefusal::Elsewhere)) => VersionObstacle::OtherRepository,
                 (_, LinkStep::Refuse(LinkRefusal::TooMany)) => VersionObstacle::TooMany,
                 _ if !is_new => VersionObstacle::SameName,
+                // Sending a value would put a folder in its place.
+                _ if kind == LinkEntry::File && holds_values(&path) => VersionObstacle::Name,
                 (_, LinkStep::Skip) => continue,
                 (Some(path), LinkStep::Take(next)) => {
                     taken = next;

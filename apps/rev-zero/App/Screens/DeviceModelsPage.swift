@@ -57,7 +57,7 @@ struct DeviceModelsPage: View {
         .sheet(item: $licence) { entry in
             NavigationStack {
                 ModelLicence(entry: entry)
-                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { licence = nil } } }
+                    .closes { licence = nil }
             }
             .environment(app)
         }

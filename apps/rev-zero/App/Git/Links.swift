@@ -24,7 +24,7 @@ final class Links {
         isReading = true
         reading = Task { [weak self, weak app, token] in
             do {
-                let version = try await Self.read(link, token: token)
+                let version = try await Self.find(link, token: token, by: app?.flags.contains(.github) == true ? app?.gitHubProjects : nil)
                 try Task.checkCancellation()
                 try await app?.open(version)
             } catch {
@@ -46,11 +46,31 @@ final class Links {
     /// Until what was asked for is open, or has failed.
     func settled() async { await reading?.value }
 
+    /// As anybody may first, and then with each of the person's own accounts, for a repository that not everybody may see.
+    /// GitHub decides who that is: the link alone opens nothing.
+    private static func find(_ link: VersionLink, token: GitHubVersion.Token?, by projects: GitHubProjects?) async throws -> LinkedProject {
+        do {
+            return try await read(link, token: token)
+        } catch let refusal where isClosed(refusal) {
+            for way in await projects?.ways(into: link.repository) ?? [] {
+                do { return try await read(link, token: way) } catch where isClosed(error) || error is AccountError { continue }
+            }
+            throw refusal
+        }
+    }
+
+    private nonisolated static func isClosed(_ error: any Error) -> Bool {
+        switch error {
+        case LinkError.missing, LinkError.busy: true
+        default: false
+        }
+    }
+
     @concurrent private nonisolated static func read(_ link: VersionLink, token: GitHubVersion.Token?) async throws -> LinkedProject {
         let place = try await GitHubVersion.find(link.repository, token: token)
         let reader = try await place.read(link.version, folder: link.folder)
         if let finding = reader.tree()?.findings.first { throw LinkError.obstructed(finding) }
-        let start = try reader.start()
+        let start = try reader.start(picked: nil)
         guard let entry = start.entry else { throw LinkError.noModel }
         var project = Project(name: start.name ?? link.folder.split(separator: "/").last.map(String.init) ?? place.address.name)
         project.start = entry

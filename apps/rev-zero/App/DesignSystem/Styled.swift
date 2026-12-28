@@ -102,6 +102,10 @@ enum Styles {
     fileprivate static let faint = (usual: strength(tone: .faint, hasMoreContrast: false), more: strength(tone: .faint, hasMoreContrast: true))
     fileprivate static let problem = (usual: color(problemShades(hasMoreContrast: false)), more: color(problemShades(hasMoreContrast: true)))
 
+    /// The name of a session in a sentence, which opens it.
+    static func name(_ contrast: ColorSchemeContrast) -> Color { contrast == .increased ? name.more : name.usual }
+    private static let name = (usual: color(nameShades(hasMoreContrast: false)), more: color(nameShades(hasMoreContrast: true)))
+
     /// Of a dot or a symbol.
     static let problemMark = color(problemMarkShades())
 

@@ -27,6 +27,8 @@ final class TeamMember: Identifiable {
     var log: WorkLog?
     /// Its own list of what there is to do.
     var tasks: [SessionTask] = []
+    /// What was said last in the turn that last changed the tasks. `nil` while that turn goes on.
+    var tasksPlace: ChatEntry.ID?
     /// Set while it has no seat.
     var aside: TeamRecord.Aside?
     /// The person's request that a thread was started for. The conversation shows the thread under the answer to it.
@@ -77,6 +79,7 @@ nonisolated struct TeamRecord: Codable, Sendable {
         var model: String
         var effort: String
         var chat: [ChatEntry]
+        var tasksPlace: ChatEntry.ID?
         var messages: [JSONValue]
         var arrived: [JSONValue]
         var calls: [ToolCall]
@@ -130,7 +133,7 @@ nonisolated struct SharedNote: Codable, Hashable, Identifiable, Sendable {
 extension TeamMember {
     var record: TeamRecord.Member {
         TeamRecord.Member(
-            id: id, role: role, starter: starter, title: title, model: pick.model, effort: pick.effort.rawValue, chat: chat,
+            id: id, role: role, starter: starter, title: title, model: pick.model, effort: pick.effort.rawValue, chat: chat, tasksPlace: tasksPlace,
             messages: messages, arrived: arrived, calls: answer?.calls ?? [], results: results.mapValues(\.kept), aside: aside,
             request: request, changedAt: changedAt, log: log, tasks: tasks, former: former, asked: asked
         )
@@ -149,6 +152,8 @@ extension TeamMember {
         changedAt = record.changedAt ?? .now
         log = record.log
         tasks = record.tasks ?? []
+        // An older app did not write the place down.
+        tasksPlace = record.tasksPlace ?? (record.log == nil ? record.chat.last?.id : nil)
         former = record.former ?? []
         asked = record.asked ?? .init()
         guard !record.calls.isEmpty else { return }

@@ -58,6 +58,8 @@ vi.mock('#environment.config.js', async (loadOriginal) => ({
     TAU_FRONTEND_URL: 'https://tau.test',
     TAU_GIT_REMOTE_ALLOW_PRIVATE: false,
     TAU_APPLE_SIGN_IN_ENABLED: false,
+    TAU_CHATGPT_SIGN_IN_ENABLED: false,
+    TAU_CLAUDE_SIGN_IN_ENABLED: false,
     TAU_WEBSOCKET_URL: 'wss://api.test',
   }),
 }));

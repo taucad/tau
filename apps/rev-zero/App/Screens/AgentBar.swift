@@ -116,8 +116,13 @@ struct AgentBar: View {
 
     private var row: some View {
         HStack(alignment: isOpen ? .bottom : .center, spacing: 8) {
-            ForEach(buttons) { RoundButton($0.title, symbol: $0.symbol, isOn: $0.isOn, action: $0.run) }
+            if !buttons.isEmpty {
+                ButtonGroup {
+                    ForEach(buttons) { GroupButton($0.title, symbol: $0.symbol, isOn: $0.isOn, action: $0.run) }
+                        .transition(.scale(scale: 0.6).combined(with: .opacity))
+                }
                 .transition(.scale(scale: 0.6).combined(with: .opacity))
+            }
             card
         }
         .padding(.horizontal, isOpen ? 8 : Theme.pad)

@@ -82,7 +82,9 @@ struct HomeScreen: View {
             .toolbar {
                 if !isWide || !showsList {
                     ToolbarItem(placement: .topBarLeading) {
-                        Button("Show projects", systemImage: isWide ? "sidebar.left" : "line.3.horizontal", action: showList)
+                        Button(action: showList) {
+                            Label { Text("Show projects") } icon: { if isWide { Image(systemName: "sidebar.left") } else { Image("ListLines") } }
+                        }
                     }
                 }
             }

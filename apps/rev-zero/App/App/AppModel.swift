@@ -99,6 +99,8 @@ final class AppModel {
     /// What is on screen while no project is open.
     private enum Page { case projects, examples, new }
     private var page = Page.projects
+    /// What the page of projects shows. Not kept for the next start, where projects would seem to be lost.
+    var projectKind = ProjectKind.all
     /// The bar for a new project takes the keyboard as soon as it is there.
     var wantsRequest = false
 

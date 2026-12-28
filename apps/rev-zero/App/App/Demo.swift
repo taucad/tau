@@ -193,7 +193,8 @@ enum Demo {
             app.document?.say(ChatEntry(role: .assistant, text: "Here is a desk tidy with a cup for pens and a shallow tray. The cup is 80 mm tall, so short pencils still stand out.", author: app.content.pack.currentModel))
             await app.document?.settled()
             switch view {
-            case "projects":
+            case "projects", "projects-search", "projects-nothing", "projects-filter", "projects-pick":
+                if view == "projects-filter" { app.projectKind = .assembly }
                 await app.close()
                 await app.pictured()
                 _ = await app.go(to: .projects)
@@ -319,6 +320,18 @@ enum Demo {
             print("demo ready: \(view) \(app.document?.summary(withSource: false) ?? "")") // lint: allow read by CI
         } catch {
             print("demo failed: \(error)") // lint: allow read by CI
+        }
+    }
+
+    /// What only a tap on the page of projects brings.
+    static func arrange(search: (String) -> Void, pick: (Int) -> Void) async {
+        guard let view, view.hasPrefix("projects-") else { return }
+        do { try await Task.sleep(for: .seconds(1)) } catch { return }
+        switch view {
+        case "projects-search": search("ro")
+        case "projects-nothing": search("teapot")
+        case "projects-pick": pick(2)
+        default: break
         }
     }
 

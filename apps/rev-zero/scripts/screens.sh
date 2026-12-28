@@ -222,6 +222,9 @@ fi
 # A project picked up from the list, and its picture where the viewer takes over.
 if wants phone; then views light preview-list preview-landed tapped; fi
 if wants dark; then views dark preview-list preview-landed; fi
+# The search, the filter and the picking of several on the page of projects.
+if wants phone; then views light projects-search projects-nothing projects-filter projects-pick; fi
+if wants dark; then views dark projects-search projects-pick; fi
 # Several projects at work at the same time.
 if wants phone; then views light together projects-working projects-working-list; fi
 if wants dark; then views dark projects-working projects-working-list; fi
@@ -238,10 +241,12 @@ if wants text; then
   views light welcome projects examples model composer models quick command away offer reply-parameters talk-working working-conversation working-typing working-waiting follow parameters parts conversation settings settings-usage project-setup permission credit no-credit teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work "${downloads[@]}"
   views light working-list projects-working
   prefix=
+  prefix=large-text- views light projects-search projects-pick
   xcrun simctl ui "$device" content_size large
   # Button Shapes, where the system draws a shape of its own behind a button that has no style.
   xcrun simctl spawn "$device" defaults write com.apple.Accessibility ButtonShapesEnabled -bool true
   prefix=button-shapes-
+  views light projects-search projects-pick
   views light projects model composer photos kernels reply parameters parts settings
   grep -h '^button shapes:' "$out/button-shapes-model-light.log" 2> /dev/null || true
   prefix=
@@ -340,6 +345,7 @@ if wants ipad; then
   start iPad Pro
   shown=
   prefix=ipad-
+  views light projects-search projects-pick
   views light welcome projects examples model composer photos models context
   views light kernels reply-parameters parameters parts conversation settings settings-usage settings-assistant settings-models project-setup permission credit "${downloads[@]}" assembly-parts room room-parameters sidebar sidebar-conversation teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-working
   views light projects-working

@@ -11,9 +11,9 @@ import sys
 
 # Texture reads and steps, at most. Raise one only with a time from a device.
 BUDGET = {
-    "room_surface": (8, 420),
-    "room_geometry": (8, 260),
-    "room_floor": (1, 60),
+    "room_surface": (8, 320),
+    "room_geometry": (8, 170),
+    "room_floor": (1, 30),
 }
 
 DEFINE = re.compile(r"^define .*?@\"?([\w.$]+)\"?\(")

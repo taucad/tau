@@ -14,7 +14,7 @@ The graph is `text_style` in `core/src/protocol/style.rs`, with three questions:
 
 What the proofs cannot say is whether it is beautiful. `--demo styles` puts every role on every surface on one screen, for the eye.
 
-The screens move over in steps, because others are at work on them. `scripts/unstyled.txt` lists those still to go.
+The screens moved over in steps, because others were at work on them. The conversation came last, and with it what is said went from 17 points to the 16 of its surface. No file picks its own style since then, and `scripts/lint.sh` has no exceptions.
 
 **A symbol alone takes its size from what it stands in** (`symbol_in`), added with the second group of screens: two fifths of the side, at most 34 points, and four ninths where a button is seen smaller than 44. Below the size of any words it is semibold, as marks are. It gives the 17 that the round buttons already had, and leaves more than half of the button free. The symbol does not grow with the text, because the button does not. The system shows a large one when such a button is held.
 

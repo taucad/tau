@@ -22,6 +22,10 @@ extension View {
     /// the row already say, so it is faint.
     func mark(beside role: TextRole) -> some View { modifier(Mark(role: role)) }
 
+    /// A symbol beside a text that has `role`, which says that something is wrong or waits for the person. It is as large as
+    /// the text, and livelier than words may be.
+    func warningSign(beside role: TextRole) -> some View { foregroundStyle(Styles.problemMark).styled(role) }
+
     /// A symbol alone in something with this side, such as a round button.
     func symbol(in side: CGFloat = Theme.target, _ standing: Standing = .usual) -> some View {
         font(.symbol(in: side)).modifier(Toned(tone: Styles.of(.action, on: .bar, standing).tone))

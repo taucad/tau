@@ -231,12 +231,12 @@ struct SessionMarkView: View {
         Group {
             switch mark {
             case .working: ProgressView().controlSize(.small) // NATIVE
-            case .waiting: symbol("circle.righthalf.filled", .problem)
-            case .failed: symbol("exclamationmark.circle", .problem)
-            case .paused: symbol("pause.circle", .back)
-            case .open: symbol("circle.dotted", .back)
-            case .done: symbol("checkmark.circle", .back)
-            case .resolved: symbol("checkmark.circle.fill", .back)
+            case .waiting: symbol("circle.righthalf.filled").warningSign(beside: .name)
+            case .failed: symbol("exclamationmark.circle").warningSign(beside: .name)
+            case .paused: symbol("pause.circle").styled(.name, .back)
+            case .open: symbol("circle.dotted").styled(.name, .back)
+            case .done: symbol("checkmark.circle").styled(.name, .back)
+            case .resolved: symbol("checkmark.circle.fill").styled(.name, .back)
             }
         }
         .frame(width: side, height: side)
@@ -244,7 +244,7 @@ struct SessionMarkView: View {
         .accessibilityLabel(mark.title)
     }
 
-    private func symbol(_ name: String, _ standing: Standing) -> some View {
-        Image(systemName: name).styled(.name, standing).imageScale(.large).contentTransition(.symbolEffect(.replace)) // NATIVE
+    private func symbol(_ name: String) -> some View {
+        Image(systemName: name).imageScale(.large).contentTransition(.symbolEffect(.replace)) // NATIVE
     }
 }

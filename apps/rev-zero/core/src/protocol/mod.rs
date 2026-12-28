@@ -44,6 +44,7 @@ mod style;
 mod table;
 mod talk;
 mod turns;
+mod visit;
 
 pub use adjust::*;
 pub use agents::*;
@@ -80,3 +81,4 @@ pub use style::*;
 pub use table::*;
 pub use talk::*;
 pub use turns::*;
+pub use visit::*;

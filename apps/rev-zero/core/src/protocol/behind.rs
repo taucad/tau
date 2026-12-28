@@ -67,3 +67,10 @@ pub fn way_to_open(held: Held, is_person: bool) -> Opening {
         Held::Open | Held::Arriving => Opening::Refuse,
     }
 }
+
+/// Whether a project may be read while the one before it is still in memory, so that one takes the other's place on the
+/// screen with nothing in between. Where memory is short, the one before goes first.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn opens_beside(available: u64) -> bool {
+    available >= ROOM_FOR_ONE_MORE
+}

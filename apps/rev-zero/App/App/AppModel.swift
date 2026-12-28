@@ -85,6 +85,16 @@ final class AppModel {
     private(set) var peek: Peek?
     @ObservationIgnored let places = ProjectPlaces()
     @ObservationIgnored let stills = Stills()
+    /// Which project is on its way from a tap to the screen. The rule is in the core (`visit`).
+    private var visiting = visitInitial()
+    /// Those tapped since nothing was on its way. The core knows them by their place here.
+    private var tapped: [(piece: Piece, place: ProjectPlace?)] = []
+    /// The picture that goes back to its row, because the list was pulled open again.
+    private(set) var turnedBack: Peek.ID?
+    @ObservationIgnored private let ready = ReadyScenes()
+    @ObservationIgnored private var preparation: Preparation?
+    /// Projects that have left the screen and are being saved for the last time.
+    @ObservationIgnored private var farewells: [UUID: Task<Void, Never>] = [:]
     var showsCredit = false
     var problem: String?
     var appearance = Appearance(rawValue: UserDefaults.standard.string(forKey: "appearance") ?? "") ?? .system {
@@ -242,6 +252,7 @@ final class AppModel {
         await measurements.pause()
         if let document { await keep(document) }
         for session in behind { await session.document?.saveNow() }
+        for farewell in farewells.values { await farewell.value }
         await language.settled()
         UIApplication.shared.endBackgroundTask(task)
     }
@@ -250,6 +261,7 @@ final class AppModel {
         measurements.warnedOfMemory()
         language.warn()
         stills.release()
+        ready.release()
         Task { await releaseEngines() }
     }
 
@@ -281,10 +293,11 @@ final class AppModel {
     /// A long hold on a project or an example shows it larger, starting from its picture. A tap takes the picture on to
     /// the viewer.
     func pickUp(_ piece: Piece.ID, from place: ProjectPlace, opens: Bool = false) {
-        guard peek == nil, opening == nil, let spot = places.spot(of: piece, in: place) else { return }
+        guard peek == nil || opens, opening == nil, let spot = places.spot(of: piece, in: place) else { return }
         _ = UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
         let project: UUID? = if case .project(let id) = piece { id } else { nil }
-        withAnimation(UIAccessibility.isReduceMotionEnabled ? Theme.quick : nil) {
+        // Another picture that is on its way fades, and this one with it.
+        withAnimation(UIAccessibility.isReduceMotionEnabled || peek != nil ? Theme.quick : nil) {
             peek = Peek(piece: piece, project: project, place: place, spot: spot, opens: opens, window: place == .page ? places.page : nil)
         }
     }
@@ -292,15 +305,105 @@ final class AppModel {
     /// It is back in its place, or the viewer has it.
     func putDown(_ peek: Peek) { if self.peek?.id == peek.id { self.peek = nil } }
 
-    /// A tap on a project or an example. The finger that lets go of one it has picked up does not mean one.
+    /// A tap on a project or an example. The last one wins, also while another is on its way. The finger that lets go of
+    /// one it has picked up does not mean one.
     func choose(_ piece: Piece, from place: ProjectPlace? = nil) {
-        guard peek == nil else { return }
-        // Without a picture there is nothing to take there, and with Reduce Motion nothing travels.
-        if let place, places.spot(of: piece.id, in: place)?.image != nil, !UIAccessibility.isReduceMotionEnabled {
-            pickUp(piece.id, from: place, opens: true)
-            if peek != nil { return }
+        if visiting.stage == .rest {
+            guard peek == nil, opening == nil else { return }
+            tapped = []
         }
-        Task { await visit(piece) }
+        let seat = tapped.firstIndex { $0.piece.id == piece.id } ?? tapped.count
+        if seat == tapped.count { tapped.append((piece, place)) }
+        follow(.tapped(piece: UInt32(seat)))
+    }
+
+    /// The person pulled the list open again. A picture that is still on its way goes back.
+    func listReturned() { follow(.listReturned) }
+
+    /// The picture is where the viewer draws the model. Returns whether the project is open now.
+    @discardableResult func land() async -> Bool {
+        guard case .open(let seat) = follow(.landed) else { return false }
+        let isOpen = await visit(tapped[Int(seat)].piece)
+        follow(.opened)
+        return isOpen
+    }
+
+    @discardableResult private func follow(_ event: VisitEvent) -> VisitEffect {
+        let step = visitStep(visit: visiting, event: event)
+        visiting = step.visit
+        switch step.effect {
+        case .fly(let seat): fly(tapped[Int(seat)].piece, from: tapped[Int(seat)].place)
+        case .turnBack:
+            turnedBack = peek?.id
+            dropPreparation()
+        case .none, .open: break
+        }
+        return step.effect
+    }
+
+    private func fly(_ piece: Piece, from place: ProjectPlace?) {
+        var isOpen = false
+        if case .project(let project) = piece {
+            isOpen = document?.id == project.id
+            if !isOpen { prepare(project.id) }
+        }
+        // Without a picture there is nothing to take there, and with Reduce Motion nothing travels.
+        if let place, !isOpen, places.spot(of: piece.id, in: place)?.image != nil, !UIAccessibility.isReduceMotionEnabled {
+            // What lies over the old model would lie under the picture.
+            if place == .list { closeViews() }
+            pickUp(piece.id, from: place, opens: true)
+            if peek?.piece == piece.id { return }
+        }
+        if peek != nil { withAnimation(Theme.quick) { peek = nil } }
+        Task { await land() }
+    }
+
+    /// The project that will be on the screen: the one on its way there, or the open one.
+    var goal: UUID? {
+        if let seat = visitGoal(visit: visiting), case .project(let project) = tapped[Int(seat)].piece { return project.id }
+        return opening ?? document?.id
+    }
+
+    // MARK: - Ready to be shown
+
+    /// Start the engine of a closed project before its turn comes, away from the main thread.
+    private func prepare(_ id: UUID) {
+        guard preparation?.project.id != id else { return }
+        dropPreparation()
+        stopFilling()
+        // One that is being saved is read again once that is done.
+        guard held(id) == .nowhere, opensBeside(available: UInt64(max(0, EngineHost.available))),
+              let project = projects.first(where: { $0.id == id }), let device = renderer?.device
+        else { return }
+        preparation = Preparation(project, scene: ready.take(project), from: store, on: device)
+    }
+
+    private func dropPreparation() {
+        guard let preparation else { return }
+        self.preparation = nil
+        preparation.stop()
+        if let scene = preparation.scene { ready.keep(scene, of: preparation.project) }
+    }
+
+    /// The model of a project on its way to the screen, as soon as there is one. `nil` where nobody is making it.
+    func arrivingModel(of id: UUID) async -> ModelScene? {
+        if let scene = session(of: id)?.document?.scene { return scene }
+        guard let preparation, preparation.project.id == id else { return nil }
+        return await preparation.model()
+    }
+
+    /// What was made ready for a project, unless it has changed since.
+    private func takeReady(_ project: Project, _ files: [ProjectFile]) -> (engine: EngineHost?, scene: ModelScene?) {
+        guard let preparation, preparation.project.id == project.id else { return (nil, ready.take(project)) }
+        self.preparation = nil
+        let isSame = preparation.project.updatedAt == project.updatedAt && preparation.project.overrides == project.overrides
+        guard isSame, let engine = preparation.engine,
+              preparation.files.elementsEqual(files, by: { $0.path == $1.path && $0.bytes == $1.bytes })
+        else {
+            preparation.stop()
+            return (nil, isSame ? preparation.scene : nil)
+        }
+        return (engine, preparation.scene)
     }
 
     /// A project as it is now, or an example.
@@ -407,7 +510,7 @@ final class AppModel {
         let project = projects.first { $0.id == project.id } ?? project
         switch wayToOpen(held: held(project.id), isPerson: true) {
         case .wait:
-            await session(of: project.id)?.closing?.value
+            await saved(project.id)
             try await open(project)
         case .refuse: throw AppError.atWork
         case .takeBack:
@@ -418,17 +521,24 @@ final class AppModel {
             bringBack(session)
         case .load:
             let files = try await store.files(of: project)
-            await stepAway()
+            // The one before stays on the screen until this one takes its place, so that nothing is empty in between.
+            let before = await stepAway(staysInSight: opensBeside(available: UInt64(max(0, EngineHost.available))))
             // What the assistant said last there is shown again.
             if let session = session(of: project.id), session !== agent { bringBack(session) }
-            try await open(project, files: files, in: agent)
+            do { try await open(project, files: files, in: agent, inPlaceOf: before) } catch {
+                if let before {
+                    if document === before { agent.letGo() }
+                    sayFarewell(to: before)
+                }
+                throw error
+            }
         }
     }
 
     /// Open a project for the assistant, which goes on there. The screen follows when it shows that assistant.
     func open(_ project: Project, in session: AgentSession) async throws {
         guard session.document?.id != project.id else { return }
-        if wayToOpen(held: held(project.id), isPerson: false) == .wait { await self.session(of: project.id)?.closing?.value }
+        if wayToOpen(held: held(project.id), isPerson: false) == .wait { await saved(project.id) }
         guard wayToOpen(held: held(project.id), isPerson: false) == .load else { throw AppError.atWork }
         let files = try await store.files(of: project)
         // What another one said there last is in the project's conversation.
@@ -436,7 +546,8 @@ final class AppModel {
         try await open(project, files: files, in: session)
     }
 
-    private func open(_ project: Project, files: [ProjectFile], in session: AgentSession) async throws {
+    /// - Parameter before: The project that is still on the screen, and leaves it when this one comes.
+    private func open(_ project: Project, files: [ProjectFile], in session: AgentSession, inPlaceOf before: ModelDocument? = nil) async throws {
         guard let renderer else { throw AppError.noGraphics }
         guard session === agent || behind.contains(where: { $0 === session }) else { throw AppError.left }
         guard wayToOpen(held: held(project.id), isPerson: false) == .load else { throw AppError.atWork }
@@ -450,8 +561,11 @@ final class AppModel {
             opening = project.id
         }
         stopFilling()
-        await putAway(session)
-        let document = ModelDocument(project: project, files: files, store: store, device: renderer.device, measurements: measurements)
+        if before == nil { await putAway(session) }
+        let (engine, scene) = takeReady(project, files)
+        let document = ModelDocument(
+            project: project, files: files, store: store, device: renderer.device, measurements: measurements, engine: engine, scene: scene
+        )
         await document.saveNow()
         document.onRest = { [weak self] document in
             guard let scene = document.scene, await self?.picture(scene, of: document.id) == true else { return }
@@ -462,6 +576,7 @@ final class AppModel {
         session.take(document)
         if session === agent { page = .projects }
         document.open()
+        if let before { sayFarewell(to: before) }
         await session.meet(document)
         await reload()
     }
@@ -479,9 +594,35 @@ final class AppModel {
         if session === agent { closeViews() }
         document.stop()
         await keep(document)
-        let (id, scene) = (document.id, document.isPictured ? nil : document.scene)
         session.letGo()
-        if let scene { drawLater(scene, of: id) }
+        setAside(document)
+    }
+
+    /// Save a project that another one has taken the place of on the screen.
+    private func sayFarewell(to document: ModelDocument) {
+        let id = document.id
+        farewells[id] = Task { [weak self] in
+            await document.saveNow()
+            // Drawing its picture would hold up the last of the flight, unless somebody waits for it.
+            for _ in 0..<12 where self?.goal != id { try? await Task.sleep(for: .milliseconds(50)) }
+            await self?.keep(document)
+            self?.farewells[id] = nil
+            self?.setAside(document)
+            await self?.reload()
+        }
+    }
+
+    /// Wait until a project that is closing is on the disk.
+    private func saved(_ id: UUID) async {
+        await session(of: id)?.closing?.value
+        await farewells[id]?.value
+    }
+
+    /// What stays of a project that is closed and saved: its model for a while, and its turning picture.
+    private func setAside(_ document: ModelDocument) {
+        guard let scene = document.scene else { return }
+        if document.failure == nil, !document.isBuilding { ready.keep(scene, of: document.project) }
+        if !document.isPictured { drawLater(scene, of: document.id) }
     }
 
     private func drawLater(_ scene: ModelScene, of id: UUID) {
@@ -530,13 +671,16 @@ final class AppModel {
 
     private func held(_ project: UUID) -> Held {
         if arriving.contains(project) { return .arriving }
+        if farewells[project] != nil { return .closing }
         guard let session = session(of: project) else { return .nowhere }
         return session.closing != nil ? .closing : session.document != nil ? .open : .nowhere
     }
 
     /// Before anything else comes on the screen. The assistant goes on with the project it was asked in, never with the
     /// one that comes after it.
-    private func stepAway(stops: Bool = false) async {
+    ///
+    /// With `staysInSight` a project at rest is returned and not put away, for the next one to take its place.
+    @discardableResult private func stepAway(stops: Bool = false, staysInSight: Bool = false) async -> ModelDocument? {
         let left = agent
         let open = UInt32(behind.count(where: { $0.document != nil || $0.isAtWork }))
         let way: Leaving = stops && left.isAtWork ? .stop : wayToLeave(isAtWork: left.isAtWork, behind: open, available: UInt64(max(0, EngineHost.available)))
@@ -547,25 +691,32 @@ final class AppModel {
         }
         await conversation.end(goesOn: way == .goOn)
         // Somebody else was quicker.
-        guard left === agent else { return }
+        guard left === agent else { return nil }
         if way == .goOn {
             closeViews()
             behind.append(left)
             front = AgentSession(app: self)
             if let document = left.document {
                 document.stand(behind: true)
-                await photograph(document)
+                // The next one need not wait for it.
+                Task { await photograph(document) }
             }
             // It may have ended just now.
             if !left.isAtWork { cameToRest(left) }
-            return
+            return nil
         }
         await left.leave()
         if way == .stop, !stops, let document = left.document {
             document.say(ChatEntry(role: .problem, text: "This stopped when you left, because too much was going on for this \(ThisDevice.name). What was done so far is kept."))
             problem = "“\(document.project.name)” stopped, because too much is going on for this \(ThisDevice.name). Open it to go on."
         }
+        if staysInSight, let document = left.document {
+            closeViews()
+            document.stop()
+            return document
+        }
         await putAway(left)
+        return nil
     }
 
     /// An assistant that worked off the screen has the screen again.
@@ -596,7 +747,7 @@ final class AppModel {
                 await session.rest()
                 await document.settled()
                 await keep(document)
-                if !document.isPictured, let scene = document.scene { drawLater(scene, of: document.id) }
+                setAside(document)
                 session.letGo(ofPlace: false)
                 await reload()
                 session.closing = nil
@@ -686,6 +837,8 @@ final class AppModel {
     }
 
     func delete(_ project: Project) async {
+        if preparation?.project.id == project.id { dropPreparation() }
+        await farewells[project.id]?.value
         if document?.id == project.id {
             await stepAway(stops: true)
         } else if let session = session(of: project.id) {
@@ -697,6 +850,7 @@ final class AppModel {
             behind.removeAll { $0 === session }
         }
         if peek?.piece == .project(project.id) { peek = nil }
+        ready.forget(project.id)
         do { try await store.delete(project.id) } catch { problem = message(for: error) }
         await reload()
     }
@@ -714,7 +868,10 @@ final class AppModel {
     }
 
     /// Wait for the picture of the project that was closed last.
-    func pictured() async { await picturing?.value }
+    func pictured() async {
+        for farewell in farewells.values { await farewell.value }
+        await picturing?.value
+    }
 
     private static let triedKey = "picturesTried"
 

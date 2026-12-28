@@ -116,6 +116,13 @@ views() {
   for view in "$@"; do
     ((place++ % shares == share - 1)) || continue
     shoot "$view" "$look" || failed=1
+    # What was seen on the way from the list to the viewer.
+    if [[ "$view" == list-tapped ]]; then
+      local file
+      for file in "$(xcrun simctl get_app_container "$device" "$bundle" data)"/Documents/flight-*.jpg; do
+        mv "$file" "$out/$prefix$look-${file##*/}" || failed=1
+      done
+    fi
     if [[ "$look" == light && -z "$prefix" ]]; then said "$view" || { echo "$view did not say what it has to"; failed=1; }; fi
   done
 }
@@ -172,6 +179,17 @@ said() {
     projects)
       grep '^page: ' "$log" || true
       grep -q '^page: at rest' "$log"
+      ;;
+    # A project flies from its row to the viewer. Nothing is empty in between, one that was left lately has its model at
+    # once, and the last tap wins.
+    list-tapped)
+      grep '^flight: ' "$log" || true
+      local line
+      for line in 'back: flew, never empty, with its model, sharp' 'turned back: Robot arm is open, in the air: false' \
+        'two taps, on the way: Fluted vase is open, in the air: false' 'two taps, while it opens: Fluted vase is open, in the air: false'; do
+        grep -Fxq "flight: $line" "$log" || { echo "flight: not said: $line"; return 1; }
+      done
+      grep -Eq '^flight: new: flew, never empty,' "$log" && grep -Eq '^flight: next: flew, never empty,' "$log"
       ;;
     # They come in one go.
     examples)
@@ -326,8 +344,8 @@ if wants dark; then
   views dark working-conversation working-list working-typing working-waiting
 fi
 # A project picked up from the list, and its picture where the viewer takes over.
-if wants phone; then views light preview-list preview-landed tapped; fi
-if wants dark; then views dark preview-list preview-landed; fi
+if wants phone; then views light preview-list preview-landed tapped list-tapped; fi
+if wants dark; then views dark preview-list preview-landed list-tapped; fi
 # The search, the filter and the picking of several on the page of projects.
 if wants phone; then views light projects-search projects-nothing projects-filter projects-pick; fi
 if wants dark; then views dark projects-search projects-pick; fi
@@ -505,7 +523,7 @@ if wants ipad; then
   views light kernels reply-parameters parameters parts conversation settings settings-usage settings-assistant settings-models project-setup permission credit "${downloads[@]}" assembly-parts alone-parts room room-parameters sidebar sidebar-conversation teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved threads-working threads-paused
   views light composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft
   views light questions-open questions-answered questions-own
-  views light projects-working formatting formatting-wide
+  views light projects-working list-tapped formatting formatting-wide
   views dark projects sidebar
   # Beside another app: with room for one column, and as narrow as a phone.
   shape=678x900 prefix=ipad-678-

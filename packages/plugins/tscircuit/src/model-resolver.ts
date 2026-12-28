@@ -691,7 +691,7 @@ export const resolveModels = async (
 ): Promise<ResolvedModels> => {
   const pack = await loadKicadPack();
   const { genericBodyOf, genericBodyUrl } = await import('#engine/generic-body.js');
-  const { padSurfaceHeight } = await import('#board-geometry.js');
+  const { padSurfaceHeight } = await import('#engine/board-geometry.js');
   const sources = new Map(
     circuitJson
       .filter((element) => element.type === 'source_component')

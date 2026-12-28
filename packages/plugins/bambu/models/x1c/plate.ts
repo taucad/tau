@@ -19,9 +19,9 @@ import type { AnyShape, Drawing, Shape3D } from 'replicad';
 // oxlint-disable-next-line no-restricted-imports -- Model sources export by path through the CLI bundler, like libs/tau-examples kernels.
 import { bodyMax, drawLipCutouts, drawPlateOutline, drawTabSlot } from './outline.js';
 
-type PlateId = 'cool' | 'engineering' | 'high-temperature' | 'textured-pei';
+type PlateName = 'cool' | 'engineering' | 'high-temperature' | 'textured-pei';
 
-export const defaultParams = { plate: 'textured-pei' as PlateId };
+export const defaultParams = { plate: 'textured-pei' as PlateName };
 
 /** Steel sheet thickness (§0 "Steel thickness": 0.5 mm). */
 const steelThickness = 0.5;
@@ -167,7 +167,7 @@ const drawCoolInk = (): Drawing[] => {
   ];
 };
 
-const plates: Readonly<Record<PlateId, PlateSpec>> = {
+const plates: Readonly<Record<PlateName, PlateSpec>> = {
   /*
    * Legacy PC-film sticker on Engineering Plate steel: 0.5 + 0.3 mm film (§0,
    * low confidence). Colour, finish and markings are measured from the

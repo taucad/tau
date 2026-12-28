@@ -11,6 +11,7 @@ import { QuestionCard } from '#components/chat/question-card.js';
 import { dictationMessages } from '#components/dictation/dictation-errors.js';
 import type { QuestionCardProperties } from '#components/chat/question-card.js';
 import { testToolCallId } from '#services/agent-ids.fixture.js';
+import { askIdSchema } from '@taucad/chat';
 
 const dictationDependencies = vi.hoisted(() => ({
   status: vi.fn(),
@@ -35,7 +36,7 @@ beforeEach(() => {
 const askedAt = Date.parse('2026-10-03T10:00:00.000Z');
 
 const formAsk: Ask = {
-  id: 'ask_form',
+  id: askIdSchema.parse('ask_form'),
   callId: testToolCallId('call_form'),
   askedAt: new Date(askedAt).toISOString(),
   deadline: new Date(askedAt + 120_000).toISOString(),
@@ -57,7 +58,7 @@ const formAsk: Ask = {
 
 const twoQuestions: Ask = {
   ...formAsk,
-  id: 'ask_two',
+  id: askIdSchema.parse('ask_two'),
   questions: [
     ...formAsk.questions,
     {
@@ -95,7 +96,7 @@ afterEach(() => {
 
 const listAsk: Ask = {
   ...formAsk,
-  id: 'ask_list',
+  id: askIdSchema.parse('ask_list'),
   source: 'acp',
   agentId: 'grok',
   deadline: null,
@@ -863,7 +864,7 @@ describe('question dictation', () => {
     await screen.findByRole('status', { name: 'Transcribing' });
     view.rerender(
       <TooltipProvider>
-        <QuestionCard {...properties} ask={{ ...properties.ask, id: 'different_ask' }} />
+        <QuestionCard {...properties} ask={{ ...properties.ask, id: askIdSchema.parse('ask_different') }} />
       </TooltipProvider>,
     );
     await act(async () => {

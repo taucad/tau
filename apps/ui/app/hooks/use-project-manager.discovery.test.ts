@@ -27,7 +27,7 @@ import type {
   WatchRequest,
   ProjectAbsence,
 } from '@taucad/filesystem';
-import { projectToManifest, serializeProjectManifest, projectIdSchema } from '@taucad/types';
+import { projectToManifest, serializeProjectManifest } from '@taucad/types';
 import type { Project } from '@taucad/types';
 import type {
   ProjectFileSystemConfig,
@@ -36,7 +36,7 @@ import type {
 } from '@taucad/files-ui/filesystem/handle-store';
 import { rememberWorkingCopies } from '@taucad/files-ui/filesystem/working-copy-row';
 import type { WorkingCopyRow } from '@taucad/files-ui/filesystem/working-copy-row';
-import { generateWorkingCopyId } from '@taucad/project-core/project-id';
+import { generateWorkingCopyId, migratedWorkingCopyId, projectIdSchema } from '@taucad/project-core/project-id';
 import type { PendingProjectOperation } from '@taucad/project-library/types/pending-project-operation.types';
 import type { ProjectLibraryState } from '@taucad/project-library/types/project-library.types';
 import type { ProjectListing } from '@taucad/project-library/runtime/project-library-storage';
@@ -44,13 +44,13 @@ import type { ProjectListing } from '@taucad/project-library/runtime/project-lib
 /* Discovery brands a project id where it reads the identity record (project identity W2); the fixtures do too. */
 const fakeProjectId = projectIdSchema.parse('proj_aaaaaaaaaaaaaaaaaaaaa');
 const fakeProject: Project = createProjectFixture({
-  id: fakeProjectId,
+  id: migratedWorkingCopyId(fakeProjectId),
   name: 'Test Project',
   description: '',
   tags: [],
   assets: { main: { entryPath: 'main.ts' } },
 });
-const orphanProjectId = 'proj_ccccccccccccccccccccc';
+const orphanProjectId = projectIdSchema.parse('proj_ccccccccccccccccccccc');
 const fakeLocator: ProjectLocator = {
   backend: 'opfs',
   storageRootKey: 'opfs:origin',
@@ -183,7 +183,7 @@ let projectRootConfigurationListener: (() => void) | undefined;
  */
 const registeredRows = new Map<string, WorkingCopyRow>();
 const rowOf = (config: ProjectFileSystemConfig): WorkingCopyRow => {
-  const fields = { workingCopyId: config.projectId, origin: 'migrated', ...config };
+  const fields = { workingCopyId: migratedWorkingCopyId(config.projectId), origin: 'migrated', ...config };
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a test row: the config and its key.
   const row = fields as WorkingCopyRow;
   rememberWorkingCopies([row]);

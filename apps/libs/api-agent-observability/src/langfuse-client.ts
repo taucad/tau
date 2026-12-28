@@ -1,5 +1,6 @@
 import type { LangfuseScoreName } from '@taucad/api-core';
-import type { LangfuseScore, ObservationIdentity, OtlpSpan } from '#langfuse-observation.js';
+import type { agentEvidenceErasureTrace } from '@taucad/api-database/schema';
+import type { LangfuseScore, OtlpSpan, RecordedObservationIdentity } from '#langfuse-observation.js';
 import type { LangfuseObservationRow } from '#langfuse-scorecard.js';
 import { generationNames, otlpBody } from '#langfuse-observation.js';
 
@@ -279,7 +280,7 @@ export class LangfuseClient {
    * @param signal - Aborts the read.
    * @returns Present, absent or unavailable.
    */
-  public async lookup(identity: ObservationIdentity, from: Date, signal?: AbortSignal): Promise<FindOutcome> {
+  public async lookup(identity: RecordedObservationIdentity, from: Date, signal?: AbortSignal): Promise<FindOutcome> {
     const url = observationsUrl(this.target, {
       traceId: identity.traceId,
       fromStartTime: from.toISOString(),
@@ -387,7 +388,10 @@ export class LangfuseClient {
    * @param signal - Aborts the request.
    * @returns Accepted, or retry with a bounded reason.
    */
-  public async deleteTraces(traceIds: readonly string[], signal?: AbortSignal): Promise<DeleteOutcome> {
+  public async deleteTraces(
+    traceIds: ReadonlyArray<(typeof agentEvidenceErasureTrace.$inferSelect)['traceId']>,
+    signal?: AbortSignal,
+  ): Promise<DeleteOutcome> {
     const deadline = AbortSignal.timeout(this.timeoutMilliseconds);
     try {
       const response = await this.fetcher(new URL('/api/public/traces', this.target.baseUrl), {

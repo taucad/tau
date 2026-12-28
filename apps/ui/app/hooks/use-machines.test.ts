@@ -13,13 +13,25 @@ import {
   useMachineDirectory,
   useMachinesFacet,
 } from '#hooks/use-machines.js';
+import { hostAuthorityIdSchema, hostInstanceIdSchema, machineIdSchema } from '@taucad/runtime/machine';
+import { exampleId } from '@taucad/ids/testing';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
+
+const selectionSync = routeKeyFixture('selection-sync');
+const selectionOther = routeKeyFixture('selection-other');
 
 const state = vi.hoisted(() => ({ bridge: undefined as unknown, enabled: true }));
 vi.mock('#flags/use-feature.js', () => ({ useFeature: () => state.enabled }));
 vi.mock('@taucad/files-ui/filesystem/desktop-bridge', () => ({ desktopBridge: () => state.bridge }));
 
 const snapshot: MachineDirectorySnapshot = {
-  cursor: { hostId: 'host', authorityId: 'authority', generation: 'g1', position: 0, revision: 0 },
+  cursor: {
+    hostId: hostInstanceIdSchema.parse('host'),
+    authorityId: hostAuthorityIdSchema.parse('authority'),
+    generation: 'g1',
+    position: 0,
+    revision: 0,
+  },
   entries: [],
 };
 
@@ -106,8 +118,8 @@ describe('createMachinesFacet', () => {
 
     await expect(facet.list({})).rejects.toMatchObject({ message: printersInUseElsewhere, cause: owned });
     await expect(facet.list({})).rejects.toThrow(printersInUseElsewhere);
-    await expect(facet.get({ machineId: 'workshop-x1c' })).rejects.toBe(other);
-    await expect(facet.get({ machineId: 'workshop-x1c' })).rejects.toBe(worded);
+    await expect(facet.get({ machineId: machineIdSchema.parse('workshop-x1c') })).rejects.toBe(other);
+    await expect(facet.get({ machineId: machineIdSchema.parse('workshop-x1c') })).rejects.toBe(worded);
     const frames = async (): Promise<void> => {
       for await (const _frame of facet.watch({})) {
         // A failing watch yields nothing.
@@ -185,17 +197,17 @@ describe('useMachinesFacet', () => {
 
 describe('machine identity across telemetry', () => {
   it('preserves order when either printer updates and appends a new machine', () => {
-    const x1 = entry({ machineId: 'x1' });
-    const mini = entry({ machineId: 'mini' });
+    const x1 = entry({ machineId: machineIdSchema.parse('x1') });
+    const mini = entry({ machineId: machineIdSchema.parse('mini') });
     let directory: MachineDirectorySnapshot = { ...snapshot, entries: [x1, mini] };
-    for (const machineId of ['mini', 'x1', 'mini', 'x1']) {
+    for (const machineId of ['mini', 'x1', 'mini', 'x1'].map((id) => machineIdSchema.parse(id))) {
       const updated = entry({ machineId, name: `${machineId} updated` });
       directory = projectMachineDirectoryFrame(directory, {
         type: 'event',
         cursor: snapshot.cursor,
         event: {
-          hostId: 'host',
-          authorityId: 'authority',
+          hostId: hostInstanceIdSchema.parse('host'),
+          authorityId: hostAuthorityIdSchema.parse('authority'),
           revision: 1,
           type: 'machine-directory-upserted',
           entry: updated,
@@ -204,14 +216,14 @@ describe('machine identity across telemetry', () => {
       expect(directory.entries.map((candidate) => candidate.machineId)).toEqual(['x1', 'mini']);
       expect(directory.entries.find((candidate) => candidate.machineId === machineId)).toBe(updated);
     }
-    const added = entry({ machineId: 'third' });
+    const added = entry({ machineId: machineIdSchema.parse('third') });
     expect(
       projectMachineDirectoryFrame(directory, {
         type: 'event',
         cursor: snapshot.cursor,
         event: {
-          hostId: 'host',
-          authorityId: 'authority',
+          hostId: hostInstanceIdSchema.parse('host'),
+          authorityId: hostAuthorityIdSchema.parse('authority'),
           revision: 1,
           type: 'machine-directory-upserted',
           entry: added,
@@ -221,13 +233,18 @@ describe('machine identity across telemetry', () => {
   });
 
   it('folds an observed frame into its machine without moving the cursor', () => {
-    const x1 = entry({ machineId: 'x1' });
-    const mini = entry({ machineId: 'mini' });
+    const x1 = entry({ machineId: machineIdSchema.parse('x1') });
+    const mini = entry({ machineId: machineIdSchema.parse('mini') });
     const [first, ...rest] = x1.snapshot.components;
     const moved = { ...first!, receivedAt: '2026-09-24T02:00:09.000Z' };
     const directory = projectMachineDirectoryFrame(
       { ...snapshot, entries: [x1, mini] },
-      { type: 'observed', machineId: 'x1', observedAt: '2026-09-24T02:00:09.000Z', components: [moved] },
+      {
+        type: 'observed',
+        machineId: machineIdSchema.parse('x1'),
+        observedAt: '2026-09-24T02:00:09.000Z',
+        components: [moved],
+      },
     );
     expect(directory.cursor).toBe(snapshot.cursor);
     const [folded, untouched] = directory.entries;
@@ -238,19 +255,47 @@ describe('machine identity across telemetry', () => {
   });
 
   it('shares an explicit selection between mounted panes within one project only', () => {
-    const entries = [entry({ machineId: 'x1' }), entry({ machineId: 'mini' })];
+    const entries = [
+      entry({ machineId: machineIdSchema.parse('x1') }),
+      entry({ machineId: machineIdSchema.parse('mini') }),
+    ];
     const panes = renderHook(() => ({
-      print: useMachinesSelection('selection-sync', entries),
-      preview: useMachinesSelection('selection-sync', entries),
-      other: useMachinesSelection('selection-other', entries),
+      print: useMachinesSelection(selectionSync, entries),
+      preview: useMachinesSelection(selectionSync, entries),
+      other: useMachinesSelection(selectionOther, entries),
     }));
     act(() => {
-      panes.result.current.print.select('mini');
+      panes.result.current.print.select(exampleId(machineIdSchema, 'mini'));
     });
     expect(panes.result.current.preview.selected?.machineId).toBe('mini');
     expect(panes.result.current.other.selected?.machineId).toBe('x1');
     panes.unmount();
     // oxlint-disable-next-line typescript/no-unnecessary-condition -- Node26/jsdom can omit storage; the selection owner intentionally supports that environment.
-    globalThis.localStorage?.removeItem('tau:print:selected-machine:selection-sync');
+    globalThis.localStorage?.removeItem(`tau:print:selected-machine:${JSON.stringify([undefined, selectionSync])}`);
+  });
+
+  it('should read a selection an earlier build stored, and leave one it cannot use where it is', () => {
+    const entries = [
+      entry({ machineId: machineIdSchema.parse('x1') }),
+      entry({ machineId: machineIdSchema.parse('Büro Drucker') }),
+    ];
+    /* Earlier builds wrote the id bare, under the host and the project's migrated key. */
+    const storedKey = (project: string): string => `tau:print:selected-machine:${JSON.stringify(['host', project])}`;
+    globalThis.localStorage.setItem(storedKey(selectionSync), 'Büro Drucker');
+    globalThis.localStorage.setItem(storedKey(selectionOther), '');
+    try {
+      const panes = renderHook(() => ({
+        named: useMachinesSelection(selectionSync, entries, 'host'),
+        unusable: useMachinesSelection(selectionOther, entries, 'host'),
+      }));
+      expect(panes.result.current.named.selected?.machineId).toBe('Büro Drucker');
+      expect(panes.result.current.unusable.selected?.machineId).toBe('x1');
+      expect(globalThis.localStorage.getItem(storedKey(selectionSync))).toBe('Büro Drucker');
+      expect(globalThis.localStorage.getItem(storedKey(selectionOther))).toBe('');
+      panes.unmount();
+    } finally {
+      globalThis.localStorage.removeItem(storedKey(selectionSync));
+      globalThis.localStorage.removeItem(storedKey(selectionOther));
+    }
   });
 });

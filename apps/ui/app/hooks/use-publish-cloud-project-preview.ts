@@ -3,6 +3,7 @@ import { useRevisionSessionUser } from '@taucad/revisions-ui/lib/revision-actor'
 import { ENV } from '#environment.config.js';
 import { useProject } from '#hooks/use-project.js';
 import { useProjectThumbnail } from '#hooks/use-project-thumbnail.js';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 
 /* Read when an upload is sent, as before the hook moved. */
 const apiBaseUrl = (): string => ENV.TAU_API_URL;
@@ -19,7 +20,7 @@ const apiBaseUrl = (): string => ENV.TAU_API_URL;
  * @returns The capture callback: hand it the bytes of a fresh local capture.
  */
 export const usePublishCloudProjectPreview = (
-  options: Readonly<{ routeKey: string; enabled: boolean; captureEnabled?: boolean; backfill?: boolean }>,
+  options: Readonly<{ routeKey: WorkingCopyId; enabled: boolean; captureEnabled?: boolean; backfill?: boolean }>,
 ): ((bytes: Uint8Array<ArrayBuffer>) => void) => {
   const thumbnail = useProjectThumbnail(options.routeKey);
   const userId = useRevisionSessionUser()?.id;

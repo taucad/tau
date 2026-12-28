@@ -10,6 +10,7 @@ import { createMemoryProvider } from '@taucad/filesystem/backend';
 import type { FileSystemProvider } from '@taucad/filesystem';
 import type { ChatStorage, ChatWorkingCopy } from '@taucad/project-library/types/chat-storage.types';
 import { migratedWorkingCopyId, projectIdSchema } from '@taucad/project-core/project-id';
+import { chatIdSchema } from '@taucad/project-core/chat-id';
 import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import { createChatFileStore } from '#db/chat-file-storage.js';
 import type { ChatStoreClient } from '#db/chat-file-storage.js';
@@ -315,7 +316,10 @@ describe('chat file store — one bridge call per project', () => {
 
     const chats = await store.getChatsForResource(copyOf(projectId));
 
-    expect(chats.find((chat) => chat.id === 'chat_unreadable')).toMatchObject({ name: 'New chat', createdAt: 0 });
+    expect(chats.find((chat) => chat.id === chatIdSchema.parse('chat_unreadable'))).toMatchObject({
+      name: 'New chat',
+      createdAt: 0,
+    });
     expect(files.calls).toContain(`exists ${chatFile(projectId, 'chat_unreadable', 'events.jsonl')}`);
   });
 
@@ -326,13 +330,17 @@ describe('chat file store — one bridge call per project', () => {
     const store = files.reopen(listedCopies());
 
     files.calls.length = 0;
-    await expect(store.patchChat(copyOf(projectId), 'chat_record', 'name', 'Renamed')).resolves.toMatchObject({
+    await expect(
+      store.patchChat(copyOf(projectId), chatIdSchema.parse('chat_record'), 'name', 'Renamed'),
+    ).resolves.toMatchObject({
       name: 'Renamed',
     });
-    await expect(store.getChat(copyOf(projectId), 'chat_log_only')).resolves.toMatchObject({ id: 'chat_log_only' });
+    await expect(store.getChat(copyOf(projectId), chatIdSchema.parse('chat_log_only'))).resolves.toMatchObject({
+      id: 'chat_log_only',
+    });
     expect(files.calls.every((entry) => entry.includes(`/projects/${copyOf(projectId)}/`))).toBe(true);
     /* The same chat id in another copy is another document, which holds nothing. */
-    await expect(store.getChat(copyOf(otherProjectId), 'chat_record')).resolves.toBeUndefined();
+    await expect(store.getChat(copyOf(otherProjectId), chatIdSchema.parse('chat_record'))).resolves.toBeUndefined();
   });
 
   it('should answer a legacy host from the listing, with no read of its own', async () => {

@@ -156,6 +156,48 @@ describe('buildGltfComponentManifest', () => {
     expect(buildGltfMeasurementFeatures(unknownUnit, buildGltfComponentManifest(unknownUnit)).has('0/0/1')).toBe(false);
   });
 
+  it('should read edge spans of older Replicad files, which counted vertices under the scalar unit', () => {
+    const edgesOf = (kernelId: string, edgeGroups: Array<{ start: number; count: number; edgeId: number }>) => {
+      const bytes = encodeJson({
+        nodes: [{ mesh: 0 }],
+        meshes: [{ primitives: [{ mode: 1, attributes: { [positionAttribute]: 0 }, extras: { edgeGroups } }] }],
+        accessors: [{ componentType: 5126, count: 18, type: 'VEC3' }],
+        extensions: {
+          [tauCadTopologyExtension]: {
+            components: [
+              {
+                id: 'part',
+                name: 'part',
+                kind: 'part',
+                nodeIndex: 0,
+                selector: 'node/0',
+                sourceRefs: { kernelId, edgeGroupUnit: 'xyz-scalars-v1' },
+              },
+            ],
+          },
+        },
+      });
+      return buildGltfMeasurementFeatures(bytes, buildGltfComponentManifest(bytes)).get('0/0/0')?.edges;
+    };
+    // 6 and 12 also pass every scalar check, so only the end of the last group tells the units apart.
+    const vertices = [
+      { start: 0, count: 6, edgeId: 0 },
+      { start: 6, count: 12, edgeId: 1 },
+    ];
+    const scalars = vertices.map(({ start, count, edgeId }) => ({ start: start * 3, count: count * 3, edgeId }));
+    const spans = [
+      { id: 'edge:0', start: 0, count: 6 },
+      { id: 'edge:1', start: 6, count: 12 },
+    ];
+    expect(edgesOf('replicad', vertices)).toEqual(spans);
+    expect(edgesOf('replicad', scalars)).toEqual(spans);
+    // Another kernel's groups are scalars, whatever they cover.
+    expect(edgesOf('opencascade', vertices)).toEqual([
+      { id: 'edge:0', start: 0, count: 2 },
+      { id: 'edge:1', start: 2, count: 4 },
+    ]);
+  });
+
   it('should enumerate active-scene primitive instances, including shared meshes', () => {
     const bytes = encodeJson({
       scene: 0,

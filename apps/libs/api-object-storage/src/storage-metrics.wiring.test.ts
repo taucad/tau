@@ -6,6 +6,8 @@ import { getEnvironment } from '@taucad/api-core';
 import { ObjectStorageService } from '#object-storage.service.js';
 import { StorageModule } from '#storage.module.js';
 import { TelemetryModule } from '@taucad/api-observability';
+import { exampleId } from '@taucad/ids/testing';
+import { storageAccountIdSchema } from '#storage-ids.js';
 
 /**
  * `MetricsService` is optional in `ObjectStorageService`, so a wiring regression would drop every
@@ -26,6 +28,14 @@ describe('object storage metrics wiring', () => {
     const service = moduleRef.get(ObjectStorageService);
 
     expect(instrumented(service)).toBe(true);
-    expect(instrumented(service.forAccount({ ...service.account, id: 'other', bucket: 'tau-content' }))).toBe(true);
+    expect(
+      instrumented(
+        service.forAccount({
+          ...service.account,
+          id: exampleId(storageAccountIdSchema, 'other'),
+          bucket: 'tau-content',
+        }),
+      ),
+    ).toBe(true);
   });
 });

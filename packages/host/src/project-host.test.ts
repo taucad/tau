@@ -30,8 +30,10 @@ import { hostDeviceId } from '#revisions.js';
 import type { TurnCheckout } from '#revisions.js';
 import { projectIdSchema } from '@taucad/project-core/project-id';
 import { testChatId, testCommandId, testMessageId, testRunId, testToolCallId } from '#wire-ids.fixture.js';
-import { commandPayloads, startCommandIdOf } from '@taucad/agent-host/wire';
+import { commandPayloads, startCommandIdOf, storedRunIdSchema } from '@taucad/agent-host/wire';
 import type { ChatId, RunId } from '@taucad/agent-host/wire';
+import { hostReleaseIdSchema } from '#host-ids.js';
+import { exampleId } from '@taucad/ids/testing';
 
 const registrySpy = vi.spyOn(agentTools, 'createHostToolRegistry');
 
@@ -148,12 +150,12 @@ const quit = async (actor: ReturnType<typeof createProjectHostActor>): Promise<v
   }
   const answered = new Promise<void>((resolve) => {
     actor.on('released', ({ requestId }) => {
-      if (requestId === 'quit') {
+      if (requestId === hostReleaseIdSchema.parse('quit')) {
         resolve();
       }
     });
   });
-  actor.send({ type: 'shutdown', requestId: 'quit' });
+  actor.send({ type: 'shutdown', requestId: hostReleaseIdSchema.parse('quit') });
   await answered;
 };
 
@@ -275,7 +277,10 @@ const desktopProjectHostOptions = async (
     },
     apiBaseUrl: 'http://127.0.0.1:1',
     systemPrompt: 'You are Tau.',
-    modelTransport: createGatewayModelTransport({ baseUrl: 'http://127.0.0.1:1/', projectId: 'proj_test' }),
+    modelTransport: createGatewayModelTransport({
+      baseUrl: 'http://127.0.0.1:1/',
+      projectId: exampleId(projectIdSchema, 'proj_test'),
+    }),
     credential: () => ({ mode: 'session' }),
     onRevisionEvent: () => undefined,
     ...extra,
@@ -397,7 +402,7 @@ describe('createProjectHost', () => {
     });
     seams.ledger = {
       ...emptyChatLedger,
-      currentRunId: 'run-1',
+      currentRunId: storedRunIdSchema.parse('run-1'),
       runs: {
         'run-1': {
           kind: 'tau',
@@ -420,7 +425,7 @@ describe('createProjectHost', () => {
     await start(testChatId('chat-1'), testRunId('run-1'));
     seams.execute = undefined;
 
-    actor.send({ type: 'release', gen: 1, requestId: 'release-1' });
+    actor.send({ type: 'release', gen: 1, requestId: hostReleaseIdSchema.parse('release-1') });
     await vi.waitFor(() => {
       expect(actor.getSnapshot().matches('draining')).toBe(true);
     });
@@ -469,7 +474,7 @@ describe('createProjectHost', () => {
     });
     actor.start();
     actor.send({ type: 'connect', gen: 1, connectionId: 'first' });
-    actor.send({ type: 'release', gen: 1, requestId: 'release-1' });
+    actor.send({ type: 'release', gen: 1, requestId: hostReleaseIdSchema.parse('release-1') });
     /* Opening a real project host (git, the revision root) takes longer than the default second under load. */
     await vi.waitFor(
       () => {
@@ -540,7 +545,7 @@ describe('createProjectHost', () => {
       },
     } as Parameters<AgentLauncher['execute']>[0]);
 
-    actor.send({ type: 'release', gen: 1, requestId: 'release-1' });
+    actor.send({ type: 'release', gen: 1, requestId: hostReleaseIdSchema.parse('release-1') });
     await new Promise((resolve) => {
       setTimeout(resolve, 300);
     });
@@ -660,7 +665,7 @@ describe('createProjectHost', () => {
     });
     const released = new Promise<void>((resolve) => {
       actor.on('released', ({ requestId }) => {
-        if (requestId === 'release-1') {
+        if (requestId === hostReleaseIdSchema.parse('release-1')) {
           resolve();
         }
       });
@@ -675,7 +680,7 @@ describe('createProjectHost', () => {
     );
 
     expect(commandPayloads.start.safeParse(unstorableStart).success).toBe(false);
-    actor.send({ type: 'release', gen: 1, requestId: 'release-1' });
+    actor.send({ type: 'release', gen: 1, requestId: hostReleaseIdSchema.parse('release-1') });
 
     await released;
     await new Promise((resolve) => {
@@ -739,7 +744,7 @@ describe('createProjectHost', () => {
       seams.parameterActor = undefined;
     }
 
-    checkouts.set('run-1', { cwd: root, mode: 'candidate', baseRevisionId: '' });
+    checkouts.set(storedRunIdSchema.parse('run-1'), { cwd: root, mode: 'candidate' });
     checkouts.delete('run-1');
 
     await vi.waitFor(() => {
@@ -780,7 +785,7 @@ describe('createProjectHost', () => {
     });
     const released = new Promise<void>((resolve) => {
       actor.on('released', ({ requestId }) => {
-        if (requestId === 'release-1') {
+        if (requestId === hostReleaseIdSchema.parse('release-1')) {
           resolve();
         }
       });
@@ -808,7 +813,7 @@ describe('createProjectHost', () => {
     const failure = new Error('The chat store could not be read.');
     seams.followFailure = failure;
 
-    actor.send({ type: 'release', gen: 1, requestId: 'release-1' });
+    actor.send({ type: 'release', gen: 1, requestId: hostReleaseIdSchema.parse('release-1') });
 
     await released;
     expect(reported).toHaveBeenCalledWith(
@@ -860,7 +865,7 @@ describe('createProjectHost', () => {
       await release();
     });
 
-    actor.send({ type: 'shutdown', requestId: 'quit' });
+    actor.send({ type: 'shutdown', requestId: hostReleaseIdSchema.parse('quit') });
 
     await vi.waitFor(
       () => {

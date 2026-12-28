@@ -56,6 +56,33 @@ export const offlineAvailableCopy = 'Available offline on this device';
 export const offlineNotYetCopy = 'Not available offline yet';
 
 /**
+ * The row's status once the version is settled and Tau still opens offline (OW7): everything is stored except the files
+ * this browser refused (a content blocker, a network filter).
+ *
+ * @param missing - How many files are missing.
+ * @returns The line.
+ */
+export const offlineSettledCopy = (missing: number): string =>
+  `Available offline, except ${String(missing)} ${missing === 1 ? 'file' : 'files'} this browser blocked`;
+
+/** The row's status once the version is settled without a file Tau needs to open (OW7). */
+export const offlineCannotOpenCopy = 'This browser can’t open Tau offline';
+
+/** Why, under {@link offlineCannotOpenCopy}. */
+export const offlineCannotOpenDetailCopy =
+  'It blocked files Tau needs to start. A content blocker or network filter may be refusing them.';
+
+/** Why the download waits under data saver until the person turns the switch on (OW7). */
+export const offlineSaveDataCopy = 'Paused while your browser saves data. Turn this on to download anyway.';
+
+/** Why the download stopped: the browser's storage for Tau is full (OW7). */
+export const offlineQuotaCopy = 'Couldn’t download the rest: storage is full. Free up space on this device.';
+
+/** Why the download waits: the rest would leave too little free storage for projects (OW7). */
+export const offlineNoHeadroomCopy =
+  'Couldn’t download the rest: not enough free storage. Free up space on this device.';
+
+/**
  * The row's progress line while the version is not whole.
  *
  * @param left - The bytes still to download, formatted.

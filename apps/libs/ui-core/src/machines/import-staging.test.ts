@@ -32,6 +32,14 @@ import {
   serveImportChannel,
 } from '#machines/import-staging.js';
 import type { ImportSession } from '#machines/import-staging.js';
+import { idPrefix } from '@taucad/ids';
+import { examplePrefixedId } from '@taucad/ids/testing';
+import { operationIdSchema } from '@taucad/project-core/operation-id';
+import type { OperationId } from '@taucad/project-core/operation-id';
+
+/* An operation id a test names by a readable seed. */
+const exampleOperationId = (seed: string): OperationId =>
+  operationIdSchema.parse(examplePrefixedId(idPrefix.operation, seed));
 
 const sessions: ImportSession[] = [];
 
@@ -126,7 +134,7 @@ describe('the import channel', () => {
     });
 
     const progress: number[] = [];
-    const staged = await session.stage('req_channel', scope, {
+    const staged = await session.stage(exampleOperationId('channel'), scope, {
       target: 'gear',
       onProgress: ({ files }) => {
         progress.push(files);
@@ -142,8 +150,8 @@ describe('the import channel', () => {
     expect(new TextDecoder().decode(preview['main.scad']!.content)).toBe('cube(1);');
     expect(await session.preview(['main.scad'], 4)).toStrictEqual({});
 
-    await session.discard('req_channel', scope);
-    expect(await provider.exists(importStagingDirectory('req_channel'))).toBe(false);
+    await session.discard(exampleOperationId('channel'), scope);
+    expect(await provider.exists(importStagingDirectory(exampleOperationId('channel')))).toBe(false);
     expect(await provider.exists('gear')).toBe(false);
   });
 
@@ -174,7 +182,9 @@ describe('the import channel', () => {
   it('refuses to stage before anything is planned', async () => {
     const session = connect(new MemoryProvider());
 
-    await expect(session.stage('req_none', scope, { target: 'none' })).rejects.toThrow('Nothing is planned');
+    await expect(session.stage(exampleOperationId('none'), scope, { target: 'none' })).rejects.toThrow(
+      'Nothing is planned',
+    );
   });
 
   it('removes a staging still running when the page closes the session (the route unmounts)', async () => {
@@ -198,19 +208,19 @@ describe('the import channel', () => {
     await session.plan({ kind: 'zip', file: await zipOf({ 'gear/main.scad': 'cube(1);' }) });
     const staging = (async (): Promise<unknown> => {
       try {
-        return await session.stage('req_unmount', scope, { target: 'gear' });
+        return await session.stage(exampleOperationId('unmount'), scope, { target: 'gear' });
       } catch (error) {
         return error;
       }
     })();
     await started.promise;
-    expect(await provider.exists(importStagingDirectory('req_unmount'))).toBe(true);
+    expect(await provider.exists(importStagingDirectory(exampleOperationId('unmount')))).toBe(true);
 
     sessions.splice(sessions.indexOf(session), 1);
     session.close();
 
     expect(await staging).toBeInstanceOf(ImportChannelError);
-    await settle(async () => !(await provider.exists(importStagingDirectory('req_unmount'))));
+    await settle(async () => !(await provider.exists(importStagingDirectory(exampleOperationId('unmount')))));
     expect(await provider.exists('gear')).toBe(false);
   });
 
@@ -218,15 +228,15 @@ describe('the import channel', () => {
     const provider = new MemoryProvider();
     const session = connect(provider);
     await session.plan({ kind: 'zip', file: await zipOf({ 'gear/main.scad': 'cube(1);' }) });
-    await session.stage('req_kept', scope, { target: 'gear' });
-    await session.handOff('req_kept');
-    await session.stage('req_dropped', scope, { target: 'other' });
+    await session.stage(exampleOperationId('kept'), scope, { target: 'gear' });
+    await session.handOff(exampleOperationId('kept'));
+    await session.stage(exampleOperationId('dropped'), scope, { target: 'other' });
 
     sessions.splice(sessions.indexOf(session), 1);
     session.close();
 
-    await settle(async () => !(await provider.exists(importStagingDirectory('req_dropped'))));
-    expect(await provider.exists(importStagingDirectory('req_kept'))).toBe(true);
+    await settle(async () => !(await provider.exists(importStagingDirectory(exampleOperationId('dropped')))));
+    expect(await provider.exists(importStagingDirectory(exampleOperationId('kept')))).toBe(true);
     expect(await provider.exists('gear/main.scad')).toBe(true);
     expect(await provider.exists('other')).toBe(false);
   });
@@ -235,24 +245,24 @@ describe('the import channel', () => {
     const provider = new MemoryProvider();
     const first = connect(provider);
     await first.plan({ kind: 'zip', file: await zipOf({ 'gear/main.scad': 'cube(1);' }) });
-    await first.stage('req_crashed', scope, { target: 'crashed' });
-    await first.handOff('req_crashed');
-    await first.stage('req_journaled', scope, { target: 'journaled' });
-    await first.handOff('req_journaled');
+    await first.stage(exampleOperationId('crashed'), scope, { target: 'crashed' });
+    await first.handOff(exampleOperationId('crashed'));
+    await first.stage(exampleOperationId('journaled'), scope, { target: 'journaled' });
+    await first.handOff(exampleOperationId('journaled'));
     /* Their creates are done: the one journaled, the other's tab gone before it could be. */
-    await first.release('req_crashed');
-    await first.release('req_journaled');
-    await first.stage('req_live', scope, { target: 'live' });
+    await first.release(exampleOperationId('crashed'));
+    await first.release(exampleOperationId('journaled'));
+    await first.stage(exampleOperationId('live'), scope, { target: 'live' });
     const second = connect(provider);
 
-    expect(await second.sweep(scope, ['req_journaled'])).toStrictEqual([]);
+    expect(await second.sweep(scope, [exampleOperationId('journaled')])).toStrictEqual([]);
 
     vi.useFakeTimers({ now: Date.now() + importStagingStaleMilliseconds + 1000, toFake: ['Date'] });
 
-    expect(await second.sweep(scope, ['req_journaled'])).toStrictEqual(['req_crashed']);
+    expect(await second.sweep(scope, [exampleOperationId('journaled')])).toStrictEqual([exampleOperationId('crashed')]);
     expect(await provider.exists('crashed')).toBe(false);
-    expect(await provider.exists(importStagingDirectory('req_journaled'))).toBe(true);
-    expect(await provider.exists(importStagingDirectory('req_live'))).toBe(true);
+    expect(await provider.exists(importStagingDirectory(exampleOperationId('journaled')))).toBe(true);
+    expect(await provider.exists(importStagingDirectory(exampleOperationId('live')))).toBe(true);
   });
 
   it('refuses at once what is asked after the session closed, instead of waiting on a closed port', async () => {
@@ -260,7 +270,7 @@ describe('the import channel', () => {
     sessions.splice(sessions.indexOf(session), 1);
     session.close();
 
-    await expect(session.discard('req_late', scope)).rejects.toThrow('The import was closed.');
+    await expect(session.discard(exampleOperationId('late'), scope)).rejects.toThrow('The import was closed.');
   });
 
   it('counts a staging whose lease was refused as live nowhere, so a sweep may remove it', async () => {
@@ -274,19 +284,19 @@ describe('the import channel', () => {
       },
     });
 
-    await expect(holdLease('req_refused', async () => undefined)).rejects.toThrow('denied');
+    await expect(holdLease(exampleOperationId('refused'), async () => undefined)).rejects.toThrow('denied');
 
     /* The same operation's staging, left by a crash: nothing holds it now. */
     const judged = await planImport(zipImportSource(await zipOf({ 'a.scad': 'a' })), { policy: tauPathPolicy });
     await stageImport({
       port: portOf(provider),
-      operationId: 'req_refused',
+      operationId: exampleOperationId('refused'),
       plan: judged,
       decode: createInlineImportDecoder(),
     });
     vi.useFakeTimers({ now: Date.now() + importStagingStaleMilliseconds + 1000, toFake: ['Date'] });
 
-    expect(await connect(provider).sweep(scope, [])).toStrictEqual(['req_refused']);
+    expect(await connect(provider).sweep(scope, [])).toStrictEqual([exampleOperationId('refused')]);
   });
 
   it('beats where no Web Locks exist, and stops before it is released', async () => {
@@ -294,7 +304,7 @@ describe('the import channel', () => {
     vi.useFakeTimers();
     const touch = vi.fn(async () => undefined);
 
-    const release = await holdLease('req_beating', touch);
+    const release = await holdLease(exampleOperationId('beating'), touch);
     await vi.advanceTimersByTimeAsync(2 * 60 * 1000);
 
     expect(touch).toHaveBeenCalledTimes(2);
@@ -339,7 +349,7 @@ describe('the import channel', () => {
       expect(fetched.mock.calls[0]![1]).toMatchObject({ credentials: 'omit', headers: { accept: 'application/zip' } });
 
       /* What it planned stages like any other source. */
-      const staged = await session.stage('req_archive', scope, { target: 'gear' });
+      const staged = await session.stage(exampleOperationId('archive'), scope, { target: 'gear' });
       expect(staged.files).toBe(1);
     });
 
@@ -403,7 +413,7 @@ describe('the import channel', () => {
       expect(await planA).toBeInstanceOf(ImportChannelError);
       expect(first.signal()?.aborted).toBe(true);
       /* The plan the review shows is the one that stages. */
-      const staged = await session.stage('req_b', scope, { target: 'b' });
+      const staged = await session.stage(exampleOperationId('b'), scope, { target: 'b' });
       expect(staged.files).toBe(1);
     });
 
@@ -433,10 +443,12 @@ describe('the import channel', () => {
       });
       await first.send(await zipOf({ 'a-abc/a1.kcl': 'a', 'a-abc/a2.kcl': 'a' }));
       /* Nothing is planned until the next import asks. */
-      await expect(session.stage('req_a', scope, { target: 'a' })).rejects.toThrow('Nothing is planned to stage.');
+      await expect(session.stage(exampleOperationId('a'), scope, { target: 'a' })).rejects.toThrow(
+        'Nothing is planned to stage.',
+      );
 
       await session.plan({ kind: 'archive', url: `${archiveUrl}&repo=b`, name: 'o/b' });
-      const staged = await session.stage('req_b', scope, { target: 'b' });
+      const staged = await session.stage(exampleOperationId('b'), scope, { target: 'b' });
       expect(staged.files).toBe(1);
     });
 
@@ -468,14 +480,14 @@ describe('the import channel', () => {
       send({ id: 0, type: 'plan', source: { kind: 'zip', file: await zipOf({ 'a.kcl': 'a' }) } });
       await answerOf(0);
       send({ id: -1, type: 'cancel', plan: 0 });
-      send({ id: 1, type: 'stage', operationId: 'req_a', scope, target: 'a' });
+      send({ id: 1, type: 'stage', operationId: exampleOperationId('a'), scope, target: 'a' });
       const refused = await answerOf(1);
       expect(refused.error?.message).toBe('Nothing is planned to stage.');
       /* A late cancel of an older plan leaves the newer one in place. */
       send({ id: 2, type: 'plan', source: { kind: 'zip', file: await zipOf({ 'b.kcl': 'b' }) } });
       await answerOf(2);
       send({ id: -1, type: 'cancel', plan: 0 });
-      send({ id: 3, type: 'stage', operationId: 'req_b', scope, target: 'b' });
+      send({ id: 3, type: 'stage', operationId: exampleOperationId('b'), scope, target: 'b' });
       const staged = await answerOf(3);
       expect(staged.result).toMatchObject({ files: 1 });
       port2.postMessage({ type: 'cancel', close: true, id: -1 });
@@ -506,9 +518,9 @@ describe('the import channel', () => {
       const session = connect(provider);
 
       await session.plan({ kind: 'archive', url: archiveUrl, name: 'o/r', provider: 'github' });
-      await session.stage('req_pinned', scope, { target: 'r' });
+      await session.stage(exampleOperationId('pinned'), scope, { target: 'r' });
 
-      const staged = await readStagedImport(provider, 'req_pinned');
+      const staged = await readStagedImport(provider, exampleOperationId('pinned'));
       expect(staged?.pin.revision).toBe(revision);
     });
 
@@ -518,9 +530,9 @@ describe('the import channel', () => {
       const session = connect(provider);
 
       await session.plan({ kind: 'archive', url: archiveUrl, name: 'o/r' });
-      await session.stage('req_unpinned', scope, { target: 'r' });
+      await session.stage(exampleOperationId('unpinned'), scope, { target: 'r' });
 
-      const staged = await readStagedImport(provider, 'req_unpinned');
+      const staged = await readStagedImport(provider, exampleOperationId('unpinned'));
       expect(staged?.pin.revision).toBeUndefined();
     });
 
@@ -627,7 +639,7 @@ describe('the import channel', () => {
       await createFromStagedImport({
         session: await planned(provider),
         target,
-        operationId: 'req_creating',
+        operationId: exampleOperationId('creating'),
         create: async () => {
           /* Another tab sweeps, long after the staging went still, while this create has not journaled it. */
           vi.useFakeTimers({ now: Date.now() + importStagingStaleMilliseconds + 1000, toFake: ['Date'] });
@@ -650,13 +662,13 @@ describe('the import channel', () => {
         createFromStagedImport({
           session: await planned(provider),
           target,
-          operationId: 'req_ok',
+          operationId: exampleOperationId('ok'),
           create,
           owns: async () => false,
         }),
       ).resolves.toStrictEqual({ id: 'proj_1' });
 
-      expect(create).toHaveBeenCalledWith({ operationId: 'req_ok', providerBasePath: 'gear' });
+      expect(create).toHaveBeenCalledWith({ operationId: exampleOperationId('ok'), providerBasePath: 'gear' });
     });
 
     it('discards the staging when the create fails before any journal row names it', async () => {
@@ -666,7 +678,7 @@ describe('the import channel', () => {
         createFromStagedImport({
           session: await planned(provider),
           target,
-          operationId: 'req_failed',
+          operationId: exampleOperationId('failed'),
           create: async () => {
             throw new Error('quota');
           },
@@ -674,7 +686,7 @@ describe('the import channel', () => {
         }),
       ).rejects.toThrow('quota');
 
-      expect(await provider.exists(importStagingDirectory('req_failed'))).toBe(false);
+      expect(await provider.exists(importStagingDirectory(exampleOperationId('failed')))).toBe(false);
       expect(await provider.exists('gear')).toBe(false);
     });
 
@@ -685,15 +697,15 @@ describe('the import channel', () => {
         createFromStagedImport({
           session: await planned(provider),
           target,
-          operationId: 'req_journaled',
+          operationId: exampleOperationId('journaled'),
           create: async () => {
             throw new Error('commit failed');
           },
-          owns: async (operationId) => operationId === 'req_journaled',
+          owns: async (operationId) => operationId === exampleOperationId('journaled'),
         }),
       ).rejects.toThrow('commit failed');
 
-      expect(await provider.exists(importStagingDirectory('req_journaled'))).toBe(true);
+      expect(await provider.exists(importStagingDirectory(exampleOperationId('journaled')))).toBe(true);
     });
 
     it('creates into the next free folder when a plain folder holds the name', async () => {
@@ -704,12 +716,12 @@ describe('the import channel', () => {
       await createFromStagedImport({
         session: await planned(provider),
         target,
-        operationId: 'req_suffixed',
+        operationId: exampleOperationId('suffixed'),
         create,
         owns: async () => false,
       });
 
-      expect(create).toHaveBeenCalledWith({ operationId: 'req_suffixed', providerBasePath: 'gear-2' });
+      expect(create).toHaveBeenCalledWith({ operationId: exampleOperationId('suffixed'), providerBasePath: 'gear-2' });
       expect(await provider.readdir('gear')).toStrictEqual(['existing.txt']);
     });
 
@@ -722,11 +734,17 @@ describe('the import channel', () => {
       const create = vi.fn();
 
       await expect(
-        createFromStagedImport({ session, target, operationId: 'req_refused', create, owns: async () => false }),
+        createFromStagedImport({
+          session,
+          target,
+          operationId: exampleOperationId('refused'),
+          create,
+          owns: async () => false,
+        }),
       ).rejects.toThrow('decode failed');
 
       expect(create).not.toHaveBeenCalled();
-      expect(await provider.exists(importStagingDirectory('req_refused'))).toBe(false);
+      expect(await provider.exists(importStagingDirectory(exampleOperationId('refused')))).toBe(false);
       expect(await provider.exists('gear')).toBe(false);
     });
   });
@@ -800,7 +818,7 @@ describe('a source chosen on the desktop host', () => {
     expect(listing.files.map(({ path }) => path).toSorted()).toEqual(['lib/gear.scad', 'main.scad']);
     const preview = await session.preview(['main.scad'], 1024);
     expect(new TextDecoder().decode(preview['main.scad']!.content)).toBe('cube(1);');
-    const staged = await session.stage('req_host', scope, { target: 'Bracket' });
+    const staged = await session.stage(exampleOperationId('host'), scope, { target: 'Bracket' });
     expect(staged.files).toBe(2);
     expect(copied.toSorted()).toEqual(['lib/gear.scad', 'main.scad']);
     expect(new TextDecoder().decode(await provider.readFile('Bracket/main.scad'))).toBe('cube(1);');

@@ -1,6 +1,7 @@
 import type { AcpAgentExecution, CadAgentExecution, TauAgentExecution } from '@taucad/chat';
 import { cadAgentExecutionSchema } from '@taucad/chat/schemas';
 import type { AgentHostId } from '@taucad/project-core/agent-host-id';
+import type { ModelRouteId } from '@taucad/project-core/model-route-id';
 
 /**
  * Which execution a new chat starts on, and whether a Tau model can start at all.
@@ -25,11 +26,11 @@ export type TauModelReadiness = 'ready' | 'checking' | 'catalog-unavailable' | '
  * Whether the catalog backs a Tau model. A Tau turn needs its catalog row (the provider wire), so a model the
  * catalog cannot name cannot run; an empty answer is as unusable as a failed one.
  *
- * @param modelId - The Tau model.
+ * @param modelId - The Tau model, or `undefined` when none is chosen.
  * @param catalog - The catalog state.
  * @returns The readiness.
  */
-export const tauModelReadiness = (modelId: string, catalog: ModelCatalog): TauModelReadiness => {
+export const tauModelReadiness = (modelId: ModelRouteId | undefined, catalog: ModelCatalog): TauModelReadiness => {
   if (catalog.status === 'loading') {
     return 'checking';
   }
@@ -43,12 +44,12 @@ export const tauModelReadiness = (modelId: string, catalog: ModelCatalog): TauMo
  * Why a Tau model cannot start, in words the person can act on: the picker shows it before send, and admission
  * refuses with it.
  *
- * @param modelId - The Tau model.
+ * @param modelId - The Tau model, or `undefined` when none is chosen.
  * @param readiness - What the catalog says about it.
  * @returns The reason, or `undefined` while it can start or the catalog is still answering.
  */
-export const tauModelRefusal = (modelId: string, readiness: TauModelReadiness): string | undefined =>
-  readiness === 'not-offered' && modelId === ''
+export const tauModelRefusal = (modelId: ModelRouteId | undefined, readiness: TauModelReadiness): string | undefined =>
+  readiness === 'not-offered' && modelId === undefined
     ? 'No Tau model is chosen yet. Pick a model.'
     : readiness === 'not-offered'
       ? `${modelId} is no longer offered. Pick a different model.`

@@ -4,6 +4,8 @@ import { drizzle } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import * as schema from '@taucad/api-database/schema';
+import { exampleId } from '@taucad/ids/testing';
+import { stripeAccountIdSchema } from '@taucad/billing/stripe-ids';
 import { BillingJournalReconciliationService } from '#billing-journal-reconciliation.service.js';
 import { seedBillingFixturePolicy } from '#testing/billing-policy.fixture.js';
 
@@ -32,7 +34,11 @@ const nextOccurredAt = (): Date => {
   return new Date(sliceStart.getTime() + movementIndex * 60_000);
 };
 const environment = 'development';
-const config = { environment, stripeAccountId: 'acct_journal_foundation', livemode: false } as const;
+const config = {
+  environment,
+  stripeAccountId: exampleId(stripeAccountIdSchema, 'acct_journal_foundation'),
+  livemode: false,
+} as const;
 const recordedDrift: number[] = [];
 const recordedAccounts: number[] = [];
 const reconciliation = new BillingJournalReconciliationService(
@@ -122,10 +128,11 @@ const terminalize = async (operationId: string, resolutionId: string): Promise<v
  * so a test can hand the sweep either a matching pair or a deliberate disagreement.
  */
 const seedAccount = async (input: {
+  readonly accountId?: string;
   readonly counters?: Partial<typeof schema.creditAccount.$inferInsert>;
   readonly journal?: { readonly promo?: bigint; readonly plan?: bigint; readonly purchased?: bigint };
 }): Promise<string> => {
-  const accountId = `${accountPrefix}-${randomUUID()}`;
+  const accountId = input.accountId ?? `${accountPrefix}-${randomUUID()}`;
   await database.insert(schema.creditAccount).values({ id: accountId, environment, revision: 2n, ...input.counters });
   const operationId = await seedOperation(accountId);
   const resolutionId = await seedResolution(accountId, operationId, 1n);
@@ -282,6 +289,20 @@ describe('journal reconciliation foundation', () => {
     expect(report.driftedAccounts).toBe(1);
     expect(recordedDrift.at(-1)).toBe(1000);
     expect(recordedAccounts.at(-1)).toBe(1);
+  });
+
+  it('should reconcile an account whose stored id has a shape no build mints', async () => {
+    const accountId = await seedAccount({
+      accountId: `${accountPrefix}/older account é ${randomUUID()}`,
+      counters: { promoAtoms: 7n },
+    });
+
+    await rewindCheckpoint();
+    await reconciliation.runSweep({ batchLimit: 100 });
+
+    const cases = await casesOf(accountId);
+    expect(kindsOf(cases)).toEqual(['journal_balance_drift']);
+    expect(cases[0]).toMatchObject({ accountId, evidence: { promoDriftAtoms: '7' } });
   });
 
   it('should accept a pending operation as a hold cause and case a hold that has none', async () => {

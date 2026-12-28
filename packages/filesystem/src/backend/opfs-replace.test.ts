@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { sha256Bytes } from '@taucad/utils/hash';
 import { OPFSProvider, opfsLargeWriteBytes, SiblingRefusedError } from '#backend/opfs-provider.js';
 import { realmOwnerId, realmOwnerLockPrefix } from '#backend/uncommitted-changesets.js';
+import { changesetIdSchema } from '#backend/changeset-id.js';
 import type { UncommittedChangesetStore, UncommittedRecord } from '#backend/uncommitted-changesets.js';
 import { exactPathKey, openTrustTable, readRootId } from '#backend/trust-table.js';
 import type { MarkNote, TrustTable } from '#backend/trust-table.js';
@@ -1562,7 +1563,7 @@ describe('the next start’s sweep of a dead realm', () => {
         {
           root: 'opfs:origin',
           owner: 'dead-realm',
-          changesetId: 'changeset-1',
+          changesetId: changesetIdSchema.parse('changeset-1'),
           recordedAt: Date.now(),
           entries: [{ path: 'proj/new.bin', size: 6 }],
         },

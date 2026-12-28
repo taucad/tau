@@ -2,6 +2,15 @@ import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { unsignedIntegerStringSchema } from '@taucad/billing';
 import type { PaymentOfferSnapshot } from '@taucad/api-database/schema/billing-payment.types';
+import {
+  stripeAccountIdSchema,
+  stripeChargeIdSchema,
+  stripeCustomerIdSchema,
+  stripePaymentIntentIdSchema,
+  stripeBalanceTransactionIdSchema,
+  stripeDisputeIdSchema,
+  stripeRefundIdSchema,
+} from '@taucad/billing/stripe-ids';
 
 /** Returns exact quoted totals for a direct charge; hosted Checkout totals remain source-owned. */
 export function exactPaymentOfferTotals(offer: PaymentOfferSnapshot): {
@@ -15,23 +24,25 @@ export function exactPaymentOfferTotals(offer: PaymentOfferSnapshot): {
   return { taxMinor: offer.taxMinor, grossMinor: offer.grossMinor, maximumGrossMinor: offer.maximumGrossMinor };
 }
 
-const cashSourceIdsSchema = z
-  .array(z.string().min(1).max(255))
-  .max(10_000)
-  .refine(
-    (ids) => ids.every((id, index) => index === 0 || ids[index - 1]! < id),
-    'Cash identities must be sorted and unique',
-  );
+/** The ids of one kind of Stripe object behind a cash projection, sorted so the projection digests the same each time. */
+const sortedCashSources = <Kind extends string>(schema: z.ZodType<Kind, string>) =>
+  z
+    .array(schema)
+    .max(10_000)
+    .refine(
+      (ids) => ids.every((id, index) => index === 0 || ids[index - 1]! < id),
+      'Cash identities must be sorted and unique',
+    );
 
 /** Complete source projection consumed by the atomic money boundary. */
 export const cashProjectionEvidenceSchema = z
   .object({
     version: z.literal('stripe-cash-projection-v1'),
-    stripeAccountId: z.string().min(1).max(255),
+    stripeAccountId: stripeAccountIdSchema,
     livemode: z.boolean(),
-    customerId: z.string().min(1).max(255),
-    paymentIntentId: z.string().min(1).max(255),
-    chargeId: z.string().min(1).max(255),
+    customerId: stripeCustomerIdSchema,
+    paymentIntentId: stripePaymentIntentIdSchema,
+    chargeId: stripeChargeIdSchema,
     currency: z.literal('usd'),
     originalPrincipalMinor: unsignedIntegerStringSchema,
     originalTaxMinor: unsignedIntegerStringSchema,
@@ -39,9 +50,9 @@ export const cashProjectionEvidenceSchema = z
     principalLossMinor: unsignedIntegerStringSchema,
     taxLossMinor: unsignedIntegerStringSchema,
     grossLossMinor: unsignedIntegerStringSchema,
-    refundIds: cashSourceIdsSchema,
-    disputeIds: cashSourceIdsSchema,
-    balanceTransactionIds: cashSourceIdsSchema,
+    refundIds: sortedCashSources(stripeRefundIdSchema),
+    disputeIds: sortedCashSources(stripeDisputeIdSchema),
+    balanceTransactionIds: sortedCashSources(stripeBalanceTransactionIdSchema),
   })
   .strict()
   .superRefine((value, context) => {

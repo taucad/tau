@@ -21,6 +21,8 @@ import { StorageForwarder, forwardTimeoutMilliseconds } from '#forwarding/storag
 import { commitDeadlineMilliseconds, gitRpcTimeoutMilliseconds } from '#store/limits.js';
 import { testRepositoryId } from '#testing/project-repository-id.fixture.js';
 import { testUserId } from '@taucad/types/testing/user-id.fixture';
+import { exampleId } from '@taucad/ids/testing';
+import { gitCallerIdSchema } from '#git-ids.js';
 
 /**
  * The forwarder's connection handling (DC1 review S2, S6, S7), against a bare
@@ -30,7 +32,7 @@ import { testUserId } from '@taucad/types/testing/user-id.fixture';
 const facts: GrantFacts = {
   owner: testUserId('user-dc1-hop'),
   project: testRepositoryId('proj-dc1-hop'),
-  callerId: 'user-dc1-hop',
+  callerId: exampleId(gitCallerIdSchema, 'user-dc1-hop'),
   committedBy: 'user-dc1-hop',
   remainingBytes: 1024 ** 3,
   storageLimitBytes: 1024 ** 3,

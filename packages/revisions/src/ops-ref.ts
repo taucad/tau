@@ -20,6 +20,8 @@
  * ({@link OpsLog.retire}); the old id stays this host's own.
  */
 
+import { recordDeviceIdSchema } from '@taucad/project-core/record-device-id';
+import type { RecordDeviceId } from '@taucad/project-core/record-device-id';
 import { randomUuid } from '@taucad/utils/id';
 
 import { ImmutableRevisionTree, revisionId } from '#algorithms/index.js';
@@ -70,14 +72,17 @@ const isSealed = (bytes: Uint8Array<ArrayBuffer>): boolean =>
 /* Where this host keeps its record devices: a control-plane path, never versioned. */
 const recordDevicesPath = '.git/ops-devices.json';
 
-/* What a record device id must look like; anything else in the file is ignored and replaced. */
 /*
  * One empty `.git/ops-device.<id>` per device a client of this copy minted. Two clients of a shared folder cannot
  * compare-and-set the device file (the browser has neither an exclusive create nor an atomic rename), so a device the
  * file loses to the other client's write stays this copy's own through its marker, which only its minter writes (W9).
  */
 const deviceMarkerPrefix = 'ops-device.';
-const recordDevicePattern = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/u;
+
+/* A record device id the file or a marker names; anything else there is ignored and replaced. */
+const recordDeviceOf = (value: unknown): RecordDeviceId | undefined => recordDeviceIdSchema.safeParse(value).data;
+
+const mintRecordDevice = (): RecordDeviceId => recordDeviceIdSchema.parse(randomUuid());
 
 /**
  * One settled operation, as its log line holds it.
@@ -208,16 +213,16 @@ export type OpsLog = Readonly<{
    * @param actor - Who the record is by.
    * @returns A random id, stable for that form on this host.
    */
-  deviceFor: (actor: RevisionActor | undefined) => Promise<string>;
+  deviceFor: (actor: RevisionActor | undefined) => Promise<RecordDeviceId>;
   /**
    * Every record device this host holds or has retired, for telling its own
    * records from others'. Answers after every append already started has
    * landed, so a caller that lists `refs/tau/ops` next sees each log those
    * appends wrote.
    */
-  ownDevices: () => Promise<ReadonlySet<string>>;
+  ownDevices: () => Promise<ReadonlySet<RecordDeviceId>>;
   /** The record devices this host writes under now: the logs it offers. */
-  currentDevices: () => Promise<ReadonlySet<string>>;
+  currentDevices: () => Promise<ReadonlySet<RecordDeviceId>>;
   /**
    * Give a device's form a new record device, carrying its log over, after a
    * remote refused the log as a rewrite: two hosts share the device (a copied
@@ -226,7 +231,7 @@ export type OpsLog = Readonly<{
    * @param device - The refused device.
    * @returns The new device, or `undefined` when `device` is not a current one.
    */
-  retire: (device: string) => Promise<string | undefined>;
+  retire: (device: string) => Promise<RecordDeviceId | undefined>;
   /**
    * Read the device file again at the next call: another log of this copy rotated its devices (W9 review).
    */
@@ -249,8 +254,8 @@ export type OpsLog = Readonly<{
 
 /* What `.git/ops-devices.json` holds: each form's current device, and the retired ones. */
 type RecordDevices = {
-  readonly current: Map<string, string>;
-  readonly retired: Set<string>;
+  readonly current: Map<string, RecordDeviceId>;
+  readonly retired: Set<RecordDeviceId>;
 };
 
 /**
@@ -289,11 +294,12 @@ export const createOpsLog = (
       }
       throw error;
     });
-    const marked = listed.flatMap((entry) =>
-      entry.startsWith(deviceMarkerPrefix) && recordDevicePattern.test(entry.slice(deviceMarkerPrefix.length))
-        ? [entry.slice(deviceMarkerPrefix.length)]
-        : [],
-    );
+    const marked = listed.flatMap((entry) => {
+      const id = entry.startsWith(deviceMarkerPrefix)
+        ? recordDeviceOf(entry.slice(deviceMarkerPrefix.length))
+        : undefined;
+      return id === undefined ? [] : [id];
+    });
     const withMarked = (devices: RecordDevices): RecordDevices => {
       const current = new Set(devices.current.values());
       for (const id of marked) {
@@ -315,14 +321,13 @@ export const createOpsLog = (
       typeof current === 'object' && current !== null ? Object.entries(current) : [];
     return withMarked({
       current: new Map(
-        entries.flatMap(([form, id]) =>
-          typeof id === 'string' && recordDevicePattern.test(id) ? [[form, id] as const] : [],
-        ),
+        entries.flatMap(([form, value]) => {
+          const id = recordDeviceOf(value);
+          return id === undefined ? [] : [[form, id] as const];
+        }),
       ),
       retired: new Set(
-        Array.isArray(retired)
-          ? retired.filter((id): id is string => typeof id === 'string' && recordDevicePattern.test(id))
-          : [],
+        Array.isArray(retired) ? retired.map((value) => recordDeviceOf(value)).filter((id) => id !== undefined) : [],
       ),
     });
   };
@@ -402,12 +407,12 @@ export const createOpsLog = (
 
   const formOf = (actor: RevisionActor | undefined): string => personOf(actor)?.id ?? 'host';
 
-  const existingDevice = async (actor: RevisionActor | undefined): Promise<string | undefined> => {
+  const existingDevice = async (actor: RevisionActor | undefined): Promise<RecordDeviceId | undefined> => {
     const known = await knownDevices();
     return known.current.get(formOf(actor));
   };
 
-  const mintDevice = async (actor: RevisionActor | undefined): Promise<string> => {
+  const mintDevice = async (actor: RevisionActor | undefined): Promise<RecordDeviceId> => {
     const form = formOf(actor);
     const cache = await knownDevices();
     const cached = cache.current.get(form);
@@ -419,7 +424,7 @@ export const createOpsLog = (
     if (held !== undefined) {
       return held;
     }
-    const minted = randomUuid();
+    const minted = mintRecordDevice();
     await markDevice(minted);
     known.current.set(form, minted);
     await writeDevices(known);
@@ -521,12 +526,13 @@ export const createOpsLog = (
     retire: async (device) =>
       serialized(async () => {
         const known = await freshDevices();
-        const form = [...known.current].find(([, id]) => id === device)?.[0];
-        if (form === undefined) {
+        const held = [...known.current].find(([, id]) => id === device);
+        if (held === undefined) {
           return undefined;
         }
+        const [form, refused] = held;
         const [entries, head] = await Promise.all([readLog(device), port.readRef(opsRefName(device))]);
-        const successor = randomUuid();
+        const successor = mintRecordDevice();
         await markDevice(successor);
         if (entries.length > 0) {
           /* The carried log is committed by the same form, as every append to it was. */
@@ -538,7 +544,7 @@ export const createOpsLog = (
           );
         }
         known.current.set(form, successor);
-        known.retired.add(device);
+        known.retired.add(refused);
         await writeDevices(known);
         return successor;
       }),

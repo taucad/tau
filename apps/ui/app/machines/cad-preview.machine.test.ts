@@ -67,7 +67,6 @@ describe('cadPreviewMachine + cadMachine integration', () => {
     const previewRef = createActor(providedPreviewMachine, {
       input: {
         cadRef,
-        projectId: 'proj_test',
         mainFile: 'main.ts',
         files: { 'main.ts': { content: new Uint8Array([1, 2, 3]) } },
         parameters: { width: 42 },
@@ -121,7 +120,7 @@ describe('cadPreviewMachine + cadMachine integration', () => {
     );
     const previewRef = createActor(
       cadPreviewMachine.provide({ actors: { prepareFiles: fromSafeAsync(async () => undefined) } }),
-      { input: { cadRef, projectId: 'proj_test', mainFile: 'main.ts' } },
+      { input: { cadRef, mainFile: 'main.ts' } },
     );
     cadRef.start();
     previewRef.start();
@@ -163,7 +162,7 @@ describe('cadPreviewMachine + cadMachine integration', () => {
     const stage = { 'main.ts': new Uint8Array([1, 2, 3]) };
     const previewRef = createActor(
       cadPreviewMachine.provide({ actors: { prepareFiles: fromSafeAsync(async () => undefined) } }),
-      { input: { cadRef, projectId: 'proj_test', mainFile: 'main.ts', stage } },
+      { input: { cadRef, mainFile: 'main.ts', stage } },
     );
 
     cadRef.start();
@@ -220,7 +219,6 @@ describe('cadPreviewMachine + cadMachine integration', () => {
     const previewRef = createActor(providedPreviewMachine, {
       input: {
         cadRef,
-        projectId: 'proj_test',
         mainFile: 'main.ts',
         files: { 'main.ts': { content: new Uint8Array([1, 2, 3]) } },
         parameters: { width: 42 },
@@ -307,7 +305,6 @@ describe('cadPreviewMachine + cadMachine integration', () => {
     const previewRef = createActor(providedPreviewMachine, {
       input: {
         cadRef,
-        projectId: 'proj_test',
         mainFile: 'main.ts',
         files: { 'main.ts': { content: new Uint8Array([1, 2, 3]) } },
       },
@@ -395,7 +392,6 @@ describe('cadPreviewMachine + cadMachine integration', () => {
     const previewRef = createActor(providedPreviewMachine, {
       input: {
         cadRef,
-        projectId: 'proj_test',
         mainFile: 'main.ts',
         files: { 'main.ts': { content: new Uint8Array([1, 2, 3]) } },
         parameters: { width: 42 },
@@ -517,7 +513,6 @@ describe('cadPreviewMachine + cadMachine integration', () => {
     const previewRef = createActor(providedPreviewMachine, {
       input: {
         cadRef,
-        projectId: 'proj_test',
         mainFile: 'main.ts',
         files,
         parameters: { width: 42 },
@@ -616,7 +611,6 @@ describe('cadPreviewMachine + cadMachine integration', () => {
     const previewRef = createActor(providedPreviewMachine, {
       input: {
         cadRef,
-        projectId: 'proj_test',
         mainFile: 'main.ts',
         files: { 'main.ts': { content: new Uint8Array([1, 2, 3]) } },
         parameters: { width: 42 },

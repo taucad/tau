@@ -338,8 +338,11 @@ const ConsolePaneview = ({
   );
 };
 
-/** No pane source: the logs only need the host's models, the model on screen and their icons. */
-const noPaneSources = {};
+/**
+ * No pane source and no person-level setting: the logs only need the host's models, the model on screen and their
+ * icons.
+ */
+const noPaneSources = { usePaneSetting: undefined };
 
 type ConsoleUnitsProperties = {
   readonly entryPaths: string[];

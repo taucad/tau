@@ -5,8 +5,8 @@ import { appendFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/pro
 import { dirname, join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { withVerbatimAssetsAside } from '#scripts/with-verbatim-assets-aside.mts';
-import { verifyPrecacheRevisions, verifyShippedAssets } from '#scripts/verify-shipped-assets.mts';
-import { precacheEntries } from '#scripts/precache-list.ts';
+import { verifyPackFiles, verifyPrecacheRevisions, verifyShippedAssets } from '#scripts/verify-shipped-assets.mts';
+import { packFileListFile, precacheEntries } from '#scripts/precache-list.ts';
 
 const workspace = resolve(import.meta.dirname, '../../..');
 const fixtureRoot = resolve(import.meta.dirname, '../node_modules/.cache');
@@ -32,6 +32,8 @@ const verbatim = {
   // The .NET runtime names a source map it also ships, so injectors that follow the comment pair it.
   'csharp-language/4567/_framework/dotnet.runtime.def.js':
     'export const runtime = 5;\n//# sourceMappingURL=dotnet.runtime.js.map\n',
+  // The bundle's reference set: a pack file whose name ends like a precompressed twin's, which the receipt lists.
+  'csharp-language/4567/references.bin.gz': '\u001F\u008Breferences',
   'some-future-kernel/glue.mjs': 'export const glue = 4;\n',
   'assets/kernel-c1d2e3f4.wasm': '\0asm\u0001\0\0\0',
   '.vite/manifest.json': '{}\n',
@@ -60,6 +62,11 @@ const createClient = async (): Promise<string> => {
       ...(path in compiled ? { sourceMap: true } : {}),
     }))
     .toSorted((left, right) => left.path.localeCompare(right.path));
+  // The kernel asset index names the kernel wasm in a kernel pack, so it is a pack (KA5a).
+  await write(
+    'tau-kernel-assets.json',
+    JSON.stringify({ packs: { replicad: { variants: [{ files: [{ url: '/assets/kernel-c1d2e3f4.wasm' }] }] } } }),
+  );
   await write(
     'tau-asset-receipt.json',
     `${JSON.stringify({ schema: 'tau-ui-asset-receipt-v1', algorithm: 'sha384', assets }, undefined, 2)}\n`,
@@ -70,7 +77,7 @@ const createClient = async (): Promise<string> => {
 describe('files the UI build ships', () => {
   it('should accept a build whose verbatim files still match its receipt', async () => {
     const client = await createClient();
-    await expect(verifyShippedAssets(client)).resolves.toEqual({ checked: 6, problems: [] });
+    await expect(verifyShippedAssets(client)).resolves.toEqual({ checked: 7, problems: [] });
   });
 
   it('should allow compiled chunks to change and name every verbatim file that did', async () => {
@@ -87,10 +94,10 @@ describe('files the UI build ships', () => {
   it('should refuse a missing verbatim file or receipt, but not a removed Vite manifest', async () => {
     const client = await createClient();
     await rm(join(client, '.vite'), { recursive: true });
-    await expect(verifyShippedAssets(client)).resolves.toEqual({ checked: 6, problems: [] });
+    await expect(verifyShippedAssets(client)).resolves.toEqual({ checked: 7, problems: [] });
     await rm(join(client, 'assets/kernel-c1d2e3f4.wasm'));
     await expect(verifyShippedAssets(client)).resolves.toEqual({
-      checked: 6,
+      checked: 7,
       problems: ['assets/kernel-c1d2e3f4.wasm: missing'],
     });
     await rm(join(client, 'tau-asset-receipt.json'));
@@ -117,14 +124,14 @@ describe('files the UI build ships', () => {
     );
     const rewriteAll = `node ${injector} ${client}`;
     await expect(withVerbatimAssetsAside(client, rewriteAll)).resolves.toBe(0);
-    await expect(verifyShippedAssets(client)).resolves.toEqual({ checked: 6, problems: [] });
+    await expect(verifyShippedAssets(client)).resolves.toEqual({ checked: 7, problems: [] });
     await expect(readFile(join(client, 'assets/app-a1b2c3d4.js'), 'utf8')).resolves.toContain('//injected');
   });
 
   it('should put verbatim files back and pass on the status when the command fails', async () => {
     const client = await createClient();
     await expect(withVerbatimAssetsAside(client, 'exit 3')).resolves.toBe(3);
-    await expect(verifyShippedAssets(client)).resolves.toEqual({ checked: 6, problems: [] });
+    await expect(verifyShippedAssets(client)).resolves.toEqual({ checked: 7, problems: [] });
   });
 
   it('should run every client-side injector in the deploy source-map target with verbatim files aside', async () => {
@@ -158,7 +165,7 @@ describe('files the UI build ships', () => {
     const client = await createClient();
     const projectRoot = dirname(dirname(client));
     execFileSync('sh', ['-c', sentryOnly.replaceAll('{projectRoot}', projectRoot)], { cwd: workspace, stdio: 'pipe' });
-    await expect(verifyShippedAssets(client)).resolves.toEqual({ checked: 6, problems: [] });
+    await expect(verifyShippedAssets(client)).resolves.toEqual({ checked: 7, problems: [] });
     const chunks = await Promise.all(Object.keys(compiled).map(async (path) => readFile(join(client, path), 'utf8')));
     for (const chunk of chunks) {
       expect(chunk).toContain('debugId=');
@@ -201,5 +208,76 @@ describe('files the UI build ships', () => {
     await appendFile(join(client, 'w/__shell/__shell/index.html'), '<!-- rewritten -->');
     const { problems } = await verifyPrecacheRevisions(client);
     expect(problems).toEqual([expect.stringMatching(/^\/w\/__shell\/__shell\/index\.html: precached with revision /u)]);
+  });
+});
+
+describe("the worker's pack list against what ships (offline PWA blueprint KA5a)", () => {
+  type Tuple = readonly [string, string, number, string];
+  const tupleOf = (path: string, contentType: string): Tuple => {
+    const contents = verbatim[path as keyof typeof verbatim];
+    return [`/${path}`, integrityOf(contents), Buffer.byteLength(contents), contentType];
+  };
+  const packTuples: readonly Tuple[] = [
+    tupleOf('assets/kernel-c1d2e3f4.wasm', 'application/wasm'),
+    tupleOf('csharp-language/4567/_framework/dotnet.native.abc.js', 'text/javascript'),
+    tupleOf('csharp-language/4567/_framework/dotnet.runtime.def.js', 'text/javascript'),
+    tupleOf('csharp-language/4567/references.bin.gz', 'application/octet-stream'),
+  ];
+  const writeList = async (client: string, tuples: readonly Tuple[]): Promise<void> => {
+    await writeFile(join(client, '..', packFileListFile), JSON.stringify(tuples));
+  };
+
+  it('should accept a list of every shipped pack file, a C# source map and a listed wasm’s twins aside', async () => {
+    const client = await createClient();
+    await writeList(client, packTuples);
+    await writeFile(join(client, 'assets/kernel-c1d2e3f4.wasm.br'), 'twin');
+    await writeFile(join(client, 'assets/kernel-c1d2e3f4.wasm.gz'), 'twin');
+
+    await expect(verifyPackFiles(client, { killSwitch: false })).resolves.toEqual({ checked: 4, problems: [] });
+  });
+
+  it('should fail a tuple that differs from the receipt, and a shipped pack file with no tuple', async () => {
+    const client = await createClient();
+    const [wasm, native, runtime] = packTuples;
+    await writeList(client, [[wasm![0], wasm![1], wasm![2] + 1, wasm![3]], native!, runtime!]);
+
+    const { problems } = await verifyPackFiles(client, { killSwitch: false });
+    expect(problems).toEqual([
+      expect.stringMatching(/^\/assets\/kernel-c1d2e3f4\.wasm: listed with /u),
+      expect.stringMatching(/^\/csharp-language\/4567\/references\.bin\.gz: shipped as a pack file, but not listed/u),
+    ]);
+  });
+
+  it('should fail a listed file whose receipt entry has a source map, and an empty list beside packs', async () => {
+    const client = await createClient();
+    const receiptPath = join(client, 'tau-asset-receipt.json');
+    const receipt = JSON.parse(await readFile(receiptPath, 'utf8')) as {
+      assets: Array<{ path: string; sourceMap?: true }>;
+    };
+    for (const asset of receipt.assets) {
+      if (asset.path === 'csharp-language/4567/_framework/dotnet.runtime.def.js') {
+        asset.sourceMap = true;
+      }
+    }
+    await writeFile(receiptPath, JSON.stringify(receipt));
+    await writeList(client, packTuples);
+    const marked = await verifyPackFiles(client, { killSwitch: false });
+    expect(marked.problems).toEqual([
+      expect.stringMatching(/^\/csharp-language\/4567\/_framework\/dotnet\.runtime\.def\.js: .*source map/u),
+    ]);
+
+    await writeList(client, []);
+    const empty = await verifyPackFiles(client, { killSwitch: false });
+    expect(empty.problems).toHaveLength(4);
+  });
+
+  it('should hold a kill-switch build that ships packs to an empty list', async () => {
+    const client = await createClient();
+    await writeList(client, []);
+    await expect(verifyPackFiles(client, { killSwitch: true })).resolves.toEqual({ checked: 0, problems: [] });
+
+    await writeList(client, packTuples.slice(0, 1));
+    const listed = await verifyPackFiles(client, { killSwitch: true });
+    expect(listed.problems).toEqual([expect.stringMatching(/kill switch/u)]);
   });
 });

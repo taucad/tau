@@ -17,7 +17,7 @@
  * ...the rest as the table row asserts.
  */
 import type { WorkbenchLaneNode, WorkbenchLayout, ViewerNode } from '@taucad/workbench';
-import { workbenchRecords } from '@taucad/workbench';
+import { workbenchRecords, workbenchViewIdSchema } from '@taucad/workbench';
 import type { CheckedFileWriteResult } from '@taucad/types';
 import { StepClock, flush } from '@taucad/xstate-testing/clock';
 import { guardActors } from '@taucad/xstate-testing/inspect';
@@ -51,10 +51,12 @@ import type {
   WorkbenchAdapterInput,
   WorkbenchDockReady,
 } from '#workbench-records/workbench-adapter.js';
+import { exampleId } from '@taucad/ids/testing';
+import { contentDigestSchema } from '@taucad/cache-core';
 
 const viewer = (...views: string[]): ViewerNode => ({
   kind: 'group',
-  tabs: views.map((view) => ({ kind: 'view', view })),
+  tabs: views.map((view) => ({ kind: 'view', view: workbenchViewIdSchema.parse(view) })),
 });
 const panes = (...ids: Array<'parameters' | 'model' | 'export' | 'details' | 'share'>): WorkbenchLaneNode => ({
   kind: 'group',
@@ -69,7 +71,10 @@ const layout = (views: readonly string[], workbench: WorkbenchLaneNode = panes('
 const stored = layout(['front']);
 const foreign = layout(['iso']);
 const digestOf = (record: WorkbenchLayout): LayoutDigest =>
-  `sha256:${workbenchRecords.layout.serialize(record).length.toString(16)}-${record.viewer.kind === 'group' ? record.viewer.tabs.map((tab) => tab.view).join('.') : 'split'}-${record.workbench.kind === 'group' ? record.workbench.tabs.length : 0}`;
+  exampleId(
+    contentDigestSchema,
+    `${workbenchRecords.layout.serialize(record).length.toString(16)}-${record.viewer.kind === 'group' ? record.viewer.tabs.map((tab) => tab.view).join('.') : 'split'}-${record.workbench.kind === 'group' ? record.workbench.tabs.length : 0}`,
+  );
 
 const modelPane: PaneIntentTarget = { kind: 'pane', adapter: 'workbench', pane: 'model' };
 const sourceFile: PaneIntentTarget = { kind: 'file', path: 'main.ts' };
@@ -1278,7 +1283,7 @@ describe('totality', () => {
     recordPublished: {
       type: 'recordPublished',
       layout: sample,
-      digest: 'sha256:x',
+      digest: exampleId(contentDigestSchema, 'x'),
       origin: 'foreign',
       refusal: undefined,
       owed: false,
@@ -1308,7 +1313,7 @@ describe('totality', () => {
     intent: { type: 'intent', intentId: 'i1', source: 'person', target: modelPane },
     intentApplied: { type: 'intentApplied', intentId: 'i1', deliveryId: 1, node: panes('model') },
     intentUnavailable: { type: 'intentUnavailable', intentId: 'i1' },
-    restore: { type: 'restore', restoreId: 'r1', expected: 'sha256:x', layout: sample },
+    restore: { type: 'restore', restoreId: 'r1', expected: exampleId(contentDigestSchema, 'x'), layout: sample },
     // A Dockview's adapter, answered at the root in every state (A8c); the run below provides a stub adapter.
     dockReady: {
       type: 'dockReady',

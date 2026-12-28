@@ -5,6 +5,10 @@ import { MemoryRouter, Route, Routes } from 'react-router';
 import GithubConnectionCompleteRoute from '#routes/github.complete/route.js';
 import { GithubRequestError } from '#lib/github-connections.js';
 import type * as GithubConnectionsModule from '#lib/github-connections.js';
+import { githubAttemptIdSchema } from '@taucad/types/github-connection-id';
+import { exampleId } from '@taucad/ids/testing';
+
+const attempt = exampleId(githubAttemptIdSchema, 'attempt-1');
 
 const github = vi.hoisted(() => ({ complete: vi.fn(), start: vi.fn() }));
 
@@ -73,6 +77,18 @@ describe('GithubConnectionCompleteRoute', () => {
     expect(screen.queryByText('Returned to Tau')).not.toBeInTheDocument();
   });
 
+  it('should hand a setup that Rev0 started back to Rev0', async () => {
+    const assign = vi.fn();
+    vi.stubGlobal('location', { href: 'https://tau.new/github/complete', assign });
+    globalThis.sessionStorage.setItem('tau:github-setup-return', '/w/home/part');
+
+    renderAt('/github/complete?installation_id=42&setup_action=install&state=rev0');
+
+    expect(await screen.findByText('Return to Rev0 to continue.')).toBeInTheDocument();
+    expect(assign).toHaveBeenCalledExactlyOnceWith('com.taucad.revzero:/github');
+    expect(globalThis.sessionStorage.getItem('tau:github-setup-return')).toBe('/w/home/part');
+  });
+
   it('should start a fresh attempt that returns where the expired one would have (R24)', async () => {
     const assign = vi.fn();
     vi.stubGlobal('location', { href: 'https://tau.new/github/complete', assign });
@@ -92,9 +108,18 @@ describe('GithubConnectionCompleteRoute', () => {
 
   it('should offer a fresh attempt when the completion record expired (R24)', async () => {
     github.complete.mockRejectedValue(new GithubRequestError(410, 'GITHUB_COMPLETION_EXPIRED'));
-    renderAt('/github/complete?attempt=attempt-1&returnTo=%2Fw%2Fhome%2Fpart&mode=browser');
+    renderAt(`/github/complete?attempt=${attempt}&returnTo=%2Fw%2Fhome%2Fpart&mode=browser`);
 
     expect(await screen.findByRole('button', { name: 'Connect GitHub again' })).toBeInTheDocument();
+    expect(github.complete).toHaveBeenCalledExactlyOnceWith(attempt);
+  });
+
+  it('should still open a link whose attempt is malformed, and say so without asking the API', async () => {
+    renderAt('/github/complete?attempt=not%20an%20attempt&returnTo=%2Fw%2Fhome%2Fpart&mode=browser');
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('This link does not name a GitHub connection.');
+    expect(screen.getByRole('link', { name: 'Back to Tau' })).toHaveAttribute('href', '/w/home/part');
+    expect(github.complete).not.toHaveBeenCalled();
   });
 
   it('should leave a refusal that is not about time to its own sentence', () => {

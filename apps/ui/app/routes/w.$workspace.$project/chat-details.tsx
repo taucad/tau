@@ -16,7 +16,6 @@ import { Textarea } from '@taucad/ui/components/textarea';
 import { Tags, TagsTrigger } from '@taucad/ui-kit/components/input-tags';
 import { FileSelector } from '@taucad/files-ui/components/files/file-selector';
 import { ChatDetailsUsage } from '#routes/w.$workspace.$project/chat-details-usage.js';
-import { PackagesPanel } from '#routes/w.$workspace.$project/packages-panel.js';
 import { useKeybinding } from '@taucad/ui/components/keyboard';
 import { useProject } from '#hooks/use-project.js';
 import { projectWorkspaceKeyCombinations } from '#routes/w.$workspace.$project/project-workspace-context.js';
@@ -114,7 +113,6 @@ export function DetailsPanelBody({
         onDescriptionChange={updateDescription}
         onTagsChange={handleTagsChange}
         onMainFileChange={handleMainFileChange}
-        packages={sharedReadOnly ? null : <PackagesPanel />}
         usage={sharedReadOnly ? null : <ChatDetailsUsage enabled={enableHistory} />}
       />
     </PaneSurface>
@@ -163,7 +161,6 @@ export function DetailsPanelContent({
   onTagsChange,
   onMainFileChange,
   fileDataSource,
-  packages,
   usage,
 }: {
   readonly projectName: string;
@@ -179,7 +176,6 @@ export function DetailsPanelContent({
   readonly onTagsChange: (tags: string[]) => void;
   readonly onMainFileChange: (path: string) => void;
   readonly fileDataSource?: React.ComponentProps<typeof FileSelector>['dataSource'];
-  readonly packages?: React.ReactNode;
   readonly usage?: React.ReactNode;
 }): React.JSX.Element {
   return (
@@ -259,7 +255,6 @@ export function DetailsPanelContent({
           </section>
 
           <FileSystemInfo backendType={backendType} activeWorkspaceName={activeWorkspaceName} />
-          {packages}
           {usage}
         </div>
       </div>

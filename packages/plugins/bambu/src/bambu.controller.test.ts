@@ -8,13 +8,24 @@ import { MessageChannel } from 'node:worker_threads';
 
 import { createHostAdmissionAuthority } from '@taucad/runtime/host';
 import { createNodeMachineHost } from '@taucad/runtime/host/node';
-import { connectMachineChannel } from '@taucad/runtime/machine';
+import {
+  connectMachineChannel,
+  machineOperationIdSchema,
+  machineIdSchema,
+  hostActorIdSchema,
+  hostAuthorityIdSchema,
+  hostInstanceIdSchema,
+  machinePhysicalIdSchema,
+  machineTransferIdSchema,
+  machineCandidateIdSchema,
+} from '@taucad/runtime/machine';
 
 import type {
   MachineArtifactReference,
   MachineConnectionRuntime,
   MachineDatagramListenInput,
   MachineNetworkStream,
+  MachineOperationId,
 } from '@taucad/runtime/machine';
 import { zipSync } from 'fflate';
 import { describe, expect, it, vi } from 'vitest';
@@ -217,7 +228,7 @@ const artifactOf = (bytes: Uint8Array<ArrayBuffer>): MachineArtifactReference =>
   selectedMember: 'Metadata/plate_1.gcode',
 });
 const candidate = {
-  id: 'bambu:00M00A000000001',
+  id: machineCandidateIdSchema.parse('bambu:00M00A000000001'),
   name: 'Workshop X1C',
   endpoint: { transport: 'network', address: '192.0.2.10', interface: 'test0' } as const,
   claimedIdentity: { serial: '00M00A000000001', model: 'X1C' },
@@ -359,7 +370,13 @@ describe('Bambu read-only controller', () => {
     if (jobs.type !== 'supported' || jobs.delivery !== 'stored') {
       throw new Error('Expected stored jobs');
     }
-    const base = { operationId: 'prepared-1', expectedMachineId: '00M00A000000001', artifact, configuration, signal };
+    const base = {
+      operationId: machineOperationIdSchema.parse('prepared-1'),
+      expectedMachineId: machinePhysicalIdSchema.parse('00M00A000000001'),
+      artifact,
+      configuration,
+      signal,
+    };
     const prepared = await jobs.prepare(base);
     if (prepared.status === 'refused' || prepared.remoteName === undefined) {
       throw new Error('Expected a preparation');
@@ -386,7 +403,7 @@ describe('Bambu read-only controller', () => {
 
     const transfer = await jobs.transfer({
       ...base,
-      operationId: 'upload-1',
+      operationId: machineOperationIdSchema.parse('upload-1'),
       remoteName: prepared.remoteName,
       providerData: prepared.providerData,
     });
@@ -405,20 +422,26 @@ describe('Bambu read-only controller', () => {
     );
     expect(uploadFile).toHaveBeenCalledOnce();
     expect(published).not.toEqual(expect.arrayContaining([expect.stringContaining('project_file')]));
-    const start = async (operationId: string) =>
+    const start = async (operationId: MachineOperationId) =>
       jobs.start({
         ...base,
         operationId,
         remoteName,
-        transferId: 'tau-prepared-1.gcode.3mf',
+        transferId: machineTransferIdSchema.parse('tau-prepared-1.gcode.3mf'),
         providerData: prepared.providerData,
       });
     // Prepared while the printer printed; it is still printing, so nothing is sent.
-    await expect(start('start-0')).resolves.toMatchObject({ status: 'rejected', code: 'MACHINE_ACTION_RUN_ACTIVE' });
+    await expect(start(machineOperationIdSchema.parse('start-0'))).resolves.toMatchObject({
+      status: 'rejected',
+      code: 'MACHINE_ACTION_RUN_ACTIVE',
+    });
     expect(published).not.toEqual(expect.arrayContaining([expect.stringContaining('project_file')]));
     statusReply.gcodeState = 'IDLE';
     mockPrinter.push?.();
-    await expect(start('start-1')).resolves.toMatchObject({ status: 'accepted', runId: 'run-2' });
+    await expect(start(machineOperationIdSchema.parse('start-1'))).resolves.toMatchObject({
+      status: 'accepted',
+      runId: 'run-2',
+    });
     const lastStart = (): Record<string, unknown> | undefined =>
       published
         .map((payload) => JSON.parse(payload) as { print?: Record<string, unknown> })
@@ -442,15 +465,25 @@ describe('Bambu read-only controller', () => {
     // A printer that starts without a correlated echo still proves the start through its status.
     try {
       startReply.mode = 'status-id';
-      await expect(start('start-2')).resolves.toMatchObject({ status: 'accepted', runId: lastStart()?.['subtask_id'] });
+      await expect(start(machineOperationIdSchema.parse('start-2'))).resolves.toMatchObject({
+        status: 'accepted',
+        runId: lastStart()?.['subtask_id'],
+      });
       startReply.mode = 'status-name';
-      await expect(start('start-3')).resolves.toMatchObject({ status: 'accepted' });
+      await expect(start(machineOperationIdSchema.parse('start-3'))).resolves.toMatchObject({ status: 'accepted' });
       // After a reconnect the transfer name still proves a start whose run carries only that name.
       await expect(
-        session.reconcile({ operationId: 'start-8', kind: 'start', transferId: prepared.remoteName, signal }),
+        session.reconcile({
+          operationId: machineOperationIdSchema.parse('start-8'),
+          kind: 'start',
+          transferId: machineTransferIdSchema.parse(prepared.remoteName),
+          signal,
+        }),
       ).resolves.toMatchObject({ status: 'accepted' });
       // A start this session never sent, whose id the printer's run does not carry, stays unproven.
-      await expect(session.reconcile({ operationId: 'start-9', kind: 'start', signal })).resolves.toMatchObject({
+      await expect(
+        session.reconcile({ operationId: machineOperationIdSchema.parse('start-9'), kind: 'start', signal }),
+      ).resolves.toMatchObject({
         status: 'unknown',
         reason: 'no-correlated-provider-reply',
       });
@@ -497,7 +530,10 @@ describe('Bambu read-only controller', () => {
       );
       // The stop's reply settles it at once; the bound only keeps a wrongly sent abort, which waits for the AMS to
       // go idle, from hanging the test before the assertions.
-      await session.stop({ operationId: 'stop-colour-change', signal: AbortSignal.timeout(1000) });
+      await session.stop({
+        operationId: machineOperationIdSchema.parse('stop-colour-change'),
+        signal: AbortSignal.timeout(1000),
+      });
       const commands = published.map(
         (payload) => (JSON.parse(payload) as { print?: { command?: string } }).print?.command,
       );
@@ -577,8 +613,8 @@ describe('Bambu read-only controller', () => {
       }
       const prepare = async (overrides: Readonly<{ amsMapping?: number[] }>, program = petgArchive) =>
         jobs.prepare({
-          operationId: 'prepared-external',
-          expectedMachineId: '00M00A000000001',
+          operationId: machineOperationIdSchema.parse('prepared-external'),
+          expectedMachineId: machinePhysicalIdSchema.parse('00M00A000000001'),
           artifact: artifactOf(program),
           configuration: { ...configuration, ...overrides },
           signal,
@@ -599,11 +635,11 @@ describe('Bambu read-only controller', () => {
       }
       await expect(
         jobs.start({
-          operationId: 'start-external',
-          expectedMachineId: '00M00A000000001',
+          operationId: machineOperationIdSchema.parse('start-external'),
+          expectedMachineId: machinePhysicalIdSchema.parse('00M00A000000001'),
           artifact,
           remoteName: prepared.remoteName,
-          transferId: prepared.remoteName,
+          transferId: machineTransferIdSchema.parse(prepared.remoteName),
           providerData: prepared.providerData,
           configuration,
           signal,
@@ -759,11 +795,11 @@ describe('Bambu read-only controller', () => {
         }));
         const clock = { now: () => new Date().toISOString() };
         const onError = vi.fn();
-        const admission = createHostAdmissionAuthority({ hostId: 'host-1' });
+        const admission = createHostAdmissionAuthority({ hostId: hostInstanceIdSchema.parse('host-1') });
         const host = await createNodeMachineHost({
           storeRoot: root,
-          hostId: 'host-1',
-          authorityId: 'authority-1',
+          hostId: hostInstanceIdSchema.parse('host-1'),
+          authorityId: hostAuthorityIdSchema.parse('authority-1'),
           admission,
           providers: [bambuMachine(), bambuA1MiniMachine()],
           runtime: {
@@ -789,7 +825,7 @@ describe('Bambu read-only controller', () => {
         const server = host.serve({
           port: ports.port1,
           session: host.issueSession({
-            actor: { kind: 'user', id: 'operator' },
+            actor: { kind: 'user', id: hostActorIdSchema.parse('operator') },
             grants: [
               { route: 'machines', operation: 'machines.list' },
               { route: 'machines', operation: 'machines.get' },
@@ -804,7 +840,7 @@ describe('Bambu read-only controller', () => {
             ['workshop', providerId],
           ]);
           await vi.waitFor(async () => {
-            await expect(client.get({ machineId: 'workshop' })).resolves.toMatchObject({
+            await expect(client.get({ machineId: machineIdSchema.parse('workshop') })).resolves.toMatchObject({
               freshness: 'current',
               descriptor: { id: serial, model },
             });
@@ -880,15 +916,20 @@ describe('Bambu read-only controller', () => {
       if (jobs.type !== 'supported' || jobs.delivery !== 'stored') {
         throw new Error('Expected stored jobs');
       }
-      const base = { expectedMachineId: '00M00A000000001', artifact, configuration, signal };
-      const prepared = await jobs.prepare({ ...base, operationId: 'prepared-refused' });
+      const base = {
+        expectedMachineId: machinePhysicalIdSchema.parse('00M00A000000001'),
+        artifact,
+        configuration,
+        signal,
+      };
+      const prepared = await jobs.prepare({ ...base, operationId: machineOperationIdSchema.parse('prepared-refused') });
       if (prepared.status === 'refused' || prepared.remoteName === undefined) {
         throw new Error('Expected a preparation');
       }
       const { remoteName } = prepared;
-      const upload = async (operationId: string) =>
+      const upload = async (operationId: MachineOperationId) =>
         jobs.transfer({ ...base, operationId, remoteName, providerData: prepared.providerData });
-      await expect(upload('upload-refused')).resolves.toEqual({
+      await expect(upload(machineOperationIdSchema.parse('upload-refused'))).resolves.toEqual({
         status: 'rejected',
         code: 'TRANSFER_REFUSED',
         message:
@@ -901,7 +942,7 @@ describe('Bambu read-only controller', () => {
         message: `FTPS upload of ${remoteName} failed: MACHINE_UPLOAD_REFUSED (550 )`,
       });
       // A transfer that broke off may have reached the printer, so its result stays unknown.
-      await expect(upload('upload-lost')).resolves.toEqual({
+      await expect(upload(machineOperationIdSchema.parse('upload-lost'))).resolves.toEqual({
         status: 'unknown',
         reason: 'transfer-result-unavailable',
         observedAt: '2026-09-14T00:00:01.000Z',

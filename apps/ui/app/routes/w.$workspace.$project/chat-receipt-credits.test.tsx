@@ -6,6 +6,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type * as AskDeadline from '#lib/ask-deadline.js';
 import { BillingSessionProvider } from '@taucad/billing/hooks/billing-session';
 import { testUserId } from '@taucad/types/testing/user-id.fixture';
+import { exampleId } from '@taucad/ids/testing';
+import { creditOperationIdSchema } from '@taucad/project-core/credit-operation-id';
+
+const operationOp1 = exampleId(creditOperationIdSchema, 'op1');
 
 /* One ask deadline is 5 s in the app; these rows run it at 50 ms. */
 vi.mock('#lib/ask-deadline.js', async (importOriginal) => {
@@ -96,7 +100,7 @@ afterEach(() => {
 describe('receipt credits honour I15 (W9 D2, R4)', () => {
   it('checks, then says it cannot check with a Retry when the read fails, never an open-ended Pending', async () => {
     stubReceipts(() => refused);
-    renderWithSession(<ReceiptCreditsSummary operationIds={['op1']} />);
+    renderWithSession(<ReceiptCreditsSummary operationIds={[operationOp1]} />);
 
     expect(screen.getByLabelText('Tau credits: Checking')).toBeInTheDocument();
     await waitFor(() => {
@@ -108,7 +112,7 @@ describe('receipt credits honour I15 (W9 D2, R4)', () => {
 
   it('says it cannot check when no billing session is bound to ask with (an offline launch)', async () => {
     const fetch = stubReceipts(() => refused);
-    renderWithSession(<ReceiptCreditsSummary operationIds={['op1']} />, false);
+    renderWithSession(<ReceiptCreditsSummary operationIds={[operationOp1]} />, false);
 
     await waitFor(() => {
       expect(screen.getByLabelText('Tau credits: Can’t check')).toBeInTheDocument();
@@ -119,7 +123,7 @@ describe('receipt credits honour I15 (W9 D2, R4)', () => {
   it('rereads on Retry and shows the answer', async () => {
     let answer: Answer = refused;
     stubReceipts(() => answer);
-    renderWithSession(<ReceiptCreditsSummary operationIds={['op1']} />);
+    renderWithSession(<ReceiptCreditsSummary operationIds={[operationOp1]} />);
     await waitFor(() => {
       expect(screen.getByLabelText('Tau credits: Can’t check')).toBeInTheDocument();
     });
@@ -135,7 +139,7 @@ describe('receipt credits honour I15 (W9 D2, R4)', () => {
 
   it('keeps Pending only for a receipt the API reports as pending, past the deadline', async () => {
     stubReceipts(() => ok(pendingReceipt('op1')));
-    renderWithSession(<ReceiptCreditsSummary operationIds={['op1']} />);
+    renderWithSession(<ReceiptCreditsSummary operationIds={[operationOp1]} />);
 
     await waitFor(() => {
       expect(screen.getByLabelText('Tau credits: Pending')).toBeInTheDocument();
@@ -148,7 +152,7 @@ describe('receipt credits honour I15 (W9 D2, R4)', () => {
 
   it('reads a receipt the API cannot read as Can’t check at once', async () => {
     stubReceipts(() => ok(unavailableReceipt('op1')));
-    renderWithSession(<ReceiptCreditsSummary operationIds={['op1']} />);
+    renderWithSession(<ReceiptCreditsSummary operationIds={[operationOp1]} />);
 
     await waitFor(() => {
       expect(screen.getByLabelText('Tau credits: Can’t check')).toBeInTheDocument();
@@ -159,7 +163,7 @@ describe('receipt credits honour I15 (W9 D2, R4)', () => {
     stubReceipts(() => refused);
     const seen: Array<[string, boolean]> = [];
     renderWithSession(
-      <ReceiptCreditsText operationIds={['op1']}>
+      <ReceiptCreditsText operationIds={[operationOp1]}>
         {(summary, retry) => {
           seen.push([summary, retry !== undefined]);
           return summary;
@@ -175,7 +179,7 @@ describe('receipt credits honour I15 (W9 D2, R4)', () => {
 
   it('names what cannot be checked beside the project total, with Retry', async () => {
     stubReceipts(() => refused);
-    renderWithSession(<ProjectCreditsLine operationIds={['op1', 'op2']} />);
+    renderWithSession(<ProjectCreditsLine operationIds={[operationOp1, exampleId(creditOperationIdSchema, 'op2')]} />);
 
     await waitFor(() => {
       expect(screen.getByText(/2 can’t check/u)).toBeInTheDocument();

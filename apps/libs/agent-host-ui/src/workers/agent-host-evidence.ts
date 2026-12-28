@@ -12,7 +12,7 @@ import { createHostEvidence } from '@taucad/agent-observability/host-evidence';
 import type { HostEvidence } from '@taucad/agent-observability/host-evidence';
 import { indexedDbPendingStore } from '@taucad/agent-observability/pending-stores';
 import { randomUuid } from '@taucad/utils/id';
-import type { WorkingCopyId } from '@taucad/project-core/project-id';
+import type { WorkingCopyId, ProjectId } from '@taucad/project-core/project-id';
 
 /** What the worker composes a project's reporter from. @internal */
 export type WorkerEvidenceOptions = Readonly<{
@@ -21,7 +21,7 @@ export type WorkerEvidenceOptions = Readonly<{
   /** The signed-in account the page named. */
   principal: string;
   /** The project id the API knows. */
-  projectId: string;
+  projectId: ProjectId;
   /**
    * The working copy this host serves, whose own queues these are: each host reads its own copy's events (project
    * identity W5, audit row 17). A migrated key equals its project id, so it names the databases a project id named.

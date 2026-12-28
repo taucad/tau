@@ -374,6 +374,8 @@ type SurfaceDepthBiasCohort = Readonly<{
   polygonOffset: boolean;
   polygonOffsetFactor: number;
   polygonOffsetUnits: number;
+  /** The depth the material was authored with, whether or not a draw has installed a depth over it yet. */
+  depthNode: AuthoredDepth | undefined;
   programCacheKey: string;
 }>;
 
@@ -396,6 +398,8 @@ export const getGltfSurfaceDepthBiasCohort = (
   ) {
     return undefined;
   }
+  const drawnDepth = (material as DepthMaterial).depthNode;
+  const previousDepth = state.logDepthNode && drawnDepth === state.logDepthNode ? state.previousDepthNode : drawnDepth;
   let normalizedKey = programCacheKey;
   if (state.backend === 'webgl') {
     const marker = `|${shaderCacheKey}`;
@@ -416,6 +420,8 @@ export const getGltfSurfaceDepthBiasCohort = (
     polygonOffset: state.polygonOffset,
     polygonOffsetFactor: state.polygonOffsetFactor,
     polygonOffsetUnits: state.polygonOffsetUnits,
+    // The renderer installs its own default before the bias runs, so that is not an authored depth either.
+    depthNode: isLogarithmicGeometryDepth(previousDepth) ? undefined : (previousDepth ?? undefined),
     programCacheKey: normalizedKey,
   };
 };

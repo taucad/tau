@@ -24,6 +24,7 @@ import type {
   TransportClientReady,
 } from '#transport/runtime-transport.types.js';
 import type { TransportDescriptor } from '#transport/runtime-transport-descriptor.types.js';
+import { acknowledgeDispose } from '#transport/_internal/acknowledge-dispose.js';
 import { runtimeChannelSessionKey } from '#transport/_internal/runtime-channel-bindings.js';
 import { isRuntimeFileSystem } from '#filesystem/runtime-filesystem.js';
 import type { RuntimeFileSystem } from '#filesystem/runtime-filesystem.js';
@@ -378,11 +379,13 @@ export const nodeWorkerClient = (
     },
     async close(): Promise<void> {
       /* Let the worker drain delivered publications (within its own drain budget) and clean up
-       * before the thread is terminated, as the Electron utility client does. */
+       * before the thread is terminated, as the Electron utility client does. A thread stuck in
+       * a model answers nothing, so the wait is bounded. */
       shutdownPromise ??= (async () => {
         try {
           if (!isClosed && phase === 'session' && channel) {
-            await channel.call('dispose', null);
+            const session = channel;
+            await acknowledgeDispose(async () => session.call('dispose', null));
           }
         } catch {
           // A dead or failing worker must still be terminated.

@@ -27,7 +27,7 @@ import { ObservationService } from '@taucad/fs-client/observation-service';
 import type { ObservationLease, ObservationWatch } from '@taucad/fs-client/observation-service';
 import type { WatchEvent } from '@taucad/filesystem';
 import { workbenchPaths, workbenchRecords } from '@taucad/workbench';
-import type { WorkbenchView } from '@taucad/workbench';
+import type { WorkbenchView, WorkbenchViewId } from '@taucad/workbench';
 import { toPersistedSectionCut, toViewMeasurements } from '@taucad/workbench-panes/records/view-record';
 import type { PersistedSectionView, PinnedMeasurement } from '@taucad/viewer/graphics/graphics-settings';
 import type { GraphicsContext, graphicsMachine } from '@taucad/viewer/machines/graphics.machine';
@@ -49,6 +49,7 @@ import { recordLayersOf } from '#workbench-records/view-record-binding-changes.j
 import type { ViewOwners, ViewResolutionLevels } from '#workbench-records/view-record-binding-changes.js';
 import type { ViewLevelsSource } from '#workbench-records/view-levels.js';
 import { createWorkbenchViewStore } from '#workbench-records/view-store.js';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 
 /** Milliseconds a person's edit waits for a later one before the view record is written. */
 export const viewRecordEditDebounce = 500;
@@ -71,7 +72,7 @@ export type ViewRecordHost = Readonly<{
  * watch on the new ones.
  */
 export type ViewRecordPorts = Readonly<{
-  projectId: string;
+  projectId: WorkingCopyId;
   /** The project's root directory, for example `/projects/<id>`. */
   root: string;
   /** The file ports now. */
@@ -79,8 +80,8 @@ export type ViewRecordPorts = Readonly<{
   /** Hear of a replaced host. */
   onHostReplaced: (listener: () => void) => () => void;
   /** The project's view of what each view's record holds (the provider's mirrors). */
-  setViewRecord: (viewId: string, record: WorkbenchView | undefined) => void;
-  setViewEntryPath: (viewId: string, path: string | null | undefined) => void;
+  setViewRecord: (viewId: WorkbenchViewId, record: WorkbenchView | undefined) => void;
+  setViewEntryPath: (viewId: WorkbenchViewId, path: string | null | undefined) => void;
   setAppliedWorkbenchRevision: (path: string, digest: `sha256:${string}` | undefined) => void;
   /** Register a session's flush; returns its removal. */
   addFlush: (flush: () => Promise<void>) => () => void;
@@ -113,7 +114,7 @@ type ViewRecordFlush = () => Promise<void>;
  * @returns The ports, with the host's commands.
  */
 export function createViewRecordPorts(
-  input: Readonly<{ projectId: string; root: string; host: ViewRecordHost; levels?: ViewLevelsSource }> &
+  input: Readonly<{ projectId: WorkingCopyId; root: string; host: ViewRecordHost; levels?: ViewLevelsSource }> &
     Pick<ViewRecordPorts, 'setViewRecord' | 'setViewEntryPath' | 'setAppliedWorkbenchRevision'>,
 ): ViewRecordPortsHandle {
   let { host } = input;
@@ -225,7 +226,7 @@ const changedOwners = (previous: Omit<ViewOwners, 'camera'>, next: Omit<ViewOwne
 
 /** Input of {@link startViewRecordSession}. */
 export type ViewRecordSessionInput = Readonly<{
-  viewId: string;
+  viewId: WorkbenchViewId;
   graphics: GraphicsRef;
   ports: ViewRecordPorts;
 }> &

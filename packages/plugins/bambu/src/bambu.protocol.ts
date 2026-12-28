@@ -1,6 +1,14 @@
 import { createQuantity, quantityKinds } from '@taucad/units/quantity';
 import type { Quantity } from '@taucad/units/quantity';
-import type { MachineAlert, MachineCandidate, MachineDatagram, MachineStill } from '@taucad/runtime/machine';
+import type {
+  MachineAlert,
+  MachineCandidate,
+  MachineDatagram,
+  MachineOperationId,
+  MachineRunId,
+  MachineStill,
+} from '@taucad/runtime/machine';
+import { machineCandidateIdSchema, machineRunIdSchema } from '@taucad/runtime/machine';
 
 const textDecoder = new TextDecoder('utf-8', { fatal: true });
 const maximumDiscoveryBytes = 8192;
@@ -146,7 +154,7 @@ export type BambuStatus = Readonly<{
   currentMaterialSlot?: number | undefined;
   /** The tray a filament change is heading to; present but undefined when the printer reported none. */
   targetMaterialSlot?: number | undefined;
-  providerRunId?: string;
+  providerRunId?: MachineRunId;
   progress?: number;
   remainingSeconds?: number;
   runState?: BambuRunState;
@@ -641,7 +649,7 @@ export const parseBambuDiscoveryDatagram = (
   }
   const { address, interface: networkInterface } = input.datagram.peer;
   return Object.freeze({
-    id: `${bambuModels[model].providerId}:${serial ?? address}`,
+    id: machineCandidateIdSchema.parse(`${bambuModels[model].providerId}:${serial ?? address}`),
     name,
     endpoint: Object.freeze({ transport: 'network', address, interface: networkInterface }),
     claimedIdentity: Object.freeze({ model, ...(serial ? { serial } : {}) }),
@@ -878,7 +886,7 @@ export const parseBambuStatusPayload = (bytes: Uint8Array<ArrayBuffer>): BambuSt
       bedTargetTemperature: temperature(print['bed_target_temper'], 200),
       chamberTemperature: temperature(print['chamber_temper'], 150),
       bedType: boundedString(print['plate_type'], 64),
-      providerRunId: boundedString(print['subtask_id'], 128),
+      providerRunId: machineRunIdSchema.optional().parse(boundedString(print['subtask_id'], 128)),
       progress: finite({ value: print['mc_percent'], minimum: 0, maximum: 100 }),
       remainingSeconds: remainingMinutes === undefined ? undefined : remainingMinutes * 60,
       runState: print['gcode_state'] === undefined ? undefined : runState(print['gcode_state']),
@@ -1134,7 +1142,7 @@ export const bambuTopic = (serial: string, direction: 'report' | 'request'): str
  * @param operationId - Caller-retained operation identity.
  * @returns Safe remote basename.
  */
-export const bambuRemoteName = (operationId: string): string => {
+export const bambuRemoteName = (operationId: MachineOperationId): string => {
   if (!identifier.test(operationId)) {
     return protocolError('BAMBU_REMOTE_NAME_INVALID');
   }

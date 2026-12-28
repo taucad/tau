@@ -10,6 +10,8 @@
  * The chat store and the metadata read owner are doubles here, keyed by the facade's record client: these rows are
  * about which record client serves a call, and the observations they would wait on are the hook suites' subject.
  */
+import { chatNameSchema } from '@taucad/project-core/stored-chat-id';
+import { storedProjectIdSchema } from '@taucad/project-core/stored-project-id';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { QueryClient, QueryObserver } from '@tanstack/react-query';
 import { flush } from '@taucad/xstate-testing/clock';
@@ -30,7 +32,10 @@ import type { ChatStorage } from '#types/chat-storage.types.js';
 import { workingCopyIdSchema } from '@taucad/project-core/project-id';
 import { chatIdSchema } from '@taucad/project-core/chat-id';
 import { generatePrefixedId, idPrefix } from '@taucad/ids';
-import { examplePrefixedId } from '@taucad/ids/testing';
+import { examplePrefixedId, exampleId } from '@taucad/ids/testing';
+import { operationIdSchema } from '@taucad/project-core/operation-id';
+
+const operationOp1 = exampleId(operationIdSchema, 'op1');
 
 const worker = vi.hoisted(() => ({
   getEditorState: vi.fn(async (workingCopyId: string) => ({ workingCopyId, openFiles: [] })),
@@ -99,7 +104,14 @@ function notCalledSync(): never {
 /** The working copy every chat port call here names. */
 const copy = workingCopyIdSchema.parse(generatePrefixedId(idPrefix.workingCopy));
 
-const chatOf = (id: string): Chat => ({ id, resourceId: 'p1', name: id, messages: [], createdAt: 0, updatedAt: 0 });
+const chatOf = (id: string): Chat => ({
+  id: chatNameSchema.parse(id),
+  resourceId: storedProjectIdSchema.parse('p1'),
+  name: id,
+  messages: [],
+  createdAt: 0,
+  updatedAt: 0,
+});
 
 type ChatPorts = Pick<ChatStorage, 'getChat' | 'patchChat'>;
 
@@ -207,7 +219,7 @@ describe('ProjectLibrary', () => {
     const library = createLibrary(new QueryClient(), () => slot.root);
     let settled = false;
     const call = (async () => {
-      const chat = await library.getChat(copy, 'c1');
+      const chat = await library.getChat(copy, chatIdSchema.parse('c1'));
       settled = true;
       return chat;
     })();
@@ -224,7 +236,7 @@ describe('ProjectLibrary', () => {
   it('should resume a waiting call on the facade current when it resumes, so a replaced one leaves no waiter', async () => {
     const slot: { root?: TestRootFiles } = {};
     const library = createLibrary(new QueryClient(), () => slot.root);
-    const waiting = library.getChat(copy, 'c1');
+    const waiting = library.getChat(copy, chatIdSchema.parse('c1'));
 
     /* The worker is replaced in one pass: the first facade, then the next, before the waiter resumes. */
     const root = testRootFiles(facadeNamed('first'));
@@ -233,13 +245,13 @@ describe('ProjectLibrary', () => {
     root.replace(facadeNamed('replaced'));
 
     await expect(waiting).resolves.toMatchObject({ id: 'replaced:c1' });
-    await expect(library.getChat(copy, 'c2')).resolves.toMatchObject({ id: 'replaced:c2' });
+    await expect(library.getChat(copy, chatIdSchema.parse('c2'))).resolves.toMatchObject({ id: 'replaced:c2' });
   });
 
   it('should ask a read again of the records that replaced the ones it ran on (a new root worker)', async () => {
     const running = Promise.withResolvers<Chat | undefined>();
     const { library, root } = libraryOver(facadeNamed('old', { chats: { getChat: async () => running.promise } }));
-    const call = library.getChat(copy, 'c1');
+    const call = library.getChat(copy, chatIdSchema.parse('c1'));
     await flush();
 
     root.replace(facadeNamed('new'));
@@ -252,15 +264,15 @@ describe('ProjectLibrary', () => {
     const { library } = libraryOver(facadeNamed('only'));
     library.start();
     /* A provider's unmount touched the binding before A4b; the facade is the runtime's and is not released. */
-    await expect(library.getChat(copy, 'c1')).resolves.toMatchObject({ id: 'only:c1' });
-    await expect(library.getChat(copy, 'c2')).resolves.toMatchObject({ id: 'only:c2' });
+    await expect(library.getChat(copy, chatIdSchema.parse('c1'))).resolves.toMatchObject({ id: 'only:c1' });
+    await expect(library.getChat(copy, chatIdSchema.parse('c2'))).resolves.toMatchObject({ id: 'only:c2' });
   });
 
   it('should hand a write running on replaced records its own outcome, never repeat it', async () => {
     const running = Promise.withResolvers<Chat | undefined>();
     const replacementPatch = vi.fn(notCalled);
     const { library, root } = libraryOver(facadeNamed('old', { chats: { patchChat: async () => running.promise } }));
-    const call = library.patchChat(copy, 'c1', 'name', 'renamed');
+    const call = library.patchChat(copy, chatIdSchema.parse('c1'), 'name', 'renamed');
     await flush();
 
     root.replace(facadeNamed('new', { chats: { patchChat: replacementPatch } }));
@@ -282,7 +294,7 @@ describe('ProjectLibrary', () => {
       },
     });
     const { library, root } = libraryOver(only);
-    const call = library.getChat(copy, 'c1');
+    const call = library.getChat(copy, chatIdSchema.parse('c1'));
     await flush();
 
     root.replace(republished(only));
@@ -303,7 +315,7 @@ describe('ProjectLibrary', () => {
       }),
     );
 
-    await expect(library.getChat(copy, 'c1')).rejects.toThrow('unreadable');
+    await expect(library.getChat(copy, chatIdSchema.parse('c1'))).rejects.toThrow('unreadable');
   });
 
   it('should notify its file facade only when the record client or the watch changes', () => {
@@ -341,10 +353,10 @@ describe('ProjectLibrary', () => {
     library.start();
     root.replace(facadeNamed('second', { syncProjectRoots: mounted }));
 
-    library.workspaceConnection.send({ type: 'beginSelection', operationId: 'op1' });
+    library.workspaceConnection.send({ type: 'beginSelection', operationId: operationOp1 });
     library.workspaceConnection.send({
       type: 'workspaceSelected',
-      operationId: 'op1',
+      operationId: operationOp1,
       selection: { backend: 'node', path: '/tmp/workspace' },
     });
     await flush();

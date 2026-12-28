@@ -13,6 +13,7 @@ import type {
   MachineProvider,
   MachineReading,
   MachineRemedy,
+  MachineJobId,
 } from '@taucad/runtime/machine';
 import { Badge } from '@taucad/ui/components/badge';
 import { Button } from '@taucad/ui/components/button';
@@ -941,7 +942,7 @@ export function HistoryStage({
   readonly entry: MachineDirectoryEntry;
   readonly jobs: readonly MachineJob[];
   readonly sourceLink?: ((job: MachineJob) => React.ReactNode) | undefined;
-  readonly selectedJobId?: string | undefined;
+  readonly selectedJobId?: MachineJobId | undefined;
 }): React.JSX.Element {
   const linkedIndex = jobs.findIndex((job) => job.jobId === selectedJobId);
   const linkedKey = linkedIndex === -1 ? undefined : selectedJobId;

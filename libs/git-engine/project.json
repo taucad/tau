@@ -1,0 +1,7 @@
+{
+  "name": "git-engine",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/git-engine",
+  "projectType": "library",
+  "tags": ["scope:shared", "type:lib"]
+}

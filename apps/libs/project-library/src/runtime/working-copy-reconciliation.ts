@@ -29,6 +29,8 @@ import { isCloudGitRemoteOf } from '@taucad/project-core/cloud-path';
 import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import type { CloudHeld, OwnRecordDevices, WorkingCopyRow } from '@taucad/files-ui/filesystem/working-copy-row';
 import type { LibraryDiscoveryEntry } from '#types/library-discovery.types.js';
+import { recordDeviceIdSchema } from '@taucad/project-core/record-device-id';
+import type { RecordDeviceId } from '@taucad/project-core/record-device-id';
 
 /** A directory the pass read whole, with the project id it carries. */
 export type ValidEntry = Extract<LibraryDiscoveryEntry, { status: 'valid' }>;
@@ -350,11 +352,10 @@ export const copyEvidenceFiles = {
   hold: '.git/tau-cloud-hold.json',
 } as const;
 
-const recordDevicePattern = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/u;
-
-const recordDeviceIds = (value: unknown): string[] =>
-  (Array.isArray(value) ? value : typeof value === 'object' && value !== null ? Object.values(value) : []).filter(
-    (id): id is string => typeof id === 'string' && recordDevicePattern.test(id),
+/* An entry that is no record device id names no writer, as the operation log reads it. */
+const recordDeviceIds = (value: unknown): RecordDeviceId[] =>
+  (Array.isArray(value) ? value : typeof value === 'object' && value !== null ? Object.values(value) : []).flatMap(
+    (id) => recordDeviceIdSchema.safeParse(id).data ?? [],
   );
 
 /**

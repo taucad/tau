@@ -23,9 +23,17 @@ import {
   openImportSession,
   serveImportChannel,
 } from '#machines/import-staging.js';
+import { idPrefix } from '@taucad/ids';
+import { examplePrefixedId } from '@taucad/ids/testing';
+import { operationIdSchema } from '@taucad/project-core/operation-id';
+import type { OperationId } from '@taucad/project-core/operation-id';
+
+/* An operation id a test names by a readable seed. */
+const exampleOperationId = (seed: string): OperationId =>
+  operationIdSchema.parse(examplePrefixedId(idPrefix.operation, seed));
 
 const author = { name: 'octo', email: '1+octo@users.noreply.github.com' };
-const operationId = 'req_linked';
+const operationId = exampleOperationId('linked');
 
 const request: LinkedImportRequest = {
   name: 'octo/design',

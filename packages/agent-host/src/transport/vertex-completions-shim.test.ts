@@ -8,6 +8,7 @@ import type { ModelStreamEvent, ModelStreamRequest } from '#waist/ports.js';
 import { createGatewayModelTransport } from '#transport/gateway-model-transport.js';
 import { createVertexResponseShim, echoThoughtSignatures } from '#transport/vertex-completions-shim.js';
 import { testMessageId, testModelAttemptId } from '#test/wire-ids.fixture.js';
+import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -370,7 +371,7 @@ describe('createVertexResponseShim', () => {
       for await (const event of transport.stream({
         attemptId: testModelAttemptId('attempt-shim-1'),
         invocationPurpose: 'generation',
-        modelId: 'fixture-model',
+        modelId: modelRouteIdSchema.parse('fixture-model'),
         providerKind,
         systemPrompt: 'CAD',
         messages: [{ id: testMessageId('user-1'), role: 'user', content: 'make a cube' }],

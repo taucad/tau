@@ -12,6 +12,7 @@ import { rpcName, toolName } from '@taucad/chat/constants';
 import { createTauMcpAdapter } from '@taucad/mcp';
 import { createNativeGeoSpecRunner } from 'geospec/runner/native';
 import { describe, expect, it } from 'vitest';
+import { toolCallIdSchema } from '@taucad/project-core/chat-history-id';
 
 describe('GeoSpec evidence to LLM closeout', () => {
   it('preserves real failures through the runner, RPC, MCP and provider trimming', async () => {
@@ -110,7 +111,7 @@ describe('GeoSpec evidence to LLM closeout', () => {
       const mcp = await createTauMcpAdapter({ dispatch: async () => ({ success: true, ...output }) }).call({
         name: toolName.testModel,
         arguments: {},
-        toolCallId: 'evidence-closeout',
+        toolCallId: toolCallIdSchema.parse('evidence-closeout'),
       });
       expect(mcp.structuredContent).toStrictEqual(output);
       expect(mcp.content).toHaveLength(1);

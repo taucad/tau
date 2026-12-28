@@ -234,7 +234,12 @@ function buildNodeFromReplicadGeometry({
   const facts = factsOf(faces, packFacts);
   const compactedFaces = facts.compacted;
   const faceGroups = compactedFaces?.groups ?? [];
-  const edgeGroups = edges.edgeGroups.map((group, edgeId) => ({ ...group, edgeId }));
+  // Replicad counts an edge's span in line vertices; the topology scheme counts it in XYZ scalars.
+  const edgeGroups = edges.edgeGroups.map(({ start, count }, edgeId) => ({
+    start: start * 3,
+    count: count * 3,
+    edgeId,
+  }));
 
   if (compactedFaces && compactedFaces.indices.length > 0) {
     const positions = transformVertexArray(faces.vertices, transformOptions);

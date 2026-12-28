@@ -154,6 +154,7 @@ import { NativeFileManagerIcon, useRevealInFileManager } from '#hooks/use-native
 import type { RevealInFileManager } from '#hooks/use-native-file-manager.js';
 import { loadCode } from '@taucad/ui-core/lib/code-loading';
 import { ReadOnlyGlyph } from '#components/panes/read-only-glyph.js';
+import { workbenchViewIdSchema } from '@taucad/workbench';
 
 /**
  * What one row shows about where its bytes come from.
@@ -452,7 +453,10 @@ export const ChatEditorFileTree = memo(function ({
       // oxlint-disable-next-line typescript/no-restricted-types -- The record schema explicitly permits a cleared entry binding.
       const matches = (path: string | null): boolean =>
         path !== null && (path === source || path.startsWith(`${source}/`));
-      const affected = [...viewRecordsRef.current].filter(([, record]) => matches(record.entryPath));
+      const affected = [...viewRecordsRef.current].flatMap(([id, record]) => {
+        const viewId = workbenchViewIdSchema.safeParse(id).data;
+        return viewId !== undefined && matches(record.entryPath) ? ([[viewId, record]] as const) : [];
+      });
       try {
         for (const [viewId, record] of affected) {
           let nextRecord: typeof record | undefined;

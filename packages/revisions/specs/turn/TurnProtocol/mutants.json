@@ -76,7 +76,7 @@
     "drift": "round 28: a record-devices read that failed, or a device id the page has not sent yet, counts as no identity, so a pull is refused CHAT_NOT_SHARED and the host runs past another device's live run",
     "file": "src/revision-effects.ts",
     "test": "src/turn-placement.test.ts",
-    "find": "      return syncChats && options.deviceId !== undefined && options.deviceId() !== '';\n",
+    "find": "      return syncChats && options.deviceId !== undefined;\n",
     "replace": "      return syncChats && (await chatContext()) !== undefined;\n"
   }
 ]

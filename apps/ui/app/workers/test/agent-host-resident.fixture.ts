@@ -11,13 +11,16 @@ import { connectAgentWorkerChannel, serveTurnPlacementChannel } from '@taucad/ag
 import type { TurnPlacementFact } from '@taucad/agent-host';
 import type { createBrowserAgentHostClient } from '#services/agent-host-client.js';
 import type { AgentHostWorkerProtocol } from '#workers/agent-host.contract.js';
-import {
-  agentHostWorkerProtocolSchemas,
-  generateAgentHostSessionId,
-  parseAgentHostWorkerConnect,
-} from '#workers/agent-host.contract.js';
+import { agentHostWorkerProtocolSchemas, parseAgentHostWorkerConnect } from '#workers/agent-host.contract.js';
 import { rootedProvider } from '@taucad/ui-core/workers/test/rooted-provider.fixture';
-import { randomUuid } from '@taucad/utils/id';
+import { chatScopeIdSchema, legacyStoredIdSchema } from '@taucad/agent-host/wire';
+import { generateAgentHostSessionId } from '#workers/agent-host-ids.js';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
+import type { RouteKeyOrigin } from '#machines/route-key.fixture.js';
+import { generateProjectId, generateWorkingCopyId, migratedWorkingCopyId } from '@taucad/project-core/project-id';
+import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
+
+const liveCheckout = checkoutIdSchema.parse('live');
 
 let provider: FileSystemProvider | undefined;
 
@@ -80,13 +83,13 @@ export const livePlacementPort = (
   const { port1, port2 } = new MessageChannel();
   serveTurnPlacementChannel({
     port: port2,
-    projectId,
+    scopeId: chatScopeIdSchema.parse(projectId),
     session: {
       admit: async ({ requestId, checkoutId }) => ({
         requestId,
         status: 'applied',
         placement: {
-          checkoutId: checkoutId ?? 'live',
+          checkoutId: legacyStoredIdSchema.parse(checkoutId ?? 'live'),
           mode: 'direct',
           root: '/',
           tools: { port: createFileSystemBridgePort(projectRoot).port },
@@ -102,7 +105,7 @@ export const livePlacementPort = (
             attempt: key.attempt,
             turnId: key.turnId,
             chatId: key.chatId,
-            projectId,
+            projectId: legacyStoredIdSchema.parse(projectId),
             changedPaths: [],
             trigger: 'turn',
             runIds: [key.runId],
@@ -120,10 +123,13 @@ export const livePlacementPort = (
   return port1;
 };
 
+/** The project every fixture directory is a working copy of. */
+const fixtureProjectId = generateProjectId();
+
 /** The client options over one OPFS project directory. */
 const projectOptions = (
   fileSystemProvider: FileSystemProvider,
-  providerBasePath: string,
+  providerBasePath: WorkingCopyId,
   createFileSystemBridgePort: typeof createBridgePort,
 ) =>
   ({
@@ -135,9 +141,9 @@ const projectOptions = (
         providerBasePath,
         createFileSystemBridgePort,
       ),
-    projectStorage: { projectId: providerBasePath, backend: 'opfs', providerBasePath },
+    projectStorage: { projectId: fixtureProjectId, backend: 'opfs', providerBasePath },
     durability: 'exclusive-append',
-    authority: { projectId: providerBasePath, workspaceId: providerBasePath },
+    authority: { projectId: providerBasePath, workspaceId: liveCheckout },
     gatewayBaseUrl: location.origin,
     systemPrompt: 'Browser launcher fixture.',
     systemPromptBlocks: [
@@ -148,13 +154,18 @@ const projectOptions = (
     runtimeConfig: { tauApiUrl: 'https://api.tau.test', tauWebSocketUrl: 'wss://api.tau.test' },
   }) as const satisfies Parameters<typeof createBrowserAgentHostClient>[0];
 
-/** Client options over a real OPFS project, for the rows that drive a real resident worker. */
-export const opfsProject = async (label: string): Promise<ReturnType<typeof projectOptions>> => {
+/**
+ * Client options over a real OPFS project, for the rows that drive a real resident worker.
+ *
+ * @param origin - Whether the project's row was minted on this build, or migrated and so keyed by its project id.
+ * @returns The options.
+ */
+export const opfsProject = async (origin: RouteKeyOrigin = 'minted'): Promise<ReturnType<typeof projectOptions>> => {
   const fileSystemProvider = new OPFSProvider();
   provider = fileSystemProvider;
   await fileSystemProvider.initialize();
   const { createFileSystemBridgePort } = await import('@taucad/fs-bridge');
-  const providerBasePath = `agent-host-${label}-${randomUuid()}`;
+  const providerBasePath = origin === 'minted' ? generateWorkingCopyId() : migratedWorkingCopyId(generateProjectId());
   const storageRoot = await navigator.storage.getDirectory();
   await storageRoot.getDirectoryHandle(providerBasePath, { create: true });
   return projectOptions(fileSystemProvider, providerBasePath, createFileSystemBridgePort);

@@ -12,10 +12,16 @@ import type {
 } from '@taucad/agent-host';
 import type { KernelIssue } from '@taucad/runtime';
 import {
+  hostActorIdSchema,
   checkMachineAction,
   fffProcessOf,
+  generateMachineOperationId,
   isSimulatedMachine,
   machineActionIntent,
+  machineIdSchema,
+  machineJobIdSchema,
+  machineOperationIdSchema,
+  machineRunIdSchema,
   personOnlyJobApproval,
 } from '@taucad/runtime/machine';
 import type {
@@ -25,8 +31,11 @@ import type {
   MachineClient,
   MachineDirectoryEntry,
   MachineFailureCode,
+  MachineId,
   MachineJob,
   MachineJobCheck,
+  MachineJobId,
+  MachineOperationId,
   MachineProgramSummary,
   MachineProvider,
   MachineReceipt,
@@ -46,6 +55,7 @@ import {
 import { toolDescriptions, toolName } from '@taucad/chat/constants';
 import type { ToolInputValidationError } from '@taucad/chat';
 import type { MachineSettingsService } from '@taucad/types';
+import type { MachineProfileId } from '@taucad/types/machine-profile-id';
 import { toProviderToolJsonSchema } from '@taucad/chat/schemas/provider-tool-schemas';
 import type { SlicerOptionsInput } from '@taucad/slicer';
 import { z } from 'zod';
@@ -102,7 +112,7 @@ const inputs = {
   [toolName.getPrintProfiles]: getPrintProfilesInputSchema,
   [toolName.requestJob]: withOptionKeys(requestJobInputSchema, toolName.requestJob),
   [toolName.checkJob]: withOptionKeys(checkJobInputSchema, toolName.checkJob),
-  capture_machine_still: z.strictObject({ machineId: z.string().min(1).max(256) }),
+  capture_machine_still: z.strictObject({ machineId: machineIdSchema }),
 } as const;
 
 type MachineToolName = keyof typeof inputs;
@@ -228,7 +238,7 @@ export type MachineToolRegistryOptions = {
 const readPreferences = async (
   options: MachineToolRegistryOptions,
   provider: MachineProvider,
-  selection: Readonly<{ signal: AbortSignal; profileId?: string }>,
+  selection: Readonly<{ signal: AbortSignal; profileId?: MachineProfileId }>,
 ): Promise<ResolvedMachinePreferences | undefined> => {
   if (!options.machineSettings) {
     throw new Error('Machine settings authority is unavailable.');
@@ -245,7 +255,7 @@ const resolutionLabels = {
 
 const chatPerson = (outcome: InterruptResolution['outcome']): MachineRequester => ({
   kind: 'user',
-  id: 'chat',
+  id: hostActorIdSchema.parse('chat'),
   label: resolutionLabels[outcome],
 });
 
@@ -296,7 +306,7 @@ const describeMachines = (entries: readonly MachineDirectoryEntry[]): string =>
  */
 const resolveMachine = async (
   client: MachineClient,
-  machineId: string | undefined,
+  machineId: MachineId | undefined,
   signal: AbortSignal,
 ): Promise<MachineDirectoryEntry> => {
   const { entries } = await client.list({ signal });
@@ -330,13 +340,18 @@ const resolveMachine = async (
  */
 const requesterOf = (invocation: HostToolInvocation): MachineRequester =>
   invocation.approve === undefined
-    ? { kind: 'agent', id: 'external-agent', label: 'External agent' }
-    : { kind: 'agent', id: 'tau', label: 'Tau agent' };
+    ? { kind: 'agent', id: hostActorIdSchema.parse('external-agent'), label: 'External agent' }
+    : { kind: 'agent', id: hostActorIdSchema.parse('tau'), label: 'Tau agent' };
 
 // ───────────────────────────── Actions ─────────────────────────────
 
 type ActionStatus = 'done' | 'confirming' | 'refused' | 'needs-approval' | 'denied' | 'rejected' | 'unknown';
-type ActionReport = Readonly<{ status: ActionStatus; message: string; operationId?: string; code?: string }>;
+type ActionReport = Readonly<{
+  status: ActionStatus;
+  message: string;
+  operationId?: MachineOperationId;
+  code?: string;
+}>;
 
 const delay = async (milliseconds: number, signal: AbortSignal): Promise<void> =>
   new Promise((resolve, reject) => {
@@ -378,13 +393,13 @@ type ActionIntent = Omit<MachineApplyActionInput, 'attended' | 'signal'> &
 
 /** An intent this registry wrote to the session log, read back: a payload of any other shape is never sent. */
 const recalledIntentSchema = z.object({
-  machineId: z.string(),
+  machineId: machineIdSchema,
   componentId: z.string(),
   capabilityRevision: z.string(),
-  operationId: z.string(),
+  operationId: machineOperationIdSchema,
   action: z.string(),
   version: z.number().int(),
-  expectedRunId: z.string().nullable(),
+  expectedRunId: machineRunIdSchema.nullable(),
   parameters: z.unknown(),
   label: z.string(),
   confirms: z.enum(['observation', 'acknowledgement', 'none']),
@@ -580,7 +595,7 @@ const machineAction = async (
   /* The run, revision and version the agent saw: an approval for this run never reaches the next one. */
   const intent: ActionIntent = {
     ...machineActionIntent(entry, descriptor, {
-      operationId: invocation.toolCallId,
+      operationId: machineOperationIdSchema.parse(invocation.toolCallId),
       parameters,
       requestedBy: requesterOf(invocation),
     }),
@@ -646,7 +661,9 @@ const machineAction = async (
 const stopMachine = async (client: MachineClient, invocation: HostToolInvocation): Promise<ActionReport> => {
   const { machineId } = inputs.stop_machine.parse(invocation.input);
   const entry = await resolveMachine(client, machineId, invocation.signal);
-  const operationId = invocation.toolCallId;
+  /* A stop is never held back for its name: a host's tool call id may be longer than an operation id, and stopping twice
+   * is safe, so such a stop goes under a fresh id. */
+  const operationId = machineOperationIdSchema.safeParse(invocation.toolCallId).data ?? generateMachineOperationId();
   const receipt: MachineReceipt<'stop'> = await client.stop({
     machineId: entry.machineId,
     operationId,
@@ -781,7 +798,7 @@ const nextStepOf = (job: MachineJob, entry: MachineDirectoryEntry | undefined): 
 
 const findJob = async (
   client: MachineClient,
-  input: Readonly<{ jobId: string; machineId?: string }>,
+  input: Readonly<{ jobId: MachineJobId; machineId?: MachineId }>,
   signal: AbortSignal,
 ): Promise<MachineJob> => {
   const jobs = await client.listJobs({
@@ -807,7 +824,12 @@ const findJob = async (
  */
 const settleApproval = async (
   client: MachineClient,
-  answered: Readonly<{ jobId: string; machineId?: string; resolution: InterruptResolution; signal: AbortSignal }>,
+  answered: Readonly<{
+    jobId: MachineJobId;
+    machineId?: MachineId;
+    resolution: InterruptResolution;
+    signal: AbortSignal;
+  }>,
 ): Promise<MachineJob> => {
   const { jobId, machineId, resolution, signal } = answered;
   const job = await findJob(client, { jobId, ...(machineId === undefined ? {} : { machineId }) }, signal);
@@ -970,8 +992,9 @@ const requestJob = async (
    * that job is settled, not a new plan. */
   const approvalKey = `job:${entry.machineId}:${sourceOf(parsed)}`;
   const prior = await invocation.approve?.recall?.(approvalKey);
-  const priorJobId = prior?.payload['jobId'];
-  if (prior !== undefined && typeof priorJobId === 'string') {
+  /* A named job that cannot be read is an error, never a second plan. */
+  const priorJobId = machineJobIdSchema.optional().parse(prior?.payload['jobId']);
+  if (prior !== undefined && priorJobId !== undefined) {
     const job = await findJob(client, { jobId: priorJobId, machineId: entry.machineId }, signal);
     if (job.state !== 'awaiting-approval') {
       /* Settled already, by the hand-over or by the Print pane: the job's answer is the effective one. */
@@ -992,7 +1015,7 @@ const requestJob = async (
     throw new Error(refusedText(entry, check));
   }
   /* Idempotent by the tool call: a retried call finds its own job rather than requesting a second one. */
-  const jobId = invocation.toolCallId;
+  const jobId = machineJobIdSchema.parse(invocation.toolCallId);
   const job = await client.requestJob({
     machineId: entry.machineId,
     artifact: plan.artifact,
@@ -1245,15 +1268,17 @@ export const createMachineToolRegistry = (
  */
 const answerJobApproval = async (client: MachineClient, answer: HostToolApprovalAnswer): Promise<void> => {
   const { toolName: name, payload, resolution } = answer;
-  const { jobId, machineId } = payload;
-  if (name !== toolName.requestJob || payload['kind'] !== 'job' || typeof jobId !== 'string') {
+  if (name !== toolName.requestJob || payload['kind'] !== 'job' || payload['jobId'] === undefined) {
     return;
   }
+  /* A named job or machine that cannot be read is an error the host sees, never an answer that is dropped. */
+  const jobId = machineJobIdSchema.parse(payload['jobId']);
+  const machineId = machineIdSchema.optional().parse(payload['machineId']);
   /* Nobody waits on the hand-over. */
   const { signal } = new AbortController();
   await settleApproval(client, {
     jobId,
-    ...(typeof machineId === 'string' ? { machineId } : {}),
+    ...(machineId === undefined ? {} : { machineId }),
     resolution,
     signal,
   });

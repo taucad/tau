@@ -26,6 +26,7 @@ import { defineCommand } from 'citty';
 import { cliError, emit, exitCodes, writeStdout } from '#output.js';
 import { requireGitToolchain } from '#commands/history.js';
 import { requireApi } from '#commands/publish.js';
+import { projectIdSchema } from '@taucad/project-core/project-id';
 
 /** One project as `GET /v1/projects` answers it, as this command uses it. */
 type CloudProject = Readonly<{ id: string; name: string }>;
@@ -135,6 +136,15 @@ export const cloneCommand = defineCommand({
       );
     }
 
+    const projectId = projectIdSchema.safeParse(project.id);
+    if (!projectId.success) {
+      throw cliError(
+        'PROJECTS_UNAVAILABLE',
+        `Tau Cloud named a project this version of tau can’t open. Update tau and try again.`,
+        exitCodes.refused,
+      );
+    }
+
     /* The binaries first, so "git-lfs is not installed" never reaches a person
        as "this project could not be opened" (OQ-B8). */
     await requireGitToolchain();
@@ -150,7 +160,7 @@ export const cloneCommand = defineCommand({
 
     const revisions: ProjectRevisionVerbs = await openProjectRevisions({
       workspaceRoot,
-      projectId: project.id,
+      projectId: projectId.data,
       apiBaseUrl: api.apiBaseUrl,
       apiToken: api.apiToken,
     });

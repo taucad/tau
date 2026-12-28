@@ -7,6 +7,7 @@ import { reduceEventLog } from '#log/reducer.js';
 import { parseEventLog } from '#log/serialization.js';
 import type { ModelStreamEvent, ModelStreamRequest, ModelTransport, ToolRegistry } from '#waist/ports.js';
 import { testChatId, testMessageId, testToolCallId } from '#test/wire-ids.fixture.js';
+import { storedRunIdSchema } from '#wire/stored-ids.js';
 
 const fixture = gunzipSync(
   readFileSync(new URL('testing/replay/sanitized-production-through-seq-859.events.jsonl.gz', import.meta.url)),
@@ -57,7 +58,7 @@ describe('production compaction replay', () => {
     let id = 0;
     const session = await createAgentSession({
       chatId: testChatId('sanitized-production-replay'),
-      runId: 'replay-run',
+      runId: storedRunIdSchema.parse('replay-run'),
       leaderEpoch: 'replay-epoch',
       systemPrompt: 'system',
       model: { id: 'replay-model', contextWindow: 200_000, providerKind: 'xai' },

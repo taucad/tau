@@ -140,6 +140,14 @@ said() {
         && grep -Fxq 'away: left too often: This stopped while you were away. What was done so far is kept.' "$log" \
         && grep -Fxq 'away: went on: It has a handle now.' "$log"
       ;;
+    # Git and GnuPG accept a version that the device's key signed. The Macs of CI have no GnuPG, and then only the app checks.
+    settings-signatures)
+      grep '^signing: ' "$log" || true
+      local files home
+      files="$(xcrun simctl get_app_container "$device" "$bundle" data)/Documents"
+      cp "$files/signing-key.asc" "$files/signed-version" "$out/" || return 1
+      grep -q '^signing: version and seal hold' "$log"
+      ;;
     # What Rev0 does not make is refused when it is asked for, and when a model writes it.
     refused)
       grep -Fxq 'refused: Rev0 does not make weapons that work, or parts for them.' "$log" \
@@ -199,6 +207,12 @@ said() {
         grep -Fxq "together: $line" "$log" || { echo "together: not said: $line"; return 1; }
       done
       ;;
+    # The project is there before the assistant has answered, keeps the name it got, and is the only one.
+    named*)
+      grep '^named: ' "$log" || true
+      grep -Fxq 'named: Pencil stand, said 1, still thinking: true' "$log" && grep -Fxq 'named: on the page: true, Thinking' "$log" || return 1
+      [[ "$1" == named-working ]] || { grep -Fxq 'named: Pencil stand, The answer is ready' "$log" && grep -Fxq 'named: has a model: true, said 2' "$log"; }
+      ;;
     projects-working*) grep -Fxq 'together: at work: 2, done: The answer is ready' "$log" && grep -Fxq 'together: pictures: 3' "$log" ;;
     # What was said reaches the assistant once, corrected, and the voice hears how it ended.
     talk)
@@ -211,7 +225,7 @@ said() {
 }
 
 if wants phone; then
-  views light welcome projects preview sidebar examples examples-held examples-tapped model plain composer photos models effort kernels teams selection quick command away offer reply reply-parameters reply-conversation talk talk-working working working-parameters working-conversation working-typing working-waiting follow parameters parts conversation settings settings-usage settings-assistant settings-models settings-account settings-privacy settings-about project-general project-setup project-usage permission credit no-credit refused licences threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved threads-working "${downloads[@]}"
+  views light welcome projects preview sidebar examples examples-held examples-tapped model plain composer photos models effort kernels teams selection quick command away offer reply reply-parameters reply-conversation talk talk-working working working-parameters working-conversation working-typing working-waiting follow parameters parts conversation settings settings-usage settings-assistant settings-models settings-account settings-privacy settings-about settings-signatures project-general project-setup project-usage permission credit no-credit refused licences threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved threads-working "${downloads[@]}"
   views light working-list
 fi
 if wants work; then
@@ -253,7 +267,7 @@ if wants dark; then views dark projects-search projects-pick; fi
 if wants phone; then views light started; fi
 if wants dark; then views dark started; fi
 # Several projects at work at the same time.
-if wants phone; then views light together projects-working projects-working-list; fi
+if wants phone; then views light together projects-working projects-working-list named named-working; fi
 if wants dark; then views dark projects-working projects-working-list; fi
 if wants phone; then
   # A phone on its side, where there is hardly any height.

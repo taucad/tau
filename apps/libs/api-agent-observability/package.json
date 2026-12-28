@@ -45,6 +45,7 @@
     "./telemetry-purposes/telemetry-purpose.service": "./src/telemetry-purposes/telemetry-purpose.service.ts",
     "./telemetry-purposes/tier-assurance": "./src/telemetry-purposes/tier-assurance.ts",
     "./testing/evidence.fixture": "./src/testing/evidence.fixture.ts",
+    "./trace-ids": "./src/trace-ids.ts",
     "./package.json": "./package.json"
   },
   "imports": {
@@ -65,6 +66,7 @@
     "@taucad/api-llm-gateway": "workspace:*",
     "@taucad/api-observability": "workspace:*",
     "@taucad/billing": "workspace:*",
+    "@taucad/ids": "workspace:*",
     "@taucad/project-core": "workspace:*",
     "@taucad/telemetry": "workspace:*",
     "@taucad/types": "workspace:*",

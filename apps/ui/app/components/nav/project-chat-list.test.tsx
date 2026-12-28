@@ -8,6 +8,8 @@ import type { useChats } from '#hooks/use-chats.js';
 import type { useChatRecords } from '#hooks/use-chat-records.js';
 import type { ProjectListItem } from '@taucad/project-library/types/project-library.types';
 import type * as SidebarStatusModule from '#hooks/use-sidebar-status.js';
+import { chatNameSchema } from '@taucad/project-core/stored-chat-id';
+import { storedProjectIdSchema } from '@taucad/project-core/stored-project-id';
 
 const cloudOpening = vi.hoisted(() => ({ pending: false, loadingChats: false }));
 vi.mock('#hooks/use-cloud-projects.js', () => ({
@@ -177,8 +179,8 @@ const status = (over: Record<string, unknown> = {}): Record<string, unknown> => 
 });
 
 const chat = (index: number, updatedAt = index): ChatRecord => ({
-  id: `chat_${index}`,
-  resourceId: 'proj_one000000000000000000',
+  id: chatNameSchema.parse(`chat_${index}`),
+  resourceId: storedProjectIdSchema.parse('proj_one000000000000000000'),
   name: `Chat ${index}`,
   createdAt: index,
   updatedAt,
@@ -287,7 +289,7 @@ describe('ProjectChatList', () => {
           ...entry,
           name: `Renamed ${entry.id}`,
           updatedAt: entry.updatedAt + 100,
-          recencyAt: entry.id === 'chat_1' ? 1000 : entry.updatedAt,
+          recencyAt: entry.id === chat(1).id ? 1000 : entry.updatedAt,
         })),
       });
       rerender(<ProjectChatList project={project} isProjectActive={false} isExpanded={isExpanded} />);
@@ -324,7 +326,7 @@ describe('ProjectChatList', () => {
     );
     mockUseChatRecords.mockReturnValue({
       ...defaultChatsResult,
-      chats: [...defaultChatsResult.chats.filter((entry) => entry.id !== 'chat_1'), chat(13)],
+      chats: [...defaultChatsResult.chats.filter((entry) => entry.id !== chat(1).id), chat(13)],
     });
     rerender(<ProjectChatList project={project} isProjectActive={false} isExpanded={false} />);
 
@@ -609,7 +611,7 @@ describe('ProjectChatList', () => {
   /* Branded ids ID2 (OQ-B5): a chat an older build stored under an id the chat id kind refuses stays listed, renamable
    * and deletable, but no host opens, observes or stops it. */
   describe('a chat stored under a refused id', () => {
-    const legacy: ChatRecord = { ...chat(20), id: 'chat/legacy', name: 'Legacy chat' };
+    const legacy: ChatRecord = { ...chat(20), id: chatNameSchema.parse('chat+legacy'), name: 'Legacy chat' };
 
     beforeEach(() => {
       mockUseChatRecords.mockReturnValue({ ...defaultChatsResult, chats: [legacy, chat(1)] });
@@ -644,8 +646,8 @@ describe('ProjectChatList', () => {
       fireEvent.click(screen.getAllByRole('button', { name: 'Rename' })[0]!);
       fireEvent.click(screen.getByRole('button', { name: 'Save name' }));
       await vi.waitFor(() => {
-        expect(updateChatName).toHaveBeenCalledExactlyOnceWith('chat/legacy', 'Legacy chat renamed');
-        expect(deleteChat).toHaveBeenCalledExactlyOnceWith('chat/legacy');
+        expect(updateChatName).toHaveBeenCalledExactlyOnceWith('chat+legacy', 'Legacy chat renamed');
+        expect(deleteChat).toHaveBeenCalledExactlyOnceWith('chat+legacy');
       });
       expect(mockCloseChat).not.toHaveBeenCalled();
     });

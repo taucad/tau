@@ -1,6 +1,9 @@
 import type { ConstantRecord, ChatError } from '@taucad/types';
 import type { MessageId } from '@taucad/project-core/chat-history-id';
 import type { ChatStartupRequestId } from '@taucad/project-core/chat-id';
+import type { ChatName } from '@taucad/project-core/stored-chat-id';
+import type { StoredCheckoutId } from '@taucad/project-core/checkout-id';
+import type { StoredProjectId } from '@taucad/project-core/stored-project-id';
 import type { KernelId, KernelPreference } from '@taucad/types/constants';
 import type { messageRole, messageStatus } from '#constants/message.constants.js';
 import type { CadAgentExecution } from '#schemas/agent-config.schema.js';
@@ -34,8 +37,16 @@ export type ChatStartupRequest = {
 
 /** @public */
 export type Chat = {
-  id: string;
-  resourceId: string; // Links chat to a resource (e.g., build)
+  /**
+   * The chat as its stored record names it: a chat id, or the legacy name an earlier build gave it. Such a chat is
+   * listed, renamed and deleted by that name, and is opened by none.
+   */
+  id: ChatName;
+  /**
+   * The project the chat belongs to, as its record names it. Absent only while a chat is known by its log alone, in a
+   * working copy this profile does not list; such a chat is never written.
+   */
+  resourceId?: StoredProjectId;
   name: string;
   messages: MyUIMessage[];
   error?: ChatError; // Persisted error for display after page reload
@@ -63,7 +74,7 @@ export type Chat = {
    * the portable fact: a device that has no checkout with this id places the turn on the one holding that branch,
    * opening it when the branch is present there (`@taucad/revisions/turn-placement`).
    */
-  checkoutId?: string;
+  checkoutId?: StoredCheckoutId;
   /** Product recency for chat ordering, in Unix epoch milliseconds. */
   recencyAt?: number;
   createdAt: number;

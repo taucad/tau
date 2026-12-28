@@ -194,7 +194,11 @@ const bracketBase = '{ w: 40, t: 5, h: 30, d: 20 }';
 Object.assign(sources, {
   'bracket.ts': profile(bracketBase, bracket),
   'bracket-mirrored.ts': profile(bracketBase, bracket.replaceAll('[p.w', '[-p.w').replaceAll('[p.t', '[-p.t')),
-  'bracket-hollow.ts': profile(bracketBase, bracket, ".extrude(p.d).shell(-1, (f) => f.inPlane('XY', p.d))"),
+  'wedge-hollow.ts': profile(
+    '{ w: 40, t: 5, h: 30, d: 20 }',
+    '.lineTo([p.w, 0]).lineTo([p.w, p.t]).lineTo([p.t, p.h]).lineTo([0, p.h])',
+    ".extrude(p.d).shell(1, (f) => f.inPlane('XY', p.d))",
+  ),
   'notched.ts': profile(
     '{ w: 40, n: 8, h: 30, d: 20 }',
     '.lineTo([p.w, 0]).lineTo([p.w, p.h]).lineTo([p.w - p.n, p.h]).lineTo([p.w - p.n, p.h - p.n]).lineTo([p.n, p.h - p.n]).lineTo([p.n, p.h]).lineTo([0, p.h])',
@@ -577,7 +581,7 @@ describe('the comparison is of surfaces, not of words', () => {
     ['bracket.ts', { w: 45, t: 5, h: 30, d: 20 }],
     ['bracket.ts', { w: 37, t: 6, h: 33, d: 24 }],
     ['bracket-mirrored.ts', { w: 45, t: 6, h: 33, d: 20 }],
-    ['bracket-hollow.ts', { w: 45, t: 5, h: 33, d: 20 }],
+    ['wedge-hollow.ts', { w: 45, t: 5, h: 33, d: 20 }],
     ['notched.ts', { w: 45, n: 7, h: 33, d: 21 }],
     ['tapered.ts', { w: 45, r: 7, h: 33, d: 21 }],
   ])('%s keeps its levels at %o', async (path, parameters) => {

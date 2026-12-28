@@ -266,6 +266,42 @@ describe('vertex solves: synthetic constructions past their break', () => {
     expect(has(past, 'Gauss-Newton residual')).toBe(false);
     expect(has(past, 'Gauss-Newton root stays isolated')).toBe(true);
   });
+
+  it('Gauss-Newton: the root stays isolated, failing when the solve lands on the other crossing of two circles', () => {
+    // Two circles of radius 5 about (0, 0) and (6, 0), both moved by `y`: they cross at (3, y + 4) and (3, y - 4).
+    const run = synthetic((slot, math, sink) => {
+      const eqs = equations(math);
+      const y = slot(0, 0);
+      const circle = (x: number): ScalarRecord => ({
+        kind: 'cylinder',
+        ...frame(math),
+        origin: [math.term(x), y, math.term(0)],
+        radius: math.term(5),
+      });
+      const list = [eqs.surface(circle(0)), eqs.surface(circle(6)), eqs.plane(math.kv([0, 0, 1]), math.kv([0, 0, 0]))];
+      return eqs.newton(list, [3, 4, 0], sink, 'circles', 5);
+    });
+    expect(run.at([3]).point![1]).toBeCloseTo(7, 9);
+    expect(run.at([3]).failing).toEqual([]);
+    // The base vertex is then nearer to the lower crossing of the moved circles.
+    const { point, failing } = run.at([9]);
+    expect(point![1]).toBeCloseTo(5, 9);
+    expect(failing).toEqual(['circles: Gauss-Newton root stays isolated']);
+  });
+
+  it('line against a cylinder: the line keeps its direction, which tells its two roots apart', () => {
+    // The plane through (0, 3, 0) turned by `a` from y = 3: the line z = 0 in it runs the other way past a half turn.
+    const run = synthetic((slot, math, sink) => {
+      const eqs = equations(math);
+      const a = slot(0, 0);
+      const p = eqs.plane([math.neg(math.sin(a)), math.cos(a), math.term(0)], math.kv([0, 3, 0]));
+      const q = eqs.plane(math.kv([0, 0, 1]), math.kv([0, 0, 0]));
+      const record: ScalarRecord = { kind: 'cylinder', ...frame(math), radius: math.term(5) };
+      return eqs.lineQuadric(p, q, record, [4, 3, 0], sink, 'turning');
+    });
+    expect(run.at([1]).failing).toEqual([]);
+    expect(run.at([3]).failing).toEqual(['turning: the line keeps its direction']);
+  });
 });
 
 describe('the word comparison', () => {

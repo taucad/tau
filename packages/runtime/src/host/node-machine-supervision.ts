@@ -18,6 +18,7 @@
 import type { NodeMachineHostContext } from '#host/node-machine-context.js';
 import type { MachineBindingRecord } from '#host/node-machine-store.js';
 import type { MachineAlert } from '#machines/machine-observation.js';
+import type { MachineId } from '#machines/machine-ids.js';
 
 /**
  * How long a binding without a live session waits before its next reconnect attempt: 2 s, 5 s, 10 s, 30 s, then
@@ -129,7 +130,7 @@ export const createNodeMachineSupervision = (context: NodeMachineHostContext): N
     supervisors,
   } = context;
   // Show (or, with none, clear) the host's own alert on a machine; a directory that is closing is reported, not thrown.
-  const listAlerts = async (machineId: string, alerts: readonly MachineAlert[]): Promise<void> => {
+  const listAlerts = async (machineId: MachineId, alerts: readonly MachineAlert[]): Promise<void> => {
     try {
       await directory.update({ machineId, alerts });
     } catch (error) {

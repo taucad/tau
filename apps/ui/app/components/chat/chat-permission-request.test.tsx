@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
+import { machineIdSchema, machineJobIdSchema } from '@taucad/runtime/machine';
 import { testToolCallId } from '#services/agent-ids.fixture.js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { AgentHostApproval } from '@taucad/chat-ui/services/agent-host-event-projection';
 import { ChatPermissionRequest, permissionContent } from '#components/chat/chat-permission-request.js';
+import { interruptIdSchema } from '@taucad/agent-host/wire';
 
 let isDebug = false;
 let machinesEnabled = true;
@@ -12,7 +14,7 @@ vi.mock('#flags/use-feature.js', () => ({
   useFeature: (flag: string) => (flag === 'machines' ? machinesEnabled : isDebug),
 }));
 const approval: AgentHostApproval = {
-  interruptId: 'request-1',
+  interruptId: interruptIdSchema.parse('request-1'),
   kind: 'approval',
   prompt: 'Allow shell with {"cmd":"pnpm test"}?',
   request: { title: 'Run the checks', input: { cmd: 'pnpm test', cwd: '/project', diagnostic: 'private detail' } },
@@ -116,7 +118,10 @@ describe('compact permission requests', () => {
     const onReview = vi.fn();
     render(
       <ChatPermissionRequest
-        approval={{ ...approval, context: { machineId: 'mill', jobId: 'job' } }}
+        approval={{
+          ...approval,
+          context: { machineId: machineIdSchema.parse('mill'), jobId: machineJobIdSchema.parse('job') },
+        }}
         name='Tau'
         onRespond={onRespond}
         onReview={onReview}
@@ -211,7 +216,11 @@ describe('compact permission requests', () => {
     const { rerender } = render(<ChatPermissionRequest approval={approval} name='Codex' onRespond={respond} />);
     await user.click(screen.getByRole('button', { name: 'Allow' }));
     rerender(
-      <ChatPermissionRequest approval={{ ...approval, interruptId: 'request-2' }} name='Codex' onRespond={respond} />,
+      <ChatPermissionRequest
+        approval={{ ...approval, interruptId: interruptIdSchema.parse('request-2') }}
+        name='Codex'
+        onRespond={respond}
+      />,
     );
     expect(screen.getByRole('button', { name: 'Allow' })).toBeEnabled();
     expect(screen.queryByRole('status')).toBeNull();
@@ -592,7 +601,10 @@ describe('compact permission requests', () => {
   );
   it('preserves generic machine consequences, unknown requests and old payload-free summaries', () => {
     expect(
-      permissionContent({ ...approval, context: { machineId: 'printer', fileName: 'bracket.3mf' } }).consequence,
+      permissionContent({
+        ...approval,
+        context: { machineId: machineIdSchema.parse('printer'), fileName: 'bracket.3mf' },
+      }).consequence,
     ).toBe('This changes the machine. Review the action before allowing it.');
     expect(permissionContent({ ...approval, request: undefined }).title).toBe('Allow shell');
     expect(permissionContent({ ...approval, request: undefined, prompt: 'Allow call_unknown?' }).consequence).toContain(

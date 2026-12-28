@@ -14,7 +14,13 @@ import {
   stopControlId,
 } from '#components/machines/machine-controls.js';
 import { isSimulatedMachine } from '@taucad/runtime/machine';
-import type { MachineClient, MachineDirectoryEntry, MachineJob } from '@taucad/runtime/machine';
+import type {
+  MachineClient,
+  MachineDirectoryEntry,
+  MachineJob,
+  MachineId,
+  MachineJobId,
+} from '@taucad/runtime/machine';
 import { Badge } from '@taucad/ui/components/badge';
 import { Button } from '@taucad/ui/components/button';
 import { ControlSurface } from '@taucad/ui/components/control-surface';
@@ -218,7 +224,7 @@ export function PrintHeader({
   readonly entries: readonly MachineDirectoryEntry[];
   readonly selected: MachineDirectoryEntry | undefined;
   readonly openJob: MachineJob | undefined;
-  readonly select: (machineId: string) => void;
+  readonly select: (machineId: MachineId) => void;
   readonly refresh: () => void;
   readonly stop: React.ReactNode;
   readonly machineLink?: string | undefined;
@@ -248,7 +254,12 @@ export function PrintHeader({
                 })),
               },
             ]}
-            onChange={select}
+            onChange={(value) => {
+              const entry = entries.find((candidate) => candidate.machineId === value);
+              if (entry !== undefined) {
+                select(entry.machineId);
+              }
+            }}
           />
         </div>
       ) : (
@@ -320,7 +331,7 @@ export function MachineWorkbenchContent({
   readonly projectId?: ProjectId | undefined;
   readonly onPreview?: ((job: MachineJob) => void) | undefined;
   readonly sourceLink?: ((job: MachineJob) => React.ReactNode) | undefined;
-  readonly selectedJobId?: string | undefined;
+  readonly selectedJobId?: MachineJobId | undefined;
 }): React.JSX.Element {
   return (
     /* A pane body (Mobile UI Policy, Rule 4): its controls are 36px at phone width and filled under a coarse pointer. */

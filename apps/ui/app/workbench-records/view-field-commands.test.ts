@@ -1,7 +1,7 @@
 /* oxlint-disable typescript/no-restricted-types -- Checked filesystem absence uses null. */
 import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
-import { resolveViewSettings, tauViewDefaults, workbenchRecords } from '@taucad/workbench';
-import type { ViewFieldPath, ViewFieldValues, WorkbenchView } from '@taucad/workbench';
+import { resolveViewSettings, tauViewDefaults, workbenchRecords, workbenchViewIdSchema } from '@taucad/workbench';
+import type { ViewFieldPath, ViewFieldValues, WorkbenchView, WorkbenchViewId } from '@taucad/workbench';
 import type { ViewerViewFieldPath, ViewerViewFieldValues } from '@taucad/viewer/cad/viewer-view-fields';
 import type { PersonalViewDefaults } from '@taucad/preferences';
 import type { CheckedFileWriteResult } from '@taucad/types';
@@ -10,10 +10,15 @@ import { exceptionsForView, viewExceptions, viewExceptionsStore } from '#workben
 import { createViewFieldCommands } from '#workbench-records/view-field-commands.js';
 import type { ViewFieldCommandPorts } from '#workbench-records/view-field-commands.js';
 import type { SectionWriteResult } from '#preferences/section-store.js';
+import { exampleId } from '@taucad/ids/testing';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
+
+const copyP = routeKeyFixture('p');
 
 const encoder = new TextEncoder();
-const root = '/projects/p';
-const viewId = 'v-abcd1234';
+const root = `/projects/${copyP}`;
+const viewId = exampleId(workbenchViewIdSchema, 'v-abcd1234');
 const path = `${root}/.tau/workbench/views/${viewId}.json`;
 const view = { viewId, entryPath: 'main.ts' } as const;
 
@@ -53,12 +58,13 @@ const files = {
 const onError = vi.fn();
 let addResult: SectionWriteResult | undefined;
 const ports = {
-  projectId: 'p',
-  edit: async (id: string, change: (current: WorkbenchView | undefined) => WorkbenchView) =>
+  projectId: copyP,
+  edit: async (id: WorkbenchViewId, change: (current: WorkbenchView | undefined) => WorkbenchView) =>
     editViewFile({ root, viewId: id, files, change, onError }),
   personDefaults: () => defaults,
-  exceptionsOf: (projectId: string, id: string) => exceptionsForView(viewExceptionsStore.read(), projectId, id),
-  addException: (projectId: string, id: string, leaf: ViewFieldPath): SectionWriteResult =>
+  exceptionsOf: (projectId: WorkingCopyId, id: WorkbenchViewId) =>
+    exceptionsForView(viewExceptionsStore.read(), projectId, id),
+  addException: (projectId: WorkingCopyId, id: WorkbenchViewId, leaf: ViewFieldPath): SectionWriteResult =>
     addResult ?? viewExceptions.add(projectId, id, leaf),
   removeException: viewExceptions.remove,
 } satisfies ViewFieldCommandPorts;
@@ -71,7 +77,7 @@ const record = (): WorkbenchView => {
   }
   return read.record;
 };
-const exceptions = (): readonly ViewFieldPath[] => exceptionsForView(viewExceptionsStore.read(), 'p', viewId);
+const exceptions = (): readonly ViewFieldPath[] => exceptionsForView(viewExceptionsStore.read(), copyP, viewId);
 
 beforeEach(() => {
   globalThis.localStorage.clear();

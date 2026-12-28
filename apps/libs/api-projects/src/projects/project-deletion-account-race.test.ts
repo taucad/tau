@@ -15,7 +15,8 @@ import * as schema from '@taucad/api-database/schema';
 import type { ObjectStorageServiceContract } from '@taucad/api-object-storage';
 import { createDeletionDatabase, seedDeletionProject } from '@taucad/api-testing';
 import { createMemoryRepositoryStore } from '@taucad/api-git-core/testing/publication-lease.fixture';
-import { repositoryIdOfProject } from '@taucad/api-git-core/project-repository-id';
+import { repositoryIdOfProject, projectRepositoryIdSchema } from '@taucad/api-git-core/project-repository-id';
+import { exampleId } from '@taucad/ids/testing';
 
 describe.skipIf(!process.env['CPD_ACCEPTANCE_POSTGRES_CONTAINER'])('project deletion during account closure', () => {
   let observer: postgres.Sql;
@@ -145,7 +146,12 @@ describe.skipIf(!process.env['CPD_ACCEPTANCE_POSTGRES_CONTAINER'])('project dele
       userId: fixture.ownerId,
       enabled: false,
     });
-    const release = { database, storage, projectId: fixture.projectId, at: new Date(Date.now() + 31 * 86_400_000) };
+    const release = {
+      database,
+      storage,
+      projectId: exampleId(projectRepositoryIdSchema, fixture.projectId),
+      at: new Date(Date.now() + 31 * 86_400_000),
+    };
     expect(await releaseDeletedProjectPublicationReferences(release)).toBe(1);
     expect(await releaseDeletedProjectPublicationReferences(release)).toBe(0);
     const [blob] = await database.select().from(schema.blobRef).where(eq(schema.blobRef.sha256, digest));

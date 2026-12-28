@@ -45,6 +45,7 @@ import { createConverterSource } from '@taucad/converter/contracts';
 import type { ConverterExportFormat, ConverterImportFormat, ConverterRuntimeClient } from '@taucad/converter/runtime';
 import { createConverterClient } from '#runtime/converter-client-options.js';
 import { beginConverterOperation, createActiveConverterClient } from '#routes/convert/converter-client-lifecycle.js';
+import { workbenchViewIdSchema } from '@taucad/workbench';
 
 export const meta: MetaFunction = () => [{ title: 'Convert · Tau' }];
 
@@ -56,7 +57,7 @@ type UploadedFileInfo = {
   size: number;
 };
 
-const converterViewId = 'converter-main';
+const converterViewId = workbenchViewIdSchema.parse('converter-main');
 const defaultConverterExportFormats: ConverterExportFormat[] = ['stl'];
 
 function ConverterContent(): React.JSX.Element {

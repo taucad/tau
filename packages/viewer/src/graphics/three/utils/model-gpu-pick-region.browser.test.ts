@@ -1,6 +1,8 @@
 import { describe, expect, inject, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { WebGPURenderer, WebGPUBackend } from 'three/webgpu';
+import { setModelOwnMaterials } from '#graphics/three/materials/model-own-materials.js';
+import { createModelPickNodeMaterial } from '#graphics/three/materials/model-pick.node.js';
 import { createRenderer } from '#graphics/three/renderer.js';
 import { setRaycasterFromCamera } from '#graphics/three/utils/raycaster-from-camera.js';
 import { createModelGpuPicker } from '#graphics/three/utils/model-gpu-pick.js';
@@ -199,6 +201,21 @@ describe.each(executions)('bounded model picking on %s', (execution) => {
       frame();
       await picker.refresh();
       expect(hit()).toBe(front);
+      if (execution !== 'classic') {
+        // A surface of its own that is redrawn: its old answer is stale at once, not from the next frame.
+        let revision = 0;
+        const own = createModelPickNodeMaterial(THREE.FrontSide);
+        setModelOwnMaterials(front, { pick: () => own, basic: (base) => base, revision: () => revision });
+        frame();
+        await picker.refresh();
+        expect(hit()).toBe(front);
+        revision = 1;
+        expect(picker.pick(ray).status).toBe('pending');
+        frame();
+        await picker.refresh();
+        expect(hit()).toBe(front);
+        own.dispose();
+      }
       const count = read.mock.calls.length;
       await picker.refresh();
       expect(read).toHaveBeenCalledTimes(count);

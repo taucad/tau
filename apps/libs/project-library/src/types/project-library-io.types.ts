@@ -6,6 +6,7 @@
  *
  * @module
  */
+import type { OperationId } from '@taucad/project-core/operation-id';
 import type { WorkspaceId } from '@taucad/project-core/workspace-id';
 import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import type { PartialDeep } from 'type-fest';
@@ -20,12 +21,12 @@ import type { EditorState, EditorStateInput, OpenFile } from '@taucad/ui-core/ty
 import type { EditorPaneId } from '@taucad/ui-core/types/editor-pane-id';
 import type { ProjectLibraryLocatorUpdate, ProjectLibraryState } from '#types/project-library.types.js';
 import type {
-  OperationId,
   PendingCreateProjectOperation,
   PendingDuplicateProjectOperation,
   PendingProjectOperation,
   PendingProjectStorage,
 } from '#types/pending-project-operation.types.js';
+import type { JournaledOperationId } from '#types/journal-ids.js';
 
 /**
  * The root file manager's facade, as far as the library's storage calls and observations read it: project discovery
@@ -88,8 +89,8 @@ export type ProjectLibraryObjectStore = Readonly<{
   deleteProjectResources: (workingCopyId: WorkingCopyId) => Promise<void>;
   /** Resolves to the updated preferences, or `undefined` when nothing changed. */
   setProjectDisclosure: (workingCopyId: WorkingCopyId, expanded: boolean | undefined) => Promise<unknown>;
-  resumePendingProjectOperationResources: (operationId: string) => Promise<readonly Chat[]>;
-  completePendingProjectOperation: (operationId: string) => Promise<void>;
+  resumePendingProjectOperationResources: (operationId: JournaledOperationId) => Promise<readonly Chat[]>;
+  completePendingProjectOperation: (operationId: JournaledOperationId) => Promise<void>;
   /** The journal as it is now, every tab's rows: a delete leaves out the directories other deletes are removing. */
   getPendingProjectOperations: () => Promise<PendingProjectOperation[]>;
 }>;
@@ -158,7 +159,7 @@ export type ProjectCreationRequest = {
   deferInitialView?: boolean;
   files: Record<string, { content: Uint8Array<ArrayBuffer>; mode?: '100644' | '100755' }>;
   /** A staged import's locator, journaled in place of its bytes (W7). */
-  staging?: { readonly operationId: string };
+  staging?: { readonly operationId: OperationId };
   /** `false` when the staged import carries its own workbench layout. */
   seedWorkbench?: boolean;
   /** The authored `tau.json` bytes the commit writes when they declare `manifest` exactly (W7.3). */

@@ -2,6 +2,10 @@ import { renderHook } from '@testing-library/react';
 import { act } from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { useViewPing } from '#components/share/use-view-ping.js';
+import { exampleId } from '@taucad/ids/testing';
+import { publicationIdSchema } from '@taucad/project-core/publication-id';
+
+const publicationExample = exampleId(publicationIdSchema, 'pub_x');
 
 const fetchMock = vi.fn();
 
@@ -19,7 +23,7 @@ afterEach(() => {
 describe('useViewPing', () => {
   it('does not call fetch before the dwell window has elapsed', async () => {
     renderHook(() => {
-      useViewPing({ publicationId: 'pub_x', apiBaseUrl: 'https://api.example' });
+      useViewPing({ publicationId: publicationExample, apiBaseUrl: 'https://api.example' });
     });
 
     await act(async () => {
@@ -31,7 +35,7 @@ describe('useViewPing', () => {
 
   it('does not call fetch after dwell elapses with no interaction', async () => {
     renderHook(() => {
-      useViewPing({ publicationId: 'pub_x', apiBaseUrl: 'https://api.example' });
+      useViewPing({ publicationId: publicationExample, apiBaseUrl: 'https://api.example' });
     });
 
     await act(async () => {
@@ -43,7 +47,7 @@ describe('useViewPing', () => {
 
   it('fires a single PATCH after dwell + at least one interaction', async () => {
     renderHook(() => {
-      useViewPing({ publicationId: 'pub_x', apiBaseUrl: 'https://api.example/' });
+      useViewPing({ publicationId: publicationExample, apiBaseUrl: 'https://api.example/' });
     });
 
     await act(async () => {
@@ -62,7 +66,7 @@ describe('useViewPing', () => {
     const call = fetchMock.mock.calls[0];
     const url = call?.[0] as string | undefined;
     const init = call?.[1] as RequestInit | undefined;
-    expect(url).toBe('https://api.example/v1/publications/pub_x/views');
+    expect(url).toBe(`https://api.example/v1/publications/${publicationExample}/views`);
     expect(init?.method).toBe('PATCH');
     expect(init?.credentials).toBe('include');
   });
@@ -70,7 +74,7 @@ describe('useViewPing', () => {
     const initial = { radius: 4 };
     const { rerender } = renderHook(
       ({ parameters }: { parameters: Record<string, unknown> | undefined }) => {
-        useViewPing({ publicationId: 'pub_x', apiBaseUrl: 'https://api.example', parameters });
+        useViewPing({ publicationId: publicationExample, apiBaseUrl: 'https://api.example', parameters });
       },
       { initialProps: { parameters: undefined as Record<string, unknown> | undefined } },
     );

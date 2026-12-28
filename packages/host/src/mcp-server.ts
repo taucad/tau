@@ -57,15 +57,8 @@ import { createMcpViewerPartThumbnails } from '#mcp-viewer-thumbnails.js';
 import type { ViewerThumbnailRuntime } from '#mcp-viewer-thumbnails.js';
 import type { SourceSnapshotter } from '#mcp-viewer-share.js';
 import { prepareKernelToolName } from '#prepare-kernel-tool.js';
-import { chatIdSchema, toolCallIdSchema } from '@taucad/agent-host/wire';
-import type { ChatId, ToolCallId } from '@taucad/agent-host/wire';
-
-/* An MCP client names its own call: its id is parsed where the call reaches the registry, and one no tool-call id
- * parses is refused there rather than recorded. */
-const refusedToolCallId: TauMcpRpcFailure = {
-  errorCode: 'INVALID_TOOL_CALL_ID',
-  message: 'The call names no tool-call id Tau accepts: 1 to 8192 characters.',
-};
+import { chatIdSchema, storedRunIdSchema, toolCallIdSchema } from '@taucad/agent-host/wire';
+import type { ChatId, StoredRunId, ToolCallId } from '@taucad/agent-host/wire';
 
 /**
  * Milliseconds a host-minted capability may live.
@@ -483,7 +476,7 @@ const capabilityClaimsSchema = z
     /** Nonce naming *this* chat session; a second session in the same chat gets its own. */
     sessionKey: z.string().min(1),
     /** Provenance only: which run opened the session. It fences nothing (V7). */
-    runId: z.string().min(1),
+    runId: storedRunIdSchema,
     allowedTools: z.array(z.enum(hostMcpAllowedTools)).length(hostMcpAllowedTools.length),
     issuedAt: z.number().int().nonnegative(),
     expiresAt: z.number().int().positive(),
@@ -527,7 +520,7 @@ export type HostMcpEndpoint = {
    * Called once per session open — new or resumed — never per turn, because the
    * server list handed to an agent must not change while its session lives.
    */
-  mint(input: { readonly runId: string; readonly chatId: ChatId }): {
+  mint(input: { readonly runId: StoredRunId; readonly chatId: ChatId }): {
     readonly token: string;
     readonly expiresAt: string;
   };
@@ -538,7 +531,7 @@ export type HostMcpEndpoint = {
   /** Bind a live turn; release rejects new work, cancels and drains admitted work before resolving. */
   activate(input: {
     readonly token: string;
-    readonly runId: string;
+    readonly runId: StoredRunId;
     readonly chatId: ChatId;
     readonly signal: AbortSignal;
   }): () => Promise<void>;
@@ -584,11 +577,12 @@ const bearerOf = (authorization: string | undefined): string =>
  * import { randomBytes } from 'node:crypto';
  * import { createHostMcpEndpoint } from '@taucad/host';
  * import type { ToolRegistry } from '@taucad/agent-host';
+ * import { generateChatId, generateRunId } from '@taucad/agent-host/wire';
  *
  * declare const registry: ToolRegistry;
  * declare const workspaceRoot: string;
  * const mcp = createHostMcpEndpoint({ secret: randomBytes(32).toString('base64url'), workspaceRoot, registry });
- * const capability = mcp.mint({ runId: 'run-1', chatId: 'chat-1' });
+ * const capability = mcp.mint({ runId: generateRunId(), chatId: generateChatId() });
  * ```
  */
 export const createHostMcpEndpoint = (options: HostMcpEndpointOptions): HostMcpEndpoint => {
@@ -605,7 +599,7 @@ export const createHostMcpEndpoint = (options: HostMcpEndpointOptions): HostMcpE
       .map((definition) => hostToolOf(definition)),
   });
   type Binding = {
-    readonly runId: string;
+    readonly runId: StoredRunId;
     readonly signal: AbortSignal;
     readonly pending: Set<Promise<unknown>>;
     abort(): void;
@@ -721,12 +715,8 @@ export const createHostMcpEndpoint = (options: HostMcpEndpointOptions): HostMcpE
           message: 'This ACP session has no active Tau turn.',
         };
       }
-      const toolCallId = toolCallIdSchema.safeParse(dispatchOptions.toolCallId);
-      if (!toolCallId.success) {
-        return refusedToolCallId;
-      }
       const pending = options.registry.invoke({
-        toolCallId: toolCallId.data,
+        toolCallId: dispatchOptions.toolCallId,
         toolName: tool,
         /* The run this capability was minted for. A candidate turn reopens its
          * vendor session — and remints — in its own checkout (`acp/run.ts`
@@ -1008,7 +998,7 @@ export const serveLocalHostMcp = async (
       readonly progress?: TauMcpDispatchOptions['progress'];
     };
   }): Promise<Awaited<ReturnType<ToolRegistry['invoke']>>> => {
-    const runId = `mcp:${workspaceRoot}`;
+    const runId = storedRunIdSchema.parse(`mcp:${workspaceRoot}`);
     options.checkouts.set(runId, { cwd: workspaceRoot });
     return options.registry.invoke({
       toolCallId: call.toolCallId,
@@ -1032,15 +1022,11 @@ export const serveLocalHostMcp = async (
     if ('errorCode' in route) {
       return route;
     }
-    const toolCallId = toolCallIdSchema.safeParse(dispatchOptions.toolCallId);
-    if (!toolCallId.success) {
-      return refusedToolCallId;
-    }
     const result = await invokeIn({
       workspaceRoot,
       tool: route.tool,
       args: route.args,
-      call: { ...dispatchOptions, toolCallId: toolCallId.data },
+      call: dispatchOptions,
     });
     const presented = await present({ save, signals: [dispatchOptions.signal] }, route.tool, result).catch(
       (error: unknown) => hostFault(route.tool, error),
@@ -1077,7 +1063,7 @@ export const serveLocalHostMcp = async (
           /* The loopback page's panes reach the same host tools an MCP App page reaches through `tools/call`. */
           hostCall: async ({ root, call, signal }) =>
             dispatchIn(root, call, {
-              toolCallId: `loopback:${randomUUID()}`,
+              toolCallId: toolCallIdSchema.parse(`loopback:${randomUUID()}`),
               signal,
             }),
         });

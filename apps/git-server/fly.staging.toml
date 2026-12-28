@@ -1,0 +1,83 @@
+# Fly config for `tau-git-staging`, the Rust Git server that takes over from
+# `tau-storage` one repository at a time (Tau Brain
+# research/rev0-git-persistence-charter.md, packages W4 and W8). It reads and writes
+# the same stored form, verifies the same 60 s Ed25519 grant from `tau-api` before it
+# reads a body byte, and answers with the same signed receipt. The values below match
+# `apps/storage/fly.staging.toml` wherever the two servers share a contract.
+#
+# Private by construction: one `[http_service]` reached only through Flycast. The app
+# is on its own custom 6PN (`tau-git-staging-6pn`) and its Flycast address is on the
+# organisation's `default` network, where `tau-api-staging` lives
+# (`scripts/git-server-fly-bootstrap.sh` in tau-cloud). No public IP: the deploy job
+# refuses to finish if one exists (`.github/workflows/deploy.yml`, app `git-server`).
+#
+# Secrets (names only; Terraform in tau-cloud writes them, `git-server.tf`):
+# TAU_STORAGE_GRANT_PUBLIC_KEYS, TAU_STORAGE_RECEIPT_SIGNING_KEY, TAU_S3_ENDPOINT,
+# TAU_S3_ACCESS_KEY_ID, TAU_S3_SECRET_ACCESS_KEY (tau-git's own R2 token, Item Write on
+# the private bucket), TAU_S3_BUCKET, TAU_S3_PRIVATE_BUCKET. No DATABASE_URL and no
+# REDIS_URL.
+
+app = 'tau-git-staging'
+primary_region = 'syd'
+kill_signal = 'SIGTERM'
+# The server stops accepting and lets in-flight requests finish within 100 s, as
+# tau-storage does, and exits 0. A push cut past that loses nothing acknowledged.
+kill_timeout = '120s'
+
+[build]
+dockerfile = 'Dockerfile'
+build-target = 'runtime'
+
+[deploy]
+strategy = 'rolling'
+
+[env]
+NODE_ENV = 'production'
+PORT = '3100'
+LOG_LEVEL = 'info'
+OTEL_SERVICE_NAME = 'tau-git'
+OTEL_METRICS_PORT = '9464'
+TAU_STORAGE_RECEIPT_URL = 'https://api.taucad.dev/v1/internal/storage/receipts'
+TAU_S3_PUBLIC_BASE_URL = 'https://cdn.taucad.dev'
+TAU_S3_REGION = 'auto'
+TAU_S3_FORCE_PATH_STYLE = 'false'
+TAU_STORAGE_SLOW_BODY_MINIMUM_BYTES = '8192'
+TAU_STORAGE_SLOW_BODY_WINDOW_SECONDS = '30'
+# Fly's TXT record of every Machine in this app, answered to tau-api on /v1/members.
+TAU_STORAGE_MEMBERS_DNS = 'vms.tau-git-staging.internal'
+
+[http_service]
+internal_port = 3100
+# Flycast is plain HTTP inside the private network: `http://tau-git-staging.flycast`.
+force_https = false
+auto_stop_machines = 'stop'
+auto_start_machines = true
+# Staging scales to zero: Flycast starts a Machine on the next request.
+min_machines_running = 0
+
+[http_service.concurrency]
+type = 'requests'
+soft_limit = 16
+hard_limit = 32
+
+# A push may be silent between its last body byte and the conditional write for up to
+# the 5-minute commit deadline, so the proxy's idle cut must exceed it.
+[http_service.http_options]
+idle_timeout = 600
+
+[[http_service.checks]]
+interval = '10s'
+grace_period = '15s'
+method = 'GET'
+path = '/health/ready'
+timeout = '2s'
+
+[[metrics]]
+port = 9464
+path = '/metrics'
+
+# The rootfs holds the server's disk cache, which it can always lose.
+[[vm]]
+memory = '1gb'
+cpu_kind = 'shared'
+cpus = 1

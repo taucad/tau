@@ -17,6 +17,8 @@ import type {
 import type { AgentLiveEventPayload, InterruptResolution } from '#waist/ports.js';
 import type { AcpSessionId } from '@taucad/project-core/acp-session-id';
 import type { ChatId } from '@taucad/project-core/chat-id';
+import type { RevisionId } from '@taucad/project-core/revision-id';
+import type { Stored, StoredRunId } from '#wire/stored-ids.js';
 
 /**
  * Which agent runs the turn.
@@ -61,7 +63,7 @@ export type ExternalAgentTurn = {
   /** The full selection, including any runner-specific fields. */
   readonly agent: ExternalRunKind;
   readonly chatId: ChatId;
-  readonly runId: string;
+  readonly runId: StoredRunId;
   /** The run's attempt, from 1; a resumed turn has the next one (W10 EA-S8). */
   readonly attempt: number;
   /**
@@ -198,7 +200,7 @@ export type ExternalSessionState = {
    */
   readonly mode?: string | undefined;
   /** Revision this session's working tree is based on. */
-  readonly baseRevisionId?: string | undefined;
+  readonly baseRevisionId?: Stored<RevisionId> | undefined;
   /**
    * Absolute directory the session was opened against (V19).
    *

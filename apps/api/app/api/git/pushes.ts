@@ -1,5 +1,7 @@
 import type { PushRecord } from '@taucad/api-git-core/store/manifest';
 import type { ProjectMemberName } from '@taucad/api-projects/collaboration/project-access.service';
+import type { GitPusherId } from '@taucad/api-git-core/git-ids';
+import { gitPusherIdSchema } from '@taucad/api-git-core/git-ids';
 
 /**
  * The push-record read (blueprint A3, Q1–Q3):
@@ -30,7 +32,7 @@ export const pushTipPrefix = 'refs/heads/';
 
 /** Who pushed, as this viewer may see it. */
 export type PushPusher =
-  | { readonly kind: 'account'; readonly accountId: string; readonly name?: string }
+  | { readonly kind: 'account'; readonly accountId: GitPusherId; readonly name?: string }
   /** A push that brought an anonymous commit, read by a member who is not the owner (Q3). */
   | { readonly kind: 'anonymous' };
 
@@ -114,7 +116,9 @@ export const visiblePushes = (
       {
         generation: record.generation,
         pushedAt: record.committedAt,
-        pusher: hidden ? { kind: 'anonymous' } : { kind: 'account', accountId: record.committedBy },
+        pusher: hidden
+          ? { kind: 'anonymous' }
+          : { kind: 'account', accountId: gitPusherIdSchema.parse(record.committedBy) },
         ...(record.anonymous === true && viewer.owner ? { anonymous: record.anonymous } : {}),
         viaDevice: record.viaDevice !== undefined,
         tips,
@@ -145,7 +149,7 @@ export const buildPushPage = (args: {
   readonly members: readonly PushMember[];
   readonly next?: number;
 }): PushPage => {
-  const names = new Map(
+  const names = new Map<string, string>(
     args.members.flatMap((member) => (member.name === undefined ? [] : [[member.accountId, member.name]])),
   );
   return {

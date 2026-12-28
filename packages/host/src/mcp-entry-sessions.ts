@@ -12,7 +12,7 @@
 
 import { createHash } from 'node:crypto';
 
-import type { TauMcpViewerFailure } from '@taucad/mcp';
+import type { TauMcpViewerFailure, ViewerModelId } from '@taucad/mcp';
 import type {
   TauViewerEntryStatus,
   TauViewerIssue,
@@ -31,6 +31,7 @@ import type {
   WideViewRequest,
 } from '@taucad/runtime/client';
 import type { JSONSchema7, KernelIssue, SourceRevision } from '@taucad/runtime/types';
+import { viewerModelIdSchema } from '@taucad/mcp';
 
 /** The part of a project's runtime client a session needs; the host's runtime client satisfies it. */
 export type EntrySessionRuntime = Readonly<{
@@ -57,7 +58,7 @@ export type EntryView = Pick<ViewSubscription, 'on' | 'rendering' | 'close'>;
 /** One render of a watched source, held in memory. */
 export type EntryRender = Readonly<{
   /** Opaque, stable for these bytes of this session: the page's `app_read` handle. */
-  id: string;
+  id: ViewerModelId;
   bytes: Uint8Array<ArrayBuffer>;
   /** Hex SHA-256 of {@link bytes}. */
   sha256: string;
@@ -281,7 +282,7 @@ const openSession = (
       return newest;
     }
     const render: EntryRender = {
-      id: createHash('sha256').update(`${key}\0${sha256}`).digest('base64url').slice(0, 22),
+      id: viewerModelIdSchema.parse(createHash('sha256').update(`${key}\0${sha256}`).digest('base64url').slice(0, 22)),
       bytes,
       sha256,
       mimeType: rendering.artifact.mimeType,

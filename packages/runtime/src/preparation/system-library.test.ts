@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { missingSystemLibrary, systemLibraryRefusal } from '#preparation/system-library.js';
+import { preparationAttemptIdSchema } from '#preparation/preparation-ids.js';
 
 describe('missingSystemLibrary', () => {
   it.each([
@@ -22,7 +23,7 @@ describe('systemLibraryRefusal', () => {
     const refusal = systemLibraryRefusal({
       package: '@taucad/build123d',
       output: 'ImportError: libGL.so.1: cannot open shared object file: No such file or directory',
-      attemptId: 'attempt-1',
+      attemptId: preparationAttemptIdSchema.parse('attempt-1'),
     });
 
     expect(refusal).toEqual({
@@ -37,7 +38,11 @@ describe('systemLibraryRefusal', () => {
 
   it('should answer undefined when the output reports no missing library', () => {
     expect(
-      systemLibraryRefusal({ package: '@taucad/build123d', output: 'Segmentation fault', attemptId: 'a' }),
+      systemLibraryRefusal({
+        package: '@taucad/build123d',
+        output: 'Segmentation fault',
+        attemptId: preparationAttemptIdSchema.parse('a'),
+      }),
     ).toBeUndefined();
   });
 });

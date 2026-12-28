@@ -10,37 +10,77 @@ import {
   offlineAvailabilityTitle,
   offlineAvailableCopy,
   offlineBytesLeftCopy,
+  offlineCannotOpenCopy,
+  offlineCannotOpenDetailCopy,
+  offlineNoHeadroomCopy,
   offlineNotYetCopy,
   offlineProgressLabel,
+  offlineQuotaCopy,
+  offlineSaveDataCopy,
+  offlineSettledCopy,
   offlineUnsupportedCopy,
 } from '#lib/offline-copy.js';
-import type { OfflineAvailability } from '#offline/offline-availability.js';
 import { pageOfflineRequestStore } from '#offline/offline-request.js';
-import { offlineAvailabilityRowMachine } from '#offline/offline-availability-row.machine.js';
+import { offlineAvailabilityRowMachine, offlineRowStatus } from '#offline/offline-availability-row.machine.js';
+import type { OfflineAvailabilityRow, OfflineRowStatus } from '#offline/offline-availability-row.machine.js';
 
 /**
- * The row's status line: whole or not, from the worker's whole record, and while not whole the bytes left with a
- * progress bar, when the worker gave them.
+ * The status line's words for a status (OW7): the headline, and a second line that says why, when there is one.
  *
- * @param props - Whether a worker can run, and the reading.
+ * @param status - The row's status.
+ * @returns The headline and the reason.
+ */
+const statusWords = (status: OfflineRowStatus): Readonly<{ headline: string; reason?: string }> => {
+  switch (status.kind) {
+    case 'unsupported': {
+      return { headline: offlineUnsupportedCopy };
+    }
+    case 'whole': {
+      return { headline: offlineAvailableCopy };
+    }
+    case 'settled': {
+      return { headline: offlineSettledCopy(status.missing) };
+    }
+    case 'cannot-open': {
+      return { headline: offlineCannotOpenCopy, reason: offlineCannotOpenDetailCopy };
+    }
+    case 'save-data': {
+      return { headline: offlineNotYetCopy, reason: offlineSaveDataCopy };
+    }
+    case 'quota': {
+      return { headline: offlineNotYetCopy, reason: offlineQuotaCopy };
+    }
+    case 'no-headroom': {
+      return { headline: offlineNotYetCopy, reason: offlineNoHeadroomCopy };
+    }
+    case 'filling': {
+      return { headline: offlineNotYetCopy };
+    }
+  }
+};
+
+/** The statuses that still have bytes to download, which show the progress bar. */
+const downloading = new Set<OfflineRowStatus['kind']>(['filling', 'save-data', 'quota', 'no-headroom']);
+
+/**
+ * The row's status line: whole, settled or not, from the worker's records, and why the download is not going on when
+ * the worker or the browser says; while bytes remain, the bytes left with a progress bar, when the worker gave them.
+ *
+ * @param props - The reading.
  * @returns The line.
  */
-function OfflineStatus({
-  isSupported: supported,
-  availability,
-}: {
-  readonly isSupported: boolean;
-  readonly availability: OfflineAvailability | undefined;
-}): React.JSX.Element {
-  const whole = availability?.whole ?? false;
-  const { bytesLeft, bytesTotal } = availability ?? {};
+function OfflineStatus({ row }: { readonly row: OfflineAvailabilityRow }): React.JSX.Element {
+  const status = offlineRowStatus(row);
+  const { headline, reason } = statusWords(status);
+  const { bytesLeft, bytesTotal } = row.availability ?? {};
   const progress =
-    supported && !whole && bytesLeft !== undefined && bytesTotal !== undefined && bytesTotal > 0
+    downloading.has(status.kind) && bytesLeft !== undefined && bytesTotal !== undefined && bytesTotal > 0
       ? { left: bytesLeft, percent: Math.min(100, Math.max(0, ((bytesTotal - bytesLeft) / bytesTotal) * 100)) }
       : undefined;
   return (
     <div role='status' className='flex flex-col gap-1.5 text-xs text-muted-foreground'>
-      <span>{supported ? (whole ? offlineAvailableCopy : offlineNotYetCopy) : offlineUnsupportedCopy}</span>
+      <span>{headline}</span>
+      {reason === undefined ? undefined : <span>{reason}</span>}
       {progress === undefined ? undefined : (
         <>
           <Progress aria-label={offlineProgressLabel} value={progress.percent} className='h-1.5' />
@@ -93,7 +133,7 @@ export function OfflineAvailabilitySetting(): React.JSX.Element | undefined {
         />
       }
     >
-      {state === undefined ? undefined : <OfflineStatus isSupported={supported} availability={state.availability} />}
+      {state === undefined ? undefined : <OfflineStatus row={state} />}
     </SettingsRow>
   );
 }

@@ -23,7 +23,7 @@ import {
 } from '@taucad/runtime-testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { padSurfaceHeight } from '#board-geometry.js';
+import { padSurfaceHeight } from '#engine/board-geometry.js';
 import type * as GltfEngine from '#engine/gltf.js';
 import { tscircuitDetectPattern, tscircuitKernel } from '#tscircuit.kernel.js';
 
@@ -1625,15 +1625,16 @@ describe('TscircuitKernel', () => {
       expect(resistor).toEqual(resistor.length === 0 ? [] : [expectNoModelWarning('R1', 'res1812')]);
     }, 30_000);
 
-    it('converts a board it learned has bodiless parts once, and a board whose parts all have bodies once', async () => {
+    it('converts each distinct part of a board it learned has bodiless parts once, as of one whose parts all have bodies', async () => {
       const first = createClient({ 'main.tsx': bodilessBoard });
       expectGlb(await render(first, 'main.tsx'));
 
-      // A new evaluation of the same board: the footprint strings are remembered, so no second conversion.
+      // A new evaluation of the same board: the footprint strings are remembered, so no part is converted again.
       const runsBefore = converterRuns.count;
       const second = createClient({ 'main.tsx': bodilessBoard });
       const result = await render(second, 'main.tsx');
-      expect(converterRuns.count - runsBefore).toBe(1);
+      // J1, R1 and U1.
+      expect(converterRuns.count - runsBefore).toBe(3);
       const issues = result.success ? result.issues : [];
       expect(bodyIssues(issues, 'J1')).toEqual([expectNoModelWarning('J1', 'usbmicro')]);
       expect(bodyIssues(issues, 'U1')).toEqual([expectNoModelWarning('U1', 'lcc20')]);
@@ -1641,7 +1642,8 @@ describe('TscircuitKernel', () => {
       const bodiedBefore = converterRuns.count;
       const bodied = createClient({ 'main.tsx': fixtureBoard });
       const bodiedResult = await render(bodied, 'main.tsx');
-      expect(converterRuns.count - bodiedBefore).toBe(1);
+      // R1 and R2 are one part, placed twice; LED1 and U1.
+      expect(converterRuns.count - bodiedBefore).toBe(3);
       expect(
         (bodiedResult.success ? bodiedResult.issues : []).filter(
           (issue) => isRecordObject(issue.details) && issue.details['kind'] === 'model-placeholder',
@@ -1649,7 +1651,7 @@ describe('TscircuitKernel', () => {
       ).toEqual([]);
     }, 30_000);
 
-    it('gives a test point and a lone pad no body and no warning, in one conversion', async () => {
+    it('gives a test point and a lone pad no body and no warning, in one conversion each', async () => {
       const client = createClient({
         'main.tsx': `
           export default () => (
@@ -1665,7 +1667,7 @@ describe('TscircuitKernel', () => {
       const runsBefore = converterRuns.count;
       const result = await render(client, 'main.tsx');
       const glb = expectGlb(result);
-      expect(converterRuns.count - runsBefore).toBe(1);
+      expect(converterRuns.count - runsBefore).toBe(3);
       const issues = result.success ? result.issues : [];
       const nodes = await meshNodes(glb);
       for (const part of ['TP1', 'P1']) {
@@ -1728,7 +1730,11 @@ describe('TscircuitKernel', () => {
         expect(root.listTextures().every((texture) => occlusion.has(texture))).toBe(true);
         expect(root.listMaterials().filter((material) => material.getBaseColorTexture())).toHaveLength(0);
         expect(root.listNodes().some((node) => node.getName() === 'pcb')).toBe(true);
-        return root.listMeshes().filter((mesh) => mesh.listPrimitives().some((primitive) => primitive.getMode() === 1));
+        // By node: parts of one kind show one mesh.
+        return root
+          .listNodes()
+          .flatMap((node) => node.getMesh() ?? [])
+          .filter((mesh) => mesh.listPrimitives().some((primitive) => primitive.getMode() === 1));
       };
       const runsBefore = converterRuns.count;
       const plain = await definition.render!({ view: 'board', handle, options: {} }, runtime, context);
@@ -1751,8 +1757,8 @@ describe('TscircuitKernel', () => {
       expect(boardPrimitives.length).toBeGreaterThan(4);
       // Every part body is edged too: more than the core alone.
       expect(edgedMeshes.length).toBeGreaterThan(4);
-      // The edge toggle reruns only the post-pass: the converter ran once for both renders.
-      expect(converterRuns.count - runsBefore).toBe(1);
+      // The edge toggle reruns only the post-pass: the converter ran once for each distinct part of both renders.
+      expect(converterRuns.count - runsBefore).toBe(3);
     });
 
     it('should render the schematic output as an SVG with a viewBox and schematic elements', async () => {
@@ -1991,7 +1997,7 @@ describe('TscircuitKernel', () => {
     });
   });
 
-  it('reuses one real build across board, schematic, PCB, board and exports without middleware or compute', async () => {
+  it('builds the board once and the schematic once, on first view, across views and exports without middleware or compute', async () => {
     const { RootCircuit: rootCircuit } = await import('#engine/core.js');
     const nativeBuild = vi.spyOn(rootCircuit.prototype, 'renderUntilSettled');
     const runtime = defineRuntime({ kernels: [tscircuitKernel()], bundlers: [esbuildBundler()] });
@@ -2034,6 +2040,9 @@ describe('TscircuitKernel', () => {
       };
       const firstBoard = await project('board', 'board first');
       validateGlbData(expectGlb(firstBoard));
+      // The evaluation settled the board's half of the circuit; no view but the schematic settles anything again.
+      await project('pcb', 'pcb first');
+      expect(nativeBuild).toHaveBeenCalledTimes(1);
       for (const id of ['schematic', 'pcb'] as const) {
         // oxlint-disable-next-line no-await-in-loop -- these are ordered view switches on one document.
         const rendering = await project(id);
@@ -2054,7 +2063,8 @@ describe('TscircuitKernel', () => {
       }
       expect(exported.evaluationId).toBe(evaluated.evaluation.id);
       expect(exported.sourceRevision).toEqual(evaluated.evaluation.sourceRevision);
-      expect(nativeBuild).toHaveBeenCalledTimes(1);
+      // The schematic view settled the schematic's half, which the circuit export shares.
+      expect(nativeBuild).toHaveBeenCalledTimes(2);
       console.info('[W4 real view latency, ms]', durations);
     } finally {
       document.close();

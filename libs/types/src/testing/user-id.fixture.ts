@@ -2,8 +2,8 @@
  * User ids for tests (testing policy: a fixture parses its kind, never casts). The user id format admits a readable
  * name such as `'owner-a'` or `'user_1'` as it is, so a test names the account it means.
  */
-import { userIdSchema } from '#user-id.js';
-import type { UserId } from '#user-id.js';
+import { userIdSchema } from '@taucad/project-core/user-id';
+import type { UserId } from '@taucad/project-core/user-id';
 
 /**
  * A user id, parsed.

@@ -72,28 +72,30 @@ const mount = async (content: string): Promise<{ graphicsRef: Graphics; root: Sh
   return { graphicsRef, root: host.shadowRoot! };
 };
 
-/**
- * The sanitiser's output for the drawing, without its metadata block, injected as markup into a
- * `<g data-slot="geometry">` the way the viewer injects it.
- */
-const sanitisedGeometry = (sanitized: string): SVGGElement => {
-  const source = new DOMParser().parseFromString(sanitized, 'image/svg+xml').documentElement;
+/** The sanitiser's output for the drawing, without its metadata block, in a `<g data-slot="geometry">`. */
+const sanitisedGeometry = (source: Element): SVGGElement => {
   for (const block of source.querySelectorAll(metadataSelector)) {
     block.remove();
   }
   const group = document.createElementNS(svgNamespace, 'g');
   group.dataset['slot'] = 'geometry';
-  group.innerHTML = source.innerHTML;
+  group.append(...source.childNodes);
   return group;
 };
 
 describe('SVG inspect layer (charter W5)', () => {
   it('injects the sanitised drawing unchanged with aids off and on, and draws the aids after it (I10)', async () => {
-    const sanitize = vi.spyOn(DOMPurify, 'sanitize');
+    // The viewer moves the nodes it is given into its own tree, so each output is copied as it is returned.
+    const sanitized: Node[] = [];
+    const sanitize = DOMPurify.sanitize.bind(DOMPurify) as (...input: unknown[]) => DocumentFragment;
+    vi.spyOn(DOMPurify, 'sanitize').mockImplementation(((...input: unknown[]) => {
+      const output = sanitize(...input);
+      sanitized.push(output.cloneNode(true));
+      return output;
+    }) as unknown as typeof DOMPurify.sanitize);
     const { graphicsRef, root } = await mount(drawing);
-    const [result] = sanitize.mock.results;
-    expect(result?.type === 'return' && typeof result.value === 'string').toBe(true);
-    const expected = sanitisedGeometry(result!.value as string);
+    expect(sanitized).not.toEqual([]);
+    const expected = sanitisedGeometry((sanitized[0] as DocumentFragment).firstElementChild!);
     const geometry = root.querySelector('[data-slot="geometry"]')!;
 
     // Aids off: nothing hovered, selected or highlighted.

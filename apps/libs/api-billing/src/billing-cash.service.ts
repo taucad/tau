@@ -11,6 +11,37 @@ import { cashOccurredAt, cashProjectionCoversRetained, cashProjectionDigest } fr
 import type { CashProjectionEvidence } from '#billing-payment-contract.js';
 import type { DatabaseService } from '@taucad/api-database';
 import { billingReversalCase, billingStripeSource } from '@taucad/api-database/schema';
+import type {
+  StripeAccountId,
+  StripeChargeId,
+  StripeCustomerId,
+  StripePaymentIntentId,
+} from '@taucad/billing/stripe-ids';
+import type { Recorded } from '@taucad/billing/recorded-billing-id';
+import type {
+  BillingPeriodId,
+  BillingPurchaseId,
+  ReversalCaseId,
+  StripeSourceClaimId,
+} from '@taucad/billing/ledger-ids';
+import type { BillingSubjectId } from '@taucad/billing/billing-ids';
+import {
+  stripeAccountIdSchema,
+  stripeBalanceTransactionIdSchema,
+  stripeChargeIdSchema,
+  stripeCustomerIdSchema,
+  stripeDisputeIdSchema,
+  stripePaymentIntentIdSchema,
+  stripeRefundIdSchema,
+} from '@taucad/billing/stripe-ids';
+import { recordedBillingId, optionalRecordedBillingId } from '@taucad/billing/recorded-billing-id';
+import {
+  reversalCaseIdSchema,
+  stripeSourceClaimIdSchema,
+  billingPeriodIdSchema,
+  billingPurchaseIdSchema,
+} from '@taucad/billing/ledger-ids';
+import { billingSubjectIdSchema } from '@taucad/billing/billing-ids';
 import {
   listStripeDisputePage,
   listStripeRefundPage,
@@ -27,7 +58,7 @@ type UnqualifiedCashSource = Extract<CashProjectionResult, { readonly status: 'p
 
 export type QualifiedCashSource = {
   readonly status: 'qualified';
-  readonly sourceClaimId: string;
+  readonly sourceClaimId: Recorded<StripeSourceClaimId>;
   readonly sourceGeneration: bigint;
   readonly projectionDigest: string;
   readonly principalLossMinor: bigint;
@@ -70,30 +101,30 @@ export type CashDisputeSource = Pick<
 
 type ChargeSourceInput = {
   readonly environment: FinancialEnvironment;
-  readonly accountId: string;
-  readonly reversalCaseId: string;
+  readonly accountId: Recorded<BillingSubjectId>;
+  readonly reversalCaseId: Recorded<ReversalCaseId>;
   readonly maximumRefundPages: number;
 };
 
 export type BillingCashQualification = {
   releaseQualifiedClaim(input: {
     readonly environment: FinancialEnvironment;
-    readonly stripeAccountId: string;
+    readonly stripeAccountId: Recorded<StripeAccountId>;
     readonly livemode: boolean;
-    readonly sourceClaimId: string;
+    readonly sourceClaimId: Recorded<StripeSourceClaimId>;
     readonly sourceGeneration: bigint;
     readonly reason: string;
   }): Promise<void>;
   qualifyInitialPayment(input: {
     readonly environment: FinancialEnvironment;
-    readonly accountId: string;
-    readonly causeId: string;
+    readonly accountId: Recorded<BillingSubjectId>;
+    readonly causeId: Recorded<BillingPurchaseId | BillingPeriodId>;
     readonly source: 'plan' | 'purchased';
-    readonly stripeAccountId: string;
+    readonly stripeAccountId: Recorded<StripeAccountId>;
     readonly livemode: boolean;
-    readonly customerId: string;
-    readonly paymentIntentId: string;
-    readonly chargeId: string;
+    readonly customerId: Recorded<StripeCustomerId>;
+    readonly paymentIntentId: Recorded<StripePaymentIntentId>;
+    readonly chargeId: Recorded<StripeChargeId>;
     readonly currency: string;
     readonly originalPrincipalMinor: bigint;
     readonly originalTaxMinor: bigint;
@@ -102,11 +133,11 @@ export type BillingCashQualification = {
 };
 
 export function qualifyStripeCashProjection(input: {
-  readonly stripeAccountId: string;
+  readonly stripeAccountId: Recorded<StripeAccountId>;
   readonly livemode: boolean;
-  readonly customerId: string;
-  readonly paymentIntentId: string;
-  readonly chargeId: string;
+  readonly customerId: Recorded<StripeCustomerId>;
+  readonly paymentIntentId: Recorded<StripePaymentIntentId>;
+  readonly chargeId: Recorded<StripeChargeId>;
   readonly currency: string;
   readonly originalPrincipalMinor: bigint;
   readonly originalTaxMinor: bigint;
@@ -257,11 +288,11 @@ export function qualifyStripeCashProjection(input: {
   }
   const evidence: CashProjectionEvidence = {
     version: 'stripe-cash-projection-v1',
-    stripeAccountId: input.stripeAccountId,
+    stripeAccountId: stripeAccountIdSchema.parse(input.stripeAccountId),
     livemode: input.livemode,
-    customerId: input.customerId,
-    paymentIntentId: input.paymentIntentId,
-    chargeId: input.chargeId,
+    customerId: stripeCustomerIdSchema.parse(input.customerId),
+    paymentIntentId: stripePaymentIntentIdSchema.parse(input.paymentIntentId),
+    chargeId: stripeChargeIdSchema.parse(input.chargeId),
     currency: 'usd',
     originalPrincipalMinor: input.originalPrincipalMinor.toString(),
     originalTaxMinor: input.originalTaxMinor.toString(),
@@ -269,9 +300,11 @@ export function qualifyStripeCashProjection(input: {
     principalLossMinor: principalLoss.toString(),
     taxLossMinor: taxLoss.toString(),
     grossLossMinor: grossLoss.toString(),
-    refundIds: [...refundIds].sort(),
-    disputeIds: [...disputeIds].sort(),
-    balanceTransactionIds: [...new Set(balanceTransactionIds)].sort(),
+    refundIds: [...refundIds].sort().map((id) => stripeRefundIdSchema.parse(id)),
+    disputeIds: [...disputeIds].sort().map((id) => stripeDisputeIdSchema.parse(id)),
+    balanceTransactionIds: [...new Set(balanceTransactionIds)]
+      .sort()
+      .map((id) => stripeBalanceTransactionIdSchema.parse(id)),
   };
   return { status: 'qualified', evidence, digest: cashProjectionDigest(evidence) };
 }
@@ -282,8 +315,8 @@ function taxCorrectionEvidence(
   disputes: readonly CashDisputeSource[],
   requireEffectiveTime = result.evidence.grossLossMinor !== '0',
 ): CashTaxCorrectionEvidence | 'missing' | undefined {
-  const refundIds = new Set(result.evidence.refundIds);
-  const movementIds = new Set(result.evidence.balanceTransactionIds);
+  const refundIds = new Set<string>(result.evidence.refundIds);
+  const movementIds = new Set<string>(result.evidence.balanceTransactionIds);
   const sources: Array<{
     kind: 'refund' | 'dispute_balance_transaction';
     id: string;
@@ -324,7 +357,7 @@ export class BillingCashService {
     private readonly ledger: CreditLedgerService,
     private readonly config: {
       readonly environment: FinancialEnvironment;
-      readonly stripeAccountId: string;
+      readonly stripeAccountId: Recorded<StripeAccountId>;
       readonly livemode: boolean;
     },
     private readonly tax = new BillingTaxService(databaseService),
@@ -392,7 +425,9 @@ export class BillingCashService {
     let disputes: Stripe.Dispute[];
     try {
       disputes = await Promise.all(
-        disputePages.disputes.map(async (value) => retrieveStripeDispute(this.sourceStripe, value.id)),
+        disputePages.disputes.map(async (value) =>
+          retrieveStripeDispute(this.sourceStripe, recordedBillingId(stripeDisputeIdSchema, value.id)),
+        ),
       );
     } catch (error) {
       return this.releaseClaimAndRethrow(claim, 'cash_dispute_source_read_failed', error);
@@ -436,9 +471,11 @@ export class BillingCashService {
    */
   public async reconcileCharge(input: {
     readonly environment: FinancialEnvironment;
-    readonly chargeId: string;
+    readonly chargeId: Recorded<StripeChargeId>;
     readonly maximumRefundPages: number;
-  }): Promise<UnqualifiedCashSource | { readonly status: 'applied' | 'no_cause'; readonly accountId?: string }> {
+  }): Promise<
+    UnqualifiedCashSource | { readonly status: 'applied' | 'no_cause'; readonly accountId?: Recorded<BillingSubjectId> }
+  > {
     if (input.environment !== this.config.environment) throw new ConflictException('charge_scope');
     const [reversal] = await this.databaseService.database
       .select()
@@ -453,13 +490,15 @@ export class BillingCashService {
       );
     // No fulfilled cause yet: first qualification of the purchase or period applies the refund.
     if (reversal === undefined) return { status: 'no_cause' };
-    const causeId = reversal.purchaseId ?? reversal.periodId;
-    if (causeId === null) return { status: 'attention', reason: 'cash_case_incomplete' };
+    const causeId =
+      optionalRecordedBillingId(billingPurchaseIdSchema, reversal.purchaseId) ??
+      optionalRecordedBillingId(billingPeriodIdSchema, reversal.periodId);
+    if (causeId === undefined) return { status: 'attention', reason: 'cash_case_incomplete' };
     const source = reversal.source === 'plan' ? 'plan' : 'purchased';
     const qualified = await this.qualifyChargeSource({
       environment: input.environment,
-      accountId: reversal.accountId,
-      reversalCaseId: reversal.id,
+      accountId: recordedBillingId(billingSubjectIdSchema, reversal.accountId),
+      reversalCaseId: recordedBillingId(reversalCaseIdSchema, reversal.id),
       maximumRefundPages: input.maximumRefundPages,
     });
     if (qualified.status !== 'qualified') return qualified;
@@ -468,7 +507,7 @@ export class BillingCashService {
       await this.databaseService.database.transaction(async (tx) => {
         await this.ledger.applyCashDisposition(
           {
-            accountId: reversal.accountId,
+            accountId: recordedBillingId(billingSubjectIdSchema, reversal.accountId),
             causeId,
             source,
             ...qualified,
@@ -494,14 +533,14 @@ export class BillingCashService {
     } catch (error) {
       return this.releaseClaimAndRethrow(claim, 'charge_application_failed', error);
     }
-    return { status: 'applied', accountId: reversal.accountId };
+    return { status: 'applied', accountId: recordedBillingId(billingSubjectIdSchema, reversal.accountId) };
   }
 
   public async releaseQualifiedClaim(input: {
     readonly environment: FinancialEnvironment;
-    readonly stripeAccountId: string;
+    readonly stripeAccountId: Recorded<StripeAccountId>;
     readonly livemode: boolean;
-    readonly sourceClaimId: string;
+    readonly sourceClaimId: Recorded<StripeSourceClaimId>;
     readonly sourceGeneration: bigint;
     readonly reason: string;
   }): Promise<void> {
@@ -568,8 +607,14 @@ export class BillingCashService {
       reversal.originalTaxMinor === null
     )
       return stop({ status: 'attention', reason: 'cash_case_incomplete' });
-    const paymentIntent = await retrieveStripePaymentIntent(this.sourceStripe, reversal.paymentIntentId);
-    const charge = await retrieveStripeCharge(this.sourceStripe, reversal.chargeId);
+    const paymentIntent = await retrieveStripePaymentIntent(
+      this.sourceStripe,
+      recordedBillingId(stripePaymentIntentIdSchema, reversal.paymentIntentId),
+    );
+    const charge = await retrieveStripeCharge(
+      this.sourceStripe,
+      recordedBillingId(stripeChargeIdSchema, reversal.chargeId),
+    );
     const [customer] = await this.databaseService.database.query.billingStripeCustomer.findMany({
       where: (table, operators) => operators.eq(table.id, reversal.customerBindingId ?? ''),
     });
@@ -601,16 +646,18 @@ export class BillingCashService {
     const disputePages = await collectDisputes(this.sourceStripe, reversal.chargeId, input.maximumRefundPages);
     if (!disputePages.complete) return stop({ status: 'pending', reason: 'incomplete_dispute_pages' });
     const disputes = await Promise.all(
-      disputePages.disputes.map(async (value) => retrieveStripeDispute(this.sourceStripe, value.id)),
+      disputePages.disputes.map(async (value) =>
+        retrieveStripeDispute(this.sourceStripe, recordedBillingId(stripeDisputeIdSchema, value.id)),
+      ),
     );
     if (disputes.some((value, index) => value.id !== disputePages.disputes[index]?.id))
       return stop({ status: 'attention', reason: 'dispute_source_changed' });
     const result = qualifyStripeCashProjection({
-      stripeAccountId: reversal.stripeAccountId ?? '',
+      stripeAccountId: recordedBillingId(stripeAccountIdSchema, reversal.stripeAccountId ?? ''),
       livemode: reversal.livemode,
-      customerId: customer.stripeCustomerId,
-      paymentIntentId: reversal.paymentIntentId,
-      chargeId: reversal.chargeId,
+      customerId: recordedBillingId(stripeCustomerIdSchema, customer.stripeCustomerId),
+      paymentIntentId: recordedBillingId(stripePaymentIntentIdSchema, reversal.paymentIntentId),
+      chargeId: recordedBillingId(stripeChargeIdSchema, reversal.chargeId),
       currency: reversal.currency,
       originalPrincipalMinor: reversal.originalPrincipalMinor,
       originalTaxMinor: reversal.originalTaxMinor,
@@ -634,7 +681,7 @@ export class BillingCashService {
     if (taxEvidence === 'missing') return stop({ status: 'attention', reason: 'cash_effective_time_missing' });
     return {
       status: 'qualified',
-      sourceClaimId: claim.id,
+      sourceClaimId: recordedBillingId(stripeSourceClaimIdSchema, claim.id),
       sourceGeneration: claim.generation,
       projectionDigest: result.digest,
       principalLossMinor: BigInt(result.evidence.principalLossMinor),
@@ -660,8 +707,8 @@ export class BillingCashService {
 
   private async claimCanonicalSource(input: {
     readonly environment: FinancialEnvironment;
-    readonly accountId: string;
-    readonly reversalCaseId: string;
+    readonly accountId: Recorded<BillingSubjectId>;
+    readonly reversalCaseId: Recorded<ReversalCaseId>;
   }): Promise<{ id: string; generation: bigint }> {
     const [reversal] = await this.databaseService.database
       .select()
@@ -751,7 +798,7 @@ async function collectRefunds(
   let cursor: string | undefined;
   for (let pageIndex = 0; pageIndex < maximumPages; pageIndex += 1) {
     const page = await listStripeRefundPage(stripe, {
-      chargeId,
+      chargeId: recordedBillingId(stripeChargeIdSchema, chargeId),
       created: { gte: 0, lt: 8_640_000_000_000 },
       startingAfter: cursor,
     });
@@ -773,7 +820,7 @@ async function collectDisputes(
   let cursor: string | undefined;
   for (let pageIndex = 0; pageIndex < maximumPages; pageIndex += 1) {
     const page = await listStripeDisputePage(stripe, {
-      chargeId,
+      chargeId: recordedBillingId(stripeChargeIdSchema, chargeId),
       created: { gte: 0, lt: 8_640_000_000_000 },
       startingAfter: cursor,
     });
@@ -800,7 +847,7 @@ function qualifiedFrom(
 ): QualifiedCashSource {
   return {
     status: 'qualified',
-    sourceClaimId: claim.id,
+    sourceClaimId: recordedBillingId(stripeSourceClaimIdSchema, claim.id),
     sourceGeneration: claim.generation,
     projectionDigest: result.digest,
     principalLossMinor: BigInt(result.evidence.principalLossMinor),

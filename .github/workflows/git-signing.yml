@@ -1,0 +1,36 @@
+name: Git signing
+
+# The signatures of Rev0's versions and seals (`libs/git-engine/signing`): its rules are proved with Kani, and GnuPG,
+# Git and an independent implementation of RFC 9980 have to accept what it makes and refuse what was changed.
+on:
+  pull_request:
+    paths: [libs/git-engine/signing/**, .github/workflows/git-signing.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: git-signing-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: libs/git-engine/signing
+
+jobs:
+  signing:
+    name: Proofs and other tools
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          sparse-checkout: libs/git-engine/signing
+      - name: Ask GnuPG, Git and rPGP
+        working-directory: libs/git-engine/signing/interop
+        run: cargo run --locked --release
+      - name: Install Kani
+        run: cargo install --locked kani-verifier --version 0.69.0 && cargo kani setup
+      - name: Prove the rules and the reading of packets
+        run: cargo kani -j --output-format=terse

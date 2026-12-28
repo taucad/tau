@@ -357,7 +357,7 @@ describe('loadBrepTable', () => {
     }
 
     // The scale is read from the instance's transform; the error is the scene's.
-    expect(drawnInstancesOf(table)).toEqual([{ part: 0, scale: Math.fround(scale) }]);
+    expect(drawnInstancesOf(table)).toEqual([{ instance: 0, part: 0, scale: Math.fround(scale) }]);
     const { counts } = packBrepTable(table);
     expect(counts.gridCappedFaces).toBe(0);
     expect(counts.gridError).toBeGreaterThan(0);
@@ -406,8 +406,8 @@ describe('loadBrepTable', () => {
   });
 
   it('should drop the trim indices of a table whose host block is over the budget only with them', () => {
-    // 145 instances of a ten-sided face: a host block just under 4,096 words, and an index that takes it over.
-    const { bytes } = polygonTable(10, 145);
+    // 140 instances of a ten-sided face: a host block just under 4,096 words, and an index that takes it over.
+    const { bytes } = polygonTable(10, 140);
     const whole = loadBrepTable(new Uint8Array(bytes));
     const tight = loadBrepTable(new Uint8Array(bytes), { budgetBytes: 4096 * 4 });
     if (!whole.ok || !tight.ok) {

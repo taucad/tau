@@ -26,6 +26,8 @@ import { useChatSidebarStatus } from '#hooks/use-sidebar-status.js';
 import { useProject } from '#hooks/use-project.js';
 import { useChatSessionStore } from '#hooks/chat-session-store-provider.js';
 import { selectTurnRevision } from '#machines/chat-projection.logic.js';
+import { turnIdSchema } from '@taucad/project-core/chat-history-id';
+import type { RevisionId } from '@taucad/project-core/revision-id';
 
 /** Tucked under the user bubble, like a status strip attached to a composer (R11, R12). */
 export const chatRevisionCardClassName = 'mx-2 -mt-3 rounded-b-lg border border-t-0 bg-muted/40 pt-3';
@@ -49,18 +51,18 @@ function useRevisionCard(revisionId: string | undefined): RevisionCard | undefin
  * One turn's facts from its chat's log (PV-S9): `selectTurnRevision` over the store's projection.
  *
  * @param chatId - The chat.
- * @param turnId - The turn's user-message id.
+ * @param userMessageId - The turn's user message, whose id names the turn.
  * @returns The newest attempt's facts, or `undefined` while the log names no run for the turn.
  */
-function useTurnLog(chatId: ChatId, turnId: string): TurnRevisionLog | undefined {
+function useTurnLog(chatId: ChatId, userMessageId: string): TurnRevisionLog | undefined {
   const chats = useChatSessionStore();
   const subscribe = useCallback((listener: () => void) => chats.subscribeProjection(chatId, listener), [chats, chatId]);
   const read = useCallback(() => chats.getProjection(chatId), [chats, chatId]);
   const projection = useSyncExternalStore(subscribe, read, read);
-  return useMemo(
-    () => (projection === undefined ? undefined : selectTurnRevision(projection, turnId)),
-    [projection, turnId],
-  );
+  return useMemo(() => {
+    const turnId = turnIdSchema.safeParse(userMessageId).data;
+    return projection === undefined || turnId === undefined ? undefined : selectTurnRevision(projection, turnId);
+  }, [projection, userMessageId]);
 }
 
 /**
@@ -163,7 +165,7 @@ export const ChatRevisionMarker = memo(function ({
     state.kind === 'saved' && !state.isInterrupted && fileCount > 0
       ? ` · ${String(fileCount)} file${fileCount === 1 ? '' : 's'}`
       : undefined;
-  const openHistory = (revisionId?: string): void => {
+  const openHistory = (revisionId?: RevisionId): void => {
     if (revisionId !== undefined) {
       requestRevisionReveal(routeKey, revisionId);
     }

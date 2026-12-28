@@ -7,10 +7,13 @@ import { createActor } from 'xstate';
 import { StepClock } from '@taucad/xstate-testing/clock';
 import { createEnvironmentLogic, createUnloadSequencer } from '#runtime/environment.js';
 import { createSessionsActor } from '#services/sessions-store.js';
+import type { QuitAttemptId } from '@taucad/types/desktop-ids';
+import { exampleId } from '@taucad/ids/testing';
+import { quitAttemptIdSchema } from '@taucad/types/desktop-ids';
 
 it('should answer a second quit ask once the registry is already quiesced (round 9)', async () => {
   const registry = createSessionsActor({ clock: new StepClock() }).start();
-  const asks: Array<(attemptId: string) => void> = [];
+  const asks: Array<(attemptId: QuitAttemptId) => void> = [];
   const answers: string[] = [];
   const environment = createActor(
     createEnvironmentLogic(() => undefined, {
@@ -28,14 +31,14 @@ it('should answer a second quit ask once the registry is already quiesced (round
     { input: { registry } },
   ).start();
 
-  asks[0]?.('first');
+  asks[0]?.(exampleId(quitAttemptIdSchema, 'first'));
   await new Promise((resolve) => {
     setTimeout(resolve, 10);
   });
   expect(answers).toEqual(['first']);
   expect(registry.getSnapshot().status).toBe('done');
 
-  asks[0]?.('second');
+  asks[0]?.(exampleId(quitAttemptIdSchema, 'second'));
   await new Promise((resolve) => {
     setTimeout(resolve, 10);
   });

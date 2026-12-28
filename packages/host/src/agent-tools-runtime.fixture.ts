@@ -18,6 +18,7 @@ import type {
 } from '@taucad/runtime/client';
 
 import type { HostExportFile, HostRuntimeClient } from '#agent-tools.js';
+import { runtimeDocumentIdSchema, runtimeEvaluationIdSchema, runtimeRequestIdSchema } from '@taucad/runtime/types';
 
 /**
  * A WebP-typed export file with placeholder bytes.
@@ -61,7 +62,7 @@ export const fakeDocument = (
 ): RuntimeDocument => {
   const content = glb();
   const evaluation: Evaluation = {
-    id: 'evaluation',
+    id: runtimeEvaluationIdSchema.parse('evaluation'),
     success: true,
     transient: false,
     views: [{ id: 'model', title: 'Model', mimeType: 'model/gltf-binary' }],
@@ -70,7 +71,7 @@ export const fakeDocument = (
   };
   const rendering: Rendering = {
     success: true,
-    requestId: 'rendering',
+    requestId: runtimeRequestIdSchema.parse('rendering'),
     evaluationId: evaluation.id,
     transient: false,
     view: 'model',
@@ -87,7 +88,7 @@ export const fakeDocument = (
     return viewSpy(id, request);
   }
   return {
-    id: 'document',
+    id: runtimeDocumentIdSchema.parse('document'),
     evaluation: vi.fn(async () => ({ superseded: false, evaluation })),
     update: vi.fn(async () => ({ superseded: false, evaluation })),
     view: documentView,

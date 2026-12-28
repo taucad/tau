@@ -4,7 +4,7 @@
  *
  * `@taulabs/openrscad-engine` is one Rust pipeline behind two marshalling
  * layers, so this asserts **equality, not tolerance**: byte-identical GLB and
- * 3MF, and identical triangle/vertex counts, volume and area. That is stronger
+ * 3MF, and identical triangle and vertex counts. That is stronger
  * than `apps/runtime-e2e/src/cross-kernel-mesh-parity.test.ts`, which compares
  * two genuinely different kernels and therefore has to match normals spatially.
  *
@@ -31,7 +31,7 @@ import type { RawEngine } from '@taulabs/openrscad-engine/core';
 import { makeApi } from '@taulabs/openrscad-engine/core';
 import * as wasmGlue from '@taulabs/openrscad-engine/node';
 import { resolveRuntimePluginDefinition } from '@taucad/runtime/plugin';
-import { createMockKernelRuntime } from '@taucad/runtime-testing';
+import { createMockKernelRuntime, getSignedVolumeFromGlb } from '@taucad/runtime-testing';
 
 import { createOpenrscadKernel, openrscadKernel } from '#openrscad.kernel.js';
 
@@ -121,10 +121,12 @@ describe('@taulabs/openrscad-engine native/WebAssembly parity', () => {
     const wasm = await buildAndExport(wasmKernel, source, { exportId: 'glb', parameters });
     const native = await buildAndExport(openrscadKernel, source, { exportId: 'glb', parameters });
 
-    expect(wasmDefault.stats.volume).toBe(125);
-    expect(nativeDefault.stats.volume).toBe(125);
-    expect(wasm.stats.volume).toBe(343);
-    expect(native.stats.volume).toBe(343);
+    const volumes = await Promise.all(
+      [wasmDefault, nativeDefault, wasm, native].map(async ({ file }) => getSignedVolumeFromGlb(file.bytes)),
+    );
+    for (const [index, volume] of [125, 125, 343, 343].entries()) {
+      expect(volumes[index]).toBeCloseTo(volume, 6);
+    }
     expect(Buffer.from(native.file.bytes).equals(Buffer.from(wasm.file.bytes))).toBe(true);
   });
 
@@ -145,9 +147,6 @@ describe('@taulabs/openrscad-engine native/WebAssembly parity', () => {
       // `tolerant(ε)` verdict on the bytes and they name the failure better.
       expect(native.stats.triangleCount).toBe(wasm.stats.triangleCount);
       expect(native.stats.vertexCount).toBe(wasm.stats.vertexCount);
-      const relative = (left: number, right: number) => Math.abs(left - right) / Math.max(Math.abs(right), 1);
-      expect(relative(native.stats.volume, wasm.stats.volume)).toBeLessThanOrEqual(1e-12);
-      expect(relative(native.stats.area, wasm.stats.area)).toBeLessThanOrEqual(1e-12);
     });
   }
 });

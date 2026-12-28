@@ -10,6 +10,10 @@ import { fileStatFromBytes } from '@taucad/filesystem';
 import type { SourceRevision } from '@taucad/runtime/types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GeoSpecRunnerWorkerRequest, GeoSpecRunnerWorkerResponse } from '#workers/geospec-runner.types.js';
+import { exampleId } from '@taucad/ids/testing';
+import { geoSpecRequestIdSchema, geoSpecSessionIdSchema } from '#workers/geospec-runner-ids.js';
+
+const sessionJscad = exampleId(geoSpecSessionIdSchema, 'session-jscad');
 
 type ProjectFileSystemBridge = {
   readFile(path: string): Promise<Uint8Array<ArrayBuffer>>;
@@ -478,8 +482,8 @@ describe('geospec-runner.worker JSCAD integration', () => {
     await import('#workers/geospec-runner.worker.js');
     sendWorkerMessage(scope.listener(), {
       type: 'initialize',
-      requestId: 'initialize-jscad',
-      sessionId: 'session-jscad',
+      requestId: exampleId(geoSpecRequestIdSchema, 'initialize-jscad'),
+      sessionId: sessionJscad,
       runtimeConfig: defaultRuntimeConfig,
       fileSystemPort: new MessageChannel().port1,
     });
@@ -497,8 +501,8 @@ describe('geospec-runner.worker JSCAD integration', () => {
 
     sendWorkerMessage(scope.listener(), {
       type: 'run',
-      requestId: 'run-jscad',
-      sessionId: 'session-jscad',
+      requestId: exampleId(geoSpecRequestIdSchema, 'run-jscad'),
+      sessionId: sessionJscad,
       args: {},
     });
 

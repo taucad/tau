@@ -44,7 +44,7 @@ export type BoardMeasurement = {
   readonly modelSources?: Record<string, string>;
   /**
    * How far each modelled component's drawn model stands off its own copper ({@link measurePartAlignment}), by name,
-   * keys sorted. Present when the converter's input and output were captured.
+   * keys sorted. Present when the converter's input was captured.
    */
   readonly alignment?: Record<string, string>;
 };
@@ -241,7 +241,7 @@ export const measureBoard = (input: {
   readonly issueSeverities: readonly string[];
   /** The view's {@link measureModelSources}, when the converter's input was captured. */
   readonly modelSources?: Record<string, string>;
-  /** The view's {@link measurePartAlignment}, when the converter's input and output were captured. */
+  /** The view's {@link measurePartAlignment}, when the converter's input was captured. */
   readonly alignment?: Record<string, string>;
 }): BoardMeasurement => ({
   rendered: input.rendered,
@@ -254,7 +254,7 @@ export const measureBoard = (input: {
 });
 
 /**
- * Each modelled component's alignment with its own copper, measured on the converter's GLB with the check the kernel
+ * Each modelled component's alignment with its own copper, measured on the `board` view's GLB with the check the kernel
  * applies to KiCad and downloaded models (`engine/alignment.ts`), for every part whatever its model:
  *
  * - `tht <mm>` or `smd <mm>`: the rule and the residual; ` misaligned` follows when it is over tolerance.
@@ -264,7 +264,7 @@ export const measureBoard = (input: {
  *
  * @param circuitJson - The settled circuit (the handle's circuit JSON).
  * @param converterInput - The converter's input for that circuit (the resolver's output).
- * @param glb - The converter's GLB of that input, read.
+ * @param glb - The view's GLB, read: in metres.
  * @returns Each part's alignment, keys sorted; a name shared by several parts joins theirs with `, `.
  */
 export const measurePartAlignment = (
@@ -309,7 +309,7 @@ export const measurePartAlignment = (
     const bottom = layers.get(pcbComponentId) === 'bottom';
     const { position } = element;
     const z: unknown = position !== null && typeof position === 'object' ? Reflect.get(position, 'z') : undefined;
-    const alignment = measureAlignment(boardMeshOfNode(node), copper, {
+    const alignment = measureAlignment(boardMeshOfNode(node, 1000), copper, {
       surface: typeof z === 'number' ? z : (bottom ? -thickness : thickness) / 2,
       inward: bottom ? 1 : -1,
       thickness,

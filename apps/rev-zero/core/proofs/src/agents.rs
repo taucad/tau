@@ -535,6 +535,9 @@ fn who_leads_never_works_on_the_model() {
         if starts {
             assert!(write_target(&rules, &tree, by, ticket).is_none(), "whoever starts others changes no model");
         }
+        if runs_tools(&tree, by, ticket) {
+            assert!(tool_allowed(&rules, &tree, by, ticket, MAY_NOTE), "every agent reads and writes the project's memory, whatever its role");
+        }
         // What the host offers is what the machine lets it run.
         if role < rules.count && role < MAXIMUM_ROLES && tree.agents[usize::from(by)].grants == rules.roles[role].grants && runs_tools(&tree, by, ticket) {
             assert!(tool_allowed(&rules, &tree, by, ticket, needs) == permits(uses(rules.roles[role]), needs), "an agent is offered exactly the tools it may run");
@@ -546,7 +549,8 @@ fn who_leads_never_works_on_the_model() {
     let worker = 2 + below(3);
     for topology in [&solo, &flat, &threaded] {
         assert!(role_leads(topology, 1), "a thread leads");
-        assert!(!role_leads(topology, worker) && role_uses(topology, worker) == topology.roles[usize::from(worker)].grants, "a worker uses all it is allowed");
+        assert!(!role_leads(topology, worker) && role_uses(topology, worker) == topology.roles[usize::from(worker)].grants | MAY_NOTE, "a worker uses all it is allowed");
+        assert!(permits(role_uses(topology, below(5)), MAY_NOTE), "the memory is offered to every role");
     }
 }
 
@@ -708,7 +712,7 @@ fn what_every_fitting_tree_is_like() {
     let (by, ticket, wanted, from): (u8, u32, u16, u32) = (below(SEATS), kani::any(), kani::any(), kani::any());
     let caller = tree.agents[usize::from(by)];
     if tool_allowed(&rules, &tree, by, ticket, wanted) {
-        assert!(runs_tools(&tree, by, ticket) && wanted & !caller.grants == 0, "a tool is run only by an agent whose role covers it");
+        assert!(runs_tools(&tree, by, ticket) && wanted & !(caller.grants | MAY_NOTE) == 0, "a tool is run only by an agent whose role covers it, but for the memory, which is everybody's");
     }
     if let Some(copy) = write_target(&rules, &tree, by, ticket) {
         assert!(runs_tools(&tree, by, ticket) && permits(caller.grants, MAY_CHANGE) && copy == caller.variant, "a change goes only to the agent's own copy");

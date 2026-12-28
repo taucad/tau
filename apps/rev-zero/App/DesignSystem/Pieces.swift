@@ -107,9 +107,9 @@ struct PieceTile: View {
 
     private func mark(_ isPicked: Bool) -> some View {
         Image(systemName: isPicked ? "checkmark.circle.fill" : "circle")
-            .font(.title2)
             .symbolRenderingMode(.palette)
-            .foregroundStyle(isPicked ? Theme.onAccent : Color.secondary, Theme.accent)
+            .foregroundStyle(isPicked ? Theme.onAccent : Theme.branch, Theme.accent)
+            .styled(.title)
             .padding(Theme.gap)
             .accessibilityHidden(true)
     }
@@ -137,8 +137,8 @@ struct PieceCaption: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 4) {
-                Text(piece.name).font(.subheadline.weight(.medium)).lineLimit(textSize.isAccessibilitySize ? 3 : 1)
-                if piece.isPinned { Image(systemName: "pin.fill").font(.caption2).foregroundStyle(.secondary).accessibilityLabel("Pinned") }
+                Text(piece.name).styled(.name).lineLimit(textSize.isAccessibilitySize ? 3 : 1)
+                if piece.isPinned { Image(systemName: "pin.fill").mark(beside: .name).accessibilityLabel("Pinned") }
             }
             Group {
                 switch piece {
@@ -159,9 +159,9 @@ struct PieceCaption: View {
                 case .example(let example): Text(example.detail).lineLimit(textSize.isAccessibilitySize ? nil : 2)
                 }
             }
-            .font(.caption)
-            .foregroundStyle(.secondary)
+            .styled(.detail)
             .multilineTextAlignment(.leading)
         }
+        .surface(.rows)
     }
 }

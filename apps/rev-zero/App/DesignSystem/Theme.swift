@@ -28,12 +28,12 @@ enum Theme {
     /// The hairline around a card that floats.
     static let line = ink(.edge)
     /// Behind a name inside a sentence.
-    static let label = ink(.label)
+    nonisolated static let label = ink(.label)
     /// A line that says something by itself, such as what came of a message.
     static let branch = ink(.branch)
 
     /// How strong each is, `core/src/protocol/style.rs` says.
-    private static func ink(_ shade: Shade) -> Color {
+    private nonisolated static func ink(_ shade: Shade) -> Color {
         let (usual, more) = (shadeStrength(of: shade, hasMoreContrast: false), shadeStrength(of: shade, hasMoreContrast: true))
         return Color(uiColor: UIColor { UIColor(white: $0.userInterfaceStyle == .dark ? 1 : 0, alpha: $0.accessibilityContrast == .high ? more : usual) })
     }

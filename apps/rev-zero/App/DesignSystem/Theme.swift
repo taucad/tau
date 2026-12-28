@@ -1,3 +1,4 @@
+import RevZeroCore
 import SwiftUI
 
 /// Colours, spacing and motion. Black, white and paper, so that the model and the person's own words are the only colour on screen.
@@ -26,11 +27,13 @@ enum Theme {
     /// The hairline around a card that floats.
     static let line = Color.primary.opacity(0.12)
 
+    /// Every measure of a conversation and of the card to write in. The core has them, with proofs of what holds between them.
+    nonisolated static let talk = spacing()
     /// Screen margin.
     static let pad: CGFloat = 16
     /// Between neighbouring things.
     static let gap: CGFloat = 12
-    static let cardRadius: CGFloat = 26
+    static let cardRadius = CGFloat(talk.cardRadius)
     /// The assistant's bar on a wide screen, where the whole width would be a long way to look.
     static let barWidth: CGFloat = 640
     /// The project list beside a model. `columns` in the core counts on it.
@@ -40,7 +43,7 @@ enum Theme {
     /// The model in a row of the project list.
     static let picture: CGFloat = 48
     /// Every round button, and the smallest thing a finger is asked to hit.
-    static let target: CGFloat = 44
+    static let target = CGFloat(talk.target)
     /// What is seen of a small button inside a card. Its target is still the full size.
     static let chip: CGFloat = 36
 
@@ -56,6 +59,8 @@ extension EnvironmentValues {
     @Entry var window = CGSize.zero
     /// The window reaches the top of the screen with nothing above it, as on a phone on its side.
     @Entry var isAtTop = false
+    /// The sessions that can be named in what is said, and opened by that name.
+    @Entry var sessions: Team?
     /// A panel stands beside the model. Otherwise it is a sheet over the lower half.
     @Entry var isPanelBeside = false
     /// In that sheet.

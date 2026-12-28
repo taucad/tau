@@ -71,8 +71,12 @@ nonisolated struct ChatEntry: Codable, Identifiable, Hashable, Sendable {
     var author: String?
     /// What was done before this was said.
     var work: WorkLog?
+    /// When it was said. Missing in what is older than this.
+    var at: Date? = .now
     /// Answers to a question that the person can tap.
     var choices: [Choice]?
+    /// Where the person wrote it, when an agent passed it on to this conversation.
+    var forwarded: Forwarded?
 
     struct Choice: Codable, Hashable, Sendable {
         /// What is sent when it is tapped.

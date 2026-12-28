@@ -22,9 +22,19 @@ nonisolated struct Attachment: Identifiable, Hashable, Sendable {
 
     @concurrent static func make(from data: Data) async -> Attachment? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-              let picture = jpeg(source, side: 1_280), let preview = jpeg(source, side: 256)
+              let picture = jpeg(source, side: 1_280), let preview = jpeg(source, side: previewSide(of: source))
         else { return nil }
         return Attachment(data: picture, preview: preview)
+    }
+
+    /// The composer fills a square with it, so the shorter side has to be sharp: a picture of a phone's screen is twice as
+    /// long as it is wide.
+    private static func previewSide(of source: CGImageSource) -> Int {
+        let short = 3 * Int(Theme.talk.pictureMost)
+        let facts = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+        guard let width = facts?[kCGImagePropertyPixelWidth] as? Int, let height = facts?[kCGImagePropertyPixelHeight] as? Int, min(width, height) > 0
+        else { return short }
+        return min(1_280, short * max(width, height) / min(width, height))
     }
 
     private static func jpeg(_ source: CGImageSource, side: Int) -> Data? {

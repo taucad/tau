@@ -177,11 +177,11 @@ struct ProjectScreen: View {
         return isInPanel ? .panel : .bar
     }
 
-    /// What the buttons on both sides leave: one on the left, and two or three on the right.
+    /// What the buttons on both sides leave: one on the left, and on the right one over a conversation, or else two or three.
     private var titleWidth: CGFloat {
         // The bar goes on over a panel.
         let bar = size.width + (isPanelBeside && (app.isAtSessions || app.panel != nil && !isTalking) ? Theme.panelWidth : 0)
-        return min(max(bar - (isRoomOpen ? 200 : 250), 90), 360)
+        return min(max(bar - (isTalking ? 150 : isRoomOpen ? 200 : 250), 90), 360)
     }
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
@@ -202,8 +202,13 @@ struct ProjectScreen: View {
             .environment(app)
             .environment(\.colorScheme, scheme)
         }
-        // In the room its title holds these two, so that the size and the way out never lose their place.
-        if let visit, isRoomOpen {
+        if isTalking {
+            // The conversation covers the model, so what acts on the model waits until it is in sight again.
+            if let team, !team.sessions(of: 0).isEmpty {
+                ToolbarItem(placement: .topBarTrailing) { SessionsButton(team: team) }
+            }
+        } else if let visit, isRoomOpen {
+            // In the room its title holds undo and redo, so that the size and the way out never lose their place.
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Place again", systemImage: "viewfinder") { if let camera = visit.camera { visit.room.placeAgain(with: camera) } }
             }
@@ -213,7 +218,7 @@ struct ProjectScreen: View {
                 Button("Redo", systemImage: "arrow.uturn.forward") { document.redo() }.disabled(!document.canRedo)
             }
         }
-        if RoomCamera.isSupported {
+        if RoomCamera.isSupported, !isTalking {
             ToolbarSpacer(.fixed, placement: .topBarTrailing)
             ToolbarItem(placement: .topBarTrailing) {
                 Toggle(isOn: Binding(get: { app.isInRoom }, set: { app.isInRoom = $0 })) { // NATIVE: filled while it is on
@@ -224,6 +229,8 @@ struct ProjectScreen: View {
             }
         }
     }
+
+    private var team: Team? { app.agent.team.flatMap { $0.project == document.id && !document.project.chat.isEmpty ? $0 : nil } }
 
     private func export(_ format: ExportFormat) {
         isExporting = true

@@ -57,6 +57,7 @@ mod room;
 #[cfg(feature = "scene")]
 mod scene;
 mod sign_in;
+mod spacing;
 mod storage;
 mod style;
 mod talk;

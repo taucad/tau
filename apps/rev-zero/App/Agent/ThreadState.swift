@@ -57,22 +57,10 @@ extension Team {
         [.working, .waitingOnYou].contains(state(of: member)) || sessions(of: member.id).contains(where: isLive)
     }
 
-    /// The sessions that each request of a conversation was shared out to, by the last thing that was said about it.
-    func branches(of id: UInt32, in chat: [ChatEntry]) -> [ChatEntry.ID: [TeamMember]] {
-        var (branches, waiting) = ([ChatEntry.ID: [TeamMember]](), sessions(of: id))
-        guard !waiting.isEmpty else { return [:] }
-        var request: ChatEntry.ID?
-        for (place, entry) in chat.enumerated() {
-            if entry.role == .person { request = entry.id }
-            let isLast = place == chat.count - 1
-            guard isLast || chat[place + 1].role == .person else { continue }
-            // The request that began a project is written down after its sessions were started. What belongs to no request
-            // any more stands at the end.
-            let its = waiting.filter { $0.request == request || $0.request == nil || isLast }
-            if !its.isEmpty { branches[entry.id] = its }
-            waiting.removeAll { member in its.contains { $0 === member } }
-        }
-        return branches
+    /// A session by any number it ever had.
+    func session(numbered id: UInt32) -> TeamMember? {
+        guard id != 0 else { return nil }
+        return member(id) ?? members.first { $0.former.contains(id) }
     }
 
     /// One line about a session: how far its tasks are, and what it does or did.
@@ -110,7 +98,7 @@ extension Team {
 
     /// Without the marks that a model writes for bold words and headings.
     private static func firstLine(of text: String) -> String {
-        let line = text.split(whereSeparator: \.isNewline).first.map(String.init) ?? text
+        let line = (text.split(whereSeparator: \.isNewline).first.map(String.init) ?? text).withoutSessionLinks
         return line.replacing(/[*`#]/, with: "").trimmingCharacters(in: .whitespaces)
     }
 }

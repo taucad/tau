@@ -255,14 +255,19 @@ struct ExportedFile: Identifiable {
         case .step: "step"
         case .usdz: "usdz"
         }
-        let safe = name.replacing(/[^\p{L}\p{N} _-]/, with: "").trimmingCharacters(in: .whitespaces)
-        url = .temporaryDirectory.appending(path: "\(safe.isEmpty ? "Model" : safe).\(kind)")
+        url = .temporaryDirectory.appending(path: "\(Self.safe(name)).\(kind)")
         try data.write(to: url, options: .atomic)
+    }
+
+    /// A project's name as that of a file.
+    nonisolated static func safe(_ name: String) -> String {
+        let safe = name.replacing(/[^\p{L}\p{N} _-]/, with: "").trimmingCharacters(in: .whitespaces)
+        return safe.isEmpty ? "Model" : safe
     }
 }
 
 // NATIVE: UIActivityViewController. ShareLink wants the file before the person picks a format.
-private struct ShareSheet: UIViewControllerRepresentable {
+struct ShareSheet: UIViewControllerRepresentable {
     let file: URL
     func makeUIViewController(context: Context) -> UIActivityViewController {
         UIActivityViewController(activityItems: [file], applicationActivities: nil)

@@ -18,11 +18,29 @@ nonisolated struct WorkStep: Codable, Hashable, Identifiable, Sendable {
     var call: String?
 }
 
+/// Words that went from one agent to another, or what one did to another, as one of the two has it. It is written down on
+/// both sides, by the app, so each conversation can say whom it heard from and whom it wrote to.
+nonisolated struct Passed: Codable, Hashable, Identifiable, Sendable {
+    enum Kind: String, Codable, Sendable { case task, words, report, question, stop, resolve }
+
+    var id = UUID()
+    var kind: Kind
+    /// Whether it went out from here, and did not come in.
+    var isSent: Bool
+    /// The other one. `0` is the project's own conversation.
+    var other: UInt32
+    /// What the other one was called then. It may be gone by now.
+    var title: String
+    /// Empty when it is what stands above: a report is the last thing its session said.
+    var text = ""
+}
+
 /// Everything that was done for one request.
 nonisolated struct WorkLog: Codable, Hashable, Sendable {
     var start = Date.now
     var end: Date?
     var steps: [WorkStep] = []
+    var passed: [Passed]?
 
     /// More than one request may take. The oldest make room.
     private static let limit = 80
@@ -50,9 +68,11 @@ nonisolated struct WorkLog: Codable, Hashable, Sendable {
         ))
     }
 
+    mutating func pass(_ new: Passed) { passed = (passed ?? []) + [new] }
+
     /// The work is over. `nil` when there is nothing to show of it.
     var closed: WorkLog? {
-        guard !steps.isEmpty else { return nil }
+        guard !steps.isEmpty || passed != nil else { return nil }
         var log = self
         log.end = .now
         for place in log.steps.indices where log.steps[place].end == nil {

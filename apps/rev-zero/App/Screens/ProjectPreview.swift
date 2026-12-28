@@ -136,7 +136,9 @@ struct DeleteQuestion: ViewModifier {
 
 extension View {
     /// A long hold picks it up and shows it larger, with what can be done to it.
-    func picksUp(_ piece: Piece.ID, in place: ProjectPlace) -> some View { modifier(PicksUp(piece: piece, place: place)) }
+    func picksUp(_ piece: Piece.ID, in place: ProjectPlace, isEnabled: Bool = true) -> some View {
+        modifier(PicksUp(piece: piece, place: place, isEnabled: isEnabled))
+    }
 
     /// Asks before a project is deleted.
     func deletesProject(_ doomed: Binding<Project?>) -> some View { modifier(DeleteQuestion(doomed: doomed)) }
@@ -145,17 +147,19 @@ extension View {
 private struct PicksUp: ViewModifier {
     let piece: Piece.ID
     let place: ProjectPlace
+    let isEnabled: Bool
     @Environment(AppModel.self) private var app
 
     func body(content: Content) -> some View {
         content
-            .gesture(Hold { app.pickUp(piece, from: place) })
-            .accessibilityAction(named: "Show preview") { app.pickUp(piece, from: place) }
+            .gesture(Hold(isEnabled: isEnabled) { app.pickUp(piece, from: place) })
+            .accessibilityActions { if isEnabled { Button("Show preview") { app.pickUp(piece, from: place) } } }
     }
 }
 
 /// The system's own recognizer for a hold, which leaves scrolling, swiping and tapping alone until it is one.
 private struct Hold: UIGestureRecognizerRepresentable {
+    let isEnabled: Bool
     let action: () -> Void
 
     func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
@@ -166,6 +170,8 @@ private struct Hold: UIGestureRecognizerRepresentable {
         recognizer.delegate = context.coordinator
         return recognizer
     }
+
+    func updateUIGestureRecognizer(_ recognizer: UILongPressGestureRecognizer, context: Context) { recognizer.isEnabled = isEnabled }
 
     func handleUIGestureRecognizerAction(_ recognizer: UILongPressGestureRecognizer, context: Context) {
         guard recognizer.state == .began else { return }

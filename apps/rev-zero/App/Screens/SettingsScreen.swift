@@ -3,13 +3,19 @@ import SwiftUI
 /// The parts of the settings. To add one, name it here, put it in a group and give it a page in `content`. The list,
 /// the two columns of an iPad and the assistant's knowledge of what is there all follow from it.
 enum SettingsPage: String, CaseIterable, Identifiable {
-    case account, usage, credit, assistant, models, appearance, privacy, speed, about
+    case account, usage, credit, assistant, models, appearance, privacy, speed, flags, about
 
     /// Parts that belong together stand together. The account has the row at the top.
-    static let groups: [[SettingsPage]] = [[.usage, .credit], [.assistant, .models, .appearance], [.privacy, .speed, .about]]
+    static let groups: [[SettingsPage]] = [[.usage, .credit], [.assistant, .models, .appearance], [.privacy, .speed, .flags, .about]]
 
     var id: String { rawValue }
-    var title: String { self == .models ? "Models on this device" : rawValue.capitalized }
+    var title: String {
+        switch self {
+        case .models: "Models on this device"
+        case .flags: "Feature flags"
+        default: rawValue.capitalized
+        }
+    }
 
     var symbol: String {
         switch self {
@@ -21,6 +27,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .appearance: "circle.lefthalf.filled"
         case .privacy: "hand.raised"
         case .speed: "stopwatch"
+        case .flags: "flag"
         case .about: "info.circle"
         }
     }
@@ -44,6 +51,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .appearance: AppearancePage()
         case .privacy: PrivacyPage()
         case .speed: SpeedPage()
+        case .flags: FeatureFlagsPage()
         case .about: AboutPage()
         }
     }

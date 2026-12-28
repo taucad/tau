@@ -174,6 +174,7 @@ In Rev0:
 - A screen has one row of buttons at the top and one at the bottom, at the same heights everywhere. A button never moves up or down from one screen to the next.
 - The system places the buttons of a navigation bar. A row of our own takes the same measures from `topRow` and `bottomRow` in `App/DesignSystem/Rows.swift`, and adds none of its own above or below.
 - Every button in them is `Theme.target` high.
+- Buttons that belong together share one capsule. In a navigation bar the system draws it around a `ToolbarItemGroup`; in a row of our own it is a `ButtonGroup` of `GroupButton`s, such as those at the left of the bar over a model. What is on is a filled disc inside the capsule. A button that stands alone, such as the way out, is a `RoundButton`.
 - Between the two rows there is only the model. Nothing is stacked below the top row or above the bottom one: no hint, no second row of buttons, no card. The one exception is the way back from a part shown alone (`WholeModelButton`), because without it the rest of the model would seem lost.
 - What a row holds follows what is going on. Over the drawn model the top row has the name and what was done, in the room the size and "Place again". The bottom row has the composer, and in its place what is heard, what is being done, what the assistant answered or what went wrong.
 - What does not fit goes into the title's menu (`ProjectTitle`). The buttons that stay are those that are pressed often, and the way out.
@@ -199,6 +200,8 @@ In Rev0:
 
 - The app starts on a page with every project as a picture, pinned ones first. Before the first project it starts at a new one.
 - One list, by name, each with its model turning beside it: pinned ones first, then the latest, with "View all" for the rest. "Projects" at its top leads back to the page, and "Examples" to that of the examples.
+- At the top right of the page are the search and the choice of what is shown, in one capsule. The search puts its field where the bar to ask in was, above the keyboard, and looks through every project whatever is left out otherwise. The choice says which projects are shown and how they are sorted, and its symbol is filled while some are left out.
+- "Select projects" in the same menu marks several, to pin or delete them at once. The row at the bottom then holds what can be done to them, and the way back.
 - A long hold on a project, in the list or on the page, picks its picture up and shows it on a card with what can be done to it. A tap on the card opens the project, and a touch beside it puts the picture back.
 - A tap on a project on the page takes the same picture straight to the viewer, without the card.
 - The examples are a page of the same parts (`PiecePage`, `PieceTile`), under headings. A tap opens a copy, and a long hold shows the card with that one action. A new page of models uses these parts too.
@@ -213,6 +216,7 @@ In Rev0:
 - On a phone a part opens its page. On an iPad the list stays on the left, and something is always open on the right.
 - Every row does something or says something true. A part with nothing in it is not listed.
 - Changes count at once. There is nothing to save, so closing never loses anything.
+- What most people never need is behind a switch in Feature flags, off at first, and adds nothing anywhere until it is on (D224).
 - What belongs to one project is in that project's settings, under its picture and name: General, Setup and Usage.
 
 ### Conversation

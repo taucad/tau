@@ -10,6 +10,8 @@ import RevZeroCore
 final class TeamMember: Identifiable {
     /// A thread that is opened again gets a new one.
     var id: UInt32
+    /// The numbers it had before, which older messages name it by.
+    var former: [UInt32] = []
     let role: AgentRole
     /// The number of the agent that started it.
     var starter: UInt32
@@ -82,6 +84,7 @@ nonisolated struct TeamRecord: Codable, Sendable {
         var changedAt: Date?
         var log: WorkLog?
         var tasks: [SessionTask]?
+        var former: [UInt32]?
     }
 
     /// What is kept of an agent that has left its seat. A thread can be opened again as it was.
@@ -92,6 +95,8 @@ nonisolated struct TeamRecord: Codable, Sendable {
         var reports: Bool
         /// The person or its starter is done with it. Otherwise it only made room.
         var isResolved: Bool
+        /// It was the person who said so.
+        var isByPerson: Bool?
     }
 
     var tree: Tree
@@ -118,7 +123,7 @@ extension TeamMember {
         TeamRecord.Member(
             id: id, role: role, starter: starter, title: title, model: pick.model, effort: pick.effort.rawValue, chat: chat,
             messages: messages, arrived: arrived, calls: answer?.calls ?? [], results: results.mapValues(\.kept), aside: aside,
-            request: request, changedAt: changedAt, log: log, tasks: tasks
+            request: request, changedAt: changedAt, log: log, tasks: tasks, former: former
         )
     }
 
@@ -135,6 +140,7 @@ extension TeamMember {
         changedAt = record.changedAt ?? .now
         log = record.log
         tasks = record.tasks ?? []
+        former = record.former ?? []
         guard !record.calls.isEmpty else { return }
         answer = Reply(calls: record.calls)
         // What was running when the app ended may have changed the model or not. The agent has to look.

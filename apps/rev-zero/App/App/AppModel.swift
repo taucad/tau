@@ -855,7 +855,7 @@ final class AppModel {
             case nil: "the model"
             }
             lines.append("The person has the project “\(document.project.name)” open and sees \(view).")
-            if let session = self.session { lines.append("The session “\(session.title)” is open beside it.") }
+            if let session = self.session { lines.append("The \((agent.team?.word ?? .session).one) “\(session.title)” is open beside it.") }
             if let idea = document.idea { lines.append("This is an idea of theirs, “\(idea)”, beside the main model. What you change is changed in the idea alone.") }
             if isInRoom { lines.append("The model stands in their room, seen through the camera.") }
             if !showsLines { lines.append("They have turned the lines on its edges off.") }

@@ -184,14 +184,16 @@ The system's own secondary grey is not used: measured on a phone it had 2.9 to 3
 
 The [open composer](#2-quiet-until-touched) in the Claude app measures as follows on a phone 393 points wide. These are sizes to feel at home with, not a drawing to trace.
 
-| Part                | Measured                                                                |
-| ------------------- | ----------------------------------------------------------------------- |
-| Card                | 8 points from the sides of the screen and from the keyboard             |
-| Row below the words | Discs of 36 points, about 9 apart and about 9 from the card's edge      |
-| Order               | Plus, model, then a gap, then conversation, dictation and send          |
-| Colour              | Pale grey behind each control, near-black behind send alone             |
-| Pictures            | A strip above the words, each with its own remove button                |
-| Plus menu           | Rows about 52 points high, a symbol and one word, opening over the card |
+| Part                | Measured                                                                    |
+| ------------------- | --------------------------------------------------------------------------- |
+| Card                | 8 points from the sides of the screen and from the keyboard                 |
+| Row below the words | Discs of 36 points, about 9 apart and about 9 from the card's edge          |
+| Words to the row    | 23 points from the foot of the letters to the discs                         |
+| Model's name        | 13 points, two sizes smaller than the words                                 |
+| Order               | Plus, model, then a gap, then conversation, dictation and send              |
+| Colour              | Pale grey behind each control, near-black behind send alone                 |
+| Pictures            | 80 points, 4 apart, 8 from the card's edge, each with its own remove button |
+| Plus menu           | Rows about 52 points high, a symbol and one word, opening over the card     |
 
 In Rev0:
 
@@ -228,7 +230,7 @@ In Rev0:
 - Every button in them is `Theme.target` high.
 - Buttons that belong together share one capsule. In a navigation bar the system draws it around a `ToolbarItemGroup`; in a row of our own it is a `ButtonGroup` of `GroupButton`s, such as those at the left of the bar over a model. What is on is a filled disc inside the capsule. A button that stands alone, such as the way out, is a `RoundButton`.
 - Between the two rows there is only the model. Nothing is stacked below the top row or above the bottom one: no hint, no second row of buttons, no card. The one exception is the way back from a part shown alone (`WholeModelButton`), because without it the rest of the model would seem lost.
-- What a row holds follows what is going on. Over the drawn model the top row has the name and what was done, in the room the size and "Place again". The bottom row has the composer, and in its place what is heard, what is being done, what the assistant answered or what went wrong.
+- What a row holds follows what is going on. Over the drawn model the top row has the name and what was done, in the room the size and "Place again". Over a conversation, which covers the model, it has the name and one button for all sessions, with a dot when one waits for the person. Undo, redo and the room come back with the model. The bottom row has the composer, and in its place what is heard, what is being done, what the assistant answered or what went wrong.
 - What does not fit goes into the title's menu (`ProjectTitle`). The buttons that stay are those that are pressed often, and the way out.
 - Words in a row are two lines at most, and a tap shows all of them.
 
@@ -274,11 +276,41 @@ In Rev0:
 ### Conversation
 
 - It lies over the model behind a thin veil, so the words and the thing they are about are seen together.
-- The person's words are in a pale bubble on the right. The assistant's are plain text on the left with no bubble, name or picture, because they are the content.
+- The person's words are in a pale teal bubble on the right, everyone else's in a grey one on the left, with no name or picture.
+- [Where everything stands](#where-things-stand) comes from the core. A view in a conversation has no measures of its own.
 - Words keep a contrast of at least 4.5 to 1 over the darkest and lightest model. With Reduce Transparency the veil is nearly solid.
 - A long hold on an answer names the model that wrote it and offers Copy and Report. Neither stands in the conversation itself, so the words stay the quietest thing there.
 - Everything that can be done to a message is under a long hold on it (D215), which lifts the bubble as it is. What the person sent offers Copy. A message that waits offers Send now, Edit and Copy, and its paleness alone says that it waits. There are no buttons, rows or explanations under messages, except where the work cannot go on without the person.
-- A new reply does not pull someone away from what they are reading. Offer a way down instead.
+- A new reply does not pull someone away from what they are reading. A round button with an arrow takes them down.
+- What sessions wrote to each other is one grey line that says from whom and to whom, however many messages there were. A tap opens them in a drawer: which way each went, when, and its first lines.
+- Long words show their first lines, the last one fading, with "Show more". Never fold what would only hide a line.
+- The agents beside the assistant are threads when the team is Threads, and sessions when it is Workers. `TeamWord` has the word, and no screen writes it by itself. This guide says session for both.
+- The sessions a message went to or came from hang on it by an arc. One is named, several are counted ("3 threads"), and a tap opens the session or the list. Nothing else stands on that line, no symbol and no state. Over an answer are all the sessions it rests on: those that reported and those it names. No session stands at one answer twice.
+- A message of the person's that an agent passes on stands in the other conversation as theirs, word for word and with its pictures. Under it an arc and "Forwarded from" say where they wrote it, and a tap goes there. The app copies the words; a model never writes in the person's name.
+- A session that is named in an answer is a small label in the assistant's own words, and a tap opens it. A name that belongs to no session stays plain words.
+- An answer with headings has a bubble for each, so that "Done", "Still working" and "Needs you" are seen before they are read. In a list the words stand in line and the marks beside them.
+- What is written in one session and not sent waits there while the person looks at another.
+
+### Where things stand
+
+`core/src/protocol/spacing.rs` has every measure of a conversation and of the pictures in the composer, with proofs (D230). `Talk` draws both the project's conversation and a session from one list of parts, and asks the core for the room between any two. Change a number there, never in a view.
+
+| Rule                                                     | Measure                                                                                        |
+| -------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| What belongs to one message is closer than anything else | 8 within a message, 16 to the next from the same side, 24 when the side changes                |
+| Sessions are nearest to their own message                | The arc ends 5 from it. Nothing comes between the words and the arc                            |
+| An arc grows from the bubble it belongs to               | At the left under an answer, at the right under the person's words. Above for "came from"      |
+| Words of a list stand in line                            | 24 in, with the mark in that room. 8 between its lines, and between the bubbles of one answer  |
+| Bubbles                                                  | 16 from the edge of the screen, words 16 and 12 inside, corners 22                             |
+| Whose words they are is seen at once                     | The person's leave at least 36 free at the left                                                |
+| Everything that can be tapped is at least 44 high        | The line of sessions is 36 beside its message, and 8 more on the side away from it             |
+| Room for a finger looks empty, so it counts as space     | A quiet line leaves 12 free above and below its words, and that much less stands around it     |
+| A corner inside a corner follows it                      | Pictures stand 8 inside the card of 26, so theirs are 18                                       |
+| A row that goes on looks as if it did                    | Pictures are 80, or a little more or less so that the last one in sight is cut near its middle |
+| Done and going on line up                                | One square of 20 for every mark, and the words 8 from it (`Marked`)                            |
+| Folding is worth a tap                                   | Six lines of the person's words, four of a message between sessions, and at least two more     |
+
+In CI every photographed conversation is measured on screen, and the job fails when a part stands elsewhere (`App/App/Ruler.swift`).
 
 ### The room
 

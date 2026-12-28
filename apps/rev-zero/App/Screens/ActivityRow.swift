@@ -6,15 +6,15 @@ struct ActivityRow: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        HStack(spacing: 8) {
+        Marked {
             ProgressView().controlSize(.small)
+        } words: {
             Text(activity.words)
                 .contentTransition(.opacity)
                 .fixedSize(horizontal: false, vertical: true)
             // Its own clock: the system draws the seconds, and nothing here runs for them.
             Text(activity.start, style: .timer)
                 .monospacedDigit()
-            Spacer(minLength: 0)
         }
         .font(.callout)
         .foregroundStyle(.secondary)

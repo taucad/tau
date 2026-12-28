@@ -39,6 +39,8 @@ final class TeamMember: Identifiable {
     var request: ChatEntry.ID?
     /// The message its work goes on for, when that is a later one. The history of the scene says so.
     var cause: ChatEntry.ID?
+    /// What the person has written to it and not sent. It waits here while they look at another session.
+    var draft = Draft()
     /// When it was last started, spoken to or done.
     var changedAt = Date.now
 

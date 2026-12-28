@@ -93,6 +93,13 @@ private struct ArcLine: View {
     var isNearest = true
     var isFurthest = true
 
+    /// Above and below a single name, in the part of the line that touches the message.
+    private var usual: CGFloat { (Theme.talk.sessionsNear - Theme.talk.sessionsWords) / 2 }
+    /// To the message, or half the way to the next name.
+    private var near: CGFloat { isNearest ? usual : Theme.talk.sessionsBetween / 2 }
+    /// The last one has more room for the finger, at the side away from the message.
+    private var far: CGFloat { isFurthest ? usual + Theme.talk.sessionsFar : Theme.talk.sessionsBetween / 2 }
+
     var body: some View {
         Text(words)
             .multilineTextAlignment(isPersons ? .trailing : .leading)
@@ -101,15 +108,15 @@ private struct ArcLine: View {
             // The name of a session, as in the list of them.
             .surface(.rows)
             .padding(isPersons ? .trailing : .leading, Theme.talk.arcWords)
-            .frame(maxWidth: .infinity, minHeight: Theme.talk.sessionsNear, alignment: isPersons ? .trailing : .leading)
+            .frame(maxWidth: .infinity, minHeight: Theme.talk.sessionsWords, alignment: isPersons ? .trailing : .leading)
+            .padding(side == .below ? .top : .bottom, near)
+            .padding(side == .below ? .bottom : .top, far)
             .background(alignment: isPersons ? .trailing : .leading) {
-                Arc(side: side, isMirrored: isPersons, isNearest: isNearest, goesOn: !isFurthest)
-                    .stroke(Theme.branch, style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
+                Arc(side: side, isMirrored: isPersons, isNearest: isNearest, goesOn: !isFurthest, near: near, far: far)
+                    .drawnAsBranch(in: Theme.branch)
                     .frame(width: Theme.talk.arcEnd)
                     .accessibilityHidden(true)
             }
-            // Room for the finger, at the side away from the message.
-            .padding(side == .below ? .bottom : .top, Theme.talk.sessionsFar)
             .contentShape(.rect)
     }
 }
@@ -122,15 +129,19 @@ private struct Arc: Shape {
     let isMirrored: Bool
     let isNearest: Bool
     let goesOn: Bool
+    /// What is empty above and below the name, from the message on.
+    let near: CGFloat
+    let far: CGFloat
 
     nonisolated func path(in area: CGRect) -> Path {
-        let (start, free, far) = (CGFloat(Theme.talk.arcStart), CGFloat(Theme.talk.arcFree), CGFloat(Theme.talk.sessionsFar))
+        let (start, free) = (CGFloat(Theme.talk.arcStart), CGFloat(Theme.talk.arcFree))
         let left = isMirrored ? area.maxX - start : area.minX + start
         let end = isMirrored ? area.minX : area.maxX
         // As if it stood under the message. Over one everything is upside down.
         func height(_ y: CGFloat) -> CGFloat { side == .below ? area.minY + y : area.maxY - y }
         // Beside a name of several lines the round part keeps its size, and the straight one grows.
-        let (first, round, middle) = (isNearest ? free : 0, area.height / 2 - (CGFloat(Theme.talk.sessionsNear) / 2 - free), area.height / 2)
+        let middle = near + (area.height - near - far) / 2
+        let (first, round) = (isNearest ? free : 0, middle - (CGFloat(Theme.talk.sessionsNear) / 2 - free))
         let edge = height(round)
         return Path { path in
             path.move(to: CGPoint(x: left, y: height(first)))
@@ -143,7 +154,7 @@ private struct Arc: Shape {
             )
             guard goesOn else { return }
             path.move(to: CGPoint(x: left, y: edge))
-            path.addLine(to: CGPoint(x: left, y: height(area.height + far)))
+            path.addLine(to: CGPoint(x: left, y: height(area.height)))
         }
     }
 }

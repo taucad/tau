@@ -33,6 +33,9 @@ pub const PERSON_FREE: u32 = 36;
 /// the rest is room for the finger at the side away from it.
 pub const SESSIONS_NEAR: u32 = 36;
 pub const SESSIONS_FAR: u32 = 8;
+/// One line of such a name is this high. Several names on one arc belong together like the parts of one message.
+pub const SESSIONS_WORDS: u32 = 20;
+pub const SESSIONS_BETWEEN: u32 = WITHIN;
 /// A quiet line is as high as a finger needs, and its small words leave this much of it empty above and below them.
 pub const LINE_AIR: u32 = 12;
 /// The arc at the bubble to those words, from the side of the bubble: an even quarter of a round, a little wider than high.
@@ -90,6 +93,12 @@ const _: () = assert!(ARC_FREE >= 4 && ARC_FREE < SESSIONS_NEAR / 2);
 // It is wider than high, and by so little that it looks round.
 const _: () = assert!(ARC_HEIGHT <= ARC_END - ARC_START && ARC_END - ARC_START <= ARC_HEIGHT + 2);
 const _: () = assert!(SESSIONS_NEAR + SESSIONS_FAR >= TARGET);
+// Names on one arc stand closer than a finger likes, but no closer than the 28 that Apple allows, and as wide as the
+// conversation. The first one still stands further from the bubble than from the next name, or as far.
+const _: () = assert!(SESSIONS_WORDS + SESSIONS_BETWEEN >= 28 && SESSIONS_BETWEEN % 2 == 0);
+const _: () = assert!((SESSIONS_NEAR - SESSIONS_WORDS) % 2 == 0 && (SESSIONS_NEAR - SESSIONS_WORDS) / 2 >= SESSIONS_BETWEEN);
+// The round part of an arm begins below the name before it.
+const _: () = assert!(ARC_HEIGHT <= (SESSIONS_WORDS + SESSIONS_BETWEEN) / 2);
 // One line of footnote is 18 high.
 const _: () = assert!(LINE_AIR * 2 + 18 <= TARGET);
 // A message of one line has round ends, and no larger corners than it is high.
@@ -230,6 +239,8 @@ pub struct Spacing {
     pub person_free: f64,
     pub sessions_near: f64,
     pub sessions_far: f64,
+    pub sessions_words: f64,
+    pub sessions_between: f64,
     pub line_air: f64,
     pub arc_start: f64,
     pub arc_end: f64,
@@ -268,6 +279,8 @@ pub fn spacing() -> Spacing {
         person_free: PERSON_FREE.into(),
         sessions_near: SESSIONS_NEAR.into(),
         sessions_far: SESSIONS_FAR.into(),
+        sessions_words: SESSIONS_WORDS.into(),
+        sessions_between: SESSIONS_BETWEEN.into(),
         line_air: LINE_AIR.into(),
         arc_start: ARC_START.into(),
         arc_end: ARC_END.into(),

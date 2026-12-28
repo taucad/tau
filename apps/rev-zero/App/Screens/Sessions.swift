@@ -89,7 +89,7 @@ struct SessionBranches: View {
                 }
             }
             Branch(goesOn: !row.isLast)
-                .stroke(Color.primary.opacity(0.25), style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
+                .drawnAsBranch(in: Color.primary.opacity(0.25))
                 .frame(width: Branch.width)
                 .offset(x: CGFloat(row.lines.count) * Branch.step)
         }

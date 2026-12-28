@@ -176,7 +176,7 @@ pub fn missing(
     // Oldest first, so that a file's older version comes before the delta to it.
     let rank: HashMap<ObjectId, usize> = walk.visited.iter().enumerate().map(|(at, id)| (*id, at)).collect();
     commits.sort_unstable_by_key(|(id, _)| std::cmp::Reverse(rank.get(id).copied()));
-    for (id, known) in commits {
+    for (id, known) in after_parents(&commits) {
         needed.push(Needed { link: Link { kind: Kind::Commit, id: *id }, like: None });
         // The tree before is a help only if the other side has it or gets it.
         let parent = known.parents.first().filter(|_| !shallow.new.contains(id));
@@ -200,6 +200,22 @@ pub fn missing(
         })?;
     }
     Ok(needed)
+}
+
+/// The same commits, each after its first parent. Dates alone do not give that: they can be equal, or wrong.
+fn after_parents<'a>(commits: &[(&'a ObjectId, &'a Known)]) -> Vec<(&'a ObjectId, &'a Known)> {
+    let mut left: HashMap<&ObjectId, &Known> = commits.iter().copied().collect();
+    let mut ordered = Vec::with_capacity(commits.len());
+    for (start, _) in commits {
+        let first = ordered.len();
+        let mut next = Some(*start);
+        while let Some((id, known)) = next.and_then(|id| left.remove_entry(id)) {
+            ordered.push((id, known));
+            next = known.parents.first();
+        }
+        ordered[first..].reverse();
+    }
+    ordered
 }
 
 /// Where to cut so that every one of `wants` comes with `depth` commits of its history, itself included.

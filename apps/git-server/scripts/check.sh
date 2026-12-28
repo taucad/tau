@@ -138,6 +138,13 @@ refused GIT_PUSH_CONFLICT_OFF_LINE git push "$P" "$OPEN:refs/heads/main"
 refused GIT_PUSH_CONFLICT_OFF_LINE git push "$P" "$(git commit-tree "$TREE" -p "$OPEN" -m child):refs/heads/main"
 git push -q "$P" "$OPEN:refs/heads/conflicts/main/device" && ok 'takes a conflict on its own line'
 git push -q "$P" "$(git commit-tree "$TREE" -p main -p "$OPEN" -m landed):refs/heads/main" && ok 'takes the decision'
+SEALS=refs/tau/seals/$(printf '%064d' 7)
+EMPTY=$(git hash-object -t tree -w /dev/null)
+SEAL=$(git commit-tree "$EMPTY" -p main -m seal)
+git push -q "$P" "$SEAL:$SEALS"
+git push -q "$P" "$(git commit-tree "$EMPTY" -p "$SEAL" -p main -m seal):$SEALS" && ok "takes a device's seals"
+refused GIT_PUSH_NOT_FAST_FORWARD git push -f "$P" "$(git commit-tree "$EMPTY" -p main -m other):$SEALS"
+refused GIT_PUSH_REF_DELETION git push "$P" ":$SEALS"
 git checkout -q --orphan log && git rm -rfq . && mkdir events
 echo a >events/1 && git add -A && git commit -qm 1 && git push -q "$P" log:refs/tau/chats/c
 echo b >>events/1 && git commit -qam 2 && git push -q "$P" log:refs/tau/chats/c && ok 'a log grows'
@@ -238,4 +245,5 @@ ok 'and all is there after a restart'
 same tombstone "$(operation tombstone '{}' | jq 'has("purgeAfter")')" true
 refused 410 git ls-remote "$P"
 refused 410 git ls-remote "$SECOND/project.git"
+refused 410 git push "$P" main
 echo 'All agree.'

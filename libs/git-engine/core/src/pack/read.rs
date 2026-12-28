@@ -37,6 +37,12 @@ impl Bases {
             *self.place(offset) = Some((offset, kind, data.clone()));
         }
     }
+
+    fn clear(&self) {
+        for place in &self.places {
+            *place.lock().unwrap_or_else(|poison| poison.into_inner()) = None;
+        }
+    }
 }
 
 /// A stored pack and its index.
@@ -65,6 +71,12 @@ impl<D: AsRef<[u8]>> Pack<D> {
 
     pub fn bytes(&self) -> &[u8] {
         self.data.as_ref()
+    }
+
+    /// Gives back the memory of the objects kept to rebuild others, up to [`Limits::kept_bytes`]. For who keeps a pack
+    /// open after the reading is done.
+    pub fn rest(&self) {
+        self.bases.clear();
     }
 
     /// Checks pack and index against the hashes at their ends.

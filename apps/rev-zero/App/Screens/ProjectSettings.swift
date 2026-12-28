@@ -100,6 +100,7 @@ private struct ProjectGeneral: View {
     @FocusState private var isNaming: Bool
 
     var body: some View {
+        if let source = project.source { GitHubSection(project: project, source: source) }
         Section("Name") {
             TextField("Name", text: $name)
                 .focused($isNaming)
@@ -120,7 +121,6 @@ private struct ProjectGeneral: View {
             LabeledContent("Started") { Text(project.createdAt, format: .dateTime.day().month().year()) }
             LabeledContent("Last changed") { Text(project.updatedAt, format: .relative(presentation: .named)) }
         }
-        if let source = project.source { GitHubSection(project: project, source: source) }
         if app.flags.contains(.debugging) {
             Section {
                 NavigationLink("Debug zip") { DebugZipPage(project: project.id) }

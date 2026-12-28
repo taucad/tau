@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-28T03:08:37.853Z",
+  "updatedAt": "2026-12-28T03:11:48.922Z",
   "ingested": [
     {
       "run": 49192552172,
@@ -24,57 +24,6 @@
       "conclusion": "failure",
       "artifacts": 31,
       "counted": 9174,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 49200372398,
-      "attempt": 1,
-      "event": "workflow_run",
-      "sha": "ff2c4e2b83a86f43c5e4e0689ff119544fa7da99",
-      "at": "2026-12-14T03:10:06Z",
-      "conclusion": "cancelled",
-      "artifacts": 0,
-      "counted": 0,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 49201220302,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-3673",
-      "sha": "26247ecb9f54370097383c04f8c7ff382156b651",
-      "at": "2026-12-14T03:08:56Z",
-      "conclusion": "success",
-      "artifacts": 22,
-      "counted": 25981,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 49202047256,
-      "attempt": 1,
-      "event": "push",
-      "lineage": "push:main",
-      "sha": "61c6d23cc49cf9bc862d26a221a4e4c10acccb55",
-      "at": "2026-12-14T03:09:07Z",
-      "conclusion": "cancelled",
-      "artifacts": 0,
-      "counted": 0,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 49202047365,
-      "attempt": 1,
-      "event": "push",
-      "lineage": "push:main",
-      "sha": "61c6d23cc49cf9bc862d26a221a4e4c10acccb55",
-      "at": "2026-12-14T03:10:02Z",
-      "conclusion": "success",
-      "artifacts": 1,
-      "counted": 1,
       "replayed": 0,
       "rejected": 0
     },
@@ -17137,6 +17086,19 @@
       "conclusion": "success",
       "artifacts": 4,
       "counted": 2955,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 52213272010,
+      "attempt": 1,
+      "event": "merge_group",
+      "lineage": "pr-4171",
+      "sha": "9a2111cfd6c872c2defd7414c9d220d2a337abdd",
+      "at": "2026-12-28T03:10:56Z",
+      "conclusion": "success",
+      "artifacts": 0,
+      "counted": 0,
       "replayed": 0,
       "rejected": 0
     },
@@ -144260,7 +144222,6 @@
     }
   },
   "shadowTimedRuns": [
-    50243617004,
     50243913947,
     50245653680,
     50246504888,
@@ -144659,6 +144620,7 @@
     52211910022,
     52212049666,
     52212521078,
+    52213272010,
     52213620728
   ],
   "quarantineTracks": {

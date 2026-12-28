@@ -127,7 +127,8 @@ enum Demo {
         app.instructions = view.hasPrefix("settings") || view.hasPrefix("project-") ? "My printer has a 0.4 mm nozzle. I use M3 screws." : ""
         app.turn(.debugging, on: view == "project-debug")
         app.turn(.github, on: view.hasPrefix("settings-github") || view == "link-private")
-        app.turn(.signatures, on: view == "settings-signatures")
+        app.turn(.signatures, on: view == "settings-signatures" || view.hasPrefix("settings-github"))
+        app.gitHubKeys.show(["one": .on])
         for project in app.projects where project.name == name || DemoTogether.names.contains(project.name) || Example.all.contains(where: { $0.name == project.name }) { await app.delete(project) }
         app.models.allowed = view == "permission" ? [] : ["Anthropic", "OpenAI"]
         // Written straight away, so CI sees it even if the app then stops.
@@ -1393,9 +1394,10 @@ enum Demo {
         let trial = try keys.tryOut()
         app.signingDevices.show(keys, trial, others: [SigningDevices.Device(id: "ipad", name: "iPad", added: Date(timeIntervalSince1970: 1_797_000_000), isRemoved: false)])
         let who = "Ada <ada@example.com>"
+        let (key, certificate) = try AccountSigningKey.passing(who: who)
         let content = Data("tree 4b825dc642cb6eb9a060e54bf8d69288fbee4904\nauthor \(who) 1798000000 +0000\ncommitter \(who) 1798000000 +0000\n\nMake a cube\n".utf8)
-        try Data(keys.certificate(for: who).utf8).write(to: .documentsDirectory.appending(path: "signing-key.asc"))
-        try keys.sign(version: content).write(to: .documentsDirectory.appending(path: "signed-version"))
+        try Data(certificate.utf8).write(to: .documentsDirectory.appending(path: "signing-key.asc"))
+        try key.sign(content).write(to: .documentsDirectory.appending(path: "signed-version"))
         print("signing: version and seal hold, in the chip: \(keys.isInChip), \(trial.version) and \(trial.seal)") // lint: allow read by CI
     }
 

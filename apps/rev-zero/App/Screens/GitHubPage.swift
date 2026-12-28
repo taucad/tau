@@ -36,10 +36,14 @@ struct GitHubPage: View {
         .sheet(item: $projects.choice) { ModelsInRepository(choice: $0).environment(app) } // NATIVE
         .modifier(Searches(words: $words, isOn: gitHub.repositories.count > 8))
         .task(id: app.account.isSignedIn) { await gitHub.read() }
+        .task(id: gitHub.connections) {
+            guard app.flags.contains(.signatures) else { return }
+            for connection in gitHub.connections { await app.gitHubKeys.settle(connection) }
+        }
         .confirmationDialog("Disconnect \(leaving?.login ?? "GitHub")?", isPresented: Binding(get: { leaving != nil }, set: { if !$0 { leaving = nil } }), titleVisibility: .visible, presenting: leaving) { connection in // NATIVE
             Button("Disconnect", role: .destructive) { Task { await gitHub.disconnect(connection) } }
         } message: { _ in
-            Text("Tau forgets the account, here and on Tau’s website. Nothing on GitHub changes.")
+            Text("Tau forgets the account, here and on Tau’s website, and takes its signing keys off GitHub. Your repositories stay as they are.")
         }
     }
 
@@ -54,7 +58,12 @@ struct GitHubPage: View {
             .disabled(app.gitHub.isBusy)
             .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 12, trailing: 16))
         } footer: {
-            Text("You choose on GitHub which repositories Tau may see.")
+            VStack(alignment: .leading, spacing: 8) {
+                Text("You choose on GitHub which repositories Tau may see.")
+                if app.flags.contains(.signatures) {
+                    Text("Tau also adds a signing key for each of your devices, so GitHub marks your changes as Verified.")
+                }
+            }
         }
     }
 
@@ -92,12 +101,58 @@ struct GitHubPage: View {
                         Button("Disconnect") { leaving = connection }.disabled(app.gitHub.isBusy)
                             .accessibilityLabel("Disconnect \(connection.login)")
                     }
-                    if connection.hasEnded { Text("GitHub has ended this connection. Connect it again.").styled(.detail) }
+                    if connection.hasEnded {
+                        Text("GitHub has ended this connection. Connect it again.").styled(.detail)
+                    } else if let mark = app.gitHubKeys.marks[connection.id] {
+                        MarkLine(connection: connection, mark: mark)
+                    }
                 }
             }
             Button(app.gitHub.connections.contains(where: \.hasEnded) ? "Connect again" : "Add an account") { Task { await app.gitHub.connect() } }
                 .disabled(app.gitHub.isBusy)
         }
+    }
+}
+
+/// How GitHub shows what is sent to an account, and what the person can do about it.
+private struct MarkLine: View {
+    let connection: GitHub.Connection
+    let mark: GitHubKeys.Mark
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        switch mark {
+        case .on:
+            Text("Your changes show as Verified on GitHub.").styled(.detail)
+        case .permission, .deleted:
+            Text("Changes are sent without the Verified mark.").styled(.detail)
+            MarkButton(connection: connection, mark: mark)
+        case .address:
+            Text("To show changes as Verified, turn on “Keep my email address private” on GitHub.").styled(.detail)
+            Link("Open GitHub", destination: Self.addresses)
+        }
+    }
+
+    private static let addresses = URL(string: "https://github.com/settings/emails") ?? Configuration.web
+}
+
+/// Lets Tau add the key, or puts back one that the person deleted.
+struct MarkButton: View {
+    let connection: GitHub.Connection
+    let mark: GitHubKeys.Mark
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        Button("Turn on") {
+            Task {
+                // GitHub shows its page once more, with what is new on it.
+                if mark == .permission { await app.gitHub.connect() }
+                await app.gitHubKeys.settle(connection, again: true)
+                app.gitHubKeys.decline(connection.id)
+            }
+        }
+        .disabled(app.gitHub.isBusy)
+        .accessibilityLabel("Turn on the Verified mark for \(connection.login)")
     }
 }
 

@@ -30,6 +30,8 @@ final class GitHubProjects {
     @ObservationIgnored private var leases: [Lease: (token: String, ends: Date)] = [:]
     @ObservationIgnored private let gitHub: GitHub
     @ObservationIgnored private let account: Account
+    /// What signs for a GitHub account, or nothing where signing is off.
+    @ObservationIgnored var signer: @MainActor (GitHub.Connection.ID) async -> GitHubKeys.Signer? = { _ in nil }
     @ObservationIgnored private let log = Logger(subsystem: "com.taucad.revzero", category: "github")
 
     private struct Lease: Hashable {
@@ -147,6 +149,8 @@ final class GitHubProjects {
         // By its number, because it may have another name by now.
         let place = try await GitHubVersion.find("\(source.repository)", token: token)
         var hasArrived = false
+        let connection = source.connection
+        async let mark = signer(connection)
         for _ in 0..<4 {
             let branches = try readBranches(answer: try await place.answer(to: branchesRequest(also: source.main.name)))
             let isShared = source.sendsToMain == true
@@ -173,7 +177,7 @@ final class GitHubProjects {
             case .create, .move: break
             }
 
-            let change = try await Self.make(project, from: source, at: place)
+            let change = try await Self.make(project, from: source, at: place, signer: await mark)
             let version = change?.version ?? source.version
             // The branch may still lack what went to the other one before.
             guard change != nil || (tip != nil && tip != version) else { return hasArrived ? source.sentWords(name) : "The repository has all of it already." }
@@ -194,15 +198,18 @@ final class GitHubProjects {
         throw GitHubProjectError.unsettled
     }
 
-    @concurrent private nonisolated static func make(_ project: ChangedProject, from source: GitHubSource, at place: GitHubVersion) async throws -> PreparedChange? {
+    @concurrent private nonisolated static func make(_ project: ChangedProject, from source: GitHubSource, at place: GitHubVersion, signer: GitHubKeys.Signer?) async throws -> PreparedChange? {
         let maker = try ChangeMaker(version: source.version, folder: source.folder)
         while let request = maker.request() {
             try maker.receive(answer: try await place.answer(to: request))
         }
         let author = ChangeAuthor(
-            name: source.login, mail: source.mail, time: UInt64(max(0, Date.now.timeIntervalSince1970)), zone: Int16(clamping: TimeZone.current.secondsFromGMT() / 60)
+            name: signer?.name ?? source.login, mail: signer?.mail ?? source.mail, time: UInt64(max(0, Date.now.timeIntervalSince1970)), zone: Int16(clamping: TimeZone.current.secondsFromGMT() / 60)
         )
-        return try maker.make(project: project, author: author, message: "Change \(project.name)\n\nSent from Rev0.\n")
+        guard let change = try maker.make(project: project, author: author, message: "Change \(project.name)\n\nSent from Rev0.\n") else { return nil }
+        let content = change.content()
+        // Sending never waits on the signature: without one GitHub only shows no mark.
+        return try change.finish(content: (try? signer?.sign(content)) ?? content)
     }
 
     // MARK: - Access
@@ -294,7 +301,7 @@ nonisolated struct GitHubSource: Codable, Hashable, Sendable {
     var attempt: Stand?
 
     /// GitHub's own address for the account, which shows nothing private.
-    var mail: String { "\(subject.map { "\($0)+" } ?? "")\(login)@users.noreply.github.com" }
+    var mail: String { gitHubMail(of: login, subject: subject) }
 
     /// The page of what was sent last to Rev0's own branch.
     var page: URL? {

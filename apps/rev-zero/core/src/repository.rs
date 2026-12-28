@@ -5,13 +5,14 @@
 //! else in it, also what Rev0 cannot open, stays as it is to the byte.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use tau_git_engine::commit::{Draft, Person};
 use tau_git_engine::object::{Commit, Mode, entries};
 use tau_git_engine::pack::{Item, build};
 use tau_git_engine::tree::{Side, edit};
 use tau_git_engine::{Kind, Level, MemoryObjects, ObjectId, Objects};
+use tau_git_signing::commit;
 
 use crate::engine::ProjectFile;
 use crate::protocol::{FolderFacts, FolderOffer, folder_offer, stays_inside};
@@ -196,6 +197,33 @@ pub struct ChangedProject {
     pub overrides: HashMap<String, String>,
 }
 
+/// A new version of the repository that can still be signed.
+#[derive(uniffi::Object)]
+pub struct UnsignedChange {
+    content: Vec<u8>,
+    /// Everything GitHub does not have yet, but for the version itself.
+    objects: Vec<(ObjectId, Kind, Vec<u8>)>,
+}
+
+#[uniffi::export]
+impl UnsignedChange {
+    /// The version as Git keeps it, for whoever signs it.
+    pub fn content(&self) -> Vec<u8> {
+        self.content.clone()
+    }
+
+    /// `content` is what [`UnsignedChange::content`] gave, with a signature or as it was. Anything else is refused.
+    pub fn finish(&self, content: Vec<u8>) -> Result<PreparedChange, VersionError> {
+        if !commit::split(&content).is_ok_and(|(unsigned, _)| unsigned == self.content) {
+            return Err(VersionError::Damaged);
+        }
+        let version = ObjectId::of(Kind::Commit, &content);
+        let mut items: Vec<Item<'_>> = self.objects.iter().map(|(id, kind, data)| Item { id: *id, kind: *kind, data, like: None }).collect();
+        items.push(Item { id: version, kind: Kind::Commit, data: &content, like: None });
+        Ok(PreparedChange { version: version.to_string(), pack: build(&items, false, Level::Fast)?.pack })
+    }
+}
+
 /// A new version of the repository, ready to be sent.
 #[derive(uniffi::Record, Clone, Debug, PartialEq, Eq)]
 pub struct PreparedChange {
@@ -269,7 +297,7 @@ impl ChangeMaker {
     }
 
     /// The new version, or `None` when the repository has all of it already.
-    pub fn make(&self, project: ChangedProject, author: ChangeAuthor, message: String) -> Result<Option<PreparedChange>, VersionError> {
+    pub fn make(&self, project: ChangedProject, author: ChangeAuthor, message: String) -> Result<Option<Arc<UnsignedChange>>, VersionError> {
         let base = self.base();
         let root = base.root.ok_or(VersionError::Missing)?;
         let mut made = MemoryObjects::default();
@@ -309,13 +337,12 @@ impl ChangeMaker {
         }
         let person = Person { name: &author.name, mail: &author.mail, time: author.time, zone: author.zone };
         let draft = Draft { tree, parents: &[self.version], author: person, committer: person, message: &message };
-        let version = made.insert(Kind::Commit, draft.write()?);
-        let items: Vec<Item<'_>> = made
+        let objects = made
             .iter()
             .filter(|(id, _)| !base.objects.contains(id).unwrap_or(false))
-            .map(|(id, object)| Item { id: *id, kind: object.kind, data: &object.data, like: None })
+            .map(|(id, object)| (*id, object.kind, object.data.to_vec()))
             .collect();
-        Ok(Some(PreparedChange { version: version.to_string(), pack: build(&items, false, Level::Fast)?.pack }))
+        Ok(Some(Arc::new(UnsignedChange { content: draft.write()?, objects })))
     }
 }
 

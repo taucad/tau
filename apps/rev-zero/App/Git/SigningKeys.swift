@@ -15,25 +15,6 @@ nonisolated struct SigningKeys: Sendable {
     private let lattice: LatticeKey
     private let curve: Curve25519.Signing.PrivateKey
 
-    private nonisolated enum VersionKey: Sendable {
-        case chip(SecureEnclave.P256.Signing.PrivateKey)
-        case keychain(P256.Signing.PrivateKey)
-
-        var publicKey: P256.Signing.PublicKey {
-            switch self {
-            case .chip(let key): key.publicKey
-            case .keychain(let key): key.publicKey
-            }
-        }
-
-        func sign(_ bytes: Data) throws -> Data {
-            switch self {
-            case .chip(let key): try key.signature(for: bytes).rawRepresentation
-            case .keychain(let key): try key.signature(for: bytes).rawRepresentation
-            }
-        }
-    }
-
     private nonisolated enum LatticeKey: Sendable {
         case chip(SecureEnclave.MLDSA65.PrivateKey)
         case keychain(MLDSA65.PrivateKey)
@@ -54,12 +35,6 @@ nonisolated struct SigningKeys: Sendable {
     }
 
     // MARK: - Signing
-
-    /// A key of versions as GitHub and GnuPG take it. `who` is a name and an address.
-    func certificate(for who: String) throws -> String {
-        let request = device.certificate(who: who, at: Self.now)
-        return String(decoding: try request.finish(answer: version.sign(request.toSign())), as: UTF8.self)
-    }
 
     /// A version's content with its signature.
     func sign(version content: Data) throws -> Data {
@@ -99,6 +74,9 @@ nonisolated struct SigningKeys: Sendable {
         ]
     }
 
+    /// This device's word that another of its keys signs for the person, too.
+    func vouch(for statement: Data) throws -> Data { try version.sign(statement) }
+
     /// Whether the key with these public bytes made this signature. A key of seals has two halves, and both must hold.
     static func holds(_ answer: Data, over signed: Data, by key: Data) -> Bool {
         if key.count == 64 {
@@ -130,9 +108,7 @@ nonisolated struct SigningKeys: Sendable {
 
     private init(_ kept: Kept) throws {
         made = kept.made
-        version = kept.isVersionInChip
-            ? .chip(try SecureEnclave.P256.Signing.PrivateKey(dataRepresentation: kept.version))
-            : .keychain(try P256.Signing.PrivateKey(rawRepresentation: kept.version))
+        version = try VersionKey(kept.version, isInChip: kept.isVersionInChip)
         lattice = kept.isLatticeInChip
             ? .chip(try SecureEnclave.MLDSA65.PrivateKey(dataRepresentation: kept.lattice))
             : .keychain(try MLDSA65.PrivateKey(integrityCheckedRepresentation: kept.lattice))
@@ -172,13 +148,9 @@ nonisolated struct SigningKeys: Sendable {
 
     private static func make() throws -> Kept {
         let curve = Curve25519.Signing.PrivateKey().rawRepresentation
-        var kept = Kept(made: now, version: Data(), isVersionInChip: false, lattice: Data(), isLatticeInChip: false, curve: curve)
-        if let access = access(), let key = try? SecureEnclave.P256.Signing.PrivateKey(compactRepresentable: false, accessControl: access) {
-            (kept.version, kept.isVersionInChip) = (key.dataRepresentation, true)
-        } else {
-            kept.version = P256.Signing.PrivateKey(compactRepresentable: false).rawRepresentation
-        }
-        if let access = access(), let key = try? SecureEnclave.MLDSA65.PrivateKey(accessControl: access) {
+        let version = VersionKey.make()
+        var kept = Kept(made: now, version: version.kept, isVersionInChip: version.isInChip, lattice: Data(), isLatticeInChip: false, curve: curve)
+        if let access = VersionKey.access(), let key = try? SecureEnclave.MLDSA65.PrivateKey(accessControl: access) {
             (kept.lattice, kept.isLatticeInChip) = (key.dataRepresentation, true)
         } else {
             kept.lattice = try MLDSA65.PrivateKey().integrityCheckedRepresentation
@@ -186,18 +158,60 @@ nonisolated struct SigningKeys: Sendable {
         return kept
     }
 
-    /// Without a face or a code, because saving happens by itself, also behind a locked screen. Not before the first
-    /// unlock, and never on another device.
-    private static func access() -> SecAccessControl? {
-        guard SecureEnclave.isAvailable else { return nil }
-        return SecAccessControlCreateWithFlags(nil, kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly, .privateKeyUsage, nil)
-    }
-
     private static func read(_ name: String) throws -> Kept? {
         try Keychain.kept(name).map { try JSONDecoder().decode(Kept.self, from: $0) }
     }
 
     private static func name(_ account: String?) -> String { TauService.current.key("signing.\(account ?? "nobody")") }
+}
+
+/// A P-256 key that signs versions: in the Secure Enclave, or in the Keychain where there is none.
+nonisolated enum VersionKey: Sendable {
+    case chip(SecureEnclave.P256.Signing.PrivateKey)
+    case keychain(P256.Signing.PrivateKey)
+
+    static func make() -> VersionKey {
+        if let access = access(), let key = try? SecureEnclave.P256.Signing.PrivateKey(compactRepresentable: false, accessControl: access) { return .chip(key) }
+        return .keychain(P256.Signing.PrivateKey(compactRepresentable: false))
+    }
+
+    /// From what `kept` gave.
+    init(_ kept: Data, isInChip: Bool) throws {
+        self = isInChip
+            ? .chip(try SecureEnclave.P256.Signing.PrivateKey(dataRepresentation: kept))
+            : .keychain(try P256.Signing.PrivateKey(rawRepresentation: kept))
+    }
+
+    var isInChip: Bool { if case .chip = self { true } else { false } }
+
+    /// What the Keychain holds of it. Of a key in the Secure Enclave that is a reference only this chip can use.
+    var kept: Data {
+        switch self {
+        case .chip(let key): key.dataRepresentation
+        case .keychain(let key): key.rawRepresentation
+        }
+    }
+
+    var publicKey: P256.Signing.PublicKey {
+        switch self {
+        case .chip(let key): key.publicKey
+        case .keychain(let key): key.publicKey
+        }
+    }
+
+    func sign(_ bytes: Data) throws -> Data {
+        switch self {
+        case .chip(let key): try key.signature(for: bytes).rawRepresentation
+        case .keychain(let key): try key.signature(for: bytes).rawRepresentation
+        }
+    }
+
+    /// Without a face or a code, because saving happens by itself, also behind a locked screen. Not before the first
+    /// unlock, and never on another device.
+    static func access() -> SecAccessControl? {
+        guard SecureEnclave.isAvailable else { return nil }
+        return SecAccessControlCreateWithFlags(nil, kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly, .privateKeyUsage, nil)
+    }
 }
 
 // MARK: - Trying them

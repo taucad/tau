@@ -30,41 +30,42 @@ final class SigningDevices {
         if isShown { return }
         #endif
         problem = nil
-        if account.isSignedIn, account.id == nil { await account.loadName() }
-        let owner = account.isSignedIn ? account.id : nil
-        // Without knowing whose they are, the keys would be made for nobody.
-        guard owner != nil || !account.isSignedIn else {
-            problem = message(for: AccountError.unreachable)
-            return
-        }
         do {
-            var own = try await Self.work { try SigningKeys.own(for: owner) }
-            keys = own
-            let used = own
-            trial = try await Self.work { try used.tryOut() }
-            guard let owner else {
+            if try await listed() == nil {
+                keys = try await Self.work { try SigningKeys.own(for: nil) }
                 (others, isListed) = ([], false)
-                return
             }
-            var devices = try await list()
-            if devices.contains(where: { $0.id == own.device.id() && $0.isRemoved }) {
-                // It was removed from another device and is in use again. The old keys never come back.
-                own = try await Self.work { try SigningKeys.renew(for: owner) }
-                keys = own
-            }
-            if !devices.contains(where: { $0.id == own.device.id() }) {
-                let (new, label) = (own, ThisDevice.name)
-                let body = try await Self.work { try new.joining(owner, as: label) }
-                _ = try await account.answer(to: Self.path, sending: body)
-                devices = try await list()
-            }
-            // Someone else may have signed in while this was on its way.
-            guard account.id == owner else { return }
-            isListed = devices.contains { $0.id == own.device.id() && !$0.isRemoved }
-            others = devices.filter { $0.id != own.device.id() && !$0.isRemoved }
+            if let used = keys { trial = try await Self.work { try used.tryOut() } }
         } catch {
             if !Task.isCancelled { problem = message(for: error) }
         }
+    }
+
+    /// This device's keys and whose they are, once it is on the account's list. Nothing while nobody is signed in.
+    func listed() async throws -> (keys: SigningKeys, owner: String)? {
+        guard account.isSignedIn else { return nil }
+        if account.id == nil { await account.loadName() }
+        // Without knowing whose they are, the keys would be made for nobody.
+        guard let owner = account.id else { throw AccountError.unreachable }
+        var own = try await Self.work { try SigningKeys.own(for: owner) }
+        keys = own
+        var devices = try await list()
+        if devices.contains(where: { $0.id == own.device.id() && $0.isRemoved }) {
+            // It was removed from another device and is in use again. The old keys never come back.
+            own = try await Self.work { try SigningKeys.renew(for: owner) }
+            keys = own
+        }
+        if !devices.contains(where: { $0.id == own.device.id() }) {
+            let (new, label) = (own, ThisDevice.name)
+            let body = try await Self.work { try new.joining(owner, as: label) }
+            _ = try await account.answer(to: Self.path, sending: body)
+            devices = try await list()
+        }
+        // Someone else may have signed in while this was on its way.
+        guard account.id == owner else { throw CancellationError() }
+        isListed = devices.contains { $0.id == own.device.id() && !$0.isRemoved }
+        others = devices.filter { $0.id != own.device.id() && !$0.isRemoved }
+        return isListed ? (own, owner) : nil
     }
 
     func remove(_ device: Device) async {
@@ -75,13 +76,6 @@ final class SigningDevices {
         } catch {
             problem = message(for: error)
         }
-    }
-
-    /// The key for GitHub, with the name and address GitHub compares.
-    func certificate() async throws -> String? {
-        guard let keys, let email = account.email else { return nil }
-        let name = (account.name ?? email).filter { !"<>".contains($0) && !$0.isNewline }
-        return try await Self.work { try keys.certificate(for: "\(name) <\(email)>") }
     }
 
     #if DEBUG
@@ -103,5 +97,5 @@ final class SigningDevices {
     }
 
     /// The chip takes its time, and the screen must not wait for it.
-    @concurrent private static func work<Value: Sendable>(_ body: @Sendable () throws -> Value) async throws -> Value { try body() }
+    @concurrent static func work<Value: Sendable>(_ body: @Sendable () throws -> Value) async throws -> Value { try body() }
 }

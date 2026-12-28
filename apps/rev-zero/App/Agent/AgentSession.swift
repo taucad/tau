@@ -148,6 +148,9 @@ final class AgentSession {
     @ObservationIgnored private var unsaid: [ChatEntry] = []
     /// For messages that are passed on.
     @ObservationIgnored var sent = SentPictures()
+    /// How far the app is with a project for a request that began without one.
+    @ObservationIgnored private var placing = Placing.idle
+    @ObservationIgnored private var naming: Task<Void, Never>?
     /// The person's choice of a model when this request began.
     @ObservationIgnored private var chosen: String?
     /// The project is about to be left, so nothing that waits may begin.
@@ -531,6 +534,7 @@ final class AgentSession {
             var isDone = isGoingOn ? false : await change(request, within: Self.patience)
             if !isDone, !isGoingOn { isDone = await obey(request, within: end - .now) }
             progress = isDone ? "" : "Thinking"
+            if !isDone, !isGoingOn, !Task.isCancelled { findProject(for: request) }
             let pack = app.content.pack
             // Beside the choice of a model, so that the two wait once. A picture has to be understood, which the words
             // do not show.
@@ -592,6 +596,7 @@ final class AgentSession {
                 // Pictures would be lost on a model here, because none of them sees any.
                 if isAuto, !hasAnswer, request.pictures.isEmpty, Self.isOutOfReach(error) { standIn = app.models.standIn(pack) }
             }
+            await endPlacing()
             // The conversation keeps all of it, also after a stop.
             finishWriting()
             let ending: RequestEnd = isLeaving ? .left : isAnswered ? .answered : Task.isCancelled && !wasCutShort ? .stopped : .failed
@@ -638,6 +643,94 @@ final class AgentSession {
             team?.passOnCopies()
             app.cameToRest(self)
         }
+    }
+
+    // MARK: - Something new
+
+    private func place(_ event: PlacingEvent) -> PlacingEffect {
+        let step = placingStep(state: placing, event: event)
+        placing = step.next
+        return step.effect
+    }
+
+    /// The assistant may think for minutes before it asks for a project. A small model finds the name meanwhile, so that
+    /// the project is there at once: it can be left, and is in the list. When no name comes, the assistant makes it.
+    private func findProject(for request: Request) {
+        // Whoever chose a model on this device was told that nothing leaves it.
+        guard request.standIn == nil, !app.models.isPrivate(app.content.pack, in: own), let words = app.content.pack.naming,
+              place(.began(hasProject: self.document != nil)) == .ask
+        else { return }
+        naming = Task { [weak self] in
+            let name = await self?.name(for: request, words)
+            guard let self, !Task.isCancelled, place(.named(found: name != nil, hasProject: self.document != nil)) == .make, let name else { return }
+            // The assistant makes one when this fails.
+            try? await app.create(named: name, in: self)
+            _ = place(.made(succeeded: self.document != nil))
+            sayUnsaid()
+        }
+    }
+
+    private func name(for request: Request, _ words: [String]) async -> String? {
+        #if DEBUG
+        if Demo.view != nil { return await DemoTogether.nextName() }
+        #endif
+        let pack = app.content.pack
+        let projects = app.projects.prefix(30).map(\.name).joined(separator: "\n")
+        let ask: JSONValue = ["type": "text", "text": .string("<projects>\n\(projects)\n</projects>\n\nThe person says: \(request.words)")]
+        // Another model gets a try when the first one is down.
+        for _ in 0..<2 {
+            guard let pick = app.models.pickForAside(pack, in: own) else { return nil }
+            do {
+                let reply = try await send(
+                    [["role": "user", "content": .array(request.pictures.map(\.block) + [ask])]], to: pick,
+                    as: [["type": "text", "text": .string(words.joined(separator: "\n\n"))]], with: [], atMost: 1_000
+                ) { _ in }
+                return Self.name(in: reply.text)
+            } catch let error where Self.isFailure(of: error) {
+                app.models.rest(pick.model)
+            } catch { return nil }
+        }
+        return nil
+    }
+
+    /// `nil` for a hyphen, which says that nothing new is asked for, and for what cannot be a name.
+    private static func name(in answer: String) -> String? {
+        let name = answer.trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: "-–—.*`\"“”")))
+        guard !name.isEmpty, name.count <= 48, !name.contains(where: \.isNewline), Refusals.reason(for: name) == nil else { return nil }
+        return name
+    }
+
+    /// Returns once no project is being made for the request.
+    func placed() async { if placing == .making { await naming?.value } }
+
+    /// The assistant wants a new project. Returns whether it has the one that was made for it.
+    func takesEarlyProject() async -> Bool {
+        await placed()
+        let effect = place(.newWanted(isEmpty: self.document?.isEmpty ?? true))
+        if effect == .own { naming?.cancel() }
+        return effect == .take
+    }
+
+    /// The assistant opens another project. Returns the one that was made for it, when that has to go.
+    func leavesEarlyProject() async -> Project? {
+        await placed()
+        let effect = place(.otherWanted(isEmpty: self.document?.isEmpty ?? true))
+        if effect == .own { naming?.cancel() }
+        return effect == .replace ? self.document?.project : nil
+    }
+
+    /// What was said in a project that goes belongs to the one that is open now.
+    func bring(_ chat: [ChatEntry]) {
+        unsaid = chat + unsaid
+        sayUnsaid()
+    }
+
+    /// The request is over. A project that is being made is still finished, so that what was said has its place.
+    private func endPlacing() async {
+        await placed()
+        _ = place(.ended)
+        naming?.cancel()
+        naming = nil
     }
 
     /// Write down what the assistant did, also when it goes on by itself.
@@ -1035,14 +1128,14 @@ final class AgentSession {
 
     /// Every request that leaves the device passes here, so none goes out unasked.
     private func send(
-        _ messages: [JSONValue], to pick: ModelPick, as system: [JSONValue], with tools: JSONValue,
+        _ messages: [JSONValue], to pick: ModelPick, as system: [JSONValue], with tools: JSONValue, atMost limit: Int? = nil,
         onText: @escaping @MainActor @Sendable (String) -> Void
     ) async throws -> Reply {
         guard let company = app.models.recipient(of: pick.model) else { throw PermissionError.unnamed }
         guard app.models.allowed.contains(company) else { throw PermissionError.missing(company) }
         let body: JSONValue = [
             "model": .string(pick.model),
-            "max_tokens": .number(Double(app.content.pack.maximumTokens)),
+            "max_tokens": .number(Double(limit ?? app.content.pack.maximumTokens)),
             "stream": true,
             "thinking": ["type": "adaptive", "display": "omitted"],
             "output_config": ["effort": .string(pick.effort.rawValue)],

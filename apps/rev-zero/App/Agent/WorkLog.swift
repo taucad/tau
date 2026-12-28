@@ -163,7 +163,7 @@ extension AgentTool {
     var showsCode: Bool {
         switch self {
         case .writeModel, .writeExactModel, .editModel, .setParameters: true
-        case .writeAssembly, .writeFeatures, .lookUpLibrary, .readModel, .lookAtModel, .createProject, .openProject, .renameProject, .pinProject, .undo, .show, .setAppearance, .setChoices, .setInstructions: false
+        case .writeAssembly, .writeFeatures, .placeBeside, .changeThing, .history, .lookUpLibrary, .readModel, .lookAtModel, .createProject, .openProject, .renameProject, .pinProject, .undo, .show, .setAppearance, .setChoices, .setInstructions: false
         }
     }
 

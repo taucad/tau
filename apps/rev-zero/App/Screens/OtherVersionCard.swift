@@ -64,8 +64,8 @@ struct OtherVersionCard: View {
             }
             .padding(8)
             .frame(minHeight: Theme.target)
-            .background(Theme.fill, in: .rect(cornerRadius: 14))
-            .contentShape(.rect(cornerRadius: 14))
+            .background(Theme.fill, in: .rect(cornerRadius: Theme.pictureRadius))
+            .contentShape(.rect(cornerRadius: Theme.pictureRadius))
         }
         .buttonStyle(.plain)
     }

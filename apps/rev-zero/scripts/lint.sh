@@ -20,6 +20,11 @@ forbid() {
 swift=(--include=*.swift App)
 rust=(--include=*.rs core/src)
 
+# SwiftUI resolves such a colour on its drawing thread, and Swift stops the app when the closure belongs to the main actor.
+if grep -rnE 'UIColor( |\()\{|dynamicProvider:' "${swift[@]}" | grep -vE '@Sendable|extension UIColor'; then
+  printf 'A colour that depends on light and dark needs a closure that is @Sendable.\n\n'
+  failed=1
+fi
 forbid 'fatalError|preconditionFailure|try!|as!|[A-Za-z_)\]]!([ .,)]|$)' 'Never crash on purpose: throw, or return.' "${swift[@]}"
 forbid '@unchecked Sendable|nonisolated\(unsafe\)' 'Shared state belongs to an actor or the main actor.' "${swift[@]}"
 forbid '(^|[^A-Za-z])print\(|NSLog' 'Use Logger.' "${swift[@]}"
@@ -37,6 +42,8 @@ while IFS= read -r file; do styled+=("$file"); done < <(
 )
 forbid '\.font\(|\.fontWeight\(|foregroundStyle\(.*\.(secondary|tertiary)|placeholderText' \
   'Say what the text is for with .styled or .mark (App/AGENTS.md).' /dev/null "${styled[@]}"
+forbid 'cornerRadius: *[1-9]|primary\.opacity|Color\.(orange|gray|secondary)' \
+  'Corners, lines and fills are in Theme, and the core picks them (Corner and Shade in style.rs).' /dev/null "${styled[@]}"
 
 # What words stand on is in the assets, and the core checks that they can be read there. Both have to say the same.
 for pair in Canvas:Canvas Card:Card Person:PersonBubble Assistant:AssistantBubble; do

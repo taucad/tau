@@ -36,7 +36,6 @@ struct PhotoDrawer: View {
     let tray: PhotoTray
     /// How far its top is above the lower margin of the screen, and none before the handle was moved.
     @State private var pulled: CGFloat?
-    @State private var isPlaced = false
     /// The same when the finger took hold of the handle.
     @State private var start: CGFloat?
 
@@ -70,15 +69,11 @@ struct PhotoDrawer: View {
             }
             .frame(width: width, height: height)
             .background(Theme.card)
-            .clipShape(PhotoLook.name == "NoClip" ? AnyShape(Rectangle()) : AnyShape(shape))
+            .clipShape(shape)
             .overlay { shape.strokeBorder(Theme.line).allowsHitTesting(false) }
             .position(x: space.size.width / 2, y: space.size.height - top + (top + space.safeAreaInsets.bottom - margin) / 2)
         }
         .ignoresSafeArea(.keyboard)
-        .task {
-            try? await Task.sleep(for: .milliseconds(PhotoLook.name == "Grow" ? 2000 : 400))
-            isPlaced = true
-        }
         .accessibilityElement(children: .contain)
         .accessibilityAction(.escape, tray.close)
     }
@@ -158,8 +153,6 @@ struct PhotoDrawer: View {
         .animation(Theme.quick, value: tray.picked.count)
     }
 }
-
-enum PhotoLook { static let name = ProcessInfo.processInfo.environment["TRIAL"] ?? "Base" }
 
 /// Takes hold of the drawer.
 // CUSTOM: the photos are another process, and a touch goes through to them wherever nothing is drawn above. So this draws

@@ -5,9 +5,9 @@ import RevZeroCore
 nonisolated enum AgentTopology: String, CaseIterable, Codable, Identifiable, Sendable {
     /// The coordinator alone.
     case solo
-    /// The coordinator leads, and its workers do the work.
+    /// The coordinator leads, its workers do the work, and helpers find things out.
     case flat
-    /// The coordinator leads threads that stay with the project, those lead workers, and the workers do the work.
+    /// The coordinator leads threads that stay with the project and do the work. Both may send helpers to find things out.
     case threaded
 
     var id: String { rawValue }
@@ -21,7 +21,7 @@ nonisolated enum AgentTopology: String, CaseIterable, Codable, Identifiable, Sen
         }
     }
 
-    /// Whether the assistant leads others, and so has no tool for the model itself.
+    /// Whether the assistant leads others, and so leaves the change of the model to them.
     var isLed: Bool { roleLeads(topology: rules, role: AgentRole.coordinator.rawValue) }
 
     /// What Auto takes for a request of this size. One ordinary object is made fastest by one assistant with all the tools:
@@ -56,8 +56,8 @@ nonisolated enum TeamChoice: String, CaseIterable, Codable, Identifiable, Sendab
         switch self {
         case .auto: "Works alone, and leads threads when a design is big"
         case .solo: "One assistant does everything"
-        case .flat: "The assistant only leads. The sessions it starts do all the work, several at a time"
-        case .threaded: "The assistant only leads. Each big part gets a thread of its own that you can open and reply to"
+        case .flat: "The assistant leads. The sessions it starts do the work, several at a time"
+        case .threaded: "The assistant leads. The work is done in threads, one for each big part, that you can open and reply to"
         }
     }
 
@@ -67,12 +67,12 @@ nonisolated enum TeamChoice: String, CaseIterable, Codable, Identifiable, Sendab
 
 /// The roles every topology names, by their place in it.
 nonisolated enum AgentRole: UInt8, CaseIterable, Codable, Sendable {
-    case coordinator, thread, worker, checker
+    case coordinator, thread, worker, helper
 
-    /// Projects from before had five. The third was a builder, and the last two, a reader and an inspector, are a checker.
+    /// Projects from before had five. The third was a builder, and the last two, a reader and an inspector, are a helper.
     init(from decoder: any Decoder) throws {
         let place = try decoder.singleValueContainer().decode(UInt8.self)
-        self = Self(rawValue: place) ?? .checker
+        self = Self(rawValue: place) ?? .helper
     }
 
     /// Its name for the models and in the content pack.
@@ -84,7 +84,7 @@ nonisolated enum AgentRole: UInt8, CaseIterable, Codable, Sendable {
         case .coordinator: "Session"
         case .thread: "Thread"
         case .worker: "Building"
-        case .checker: "Checking"
+        case .helper: "Finding out"
         }
     }
 
@@ -92,7 +92,7 @@ nonisolated enum AgentRole: UInt8, CaseIterable, Codable, Sendable {
     init?(name: String) {
         switch name {
         case "builder": self = .worker
-        case "reader", "inspector": self = .checker
+        case "reader", "inspector": self = .helper
         default:
             guard let role = Self.allCases.first(where: { $0.name == name }) else { return nil }
             self = role
@@ -345,7 +345,7 @@ extension Denial {
         case .notRunning: "Everything is paused."
         case .notAllowed: "You cannot do that to that agent."
         case .notPermitted: "Your role does not allow that."
-        case .tooManyAtOnce: "Too many agents are at work. Wait for one to report first."
+        case .tooManyAtOnce: "Too many agents are at work. Do it yourself if you can, or wait for one to report first."
         case .noRoom: "There is no room for another agent now."
         case .noSuchAgent: "No agent has that number."
         case .gone: "That agent has finished and is not at work."

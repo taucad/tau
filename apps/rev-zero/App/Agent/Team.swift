@@ -87,7 +87,7 @@ final class Team {
         members = record.members.map(TeamMember.init)
         // Two reasons to pause are gone: they asked whether a request may cost more. A project saved during one goes on
         // when the person says so, as after any time away.
-        // A project from before a worker and a checker took the places of three roles keeps everybody it had.
+        // A project from before a worker and a helper took the places of three roles keeps everybody it had.
         let kept = topologyCarried(topology: record.topology)
         var saved = treeCarried(topology: record.topology, tree: record.tree)
         // The person's own pause has one of their bits now. It is written in the project, and `AgentSession.meet` gives it again.
@@ -711,7 +711,7 @@ final class Team {
             let start = await session.opening(for: member)
             member.messages = start.earlier + [["role": "user", "content": .array(start.blocks + member.arrived)]]
             // It has read the model as it is now.
-            if start.showsModel, let document = session.document { member.work = TurnWork(base: document.revision, seen: document.versions) }
+            if start.showsModel, let document = session.document { member.work = TurnWork(base: document.revision, seen: document.versions, own: member.work.own) }
             member.arrived = []
             return
         }
@@ -876,7 +876,6 @@ final class Team {
         note(for: member) { $0.begin(tool.progress, tool.detail(of: call.input), isCode: tool.showsCode, call: call.id) }
         let task = member.running[call.id] ?? Task {
             var work = member.work
-            work.isLeading = roleLeads(topology: topology, role: member.role.rawValue)
             work.isAlone = !members.contains { $0.id != member.id && isAtWork($0.id) }
             let result = await app.run(call, work: &work, in: session)
             member.work = work
@@ -1189,10 +1188,11 @@ final class Team {
 
     private static let nothingToForward = "The person has written nothing here that can be passed on. Say it in your own words."
 
-    /// One that leads can do nothing for the model by itself. When every place is taken and nobody will report to it, it
-    /// waits here for a place, because its model could only ask again. The core says whether one can still become free. If
-    /// not, the model hears that there is no room, so this wait always ends.
+    /// One that leads cannot do the work by itself. When every place is taken and nobody will report to it, it waits here for
+    /// a place, because its model could only ask again. The core says whether one can still become free. If not, the model
+    /// hears that there is no room, so this wait always ends. Everybody else can go on without, and hears that at once.
     private func placeIsFree(for tool: TeamTool, _ input: JSONValue, by member: TeamMember, _ seat: UInt8, _ ticket: UInt32) async {
+        guard roleLeads(topology: topology, role: member.role.rawValue) else { return }
         let role: AgentRole? = switch tool {
         case .startAgent: input["role"]?.string.flatMap(AgentRole.init(name:))
         case .messageAgent: input["agent"]?.number.flatMap { UInt32(exactly: $0) }.flatMap(session(numbered:)).flatMap { $0.aside != nil && $0.role != .thread ? $0.role : nil }

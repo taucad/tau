@@ -82,7 +82,7 @@ enum AgentTool: String, CaseIterable {
         case .readModel: "Read the open model's current text, parameter values and build result, or one file of an assembly."
         case .measureModel: "Measure the open model as it is now: its size, how many separate objects it is, whether it stands, and every fault the app finds. Name a part for the size and place of that part too. It is exact where a picture is not, and changes nothing."
         case .lookAtModel: "See the open model from another side, close up on one part, or cut open. Use it for what the picture you already have cannot show: a hidden side, a small feature, a wall or hollow inside."
-        case .undo: "Take back the last change to the open model. Beside other agents it is the last change you made since you were last spoken to, and only while nobody has changed the same thing since."
+        case .undo: "Take back the last change to the open model. Beside other agents it is the last change you made yourself, and only while nobody has changed the same thing since."
         case .show: "Take the person to a view: the model, its parameters, its parts, the conversation, the room (augmented reality), the list of their projects, the app's settings or the settings of the open project."
         case .setAppearance: "Make the app light, dark, or follow the phone."
         case .setChoices: "Change how the app works, only when the person asks for it: the kernel new models are made with, the model that answers from their next request on and how hard it thinks (in the open project, or in every project when none is open), and whether the viewer draws lines on the model's edges and a grid under it."
@@ -222,7 +222,7 @@ extension AppModel {
                 await delete(early)
             }
             guard let document = session.document else { return .failure("The project did not open.") }
-            work = TurnWork(base: 0, isBrief: work.isBrief, isLeading: work.isLeading, seen: work.seen == nil ? nil : [:])
+            work = TurnWork(base: 0, isBrief: work.isBrief, seen: work.seen == nil ? nil : [:])
             return await report(on: document, work: &work, withSource: true)
         case .pinProject:
             guard let isPinned = input["pinned"]?.bool else { return .failure("Say whether it is pinned.") }
@@ -339,9 +339,11 @@ extension AppModel {
             return look(at: document, from: direction, part: part, expecting: input["expecting"]?.string ?? "")
                 ?? .failure("There is nothing to look at yet.")
         case .undo:
-            // Beside others the newest change of all may be somebody else's, so each takes back only its own.
+            // Beside others the newest change of all may be somebody else's, so each takes back only its own. What it changed
+            // before the project was closed and opened again cannot be told apart any more.
+            work.own.removeAll { !$0.isOf(document) }
             if work.seen != nil, !work.own.isEmpty || !work.isAlone {
-                guard !work.own.isEmpty else { return .failure("You have changed nothing since you were last spoken to, and the newest change may be another agent's. Change back what is meant by yourself, or say in your report what to take back.") }
+                guard !work.own.isEmpty else { return .failure("None of your own changes is left to take back, and the newest change may be another agent's. Change back what is meant by yourself, or say in your report what to take back.") }
                 guard work.takeBack(in: document) else { return await refused("the person or another agent has changed the same since, and that would be lost") }
             } else {
                 guard document.canUndo else { return .failure("There is nothing to undo.") }
@@ -469,8 +471,8 @@ extension AppModel {
         await document.settled()
         work.base = document.revision
         if withSource, work.seen != nil { work.seen = document.versions }
-        var result = ToolResult(text: document.summary(withSource: withSource && !work.isBrief && !work.isLeading), failed: document.failure != nil)
-        guard !result.failed, !document.isEmpty, !work.isLeading else { return result }
+        var result = ToolResult(text: document.summary(withSource: withSource && !work.isBrief), failed: document.failure != nil)
+        guard !result.failed, !document.isEmpty else { return result }
         do {
             let expected = work.expected(at: document.revision)
             result.text += "\n" + (try await document.engine.inspect(source: document.source, overrides: document.overrideList, expected: expected)).report

@@ -65,12 +65,16 @@ final class ModelDocument: Identifiable {
 
     /// What one agent among several changed at once, so that it can take back this and nothing else.
     struct OwnChange {
+        fileprivate weak var document: ModelDocument?
         fileprivate var before: Snapshot
         /// The files and values it wrote, as `versions` names them.
         fileprivate(set) var names: [String]
         /// Their versions before it and after it.
         var was: [String: UInt64]
         var became: [String: UInt64]
+
+        /// Whether it was made since this document was opened. Another one of the same project counts versions anew.
+        func isOf(_ document: ModelDocument) -> Bool { self.document === document }
     }
 
     var id: UUID { project.id }
@@ -378,7 +382,7 @@ final class ModelDocument: Identifiable {
     /// What has changed since `before`, when nobody else came in between.
     func change(since before: Snapshot, _ versions: [String: UInt64]) -> OwnChange {
         let names = Self.differences(before, snapshot)
-        return OwnChange(before: before, names: names, was: versions.filter { names.contains($0.key) }, became: self.versions.filter { names.contains($0.key) })
+        return OwnChange(document: self, before: before, names: names, was: versions.filter { names.contains($0.key) }, became: self.versions.filter { names.contains($0.key) })
     }
 
     /// Put back what one change wrote, and leave everything else as it is now. It is a change like any other, which the

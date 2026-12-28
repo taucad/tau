@@ -893,7 +893,7 @@ final class AgentSession {
         request.standIn == nil && !app.models.isPrivate(app.content.pack, in: own) && hasRoles
     }
 
-    /// Whether the assistant leads others in a request, and so has no tool for the model itself, also before there is a project.
+    /// Whether the assistant leads others in a request, and so leaves the change of the model to them, also before there is a project.
     private func isLeading(_ topology: AgentTopology, _ request: Request) -> Bool { topology.isLed && mayShare(request) }
 
     private var hasRoles: Bool { AgentRole.allCases.allSatisfy { app.content.pack.roles?[$0.name] != nil } }
@@ -1060,7 +1060,7 @@ final class AgentSession {
         // Another model may have heard some of it already, and not have answered.
         messages.append(["role": "user", "content": .array([words] + memory + request.pictures.map(\.block) + heard.flatMap(\.blocks))])
         let isBrief = ModelCatalog.isOnDevice(pick.model) && pack.profile(for: pick.model)?.pictures == false
-        var work = TurnWork(base: self.document?.revision ?? 0, isBrief: isBrief, isLeading: team != nil)
+        var work = TurnWork(base: self.document?.revision ?? 0, isBrief: isBrief)
         var state = turnInitial()
         var check = ModelCheck.sound
         var added = await context(of: self.document?.project)
@@ -1337,9 +1337,10 @@ final class AgentSession {
         let isLeading = team.map { roleLeads(topology: $0.topology, role: member.role.rawValue) } ?? false
         let screen: String? = switch member.role {
         case .coordinator: app.screenDescription(for: member.pick, in: self, isLeading: isLeading)
-        case .thread, .worker, .checker: self.document.map { document in
-            let brief = member.role == .worker ? app.kernelBrief(in: self).map { "\n\($0)" } ?? "" : ""
-            return "<model_now>\n\(document.summary(withSource: !isLeading))\(brief)\n</model_now>"
+        case .thread, .worker, .helper: self.document.map { document in
+            // A helper writes no model.
+            let brief = member.role != .helper ? app.kernelBrief(in: self).map { "\n\($0)" } ?? "" : ""
+            return "<model_now>\n\(document.summary(withSource: true))\(brief)\n</model_now>"
         }
         }
         var blocks: [JSONValue] = screen.map { [["type": "text", "text": .string($0)]] } ?? []
@@ -1375,7 +1376,9 @@ final class AgentSession {
     /// person chose the team for.
     private func words(for role: AgentRole, in topology: Topology, _ pack: ContentPack) -> [String] {
         let isLead = role == .coordinator && roleLeads(topology: topology, role: role.rawValue)
-        let own = isLead ? pack.roles?["lead"] ?? pack.roles?[role.name] : pack.roles?[role.name]
+        // An app from before D243 has threads that only lead, and still reads their words under the name of the role.
+        let named = isLead ? "lead" : role == .thread ? "workingThread" : role.name
+        let own = pack.roles?[named] ?? pack.roles?[role.name]
         var words = (own?.blocks ?? []).filter(pack.instructions.indices.contains).map { pack.instructions[$0] }
         words.append(role.brief(in: topology))
         words += own?.words ?? []

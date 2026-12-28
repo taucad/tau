@@ -14,14 +14,13 @@ struct TurnWork {
     var tried: [String: String]?
     /// Whether results leave out the model's text and pictures, for a model that has no room for them.
     var isBrief = false
-    /// Whether it leads others, who read and measure the model. A result then says only what there is.
-    var isLeading = false
     /// The version of each file and value it last read, where several agents change one model. `nil` when it is alone.
     var seen: [String: UInt64]?
     /// Counts its own changes.
     var changes = 0
-    /// What it changed in this turn beside others, the newest last, for `takeBack`.
+    /// What it changed beside others, the newest last, for `takeBack`. It outlives a turn, because “take that back” begins one.
     var own: [ModelDocument.OwnChange] = []
+    private static let mostKept = 50
     /// Whether nobody else is at work, so that the newest change of all is the one that is meant.
     var isAlone = false
 
@@ -38,7 +37,7 @@ struct TurnWork {
         guard document.revision != revision else { return }
         changes += 1
         guard seen != nil else { return }
-        own.append(document.change(since: before, versions))
+        own = own.suffix(Self.mostKept - 1) + [document.change(since: before, versions)]
         for (name, version) in document.versions where version == document.revision { seen?[name] = version }
     }
 }

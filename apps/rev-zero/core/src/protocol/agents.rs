@@ -21,8 +21,9 @@
 //! 4. An agent is never started with a permission its starter lacks, and runs a tool only while
 //!    its role covers it. Words between agents carry no rights: what an agent does with them is
 //!    its own doing, within its own role.
-//! 5. Whoever can start others leads, and runs no tool that reads, looks at or changes the model
-//!    ([`MODEL_WORK`]). That follows from the role alone, so no topology can say otherwise.
+//! 5. Every agent has every tool, except where the shape of the tree or the person needs a bar
+//!    ([`offers`]). The roles say who starts whom, and with that how deep the tree goes. They do
+//!    not say what an agent is good at: agents settle among themselves who does what.
 //! 6. An agent is named by a number that is never used again, so nothing meant for one that has
 //!    ended reaches the next one in its seat.
 //!
@@ -86,11 +87,13 @@ pub const MAY_STEER: u16 = 1 << 8;
 /// Every permission there is: full access.
 pub const MAY_EVERYTHING: u16 = (1 << 9) - 1;
 
-/// What it takes to make a model or to check one. A role that starts others may hand these on and never uses them itself.
-pub const MODEL_WORK: u16 = MAY_LOOK | MAY_READ | MAY_CHANGE;
+/// What the coordinator of a team hands on and never uses itself: the change of the model, so that the work is done where
+/// the person can follow it, and the coordinator is free to answer them. It still reads, measures and looks. With 0 here
+/// the coordinator of a team changes the model too, and nothing else has to be written differently.
+pub const HANDED_ON: u16 = MAY_CHANGE;
 
-/// What every agent may do in every topology, whatever its role is granted: read and write the project's memory, which is
-/// how the agents of a project know what the others settled.
+/// What every agent may do in every topology, whatever its role is granted: keep notes. All of them read the project's
+/// memory, which is how the agents of a project know what the others settled. Who writes it is in [`offers`].
 pub const ALWAYS: u16 = MAY_NOTE;
 
 /// The bit of one permission in a set of them.
@@ -134,8 +137,8 @@ pub struct RoleRule {
     /// it, and it can be woken again. An agent of any other role is a worker: it has no surface of
     /// its own, and its seat is free the moment its work ends.
     pub durable: bool,
-    /// What it is allowed, one bit for each [`Permission`]. A role that starts others may only hand on the ones in
-    /// [`MODEL_WORK`]: see [`uses`].
+    /// What it is allowed, one bit for each [`Permission`]. The coordinator of a team only hands on the ones in
+    /// [`HANDED_ON`]: see [`uses`].
     pub grants: u16,
 }
 
@@ -190,34 +193,36 @@ fn may_start(rule: RoleRule, role: u8) -> bool {
     usize::from(role) < MAXIMUM_ROLES && rule.starts >> role & 1 == 1
 }
 
-/// Whether a role leads: it starts others, and they do the work on the model.
-pub fn leads(rule: RoleRule) -> bool {
-    rule.starts != 0
+/// Whether a role leads: it is the coordinator, and there are others to do the work. A thread does the work itself, also
+/// where it can start helpers.
+pub fn leads(rules: &Rules, role: u8) -> bool {
+    role == 0 && rules.roles[0].starts != 0
 }
 
 /// The permissions whose tools an agent of this role runs itself: [`ALWAYS`] and all it is allowed, but nothing of
-/// [`MODEL_WORK`] when it leads.
-pub fn uses(rule: RoleRule) -> u16 {
-    ALWAYS | if leads(rule) { rule.grants & !MODEL_WORK } else { rule.grants }
+/// [`HANDED_ON`] when it leads.
+pub fn uses(rules: &Rules, role: u8) -> u16 {
+    let grants = rule(rules, role).grants;
+    ALWAYS | if leads(rules, role) { grants & !HANDED_ON } else { grants }
 }
 
 /// [`uses`] for the host, which offers a model these tools and tells it so.
 #[cfg_attr(not(kani), uniffi::export)]
 pub fn role_uses(topology: &Topology, role: u8) -> u16 {
-    Rules::of(topology).map_or(0, |rules| uses(self::rule(&rules, role)))
+    Rules::of(topology).map_or(0, |rules| uses(&rules, role))
 }
 
 /// Whether a role leads, for the host.
 #[cfg_attr(not(kani), uniffi::export)]
 pub fn role_leads(topology: &Topology, role: u8) -> bool {
-    Rules::of(topology).is_some_and(|rules| leads(self::rule(&rules, role)))
+    Rules::of(topology).is_some_and(|rules| leads(&rules, role))
 }
 
 /// How hard an agent thinks, as a step above the least there is. `asked` is what the one that starts it named, and
 /// `usual` what the person, or the content pack, says for this role.
 ///
 /// - A coordinator that leads always takes the least: it hands work out and passes on what came of it.
-/// - So do the workers it starts itself where it can also start threads. They are for small things, and what needs thought
+/// - So do the helpers it starts itself where it can also start threads. They are for small things, and what needs thought
 ///   gets a thread.
 /// - Every other agent takes what was asked for it, and the usual when nothing was.
 pub fn effort_of(rules: &Rules, starter: u8, role: u8, asked: Option<u8>, usual: u8) -> u8 {
@@ -225,11 +230,11 @@ pub fn effort_of(rules: &Rules, starter: u8, role: u8, asked: Option<u8>, usual:
     let mut threads = false;
     let mut other = 0;
     while other < MAXIMUM_ROLES {
-        threads |= other < rules.count && may_start(root, other as u8) && leads(rules.roles[other]);
+        threads |= other < rules.count && may_start(root, other as u8) && rules.roles[other].starts != 0;
         other += 1;
     }
-    let small = starter == 0 && threads && !leads(rule(rules, role));
-    if (role == 0 && leads(root)) || (role != 0 && small) {
+    let small = starter == 0 && threads && rule(rules, role).starts == 0;
+    if leads(rules, role) || (role != 0 && small) {
         0
     } else {
         match asked {
@@ -303,76 +308,79 @@ pub fn rules_are_sound(rules: &Rules) -> bool {
 
 const THREAD_MAY: u16 = MAY_EVERYTHING & !MAY_STEER;
 const WORKER_MAY: u16 = MAY_LOOK | MAY_READ | MAY_NOTE | MAY_CHANGE;
-const CHECKER_MAY: u16 = MAY_LOOK | MAY_READ | MAY_NOTE;
+const HELPER_MAY: u16 = MAY_LOOK | MAY_READ | MAY_NOTE;
 
 /// The roles every shipped topology has, in the same places, so a project can move from one
-/// topology to another and keep its threads: the coordinator, a thread, a worker and a checker.
+/// topology to another and keep its threads: the coordinator, a thread, a worker and a helper.
 /// `reach` is what the coordinator may start.
 fn standard_roles(reach: u8) -> Vec<RoleRule> {
     let leaf = |grants| RoleRule { layer: 2, starts: 0, peers: false, durable: false, grants };
     vec![
-        // Full access. It uses all of it only where it starts nobody.
+        // Full access. In a team it leaves the change of the model to the others.
         RoleRule { layer: 0, starts: reach, peers: false, durable: true, grants: MAY_EVERYTHING },
-        // Everything but the app itself. It leads, so its workers do what is done to the model.
-        RoleRule { layer: 1, starts: 0b1100, peers: true, durable: true, grants: THREAD_MAY },
-        // Does any work on the model. Its task says which.
+        // Does the work itself, whatever it is, and may send helpers to find something out. That is as deep as it goes.
+        RoleRule { layer: 1, starts: 0b1000, peers: true, durable: true, grants: THREAD_MAY },
+        // Does any work on the model too, for one task, and starts nobody.
         leaf(WORKER_MAY),
-        // The same, but it cannot change the model.
-        leaf(CHECKER_MAY),
+        // Finds out and reports. It changes nothing and starts nobody.
+        leaf(HELPER_MAY),
     ]
 }
 
 /// The coordinator alone, which does everything itself. It starts nobody; threads the project already has can still be
-/// written to, and have workers of their own.
+/// written to, and have helpers of their own.
 #[cfg_attr(not(kani), uniffi::export)]
 pub fn topology_solo() -> Topology {
     Topology { roles: standard_roles(0), limits: Limits { at_once: 4 } }
 }
 
-/// The coordinator leads, and its workers and checkers do the work.
+/// The coordinator leads, its workers do the work, and its helpers find things out.
 #[cfg_attr(not(kani), uniffi::export)]
 pub fn topology_flat() -> Topology {
     Topology { roles: standard_roles(0b1100), limits: Limits { at_once: 4 } }
 }
 
-/// The coordinator leads threads that stay with the project, they lead workers, and only workers do the work. With every
-/// seat in use at once there is a place for a worker beside each of four that lead ([`room_to_lead`]).
+/// The coordinator leads threads that stay with the project and do the work. It and they may send helpers to find things
+/// out. A thread never needs one to finish, so all places may be taken by threads.
 #[cfg_attr(not(kani), uniffi::export)]
 pub fn topology_threaded() -> Topology {
-    Topology { roles: standard_roles(0b1110), limits: Limits { at_once: 8 } }
+    Topology { roles: standard_roles(0b1010), limits: Limits { at_once: 8 } }
 }
 
-/// A topology from before a worker and a checker took the places of a builder, a reader and an inspector: five roles, of
-/// which the last two now are one. Any other is given back as it is.
+/// The shipped topology in place of one from before a worker and a helper took the places of a builder, a reader and an
+/// inspector. Those had five roles, and what the coordinator could start says which of the three it was. Any other is
+/// given back as it is.
 #[cfg_attr(not(kani), uniffi::export)]
 pub fn topology_carried(topology: &Topology) -> Topology {
-    let mut carried = topology.clone();
-    if topology.roles.len() == OLD_ROLES {
-        carried.roles.truncate(usize::from(CHECKER) + 1);
-        for role in &mut carried.roles {
-            role.starts &= (1 << (CHECKER + 1)) - 1;
-        }
+    if topology.roles.len() != OLD_ROLES {
+        topology.clone()
+    } else if topology.roles[0].starts == 0 {
+        topology_solo()
+    } else if topology.roles[0].starts >> THREAD & 1 == 1 {
+        topology_threaded()
+    } else {
+        topology_flat()
     }
-    carried
 }
 
-/// The tree of such a project: who inspected is a checker, and everybody else stays as they are.
+/// The tree of such a project: who inspected is a helper, and everybody else stays as they are.
 #[cfg_attr(not(kani), uniffi::export)]
 pub fn tree_carried(topology: &Topology, tree: Tree) -> Tree {
     let mut tree = tree;
     if topology.roles.len() == OLD_ROLES {
         for agent in &mut tree.agents {
-            if agent.role > CHECKER {
-                agent.role = CHECKER;
-                agent.grants = CHECKER_MAY;
+            if agent.role > HELPER {
+                agent.role = HELPER;
+                agent.grants = HELPER_MAY;
             }
         }
     }
     tree
 }
 
-/// The place of the checker among the shipped roles, and how many roles there were before it.
-const CHECKER: u8 = 3;
+/// The places of the thread and the helper among the shipped roles, and how many roles there were before.
+const THREAD: u8 = 1;
+const HELPER: u8 = 3;
 const OLD_ROLES: usize = 5;
 
 // --------------------------------------------------------------- tools ----
@@ -425,14 +433,7 @@ pub enum ToolKind {
 #[cfg_attr(not(kani), uniffi::export)]
 pub fn tool_needs(tool: ToolKind) -> u16 {
     match tool {
-        ToolKind::CreateProject
-        | ToolKind::OpenProject
-        | ToolKind::RenameProject
-        | ToolKind::PinProject
-        | ToolKind::Show
-        | ToolKind::SetAppearance
-        | ToolKind::SetChoices
-        | ToolKind::SetInstructions => MAY_STEER,
+        ToolKind::CreateProject | ToolKind::OpenProject => MAY_STEER,
         ToolKind::ReadModel | ToolKind::LookUpLibrary | ToolKind::MeasureModel => MAY_READ,
         ToolKind::LookAtModel => MAY_LOOK,
         ToolKind::WriteModel
@@ -445,26 +446,40 @@ pub fn tool_needs(tool: ToolKind) -> u16 {
         ToolKind::StartAgent | ToolKind::Wait | ToolKind::StopAgent | ToolKind::ResolveThread | ToolKind::RenameAgent => MAY_START,
         ToolKind::MessageAgent | ToolKind::ListAgents | ToolKind::ReadAgent | ToolKind::AnswerQuestion | ToolKind::PassQuestion => MAY_MESSAGE,
         ToolKind::AskPerson => MAY_ASK,
-        ToolKind::WriteMemory | ToolKind::ReadMemory | ToolKind::SetTasks => MAY_NOTE,
+        ToolKind::WriteMemory
+        | ToolKind::ReadMemory
+        | ToolKind::SetTasks
+        | ToolKind::RenameProject
+        | ToolKind::PinProject
+        | ToolKind::Show
+        | ToolKind::SetAppearance
+        | ToolKind::SetChoices
+        | ToolKind::SetInstructions => MAY_NOTE,
     }
 }
 
 /// Whether an agent of this role is offered a tool. `sees` is whether its model takes pictures, and `others` whether the
 /// project has threads it may write to, though it starts nobody.
 ///
-/// - It is offered only what its role may use ([`uses`]), so the machine never refuses the kind of tool it was offered.
-/// - Only one that leads starts others. Whoever has somebody can write to them, read them, wait for them and stop them:
-///   nobody can wait for one they cannot reach.
-/// - A model that cannot see still measures.
-/// - The person follows the coordinator by what it says, so it keeps no list of tasks.
+/// Every tool is for everybody, with these bars and no others:
+///
+/// - Who starts whom is the shape of the tree. Whoever starts nobody has nobody to write to, read, wait for or stop, unless
+///   there are `others`.
+/// - The coordinator of a team leaves the change of the model to the others ([`HANDED_ON`]).
+/// - One that is not allowed to change the model finds out and reports ([`only_explores`]), so it changes nothing at all.
+/// - Going to another project takes this one away from everybody, so only the coordinator does it. Only one the person can
+///   write to asks them.
+/// - A model that cannot see gets no pictures, and still measures. The host gives a model on the device a list of its own.
+/// - The coordinator's own steps are shown as they happen, and there is no place for a list of its tasks.
 pub fn offers(rules: &Rules, role: u8, sees: bool, others: bool, tool: ToolKind) -> bool {
     let this = rule(rules, role);
+    let reaches = this.starts != 0 || others;
     usize::from(role) < rules.count.min(MAXIMUM_ROLES)
-        && permits(uses(this), tool_needs(tool))
+        && permits(uses(rules, role), tool_needs(tool))
         && match tool {
             ToolKind::LookAtModel => sees,
             ToolKind::WriteFeatures => false,
-            ToolKind::StartAgent => leads(this),
+            ToolKind::StartAgent => this.starts != 0,
             ToolKind::MessageAgent
             | ToolKind::ListAgents
             | ToolKind::ReadAgent
@@ -473,10 +488,25 @@ pub fn offers(rules: &Rules, role: u8, sees: bool, others: bool, tool: ToolKind)
             | ToolKind::ResolveThread
             | ToolKind::RenameAgent
             | ToolKind::AnswerQuestion
-            | ToolKind::PassQuestion => leads(this) || others,
+            | ToolKind::PassQuestion => reaches,
+            ToolKind::WriteMemory
+            | ToolKind::CreateProject
+            | ToolKind::OpenProject
+            | ToolKind::RenameProject
+            | ToolKind::PinProject
+            | ToolKind::Show
+            | ToolKind::SetAppearance
+            | ToolKind::SetChoices
+            | ToolKind::SetInstructions => !only_explores(this),
             ToolKind::SetTasks => role != 0,
             _ => true,
         }
+}
+
+/// Whether a role is there to find out and report: it is not allowed to change the model. The coordinator of a team is
+/// allowed to, and leaves it to others.
+pub fn only_explores(rule: RoleRule) -> bool {
+    !permits(rule.grants, MAY_CHANGE)
 }
 
 /// [`offers`] for the host. Under a topology that the machine does not read nobody has a tool.
@@ -1022,13 +1052,13 @@ fn current(tree: &Board, slot: u8, ticket: u32, phase: Phase) -> bool {
 
 /// Whether the agent in this seat may run a tool that needs these permissions: its tools are
 /// running now, under this ticket, it holds every one of them that is not for everybody ([`ALWAYS`]), and it does not lead
-/// if any is of [`MODEL_WORK`].
+/// if any is of [`HANDED_ON`].
 pub fn tool_allowed(rules: &Rules, tree: &Board, agent: u8, ticket: u32, needs: u16) -> bool {
     if !current(tree, agent, ticket, Phase::Tools) {
         return false;
     }
     let this = tree.agents[usize::from(agent)];
-    permits(this.grants | ALWAYS, needs) && (needs & MODEL_WORK == 0 || !leads(rule(rules, this.role)))
+    permits(this.grants | ALWAYS, needs) && (needs & HANDED_ON == 0 || !leads(rules, this.role))
 }
 
 /// The copy of the model a change by this agent goes to: 0 for what the person sees, otherwise
@@ -1114,26 +1144,6 @@ pub fn working(tree: &Board) -> u8 {
         slot += 1;
     }
     count
-}
-
-/// Agents that lead and are at work. A coordinator that leads always counts, because it is woken by every report.
-pub fn leading(rules: &Rules, tree: &Board) -> u8 {
-    let mut count = u8::from(leads(rule(rules, 0)));
-    let mut slot = 1;
-    while slot < MAXIMUM_AGENTS {
-        let agent = tree.agents[slot];
-        if at_work(agent.phase) && leads(rule(rules, agent.role)) {
-            count = count.saturating_add(1);
-        }
-        slot += 1;
-    }
-    count
-}
-
-/// Whether one more agent that leads may go to work. Those that lead do no work on the model, so at most half of the places
-/// are theirs. Otherwise they could take all of them, and each would wait for a worker that has no place.
-fn room_to_lead(rules: &Rules, tree: &Board) -> bool {
-    leading(rules, tree) < rules.limits.at_once / 2
 }
 
 /// Whether any agent is at work.
@@ -1800,9 +1810,6 @@ fn inside(rules: &Rules, tree: &mut Board, this: &mut Agent, slot: usize, event:
             if working(tree) >= limits.at_once {
                 return refused(Denial::TooManyAtOnce);
             }
-            if leads(started) && !room_to_lead(rules, tree) {
-                return refused(Denial::TooManyAtOnce);
-            }
             seat(tree, slot, *this, role, started, own, local, None)
         }
 
@@ -1823,10 +1830,6 @@ fn inside(rules: &Rules, tree: &mut Board, this: &mut Agent, slot: usize, event:
             }
             let resting = that.phase == Phase::Resting;
             if resting && working(tree) >= limits.at_once {
-                return refused(Denial::TooManyAtOnce);
-            }
-            // The coordinator has its place always.
-            if resting && receiver != ROOT && leads(rule(rules, that.role)) && !room_to_lead(rules, tree) {
                 return refused(Denial::TooManyAtOnce);
             }
             // When its starter writes to it, its starter is to hear how it ends.

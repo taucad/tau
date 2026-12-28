@@ -1,0 +1,53 @@
+# tau-git
+
+Tau's Git server: it answers clones, fetches and pushes from repositories that live in an object-storage bucket. No
+`git` program runs and nothing is unpacked to disk. It serves the same stored form as `tau-storage`
+([`api-git-core`](../libs/api-git-core)), behind the same signed grant from `tau-api`, so both can serve one repository.
+
+Git's bytes come from [`tau-git-engine`](../../libs/git-engine/core). What may happen is decided by
+[`tau-git-rules`](../../libs/git-engine), generated from a proved model. The server only finds the facts, asks the rule
+and does what it says.
+
+## What happens
+
+| Request      | Steps                                                                                                                                                                                       |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Fetch        | Read the manifest, walk commits from both ends, copy the compressed objects the client lacks                                                                                                |
+| Push         | Name and check every object it brings, ask the rules, store the pack, then replace the manifest if it is still the one the push started from. Two writes to the bucket, one after the other |
+| After a push | List the files of the new version. If there are more than 8 packs, join the newest and delete what no manifest has needed for a while                                                       |
+
+A push starts from the manifest in memory. If another server has replaced it, the bucket refuses the write, and the
+push is decided again on the new one. A push that would be refused is always decided on what the bucket has.
+
+What a machine holds in memory and on disk is a copy, which it can lose at any time.
+
+## What a push may do
+
+`tau-storage` decided this in a shell script inside Git, `pre-receive`. Each of its checks has a counterpart here.
+
+| The script's refusal                                            | Decided by                                               | What the server finds out                                                             |
+| --------------------------------------------------------------- | -------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `GIT_PUSH_NOT_ADMITTED`                                         | The grant: without a valid one there is no answer at all |                                                                                       |
+| `GIT_PUSH_REF_NOT_PUSHABLE`                                     | `admit_ref`: `pushable`                                  | The name is below a folder clients may write, and is no folder of another name        |
+| `GIT_PUSH_REF_DELETION`                                         | `admit_ref`: `removes`                                   | The new value is empty                                                                |
+| `GIT_PUSH_NOT_FAST_FORWARD`                                     | `admit_ref`: `expected`, `forward`                       | The branch is where the client says; its commit is behind the new one                 |
+| `GIT_PUSH_RECORD_REWRITTEN`                                     | `admit_ref`: `log`, `grows`                              | Every event file of a log starts with its old content                                 |
+| `GIT_PUSH_CONFLICT_REF_INVALID`                                 | `admit_ref`: `conflict_space`, `conflict_name`           | The name has a branch and a device                                                    |
+| `GIT_PUSH_CONFLICT_OFF_LINE`                                    | `admit_ref`: `undecided`                                 | The branch's own line brings a commit with an open decision                           |
+| `GIT_PUSH_VERSION_TAG_INVALID`, `…_MOVED`, `…_NUMBER_TAKEN`     | `admit_ref`: `numbered`, `number_free`                   | The tag's record, and whose number it is                                              |
+| `GIT_PUSH_FILE_TOO_LARGE`, `GIT_PUSH_QUOTA`, `GIT_PUSH_CEILING` | `admit_size`                                             | The largest file, the pack's size, and what is left                                   |
+| Git's own `receive.fsckObjects` and connectivity check          | `admit_ref`: `present`                                   | Every object is well formed, and all it refers to is in the push or in the repository |
+| One refusal refuses the whole push                              | `admit_next`                                             |                                                                                       |
+
+When to write and what an unclear answer means is `writer_step`, what to join is `join_pack`, and what may be deleted
+is `may_delete`.
+
+## Work on it
+
+```sh
+cargo clippy --all-targets -- -D warnings
+scripts/check.sh    # against a bucket of its own, with stock Git, isomorphic-git and tau-api's contract
+docker build --file apps/git-server/Dockerfile --target runtime .    # from the root of the repository
+```
+
+`src/config.rs` lists the environment variables. They have the names that `tau-storage` uses.

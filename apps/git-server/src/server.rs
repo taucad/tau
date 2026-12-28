@@ -86,7 +86,7 @@ fn git_answer(kind: &'static str, body: Body) -> Answer {
 }
 
 /// The operation of `/v1/storage/<project>/<operation>`, as a word that numbers may be counted under.
-fn operation<'a>(path: &'a str) -> Option<(&'a str, &'static str)> {
+fn operation(path: &str) -> Option<(&str, &'static str)> {
     let (project, name) = path.strip_prefix("/v1/storage/")?.split_once('/')?;
     let known = ["git-upload-pack", "git-receive-pack", "remove-ref", "derive", "git-read", "tombstone", "preview"];
     Some((project, known.into_iter().find(|known| *known == name)?))
@@ -140,7 +140,8 @@ impl Server {
         let outcome = if result.is_ok() { "ok" } else { "refused" };
         metrics.request_seconds.with_label_values(&[operation, outcome]).observe(begun.elapsed().as_secs_f64());
         result.unwrap_or_else(|refusal| {
-            if refusal.status >= 500 || refusal.cause.is_some() {
+            // A lost race or a restart is no failure: the client comes again.
+            if refusal.status == 500 || refusal.cause.is_some() {
                 let facts = [
                     ("operation", operation.into()),
                     ("projectId", name.into()),
@@ -181,7 +182,7 @@ impl Server {
             "git-receive-pack" => {
                 let most = grant.remaining_bytes.min(limits::REPOSITORY_BYTES) + limits::OVERRUN_BYTES;
                 let read = self.read(request, most, operation);
-                let ((body, is_over), open) = tokio::try_join!(read, service.open(&grant))?;
+                let ((body, is_over), open) = tokio::try_join!(read, service.open_to_write(&grant))?;
                 let length = body.len();
                 service.repositories.metrics.pack_bytes.with_label_values(&["push"]).observe(length as f64);
                 let done = service.push(grant, body, is_over, open).await?;

@@ -101,6 +101,17 @@ impl Service {
         self.repositories.open(&folder, known).await
     }
 
+    /// The repository for a push. Without asking the bucket if this machine holds it, which [`Self::push`] is told.
+    pub async fn open_to_write(&self, grant: &Grant) -> Result<(Snapshot, bool), Refusal> {
+        let folder = grant.folder();
+        if let Some(held) = self.repositories.held(&folder, grant.recorded_generation)
+            && let Ok(open) = self.repositories.open(&folder, Some(held)).await
+        {
+            return Ok((open, true));
+        }
+        Ok((self.open(grant).await?, false))
+    }
+
     pub async fn fetch(self: &Arc<Self>, grant: &Grant, body: Bytes, open: Snapshot) -> Result<Fetched, Refusal> {
         let receipt = self.repair(grant, &open).await;
         let open = Arc::new(open);
@@ -122,14 +133,36 @@ impl Service {
         Ok(Fetched { receipt, head: answer.head, pack: Some(receive) })
     }
 
-    /// Takes in a push. `is_over` says that it had more bytes than were read.
+    /// Takes in a push. `is_over` says that it had more bytes than were read, and `is_held` that `base` may be old.
+    ///
+    /// An old base can only cost time. A push that is accepted on it cannot replace the newer manifest, and one that is
+    /// not accepted is decided again on what the bucket has.
     pub async fn push(
         self: &Arc<Self>,
         grant: Grant,
         body: Bytes,
         is_over: bool,
-        base: Snapshot,
+        (base, is_held): (Snapshot, bool),
     ) -> Result<Pushed, Refusal> {
+        if is_held {
+            let (pushed, is_landed) = self.push_on(grant.clone(), body.clone(), is_over, base).await?;
+            if is_landed {
+                return Ok(pushed);
+            }
+            let base = self.open(&grant).await?;
+            return Ok(self.push_on(grant, body, is_over, base).await?.0);
+        }
+        Ok(self.push_on(grant, body, is_over, base).await?.0)
+    }
+
+    /// The answer, and whether the push changed the repository.
+    async fn push_on(
+        self: &Arc<Self>,
+        grant: Grant,
+        body: Bytes,
+        is_over: bool,
+        base: Snapshot,
+    ) -> Result<(Pushed, bool), Refusal> {
         let had_history = base.manifest().is_some_and(|manifest| {
             manifest.refs.keys().any(|name| name.starts_with("refs/heads/") || name.starts_with("refs/tags/"))
         });
@@ -140,14 +173,14 @@ impl Service {
         if commands.list.is_empty() {
             // `git push` first sends an empty one, to find out whether it may.
             let receipt = self.repair(&grant, &base).await;
-            return Ok(Pushed { receipt, report: Bytes::new(), had_history });
+            return Ok((Pushed { receipt, report: Bytes::new(), had_history }, false));
         }
-        let answer = |receipt, report| Pushed { receipt, report, had_history };
+        let refuse = |report| Ok((Pushed { receipt: None, report, had_history }, false));
         let used = base.manifest().map_or(0, Manifest::pack_bytes);
         let room = grant.remaining_bytes.min(limits::REPOSITORY_BYTES.saturating_sub(used)) + limits::OVERRUN_BYTES;
         if is_over || body.len() as u64 > room {
             let message = format!("fatal: {}\n", push::TOO_MUCH);
-            return Ok(answer(None, commands.report(push::TOO_MUCH, Some("unpacker error"), &message)));
+            return refuse(commands.report(push::TOO_MUCH, Some("unpacker error"), &message));
         }
         let commands = Arc::new(commands);
         let pack = body.slice(commands.pack_at..);
@@ -162,11 +195,11 @@ impl Service {
         let incoming = match incoming {
             Ok(incoming) => Arc::new(incoming),
             Err(Error::TooLarge("object size")) => {
-                return Ok(answer(None, refused(&commands, push::refuse_large_file())));
+                return refuse(refused(&commands, push::refuse_large_file()));
             }
             Err(error) => {
                 let (unpack, message) = push::unpack_failure(error);
-                return Ok(answer(None, commands.report(&unpack, Some("unpacker error"), &message)));
+                return refuse(commands.report(&unpack, Some("unpacker error"), &message));
             }
         };
         self.check_running("This server is restarting; retry the push.")?;
@@ -179,14 +212,15 @@ impl Service {
                 Landed::Already(open) => service.repair(&grant, open).await,
                 Landed::No(_) => None,
             };
+            let is_landed = matches!(landed, Landed::Yes { .. });
             let report = match landed {
                 Landed::No(admission) => refused(&commands, admission),
                 _ => commands.report("ok", None, ""),
             };
-            Ok::<_, Refusal>((receipt, report))
+            Ok::<_, Refusal>((receipt, report, is_landed))
         });
-        let (receipt, report) = landed.await??;
-        Ok(answer(receipt, report))
+        let (receipt, report, is_landed) = landed.await??;
+        Ok((Pushed { receipt, report, had_history }, is_landed))
     }
 
     /// Decides on the push and makes it durable. If another change comes first, decides again on what that one left.

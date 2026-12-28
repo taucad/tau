@@ -1,0 +1,68 @@
+name: Git server
+
+# `apps/git-server`, against a real bucket and used with stock Git and isomorphic-git, and its image. The same files
+# always give the same verdict, so it runs only when one of them changed.
+on:
+  pull_request:
+    paths: &paths
+      - apps/git-server/**
+      - apps/libs/api-git-core/src/advertisement.ts
+      - apps/libs/api-git-core/src/forwarding/contract/**
+      - apps/libs/api-git-core/src/store/manifest.ts
+      - libs/git-engine/core/**
+      - libs/git-engine/rules/**
+      - libs/git-engine/specs/lean/corpus/**
+      - .github/workflows/git-server.yml
+  push:
+    branches: [main]
+    paths: *paths
+
+permissions:
+  contents: read
+
+concurrency:
+  group: git-server-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'push' }}
+
+jobs:
+  check:
+    name: Agrees with Git and with the API
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions: # Required for nrwl/nx-set-shas (in setup-nx) to read workflow runs
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-nx
+        with:
+          save-pnpm-store: 'false'
+      - run: cargo fmt --check
+        working-directory: apps/git-server
+      - run: cargo clippy --locked --release -- -D warnings
+        working-directory: apps/git-server
+      - run: pnpm exec tsc --project apps/git-server
+      - run: apps/git-server/scripts/check.sh
+
+  image:
+    name: Image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            apps/git-server
+            libs/git-engine
+      - run: docker build --file apps/git-server/Dockerfile --target runtime --tag tau-git .
+      - name: It starts, and stops when told to
+        run: |
+          docker run --detach --name tau-git --env TAU_S3_ENDPOINT=http://127.0.0.1:9 --env TAU_S3_BUCKET=public \
+            --env TAU_S3_PRIVATE_BUCKET=private tau-git
+          timeout 20 sh -c 'until docker logs tau-git | grep -q "is ready"; do sleep 0.2; done'
+          docker stop --timeout 20 tau-git
+          docker logs tau-git
+          test "$(docker inspect --format '{{.State.ExitCode}}' tau-git)" = 0

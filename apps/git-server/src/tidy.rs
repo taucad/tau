@@ -5,12 +5,15 @@ use crate::manifest::{Draft, JOINER, ListedPack, Manifest, random_hex};
 use crate::refusal::Refusal;
 use crate::repository::{Known, Repositories, Snapshot, StoredPack, stored_limits};
 use crate::storage::Sort;
-use crate::{clock, limits};
+use crate::{clock, limits, repack};
 use bytes::Bytes;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::io::Write;
 use std::sync::{Arc, OnceLock};
-use tau_git_engine::pack::{self, Choice, Pack};
+use tau_git_engine::history::{self, Needed, Shallow};
+use tau_git_engine::object::{Commit, Link};
+use tau_git_engine::pack::{self, Built, Choice, Pack};
+use tau_git_engine::{Error, ObjectId, Objects};
 use tau_git_rules::{join_pack, may_delete};
 
 /// Joins the newest packs into one, as the rule says, if there are too many. The branches stay as they are, and every
@@ -38,8 +41,8 @@ pub async fn join(repositories: &Repositories, folder: &str) -> Result<Option<Sn
     // Known now, so that the joined pack need not be read for them.
     crate::derive::large_files(repositories, folder, &snapshot).await?;
     let (joined, index) = tokio::task::spawn_blocking({
-        let parts = parts.clone();
-        move || join_parts(&parts)
+        let (parts, snapshot) = (parts.clone(), Snapshot { known: None, packs: snapshot.packs });
+        move || join_parts(&snapshot, &parts)
     })
     .await??;
     let joined = Arc::new(joined);
@@ -91,7 +94,7 @@ pub async fn join(repositories: &Repositories, folder: &str) -> Result<Option<Sn
     }
 }
 
-fn join_parts(parts: &[Arc<StoredPack>]) -> Result<(StoredPack, Bytes), Refusal> {
+fn join_parts(open: &Snapshot, parts: &[Arc<StoredPack>]) -> Result<(StoredPack, Bytes), Refusal> {
     let packs: Vec<&Pack<Bytes>> = parts.iter().map(|part| &part.pack).collect();
     let mut spool = crate::spool::Spool::new(u64::MAX);
     let mut failed = None;
@@ -103,7 +106,12 @@ fn join_parts(parts: &[Arc<StoredPack>]) -> Result<(StoredPack, Bytes), Refusal>
     if let Some(error) = failed {
         return Err(error.into());
     }
-    let bytes = spool.finish()?;
+    let copied = spool.finish()?;
+    let anew = if copied.len() <= limits::REPACKED_BYTES { join_anew(open, &packs)? } else { None };
+    let (bytes, index, hash) = match anew {
+        Some(built) if built.pack.len() < copied.len() => (built.pack.into(), built.index, built.hash),
+        _ => (copied, index, hash),
+    };
     let index = Bytes::from(index);
     let hash: String = hash.iter().map(|byte| format!("{byte:02x}")).collect();
     let pointers: BTreeSet<String> =
@@ -117,6 +125,32 @@ fn join_parts(parts: &[Arc<StoredPack>]) -> Result<(StoredPack, Bytes), Refusal>
     let pack = Pack::open(bytes.clone(), index.clone(), stored_limits())?;
     let pointers = OnceLock::from(Arc::new(pointers.into_iter().collect()));
     Ok((StoredPack { listed, bytes, pack, pointers }, index))
+}
+
+/// The same objects with fresh differences, which history says where to look for. Nothing if there is too much of it.
+fn join_anew(open: &Snapshot, packs: &[&Pack<Bytes>]) -> Result<Option<Built>, Error> {
+    let mut commits = Vec::new();
+    let mut left: HashSet<ObjectId> = HashSet::new();
+    for pack in packs {
+        for (row, id) in pack.index().ids().enumerate() {
+            if left.insert(id) && pack.kind(row)? == tau_git_engine::Kind::Commit {
+                commits.push(id);
+            }
+        }
+    }
+    let inside = |id: &ObjectId| packs.iter().any(|pack| pack.index().find(id).is_some());
+    let mut outside = Vec::new();
+    for id in &commits {
+        let commit = open.need(id)?;
+        outside.extend(Commit::parse(&commit.data)?.parents().filter(|parent| !inside(parent)));
+    }
+    let mut needed = history::missing(open, &commits, &outside, &Shallow::default())?;
+    needed.retain(|needed| left.remove(&needed.link.id));
+    // What no version leads to stays as well.
+    for id in left {
+        needed.push(Needed { link: Link { kind: open.need(&id)?.kind, id }, like: None });
+    }
+    repack::build(open, &needed, &HashSet::new(), limits::REPACKED_BYTES)
 }
 
 /// Deletes what the rule allows. Returns how many bytes of packs are kept that no manifest lists.

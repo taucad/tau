@@ -27,3 +27,5 @@ pub const COMMIT_DEADLINE_MS: u64 = 5 * 60 * 1000;
 pub const GRACE_MS: u64 = 24 * 60 * 60 * 1000;
 /// How long what a manifest stopped listing is kept.
 pub const RETENTION_MS: u64 = 30 * 24 * 60 * 60 * 1000;
+/// Up to how much content packs are compressed anew when they are joined. It is all in memory for that time.
+pub const REPACKED_BYTES: usize = 32 << 20;

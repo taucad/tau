@@ -3,12 +3,14 @@
 //! What the client lacks is found by walking commits from both ends, and sent by copying the compressed bytes of the
 //! stored packs. A client that wants everything gets the packs as they are.
 
-use crate::graph::{self, Cut, Depth};
+use crate::graph::{self, Depth};
+use crate::repack;
 use crate::repository::Snapshot;
 use crate::wire::{Bands, FLUSH, Line, Lines, line, trim};
 use bytes::{Bytes, BytesMut};
 use std::collections::HashSet;
-use tau_git_engine::history;
+use tau_git_engine::history::{self, Needed, Shallow};
+use tau_git_engine::object::Link;
 use tau_git_engine::pack::{self, Choice};
 use tau_git_engine::{Error, ObjectId, Objects, Result};
 
@@ -49,7 +51,7 @@ enum What {
     /// Every object of every listed pack.
     All,
     Only {
-        ids: Vec<ObjectId>,
+        needed: Vec<Needed>,
         /// What the client has for sure and deltas may refer to.
         bases: HashSet<ObjectId>,
     },
@@ -73,10 +75,9 @@ pub fn answer(repository: &Snapshot, body: &[u8]) -> Result<Answer> {
         return Ok(refuse(&format!("upload-pack: not our ref {stranger}")));
     }
     let mut head = BytesMut::new();
-    let mut wants = request.wants.clone();
-    let mut ends = request.ends_now.clone();
+    let mut shallow = Shallow { new: request.ends_now.clone(), old: request.ends_now.clone() };
     if request.depth.is_set() {
-        let found = match graph::boundary(repository, &wants, &request.ends_now, &request.depth) {
+        let found = match graph::boundary(repository, &request.wants, &request.ends_now, &request.depth) {
             Err(Error::Malformed(message)) if message.starts_with("no commits") => return Ok(refuse(message)),
             found => found?,
         };
@@ -85,21 +86,19 @@ pub fn answer(repository: &Snapshot, body: &[u8]) -> Result<Answer> {
         }
         for id in &found.no_longer {
             line(&mut head, format!("unshallow {id}").as_bytes());
-            // The client has this commit and nothing behind it. So it stays an end here, and what is behind it is sent.
-            wants.extend(graph::node(repository, id)?.parents);
+            shallow.new.remove(id);
         }
         head.extend_from_slice(FLUSH);
-        ends.extend(found.ends);
+        shallow.new.extend(found.ends);
         if request.rest.rest.is_empty() {
             // The client wants to know its new ends before it goes on.
             return Ok(Answer { head: head.freeze(), pack: None });
         }
     }
-    let seen = Cut { objects: repository, at: &ends };
-    let Some(haves) = negotiate(&seen, &wants, &request, &mut head)? else {
+    let Some(haves) = negotiate(repository, &request, &mut head)? else {
         return Ok(Answer { head: head.freeze(), pack: None });
     };
-    let what = select(repository, &seen, &wants, &haves, &request, ends.is_empty())?;
+    let what = select(repository, &request, &haves, &shallow)?;
     Ok(Answer { head: head.freeze(), pack: Some(Sending { bands: request.bands, what }) })
 }
 
@@ -111,7 +110,7 @@ fn parse<'a>(repository: &Snapshot, body: &'a [u8]) -> Result<Parsed<'a>> {
     let mut ends_now = HashSet::new();
     let mut depth = Depth::default();
     let mut asked = HashSet::new();
-    while let Some(next) = lines.next() {
+    for next in lines.by_ref() {
         let text = match next {
             Ok(Line::Flush) => break,
             Ok(Line::Text(text)) => String::from_utf8_lossy(trim(text)),
@@ -154,7 +153,7 @@ fn parse<'a>(repository: &Snapshot, body: &'a [u8]) -> Result<Parsed<'a>> {
             "shallow" => match ObjectId::from_hex(value.as_bytes()) {
                 Some(id) => {
                     // One that this side does not know changes nothing here.
-                    if repository.has(&tau_git_engine::object::Link { kind: tau_git_engine::Kind::Commit, id })? {
+                    if repository.has(&Link { kind: tau_git_engine::Kind::Commit, id })? {
                         ends_now.insert(id);
                     }
                     true
@@ -209,16 +208,11 @@ fn first_stranger(repository: &Snapshot, wants: &[ObjectId]) -> Result<Option<Ob
 
 /// Answers what the client says it has. Returns what both have once the pack is to follow, and nothing if the client is
 /// to say more.
-fn negotiate(
-    seen: &Cut<'_>,
-    wants: &[ObjectId],
-    request: &Request<'_>,
-    head: &mut BytesMut,
-) -> Result<Option<Vec<ObjectId>>> {
+fn negotiate(repository: &Snapshot, request: &Request<'_>, head: &mut BytesMut) -> Result<Option<Vec<ObjectId>>> {
     let mut common: Vec<ObjectId> = Vec::new();
     let (mut got_common, mut got_other, mut said_ready) = (false, false, false);
     let mut say = |text: String| line(head, text.as_bytes());
-    let mut enough = Enough { seen, wants, last: None };
+    let mut enough = Enough { repository, wants: &request.wants, last: None };
     for next in (Lines { rest: request.rest.rest }) {
         let text = match next {
             Ok(Line::Text(text)) => trim(text),
@@ -249,7 +243,7 @@ fn negotiate(
             return Ok(Some(common));
         }
         let Some(id) = text.strip_prefix(b"have ").and_then(ObjectId::from_hex) else { break };
-        if seen.contains(&id)? {
+        if repository.contains(&id)? {
             got_common = true;
             common.push(id);
             match request.acks {
@@ -272,7 +266,7 @@ fn negotiate(
 
 /// Whether everything wanted meets something both have, so that asking for more would not make the pack smaller.
 struct Enough<'a> {
-    seen: &'a Cut<'a>,
+    repository: &'a Snapshot,
     wants: &'a [ObjectId],
     /// The answer for this many common objects.
     last: Option<(usize, bool)>,
@@ -289,8 +283,8 @@ impl Enough<'_> {
         let mut answer = !set.is_empty();
         for want in self.wants {
             answer = answer
-                && match graph::peel_to_commit(self.seen, *want)? {
-                    Some(commit) => graph::reaches(self.seen, [commit], &set)?,
+                && match graph::peel_to_commit(self.repository, *want)? {
+                    Some(commit) => graph::reaches(self.repository, [commit], &set)?,
                     None => false,
                 };
         }
@@ -299,28 +293,23 @@ impl Enough<'_> {
     }
 }
 
-fn select(
-    repository: &Snapshot,
-    seen: &Cut<'_>,
-    wants: &[ObjectId],
-    haves: &[ObjectId],
-    request: &Request<'_>,
-    is_whole: bool,
-) -> Result<What> {
+fn select(repository: &Snapshot, request: &Request<'_>, haves: &[ObjectId], shallow: &Shallow) -> Result<What> {
     let Some(manifest) = repository.manifest() else {
-        return Ok(What::Only { ids: Vec::new(), bases: HashSet::new() });
+        return Ok(What::Only { needed: Vec::new(), bases: HashSet::new() });
     };
-    let wanted: HashSet<&ObjectId> = wants.iter().collect();
-    if is_whole && haves.is_empty() && manifest.refs.values().all(|held| wanted.contains(&held.oid)) {
+    let wanted: HashSet<&ObjectId> = request.wants.iter().collect();
+    let is_whole = shallow.new.is_empty() && shallow.old.is_empty() && haves.is_empty();
+    let is_small = repository.packs.len() > 1 && manifest.pack_bytes() <= REPACKED_BYTES as u64 / 4;
+    if is_whole && !is_small && manifest.refs.values().all(|held| wanted.contains(&held.oid)) {
         return Ok(What::All);
     }
-    let needed = history::missing(seen, wants, haves)?;
+    let mut needed = history::missing(repository, &request.wants, haves, shallow)?;
     let mut ids: HashSet<ObjectId> = needed.iter().map(|needed| needed.link.id).collect();
     if request.include_tags {
         // Tags on what is sent, so that the client need not ask again.
         for held in manifest.refs.values() {
             if held.peeled.is_some_and(|target| ids.contains(&target)) {
-                add_tags(repository, held.oid, &mut ids)?;
+                add_tags(repository, held.oid, &mut ids, &mut needed)?;
             }
         }
     }
@@ -330,21 +319,29 @@ fn select(
         true => needed.iter().filter_map(|needed| needed.like).filter(|id| !ids.contains(id)).collect(),
         false => HashSet::new(),
     };
-    Ok(What::Only { ids: ids.into_iter().collect(), bases })
+    Ok(What::Only { needed, bases })
 }
 
-fn add_tags(repository: &Snapshot, mut id: ObjectId, ids: &mut HashSet<ObjectId>) -> Result<()> {
+fn add_tags(
+    repository: &Snapshot,
+    mut id: ObjectId,
+    ids: &mut HashSet<ObjectId>,
+    needed: &mut Vec<Needed>,
+) -> Result<()> {
     loop {
         let object = repository.need(&id)?;
         if object.kind != tau_git_engine::Kind::Tag || !ids.insert(id) {
             return Ok(());
         }
+        needed.push(Needed { link: Link { kind: object.kind, id }, like: None });
         id = tau_git_engine::object::Tag::parse(&object.data)?.target;
     }
 }
 
 /// How much of the pack is put together before it is sent.
 const PART: usize = 256 << 10;
+/// Up to how much content an answer is compressed anew. That takes less time than sending the bytes it saves.
+const REPACKED_BYTES: usize = 1 << 20;
 
 impl Sending {
     /// Writes the pack. `send` waits while the client is slow, and says no once it is gone.
@@ -352,6 +349,8 @@ impl Sending {
         let mut is_open = true;
         let mut give = |bytes: Bytes| self.bands.wrap(1, &bytes, |part| is_open = is_open && send(part));
         let packs = repository.packs();
+        let ids: Vec<ObjectId>;
+        let has: Box<dyn Fn(&ObjectId) -> bool + Sync>;
         let choice = match &self.what {
             // A pack that is wanted as it is needs no work at all.
             What::All if packs.len() == 1 => {
@@ -360,7 +359,20 @@ impl Sending {
                 return Ok(());
             }
             What::All => Choice::All,
-            What::Only { ids, bases } => Choice::Only { ids, other_side_has: &|id| bases.contains(id) },
+            What::Only { needed, bases } => {
+                ids = needed.iter().map(|needed| needed.link.id).collect();
+                has = Box::new(|id| bases.contains(id));
+                let choice = Choice::Only { ids: &ids, other_side_has: &has };
+                if let Some(built) = repack::build(repository, needed, bases, REPACKED_BYTES)? {
+                    let mut copied = Vec::new();
+                    pack::join(&packs, &choice, |bytes| copied.extend_from_slice(bytes))?;
+                    // What the pusher made can be better still.
+                    give(if built.pack.len() < copied.len() { built.pack } else { copied }.into());
+                    self.end(is_open, send);
+                    return Ok(());
+                }
+                choice
+            }
         };
         let mut part = BytesMut::with_capacity(PART);
         pack::join(&packs, &choice, |bytes| {

@@ -1,0 +1,236 @@
+#!/usr/bin/env bash
+#
+# Runs the server against a real bucket and uses it with stock Git and with isomorphic-git, through `gateway.ts`, which
+# speaks for tau-api with tau-api's own code. Ends with an error if one of them disagrees with the server.
+#
+# Usage: apps/git-server/scripts/check.sh
+#
+# Needs Git, Docker, curl, jq, Rust and an installed workspace. Starts a MinIO of its own on port 9100, and uses
+# ports 3100, 3101, 3200 and 3201. All of it is gone at the end.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
+IMAGE=$(sed -n 's/^ *image: \(pgsty\/minio.*\)/\1/p' "$ROOT/infra/docker-compose.yml" | head -1)
+WORK=$(mktemp -d)
+export NO_PROXY=127.0.0.1 no_proxy=127.0.0.1 GIT_TERMINAL_PROMPT=0 GIT_CONFIG_GLOBAL="$WORK/gitconfig"
+export TAU_S3_ENDPOINT=http://127.0.0.1:9100 TAU_S3_FORCE_PATH_STYLE=true
+export TAU_S3_BUCKET=public TAU_S3_PRIVATE_BUCKET=private
+export TAU_S3_ACCESS_KEY_ID=check TAU_S3_SECRET_ACCESS_KEY=check-only-secret
+git config --global user.name Check
+git config --global user.email check@example.com
+git config --global init.defaultBranch main
+FIRST=http://127.0.0.1:3200 SECOND=http://127.0.0.1:3201
+declare -a STARTED=()
+
+stop() {
+  kill "${STARTED[@]}" 2>/dev/null || true
+  docker rm --force tau-git-check >/dev/null 2>&1 || true
+  rm -rf "$WORK"
+}
+trap stop EXIT
+
+fail() {
+  echo "FAILED: $1" >&2
+  tail -n 20 "$WORK"/*.log >&2
+  exit 1
+}
+ok() { echo "  ok: $1"; }
+same() { [ "$2" = "$3" ] || fail "$1: '$2' is not '$3'"; }
+# refused <words in the answer> <command…>
+refused() {
+  local words=$1 answer
+  shift
+  if answer=$("$@" 2>&1); then fail "$words: was accepted"; fi
+  [[ $answer == *"$words"* ]] || fail "$words: the answer was $answer"
+  ok "refuses: $words"
+}
+whole() { git -C "$1" fsck --full --strict >"$WORK/fsck" 2>&1 || fail "fsck: $(cat "$WORK/fsck")"; }
+wait_for() {
+  for _ in $(seq 200); do
+    if curl --silent --fail --output /dev/null "$1"; then return; fi
+    sleep 0.1
+  done
+  fail "$1 does not answer"
+}
+stored() {
+  curl --silent --aws-sigv4 aws:amz:auto:s3 --user "$TAU_S3_ACCESS_KEY_ID:$TAU_S3_SECRET_ACCESS_KEY" \
+    "$TAU_S3_ENDPOINT/private/tenants/user_gateway/repos/$1"
+}
+server() { # <port> <log>
+  PORT=$1 OTEL_METRICS_PORT=$(($1 + 6400)) "$ROOT/apps/git-server/target/release/tau-git" >>"$WORK/$2.log" 2>&1 &
+  STARTED+=($!)
+  LATEST=$!
+  wait_for "http://127.0.0.1:$1/health/ready"
+}
+operation() { # <operation> <facts> <curl arguments…>
+  local operation=$1 facts=$2
+  shift 2
+  curl --silent --request POST --url-query "facts=$facts" "$FIRST/project/$operation" "$@"
+}
+
+cargo build --release --locked --manifest-path "$ROOT/apps/git-server/Cargo.toml"
+docker run --detach --name tau-git-check --publish 127.0.0.1:9100:9000 --env MINIO_ROOT_USER=$TAU_S3_ACCESS_KEY_ID \
+  --env MINIO_ROOT_PASSWORD=$TAU_S3_SECRET_ACCESS_KEY --entrypoint sh "$IMAGE" \
+  -c 'mkdir -p /data/public /data/private && exec minio server /data' >/dev/null
+wait_for "$TAU_S3_ENDPOINT/minio/health/ready"
+server 3100 first
+MAIN_SERVER=$LATEST
+server 3101 second
+cd "$ROOT"
+node --import tsx apps/git-server/scripts/gateway.ts >"$WORK/gateway.log" 2>&1 &
+STARTED+=($!)
+GATEWAY_PORT=3201 UPSTREAM=http://127.0.0.1:3101 node --import tsx apps/git-server/scripts/gateway.ts \
+  >"$WORK/gateway-2.log" 2>&1 &
+STARTED+=($!)
+for log in gateway gateway-2; do
+  for _ in $(seq 200); do grep -q listening "$WORK/$log.log" && break || sleep 0.1; done
+done
+
+echo 'Clone, fetch and push'
+P=$FIRST/project.git
+git init -q "$WORK/a"
+cd "$WORK/a"
+mkdir -p folder/inner
+seq 3000 >folder/inner/long.txt
+echo one >short.txt
+git add -A && git commit -qm 1 && git push -q "$P" main
+for i in 1 2 3 4 5; do
+  sed -i "${i}00s/.*/changed $i/" folder/inner/long.txt
+  git commit -qam "$i" && git push -q "$P" main
+done
+git clone -q "$P" ../b && whole ../b
+same clone "$(git rev-parse HEAD)" "$(git -C ../b rev-parse HEAD)" && ok clone
+git clone -q --depth 2 "$P" ../shallow && whole ../shallow
+same shallow "$(git -C ../shallow rev-list --count HEAD)" 2 && ok 'shallow clone'
+git -C ../shallow fetch -q --deepen 1
+same deepen "$(git -C ../shallow rev-list --count HEAD)" 3 && ok deepen
+git -C ../shallow fetch -q --unshallow && whole ../shallow
+same unshallow "$(git -C ../shallow rev-list --count HEAD)" 6 && ok unshallow
+git tag -am note noted && git tag light && git push -q "$P" noted light
+echo two >>short.txt && git commit -qam two && git push -q "$P" main
+git -C ../b fetch -q && whole ../b
+same fetch "$(git rev-parse HEAD)" "$(git -C ../b rev-parse origin/main)" && ok fetch
+same tags "$(git -C ../b tag | wc -l)" 2 && ok 'tags that follow'
+
+echo 'What a push may not do'
+refused GIT_PUSH_REF_DELETION git push "$P" :light
+refused GIT_PUSH_REF_NOT_PUSHABLE git push "$P" main:refs/tau/owners/x
+git checkout -q -b old HEAD~2
+echo z >z && git add z && git commit -qm z
+refused GIT_PUSH_NOT_FAST_FORWARD git push -f "$P" old:main
+refused GIT_PUSH_CONFLICT_REF_INVALID git push "$P" old:refs/heads/conflicts/x
+refused GIT_PUSH_VERSION_TAG_INVALID git push "$P" old:refs/tags/v2
+version() { # <tag> <id> <name>
+  git tag -f -a "$1" -m note -m "Tau-Tag: {\"version\":2,\"id\":\"$2\",\"name\":\"$3\"}" old >/dev/null
+}
+ONE=11111111111111111111111111111111 TWO=22222222222222222222222222222222
+version v2 $ONE A && git push -q "$P" v2
+version v2 $ONE B && git push -q -f "$P" v2 && ok 'renames a version'
+version v2 $TWO B
+refused GIT_PUSH_VERSION_NUMBER_TAKEN git push -f "$P" v2
+echo q >>z && git commit -qam q && version v2 $ONE B
+refused GIT_PUSH_VERSION_MOVED git push -f "$P" v2
+TREE=$(git rev-parse 'HEAD^{tree}')
+PERSON='a <a@example.com> 1700000000 +0000'
+OPEN=$(printf 'tree %s\nparent %s\nauthor %s\ncommitter %s\njj:trees %s %s %s\n\nm\n' "$TREE" "$(git rev-parse main)" \
+  "$PERSON" "$PERSON" "$TREE" "$TREE" "$TREE" | git hash-object -t commit -w --stdin)
+refused GIT_PUSH_CONFLICT_OFF_LINE git push "$P" "$OPEN:refs/heads/main"
+refused GIT_PUSH_CONFLICT_OFF_LINE git push "$P" "$(git commit-tree "$TREE" -p "$OPEN" -m child):refs/heads/main"
+git push -q "$P" "$OPEN:refs/heads/conflicts/main/device" && ok 'takes a conflict on its own line'
+git push -q "$P" "$(git commit-tree "$TREE" -p main -p "$OPEN" -m landed):refs/heads/main" && ok 'takes the decision'
+git checkout -q --orphan log && git rm -rfq . && mkdir events
+echo a >events/1 && git add -A && git commit -qm 1 && git push -q "$P" log:refs/tau/chats/c
+echo b >>events/1 && git commit -qam 2 && git push -q "$P" log:refs/tau/chats/c && ok 'a log grows'
+echo x >events/1 && git commit -qam 3
+refused GIT_PUSH_RECORD_REWRITTEN git push "$P" log:refs/tau/chats/c
+git checkout -q -b size old
+head -c 105000000 /dev/zero >huge && git add huge && git commit -qm huge
+refused GIT_PUSH_FILE_TOO_LARGE git push "$P" size
+git reset -q --hard old && head -c 300000 /dev/urandom >noise && git add noise && git commit -qm noise
+refused 'noise (300000 bytes)' git -c http.extraHeader='x-remaining-bytes: 1000' push "$P" size
+
+echo 'Large files kept elsewhere'
+printf 'version https://git-lfs.github.com/spec/v1\noid sha256:%064d\nsize 12\n' 7 >pointer
+git add pointer && git commit -qm pointer && git push -q "$P" size
+tail -n 1 "$WORK/gateway.log" | grep -q 0000007 || fail 'the receipt does not name the large file'
+ok 'the receipt names them'
+
+echo 'What tau-api asks for'
+generation() { stored project/manifest.json | jq .generation; }
+C=$(git rev-parse old)
+reads() { # <input> <git arguments…>
+  local input=$1
+  shift
+  jq --null-input --arg stdin "$input" --argjson generation "$(generation)" \
+    '{args: $ARGS.positional, stdin: $stdin, generation: $generation}' --args -- "$@" >"$WORK/ask"
+  operation git-read '{}' --data-binary @"$WORK/ask" --output "$WORK/ours"
+  printf %s "$input" | git "$@" >"$WORK/theirs"
+  cmp "$WORK/ours" "$WORK/theirs" || fail "git $1"
+  ok "git $1"
+}
+reads '' rev-parse "$C^{tree}"
+reads '' ls-tree -r -l -z --full-tree "$C"
+reads "$C"$'\n'"$C:short.txt"$'\n'"$(printf %040d 1)"$'\n' cat-file --batch
+CONFLICT=refs/heads/conflicts/main/device
+same 'removes main' "$(operation remove-ref '{"ref":"refs/heads/main"}' | jq -r .code)" GIT_REF_NOT_REMOVABLE
+same 'removes a line' "$(operation remove-ref "{\"ref\":\"$CONFLICT\",\"tip\":\"$OPEN\"}" | jq -r .ref)" $CONFLICT
+ok 'removes a decided conflict and nothing else'
+
+echo 'The library of the browser'
+(cd "$ROOT" && node --import tsx apps/git-server/scripts/browser-library.ts "$P")
+ok 'clones, fetches, pushes and is refused'
+
+echo 'Many pushes at once, on two servers'
+git init -q "$WORK/many" && cd "$WORK/many"
+seq 3000 >long.txt && git add -A && git commit -qm 1 && git push -q "$FIRST/many.git" main
+for i in $(seq 24); do
+  git worktree add -q -b "w$i" "../w$i" main
+  (cd "../w$i" && echo "$i" >"file$i" && git add -A && git commit -qm "$i")
+done
+declare -a PUSHES=()
+for i in $(seq 24); do
+  (
+    cd "../w$i"
+    [ $((i % 2)) = 0 ] && at=$FIRST || at=$SECOND
+    # A push that loses the race against the other server too often is told to come again.
+    for _ in 1 2 3 4 5; do git push -q "$at/many.git" "w$i" 2>>"$WORK/pushes.log" && exit 0; done
+    exit 1
+  ) &
+  PUSHES+=($!)
+done
+for push in "${PUSHES[@]}"; do wait "$push" || fail 'a push at the same time as others'; done
+for i in $(seq 40); do
+  sed -i "${i}s/.*/changed $i/" long.txt
+  git commit -qam "$i" && git push -q "$([ $((i % 5)) = 0 ] && echo $SECOND || echo $FIRST)/many.git" main
+done
+git clone -q --mirror "$SECOND/many.git" ../mirror && whole ../mirror
+for branch in main $(seq -f 'w%g' 24); do
+  same "$branch" "$(git rev-parse "$branch")" "$(git -C ../mirror rev-parse "$branch")"
+done
+ok 'none is lost'
+for _ in $(seq 100); do
+  packs=$(stored many/manifest.json | jq '.packs | length')
+  [ "$packs" -le 8 ] && break || sleep 0.1
+done
+[ "$packs" -le 8 ] || fail "$packs packs are left"
+ok "$packs packs are left of 65"
+
+echo 'Stopping'
+head -c 60000000 /dev/urandom >noise && git add noise && git commit -qm noise && git push -q "$FIRST/large.git" main
+git clone -q "$FIRST/large.git" ../large &
+CLONE=$!
+sleep 0.1
+kill -TERM "$MAIN_SERVER"
+wait "$CLONE" || fail 'a clone was cut off'
+whole ../large
+wait "$MAIN_SERVER" || fail 'the server ended with an error'
+ok 'an answer that has begun is finished'
+server 3100 first
+git clone -q "$FIRST/many.git" ../after && whole ../after
+same 'after a restart' "$(git rev-parse HEAD~1)" "$(git -C ../after rev-parse HEAD)"
+ok 'and all is there after a restart'
+
+same tombstone "$(operation tombstone '{}' | jq 'has("purgeAfter")')" true
+refused 410 git ls-remote "$P"
+refused 410 git ls-remote "$SECOND/project.git"
+echo 'All agree.'

@@ -7,7 +7,7 @@ use ed25519_dalek::pkcs8::{DecodePrivateKey, DecodePublicKey};
 use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Mutex;
 
 pub const GRANT_HEADER: &str = "tau-storage-grant";
@@ -140,22 +140,27 @@ impl Keys {
 
 /// Request ids already used, oldest first.
 #[derive(Default)]
-pub struct Replays(Mutex<(HashMap<String, u64>, VecDeque<(u64, String)>)>);
+pub struct Replays(Mutex<Used>);
+
+#[derive(Default)]
+struct Used {
+    ids: HashSet<String>,
+    order: VecDeque<(u64, String)>,
+}
 
 impl Replays {
     fn claim(&self, id: &str) -> bool {
         let now = clock::now_ms();
         let mut held = self.0.lock().unwrap_or_else(|poison| poison.into_inner());
-        let (seen, order) = &mut *held;
+        let Used { ids, order } = &mut *held;
         while order.front().is_some_and(|(at, _)| now.saturating_sub(*at) >= REPLAY_WINDOW_MS) {
             if let Some((_, id)) = order.pop_front() {
-                seen.remove(&id);
+                ids.remove(&id);
             }
         }
-        if seen.contains_key(id) {
+        if !ids.insert(id.into()) {
             return false;
         }
-        seen.insert(id.into(), now);
         order.push_back((now, id.into()));
         true
     }

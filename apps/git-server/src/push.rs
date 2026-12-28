@@ -628,9 +628,9 @@ impl Check<'_> {
             return Ok(None);
         }
         let message = object.data.windows(2).position(|pair| pair == b"\n\n").map_or(object.data.len(), |at| at + 2);
-        let record =
+        let mut records =
             object.data[message..].split(|&byte| byte == b'\n').filter_map(|line| line.strip_prefix(b"Tau-Tag: "));
-        let record = record.last().and_then(|record| serde_json::from_slice::<Record>(record).ok());
+        let record = records.next_back().and_then(|record| serde_json::from_slice::<Record>(record).ok());
         let is_id = |id: &str| id.len() == 32 && id.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'));
         let record = record.filter(|record| record.version == 2.0 && is_id(&record.id) && !record.name.is_empty());
         let target = Tag::parse(&object.data)?.target;

@@ -4,7 +4,7 @@
 use std::borrow::Cow;
 use std::collections::{BinaryHeap, HashMap, HashSet, VecDeque};
 use tau_git_engine::object::{Commit, Tag};
-use tau_git_engine::{Error, Kind, Object, ObjectId, Objects, Result};
+use tau_git_engine::{Error, Kind, ObjectId, Objects, Result};
 
 pub struct Node {
     pub parents: Vec<ObjectId>,
@@ -58,32 +58,6 @@ pub fn reaches(
             Some((_, _, parents)) => next = parents,
             None => return Ok(false),
         }
-    }
-}
-
-/// The repository as a client without all of its history sees it: some commits have no parents.
-pub struct Cut<'a> {
-    pub objects: &'a dyn Objects,
-    pub at: &'a HashSet<ObjectId>,
-}
-
-impl Objects for Cut<'_> {
-    /// Not the stored bytes for a commit that is cut: only for walks, never to be sent.
-    fn read(&self, id: &ObjectId) -> Result<Option<Object>> {
-        let mut object = self.objects.read(id)?;
-        if self.at.contains(id)
-            && let Some(object) = &mut object
-        {
-            // `tree <40>\n`, then `parent <40>\n` for each.
-            const TREE: usize = 46;
-            let parents = Commit::parse(&object.data)?.parents().len();
-            object.data.drain(TREE..TREE + parents * 48);
-        }
-        Ok(object)
-    }
-
-    fn contains(&self, id: &ObjectId) -> Result<bool> {
-        self.objects.contains(id)
     }
 }
 

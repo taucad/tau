@@ -9,42 +9,45 @@
  * Environment: UPSTREAM (http://127.0.0.1:3100), GATEWAY_PORT (3200), TAU_S3_ENDPOINT and TAU_S3_PRIVATE_BUCKET.
  * A client sets what the owner's plan has left with `git -c http.extraHeader='x-remaining-bytes: 1000'`.
  */
-import { Buffer } from 'node:buffer';
 import { execFileSync } from 'node:child_process';
+import { once } from 'node:events';
 import { createServer, request as send } from 'node:http';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import process from 'node:process';
 import { text } from 'node:stream/consumers';
-import { pipeline } from 'node:stream/promises';
-import { advertiseReferences } from '../../libs/api-git-core/src/advertisement.js';
-import type { AdvertisementDialect } from '../../libs/api-git-core/src/advertisement.js';
+import { pipeline } from 'node:stream';
+import { pipeline as copy } from 'node:stream/promises';
+import { advertiseReferences } from '@taucad/api-git-core/advertisement';
+import type { AdvertisementDialect } from '@taucad/api-git-core/advertisement';
 import {
   developmentPublicKeysJson,
   developmentSigningKeyJson,
-} from '../../libs/api-git-core/src/forwarding/contract/development-keys.js';
-import { serviceAdvertisementPrefix } from '../../libs/api-git-core/src/git.constants.js';
-import { readReceiptPrefix } from '../../libs/api-git-core/src/forwarding/contract/framing.js';
-import { grantHeader, mintGrant, storagePath } from '../../libs/api-git-core/src/forwarding/contract/grant.js';
-import type { StorageGrantFacts, StorageOperation } from '../../libs/api-git-core/src/forwarding/contract/grant.js';
-import { parsePublicKeys, parseSigningKey } from '../../libs/api-git-core/src/forwarding/contract/keys.js';
-import { verifyReceipt } from '../../libs/api-git-core/src/forwarding/contract/receipt.js';
-import { decodeManifest } from '../../libs/api-git-core/src/store/manifest.js';
-import type { Manifest } from '../../libs/api-git-core/src/store/manifest.js';
+} from '@taucad/api-git-core/forwarding/contract/development-keys';
+import { serviceAdvertisementPrefix } from '@taucad/api-git-core/git.constants';
+import { readReceiptPrefix } from '@taucad/api-git-core/forwarding/contract/framing';
+import { grantHeader, mintGrant, storagePath } from '@taucad/api-git-core/forwarding/contract/grant';
+import type { StorageGrantFacts, StorageOperation } from '@taucad/api-git-core/forwarding/contract/grant';
+import { parsePublicKeys, parseSigningKey } from '@taucad/api-git-core/forwarding/contract/keys';
+import { verifyReceipt } from '@taucad/api-git-core/forwarding/contract/receipt';
+import { decodeManifest } from '@taucad/api-git-core/store/manifest';
+import type { Manifest } from '@taucad/api-git-core/store/manifest';
 
-const upstream = process.env['UPSTREAM'] ?? 'http://127.0.0.1:3100';
-const port = Number(process.env['GATEWAY_PORT'] ?? '3200');
-const bucket = process.env['TAU_S3_PRIVATE_BUCKET'] ?? 'tau-private';
+const setting = (name: string, otherwise: string): string => process.env[name] ?? otherwise;
+const upstream = setting('UPSTREAM', 'http://127.0.0.1:3100');
+const port = Number(setting('GATEWAY_PORT', '3200'));
+const bucket = setting('TAU_S3_PRIVATE_BUCKET', 'tau-content-private');
 const owner = 'user_gateway';
 const key = parseSigningKey(developmentSigningKeyJson('grant'), 'grant');
 const receiptKeys = parsePublicKeys(developmentPublicKeysJson('receipt'), 'receipt');
 const recorded = new Map<string, number>();
 
-/* curl signs requests to the bucket by itself, so this needs no library. */
+/* Curl signs requests to the bucket by itself, so this needs no library. */
 const readManifest = (project: string): Manifest | undefined => {
-  const endpoint = process.env['TAU_S3_ENDPOINT'] ?? 'http://127.0.0.1:9100';
-  const user = `${process.env['TAU_S3_ACCESS_KEY_ID'] ?? 'tauminio'}:${process.env['TAU_S3_SECRET_ACCESS_KEY'] ?? 'tauminio-dev-secret'}`;
+  const endpoint = setting('TAU_S3_ENDPOINT', 'http://127.0.0.1:9000');
+  const user = `${setting('TAU_S3_ACCESS_KEY_ID', 'tauminio')}:${setting('TAU_S3_SECRET_ACCESS_KEY', 'tauminio-dev-secret')}`;
+  const signing = ['--silent', '--noproxy', '127.0.0.1', '--aws-sigv4', 'aws:amz:auto:s3', '--user', user];
   const bytes = execFileSync('curl', [
-    ...['-s', '--noproxy', '127.0.0.1', '--aws-sigv4', 'aws:amz:auto:s3', '--user', user],
+    ...signing,
     `${endpoint}/${bucket}/tenants/${owner}/repos/${project}/manifest.json`,
   ]);
   return bytes.subarray(0, 1).toString() === '{' ? decodeManifest(new Uint8Array(bytes)) : undefined;
@@ -68,7 +71,7 @@ const ask = async (args: {
   readonly operation: StorageOperation;
   readonly facts: Partial<StorageGrantFacts>;
   readonly headers: Record<string, string>;
-  readonly body: IncomingMessage | string;
+  readonly body: IncomingMessage;
 }): Promise<IncomingMessage> => {
   const path = storagePath(args.project as StorageGrantFacts['project'], args.operation);
   const { token } = mintGrant(
@@ -87,16 +90,12 @@ const ask = async (args: {
     },
     { key },
   );
-  return new Promise((resolve, reject) => {
-    const call = send(`${upstream}${path}`, { method: 'POST', headers: { ...args.headers, [grantHeader]: token } });
-    call.on('response', resolve);
-    call.on('error', reject);
-    if (typeof args.body === 'string') {
-      call.end(args.body);
-    } else {
-      void pipeline(args.body, call).catch(() => undefined);
-    }
-  });
+  const call = send(`${upstream}${path}`, { method: 'POST', headers: { ...args.headers, [grantHeader]: token } });
+  const answered = once(call, 'response');
+  /* The server may answer before it has read everything, so an error here is not the end. */
+  pipeline(args.body, call, () => undefined);
+  const [answer] = (await answered) as [IncomingMessage];
+  return answer;
 };
 
 const serve = async (request: IncomingMessage, response: ServerResponse): Promise<void> => {
@@ -112,7 +111,7 @@ const serve = async (request: IncomingMessage, response: ServerResponse): Promis
       body: request,
     });
     response.writeHead(answer.statusCode ?? 500, answer.headers);
-    await pipeline(answer, response);
+    await copy(answer, response);
     return;
   }
   const match = /^\/([\w-]+)\.git\/(info\/refs|git-upload-pack|git-receive-pack)$/u.exec(url.pathname);
@@ -123,7 +122,8 @@ const serve = async (request: IncomingMessage, response: ServerResponse): Promis
   const project = match[1]!;
   if (match[2] === 'info/refs') {
     const service = url.searchParams.get('service') as 'git-upload-pack' | 'git-receive-pack';
-    const dialect = (await (await fetch(`${upstream}/v1/dialect`)).json()) as AdvertisementDialect;
+    const dialectAnswer = await fetch(`${upstream}/v1/dialect`);
+    const dialect = (await dialectAnswer.json()) as AdvertisementDialect;
     const manifest = readManifest(project);
     if (manifest?.tombstone) {
       response.writeHead(410).end();
@@ -154,18 +154,20 @@ const serve = async (request: IncomingMessage, response: ServerResponse): Promis
   }
   note(project, await readReceiptPrefix(answer));
   response.writeHead(200, { 'content-type': answer.headers['content-type'] });
-  await pipeline(answer, response);
+  await copy(answer, response);
 };
 
-createServer((request, response) => {
-  serve(request, response).catch((error: unknown) => {
+createServer(async (request, response) => {
+  try {
+    await serve(request, response);
+  } catch (error) {
     console.error(error);
     if (response.headersSent) {
       response.destroy();
     } else {
-      response.writeHead(500).end(Buffer.from(String(error)));
+      response.writeHead(500).end(String(error));
     }
-  });
+  }
 }).listen(port, '127.0.0.1', () => {
   console.log(`listening on ${String(port)}`);
 });

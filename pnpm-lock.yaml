@@ -2413,6 +2413,15 @@ importers:
         specifier: 'catalog:'
         version: 0.28.2
 
+  apps/git-server:
+    devDependencies:
+      '@taucad/api-git-core':
+        specifier: workspace:*
+        version: link:../libs/api-git-core
+      isomorphic-git:
+        specifier: 'catalog:'
+        version: 1.38.5
+
   apps/libs/agent-host-ui:
     dependencies:
       '@taucad/agent-host':

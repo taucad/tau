@@ -30,6 +30,8 @@
     "./admission/owner-in-flight.providers": "./src/admission/owner-in-flight.providers.ts",
     "./advertisement": "./src/advertisement.ts",
     "./forwarding/contract/development-keys": "./src/forwarding/contract/development-keys.ts",
+    "./forwarding/contract/framing": "./src/forwarding/contract/framing.ts",
+    "./forwarding/contract/grant": "./src/forwarding/contract/grant.ts",
     "./forwarding/contract/keys": "./src/forwarding/contract/keys.ts",
     "./forwarding/contract/receipt": "./src/forwarding/contract/receipt.ts",
     "./forwarding/git-execution": "./src/forwarding/git-execution.ts",

@@ -210,6 +210,15 @@ impl Repositories {
         }
     }
 
+    /// The manifest as this machine last saw it, for a push to start from: if it is no longer the newest, the push cannot
+    /// replace it and starts again. Nothing if the API has seen a newer one.
+    pub fn held(&self, folder: &str, recorded_generation: u64) -> Option<Arc<Known>> {
+        lock(&self.manifests).get(folder).filter(|held| {
+            let manifest = &held.manifest;
+            manifest.generation >= recorded_generation && manifest.tombstone.is_none() && !manifest.is_fence()
+        })
+    }
+
     /// The newer of what was read and what another request of this machine has seen since.
     pub fn newest(&self, folder: &str, read: Option<Arc<Known>>) -> Option<Arc<Known>> {
         let held = lock(&self.manifests).get(folder);

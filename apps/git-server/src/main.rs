@@ -17,6 +17,7 @@ mod push;
 mod read;
 mod receipts;
 mod refusal;
+mod repack;
 mod repository;
 mod server;
 mod service;
@@ -60,7 +61,7 @@ fn main() -> std::process::ExitCode {
 
 /// Bytes of the disk under the temporary folder, where large packs are held.
 fn disk_bytes() -> u64 {
-    rustix::fs::statvfs(&std::env::temp_dir()).map_or(4 << 30, |disk| disk.f_blocks * disk.f_frsize)
+    rustix::fs::statvfs(std::env::temp_dir()).map_or(4 << 30, |disk| disk.f_blocks * disk.f_frsize)
 }
 
 /// A quarter of this machine's memory. The rest is for requests in work and for the pages of large packs.
@@ -100,11 +101,7 @@ async fn run(config: Config) -> Result<(), String> {
     let graceful = GracefulShutdown::new();
     log::info(
         "The server is ready",
-        &[
-            ("port", config.port.into()),
-            ("memoryBytes", memory_bytes().into()),
-            ("diskBytes", disk_bytes.into()),
-        ],
+        &[("port", config.port.into()), ("memoryBytes", memory_bytes().into()), ("diskBytes", disk_bytes.into())],
     );
     loop {
         let stream = tokio::select! {

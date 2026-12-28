@@ -64,7 +64,7 @@ struct Report {
     }
 
     /// Such as `iPhone15,2`. The system gives every iPhone the same name otherwise.
-    private static var model: String {
+    static var model: String {
         #if targetEnvironment(simulator)
         "Simulator"
         #else

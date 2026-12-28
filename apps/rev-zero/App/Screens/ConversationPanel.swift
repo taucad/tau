@@ -12,14 +12,18 @@ struct ConversationPanel: View {
         ScrollViewReader { list in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: Theme.gap) {
-                    let branches = team?.branches(of: 0, in: document.project.chat) ?? [:]
+                    let unnamed = team?.unnamed(in: document.project.chat, and: app.agent.log, of: 0) ?? [:]
                     ForEach(document.project.chat) { entry in
-                        ChatLine(entry: entry)
-                        if !isAnswering || entry.id != document.project.chat.last?.id { sessions(branches[entry.id]) }
+                        ChatLine(entry: entry, team: team, unnamed: unnamed[entry.id])
                     }
-                    if isAnswering {
-                        Text(LocalizedStringKey(app.agent.reply)).bubble(Theme.assistantBubble)
-                        sessions(document.project.chat.last.flatMap { branches[$0.id] })
+                    // What goes on now, in the order it will stand in once it is over.
+                    let traffic = team?.traffic(app.agent.isWorking ? app.agent.log?.passed : nil, of: 0) ?? Traffic()
+                    if isAnswering || !traffic.isEmpty {
+                        VStack(alignment: .leading, spacing: 0) {
+                            if let team, !traffic.from.isEmpty { ArcRow(team: team, passed: traffic.from, side: .above) }
+                            if isAnswering { Text(LocalizedStringKey(app.agent.reply)).bubble(Theme.assistantBubble) }
+                            if let team, !traffic.to.isEmpty { ArcRow(team: team, passed: traffic.to, side: .below) }
+                        }
                     }
                     if let activity = app.activity(in: document.id) {
                         LiveWork(log: app.agent.log) { ActivityRow(activity: activity) }
@@ -36,8 +40,9 @@ struct ConversationPanel: View {
             // CUSTOM: a veil of the canvas, not glass, which would blur the model away. It leaves the words a contrast of at
             // least 4.5 to 1 over a black part in light and over a white one in dark.
             .background { Theme.canvas.opacity(isOpaque ? 0.96 : 0.6).ignoresSafeArea() }
-            .safeAreaInset(edge: .top, alignment: .trailing, spacing: 0) {
-                if let team, !document.project.chat.isEmpty {
+            .safeAreaBar(edge: .top, alignment: .trailing, spacing: 0) { // NATIVE: blurs the messages that scroll beneath
+                // Alone, the assistant has no sessions to show.
+                if let team, !document.project.chat.isEmpty, !team.sessions(of: 0).isEmpty {
                     HStack(spacing: 8) {
                         // While the assistant works, its own bar has a stop for everything.
                         if team.isMoving, !app.agent.isWorking {
@@ -58,6 +63,7 @@ struct ConversationPanel: View {
                 list.scrollTo(message, anchor: .top)
                 app.messageToShow = nil
             }
+            .opensSessions(of: team, in: app)
             .modifier(SessionDrawers(isInFront: app.path.isEmpty))
             .overlay {
                 if document.project.chat.isEmpty {
@@ -69,10 +75,6 @@ struct ConversationPanel: View {
 
     private var isAnswering: Bool { app.agent.isWorking && !app.agent.reply.isEmpty }
     private var team: Team? { app.agent.team.flatMap { $0.project == document.id ? $0 : nil } }
-
-    @ViewBuilder private func sessions(_ sessions: [TeamMember]?) -> some View {
-        if let team, let sessions { SessionBranches(team: team, sessions: sessions) }
-    }
 }
 
 /// The way to all sessions, with how many of them wait for the person.
@@ -109,35 +111,37 @@ private struct SmallLabel: ViewModifier {
 /// One thing that was said, by the person, the assistant or the app.
 struct ChatLine: View {
     let entry: ChatEntry
-    /// Who gave the task or wrote to a session, when it was not the person.
-    var sender = "the main conversation"
+    var team: Team?
+    /// The session it is said in. `0` is the project's own conversation.
+    var place: UInt32 = 0
+    /// Sessions of this answer that nothing was written down of.
+    var unnamed: [Passed]?
 
     var body: some View {
-        VStack(spacing: 6) {
-            if let work = entry.work, entry.role != .person { WorkLine(log: work) }
-            switch entry.role {
-            case .assistant: Answer(entry: entry)
-            // In a session the one that started it gives the task, and writes to it.
-            case .person where entry.author != nil: task
-            case .person, .problem: bubble
+        let traffic = team?.traffic((entry.work?.passed ?? []) + (unnamed ?? []), of: place) ?? Traffic()
+        VStack(alignment: .leading, spacing: 6) {
+            if entry.role != .person { work }
+            VStack(alignment: .leading, spacing: 0) {
+                // Under what the person asked, when nothing was said to it.
+                if let team, !traffic.from.isEmpty, entry.role != .person { ArcRow(team: team, passed: traffic.from, side: .above) }
+                if entry.role == .assistant { Answer(entry: entry) } else { bubble }
+                if let team, entry.role != .person, !traffic.to.isEmpty { ArcRow(team: team, passed: traffic.to, side: .below) }
             }
             if let count = entry.pictures {
                 Label(count == 1 ? "1 picture" : "\(count) pictures", systemImage: "photo")
                     .font(.caption).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }
-            // Nothing was said at the end of it.
-            if let work = entry.work, entry.role == .person { WorkLine(log: work) }
+            if entry.role == .person {
+                work
+                if let team, case let all = traffic.from + traffic.to, !all.isEmpty { ArcRow(team: team, passed: all, side: .below) }
+            }
+            if let team, !traffic.beside.isEmpty { TrafficLine(team: team, passed: traffic.beside) }
         }
     }
 
-    private var task: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text("From \(sender)").font(.caption.weight(.medium)).foregroundStyle(.secondary)
-            Text(entry.text).font(.callout)
-        }
-        .bubble(Theme.assistantBubble)
-        .accessibilityElement(children: .combine)
+    @ViewBuilder private var work: some View {
+        if let work = entry.work, !work.steps.isEmpty { WorkLine(log: work) }
     }
 
     @ViewBuilder private var bubble: some View {
@@ -185,7 +189,7 @@ private struct Answer: View {
             .filled(Theme.assistantBubble)
             .contextMenu { // NATIVE
                 Section(author) {
-                    Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = entry.text }
+                    Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = entry.text.withoutSessionLinks }
                     Button("Report", systemImage: "flag", action: report)
                 }
             }

@@ -144,12 +144,15 @@ enum SessionDrawer: Identifiable {
     case sessions
     case tasks(TeamMember)
     case work(WorkLog)
+    /// The sessions that one answer went to or came from.
+    case passed([Passed])
 
     var id: String {
         switch self {
         case .sessions: "sessions"
         case .tasks(let member): "tasks \(member.id)"
         case .work(let log): "work \(log.start.timeIntervalSince1970)"
+        case .passed(let passed): "passed \(passed.first?.id.uuidString ?? "")"
         }
     }
 }
@@ -186,12 +189,13 @@ private struct DrawerContent: View {
                 case .sessions: if let team = app.agent.team { SessionsList(team: team) }
                 case .tasks(let member): TasksList(tasks: member.tasks)
                 case .work(let log): steps(log)
+                case .passed(let passed): if let team = app.agent.team { PassedList(team: team, passed: passed) }
                 }
             }
             .background(Theme.canvas)
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Close", systemImage: "xmark") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .topBarLeading) { Button("Close", systemImage: "xmark") { dismiss() } } }
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
@@ -200,8 +204,9 @@ private struct DrawerContent: View {
     private var title: String {
         switch drawer {
         case .sessions: "Sessions"
-        case .tasks(let member): "\(member.tasks.count { $0.state == .done }) of \(member.tasks.count) tasks"
+        case .tasks(let member): "\(member.tasks.count { $0.state == .done })/\(member.tasks.count) tasks"
         case .work(let log): log.title
+        case .passed(let passed): "\(passed.count) sessions"
         }
     }
 
@@ -215,45 +220,60 @@ private struct DrawerContent: View {
     }
 }
 
-/// What a session has done and has yet to do, in its own words.
+/// What a session has done and has yet to do, in its own words, as Claude shows it.
 private struct TasksList: View {
     let tasks: [SessionTask]
-    @ScaledMetric(relativeTo: .body) private var width = 24
+    /// As high as a line of the words, so that a mark stands beside the first one.
+    @ScaledMetric(relativeTo: .body) private var mark = 22
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(Array(tasks.enumerated()), id: \.offset) { place, task in
-                    HStack(alignment: .firstTextBaseline, spacing: 10) {
-                        Image(systemName: symbol(of: task.state))
-                            .foregroundStyle(task.state == .open ? .secondary : .primary)
-                            .frame(width: width)
+                    HStack(alignment: .top, spacing: 12) {
+                        TaskMark(state: task.state).frame(width: mark, height: mark)
                         Text(task.title)
                             .strikethrough(task.state == .done)
                             .fontWeight(task.state == .doing ? .semibold : .regular)
                             .foregroundStyle(task.state == .done ? .secondary : .primary)
                         Spacer(minLength: 0)
                     }
-                    .padding(.vertical, 9)
-                    // CUSTOM: a line from one task to the next, as they are done in turn.
-                    .background(alignment: .bottomLeading) {
+                    .padding(.bottom, place < tasks.count - 1 ? 20 : 0)
+                    // CUSTOM: a line from one mark to the next, as they are done in turn. It has the colour of what is done.
+                    .background(alignment: .leading) {
                         if place < tasks.count - 1 {
-                            Theme.line.frame(width: 1.5, height: 14).offset(x: width / 2 - 0.75, y: 7)
+                            (task.state == .done ? Theme.taskMark.opacity(0.35) : Theme.line)
+                                .frame(width: 1.5)
+                                .padding(.top, mark + 3).padding(.bottom, 3)
+                                .frame(width: mark)
                         }
                     }
                     .accessibilityElement(children: .combine)
                     .accessibilityValue(task.state == .done ? "Done" : task.state == .doing ? "At work on it" : "To do")
                 }
             }
-            .padding(Theme.pad)
+            .padding(.horizontal, 20).padding(.vertical, Theme.pad)
+            .animation(Theme.quick, value: tasks.map(\.state))
         }
+        .background(Theme.card)
     }
+}
 
-    private func symbol(of state: SessionTask.State) -> String {
-        switch state {
-        case .open: "circle.dotted"
-        case .doing: "circle.lefthalf.filled"
-        case .done: "checkmark"
+/// A tick on a disc for what is done, dots for what goes on, and a ring for what waits.
+private struct TaskMark: View {
+    let state: SessionTask.State
+
+    var body: some View {
+        ZStack {
+            if state == .open {
+                Circle().strokeBorder(Color.secondary.opacity(0.5), lineWidth: 1.5)
+            } else {
+                Circle().fill(Theme.taskMarkFill)
+                Image(systemName: state == .done ? "checkmark" : "ellipsis")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Theme.taskMark)
+            }
         }
+        .accessibilityHidden(true)
     }
 }

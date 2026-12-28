@@ -65,7 +65,7 @@ struct LiveWork<Now: View>: View {
     }
 }
 
-/// One step: what was done, how long it took, and what was seen.
+/// One step: what was done, and what was seen.
 private struct StepRow: View {
     let step: WorkStep
     let showsPicture: Bool
@@ -93,10 +93,6 @@ private struct StepRow: View {
                 if showsPicture, let picture = step.picture { StepPicture(name: picture) }
             }
             Spacer(minLength: 0)
-            if let end = step.end {
-                Text(Duration.seconds(end.timeIntervalSince(step.start)), format: .time(pattern: .minuteSecond))
-                    .font(.footnote).monospacedDigit().foregroundStyle(.secondary)
-            }
         }
         .font(.callout)
         .accessibilityElement(children: .combine)

@@ -180,13 +180,14 @@ said() {
       grep '^page: ' "$log" || true
       grep -q '^page: at rest' "$log"
       ;;
-    # One model turns under a finger, and nothing is drawn once it is let go. A picture
+    # The model that was touched last turns, and nothing is drawn once the page is covered. A picture
     # may take the main thread no longer than a screen shows it, at 120 a second.
     turning)
       grep '^spin: ' "$log" || true
       awk '/^spin: seen after/ { ok = $4 < 5000 && $6 > 10 && $13 <= 8000 } END { exit !ok }' "$log" \
         && grep -Eq '^spin: the next one after [0-9]+ ms, first gone: true$' "$log" \
-        && grep -Fxq 'spin: at rest: true, 0 pictures drawn' "$log"
+        && grep -Fxq 'spin: goes on: true' "$log" \
+        && grep -Fxq 'spin: covered, at rest: true, 0 pictures drawn' "$log"
       ;;
     # A project from the list. The screen is never empty and never comes back with the old model, and the last tap wins.
     list-tapped)

@@ -190,6 +190,8 @@ private struct Flight: View {
         } else {
             withAnimation(isCalm ? Theme.quick : .spring(duration: 0.4, bounce: 0.18)) { stage = .card }
             AccessibilityNotification.ScreenChanged().post()
+            // A finger has touched it already, and VoiceOver has not.
+            if peek.place == .page, !isCalm { app.spinner.touch(piece.id) }
         }
         #if DEBUG
         if Demo.view == "preview-landed" {
@@ -238,6 +240,8 @@ private struct Flight: View {
         guard !isCalm else { return withAnimation(Theme.quick) { app.putDown(peek) } }
         withAnimation(Theme.slide) { stage = .held } completion: {
             withAnimation(.easeOut(duration: 0.12)) { app.putDown(peek) }
+            // In its place on the page it goes on turning, as after any touch.
+            app.spinner.appear(piece.id)
         }
     }
 

@@ -73,7 +73,7 @@ struct QuestionCard: View {
     }
 
     @ViewBuilder private func head(_ shown: ChatEntry, isAsked: Bool) -> some View {
-        let words = SaidWords(words: shown.text).font(.body.weight(isAsked ? .semibold : .regular)).multilineTextAlignment(.leading)
+        let words = Text(shown.text.withoutSessionLinks).font(.body.weight(isAsked ? .semibold : .regular)).multilineTextAlignment(.leading)
         if isAsked || shown.choices == nil {
             words.frame(maxWidth: .infinity, alignment: .leading).accessibilityAddTraits(.isHeader)
         } else {

@@ -31,6 +31,8 @@ The parameters went away while agents worked, and at times came back only when t
 
 A waiting message had a line under it, "Goes in at the next step", with an Edit button. The owner found it clumsy and asked for a Send now button under a long hold instead, and for this to be the rule: unless the case is exceptional, an action on a message belongs in the menu a long hold on it opens. The line is gone. The menu has Send now, Edit and Copy. VoiceOver still says that the message waits, and reads the menu as actions.
 
+What the person sent has the menu too, with Copy. The system lifts the bubble itself. A copy of it, laid out anew for the menu, broke its lines differently, cut off the end and had white bands above and below.
+
 Send now does not end the request, because what was asked before still counts:
 
 - **An answer is being given.** It is broken off and asked for again with the message, along with everything done so far. The words that were already said stay in the conversation. A tool call that was only half written is lost, and the assistant writes it anew.
@@ -47,6 +49,8 @@ The screens were measured, and the measures with the rules behind them are in `c
 
 A conversation is one list of parts (`TalkPart`) that one view draws, for the project and for every session. Before, both put their lines together on their own. A question or a new kind of line is a new part, and gets its place from the same rules.
 
+The assistant names a session inside its sentence as `[the lid](#3)`, in words that fit there. The app checks the number before it makes a label of it, because a model can name what is not there. Headings and lists are drawn too, for an answer that says how several sessions stand.
+
 **Differs from what was there**
 
 - The arc under the person's words stands at their side. It used to begin at the left, under nothing.
@@ -55,6 +59,7 @@ A conversation is one list of parts (`TalkPart`) that one view draws, for the pr
 
 **Differs from the Claude app**
 
+- The label of a session has no speech bubble before its name. The shape says enough, and the picture would be a part of it that cannot be tapped.
 - The other session is named, and a tap on its name goes there. "Another thread" says less.
 - A message that stands alone in the drawer is open at once.
 - Pictures change their size by a few points so that a row never looks complete when it is not.

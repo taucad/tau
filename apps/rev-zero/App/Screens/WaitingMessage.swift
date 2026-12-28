@@ -8,9 +8,6 @@ struct WaitingMessage: View {
     let message: FollowUp
     @Environment(AppModel.self) private var app
 
-    /// As wide as the words are here, so that they do not break differently on the card.
-    @State private var width: CGFloat = 0
-
     var body: some View {
         VStack(alignment: .trailing, spacing: Theme.talk.within) {
             if !message.pictures.isEmpty {
@@ -18,12 +15,11 @@ struct WaitingMessage: View {
                     .font(.footnote).foregroundStyle(.secondary)
                     .padding(.trailing, Theme.talk.bubbleSide)
             }
-            words
+            Text(message.words)
                 .foregroundStyle(.secondary)
-                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-                .padding(.horizontal, Theme.talk.bubbleSide).padding(.vertical, Theme.talk.bubbleTop)
+                // A long hold lifts this, and without anything behind them the words would be lost.
+                .filled(Theme.canvas)
                 .overlay { RoundedRectangle(cornerRadius: Theme.talk.bubbleRadius).strokeBorder(Theme.line) }
-                .contentShape(.rect(cornerRadius: Theme.talk.bubbleRadius))
                 .accessibilityValue("Waiting to be read")
                 .contextMenu { // NATIVE
                     if app.agent.canHurry(message) {
@@ -34,15 +30,9 @@ struct WaitingMessage: View {
                         Button("Edit", systemImage: "pencil") { app.agent.takeBack(message.id) }
                     }
                     Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = message.words }
-                } preview: {
-                    words.frame(idealWidth: width, maxWidth: width, alignment: .leading)
-                        .padding(.horizontal, Theme.talk.bubbleSide).padding(.vertical, Theme.talk.bubbleTop)
-                        .background(Theme.personBubble)
                 }
         }
         .frame(maxWidth: .infinity, alignment: .trailing)
         .padding(.leading, Theme.talk.personFree)
     }
-
-    private var words: some View { Text(message.words) }
 }

@@ -20,6 +20,8 @@ pub const APART: u32 = 24;
 pub const BUBBLE_RADIUS: u32 = 22;
 pub const BUBBLE_SIDE: u32 = 16;
 pub const BUBBLE_TOP: u32 = 12;
+/// In a list the words stand this far in, all lines of them below each other, and the mark stands in that room.
+pub const LIST_WORDS: u32 = 24;
 /// What a long message of the person leaves free at the other side, so that it is seen at once whose it is.
 pub const PERSON_FREE: u32 = 36;
 
@@ -76,6 +78,8 @@ const _: () = assert!(PICTURE_INSET < CARD_RADIUS);
 // The words of an answer to tap stand below those of the question, and one of a single line has round ends.
 const _: () = assert!(OPTION_INSET + BUBBLE_SIDE == CARD_SIDE && OPTION_RADIUS * 2 == TARGET);
 const _: () = assert!(WITHIN < NEXT && NEXT < APART);
+// There is room for a mark such as "10." before the words of a list.
+const _: () = assert!(LIST_WORDS >= NEXT);
 // The targets of two buttons side by side do not meet, though each is larger than what is seen of it.
 const _: () = assert!(REMOVE + 2 * REMOVE_INSET <= TARGET && PICTURE_LEAST + PICTURE_GAP >= TARGET);
 const _: () = assert!(PICTURE_LEAST <= PICTURE && PICTURE <= PICTURE_MOST);
@@ -152,6 +156,7 @@ pub struct Spacing {
     pub bubble_radius: f64,
     pub bubble_side: f64,
     pub bubble_top: f64,
+    pub list_words: f64,
     pub person_free: f64,
     pub sessions_near: f64,
     pub sessions_far: f64,
@@ -185,6 +190,7 @@ pub fn spacing() -> Spacing {
         bubble_radius: BUBBLE_RADIUS.into(),
         bubble_side: BUBBLE_SIDE.into(),
         bubble_top: BUBBLE_TOP.into(),
+        list_words: LIST_WORDS.into(),
         person_free: PERSON_FREE.into(),
         sessions_near: SESSIONS_NEAR.into(),
         sessions_far: SESSIONS_FAR.into(),

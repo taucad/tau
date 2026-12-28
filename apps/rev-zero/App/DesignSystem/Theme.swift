@@ -59,6 +59,8 @@ extension EnvironmentValues {
     @Entry var window = CGSize.zero
     /// The window reaches the top of the screen with nothing above it, as on a phone on its side.
     @Entry var isAtTop = false
+    /// The sessions that can be named in what is said, and opened by that name.
+    @Entry var sessions: Team?
     /// A panel stands beside the model. Otherwise it is a sheet over the lower half.
     @Entry var isPanelBeside = false
 }

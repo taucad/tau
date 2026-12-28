@@ -270,7 +270,7 @@ enum DemoTeam {
         script["Wall"] = [says("The wall is 3 mm thick and flat.")]
         script["Spring"] = [says(tasks(1, "Look at the clasp", "Bend the spring", "Check its thickness"), look), says("")]
         held = view == "threads-asked" ? ["Spring", ""] : ["Spring"]
-        script[""] = [says([start(.thread, "Lid", "Work out the lid and how it opens."), start(.thread, "Clasp", "Work out a clasp that a thumb can open.\n\nShared sizes:\n- The wall is 3 mm thick and 40 mm high.\n- The lid lies 2 mm over the edge.\n- Leave 0.3 mm between parts that move.\n\nMake it one piece with the wall, without a screw, and say how far the spring bends when it is opened.")]), says("[Lid](#3) and [Clasp](#4) each have a thread now.")]
+        script[""] = [says([start(.thread, "Lid", "Work out the lid and how it opens."), start(.thread, "Clasp", "Work out a clasp that a thumb can open.\n\nShared sizes:\n- The wall is 3 mm thick and 40 mm high.\n- The lid lies 2 mm over the edge.\n- Leave 0.3 mm between parts that move.\n\nMake it one piece with the wall, without a screw, and say how far the spring bends when it is opened.")]), says(view == "threads-status" ? status : "[Lid](#3) and [Clasp](#4) each have a thread now.")]
         app.agent.send("It needs a lid and a clasp")
         guard let team = app.agent.team else { return print("demo failed: no team") } // lint: allow read by CI
         for _ in 0..<100 where app.agent.reply.isEmpty && view != "threads-asked" || !team.threads.contains(where: { team.state(of: $0) == .waitingOnYou }) { try await Task.sleep(for: .milliseconds(50)) }
@@ -311,6 +311,21 @@ enum DemoTeam {
         Ruler.report()
         print("demo ready: \(view)") // lint: allow read by CI
     }
+
+    /// How things stand, as the instructions ask for it. The last name is of a session that does not exist.
+    private static let status = """
+        Two of four parts are done, and [the lid](#3) needs a word from you.
+
+        **Done**
+        - [Four round feet](#1): 12 mm across and 5 mm tall.
+        - [Base](#2) is 60 mm square, with a floor of 3 mm.
+
+        **Still working**
+        - [The clasp a thumb can open](#4) is shaped, and the spring behind it comes next. It has to fit [the lid](#3), so the two go on together.
+
+        **Needs you**
+        - [Lid](#3): should it lift off, or turn on a hinge at the back? A [handle](#99) can wait until then.
+        """
 
     private static let wait = ToolCall(id: "wait", name: "wait", input: [:])
 

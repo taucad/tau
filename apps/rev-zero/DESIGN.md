@@ -226,13 +226,14 @@ In Rev0:
 - [Where everything stands](#where-things-stand) comes from the core. A view in a conversation has no measures of its own.
 - Words keep a contrast of at least 4.5 to 1 over the darkest and lightest model. With Reduce Transparency the veil is nearly solid.
 - A long hold on an answer names the model that wrote it and offers Copy and Report. Neither stands in the conversation itself, so the words stay the quietest thing there.
-- Everything that can be done to a message is under a long hold on it (D215). A message that waits offers Send now, Edit and Copy, and its paleness alone says that it waits. There are no buttons, rows or explanations under messages, except where the work cannot go on without the person.
+- Everything that can be done to a message is under a long hold on it (D215), which lifts the bubble as it is. What the person sent offers Copy. A message that waits offers Send now, Edit and Copy, and its paleness alone says that it waits. There are no buttons, rows or explanations under messages, except where the work cannot go on without the person.
 - A new reply does not pull someone away from what they are reading. A round button with an arrow takes them down.
 - What sessions wrote to each other is one grey line that says from whom and to whom, however many messages there were. A tap opens them in a drawer: which way each went, when, and its first lines.
 - Long words show their first lines, the last one fading, with "Show more". Never fold what would only hide a line.
 - The sessions a message went to or came from hang on it by an arc. One is named, several are counted, and a tap opens the session or the list.
 - [A question](#questions) is a card of its own, in the session that asks and in the main conversation.
-- A session that is named in an answer is a small label, and a tap opens it.
+- A session that is named in an answer is a small label in the assistant's own words, and a tap opens it. A name that belongs to no session stays plain words.
+- An answer with headings has a bubble for each, so that "Done", "Still working" and "Needs you" are seen before they are read. In a list the words stand in line and the marks beside them.
 - What is written in one session and not sent waits there while the person looks at another.
 
 ### Questions
@@ -254,6 +255,7 @@ In Rev0:
 | What belongs to one message is closer than anything else | 8 within a message, 16 to the next from the same side, 24 when the side changes                       |
 | Sessions are nearest to their own message                | The arc touches it. Nothing comes between the words and the arc                                       |
 | An arc grows from the bubble it belongs to               | At the left under an answer, at the right under the person's words. Above for "came from"             |
+| Words of a list stand in line                            | 24 in, with the mark in that room. 8 between its lines, and between the bubbles of one answer         |
 | Bubbles                                                  | 16 from the edge of the screen, words 16 and 12 inside, corners 22                                    |
 | Whose words they are is seen at once                     | The person's leave at least 36 free at the left                                                       |
 | Everything that can be tapped is at least 44 high        | The line of sessions is 36 beside its message, and 8 more on the side away from it                    |

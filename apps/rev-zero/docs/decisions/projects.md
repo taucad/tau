@@ -47,3 +47,11 @@ The owner asked for it. They were a list of names in a sheet, so what a model lo
 Being a page, it takes the place of the open project, as the page of projects does. Leaving a project keeps everything.
 
 The pictures come with the app, about as large as those that it keeps of projects, because building all of the examples on a phone takes minutes. The app draws them itself, so each lies exactly over the model in the viewer. They are `thumbnail.png` in the example's folder, which is also the name of a project's picture, so a copy has its picture from the start.
+
+## D208: The page of projects has Claude's search and filter, with the rows that mean something here
+
+The owner asked for both, and for the same symbol on the button that shows the list. That symbol is two lines of our own drawing (`ListLines`), because SF Symbols has none like it. A wide screen keeps the system's symbol for a column at the side.
+
+Of the rows in Claude's menu, Pinned and Select projects came across. Yours, Team and Shared did not, because every project is the person's own and on this device, and Archived did not, because there is no archive. In their place are what the list could already sort and filter by: single models, assemblies and the order. The page and the list sort alike. What the page leaves out is forgotten when the app starts again, because the app opens there and projects would seem to be lost.
+
+Buttons that belong together stand in one capsule everywhere: `ButtonGroup` in our own rows and the system's own group in a navigation bar. The three over a model were the first to move. The capsule is 16 points narrower than three round buttons with space between them, which the bar to ask in gets.

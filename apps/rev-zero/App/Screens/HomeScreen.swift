@@ -84,7 +84,9 @@ struct HomeScreen: View {
             .toolbar {
                 if !isWide || !showsList {
                     ToolbarItem(placement: .topBarLeading) {
-                        Button("Show projects", systemImage: isWide ? "sidebar.left" : "line.3.horizontal", action: showList)
+                        Button(action: showList) {
+                            Label { Text("Show projects") } icon: { if isWide { Image(systemName: "sidebar.left") } else { Image("ListLines") } }
+                        }
                     }
                 }
             }
@@ -123,7 +125,7 @@ private struct SaysAnswers: ViewModifier {
 
     private var said: AttributedString? {
         guard !app.agent.isWorking, !app.conversation.isOn, !app.agent.needsPermission else { return nil }
-        let words = app.agent.problem ?? app.agent.reply
+        let words = (app.agent.problem ?? app.agent.reply).withoutSessionLinks
         guard !words.isEmpty else { return nil }
         // Without the marks for bold and the like.
         return (try? AttributedString(markdown: words, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(words)

@@ -32,9 +32,7 @@ struct ProjectScreen: View {
                 VStack(spacing: 0) {
                     PanelHeader(panel.title) { app.panel = nil } actions: {
                         if SmallWholeModel.isWanted(in: panel, of: document) {
-                            SmallWholeModelButton(document: document) { show in
-                                RoundButton(WholeModelButton.title, symbol: WholeModelButton.symbol, action: show).opacity(document.isolated.isEmpty ? 0.4 : 1)
-                            }
+                            RoundWholeModelButton(document: document)
                         }
                         if panel == .parameters, !document.parameters.isEmpty {
                             ResetAll(document: document) { ask in
@@ -65,7 +63,8 @@ struct ProjectScreen: View {
         .sheet(item: $exported) { ShareSheet(file: $0.url) }
         .toolbarColorScheme(scheme, for: .navigationBar)
         .onChange(of: wayBack) { old, new in
-            if old != nil, let new, !isStill { app.wayBack.fly(to: new, scheme: scheme) }
+            guard let new else { return app.wayBack.land() }
+            if old != nil, !isStill { app.wayBack.fly(to: new, scheme: scheme) }
         }
         .onChange(of: isCovered) { app.wayBack.isPanelLeaving = false }
         .onChange(of: app.isInRoom, initial: true) { if app.isInRoom { enterRoom() } else { leaveRoom() } }
@@ -304,12 +303,10 @@ struct PanelSheet: View {
                 .navigationTitle(panel.title)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    if SmallWholeModel.isWanted(in: panel, of: document) {
+                    if SmallWholeModel.isWanted(in: panel, of: document), !app.wayBack.isFlying {
                         ToolbarItem(placement: .topBarTrailing) {
-                            SmallWholeModelButton(document: document) { Button(WholeModelButton.title, systemImage: WholeModelButton.symbol, action: $0) }
-                                .environment(app)
+                            Button(WholeModelButton.title, systemImage: WholeModelButton.symbol, action: document.showWhole).disabled(document.isolated.isEmpty)
                         }
-                        .sharedBackgroundVisibility(app.wayBack.isFlying ? .hidden : .automatic)
                         ToolbarSpacer(.fixed, placement: .topBarTrailing)
                     }
                     if panel == .parameters, !document.parameters.isEmpty {
@@ -325,6 +322,7 @@ struct PanelSheet: View {
         }
         .background {
             Departure(
+                spot: app.wayBack.panel, neighbours: panel == .parameters && !document.parameters.isEmpty ? 1 : 0,
                 // Closed by a button the panel is gone already, and for the conversation there is no way back to show.
                 leaves: { if let panel = app.panel, panel != .conversation { app.wayBack.isPanelLeaving = true } },
                 stays: { if app.wayBack.isPanelLeaving { app.wayBack.isPanelLeaving = false } }

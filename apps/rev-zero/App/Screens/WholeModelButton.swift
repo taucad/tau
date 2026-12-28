@@ -30,17 +30,17 @@ struct WholeModelButton: View {
     }
 }
 
-/// The same in a panel. The face is the system bar's own or a round one, as with "Reset all".
-struct SmallWholeModelButton<Face: View>: View {
+/// The same in a panel beside the model. In a sheet the system's own bar draws it, which takes neither an opacity nor a
+/// background from us.
+struct RoundWholeModelButton: View {
     let document: ModelDocument
-    @ViewBuilder let face: (_ show: @escaping () -> Void) -> Face
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        face(document.showWhole)
+        RoundButton(WholeModelButton.title, symbol: WholeModelButton.symbol, action: document.showWhole)
             .disabled(document.isolated.isEmpty)
             .background { SpotMark(spot: app.wayBack.panel) }
-            .opacity(app.wayBack.isFlying ? 0 : 1)
+            .opacity(app.wayBack.isFlying ? 0 : document.isolated.isEmpty ? 0.4 : 1)
     }
 }
 
@@ -75,7 +75,7 @@ final class WayBack {
         let (from, to) = place == .bar ? (panel, bar) : (bar, panel)
         // Turned round on its way, it goes on from where it is.
         let now = course?.point(at: .now)
-        guard let window = from.window ?? to.window, let start = now?.frame ?? from.seen(as: place == .bar ? .panel : .bar) else { return land() }
+        guard let window = from.window ?? to.window, let start = now?.frame ?? from.seen else { return land() }
         land()
         let course = Course(start: start, share: now?.share ?? (place == .bar ? 0 : 1), place: place, target: to)
         self.course = course
@@ -96,13 +96,17 @@ final class WayBack {
 
         flight = Task { [weak self] in
             // The other place exists a few frames after the panel has begun to move.
-            for _ in 0..<60 where to.ahead(as: place) == nil {
+            for _ in 0..<60 where to.ahead == nil {
                 try? await Task.sleep(for: .milliseconds(8))
                 if Task.isCancelled { return }
             }
             course.began = .now
             try? await Task.sleep(for: .seconds(Course.time))
             // Another flight may have taken its place.
+            guard !Task.isCancelled else { return }
+            // The button itself comes back first, beneath the copy: the system's bar takes a moment to show it.
+            self?.isFlying = false
+            try? await Task.sleep(for: .seconds(0.25))
             if !Task.isCancelled { self?.land() }
         }
     }
@@ -112,7 +116,8 @@ final class WayBack {
     var place: (frame: CGRect, share: Double)? { course?.point(at: .now) }
     #endif
 
-    private func land() {
+    /// Ends it at once, as when the whole model is back before it arrives.
+    func land() {
         flight?.cancel()
         sky?.removeFromSuperview()
         (flight, sky, course) = (nil, nil, nil)
@@ -125,26 +130,22 @@ final class Spot {
     fileprivate(set) weak var view: UIView?
     fileprivate(set) weak var window: UIWindow?
     fileprivate var last: CGRect?
+    /// The button's place in the view, when it is not the whole of it.
+    fileprivate var place: ((CGRect) -> CGRect)?
+
+    private var frame: CGRect? {
+        guard let view, view.window != nil, !view.bounds.isEmpty else { return nil }
+        return place?(view.bounds) ?? view.bounds
+    }
 
     /// Where it is seen at this moment, also in the middle of an animation, or was seen last.
-    fileprivate func seen(as place: WayBack.Place) -> CGRect? {
-        guard let view, let window = view.window else { return last.map { shape($0, as: place) } }
-        let layer = view.layer.presentation() ?? view.layer
-        let frame = layer.convert(layer.bounds, to: window.layer.presentation() ?? window.layer)
-        return frame.isEmpty ? nil : shape(frame, as: place)
+    fileprivate var seen: CGRect? {
+        guard let view, let window = view.window, let frame else { return last }
+        return (view.layer.presentation() ?? view.layer).convert(frame, to: window.layer.presentation() ?? window.layer)
     }
 
     /// Where it will be when everything has come to rest. Nothing before it is laid out.
-    fileprivate func ahead(as place: WayBack.Place) -> CGRect? {
-        guard let view, view.window != nil, !view.bounds.isEmpty else { return nil }
-        return shape(view.convert(view.bounds, to: nil), as: place)
-    }
-
-    /// The system draws the disc of a button in its bar, and tells nobody how large it is.
-    private func shape(_ frame: CGRect, as place: WayBack.Place) -> CGRect {
-        guard place == .panel else { return frame }
-        return CGRect(x: frame.midX - Theme.target / 2, y: frame.midY - Theme.target / 2, width: Theme.target, height: Theme.target)
-    }
+    fileprivate var ahead: CGRect? { frame.flatMap { view?.convert($0, to: nil) } }
 }
 
 private struct SpotMark: UIViewRepresentable {
@@ -173,6 +174,7 @@ private struct SpotMark: UIViewRepresentable {
             guard let window else { return }
             spot?.view = self
             spot?.window = window
+            spot?.place = nil
         }
     }
 }
@@ -195,7 +197,7 @@ private final class Course {
     }
 
     func point(at date: Date) -> (frame: CGRect, share: Double) {
-        guard let began, let end = target.ahead(as: place) else { return (start, share) }
+        guard let began, let end = target.ahead else { return (start, share) }
         let time = date.timeIntervalSince(began)
         let way = time >= Self.time ? 1 : min(max(Self.spring.value(target: 1.0, time: max(time, 0)), 0), 1)
         func between(_ from: CGFloat, _ to: CGFloat) -> CGFloat { from + (to - from) * way }
@@ -231,24 +233,41 @@ private struct Flyer: View {
 }
 
 /// Says when a sheet has been let go, by a button or by a finger, while it still slides. SwiftUI says so when it is gone.
+/// It also knows where the button is in the sheet, because the system tells nobody where it puts the buttons of its bar.
 struct Departure: UIViewControllerRepresentable {
+    let spot: Spot
+    /// Buttons at the right of it in the bar.
+    let neighbours: Int
     let leaves: () -> Void
     let stays: () -> Void
 
     func makeUIViewController(context: Context) -> Watcher { Watcher() }
 
     func updateUIViewController(_ watcher: Watcher, context: Context) {
+        watcher.spot = spot
+        watcher.neighbours = neighbours
         watcher.leaves = leaves
         watcher.stays = stays
     }
 
     final class Watcher: UIViewController {
+        var spot: Spot?
+        var neighbours = 0
         var leaves: () -> Void = {}
         var stays: () -> Void = {}
 
         override func viewWillAppear(_ animated: Bool) {
             super.viewWillAppear(animated)
             stays()
+            var sheet: UIViewController = self
+            while let parent = sheet.parent { sheet = parent }
+            spot?.view = sheet.view
+            spot?.window = sheet.view.window ?? spot?.window
+            // The first disc of the system's is as far from the top of a sheet as from its side.
+            spot?.place = { [weak self] sheet in
+                let step = (Theme.target + Theme.gap) * CGFloat(self?.neighbours ?? 0)
+                return CGRect(x: sheet.maxX - Theme.pad - Theme.target - step, y: sheet.minY + Theme.pad, width: Theme.target, height: Theme.target)
+            }
         }
 
         override func viewWillDisappear(_ animated: Bool) {

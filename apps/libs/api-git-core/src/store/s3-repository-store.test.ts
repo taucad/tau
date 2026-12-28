@@ -17,6 +17,8 @@ import { hydrateLease } from '#store/lease.js';
 import type { RepositoryLease } from '#store/lease.js';
 import { testRepositoryId } from '#testing/project-repository-id.fixture.js';
 import { testUserId } from '@taucad/types/testing/user-id.fixture';
+import { exampleId } from '@taucad/ids/testing';
+import { storageAccountIdSchema } from '@taucad/api-object-storage/storage-ids';
 
 /**
  * The adapter against a loopback S3 endpoint, for what MinIO cannot be made to
@@ -83,7 +85,7 @@ const loopbackStore = async (
     },
   });
   const storage = new ObjectStorageService(new ConfigService<Environment, true>(), {
-    id: 'tau-default',
+    id: exampleId(storageAccountIdSchema, 'tau-default'),
     endpoint: `http://127.0.0.1:${String(address.port)}`,
     region: 'us-east-1',
     bucket: 'loopback-test-only',

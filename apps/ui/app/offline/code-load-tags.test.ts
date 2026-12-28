@@ -3,7 +3,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readCodeLoadWorkerTags, readCodeLoadWorkerTagsNow } from '#offline/code-load-tags.js';
 import type { PageHide, WorkerContainer } from '#offline/code-load-tags.js';
-import { versionStateMessageType } from '#offline/pwa-messages.js';
+import { versionStateCacheName, versionStateMessageType } from '#offline/pwa-messages.js';
 
 /** The page's own build. */
 const pageBuild = 1_792_730_113_029;
@@ -321,5 +321,115 @@ describe('the service worker tags on a code-load failure (R7)', () => {
     } finally {
       unblockServiceWorker();
     }
+  });
+});
+
+describe('the tags while an update waits (OW9, M5)', () => {
+  /** The version records with an `active` pointer and, when `whole`, its whole record. */
+  const records = (active: number | undefined, whole: boolean) => {
+    const origin = 'https://tau.new';
+    const stored = new Map<string, Response>();
+    if (active !== undefined) {
+      stored.set(`${origin}/__tau/active`, new Response(String(active)));
+      if (whole) {
+        stored.set(`${origin}/__tau/whole/${String(active)}`, Response.json({ superseded: [] }));
+      }
+    }
+    return {
+      origin,
+      caches: {
+        has: async (name: string) => name === versionStateCacheName,
+        open: async () => ({ match: async (key: string) => stored.get(key)?.clone() }),
+      } as unknown as Pick<CacheStorage, 'has' | 'open'>,
+    };
+  };
+
+  it.each([
+    [pageBuild, true, 'true'],
+    [pageBuild, false, 'false'],
+    [pageBuild + 1, true, 'other_build'],
+    [undefined, false, 'unknown'],
+  ] as const)(
+    'should read the tags from the version records and send no message, active %s whole %s',
+    async (active, whole, tag) => {
+      const postMessage = vi.fn();
+      const waiting: Pick<ServiceWorkerRegistration, 'waiting'> = { waiting: new EventTarget() as ServiceWorker };
+      const container: WorkerContainer = {
+        controller: { postMessage },
+        getRegistration: async () => waiting,
+      };
+
+      await expect(
+        readCodeLoadWorkerTags({ container, buildId: pageBuild, records: records(active, whole) }),
+      ).resolves.toStrictEqual({ controlled: 'true', version_whole: tag });
+      expect(postMessage).not.toHaveBeenCalled();
+    },
+  );
+
+  it('should read the tags from the version records with no code load, so no new failure reaches the recovery', async () => {
+    // A records chunk that cannot load, as a stale deploy's would: the read must not depend on one.
+    vi.resetModules();
+    vi.doMock('#offline/version-records.js', () => {
+      throw new TypeError('Failed to fetch dynamically imported module');
+    });
+    const failures: string[] = [];
+    const note = (event: Event): void => {
+      failures.push(event.type);
+    };
+    for (const type of ['vite:preloadError', 'unhandledrejection', 'error']) {
+      globalThis.addEventListener(type, note);
+    }
+    try {
+      const postMessage = vi.fn();
+      const waiting: Pick<ServiceWorkerRegistration, 'waiting'> = { waiting: new EventTarget() as ServiceWorker };
+      const container: WorkerContainer = { controller: { postMessage }, getRegistration: async () => waiting };
+
+      await expect(
+        readCodeLoadWorkerTags({ container, buildId: pageBuild, records: records(pageBuild, true) }),
+      ).resolves.toStrictEqual({ controlled: 'true', version_whole: 'true' });
+      await flushPendingWork();
+      expect(postMessage).not.toHaveBeenCalled();
+      expect(failures).toStrictEqual([]);
+    } finally {
+      for (const type of ['vite:preloadError', 'unhandledrejection', 'error']) {
+        globalThis.removeEventListener(type, note);
+      }
+      vi.doUnmock('#offline/version-records.js');
+    }
+  });
+
+  it('should say unknown and send no message when the version records cannot be read', async () => {
+    const postMessage = vi.fn();
+    const waiting: Pick<ServiceWorkerRegistration, 'waiting'> = { waiting: new EventTarget() as ServiceWorker };
+    const container: WorkerContainer = { controller: { postMessage }, getRegistration: async () => waiting };
+    const failing = {
+      origin: 'https://tau.new',
+      caches: {
+        has: async () => true,
+        open: async () => {
+          throw new DOMException('The operation is insecure.', 'SecurityError');
+        },
+      } as unknown as Pick<CacheStorage, 'has' | 'open'>,
+    };
+
+    await expect(readCodeLoadWorkerTags({ container, buildId: pageBuild, records: failing })).resolves.toStrictEqual({
+      controlled: 'true',
+      version_whole: 'unknown',
+    });
+    expect(postMessage).not.toHaveBeenCalled();
+  });
+
+  it('should ask the worker as before when no update waits', async () => {
+    const container: WorkerContainer = {
+      ...controlledBy((port) => {
+        port.postMessage({ type: versionStateMessageType, whole: true, buildId: pageBuild });
+      }),
+      // oxlint-disable-next-line unicorn/no-null -- the platform's value for an empty place.
+      getRegistration: async () => ({ waiting: null }),
+    };
+
+    await expect(
+      readCodeLoadWorkerTags({ container, buildId: pageBuild, records: records(pageBuild, false) }),
+    ).resolves.toStrictEqual({ controlled: 'true', version_whole: 'true' });
   });
 });

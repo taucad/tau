@@ -30,6 +30,13 @@ import { defineRuntime } from '#worker/runtime-definition.js';
 import { defineMiddlewareV2 as defineMiddleware } from '#middleware/runtime-middleware-v2.js';
 import type { Dependency } from '#types/runtime-dependency.types.js';
 import type { NativeBuildInput } from '#framework/render-artifact.js';
+import {
+  runtimeOperationIdSchema,
+  runtimeRequestIdSchema,
+  runtimeSubscriptionIdSchema,
+  runtimeDocumentIdSchema,
+} from '#types/runtime-ids.js';
+import type { RuntimeDocumentId } from '#types/runtime-ids.js';
 
 type PhaseCounters = {
   create: number;
@@ -41,7 +48,7 @@ type PhaseCounters = {
 const workers: KernelRuntimeWorker[] = [];
 const documents = new Map<
   KernelRuntimeWorker,
-  { documentId: string; parameters: Record<string, unknown>; intent: number }
+  { documentId: RuntimeDocumentId; parameters: Record<string, unknown>; intent: number }
 >();
 let requestSequence = 0;
 
@@ -114,12 +121,12 @@ const modelFile = () => createGeometryFile('model.mock');
 const openDocument = async (
   worker: KernelRuntimeWorker,
   input: { parameters?: Record<string, unknown>; evaluateOptions?: Record<string, unknown> } = {},
-): Promise<string> => {
+): Promise<RuntimeDocumentId> => {
   const previous = documents.get(worker);
   if (previous) {
     return previous.documentId;
   }
-  const documentId = `phase-document-${++requestSequence}`;
+  const documentId = runtimeDocumentIdSchema.parse(`phase-document-${++requestSequence}`);
   const parameters = input.parameters ?? {};
   const evaluated: Array<Parameters<NonNullable<KernelRuntimeWorker['onEvaluated']>>[0]> = [];
   worker.onEvaluated = (event) => {
@@ -155,7 +162,7 @@ const renderView = async (
     worker.handleUpdateDocument({ documentId, intent: record.intent, parameters: input.parameters });
   }
   const rendered: Rendering[] = [];
-  const subscriptionId = `phase-view-${++requestSequence}`;
+  const subscriptionId = runtimeSubscriptionIdSchema.parse(`phase-view-${++requestSequence}`);
   worker.onRendered = (event) => {
     if (event.subscriptionId === subscriptionId) {
       rendered.push(event);
@@ -164,7 +171,7 @@ const renderView = async (
   worker.handleOpenView({
     documentId,
     subscriptionId,
-    requestId: subscriptionId,
+    requestId: runtimeRequestIdSchema.parse(subscriptionId),
     view: input.view,
     content: input.content,
   });
@@ -182,7 +189,7 @@ const exportViewDocument = async (worker: KernelRuntimeWorker, input: { options?
   const documentId = await openDocument(worker);
   return worker.exportDocument({
     documentId,
-    operationId: `phase-export-${++requestSequence}`,
+    operationId: runtimeOperationIdSchema.parse(`phase-export-${++requestSequence}`),
     target: 'step',
     ...input,
   });
@@ -383,9 +390,13 @@ describe('mesh/build/export phase separation', () => {
     const documentId = await openDocument(worker);
     const abandoned: Rendering[] = [];
     worker.onRendered = (event) => abandoned.push(event);
-    worker.handleOpenView({ documentId, subscriptionId: 'abandoned', requestId: 'abandoned' });
+    worker.handleOpenView({
+      documentId,
+      subscriptionId: runtimeSubscriptionIdSchema.parse('abandoned'),
+      requestId: runtimeRequestIdSchema.parse('abandoned'),
+    });
     await entered.promise;
-    worker.handleCloseView({ subscriptionId: 'abandoned' });
+    worker.handleCloseView({ subscriptionId: runtimeSubscriptionIdSchema.parse('abandoned') });
     gate.resolve();
 
     const result = await renderView(worker);

@@ -14,7 +14,12 @@ import type { SvgViewAdapterLogic } from '#machines/graphics.machine.js';
 export type SvgViewTransform = Readonly<{ scale: number; x: number; y: number }>;
 
 /** What the view renders from: panzoom's transform and the viewport's size. @public */
-export type SvgViewLayout = Readonly<{ transform: SvgViewTransform; clientRect: DOMRect | undefined }>;
+export type SvgViewLayout = Readonly<{
+  transform: SvgViewTransform;
+  clientRect: DOMRect | undefined;
+  /** Whether a drag is moving the drawing, so another layout follows at the latest on its release. */
+  isDragging?: boolean;
+}>;
 
 /**
  * A drawing's board frame, for the bar's readouts: present only when the drawing declares one.
@@ -101,6 +106,7 @@ export const createSvgViewAdapter = (host: SvgViewHost): SvgViewAdapterLogic =>
     let reportedSpan: number | undefined;
     let reportedZoom: number | undefined;
     let pointer: readonly [number, number] | undefined;
+    let isDragging = false;
     // The transform panzoom is still resuming, until it reports it (or the person moves the view first).
     let resuming: SvgViewTransform | undefined = initialTransform;
     // Panzoom applies a transform in `requestAnimationFrame`, so a destroyed instance can still call back once.
@@ -149,7 +155,7 @@ export const createSvgViewAdapter = (host: SvgViewHost): SvgViewAdapterLogic =>
           }
           resuming = undefined;
         }
-        publish({ ...layout, transform: { scale: next.scale, x: next.x, y: next.y } });
+        publish({ ...layout, transform: { scale: next.scale, x: next.x, y: next.y }, isDragging });
       },
     }) as PanzoomObject;
     // Panzoom applies its start pan from a timer, which reads `startX` and `startY` when it fires. The resumed pan is
@@ -177,7 +183,15 @@ export const createSvgViewAdapter = (host: SvgViewHost): SvgViewAdapterLogic =>
       // Capture keeps the drag alive outside the viewport and delivers the release wherever it happens.
       svg.setPointerCapture(event.pointerId);
       resuming = undefined;
+      isDragging = true;
       instance.handleDown(event);
+    };
+    const handleUp = (event: PointerEvent): void => {
+      instance.handleUp(event);
+      isDragging = false;
+      if (layout.isDragging) {
+        publish({ ...layout, isDragging });
+      }
     };
     const handleWheel = (event: WheelEvent): void => {
       event.preventDefault();
@@ -213,8 +227,8 @@ export const createSvgViewAdapter = (host: SvgViewHost): SvgViewAdapterLogic =>
     svg.addEventListener('pointermove', handleMove);
     svg.addEventListener('pointermove', handleReadout);
     svg.addEventListener('pointerleave', handleLeave);
-    svg.addEventListener('pointerup', instance.handleUp);
-    svg.addEventListener('pointercancel', instance.handleUp);
+    svg.addEventListener('pointerup', handleUp);
+    svg.addEventListener('pointercancel', handleUp);
     svg.addEventListener('wheel', handleWheel, { passive: false });
     resizeObserver.observe(container);
     publish(layout);
@@ -240,8 +254,8 @@ export const createSvgViewAdapter = (host: SvgViewHost): SvgViewAdapterLogic =>
       svg.removeEventListener('pointermove', handleMove);
       svg.removeEventListener('pointermove', handleReadout);
       svg.removeEventListener('pointerleave', handleLeave);
-      svg.removeEventListener('pointerup', instance.handleUp);
-      svg.removeEventListener('pointercancel', instance.handleUp);
+      svg.removeEventListener('pointerup', handleUp);
+      svg.removeEventListener('pointercancel', handleUp);
       svg.removeEventListener('wheel', handleWheel);
       instance.destroy();
     };

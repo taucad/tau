@@ -16,6 +16,7 @@ import type {
   MachineSession,
 } from '#machines/machine.js';
 import type { ComponentObservation, MachineObservation, MachineReport } from '#machines/machine-observation.js';
+import { machinePhysicalIdSchema } from '#machines/machine-ids.js';
 
 /** The instant every fixture report is observed at. @internal */
 export const fixtureObservedAt = '2026-09-14T00:00:00.000Z';
@@ -33,7 +34,7 @@ const bindingConfiguration = defineConfiguration({
  * @param id - The physical id.
  * @returns The provider descriptor.
  */
-export const fixtureDescriptor = (id = 'physical-1'): MachineProviderDescriptor => {
+export const fixtureDescriptor = (id = machinePhysicalIdSchema.parse('physical-1')): MachineProviderDescriptor => {
   const { manifest } = fixtureProvider();
   return {
     id,

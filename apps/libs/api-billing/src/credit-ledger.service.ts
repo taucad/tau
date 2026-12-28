@@ -1,6 +1,7 @@
 /* oxlint-disable no-await-in-loop, max-lines, complexity -- financial mutations execute sequentially in one lock order */
 import { isBilledStop } from '#billable-stop-charge.js';
 import { turnStepTokenType } from '#turn-step-telemetry.js';
+import { isTokenMeter } from '#voice-meter.js';
 import { spendBlockingFinancialCaseKinds } from '#billing-cash-reconciliation.service.js';
 import {
   cashProjectionCoversRetained,
@@ -32,7 +33,6 @@ import {
   rationalUnsignedIntegerStringSchema,
   financialActivityKindSchema,
   billingExecutionStatusSchema,
-  supplierModelIdSchema,
 } from '@taucad/billing';
 import type { FinancialActivityKind } from '@taucad/billing';
 import { DatabaseService } from '@taucad/api-database';
@@ -58,6 +58,7 @@ import {
   billingStripeCustomer,
   billingStripeSource,
   subscription,
+  billingApplePurchase,
   billingRoutePause,
   billingReversalCase,
   creditAccount,
@@ -70,6 +71,7 @@ import type {
   AccountSnapshot,
   AdmissionResult,
   AdmissionDenial,
+  ApplePurchaseInput,
   CompensationInput,
   CashDispositionInput,
   FundedLlmCapacityPool,
@@ -89,6 +91,18 @@ import type {
 } from '#credit-ledger.types.js';
 import type { BillingEnvironment } from '@taucad/api-database/schema/billing.types';
 import type { UserId } from '@taucad/types/user-id';
+import type { Recorded } from '@taucad/billing/recorded-billing-id';
+import { recordedBillingIdOf, recordedBillingId } from '@taucad/billing/recorded-billing-id';
+import {
+  supplierRequestIdSchema,
+  reversalCaseIdSchema,
+  billingPeriodIdSchema,
+  billingPurchaseIdSchema,
+} from '@taucad/billing/ledger-ids';
+import type { BillingSubjectId } from '@taucad/billing/billing-ids';
+import { billingSubjectIdSchema, creditTransactionIdSchema, supplierModelIdSchema } from '@taucad/billing/billing-ids';
+import type { CreditOperationId } from '@taucad/project-core/credit-operation-id';
+import { creditOperationIdSchema } from '@taucad/project-core/credit-operation-id';
 
 type Tx = Parameters<Parameters<DatabaseService['database']['transaction']>[0]>[0];
 type Account = typeof creditAccount.$inferSelect;
@@ -159,7 +173,7 @@ const terminalHistorySchema = z.object({
   normalizationEvidence: z
     .object({
       version: financialIdentitySchema,
-      providerRequestId: z.string().min(1).max(256).optional(),
+      providerRequestId: supplierRequestIdSchema.optional(),
       terminalReason: financialIdentitySchema.optional(),
       fields: z
         .record(
@@ -216,7 +230,7 @@ const invocationSchema = z
         version: z.literal('openai-input-count-v2'),
         sourceRevision: financialIdentitySchema,
         environment: z.enum(['development', 'staging', 'prod-us', 'prod-eu']),
-        modelId: financialIdentitySchema,
+        modelId: supplierModelIdSchema,
         createRequestDigest: z.string().regex(/^sha256:[a-f0-9]{64}$/u),
         countRequestDigest: z.string().regex(/^sha256:[a-f0-9]{64}$/u),
         inputTokens: rationalUnsignedIntegerStringSchema,
@@ -358,7 +372,7 @@ export const creditDebtFirst = (debtAtoms: bigint, atoms: bigint): { debtDeltaAt
 };
 
 const snapshot = (row: Account): AccountSnapshot => ({
-  accountId: row.id,
+  accountId: recordedBillingId(billingSubjectIdSchema, row.id),
   promoAtoms: row.promoAtoms,
   planAtoms: row.planAtoms,
   purchasedAtoms: row.purchasedAtoms,
@@ -887,7 +901,7 @@ export class CreditLedgerService {
           assertMatchingRequestDigest(replay.requestDigest, input.requestDigest);
           return {
             status: 'replay',
-            operationId: replay.id,
+            operationId: recordedBillingId(creditOperationIdSchema, replay.id),
             generation: replay.generation,
             customerState: customerState(replay.customerState),
           };
@@ -897,7 +911,7 @@ export class CreditLedgerService {
         const checks = await this.admissionChecks(tx, {
           environment: input.environment,
           sku: input.sku,
-          accountId,
+          accountId: recordedBillingId(billingSubjectIdSchema, accountId),
           surface: input.surface,
           attemptKey: input.attemptKey,
           ...(input.category === 'llm' && invocation !== undefined ? { capacity } : {}),
@@ -940,7 +954,7 @@ export class CreditLedgerService {
           });
           return { status: 'denied', reason: 'insufficient_credit', ...shortfall };
         }
-        const operationId = randomUUID();
+        const operationId = creditOperationIdSchema.parse(randomUUID());
         await tx
           .update(creditAccount)
           .set({
@@ -1011,7 +1025,7 @@ export class CreditLedgerService {
           { ...account, revision: account.revision + 1n },
           {
             reasonKind: 'admission',
-            reasonOperationId: operationId,
+            reasonOperationId: recordedBillingId(creditOperationIdSchema, operationId),
             reasonAttemptKey: input.attemptKey,
             reasonRequestDigest: input.requestDigest,
             consentKnown: checks.reloadConsent,
@@ -1046,7 +1060,7 @@ export class CreditLedgerService {
     }
   }
 
-  public async markDispatchIntent(operationId: string, generation: bigint): Promise<boolean> {
+  public async markDispatchIntent(operationId: Recorded<CreditOperationId>, generation: bigint): Promise<boolean> {
     const rows = await this.databaseService.database
       .update(creditOperation)
       .set({
@@ -1069,7 +1083,7 @@ export class CreditLedgerService {
   }
 
   /** Fences a resumed foreground before provider I/O using the authoritative database clock. */
-  public async getDispatchTimeRemaining(operationId: string, generation: bigint): Promise<number> {
+  public async getDispatchTimeRemaining(operationId: Recorded<CreditOperationId>, generation: bigint): Promise<number> {
     const [eligible] = await this.databaseService.database
       .select({
         remaining: sql<number>`greatest(0, floor(extract(epoch from (${creditOperation.dueAt} - clock_timestamp())) * 1000))::integer`,
@@ -1096,7 +1110,7 @@ export class CreditLedgerService {
    * abandon it when the transition loses to recovery, so the boolean says
    * whether the row was still live, not whether the stream may continue.
    */
-  public async markDispatchAccepted(operationId: string, generation: bigint): Promise<boolean> {
+  public async markDispatchAccepted(operationId: Recorded<CreditOperationId>, generation: bigint): Promise<boolean> {
     const rows = await this.databaseService.database
       .update(creditOperation)
       .set({ dispatchState: 'accepted' })
@@ -1118,7 +1132,7 @@ export class CreditLedgerService {
     limit: number;
     environment?: BillingEnvironment;
     category?: 'llm' | 'zoo_engine';
-    accountId?: string;
+    accountId?: Recorded<BillingSubjectId>;
     pool?: FundedLlmCapacityPool;
   }): Promise<OperationClaim[]> {
     if (!Number.isSafeInteger(input.limit) || input.limit < 1 || input.limit > 100) {
@@ -1157,8 +1171,8 @@ export class CreditLedgerService {
           })
           .where(eq(creditOperation.id, operation.id));
         claims.push({
-          operationId: operation.id,
-          accountId: operation.accountId,
+          operationId: recordedBillingId(creditOperationIdSchema, operation.id),
+          accountId: recordedBillingId(billingSubjectIdSchema, operation.accountId),
           requestDigest: operation.requestDigest,
           generation,
         });
@@ -1219,7 +1233,12 @@ export class CreditLedgerService {
     if (row.providerId === null || row.inputTokens === null || !prefix.success) {
       return undefined;
     }
-    return { modelId: row.modelId, providerId: row.providerId, prefix: prefix.data, inputTokens: row.inputTokens };
+    return {
+      modelId: recordedBillingId(supplierModelIdSchema, row.modelId),
+      providerId: row.providerId,
+      prefix: prefix.data,
+      inputTokens: row.inputTokens,
+    };
   }
 
   /** Finds the authenticated attempt without creating a financial account. */
@@ -1308,7 +1327,7 @@ export class CreditLedgerService {
     const { offer } = promotion;
     return this.applyPromotionIssuance({
       ...input,
-      accountId,
+      accountId: recordedBillingId(billingSubjectIdSchema, accountId),
       promotionProgramId: offer.promotionProgramId,
       periodStart: new Date(Date.UTC(effective.selectedAt.getUTCFullYear(), effective.selectedAt.getUTCMonth(), 1)),
       periodEnd: new Date(Date.UTC(effective.selectedAt.getUTCFullYear(), effective.selectedAt.getUTCMonth() + 1, 1)),
@@ -1322,8 +1341,8 @@ export class CreditLedgerService {
 
   /** Records a prompt cancellation request without resolving any money or proving finality. */
   public async recordCancellation(input: {
-    operationId: string;
-    accountId: string;
+    operationId: Recorded<CreditOperationId>;
+    accountId: Recorded<BillingSubjectId>;
     requestDigest: string;
   }): Promise<void> {
     await this.databaseService.database
@@ -1342,8 +1361,8 @@ export class CreditLedgerService {
 
   /** Persists a bounded, content-free observation; duplicate delivery is money-inert. */
   public async recordInvocationEvidence(input: {
-    operationId: string;
-    accountId: string;
+    operationId: Recorded<CreditOperationId>;
+    accountId: Recorded<BillingSubjectId>;
     requestDigest: string;
     evidence: TerminalEvidence;
   }): Promise<void> {
@@ -1403,7 +1422,7 @@ export class CreditLedgerService {
       ...(await this.recoverDueLlmOperations({
         environment: input.environment,
         limit: capacity.limit,
-        accountId: binding.accountId,
+        accountId: recordedBillingId(billingSubjectIdSchema, binding.accountId),
         pool: capacity.pool,
       })),
     };
@@ -1413,7 +1432,7 @@ export class CreditLedgerService {
   public async recoverDueLlmOperations(input: {
     environment: BillingEnvironment;
     limit: number;
-    accountId?: string;
+    accountId?: Recorded<BillingSubjectId>;
     pool?: FundedLlmCapacityPool;
   }): Promise<LlmRecoveryResult> {
     const claims = await this.claimDueOperations({ ...input, category: 'llm' });
@@ -1549,7 +1568,7 @@ export class CreditLedgerService {
       claimed: claims.length,
       resolved,
       ...(await this.dueLlmRecoveryState(input)),
-      failedOperationIds,
+      failedOperationIds: failedOperationIds.map((id) => recordedBillingId(creditOperationIdSchema, id)),
     };
   }
 
@@ -1717,7 +1736,7 @@ export class CreditLedgerService {
           { ...account, revision },
           {
             reasonKind: 'settlement',
-            reasonOperationId: operation.id,
+            reasonOperationId: recordedBillingId(creditOperationIdSchema, operation.id),
             reasonAttemptKey: operation.attemptKey,
             reasonRequestDigest: operation.requestDigest,
           },
@@ -1777,8 +1796,8 @@ export class CreditLedgerService {
         );
       }
       return {
-        operationId: operation.id,
-        baseTransactionId: transactionId,
+        operationId: recordedBillingId(creditOperationIdSchema, operation.id),
+        baseTransactionId: recordedBillingId(creditTransactionIdSchema, transactionId),
         terminalRevision: revision,
         customerState,
         authorizedAtoms: operation.authorizedAtoms,
@@ -1985,7 +2004,13 @@ export class CreditLedgerService {
       cashCase?.originalAtoms ?? priorIssuance ?? (headroom < cause.creditAtoms ? headroom : cause.creditAtoms);
     const entitlement = basis - (basis * input.principalLossMinor) / principal;
     const receipt = await this.fulfillPaidCause(
-      { accountId: account.id, causeId: cause.id },
+      {
+        accountId: recordedBillingId(billingSubjectIdSchema, account.id),
+        causeId:
+          input.source === 'plan'
+            ? recordedBillingId(billingPeriodIdSchema, cause.id)
+            : recordedBillingId(billingPurchaseIdSchema, cause.id),
+      },
       input.source,
       tx,
       priorIssuance === null && cashCase === undefined ? entitlement : undefined,
@@ -2114,8 +2139,8 @@ export class CreditLedgerService {
       .where(eq(billingReversalCase.id, cashCase.id));
     await this.applyReversalMutation(
       {
-        accountId: account.id,
-        caseId: cashCase.id,
+        accountId: recordedBillingId(billingSubjectIdSchema, account.id),
+        caseId: recordedBillingId(reversalCaseIdSchema, cashCase.id),
         source: input.source,
         targetReversedAtoms: cashCase.initialIssuedAtoms + deferred - entitlement,
         occurredAt: input.occurredAt,
@@ -2159,41 +2184,10 @@ export class CreditLedgerService {
     const amount = increase
       ? input.targetReversedAtoms - reversal.netAppliedAtoms
       : reversal.netAppliedAtoms - input.targetReversedAtoms;
-    const asset = input.source === 'plan' ? account.planAtoms : account.purchasedAtoms;
-    const held = input.source === 'plan' ? account.planHeldAtoms : account.purchasedHeldAtoms;
-    const available = asset - held;
-    const assetDelta = increase
-      ? -(available < amount ? available : amount)
-      : creditDebtFirst(account.debtAtoms, amount).assetAtoms;
-    const debtDelta = increase ? amount + assetDelta : creditDebtFirst(account.debtAtoms, amount).debtDeltaAtoms;
-    const normalized = this.normalizeDebt(
-      {
-        promoAtoms: account.promoAtoms,
-        planAtoms: account.planAtoms + (input.source === 'plan' ? assetDelta : 0n),
-        purchasedAtoms: account.purchasedAtoms + (input.source === 'purchased' ? assetDelta : 0n),
-      },
-      {
-        promoAtoms: account.promoHeldAtoms,
-        planAtoms: account.planHeldAtoms,
-        purchasedAtoms: account.purchasedHeldAtoms,
-      },
-      account.debtAtoms + debtDelta,
-    );
-    const revision = account.revision + 1n;
-    const promoDeltaAtoms = normalized.assets.promoAtoms - account.promoAtoms;
-    const planDeltaAtoms = normalized.assets.planAtoms - account.planAtoms;
-    const purchasedDeltaAtoms = normalized.assets.purchasedAtoms - account.purchasedAtoms;
-    const normalizedDebtDelta = normalized.debtAtoms - account.debtAtoms;
-    await tx
-      .update(creditAccount)
-      .set({
-        promoAtoms: normalized.assets.promoAtoms,
-        planAtoms: normalized.assets.planAtoms,
-        purchasedAtoms: normalized.assets.purchasedAtoms,
-        debtAtoms: normalized.debtAtoms,
-        revision,
-      })
-      .where(eq(creditAccount.id, account.id));
+    const { revision, ...movement } = await this.moveSourceCredit(tx, account, {
+      source: input.source,
+      atoms: increase ? -amount : amount,
+    });
     await tx
       .update(billingReversalCase)
       .set({ netAppliedAtoms: input.targetReversedAtoms })
@@ -2204,20 +2198,96 @@ export class CreditLedgerService {
       revision,
       kind: 'reversal',
       reversalCaseId: reversal.id,
-      promoDeltaAtoms,
-      planDeltaAtoms,
-      purchasedDeltaAtoms,
-      debtDeltaAtoms: normalizedDebtDelta,
-      accountDeltaAtoms: increase ? -amount : amount,
-      balanceAfterAtoms:
-        account.promoAtoms +
-        account.planAtoms +
-        account.purchasedAtoms -
-        account.debtAtoms +
-        (increase ? -amount : amount),
+      ...movement,
       occurredAt: input.occurredAt,
     });
     return true;
+  }
+
+  /**
+   * Makes an Apple purchase stand for what the newest observation says, and moves the difference.
+   *
+   * Repeated and late observations change nothing, so the phone and Apple's notifications may bring them in any order
+   * and any number of times. A refund that overtakes its purchase is recorded with no credit
+   * (`specs/apple-purchase/ApplePurchase.tla`, action `Apply`).
+   *
+   * @param input - One verified observation.
+   * @returns What the purchase stands for after it.
+   */
+  public async applyApplePurchase(input: ApplePurchaseInput): Promise<{ netAtoms: bigint }> {
+    if (input.creditAtoms <= 0n || input.netAtoms < 0n || input.netAtoms > input.creditAtoms) {
+      throw new RangeError('Apple purchase must stand for between nothing and what was paid for');
+    }
+    return this.databaseService.database.transaction(async (tx) => {
+      const account = await this.lockAccount(tx, input.accountId);
+      if (account.environment !== input.environment) {
+        throw new Error('Apple purchase account belongs to another environment');
+      }
+      const [record] = await tx
+        .select()
+        .from(billingApplePurchase)
+        .where(
+          and(
+            eq(billingApplePurchase.appleEnvironment, input.appleEnvironment),
+            eq(billingApplePurchase.transactionId, input.transactionId),
+          ),
+        )
+        .for('update');
+      if (record !== undefined && record.accountId !== account.id) {
+        throw new Error('Apple purchase is recorded for another account');
+      }
+      if (record !== undefined && input.signedAt <= record.signedAt) {
+        return { netAtoms: record.netAtoms };
+      }
+      if (record === undefined && ['closing', 'closed'].includes(account.status)) {
+        throw new ConflictException({ code: 'billing_account_closed' });
+      }
+      const observed = {
+        netAtoms: input.netAtoms,
+        signedAt: input.signedAt,
+        revokedAt: input.revokedAt ?? null,
+        evidence: input.evidence,
+      };
+      const purchaseId = record?.id ?? randomUUID();
+      await (record === undefined
+        ? tx.insert(billingApplePurchase).values({
+            id: purchaseId,
+            environment: input.environment,
+            accountId: account.id,
+            appleEnvironment: input.appleEnvironment,
+            transactionId: input.transactionId,
+            productId: input.productId,
+            quantity: input.quantity,
+            creditAtoms: input.creditAtoms,
+            purchasedAt: input.purchasedAt,
+            ...observed,
+          })
+        : tx
+            .update(billingApplePurchase)
+            .set({ ...observed, updatedAt: new Date() })
+            .where(eq(billingApplePurchase.id, purchaseId)));
+      const change = input.netAtoms - (record?.netAtoms ?? 0n);
+      if (change !== 0n) {
+        const [grant] = await tx
+          .select({ id: creditTransaction.id })
+          .from(creditTransaction)
+          .where(and(eq(creditTransaction.applePurchaseId, purchaseId), eq(creditTransaction.kind, 'purchase_grant')));
+        const { revision, ...movement } = await this.moveSourceCredit(tx, account, {
+          source: 'purchased',
+          atoms: change,
+        });
+        await tx.insert(creditTransaction).values({
+          id: randomUUID(),
+          accountId: account.id,
+          revision,
+          kind: grant === undefined ? 'purchase_grant' : 'reversal',
+          applePurchaseId: purchaseId,
+          ...movement,
+          occurredAt: grant === undefined ? input.purchasedAt : (input.revokedAt ?? input.signedAt),
+        });
+      }
+      return { netAtoms: input.netAtoms };
+    });
   }
 
   /**
@@ -2244,7 +2314,7 @@ export class CreditLedgerService {
     let expired = 0;
     let expiredAtoms = 0n;
     for (const row of candidates) {
-      const { accountId } = z.object({ accountId: z.string() }).parse(row);
+      const { accountId } = z.object({ accountId: recordedBillingIdOf(billingSubjectIdSchema) }).parse(row);
       const atoms = await this.databaseService.database.transaction(async (tx) => {
         const account = await this.lockAccount(tx, accountId);
         const live = await tx
@@ -2578,7 +2648,7 @@ export class CreditLedgerService {
 
   private async dueLlmRecoveryState(input: {
     environment: BillingEnvironment;
-    accountId?: string;
+    accountId?: Recorded<BillingSubjectId>;
     pool?: FundedLlmCapacityPool;
   }): Promise<{
     pending: number;
@@ -2635,7 +2705,7 @@ export class CreditLedgerService {
     account: Account,
     work: {
       reasonKind: 'admission' | 'settlement' | 'insufficient_funds';
-      reasonOperationId?: string;
+      reasonOperationId?: Recorded<CreditOperationId>;
       reasonAttemptKey: string;
       reasonRequestDigest: string;
       /** Whether the account has an enabled reload consent, when the caller already read it under the same lock. */
@@ -2782,7 +2852,11 @@ export class CreditLedgerService {
       ) {
         throw new Error('Paid grant receipt does not match its cause');
       }
-      return { receiptId: prior.id, grantedAtoms: prior.accountDeltaAtoms, revision: prior.revision };
+      return {
+        receiptId: recordedBillingId(creditTransactionIdSchema, prior.id),
+        grantedAtoms: prior.accountDeltaAtoms,
+        revision: prior.revision,
+      };
     }
     if (cause.state === 'fulfilled') {
       throw new Error('Fulfilled paid cause has no journal');
@@ -2856,7 +2930,7 @@ export class CreditLedgerService {
         .set({ ...fulfilled, fulfilledAt: new Date(), updatedAt: new Date() })
         .where(eq(billingPurchase.id, cause.id));
     }
-    return { receiptId, grantedAtoms: atoms, revision };
+    return { receiptId: recordedBillingId(creditTransactionIdSchema, receiptId), grantedAtoms: atoms, revision };
   }
 
   /**
@@ -3007,7 +3081,7 @@ export class CreditLedgerService {
     // oxlint-disable-next-line typescript/no-restricted-types -- oversized aggregate is intentionally absent while exact JSON quantities remain persisted
   ): bigint | null {
     const total = items
-      .filter(({ dimension }) => (dimension === 'output') === output)
+      .filter((item) => isTokenMeter(item) && (item.dimension === 'output') === output)
       .reduce((sum, { quantity }) => sum + quantity, 0n);
     return total <= 9_223_372_036_854_775_807n ? total : null;
   }
@@ -3021,6 +3095,57 @@ export class CreditLedgerService {
       throw new Error('Operation source holds do not cover charge');
     }
     return { promoAtoms, planAtoms, purchasedAtoms: left };
+  }
+
+  /**
+   * Adds credit to one source, or takes it back, on the locked account. Added credit repays debt first. Credit taken
+   * back that is spent or held becomes debt, which any other unheld credit then repays.
+   */
+  private async moveSourceCredit(
+    tx: Tx,
+    account: Account,
+    { source, atoms }: { readonly source: 'plan' | 'purchased'; readonly atoms: bigint },
+  ): Promise<{
+    revision: bigint;
+    promoDeltaAtoms: bigint;
+    planDeltaAtoms: bigint;
+    purchasedDeltaAtoms: bigint;
+    debtDeltaAtoms: bigint;
+    accountDeltaAtoms: bigint;
+    balanceAfterAtoms: bigint;
+  }> {
+    const asset = source === 'plan' ? account.planAtoms : account.purchasedAtoms;
+    const held = source === 'plan' ? account.planHeldAtoms : account.purchasedHeldAtoms;
+    const added = atoms >= 0n ? creditDebtFirst(account.debtAtoms, atoms) : undefined;
+    const assetDelta = added?.assetAtoms ?? -min(asset - held, -atoms);
+    const debtDelta = added?.debtDeltaAtoms ?? assetDelta - atoms;
+    const normalized = this.normalizeDebt(
+      {
+        promoAtoms: account.promoAtoms,
+        planAtoms: account.planAtoms + (source === 'plan' ? assetDelta : 0n),
+        purchasedAtoms: account.purchasedAtoms + (source === 'purchased' ? assetDelta : 0n),
+      },
+      {
+        promoAtoms: account.promoHeldAtoms,
+        planAtoms: account.planHeldAtoms,
+        purchasedAtoms: account.purchasedHeldAtoms,
+      },
+      account.debtAtoms + debtDelta,
+    );
+    const revision = account.revision + 1n;
+    await tx
+      .update(creditAccount)
+      .set({ ...normalized.assets, debtAtoms: normalized.debtAtoms, revision })
+      .where(eq(creditAccount.id, account.id));
+    return {
+      revision,
+      promoDeltaAtoms: normalized.assets.promoAtoms - account.promoAtoms,
+      planDeltaAtoms: normalized.assets.planAtoms - account.planAtoms,
+      purchasedDeltaAtoms: normalized.assets.purchasedAtoms - account.purchasedAtoms,
+      debtDeltaAtoms: normalized.debtAtoms - account.debtAtoms,
+      accountDeltaAtoms: atoms,
+      balanceAfterAtoms: account.promoAtoms + account.planAtoms + account.purchasedAtoms - account.debtAtoms + atoms,
+    };
   }
 
   private normalizeDebt(
@@ -3062,7 +3187,7 @@ export class CreditLedgerService {
     input: {
       readonly environment: BillingEnvironment;
       readonly sku: string;
-      readonly accountId: string;
+      readonly accountId: Recorded<BillingSubjectId>;
       readonly surface: string;
       readonly attemptKey: string;
       readonly capacity?: { readonly pool: FundedLlmCapacityPool; readonly limit: number };
@@ -3175,7 +3300,7 @@ export class CreditLedgerService {
       assertMatchingRequestDigest(operation.requestDigest, requestDigest);
       return {
         status: 'replay',
-        operationId: operation.id,
+        operationId: recordedBillingId(creditOperationIdSchema, operation.id),
         generation: operation.generation,
         customerState: customerState(operation.customerState),
       };
@@ -3230,8 +3355,8 @@ export class CreditLedgerService {
       throw new Error('Terminal receipt journal is missing');
     }
     return {
-      operationId: operation.id,
-      baseTransactionId: operation.baseTransactionId,
+      operationId: recordedBillingId(creditOperationIdSchema, operation.id),
+      baseTransactionId: recordedBillingId(creditTransactionIdSchema, operation.baseTransactionId),
       terminalRevision: operation.terminalRevision,
       customerState: terminalCustomerState(operation.customerState),
       authorizedAtoms: operation.authorizedAtoms,

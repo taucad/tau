@@ -1,4 +1,5 @@
 import type { TierAssurance } from '@taucad/api-billing';
+import type { PurposePrincipal } from '#telemetry-purposes/purpose-authority.js';
 
 /** Injection token for the source of an account's established billing tier. */
 export const tierAssuranceKey = Symbol('tierAssurance');
@@ -9,5 +10,5 @@ export const tierAssuranceKey = Symbol('tierAssurance');
  * establish no tier at all.
  */
 export type TierAssuranceSource = {
-  getTierAssurance(userId: string): Promise<TierAssurance>;
+  getTierAssurance(userId: PurposePrincipal): Promise<TierAssurance>;
 };

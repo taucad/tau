@@ -6,6 +6,8 @@ import { WorkerTelemetryCollector } from '#framework/worker-telemetry.js';
 import type { WorkerTelemetryFlush } from '#framework/worker-telemetry.js';
 import type { SpanHandle } from '#types/runtime-tracer.types.js';
 import type { TelemetryEntry } from '#types/runtime-wire.types.js';
+import { runtimeOperationIdSchema } from '#types/runtime-ids.js';
+import type { RuntimeOperationId } from '#types/runtime-ids.js';
 
 /**
  * An observer in a realm that owns its process, so heap facts come from the resident sampler.
@@ -23,7 +25,7 @@ const utilityObserver = () => {
   return { observer, posted, post: (notify: OperationFactsNotify) => posted.push(notify) };
 };
 
-const evaluate = { operation: 'evaluate', operationId: 'op-1', admitted: 0 } as const;
+const evaluate = { operation: 'evaluate', operationId: runtimeOperationIdSchema.parse('op-1'), admitted: 0 } as const;
 
 /**
  * An observer whose kernel samples a native child tree, in a realm that owns its process.
@@ -60,7 +62,7 @@ const settledMicrotasks = async (): Promise<void> => {
 const runObserved = (
   observer: WorkerOperationObserver,
   post: (notify: OperationFactsNotify) => void,
-  operationId: string,
+  operationId: RuntimeOperationId,
 ): void => {
   const observed = observer.begin({ ...evaluate, operationId, observed: true })!;
   observer.settle(observed);
@@ -91,7 +93,7 @@ describe('WorkerOperationObserver', () => {
     resident = 200;
     vi.advanceTimersByTime(5000);
     observer.settle(observed);
-    observer.afterTerminalReply('op-1', post);
+    observer.afterTerminalReply(runtimeOperationIdSchema.parse('op-1'), post);
     expect(posted).toMatchObject([{ operationId: 'op-1', facts: { heapSource: 'resident', heapBytes: 200 } }]);
     // Nothing observed is left in flight and observation is off: the sampler stops now, without lingering.
     observer.idle();
@@ -121,8 +123,8 @@ describe('WorkerOperationObserver', () => {
       const sample = vi.fn(async () => 96 * 1024 * 1024);
       const { observer, posted, post } = nativeObserver(sample);
       observer.setMode('facts');
-      runObserved(observer, post, 'op-1');
-      runObserved(observer, post, 'op-2');
+      runObserved(observer, post, runtimeOperationIdSchema.parse('op-1'));
+      runObserved(observer, post, runtimeOperationIdSchema.parse('op-2'));
       await settledMicrotasks();
       expect(posted).toHaveLength(2);
       expect(sample).toHaveBeenCalledTimes(2);
@@ -137,9 +139,9 @@ describe('WorkerOperationObserver', () => {
       const sample = vi.fn(async () => slow.promise);
       const { observer, posted, post } = nativeObserver(sample);
       observer.setMode('facts');
-      runObserved(observer, post, 'op-1');
+      runObserved(observer, post, runtimeOperationIdSchema.parse('op-1'));
       // The lane is free: the next operation starts and settles while the first sample is still out.
-      const next = observer.begin({ ...evaluate, operationId: 'op-2', observed: true });
+      const next = observer.begin({ ...evaluate, operationId: runtimeOperationIdSchema.parse('op-2'), observed: true });
       expect(next).toBeDefined();
       expect(posted).toEqual([]);
       await vi.advanceTimersByTimeAsync(49);
@@ -161,7 +163,7 @@ describe('WorkerOperationObserver', () => {
       ];
       const { observer, posted, post } = nativeObserver(async () => answers.shift()!());
       observer.setMode('facts');
-      for (const operationId of ['op-1', 'op-2', 'op-3', 'op-4']) {
+      for (const operationId of ['op-1', 'op-2', 'op-3', 'op-4'].map((id) => runtimeOperationIdSchema.parse(id))) {
         runObserved(observer, post, operationId);
       }
       await settledMicrotasks();
@@ -179,7 +181,7 @@ describe('WorkerOperationObserver', () => {
       const { observer, posted, post } = nativeObserver(sample);
       const unobserved = observer.begin({ ...evaluate, observed: false });
       expect(unobserved).toBeUndefined();
-      observer.afterTerminalReply('op-1', post);
+      observer.afterTerminalReply(runtimeOperationIdSchema.parse('op-1'), post);
       observer.idle();
       expect(sample).not.toHaveBeenCalled();
       expect(posted).toEqual([]);
@@ -219,7 +221,7 @@ const spanPath = (limit?: number) => {
     posted,
     tracer,
     /** Dequeue: begin the facts, then open the root that carries the operation id. */
-    start: (operationId: string, operation: 'evaluate' | 'render' = 'evaluate'): Started => ({
+    start: (operationId: RuntimeOperationId, operation: 'evaluate' | 'render' = 'evaluate'): Started => ({
       observed: observer.begin({ operation, operationId, admitted: 0, observed: true })!,
       root: tracer.startSpan(`kernel.${operation}`, { 'operation.id': operationId }),
     }),
@@ -229,7 +231,7 @@ const spanPath = (limit?: number) => {
       observer.settle(observed);
     },
     /** After the terminal reply: post the facts, then flush up to where the operation settled. */
-    afterReply: (operationId: string): void => {
+    afterReply: (operationId: RuntimeOperationId): void => {
       collector.flush(observer.afterTerminalReply(operationId, (notify) => posted.push(notify)));
     },
     /** A span the operation starts and ends inside its root. */
@@ -253,17 +255,17 @@ const rootIds = (entries: readonly TelemetryEntry[]): unknown[] =>
 describe('T03: one root and one facts notify per operation on the real span path', () => {
   it('should send each operation in its own batch when the next one starts before the after-reply step', () => {
     const path = spanPath();
-    const first = path.start('op-a');
+    const first = path.start(runtimeOperationIdSchema.parse('op-a'));
     path.span('kernel.resolve-deps');
     path.span('kernel.compute');
     path.settle(first);
     // The reply is posted and the lane is free: the next operation collects spans before op-a's after-reply step.
-    const second = path.start('op-b', 'render');
+    const second = path.start(runtimeOperationIdSchema.parse('op-b'), 'render');
     path.span('kernel.mesh');
-    path.afterReply('op-a');
+    path.afterReply(runtimeOperationIdSchema.parse('op-a'));
     path.span('kernel.mesh-compute');
     path.settle(second);
-    path.afterReply('op-b');
+    path.afterReply(runtimeOperationIdSchema.parse('op-b'));
 
     expect(path.batches.map(({ entries }) => rootIds(entries))).toEqual([['op-a'], ['op-b']]);
     expect(path.batches.map(({ entries }) => entries.map(({ name }) => name))).toEqual([
@@ -284,7 +286,7 @@ describe('T03: one root and one facts notify per operation on the real span path
 
   it('should give every operation on a reused worker one root, one notify and one batch, across a recycle', () => {
     const path = spanPath();
-    for (const operationId of ['op-1', 'op-2']) {
+    for (const operationId of ['op-1', 'op-2'].map((id) => runtimeOperationIdSchema.parse(id))) {
       const operation = path.start(operationId);
       path.span('kernel.compute');
       path.settle(operation);
@@ -293,11 +295,11 @@ describe('T03: one root and one facts notify per operation on the real span path
     // A background span outlives the recycled epoch; it must neither parent the next root nor reach a batch.
     const stale = path.tracer.startSpan('kernel.compute.publication');
     path.tracer.reset();
-    const third = path.start('op-3');
+    const third = path.start(runtimeOperationIdSchema.parse('op-3'));
     stale.end();
     path.span('kernel.compute');
     path.settle(third);
-    path.afterReply('op-3');
+    path.afterReply(runtimeOperationIdSchema.parse('op-3'));
 
     expect(path.posted.map(({ operationId, facts }) => [operationId, facts.cold])).toEqual([
       ['op-1', true],
@@ -311,11 +313,11 @@ describe('T03: one root and one facts notify per operation on the real span path
 
   it('should post one facts notify when the after-reply step runs twice for an operation', () => {
     const path = spanPath();
-    const operation = path.start('op-1');
+    const operation = path.start(runtimeOperationIdSchema.parse('op-1'));
     path.span('kernel.compute');
     path.settle(operation);
-    path.afterReply('op-1');
-    path.afterReply('op-1');
+    path.afterReply(runtimeOperationIdSchema.parse('op-1'));
+    path.afterReply(runtimeOperationIdSchema.parse('op-1'));
 
     expect(path.posted.map(({ operationId }) => operationId)).toEqual(['op-1']);
     expect(path.batches).toHaveLength(1);
@@ -328,11 +330,11 @@ describe('T03: one root and one facts notify per operation on the real span path
     'should walk the slice only when the operation fits the collector bound ($label)',
     ({ limit, dropped, walked }) => {
       const path = spanPath(limit);
-      const operation = path.start('op-1');
+      const operation = path.start(runtimeOperationIdSchema.parse('op-1'));
       path.span('kernel.resolve-deps');
       path.span('kernel.compute');
       path.settle(operation);
-      path.afterReply('op-1');
+      path.afterReply(runtimeOperationIdSchema.parse('op-1'));
 
       expect(path.posted).toHaveLength(1);
       // A refused span means the slice is not the whole operation, so no partial walk is posted as a whole one.

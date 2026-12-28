@@ -5,14 +5,15 @@ import type { BillingEnvironment } from '@taucad/api-database/schema/billing.typ
 import {
   executeGatewayProviderRequest,
   gatewayModelRoutes,
-  isFundedGatewayProviderId,
+  fundedGatewayProviderIds,
   isGatewayProviderConfigured,
   supplierFetch,
 } from '@taucad/api-llm-gateway';
+import { isOneOf } from '@taucad/utils/one-of';
 
 const routeProvider = new Map(
   gatewayModelRoutes()
-    .filter((route) => isFundedGatewayProviderId(route.providerId))
+    .filter((route) => isOneOf(fundedGatewayProviderIds, route.providerId))
     .map((route) => [route.routeId, route.providerId]),
 );
 

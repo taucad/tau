@@ -4,6 +4,7 @@ import { OPFSProvider } from '#backend/opfs-provider.js';
 import { createMockRootHandle } from '#testing/mock-handle-factory.js';
 import type { MockRootHandleOptions } from '#testing/mock-handle-factory.js';
 import { RootedFileSystemError } from '#workspace-errors.js';
+import { changesetIdSchema } from '#backend/changeset-id.js';
 import type { UncommittedChangesetStore, UncommittedRecord } from '#backend/uncommitted-changesets.js';
 
 describe('OPFSProvider lifecycle', () => {
@@ -461,7 +462,7 @@ describe('OPFS uncommitted create changesets', () => {
   const deadRecord = (entries: UncommittedRecord['entries'], recordedAt = Date.now()): UncommittedRecord => ({
     root: 'opfs:origin',
     owner: 'dead-owner',
-    changesetId: 'changeset-1',
+    changesetId: changesetIdSchema.parse('changeset-1'),
     recordedAt,
     entries,
   });

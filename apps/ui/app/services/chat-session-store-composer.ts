@@ -14,6 +14,7 @@ import type { AttachmentStore } from '@taucad/chat-ui/db/attachment-store';
 import { AgentHostWorkerError } from '#services/agent-host-client.js';
 import { attachmentUrl, isAttachmentUrl } from '@taucad/chat-ui/utils/attachment.utils';
 import type { AttachmentName } from '@taucad/chat-ui/utils/attachment.utils';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 
 type ComposerRecordRef = Actor<typeof composerRecordMachine>;
 
@@ -48,7 +49,7 @@ type DraftReferences = {
 
 /** Where one chat's composer lives, once its project is known. */
 export type ComposerBinding = {
-  readonly projectId: string;
+  readonly projectId: WorkingCopyId;
   readonly record: ComposerRecordStore;
   /** The chat's own `.tau/chats/<chatId>/attachments`, where sent bytes live (D13). */
   readonly chatAttachments: AttachmentStore;

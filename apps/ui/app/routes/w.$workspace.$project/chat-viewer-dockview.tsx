@@ -22,8 +22,8 @@ import type {
   IWatermarkPanelProps,
 } from 'dockview-react';
 import { positionToDirection } from 'dockview-react';
-import { withViewField } from '@taucad/workbench';
-import type { ViewerTab, ViewFieldPath, WorkbenchView } from '@taucad/workbench';
+import { generateWorkbenchViewId, withViewField } from '@taucad/workbench';
+import type { ViewerTab, ViewFieldPath, WorkbenchView, WorkbenchViewId } from '@taucad/workbench';
 import { AlertTriangle, Box, WifiOff } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { CapabilitiesManifest } from '@taucad/runtime';
@@ -31,7 +31,6 @@ import { sourcePathMatchesExtensions } from '@taucad/utils/file';
 import type { FileEntry } from '@taucad/types';
 import { tauFileDragMime, tauEditorPanelDragMime, tauViewerPanelDragMime } from '@taucad/types/constants';
 import { generateEditorPaneId } from '@taucad/ui-core/types/editor-pane-id';
-import { mintViewRecordId } from '#workbench-records/converters.js';
 import { useWorkbenchViewCommands } from '#workbench-records/view-actions.js';
 import { exceptionsForView, viewExceptions, viewExceptionsStore } from '#workbench-records/view-exceptions.js';
 import { graphicsSettingsForView, newViewRecord } from '@taucad/workbench-panes/records/view-record';
@@ -93,6 +92,7 @@ import { openWaitContext, useOpenWaitStart } from '#hooks/use-wait-start.js';
 import { OpeningPill } from '#routes/w.$workspace.$project/opening-pill.js';
 import { Button } from '@taucad/ui/components/button';
 import { useAdmissionCommitRef, useAdmissionGate, useAdmissionKit } from '#hooks/use-admission.js';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 
 let viewerChunk: Promise<typeof ChatViewerModule> | undefined;
 
@@ -413,14 +413,14 @@ export function replaceViewerNewTabWithFile({
   api,
   placeholderId,
   path,
-  viewId = mintViewRecordId(),
+  viewId = generateWorkbenchViewId(),
   onViewCreated,
 }: {
   readonly api: DockviewApi;
   readonly placeholderId: string;
   readonly path: string;
-  readonly viewId?: string;
-  readonly onViewCreated: (viewId: string, path: string) => void;
+  readonly viewId?: WorkbenchViewId;
+  readonly onViewCreated: (viewId: WorkbenchViewId, path: string) => void;
 }): void {
   const placeholder = api.panels.find((panel) => panel.id === placeholderId);
   if (!placeholder) {
@@ -448,11 +448,11 @@ export function handleViewerDrop<Source>({
   readonly event: DockviewDidDropEvent;
   /** The view a new one is made from, read when the view is made. */
   readonly getViewSource: () => Source;
-  readonly onViewCreated: (viewId: string, entryPath: string, source: Source) => void;
+  readonly onViewCreated: (viewId: WorkbenchViewId, entryPath: string, source: Source) => void;
 }): void {
   const dataTransfer = getDragDataTransfer(event.nativeEvent);
   const addViewer = (entryPath: string): void => {
-    const viewId = mintViewRecordId();
+    const viewId = generateWorkbenchViewId();
     event.api.addPanel({
       id: viewId,
       component: 'viewer',
@@ -733,7 +733,7 @@ function ViewerEmptyState({
 
   const handleSelect = useCallback(
     (path: string) => {
-      const onViewCreated = (viewId: string, entryPath: string): void => {
+      const onViewCreated = (viewId: WorkbenchViewId, entryPath: string): void => {
         void viewCommands.edit(viewId, (current) => current ?? newViewRecord(entryPath));
         projectRef.send({
           type: 'createGeometryUnit',
@@ -747,7 +747,7 @@ function ViewerEmptyState({
         return;
       }
 
-      const viewId = mintViewRecordId();
+      const viewId = generateWorkbenchViewId();
       containerApi.addPanel({
         id: viewId,
         component: 'viewer',
@@ -853,7 +853,11 @@ export const newViewRecordFrom = (entryPath: string, source: WorkbenchView | und
 };
 
 /* Put a view's exceptions back to `leaves`, as they were before a copy onto it. */
-const restoreViewExceptions = (projectId: string, viewId: string, leaves: readonly ViewFieldPath[]): void => {
+const restoreViewExceptions = (
+  projectId: WorkingCopyId,
+  viewId: WorkbenchViewId,
+  leaves: readonly ViewFieldPath[],
+): void => {
   viewExceptions.clearView(projectId, viewId);
   for (const leaf of leaves) {
     viewExceptions.add(projectId, viewId, leaf);
@@ -876,11 +880,11 @@ export const recordNewView = async ({
   source,
   edit,
 }: Readonly<{
-  projectId: string;
-  viewId: string;
+  projectId: WorkingCopyId;
+  viewId: WorkbenchViewId;
   entryPath: string;
   source: ViewSource | undefined;
-  edit: (viewId: string, change: (current: WorkbenchView | undefined) => WorkbenchView) => Promise<boolean>;
+  edit: (viewId: WorkbenchViewId, change: (current: WorkbenchView | undefined) => WorkbenchView) => Promise<boolean>;
 }>): Promise<boolean> => {
   const write = async (): Promise<boolean> =>
     edit(viewId, (current) => current ?? newViewRecordFrom(entryPath, source?.record));
@@ -923,7 +927,7 @@ export function ViewerProjectionCommandItems({
   entryPath,
 }: {
   readonly cadActor: ActorRefFrom<typeof cadMachine>;
-  readonly viewId: string;
+  readonly viewId: WorkbenchViewId;
   readonly entryPath: string;
 }): undefined {
   const evaluation = useSelector(cadActor, selectCadEvaluation);
@@ -1148,7 +1152,7 @@ export const ViewerDockview = memo(function ({
   /* A new view's record, made from the active view: its file values and grid unit, and this device's exceptions for
    * it copied first, so the new view reads as set exactly where the source does (V8). */
   const createViewRecord = useCallback(
-    (viewId: string, entryPath: string, source: ViewSource | undefined): void => {
+    (viewId: WorkbenchViewId, entryPath: string, source: ViewSource | undefined): void => {
       if (profile !== 'editor') {
         return;
       }
@@ -1263,7 +1267,7 @@ export const ViewerDockview = memo(function ({
       const dockApi = event.api;
       setApi(dockApi);
       if (profile === 'shared') {
-        const viewId = mintViewRecordId();
+        const viewId = generateWorkbenchViewId();
         // The shared page's seed is the app's, not the person's: Dockview does not announce it.
         changeQuietly(dockApi, () => {
           dockApi.addPanel({
@@ -1301,7 +1305,7 @@ export const ViewerDockview = memo(function ({
   // Open-file action: add a new viewer panel in the same group
   const handleOpenFile = useCallback(
     (path: string, group: DockviewGroupPanel | undefined, containerApi: DockviewApi) => {
-      const viewId = mintViewRecordId();
+      const viewId = generateWorkbenchViewId();
       const fileName = path.split('/').pop() ?? path;
 
       containerApi.addPanel({

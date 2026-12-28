@@ -15,6 +15,7 @@ import { shellExecutionIdSchema } from '@taucad/project-core/shell-execution-id'
 import { createShellCheckouts } from '#project-host.js';
 import type { ProjectRevisions, TurnCheckout } from '#revisions.js';
 import { testChatId, testPlacementRequestId, testRunId, testTurnId } from '#wire-ids.fixture.js';
+import type { StoredRunId } from '@taucad/agent-host/wire';
 
 const heldExecution = shellExecutionIdSchema.parse('00000000-0000-4000-8000-000000000001');
 
@@ -64,7 +65,7 @@ const keyOf = (attempt: number): TurnAttemptKey => ({
 
 describe('createShellCheckouts', () => {
   it('should refuse to hold a run before any attempt of it was admitted', async () => {
-    const checkouts = new Map<string, TurnCheckout>([[run, { cwd: workspace, mode: 'direct', baseRevisionId: '' }]]);
+    const checkouts = new Map<StoredRunId, TurnCheckout>([[run, { cwd: workspace, mode: 'direct' }]]);
     const { executions, calls } = recording();
     const shell = createShellCheckouts({ checkouts, executions, workspaceRoot: workspace });
 
@@ -76,7 +77,7 @@ describe('createShellCheckouts', () => {
   });
 
   it('should hold the admitted attempt exactly and release the attempt it held', async () => {
-    const checkouts = new Map<string, TurnCheckout>([[run, { cwd: workspace, mode: 'direct', baseRevisionId: '' }]]);
+    const checkouts = new Map<StoredRunId, TurnCheckout>([[run, { cwd: workspace, mode: 'direct' }]]);
     const { executions, calls } = recording();
     const shell = createShellCheckouts({ checkouts, executions, workspaceRoot: workspace });
     type Admitted = Awaited<ReturnType<TurnPlacementPort['admit']>>;
@@ -93,7 +94,7 @@ describe('createShellCheckouts', () => {
   });
 
   it('should hold and release an execution by the name a lease gives it, and refuse one with no execution id', async () => {
-    const checkouts = new Map<string, TurnCheckout>([[run, { cwd: workspace, mode: 'direct', baseRevisionId: '' }]]);
+    const checkouts = new Map<StoredRunId, TurnCheckout>([[run, { cwd: workspace, mode: 'direct' }]]);
     const { executions, calls } = recording();
     const shell = createShellCheckouts({ checkouts, executions, workspaceRoot: workspace });
     type Admitted = Awaited<ReturnType<TurnPlacementPort['admit']>>;
@@ -116,7 +117,7 @@ describe('createShellCheckouts', () => {
   });
 
   it('should not record an attempt whose admission was refused', async () => {
-    const checkouts = new Map<string, TurnCheckout>([[run, { cwd: workspace, mode: 'direct', baseRevisionId: '' }]]);
+    const checkouts = new Map<StoredRunId, TurnCheckout>([[run, { cwd: workspace, mode: 'direct' }]]);
     const { executions } = recording();
     const shell = createShellCheckouts({ checkouts, executions, workspaceRoot: workspace });
     const admit: TurnPlacementPort['admit'] = async (input) => ({
@@ -133,13 +134,13 @@ describe('createShellCheckouts', () => {
   });
 
   it('should keep a stable entry per checkout and a new one once the checkout is replaced', () => {
-    const checkouts = new Map<string, TurnCheckout>([[run, { cwd: workspace, mode: 'direct', baseRevisionId: '' }]]);
+    const checkouts = new Map<StoredRunId, TurnCheckout>([[run, { cwd: workspace, mode: 'direct' }]]);
     const shell = createShellCheckouts({ checkouts, executions: recording().executions, workspaceRoot: workspace });
     const first = shell.checkouts.get(run);
 
     expect(shell.checkouts.get(run)).toBe(first);
     expect(first).toMatchObject({ cwd: workspace, mode: 'direct' });
-    checkouts.set(run, { cwd: join(checkoutsDirectory, 'checkout-1'), mode: 'candidate', baseRevisionId: '' });
+    checkouts.set(run, { cwd: join(checkoutsDirectory, 'checkout-1'), mode: 'candidate' });
     expect(shell.checkouts.get(run)).not.toBe(first);
     expect([...shell.checkouts.keys()]).toEqual([run]);
     expect(shell.checkouts.size).toBe(1);

@@ -1,3 +1,5 @@
+import { decodeAccessorBounds } from '#graphics/metadata/gltf-normalized.js';
+
 /**
  * Browser-side glTF 2.0 binary (`.glb`) inspector. Mirrors the Electron
  * example's `gltf-inspector.ts` byte-for-byte (so the e2e debug panel
@@ -46,6 +48,7 @@ export type GltfJson = {
     componentType: number;
     count: number;
     type: 'SCALAR' | 'VEC2' | 'VEC3' | 'VEC4' | 'MAT2' | 'MAT3' | 'MAT4';
+    normalized?: boolean;
     min?: readonly number[];
     max?: readonly number[];
   }>;
@@ -264,8 +267,8 @@ function meshBboxFromAccessors(json: GltfJson, meshIndex: number): { min: Vec3; 
       continue;
     }
     any = true;
-    min = vec3Min(min, [accessor.min[0]!, accessor.min[1]!, accessor.min[2]!]);
-    max = vec3Max(max, [accessor.max[0]!, accessor.max[1]!, accessor.max[2]!]);
+    min = vec3Min(min, decodeAccessorBounds(accessor, accessor.min));
+    max = vec3Max(max, decodeAccessorBounds(accessor, accessor.max));
   }
   return any ? { min, max } : undefined;
 }

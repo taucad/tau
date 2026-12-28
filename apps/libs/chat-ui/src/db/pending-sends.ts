@@ -24,30 +24,33 @@ import type {
 } from '#db/chat-message-queue-store.js';
 import { composerRecordPaths } from '#db/composer-record-store.js';
 import type { ComposerRecordClient } from '#db/composer-record-store.js';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
+import type { CommandId } from '@taucad/agent-host/wire';
 
 type QueueClient = Pick<ComposerRecordClient, 'readFile' | 'writeFile' | 'unlink'>;
 
 /**
  * The pending record's path.
  *
- * @param projectId - The project.
+ * @param projectId - The project's route key.
  * @returns The path, beside the project's other composer records.
  * @public
  */
-export const pendingSendsPath = (projectId: string): string => `${composerRecordPaths.project(projectId)}/pending.json`;
+export const pendingSendsPath = (projectId: WorkingCopyId): string =>
+  `${composerRecordPaths.project(projectId)}/pending.json`;
 
 /**
  * The project's pending record, as a queue store: Send enqueues into it, under its own lock.
  *
  * @param client - The Home filesystem client.
- * @param projectId - The project.
+ * @param projectId - The project's route key.
  * @param lock - The queue lock; the browser's by default.
  * @returns The store.
  * @public
  */
 export const createPendingSendsStore = (
   client: QueueClient,
-  projectId: string,
+  projectId: WorkingCopyId,
   lock: QueueLock = withChatQueueLock,
 ): ChatMessageQueueStore => createChatMessageQueueStore(client, pendingSendsPath(projectId), lock);
 
@@ -135,7 +138,7 @@ const held: QueueLock = async (_name, task) => task();
 
 /** The move: the project, the chat `focusedChat` bound, and what it reads beyond the chat's queue. @public */
 export type PendingMove = Readonly<{
-  projectId: string;
+  projectId: WorkingCopyId;
   chatId: ChatId;
   lock?: QueueLock;
   /**
@@ -143,7 +146,7 @@ export type PendingMove = Readonly<{
    * command's id is `startCommandIdOf(requestId)`. `undefined` while the chat's ledger is not read; the outbox's own advance then
    * skips an applied item when it reads the ledger.
    */
-  isApplied?: (commandId: string) => boolean;
+  isApplied?: (commandId: CommandId) => boolean;
   /** This tab ({@link outboxTab}): an unstamped item of another tab that is still open stays for that tab. */
   tab?: string;
   /** The open tabs; {@link liveOutboxTabs} by default. */

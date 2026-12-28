@@ -20,6 +20,16 @@ import { fulfillPaidFixture, seedPaidPurchase } from '#testing/billing-payment.f
 import { seedBillingFixturePolicy } from '#testing/billing-policy.fixture.js';
 import { testUserId } from '@taucad/types/testing/user-id.fixture';
 import type { UserId } from '@taucad/types/user-id';
+import { exampleId } from '@taucad/ids/testing';
+import { stripeAccountIdSchema, stripePriceIdSchema } from '@taucad/billing/stripe-ids';
+import { billingPolicyIdSchema } from '@taucad/billing/ledger-ids';
+import {
+  billingOfferIdSchema,
+  billingSubjectIdSchema,
+  meterContractIdSchema,
+  paymentRequestIdSchema,
+  supplierModelIdSchema,
+} from '@taucad/billing/billing-ids';
 
 const databaseUrl = process.env['BILLING_TEST_DATABASE_URL'];
 if (!databaseUrl || !process.env['BILLING_TEST_OWNED']) {
@@ -155,7 +165,7 @@ describe('owned Stripe closure and auth deletion', () => {
                 sourceStripe: stripe,
                 protectedStripe: stripe,
                 environment: 'development',
-                stripeAccountId: 'acct_fixture',
+                stripeAccountId: exampleId(stripeAccountIdSchema, 'acct_fixture'),
                 livemode: false,
               },
               input,
@@ -163,15 +173,23 @@ describe('owned Stripe closure and auth deletion', () => {
         },
         'development',
       );
-      const closure = await service.prepare({ authUserId, requestId: `close-${id}` });
+      const closure = await service.prepare({
+        authUserId,
+        requestId: exampleId(paymentRequestIdSchema, `close-${id}`),
+      });
       await expect(service.prepareForAuthDeletion({ authUserId })).resolves.toBeUndefined();
-      await expect(service.reconcile({ closureId: closure.closureId, accountId })).rejects.toThrow();
+      await expect(
+        service.reconcile({ closureId: closure.closureId, accountId: exampleId(billingSubjectIdSchema, accountId) }),
+      ).rejects.toThrow();
       expect(cancelCount).toBe(1);
       await database
         .update(schema.billingAccountClosure)
         .set({ leaseUntil: sql`clock_timestamp() - interval '1 second'` })
         .where(eq(schema.billingAccountClosure.id, closure.closureId));
-      await service.reconcile({ closureId: closure.closureId, accountId });
+      await service.reconcile({
+        closureId: closure.closureId,
+        accountId: exampleId(billingSubjectIdSchema, accountId),
+      });
       expect(cancelCount).toBe(1);
       const [owned] = await database
         .select()
@@ -186,7 +204,10 @@ describe('owned Stripe closure and auth deletion', () => {
           and(eq(schema.billingOwnerBinding.accountId, accountId), eq(schema.billingOwnerBinding.id, `owner-${id}`)),
         );
       expect(tombstone?.authUserId).toBeNull();
-      await service.reconcile({ closureId: closure.closureId, accountId });
+      await service.reconcile({
+        closureId: closure.closureId,
+        accountId: exampleId(billingSubjectIdSchema, accountId),
+      });
       const [closed] = await database
         .select()
         .from(schema.billingAccountClosure)
@@ -410,7 +431,7 @@ beforeAll(async () => {
             sourceStripe: lateStripe,
             protectedStripe: lateStripe,
             environment: 'development',
-            stripeAccountId: lateStripeAccountId,
+            stripeAccountId: exampleId(stripeAccountIdSchema, lateStripeAccountId),
             livemode: false,
           },
           input,
@@ -440,13 +461,24 @@ async function closeAndDeleteOwner(input: {
   readonly expectedCancellations: number;
 }): Promise<{ readonly closureId: string; readonly closedAt: Date }> {
   const cancelsBefore = lateCancelCount;
-  const prepared = await lateClosure.prepare({ authUserId: input.authUserId, requestId: `close-${input.authUserId}` });
+  const prepared = await lateClosure.prepare({
+    authUserId: input.authUserId,
+    requestId: exampleId(paymentRequestIdSchema, `close-${input.authUserId}`),
+  });
   expect(prepared.state).toBe('ready_for_auth_deletion');
-  await lateClosure.reconcile({ closureId: prepared.closureId, accountId: input.accountId });
+  await lateClosure.reconcile({
+    closureId: prepared.closureId,
+    accountId: exampleId(billingSubjectIdSchema, input.accountId),
+  });
   expect(lateCancelCount - cancelsBefore).toBe(input.expectedCancellations);
   await expect(lateClosure.prepareForAuthDeletion({ authUserId: input.authUserId })).resolves.toBeUndefined();
   await database.delete(schema.user).where(eq(schema.user.id, input.authUserId));
-  expect(await lateClosure.reconcile({ closureId: prepared.closureId, accountId: input.accountId })).toBe('processed');
+  expect(
+    await lateClosure.reconcile({
+      closureId: prepared.closureId,
+      accountId: exampleId(billingSubjectIdSchema, input.accountId),
+    }),
+  ).toBe('processed');
   const [closed] = await database
     .select()
     .from(schema.billingAccountClosure)
@@ -501,7 +533,7 @@ describe('retained obligations after closure and auth deletion', () => {
     const authUserId = testUserId(`closure-usage-${id}`);
     const sku = `closure-sku-${id}`;
     const meterContractId = `closure-meter-${id}`;
-    qualifiedMeterContracts.set(meterContractId, new Set(['uncached_input:']));
+    qualifiedMeterContracts.set(exampleId(meterContractIdSchema, meterContractId), new Set(['uncached_input:']));
     const validated = validateCommercialPolicy({
       schemaVersion: 1,
       environment: 'development',
@@ -570,11 +602,11 @@ describe('retained obligations after closure and auth deletion', () => {
       requestDigest: `sha256:closure-attempt-${id}`,
       requestKeyVersion: 1,
       category: 'llm',
-      modelId: 'closure-model',
+      modelId: exampleId(supplierModelIdSchema, 'closure-model'),
       activity: 'test',
       sku,
       maximumQuantities: [{ dimension: 'uncached_input', tier: null, quantity: 100_000n }],
-      replica: { schemaVersion: 1, meterContractIds: [meterContractId] },
+      replica: { schemaVersion: 1, meterContractIds: [exampleId(meterContractIdSchema, meterContractId)] },
       executionDeadline: new Date(Date.now() + 300_000),
     } as const;
     const admitted = await lateLedger.admitOperation(admissionInput);
@@ -588,7 +620,7 @@ describe('retained obligations after closure and auth deletion', () => {
     const tombstone = await closeAndDeleteOwner({ authUserId, accountId, expectedCancellations: 0 });
     const receipt = await lateLedger.terminalizeOperation({
       operationId: admitted.operationId,
-      accountId,
+      accountId: exampleId(billingSubjectIdSchema, accountId),
       requestDigest: admissionInput.requestDigest,
       expectedGeneration: admitted.generation,
       evidence: {
@@ -630,11 +662,11 @@ describe('retained obligations after closure and auth deletion', () => {
     const accountId = await lateLedger.ensureAccountBinding({ environment: 'development', authUserId });
     const offer: PaymentOfferSnapshot = {
       version: 'payment-offer-v1',
-      policyId: `closure-policy-${id}`,
-      offerId: 'pro-monthly',
+      policyId: exampleId(billingPolicyIdSchema, `closure-policy-${id}`),
+      offerId: exampleId(billingOfferIdSchema, 'pro-monthly'),
       environment: 'development',
-      accountId,
-      stripeAccountId: lateStripeAccountId,
+      accountId: exampleId(billingSubjectIdSchema, accountId),
+      stripeAccountId: exampleId(stripeAccountIdSchema, lateStripeAccountId),
       livemode: false,
       currency: 'usd',
       principalMinor: '2000',
@@ -643,7 +675,7 @@ describe('retained obligations after closure and auth deletion', () => {
       maximumGrossMinor: '2000',
       creditAtoms: '20000000',
       ceilingCreditAtoms: '40000000',
-      stripePriceId: 'price_monthly',
+      stripePriceId: exampleId(stripePriceIdSchema, 'price_monthly'),
       stripeProductId: null,
       quantity: 1,
       term: 'month',
@@ -720,7 +752,7 @@ describe('retained obligations after closure and auth deletion', () => {
       lateStripe,
       {
         environment: 'development',
-        stripeAccountId: lateStripeAccountId,
+        stripeAccountId: exampleId(stripeAccountIdSchema, lateStripeAccountId),
         livemode: false,
         uiOrigin: 'http://127.0.0.1:3000',
         webhookSecret: 'whsec_closure_late_1234567890',
@@ -730,7 +762,7 @@ describe('retained obligations after closure and auth deletion', () => {
       lateLedger,
       new BillingCashService({ database: runtimeDatabase }, lateStripe, lateLedger, {
         environment: 'development',
-        stripeAccountId: lateStripeAccountId,
+        stripeAccountId: exampleId(stripeAccountIdSchema, lateStripeAccountId),
         livemode: false,
       }),
     );
@@ -798,11 +830,11 @@ describe('closure expiry of an unpaid subscription Checkout', () => {
       requestHash: '5'.repeat(64),
       offerSnapshot: {
         version: 'payment-offer-v1',
-        policyId: `expire-policy-${id}`,
-        offerId: 'pro-monthly',
+        policyId: exampleId(billingPolicyIdSchema, `expire-policy-${id}`),
+        offerId: exampleId(billingOfferIdSchema, 'pro-monthly'),
         environment: 'development',
-        accountId,
-        stripeAccountId: 'acct_expire_fixture',
+        accountId: exampleId(billingSubjectIdSchema, accountId),
+        stripeAccountId: exampleId(stripeAccountIdSchema, 'acct_expire_fixture'),
         livemode: false,
         currency: 'usd',
         principalMinor: '2000',
@@ -811,7 +843,7 @@ describe('closure expiry of an unpaid subscription Checkout', () => {
         maximumGrossMinor: '2000',
         creditAtoms: '20000000',
         ceilingCreditAtoms: '40000000',
-        stripePriceId: 'price_monthly',
+        stripePriceId: exampleId(stripePriceIdSchema, 'price_monthly'),
         stripeProductId: null,
         quantity: 1,
         term: 'month',
@@ -886,7 +918,7 @@ describe('closure expiry of an unpaid subscription Checkout', () => {
                 sourceStripe: stripe,
                 protectedStripe: stripe,
                 environment: 'development',
-                stripeAccountId: 'acct_expire_fixture',
+                stripeAccountId: exampleId(stripeAccountIdSchema, 'acct_expire_fixture'),
                 livemode: false,
               },
               input,
@@ -894,8 +926,16 @@ describe('closure expiry of an unpaid subscription Checkout', () => {
         },
         'development',
       );
-      const closure = await service.prepare({ authUserId, requestId: `expire-${id}` });
-      expect(await service.reconcile({ closureId: closure.closureId, accountId })).toBe('processed');
+      const closure = await service.prepare({
+        authUserId,
+        requestId: exampleId(paymentRequestIdSchema, `expire-${id}`),
+      });
+      expect(
+        await service.reconcile({
+          closureId: closure.closureId,
+          accountId: exampleId(billingSubjectIdSchema, accountId),
+        }),
+      ).toBe('processed');
       expect(expirePosts).toBe(1);
       const legs = await database
         .select()

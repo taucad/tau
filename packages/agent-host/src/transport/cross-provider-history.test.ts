@@ -7,6 +7,7 @@ import { createGatewayModelTransport } from '#transport/gateway-model-transport.
 import { authoritativeGatewayWireFixtures } from '#transport/gateway-wire.fixture.js';
 import { stampedHistory } from '#transport/prefix-stamp.fixture.js';
 import { testMessageId, testModelAttemptId, testToolCallId } from '#test/wire-ids.fixture.js';
+import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
 
 /*
  * The cross-provider history contract (blueprint "Cross-Provider Contract").
@@ -286,7 +287,7 @@ const outboundBody = async (options: {
   const request: ModelStreamRequest = {
     attemptId: testModelAttemptId('attempt-cross-provider-1'),
     invocationPurpose: 'generation',
-    modelId: options.targetModelId ?? flavours[options.target].modelId,
+    modelId: modelRouteIdSchema.parse(options.targetModelId ?? flavours[options.target].modelId),
     providerKind: options.target as ModelProviderKind,
     maxTokens: 8192,
     contextWindow: 200_000,
@@ -312,7 +313,7 @@ const outboundBody = async (options: {
   /* The rows as a chat on the source model wrote them: each stamped by the request that produced it. */
   const stamped = await stampedHistory({
     ...request,
-    modelId: flavours[options.source].modelId,
+    modelId: modelRouteIdSchema.parse(flavours[options.source].modelId),
     providerKind: options.source as ModelProviderKind,
   });
   const history = options.afterStamping?.(stamped) ?? stamped;

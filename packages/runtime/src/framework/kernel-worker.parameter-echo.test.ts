@@ -19,6 +19,7 @@ import {
   initializeWorkerForTesting,
   seedTestFileSystem,
 } from '../../test/support/kernel-worker.fixture.js';
+import { runtimeDocumentIdSchema, runtimeRequestIdSchema, runtimeSubscriptionIdSchema } from '#types/runtime-ids.js';
 /* oxlint-enable no-restricted-imports, import/extensions */
 
 const entry = 'main.ts';
@@ -124,13 +125,18 @@ const createEchoWorker = async (binding: ComputeBinding) => {
   const delivered = (): unknown[] => accepted().map((event) => (event.success ? event.artifact : event.issues));
 
   worker.handleOpenDocument({
-    documentId: 'doc',
+    documentId: runtimeDocumentIdSchema.parse('doc'),
     intent: clientIntent,
     file: createGeometryFile(entry),
     parameters: {},
     watch: true,
   });
-  worker.handleOpenView({ documentId: 'doc', subscriptionId: 'view', requestId: 'initial', view: 'display' });
+  worker.handleOpenView({
+    documentId: runtimeDocumentIdSchema.parse('doc'),
+    subscriptionId: runtimeSubscriptionIdSchema.parse('view'),
+    requestId: runtimeRequestIdSchema.parse('initial'),
+    view: 'display',
+  });
   await vi.waitFor(() => {
     expect(accepted()).toHaveLength(1);
   });
@@ -147,7 +153,11 @@ const createEchoWorker = async (binding: ComputeBinding) => {
   };
   const commit = (bytes: Uint8Array<ArrayBuffer>): void => {
     clientIntent++;
-    worker.handleUpdateDocument({ documentId: 'doc', intent: clientIntent, stage: { [record]: bytes } });
+    worker.handleUpdateDocument({
+      documentId: runtimeDocumentIdSchema.parse('doc'),
+      intent: clientIntent,
+      stage: { [record]: bytes },
+    });
   };
   const gateBuilds = (): (() => void) => {
     buildGate = Promise.withResolvers<void>();

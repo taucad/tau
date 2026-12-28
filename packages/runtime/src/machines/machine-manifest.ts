@@ -22,7 +22,7 @@ import type {
   MachineQualificationProfile,
   MachineRemedy,
 } from '#machines/machine-actions.js';
-import { machineTypeIdSchema } from '#machines/settings.js';
+import { machineTypeSchema } from '#machines/settings.js';
 
 const label = z.string().min(1).max(128);
 const identifier = z
@@ -357,7 +357,7 @@ const jobsSchema = z.discriminatedUnion('type', [
 export const machineManifestSchema = z.strictObject({
   version: z.literal(3),
   identity: z.strictObject({
-    typeId: machineTypeIdSchema,
+    typeId: machineTypeSchema,
     vendor: label,
     model: identifier,
     displayName: label,

@@ -17,7 +17,7 @@ import type {
   MachineDiscoveryEvent,
   MachineSession,
 } from '@taucad/runtime/machine';
-import { defineMachine, machineManifestOf } from '@taucad/runtime/machine';
+import { defineMachine, machineCandidateIdSchema, machineManifestOf } from '@taucad/runtime/machine';
 import { z } from 'zod';
 
 import type { BambuPreparedArtifact } from '#bambu.archive.js';
@@ -1401,7 +1401,7 @@ const simulatorParts = (model: BambuModel, input: Readonly<{ simulator?: BambuSi
       yield {
         type: 'found',
         candidate: {
-          id,
+          id: machineCandidateIdSchema.parse(id),
           name: `Simulated ${model}`,
           endpoint: { transport: 'network', address: 'simulator.invalid', interface: 'simulator' },
           claimedIdentity: { serial: simulatedSerial(model), model },

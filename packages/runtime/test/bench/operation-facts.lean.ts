@@ -19,6 +19,7 @@ import type { TelemetryEntry } from '#types/runtime-wire.types.js';
 /* oxlint-disable no-restricted-imports -- The harness stays outside the package build graph. */
 import { benchEnvironment, distribution, log, median, percentile } from './lean-harness.js';
 import type { BenchOptions, Distribution } from './lean-harness.js';
+import { runtimeOperationIdSchema } from '#types/runtime-ids.js';
 /* oxlint-enable no-restricted-imports */
 
 const walkBound = 1500;
@@ -280,7 +281,7 @@ const measurements = (): Measurement[] => {
       batches: 500,
       batch: 20,
       run() {
-        const operationId = `op-${String(sequence++)}`;
+        const operationId = runtimeOperationIdSchema.parse(`op-${String(sequence++)}`);
         observer.settle(observer.begin({ operation: 'render', operationId }), result);
         observer.receiveFacts(operationId, facts);
       },

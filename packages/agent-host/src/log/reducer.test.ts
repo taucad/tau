@@ -6,6 +6,9 @@ import { projectLogRow } from '#log/projection-facts.js';
 import { abandonedTurnOf } from '#log/event-types.js';
 import type { AgentLogEvent, JsonValue, MessageAppendedEvent, UserProviderMessage } from '#log/event-types.js';
 import { testMessageId, testModelAttemptId } from '#test/wire-ids.fixture.js';
+import { storedRunIdSchema } from '#wire/stored-ids.js';
+import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
+import type { StoredRunId } from '#wire/stored-ids.js';
 
 const hash = 'b'.repeat(64);
 
@@ -15,7 +18,7 @@ const base = (sequence: number) =>
     leaderEpoch: 'epoch-file-ref',
     sequence,
     recordedAt: '2026-09-16T00:00:00.000Z',
-    runId: 'run-file-ref',
+    runId: storedRunIdSchema.parse('run-file-ref'),
   }) as const;
 
 describe('private immutable replay identity verdicts', () => {
@@ -191,14 +194,14 @@ describe('model.invocation-settled (CL-S12, CL-A21)', () => {
     const next = stampRows({
       ledger: open,
       leaderEpoch: 'epoch-next',
-      runId: 'run-file-ref',
+      runId: storedRunIdSchema.parse('run-file-ref'),
       recordedAt: '2026-09-16T00:00:01.000Z',
       bodies: [
         {
           type: 'model.invocation-prepared',
           attemptId: testModelAttemptId('attempt-2'),
           purpose: 'generation',
-          modelId: 'm',
+          modelId: modelRouteIdSchema.parse('m'),
         },
       ],
     });
@@ -219,12 +222,12 @@ describe('a person’s turn taken from a copy, then rewound', () => {
   const at = (
     sequence: number,
     leaderEpoch: string,
-  ): Readonly<{ version: 1; leaderEpoch: string; sequence: number; recordedAt: string; runId: string }> => ({
+  ): Readonly<{ version: 1; leaderEpoch: string; sequence: number; recordedAt: string; runId: StoredRunId }> => ({
     version: 1,
     leaderEpoch,
     sequence,
     recordedAt: '2026-10-24T00:00:00.000Z',
-    runId: 'run-abandoned',
+    runId: storedRunIdSchema.parse('run-abandoned'),
   });
   const turn: UserProviderMessage = {
     id: testMessageId('user-abandoned'),
@@ -263,7 +266,12 @@ describe('a person’s turn taken from a copy, then rewound', () => {
   /* A Retry of a turn that failed before it was recorded re-admits the person's message under a new run. */
   it('should take a later run’s row of the turn as the message again', () => {
     const history = createEventLogReducer('history');
-    const retry: AgentLogEvent = { ...at(0, 'e03'), runId: 'run-retry', type: 'message.appended', message: turn };
+    const retry: AgentLogEvent = {
+      ...at(0, 'e03'),
+      runId: storedRunIdSchema.parse('run-retry'),
+      type: 'message.appended',
+      message: turn,
+    };
     for (const event of [copy, rewind, retry]) {
       expect(history.replay(event).anomaly).toBeUndefined();
     }

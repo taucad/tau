@@ -63,7 +63,14 @@ describe('electrical SVG carrier in Chromium', () => {
     expect(source.block?.length).toBeGreaterThan(100_000);
 
     // The viewer's own call: the sanitiser's output for this drawing, with the options the viewer passes.
-    const sanitize = vi.spyOn(DOMPurify, 'sanitize');
+    // The viewer moves the nodes it is given into its own tree, so each output is written out as it is returned.
+    const sanitized: string[] = [];
+    const sanitize = DOMPurify.sanitize.bind(DOMPurify) as (...input: unknown[]) => DocumentFragment;
+    vi.spyOn(DOMPurify, 'sanitize').mockImplementation(((...input: unknown[]) => {
+      const output = sanitize(...input);
+      sanitized.push(new XMLSerializer().serializeToString(output));
+      return output;
+    }) as unknown as typeof DOMPurify.sanitize);
     const graphics = createActor(graphicsMachine, { input: {} }).start();
     render(
       <div style={{ width: 480, height: 480 }}>
@@ -76,9 +83,6 @@ describe('electrical SVG carrier in Chromium', () => {
     await vi.waitFor(() => {
       expect(host.shadowRoot?.querySelector(`[${electricalSvgAttributes.layer}]`)).not.toBeNull();
     });
-    const sanitized = sanitize.mock.results.flatMap((result) =>
-      result.type === 'return' && typeof result.value === 'string' ? [result.value] : [],
-    );
     expect(sanitized).not.toEqual([]);
     for (const output of sanitized) {
       expect(carrierOf(parse(output))).toEqual(source);

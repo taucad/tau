@@ -17,6 +17,13 @@ import type { Origins } from '#tracer/object-origins.js';
 /** One finder clause the replay resolved: its name and its arguments as user code passed them. @internal */
 export type TracedClause = { readonly op: string; readonly args: unknown[] };
 
+/**
+ * One edge a finder asked a callback of the script about: where its middle is, what the callback said, and the values
+ * that stay above zero while the tests that led there have their outcome.
+ * @internal
+ */
+export type AskedEdge = { point?: readonly number[]; kept?: boolean; readonly tests: ScalarNode[] };
+
 /** One operation of the replay, as user code called it. @internal */
 export type TracedOperation = {
   readonly op: string;
@@ -29,6 +36,10 @@ export type TracedOperation = {
   readonly returned?: Set<number>;
   /** Library objects its callbacks returned. */
   readonly handed?: unknown[];
+  /** Whether its callback is known to keep nothing of what the library answered it. */
+  readonly isQuiet?: boolean;
+  /** The edges a `when` asked its callback about, while all the callback did was test their middles. */
+  asked?: AskedEdge[] | undefined;
   /** Filters its finder held once the callback returned; undefined when the callback did not return that finder. */
   filters?: number;
 };
@@ -43,6 +54,8 @@ export type ReplicadLiftStream = {
   readonly limits: ReadonlyArray<
     Readonly<{ pointer: string; level: 'first-order' | 'structural'; reason: ScalarReason; detail: string }>
   >;
+  /** Parameters behind a test of the script that only a lift can hold: structural unless one makes them exact. */
+  readonly held: ReadonlySet<string>;
 };
 
 /** The names this module writes, and the rule each stands for. @internal */
@@ -79,6 +92,7 @@ export const replicadLiftRules: ReadonlyMap<string, LiftRuleName> = new Map<stri
   ['EdgeFinder.parallelTo', 'edges.parallelTo'],
   ['EdgeFinder.inBox', 'edges.inBox'],
   ['EdgeFinder.ofLength', 'edges.ofLength'],
+  ['EdgeFinder.when', 'edges.when'],
 ]);
 
 /** Operations the stream holds at most; past it the rest is one operation with no rule. */
@@ -148,6 +162,7 @@ const clauseFilters: Readonly<Record<string, number>> = {
   parallelTo: 1,
   inBox: 1,
   ofLength: 1,
+  when: 1,
 };
 const planeNames = new Set(['XY', 'XZ', 'YZ', 'ZX', 'YX', 'ZY']);
 const finderPlanes = new Set(['XY', 'XZ', 'YZ']);
@@ -191,9 +206,16 @@ const clausesOf = (operation: TracedOperation, finder: 'FaceFinder' | 'EdgeFinde
   const covered =
     operation.filters === filters &&
     clauses.length > 0 &&
-    clauses.every(({ name, args }) => clauseIsCovered(name, args) && replicadLiftRules.has(`${finder}.${name}`));
+    clauses.every(
+      ({ name, args }) =>
+        (name === 'when' ? operation.asked !== undefined : clauseIsCovered(name, args)) &&
+        replicadLiftRules.has(`${finder}.${name}`),
+    );
   if (covered) {
-    return clauses.map(({ name, args }) => ({ op: `${finder}.${name}`, args }));
+    return clauses.map(({ name, args }) => ({
+      op: `${finder}.${name}`,
+      args: name === 'when' ? operation.asked! : args,
+    }));
   }
   const reached = new Set<number>();
   scalarsIn(
@@ -566,6 +588,14 @@ export const liftStream = (input: LiftStreamInput): ReplicadLiftStream => {
       });
     }
   }
+  const held = new Set<string>();
+  for (const { asked } of input.operations) {
+    for (const { parameters, reads } of asked?.flatMap(({ tests }) => tests) ?? []) {
+      for (const index of [...parameters, ...reads]) {
+        held.add(input.parameters[index]!);
+      }
+    }
+  }
   limit(reaching(input.asked), {
     level: 'first-order',
     reason: 'no-guard',
@@ -585,5 +615,6 @@ export const liftStream = (input: LiftStreamInput): ReplicadLiftStream => {
     parameters: input.parameters,
     guards: input.guards.map(({ value, kind }) => ({ value, detail: kind })),
     limits,
+    held,
   };
 };

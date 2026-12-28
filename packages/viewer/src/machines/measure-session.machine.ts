@@ -34,6 +34,7 @@
  * @module
  */
 
+import type { MeasurementId } from '@taucad/project-core/measurement-id';
 import type { GeometryComponentManifest } from '@taucad/types';
 import { createCallbackLogic, setup, types } from 'xstate';
 import type { ActorRefFrom, CallbackActorLogic, EnqueueObject, SnapshotFrom, SystemRegistry } from 'xstate';
@@ -77,7 +78,7 @@ export type MeasureSessionCommand =
  */
 export type MeasureExactRequest = Readonly<{
   /** The pending record the answer resolves. */
-  id: string;
+  id: MeasurementId;
   manifest: GeometryComponentManifest;
   /** The presented geometry the record was taken on; an answer for any other is dropped. */
   geometryKey: string;

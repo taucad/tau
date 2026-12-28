@@ -42,7 +42,7 @@
  * writes beside its output (`build/sentry-release`, `tau-ui@<build id>`); without it no floor is stamped.
  *
  * A request the live origin answers with a 408, a 429 or a 5xx is retried for about 7 s (longer when a
- * `Retry-After` asks); one that fails without an answer (a network error) for about 60 s, since a production
+ * `Retry-After` asks); a 403, or one that fails without an answer (a network error), for about 60 s, since a production
  * deploy downloads about 1 GB and a runner link saturated by it can time out new connections for that long. The
  * CLI also gives each address of a new connection 5 s, not Node's 250 ms happy-eyeballs default, to connect.
  *
@@ -586,8 +586,11 @@ type Fetched = { readonly status: number; readonly contentType: string; readonly
 /** Milliseconds a `Retry-After` may ask for before the wait is capped. */
 const retryAfterCap = 30_000;
 
-/** Answers worth asking again: a request timeout, a throttle, and any server error. */
-const isRetryable = (status: number): boolean => status === 408 || status === 429 || status >= 500;
+/**
+ * Answers worth asking again: a request timeout, a throttle, any server error, and a 403, which Netlify gives
+ * GitHub's runners part-way through a deploy's downloads for assets it serves elsewhere (ui@0.18.0 failed three times so).
+ */
+const isRetryable = (status: number): boolean => status === 403 || status === 408 || status === 429 || status >= 500;
 
 /**
  * Milliseconds a `Retry-After` header asks for (seconds or an HTTP date), capped.
@@ -606,7 +609,7 @@ const retryAfterWait = (header: string | undefined): number | undefined => {
 
 /**
  * One request, its body read within the timeout. A 408, a 429 or a 5xx is retried after the
- * `retryBackoff`, or after the wait a `Retry-After` names (capped); a network error, after the
+ * `retryBackoff`, or after the wait a `Retry-After` names (capped); a 403 or a network error, after the
  * longer `networkRetryBackoff`. The latest failure picks the schedule for the next wait.
  */
 const fetchWithRetry = async (url: string, transport: Transport): Promise<Fetched> => {
@@ -620,12 +623,14 @@ const fetchWithRetry = async (url: string, transport: Transport): Promise<Fetche
       const response = await fetch(url, { cache: 'no-store', signal });
       // oxlint-disable-next-line no-await-in-loop -- The body belongs to this attempt.
       const body = new Uint8Array(await response.arrayBuffer());
-      if (!isRetryable(response.status)) {
+      // A 403 that lasts is an answer, not an outage: the caller says what it means for the file it asked for.
+      const isLastingRefusal = response.status === 403 && attempt >= networkRetryBackoff.length;
+      if (!isRetryable(response.status) || isLastingRefusal) {
         return { status: response.status, contentType: response.headers.get('content-type') ?? '', body };
       }
       requestedWait = retryAfterWait(response.headers.get('retry-after') ?? undefined);
       failure = new Error(`${url} answered ${String(response.status)}`);
-      schedule = retryBackoff;
+      schedule = response.status === 403 ? networkRetryBackoff : retryBackoff;
     } catch (error) {
       failure = error;
       schedule = networkRetryBackoff;

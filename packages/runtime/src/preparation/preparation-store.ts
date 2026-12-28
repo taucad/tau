@@ -26,6 +26,7 @@ import { integrityToHex } from '@taucad/archive-core';
 import { launchIndexPath, parseLaunchIndex } from '#preparation/closure-receipt.js';
 import type { ClosureLaunch, GarbageReport } from '#preparation/preparation-host.types.js';
 import type { ClosureReceipt, Integrity } from '#preparation/preparation.types.js';
+import type { PreparationAttemptId } from '#preparation/preparation-ids.js';
 
 /** Staging, orphan blobs and dead GC directories older than this are removed. Milliseconds. */
 export const abandonedAge = 24 * 60 * 60 * 1000;
@@ -49,7 +50,7 @@ export type StoreLayout = {
   /** The directory name a closure's key is published under, inside {@link StoreLayout.closures}. */
   readonly closureName: (key: string) => string;
   /** The staging directory name of an attempt, inside {@link StoreLayout.staging}. */
-  readonly attemptName: (attemptId: string) => string;
+  readonly attemptName: (attemptId: PreparationAttemptId) => string;
   /** Whether names are shortened for Windows' MAX_PATH. */
   readonly compact: boolean;
 };
@@ -505,7 +506,7 @@ type StagingOwner = { readonly pid: number; readonly hostname: string; readonly 
  * @param attemptId - The preparation attempt that will own the directory.
  * @returns The staging directory.
  */
-export const createStaging = async (layout: StoreLayout, attemptId: string): Promise<string> => {
+export const createStaging = async (layout: StoreLayout, attemptId: PreparationAttemptId): Promise<string> => {
   const directory = join(layout.staging, layout.attemptName(attemptId));
   await mkdir(directory, { recursive: true });
   const owner: StagingOwner = { pid: process.pid, hostname: hostname(), startedAt: new Date().toISOString() };

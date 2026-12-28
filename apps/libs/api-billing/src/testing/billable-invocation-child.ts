@@ -10,9 +10,10 @@ import {
   registerBillableModelMeterContracts,
 } from '#billable-model-qualification.js';
 import { createBillableModelProviderAdapters } from '#billable-model-provider.js';
-import type { TerminalEvidence } from '#credit-ledger.types.js';
 import { userIdSchema } from '@taucad/types/user-id';
 import type { UserId } from '@taucad/types/user-id';
+import { exampleId } from '@taucad/ids/testing';
+import { creditOperationIdSchema } from '@taucad/project-core/credit-operation-id';
 
 type Command = {
   providerUrl: string;
@@ -78,18 +79,15 @@ class CheckpointLedger extends CreditLedgerService {
     return admitted;
   }
   public override async markDispatchIntent(operationId: string, generation: bigint): Promise<boolean> {
-    const marked = await super.markDispatchIntent(operationId, generation);
+    const marked = await super.markDispatchIntent(exampleId(creditOperationIdSchema, operationId), generation);
     if (marked) {
       await continueAfter('intent_recorded');
     }
     return marked;
   }
-  public override async recordInvocationEvidence(input: {
-    operationId: string;
-    accountId: string;
-    requestDigest: string;
-    evidence: TerminalEvidence;
-  }): Promise<void> {
+  public override async recordInvocationEvidence(
+    input: Parameters<CreditLedgerService['recordInvocationEvidence']>[0],
+  ): Promise<void> {
     await super.recordInvocationEvidence(input);
     await continueAfter('evidence_recorded');
   }

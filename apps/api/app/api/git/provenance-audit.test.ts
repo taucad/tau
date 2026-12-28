@@ -21,7 +21,10 @@ import { manifestFormat } from '@taucad/api-git-core/store/manifest';
 import type { Manifest, PushRecord } from '@taucad/api-git-core/store/manifest';
 import { auditProvenance } from '#api/git/provenance-audit.js';
 import type { AuditSummaryLine, RepositoryAuditLine } from '#api/git/provenance-audit.js';
+import { storageAccountIdSchema } from '@taucad/api-object-storage/storage-ids';
 import { generateProjectId } from '@taucad/project-core/project-id';
+import { storedProjectIdSchema } from '@taucad/project-core/stored-project-id';
+import type { StoredProjectId } from '@taucad/project-core/stored-project-id';
 
 /**
  * WP11 end to end over a real PostgreSQL and real bare repositories (the lease is a local directory): a repository
@@ -35,7 +38,7 @@ import { generateProjectId } from '@taucad/project-core/project-id';
 const databaseUrl = process.env.DATABASE_URL;
 const pusher = 'user_PusherAccountIdA12345';
 /* The run's storage account: a default-account project (none recorded) is in it. */
-const defaultAccount = 'storage-default';
+const defaultAccount = storageAccountIdSchema.parse('storage-default');
 
 describe.skipIf(!(await databaseReachable(databaseUrl)))('provenance audit (WP11)', () => {
   let client: postgres.Sql;
@@ -94,10 +97,12 @@ describe.skipIf(!(await databaseReachable(databaseUrl)))('provenance audit (WP11
   const newProject = async (
     generation: number | undefined,
     deleted = false,
-    storageAccountId?: string,
-  ): Promise<string> => {
+    {
+      storageAccountId,
+      projectId = generateProjectId(),
+    }: { storageAccountId?: string; projectId?: StoredProjectId } = {},
+  ): Promise<StoredProjectId> => {
     const ownerId = `user-wp11-${randomBytes(6).toString('hex')}`;
-    const projectId = generateProjectId();
     owners.push(ownerId);
     await database.insert(user).values({ id: ownerId, name: 'WP11', email: `${ownerId}@tau.test` });
     if (storageAccountId !== undefined) {
@@ -226,8 +231,8 @@ describe.skipIf(!(await databaseReachable(databaseUrl)))('provenance audit (WP11
   /* M4 review M3: a project in another storage account is outside the run, neither audited nor failed. */
   it('should skip a project in another storage account, in the repositories and the orphan summary', async () => {
     const otherAccount = `storage-wp11-${randomBytes(6).toString('hex')}`;
-    const elsewhere = await newProject(2, false, otherAccount);
-    const orphanedElsewhere = await newProject(undefined, false, `${otherAccount}-b`);
+    const elsewhere = await newProject(2, false, { storageAccountId: otherAccount });
+    const orphanedElsewhere = await newProject(undefined, false, { storageAccountId: `${otherAccount}-b` });
     await database.insert(projectGitLfsObject).values({
       projectId: orphanedElsewhere,
       oid: randomBytes(32).toString('hex'),
@@ -262,6 +267,42 @@ describe.skipIf(!(await databaseReachable(databaseUrl)))('provenance audit (WP11
         orphans: { projects: 0, unmarked: 0, marked: 0, unmarkedBytes: 0 },
       });
     }
+  });
+
+  it('should audit a project stored under an older id, by that id', async () => {
+    const older = storedProjectIdSchema.parse(`legacy-repo_${randomBytes(6).toString('hex')}`);
+    await newProject(1, false, { projectId: older });
+    await database
+      .insert(projectGitLfsObject)
+      .values({ projectId: older, oid: randomBytes(32).toString('hex'), sizeBytes: 5, finalizedAt: new Date() });
+    const { root, tips } = await repository();
+    const manifest: Manifest = {
+      format: manifestFormat,
+      incarnation: 'audit',
+      generation: 1,
+      committedAt: '2026-11-27T00:00:00.000Z',
+      committedBy: pusher,
+      refs: {},
+      packs: [],
+      pushes: [record(1, tips[1]!)],
+      earlierPushes: null,
+      encryption: 'none',
+      tombstone: null,
+    };
+    const lines: Array<RepositoryAuditLine | AuditSummaryLine> = [];
+    for await (const line of auditProvenance(
+      {
+        database,
+        hydrate: async () => ({ directory: root, manifest, release: async () => undefined }),
+        readSegment: async () => new Uint8Array(),
+      },
+      { accountId: defaultAccount, projectId: older },
+    )) {
+      lines.push(line);
+    }
+
+    expect(lines[0]).toMatchObject({ kind: 'repository', projectId: older, commits: 2, lfs: { live: 1, marked: 0 } });
+    expect(lines[1]).toMatchObject({ kind: 'summary', repositories: 1, failed: 0 });
   });
 
   /* `--project` narrows the orphan summary too (M4 review m8). */

@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { nativeRequestIdSchema } from '@taucad/native-process-core/request-id';
+import type { NativeRequestId } from '@taucad/native-process-core/request-id';
 
 import {
   picogkBrowserProtocolVersion,
@@ -52,7 +54,7 @@ const envelopeSchema = z.object({
 });
 
 type Pending = {
-  readonly requestId?: string;
+  readonly requestId?: NativeRequestId;
   readonly resolve: (value: unknown) => void;
   readonly reject: (error: Error) => void;
 };
@@ -113,7 +115,7 @@ export class PicogkBrowserSession {
       assertCurrent();
       await this.ensureWorker(request.signal);
       assertCurrent();
-      const requestId = String(++this.requestOrdinal);
+      const requestId = nativeRequestIdSchema.parse(String(++this.requestOrdinal));
       const response = picogkBrowserResponseSchema.parse(
         await this.exchange({
           signal: request.signal,
@@ -315,7 +317,7 @@ export class PicogkBrowserSession {
     readonly signal: AbortSignal;
     /** Milliseconds. */
     readonly exchangeTimeout: number;
-    readonly requestId?: string;
+    readonly requestId?: NativeRequestId;
     readonly send: () => void;
   }): Promise<unknown> {
     let timer: ReturnType<typeof setTimeout> | undefined;

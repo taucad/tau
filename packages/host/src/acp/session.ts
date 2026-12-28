@@ -81,6 +81,7 @@ import type {
   AgentHostId,
   ExternalAgentLogin,
   ExternalAgentStop,
+  InterruptId,
   MessageId,
   ProviderPermissionObservation,
   ProviderPermissionResolution,
@@ -144,6 +145,7 @@ import { askQuestionsInputSchema, askQuestionsOutputSchema } from '@taucad/chat/
 import { toolName } from '@taucad/chat/constants';
 import { rpcClientErrorCodeSchema } from '@taucad/chat/schemas/rpc';
 import { checkProjectManifestReplacement } from '@taucad/types';
+import type { AcpRequestId } from '#host-ids.js';
 
 const maskedPath = (message: string): Error => Object.assign(new Error(message), { code: maskedPathCode });
 
@@ -1599,7 +1601,7 @@ export const promptUsageOf = (
 // oxlint-disable-next-line eslint/max-lines-per-function -- one turn is one ordered projection; splitting the update switch from the handlers that feed it would hide the ordering this function exists to keep.
 export const createTurnProjection = (options: {
   readonly turn: AcpPromptTurn;
-  readonly requestId?: string | undefined;
+  readonly requestId?: AcpRequestId | undefined;
   readonly createId: () => string;
   readonly agentId: string;
   /** The pinned connection negotiated settings readback; never inferred from a tool update. */
@@ -1658,7 +1660,7 @@ export const createTurnProjection = (options: {
   const permissionDecisions = new Map<
     string,
     {
-      interruptId: string;
+      interruptId: InterruptId;
       resolution: ProviderPermissionResolution;
       observed?: boolean;
       readback?: { readonly observe: () => Promise<ProviderPermissionObservation> };

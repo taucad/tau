@@ -47,6 +47,26 @@ import { createOperationsGaugeSource } from '#cli/billing-command.operations.js'
 import { seedBillingFixturePolicy } from '#testing/billing-policy.fixture.js';
 import { testUserId } from '@taucad/types/testing/user-id.fixture';
 import type { UserId } from '@taucad/types/user-id';
+import { exampleId } from '@taucad/ids/testing';
+import {
+  stripeAccountIdSchema,
+  stripeChargeIdSchema,
+  stripeCustomerIdSchema,
+  stripeInvoiceIdSchema,
+  stripePaymentIntentIdSchema,
+  stripePriceIdSchema,
+  stripeProductIdSchema,
+  stripeSubscriptionIdSchema,
+  stripeSubscriptionItemIdSchema,
+} from '@taucad/billing/stripe-ids';
+import { billingPolicyIdSchema, billingPeriodIdSchema } from '@taucad/billing/ledger-ids';
+import {
+  billingOfferIdSchema,
+  billingSubjectIdSchema,
+  paymentActionIdSchema,
+  paymentRequestIdSchema,
+} from '@taucad/billing/billing-ids';
+import type { PaymentRequestId } from '@taucad/billing/billing-ids';
 
 const databaseUrl = process.env['BILLING_TEST_DATABASE_URL'];
 if (!databaseUrl) {
@@ -745,17 +765,21 @@ beforeAll(async () => {
     fixtureStripe,
     {
       environment: 'development',
-      stripeAccountId,
+      stripeAccountId: exampleId(stripeAccountIdSchema, stripeAccountId),
       livemode: false,
       uiOrigin: 'http://127.0.0.1:3000',
       webhookSecret: 'whsec_fixture_1234567890',
-      collection: { kind: 'local_fixture', monthlyPriceId: 'price_monthly', topupProductId: 'prod_topup' },
+      collection: {
+        kind: 'local_fixture',
+        monthlyPriceId: exampleId(stripePriceIdSchema, 'price_monthly'),
+        topupProductId: exampleId(stripeProductIdSchema, 'prod_topup'),
+      },
     },
     policy,
     ledger,
     new BillingCashService({ database: runtimeDatabase }, fixtureStripe, ledger, {
       environment: 'development',
-      stripeAccountId,
+      stripeAccountId: exampleId(stripeAccountIdSchema, stripeAccountId),
       livemode: false,
     }),
   );
@@ -814,7 +838,7 @@ describe('billing payments PostgreSQL foundation', () => {
       .insert(user)
       .values({ id: userId, name: 'Payment Foundation', email: `${userId}@test.invalid`, emailVerified: true });
     const input: Parameters<BillingPaymentsService['prepareTopup']>[1] = {
-      requestId,
+      requestId: exampleId(paymentRequestIdSchema, requestId),
       returnPath: '/settings/billing',
       amountMinor: '537',
       method: 'checkout',
@@ -868,7 +892,7 @@ describe('billing payments PostgreSQL foundation', () => {
     const settled = await Promise.allSettled(
       Array.from({ length: 50 }, async () =>
         payments.prepareTopup(userId, {
-          requestId: randomUUID(),
+          requestId: exampleId(paymentRequestIdSchema, randomUUID()),
           returnPath: '/settings/billing',
           amountMinor: '537',
           method: 'checkout',
@@ -1027,7 +1051,7 @@ describe('billing payments PostgreSQL foundation', () => {
     try {
       const outcome = await payments
         .prepareTopup(userId, {
-          requestId: randomUUID(),
+          requestId: exampleId(paymentRequestIdSchema, randomUUID()),
           returnPath: '/settings/billing',
           amountMinor: '537',
           method: 'checkout',
@@ -1057,7 +1081,7 @@ describe('billing payments PostgreSQL foundation', () => {
     customerInvoiceDefaultCard = false;
     try {
       const prepared = await payments.prepareTopup(userId, {
-        requestId: randomUUID(),
+        requestId: exampleId(paymentRequestIdSchema, randomUUID()),
         returnPath: '/settings/billing',
         amountMinor: '537',
         method: 'saved_card',
@@ -1074,7 +1098,7 @@ describe('billing payments PostgreSQL foundation', () => {
       .insert(user)
       .values({ id: userId, name: 'Payment Recovery', email: `${userId}@test.invalid`, emailVerified: true });
     const prepared = await payments.prepareTopup(userId, {
-      requestId: randomUUID(),
+      requestId: exampleId(paymentRequestIdSchema, randomUUID()),
       returnPath: '/settings/billing',
       amountMinor: '537',
       method: 'saved_card',
@@ -1105,7 +1129,7 @@ describe('billing payments PostgreSQL foundation', () => {
       customerId: binding.stripeCustomerId,
     };
     paymentStatus = 'succeeded';
-    await payments.confirmAction(userId, purchase.id);
+    await payments.confirmAction(userId, exampleId(paymentActionIdSchema, purchase.id));
     const sourceId = randomUUID();
     const inboxId = randomUUID();
     await database.insert(billingStripeSource).values({
@@ -1211,7 +1235,7 @@ describe('billing payments PostgreSQL foundation', () => {
       .insert(user)
       .values({ id: userId, name: 'Declined Card', email: `${userId}@test.invalid`, emailVerified: true });
     const prepared = await payments.prepareTopup(userId, {
-      requestId: randomUUID(),
+      requestId: exampleId(paymentRequestIdSchema, randomUUID()),
       returnPath: '/settings/billing',
       amountMinor: '537',
       method: 'saved_card',
@@ -1248,7 +1272,7 @@ describe('billing payments PostgreSQL foundation', () => {
       // The failed attempt no longer holds the account's single active purchase.
       await expect(
         payments.prepareTopup(userId, {
-          requestId: randomUUID(),
+          requestId: exampleId(paymentRequestIdSchema, randomUUID()),
           returnPath: '/settings/billing',
           amountMinor: '537',
           method: 'saved_card',
@@ -1266,7 +1290,7 @@ describe('billing payments PostgreSQL foundation', () => {
       .insert(user)
       .values({ id: userId, name: 'Tax Recovery', email: `${userId}@test.invalid`, emailVerified: true });
     const prepared = await payments.prepareTopup(userId, {
-      requestId: randomUUID(),
+      requestId: exampleId(paymentRequestIdSchema, randomUUID()),
       returnPath: '/settings/billing',
       amountMinor: '537',
       method: 'saved_card',
@@ -1369,7 +1393,10 @@ describe('billing payments PostgreSQL foundation', () => {
     await database
       .insert(user)
       .values({ id: userId, name: 'Abandoned Pro', email: `${userId}@test.invalid`, emailVerified: true });
-    const request = () => ({ requestId: randomUUID(), returnPath: '/settings/billing' });
+    const request = () => ({
+      requestId: exampleId(paymentRequestIdSchema, randomUUID()),
+      returnPath: '/settings/billing',
+    });
     const first = await payments.prepareSubscription(userId, request());
     expect(first).toMatchObject({ state: 'redirect_required' });
     await expect(payments.prepareSubscription(userId, request())).rejects.toMatchObject({
@@ -1402,8 +1429,8 @@ describe('billing payments PostgreSQL foundation', () => {
     await database
       .insert(user)
       .values({ id: userId, name: 'Expired Checkout', email: `${userId}@test.invalid`, emailVerified: true });
-    const topup = (): { requestId: string; returnPath: string; amountMinor: string; method: 'checkout' } => ({
-      requestId: randomUUID(),
+    const topup = (): { requestId: PaymentRequestId; returnPath: string; amountMinor: string; method: 'checkout' } => ({
+      requestId: exampleId(paymentRequestIdSchema, randomUUID()),
       returnPath: '/settings/billing',
       amountMinor: '1000',
       method: 'checkout',
@@ -1465,7 +1492,7 @@ describe('billing payments PostgreSQL foundation', () => {
       .insert(user)
       .values({ id: userId, name: 'Lost Dispatch', email: `${userId}@test.invalid`, emailVerified: true });
     const prepared = await payments.prepareTopup(userId, {
-      requestId: randomUUID(),
+      requestId: exampleId(paymentRequestIdSchema, randomUUID()),
       returnPath: '/settings/billing',
       amountMinor: '537',
       method: 'saved_card',
@@ -1530,7 +1557,7 @@ describe('billing payments PostgreSQL foundation', () => {
       .insert(user)
       .values({ id: userId, name: 'SCA Payment', email: `${userId}@test.invalid`, emailVerified: true });
     const prepared = await payments.prepareTopup(userId, {
-      requestId: randomUUID(),
+      requestId: exampleId(paymentRequestIdSchema, randomUUID()),
       returnPath: '/settings/billing',
       amountMinor: '537',
       method: 'saved_card',
@@ -1559,7 +1586,7 @@ describe('billing payments PostgreSQL foundation', () => {
       customerId: binding.stripeCustomerId,
     };
     paymentStatus = 'requires_action';
-    const action = await payments.confirmAction(userId, purchase.id);
+    const action = await payments.confirmAction(userId, exampleId(paymentActionIdSchema, purchase.id));
     expect(action).toMatchObject({
       state: 'attention_required',
       attention: { reason: 'authentication_required', action: 'continue_hosted' },
@@ -1593,7 +1620,7 @@ describe('billing payments PostgreSQL foundation', () => {
       pending: [],
       failed: [],
     });
-    expect(await payments.getAction(userId, purchase.id)).toMatchObject({
+    expect(await payments.getAction(userId, exampleId(paymentActionIdSchema, purchase.id))).toMatchObject({
       state: 'attention_required',
       attention: { reason: 'provider_outcome_unknown', action: 'wait' },
     });
@@ -1613,11 +1640,11 @@ describe('billing payments PostgreSQL foundation', () => {
     const invoiceId = `in_${randomUUID()}`;
     const offer: PaymentOfferSnapshot = {
       version: 'payment-offer-v1',
-      policyId: 'policy-zero',
-      offerId: 'pro-monthly',
+      policyId: exampleId(billingPolicyIdSchema, 'policy-zero'),
+      offerId: exampleId(billingOfferIdSchema, 'pro-monthly'),
       environment: 'development',
-      accountId,
-      stripeAccountId,
+      accountId: exampleId(billingSubjectIdSchema, accountId),
+      stripeAccountId: exampleId(stripeAccountIdSchema, stripeAccountId),
       livemode: false,
       currency: 'usd',
       principalMinor: '2000',
@@ -1626,7 +1653,7 @@ describe('billing payments PostgreSQL foundation', () => {
       maximumGrossMinor: '2000',
       creditAtoms: '20000000',
       ceilingCreditAtoms: '40000000',
-      stripePriceId: 'price_monthly',
+      stripePriceId: exampleId(stripePriceIdSchema, 'price_monthly'),
       stripeProductId: null,
       quantity: 1,
       term: 'month',
@@ -1636,18 +1663,18 @@ describe('billing payments PostgreSQL foundation', () => {
     const paidAt = new Date('2026-09-06T00:00:00.000Z');
     const evidence: PaidPaymentEvidence = {
       version: 'stripe-paid-v1',
-      stripeAccountId,
+      stripeAccountId: exampleId(stripeAccountIdSchema, stripeAccountId),
       livemode: false,
-      customerId: `cus_${bindingId}`,
+      customerId: exampleId(stripeCustomerIdSchema, `cus_${bindingId}`),
       currency: 'usd',
       principalMinor: '2000',
       taxMinor: '0',
       grossMinor: '2000',
-      paymentIntentIds: ['pi_period'],
-      chargeIds: ['ch_period'],
-      invoiceId,
-      subscriptionId: 'sub_remote_zero',
-      subscriptionItemId: 'si_zero',
+      paymentIntentIds: [exampleId(stripePaymentIntentIdSchema, 'pi_period')],
+      chargeIds: [exampleId(stripeChargeIdSchema, 'ch_period')],
+      invoiceId: exampleId(stripeInvoiceIdSchema, invoiceId),
+      subscriptionId: exampleId(stripeSubscriptionIdSchema, 'sub_remote_zero'),
+      subscriptionItemId: exampleId(stripeSubscriptionItemIdSchema, 'si_zero'),
       sourceDigest: 'd'.repeat(64),
       paidAt: paidAt.toISOString(),
       paymentMethod: null,
@@ -1692,14 +1719,14 @@ describe('billing payments PostgreSQL foundation', () => {
       ledger,
       source: 'plan',
       accountId,
-      causeId: periodId,
+      causeId: exampleId(billingPeriodIdSchema, periodId),
     });
     const replay = await fulfillPaidFixture({
       database,
       ledger,
       source: 'plan',
       accountId,
-      causeId: periodId,
+      causeId: exampleId(billingPeriodIdSchema, periodId),
     });
     expect(first).toEqual(replay);
     expect(first.grantedAtoms).toBe(0n);
@@ -1723,11 +1750,11 @@ describe('billing payments PostgreSQL foundation', () => {
     const invoiceId = `in_${randomUUID()}`;
     const offer: PaymentOfferSnapshot = {
       version: 'payment-offer-v1',
-      policyId: 'policy-expiry',
-      offerId: 'pro-monthly',
+      policyId: exampleId(billingPolicyIdSchema, 'policy-expiry'),
+      offerId: exampleId(billingOfferIdSchema, 'pro-monthly'),
       environment: 'development',
-      accountId,
-      stripeAccountId,
+      accountId: exampleId(billingSubjectIdSchema, accountId),
+      stripeAccountId: exampleId(stripeAccountIdSchema, stripeAccountId),
       livemode: false,
       currency: 'usd',
       principalMinor: '2000',
@@ -1736,7 +1763,7 @@ describe('billing payments PostgreSQL foundation', () => {
       maximumGrossMinor: '2000',
       creditAtoms: '20000000',
       ceilingCreditAtoms: '40000000',
-      stripePriceId: 'price_monthly',
+      stripePriceId: exampleId(stripePriceIdSchema, 'price_monthly'),
       stripeProductId: null,
       quantity: 1,
       term: 'month',
@@ -1746,18 +1773,18 @@ describe('billing payments PostgreSQL foundation', () => {
     const paidAt = new Date('2026-09-06T00:00:00.000Z');
     const evidence: PaidPaymentEvidence = {
       version: 'stripe-paid-v1',
-      stripeAccountId,
+      stripeAccountId: exampleId(stripeAccountIdSchema, stripeAccountId),
       livemode: false,
-      customerId: `cus_${bindingId}`,
+      customerId: exampleId(stripeCustomerIdSchema, `cus_${bindingId}`),
       currency: 'usd',
       principalMinor: '2000',
       taxMinor: '0',
       grossMinor: '2000',
-      paymentIntentIds: [`pi_${periodId}`],
-      chargeIds: [`ch_${periodId}`],
-      invoiceId,
-      subscriptionId: `sub_${subscriptionId}`,
-      subscriptionItemId: `si_${subscriptionId}`,
+      paymentIntentIds: [exampleId(stripePaymentIntentIdSchema, `pi_${periodId}`)],
+      chargeIds: [exampleId(stripeChargeIdSchema, `ch_${periodId}`)],
+      invoiceId: exampleId(stripeInvoiceIdSchema, invoiceId),
+      subscriptionId: exampleId(stripeSubscriptionIdSchema, `sub_${subscriptionId}`),
+      subscriptionItemId: exampleId(stripeSubscriptionItemIdSchema, `si_${subscriptionId}`),
       sourceDigest: 'f'.repeat(64),
       paidAt: paidAt.toISOString(),
       paymentMethod: null,
@@ -1797,7 +1824,13 @@ describe('billing payments PostgreSQL foundation', () => {
       state: 'verified',
       paidAt,
     });
-    const granted = await fulfillPaidFixture({ database, ledger, source: 'plan', accountId, causeId: periodId });
+    const granted = await fulfillPaidFixture({
+      database,
+      ledger,
+      source: 'plan',
+      accountId,
+      causeId: exampleId(billingPeriodIdSchema, periodId),
+    });
     expect(granted.grantedAtoms).toBe(20_000_000n);
 
     // A live subscription keeps its plan credit.
@@ -1849,11 +1882,11 @@ describe('billing payments PostgreSQL foundation', () => {
     const remoteCustomerId = `cus_${randomUUID()}`;
     const offer: PaymentOfferSnapshot = {
       version: 'payment-offer-v1',
-      policyId: 'policy-history',
-      offerId: 'pro-monthly',
+      policyId: exampleId(billingPolicyIdSchema, 'policy-history'),
+      offerId: exampleId(billingOfferIdSchema, 'pro-monthly'),
       environment: 'development',
-      accountId,
-      stripeAccountId,
+      accountId: exampleId(billingSubjectIdSchema, accountId),
+      stripeAccountId: exampleId(stripeAccountIdSchema, stripeAccountId),
       livemode: false,
       currency: 'usd',
       principalMinor: '2000',
@@ -1862,7 +1895,7 @@ describe('billing payments PostgreSQL foundation', () => {
       maximumGrossMinor: '2000',
       creditAtoms: '20000000',
       ceilingCreditAtoms: '40000000',
-      stripePriceId: 'price_monthly',
+      stripePriceId: exampleId(stripePriceIdSchema, 'price_monthly'),
       stripeProductId: null,
       quantity: 1,
       term: 'month',
@@ -1931,17 +1964,20 @@ describe('billing payments PostgreSQL foundation', () => {
     };
     await enqueueInvoice(historicalInvoiceId, 'invoice.paid');
     const sourceInvoice = await fetchStripeInvoiceEvidence(fixtureStripe, {
-      invoiceId: historicalInvoiceId,
+      invoiceId: exampleId(stripeInvoiceIdSchema, historicalInvoiceId),
       maximumLinePages: 10,
       maximumPaymentPages: 10,
     });
     const sourceSubscription = await fixtureStripe.subscriptions.retrieve(remoteSubscriptionId);
-    const sourcePayment = await retrieveStripePaymentEvidence(fixtureStripe, `pi_${historicalInvoiceId}`);
+    const sourcePayment = await retrieveStripePaymentEvidence(
+      fixtureStripe,
+      exampleId(stripePaymentIntentIdSchema, `pi_${historicalInvoiceId}`),
+    );
     expect(
       qualifySubscriptionInvoice({
         offer,
-        customerId: remoteCustomerId,
-        subscriptionId: remoteSubscriptionId,
+        customerId: exampleId(stripeCustomerIdSchema, remoteCustomerId),
+        subscriptionId: exampleId(stripeSubscriptionIdSchema, remoteSubscriptionId),
         subscription: sourceSubscription,
         invoice: sourceInvoice,
         payment: sourcePayment,
@@ -2183,11 +2219,11 @@ describe('billing payments PostgreSQL foundation', () => {
       const principalMinor = input.principalMinor ?? '2000';
       const offer: PaymentOfferSnapshot = {
         version: 'payment-offer-v1',
-        policyId: 'policy-source-outcome',
-        offerId: 'pro-monthly',
+        policyId: exampleId(billingPolicyIdSchema, 'policy-source-outcome'),
+        offerId: exampleId(billingOfferIdSchema, 'pro-monthly'),
         environment: 'development',
-        accountId,
-        stripeAccountId,
+        accountId: exampleId(billingSubjectIdSchema, accountId),
+        stripeAccountId: exampleId(stripeAccountIdSchema, stripeAccountId),
         livemode: false,
         currency: 'usd',
         principalMinor,
@@ -2196,7 +2232,7 @@ describe('billing payments PostgreSQL foundation', () => {
         maximumGrossMinor: principalMinor,
         creditAtoms: '20000000',
         ceilingCreditAtoms: '40000000',
-        stripePriceId: 'price_monthly',
+        stripePriceId: exampleId(stripePriceIdSchema, 'price_monthly'),
         stripeProductId: null,
         quantity: 1,
         term: 'month',
@@ -2742,7 +2778,7 @@ describe('billing payments PostgreSQL foundation', () => {
       const userId = testUserId(randomUUID());
       await database.insert(user).values({ id: userId, name, email: `${userId}@test.invalid`, emailVerified: true });
       const prepared = await payments.prepareTopup(userId, {
-        requestId: randomUUID(),
+        requestId: exampleId(paymentRequestIdSchema, randomUUID()),
         returnPath: '/settings/billing',
         amountMinor: '537',
         method: 'checkout',
@@ -2931,7 +2967,7 @@ describe('billing payments PostgreSQL foundation', () => {
     /** A second hosted top-up request for the same customer. */
     const anotherTopup = async (userId: UserId) =>
       payments.prepareTopup(userId, {
-        requestId: randomUUID(),
+        requestId: exampleId(paymentRequestIdSchema, randomUUID()),
         returnPath: '/settings/billing',
         amountMinor: '537',
         method: 'checkout',
@@ -3100,7 +3136,9 @@ describe('billing payments PostgreSQL foundation', () => {
           { recoverAndCancel: async () => ({ status: 'not_created' }) },
           'development',
         );
-        await expect(closure.prepare({ authUserId: topup.userId, requestId: randomUUID() })).rejects.toMatchObject({
+        await expect(
+          closure.prepare({ authUserId: topup.userId, requestId: exampleId(paymentRequestIdSchema, randomUUID()) }),
+        ).rejects.toMatchObject({
           response: { code: 'payment_action_pending' },
         });
         // Stripe expires the abandoned Session after 24 hours and cancels its PaymentIntent.
@@ -3136,7 +3174,9 @@ describe('billing payments PostgreSQL foundation', () => {
           terminalEvidence: { version: 'stripe-payment-checkout-expired-v1', paymentIntentId, amountReceived: '0' },
         });
         await expect(paymentIntentSource(paymentIntentId)).resolves.toMatchObject({ state: 'done', errorCode: null });
-        await expect(closure.prepare({ authUserId: topup.userId, requestId: randomUUID() })).resolves.toMatchObject({
+        await expect(
+          closure.prepare({ authUserId: topup.userId, requestId: exampleId(paymentRequestIdSchema, randomUUID()) }),
+        ).resolves.toMatchObject({
           state: 'ready_for_auth_deletion',
         });
       },
@@ -3151,7 +3191,7 @@ describe('billing payments PostgreSQL foundation', () => {
         .insert(user)
         .values({ id: userId, name: 'Saved Card Waits', email: `${userId}@test.invalid`, emailVerified: true });
       const prepared = await payments.prepareTopup(userId, {
-        requestId: randomUUID(),
+        requestId: exampleId(paymentRequestIdSchema, randomUUID()),
         returnPath: '/settings/billing',
         amountMinor: '537',
         method: 'saved_card',
@@ -3197,7 +3237,7 @@ describe('billing payments PostgreSQL foundation', () => {
       const userId = testUserId(randomUUID());
       await database.insert(user).values({ id: userId, name, email: `${userId}@test.invalid`, emailVerified: true });
       const action = await payments.prepareSubscription(userId, {
-        requestId: randomUUID(),
+        requestId: exampleId(paymentRequestIdSchema, randomUUID()),
         returnPath: '/settings/billing',
       });
       const [leg] = await database
@@ -3351,7 +3391,10 @@ describe('billing payments PostgreSQL foundation', () => {
       const pro = await openHostedPro('Hosted Pro Expired');
       // Stripe expired the Session after 24 hours; its `checkout.session.expired` event never arrives.
       Object.assign(pro.session, { status: 'expired', url: null });
-      const request = () => ({ requestId: randomUUID(), returnPath: '/settings/billing' });
+      const request = () => ({
+        requestId: exampleId(paymentRequestIdSchema, randomUUID()),
+        returnPath: '/settings/billing',
+      });
       await expect(payments.prepareSubscription(pro.userId, request())).rejects.toMatchObject({
         response: { code: 'action_already_pending' },
       });
@@ -3384,7 +3427,10 @@ describe('billing payments PostgreSQL foundation', () => {
         redirectUrl: null,
       });
       await expect(
-        payments.prepareSubscription(pro.userId, { requestId: randomUUID(), returnPath: '/settings/billing' }),
+        payments.prepareSubscription(pro.userId, {
+          requestId: exampleId(paymentRequestIdSchema, randomUUID()),
+          returnPath: '/settings/billing',
+        }),
       ).rejects.toMatchObject({
         response: { code: 'action_already_pending', action: { state: 'processing', redirectUrl: null } },
       });
@@ -3398,7 +3444,10 @@ describe('billing payments PostgreSQL foundation', () => {
       checkoutCreateFails = true;
       try {
         await expect(
-          payments.prepareSubscription(userId, { requestId: randomUUID(), returnPath: '/settings/billing' }),
+          payments.prepareSubscription(userId, {
+            requestId: exampleId(paymentRequestIdSchema, randomUUID()),
+            returnPath: '/settings/billing',
+          }),
         ).rejects.toThrow();
       } finally {
         checkoutCreateFails = false;
@@ -3412,7 +3461,9 @@ describe('billing payments PostgreSQL foundation', () => {
         .orderBy(sql`${subscription.updatedAt} desc`)
         .limit(1);
       const actionId = owned?.id ?? '';
-      await expect(payments.getAction(userId, actionId)).resolves.toMatchObject({ state: 'creating' });
+      await expect(payments.getAction(userId, exampleId(paymentActionIdSchema, actionId))).resolves.toMatchObject({
+        state: 'creating',
+      });
       const [leg] = await database
         .select()
         .from(billingProviderLeg)
@@ -3421,7 +3472,7 @@ describe('billing payments PostgreSQL foundation', () => {
       const swept = await payments.recoverPayments({ environment: 'development', limit: 1 });
       const diagnostic = JSON.stringify({ errorCode: await legError(leg?.id ?? ''), requests: requests.slice(-10) });
       expect(swept, diagnostic).toEqual({ processed: [leg?.id], pending: [], failed: [] });
-      await expect(payments.getAction(userId, actionId)).resolves.toMatchObject({
+      await expect(payments.getAction(userId, exampleId(paymentActionIdSchema, actionId))).resolves.toMatchObject({
         state: 'redirect_required',
         redirectUrl: expect.stringContaining('/checkout/cs_foundation_') as unknown,
       });
@@ -3547,7 +3598,7 @@ describe('billing payments PostgreSQL foundation', () => {
         })
         .where(eq(subscription.id, pro.action.actionId));
       const created = await payments.createPortal(pro.userId, {
-        requestId: randomUUID(),
+        requestId: exampleId(paymentRequestIdSchema, randomUUID()),
         returnPath: '/?settings=billing',
       });
       expect(created).toMatchObject({ purpose: 'billing_portal', state: 'redirect_required' });

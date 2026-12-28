@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { checkMachineAction, machineActionIntent } from '@taucad/runtime/machine';
+import { checkMachineAction, machineActionIntent, generateMachineOperationId } from '@taucad/runtime/machine';
 import type {
   MachineActionCheck,
   MachineClient,
   MachineDirectoryEntry,
   MachineJogHoldParameters,
+  MachineOperationId,
 } from '@taucad/runtime/machine';
-import { randomUuid } from '@taucad/utils/id';
 import { describePrintError, failureCodeOf } from '#components/print/machine-facts.js';
 import { operator } from '#components/print/machine-operator.js';
 
@@ -59,7 +59,7 @@ export type ActiveHold = Readonly<{ componentId: string; parameters: MachineJogH
 /** The lease behind a press: its component, granted id, renewal timer, release listeners and whether it ended. */
 type HoldLease = {
   componentId: string;
-  holdId?: string;
+  holdId?: MachineOperationId;
   timer?: ReturnType<typeof setInterval>;
   unlisten?: () => void;
   released: boolean;
@@ -158,7 +158,7 @@ export const useMachineControl = ({
   const [stopping, setStopping] = useState(0);
   /* The last stop whose receipt was `unknown`: the machine may still be stopping (a filament change, a tag read, a
    * busy AMS), so it reads "Stopping…" until the host settles its operation from a report. */
-  const [unconfirmedStop, setUnconfirmedStop] = useState<string>();
+  const [unconfirmedStop, setUnconfirmedStop] = useState<MachineOperationId>();
   /* The unconfirmed stop stayed unlisted past {@link unlistedStopWait}: the host never journaled it. */
   const [isStopUnlisted, setIsStopUnlisted] = useState(false);
   const [hold, setHold] = useState<ActiveHold>();
@@ -205,7 +205,7 @@ export const useMachineControl = ({
     try {
       const receipt = await client.applyAction(
         machineActionIntent(entry, descriptor, {
-          operationId: randomUuid(),
+          operationId: generateMachineOperationId(),
           parameters,
           requestedBy: operator,
           attended,
@@ -235,7 +235,7 @@ export const useMachineControl = ({
     try {
       const receipt = await client.stop({
         machineId: entry.machineId,
-        operationId: randomUuid(),
+        operationId: generateMachineOperationId(),
         requestedBy: operator,
       });
       if (receipt.status === 'rejected') {
@@ -255,7 +255,7 @@ export const useMachineControl = ({
   /* Ends a granted lease. One the machine already ended needs no word; any other failure is said, and the machine
    * stops by itself once the lease runs out. */
   const release = useCallback(
-    async (holdId: string): Promise<void> => {
+    async (holdId: MachineOperationId): Promise<void> => {
       try {
         await client.endHold({ holdId });
       } catch (error_) {
@@ -340,7 +340,7 @@ export const useMachineControl = ({
           machineId: entry.machineId,
           componentId,
           capabilityRevision: entry.descriptor.capabilities.revision,
-          operationId: randomUuid(),
+          operationId: generateMachineOperationId(),
           hold: 'motion.jog',
           version: 1,
           parameters,

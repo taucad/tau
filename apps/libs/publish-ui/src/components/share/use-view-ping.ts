@@ -1,10 +1,11 @@
 import { useEffect, useRef } from 'react';
+import type { PublicationId } from '@taucad/project-core/publication-id';
 
 /** Milliseconds — minimum dwell time before recording a view ping. */
 const viewPingDwell = 10_000;
 
 type UseViewPingArgs = {
-  readonly publicationId: string;
+  readonly publicationId: PublicationId;
   readonly apiBaseUrl: string;
   readonly parameters?: Record<string, unknown>;
 };

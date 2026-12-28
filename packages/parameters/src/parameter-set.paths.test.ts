@@ -13,6 +13,7 @@ import { planParameterChange } from '#planning.js';
 import type { ParameterChange } from '#planning.js';
 import type { ParameterSnapshot } from '#snapshot.js';
 import type { ParameterSetOutcome, ParameterSetRequest, ParameterSetTarget } from '#types.js';
+import { parameterRequestIdSchema } from '@taucad/project-core/parameter-request-id';
 
 const target: ParameterSetTarget = { authority: 'memory', root: '/project', entry: 'main.ts' };
 const digest = contentDigest({ value: `sha256:${'1'.repeat(64)}` });
@@ -52,7 +53,7 @@ const sourceUnitSnapshot = async (resolution?: ParameterResolutionOptions): Prom
   });
 
 const sourceUnitRequest = (current: ParameterSnapshot, requestId = 'unit'): ParameterSetRequest => ({
-  requestId,
+  requestId: parameterRequestIdSchema.parse(requestId),
   pressure: 'final',
   expected: current.identity,
   operation: {
@@ -70,14 +71,14 @@ const sourceUnitRequest = (current: ParameterSnapshot, requestId = 'unit'): Para
 });
 
 const groupRequest = (current: ParameterSnapshot, requestId: string): ParameterSetRequest => ({
-  requestId,
+  requestId: parameterRequestIdSchema.parse(requestId),
   pressure: 'final',
   expected: current.identity,
   operation: { kind: 'create-group', group: requestId },
 });
 
 const valueRequest = (current: ParameterSnapshot, requestId: string, value: number): ParameterSetRequest => ({
-  requestId,
+  requestId: parameterRequestIdSchema.parse(requestId),
   pressure: 'final',
   expected: current.identity,
   base: { pointer: '/width', value: 100 },
@@ -164,13 +165,21 @@ const planFingerprint = (fixture: Fixture): string => {
 it('emits a confirmation and applies only the matching fingerprint', async () => {
   const fixture = await start();
   const { outcome } = await confirming(fixture);
-  fixture.actor.send({ type: 'confirm', requestId: 'unit', fingerprint: 'not-the-plan' });
+  fixture.actor.send({
+    type: 'confirm',
+    requestId: parameterRequestIdSchema.parse('unit'),
+    fingerprint: 'not-the-plan',
+  });
   expect(fixture.actor.getSnapshot().matches({ open: 'confirmation' })).toBe(true);
   expect(fixture.emitted.at(-1)).toMatchObject({
     type: 'command-rejected',
     outcome: { requestId: 'unit', code: 'STALE_PLAN' },
   });
-  fixture.actor.send({ type: 'confirm', requestId: 'unit', fingerprint: planFingerprint(fixture) });
+  fixture.actor.send({
+    type: 'confirm',
+    requestId: parameterRequestIdSchema.parse('unit'),
+    fingerprint: planFingerprint(fixture),
+  });
   await expect(outcome).resolves.toMatchObject({ status: 'committed', write: 'applied' });
   expect(fixture.counts().writes).toBe(1);
   fixture.actor.stop();
@@ -195,7 +204,11 @@ it('should re-plan a pending confirmation, not reject it, when the watch resets'
   fixture.actor.send({ type: 'watch.error', code: 'WATCH_RESET', message: 'Parameter watch reset.' });
   await waitFor(fixture.actor, (snapshot) => snapshot.matches({ open: 'confirmation' }));
   expect(fixture.emitted.filter((item) => item.type === 'confirmation-required')).toHaveLength(2);
-  fixture.actor.send({ type: 'confirm', requestId: 'unit', fingerprint: planFingerprint(fixture) });
+  fixture.actor.send({
+    type: 'confirm',
+    requestId: parameterRequestIdSchema.parse('unit'),
+    fingerprint: planFingerprint(fixture),
+  });
   await expect(outcome).resolves.toMatchObject({ status: 'committed', write: 'applied' });
   expect(fixture.counts()).toEqual({ loads: 2, writes: 1 });
   fixture.actor.stop();
@@ -204,7 +217,7 @@ it('should re-plan a pending confirmation, not reject it, when the watch resets'
 it.each([
   {
     label: 'cancel',
-    event: { type: 'cancel', requestId: 'unit' },
+    event: { type: 'cancel', requestId: parameterRequestIdSchema.parse('unit') },
     expected: { status: 'cancelled-before-apply' },
     state: 'ready',
   },
@@ -289,7 +302,7 @@ it('re-plans a pending confirmation when the record changes, instead of losing t
   // The command is still pending its confirmation, re-planned against the fresh record.
   expect(fixture.emitted.filter((event) => event.type === 'confirmation-required').length).toBe(before + 1);
   expect(fixture.counts().writes).toBe(0);
-  fixture.actor.send({ type: 'cancel', requestId: 'unit' });
+  fixture.actor.send({ type: 'cancel', requestId: parameterRequestIdSchema.parse('unit') });
   await expect(outcome).resolves.toMatchObject({ status: 'cancelled-before-apply' });
   fixture.actor.stop();
 });
@@ -416,7 +429,7 @@ it('exposes a typed record failure and refuses submissions until reloaded', asyn
 
 it('rejects a cancel for an unknown request without settling any submitted command', async () => {
   const fixture = await start();
-  fixture.actor.send({ type: 'cancel', requestId: 'nobody' });
+  fixture.actor.send({ type: 'cancel', requestId: parameterRequestIdSchema.parse('nobody') });
   expect(fixture.emitted.at(-1)).toEqual({
     type: 'command-rejected',
     outcome: {

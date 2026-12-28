@@ -12,6 +12,7 @@ import {
   setCommentText,
 } from '#components/comments/draft-comments.js';
 import type { PinPlacement } from '#components/comments/draft-comments.js';
+import { annotationImageIdSchema } from '@taucad/chat/annotations';
 
 const camera: AnnotationCamera = {
   frameId: 'tau:root',
@@ -29,7 +30,7 @@ const placement = (patch: Partial<PinPlacement> = {}): PinPlacement => ({
   camera,
   scene: { path: 'main.ts', revision: 'r1', scene: 's1' },
   size: { width: 1568, height: 1045 },
-  newImageId: 'img-new',
+  newImageId: annotationImageIdSchema.parse('img-new'),
   ...patch,
 });
 
@@ -40,7 +41,7 @@ const stored = (annotations: MessageAnnotations, id: string, attachment: string)
 
 describe('placePin', () => {
   it('should give the first pin number 1 and a new picture of what the viewer showed', () => {
-    const placed = placePin(undefined, placement({ newImageId: 'img-1' }));
+    const placed = placePin(undefined, placement({ newImageId: annotationImageIdSchema.parse('img-1') }));
 
     expect(placed).toMatchObject({ number: 1, imageId: 'img-1', needsPicture: true });
     expect(placed.annotations.comments).toEqual([
@@ -59,26 +60,35 @@ describe('placePin', () => {
   });
 
   it('should share one picture between pins placed from the same camera on the same scene', () => {
-    const first = placePin(undefined, placement({ newImageId: 'img-1' }));
-    const second = placePin(first.annotations, placement({ newImageId: 'img-2', point: [0.05, 0, 0] }));
+    const first = placePin(undefined, placement({ newImageId: annotationImageIdSchema.parse('img-1') }));
+    const second = placePin(
+      first.annotations,
+      placement({ newImageId: annotationImageIdSchema.parse('img-2'), point: [0.05, 0, 0] }),
+    );
 
     expect(second).toMatchObject({ number: 2, imageId: 'img-1', needsPicture: false });
     expect(second.annotations.images).toHaveLength(1);
   });
 
   it('should take another picture once the camera, the model or what is shown differs', () => {
-    const first = placePin(undefined, placement({ newImageId: 'img-1' }));
+    const first = placePin(undefined, placement({ newImageId: annotationImageIdSchema.parse('img-1') }));
     const moved = placePin(
       first.annotations,
-      placement({ newImageId: 'img-2', camera: { ...camera, position: [-1, 1, 1] } }),
+      placement({ newImageId: annotationImageIdSchema.parse('img-2'), camera: { ...camera, position: [-1, 1, 1] } }),
     );
     const rebuilt = placePin(
       first.annotations,
-      placement({ newImageId: 'img-3', scene: { path: 'main.ts', revision: 'r2', scene: 's1' } }),
+      placement({
+        newImageId: annotationImageIdSchema.parse('img-3'),
+        scene: { path: 'main.ts', revision: 'r2', scene: 's1' },
+      }),
     );
     const hidden = placePin(
       first.annotations,
-      placement({ newImageId: 'img-4', scene: { path: 'main.ts', revision: 'r1', scene: 's2' } }),
+      placement({
+        newImageId: annotationImageIdSchema.parse('img-4'),
+        scene: { path: 'main.ts', revision: 'r1', scene: 's2' },
+      }),
     );
 
     expect([moved.imageId, rebuilt.imageId, hidden.imageId]).toEqual(['img-2', 'img-3', 'img-4']);
@@ -86,11 +96,15 @@ describe('placePin', () => {
   });
 
   it('should take the newest pin picture again after a small orbit, and carry its pins onto it', () => {
-    const first = placePin(undefined, placement({ newImageId: 'img-1' }));
+    const first = placePin(undefined, placement({ newImageId: annotationImageIdSchema.parse('img-1') }));
     const drafted = stored(first.annotations, 'img-1', 'attachments/a.webp');
     const orbited = placePin(
       drafted,
-      placement({ newImageId: 'img-2', point: [0.05, 0, 0], camera: { ...camera, position: [1.2, 1, 1] } }),
+      placement({
+        newImageId: annotationImageIdSchema.parse('img-2'),
+        point: [0.05, 0, 0],
+        camera: { ...camera, position: [1.2, 1, 1] },
+      }),
     );
 
     expect(orbited).toMatchObject({ number: 2, imageId: 'img-2', needsPicture: true });
@@ -103,18 +117,19 @@ describe('placePin', () => {
   });
 
   it('should keep the earlier picture when one of its pins would leave the frame or face away', () => {
-    const first = placePin(undefined, placement({ newImageId: 'img-1' }));
+    const first = placePin(undefined, placement({ newImageId: annotationImageIdSchema.parse('img-1') }));
     const panned = placePin(
       first.annotations,
       placement({
-        newImageId: 'img-2',
+        newImageId: annotationImageIdSchema.parse('img-2'),
         camera: { ...camera, position: [6, -4, 1], target: [5, -5, 0] },
         point: [5, -5, 0],
       }),
     );
     const below = placePin(
-      placePin(undefined, placement({ newImageId: 'img-1', normal: [0, 0, -1] })).annotations,
-      placement({ newImageId: 'img-3', camera: { ...camera, position: [1.2, 1, 1] } }),
+      placePin(undefined, placement({ newImageId: annotationImageIdSchema.parse('img-1'), normal: [0, 0, -1] }))
+        .annotations,
+      placement({ newImageId: annotationImageIdSchema.parse('img-3'), camera: { ...camera, position: [1.2, 1, 1] } }),
     );
 
     expect(panned.retakenAttachment).toBeUndefined();
@@ -123,7 +138,7 @@ describe('placePin', () => {
   });
 
   it('should not retake a picture the person drew on', () => {
-    const first = placePin(undefined, placement({ newImageId: 'img-1' }));
+    const first = placePin(undefined, placement({ newImageId: annotationImageIdSchema.parse('img-1') }));
     const marked: MessageAnnotations = {
       ...first.annotations,
       images: first.annotations.images.map((image) => ({
@@ -131,13 +146,16 @@ describe('placePin', () => {
         marks: [{ kind: 'rectangle', from: [0, 0], to: [1, 1] }],
       })),
     };
-    const orbited = placePin(marked, placement({ newImageId: 'img-2', camera: { ...camera, position: [1.2, 1, 1] } }));
+    const orbited = placePin(
+      marked,
+      placement({ newImageId: annotationImageIdSchema.parse('img-2'), camera: { ...camera, position: [1.2, 1, 1] } }),
+    );
 
     expect(orbited.annotations.images.map(({ id }) => id)).toEqual(['img-1', 'img-2']);
   });
 
   it('should give the next number after the last, so numbers run 1 to n', () => {
-    const first = placePin(undefined, placement({ newImageId: 'img-1' }));
+    const first = placePin(undefined, placement({ newImageId: annotationImageIdSchema.parse('img-1') }));
     const second = placePin(first.annotations, placement());
     const { annotations } = removeComments(second.annotations, (comment) => comment.number === 2);
 
@@ -202,7 +220,7 @@ describe('removeComments', () => {
   });
 
   it("should drop a pin's picture with its last pin, and keep it while another pin stands on it", () => {
-    const first = placePin(undefined, placement({ newImageId: 'img-1' }));
+    const first = placePin(undefined, placement({ newImageId: annotationImageIdSchema.parse('img-1') }));
     const second = placePin(first.annotations, placement());
     const drafted = stored(second.annotations, 'img-1', 'attachments/a.webp');
 
@@ -219,10 +237,10 @@ describe('removeComments', () => {
 
 describe('sendableAnnotations', () => {
   it('should send only the comments that say something, trimmed, without the draft counter', () => {
-    const first = placePin(undefined, placement({ newImageId: 'img-1' }));
+    const first = placePin(undefined, placement({ newImageId: annotationImageIdSchema.parse('img-1') }));
     const second = placePin(
       first.annotations,
-      placement({ newImageId: 'img-2', camera: { ...camera, position: [-1, 1, 1] } }),
+      placement({ newImageId: annotationImageIdSchema.parse('img-2'), camera: { ...camera, position: [-1, 1, 1] } }),
     );
     const drafted = stored(
       stored(setCommentText(second.annotations, 1, '  Round this edge  '), 'img-1', 'attachments/a.webp'),
@@ -262,7 +280,10 @@ describe('outdatedComments', () => {
   const placed = placePin(undefined, placement()).annotations;
   const annotations: MessageAnnotations = {
     ...placed,
-    comments: [...placed.comments, { number: 2, text: 'On the picture', image: 'img-new', at: [0.5, 0.5] }],
+    comments: [
+      ...placed.comments,
+      { number: 2, text: 'On the picture', image: annotationImageIdSchema.parse('img-new'), at: [0.5, 0.5] },
+    ],
   };
 
   it('marks every comment on a picture of other geometry', () => {
@@ -279,7 +300,9 @@ describe('outdatedComments', () => {
 });
 
 describe('isAnyPinOutOfFrame', () => {
-  const pinned = (point: [number, number, number]) => [{ number: 1, text: '', image: 'img-new', model: { point } }];
+  const pinned = (point: [number, number, number]) => [
+    { number: 1, text: '', image: annotationImageIdSchema.parse('img-new'), model: { point } },
+  ];
 
   it('keeps the camera when every pin is in frame', () => {
     expect(isAnyPinOutOfFrame(camera, pinned([0, 0, 0]))).toBe(false);
@@ -294,19 +317,30 @@ describe('isAnyPinOutOfFrame', () => {
   });
 
   it('never fits for a comment on the picture alone', () => {
-    expect(isAnyPinOutOfFrame(camera, [{ number: 1, text: '', image: 'img-new', at: [2, 2] }])).toBe(false);
+    expect(
+      isAnyPinOutOfFrame(camera, [
+        { number: 1, text: '', image: annotationImageIdSchema.parse('img-new'), at: [2, 2] },
+      ]),
+    ).toBe(false);
   });
 });
 
 describe('movePin', () => {
   const twoPins = (): MessageAnnotations => {
     const first = placePin(undefined, placement()).annotations;
-    const second = placePin(first, placement({ point: [0.05, 0, 0], newImageId: 'img-2' })).annotations;
+    const second = placePin(
+      first,
+      placement({ point: [0.05, 0, 0], newImageId: annotationImageIdSchema.parse('img-2') }),
+    ).annotations;
     return setCommentText(setCommentText(second, 1, 'Taller'), 2, 'Round this');
   };
 
   it('keeps the picture when the camera has not moved', () => {
-    const moved = movePin(twoPins(), 1, placement({ point: [0.04, 0.04, 0], newImageId: 'img-unused' }))!;
+    const moved = movePin(
+      twoPins(),
+      1,
+      placement({ point: [0.04, 0.04, 0], newImageId: annotationImageIdSchema.parse('img-unused') }),
+    )!;
     expect(moved.needsPicture).toBe(false);
     expect(moved.imageId).toBe('img-new');
     expect(moved.annotations.comments.map(({ number, text }) => [number, text])).toEqual([
@@ -319,7 +353,11 @@ describe('movePin', () => {
 
   it('takes a new picture from a far view and keeps the number and words', () => {
     const turned: AnnotationCamera = { ...camera, position: [-1, 1, -1] };
-    const moved = movePin(twoPins(), 1, placement({ camera: turned, newImageId: 'img-far' }))!;
+    const moved = movePin(
+      twoPins(),
+      1,
+      placement({ camera: turned, newImageId: annotationImageIdSchema.parse('img-far') }),
+    )!;
     expect(moved.needsPicture).toBe(true);
     expect(moved.imageId).toBe('img-far');
     expect(moved.annotations.comments.map(({ number, text, image }) => [number, text, image])).toEqual([
@@ -336,7 +374,7 @@ describe('movePin', () => {
       'blob:old',
     );
     const turned: AnnotationCamera = { ...camera, position: [-1, 1, -1] };
-    const moved = movePin(one, 1, placement({ camera: turned, newImageId: 'img-far' }))!;
+    const moved = movePin(one, 1, placement({ camera: turned, newImageId: annotationImageIdSchema.parse('img-far') }))!;
     expect(moved.orphanedAttachments).toEqual(['blob:old']);
     expect(moved.annotations.images.map(({ id }) => id)).toEqual(['img-far']);
   });

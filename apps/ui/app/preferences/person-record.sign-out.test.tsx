@@ -10,6 +10,7 @@ const sectionKeys = [
   `tau-${cookieName.viewerPreferences}`,
   `tau-${cookieName.onboarding}`,
   `tau-${cookieName.device}`,
+  `tau-${cookieName.workbenchPreferences}`,
 ];
 const storedSections = (): Record<string, string | undefined> =>
   Object.fromEntries(sectionKeys.map((key) => [key, globalThis.localStorage.getItem(key) ?? undefined]));
@@ -48,6 +49,7 @@ describe('the person record across sign-out', () => {
       person.result.current.writeViewer({ gizmo: { style: 'axis-balls' } });
       person.result.current.writeOnboarding({ setupStatus: 'completed', seenAdd: ['ask'] });
       device.result.current.writeDevice({ tourPaused: true });
+      person.result.current.writeWorkbench({ panes: { export: { preferredFormat: 'step' } } });
     });
     const before = storedSections();
     expect(Object.values(before).every((raw) => raw !== undefined)).toBe(true);
@@ -60,5 +62,6 @@ describe('the person record across sign-out', () => {
     expect(storedSections()).toEqual(before);
     expect(person.result.current.profile).toEqual({ version: 1, goals: ['art'], tool: 'blender', languages: [] });
     expect(device.result.current.device).toEqual({ version: 1, tourPaused: true });
+    expect(person.result.current.workbench).toEqual({ version: 1, panes: { export: { preferredFormat: 'step' } } });
   });
 });

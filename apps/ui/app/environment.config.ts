@@ -118,6 +118,12 @@ const environmentSchema = z.preprocess(
       .optional()
       .transform((value) => (value === undefined ? false : /^(1|true)$/i.test(value)))
       .describe('Accept private/loopback http git remotes in Connect. Default false.'),
+    /** Shows Sign in with Apple. Tau Cloud sets it with the API's `APPLE_*` values, so the button never leads nowhere. */
+    TAU_APPLE_SIGN_IN_ENABLED: z
+      .string()
+      .optional()
+      .transform((value) => (value === undefined ? false : /^(1|true)$/i.test(value)))
+      .describe('Show Sign in with Apple. Needs the APPLE_* values on the API. Default false.'),
     /**
      * The managed acquisition profile (`TAU_ACQUISITION`). `locked` keeps the editor's type acquisition to the static
      * types, with no request. Only unset, empty or `open` is `open`; any other value is `locked`, so a typo never
@@ -187,6 +193,7 @@ const baseClientEnvironmentKeys = [
   'TAU_DEPLOY_CONTEXT',
   'TAU_DEBUG',
   'TAU_GIT_REMOTE_ALLOW_PRIVATE',
+  'TAU_APPLE_SIGN_IN_ENABLED',
   'TAU_ACQUISITION',
   'TAU_E2E_RUN_TIMING_SCALE',
   'NODE_ENV',

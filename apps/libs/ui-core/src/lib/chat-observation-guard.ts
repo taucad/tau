@@ -14,27 +14,21 @@ export const registrationProbeChatId: ChatId = chatIdSchema.parse('00000000-0000
 /** This tab's chats that must not be observed again after the shell crashed on one. */
 const quarantineStorageKey = 'tau.chat-observation-quarantine';
 
-const observationConflictPattern = /^Chat (\S+) is already (?:observed|acquired) in project (\S+)\.$/u;
+const observationConflictPattern = /^Chat (\S+) is already (?:observed|acquired) in project \S+\.$/u;
 
 /**
  * The chat a cross-project observation error names.
  *
  * @param error - The route error the shell caught.
- * @returns The chat and the project that already holds it.
+ * @returns The chat, or `undefined` for any other error.
  */
-export const chatObservationConflict = (
-  error: unknown,
-): { readonly chatId: ChatId; readonly projectId: string } | undefined => {
+export const chatObservationConflict = (error: unknown): { readonly chatId: ChatId } | undefined => {
   if (!(error instanceof Error)) {
     return undefined;
   }
   const match = observationConflictPattern.exec(error.message);
   const chatId = chatIdSchema.safeParse(match?.[1]).data;
-  const projectId = match?.[2];
-  if (chatId === undefined || projectId === undefined) {
-    return undefined;
-  }
-  return { chatId, projectId };
+  return chatId === undefined ? undefined : { chatId };
 };
 
 /* The last stored list as read, keyed on its raw storage string: a listing asks once per row, and the list changes only

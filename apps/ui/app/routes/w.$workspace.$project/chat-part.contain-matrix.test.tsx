@@ -22,8 +22,9 @@ import { findLatestTaskList } from '@taucad/chat-ui/utils/task-list-source';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import type * as Renderers from '#routes/w.$workspace.$project/chat-message-tool-renderers.js';
 import type { CachedMessagePresentation } from '#services/chat-session-store.js';
+import { chatNameSchema } from '@taucad/project-core/stored-chat-id';
 
-const chatId = 'chat_matrix';
+const chatId = chatNameSchema.parse('chat_matrix');
 
 const store = vi.hoisted(() => ({
   messages: [] as MyUIMessage[],

@@ -12,6 +12,7 @@ import type { ModelPanelLayout } from '@taucad/workbench-panes/model/model-sourc
 import type { PaneLaneLayout } from '@taucad/workbench-panes/lane/pane-lane';
 import { workbenchPaneIds } from '@taucad/workbench-panes/registry/pane-registry';
 import type { WorkbenchPaneId } from '@taucad/workbench-panes/registry/pane-registry';
+import { isOneOf } from '@taucad/utils/one-of';
 
 /** The paneview a Model or Parameters pane hands its layout hook. */
 type PaneviewApi = Parameters<ModelPanelLayout['connectApi']>[0];
@@ -58,9 +59,6 @@ const storageKeyPrefix = 'tau-viewer:lane:';
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
-
-const paneIdSet: ReadonlySet<string> = new Set(workbenchPaneIds);
-const isPaneId = (value: unknown): value is WorkbenchPaneId => typeof value === 'string' && paneIdSet.has(value);
 
 const isSection = (value: unknown): value is SectionState =>
   isRecord(value) && typeof value['expanded'] === 'boolean' && Number.isFinite(value['size']);
@@ -113,8 +111,8 @@ export function createLaneStore(
       const width = record.laneWidths?.workbench;
       return {
         ...(typeof lane.isOpen === 'boolean' ? { isOpen: lane.isOpen } : {}),
-        ...(Array.isArray(lane.open) ? { open: lane.open.filter(isPaneId) } : {}),
-        ...(isPaneId(lane.active) ? { active: lane.active } : {}),
+        ...(Array.isArray(lane.open) ? { open: lane.open.filter((id) => isOneOf(workbenchPaneIds, id)) } : {}),
+        ...(isOneOf(workbenchPaneIds, lane.active) ? { active: lane.active } : {}),
         ...(typeof width === 'number' && Number.isFinite(width) ? { width } : {}),
       };
     },

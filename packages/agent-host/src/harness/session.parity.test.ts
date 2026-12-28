@@ -31,6 +31,8 @@ import {
 } from '#transport/gateway-model-transport.js';
 import { testChatId, testMessageId, testModelAttemptId, testToolCallId, testTurnId } from '#test/wire-ids.fixture.js';
 import type { ModelAttemptId } from '#wire/ids.js';
+import { storedRunIdSchema, storedCreditOperationIdSchema } from '#wire/stored-ids.js';
+import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
 
 const usage = (input: number, output: number): Usage => ({
   input,
@@ -48,7 +50,7 @@ const seedHistory = (): AgentLogEvent[] => {
     leaderEpoch: 'epoch-1',
     sequence,
     recordedAt: '2026-09-01T00:00:00.000Z',
-    runId: 'run-1',
+    runId: storedRunIdSchema.parse('run-1'),
   });
   for (let index = 0; index < 7; index++) {
     const toolCallId = testToolCallId(`old-call-${index}`);
@@ -110,7 +112,7 @@ class DeterministicToolCallingTransport implements ModelTransport {
   public async *stream(request: ModelStreamRequest): AsyncGenerator<ModelStreamEvent> {
     this.requests.push(request);
     await request.onInvocationBound?.({
-      operationId: `operation-${request.attemptId}`,
+      operationId: storedCreditOperationIdSchema.parse(`operation-${request.attemptId}`),
     });
     if (request.systemPrompt.startsWith('You are a context summarization assistant')) {
       yield { type: 'text-delta', text: 'Earlier reads all targeted main.ts.' };
@@ -146,21 +148,21 @@ describe('pi full-turn parity fixture', () => {
         leaderEpoch: 'epoch-1',
         sequence: 0,
         recordedAt: '2026-09-01T00:00:00.000Z',
-        runId: 'run-lost-result',
+        runId: storedRunIdSchema.parse('run-lost-result'),
         type: 'model.invocation-prepared',
         attemptId: testModelAttemptId('attempt-lost-result'),
         purpose: 'generation',
-        modelId: 'stub-model',
+        modelId: modelRouteIdSchema.parse('stub-model'),
       },
       {
         version: 1,
         leaderEpoch: 'epoch-1',
         sequence: 1,
         recordedAt: '2026-09-01T00:00:01.000Z',
-        runId: 'run-lost-result',
+        runId: storedRunIdSchema.parse('run-lost-result'),
         type: 'model.invocation-bound',
         attemptId: testModelAttemptId('attempt-lost-result'),
-        operationId: 'operation-lost-result',
+        operationId: storedCreditOperationIdSchema.parse('operation-lost-result'),
         status: 'pending',
       },
     ]);
@@ -171,7 +173,7 @@ describe('pi full-turn parity fixture', () => {
     const resume = async (resumedLog: typeof log, suffix: string): Promise<AgentRunOutcome> => {
       const session = await createAgentSession({
         chatId: testChatId('chat-lost-result'),
-        runId: 'run-lost-result',
+        runId: storedRunIdSchema.parse('run-lost-result'),
         leaderEpoch: 'epoch-1',
         systemPrompt: 'system',
         model: {
@@ -215,18 +217,18 @@ describe('pi full-turn parity fixture', () => {
           leaderEpoch: 'epoch-1',
           sequence: 0,
           recordedAt: '2026-09-01T00:00:00.000Z',
-          runId: 'run-refused',
+          runId: storedRunIdSchema.parse('run-refused'),
           type: 'model.invocation-prepared',
           attemptId: testModelAttemptId('attempt-refused'),
           purpose,
-          modelId: 'stub-model',
+          modelId: modelRouteIdSchema.parse('stub-model'),
         },
       ]);
       const attempts: string[] = [];
       const resolveInvocation = vi.fn(async (): Promise<InvocationResolution> => ({ status: 'voided' }));
       const session = await createAgentSession({
         chatId: testChatId('chat-refused'),
-        runId: 'run-refused',
+        runId: storedRunIdSchema.parse('run-refused'),
         leaderEpoch: 'epoch-1',
         systemPrompt: 'system',
         model: { id: 'stub-model', contextWindow: 8192, providerKind: 'openai' },
@@ -234,7 +236,7 @@ describe('pi full-turn parity fixture', () => {
           funding: fundedFacet(resolveInvocation),
           async *stream(request) {
             attempts.push(request.attemptId);
-            await request.onInvocationBound?.({ operationId: 'operation-funded' });
+            await request.onInvocationBound?.({ operationId: storedCreditOperationIdSchema.parse('operation-funded') });
             yield { type: 'text-delta', text: 'resumed' };
             yield { type: 'completed', stopReason: 'stop' };
           },
@@ -273,7 +275,7 @@ describe('pi full-turn parity fixture', () => {
     };
     const session = await createAgentSession({
       chatId: testChatId('chat-bound'),
-      runId: 'run-bound',
+      runId: storedRunIdSchema.parse('run-bound'),
       leaderEpoch: 'epoch-1',
       systemPrompt: 'system',
       model: { id: 'stub-model', contextWindow: 8192, providerKind: 'openai' },
@@ -281,7 +283,7 @@ describe('pi full-turn parity fixture', () => {
         funding: fundedFacet(),
         async *stream(request) {
           /* Held until the body is read: were the bound row on the first-byte path, this would never return. */
-          await request.onInvocationBound?.({ operationId: 'operation-bound' });
+          await request.onInvocationBound?.({ operationId: storedCreditOperationIdSchema.parse('operation-bound') });
           yield { type: 'text-delta', text: 'hello' };
           binding.resolve();
           yield { type: 'completed', stopReason: 'stop' };
@@ -312,7 +314,7 @@ describe('pi full-turn parity fixture', () => {
     const sent: boolean[] = [];
     const session = await createAgentSession({
       chatId: testChatId('chat-barrier'),
-      runId: 'run-barrier',
+      runId: storedRunIdSchema.parse('run-barrier'),
       leaderEpoch: 'epoch-1',
       systemPrompt: 'system',
       model: { id: 'stub-model', contextWindow: 8192, providerKind: 'openai' },
@@ -347,7 +349,7 @@ describe('pi full-turn parity fixture', () => {
     let calls = 0;
     const session = await createAgentSession({
       chatId: testChatId('chat-undurable'),
-      runId: 'run-undurable',
+      runId: storedRunIdSchema.parse('run-undurable'),
       leaderEpoch: 'epoch-1',
       systemPrompt: 'system',
       model: { id: 'stub-model', contextWindow: 8192, providerKind: 'openai' },
@@ -390,14 +392,14 @@ describe('pi full-turn parity fixture', () => {
     };
     const session = await createAgentSession({
       chatId: testChatId('chat-unbound'),
-      runId: 'run-unbound',
+      runId: storedRunIdSchema.parse('run-unbound'),
       leaderEpoch: 'epoch-1',
       systemPrompt: 'system',
       model: { id: 'stub-model', contextWindow: 8192, providerKind: 'openai' },
       modelTransport: {
         funding: fundedFacet(),
         async *stream(request) {
-          await request.onInvocationBound?.({ operationId: 'operation-unbound' });
+          await request.onInvocationBound?.({ operationId: storedCreditOperationIdSchema.parse('operation-unbound') });
           yield { type: 'text-delta', text: 'hello' };
           yield { type: 'completed', stopReason: 'stop' };
         },
@@ -433,7 +435,7 @@ describe('pi full-turn parity fixture', () => {
     });
     const session = await createAgentSession({
       chatId: testChatId('chat-append-failure'),
-      runId: 'run-append-failure',
+      runId: storedRunIdSchema.parse('run-append-failure'),
       leaderEpoch: 'epoch-1',
       systemPrompt: 'system',
       model: { id: 'stub-model', contextWindow: 8192, providerKind: 'openai' },
@@ -466,7 +468,7 @@ describe('pi full-turn parity fixture', () => {
         attempts.push(request.attemptId);
         calls++;
         await request.onInvocationBound?.({
-          operationId: `operation-${calls}`,
+          operationId: storedCreditOperationIdSchema.parse(`operation-${calls}`),
         });
         if (calls === 1) {
           yield {
@@ -484,7 +486,7 @@ describe('pi full-turn parity fixture', () => {
     };
     const fundedSession = await createAgentSession({
       chatId: testChatId('chat-funded-steps'),
-      runId: 'run-funded-steps',
+      runId: storedRunIdSchema.parse('run-funded-steps'),
       leaderEpoch: 'epoch-1',
       systemPrompt: 'system',
       model: { id: 'stub-model', contextWindow: 8192, providerKind: 'openai' },
@@ -515,7 +517,7 @@ describe('pi full-turn parity fixture', () => {
     const localRequests: ModelStreamRequest[] = [];
     const localSession = await createAgentSession({
       chatId: testChatId('chat-local'),
-      runId: 'run-local',
+      runId: storedRunIdSchema.parse('run-local'),
       leaderEpoch: 'epoch-1',
       systemPrompt: 'system',
       model: { id: 'local-model', contextWindow: 8192, providerKind: 'ollama' },
@@ -551,7 +553,7 @@ describe('pi full-turn parity fixture', () => {
     });
     const session = await createAgentSession({
       chatId: testChatId('eager-chat'),
-      runId: 'eager-run',
+      runId: storedRunIdSchema.parse('eager-run'),
       leaderEpoch: 'eager-epoch',
       systemPrompt: 'system',
       model: { id: 'stub-model', contextWindow: 8192, providerKind: 'openai' },
@@ -645,7 +647,7 @@ describe('pi full-turn parity fixture', () => {
     let calls = 0;
     const session = await createAgentSession({
       chatId: testChatId('prestart-checkpoint'),
-      runId: 'prestart-checkpoint',
+      runId: storedRunIdSchema.parse('prestart-checkpoint'),
       leaderEpoch: 'prestart-checkpoint',
       systemPrompt: 'system',
       model: { id: 'stub-model', contextWindow: 8192, providerKind: 'openai' },
@@ -726,7 +728,7 @@ describe('pi full-turn parity fixture', () => {
       const log = eventLog ?? (await createMemoryEventLog());
       const session = await createAgentSession({
         chatId: testChatId('eager-guard'),
-        runId: `eager-guard-${JSON.stringify(input)}`,
+        runId: storedRunIdSchema.parse(`eager-guard-${JSON.stringify(input)}`),
         leaderEpoch: 'eager-guard',
         systemPrompt: 'system',
         model: { id: 'stub-model', contextWindow: 8192, providerKind: 'openai' },
@@ -802,7 +804,7 @@ describe('pi full-turn parity fixture', () => {
     const compactions: string[] = [];
     const session = await createAgentSession({
       chatId: testChatId('chat-1'),
-      runId: 'run-1',
+      runId: storedRunIdSchema.parse('run-1'),
       leaderEpoch: 'epoch-1',
       systemPrompt: 'You are a CAD agent.',
       model: { id: 'stub-model', contextWindow: 8192 },
@@ -923,7 +925,7 @@ describe('pi full-turn parity fixture', () => {
     };
     const first = await createAgentSession({
       chatId: testChatId('chat-consecutive'),
-      runId: 'run-1',
+      runId: storedRunIdSchema.parse('run-1'),
       leaderEpoch: 'epoch-1',
       systemPrompt: 'committed system',
       model: { id: 'stub', contextWindow: 200_000 },
@@ -938,7 +940,7 @@ describe('pi full-turn parity fixture', () => {
 
     const second = await createAgentSession({
       chatId: testChatId('chat-consecutive'),
-      runId: 'run-2',
+      runId: storedRunIdSchema.parse('run-2'),
       leaderEpoch: 'epoch-2',
       systemPrompt: 'committed system',
       model: { id: 'stub', contextWindow: 200_000 },
@@ -996,9 +998,12 @@ describe('pi full-turn parity fixture', () => {
     await second.close();
     const reopened = await file.open();
     const events = await reopened.read();
-    expect(events.some((event) => event.runId === 'run-2' && event.type === 'turn.history-projection-committed')).toBe(
-      true,
-    );
+    expect(
+      events.some(
+        (event) =>
+          event.runId === storedRunIdSchema.parse('run-2') && event.type === 'turn.history-projection-committed',
+      ),
+    ).toBe(true);
     await reopened.close();
   });
 
@@ -1011,7 +1016,7 @@ describe('pi full-turn parity fixture', () => {
     });
     const session = await createAgentSession({
       chatId: testChatId('chat-failed'),
-      runId: 'run-failed',
+      runId: storedRunIdSchema.parse('run-failed'),
       leaderEpoch: 'epoch-failed',
       systemPrompt: 'You are a CAD agent.',
       model: { id: 'stub', contextWindow: 200_000 },
@@ -1056,7 +1061,7 @@ describe('pi full-turn parity fixture', () => {
     const log = await createMemoryEventLog();
     const session = await createAgentSession({
       chatId: testChatId('chat-cancelled'),
-      runId: 'run-cancelled',
+      runId: storedRunIdSchema.parse('run-cancelled'),
       leaderEpoch: 'epoch-cancelled',
       systemPrompt: 'You are a CAD agent.',
       model: { id: 'stub', contextWindow: 200_000 },
@@ -1099,7 +1104,7 @@ describe('pi full-turn parity fixture', () => {
     const requests: ModelStreamRequest[] = [];
     const session = await createAgentSession({
       chatId: testChatId('chat-context'),
-      runId: 'run-context',
+      runId: storedRunIdSchema.parse('run-context'),
       leaderEpoch: 'epoch-context',
       systemPrompt: 'static system\n\ndynamic system',
       systemPromptBlocks: createCachedSystemPromptBlocks({
@@ -1232,7 +1237,7 @@ describe('pi full-turn parity fixture', () => {
     const requests: ModelStreamRequest[] = [];
     const session = await createAgentSession({
       chatId: testChatId('chat-1'),
-      runId: 'run-1',
+      runId: storedRunIdSchema.parse('run-1'),
       leaderEpoch: 'epoch-1',
       systemPrompt: 'ambient replacement system',
       clientContext: { memory: { 'AGENTS.md': 'ambient replacement memory' } },
@@ -1308,7 +1313,7 @@ describe('pi full-turn parity fixture', () => {
     const requests: ModelStreamRequest[] = [];
     const session = await createAgentSession({
       chatId: testChatId('chat-1'),
-      runId: 'run-1',
+      runId: storedRunIdSchema.parse('run-1'),
       leaderEpoch: 'epoch-1',
       systemPrompt: 'ambient system',
       model: { id: 'stub', contextWindow: 200_000 },
@@ -1335,7 +1340,7 @@ describe('pi full-turn parity fixture', () => {
       version: 1,
       leaderEpoch: 'durable-model-epoch',
       recordedAt: '2026-09-01T00:00:00.000Z',
-      runId: 'durable-model-run',
+      runId: storedRunIdSchema.parse('durable-model-run'),
     } as const;
     const history = Array.from(
       { length: 8 },
@@ -1391,7 +1396,7 @@ describe('pi full-turn parity fixture', () => {
     const requests: ModelStreamRequest[] = [];
     const session = await createAgentSession({
       chatId: testChatId('durable-model-chat'),
-      runId: 'durable-model-run',
+      runId: storedRunIdSchema.parse('durable-model-run'),
       leaderEpoch: 'durable-model-epoch',
       systemPrompt: 'ambient system',
       model: {
@@ -1431,7 +1436,7 @@ describe('pi full-turn parity fixture', () => {
     expect(
       requests.every(
         (request) =>
-          request.modelId === 'durable-anthropic-model' &&
+          request.modelId === modelRouteIdSchema.parse('durable-anthropic-model') &&
           request.providerKind === 'anthropic' &&
           request.modelCost !== undefined &&
           request.modelCost.input === durableCost.input &&
@@ -1452,7 +1457,7 @@ describe('pi full-turn parity fixture', () => {
       leaderEpoch: 'history-epoch',
       sequence,
       recordedAt: '2026-09-01T00:00:00.000Z',
-      runId: 'history-run',
+      runId: storedRunIdSchema.parse('history-run'),
       type: 'message.appended',
       message: {
         id: testMessageId(`history-${sequence}`),
@@ -1464,7 +1469,7 @@ describe('pi full-turn parity fixture', () => {
     const requests: ModelStreamRequest[] = [];
     const session = await createAgentSession({
       chatId: testChatId('chat-summary-stop'),
-      runId: 'run-summary-stop',
+      runId: storedRunIdSchema.parse('run-summary-stop'),
       leaderEpoch: 'summary-epoch',
       systemPrompt: 'system',
       model: { id: 'stub', contextWindow: 8192 },
@@ -1473,7 +1478,7 @@ describe('pi full-turn parity fixture', () => {
         async *stream(request): AsyncGenerator<ModelStreamEvent> {
           requests.push(request);
           await request.onInvocationBound?.({
-            operationId: `operation-${request.attemptId}`,
+            operationId: storedCreditOperationIdSchema.parse(`operation-${request.attemptId}`),
           });
           if (request.systemPrompt.startsWith('You are a context summarization assistant')) {
             yield { type: 'text-delta', text: 'partial summary' };
@@ -1524,7 +1529,7 @@ describe('pi full-turn parity fixture', () => {
       leaderEpoch: 'history-epoch',
       sequence,
       recordedAt: '2026-09-01T00:00:00.000Z',
-      runId: 'history-run',
+      runId: storedRunIdSchema.parse('history-run'),
       type: 'message.appended',
       message: { id: testMessageId(`history-${sequence}`), role: 'user', content: String(sequence).repeat(4000) },
     }));
@@ -1532,13 +1537,13 @@ describe('pi full-turn parity fixture', () => {
     const preparing = Promise.withResolvers<void>();
     const release = Promise.withResolvers<void>();
     const stream = vi.fn(async function* (request: ModelStreamRequest): AsyncGenerator<ModelStreamEvent> {
-      await request.onInvocationBound?.({ operationId: 'should-not-charge' });
+      await request.onInvocationBound?.({ operationId: storedCreditOperationIdSchema.parse('should-not-charge') });
       yield { type: 'text-delta', text: 'Should not summarize.' };
       yield { type: 'completed', stopReason: 'stop' };
     });
     const session = await createAgentSession({
       chatId: testChatId('chat-cancel-compaction'),
-      runId: 'run-cancel-compaction',
+      runId: storedRunIdSchema.parse('run-cancel-compaction'),
       leaderEpoch: 'cancel-epoch',
       systemPrompt: 'system',
       model: { id: 'stub', contextWindow: 8192, providerKind: 'openai' },
@@ -1576,18 +1581,18 @@ describe('model attempts another account funded', () => {
     leaderEpoch: 'epoch-1',
     sequence,
     recordedAt: '2026-09-01T00:00:00.000Z',
-    runId: 'run-accounts',
+    runId: storedRunIdSchema.parse('run-accounts'),
     type: 'model.invocation-prepared',
     attemptId,
     purpose: 'generation',
-    modelId: 'stub-model',
+    modelId: modelRouteIdSchema.parse('stub-model'),
     principal,
   });
   const prompt = async (log: Awaited<ReturnType<typeof createMemoryEventLog>>, principal: () => Promise<string>) => {
     const resolveInvocation = vi.fn(
       async (): Promise<InvocationResolution> => ({
         status: 'terminal',
-        operationId: 'operation-own',
+        operationId: storedCreditOperationIdSchema.parse('operation-own'),
         outcome: 'settled',
         chargedCreditAtoms: '10',
       }),
@@ -1603,7 +1608,7 @@ describe('model attempts another account funded', () => {
     };
     const session = await createAgentSession({
       chatId: testChatId('chat-accounts'),
-      runId: 'run-accounts',
+      runId: storedRunIdSchema.parse('run-accounts'),
       leaderEpoch: 'epoch-1',
       systemPrompt: 'system',
       model: { id: 'stub-model', contextWindow: 8192, providerKind: 'openai' },

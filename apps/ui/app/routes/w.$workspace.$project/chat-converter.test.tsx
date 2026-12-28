@@ -637,6 +637,8 @@ describe('ChatConverter', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    // The Export pane remembers the last used format across projects; each test starts with none.
+    globalThis.localStorage.clear();
     mockDocumentFixture = createMockRuntimeDocument();
     vi.mocked(mockDocumentFixture.document.export).mockResolvedValue({
       success: true,

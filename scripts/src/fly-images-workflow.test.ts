@@ -104,6 +104,22 @@ describe('fly-app resolver', () => {
     },
   );
 
+  it('should map the Rust Git server to its own Dockerfile, app and token, on staging only', () => {
+    const { status, fields } = resolveApp('git-server', 'staging');
+    expect(status).toBe(0);
+    expect(fields).toMatchObject({
+      fly_app: 'tau-git-staging',
+      config_file: 'apps/git-server/fly.staging.toml',
+      image: 'registry.fly.io/tau-git-staging:c0ffee',
+      dockerfile: 'apps/git-server/Dockerfile',
+      docker_target: 'runtime',
+      token_secret: 'FLY_GIT_SERVER_API_TOKEN',
+      token_hcp: 'fly_git_server_deploy_token',
+      api_app: 'tau-api-staging',
+    });
+    expect(resolveApp('git-server', 'production').status).toBe(1);
+  });
+
   it('should refuse a production storage app and an unknown app', () => {
     expect(resolveApp('storage', 'production').status).toBe(1);
     expect(resolveApp('ui', 'staging').status).toBe(1);

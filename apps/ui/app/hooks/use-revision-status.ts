@@ -35,6 +35,7 @@ import { migratedWorkingCopyId } from '@taucad/project-core/project-id';
 import { cloudProjectOf, knownWorkingCopy } from '@taucad/files-ui/filesystem/working-copy-row';
 import { setWorkingCopyFacts } from '@taucad/files-ui/filesystem/handle-store';
 import { createWorkingCopyFactsRecorder } from '#lib/working-copy-facts.js';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 
 /* Every service is read when it is used, so a module mock or a stubbed `window.ENV` is seen as it stands then. */
 /*
@@ -100,7 +101,7 @@ export const { getRevisionClient } = revisionClients;
  * @returns The command surface.
  * @public
  */
-export const revisionCommandsFor = (client: RevisionClient, projectId: string): RevisionCommands =>
+export const revisionCommandsFor = (client: RevisionClient, projectId: WorkingCopyId): RevisionCommands =>
   revisionClients.revisionCommands(client, projectId);
 
 /** Test-only access to the module's client table; not exported from a barrel. @internal */

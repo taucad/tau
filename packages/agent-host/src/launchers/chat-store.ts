@@ -13,6 +13,9 @@ import { foreignRunStaleMilliseconds } from '#log/foreign-runs.js';
 import { compareSegmentDeviceIds } from '#log/segments.js';
 import type { ChatLogSegment } from '#log/segments.js';
 import type { SourceLiveEvent } from '#waist/ports.js';
+import { segmentDeviceIdSchema } from '#wire/ids.js';
+import type { SegmentDeviceId } from '#wire/ids.js';
+import { readStored } from '@taucad/ids';
 import type { CommandAnswer, HostCommand } from '#wire/commands.schema.js';
 import type { ReadAnswer, ReadInput } from '#wire/frames.schema.js';
 import type { ChatId } from '@taucad/project-core/chat-id';
@@ -173,8 +176,8 @@ export type ChatWriterOpen = Readonly<{ segmentReadMilliseconds?: number | undef
  * @returns The device id `chatSegmentPath` spelled it from, or `undefined` for any other entry.
  * @public
  */
-export const segmentDeviceIdOf = (name: string): string | undefined =>
-  /^[^/\\]+\.jsonl$/u.test(name) ? name.slice(0, -'.jsonl'.length) : undefined;
+export const segmentDeviceIdOf = (name: string): SegmentDeviceId | undefined =>
+  /^[^/\\]+\.jsonl$/u.test(name) ? readStored(segmentDeviceIdSchema, name.slice(0, -'.jsonl'.length)) : undefined;
 
 /**
  * The entry of a chat's `events/` directory that records this device's pulls of the chat, restated from

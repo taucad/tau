@@ -16,12 +16,14 @@ import { fileLinkVectors } from '@taucad/file-links/vectors';
 import { FileLinksService } from '@taucad/api-object-storage/file-links';
 import type { FileLinksEnvironment } from '@taucad/api-object-storage/file-links';
 import { TAU_DEFAULT_STORAGE_ACCOUNT_ID } from '@taucad/api-object-storage';
-import { examplePrefixedId } from '@taucad/ids/testing';
+import { examplePrefixedId, exampleId } from '@taucad/ids/testing';
 import { idPrefix } from '@taucad/ids';
 import { projectIdSchema } from '@taucad/project-core/project-id';
 import { repositoryIdOfProject, storableProjectId } from '@taucad/api-git-core/project-repository-id';
 import { testUserId } from '@taucad/types/testing/user-id.fixture';
 import { userIdSchema } from '@taucad/types/user-id';
+import { storageAccountIdSchema } from '@taucad/api-object-storage/storage-ids';
+import { gitCallerIdSchema } from '@taucad/api-git-core/git-ids';
 
 const projectIdOf = (seed: string) => projectIdSchema.parse(examplePrefixedId(idPrefix.project, seed));
 
@@ -29,7 +31,7 @@ const access: GitAccess = {
   projectId: projectIdOf('1'),
   ownerId: testUserId('user_1'),
   role: 'owner',
-  callerId: 'user_1',
+  callerId: exampleId(gitCallerIdSchema, 'user_1'),
   remainingBytes: 1024,
   storageLimitBytes: 1024,
 };
@@ -677,7 +679,7 @@ describe('GitLfsService finalized-object boundary', () => {
     });
 
     it('should keep presigned downloads for a project on a scoped storage account', async () => {
-      const action = await downloadAction(linkedService(configured(), 'account_1'));
+      const action = await downloadAction(linkedService(configured(), exampleId(storageAccountIdSchema, 'account_1')));
       expect(action?.href).toBe('https://store.test/download');
     });
 

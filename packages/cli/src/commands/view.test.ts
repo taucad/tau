@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ExportResult } from '@taucad/runtime';
 import type * as RuntimeNode from '@taucad/runtime/node';
 import { exitCodes } from '#output.js';
+import { runtimeEvaluationIdSchema } from '@taucad/runtime/types';
 
 vi.mock('@taucad/runtime/node', async (importOriginal) => ({
   ...(await importOriginal<typeof RuntimeNode>()),
@@ -28,7 +29,7 @@ const importViewCommand = async () => {
 const buildPreview = (bytes: Uint8Array<ArrayBuffer>): ExportResult => ({
   success: true,
   exportId: 'fixture-export',
-  evaluationId: 'fixture-evaluation',
+  evaluationId: runtimeEvaluationIdSchema.parse('fixture-evaluation'),
   files: [{ name: 'model.webp', bytes, mimeType: 'image/webp' }],
   issues: [],
 });

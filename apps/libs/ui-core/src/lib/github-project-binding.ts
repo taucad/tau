@@ -1,6 +1,7 @@
 import { Topic } from '@taucad/events';
 import { z } from 'zod';
 import { githubConnectionIdSchema } from '@taucad/types/github-connection-id';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 
 const schema = z.object({
   connectionId: githubConnectionIdSchema,
@@ -17,7 +18,7 @@ const schema = z.object({
 });
 export type GithubProjectBinding = z.infer<typeof schema>;
 /* Keyed by working copy (project identity W5, audit row 19): a migrated key is its project id, so no entry moves. */
-const key = (workingCopyId: string): string => `tau:github-project:${workingCopyId}`;
+const key = (workingCopyId: WorkingCopyId): string => `tau:github-project:${workingCopyId}`;
 const topic = new Topic<void>({ name: 'github-project-binding' });
 
 /**
@@ -35,7 +36,7 @@ export const githubNoreplyAuthor = (subject: number, login: string): { name: str
 
 /** Nonsecret user-local choice of GitHub identity for one working copy, by its key. */
 export const githubProjectBinding = Object.freeze({
-  get(projectId: string): GithubProjectBinding | undefined {
+  get(projectId: WorkingCopyId): GithubProjectBinding | undefined {
     try {
       const value = globalThis.localStorage.getItem(key(projectId));
       if (value === null) {
@@ -47,11 +48,11 @@ export const githubProjectBinding = Object.freeze({
       return undefined;
     }
   },
-  set(projectId: string, binding: GithubProjectBinding): void {
+  set(projectId: WorkingCopyId, binding: GithubProjectBinding): void {
     globalThis.localStorage.setItem(key(projectId), JSON.stringify(schema.parse(binding)));
     topic.emit();
   },
-  remove(projectId: string): void {
+  remove(projectId: WorkingCopyId): void {
     globalThis.localStorage.removeItem(key(projectId));
     topic.emit();
   },

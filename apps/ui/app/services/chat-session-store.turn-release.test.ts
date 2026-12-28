@@ -35,7 +35,10 @@ import {
   writerLocked,
 } from '#services/chat-session-store.turn-release.fixture.js';
 import type { Answer, Tab } from '#services/chat-session-store.turn-release.fixture.js';
-import { startCommandIdOf } from '@taucad/agent-host/wire';
+import { startCommandIdOf, storedRunIdSchema } from '@taucad/agent-host/wire';
+import { exampleId } from '@taucad/ids/testing';
+
+const runZ = exampleId(storedRunIdSchema, 'run_z');
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- Mirror the environment module's fixed exported names.
 vi.mock('#environment.config.js', () => ({ ENV: { TAU_API_URL: 'http://test.local' } }));
@@ -75,7 +78,7 @@ describe('run R1: one read folds the turn’s run ended and another run admitted
     try {
       const log = await r1(tab, chatId);
       await tab.store.requestTurn(chatId, send('y'));
-      log.read([lifecycleRow(2, 'completed', testRunId('x')), admitted(3, 'run_z', 'z_elsewhere')]);
+      log.read([lifecycleRow(2, 'completed', testRunId('x')), admitted(3, runZ, 'z_elsewhere')]);
       log.read([lifecycleRow(4, 'running', 'run_z'), lifecycleRow(5, 'completed', 'run_z')]);
       await vi.waitFor(() => {
         expect(sent(tab)).toEqual([startCommandIdOf(testRunId('x')), startCommandIdOf(testRunId('y'))]);
@@ -90,7 +93,7 @@ describe('run R1: one read folds the turn’s run ended and another run admitted
     const tab = await openTab(createDevice(), chatId);
     try {
       const log = await r1(tab, chatId);
-      log.read([lifecycleRow(2, 'completed', testRunId('x')), admitted(3, 'run_z', 'z_elsewhere')]);
+      log.read([lifecycleRow(2, 'completed', testRunId('x')), admitted(3, runZ, 'z_elsewhere')]);
       log.read([lifecycleRow(4, 'running', 'run_z'), lifecycleRow(5, 'completed', 'run_z')]);
       await vi.waitFor(() => {
         expectQuietStatus(tab);
@@ -284,7 +287,7 @@ describe('hypothesis H1: a queued send kept on a wait, whose command then ends w
         log.read([]);
         await keptOnWait(tab, 'x');
         /* Another tab's run is open, so the re-keyed entry waits behind it (paused: `run-not-ended`) and is not sent. */
-        log.read([admitted(0, 'run_z', 'z_elsewhere'), lifecycleRow(1, 'running', 'run_z')]);
+        log.read([admitted(0, runZ, 'z_elsewhere'), lifecycleRow(1, 'running', 'run_z')]);
         await tab.store.sendQueuedMessageHere(chatId, 'x', { kind: 'tau', model: 'openai-gpt-6-astra' });
         log.read([lifecycleRow(2, 'paused', 'run_z')]);
         await vi.waitFor(() => {

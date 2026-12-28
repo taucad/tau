@@ -67,8 +67,16 @@ import type {
   MachineSession,
   MachineStill,
   MachineTransportTrust,
+  MachineId,
 } from '@taucad/runtime/machine';
-import { connectMachineChannel } from '@taucad/runtime/machine';
+import {
+  connectMachineChannel,
+  machineOperationIdSchema,
+  machineJobIdSchema,
+  hostActorIdSchema,
+  hostAuthorityIdSchema,
+  hostInstanceIdSchema,
+} from '@taucad/runtime/machine';
 import { resolveRuntimePluginDefinition } from '@taucad/runtime/plugin';
 import { Client as FtpClient } from 'basic-ftp';
 import { z } from 'zod';
@@ -99,7 +107,7 @@ const maximumCachedStillAge = 5 * 60 * 1000;
 const cubeArtifactRelativePath = 'out/hardware/bambu-x1c/tau-x1c-petg-25mm-cube.gcode.3mf';
 const cubeArtifactDigest = 'sha256:1691bdaffa902a383ff58fac43864d8d03c9724b1393bbd96130e9695637798d';
 const cubeArtifactLength = 60_102;
-const printOperationId = 'x1c-petg-cube-1691bdaffa902a38-v7';
+const printOperationId = machineOperationIdSchema.parse('x1c-petg-cube-1691bdaffa902a38-v7');
 const configurationPath =
   process.env['TAU_X1C_QUALIFICATION_CONFIG'] ??
   join(homedir(), 'Library', 'Application Support', 'Tau', 'x1c-qualification.json');
@@ -1266,7 +1274,7 @@ const materialSlotsOf = (report: MachineReport): readonly MaterialSlotSnapshot[]
 
 const waitForCurrentMachine = async (
   client: ReturnType<typeof connectMachineChannel>,
-  machineId: string,
+  machineId: MachineId,
   signal: AbortSignal,
 ): Promise<MachineDirectoryEntry> => {
   for (let attempt = 0; attempt < 30; attempt += 1) {
@@ -1325,15 +1333,15 @@ const runPrintCube = async (configuration: QualificationConfiguration): Promise<
     }),
     connection: () => createPrintConnectionRuntime(activeConfiguration, artifact, replies),
   });
-  const admission = createHostAdmissionAuthority({ hostId: 'x1c-qualification-host' });
+  const admission = createHostAdmissionAuthority({ hostId: hostInstanceIdSchema.parse('x1c-qualification-host') });
   await mkdir(join(dirname(configurationPath), 'x1c-machine-store'), {
     recursive: true,
     mode: 0o700,
   });
   const host = await createNodeMachineHost({
     storeRoot: join(dirname(configurationPath), 'x1c-machine-store'),
-    hostId: 'x1c-qualification-host',
-    authorityId: 'x1c-qualification-authority',
+    hostId: hostInstanceIdSchema.parse('x1c-qualification-host'),
+    authorityId: hostAuthorityIdSchema.parse('x1c-qualification-authority'),
     admission,
     providers: [bambuMachine()],
     runtime,
@@ -1342,7 +1350,7 @@ const runPrintCube = async (configuration: QualificationConfiguration): Promise<
     },
   });
   const admitted = host.issueSession({
-    actor: { kind: 'user', id: 'operator' },
+    actor: { kind: 'user', id: hostActorIdSchema.parse('operator') },
     grants: [
       { route: 'machines', operation: 'machines.discover' },
       { route: 'machines', operation: 'machines.beginBinding' },
@@ -1427,10 +1435,10 @@ const runPrintCube = async (configuration: QualificationConfiguration): Promise<
       throw new QualificationError('X1C_PRINT_SETUP_UNQUALIFIED');
     }
     phase = 'UPLOAD';
-    const operator = { kind: 'user', id: 'operator', label: 'Operator' } as const;
+    const operator = { kind: 'user', id: hostActorIdSchema.parse('operator'), label: 'Operator' } as const;
     const requested = await client.requestJob({
       machineId,
-      jobId: `${printOperationId}-job`,
+      jobId: machineJobIdSchema.parse(`${printOperationId}-job`),
       artifact: artifact.artifact,
       configuration: {
         amsMapping: [0],
@@ -1458,7 +1466,7 @@ const runPrintCube = async (configuration: QualificationConfiguration): Promise<
       resolvedBy: operator,
       attestations: ['work-area-clear'],
       attended: true,
-      transferOperationId: `${printOperationId}-upload`,
+      transferOperationId: machineOperationIdSchema.parse(`${printOperationId}-upload`),
       startOperationId: printOperationId,
       signal: cancellation.signal,
     });

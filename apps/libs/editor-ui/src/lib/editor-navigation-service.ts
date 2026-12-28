@@ -1,8 +1,16 @@
 import { assertRootedPath } from '@taucad/utils/path';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
+import type { EditorPaneId } from '@taucad/ui-core/types/editor-pane-id';
 
-type Navigation = Readonly<{ projectId: string; path: string; paneId?: string; line: number; column: number }>;
+type Navigation = Readonly<{
+  projectId: WorkingCopyId;
+  path: string;
+  paneId?: EditorPaneId;
+  line: number;
+  column: number;
+}>;
 type ViewPort = Readonly<{
-  paneId: string;
+  paneId: EditorPaneId;
   reveal: (line: number, column: number) => void;
   /** Opens the view's Find in file panel, focused. */
   find?: () => void;
@@ -11,7 +19,7 @@ type ViewTarget = Pick<Navigation, 'projectId' | 'path' | 'paneId'>;
 
 const mounted = new Map<string, Set<ViewPort>>();
 const pending = new Map<string, Navigation>();
-const keyOf = (projectId: string, path: string): string => `${projectId}\u0000${assertRootedPath(path)}`;
+const keyOf = (projectId: WorkingCopyId, path: string): string => `${projectId}\u0000${assertRootedPath(path)}`;
 
 /** Queue a rooted jump until the requested source view has mounted. */
 export function requestEditorNavigation(navigation: Navigation): void {
@@ -39,9 +47,9 @@ function deliver(key: string, navigation: Navigation, view: ViewPort): void {
 
 /** Register a visible source view; its teardown removes the navigation handle. */
 export function registerEditorView(input: {
-  projectId: string;
+  projectId: WorkingCopyId;
   path: string;
-  paneId: string;
+  paneId: EditorPaneId;
   reveal: ViewPort['reveal'];
   find?: ViewPort['find'];
 }): () => void {
@@ -95,7 +103,7 @@ export function openEditorFind(target: ViewTarget): void {
 }
 
 /** Discard pending jumps when a project provider exits. */
-export function clearEditorNavigation(projectId: string): void {
+export function clearEditorNavigation(projectId: WorkingCopyId): void {
   for (const key of pending.keys()) {
     if (key.startsWith(`${projectId}\u0000`)) {
       pending.delete(key);

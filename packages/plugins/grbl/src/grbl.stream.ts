@@ -5,7 +5,7 @@
  * @module
  */
 
-import type { MachineCommandReceipt } from '@taucad/runtime/machine';
+import type { MachineCommandReceipt, MachineRunId } from '@taucad/runtime/machine';
 
 import { cleanGcodeLine, grblErrorSentence, grblRealtime } from '#grbl.protocol.js';
 import type { GrblController, GrblReply, GrblRun, GrblSubmission } from '#grbl.session.js';
@@ -154,7 +154,7 @@ const feedOrFail = async (controller: GrblController, run: GrblRun, lines: Lines
  */
 export const startGrblRun = async (
   controller: GrblController,
-  input: Readonly<{ runId: string; name: string; text: string; submission: GrblSubmission }>,
+  input: Readonly<{ runId: MachineRunId; name: string; text: string; submission: GrblSubmission }>,
 ): Promise<MachineCommandReceipt> => {
   const lines = input.text
     .split(/\r?\n/u)

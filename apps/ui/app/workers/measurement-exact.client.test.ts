@@ -11,6 +11,7 @@ import type { AppRuntimeExportRoute } from '@taucad/files-ui/utils/export-format
 import type * as ExportFormats from '@taucad/files-ui/utils/export-formats.utils';
 import { runExactRequest } from '#workers/measurement-exact.transport.js';
 import { measureExactOccurrenceDistance } from '#workers/measurement-exact.client.js';
+import { runtimeEvaluationIdSchema, runtimeRequestIdSchema } from '@taucad/runtime/types';
 
 vi.mock('#workers/measurement-exact.transport.js', () => ({ runExactRequest: vi.fn() }));
 vi.mock('@taucad/files-ui/utils/export-formats.utils', async (importOriginal) => ({
@@ -100,7 +101,10 @@ describe('exact measurement document pin', () => {
 
   it('should refuse a newer parameter evaluation with identical source bytes', async () => {
     const f = fixture();
-    vi.mocked(f.runtime.document.export).mockResolvedValue({ ...f.exported, evaluationId: 'new-parameters' });
+    vi.mocked(f.runtime.document.export).mockResolvedValue({
+      ...f.exported,
+      evaluationId: runtimeEvaluationIdSchema.parse('new-parameters'),
+    });
     expect(await measureExactOccurrenceDistance(f.input)).toMatchObject({ status: 'unavailable' });
     expect(runExactRequest).not.toHaveBeenCalled();
   });
@@ -118,7 +122,7 @@ describe('exact measurement document pin', () => {
   it('should refuse a displayed rendering superseded during export', async () => {
     const f = fixture();
     vi.mocked(f.runtime.document.export).mockImplementation(async () => {
-      f.context.rendering = { ...f.rendering, requestId: 'new-view' };
+      f.context.rendering = { ...f.rendering, requestId: runtimeRequestIdSchema.parse('new-view') };
       return f.exported;
     });
     expect(await measureExactOccurrenceDistance(f.input)).toMatchObject({ status: 'unavailable' });

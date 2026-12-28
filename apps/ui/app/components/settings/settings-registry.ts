@@ -5,7 +5,7 @@ import {
 } from '@taucad/settings-ui/components/settings/settings-catalogue';
 import type {
   SettingSearchEntry,
-  SettingId,
+  SettingKey,
   SettingsSectionDefinition,
 } from '@taucad/settings-ui/components/settings/settings-catalogue';
 import type { SettingsSection } from '@taucad/settings-ui/components/settings/settings-section';
@@ -106,7 +106,7 @@ const flaggedSections: Readonly<Partial<Record<SettingsSection, FeatureFlagName>
 };
 
 /** Entries inside an ungated section that exist only while a runtime flag is on, filtered the same way. */
-const flaggedEntries: ReadonlyMap<string, FeatureFlagName> = new Map<SettingId, FeatureFlagName>([
+const flaggedEntries: ReadonlyMap<string, FeatureFlagName> = new Map<SettingKey, FeatureFlagName>([
   ['use-setup-answers', 'onboarding'],
   ['setup-answers', 'onboarding'],
 ]);

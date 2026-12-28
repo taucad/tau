@@ -27,8 +27,9 @@ import { NativeGitError } from '#native-git.types.js';
 import { gitObjectIdSchema } from '#git-object-id.js';
 import type { GitObjectId } from '#git-object-id.js';
 import { parseLeasedRunName } from '@taucad/project-core/chat-history-id';
-import { idSchema, opaqueIdFormat } from '@taucad/ids';
-import type { Id, IdSchema } from '@taucad/ids';
+import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
+import { ownerRunIdSchema } from '#owner-run-id.js';
+import type { OwnerRunId } from '#owner-run-id.js';
 import type { LeasedRunName } from '#revision-ids.types.js';
 import type {
   BindNativeGitWorkspaceInput,
@@ -97,17 +98,7 @@ const hasControlCharacter = (value: string): boolean =>
     return codePoint !== undefined && (codePoint <= 0x1f || (codePoint >= 0x7f && codePoint <= 0x9f));
   });
 
-/**
- * The run a workspace ownership record names, as it was bound: a run name this build binds, or a run an earlier build
- * bound, which then admitted any 1 to 256 characters without a control character, so its record still reads (OQ-B6).
- * It is only compared with the run that asks.
- */
-export type OwnerRunId = Id<'OwnerRunId'>;
-const ownerRunIdSchema: IdSchema<OwnerRunId> = idSchema(
-  opaqueIdFormat({ noun: 'workspace owner run id', maxLength: 256, alphabet: 'any' }).refine(
-    (value) => !hasControlCharacter(value),
-  ),
-);
+/** The run that asks, as an ownership record names it. */
 const ownerRunId = (runId: LeasedRunName): OwnerRunId => ownerRunIdSchema.parse(runId);
 
 const transportValueSchema = z
@@ -125,17 +116,8 @@ const externalRefspecSchema = transportValueSchema.refine((refspec) => {
   const destination = separator === -1 ? '' : normalized.slice(separator + 1);
   return [source, destination].every((ref) => ref.length === 0 || !refPatternIsHostLocal(ref));
 });
-const revisionIdentifierSchema = z.string().refine((value) => {
-  try {
-    revisionId(value);
-    return true;
-  } catch {
-    return false;
-  }
-});
 const revisionSchema = revisionMetadataSchema.extend({
-  id: revisionIdentifierSchema,
-  parents: z.array(revisionIdentifierSchema).refine((parents) => new Set(parents).size === parents.length),
+  parents: z.array(revisionIdSchema).refine((parents) => new Set(parents).size === parents.length),
   tree: z.instanceof(ImmutableRevisionTree),
   provenance: revisionMetadataSchema.shape.provenance.extend({
     createdAt: z
@@ -147,7 +129,7 @@ const revisionSchema = revisionMetadataSchema.extend({
 });
 const ownershipRecordSchema = z.object({
   version: z.literal(1),
-  workspaceId: z.string(),
+  workspaceId: checkoutIdSchema,
   runId: ownerRunIdSchema,
   baseRevisionId: revisionIdSchema,
 });

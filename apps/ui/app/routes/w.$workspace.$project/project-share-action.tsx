@@ -86,7 +86,8 @@ export function ProjectShareHost({
   readonly source: ShareSource;
   readonly children: ReactNode;
 }): React.JSX.Element {
-  const sources = useMemo(() => ({ share: source }), [source]);
+  // The share pane declares no person-level setting.
+  const sources = useMemo(() => ({ share: source, usePaneSetting: undefined }), [source]);
   return <ProjectWorkbenchPanesHost sources={sources}>{children}</ProjectWorkbenchPanesHost>;
 }
 

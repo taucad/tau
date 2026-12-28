@@ -112,6 +112,7 @@ const pendingApiReference: ReadonlySet<string> = new Set([
   'KernelPluginFactory',
   'KernelProvider',
   'KernelProviderId',
+  'KernelProviderName',
   'KernelRegistration',
   'KnownKernelProvider',
   'KnownSourceFormats',

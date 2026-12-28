@@ -11,6 +11,7 @@ import type {
   VariantAxis,
   DependencyVariant,
 } from '#preparation/preparation.types.js';
+import type { PreparationAttemptId } from '#preparation/preparation-ids.js';
 
 /**
  * The outcome of {@link selectVariant}: the variant this host runs, or the axis no declared variant satisfies.
@@ -69,7 +70,7 @@ export type PreparationState =
   | { readonly status: 'idle' }
   | {
       readonly status: 'preparing';
-      readonly attemptId: string;
+      readonly attemptId: PreparationAttemptId;
       /** `sealing` runs the plugin's seal step (such as bytecode compilation) after every dependency file is unpacked. */
       readonly phase: 'downloading' | 'verifying' | 'extracting' | 'sealing';
       /** Name of the dependency file the phase is about; the dependency's name while `sealing`. */
@@ -81,7 +82,7 @@ export type PreparationState =
     }
   | {
       readonly status: 'ready';
-      readonly attemptId: string;
+      readonly attemptId: PreparationAttemptId;
       /** Dependency name to its sealed closure. */
       readonly receipts: Readonly<Record<string, ClosureReceipt>>;
       /**
@@ -92,7 +93,7 @@ export type PreparationState =
     }
   | {
       readonly status: 'blocked';
-      readonly attemptId: string;
+      readonly attemptId: PreparationAttemptId;
       readonly reason: PreparationBlockedReason;
       readonly message: string;
       /** The failing axis and the nearest declared variant, or the missing library. */
@@ -102,10 +103,10 @@ export type PreparationState =
         readonly library?: string;
       };
     }
-  | { readonly status: 'cancelled'; readonly attemptId: string }
+  | { readonly status: 'cancelled'; readonly attemptId: PreparationAttemptId }
   | {
       readonly status: 'failed';
-      readonly attemptId: string;
+      readonly attemptId: PreparationAttemptId;
       readonly code: PreparationErrorCode;
       readonly message: string;
     };

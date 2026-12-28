@@ -25,7 +25,7 @@ import {
   storedPublicationManifestSchema,
   updateProjectShareSchema,
 } from '#publications/publications.dto.js';
-import { examplePrefixedId } from '@taucad/ids/testing';
+import { examplePrefixedId, exampleId } from '@taucad/ids/testing';
 import { idPrefix } from '@taucad/ids';
 import { projectIdSchema } from '@taucad/project-core/project-id';
 import {
@@ -33,6 +33,8 @@ import {
   projectShareIdSchema,
   publicationIdSchema,
 } from '@taucad/project-core/publication-id';
+import { userIdSchema } from '@taucad/types/user-id';
+import { revisionIdSchema } from '@taucad/project-core/revision-id';
 
 const projectIdOf = (seed: string) => projectIdSchema.parse(examplePrefixedId(idPrefix.project, seed));
 const publicationIdOf = (seed: string) => publicationIdSchema.parse(examplePrefixedId(idPrefix.publication, seed));
@@ -206,8 +208,8 @@ describe('publicationRowSchema', () => {
     id: publicationIdOf('1'),
     projectId: projectIdOf('p'),
     tag: 'v1',
-    revisionId: 'a'.repeat(40),
-    ownerId: 'user_1',
+    revisionId: exampleId(revisionIdSchema, 'a'.repeat(40)),
+    ownerId: exampleId(userIdSchema, 'user_1'),
     parentPublicationId: null,
     visibility: 'public',
     runtimePin: '~1',
@@ -425,6 +427,28 @@ describe('projectShareEnvelopeSchema', () => {
     });
 
     expect(result.success).toBe(true);
+  });
+
+  it('parses a link whose stored version names no commit', () => {
+    const result = projectShareEnvelopeSchema.safeParse({
+      project: { id: projectIdOf('share'), name: 'Tray', description: null },
+      share: {
+        id: shareIdOf('1'),
+        url: `https://app.example/s/tau~${shareIdOf('1')}`,
+        visibility: 'private',
+        status: 'active',
+        stoppedAt: null,
+        publishedAt: '2026-01-02T00:00:00.000Z',
+        currentVersion: { publicationId: publicationIdOf('share'), tag: 'v1', revisionId: '' },
+        access: { grants: [] },
+      },
+    });
+
+    expect(result.data?.share?.currentVersion).toEqual({
+      publicationId: publicationIdOf('share'),
+      tag: 'v1',
+      revisionId: '',
+    });
   });
 
   it('rejects an unknown link status', () => {

@@ -16,6 +16,7 @@ import type { LogRowBody } from '#log/chat-ledger.js';
 import type { AgentLogEvent, JsonObject, JsonValue, ProviderMessage, RunLifecycleState } from '#log/event-types.js';
 import type { ExternalSessionState } from '#host/external-agent.js';
 import type { InterruptRequest } from '#waist/ports.js';
+import type { SegmentDeviceId } from '#wire/ids.js';
 
 type SessionEvent = LogRowBody;
 
@@ -194,7 +195,11 @@ export const externalSessionOf = (
     hostId,
     deviceId,
     turnId,
-  }: Readonly<{ hostId?: AgentHostId | undefined; deviceId?: string | undefined; turnId?: TurnId | undefined }> = {},
+  }: Readonly<{
+    hostId?: AgentHostId | undefined;
+    deviceId?: SegmentDeviceId | undefined;
+    turnId?: TurnId | undefined;
+  }> = {},
 ): (JsonObject & ExternalSessionState) | undefined => {
   /* Reduced, not raw: `remember` records the session id by *replacing* the
    * user message's envelope, so only the reducer's view carries it. */

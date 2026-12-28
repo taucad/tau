@@ -1,6 +1,12 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 
-import { componentValue, machineManifestOf } from '@taucad/runtime/machine';
+import {
+  componentValue,
+  machineManifestOf,
+  machineOperationIdSchema,
+  machineRunIdSchema,
+  machinePhysicalIdSchema,
+} from '@taucad/runtime/machine';
 import type {
   MachineArtifactReference,
   MachineCommandReceipt,
@@ -8,6 +14,7 @@ import type {
   MachineObservation,
   MachineProviderHold,
   MachineReport,
+  MachineRunId,
   MachineSession,
 } from '@taucad/runtime/machine';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -50,7 +57,7 @@ type Connected = Readonly<{
   act: (
     target: string,
     parameters?: unknown,
-    context?: Readonly<{ runId?: string; requester?: 'user' | 'agent' }>,
+    context?: Readonly<{ runId?: MachineRunId; requester?: 'user' | 'agent' }>,
   ) => Promise<MachineCommandReceipt>;
   until: (condition: (report: MachineReport) => boolean, waitLimit?: number) => Promise<MachineReport>;
 }>;
@@ -81,7 +88,7 @@ const connect = async (program = '', options: VirtualGrblOptions = {}, setup: Se
       },
     },
     manifest,
-    id: 'grbl-simulator',
+    id: machinePhysicalIdSchema.parse('grbl-simulator'),
     name: 'Simulated LongMill',
     pollInterval: 20,
     lid: (button) => {
@@ -100,7 +107,7 @@ const connect = async (program = '', options: VirtualGrblOptions = {}, setup: Se
       operation += 1;
       const [componentId = '', action = ''] = target.split(':');
       return session.controller.apply({
-        operationId: `op-${String(operation)}`,
+        operationId: machineOperationIdSchema.parse(`op-${String(operation)}`),
         componentId,
         action,
         version: 1,
@@ -171,10 +178,14 @@ const jobsOf = (connected: Connected) => {
   return connected.session.jobs;
 };
 
-const start = async (connected: Connected, path: string): Promise<MachineCommandReceipt> =>
+const start = async (
+  connected: Connected,
+  path: string,
+  operationId = `start-${path}`,
+): Promise<MachineCommandReceipt> =>
   jobsOf(connected).start({
-    operationId: `start-${path}`,
-    expectedMachineId: 'grbl-simulator',
+    operationId: machineOperationIdSchema.parse(operationId),
+    expectedMachineId: machinePhysicalIdSchema.parse('grbl-simulator'),
     artifact: artifact(path),
     configuration: submission,
     remoteName: path,
@@ -188,7 +199,7 @@ const holdJog = async (connected: Connected, axis: 'y' | 'z' = 'y'): Promise<Mac
     throw new Error('Holds are unsupported.');
   }
   const hold = await holds.begin({
-    operationId: 'hold-1',
+    operationId: machineOperationIdSchema.parse('hold-1'),
     componentId: 'motion',
     hold: 'motion.jog',
     parameters: { axis, direction: 1, feed: 1500 },
@@ -284,7 +295,7 @@ describe('grbl session against the virtual controller', () => {
 
     // Probe Z on the 15 mm plate: its top is 15 mm above the stock top at machine Z −40.
     const probe = await accept(connected, 'touch-plate:probe.run', { cycle: 'z', plateThickness: 15 });
-    const probeId = `op-${String(operation)}`;
+    const probeId = machineOperationIdSchema.parse(`op-${String(operation)}`);
     expect(probe.status === 'accepted' ? probe.activityId : undefined).toMatch(/^probing-/u);
     await answer(connected, 'continue');
     await answer(connected, 'done');
@@ -297,8 +308,8 @@ describe('grbl session against the virtual controller', () => {
 
     // The job: checked, loaded under a feed hold, and only Play at the machine starts it.
     const preparation = await jobsOf(connected).prepare({
-      operationId: 'prepare-1',
-      expectedMachineId: 'grbl-simulator',
+      operationId: machineOperationIdSchema.parse('prepare-1'),
+      expectedMachineId: machinePhysicalIdSchema.parse('grbl-simulator'),
       artifact: artifact('jobs/sign.gcode'),
       configuration: submission,
       signal: new AbortController().signal,
@@ -322,7 +333,11 @@ describe('grbl session against the virtual controller', () => {
     await connected.until(() => connected.machine.spindle);
 
     // Feed hold from Tau: the router keeps turning in the cut.
-    const pause = await connected.act('controller:run.pause', {}, { runId: 'run-start-sign.gcode' });
+    const pause = await connected.act(
+      'controller:run.pause',
+      {},
+      { runId: machineRunIdSchema.parse('run-start-sign.gcode') },
+    );
     expect(pause.status).toBe('accepted');
     report = await connected.until((current) => current.state.native === 'Hold:0');
     expect(report.run).toMatchObject({ state: 'paused', paused: { by: 'person' } });
@@ -330,7 +345,10 @@ describe('grbl session against the virtual controller', () => {
 
     // Stop at rest: hold, settle, reset. The position is kept and the relay drops.
     const atRest = machineAt(report);
-    const stop = await connected.session.stop({ operationId: 'stop-1', signal: new AbortController().signal });
+    const stop = await connected.session.stop({
+      operationId: machineOperationIdSchema.parse('stop-1'),
+      signal: new AbortController().signal,
+    });
     expect(stop.status).toBe('accepted');
     report = await connected.until((current) => current.state.status === 'ready');
     expect(report.run).toMatchObject({ state: 'cancelled' });
@@ -388,6 +406,17 @@ describe('grbl session against the virtual controller', () => {
     expect(report.alerts.map((alert) => [alert.code, alert.blocks])).toContainEqual(['error:20', 'run']);
   });
 
+  it('refuses a start whose id is too long to name a run, before anything is sent', async () => {
+    const connected = await connect('G0 X1');
+    await home(connected);
+    expect(await start(connected, 'sign.gcode', 'x'.repeat(256))).toMatchObject({
+      status: 'rejected',
+      code: 'MACHINE_ACTION_PARAMETERS_INVALID',
+    });
+    const report = await connected.report();
+    expect(report.run).toBeUndefined();
+  });
+
   it('runs the demonstration program end to end without overflowing the serial buffer', async () => {
     const connected = await connect(grblDemoProgram(), { speed: 200 });
     await home(connected);
@@ -440,8 +469,8 @@ describe('grbl session against the virtual controller', () => {
     await accept(connected, 'motion:work-offset.set', { offset: 'G54', position: { x: 0, y: 0 } });
 
     const preparation = await jobsOf(connected).prepare({
-      operationId: 'prepare-demo',
-      expectedMachineId: 'grbl-simulator',
+      operationId: machineOperationIdSchema.parse('prepare-demo'),
+      expectedMachineId: machinePhysicalIdSchema.parse('grbl-simulator'),
       artifact: artifact('jobs/demo.gcode'),
       configuration: submission,
       signal: new AbortController().signal,
@@ -489,8 +518,8 @@ describe('grbl session stops, admission and observation', () => {
       code: 'MACHINE_ACTION_PRECONDITION_FAILED',
     });
     const preparation = await jobsOf(connected).prepare({
-      operationId: 'prepare-travel',
-      expectedMachineId: 'grbl-simulator',
+      operationId: machineOperationIdSchema.parse('prepare-travel'),
+      expectedMachineId: machinePhysicalIdSchema.parse('grbl-simulator'),
       artifact: artifact('jobs/wide.gcode'),
       configuration: submission,
       signal: new AbortController().signal,
@@ -506,7 +535,7 @@ describe('grbl session stops, admission and observation', () => {
     await home(connected);
     const apply = async () =>
       connected.controller.apply({
-        operationId: 'once',
+        operationId: machineOperationIdSchema.parse('once'),
         componentId: 'motion',
         action: 'motion.move',
         version: 1,
@@ -524,7 +553,7 @@ describe('grbl session stops, admission and observation', () => {
   it('leaves an operation it never sent pending, and refuses an answer to a replaced question', async () => {
     const connected = await connect();
     await home(connected);
-    expect(connected.controller.confirm('never-sent')).toEqual({ status: 'pending' });
+    expect(connected.controller.confirm(machineOperationIdSchema.parse('never-sent'))).toEqual({ status: 'pending' });
     await accept(connected, 'touch-plate:probe.run', { cycle: 'z', plateThickness: 15 });
     const report = await connected.until((current) => current.activities[0]?.awaiting?.kind === 'confirmation');
     expect(
@@ -569,8 +598,8 @@ describe('grbl session stops, admission and observation', () => {
     const dwelling = await connected.report();
     expect(dwelling.state.status).toBe('ready');
     const preparation = await jobsOf(connected).prepare({
-      operationId: 'prepare-timed',
-      expectedMachineId: 'grbl-simulator',
+      operationId: machineOperationIdSchema.parse('prepare-timed'),
+      expectedMachineId: machinePhysicalIdSchema.parse('grbl-simulator'),
       artifact: artifact('jobs/timed.gcode'),
       configuration: submission,
       signal: new AbortController().signal,
@@ -594,7 +623,7 @@ describe('grbl session stops, admission and observation', () => {
     const activity = report.activities[0]!;
     const awaiting = activity.awaiting as Extract<NonNullable<typeof activity.awaiting>, { kind: 'confirmation' }>;
     operation += 1;
-    const operationId = `op-${String(operation)}`;
+    const operationId = machineOperationIdSchema.parse(`op-${String(operation)}`);
     await connected.controller.apply({
       operationId,
       componentId: 'controller',
@@ -613,7 +642,7 @@ describe('grbl session stops, admission and observation', () => {
     for (let index = 0; index < 300; index += 1) {
       // oxlint-disable-next-line eslint/no-await-in-loop -- operations are remembered in the order they were applied.
       await connected.controller.apply({
-        operationId: `undeclared-${String(index)}`,
+        operationId: machineOperationIdSchema.parse(`undeclared-${String(index)}`),
         componentId: 'controller',
         action: 'grbl.undeclared',
         version: 1,
@@ -623,8 +652,10 @@ describe('grbl session stops, admission and observation', () => {
         signal: new AbortController().signal,
       });
     }
-    expect(connected.controller.receipt('undeclared-0')).toBeUndefined();
-    expect(connected.controller.receipt('undeclared-299')).toMatchObject({ status: 'rejected' });
+    expect(connected.controller.receipt(machineOperationIdSchema.parse('undeclared-0'))).toBeUndefined();
+    expect(connected.controller.receipt(machineOperationIdSchema.parse('undeclared-299'))).toMatchObject({
+      status: 'rejected',
+    });
   });
 
   it('switches a timed router off by hold, settle and reset, keeping the work offset, with nothing queued behind it', async () => {
@@ -637,7 +668,7 @@ describe('grbl session stops, admission and observation', () => {
     // A start form left blank runs from the zero the machine uses now; a value given wins.
     const complete = async (configuration: Readonly<Record<string, string>>): Promise<unknown> =>
       jobsOf(connected).completeConfiguration?.({
-        expectedMachineId: 'grbl-simulator',
+        expectedMachineId: machinePhysicalIdSchema.parse('grbl-simulator'),
         artifact: artifact('jobs/any.gcode'),
         configuration,
         signal: new AbortController().signal,
@@ -687,7 +718,10 @@ describe('grbl session stops, admission and observation', () => {
     report = await connected.report();
     expect(report.run?.progress.elapsed).toBe(5000);
     await connected.until(() => connected.machine.spindle);
-    const stop = await connected.session.stop({ operationId: 'stop-moving', signal: new AbortController().signal });
+    const stop = await connected.session.stop({
+      operationId: machineOperationIdSchema.parse('stop-moving'),
+      signal: new AbortController().signal,
+    });
     expect(stop.status).toBe('accepted');
     report = await connected.until((current) => current.state.status === 'ready');
     expect(report.run).toMatchObject({ state: 'cancelled' });
@@ -709,7 +743,7 @@ describe('grbl session stops, admission and observation', () => {
       'controller:run.pause',
       {},
       {
-        runId: 'run-start-agent-pause.gcode',
+        runId: machineRunIdSchema.parse('run-start-agent-pause.gcode'),
         requester: 'agent',
       },
     );
@@ -725,7 +759,10 @@ describe('grbl session stops, admission and observation', () => {
     const queued = connected.act('motion:work-offset.set', { offset: 'G54', position: { x: 0 } });
     await sleep(50);
     expect(
-      await connected.session.stop({ operationId: 'stop-queued', signal: new AbortController().signal }),
+      await connected.session.stop({
+        operationId: machineOperationIdSchema.parse('stop-queued'),
+        signal: new AbortController().signal,
+      }),
     ).toMatchObject({
       status: 'accepted',
     });
@@ -741,7 +778,10 @@ describe('grbl session stops, admission and observation', () => {
     await connected.until((report) => report.state.native === 'Run');
     // Freeze the controller mid-move: the hold never reaches Hold:0.
     connected.machine.powerOff();
-    const stop = await connected.session.stop({ operationId: 'stop-frozen', signal: new AbortController().signal });
+    const stop = await connected.session.stop({
+      operationId: machineOperationIdSchema.parse('stop-frozen'),
+      signal: new AbortController().signal,
+    });
     expect(stop.status).toBe('unknown');
     const report = await connected.until((current) => current.alerts.some((alert) => alert.code === 'ALARM:3'));
     expect(motionOf(report).trust).toBe('lost');
@@ -769,7 +809,7 @@ describe('grbl session stops, admission and observation', () => {
     await start(connected, 'short.gcode');
     await connected.until((report) => report.run?.state === 'starting' && report.state.native === 'Hold:0');
     const refused = await holds.begin({
-      operationId: 'hold-during-start',
+      operationId: machineOperationIdSchema.parse('hold-during-start'),
       componentId: 'motion',
       hold: 'motion.jog',
       parameters: { axis: 'y', direction: 1, feed: 1500 },
@@ -796,7 +836,7 @@ describe('grbl session stops, admission and observation', () => {
     });
     expect(
       await connected.session.reconcile({
-        operationId: 'start-unplugged.gcode',
+        operationId: machineOperationIdSchema.parse('start-unplugged.gcode'),
         kind: 'start',
         signal: new AbortController().signal,
       }),

@@ -10,6 +10,7 @@
 
 import type { FileSystemBackend, ProjectId, WorkingCopyId } from '@taucad/types';
 import type { CheckoutId } from '@taucad/project-core/checkout-id';
+import type { StoredOperationId } from '@taucad/project-core/operation-id';
 import type { WorkspaceId } from '@taucad/project-core/workspace-id';
 import type { FileSystemProvider } from '#types.js';
 import { assertRootedPath, joinRelativePath, resolveAuthorityPath } from '@taucad/utils/path';
@@ -356,7 +357,7 @@ export type CommitPendingProjectDirectoryInput = {
    * journal carries this locator instead of the bytes. `files` then holds only
    * what the create adds beside the import.
    */
-  readonly staging?: { readonly operationId: string };
+  readonly staging?: { readonly operationId: StoredOperationId };
 };
 
 /** Identity-safe outcome of committing one journal-backed project directory. @public */
@@ -428,7 +429,7 @@ export type MountEntry = {
   /**
    * Route identity carried by the prefix: a project route's id, a checkout id or a preview instance. A project route's
    * id is a working-copy key that only its pair with the route's project id parses (`workingCopyKeysSchema`), and
-   * checkout and preview ids have no kind yet, so the prefix's segment is kept as it reads.
+   * a preview instance has no kind, so the prefix's segment is kept as it reads.
    */
   // oxlint-disable-next-line tau-lint/branded-id-signature -- one of three route kinds, read from the prefix.
   readonly routeId?: string;

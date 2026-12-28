@@ -19,6 +19,7 @@ import type { BambuStudioEngine, ResolvedMachinePreferences } from '#registry/pr
 import { fixtureEntry, fixtureManifest, fixtureProvider } from '#registry/machine.fixture.js';
 import type { FixtureTray } from '#registry/machine.fixture.js';
 import { projectIdSchema } from '@taucad/project-core/project-id';
+import { machineProfileIdSchema } from '@taucad/types/machine-profile-id';
 
 /* Three annotated layers; relative extrusion totals 5 mm. */
 const gcode = [
@@ -184,7 +185,7 @@ const current = (
   const record: MachineSettingsRecord = {
     version: 1,
     typeId: 'bambu.x1c',
-    activeProfile: 'default',
+    activeProfile: machineProfileIdSchema.parse('default'),
     profiles: {
       default: {
         name: 'Default',
@@ -210,7 +211,7 @@ const current = (
     preferences,
     machine: plate ? { plate } : {},
     record,
-    profileId: 'default',
+    profileId: machineProfileIdSchema.parse('default'),
   };
 };
 const reportedProfile = {
@@ -623,7 +624,7 @@ describe('machine print planner', () => {
     const record: MachineSettingsRecord = {
       version: 1,
       typeId: 'bambu.x1c',
-      activeProfile: 'default',
+      activeProfile: machineProfileIdSchema.parse('default'),
       profiles: {
         default: {
           name: 'Default',

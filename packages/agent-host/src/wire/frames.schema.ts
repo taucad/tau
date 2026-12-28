@@ -16,6 +16,7 @@ import { chatIdSchema } from '@taucad/project-core/chat-id';
 import { messageIdSchema, toolCallIdSchema } from '@taucad/project-core/chat-history-id';
 import type { ChatId } from '@taucad/project-core/chat-id';
 import type { CommandAnswer, CommandFrame, CommandVerb } from '#wire/commands.schema.js';
+import { storedRunIdSchema } from '#wire/stored-ids.js';
 
 /** The agent protocol version the rpc hello carries as `wire`; today's unversioned protocol counts as 1. @public */
 export const agentWireVersion = 3;
@@ -96,7 +97,7 @@ export type ReadAnswer = z.infer<typeof readAnswerSchema>;
 
 const liveEventBase = {
   chatId: chatIdSchema,
-  runId: z.string().min(1),
+  runId: storedRunIdSchema,
   messageId: messageIdSchema,
   contentIndex: z.number().int().nonnegative(),
 };

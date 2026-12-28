@@ -50,6 +50,7 @@
     "@opentelemetry/api": "catalog:",
     "@taucad/api-core": "workspace:*",
     "@taucad/billing": "workspace:*",
+    "@taucad/project-core": "workspace:*",
     "@taucad/telemetry": "workspace:*",
     "@taucad/types": "workspace:*",
     "drizzle-orm": "^0.45.2",
@@ -58,6 +59,7 @@
   },
   "devDependencies": {
     "@nestjs/testing": "catalog:",
+    "@taucad/ids": "workspace:*",
     "@taucad/utils": "workspace:*",
     "dotenv": "catalog:",
     "drizzle-kit": "^0.31.10",

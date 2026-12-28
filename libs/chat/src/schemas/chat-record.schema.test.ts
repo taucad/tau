@@ -2,7 +2,8 @@ import { messageIdSchema } from '@taucad/project-core/chat-history-id';
 import { describe, expect, it, vi } from 'vitest';
 import { idPrefix } from '@taucad/ids';
 import { examplePrefixedId } from '@taucad/ids/testing';
-import { chatStartupRequestIdSchema } from '@taucad/project-core/chat-id';
+import { chatIdSchema, chatStartupRequestIdSchema } from '@taucad/project-core/chat-id';
+import { projectIdSchema } from '@taucad/project-core/project-id';
 import { desktopAgentHostId } from '@taucad/project-core/agent-host-id';
 import type { Chat } from '#types/chat.types.js';
 import type { AcpAgentExecution } from '#schemas/agent-config.schema.js';
@@ -10,8 +11,8 @@ import type { MyUIMessage } from '#types/message.types.js';
 import { chatRecordSchema, parseChatRecord, serializeChatRecord } from '#schemas/chat-record.schema.js';
 
 const chat: Chat = {
-  id: 'chat_one',
-  resourceId: 'proj_abcdefghijklmnopqrstu',
+  id: chatIdSchema.parse('chat_one'),
+  resourceId: projectIdSchema.parse('proj_abcdefghijklmnopqrstu'),
   name: 'Bracket',
   messages: [{ id: 'msg_1', role: 'user', parts: [{ type: 'text', text: 'hi' }] }],
   createdAt: 1,
@@ -253,6 +254,23 @@ describe('chat record', () => {
     expect(parseChatRecord('not json')).toBeUndefined();
     expect(parseChatRecord('{"id":"chat_one"}')).toBeUndefined();
     expect(chatRecordSchema.safeParse({ ...chat, createdAt: -1 }).success).toBe(false);
+  });
+
+  /* A record is written back whole on every save, by this device and by others, so an id its kind refuses is kept as it
+   * was written: parsed, saved and parsed again it is the same text. */
+  it.each([
+    { label: 'a chat id with characters a chat id refuses', field: 'id', value: 'my chat@1' },
+    { label: 'a chat id with a letter outside ASCII', field: 'id', value: 'café' },
+    { label: 'a project id of an earlier format', field: 'resourceId', value: 'proj_one' },
+    { label: 'a resource that is no project', field: 'resourceId', value: 'build/7' },
+    { label: 'a checkout id of an earlier format', field: 'checkoutId', value: 'checkout one' },
+  ])('keeps $label through a read and a save', ({ field, value }) => {
+    const stored = JSON.stringify({ ...chat, messages: undefined, [field]: value });
+    const parsed = parseChatRecord(stored);
+    expect(parsed).toMatchObject({ [field]: value });
+    const saved = serializeChatRecord({ ...parsed!, messages: [] });
+    expect(JSON.parse(saved)).toMatchObject({ [field]: value });
+    expect(parseChatRecord(saved)).toEqual(parsed);
   });
 
   it('ends the file with a newline so a diff reads as one record', () => {

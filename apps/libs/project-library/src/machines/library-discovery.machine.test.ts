@@ -35,6 +35,10 @@ import type {
   LibraryDiscoveryEmitted,
   LibraryDiscoveryEvent,
 } from '#machines/library-discovery.machine.js';
+import { exampleId } from '@taucad/ids/testing';
+import { workingCopyIdSchema } from '@taucad/project-core/project-id';
+
+const copyP1 = exampleId(workingCopyIdSchema, 'p1');
 
 type Held<I, O> = Readonly<{ input: I; resolve: (output: O) => void; reject: (error: unknown) => void }>;
 
@@ -403,10 +407,10 @@ describe('libraryDiscovery', () => {
       expect(actor.getSnapshot().context.observationErrors).toEqual({ metadata: 'watch lost' });
       actor.send({ type: 'observationChanged', observation: 'metadata' });
       expect(actor.getSnapshot().context.observationErrors).toEqual({});
-      actor.send({ type: 'refreshObservations', resourceId: 'p1' });
+      actor.send({ type: 'refreshObservations', resourceId: copyP1 });
       expect(received).toEqual([
-        { watch: 'discovery', event: { type: 'refreshObservations', resourceId: 'p1' } },
-        { watch: 'metadata', event: { type: 'refreshObservations', resourceId: 'p1' } },
+        { watch: 'discovery', event: { type: 'refreshObservations', resourceId: copyP1 } },
+        { watch: 'metadata', event: { type: 'refreshObservations', resourceId: copyP1 } },
       ]);
     });
   });

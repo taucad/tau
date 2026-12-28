@@ -8,6 +8,8 @@ import type { AgentLiveEvent } from '@taucad/agent-host';
 import { initialChatProjection, reduceChatProjection, selectTranscript } from '#machines/chat-projection.logic.js';
 import type { ChatProjection } from '#machines/chat-projection.logic.js';
 import { lifecycleRow, logRow } from '#machines/chat-projection.fixture.js';
+import { exampleId } from '@taucad/ids/testing';
+import { storedRunIdSchema } from '@taucad/agent-host/wire';
 
 const mocks = vi.hoisted(() => ({ reportUiError: vi.fn(async () => undefined) }));
 
@@ -100,7 +102,10 @@ describe('selectTranscript fold reporting (WP6)', () => {
 
     const terminal = fold(state, [lifecycleRow(3, 'completed')], 3);
     selectTranscript(terminal);
-    const retired = reduceChatProjection(terminal, { type: 'clear-live', runId: 'run_1' }).state;
+    const retired = reduceChatProjection(terminal, {
+      type: 'clear-live',
+      runId: exampleId(storedRunIdSchema, 'run_1'),
+    }).state;
     selectTranscript(retired);
     await new Promise((resolve) => {
       setTimeout(resolve, 50);

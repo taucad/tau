@@ -9,7 +9,7 @@
  *
  * Each kind has one schema that validates and brands it, and a value gets a kind only by parsing or by a mint, which
  * parses. The two never assign to each other: a project id becomes a working-copy id only through
- * `migratedWorkingCopyId` or `workingCopyKeysSchema` (OQ3).
+ * `migratedWorkingCopyId`, `workingCopyKeysSchema` or `routeIdSchema` (OQ3).
  */
 import { generatePrefixedId, idPrefix, idSchema, prefixedIdFormat } from '@taucad/ids';
 import type { Id, IdSchema } from '@taucad/ids';
@@ -22,12 +22,13 @@ export { projectIdSchema } from '#project-id-schema.js';
 export type { ProjectId } from '#project-id-schema.js';
 /* oxlint-enable no-barrel-files/no-barrel-files */
 
-/** The device-local key of one working copy: one project directory on this device. @public */
+/** The device-local key of one working copy; a message or route that carries one reads it with `routeIdSchema`. @public */
 export type WorkingCopyId = Id<'WorkingCopyId'>;
 
 /**
  * Validates and brands a minted working-copy key: `wc_` followed by 21 letters or digits. A project id is refused; the
- * key of a migrated row is made with `migratedWorkingCopyId` or read with `workingCopyKeysSchema`.
+ * key of a migrated row is made with `migratedWorkingCopyId` or read with `workingCopyKeysSchema`. A field that carries
+ * a copy's key between surfaces holds either shape and is read with `routeIdSchema`, never with this schema.
  *
  * @public
  */
@@ -59,10 +60,10 @@ export const generateWorkingCopyId = (): WorkingCopyId =>
  * (`scripts:check-id-kinds`) and a migrated key is exactly what `projectIdSchema` accepts.
  */
 // oxlint-disable-next-line tau-lint/id-declaration -- OQ3: the one working-copy schema over the project id's own format.
-const migratedKeySchema: IdSchema<WorkingCopyId> = idSchema(projectIdSchema);
+const migratedWorkingCopyIdSchema: IdSchema<WorkingCopyId> = idSchema(projectIdSchema);
 
 /*
- * Neither this conversion nor `workingCopyKeysSchema` knows a row's origin: the `workingCopies` store's row read
+ * None of this conversion, `routeIdSchema` and `workingCopyKeysSchema` knows a row's origin: the `workingCopies` store's row read
  * (`@taucad/files-ui/filesystem/working-copy-row`) allows a key shaped like a project id only on a row whose origin is
  * 'migrated' (OQ3).
  */
@@ -74,7 +75,19 @@ const migratedKeySchema: IdSchema<WorkingCopyId> = idSchema(projectIdSchema);
  * @returns The same value, as the row's working-copy id.
  * @public
  */
-export const migratedWorkingCopyId = (projectId: ProjectId): WorkingCopyId => migratedKeySchema.parse(projectId);
+export const migratedWorkingCopyId = (projectId: ProjectId): WorkingCopyId =>
+  migratedWorkingCopyIdSchema.parse(projectId);
+
+/**
+ * Reads a working copy's key where it travels alone, as a route or a message carries it: a minted `wc_` key, or a
+ * migrated row's project id (OQ3). A device's own row is read with `workingCopyKeysSchema`, which also checks a
+ * migrated key against the row's project id.
+ *
+ * @public
+ */
+export const routeIdSchema: IdSchema<WorkingCopyId> = z.union([workingCopyIdSchema, migratedWorkingCopyIdSchema], {
+  error: "Expected a working copy's key: wc_ or, for a migrated copy, proj_, followed by 21 letters or digits.",
+});
 
 const mintedKeyPrefix = `${idPrefix.workingCopy}_`;
 
@@ -86,7 +99,7 @@ const mintedKeyPrefix = `${idPrefix.workingCopy}_`;
  */
 export const workingCopyKeysSchema = z
   /* The key is read as a string here, not by either kind's schema: which kind it is depends on the project id beside
-   * it, and a schema that accepted either shape alone would make a project id a key anywhere it was used. */
+   * it, and `routeIdSchema` would accept a project id other than the row's own. */
   // oxlint-disable-next-line tau-lint/branded-id-field -- the transform below parses the key into its kind.
   .object({ workingCopyId: z.string(), projectId: projectIdSchema })
   .transform(({ workingCopyId, projectId }, context) => {

@@ -11,7 +11,7 @@ import type { IpcRenderer, IpcRendererEvent } from 'electron';
 import {
   agentSignInClientFrameSchema,
   agentSignInHostFrameSchema,
-  agentSignInIdSchema,
+  signInAgentSchema,
   agentSignInRefusalSchema,
   desktopAgentSignInChannels,
 } from '@taucad/types/desktop-agent-sign-in';
@@ -109,7 +109,7 @@ export const createAgentSignInBridge = (
         deliver({ type: 'refused', code: 'pty-unavailable', message: 'Tau did not answer the sign-in request.' });
       }, answerMilliseconds);
 
-      const id = agentSignInIdSchema.safeParse(agentId);
+      const id = signInAgentSchema.safeParse(agentId);
       if (id.success) {
         listen();
         pending.set(requestId, (event, payload) => {

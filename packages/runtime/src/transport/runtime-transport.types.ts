@@ -32,6 +32,7 @@ import type {
   RuntimeInitializeResult,
 } from '#types/runtime-wire.types.js';
 import type { RuntimeDocumentProtocol } from '#types/runtime-document-protocol.types.js';
+import type { RuntimeEvaluationId } from '#types/runtime-ids.js';
 
 /**
  * Behavioral wall-clock timeout capability supplied by a transport.
@@ -291,7 +292,11 @@ export type RuntimeTransportClient<
   readonly [__transportBindingsExtra]?: BindingsExtra;
 
   /** Atomically signal a still-current native document operation. @internal */
-  signalDocumentAbort(evaluationId: string, expectedGeneration: number | undefined, reason: 1 | 2): boolean;
+  signalDocumentAbort(
+    evaluationId: RuntimeEvaluationId,
+    expectedGeneration: number | undefined,
+    reason: 1 | 2,
+  ): boolean;
 
   /** Human/diagnostic descriptor; never used to branch runtime behaviour. */
   describe(): TransportDescriptor<Id>;

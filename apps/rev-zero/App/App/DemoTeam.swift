@@ -452,7 +452,7 @@ enum DemoTeam {
         | [The lid](#3) | nothing here | 40.5 mm |
         """
 
-    /// How things stand, as the instructions ask for it. The last name is of a session that does not exist.
+    /// How things stand, as the instructions ask for it. One name is too long for a line on a phone, and the last is of a session that does not exist.
     private static let status = """
         Two of four parts are done, and [the lid](#3) needs a word from you.
 
@@ -461,7 +461,7 @@ enum DemoTeam {
         - [Base](#2) is 60 mm square, with a floor of 3 mm.
 
         **Still working**
-        - [The clasp a thumb can open](#4) is shaped, and the spring behind it comes next. It has to fit [the lid](#3), so the two go on together.
+        - [The clasp that a thumb can open and close](#4) is shaped, and the spring behind it comes next. It has to fit [the lid](#3), so the two go on together.
 
         **Needs you**
         - [Lid](#3): should it lift off, or turn on a hinge at the back? A [handle](#99) can wait until then.

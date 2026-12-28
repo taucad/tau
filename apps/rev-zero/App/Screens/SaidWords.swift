@@ -148,8 +148,9 @@ nonisolated struct SessionName: TextAttribute {
 
     let part: Part
 
-    /// Half the size of the words is free, and the sign has the whole size, with the distance to the name.
-    static let start = "\u{2002}\u{2060}\u{2003}\u{2060}"
+    /// Half the size of the words is free, and then comes the room of the sign with the distance to the name: the whole size
+    /// and a sixth.
+    static let start = "\u{2002}\u{2060}\u{2003}\u{2060}\u{2006}\u{2060}"
     static let end = "\u{2060}\u{2002}\u{2060}"
 }
 
@@ -157,10 +158,10 @@ nonisolated struct SessionName: TextAttribute {
 // CUSTOM: the system puts only a square behind words, and a symbol among them is no part of their link.
 private nonisolated struct SessionLabels: TextRenderer {
     let ink: Color
-    /// Where a name goes on in another line, its label reaches this far past the letters.
+    /// Where a name goes on in another line, its label reaches this far past the letters. It is not told to the system as
+    /// `displayPadding`, which makes the words narrower when they are measured than when they are drawn: at some widths an
+    /// empty line then stood below them.
     private let overhang: CGFloat = 4
-
-    var displayPadding: EdgeInsets { EdgeInsets(top: 0, leading: overhang, bottom: 0, trailing: overhang) }
 
     func draw(layout: Text.Layout, in context: inout GraphicsContext) {
         for line in layout {
@@ -183,11 +184,11 @@ private nonisolated struct SessionLabels: TextRenderer {
         if last.part != .end { shape.size.width += overhang }
         context.fill(Path(roundedRect: shape, cornerRadius: shape.height / 2), with: .color(Theme.personBubble))
         guard first.part == .start else { return }
-        var sign = context.resolve(Image(systemName: "bubble"))
+        var sign = context.resolve(Image(systemName: "message"))
         guard sign.size.width > 0 else { return }
         sign.shading = .color(ink)
-        // The room is one and a half times the size of the words: a third of it is free, then comes the sign.
-        let size = first.place.width / 1.5
+        // Half the size of the words, the size and a sixth of it are together five thirds.
+        let size = first.place.width * 3 / 5
         let width = size * 0.8
         let height = width * sign.size.height / sign.size.width
         context.draw(sign, in: CGRect(x: first.place.minX + size / 2, y: first.place.midY - height / 2, width: width, height: height))

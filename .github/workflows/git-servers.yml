@@ -1,0 +1,77 @@
+# Compares staging's two Git servers, `tau-storage-staging` and `tau-git-staging`. Manual dispatch only.
+#
+# Staging only, by construction: the apps, the GitHub environment and the token are fixed here. The work is done by
+# `git-servers-command.js` (apps/api/app/git-servers-command.ts) on a `workers` Machine of `tau-api-staging`: the API
+# alone holds the grant key and can reach both servers, and unlike an `app` Machine that one is never stopped for
+# being idle.
+#
+# This repository is public and so are its run logs. Only the command's own JSON lines are printed: project ids, counts
+# and times.
+
+name: Git servers (staging)
+
+on:
+  workflow_dispatch:
+    inputs:
+      command:
+        description: 'compare every repository (changes nothing), try pushes to the test repository, or settle'
+        required: true
+        type: choice
+        default: compare
+        options:
+          - compare
+          - try
+          - settle --dry-run
+          - settle
+
+permissions:
+  contents: read
+
+concurrency:
+  group: git-servers-staging
+  cancel-in-progress: false
+
+jobs:
+  run:
+    name: ${{ inputs.command }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment:
+      name: staging
+      deployment: false
+    steps:
+      - name: Setup Fly.io CLI
+        uses: superfly/flyctl-actions/setup-flyctl@ed8efb33836e8b2096c7fd3ba1c8afe303ebbff1 # master
+
+      - name: Run the command on a workers Machine
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+          API_APP: tau-api-staging
+          COMMAND: ${{ inputs.command }}
+        run: |
+          set -uo pipefail
+          case "$COMMAND" in
+            compare | try | settle | 'settle --dry-run') ;;
+            *) echo "::error::Unknown command."; exit 1 ;;
+          esac
+          machine=$(flyctl machines list --app "$API_APP" --json | jq -r '[.[] | select(.state == "started" and .config.metadata.fly_process_group == "workers")][0].id // empty')
+          if [ -z "$machine" ]; then
+            echo "::error::${API_APP} has no started workers Machine."
+            exit 1
+          fi
+          remote="node /app/dist/git-servers-command.js ${COMMAND} --old http://tau-storage-staging.flycast --new http://tau-git-staging.flycast"
+          flyctl ssh console --app "$API_APP" --machine "$machine" --quiet --command "$remote" 2>&1 < /dev/null \
+            | tr -d '\r' | grep --line-buffered '^{"event":"git_servers\.' | tee "$RUNNER_TEMP/events"
+          status=${PIPESTATUS[0]}
+          {
+            echo "## Git servers: ${COMMAND}"
+            echo
+            echo '```json'
+            cat "$RUNNER_TEMP/events"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          # A command that never ran prints nothing, whatever the connection answered.
+          if [ "$status" != 0 ] || [ ! -s "$RUNNER_TEMP/events" ]; then
+            echo "::error::${COMMAND} exited ${status} on ${machine}."
+            exit 1
+          fi

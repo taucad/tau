@@ -185,7 +185,9 @@ enum DemoTeam {
             // They are files by now, or nobody would see them after the app was closed.
             guard let project = app.document?.id, pictures.count == count, pictures.allSatisfy({ (try? Data(contentsOf: app.store.sentPicture($0.id, of: project))) == $0.data }) else { return print("demo failed: the pictures were not kept") } // lint: allow read by CI
             if view == "threads-forwarded" { open("Lid") }
-        case "threads-previous": app.messageToShow = app.document?.project.chat.last { $0.role == .person && $0.author == nil }?.id
+        case "threads-previous":
+            // The one before the last: nearer to the end nothing is offered.
+            app.messageToShow = app.document?.project.chat.filter { $0.role == .person && $0.author == nil }.dropLast().last?.id
         case "threads-behind": app.messageToShow = app.document?.project.chat.first?.id
         case "threads-tasks":
             open("Clasp")

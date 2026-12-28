@@ -42,6 +42,6 @@ struct PanelTitle: View {
     let words: String
 
     var body: some View {
-        Text(words).font(.headline).lineLimit(1).padding(.leading, 4).accessibilityAddTraits(.isHeader)
+        Text(words).styled(.heading).surface(.page).lineLimit(1).padding(.leading, 4).accessibilityAddTraits(.isHeader)
     }
 }

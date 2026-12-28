@@ -121,7 +121,7 @@ struct SettingsScreen: View {
     private func chevron(@ViewBuilder _ label: () -> some View) -> some View {
         HStack(spacing: Theme.gap) {
             label()
-            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary).accessibilityHidden(true)
+            Image(systemName: "chevron.right").mark(beside: .words).accessibilityHidden(true)
         }
         .contentShape(.rect)
     }
@@ -149,8 +149,8 @@ struct SettingsScreen: View {
                 .padding(.horizontal, Theme.gap)
                 .padding(.vertical, 6)
                 .frame(minHeight: Theme.target)
-                .background(page == open ? Theme.fill : .clear, in: .rect(cornerRadius: 22))
-                .contentShape(.rect(cornerRadius: 22))
+                .background(page == open ? Theme.fill : .clear, in: .rect(cornerRadius: Theme.rowRadius))
+                .contentShape(.rect(cornerRadius: Theme.rowRadius))
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(page == open ? .isSelected : [])
@@ -179,7 +179,7 @@ private struct PageLabel: View {
             words {
                 Text(page.title)
                 if !isLarge { Spacer(minLength: 0) }
-                if let value = page.value(in: app) { Text(value).foregroundStyle(.secondary).lineLimit(isLarge ? nil : 1) }
+                if let value = page.value(in: app) { Text(value).styled(.words, .back).lineLimit(isLarge ? nil : 1) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -196,8 +196,9 @@ struct AccountLabel: View {
         let account = app.account
         HStack(spacing: Theme.gap) {
             Group {
-                if let initials = account.initials { Text(initials).font(.system(size: 15, weight: .semibold)) } else { Image(systemName: "person").font(.system(size: 17)) }
+                if let initials = account.initials { Text(initials) } else { Image(systemName: "person") }
             }
+            .symbol(in: Theme.target)
             .frame(width: Theme.target, height: Theme.target)
             .background(Theme.fill, in: .circle)
             .accessibilityHidden(true)
@@ -210,7 +211,7 @@ struct AccountLabel: View {
                         Text(email).truncationMode(.middle)
                     }
                 }
-                .font(.footnote).foregroundStyle(.secondary).lineLimit(textSize.isAccessibilitySize ? nil : 1)
+                .styled(.detail).lineLimit(textSize.isAccessibilitySize ? nil : 1)
             }
             Spacer(minLength: 0)
         }

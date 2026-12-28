@@ -1,4 +1,5 @@
 import PhotosUI
+import RevZeroCore
 import SwiftUI
 
 /// The assistant, at the bottom of every screen: tap and talk, or type.
@@ -52,6 +53,7 @@ struct AgentBar: View {
     var placeholder = "Ask for a change"
     var actions: [Action] = []
     @Environment(AppModel.self) private var app
+    @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.horizontalSizeClass) private var width
     @Environment(\.isLow) private var isLow
@@ -291,12 +293,14 @@ struct AgentBar: View {
                     ProgressView().padding(.leading, 14)
                         .accessibilityLabel(app.agent.activity?.words ?? "Working")
                 }
-                TextField(hint, text: Binding { draft } set: { draft = $0 }, prompt: isOpen ? nil : Text(verbatim: " "), axis: .vertical)
+                TextField(hint, text: Binding { draft } set: { draft = $0 }, prompt: isOpen ? Text(hint).foregroundStyle(Tone.quiet.color(contrast)) : Text(verbatim: " "), axis: .vertical)
                     .foregroundStyle(isOpen ? Color.primary : .clear)
                     .lineLimit(1...(isOpen ? isLow ? 2 : 6 : 1))
                     // CUSTOM: a field of several lines sets its words almost 2 points too high for the buttons beside it.
                     .overlay(alignment: .leading) { if isWorkShown { activity } else if !isOpen { restingWords } }
-                    .font(isOpen ? .callout : .subheadline)
+                    .styled(.words)
+                    // Closed, it is one row among the buttons. Open, it is read in sentences.
+                    .surface(isOpen ? .talk : .bar)
                     .focused($isTyping)
                     // At rest its prompt is empty, and VoiceOver would have nothing to call it by.
                     .accessibilityLabel(hint)
@@ -334,7 +338,7 @@ struct AgentBar: View {
     /// What the closed card says, in the middle of its height like the buttons. The field itself speaks for VoiceOver.
     private var restingWords: some View {
         Text(draft.isEmpty ? hint : draft)
-            .foregroundStyle(draft.isEmpty ? Color(uiColor: .placeholderText) : .primary)
+            .styled(draft.isEmpty ? .hint : .words)
             .lineLimit(1)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
@@ -350,8 +354,7 @@ struct AgentBar: View {
             // Beside a long name of an example there can be no room for a word, and the wheel says enough.
             ViewThatFits(in: .horizontal) {
                 Text([app.agent.activity?.words, waitingWords].compactMap { $0 }.joined(separator: " · "))
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .styled(.detail)
                     .lineLimit(textSize.isAccessibilitySize ? 1 : 2)
                     .minimumScaleFactor(0.8)
                     .contentTransition(.opacity)
@@ -474,7 +477,7 @@ struct AgentBar: View {
                 Text(title).lineLimit(1).fixedSize()
                 if let symbol { Image(systemName: symbol) } else { Text(title).lineLimit(1) }
             }
-            .font(.footnote)
+            .styled(.choice)
             .padding(.horizontal, 12)
             .frame(height: Theme.chip)
             .background(Theme.fill, in: .capsule)
@@ -648,8 +651,8 @@ struct AgentBar: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("Cancel")
             Text(app.dictation.transcript.isEmpty ? (app.dictation.phase == .listening ? "Listening. Say “send it” when done" : "One moment") : app.dictation.transcript)
-                .font(.subheadline)
-                .foregroundStyle(app.dictation.transcript.isEmpty ? .secondary : .primary)
+                .styled(app.dictation.transcript.isEmpty ? .hint : .words)
+                .surface(.bar)
                 .lineLimit(2)
                 .truncationMode(.head)
                 .padding(.vertical, 4)
@@ -672,7 +675,8 @@ struct AgentBar: View {
     @ViewBuilder private var exampleButton: some View {
         if let example = app.agent.example {
             Button { app.agent.openExample() } label: { Label("Open \(example.name)", systemImage: example.symbol).lineLimit(1) }
-                .font(.footnote.weight(.medium))
+                .styled(.action)
+                .surface(.talk)
                 .buttonStyle(.bordered) // NATIVE
                 .buttonBorderShape(.capsule)
                 .dynamicTypeSize(...DynamicTypeSize.xxLarge)
@@ -695,8 +699,7 @@ struct Chip: View {
 
     var body: some View {
         Image(systemName: symbol)
-            .font(.system(size: 16, weight: isMain ? .semibold : .regular))
-            .foregroundStyle(isMain ? Theme.onAccent : .primary)
+            .symbol(in: Theme.chip, isMain ? .filled : .usual)
             .frame(width: Theme.chip, height: Theme.chip)
             .background(isMain ? Theme.accent : isQuiet ? Color.clear : Theme.fill, in: .circle)
             .frame(width: Theme.target, height: Theme.target)
@@ -711,14 +714,15 @@ struct PausedRow: View {
     var body: some View {
         HStack(spacing: Theme.gap) {
             Label("Project paused", systemImage: "pause.fill")
-                .font(.footnote)
+                .styled(.detail)
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, minHeight: Theme.target, alignment: .leading)
             Button("Resume") {
                 guard let id = app.document?.id else { return }
                 Task { await app.resume(id) }
             }
-            .font(.footnote.weight(.medium))
+            .styled(.action)
+            .surface(.talk)
             .buttonStyle(.bordered) // NATIVE
             .buttonBorderShape(.capsule)
             .dynamicTypeSize(...DynamicTypeSize.xxLarge)
@@ -749,11 +753,11 @@ struct AgentNote: View {
         HStack(spacing: 0) {
             if content.isProblem {
                 Image(systemName: "exclamationmark.triangle.fill")
-                    .font(.footnote).foregroundStyle(Theme.warning).padding(.trailing, 8)
+                    .styled(.detail, .problem).padding(.trailing, 8)
                     .accessibilityLabel("Problem")
             }
             Text(LocalizedStringKey(content.text.replacing(/\s*\n\s*/, with: " ")))
-                .font(.footnote)
+                .styled(.choice)
                 .lineLimit(2)
                 .padding(.vertical, 4)
                 .frame(maxWidth: .infinity, minHeight: Theme.target, alignment: .leading)
@@ -763,7 +767,8 @@ struct AgentNote: View {
                 .accessibilityHint(content.open == nil ? "Shows all of it" : "Opens the conversation")
                 .accessibilityAction(.default, open)
             help
-                .font(.footnote.weight(.medium))
+                .styled(.action)
+                .surface(.talk)
                 .buttonStyle(.bordered) // NATIVE
                 .buttonBorderShape(.capsule)
                 .padding(.leading, 8)
@@ -856,7 +861,7 @@ struct SignInButton: View {
                 }
             }
         } label: {
-            Text("Sign in with Tau").fontWeight(.semibold).foregroundStyle(Theme.onAccent).frame(maxWidth: .infinity, minHeight: 32)
+            Text("Sign in with Tau").styled(.action, .filled).frame(maxWidth: .infinity, minHeight: 32)
         }
         .buttonStyle(.borderedProminent) // NATIVE
         .buttonBorderShape(.capsule)

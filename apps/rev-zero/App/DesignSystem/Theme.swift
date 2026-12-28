@@ -21,8 +21,8 @@ enum Theme {
     static let taskMarkFill = Color("TaskMarkFill")
     /// The project list beside a model: a shade below the canvas.
     static let side = ink(.side)
-    /// Something is wrong or waits for the person. The same colour as the words that say so.
-    static let warning = Tone.problem.color(.standard)
+    /// A dot or a symbol where something is wrong or waits for the person. Words that say so are darker: `.styled(…, .problem)`.
+    static let warning = Styles.problemMark
     /// Behind a small button on a card.
     static let fill = ink(.fill)
     /// The hairline around a card that floats.

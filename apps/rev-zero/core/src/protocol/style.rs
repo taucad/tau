@@ -310,6 +310,9 @@ pub type Colour = [u32; 3];
 /// Orange dark enough to be read on light, and bright on dark; then for more contrast.
 pub const PROBLEM: [[Colour; 2]; 2] = [[[0xA3, 0x4A, 0x00], [0x7A, 0x36, 0x00]], [[0xFF, 0x9F, 0x0A], [0xFF, 0xE0, 0xB0]]];
 
+/// The same for a dot or a symbol, which is seen at 3 to 1 and so can be a livelier orange than words.
+pub const PROBLEM_MARK: [Colour; 2] = [[0xD9, 0x64, 0x00], [0xFF, 0x9F, 0x0A]];
+
 /// What words stand on, on light and on dark. The app has them in its assets, because the system needs one of them before
 /// the app runs, and `scripts/lint.sh` holds the two against each other.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -340,11 +343,21 @@ pub struct Shades {
 }
 
 #[cfg(not(kani))]
+fn packed([red, green, blue]: Colour) -> u32 {
+    red << 16 | green << 8 | blue
+}
+
+#[cfg(not(kani))]
 #[uniffi::export]
 pub fn problem_shades(has_more_contrast: bool) -> Shades {
     let more = usize::from(has_more_contrast);
-    let packed = |[red, green, blue]: Colour| red << 16 | green << 8 | blue;
     Shades { light: packed(PROBLEM[0][more]), dark: packed(PROBLEM[1][more]) }
+}
+
+#[cfg(not(kani))]
+#[uniffi::export]
+pub fn problem_mark_shades() -> Shades {
+    Shades { light: packed(PROBLEM_MARK[0]), dark: packed(PROBLEM_MARK[1]) }
 }
 
 /// How much of the ink a tone has, from 0 to 1.
@@ -417,6 +430,7 @@ const _: () = {
             assert!(contrast(PROBLEM[look][0], plain) >= 45 && contrast(PROBLEM[look][1], plain) >= 70);
             // On a small button too. There is none in what the person said.
             if !matches!(grounds[place], Ground::Person) {
+                assert!(contrast(PROBLEM_MARK[look], plain) >= 30);
                 let filled = over(plain, ink, shade(Shade::Fill)[0]);
                 assert!(contrast(over(filled, ink, QUIET[0]), filled) >= 45 && contrast(over(filled, ink, FAINT[0]), filled) >= 30);
                 let filled = over(plain, ink, shade(Shade::Fill)[1]);

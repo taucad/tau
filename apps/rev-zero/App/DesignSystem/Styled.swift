@@ -98,6 +98,9 @@ enum Styles {
     fileprivate static let faint = (usual: strength(tone: .faint, hasMoreContrast: false), more: strength(tone: .faint, hasMoreContrast: true))
     fileprivate static let problem = (usual: color(problemShades(hasMoreContrast: false)), more: color(problemShades(hasMoreContrast: true)))
 
+    /// Of a dot or a symbol.
+    static let problemMark = color(problemMarkShades())
+
     private static func color(_ shades: Shades) -> Color {
         let (light, dark) = (UIColor(shade: shades.light), UIColor(shade: shades.dark))
         // SwiftUI asks for the colour on its drawing thread, where a closure of the main actor stops the app.

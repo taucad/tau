@@ -209,6 +209,9 @@ final class AgentSession {
         returns += 1
     }
 
+    /// Whose choice of a model counts: this session's project, also while another one is on screen.
+    private var own: Project? { self.document?.project }
+
     /// Whether the person can have it read at once. The project's agents would all have to stop for a message that may not
     /// go to them, and that is for the stop button.
     func canHurry(_ message: FollowUp) -> Bool { message.isHanded || team?.isAttending != true }
@@ -235,7 +238,7 @@ final class AgentSession {
     /// Whether what waits may go to the model that is at work. Not when the person has picked another one since, which
     /// can be one on this device so that nothing leaves it.
     private func canJoin(_ model: String) -> Bool {
-        !ModelCatalog.isOnDevice(model) && app.models.choice(app.content.pack) == chosen
+        !ModelCatalog.isOnDevice(model) && app.models.choice(app.content.pack, in: own) == chosen
             && (app.models.canSee(model) || kept.allSatisfy(\.pictures.isEmpty))
     }
 
@@ -307,7 +310,7 @@ final class AgentSession {
     func retry() {
         guard let alternative, let unanswered, !isWorking else { return }
         // Auto passes over the model that failed by itself.
-        if app.models.choice(app.content.pack) != nil { app.models.choose(alternative) }
+        if app.models.choice(app.content.pack, in: own) != nil { app.choose(alternative, for: own?.id) }
         start(unanswered)
     }
 
@@ -548,9 +551,9 @@ final class AgentSession {
         offer = nil
         objection = nil
         heard = []
-        chosen = app.models.choice(app.content.pack)
+        chosen = app.models.choice(app.content.pack, in: own)
         count += 1
-        let staysHere = request.standIn != nil || app.models.isPrivate(app.content.pack) ? true : nil
+        let staysHere = request.standIn != nil || app.models.isPrivate(app.content.pack, in: own) ? true : nil
         let entry = ChatEntry(role: .person, text: request.words, pictures: request.pictures.isEmpty ? nil : request.pictures.count, staysHere: staysHere)
         task = Task {
             let place = self.document?.id
@@ -568,9 +571,9 @@ final class AgentSession {
             // Beside the choice of a model, so that the two wait once. A picture has to be understood, which the words
             // do not show.
             let kernel = !isDone && !isGoingOn && request.pictures.isEmpty && app.awaitsKernel(in: self.document) ? Task { await KernelChoice.making(of: request.words, measurements: app.measurements) } : nil
-            let isAuto = app.models.choice(pack) == nil && request.standIn == nil
+            let isAuto = app.models.choice(pack, in: own) == nil && request.standIn == nil
             let demand = (isAuto || app.team(in: self.document) == .auto) && !isDone && !isGoingOn ? await Router.demand(of: request.words, pictures: request.pictures.count, in: self.document, measurements: app.measurements) : .standard
-            var pick = request.standIn.map { ModelPick(model: $0, effort: app.models.effort(in: pack, for: $0)) } ?? app.models.pick(for: demand, pack)
+            var pick = request.standIn.map { ModelPick(model: $0, effort: app.models.effort(in: pack, for: $0, of: own)) } ?? app.models.pick(for: demand, pack, in: own)
             making = await kernel?.value ?? .either
             // After what the assistant waits for, so that this does not hold it up.
             if !isDone, isNew, !request.isForAssistant, request.pictures.isEmpty { findExample(for: request.words) }
@@ -578,7 +581,7 @@ final class AgentSession {
                 // Paused while the words were read, so nothing was done about them.
                 if isPaused, reply.isEmpty { wasHeld = true }
                 if wasHeld, reply.isEmpty { throw CancellationError() }
-                if !isDone, app.models.destination(of: pick, pack) == .nowhere {
+                if !isDone, app.models.destination(of: pick, pack, in: own) == .nowhere {
                     let trouble = app.models.trouble(with: pick.model, pack) ?? "\(app.models.name(of: pick.model)) cannot answer now."
                     throw DeviceModelError.cannotAnswer("\(trouble) Pick another model to go on.")
                 }
@@ -601,7 +604,7 @@ final class AgentSession {
                         // picked again, so this ends.
                         let failed = pick.model
                         app.models.rest(failed)
-                        pick = app.models.pick(for: demand, pack)
+                        pick = app.models.pick(for: demand, pack, in: own)
                         if pick.model == failed { throw error }
                     }
                 }
@@ -624,7 +627,7 @@ final class AgentSession {
                 if Self.isFailure(of: error) {
                     problem = "\(app.models.name(of: pick.model)) did not answer. \(message(for: error))"
                     app.models.rest(pick.model)
-                    let other = app.models.substitute(for: demand, pack).model
+                    let other = app.models.substitute(for: demand, pack, in: own).model
                     if other != pick.model { alternative = other }
                 }
                 // Pictures would be lost on a model here, because none of them sees any.
@@ -699,7 +702,7 @@ final class AgentSession {
     /// Whether the project's agents get a request, and not the assistant alone. They do when they are at work already.
     private func isForTeam(_ topology: AgentTopology, _ request: Request) -> Bool {
         guard let team, team.project == self.document?.id else { return false }
-        let staysHere = request.standIn != nil || app.models.isPrivate(app.content.pack)
+        let staysHere = request.standIn != nil || app.models.isPrivate(app.content.pack, in: own)
         guard !staysHere, hasRoles else {
             // Nothing may leave the device any more, so nobody goes on with what was begun elsewhere.
             team.stop()
@@ -1122,7 +1125,7 @@ final class AgentSession {
         if member.role != .coordinator, let tasks = pack.teams?["tasks"] { words.append(tasks) }
         return try await send(
             Self.with(member.added ?? [], member.messages), to: member.pick, as: system(pack, words, for: tools),
-            with: .array(tools.map(\.definition) + TeamTool.definitions(of: member.role, in: topology)), onText: onText
+            with: .array(tools.map(\.definition) + TeamTool.definitions(of: member.role, in: topology, naming: app.models.offers(pack, in: own))), onText: onText
         )
     }
 

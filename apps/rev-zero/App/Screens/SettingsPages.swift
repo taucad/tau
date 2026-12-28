@@ -41,7 +41,7 @@ struct AssistantPage: View {
 
     var body: some View {
         @Bindable var app = app
-        let model = app.models.choice(app.content.pack)
+        let model = app.models.choice(app.content.pack, in: nil)
         Form { // NATIVE
             Section {
                 Button { isChoosing = true } label: {
@@ -49,7 +49,7 @@ struct AssistantPage: View {
                         HStack(spacing: 6) {
                             Text(model.map(app.models.name(of:)) ?? "Auto")
                             // Auto also picks how hard to think, for each request.
-                            if let model, !app.models.levels(of: model).isEmpty { Text(app.models.effort(in: app.content.pack, for: model).title) }
+                            if let model, !app.models.levels(of: model).isEmpty { Text(app.models.effort(in: app.content.pack, for: model, of: nil).title) }
                         }
                     }
                     .contentShape(.rect)
@@ -76,7 +76,7 @@ struct AssistantPage: View {
                 Text("The assistant reads them with every request.")
             }
         }
-        .sheet(isPresented: $isChoosing) { ModelChooser { isChoosing = false }.environment(app) } // NATIVE
+        .sheet(isPresented: $isChoosing) { ModelChooser(project: nil) { isChoosing = false }.environment(app) } // NATIVE
     }
 }
 

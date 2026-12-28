@@ -164,6 +164,7 @@ private struct ProjectSetup: View {
     @State private var picksPhotos = false
     @State private var picksFiles = false
     @State private var isAdding = false
+    @State private var picksModel = false
     @State private var problem: String?
 
     var body: some View {
@@ -174,6 +175,15 @@ private struct ProjectSetup: View {
             }
         } header: {
             Text("Instructions")
+        }
+        Section {
+            Button { picksModel = true } label: {
+                LabeledContent("Model") { Text(project.model == nil ? "As in the settings (\(model))" : model) }.contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .sheet(isPresented: $picksModel) { ModelChooser(project: project.id) { picksModel = false }.environment(app) } // NATIVE
+        } footer: {
+            Text("Answers here, and in every session started here.")
         }
         Section {
             Picker("Team", selection: Binding(get: { project.team }, set: { team in Task { await app.note(project.id) { $0.team = team } } })) {
@@ -220,6 +230,8 @@ private struct ProjectSetup: View {
             Text("Pictures, notes or data sheets. The assistant gets all of them with every request here, so long ones use more credits. Models on this device read the words when there is room, and see no pictures.")
         }
     }
+
+    private var model: String { app.models.choice(app.content.pack, in: project).map(app.models.name(of:)) ?? "Auto" }
 
     private func add(_ picked: Result<[URL], any Error>) {
         switch picked {

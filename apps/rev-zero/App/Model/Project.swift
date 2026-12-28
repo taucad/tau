@@ -23,6 +23,10 @@ nonisolated struct Project: Codable, Identifiable, Hashable, Sendable {
     var context: [ContextItem]?
     /// How the assistant shares out its work here. Missing means as in the settings.
     var team: TeamChoice?
+    /// The model that answers here, or `ModelCatalog.auto`. Missing means as in the settings.
+    var model: String?
+    /// How hard it thinks here, or `ModelCatalog.usual`. Missing means as in the settings.
+    var effort: String?
 
     init(name: String, entry: String? = nil) {
         id = UUID()

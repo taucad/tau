@@ -33,6 +33,7 @@ struct SessionBranches: View {
                 .background(alignment: .leading) { lines(row) }
             }
         }
+        .surface(.rows)
         .animation(Theme.quick, value: rows.map(\.id))
     }
 
@@ -40,12 +41,12 @@ struct SessionBranches: View {
         HStack(spacing: 8) {
             SessionSymbol(team: team, session: row.session)
             VStack(alignment: .leading, spacing: 1) {
-                Text(row.session.title).font(.subheadline.weight(.medium))
-                Text(team.line(about: row.session)).font(.footnote).foregroundStyle(.secondary).contentTransition(.opacity)
+                Text(row.session.title).styled(.name)
+                Text(team.line(about: row.session)).styled(.detail).contentTransition(.opacity)
             }
             .lineLimit(1)
             Spacer(minLength: 0)
-            if row.inside == 0 { Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary) }
+            if row.inside == 0 { Image(systemName: "chevron.right").mark(beside: .name) }
         }
         .padding(.vertical, 6)
         .frame(minHeight: Theme.target)
@@ -54,8 +55,8 @@ struct SessionBranches: View {
         .background {
             // The tree and the open session are side by side on a wide screen, so the tree says which one it is.
             if app.session === row.session {
-                Color.primary.opacity(0.07)
-                    .clipShape(.rect(cornerRadius: 10, style: .continuous))
+                Theme.fill
+                    .clipShape(.rect(cornerRadius: Theme.rowRadius, style: .continuous))
                     .padding(.leading, CGFloat(row.lines.count) * Branch.step + Branch.width)
             }
         }
@@ -67,11 +68,9 @@ struct SessionBranches: View {
         let isOpen = isUnfolded(row.session)
         return Button { self.isOpen[row.id] = !isOpen } label: {
             HStack(spacing: 4) {
-                Text(row.inside, format: .number).monospacedDigit()
-                Image(systemName: "chevron.down").rotationEffect(.degrees(isOpen ? 0 : -90))
+                Text(row.inside, format: .number).styled(.count)
+                Image(systemName: "chevron.down").mark(beside: .count).rotationEffect(.degrees(isOpen ? 0 : -90))
             }
-            .font(.footnote.weight(.semibold))
-            .foregroundStyle(.secondary)
             .padding(.leading, 12)
             .frame(minWidth: Theme.target, minHeight: Theme.target, alignment: .trailing)
             .contentShape(.rect)
@@ -85,11 +84,11 @@ struct SessionBranches: View {
         ZStack(alignment: .leading) {
             ForEach(Array(row.lines.enumerated()), id: \.offset) { place, goesOn in
                 if goesOn {
-                    Color.primary.opacity(0.25).frame(width: 1.5).offset(x: CGFloat(place) * Branch.step + Branch.left - 0.75)
+                    Theme.branch.frame(width: 1.5).offset(x: CGFloat(place) * Branch.step + Branch.left - 0.75)
                 }
             }
             Branch(goesOn: !row.isLast)
-                .drawnAsBranch(in: Color.primary.opacity(0.25))
+                .drawnAsBranch(in: Theme.branch)
                 .frame(width: Branch.width)
                 .offset(x: CGFloat(row.lines.count) * Branch.step)
         }
@@ -139,6 +138,7 @@ struct SessionPage: View {
     let session: TeamMember
     @Environment(AppModel.self) private var app
     @Environment(\.isPanelBeside) private var isPanelBeside
+    @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var photos: [PhotosPickerItem] = []
     @Environment(\.isLow) private var isLow
@@ -150,9 +150,9 @@ struct SessionPage: View {
                 Marked {
                     SessionSymbol(team: team, session: session)
                 } words: {
-                    Text(team.status(of: session)).font(.callout).foregroundStyle(.secondary).contentTransition(.opacity)
+                    Text(team.status(of: session)).styled(.words, .back).contentTransition(.opacity)
                     if let start = session.log?.start, team.isMoving(session) {
-                        Text(start, style: .timer).font(.callout).monospacedDigit().foregroundStyle(.secondary)
+                        Text(start, style: .timer).monospacedDigit().styled(.words, .back)
                     }
                 }
                 .accessibilityElement(children: .combine)
@@ -223,10 +223,10 @@ struct SessionPage: View {
         let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.gap)) : AnyLayout(HStackLayout(spacing: Theme.gap))
         return layout {
             HStack(spacing: Theme.gap) {
-                Image(systemName: "checkmark.circle.fill").foregroundStyle(.secondary).accessibilityHidden(true)
+                Image(systemName: "checkmark.circle.fill").styled(.words, .back).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("This \(team.word.one) is resolved").font(.subheadline.weight(.semibold))
-                    Text("Send a message to reopen it.").font(.footnote).foregroundStyle(.secondary)
+                    Text("This \(team.word.one) is resolved").styled(.heading)
+                    Text("Send a message to reopen it.").styled(.detail)
                 }
             }
             .accessibilityElement(children: .combine)
@@ -234,16 +234,17 @@ struct SessionPage: View {
             Button("Reopen") { team.reopen(session) }
                 .buttonStyle(.bordered) // NATIVE
                 .buttonBorderShape(.capsule)
-                .foregroundStyle(.primary)
+                .styled(.action)
         }
+        .surface(.rows)
         .padding(.horizontal, Theme.pad).padding(.vertical, 10)
-        .background(Theme.assistantBubble, in: .rect(cornerRadius: 20))
+        .background(Theme.assistantBubble, in: .rect(cornerRadius: Theme.rowRadius))
     }
 
     private var worker: some View {
         HStack(spacing: Theme.gap) {
             Text(team.isAtWork(session.id) ? "\(starter) gives this \(team.word.one) its work. Write there to change it." : "This \(team.word.one) has finished. Write in \(starter) to go on from here.")
-                .font(.footnote).foregroundStyle(.secondary)
+                .styled(.detail)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if team.isAtWork(session.id) {
                 Button { team.stop(session.id) } label: { Chip(symbol: "stop.fill", isMain: true) }
@@ -266,9 +267,10 @@ struct SessionPage: View {
                     .disabled(room == 0)
                     .accessibilityLabel("Add pictures")
                 if !session.draft.pictures.isEmpty, isLow { SmallPictureStrip(pictures: Bindable(session).draft.pictures) }
-                TextField("Reply in \(session.title)", text: Bindable(session).draft.words, axis: .vertical)
+                TextField("Reply in \(session.title)", text: Bindable(session).draft.words, prompt: Text("Reply in \(session.title)").foregroundStyle(Tone.quiet.color(contrast)), axis: .vertical)
                     .lineLimit(1...(isLow ? 2 : 5))
-                    .font(.callout)
+                    .styled(.words)
+                    .surface(.talk)
                     .focused($isTyping)
                     .padding(.leading, 8).padding(.vertical, 12)
                 if team.isAtWork(session.id), !isReady {

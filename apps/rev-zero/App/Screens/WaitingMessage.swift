@@ -15,7 +15,7 @@ struct WaitingMessage: View {
                     .opacity(0.6)
             }
             Text(message.words)
-                .foregroundStyle(.secondary)
+                .styled(.words, .back)
                 // A long hold lifts this, and without anything behind them the words would be lost.
                 .filled(Theme.canvas)
                 .overlay { RoundedRectangle(cornerRadius: Theme.talk.bubbleRadius).strokeBorder(Theme.line) }

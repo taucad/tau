@@ -37,10 +37,10 @@ forbid 'waitUntilCompleted' 'The main thread never waits for the graphics proces
 forbid '(document|document\?)\.project\.' 'Every step of a slider changes the project, and lays out again what read it: take document.about.' --include=*.swift App/Screens App/Viewer App/AR
 forbid 'Rev[ ]Zero' 'The name is written Rev0.' App content project.yml docs README.md AGENTS.md
 
-# A text says what it is for, and the core picks its size, weight and colour. The files still listed do it by hand.
+# A text says what it is for, and the core picks its size, weight and colour.
 styled=()
 while IFS= read -r file; do styled+=("$file"); done < <(
-  find App -name '*.swift' ! -path App/DesignSystem/Styled.swift | sort | grep -vxFf <(grep -v '^#' scripts/unstyled.txt)
+  find App -name '*.swift' ! -path App/DesignSystem/Styled.swift | sort
 )
 forbid '\.font\(|\.fontWeight\(|foregroundStyle\(.*\.(secondary|tertiary)|placeholderText' \
   'Say what the text is for with .styled or .mark (App/AGENTS.md).' /dev/null "${styled[@]}"

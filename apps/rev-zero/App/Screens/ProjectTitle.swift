@@ -28,7 +28,7 @@ struct ProjectTitle: View {
         } label: {
             HStack(spacing: 6) {
                 if document.failure != nil {
-                    Image(systemName: "exclamationmark.triangle.fill").styled(.detail, .problem).accessibilityLabel("Not built")
+                    Image(systemName: "exclamationmark.triangle.fill").warningSign(beside: .detail).accessibilityLabel("Not built")
                 } else if visit?.room.holdsSize == true {
                     Image(systemName: "lock.fill").styled(.choice).accessibilityLabel("Size locked")
                 }

@@ -550,10 +550,13 @@ enum Demo {
         app.choose(.project(last), from: .list)
         let start = clock.now
         var pictures: [(Int, UIImage)] = []
+        // Drawing them holds up what they show, so they are no larger than it takes to see it.
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 2
         while clock.now - start < .milliseconds(1_800) {
             let time = Int((clock.now - start) / .milliseconds(1))
-            pictures.append((time, UIGraphicsImageRenderer(bounds: window.bounds).image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: false) }))
-            try await Task.sleep(for: .milliseconds(40))
+            pictures.append((time, UIGraphicsImageRenderer(bounds: window.bounds, format: format).image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: false) }))
+            try await Task.sleep(for: .milliseconds(80))
         }
         for (time, picture) in pictures {
             try picture.jpegData(compressionQuality: 0.8)?.write(to: .documentsDirectory.appending(path: "flight-\(String(format: "%04d", time)).jpg"))

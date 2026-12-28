@@ -201,8 +201,10 @@ private struct Flight: View {
         #endif
         guard let step = peek.spot.step else { return }
         if peek.opens {
+            // Drawn while the small one turns, so it is there as soon as both show the same side.
+            async let model = arrival()
             await turn(from: step)
-            return await sharpen()
+            return await sharpen(with: await model)
         }
         async let large = StillPicture.picture(of: piece.id, in: app)
         if !isCalm { await turn(from: step) }
@@ -213,29 +215,37 @@ private struct Flight: View {
         if still != nil { turning = nil }
     }
 
-    /// The model itself takes the place of its small picture on the way. One that takes longer to build has its still
-    /// picture stand in for it.
-    private func sharpen() async {
+    /// The model as the viewer is going to draw it, or `nil` where nobody is making it.
+    private func arrival() async -> UIImage? {
+        // One that takes longer to build has its still picture stand in for it.
         let standIn = Task {
             do { try await Task.sleep(for: .seconds(0.25)) } catch { return }
             let picture = await StillPicture.picture(of: piece.id, in: app)
             if !Task.isCancelled { withAnimation(Theme.quick) { still = picture } }
         }
-        defer { standIn.cancel() }
         let size = min(Int((ModelView.square(in: region).width * displayScale).rounded()), 2_048)
         guard case .project(let project) = piece, let renderer = app.renderer, let scene = await app.arrivingModel(of: project.id),
               let picture = await renderer.arrival(
                   of: scene, size: size, scale: Float(displayScale), palette: colorScheme == .dark ? .dark : .light, lines: app.showsLines
               )
-        else { return await standIn.value }
+        else {
+            await standIn.value
+            return nil
+        }
         standIn.cancel()
+        return picture
+    }
+
+    /// The model itself takes the place of its small picture on the way.
+    private func sharpen(with picture: UIImage?) async {
+        guard let picture else { return }
         withAnimation(Theme.quick) { sharp = picture }
         // Under the sharp picture the small one would only blur its edges.
         try? await Task.sleep(for: .seconds(0.3))
         (turning, still) = (nil, nil)
     }
 
-    /// The shorter way round to the first side, in a quarter of a second.
+    /// The shorter way round to the first side, in a quarter of a second. A busy phone shows fewer sides, and takes no longer.
     private func turn(from step: Int) async {
         // Only the list has pictures that turn.
         guard case .project(let project) = piece else { return }
@@ -244,8 +254,10 @@ private struct Flight: View {
         let start = step % pictures.count
         let way = start > pictures.count / 2 ? pictures.count - start : -start
         let count = min(abs(way), 12)
-        guard count > 0 else { return }
-        for index in 1...count {
+        let clock = ContinuousClock(), begin = clock.now
+        var index = 0
+        while index < count {
+            index = min(max(index + 1, Int((clock.now - begin) / .milliseconds(20)) + 1), count)
             let side = (start + way * index / count + pictures.count) % pictures.count
             guard !Task.isCancelled, let next = await Turntable.unpack(pictures[side]) else { return }
             turning = next

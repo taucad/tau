@@ -193,6 +193,9 @@ private struct Flight: View {
         async let large = StillPicture.picture(of: piece.id, in: app)
         if !isCalm { await turn(from: step) }
         let picture = await large
+        // From the page both are as large and show the same side, so one takes the other's place. A second picture that
+        // comes in on the way would be ahead of the first, and both would be seen.
+        if peek.place == .page { return turning = picture ?? turning }
         withAnimation(Theme.quick) { still = picture }
         // Under the sharp picture a small one would only blur its edges.
         try? await Task.sleep(for: .seconds(0.4))

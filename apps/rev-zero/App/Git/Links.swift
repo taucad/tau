@@ -11,6 +11,8 @@ import RevZeroCore
 final class Links {
     /// A link is being read. What is open stays until it is here.
     private(set) var isReading = false
+    /// Lets GitHub count the requests for a person instead of for the network they are on.
+    @ObservationIgnored var token: GitHubVersion.Token?
     @ObservationIgnored private var reading: Task<Void, Never>?
     @ObservationIgnored private let log = Logger(subsystem: "com.taucad.revzero", category: "links")
 
@@ -20,9 +22,9 @@ final class Links {
         // The last one asked for is the one that is wanted.
         reading?.cancel()
         isReading = true
-        reading = Task { [weak self, weak app] in
+        reading = Task { [weak self, weak app, token] in
             do {
-                let version = try await Self.read(link)
+                let version = try await Self.read(link, token: token)
                 try Task.checkCancellation()
                 try await app?.open(version)
             } catch {
@@ -44,8 +46,8 @@ final class Links {
     /// Until what was asked for is open, or has failed.
     func settled() async { await reading?.value }
 
-    @concurrent private nonisolated static func read(_ link: VersionLink) async throws -> LinkedProject {
-        let place = try await GitHubVersion.find(link.repository)
+    @concurrent private nonisolated static func read(_ link: VersionLink, token: GitHubVersion.Token?) async throws -> LinkedProject {
+        let place = try await GitHubVersion.find(link.repository, token: token)
         let reader = try await place.read(link.version, folder: link.folder)
         if let finding = reader.tree()?.findings.first { throw LinkError.obstructed(finding) }
         let start = try reader.start(picked: nil)

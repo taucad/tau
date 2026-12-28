@@ -41,10 +41,13 @@ extension Team {
 
     func state(of member: TeamMember) -> ThreadState {
         // A worker is not spoken to again.
-        if let aside = member.aside { return aside.isResolved || member.role != .thread ? .resolved : aside.outcome == .asked ? .waitingOnYou : .idle }
+        if let aside = member.aside { return aside.isResolved || member.role != .thread ? .resolved : waits(member, aside.outcome) ? .waitingOnYou : .idle }
         guard let agent = agent(member.id), agent.phase == .resting else { return .working }
-        return agent.outcome == .asked ? .waitingOnYou : .idle
+        return waits(member, agent.outcome) ? .waitingOnYou : .idle
     }
+
+    /// Not while another agent has the question.
+    private func waits(_ member: TeamMember, _ outcome: Outcome) -> Bool { outcome == .asked && openQuestion(of: member)?.question?.isWithPerson != false }
 
     /// Whether it gets on at this moment, and does not stand still with everything else.
     func isMoving(_ member: TeamMember) -> Bool { isMoving && isAtWork(member.id) }
@@ -83,6 +86,7 @@ extension Team {
     /// What it does or did.
     func status(of member: TeamMember) -> String {
         guard state(of: member) == .working else {
+            if let open = openQuestion(of: member) { return open.question?.isWithPerson == false ? "Asked “\(open.question?.agent ?? "another \(word.one)")”" : open.text }
             if state(of: member) == .waitingOnYou, let question = member.chat.last(where: { $0.role == .assistant }) { return question.text }
             return switch member.aside?.outcome ?? agent(member.id)?.outcome {
             case .flawed: "Done, but one thing is not right"

@@ -61,11 +61,13 @@ shape=
 
 # Fails with 2 when the simulator gave up, and with 1 when the app did.
 take() {
-  local view="$1" look="$2" log="$out/$prefix$1-$2.log" patience="${3:-240}" started began=$SECONDS ready
+  local view="$1" look="$2" log="$out/$prefix$1-$2.log" patience="${3:-240}" token="" started began=$SECONDS ready
   # Only a change is worth the second it takes.
   [[ "$look" == "$shown" ]] || xcrun simctl ui "$device" appearance "$look" || return 2
   shown="$look"
-  started="$(xcrun simctl launch --terminate-running-process --stdout="$PWD/$log" --stderr="$PWD/$log" "$device" "$bundle" --demo "$view" ${shape:+--shape "$shape"})" || return 2
+  # Only the views that ask GitHub get the job's token, which can only read and ends with the job.
+  [[ "$view" == link* ]] && token="${GH_TOKEN:-}"
+  started="$(SIMCTL_CHILD_GITHUB_TOKEN="$token" xcrun simctl launch --terminate-running-process --stdout="$PWD/$log" --stderr="$PWD/$log" "$device" "$bundle" --demo "$view" ${shape:+--shape "$shape"})" || return 2
   # The app says when the view is ready, which takes a stalled machine over half a minute. The wait after it is for
   # the transition.
   for _ in $(seq "$patience"); do grep -q '^demo ' "$log" 2> /dev/null && break; sleep 0.5; done
@@ -249,6 +251,7 @@ said() {
 if wants phone; then
   views light welcome projects preview sidebar examples examples-held examples-tapped model plain composer photos models effort kernels teams selection quick command away offer reply reply-parameters reply-conversation talk talk-working working working-parameters working-conversation working-typing working-waiting follow parameters parts conversation settings settings-usage settings-assistant settings-models settings-account settings-privacy settings-about settings-signatures project-general project-setup project-usage permission credit no-credit refused licences threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved threads-working "${downloads[@]}"
   views light composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft
+  views light questions-open questions-answered questions-opened questions-agent questions-forwarded questions-passed questions-own
   views light working-list
 fi
 if wants work; then
@@ -275,6 +278,7 @@ fi
 if wants dark; then
   views dark welcome projects preview sidebar examples examples-held model composer photos models effort kernels quick command away offer reply talk parameters parts assembly-parts alone conversation settings settings-usage project-setup permission credit no-credit teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved "${downloads[@]}"
   views dark composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft
+  views dark questions-open questions-answered questions-own
   views dark working-conversation working-list working-typing working-waiting
 fi
 # A project picked up from the list, and its picture where the viewer takes over.
@@ -306,6 +310,7 @@ if wants text; then
   views light styles
   views light welcome projects examples model composer models quick command away offer reply-parameters talk-working working-conversation working-typing working-waiting follow parameters parts alone-parts conversation settings settings-usage project-setup permission credit no-credit teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved "${downloads[@]}"
   views light composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft
+  views light questions-open questions-answered questions-own
   views light working-list projects-working
   views light settings-flags project-zip settings-github project-github
   prefix=
@@ -392,6 +397,14 @@ if wants work; then
   grep -Fxq 'team: after the answer: The lid is round, as you asked.' "$out/team-light.log" || failed=1
   # A closed thread and a finished worker go on when they are written to, and no second session appears.
   grep -Fxq 'team: went on: Lid, Plate, Posts, lid: It is 4 mm thick., plate: The plate is 10 mm thick., answer: Both are thicker.' "$out/team-light.log" || failed=1
+  # A question goes to whoever can answer it, and what the person wants is never decided for them.
+  grep '^question: ' "$out/team-light.log" || failed=1
+  grep -Fxq 'question: a fact: 3 mm, shown to the person: false' "$out/team-light.log" || failed=1
+  grep -Fxq 'question: nobody knows: with the person: true, shown to the person: true' "$out/team-light.log" || failed=1
+  grep -Fxq 'question: what the person wants: left to them: true, from their words: Sharp' "$out/team-light.log" || failed=1
+  grep -Fxq 'question: decided otherwise: Round, then: The corners are round now.' "$out/team-light.log" || failed=1
+  grep -Fxq "question: the assistant's own: One stand, or two?, then: Two stands it is., left open: false" "$out/team-light.log" || failed=1
+  grep -Fxq 'question: alone: Which color?, answered: Something like moss, then: It is green now.' "$out/team-light.log" || failed=1
   # What the person stopped stays stopped until they speak again.
   grep -Fxq 'team: stopped by the person: left alone: true, then: It is 5 mm thick., lids: 1' "$out/team-light.log" || failed=1
   # The main conversation reads what is written in a session, and speaks only when it moved something.
@@ -435,6 +448,7 @@ if wants ipad; then
   views light welcome projects examples model composer photos models context
   views light kernels reply-parameters parameters parts conversation settings settings-usage settings-assistant settings-models project-setup permission credit "${downloads[@]}" assembly-parts alone-parts room room-parameters sidebar sidebar-conversation teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved threads-working
   views light composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft
+  views light questions-open questions-answered questions-own
   views light projects-working
   views dark projects sidebar
   # Beside another app: with room for one column, and as narrow as a phone.

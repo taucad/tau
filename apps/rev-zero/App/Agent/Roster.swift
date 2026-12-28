@@ -46,12 +46,19 @@ extension Team {
         lines += member.tasks.map { "Task, \($0.state.rawValue): \($0.title)" }
         if said.count < chat.count { lines.append("(\(chat.count - said.count) earlier messages are left out.)") }
         lines += said.map { entry in
-            let text = entry.text.count > Self.longest ? entry.text.prefix(Self.longest) + " …" : entry.text
+            let words = words(of: entry)
+            let text = words.count > Self.longest ? words.prefix(Self.longest) + " …" : words
             return "\(speaker(of: entry)): \(text)"
         }
         let below = member.id == 0 ? [] : sessions(of: member.id)
         if !below.isEmpty { lines.append("It started:\n" + below.map(line(naming:)).joined(separator: "\n")) }
         return lines.joined(separator: "\n")
+    }
+
+    /// A question is read with what became of it, also where it stands for one of another session.
+    func words(of entry: ChatEntry) -> String {
+        guard let link = entry.asks else { return entry.questionInWords }
+        return "(From the app: “\(question(at: link)?.session.title ?? link.title)” asked: \(question(at: link)?.entry.questionInWords ?? entry.text))"
     }
 
     private func speaker(of entry: ChatEntry) -> String {

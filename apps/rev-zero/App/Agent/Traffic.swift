@@ -59,7 +59,8 @@ extension Team {
     /// under `TalkPart.live`.
     func heard(in chat: [ChatEntry]) -> [ChatEntry.ID: [Passed]] {
         var (rows, open) = ([ChatEntry.ID: [Passed]](), [Passed]())
-        for entry in chat {
+        // The card of a question names its session itself, and is no answer that rests on others.
+        for entry in chat where entry.asks == nil {
             if entry.role == .person { open += entry.work?.passed ?? [] } else if !open.isEmpty { (rows[entry.id], open) = (open, []) }
         }
         rows[TalkPart.live] = open

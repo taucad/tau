@@ -44,6 +44,12 @@ struct Specimen: View {
             Text("Main action").styled(.action, .filled).padding(.horizontal, 12).padding(.vertical, 6).background(Theme.accent, in: .capsule)
             Text("Choice").styled(.choice).padding(.horizontal, 12).padding(.vertical, 6).background(Theme.fill, in: .capsule)
         }
+        HStack(spacing: Theme.gap) {
+            RoundButton("Symbol on a button", symbol: "plus") {}
+            RoundButton("Symbol on a button that is on", symbol: "plus", isOn: true) {}
+            Image(systemName: "cube").placeholder(in: Theme.picture).frame(width: Theme.picture, height: Theme.picture)
+                .background(Theme.fill, in: .rect(cornerRadius: 10))
+        }
     }
 
     /// Holds the core's table of sizes against the system, which the proofs rest on.

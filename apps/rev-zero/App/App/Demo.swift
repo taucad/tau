@@ -743,7 +743,9 @@ enum Demo {
         }
         // An engine at life size is more than the screen can hold.
         if view == "room-many" {
-            room.zoom(by: 0.3)
+            // The first pinch that is felt only begins it.
+            room.zoom(by: 1.5)
+            room.zoom(by: 0.45)
             room.endZoom()
         }
         let together = try await look("together")

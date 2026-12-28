@@ -58,6 +58,8 @@ struct PhotoDrawer: View {
                     if isPlaced { photos } else { Color.clear }
                 } else if PhotoLook.name == "Fixed" {
                     photos.frame(width: max(space.size.width - 16, 0), height: 340)
+                } else if PhotoLook.name == "Strip" {
+                    photos.padding(.top, 28)
                 } else {
                     photos
                 }
@@ -176,6 +178,13 @@ private struct Grip: UIViewRepresentable {
 
     func makeUIView(context: Context) -> UIView {
         let view = UIView()
+        switch PhotoLook.name {
+        case "Faint": view.backgroundColor = UIColor(white: 0, alpha: 0.01)
+        case "Shade": view.backgroundColor = UIColor(white: 0, alpha: 0.1)
+        case "Half": view.backgroundColor = UIColor(white: 0, alpha: 0.5)
+        case "Solid": view.backgroundColor = .black
+        default: break
+        }
         view.addGestureRecognizer(UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.pan)))
         view.addGestureRecognizer(UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.tap)))
         return view

@@ -26,10 +26,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - part: use
-            looks: Model Projects Panel
-          - part: columns
-            looks: Base Late Fixed NoMove NoClip
+          - part: grip1
+            looks: GripBase GripFaint GripShade
+          - part: grip2
+            looks: GripHalf GripSolid GripStrip
     env:
       RUSTUP_TOOLCHAIN: '1.98'
     steps:

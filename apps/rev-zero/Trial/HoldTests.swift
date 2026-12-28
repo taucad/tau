@@ -142,6 +142,38 @@ final class HoldTests: XCTestCase {
         }
     }
 
+    /// Whether the handle takes a tap, a tap on its line alone, and a drag.
+    private func grip(_ look: String) {
+        app.launchEnvironment["TRIAL"] = look
+        start(look, demo: "projects", hint: "What do you want to make?")
+        openPhotos(wait: 15)
+        XCTAssertTrue(handle.exists)
+        guard handle.exists else { return }
+        let low = handle.frame.minY
+        point(201, low + 10)
+        sleep(2)
+        print("TRIAL \(look) low \(low) line \(handle.frame.minY)")
+        if handle.frame.minY < low - 100 { point(201, handle.frame.minY + 10); sleep(2) }
+        point(201, handle.frame.minY + 30)
+        sleep(2)
+        keep("tapped")
+        print("TRIAL \(look) beneath \(handle.frame.minY)")
+        if handle.frame.minY < low - 100 { point(201, handle.frame.minY + 30); sleep(2) }
+        drag(up: true)
+        keep("dragged-up")
+        print("TRIAL \(look) up \(handle.frame.minY)")
+        drag(up: false)
+        keep("dragged-down")
+        print("TRIAL \(look) down \(handle.exists ? handle.frame.minY : -1)")
+    }
+
+    func testGripBase() { grip("Base") }
+    func testGripFaint() { grip("Faint") }
+    func testGripShade() { grip("Shade") }
+    func testGripHalf() { grip("Half") }
+    func testGripSolid() { grip("Solid") }
+    func testGripStrip() { grip("Strip") }
+
     func testBase() { columns("Base") }
     func testLate() { columns("Late") }
     func testFixed() { columns("Fixed") }

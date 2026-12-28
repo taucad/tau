@@ -34,7 +34,9 @@ final class Room {
     /// Millimetres and Z up, as the model is.
     @ObservationIgnored private let model = Entity()
     @ObservationIgnored private var scene: ModelScene?
-    @ObservationIgnored private var shown: [(instance: Instance, isSelected: Bool, bend: ObjectIdentifier?, entity: ModelEntity)] = []
+    @ObservationIgnored private var shown: [Shown] = []
+    /// Draws the parts that rest, but for those that need a draw of their own.
+    @ObservationIgnored private var groups: RoomGroups?
     /// The model is on its way to the scene.
     @ObservationIgnored private var gliding: RoomGlide?
     /// The newest scene, while a fade to the one before it still runs.
@@ -62,10 +64,33 @@ final class Room {
     /// On the way between the viewer and the room.
     @ObservationIgnored private var passage: Passage?
 
+    private struct Shown {
+        var instance: Instance
+        var isSelected: Bool
+        var bend: ObjectIdentifier?
+        /// `nil` for a part that is drawn together with others.
+        var entity: ModelEntity?
+    }
+
+    #if DEBUG
+    /// The newest room, for the demos.
+    static weak var newest: Room?
+    /// Draw every part by itself.
+    @ObservationIgnored var keepsApart = false { didSet { fill() } }
+    /// How many parts there are, and how many draws they take.
+    var draws: (parts: Int, draws: Int) { (shown.count, shown.count { $0.entity != nil } + (groups?.draws ?? 0)) }
+    #endif
+
     init() {
+        #if DEBUG
+        defer { Self.newest = self }
+        #endif
         model.transform = Transform(scale: .init(repeating: 0.001), rotation: simd_quatf(angle: -.pi / 2, axis: [1, 0, 0]))
         stand.addChild(model)
-        if let light { model.addChild(light.floor) }
+        if let light {
+            model.addChild(light.floor)
+            groups = RoomGroups(in: model, light: light)
+        }
         ground.addChild(stand)
         anchor.addChild(ground)
     }
@@ -91,8 +116,8 @@ final class Room {
             let motion = last.flatMap { $0.motion.steps.count > 200 ? nil : $0.motion }
             gliding = RoomGlide(to: scene, from: old, last: motion, gap: sinceScene, fadesOnly: UIAccessibility.isReduceMotionEnabled)
             let gone = gliding?.motion.leaving?.parts ?? []
-            for (part, index) in zip(shown, Self.places(in: old)) where gone.contains(index) {
-                let copy = part.entity.clone(recursive: false)
+            for (index, (part, place)) in zip(shown, Self.places(in: old)).enumerated() where gone.contains(place) {
+                guard let copy = part.entity?.clone(recursive: false) ?? alone(part, at: index, in: old) else { continue }
                 model.addChild(copy)
                 gliding?.leaving.append(copy)
             }
@@ -124,10 +149,12 @@ final class Room {
         gliding.draw()
         let (motion, shares) = (gliding.motion, gliding.motion.shares)
         for (part, index) in zip(shown, Self.places(in: scene)) {
+            // Parts on their way are never in a group.
+            guard let entity = part.entity else { continue }
             if let path = motion.paths[index] {
-                part.entity.transform = Transform(matrix: path.transform(offset: shares.offset, speed: shares.speed))
+                entity.transform = Transform(matrix: path.transform(offset: shares.offset, speed: shares.speed))
             }
-            if motion.arriving.contains(index) { part.entity.components.set(OpacityComponent(opacity: motion.arrived)) }
+            if motion.arriving.contains(index) { entity.components.set(OpacityComponent(opacity: motion.arrived)) }
         }
         gliding.leaving.forEach { $0.components.set(OpacityComponent(opacity: 1 - motion.arrived)) }
         measure()
@@ -151,8 +178,8 @@ final class Room {
     /// Every part whole and where it belongs.
     private func settle() {
         for part in shown {
-            part.entity.components.remove(OpacityComponent.self)
-            part.entity.transform = Transform(matrix: simd_float4x4(columnMajor: part.instance.transform))
+            part.entity?.components.remove(OpacityComponent.self)
+            part.entity?.transform = Transform(matrix: simd_float4x4(columnMajor: part.instance.transform))
         }
     }
 
@@ -161,9 +188,14 @@ final class Room {
         let places = Self.places(in: scene)
         let instances = places.compactMap { scene?.build.instances[$0] }
         meshes = meshes.filter { key, _ in scene?.meshes[key] != nil }
-        while shown.count > instances.count { shown.removeLast().entity.removeFromParent() }
+        while shown.count > instances.count { shown.removeLast().entity?.removeFromParent() }
         if problem != nil { problem = nil }
         let looksAnew = light?.prepare(for: instances.count, keeping: scene?.pictures ?? [:]) ?? false
+        if looksAnew { groups?.look(with: scene?.pictures ?? [:]) }
+        let candidates = zip(places, instances).map { place, instance in
+            gliding?.motion.moves(place) == true ? nil : alike(instance, isSelected: instance.isSelected(by: selection, parts: parts))
+        }
+        let isTogether = groups?.keep(candidates)
         var isChanged = shown.count != instances.count
         for (index, instance) in instances.enumerated() {
             guard let source = scene?.meshes[instance.meshKey] else { continue }
@@ -171,17 +203,21 @@ final class Room {
             let old = index < shown.count ? shown[index] : nil
             let bend = gliding?.motion.bends[places[index]]
             let bending = bend.map(ObjectIdentifier.init)
-            if let old, old.instance == instance, old.isSelected == isSelected, old.bend == bending, !looksAnew { continue }
             if old?.instance != instance { isChanged = true }
+            if isTogether?[index] == true {
+                old?.entity?.removeFromParent()
+                put(Shown(instance: instance, isSelected: isSelected), at: index)
+                continue
+            }
+            if let old, old.entity != nil, old.instance == instance, old.isSelected == isSelected, old.bend == bending, !looksAnew { continue }
             do {
                 let entity = old?.entity ?? ModelEntity()
-                if old?.instance.meshKey != instance.meshKey || old?.bend != bending {
+                if old?.entity == nil || old?.instance.meshKey != instance.meshKey || old?.bend != bending {
                     let mesh: MeshResource
                     if let bend, let bent = try gliding?.mesh(for: bend, of: source) {
                         mesh = bent
                     } else {
-                        mesh = try meshes[instance.meshKey] ?? MeshResource(from: Self.mesh(source))
-                        meshes[instance.meshKey] = mesh
+                        mesh = try resource(for: instance.meshKey, of: source)
                     }
                     entity.model = ModelComponent(mesh: mesh, materials: [])
                 }
@@ -189,12 +225,8 @@ final class Room {
                 // One on its way gets its place with the next picture.
                 if gliding?.motion.paths[places[index]] == nil { entity.transform = Transform(matrix: simd_float4x4(columnMajor: instance.transform)) }
                 if gliding?.motion.arriving.contains(places[index]) != true { entity.components.remove(OpacityComponent.self) }
-                if old == nil {
-                    model.addChild(entity)
-                    shown.append((instance, isSelected, bending, entity))
-                } else {
-                    shown[index] = (instance, isSelected, bending, entity)
-                }
+                if old?.entity == nil { model.addChild(entity) }
+                put(Shown(instance: instance, isSelected: isSelected, bend: bending, entity: entity), at: index)
             } catch {
                 problem = "This model is too large to show in the room."
                 return
@@ -204,6 +236,10 @@ final class Room {
         if isChanged || looksAnew {
             light?.light(shown.compactMap { part in scene?.meshes[part.instance.meshKey].map { (part.instance, $0) } }, low: low, high: high)
         }
+        // While parts are on their way another group would not last.
+        if gliding == nil, let scene {
+            groups?.gather(candidates, from: scene.meshes, low: low, high: high, pictures: scene.pictures) { [weak self] in self?.fill() }
+        }
         // While it glides, the next picture says how large it is and where it rests.
         guard isChanged || gliding == nil else { return }
         // Centred when it is put down. After that a part that grows or swings out must not push the rest aside, so the
@@ -211,6 +247,47 @@ final class Room {
         let holds = isPlaced && middle.map { low.x <= $0.x && $0.x <= high.x && low.y <= $0.y && $0.y <= high.y } == true
         if !holds { middle = [(low.x + high.x) / 2, (low.y + high.y) / 2] }
         measure()
+    }
+
+    private func put(_ part: Shown, at index: Int) {
+        if index < shown.count { shown[index] = part } else { shown.append(part) }
+    }
+
+    private func resource(for key: UInt64, of source: GPUMesh) throws -> MeshResource {
+        if let known = meshes[key] { return known }
+        let mesh = try MeshResource(from: Self.mesh(source))
+        meshes[key] = mesh
+        return mesh
+    }
+
+    /// A part of a group by itself, where it is.
+    private func alone(_ part: Shown, at index: Int, in scene: ModelScene) -> ModelEntity? {
+        let key = part.instance.meshKey
+        guard let source = scene.meshes[key], let mesh = try? resource(for: key, of: source) else { return nil }
+        let entity = ModelEntity(mesh: mesh, materials: [material(part.instance, at: index, isSelected: part.isSelected, isBent: false)])
+        entity.transform = Transform(matrix: simd_float4x4(columnMajor: part.instance.transform))
+        return entity
+    }
+
+    /// What a part shows, for one that can be drawn together with others. What light passes through cannot: such parts
+    /// are drawn from the farthest to the nearest.
+    private func alike(_ instance: Instance, isSelected: Bool) -> RoomGroups.Part? {
+        let (color, alpha) = Self.color(of: instance, isSelected: isSelected)
+        #if DEBUG
+        if keepsApart { return nil }
+        #endif
+        guard alpha >= 1 else { return nil }
+        let texture = isSelected ? nil : instance.finish.texture.flatMap { scene?.pictures[$0.key] == nil ? nil : $0 }
+        return RoomGroups.Part(
+            mesh: instance.meshKey, transform: instance.transform, color: color, roughness: instance.finish.roughness,
+            metalness: instance.finish.metalness,
+            picture: texture.map { .init(key: $0.key, laid: [$0.acrossS, $0.acrossT, $0.upS, $0.upT]) }
+        )
+    }
+
+    private static func color(of instance: Instance, isSelected: Bool) -> (color: SIMD3<Float>, alpha: Float) {
+        let own = instance.color.flatMap(SIMD4<Float>.init) ?? [0.83, 0.85, 0.85, 1]
+        return (isSelected ? [0, 0.6, 0.49] : own.direction, instance.mode == .highlight ? 0.55 : own.w)
     }
 
     /// The size and the place of the finished shape.
@@ -279,11 +356,8 @@ final class Room {
     }
 
     private func material(_ instance: Instance, at index: Int, isSelected: Bool, isBent: Bool) -> any RealityKit.Material {
-        let own = instance.color.flatMap(SIMD4<Float>.init) ?? [0.83, 0.85, 0.85, 1]
-        let color = isSelected
-            ? UIColor(red: 0, green: 0.6, blue: 0.49, alpha: 1)
-            : UIColor(red: CGFloat(own.x), green: CGFloat(own.y), blue: CGFloat(own.z), alpha: 1)
-        let alpha = instance.mode == .highlight ? 0.55 : own.w
+        let (own, alpha) = Self.color(of: instance, isSelected: isSelected)
+        let color = UIColor(red: CGFloat(own.x), green: CGFloat(own.y), blue: CGFloat(own.z), alpha: 1)
         if let light {
             let picture = isSelected ? nil : instance.finish.texture.flatMap { scene?.pictures[$0.key] }
             return light.material(at: index, color: color, alpha: alpha, finish: instance.finish, picture: picture, isBent: isBent)

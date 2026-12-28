@@ -250,6 +250,18 @@ enum Demo {
                 try await lookAtFastRoom(in: app)
                 return print("demo ready: room-fast in the room: \(app.isInRoom)") // lint: allow read by CI
             }
+            // Many parts, and two that wear the same picture.
+            if ["room-many", "room-alike"].contains(view), let example = Example.with(id: view == "room-many" ? "v8-engine" : "keepsake-box") {
+                try await app.open(example)
+                await app.document?.settled()
+                if view == "room-alike", let source = app.document?.source {
+                    app.document?.write(source.replacing("/Materials/Oak>", with: "/Materials/Walnut>"))
+                    await app.document?.settled()
+                }
+                guard try await enterRoom(in: app) else { return }
+                try await compareDraws(view, in: app)
+                return print("demo ready: \(view) in the room: \(app.isInRoom)") // lint: allow read by CI
+            }
             if view == "room-house" {
                 try await app.create(named: "Dollhouse")
                 app.document?.write(house)
@@ -707,6 +719,49 @@ enum Demo {
         // The plate between the arm's two bars, which is orange.
         print("room-fast: arm colour \(colour(across: width * 0.493, down: height * 0.34))") // lint: allow read by CI
         print(Report(log: app.measurements.log).text) // lint: allow read by CI
+    }
+
+    /// Parts that are drawn together have to look exactly as they do one by one.
+    private static func compareDraws(_ view: String, in app: AppModel) async throws {
+        guard let room = Room.newest else { return print("demo failed: there is no room") } // lint: allow read by CI
+        func look(_ name: String) async throws -> [UInt8] {
+            try await Task.sleep(for: .seconds(2))
+            print("\(view): \(name): \(room.draws.parts) parts in \(room.draws.draws) draws") // lint: allow read by CI
+            guard let data = await app.roomPicture?()?.cgImage?.dataProvider?.data as Data? else { return [] }
+            return [UInt8](data)
+        }
+        func compare(_ name: String, _ one: [UInt8], _ other: [UInt8]) {
+            guard !one.isEmpty, one.count == other.count else { return print("\(view): \(name): no pictures") } // lint: allow read by CI
+            var (sum, far) = (0, 0)
+            for index in one.indices {
+                let off = abs(Int(one[index]) - Int(other[index]))
+                sum += off
+                if off > 24 { far += 1 }
+            }
+            let mean = Double(sum) / Double(one.count), share = 100 * Double(far) / Double(one.count)
+            print("\(view): \(name): \(mean.formatted(.number.precision(.fractionLength(3)))) off, \(share.formatted(.number.precision(.fractionLength(3)))) % far off") // lint: allow read by CI
+        }
+        // An engine at life size is more than the screen can hold.
+        if view == "room-many" {
+            // The first pinch that is felt only begins it.
+            room.zoom(by: 1.5)
+            room.zoom(by: 0.45)
+            room.endZoom()
+        }
+        let together = try await look("together")
+        room.keepsApart = true
+        let apart = try await look("apart")
+        let still = try await look("apart again")
+        room.keepsApart = false
+        let again = try await look("together again")
+        compare("the same twice", apart, still)
+        compare("together and apart", together, apart)
+        compare("apart and together", still, again)
+        // One that is touched leaves its group at once, and the groups are made anew.
+        app.document?.select(app.document?.scene?.build.instances.last)
+        _ = try await look("one selected")
+        app.document?.select(nil)
+        _ = try await look("none selected")
     }
 
     /// Share the open model as USDZ, and show the file as RealityKit draws it. That is the renderer behind Apple's own

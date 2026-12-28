@@ -47,7 +47,7 @@ final class RoomLight {
     }
 
     private let device: any MTLDevice
-    private let queue: any MTLCommandQueue
+    let queue: any MTLCommandQueue
     private let drawing: any MTLRenderPipelineState
     private let filling: any MTLComputePipelineState
     private let shading: any MTLComputePipelineState
@@ -58,9 +58,13 @@ final class RoomLight {
     private let shaded: any MTLTexture
     private let grid: LowLevelTexture
     private let shadow: LowLevelTexture
-    /// What the shaders read about the sky and each part: a row for the sky, then one for each part.
+    /// What the shaders read about the sky and each part: a row for the sky, then one for each part, and from the last
+    /// row up one for each group.
     private var table: LowLevelTexture
     private var surface: CustomMaterial
+    /// For parts that are drawn together (RoomGroups.swift).
+    private var shared: CustomMaterial
+    var lines: [RoomGroups.Line] = []
     private var pictures: [UInt64: TextureResource] = [:]
 
     private var parts: [Part] = []
@@ -133,6 +137,7 @@ final class RoomLight {
         let shading: any MTLComputePipelineState
         let glancing: any MTLComputePipelineState
         let surface: CustomMaterial
+        let shared: CustomMaterial
         let ground: CustomMaterial
 
         init?() {
@@ -161,6 +166,12 @@ final class RoomLight {
                 // Flat shapes have one side, and a mirrored part is wound the other way.
                 surface.faceCulling = .none
                 self.surface = surface
+                var shared = try CustomMaterial(
+                    surfaceShader: .init(named: "room_group_surface", in: library),
+                    geometryModifier: .init(named: "room_group_geometry", in: library), lightingModel: .lit
+                )
+                shared.faceCulling = .none
+                self.shared = shared
                 var ground = try CustomMaterial(surfaceShader: .init(named: "room_floor", in: library), lightingModel: .unlit)
                 ground.blending = .transparent(opacity: .init(floatLiteral: 1))
                 self.ground = ground
@@ -189,10 +200,12 @@ final class RoomLight {
             grid = try Self.texture(.rgba16Float, Self.gridWidth, Self.gridHeight, .shaderRead)
             shadow = try Self.texture(.r8Unorm, Self.shadowSide, Self.shadowSide, .shaderRead)
             table = try Self.texture(.rgba32Float, Self.tableWidth, 64, .shaderRead)
-            var surface = tools.surface
+            var (surface, shared) = (tools.surface, tools.shared)
             surface.custom.texture = .init(try TextureResource(from: table))
             surface.ambientOcclusion.texture = .init(try TextureResource(from: grid))
-            self.surface = surface
+            shared.custom.texture = surface.custom.texture
+            shared.ambientOcclusion.texture = surface.ambientOcclusion.texture
+            (self.surface, self.shared) = (surface, shared)
             var ground = tools.ground
             ground.custom.texture = .init(try TextureResource(from: shadow))
             floor.components.set(ModelComponent(mesh: .generatePlane(width: 1, depth: 1), materials: [ground]))
@@ -253,6 +266,22 @@ final class RoomLight {
         return material
     }
 
+    /// How a group of parts looks. Its points hold what differs between them.
+    func material(of look: RoomGroups.Look, line: RoomGroups.Line, pictures known: [UInt64: GPUPicture]) -> any RealityKit.Material {
+        var material = shared
+        material.custom.value = [Float(row(of: line)), 0, 0, 0]
+        if let key = look.picture?.key, let picture = known[key], let resource = resource(for: picture, key: key) {
+            material.baseColor.texture = .init(resource)
+            material.custom.value.y = 1
+        }
+        material.baseColor.tint = UIColor(red: CGFloat(look.color.x), green: CGFloat(look.color.y), blue: CGFloat(look.color.z), alpha: 1)
+        material.roughness.scale = look.roughness
+        material.metallic.scale = look.metalness
+        return material
+    }
+
+    private func row(of line: RoomGroups.Line) -> Int { max(table.descriptor.height - 1 - line.place, 1) }
+
     private func resource(for picture: GPUPicture, key: UInt64) -> TextureResource? {
         if let known = pictures[key] { return known }
         let from = picture.texture
@@ -268,16 +297,19 @@ final class RoomLight {
         return resource
     }
 
-    /// Let go of pictures no longer in use, and make room for `count` parts. True when every material has to be made again.
+    /// Let go of pictures no longer in use, and make room for `count` parts and their groups. True when every material has to be made again.
     func prepare(for count: Int, keeping known: [UInt64: GPUPicture]) -> Bool {
         pictures = pictures.filter { known[$0.key] != nil }
-        guard count + 1 > table.descriptor.height else { return false }
+        // A group has two parts or more, and new groups are made beside the old ones.
+        let rows = 2 * count + 1
+        guard rows > table.descriptor.height else { return false }
         // As tall as a texture can be. Parts beyond that share the last row.
-        let height = min(16_384, max(count + 1, table.descriptor.height * 2))
+        let height = min(16_384, max(rows, table.descriptor.height * 2))
         guard height > table.descriptor.height, let taller = try? Self.texture(.rgba32Float, Self.tableWidth, height, .shaderRead),
               let resource = try? TextureResource(from: taller) else { return false }
         table = taller
         surface.custom.texture = .init(resource)
+        shared.custom.texture = .init(resource)
         return true
     }
 
@@ -288,7 +320,7 @@ final class RoomLight {
         parts = shown.map { Part(instance: $0.instance, mesh: $0.mesh) }
         let size = high - low
         shape.middle = (low + high) / 2
-        shape.box = simd_max(size / 2 * 1.002, .init(repeating: 0.05))
+        shape.box = Self.box(low: low, high: high)
         shape.extent = [size.x, size.y]
         shape.foot = [shape.middle.x, shape.middle.y, low.z]
         // A shadow reaches about as far as the model is tall.
@@ -305,6 +337,11 @@ final class RoomLight {
         guard made != nil, let commands = queue.makeCommandBuffer() else { return }
         fillTable(commands)
         commands.commit()
+    }
+
+    /// Half the size of the model's box, and a little more.
+    private static func box(low: SIMD3<Float>, high: SIMD3<Float>) -> SIMD3<Float> {
+        simd_max((high - low) / 2 * 1.002, .init(repeating: 0.05))
     }
 
     /// What light passes through casts no shadow.
@@ -371,7 +408,7 @@ final class RoomLight {
                 let low = max(start - before, 0), high = min(end - before, triangles)
                 before += triangles
                 guard low < high else { continue }
-                var placed = rows(of: part.instance, from: shape.middle)
+                var placed = Self.rows(of: part.instance.transform, from: shape.middle)
                 encoder.setVertexBuffer(part.mesh.vertices, offset: 0, index: 0)
                 encoder.setVertexBytes(&placed, length: MemoryLayout.size(ofValue: placed), index: 1)
                 encoder.drawIndexedPrimitives(
@@ -415,14 +452,26 @@ final class RoomLight {
     }
 
     /// From a part's own space to millimetres from a point.
-    private func rows(of instance: Instance, from middle: SIMD3<Float>) -> (SIMD4<Float>, SIMD4<Float>, SIMD4<Float>) {
-        var transform = simd_float4x4(columnMajor: instance.transform)
+    static func rows(of transform: [Float], from middle: SIMD3<Float>) -> (SIMD4<Float>, SIMD4<Float>, SIMD4<Float>) {
+        var transform = simd_float4x4(columnMajor: transform)
         transform.columns.3 -= SIMD4(middle, 0)
         let turned = transform.transpose
         return (turned.columns.0, turned.columns.1, turned.columns.2)
     }
 
-    private func fillTable(_ commands: any MTLCommandBuffer) {
+    /// How broad a part is from each side, against its broadest, and how deep its faces sink into it, in the model's
+    /// millimetres. Of two alike the later one shows.
+    static func sink(of mesh: GPUMesh, at index: Int, of count: Int, low: SIMD3<Float>, high: SIMD3<Float>) -> SIMD4<Float> {
+        sink(of: mesh, at: index, of: count, box: box(low: low, high: high))
+    }
+
+    private static func sink(of mesh: GPUMesh, at index: Int, of count: Int, box: SIMD3<Float>) -> SIMD4<Float> {
+        let size = simd_max(mesh.high - mesh.low, .init(repeating: 0.001))
+        let sides = SIMD3(size.y * size.z, size.z * size.x, size.x * size.y)
+        return SIMD4(sides / sides.max(), simd_length(box) * 0.0004 * (1.2 - 0.2 * Float(index) / Float(count)))
+    }
+
+    func fillTable(_ commands: any MTLCommandBuffer) {
         let height = table.descriptor.height
         var values = [SIMD4<Float>](repeating: .zero, count: Self.tableWidth * height)
         // The grid that is shown may still be that of the shape before.
@@ -432,7 +481,7 @@ final class RoomLight {
         values[2] = SIMD4(made == nil ? 0 : presence, 0, 0, 0)
         for (index, part) in parts.prefix(height - 1).enumerated() {
             let start = (index + 1) * Self.tableWidth
-            let placed = rows(of: part.instance, from: under.middle)
+            let placed = Self.rows(of: part.instance.transform, from: under.middle)
             for (column, var row) in [placed.0, placed.1, placed.2].enumerated() {
                 // In cells, from the grid's corner.
                 row /= under.grid.size
@@ -444,12 +493,18 @@ final class RoomLight {
             if let texture = part.instance.finish.texture {
                 values[start + 6] = SIMD4(texture.acrossS, texture.acrossT, texture.upS, texture.upT)
             }
-            // How broad the part is from each side, against its broadest. Of two alike the later one shows.
-            let size = simd_max(part.mesh.high - part.mesh.low, .init(repeating: 0.001))
-            let sides = SIMD3(size.y * size.z, size.z * size.x, size.x * size.y)
-            let depth = simd_length(shape.box) * 0.0004 * (1.2 - 0.2 * Float(index) / Float(parts.count))
-            let scale = max(simd_length(SIMD3(placed.0.x, placed.1.x, placed.2.x)), 0.000_1)
-            values[start + 7] = SIMD4(sides / sides.max(), depth / scale)
+            var sink = Self.sink(of: part.mesh, at: index, of: parts.count, box: shape.box)
+            sink.w /= max(simd_length(SIMD3(placed.0.x, placed.1.x, placed.2.x)), 0.000_1)
+            values[start + 7] = sink
+        }
+        for line in lines {
+            let start = row(of: line) * Self.tableWidth
+            let grid = under.grid.cells / 2
+            let cells = SIMD4((line.middle - under.middle) / under.grid.size + SIMD3(grid.x, grid.y, grid.z), 1 / under.grid.size)
+            let near = SIMD4<Float>(SIMD4<Float16>(cells))
+            values[start] = near
+            values[start + 3] = cells - near
+            values[start + 6] = line.laid ?? .zero
         }
         let width = Self.tableWidth * MemoryLayout<SIMD4<Float>>.stride
         let buffer = values.withUnsafeBytes { bytes in

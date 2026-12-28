@@ -13,6 +13,8 @@ import sys
 BUDGET = {
     "room_surface": (8, 320),
     "room_geometry": (8, 170),
+    "room_group_surface": (8, 320),
+    "room_group_geometry": (3, 35),
     "room_floor": (1, 30),
 }
 

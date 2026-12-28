@@ -11,6 +11,11 @@ pub const NO_FILES: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 const TITLE: &str = "Seal";
 const COVERS: &str = "Covers-SHA256: ";
 
+/// No change for this long is a pause, and a pause is sealed: `quiet` of `seal_due` in `../../rules`.
+pub const QUIET_SECONDS: u64 = 5 * 60;
+/// Work without a pause is sealed this often: `longest` of `seal_due`.
+pub const LONGEST_SECONDS: u64 = 60 * 60;
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Seal {
     /// The seal before it on this device, by Git's name.

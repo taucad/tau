@@ -163,3 +163,5 @@ An idea is what the design calls an alternative. A step that an agent made is ti
 ## D149: While the assistant works, the screen stays with the idea it works in
 
 The design lets the person turn to another idea while an agent goes on in the one its message was said in. `ModelDocument` is one page of the scene, for the screen and for every agent of the project, so turning the screen would turn the agents too. Until agents have a page of their own the panel says so, and looking, going to another idea, starting one and using one wait until the work is over or stopped. Undo, Redo and everything done by hand go on as before.
+
+The assistant turns the screen itself, with the tool `history`: it lists the steps and ideas, goes back to a step, starts an idea, goes to one, uses one and puts one away. What it does next lands in the idea it went to, which is the one the person sees. Several agents at once do not get the tool, because one of them would take the others along. In a conflict the assistant is told to ask, since only the person may use an idea over what they changed themselves.

@@ -123,7 +123,14 @@ said() {
     history) grep -Fxq 'history: 1 views, in main, look: false, steps: you taken back, Assistant, you, you' "$log" ;;
     history-look) grep -Fxq 'history: 1 views, in main, look: true, steps: you taken back, Assistant, you, you' "$log" ;;
     history-ideas)
-      grep -Fxq 'history: 4 views, in Between the two, look: false, steps: Assistant, you, you taken back, Assistant, you, you' "$log"
+      local line
+      for line in 'history tool: The idea “Tall” is open now, and what you do next lands in it.' \
+        'history tool: failed, Say which idea. Main itself can be neither used nor put away.' \
+        'history tool: “Tall” is put away. The person can still look at it and use it. Open now: Main.' \
+        'history tool: “Low and wide” was used. Undo takes this back. Open now: Main.' 'history tool: failed, There is no step 99.' \
+        'history: 4 views, in Between the two, look: false, steps: Assistant, Assistant, you taken back, Assistant, you, you'; do
+        grep -Fxq "$line" "$log" || { echo "history: not said: $line"; return 1; }
+      done
       ;;
     # Two values changed by words, taken back in one step, and a request that is more than values handed on.
     quick)

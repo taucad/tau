@@ -91,14 +91,15 @@ extension AgentTool {
         switch self {
         case .lookAtModel: .look
         case .readModel, .lookUpLibrary: .read
-        case .writeModel, .writeExactModel, .writeAssembly, .editModel, .setParameters, .writeFeatures, .placeBeside, .undo: .change
+        case .writeModel, .writeExactModel, .writeAssembly, .editModel, .setParameters, .writeFeatures, .placeBeside, .undo, .history: .change
         case .createProject, .openProject, .renameProject, .pinProject, .show, .setAppearance, .setChoices, .setInstructions: .steer
         }
     }
 
-    /// Those of one agent among several. None of them can take a change back, because the newest one may be another's.
+    /// Those of one agent among several. None of them can take a change back, because the newest one may be another's, or go to
+    /// another idea, because they all work on the one that is open.
     static func among(several grants: UInt16) -> [AgentTool] {
-        allCases.filter { $0 != .writeFeatures && $0 != .undo && permits(grants: grants, needs: permissionBit(permission: $0.needs)) }
+        allCases.filter { $0 != .writeFeatures && $0 != .undo && $0 != .history && permits(grants: grants, needs: permissionBit(permission: $0.needs)) }
     }
 }
 

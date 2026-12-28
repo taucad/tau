@@ -37,6 +37,7 @@ enum AgentTool: String, CaseIterable {
     case readModel = "read_model"
     case lookAtModel = "look_at_model"
     case undo
+    case history
     case show
     case setAppearance = "set_appearance"
     case setChoices = "set_choices"
@@ -60,6 +61,7 @@ enum AgentTool: String, CaseIterable {
         case .readModel: "Checking the model"
         case .lookAtModel: "Looking at the model"
         case .undo: "Undoing"
+        case .history: "Going through the history"
         case .show: "Moving to another view"
         case .setAppearance: "Changing the appearance"
         case .setChoices: "Changing how it works"
@@ -83,6 +85,7 @@ enum AgentTool: String, CaseIterable {
         case .readModel: "Read the open model's current text, parameter values and build result, or one file of an assembly."
         case .lookAtModel: "See the open model from another side, close up on one part, or cut open. Use it for what the picture you already have cannot show: a hidden side, a small feature, a wall or hollow inside."
         case .undo: "Take back the last change to the open model."
+        case .history: "The steps of the open model and its ideas. An idea is a copy under a name of its own, in which you change what you like while the model it was started from stays as it is. Start one for each when the person wants several versions to compare or wants to try something, and otherwise change the model itself. What you do next lands in the idea you are in, which is also what the person sees, so say in your answer which one that is. Use an idea or put one away only when the person chose. `list` says what there is and changes nothing."
         case .show: "Take the person to a view: the model, its parameters, its parts, the conversation, the room (augmented reality), the list of their projects, the app's settings or the settings of the open project."
         case .setAppearance: "Make the app light, dark, or follow the phone."
         case .setChoices: "Change how the app works, only when the person asks for it: the kernel new models are made with, the model that answers from their next request on and how hard it thinks (in the open project, or in every project when none is open), and whether the viewer draws lines on the model's edges and a grid under it."
@@ -184,6 +187,13 @@ enum AgentTool: String, CaseIterable {
             return object(["file": ["type": "string", "description": "The path of one file of an assembly, for its text alone."]], required: [])
         case .undo:
             return object([:], required: [])
+        case .history:
+            return object([
+                "do": ["type": "string", "enum": .array(HistoryDeed.allCases.map { .string($0.rawValue) }), "description": "go_back makes the model what it was at a step. use_idea takes an idea into what it was started from."],
+                "step": ["type": "integer", "description": "The number of a step in the list. Needed for go_back; with start_idea, the step to start from instead of now."],
+                "name": ["type": "string", "description": "For start_idea: what to call it, in a few words and sentence case."],
+                "idea": ["type": "string", "description": "For go_to_idea, use_idea and put_away: its name. The model itself is called Main."],
+            ], required: ["do"])
         case .writeFeatures:
             // The core has it, as text: see `definitions(for:document:)`.
             return [:]
@@ -200,6 +210,16 @@ enum AgentTool: String, CaseIterable {
     }
 
     var definition: JSONValue { ["name": .string(rawValue), "description": .string(summary), "input_schema": input] }
+}
+
+/// What the tool for the history does.
+enum HistoryDeed: String, CaseIterable {
+    case list
+    case goBack = "go_back"
+    case startIdea = "start_idea"
+    case goToIdea = "go_to_idea"
+    case useIdea = "use_idea"
+    case putAway = "put_away"
 }
 
 /// Searches a few megabytes of text, so away from the main actor.
@@ -324,6 +344,7 @@ extension AppModel {
             work.expectation = nil
             return await report(on: document, work: &work, withSource: true)
         case .placeBeside: return await place(input, in: document, work: &work)
+        case .history: return await goThroughHistory(input, in: document, work: &work)
         default: break
         }
 
@@ -382,6 +403,98 @@ extension AppModel {
             result.text += "\n\n" + seen.text
             result.image = seen.image
         }
+        return result
+    }
+
+    private func goThroughHistory(_ input: JSONValue, in document: ModelDocument, work: inout TurnWork) async -> ToolResult {
+        guard let deed = input["do"]?.string.flatMap(HistoryDeed.init(rawValue:)) else { return .failure("Say what to do.") }
+        let past = await document.past()
+        // A new step does not change the numbers of those before it.
+        let steps = Array(past.steps.reversed())
+        func title(_ view: SceneViewed) -> String { view.name ?? "Main" }
+        func list() -> String {
+            let ideas = past.views.map { view in
+                let state = switch view.end {
+                case .givenUp: ", put away"
+                case .takenInto: ", used"
+                case nil: ""
+                }
+                return "- \(title(view))\(state)\(view.view == document.view ? ", open now" : "")"
+            }
+            let lines = steps.enumerated().map { place, step in
+                let who = step.isOpening ? "" : step.agents.isEmpty ? " (the person)" : " (\(step.agents.joined(separator: ", ")))"
+                let what = step.isOpening ? "how it began" : document.words(for: step.things)
+                return "\(place + 1). \(what)\(who)\(document.request(of: step).map { ", for “\($0.prefix(120))”" } ?? "")\(step.counts ? "" : ", taken back")"
+            }
+            let shown = lines.suffix(40)
+            let left = lines.count - shown.count
+            return "Ideas:\n\(ideas.joined(separator: "\n"))\nSteps of what is open now, the newest last:\n"
+                + (left > 0 ? "(\(left) older ones are left out.)\n" : "") + shown.joined(separator: "\n")
+        }
+        var version: String?
+        if let step = input["step"]?.number {
+            guard let place = Int(exactly: step), steps.indices.contains(place - 1) else { return .failure("There is no step \(Literal.format(step)).\n\(list())") }
+            version = steps[place - 1].version
+        }
+        var idea: SceneViewed?
+        if let name = input["idea"]?.string, !name.isEmpty {
+            // Two can have one name when the person gave it twice. The one that is still open is meant.
+            let named = past.views.filter { title($0).localizedCaseInsensitiveCompare(name) == .orderedSame }
+            idea = named.last { $0.end == nil } ?? named.last
+            guard idea != nil else { return .failure("No idea is called “\(name)”.\n\(list())") }
+        }
+
+        let answer: SceneAnswer?
+        var done: String
+        switch deed {
+        case .list: return ToolResult(text: list())
+        case .goBack:
+            guard let version else { return .failure("Say which step.\n\(list())") }
+            guard editIsCurrent(base: work.base, current: document.revision) else {
+                var result = await report(on: document, work: &work, withSource: true)
+                result.text = "Nothing was done: the person changed the model while you were working. This is the model now.\n" + result.text
+                result.failed = true
+                return result
+            }
+            answer = await document.goBack(to: version, by: work.author)
+            done = "The model is what it was at that step. Undo takes this back."
+        case .startIdea:
+            guard let name = input["name"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else { return .failure("Give it a name.") }
+            guard !past.views.contains(where: { title($0).localizedCaseInsensitiveCompare(name) == .orderedSame }) else {
+                return .failure("There is a “\(name)” already. Take another name, or go to that one.")
+            }
+            answer = await document.startIdea(named: name, from: version, by: work.author) ? .done : nil
+            done = "The idea “\(name)” is open now, and what you do next lands in it."
+        case .goToIdea:
+            guard let idea else { return .failure("Say which idea.\n\(list())") }
+            guard idea.end == nil else { return .failure("“\(title(idea))” was used or put away, so it cannot be changed. To go on from it, the person can open it in the history and start an idea there.") }
+            await document.show(idea.view)
+            answer = document.view == idea.view ? .done : nil
+            done = "“\(title(idea))” is open now, and what you do next lands in it."
+        case .useIdea, .putAway:
+            guard let idea, idea.name != nil else { return .failure("Say which idea. Main itself can be neither used nor put away.\n\(list())") }
+            if deed == .useIdea {
+                answer = await document.use(idea.view, by: work.author)
+                done = "“\(title(idea))” was used. Undo takes this back."
+            } else {
+                guard idea.end == nil else { return .failure("“\(title(idea))” is not open any more.") }
+                answer = await document.putAway(idea.view, by: work.author)
+                if document.isFixed { await document.goOn() }
+                done = "“\(title(idea))” is put away. The person can still look at it and use it."
+            }
+            done += " Open now: \(document.idea ?? "Main")."
+        }
+        switch answer {
+        case .landed, .unchanged, .started, .done: break
+        case .conflict(let things):
+            return .failure("Nothing was done: \(document.words(for: things)) changed in the idea and in what it was started from. Ask the person which one to keep. They can choose the idea's in the history, with “Use this idea”.")
+        case .held: return .failure("The person is changing the model at this moment. Nothing was done. Try it again.")
+        case .outOfDate: return .failure("The model changed at this moment. Nothing was done. Read it and try again.")
+        case .closed, .refused, nil: return .failure("That could not be done, and nothing was changed.")
+        }
+        work.expectation = nil
+        var result = await report(on: document, work: &work, withSource: true)
+        result.text = done + "\n" + result.text
         return result
     }
 

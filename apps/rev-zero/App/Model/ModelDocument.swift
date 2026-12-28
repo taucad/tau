@@ -318,26 +318,32 @@ final class ModelDocument: Identifiable {
     }
 
     /// Make the model what it was at a version, as one step that Undo takes back.
-    func goBack(to version: String) async {
+    @discardableResult
+    func goBack(to version: String, by author: SceneAuthor? = nil) async -> SceneAnswer? {
         await step(.look(nil))
-        await step(.restore(version))
+        return await step(.restore(version, by: author))
     }
 
     /// Start an idea from a version of what is in front, and go on in it.
-    func startIdea(named name: String, from version: String?) async {
-        guard case .started(let view) = await step(.fork(name: name, at: version)) else { return }
+    @discardableResult
+    func startIdea(named name: String, from version: String?, by author: SceneAuthor? = nil) async -> Bool {
+        guard case .started(let view) = await step(.fork(name: name, at: version, by: author)) else { return false }
         await step(.show, in: view)
+        return true
     }
 
     func show(_ view: String) async { await step(.show, in: view) }
 
     /// Put an idea away. It can still be looked at, and used.
-    func putAway(_ view: String) async { await step(.close, in: view) }
+    @discardableResult
+    func putAway(_ view: String, by author: SceneAuthor? = nil) async -> SceneAnswer? { await step(.close(by: author), in: view) }
 
-    /// Take an idea into the one it was started from. Returns what both changed, when they do not agree: then nothing was done.
-    func use(_ view: String, regardless: Bool = false) async -> [SceneThing] {
-        guard case .conflict(let things) = await step(.adopt(regardless: regardless), in: view) else { return [] }
-        return things
+    /// Take an idea into the one it was started from, and show that when the idea was in front. In a conflict nothing is done.
+    @discardableResult
+    func use(_ view: String, regardless: Bool = false, by author: SceneAuthor? = nil) async -> SceneAnswer? {
+        let answer = await step(.adopt(regardless: regardless, by: author), in: view)
+        if self.view == view, isFixed { await goOn() }
+        return answer
     }
 
     /// What is said is about a model that can be changed: the newest version, and not of an idea that was put away.

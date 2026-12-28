@@ -56,7 +56,7 @@ struct HistoryPanel: View {
             Button("Use the idea’s") { turn { _ = await document.use(clash.view.view, regardless: true) } }
             Button("Cancel", role: .cancel) {}
         } message: { clash in
-            Text("\(words(for: clash.things)) changed in the idea and in what it was started from. Undo brings yours back.")
+            Text("\(document.words(for: clash.things)) changed in the idea and in what it was started from. Undo brings yours back.")
         }
     }
 
@@ -149,8 +149,7 @@ struct HistoryPanel: View {
 
     private func use(_ view: SceneViewed) {
         turn {
-            let things = await document.use(view.view)
-            if !things.isEmpty { clash = (view, things) }
+            if case .conflict(let things) = await document.use(view.view) { clash = (view, things) }
         }
     }
 
@@ -158,8 +157,8 @@ struct HistoryPanel: View {
 
     private func step(_ step: SceneStep) -> some View {
         let isHere = step.version == document.version
-        let asked = request(of: step)
-        let changed = step.isOpening ? "How it began" : words(for: step.things)
+        let asked = document.request(of: step)
+        let changed = step.isOpening ? "How it began" : document.words(for: step.things)
         return Button { turn { await document.look(at: step.version) } } label: {
             HStack(spacing: Theme.gap) {
                 VStack(alignment: .leading, spacing: 1) {
@@ -179,26 +178,28 @@ struct HistoryPanel: View {
         .accessibilityHint("Shows the model as it was then")
     }
 
-    /// What the person said, for a step that an agent made for it.
-    private func request(of step: SceneStep) -> String? {
-        guard !step.agents.isEmpty else { return nil }
-        return document.project.chat.first { SceneAuthor.token(of: $0.id) == step.request }?.text
-    }
-
     private func details(of step: SceneStep, changed: String?) -> String {
         let who = step.isOpening ? nil : step.agents.isEmpty ? "You" : step.agents.formatted(.list(type: .and))
         return [who, changed, step.counts ? nil : "Taken back"].compactMap(\.self).joined(separator: " · ")
     }
+}
+
+extension ModelDocument {
+    /// What the person said, for a step that an agent made for it.
+    func request(of step: SceneStep) -> String? {
+        guard !step.agents.isEmpty else { return nil }
+        return project.chat.first { SceneAuthor.token(of: $0.id) == step.request }?.text
+    }
 
     /// What was changed, in the words of the other panels.
-    private func words(for things: [SceneThing]) -> String {
+    func words(for things: [SceneThing]) -> String {
         var names: [String] = []
         for thing in things {
             let name = switch thing {
             case .file, .start: "Shape"
             case .value(let name): Naming.parameter(name)
             case .items: "What is there"
-            case .item(let item, _): document.items.first { $0.item == item }.map(document.title) ?? "Something that is gone"
+            case .item(let item, _): items.first { $0.item == item }.map(title(of:)) ?? "Something that is gone"
             }
             if !names.contains(name) { names.append(name) }
         }

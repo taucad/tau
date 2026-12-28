@@ -109,6 +109,7 @@ extension AgentTool {
         case .readModel: "Read the model"
         case .lookAtModel: "Looked at the model"
         case .undo: "Took back a change"
+        case .history: "Went through the history"
         case .show: "Moved to another view"
         case .setAppearance: "Changed the appearance"
         case .setChoices: "Changed how it works"
@@ -131,6 +132,7 @@ extension AgentTool {
                 value["name"]?.string.map { "\($0) = \(value["value"]?.string ?? value["value"]?.number.map { "\($0)" } ?? "")" }
             }.joined(separator: "\n")
         case .placeBeside: input["name"]?.string
+        case .history: input["idea"]?.string ?? input["name"]?.string
         case .lookUpLibrary: input["query"]?.string
         case .readModel: input["file"]?.string
         case .lookAtModel: input["expecting"]?.string

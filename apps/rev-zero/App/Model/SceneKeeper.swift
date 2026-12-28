@@ -12,12 +12,12 @@ nonisolated enum SceneAsk: Sendable {
     case undo(at: String?), redo(at: String?)
     case propose(SceneProposal, by: SceneAuthor?)
     /// Back to an earlier version, as one step.
-    case restore(String)
+    case restore(String, by: SceneAuthor?)
     /// Show another version, or the newest again. Nothing in the scene changes.
     case look(String?)
     /// An idea is an alternative to what it is started from. The screen stays where it is.
-    case fork(name: String, at: String?)
-    case show, close, adopt(regardless: Bool)
+    case fork(name: String, at: String?, by: SceneAuthor?)
+    case show, close(by: SceneAuthor?), adopt(regardless: Bool, by: SceneAuthor?)
 }
 
 /// An agent that changes the scene, by the name people know it by, and the message of the person it does it for.
@@ -170,12 +170,14 @@ actor SceneKeeper {
         case .undo(let version): try host.undo(view: view, at: version)
         case .redo(let version): try host.redo(view: view, at: version)
         case .propose(let proposal, let author): try land(proposal, in: view, by: author)
-        case .restore(let version): try host.restore(by: nil, view: view, to: version, seen: nil)
+        case .restore(let version, let author):
+            // An agent goes back from the page it was shown, as with a change.
+            try host.restore(by: author.map(agent(for:)), view: view, to: version, seen: author.flatMap { _ in host.pageIn(view: view)?.version })
         case .look(let version): try host.look(version: version)
-        case .fork(let name, let version): try host.fork(by: nil, view: view, name: name, at: version)
+        case .fork(let name, let version, let author): try host.fork(by: author.map(agent(for:)), view: view, name: name, at: version)
         case .show: try host.show(view: view)
-        case .close: try host.close(by: nil, view: view)
-        case .adopt(let regardless): try host.adopt(by: nil, view: view, regardless: regardless)
+        case .close(let author): try host.close(by: author.map(agent(for:)), view: view)
+        case .adopt(let regardless, let author): try host.adopt(by: author.map(agent(for:)), view: view, regardless: regardless)
         }
     }
 
@@ -183,7 +185,10 @@ actor SceneKeeper {
         let agent = try agents[author.name] ?? host.admit(name: author.name)
         if agents.updateValue(agent, forKey: author.name) == nil {
             // What it may do is asked before a tool of its runs, so the scene itself holds it to nothing less.
-            _ = try host.grant(agent: agent, right: .write, view: nil)
+            // The assistant also starts ideas, uses them and puts them away, the person's too, when it is asked to.
+            for right in author.name == SceneAuthor.assistant ? [SceneRight.write, .fork, .close] : [.write] {
+                _ = try host.grant(agent: agent, right: right, view: nil)
+            }
         }
         return SceneAgent(agent: agent, request: SceneAuthor.token(of: author.request))
     }

@@ -364,13 +364,18 @@ enum Demo {
             let main = document.view
             await document.startIdea(named: "Low and wide", from: nil)
             await said("Try it low", ["cup_height": "50"])
-            let low = document.view
             await document.show(main)
-            await document.startIdea(named: "Tall", from: nil)
-            await said("Try it very tall", ["cup_height": "150"])
-            await document.putAway(document.view)
-            await document.show(main)
-            _ = await document.use(low)
+            // The rest is the assistant's, with its tool.
+            await said("Try it very tall too, then use the low one", [:])
+            var work = TurnWork(base: document.revision, author: document.newestRequest.map { SceneAuthor(name: SceneAuthor.assistant, request: $0) })
+            for input: JSONValue in [
+                ["do": "start_idea", "name": "Tall"], ["do": "use_idea", "idea": "main"], ["do": "put_away", "idea": "tall"],
+                ["do": "use_idea", "idea": "low and wide"], ["do": "go_back", "step": 99],
+            ] {
+                let result = await app.run(ToolCall(id: "demo", name: AgentTool.history.rawValue, input: input), work: &work, in: app.agent)
+                let first = result.text.split(separator: "\n").first ?? ""
+                print("history tool: \(result.failed ? "failed, " : "")\(first)") // lint: allow read by CI
+            }
             await document.startIdea(named: "Between the two", from: nil)
             await said("Something between the two", ["cup_height": "80"])
         }

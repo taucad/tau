@@ -60,8 +60,9 @@ private struct ArcLine: View {
 
     var body: some View {
         Text(words).lineLimit(1)
-            .font(.subheadline)
-            .foregroundStyle(.secondary)
+            .styled(.words, .back)
+            // The name of a session, as in the list of them.
+            .surface(.rows)
             .padding(isPersons ? .trailing : .leading, Theme.talk.arcWords)
             .frame(maxWidth: .infinity, minHeight: Theme.talk.sessionsNear, alignment: isPersons ? .trailing : .leading)
             .background(alignment: isPersons ? .trailing : .leading) {
@@ -113,7 +114,7 @@ struct MessagesLine: View {
         } label: {
             HStack(spacing: 6) {
                 Text(summary).lineLimit(2).multilineTextAlignment(.leading)
-                Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
+                Image(systemName: "chevron.right").mark(beside: .detail)
             }
             .quietLine()
         }
@@ -147,8 +148,7 @@ struct MessagesList: View {
                             HStack(spacing: Theme.gap) { way(item); Spacer(minLength: 0); time(item) }
                             VStack(alignment: .leading, spacing: 0) { way(item); time(item) }
                         }
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .styled(.detail)
                         // One alone was asked for, so it is open at once.
                         FoldedWords(lines: Int(Theme.talk.foldPassed), isOpen: passed.count == 1) {
                             let groups = SaidGroup.all(in: item.text.isEmpty ? "The answer in the conversation." : item.text.withoutSessionLinks)
@@ -156,23 +156,24 @@ struct MessagesList: View {
                                 ForEach(Array(groups.enumerated()), id: \.offset) { _, group in SaidWords(group: group) }
                             }
                         }
-                            .font(.subheadline)
-                            .contextMenu { // NATIVE
-                                if !item.text.isEmpty { Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = item.text.withoutSessionLinks } }
-                            }
+                        .styled(.words)
+                        .contextMenu { // NATIVE
+                            if !item.text.isEmpty { Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = item.text.withoutSessionLinks } }
+                        }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
             .padding(.horizontal, Theme.talk.margin).padding(.vertical, Theme.talk.within)
         }
+        .surface(.rows)
     }
 
     private func way(_ item: Passed) -> some View {
         Button { app.open(number: item.other) } label: {
             HStack(spacing: 6) {
                 Text(item.way(in: team, main: app.document?.project.name)).lineLimit(1)
-                Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
+                Image(systemName: "chevron.right").mark(beside: .detail)
             }
             .frame(minHeight: Theme.target)
             .contentShape(.rect)
@@ -212,7 +213,7 @@ struct PassedList: View {
                     if let session { SessionSymbol(team: team, session: session) }
                     VStack(alignment: .leading, spacing: 1) {
                         Text(session?.title ?? item.title)
-                        if let session { Text(team.line(about: session)).font(.footnote).foregroundStyle(.secondary) }
+                        if let session { Text(team.line(about: session)).styled(.detail) }
                     }
                     .lineLimit(1)
                     Spacer(minLength: 0)

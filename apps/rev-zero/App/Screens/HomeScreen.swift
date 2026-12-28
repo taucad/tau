@@ -164,7 +164,7 @@ struct NewProject: View {
                 Wordmark(height: isLow ? Wordmark.large / 2 : Wordmark.large)
                     .padding(.bottom, Theme.gap)
                 Text("Describe a thing. Get a model you can turn, resize and print.")
-                    .font(.title2.weight(.semibold))
+                    .styled(.title)
                     .padding(.bottom, Theme.gap)
                 starters
             }

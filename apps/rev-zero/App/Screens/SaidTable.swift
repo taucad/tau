@@ -6,6 +6,8 @@ import SwiftUI
 // CUSTOM: the system's `Table` is a list of its own that scrolls, and `Grid` breaks numbers as readily as sentences.
 struct SaidTableView: View {
     let table: SaidTable
+    /// It goes on at the right.
+    @State private var hasMore = false
 
     var body: some View {
         // The first that fits: what the columns ask for at least is the ideal width of the first.
@@ -14,9 +16,19 @@ struct SaidTableView: View {
             ScrollView(.horizontal) { grid(isMoved: true).padding(.bottom, Theme.talk.within) }
                 // To the edge of the bubble, so that it is seen to go on.
                 .contentMargins(.horizontal, Theme.talk.bubbleSide, for: .scrollContent)
+                .onScrollGeometryChange(for: Bool.self) { $0.visibleRect.maxX < $0.contentSize.width - 1 } action: { hasMore = $1 }
+                // When the edge falls between two columns, only this shade says that there is another.
+                .overlay(alignment: .trailing) {
+                    LinearGradient(colors: [.clear, Theme.line], startPoint: .leading, endPoint: .trailing)
+                        .frame(width: Theme.talk.listWords)
+                        .opacity(hasMore ? 1 : 0)
+                        .allowsHitTesting(false)
+                }
                 .padding(.horizontal, -Theme.talk.bubbleSide)
                 .scrollIndicatorsFlash(onAppear: true)
         }
+        // Its lines set it apart from the words around it.
+        .padding(.vertical, Theme.talk.within / 2)
         .surface(.rows)
     }
 

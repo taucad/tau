@@ -136,7 +136,9 @@ extension View {
     /// The bubble alone, without the empty room beside it. A menu goes on this, so that a long hold lifts the bubble itself.
     func filled(_ colour: Color) -> some View {
         padding(.horizontal, Theme.talk.bubbleSide).padding(.vertical, Theme.talk.bubbleTop)
-            .background(colour, in: .rect(cornerRadius: Theme.talk.bubbleRadius))
+            .background(colour)
+            // A wide table goes to the very edge.
+            .clipShape(.rect(cornerRadius: Theme.talk.bubbleRadius))
             .contentShape([.interaction, .contextMenuPreview], .rect(cornerRadius: Theme.talk.bubbleRadius))
     }
 

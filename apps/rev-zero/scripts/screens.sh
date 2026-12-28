@@ -207,6 +207,12 @@ said() {
         grep -Fxq "together: $line" "$log" || { echo "together: not said: $line"; return 1; }
       done
       ;;
+    # The project is there before the assistant has answered, keeps the name it got, and is the only one.
+    named*)
+      grep '^named: ' "$log" || true
+      grep -Fxq 'named: Pencil stand, said 1, still thinking: true' "$log" && grep -Fxq 'named: on the page: true, Thinking' "$log" || return 1
+      [[ "$1" == named-working ]] || { grep -Fxq 'named: Pencil stand, The answer is ready' "$log" && grep -Fxq 'named: has a model: true, said 2' "$log"; }
+      ;;
     projects-working*) grep -Fxq 'together: at work: 2, done: The answer is ready' "$log" && grep -Fxq 'together: pictures: 3' "$log" ;;
     # What was said reaches the assistant once, corrected, and the voice hears how it ended.
     talk)
@@ -257,7 +263,7 @@ if wants dark; then views dark projects-search projects-pick; fi
 if wants phone; then views light started; fi
 if wants dark; then views dark started; fi
 # Several projects at work at the same time.
-if wants phone; then views light together projects-working projects-working-list; fi
+if wants phone; then views light together projects-working projects-working-list named named-working; fi
 if wants dark; then views dark projects-working projects-working-list; fi
 if wants phone; then
   # A phone on its side, where there is hardly any height.

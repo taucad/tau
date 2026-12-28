@@ -359,9 +359,12 @@ final class AppModel {
     func open(_ example: Example, inPlaceOfWork stops: Bool = false) async throws {
         guard let folder = example.folder else { throw AppError.noExample }
         let project = Project(name: example.name, entry: example.entry)
+        // Made for the request that this takes the place of, with nothing in it but that.
+        let early = document.flatMap { stops && $0.isEmpty && $0.project.chat.count(where: { $0.role == .person }) == 1 ? $0.project : nil }
         opening = project.id
         defer { opening = nil }
         await stepAway(stops: stops)
+        if let early { await delete(early) }
         if peek?.piece == .example(example.id) { peek?.project = project.id }
         try await store.add(project, from: folder)
         try await open(project)

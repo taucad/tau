@@ -207,7 +207,7 @@ struct AboutPage: View {
         return mail.url
     }
 
-    private static var version: String {
+    static var version: String {
         let info = Bundle.main.infoDictionary ?? [:]
         return "\(info["CFBundleShortVersionString"] as? String ?? "?") (\(info["CFBundleVersion"] as? String ?? "?"))"
     }

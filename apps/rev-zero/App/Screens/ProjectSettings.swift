@@ -120,6 +120,13 @@ private struct ProjectGeneral: View {
             LabeledContent("Started") { Text(project.createdAt, format: .dateTime.day().month().year()) }
             LabeledContent("Last changed") { Text(project.updatedAt, format: .relative(presentation: .named)) }
         }
+        if app.flags.contains(.debugging) {
+            Section {
+                NavigationLink("Debug zip") { DebugZipPage(project: project.id) }
+            } footer: {
+                Text("A copy of the project to look into a fault with. The next page says what is in it.")
+            }
+        }
         Section {
             Button("Delete project", role: .destructive) { isDeleting = true }
                 .confirmationDialog("Delete “\(project.name)”?", isPresented: $isDeleting, titleVisibility: .visible) {

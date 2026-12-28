@@ -722,7 +722,7 @@ final class Team {
             let start = await session.opening(for: member)
             member.messages = start.earlier + [["role": "user", "content": .array(start.blocks + member.arrived)]]
             // It has read the model as it is now.
-            if start.showsModel, let document = session.document { member.work = TurnWork(base: document.revision, seen: document.versions) }
+            if start.showsModel, let document = session.document { member.work = TurnWork(base: document.revision, version: document.version, seen: document.versions) }
             member.arrived = []
             return
         }
@@ -889,6 +889,10 @@ final class Team {
             var work = member.work
             work.author = author(for: member)
             work.isLeading = roleLeads(topology: topology, role: member.role.rawValue)
+            work.isPutDown = { [weak self] in
+                guard let self else { return true }
+                return !treeAllows(topology: topology, tree: tree, agent: seat, ticket: ticket, needs: permissionBit(permission: tool.needs))
+            }
             let result = await app.run(call, work: &work, in: session)
             member.work = work
             var picture: UUID?

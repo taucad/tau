@@ -5,6 +5,8 @@ import RevZeroCore
 struct TurnWork {
     /// The revision of the model it last saw. A change prepared against an older one is refused.
     var base: UInt64
+    /// What the scene calls that version. Empty as long as it has been shown none.
+    var version = ""
     /// What it said a correct model would measure, and the revision that was said about.
     var expectation: Expectation?
     var expectedAt: UInt64?
@@ -22,6 +24,16 @@ struct TurnWork {
     var author: SceneAuthor?
     /// Counts its own changes.
     var changes = 0
+    /// Whether its agent was stopped or paused, where the work goes on in a task of its own.
+    var isPutDown: @MainActor () -> Bool = { false }
+    /// Nothing it does lands from then on.
+    var isStopped: Bool { Task.isCancelled || isPutDown() }
+
+    /// What a change to something it was told of goes by.
+    func seenVersion(of document: ModelDocument) -> String { version.isEmpty ? document.version : version }
+
+    /// It is shown the model as it is now.
+    mutating func saw(_ document: ModelDocument?) { (base, version) = (document?.revision ?? 0, document?.version ?? "") }
 
     /// A size only holds for the values it was given for. The number of bodies outlives a slider, but not a change by
     /// another agent.

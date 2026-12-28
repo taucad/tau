@@ -63,8 +63,8 @@ def parts(c):
     lines = [f"  Lanes = {named(c['lanes'])}", f"  Second = {named(c['second'])}",
              f"  Shapes = {named(named(s) for s in c['shapes'])}",
              f"  Broken = {named(c['broken'])}"]
-    return lines, ["MaxTurns", "MaxEvictions", "MaxPassing"], [
-        "Cards", "Frees", "Told", "GiveUp", "Handout", "AfterFailure", "Blame", "Makes", "AtFailure", "Keeps", "Need"]
+    return lines, ["MaxTurns", "MaxEvictions", "MaxPassing", "MaxArrivals"], [
+        "Cards", "Frees", "Told", "GiveUp", "Handout", "AfterFailure", "Blame", "Makes", "AtFailure", "Keeps", "Arrived", "Need"]
 
 
 MODULES = {"SceneHistory": ("history.json", history), "SceneCommit": ("commit.json", commit),

@@ -24,11 +24,11 @@ The design has one, so that a start need not read everything. But a copy can dis
 
 ## D115: The events of an open project are in memory, and the contents they name are files
 
-An event takes a few hundred bytes. The design reads older ones from the disk, which makes every question about the past one that can fail. A hundred thousand changes would take tens of megabytes; the limit in `memory_plan` comes before that.
+An event takes a few hundred bytes. The design reads older ones from the disk, which makes every question about the past one that can fail. A hundred thousand changes would take tens of megabytes. A limit in `memory_plan` is still to come, and has to before anybody gets there. Many presses of Undo count too, and make a project slower to open.
 
 ## D116: What a start cannot use is kept beside the log, and a log it does not understand is left alone
 
-A record has its length and a digest in front. What is behind the last whole record is most often half a record from when the app was stopped. It is cut off, because nothing may follow half a record, and saved in a file of its own, in case it was more. A record that is whole and still cannot be taken in comes from another version of the app, so the project does not open and nothing is changed.
+A record has its length and a digest in front. What is behind the last whole record is most often half a record from when the app was stopped. It is cut off, because nothing may follow half a record, and saved in a file of its own, in case it was more. No such file is ever written over. When the disk has no room for it, nothing is cut, and it is saved before the next record is written. When whole records stood behind the damage, or the plain files were written from a version that the log no longer has, more was lost than an unfinished record, and the app says so. The first eight bytes are read the same way: only a mark that a later version of the app could have written closes the project. A record that is whole and still cannot be taken in comes from another version of the app, so the project does not open and nothing is changed.
 
 ## D117: The drag that the app was stopped in is recorded once, when the project is opened again
 
@@ -40,7 +40,7 @@ They take four minutes where the app's others take seconds (`scripts/scene.sh`),
 
 ## D119: A project opens on a full disk, with the drag it could not record still in the hand
 
-The next thing the person does records it. Refusing to open would keep a person from looking at a project, or exporting it, until they had made room.
+The next thing the person does records it. The same holds for the first change of a project, for what another program did and for contents that the disk had no room for: they are kept in memory and written before the next record. Refusing to open would keep a person from looking at a project, or exporting it, until they had made room.
 
 ## D120: The core refuses a value of the wrong kind, and any word about whether the first item is there
 
@@ -76,7 +76,9 @@ The design has each control say which files it was read from, for an agent that 
 
 ## D128: The step for what the surfaces show is proved by taking it through every state of a small scene
 
-`Surfaces::step` (`core/src/protocol/scene/surface.rs`) is lists of surfaces, items and shapes in each other. Kani did not get as far as solving it in four minutes, even with room for two in each list. So Kani proves the rules it calls, for one item from any state, and `core/proofs/reach` runs the step itself, from the start of a small scene, through every state that it can reach. Counters are compared by their order only, so the states are finite in number and the run covers histories of every length. It says nothing about a scene with more items, surfaces or meshes than the five in it. This is what TLC does for the models, on the source that the app ships.
+`Surfaces::step` (`core/src/protocol/scene/surface.rs`) is lists of surfaces, items and shapes in each other. Kani did not get as far as solving it in four minutes, even with room for two in each list. So Kani proves the rules it calls, for one item from any state, and `core/proofs/reach` runs the step itself, from the start of a small scene, through every state that it can reach. Counters are compared by their order only, so the states are finite in number and the run covers histories of every length. It says nothing about a scene with more items, surfaces or meshes than the six in it. This is what TLC does for the models, on the source that the app ships.
+
+A mesh can also come from elsewhere: another project of the device writes to the same folder. No surface is told. It is noticed when a build would begin and finds nothing to make. Then every item that wants a shape that is there now takes it, as at the end of a build, and the next job is chosen again. The sixth scene has such a mesh.
 
 ## D129: The owner's store takes part in the step
 
@@ -106,9 +108,11 @@ A thing can be given a finish of its own (`SceneTrait::Finish`): a colour, how m
 
 ## D135: What another program did to the plain files comes in as a change
 
-The design lets the log win whenever the plain files differ from it. But a person can go back to an older version of the app, which knows only the plain files, and work there. Their changes would be gone without a word after the next update. So the scene keeps a list of what it last wrote to the plain files. When a project is opened and they differ from that list, the differences land as one change that Undo takes back. While they are being written there is no such list, so half a copy is never taken for somebody's change.
+The design lets the log win whenever the plain files differ from it. But a person can go back to an older version of the app, which knows only the plain files, and work there. Their changes would be gone without a word after the next update. So the scene keeps a list of what it last wrote to the plain files. When a project is opened and they differ from that list, the differences land as one change that Undo takes back. While they are being written there is a note in its place that names the version and lists nothing, so half a copy is never taken for somebody's change.
 
-The list also names the version it was written from. When the log does not hold that version, it has lost its end, to damage or to an older backup, and the plain files know more than it does. Then everything in which they differ from the scene comes in as that one change.
+The list also names the version it was written from. When the log does not hold that version, or the one in the note, it has lost its end, to damage or to an older backup, and the plain files know more than it does. Then everything in which they differ from the scene comes in as that one change.
+
+A file of the scene whose content cannot be read is not a file that is gone. A copy never removes or replaces the plain file then, and when the plain file still has the bytes that the scene names, they become the content again.
 
 ## D136: A change that changes nothing is not recorded
 

@@ -150,7 +150,6 @@ extension AgentTool {
         case .setParameters: "Adjusted sizes"
         case .readModel: "Read the model"
         case .lookAtModel: "Looked at the model"
-        case .undo: "Took back a change"
         case .history: "Went through the history"
         case .show: "Moved to another view"
         case .setAppearance: "Changed the appearance"
@@ -163,7 +162,7 @@ extension AgentTool {
     var showsCode: Bool {
         switch self {
         case .writeModel, .writeExactModel, .editModel, .setParameters: true
-        case .writeAssembly, .writeFeatures, .placeBeside, .changeThing, .history, .lookUpLibrary, .readModel, .lookAtModel, .createProject, .openProject, .renameProject, .pinProject, .undo, .show, .setAppearance, .setChoices, .setInstructions: false
+        case .writeAssembly, .writeFeatures, .placeBeside, .changeThing, .history, .lookUpLibrary, .readModel, .lookAtModel, .createProject, .openProject, .renameProject, .pinProject, .show, .setAppearance, .setChoices, .setInstructions: false
         }
     }
 
@@ -187,7 +186,7 @@ extension AgentTool {
         case .readModel: input["file"]?.string
         case .lookAtModel: input["expecting"]?.string
         // What they did says it all.
-        case .createProject, .openProject, .renameProject, .pinProject, .writeFeatures, .undo, .show, .setAppearance, .setChoices, .setInstructions: nil
+        case .createProject, .openProject, .renameProject, .pinProject, .writeFeatures, .show, .setAppearance, .setChoices, .setInstructions: nil
         }
         guard let text = text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
         return text.count > 400 ? text.prefix(400) + " …" : text

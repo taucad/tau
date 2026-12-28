@@ -39,7 +39,6 @@ enum AgentTool: String, CaseIterable {
     case setParameters = "set_parameters"
     case readModel = "read_model"
     case lookAtModel = "look_at_model"
-    case undo
     case history
     case show
     case setAppearance = "set_appearance"
@@ -64,7 +63,6 @@ enum AgentTool: String, CaseIterable {
         case .setParameters: "Adjusting sizes"
         case .readModel: "Checking the model"
         case .lookAtModel: "Looking at the model"
-        case .undo: "Undoing"
         case .history: "Going through the history"
         case .show: "Moving to another view"
         case .setAppearance: "Changing the appearance"
@@ -89,8 +87,7 @@ enum AgentTool: String, CaseIterable {
         case .setParameters: "Set values of the open model's existing parameters, exactly as if the person had moved the sliders. Prefer it whenever a parameter already covers the request."
         case .readModel: "Read the open model's current text, parameter values and build result, or one file of an assembly."
         case .lookAtModel: "See the open model from another side, close up on one part, or cut open. Use it for what the picture you already have cannot show: a hidden side, a small feature, a wall or hollow inside."
-        case .undo: "Take back the last change to the open model."
-        case .history: "The steps of the open model and its ideas. An idea is a copy under a name of its own, in which you change what you like while the model it was started from stays as it is. Start one for each when the person wants several versions to compare or wants to try something, and otherwise change the model itself. What you do next lands in the idea you are in, which is also what the person sees, so say in your answer which one that is. Use an idea or put one away only when the person chose. `list` says what there is and changes nothing."
+        case .history: "The steps of the open model and its ideas. An idea is a copy under a name of its own, in which you change what you like while the model it was started from stays as it is. Start one for each when the person wants several versions to compare or wants to try something, and otherwise change the model itself. What you do next lands in the idea you are in, which is also what the person sees, so say in your answer which one that is. Use an idea or put one away only when the person chose. `list` says what there is and changes nothing. To take back the last change, list the steps and go back to the one before it."
         case .show: "Take the person to a view: the model, its parameters, its parts, the conversation, the room (augmented reality), the list of their projects, the app's settings or the settings of the open project."
         case .setAppearance: "Make the app light, dark, or follow the phone."
         case .setChoices: "Change how the app works, only when the person asks for it: the kernel new models are made with, the model that answers from their next request on and how hard it thinks (in the open project, or in every project when none is open), and whether the viewer draws lines on the model's edges and a grid under it."
@@ -200,8 +197,6 @@ enum AgentTool: String, CaseIterable {
             ], required: ["place", "text"])
         case .readModel:
             return object(["file": ["type": "string", "description": "The path of one file of an assembly, for its text alone."]], required: [])
-        case .undo:
-            return object([:], required: [])
         case .history:
             return object([
                 "do": ["type": "string", "enum": .array(HistoryDeed.allCases.map { .string($0.rawValue) }), "description": "go_back makes the model what it was at a step. use_idea takes an idea into what it was started from."],
@@ -225,6 +220,22 @@ enum AgentTool: String, CaseIterable {
     }
 
     var definition: JSONValue { ["name": .string(rawValue), "description": .string(summary), "input_schema": input] }
+}
+
+nonisolated extension AgentTool {
+    static let stopped = "The person stopped this before it was done. Nothing was changed."
+}
+
+extension SceneAnswer? {
+    /// Why a change was not made, for the agent that asked for it.
+    var refusal: String? {
+        switch self {
+        case .landed, .unchanged, .started, .done: nil
+        case .held: "The person is changing the same thing at this moment. Nothing was changed. Try it again."
+        case .outOfDate: "The model was changed at this moment. Nothing was changed. Read it and try again."
+        case .closed, .conflict, .refused, nil: "That could not be done, and nothing was changed."
+        }
+    }
 }
 
 /// What the tool for the history does.
@@ -252,7 +263,7 @@ extension AppModel {
         switch tool {
         case .createProject:
             if await session.takesEarlyProject(), let document = session.document {
-                work.base = document.revision
+                work.saw(document)
                 return ToolResult(text: "Created and opened, with the name “\(document.project.name)”. The model is empty.")
             }
             do {
@@ -260,7 +271,7 @@ extension AppModel {
             } catch {
                 return .failure(message(for: error))
             }
-            work.base = session.document?.revision ?? 0
+            work.saw(session.document)
             return ToolResult(text: "Created and opened. The model is empty.")
         case .openProject:
             guard let id = input["id"]?.string.flatMap(UUID.init(uuidString:)), let project = projects.first(where: { $0.id == id })
@@ -273,7 +284,7 @@ extension AppModel {
                 await delete(early)
             }
             guard let document = session.document else { return .failure("The project did not open.") }
-            work = TurnWork(base: 0, isBrief: work.isBrief, isLeading: work.isLeading, seen: work.seen == nil ? nil : [:], author: work.author)
+            work = TurnWork(base: 0, isBrief: work.isBrief, isLeading: work.isLeading, seen: work.seen == nil ? nil : [:], author: work.author, isPutDown: work.isPutDown)
             return await report(on: document, work: &work, withSource: true)
         case .pinProject:
             guard let isPinned = input["pinned"]?.bool else { return .failure("Say whether it is pinned.") }
@@ -345,7 +356,7 @@ extension AppModel {
         if session.document == nil { await session.placed() }
         guard let document = session.document else { return .failure("No project is open. Create or open one first.") }
         // It was made after the assistant was told that there is none. An empty model has nothing to overlook.
-        if work.base == 0, document.isEmpty { work.base = document.revision }
+        if work.base == 0, document.isEmpty { work.saw(document) }
         switch tool {
         case .renameProject:
             rename(document, to: input["name"]?.string ?? "")
@@ -367,11 +378,6 @@ extension AppModel {
             }
             return await look(at: document, from: direction, part: part, expecting: input["expecting"]?.string ?? "")
                 ?? .failure("There is nothing to look at yet.")
-        case .undo:
-            guard document.canUndo else { return .failure("There is nothing to undo.") }
-            await document.undo()
-            work.expectation = nil
-            return await report(on: document, work: &work, withSource: true)
         case .placeBeside: return await place(input, in: document, work: &work)
         case .changeThing: return await changeThing(input, in: document, work: &work)
         case .history: return await goThroughHistory(input, in: document, work: &work)
@@ -386,11 +392,23 @@ extension AppModel {
             result.failed = true
             return result
         }
+        await document.caughtUp()
+        guard !work.isStopped else { return .failure(AgentTool.stopped) }
         guard work.seen != nil || editIsCurrent(base: work.base, current: document.revision) else {
             return await refused("the person changed the model while you were working")
         }
         let before = document.scene?.build.instances
-        let revision = document.revision
+        let (revision, earlier) = (document.revision, work)
+        /// What the scene says to it. A change that did not land was not made.
+        func refusal(_ answer: Task<SceneAnswer?, Never>?) async -> ToolResult? {
+            guard let answer else { return nil }
+            let came = await answer.value
+            guard let why = came.refusal else { return nil }
+            work = earlier
+            if case .outOfDate = came { return await refused("the model was changed at this moment") }
+            return .failure(why)
+        }
+        var written = revision
         if tool == .setParameters {
             var values: [String: String] = [:]
             for value in input["values"]?.array ?? [] {
@@ -399,8 +417,9 @@ extension AppModel {
             if let seen = work.seen, !document.takes(values.keys.map { "=\($0)" }, seen: seen) {
                 return await refused("the person or another agent changed one of these values after you read it")
             }
-            let unknown = document.set(values, by: work.author)
+            let (unknown, answer) = document.set(values, by: work.author)
             work.wrote(document, after: revision)
+            if let refusal = await refusal(answer) { return refusal }
             guard unknown.isEmpty else {
                 var result = await report(on: document, work: &work, withSource: false)
                 result.text = "There is no parameter named \(unknown.joined(separator: ", ")).\n" + result.text
@@ -416,12 +435,14 @@ extension AppModel {
             if let seen = work.seen, !document.takes(next.files, seen: seen) {
                 return await refused("the person or another agent changed what this writes after you read it")
             }
-            document.write(next.files, start: next.start, by: work.author)
+            let answer = document.write(next.files, start: next.start, by: work.author)
             work.wrote(document, after: revision)
+            written = document.revision
+            if let refusal = await refusal(answer) { return refusal }
         }
         if tool != .setParameters, let expect = input["expect"] {
             work.expectation = Expectation(size: expect["size"]?.array?.compactMap(\.number) ?? [], bodies: expect["bodies"]?.number.flatMap { UInt32(exactly: $0) })
-            work.expectedAt = document.revision
+            work.expectedAt = written
             work.look = expect["look"]?.string ?? ""
         }
         var result = await report(on: document, work: &work, withSource: false)
@@ -474,6 +495,7 @@ extension AppModel {
             guard idea != nil else { return .failure("No idea is called “\(name)”.\n\(list())") }
         }
 
+        guard deed == .list || !work.isStopped else { return .failure(AgentTool.stopped) }
         let answer: SceneAnswer?
         var done: String
         switch deed {
@@ -486,7 +508,7 @@ extension AppModel {
                 result.failed = true
                 return result
             }
-            answer = await document.goBack(to: version, by: work.author)
+            answer = if let author = work.author { await document.goBack(to: version, from: work.seenVersion(of: document), by: author) } else { await document.goBack(to: version) }
             done = "The model is what it was at that step. Undo takes this back."
         case .startIdea:
             guard let name = input["name"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else { return .failure("Give it a name.") }
@@ -556,7 +578,8 @@ extension AppModel {
         let hadSeenAll = work.seen != nil || editIsCurrent(base: work.base, current: revision)
         let besides = document.title(of: other)
         func title(_ item: String) -> String { document.items.first { $0.item == item }.map(document.title) ?? name }
-        switch await document.place(ScenePlacing(thing: placing, beside: other.item, side: side.side, gap: gap), by: work.author) {
+        switch await document.place(ScenePlacing(thing: placing, beside: other.item, side: side.side, gap: gap), by: work.author, while: { [work] in !work.isStopped }) {
+        case .notWanted: return .failure(AgentTool.stopped)
         case .nowhere(.tooNarrow(let item, let lacks)):
             return .failure("It does not fit there: “\(title(item))” is in the way, and \(Literal.format(lacks)) mm are missing. Nothing was changed. Take another side or a smaller gap, or move that thing first.")
         case .nowhere(.noBox(let item, let trouble)):
@@ -621,7 +644,10 @@ extension AppModel {
         guard !traits.isEmpty else { return .failure("Say what to change: a colour, a finish, a new name, or take_away.") }
         let revision = document.revision
         let hadSeenAll = work.seen != nil || editIsCurrent(base: work.base, current: revision)
-        switch await document.change(item, traits, by: work.author) {
+        await document.caughtUp()
+        guard !work.isStopped else { return .failure(AgentTool.stopped) }
+        let seen = work.seenVersion(of: document)
+        switch await document.change(item, traits, by: work.author.map { ($0, seen) }) {
         case .landed: work.wrote(document, after: revision)
         case .unchanged: done = ["“\(title)” was like that already."]
         case .held: return .failure("The person or another agent is changing it at this moment. Nothing was changed. Try it again.")
@@ -685,7 +711,7 @@ extension AppModel {
     /// Wait for the build, measure it and describe it.
     func report(on document: ModelDocument, work: inout TurnWork, withSource: Bool) async -> ToolResult {
         await document.settled()
-        work.base = document.revision
+        work.saw(document)
         if withSource, work.seen != nil { work.seen = document.versions }
         var result = ToolResult(text: document.summary(withSource: withSource && !work.isBrief && !work.isLeading), failed: document.failure != nil)
         guard !result.failed, !document.isEmpty, !work.isLeading else { return result }

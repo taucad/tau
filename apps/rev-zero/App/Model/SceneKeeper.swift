@@ -4,15 +4,19 @@ import RevZeroCore
 
 /// Something that is done to a project's scene, in the view that whoever asks has in front of them.
 nonisolated enum SceneAsk: Sendable {
-    /// Without an author it is the person's.
-    case change(SceneChange, by: SceneAuthor?)
+    /// The person's own.
+    case change(SceneChange)
+    /// An agent's, who was shown this version.
+    case write(SceneChange, at: String, by: SceneAuthor)
     /// The finger comes down on these, moves them, and lifts.
     case hold([SceneThing]), drag(SceneChange), lift
     /// The app names the version when it presses for the person: at any other the press does nothing.
     case undo(at: String?), redo(at: String?)
     case propose(SceneProposal, by: SceneAuthor?)
     /// Back to an earlier version, as one step.
-    case restore(String, by: SceneAuthor?)
+    case restore(String)
+    /// The same for an agent, who was shown everything of the version `at`.
+    case takeBack(String, at: String, by: SceneAuthor)
     /// Show another version, or the newest again. Nothing in the scene changes.
     case look(String?)
     /// An idea is an alternative to what it is started from. The screen stays where it is.
@@ -77,6 +81,10 @@ nonisolated struct ScenePlain: Sendable {
     var isLook: Bool
     var version: String
     var files: [String: String]
+    /// The files that are no text of a model, such as pictures, each with the name of its content.
+    var others: [String: String]
+    /// Those whose content cannot be read. The project's folder may have it still.
+    var unread: Set<String>
     var start: String
     var overrides: [String: String]
     var items: [SceneItem]
@@ -170,19 +178,16 @@ actor SceneKeeper {
         asks += 1
         defer { goOn() }
         return switch ask {
-        case .change(let change, nil): try host.change(view: view, change: change)
-        case .change(let change, let author?):
-            // It was written for what the page says, and the page is what the scene had when the last ask was answered.
-            try host.propose(by: agent(for: author), view: view, version: host.pageIn(view: view)?.version ?? "", read: [], change: change)
+        case .change(let change): try host.change(view: view, change: change)
+        case .write(let change, let version, let author): try host.propose(by: agent(for: author), view: view, version: version, read: [], change: change)
         case .hold(let things): try host.hold(view: view, things: things)
         case .drag(let change): try host.drag(view: view, change: change)
         case .lift: try host.lift(view: view)
         case .undo(let version): try host.undo(view: view, at: version)
         case .redo(let version): try host.redo(view: view, at: version)
         case .propose(let proposal, let author): try land(proposal, in: view, by: author)
-        case .restore(let version, let author):
-            // An agent goes back from the page it was shown, as with a change.
-            try host.restore(by: author.map(agent(for:)), view: view, to: version, seen: author.flatMap { _ in host.pageIn(view: view)?.version })
+        case .restore(let version): try host.restore(by: nil, view: view, to: version, seen: nil)
+        case .takeBack(let version, let seen, let author): try host.restore(by: agent(for: author), view: view, to: version, seen: seen)
         case .look(let version): try host.look(version: version)
         case .fork(let name, let version, let author): try host.fork(by: author.map(agent(for:)), view: view, name: name, at: version)
         case .show: try host.show(view: view)
@@ -216,21 +221,34 @@ actor SceneKeeper {
 
     func copied(_ version: String) throws { try host.copied(version: version) }
 
+    func content(_ name: String) -> Data? { host.content(content: name) }
+
+    /// Whether some of the project's history could not be read when it was opened.
+    func hasLost() -> Bool { host.hasLost() }
+
     private func plain(_ page: ScenePage) -> ScenePlain {
-        var texts: [String: String] = [:], files: [String: String] = [:]
-        for file in page.files where modelPath(path: file.path) == file.path || file.path == page.start {
+        var texts: [String: String] = [:], files: [String: String] = [:], others: [String: String] = [:], unread: Set<String> = []
+        for file in page.files {
+            guard Self.isText(file.path, startingIn: page.start) else {
+                others[file.path] = file.content
+                continue
+            }
             let text = self.texts[file.content] ?? host.content(content: file.content).flatMap { String(data: $0, encoding: .utf8) }
             texts[file.content] = text
             files[file.path] = text
+            if text == nil { unread.insert(file.path) }
         }
         self.texts = texts
         let viewed = host.views().first { $0.view == page.view }
         return ScenePlain(
             view: page.view, name: viewed?.name, isFixed: page.isLook || viewed?.end != nil, isLook: page.isLook, version: page.version,
-            files: files, start: page.start, overrides: Dictionary(page.values.map { ($0.name, $0.literal) }) { first, _ in first },
+            files: files, others: others, unread: unread, start: page.start, overrides: Dictionary(page.values.map { ($0.name, $0.literal) }) { first, _ in first },
             items: Self.sorted(page.items), canUndo: page.canUndo, canRedo: page.canRedo
         )
     }
+
+    /// Whether a file is the text of a model. Anything else is for the engine to read.
+    nonisolated static func isText(_ path: String, startingIn start: String) -> Bool { modelPath(path: path) == path || path == start }
 
     /// The first is the project's own model. The others come in no order that says anything, so they go by their names.
     private static func sorted(_ items: [SceneItem]) -> [SceneItem] {
@@ -286,6 +304,9 @@ actor SceneKeeper {
             by: author.map(agent(for:)), view: view, version: proposal.version, read: proposal.read, change: proposal.change
         )
     }
+
+    /// Nobody wants it any more.
+    func drop(_ proposal: SceneProposal) { drop(proposal.camera) }
 
     private func drop(_ camera: UInt32) {
         stills.remove(camera)

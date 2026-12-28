@@ -443,12 +443,12 @@ final class AgentSession {
         // Many of these are about the screen, so they are for the project on it.
         guard !request.isForAssistant, request.pictures.isEmpty, app.agent === self else { return false }
         let document = self.document
-        let base = document?.revision ?? 0
+        let (base, version) = (document?.revision ?? 0, document?.version)
         let command = await QuickCommand.reading(of: request.words, in: app, within: patience)
         guard !Task.isCancelled, self.document === document else { return true }
         // Something else was changed meanwhile, and “undo” would take that back.
         guard app.agent === self, let command, editIsCurrent(base: base, current: document?.revision ?? 0) else { return false }
-        guard let said = await app.obey(command) else { return Task.isCancelled }
+        guard let said = await app.obey(command, at: version) else { return Task.isCancelled }
         reply = said
         obeyed = Obeyed(request: request)
         if let document, changesModel(command: command.command) {
@@ -1071,7 +1071,7 @@ final class AgentSession {
         // Another model may have heard some of it already, and not have answered.
         messages.append(["role": "user", "content": .array([words] + memory + request.pictures.map(\.block) + heard.flatMap(\.blocks))])
         let isBrief = ModelCatalog.isOnDevice(pick.model) && pack.profile(for: pick.model)?.pictures == false
-        var work = TurnWork(base: self.document?.revision ?? 0, isBrief: isBrief, isLeading: team != nil)
+        var work = TurnWork(base: self.document?.revision ?? 0, version: self.document?.version ?? "", isBrief: isBrief, isLeading: team != nil)
         // Nothing is said in a project before there is one.
         work.author = (self.document?.newestRequest ?? unsaid.last?.id).map { SceneAuthor(name: SceneAuthor.assistant, request: $0) }
         var state = turnInitial()

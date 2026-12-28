@@ -95,7 +95,7 @@ extension AgentTool {
         switch self {
         case .lookAtModel: .look
         case .readModel, .lookUpLibrary: .read
-        case .writeModel, .writeExactModel, .writeAssembly, .editModel, .setParameters, .writeFeatures, .placeBeside, .changeThing, .undo, .history: .change
+        case .writeModel, .writeExactModel, .writeAssembly, .editModel, .setParameters, .writeFeatures, .placeBeside, .changeThing, .history: .change
         case .createProject, .openProject, .renameProject, .pinProject, .show, .setAppearance, .setChoices, .setInstructions: .steer
         }
     }
@@ -105,10 +105,10 @@ extension AgentTool {
         among(several: roleUses(topology: topology, role: role.rawValue))
     }
 
-    /// Those of one agent among several. None of them can take a change back, because the newest one may be another's, or go to
+    /// Those of one agent among several. None of them can go back in the history, because the newest step may be another's, or go to
     /// another idea, because they all work on the one that is open.
     private static func among(several grants: UInt16) -> [AgentTool] {
-        allCases.filter { $0 != .writeFeatures && $0 != .undo && $0 != .history && permits(grants: grants, needs: permissionBit(permission: $0.needs)) }
+        allCases.filter { $0 != .writeFeatures && $0 != .history && permits(grants: grants, needs: permissionBit(permission: $0.needs)) }
     }
 }
 

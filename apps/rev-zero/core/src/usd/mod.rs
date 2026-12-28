@@ -139,7 +139,8 @@ impl Usd {
 
         let child = match input.planner.plan_within(source, &overrides, input.files, stop) {
             Ok(child) => child,
-            Err(EngineError::Cancelled) => return Err(EngineError::Cancelled),
+            // It says nothing about the part, so an assembly without it must not be kept as what the files make.
+            Err(error @ (EngineError::Cancelled | EngineError::Internal { .. })) => return Err(error),
             // One broken part must not take the others off the screen.
             Err(error) => {
                 plan.errors.push(place(&format!("“{source}”: {error}")));

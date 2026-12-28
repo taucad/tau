@@ -71,6 +71,10 @@ struct Holder {
     /// What is known of each shape on the graphics card.
     known: HashMap<ShapeKey, Arc<CardShape>>,
     card: Vec<OnCard>,
+    /// Whether kernels ran since the store was brought within its budget.
+    worked: bool,
+    /// The free space of the disk, when somebody asked for the store to be tidied.
+    tidies: Option<u64>,
 }
 
 impl Names for Holder {
@@ -153,7 +157,11 @@ impl Owner for Holder {
     }
 
     fn make_room(&mut self, surfaces: &Vec<Surface<Self>>) {
-        self.engine.make_room(&in_use(surfaces));
+        let in_use = in_use(surfaces);
+        self.engine.make_room(&in_use, std::mem::take(&mut self.worked));
+        if let Some(free) = self.tidies.take() {
+            self.engine.tidy(free, &in_use);
+        }
     }
 }
 
@@ -233,7 +241,9 @@ pub struct SceneView {
 
 impl SceneView {
     pub fn new(engine: Arc<SceneEngine>) -> SceneView {
-        SceneView { state: Surfaces::default(), holder: Holder { engine, shown: HashMap::new(), known: HashMap::new(), card: Vec::new() } }
+        let (shown, known) = (HashMap::new(), HashMap::new());
+        let holder = Holder { engine, shown, known, card: Vec::new(), worked: false, tidies: None };
+        SceneView { state: Surfaces::default(), holder }
     }
 
     fn step(&mut self, happened: Happened<Holder>) -> Option<Work> {
@@ -279,6 +289,7 @@ impl SceneView {
 
     /// The work that was given out last is done. An export is for the caller, who has the file already.
     pub fn done(&mut self, done: Done) -> Option<Work> {
+        self.holder.worked = true;
         let happened = match done {
             Done::Look { reading, looked } => {
                 self.holder.engine.keep_look(&looked);
@@ -309,9 +320,10 @@ impl SceneView {
         std::mem::take(&mut self.holder.card)
     }
 
-    /// What the surfaces rest on, which stays when the store is tidied.
-    pub fn in_use(&self) -> InUse {
-        in_use(&self.state.surfaces)
+    /// Deletes stored geometry that no surface rests on, as soon as no job runs: a build leaves out what the store had.
+    pub fn tidy(&mut self, free: u64) -> Option<Work> {
+        self.holder.tidies = Some(free);
+        self.step(Happened::Changed)
     }
 
     /// Whether every item of a surface was looked at as it is now, and draws what it wants if that can be had.

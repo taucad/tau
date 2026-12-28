@@ -27,6 +27,8 @@ type SceneEvent = Event<Register, Value>;
 type SceneRecord = Record<Register, Value>;
 
 const MAGIC: &[u8; 8] = b"rev0log1";
+/// What a log begins with, whatever its version. The last byte says which.
+const LOG: &[u8] = MAGIC.split_at(7).0;
 /// In front of every record: its length and its digest.
 const HEADER: usize = 4 + 32;
 
@@ -85,6 +87,11 @@ fn unframed(bytes: &[u8]) -> Option<(&[u8], &[u8])> {
     let (digest, rest) = rest.split_first_chunk::<32>()?;
     let (inside, rest) = rest.split_at_checked(usize::try_from(u32::from_be_bytes(*length)).ok()?)?;
     (Sha256::digest(inside)[..] == digest[..]).then_some((inside, rest))
+}
+
+/// Whether a whole record is somewhere behind the first byte. Half a record has none, so then more than that was lost.
+fn holds_more(bytes: &[u8]) -> bool {
+    (1..bytes.len()).any(|at| unframed(&bytes[at..]).is_some_and(|(inside, _)| !inside.is_empty()))
 }
 
 /// Writes a file beside its place and renames it into it, so it is there whole or not at all.
@@ -298,10 +305,28 @@ pub struct Reply {
     pub touched: Vec<Register>,
 }
 
+/// What the plain files of a project were written from.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Copied {
+    pub version: Version,
+    /// What they held when that was done, or `None` when it was not finished.
+    pub held: Option<Vec<(Register, Value)>>,
+}
+
+/// What the disk had no room for when the project was opened. It is written before anything else is.
+#[derive(Default)]
+struct Owed {
+    /// The end that the log could not be read past.
+    cut: Vec<u8>,
+    contents: Vec<Address>,
+    frames: Vec<u8>,
+}
+
 /// A project's scene. There is one for a project at a time, and it answers one ask after the other.
 pub struct SceneLog {
     folder: PathBuf,
-    log: File,
+    /// `None` while the disk has no room to begin one.
+    log: Option<File>,
     /// Where the last whole record ends.
     end: u64,
     /// Whether something may be behind `end`, because a record could not be written.
@@ -313,19 +338,28 @@ pub struct SceneLog {
     actors: HashMap<Actor, String>,
     /// Contents that the draft names and no record does, by their addresses.
     texts: HashMap<Address, Vec<u8>>,
+    owed: Owed,
+    /// Whether records that were answered for could not be read when the project was opened.
+    lost: bool,
 }
 
 impl SceneLog {
     /// Opens the scene in a folder, or starts one there. `fresh` is the name of a step, for a draft that the app left
     /// behind when it was stopped.
     pub fn open(folder: PathBuf, fresh: Step) -> Result<SceneLog, SceneError> {
-        fs::create_dir_all(folder.join("contents")).map_err(SceneError::Unreadable)?;
         let path = folder.join("log");
-        if !path.try_exists().map_err(SceneError::Unreadable)? {
-            put(&path, MAGIC, true).map_err(SceneError::NotRecorded)?;
-        }
-        let bytes = fs::read(&path).map_err(SceneError::Unreadable)?;
-        let Some((MAGIC, mut rest)) = bytes.split_first_chunk::<8>() else { return Err(SceneError::Unknown) };
+        let bytes = match fs::read(&path) {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+            read => read.map_err(SceneError::Unreadable)?,
+        };
+        let mut rest = match bytes.split_first_chunk::<8>() {
+            // A later version of the app wrote it. Any other beginning than ours is damage, and the records say so themselves.
+            Some((magic, _)) if magic != MAGIC && magic.starts_with(LOG) && magic[7].is_ascii_digit() => {
+                return Err(SceneError::Unknown);
+            }
+            Some((_, rest)) => rest,
+            None => &bytes,
+        };
         let (mut events, mut state) = (Events::default(), SceneState::default());
         let (mut views, mut actors) = (HashMap::new(), HashMap::new());
         while let Some((entered, behind)) = unframed(rest) {
@@ -348,15 +382,13 @@ impl SceneLog {
                 views.insert(started.name, name);
             }
         }
-        let end = (bytes.len() - rest.len()) as u64;
-        if !rest.is_empty() {
-            // Most often half a record that the app was stopped in. It is kept, in case it is more than that.
-            put(&folder.join(format!("cut-{end}")), rest, true).map_err(SceneError::NotRecorded)?;
-        }
-        let log = File::options().write(true).open(&path).map_err(SceneError::Unreadable)?;
-        let torn = !rest.is_empty();
-        let mut scene = SceneLog { folder, log, end, torn, events, state, views, actors, texts: HashMap::new() };
-        scene.mend().map_err(SceneError::NotRecorded)?;
+        // Most often half a record that the app was stopped in. It is kept, in case it is more than that.
+        let owed = Owed { cut: rest.to_vec(), ..Owed::default() };
+        let (end, torn, lost) = ((bytes.len() - rest.len()) as u64, !rest.is_empty(), holds_more(rest));
+        let texts = HashMap::new();
+        let mut scene = SceneLog { folder, log: None, end, torn, events, state, views, actors, texts, owed, lost };
+        // The project opens on a full disk as well. The next record tries all of this again before anything else.
+        let _ = scene.mend();
         scene.sit_down(fresh)?;
         Ok(scene)
     }
@@ -379,6 +411,11 @@ impl SceneLog {
             Err(SceneError::NotRecorded(_)) => Ok(()),
             done => done.map(|_| ()),
         }
+    }
+
+    /// Whether the history had more in it than could be read. What the project's plain files have of it is not lost.
+    pub fn has_lost(&self) -> bool {
+        self.lost
     }
 
     pub fn state(&self) -> &SceneState {
@@ -471,24 +508,32 @@ impl SceneLog {
         find_view(&self.state.views, view).is_some_and(|shown| !redo_plan(&self.events, shown.newest).is_empty())
     }
 
-    /// What the plain files of the project held when they were last written from the scene, with the version that they
-    /// were written from, or `None` when that is not known or was not finished.
-    pub fn copied(&self) -> Option<(Version, Vec<(Register, Value)>)> {
+    /// What the plain files of the project were last written from, or `None` when that is not known.
+    pub fn copied(&self) -> Option<Copied> {
         let saved = fs::read(self.folder.join("copy")).ok()?;
-        read_all(unframed(&saved)?.0)
+        let (version, held) = read_all(unframed(&saved)?.0)?;
+        Some(Copied { version, held })
     }
 
-    /// Say that the plain files are about to be written, with `None`, or that they now hold this.
-    pub fn set_copied(&self, copied: Option<&(Version, Vec<(Register, Value)>)>) -> Result<(), SceneError> {
-        let path = self.folder.join("copy");
-        let done = match copied {
-            Some(copied) => framed(&bytes_of(copied)).and_then(|frame| put(&path, &frame, true)),
-            None => match fs::remove_file(&path) {
-                Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error),
-                _ => File::open(&self.folder).and_then(|folder| folder.sync_all()),
-            },
-        };
-        done.map_err(SceneError::NotRecorded)
+    /// Say that the plain files are about to be written from a version, or that they hold it now.
+    pub fn set_copied(&mut self, copied: Copied) -> Result<(), SceneError> {
+        if !self.owed.frames.is_empty() {
+            // It would name a version that the log does not have.
+            self.write(Vec::new()).map_err(SceneError::NotRecorded)?;
+        }
+        let written = framed(&bytes_of(&(copied.version, copied.held)));
+        let written = written.and_then(|frame| put(&self.folder.join("copy"), &frame, true));
+        // The name has to be on disk before the files that it speaks of.
+        written.and_then(|()| File::open(&self.folder)?.sync_all()).map_err(SceneError::NotRecorded)
+    }
+
+    /// Puts back a content that the scene names and does not have, or has damaged.
+    pub fn mend_content(&self, bytes: &[u8]) {
+        let address = address_of(bytes);
+        if self.content(address).is_none() {
+            // Without room for it the plain file has it still, and the next opening tries again.
+            let _ = put(&self.content_path(address), bytes, true);
+        }
     }
 
     /// Answers one ask. `contents` are the files and pictures that its values name and the scene may not have yet, and
@@ -502,6 +547,30 @@ impl SceneLog {
         contents: Vec<Vec<u8>>,
         name: Option<String>,
         fresh: Fresh,
+    ) -> Result<Reply, SceneError> {
+        self.answer(who, ask, contents, name, fresh, false)
+    }
+
+    /// Takes in what the plain files hold. Without room on the disk it is recorded with the next ask, and until then the
+    /// plain files have it.
+    pub fn take_in(
+        &mut self,
+        who: Who,
+        ask: Ask<Register, Value>,
+        contents: Vec<Vec<u8>>,
+        fresh: Fresh,
+    ) -> Result<Reply, SceneError> {
+        self.answer(who, ask, contents, None, fresh, true)
+    }
+
+    fn answer(
+        &mut self,
+        who: Who,
+        ask: Ask<Register, Value>,
+        contents: Vec<Vec<u8>>,
+        name: Option<String>,
+        fresh: Fresh,
+        can_wait: bool,
     ) -> Result<Reply, SceneError> {
         let sound = match &ask {
             Ask::Propose { writes, .. } => writes.iter().all(|(register, value)| register.takes(value.as_ref())),
@@ -534,7 +603,13 @@ impl SceneLog {
         if !record.is_empty() {
             let name = name.filter(|_| record.started.is_some());
             let entered = Entered::Record { record, name };
-            self.keep(&lasting, &brought).and_then(|()| self.append(&entered)).map_err(SceneError::NotRecorded)?;
+            match self.keep(&lasting, &brought).and_then(|()| self.append(&entered)) {
+                Err(_) if can_wait => {
+                    self.owed.frames.extend(framed(&bytes_of(&entered)).map_err(SceneError::NotRecorded)?);
+                    self.owed.contents.extend(lasting.iter().filter(|address| brought.contains_key(address)));
+                }
+                kept => kept.map_err(SceneError::NotRecorded)?,
+            }
             if let Entered::Record { record, name } = entered {
                 if let Some((started, name)) = record.started.zip(name) {
                     self.views.insert(started.name, name);
@@ -544,7 +619,9 @@ impl SceneLog {
                 }
             }
         }
-        brought.retain(|address, _| drafted.contains(address) && !self.content_path(*address).exists());
+        brought.retain(|address, _| {
+            self.owed.contents.contains(address) || drafted.contains(address) && !self.content_path(*address).exists()
+        });
         self.texts = brought;
         let moved = state.front != self.state.front || state.draft != self.state.draft;
         self.state = state;
@@ -568,29 +645,61 @@ impl SceneLog {
         if new { File::open(self.folder.join("contents"))?.sync_all() } else { Ok(()) }
     }
 
-    /// Cuts the log back to its last whole record.
-    fn mend(&mut self) -> std::io::Result<()> {
+    /// Makes the log what it is taken for: there, and with nothing behind its last whole record.
+    fn mend(&mut self) -> std::io::Result<&mut File> {
+        if self.log.is_none() {
+            fs::create_dir_all(self.folder.join("contents"))?;
+            let path = self.folder.join("log");
+            if self.end == 0 && self.owed.cut.is_empty() {
+                put(&path, MAGIC, true)?;
+                self.end = MAGIC.len() as u64;
+            }
+            self.log = Some(File::options().write(true).open(&path)?);
+        }
+        if !self.owed.cut.is_empty() {
+            // An end that was kept before is never written over.
+            let free = (0..).map(|count| self.folder.join(format!("cut-{}-{count}", self.end)));
+            let free = free.into_iter().find(|path| !path.exists());
+            put(&free.ok_or(std::io::ErrorKind::AlreadyExists)?, &self.owed.cut, true)?;
+            self.owed.cut = Vec::new();
+        }
+        let log = self.log.as_mut().ok_or(std::io::ErrorKind::NotFound)?;
         if self.torn {
-            self.log.set_len(self.end)?;
-            self.log.sync_all()?;
+            log.set_len(self.end)?;
+            if self.end == 0 {
+                // Not even its beginning was whole.
+                log.seek(SeekFrom::Start(0))?;
+                log.write_all(MAGIC)?;
+            }
+            log.sync_all()?;
+            self.end = self.end.max(MAGIC.len() as u64);
             self.torn = false;
         }
-        Ok(())
+        Ok(log)
     }
 
     fn append(&mut self, entered: &Entered) -> std::io::Result<()> {
-        let frame = framed(&bytes_of(entered))?;
+        self.write(framed(&bytes_of(entered))?)
+    }
+
+    /// Writes what is owed and then this.
+    fn write(&mut self, frame: Vec<u8>) -> std::io::Result<()> {
         // Nothing ever follows half a record.
         self.mend()?;
+        self.keep(&self.owed.contents, &self.texts)?;
+        // What was owed and this are one piece of writing, so there is no telling them apart when it fails.
+        let frames = [&self.owed.frames[..], &frame].concat();
+        let end = self.end;
         self.torn = true;
-        let written = self
-            .log
-            .seek(SeekFrom::Start(self.end))
-            .and_then(|_| self.log.write_all(&frame))
-            .and_then(|()| self.log.sync_data());
+        let written = self.log.as_mut().ok_or(std::io::ErrorKind::NotFound.into()).and_then(|log| {
+            log.seek(SeekFrom::Start(end))?;
+            log.write_all(&frames)?;
+            log.sync_data()
+        });
         if written.is_ok() {
-            self.end += frame.len() as u64;
+            self.end += frames.len() as u64;
             self.torn = false;
+            self.owed = Owed::default();
         } else {
             // When this fails too, the next record tries it again before anything else.
             let _ = self.mend();

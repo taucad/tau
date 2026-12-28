@@ -30,6 +30,7 @@ use crate::parts::DisplayMode;
 use crate::protocol::scene::*;
 use crate::protocol::storage_budget;
 use crate::reads::{Digest, Files, Planner, Recorder, surface};
+use crate::scene_draw::picture_path;
 use crate::saved::{
     color_in, finish_in, finish_out, handle_in, handle_out, mode_in, mode_out, picture_in, picture_out,
 };
@@ -81,6 +82,10 @@ impl Files for VersionFiles {
         digest[..16].copy_from_slice(&front.to_be_bytes());
         digest[16..].copy_from_slice(&back.to_be_bytes());
         Some(digest)
+    }
+
+    fn is_whole(&self) -> bool {
+        !self.lost.load(Ordering::Relaxed)
     }
 }
 
@@ -258,7 +263,7 @@ enum Key {
 #[derive(Debug)]
 enum Body {
     Register(Option<Value>),
-    Offer(Vec<String>),
+    Offer(Result<Vec<String>, String>),
     Run(Result<Arc<Model>, String>),
     Item(ItemLook),
 }
@@ -358,7 +363,7 @@ impl Body {
             }
             Body::Offer(names) => {
                 w.u8(1);
-                w.texts(names);
+                result_out(w, names, |w, names| w.texts(names));
             }
             Body::Run(model) => {
                 w.u8(2);
@@ -380,7 +385,7 @@ impl Body {
         let model = |r: &mut Reader<'_>| result_in(r, |r| Model::decode(r).map(Arc::new));
         match r.u8()? {
             0 => thing(r).map(Body::Register),
-            1 => r.texts().map(Body::Offer),
+            1 => result_in(r, |r| r.texts()).map(Body::Offer),
             2 => model(r).map(Body::Run),
             3 => Some(Body::Item(ItemLook {
                 file: r.text()?,
@@ -864,7 +869,9 @@ impl SceneEngine {
     }
 
     /// Makes room for what comes, between two looks or builds. Call it after each.
-    pub fn make_room(&self, in_use: &InUse) {
+    ///
+    /// `worked` says that kernels ran since the last call. Only then do the steps that they keep grow older.
+    pub fn make_room(&self, in_use: &InUse, worked: bool) {
         let mut writable = self.store.is_some();
         self.thin_out(in_use);
         loop {
@@ -886,7 +893,9 @@ impl SceneEngine {
                 break;
             }
         }
-        self.planner.trim(usize::try_from(self.cache_bytes.saturating_sub(self.in_memory())).unwrap_or(usize::MAX));
+        if worked {
+            self.planner.trim(usize::try_from(self.cache_bytes.saturating_sub(self.in_memory())).unwrap_or(usize::MAX));
+        }
     }
 
     /// Keeps the number of facts about one key within bounds.
@@ -1123,11 +1132,11 @@ impl Version<'_> {
             Ok(controls) => {
                 let mut seen = HashSet::new();
                 let names = controls.into_iter().map(|control| control.name).filter(|name| seen.insert(name.clone()));
-                Ran::Answer(Body::Offer(names.collect()))
+                Ran::Answer(Body::Offer(Ok(names.collect())))
             }
             // The run of the same file says what is wrong with it.
-            Err(Trouble::Answer(_)) => Ran::Answer(Body::Offer(Vec::new())),
-            Err(Trouble::Passing(_)) => Ran::Passing(Body::Offer(Vec::new())),
+            Err(Trouble::Answer(_)) => Ran::Answer(Body::Offer(Ok(Vec::new()))),
+            Err(Trouble::Passing(reason)) => Ran::Passing(Body::Offer(Err(reason))),
         }
     }
 
@@ -1142,7 +1151,17 @@ impl Version<'_> {
             }
             plan
         });
-        match ran.map(|plan| Model::of(&plan)) {
+        let model = ran.map(|plan| {
+            let mut model = Model::of(&plan)?;
+            for picture in &mut model.pictures {
+                // Whoever fetches it later looks at another version. A picture of the app's own keeps its path.
+                if let Some(Value::Content(content)) = self.reading.value(&Register::File(picture.path.clone())) {
+                    picture.path = picture_path(content);
+                }
+            }
+            Ok(model)
+        });
+        match model {
             Ok(model) => Ran::Answer(Body::Run(model.map(Arc::new))),
             Err(Trouble::Answer(reason)) => Ran::Answer(Body::Run(Err(reason))),
             Err(Trouble::Passing(reason)) => Ran::Passing(Body::Run(Err(reason))),
@@ -1158,8 +1177,12 @@ impl Version<'_> {
         };
         let offer = ask(&Key::Offer(file.clone()));
         let names = match offer.body.as_deref() {
-            Some(Body::Offer(names)) => names.as_slice(),
-            _ => &[],
+            Some(Body::Offer(Ok(names))) => names.as_slice(),
+            // Without its controls nobody knows which values it is to have, and a model without them is another model.
+            Some(Body::Offer(Err(reason))) => {
+                return Body::Item(ItemLook { file, values: Vec::new(), model: Err(reason.clone()) });
+            }
+            _ => return Body::Item(ItemLook { file, values: Vec::new(), model: Err(TOO_DEEP.to_owned()) }),
         };
         let mut values = Vec::new();
         for name in names {

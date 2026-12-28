@@ -100,6 +100,8 @@
 (*            "union":    that event and every event of the alternative    *)
 (*            "writes":   one event, and care looks only at the registers  *)
 (*                        the alternative changed, not at what it read     *)
+(*            "reads only": one event, and care looks only at what the     *)
+(*                        alternative read and did not change              *)
 (*            "forgets":  one event that does not keep what the            *)
 (*                        alternative read, so care misses it when the     *)
 (*                        target is itself taken in later                  *)
@@ -426,7 +428,8 @@ Adopt(a, x, t, careful) ==
          depends == IF Adoption = "writes" THEN touched ELSE touched \cup ReadBy(x)
          extra == IF Adoption = "union" THEN ver[x] ELSE {}
          S == ver[t] \cup extra \cup {NewId}
-     IN /\ careful => \A r \in depends : ours[r] \in {start[r], theirs[r]}
+         asked == IF Adoption = "reads only" THEN depends \ touched ELSE depends
+     IN /\ careful => \A r \in asked : ours[r] \in {start[r], theirs[r]}
         /\ ~Held(t, touched \cup depends)
         /\ IF W = {}
            THEN UNCHANGED <<ev, ver, okAdopt, okUndo>>
@@ -583,6 +586,12 @@ CarefulIsFresh == \A a \in Ids : ev[a].note.careful => Sound(a)
 \* "care": an agent never brings in work that was worked out from a value the target has replaced. Only
 \* the person can decide that.
 AgentsTakeInWithCare == \A a \in Ids : (ev[a].right = "adopt" /\ ev[a].by # Person) => Sound(a)
+
+\* What a careful taking in replaces was as the alternative found it when it was started. So nothing that was set in the
+\* target since then is lost without the person's word.
+CarefulKeepsNewer ==
+  \A a \in Ids : (ev[a].right = "adopt" /\ (ev[a].note.careful \/ ev[a].by # Person)) =>
+    \A r \in ev[a].regs : Val(ev[a].on, r) = Val(ev[a].base, r)
 
 \* Every proposal gets its answer.
 Decided == <>[](props = {})

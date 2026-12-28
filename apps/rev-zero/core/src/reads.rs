@@ -27,6 +27,10 @@ pub(crate) trait Files: Send + Sync {
     fn read(&self, path: &str) -> Option<Arc<[u8]>>;
     /// Identifies what `read` would answer. `None` when there is no such file.
     fn digest(&self, path: &str) -> Option<Digest>;
+    /// Whether `read` gave the bytes that `digest` names each time so far. A plan made without some of them is not kept.
+    fn is_whole(&self) -> bool {
+        true
+    }
 }
 
 /// The path that `path` names when a file in the folder `from` says it. `None` when it leaves the
@@ -151,6 +155,10 @@ impl Files for Recorder {
         self.note(path, digest);
         digest
     }
+
+    fn is_whole(&self) -> bool {
+        self.files.is_whole()
+    }
 }
 
 fn lock<T: Default>(value: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -269,7 +277,7 @@ impl Planner {
         let reads = Arc::new(recorder.reads());
         let mut memo = lock(&self.memo);
         memo.planned += 1;
-        if let Ok(plan) = &plan {
+        if let Some(plan) = plan.as_ref().ok().filter(|_| files.is_whole()) {
             let last_used = memo.build;
             memo.kept.push(Kept {
                 path: path.to_owned(),

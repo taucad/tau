@@ -561,6 +561,9 @@ final class AppModel {
             throw AppError.left
         }
         await document.saveNow()
+        if document.hasLost {
+            problem = "Some of the history of “\(project.name)” was damaged and could not be read. The model is as its files have it. Ideas and things beside it may be missing."
+        }
         document.onRest = { [weak self] document in
             guard let scene = document.scene, await self?.picture(scene, of: document.id) == true else { return }
             document.isPictured = true

@@ -125,13 +125,13 @@ actor ProjectStore {
     /// Write what changed. The paths come from `modelPath`, so they stay in the project's folder.
     ///
     /// `nextPart` gives the order, so that stopping in between leaves a file too many and never one too few.
-    func save(_ project: Project, writing files: [String: String], removing gone: [String]) throws {
+    func save(_ project: Project, writing files: [String: Data], removing gone: [String]) throws {
         let folder = folder(project.id)
         let parts = ProjectParts(project, in: folder)
         var part = nextPart(after: nil)
         while let now = part {
             switch now {
-            case .model: for (path, text) in files { try ProjectParts.write(Data(text.utf8), to: folder.appending(path: path)) }
+            case .model: for (path, bytes) in files { try ProjectParts.write(bytes, to: folder.appending(path: path)) }
             case .leftovers: for path in gone + parts.leftovers { try ProjectParts.remove(folder.appending(path: path)) }
             default: try parts.write(now)
             }

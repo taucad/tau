@@ -91,4 +91,13 @@ describe('LinkedAccount', () => {
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
     expect(authState.unlinkAccount).not.toHaveBeenCalled();
   });
+
+  it('should not ask Claude for details its expired token can no longer read', () => {
+    authState.accountInfo.mockReturnValue({ data: undefined, isPending: true });
+    render(<LinkedAccount account={{ ...githubAccount, providerId: 'claude' }} provider='claude' />);
+
+    expect(authState.accountInfo).toHaveBeenLastCalledWith({}, { query: { accountId: 'account-1' }, enabled: false });
+    expect(screen.getByText('Claude')).toBeInTheDocument();
+    expect(screen.getByText('Linked')).toBeInTheDocument();
+  });
 });

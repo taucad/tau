@@ -2,7 +2,8 @@ import type { BetterAuthOptions, LogLevel as BetterAuthLogLevel, ModelNames } fr
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { APIError, createAuthMiddleware, createEmailVerificationToken } from 'better-auth/api';
 import { apiKey } from '@better-auth/api-key';
-import { bearer, magicLink, oneTimeToken } from 'better-auth/plugins';
+import { bearer, genericOAuth, magicLink, oneTimeToken } from 'better-auth/plugins';
+import type { GenericOAuthConfig } from 'better-auth/plugins';
 import type { ConfigService } from '@nestjs/config';
 import type { LogLevel } from '@nestjs/common';
 import { ConflictException, Logger } from '@nestjs/common';
@@ -19,6 +20,7 @@ import { staticAuthConfig } from '#config/auth-static.config.js';
 import { cliDeviceAuthorization } from '#config/cli-device-authorization.js';
 import { desktopOauthProvider, desktopTokenPolicy } from '#config/desktop-oauth.js';
 import { appleProviderOptions, readAppleSignIn, revokeAppleAuthorization } from '#config/apple-sign-in.js';
+import { requireClaudeIssuer } from '#config/oidc-sign-in.js';
 import { revokeDesktopSignIns } from '#desktop-sign-ins.js';
 import { authUserIdOf } from '#auth-identity.js';
 import type { UserId } from '@taucad/types/user-id';
@@ -188,6 +190,8 @@ type BetterAuthConfigOptions = {
   deletionHooks?: readonly AccountDeletionHook[] | undefined;
   /** Shared rate-limit counter; without it Better Auth counts in this process only. */
   rateLimitStore?: AuthRateLimitStore | undefined;
+  /** Sign in with ChatGPT and Claude, from `resolveOidcProviders`; none by default. */
+  oidcProviders?: readonly GenericOAuthConfig[] | undefined;
 };
 
 /**
@@ -256,6 +260,8 @@ export function getBetterAuthConfig(options: BetterAuthConfigOptions): BetterAut
     // Tau Desktop sign-in (desktop sign-in execution plan DSI-1) — must mirror auth.ts at these indexes.
     desktopOauthProvider(frontendURL),
     desktopTokenPolicy(),
+    genericOAuth({ config: [...(options.oidcProviders ?? [])] }),
+    requireClaudeIssuer(buildFrontendSignInUrl({ frontendURL })),
     // `bearer()` stays LAST (see auth.ts).
     // Only signed session tokens (`token.signature`): a session row alone never authenticates.
     bearer({ requireSignature: true }),

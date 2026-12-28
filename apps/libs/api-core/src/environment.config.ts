@@ -308,6 +308,12 @@ export const environmentSchemaBase = z.object({
       .refine((value) => value.includes('-----BEGIN PRIVATE KEY-----'), 'must be the PEM text of an Apple .p8 key')
       .optional(),
   ),
+  // Sign in with ChatGPT and Sign in with Claude: the client each vendor issues for this environment. Unset or empty
+  // leaves the provider off. An OpenAI public client has no secret; Claude's client always has one.
+  CHATGPT_CLIENT_ID: unsetWhenEmpty(z.string().optional()),
+  CHATGPT_CLIENT_SECRET: unsetWhenEmpty(z.string().optional()),
+  CLAUDE_CLIENT_ID: unsetWhenEmpty(z.string().optional()),
+  CLAUDE_CLIENT_SECRET: unsetWhenEmpty(z.string().optional()),
 
   // Email delivery
   RESEND_API_KEY: z.string().default(''),
@@ -696,6 +702,22 @@ export const environmentSchema = environmentSchemaBase.superRefine((data, contex
         path: [key],
       });
     }
+  }
+
+  if (data.CHATGPT_CLIENT_SECRET !== undefined && data.CHATGPT_CLIENT_ID === undefined) {
+    context.addIssue({
+      code: 'custom',
+      message: 'CHATGPT_CLIENT_ID is required when CHATGPT_CLIENT_SECRET is set',
+      path: ['CHATGPT_CLIENT_ID'],
+    });
+  }
+
+  if ((data.CLAUDE_CLIENT_ID === undefined) !== (data.CLAUDE_CLIENT_SECRET === undefined)) {
+    context.addIssue({
+      code: 'custom',
+      message: 'CLAUDE_CLIENT_ID and CLAUDE_CLIENT_SECRET must be set together',
+      path: [data.CLAUDE_CLIENT_ID === undefined ? 'CLAUDE_CLIENT_ID' : 'CLAUDE_CLIENT_SECRET'],
+    });
   }
 
   if (data.TAU_CLOUD_ENABLED) {

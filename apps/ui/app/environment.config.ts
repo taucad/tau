@@ -124,6 +124,17 @@ const environmentSchema = z.preprocess(
       .optional()
       .transform((value) => (value === undefined ? false : /^(1|true)$/i.test(value)))
       .describe('Show Sign in with Apple. Needs the APPLE_* values on the API. Default false.'),
+    /** Show Sign in with ChatGPT and Claude. Tau Cloud sets each with the API's client, as for Apple. */
+    TAU_CHATGPT_SIGN_IN_ENABLED: z
+      .string()
+      .optional()
+      .transform((value) => (value === undefined ? false : /^(1|true)$/i.test(value)))
+      .describe('Show Sign in with ChatGPT. Needs the CHATGPT_* values on the API. Default false.'),
+    TAU_CLAUDE_SIGN_IN_ENABLED: z
+      .string()
+      .optional()
+      .transform((value) => (value === undefined ? false : /^(1|true)$/i.test(value)))
+      .describe('Show Sign in with Claude. Needs the CLAUDE_* values on the API. Default false.'),
     /**
      * The managed acquisition profile (`TAU_ACQUISITION`). `locked` keeps the editor's type acquisition to the static
      * types, with no request. Only unset, empty or `open` is `open`; any other value is `locked`, so a typo never
@@ -194,6 +205,8 @@ const baseClientEnvironmentKeys = [
   'TAU_DEBUG',
   'TAU_GIT_REMOTE_ALLOW_PRIVATE',
   'TAU_APPLE_SIGN_IN_ENABLED',
+  'TAU_CHATGPT_SIGN_IN_ENABLED',
+  'TAU_CLAUDE_SIGN_IN_ENABLED',
   'TAU_ACQUISITION',
   'TAU_E2E_RUN_TIMING_SCALE',
   'NODE_ENV',

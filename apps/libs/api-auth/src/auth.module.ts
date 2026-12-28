@@ -7,6 +7,7 @@ import { betterAuth } from 'better-auth';
 import type { FastifyReply as Reply, FastifyRequest as Request } from 'fastify';
 import { FastifyAdapter } from '@nestjs/platform-fastify';
 import { getBetterAuthConfig } from '#config/better-auth.config.js';
+import { resolveOidcProviders } from '#config/oidc-sign-in.js';
 import { authInstanceKey, hookKey, beforeHookKey, afterHookKey } from '#auth.constant.js';
 import { DatabaseModule, DatabaseService } from '@taucad/api-database';
 import { AuthService } from '#auth.service.js';
@@ -96,6 +97,7 @@ export class AuthModule implements NestModule, OnModuleInit {
             closure,
             deletionHooks,
             rateLimitStore,
+            oidcProviders: await resolveOidcProviders(configService),
           }),
         );
       },

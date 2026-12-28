@@ -24,7 +24,7 @@ use crate::scene_build::{Mended, Model, Reading, SceneEngine};
 use crate::scene_draw::{CardShape, compose, picture_content};
 use crate::scene_log::{Contents, SceneError, SceneLog, address_of};
 use crate::scene_view::{Done, Export, OnCard, SceneView, SurfaceName, Trouble, Work};
-use crate::source::{Parameter, ParameterOverride};
+use crate::source::{Parameter, ParameterOverride, is_same};
 
 #[derive(uniffi::Error, thiserror::Error, Clone, Debug, PartialEq, Eq)]
 pub enum SceneFault {
@@ -808,6 +808,14 @@ impl Owner {
     }
 }
 
+/// Whether a register has this value already. The plain files say `2.5` for `2.50`, which nobody has changed.
+fn holds(register: &Register, held: Option<&Value>, value: &Value) -> bool {
+    match (register, held, value) {
+        (Register::Parameter { .. }, Some(Value::Text(held)), Value::Text(value)) => is_same(held, value),
+        _ => held == Some(value),
+    }
+}
+
 /// What changed in the plain files since the app wrote them. An older version of the app may have worked on them, or
 /// another program.
 fn outside(copied: &[(Register, Value)], found: &[(Register, Value)]) -> Vec<Entry<Register, Value>> {
@@ -816,7 +824,7 @@ fn outside(copied: &[(Register, Value)], found: &[(Register, Value)]) -> Vec<Ent
     };
     let gone =
         copied.iter().filter(|(register, _)| find(found, register).is_none()).map(|(gone, _)| (gone.clone(), None));
-    let other = found.iter().filter(|(register, value)| find(copied, register).as_ref() != Some(value));
+    let other = found.iter().filter(|(register, value)| !holds(register, find(copied, register).as_ref(), value));
     gone.chain(other.map(|(register, value)| (register.clone(), Some(value.clone())))).collect()
 }
 
@@ -1477,7 +1485,10 @@ impl Owner {
         let found = plain(found.into_iter().filter_map(|(register, value)| Some((register, value?))));
         let base = self.newest(View::MAIN);
         let mut writes = outside(&copied, &found);
-        writes.retain(|(register, value)| self.log.read_at(base, register) != *value);
+        writes.retain(|(register, value)| {
+            let held = self.log.read_at(base, register);
+            value.as_ref().map_or(held.is_some(), |value| !holds(register, held.as_ref(), value))
+        });
         if !writes.is_empty() {
             let reads = self.seen(base, writes.iter().map(|(register, _)| register.clone()));
             self.ask_with(who, Ask::Propose { view: View::MAIN, base, reads, listed: None, writes }, contents, None)?;

@@ -105,6 +105,11 @@ pub(crate) fn plain(name: String, text: &str) -> Option<Parameter> {
     Some(Parameter { name, group: String::new(), summary: None, literal: literal(&value), control })
 }
 
+/// Whether two literals are one value. A file of values keeps the value and not how it was written.
+pub(crate) fn is_same(one: &str, other: &str) -> bool {
+    one == other || customizer::parse_value(one).is_some_and(|value| Some(value) == customizer::parse_value(other))
+}
+
 /// The same literal as JSON, for models that are not written in OpenSCAD and for the files a project shares.
 pub(crate) fn json(text: &str) -> Option<String> {
     let value = literal(&customizer::parse_value(text)?);

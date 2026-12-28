@@ -74,6 +74,15 @@ nonisolated struct SigningKeys: Sendable {
         return try request.finish(answer: signSeal(request.toSign()))
     }
 
+    /// Put a seal on a project's newest version, unless it has this device's. Returns the device's name.
+    func seal(_ versions: Versions, who: String) throws -> String {
+        let name = device.id()
+        if let unsealed = try versions.unsealed(device: name) {
+            try versions.seal(device: name, seal: seal(unsealed.version, covering: unsealed.covers, after: unsealed.before, who: who))
+        }
+        return name
+    }
+
     private func signSeal(_ bytes: Data) throws -> Data { try curve.signature(for: bytes) + lattice.sign(bytes) }
 
     /// What the account's list needs to take this device.

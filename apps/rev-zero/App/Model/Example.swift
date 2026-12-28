@@ -1,4 +1,3 @@
-import CryptoKit
 import Foundation
 import RevZeroCore
 
@@ -80,34 +79,6 @@ nonisolated struct Example: Identifiable, Hashable, Sendable {
             Example("keepsake-box", "Keepsake box", "shippingbox", "Wood, stone and brass, with a hinged lid", is: "a small jewellery box with a hinged lid", entry: "keepsake-box.usda"),
         ]),
     ]
-}
 
-/// Its turning pictures (`Turntable`), which every device draws for itself: those of all examples would make the app
-/// larger by some hundred megabytes. The system may clear them away, and then they are drawn again.
-nonisolated extension Example {
-    private static let tiles = URL.cachesDirectory.appending(path: "Examples", directoryHint: .isDirectory)
-
-    @concurrent func files(in folder: URL) async -> [ProjectFile]? { try? ProjectStore.modelFiles(in: folder) }
-
-    /// Where they are, or belong. The name follows the files, so a newer app draws again what has changed.
-    @concurrent func tile() async -> URL? {
-        guard let folder, let picture, let files = await files(in: folder), let still = try? Data(contentsOf: picture) else { return nil }
-        var hash = SHA256()
-        hash.update(data: still)
-        for file in files.sorted(by: { $0.path < $1.path }) {
-            hash.update(data: Data(file.path.utf8))
-            if let bytes = file.bytes { hash.update(data: bytes) }
-        }
-        let name = hash.finalize().prefix(8).map { String(format: "%02x", $0) }.joined()
-        return Self.tiles.appending(path: "\(id)-\(name).plist")
-    }
-
-    @concurrent func keep(_ sides: [Data], in file: URL) async throws {
-        try FileManager.default.createDirectory(at: Self.tiles, withIntermediateDirectories: true)
-        for old in try FileManager.default.contentsOfDirectory(at: Self.tiles, includingPropertiesForKeys: nil)
-        where old.lastPathComponent.hasPrefix("\(id)-") && old.lastPathComponent != file.lastPathComponent {
-            try FileManager.default.removeItem(at: old)
-        }
-        try Turntable.pack(sides).write(to: file, options: .atomic)
-    }
+    @concurrent func files() async -> [ProjectFile]? { folder.flatMap { try? ProjectStore.modelFiles(in: $0) } }
 }

@@ -14,6 +14,8 @@ struct ModelView: UIViewRepresentable {
     /// The picture from the list stands in for the model, which is drawn as deep as the picture until it takes over.
     var isPictured = false
     let viewpoint: Viewpoint
+    /// The first picture of the model is there.
+    var onSight: () -> Void = {}
     /// Points covered by floating controls, so the model is centred in what is left.
     var bottomInset: CGFloat = 0
     @Environment(\.colorScheme) private var colorScheme
@@ -30,6 +32,7 @@ struct ModelView: UIViewRepresentable {
             },
             onLetGo: { [document] in document.endGesture() }
         )
+        canvas.onSight = onSight
         viewpoint.canvas = canvas
         return canvas
     }
@@ -85,6 +88,8 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     private let onSelect: (Instance?) -> Void
     private let onWork: (String, Double) -> Void
     private let onLetGo: () -> Void
+    /// Called once, when the first picture with a model on it is drawn.
+    var onSight: (() -> Void)?
     private var scene: ModelScene?
     private var selection: Range<UInt32>?
     private var parts: Set<String> = []
@@ -405,7 +410,13 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         drawable.whenShown { [onShow, run, rate = preferredFramesPerSecond] in onShow($0, run, rate) }
         let commands = renderer.draw(
             drawing, leaving: leaving, camera: camera, palette: palette, scale: Float(contentScaleFactor), targets: targets,
-            into: drawable.texture, presenting: drawable, cut: sight?.cut, lines: lines, grid: grid, onFinish: { [weak self] in self?.isDrawing = false }
+            into: drawable.texture, presenting: drawable, cut: sight?.cut, lines: lines, grid: grid,
+            onFinish: { [weak self, hasModel = !drawing.isEmpty] in
+                self?.isDrawing = false
+                guard hasModel, let onSight = self?.onSight else { return }
+                self?.onSight = nil
+                onSight()
+            }
         )
         isDrawing = commands != nil
         if commands != nil { glided = 0 }

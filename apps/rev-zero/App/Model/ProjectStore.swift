@@ -9,8 +9,8 @@ import os
 ///
 /// Finished geometry is not here. The engine keeps it for every project together (`EngineHost`).
 actor ProjectStore {
-    private let root: URL
-    private let log = Logger(subsystem: "com.taucad.revzero", category: "store")
+    let root: URL
+    let log = Logger(subsystem: "com.taucad.revzero", category: "store")
 
     init(root: URL = .documentsDirectory.appending(path: "Projects", directoryHint: .isDirectory)) {
         self.root = root
@@ -19,22 +19,29 @@ actor ProjectStore {
     nonisolated func thumbnail(of id: UUID) -> URL { root.appending(path: "\(id.uuidString)/thumbnail.png") }
     /// The model from every side (`Turntable`).
     nonisolated func turntable(of id: UUID) -> URL { root.appending(path: "\(id.uuidString)/turntable.plist") }
-    /// The same, as large as a tile on the page of projects.
-    nonisolated func tile(of id: UUID) -> URL { root.appending(path: "\(id.uuidString)/tile.plist") }
 
     /// The history of the model is in this folder of a project. Its name keeps it out of `files`.
     static let scene = ".scene"
     nonisolated func scene(of id: UUID) -> URL { root.appending(path: "\(id.uuidString)/\(Self.scene)", directoryHint: .isDirectory) }
 
-    /// Whether the turning pictures show the model as it is now. That for a tile is written last.
+    /// Whether the turning picture shows the model as it is now.
     nonisolated func isPictured(_ project: Project) -> Bool {
-        let attributes = try? FileManager.default.attributesOfItem(atPath: tile(of: project.id).path(percentEncoded: false))
+        let attributes = try? FileManager.default.attributesOfItem(atPath: turntable(of: project.id).path(percentEncoded: false))
         return (attributes?[.modificationDate] as? Date).map { $0 >= project.updatedAt } ?? false
+    }
+
+    /// Large turning pictures that an earlier version drew for the pages, some megabytes for each model.
+    func dropTiles() {
+        for folder in (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? [] {
+            try? FileManager.default.removeItem(at: folder.appending(path: "tile.plist"))
+        }
+        try? FileManager.default.removeItem(at: .cachesDirectory.appending(path: "Examples", directoryHint: .isDirectory))
     }
 
     func all() -> [Project] {
         let folders = (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []
         return folders.compactMap { folder in
+            finishLanding(folder)
             do {
                 return try ProjectParts.read(folder)
             } catch {
@@ -114,8 +121,8 @@ actor ProjectStore {
         try png.write(to: thumbnail(of: id), options: .atomic)
     }
 
-    func saveTurntable(_ pictures: [Data], for place: Turntable.Place, of id: UUID) throws {
-        try Turntable.pack(pictures).write(to: place == .row ? turntable(of: id) : tile(of: id), options: .atomic)
+    func saveTurntable(_ pictures: [Data], of id: UUID) throws {
+        try Turntable.pack(pictures).write(to: turntable(of: id), options: .atomic)
     }
 
     // MARK: - What the assistant gets with every request

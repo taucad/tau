@@ -69,8 +69,9 @@ struct ProjectList: View {
         HStack {
             Button { app.showsSettings = true } label: {
                 Group {
-                    if let initials = app.account.initials { Text(initials).font(.system(size: 15, weight: .semibold)) } else { Image(systemName: "person") }
+                    if let initials = app.account.initials { Text(initials) } else { Image(systemName: "person") }
                 }
+                .symbol(in: Theme.target)
                 .frame(width: Theme.target, height: Theme.target)
                 .background(Theme.card, in: .circle)
                 .overlay { Circle().strokeBorder(Theme.line) }
@@ -83,12 +84,11 @@ struct ProjectList: View {
             Button { Task { await app.startNew() } } label: {
                 Group {
                     if isBeside {
-                        Image(systemName: "square.and.pencil").font(.system(size: 17, weight: .medium)).frame(width: Theme.target)
+                        Image(systemName: "square.and.pencil").symbol(in: Theme.target, .filled).frame(width: Theme.target)
                     } else {
-                        Label("New project", systemImage: "plus").fontWeight(.medium).padding(.horizontal, 20)
+                        Label("New project", systemImage: "plus").styled(.action, .filled).padding(.horizontal, 20)
                     }
                 }
-                .foregroundStyle(Theme.onAccent)
                 .frame(height: Theme.target)
                 .background(Theme.accent, in: .capsule)
                 .contentShape(.capsule)
@@ -144,13 +144,13 @@ struct ProjectList: View {
         Button(action: action) {
             HStack(spacing: Theme.gap) {
                 Image(systemName: symbol).frame(width: Theme.picture)
-                Text(title)
+                Text(title).styled(.name)
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 8)
             .frame(minHeight: Theme.target)
-            .background(isOpen ? Theme.fill : .clear, in: .rect(cornerRadius: 14))
-            .contentShape(.rect(cornerRadius: 14))
+            .background(isOpen ? Theme.fill : .clear, in: .rect(cornerRadius: Theme.rowRadius))
+            .contentShape(.rect(cornerRadius: Theme.rowRadius))
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isOpen ? .isSelected : [])
@@ -232,7 +232,7 @@ struct ProjectList: View {
     }
 
     private func note(_ text: String) -> some View {
-        Text(text).font(.subheadline).foregroundStyle(.secondary).padding(.horizontal, 8).plainRow()
+        Text(text).styled(.words, .back).surface(.rows).padding(.horizontal, 8).plainRow()
     }
 
     private var recent: [Project] { order.sorted(app.projects.filter { !$0.isPinned && kind.holds($0) }) }
@@ -240,26 +240,27 @@ struct ProjectList: View {
     // MARK: - A project
 
     private func row(_ project: Project) -> some View {
-        let isOpen = project.id == (app.opening ?? app.document?.id)
+        let isOpen = project.id == app.goal
         let activity = app.activity(in: project.id)
-        let state = activity?.words ?? app.news(in: project.id)?.words
-        return Button { app.choose(.project(project)) } label: {
+        let isArriving = app.opening == project.id && app.elsewhere[project.id] != nil
+        let state = activity?.words ?? (project.isPaused ? "Paused" : nil) ?? app.news(in: project.id)?.words ?? (isArriving ? "Downloading" : nil)
+        return Button { app.choose(.project(project), from: .list) } label: {
             HStack(spacing: Theme.gap) {
                 TurningPicture(project: project.id, store: app.store, version: app.pictures[project.id, default: 0], open: app.document?.id)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(project.name).lineLimit(state == nil ? 2 : 1)
+                    Text(project.name).styled(.name).lineLimit(state == nil ? 2 : 1)
                     if let state {
-                        Text(state).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                        Text(state).styled(.detail).lineLimit(1)
                             .contentTransition(.opacity).transition(.opacity)
                     }
                 }
                 Spacer(minLength: 0)
-                if activity != nil { ProgressView().accessibilityHidden(true) }
+                if activity != nil || isArriving { ProgressView().accessibilityHidden(true) }
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
-            .background(isOpen ? Theme.fill : .clear, in: .rect(cornerRadius: 14))
-            .contentShape(.rect(cornerRadius: 14))
+            .background(isOpen ? Theme.fill : .clear, in: .rect(cornerRadius: Theme.rowRadius))
+            .contentShape(.rect(cornerRadius: Theme.rowRadius))
             .animation(Theme.quick, value: state)
         }
         .buttonStyle(.plain)
@@ -284,6 +285,6 @@ private extension View {
     }
 
     func sectionTitle() -> some View {
-        font(.subheadline).foregroundStyle(.secondary).padding(.leading, 8).frame(minHeight: Theme.target)
+        styled(.words, .back).surface(.rows).padding(.leading, 8).frame(minHeight: Theme.target)
     }
 }

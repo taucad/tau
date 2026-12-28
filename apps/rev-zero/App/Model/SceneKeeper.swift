@@ -208,6 +208,9 @@ actor SceneKeeper {
     /// The model as it is on the screen.
     func plain() -> ScenePlain { plain(host.page()) }
 
+    /// The main one as it is recorded, whatever is on the screen.
+    func main() -> ScenePlain? { host.views().first { $0.view == $0.from }.flatMap { host.pageIn(view: $0.view) }.map(plain) }
+
     /// The model to write into the project's plain files. When that is done, say so with `copied`.
     func copy() throws -> ScenePlain { plain(try host.copy()) }
 

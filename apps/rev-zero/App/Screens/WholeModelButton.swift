@@ -55,7 +55,7 @@ enum SmallWholeModel {
 }
 
 private struct WholeModelWords: View {
-    var body: some View { Text(WholeModelButton.title).font(.subheadline.weight(.medium)) }
+    var body: some View { Text(WholeModelButton.title).styled(.action).surface(.bar) }
 }
 
 /// Turns the button in one place into the one in the other when a panel comes or goes.
@@ -220,7 +220,7 @@ private struct Flyer: View {
             let point = course.point(at: time.date)
             ZStack {
                 Image(systemName: WholeModelButton.symbol)
-                    .font(.system(size: 17, weight: .medium))
+                    .symbol(in: Theme.target)
                     .opacity(max(0, 1 - point.share * 2))
                 WholeModelWords()
                     .fixedSize()

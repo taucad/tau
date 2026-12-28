@@ -175,6 +175,7 @@ enum Demo {
             // One of those in sight without scrolling.
             if view.hasPrefix("examples"), let example = Example.with(id: "gearbox") {
                 await app.showExamples()
+                await watchStills(in: app)
                 try await hold(.example(example), from: .page, in: app)
                 return print("demo ready: \(view)") // lint: allow read by CI
             }
@@ -188,6 +189,8 @@ enum Demo {
             if view.hasPrefix("link") { return try await openLink(in: app) }
             if view == "samples" { return try await openEach(in: app) }
             if view == "project-before" { return try await DemoBefore.run(in: app) }
+            if view == "project-versions" { return try await DemoVersions.run(in: app) }
+            if view == "project-question" { return try await DemoVersions.ask(in: app) }
             if view == "library" { return try await showLibrary(in: app) }
             if view.hasPrefix("arm") || view.hasPrefix("box"),
                let example = Example.with(id: view.hasPrefix("arm") ? "robot-arm" : "keepsake-box") {
@@ -228,7 +231,7 @@ enum Demo {
             if view == "team" { return try await DemoTeam.run(in: app) }
             if view.hasPrefix("questions-") { return try await DemoTeam.showQuestions(view, in: app) }
             if view.hasPrefix("threads-") { return try await DemoTeam.show(view, in: app) }
-            if ["projects", "sidebar", "preview", "tapped"].contains(where: view.hasPrefix) { try await fillList(in: app) }
+            if ["projects", "sidebar", "preview", "tapped", "list-tapped", "turning"].contains(where: view.hasPrefix) { try await fillList(in: app) }
             if view == "room-check" { return try await standInRoom(in: app) }
             if ["room", "room-entering", "room-left"].contains(view), let example = Example.with(id: "robot-arm") {
                 try await app.open(example)
@@ -287,11 +290,17 @@ enum Demo {
                 await app.close()
                 await app.pictured()
                 _ = await app.go(to: .projects)
+                if view == "projects" { await waitForRest() }
             case "preview", "preview-landed", "tapped":
                 await app.close()
                 await app.pictured()
                 _ = await app.go(to: .projects)
                 if let project = app.projects.first(where: { $0.name == name }) { try await hold(.project(project), from: .page, in: app) }
+            case "turning":
+                await app.close()
+                await app.pictured()
+                _ = await app.go(to: .projects)
+                try await turnTile(in: app)
             case "preview-list":
                 await app.pictured()
                 _ = await app.go(to: .projects)
@@ -300,7 +309,8 @@ enum Demo {
                 _ = await app.go(to: .projects)
                 // Its own row turns once the model has been left alone.
                 try await Task.sleep(for: .seconds(5))
-                await measureList()
+                await measureTurning()
+            case "list-tapped": try await flyFromList(in: app)
             case "sidebar-conversation": app.panel = .conversation
             case "models", "models-project", "more-models", "effort", "kernels", "teams", "context":
                 if view != "models-project" { await app.close() }
@@ -370,6 +380,7 @@ enum Demo {
             case "follow": try await followUp(in: app)
             case "quick": try await change(in: app)
             case "away": try await goAway(in: app)
+            case "paused": try await pause(in: app)
             case "command": try await command(in: app)
             case "settings", "settings-usage", "settings-assistant", "settings-models", "settings-account", "settings-privacy", "settings-about", "settings-flags", "settings-signatures", "settings-github", "settings-github-new", "settings-github-models":
                 await app.close()
@@ -540,12 +551,9 @@ enum Demo {
             let start = clock.now
             await app.pictured()
             guard let project = app.projects.first(where: { $0.name == example.name }) else { continue }
-            let time = (clock.now - start) / .milliseconds(1)
-            for file in [app.store.turntable(of: project.id), app.store.tile(of: project.id)] {
-                let pictures = await Turntable.read(file)
-                print("turntable: \(id) \(file.lastPathComponent) \(pictures.count) pictures, \(pictures.reduce(0) { $0 + $1.count } / 1024) KB, both in \(time) ms") // lint: allow read by CI
-                if pictures.count != Turntable.count { throw AppError.noGraphics }
-            }
+            let pictures = await Turntable.read(app.store.turntable(of: project.id))
+            print("turntable: \(id) \(pictures.count) pictures, \(pictures.reduce(0) { $0 + $1.count } / 1024) KB in \((clock.now - start) / .milliseconds(1)) ms") // lint: allow read by CI
+            if pictures.count != Turntable.count { throw AppError.noGraphics }
             if ["robot-arm", "gyroid-ball"].contains(id) { await app.pin(project, true) }
         }
     }
@@ -558,7 +566,9 @@ enum Demo {
         if view?.hasSuffix("tapped") == true {
             app.choose(piece, from: place)
             let flew = app.peek != nil
-            try await Task.sleep(for: .seconds(4))
+            // Drawing the first model of a new simulator takes a while, and the picture stays until then.
+            for _ in 0..<200 where app.peek != nil || app.document == nil { try await Task.sleep(for: .milliseconds(100)) }
+            try await Task.sleep(for: .seconds(1))
             if !flew || app.peek != nil || app.document?.project.name != piece.name { print("demo failed: \(piece.name) did not fly to the viewer") } // lint: allow read by CI
             return
         }
@@ -567,18 +577,165 @@ enum Demo {
         if app.peek == nil { print("demo failed: \(piece.name) was not picked up") } // lint: allow read by CI
     }
 
-    /// What it costs to have every row turning.
-    private static func measureList() async {
+    /// One tile is touched and let go, and another is touched while the first goes back. Then nothing may be drawn.
+    private static func turnTile(in app: AppModel) async throws {
+        let spinner = app.spinner
+        guard let surface = spinner.surface, app.projects.count > 1 else { throw AppError.noGraphics }
+        try await Task.sleep(for: .seconds(1))
+        let clock = ContinuousClock()
+        func seen(_ piece: Piece.ID) async throws -> Int {
+            let start = clock.now
+            while !spinner.shows(piece), clock.now - start < .seconds(20) { try await Task.sleep(for: .milliseconds(2)) }
+            return Int((clock.now - start) / .milliseconds(1))
+        }
+        let (one, other) = (Piece.ID.project(app.projects[0].id), Piece.ID.project(app.projects[1].id))
+        spinner.touch(one)
+        let first = try await seen(one)
+        let before = surface.drawn
+        try await Task.sleep(for: .seconds(2))
+        let (pictures, seconds) = (surface.drawn.pictures - before.pictures, surface.drawn.seconds - before.seconds)
+        print("spin: seen after \(first) ms, \(pictures) pictures in 2 s, main thread \(Int(seconds / Double(max(pictures, 1)) * 1_000_000)) us each") // lint: allow read by CI
+        spinner.letGo(one)
+        spinner.touch(other)
+        let second = try await seen(other)
+        print("spin: the next one after \(second) ms, first gone: \(!spinner.shows(one))") // lint: allow read by CI
+        spinner.letGo(other)
+        try await Task.sleep(for: .seconds(2))
+        let rest = surface.drawn.pictures
+        try await Task.sleep(for: .seconds(1))
+        print("spin: at rest: \(spinner.shown == nil), \(surface.drawn.pictures - rest) pictures drawn") // lint: allow read by CI
+        // For the photograph.
+        spinner.touch(one)
+        _ = try await seen(one)
+    }
+
+    /// When a picture on its way to the viewer became sharp.
+    static var sharpened: ContinuousClock.Instant?
+
+    /// Taps in the list: to a project that was not open lately, back to one that was, to two of them quickly after each
+    /// other, and one that is thought better of. The last flight is photographed on its way.
+    private static func flyFromList(in app: AppModel) async throws {
+        await app.pictured()
+        let clock = ContinuousClock()
+        func row(_ name: String) async throws -> Project {
+            _ = await app.go(to: .projects)
+            guard let project = app.projects.first(where: { $0.name == name }) else { throw AppError.noExample }
+            for _ in 0..<100 where app.places.spot(of: .project(project.id), in: .list)?.image == nil { try await Task.sleep(for: .milliseconds(50)) }
+            // Until the list stands still.
+            try await Task.sleep(for: .seconds(1))
+            return project
+        }
+        func fly(to project: Project) async throws -> String {
+            let start = clock.now
+            sharpened = nil
+            app.choose(.project(project), from: .list)
+            let flew = app.peek != nil
+            var (isEmpty, opened, shown) = (false, Duration.zero, Duration.zero)
+            while clock.now - start < .seconds(20), app.peek != nil || shown == .zero {
+                let time = clock.now - start
+                if app.document == nil { isEmpty = true }
+                if opened == .zero, app.document?.id == project.id { opened = time }
+                if shown == .zero, app.document?.id == project.id, app.document?.scene != nil { shown = time }
+                try await Task.sleep(for: .milliseconds(4))
+            }
+            let times = [sharpened.map { $0 - start } ?? .zero, opened, shown, clock.now - start].map { "\(Int($0 / .milliseconds(1)))" }
+            print("flight: \(project.name): sharp after \(times[0]) ms, open after \(times[1]), its model after \(times[2]), over after \(times[3])") // lint: allow read by CI
+            return "\(flew ? "flew" : "did not fly"), \(isEmpty ? "empty in between" : "never empty"), \(shown == opened ? "with its model" : "without its model"), \(sharpened == nil ? "never sharp" : "sharp")"
+        }
+        let arm = try await row("Robot arm")
+        print("flight: new: \(try await fly(to: arm))") // lint: allow read by CI
+        await app.document?.settled()
+        let ball = try await row("Gyroid ball")
+        print("flight: next: \(try await fly(to: ball))") // lint: allow read by CI
+        await app.document?.settled()
+        _ = try await row("Robot arm")
+        print("flight: back: \(try await fly(to: arm))") // lint: allow read by CI
+
+        // Thought better of, on the way.
+        _ = try await row("Gyroid ball")
+        app.choose(.project(ball), from: .list)
+        try await Task.sleep(for: .milliseconds(200))
+        app.isDrawerOpen = true
+        try await Task.sleep(for: .seconds(2))
+        print("flight: turned back: \(app.document?.project.name ?? "nothing") is open, in the air: \(app.peek != nil)") // lint: allow read by CI
+
+        // Another one on the way, and another while the first is being opened.
+        for (wait, name) in [(150, "on the way"), (470, "while it opens")] {
+            _ = try await row("Gyroid ball")
+            let pot = try await row("Fluted vase")
+            app.choose(.project(ball), from: .list)
+            try await Task.sleep(for: .milliseconds(wait))
+            app.choose(.project(pot), from: .list)
+            try await Task.sleep(for: .seconds(4))
+            print("flight: two taps, \(name): \(app.document?.project.name ?? "nothing") is open, in the air: \(app.peek != nil)") // lint: allow read by CI
+            _ = try await row("Robot arm")
+            _ = try await fly(to: arm)
+        }
+
+        let last = try await row("Gyroid ball")
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        guard let window = scene?.keyWindow else { return }
+        app.choose(.project(last), from: .list)
+        let start = clock.now
+        var pictures: [(Int, UIImage)] = []
+        // Drawing them holds up what they show, so they are no larger than it takes to see it.
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 2
+        while clock.now - start < .milliseconds(2_500) {
+            let time = Int((clock.now - start) / .milliseconds(1))
+            pictures.append((time, UIGraphicsImageRenderer(bounds: window.bounds, format: format).image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: false) }))
+            try await Task.sleep(for: .milliseconds(80))
+        }
+        for (time, picture) in pictures {
+            try picture.jpegData(compressionQuality: 0.8)?.write(to: .documentsDirectory.appending(path: "flight-\(String(format: "%04d", time)).jpg"))
+        }
+    }
+
+    /// The pictures in sight come in one go, and not one after another.
+    private static func watchStills(in app: AppModel) async {
+        func count(_ isThere: (Piece.ID) -> Bool) -> Int { Example.all.count { isThere(.example($0.id)) } }
+        for _ in 0..<2_000 where count({ app.stills[$0] != nil }) == 0 { try? await Task.sleep(for: .milliseconds(1)) }
+        let first = count { app.stills[$0]?.image != nil }
+        print("stills: \(first) at first, \(count { app.places.spot(of: $0, in: .page) != nil }) in sight") // lint: allow read by CI
+    }
+
+    /// Percent of one core that the app uses during the next second.
+    private static func nextSecond() async -> Int {
         func processorTime() -> Double {
             var usage = rusage()
             getrusage(RUSAGE_SELF, &usage)
             return Double(usage.ru_utime.tv_sec + usage.ru_stime.tv_sec) + Double(usage.ru_utime.tv_usec + usage.ru_stime.tv_usec) / 1_000_000
         }
-        try? await Task.sleep(for: .seconds(2))
-        let (before, memory) = (processorTime(), Stress.megabytes())
-        try? await Task.sleep(for: .seconds(8))
-        print("turning: \(Int((processorTime() - before) / 8 * 100)) % of one core, \(memory) MB, then \(Stress.megabytes()) MB") // lint: allow read by CI
+        let before = processorTime()
+        try? await Task.sleep(for: .seconds(1))
+        return Int((processorTime() - before) * 100)
     }
+
+    /// What it costs to have every row turning.
+    private static func measureTurning() async {
+        try? await Task.sleep(for: .seconds(2))
+        let memory = Stress.megabytes()
+        var seconds: [Int] = []
+        for _ in 0..<9 { seconds.append(await nextSecond()) }
+        print("turning: \(seconds.sorted()[4]) % of one core, by the second \(list(seconds)), \(memory) MB, then \(Stress.megabytes()) MB") // lint: allow read by CI
+    }
+
+    /// A page of pictures that stand still costs nothing once what came before it is done. What goes on by itself, as
+    /// pictures that turn do, never lets three seconds in a row be this quiet.
+    private static func waitForRest() async {
+        var seconds: [Int] = []
+        while seconds.count < 40 {
+            seconds.append(await nextSecond())
+            if seconds.count >= 3, seconds.suffix(3).allSatisfy({ $0 <= 10 }) {
+                return print("page: at rest, by the second \(list(seconds)) % of one core") // lint: allow read by CI
+            }
+            // `screens.sh` then writes down what the app is doing.
+            if seconds.count == 5 { print("page: busy") } // lint: allow read by CI
+        }
+        print("page: never at rest, by the second \(list(seconds)) % of one core") // lint: allow read by CI
+    }
+
+    private static func list(_ numbers: [Int]) -> String { numbers.map(String.init).joined(separator: " ") }
 
     /// The first room of a run starts RealityKit, which takes a stalled machine a while.
     private static func enterRoom(in app: AppModel) async throws -> Bool {
@@ -1088,6 +1245,24 @@ enum Demo {
         print("away: went on: \(app.agent.reply)") // lint: allow read by CI
         (picks, breaks) = (["None of these", "None of these"], 4)
         try await play("Put a foot under the cup", in: app)
+    }
+
+    /// The person pauses the project in the middle of an answer, leaves it, and resumes it later. Then they pause it at rest.
+    private static func pause(in app: AppModel) async throws {
+        guard let id = app.document?.id else { return }
+        let text = "The cup has a handle now."
+        (picks, script) = (["None of these", "None of these"], [Reply(content: [["type": "text", "text": .string(text)]], text: text, stopReason: "end_turn")])
+        half = ("First I look at the cup.", { Task { await app.pause(id) } })
+        try await play("Put a handle on the cup", in: app)
+        print("paused: \(app.project(id)?.pause?.request ?? "nothing kept"), takes more: \(app.agent.send("Make it taller"))") // lint: allow read by CI
+        await app.close()
+        print("paused: closed, still paused: \(app.project(id)?.isPaused == true)") // lint: allow read by CI
+        await app.resume(id)
+        await app.agent.finished()
+        print("paused: resumed: \(app.agent.reply)") // lint: allow read by CI
+        await app.pause(id)
+        app.panel = .conversation
+        try await Task.sleep(for: .seconds(1))
     }
 
     /// Requests the app answers by itself: a question, a command, a step back, and one part brought closer.

@@ -112,6 +112,7 @@ struct QuestionCard: View {
                                 .overlay { RoundedRectangle(cornerRadius: Theme.talk.optionRadius).strokeBorder(Theme.line) }
                         }
                         .buttonStyle(.plain)
+                        .disabled(app.agent.isPaused)
                     } else {
                         row(choice.title, choice.detail, isAdvised: choice.isAdvised == true, isTaken: isTaken)
                     }
@@ -171,7 +172,10 @@ struct QuestionCard: View {
     }
 
     @ViewBuilder private func menu(_ shown: ChatEntry, _ session: TeamMember?) -> some View {
-        if shown.question?.isOpen == true {
+        // A project that is paused takes nothing new, an answer neither.
+        if app.agent.isPaused {
+            EmptyView()
+        } else if shown.question?.isOpen == true {
             Button(Self.youDecide, systemImage: "wand.and.sparkles") { answer(shown, session, with: Self.youDecide) }
             if let team, let session {
                 Menu("Ask another \(word.one)", systemImage: "arrowshape.turn.up.right") {

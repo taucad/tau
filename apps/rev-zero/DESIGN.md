@@ -106,17 +106,17 @@ Rev0 has no warm palette, so its warmth comes from other places: plain words, pa
 
 ## The look
 
-| Part        | Rule                                                                                                                                                                                                                                                                                                                                 |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Colour      | Black, white and grey through `Theme`. Orange is for a problem only. Teal, Tau's own colour, marks the selected part in the viewer and lies behind the person's words in a conversation, and is used nowhere else. State is never shown by colour alone.                                                                             |
-| Emphasis    | One filled black control in a group: the main action, or whatever is on. In dark it is white. If two things are filled, one of them is wrong.                                                                                                                                                                                        |
-| Type        | The system typeface in the system's text styles, so it grows with the person's setting. Nobody picks one: [the graph](#choosing-a-text-style) does. Sentence case everywhere. Numbers that change are monospaced digits.                                                                                                             |
-| Surfaces    | Three layers: the canvas, paper cards for reading and writing, glass for small controls that float. Never put glass behind text to be read, or a card inside a card.                                                                                                                                                                 |
-| Edges       | A hairline and a faint shadow lift a card. Not a heavy shadow, a gradient or a coloured border.                                                                                                                                                                                                                                      |
-| Corners     | Buttons are circles, short labels are capsules, cards have `Theme.cardRadius`. A shape inside a card has a smaller radius than the card.                                                                                                                                                                                             |
-| Space       | `Theme.pad` at the edge of the screen and `Theme.gap` between neighbours. Nothing touches a divider, the status bar or another control. When a screen looks crowded, remove something before you shrink it.                                                                                                                          |
-| Symbols     | SF Symbols in medium, and semibold when smaller than any words. One beside words is a step smaller than they are. One alone fills two fifths of its button or tile, at most 34 points, and four ninths of a button that is seen smaller than 44. It needs to be one that people already know, and always has an accessibility label. |
-| Line length | Words stop at `Theme.barWidth` on an iPad.                                                                                                                                                                                                                                                                                           |
+| Part        | Rule                                                                                                                                                                                                                                                                                                                                                        |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Colour      | Black, white and grey through `Theme`. Orange is for a problem only. Teal, Tau's own colour, marks the selected part in the viewer and lies behind the person's words in a conversation, and is used nowhere else. State is never shown by colour alone.                                                                                                    |
+| Emphasis    | One filled black control in a group: the main action, or whatever is on. In dark it is white. If two things are filled, one of them is wrong.                                                                                                                                                                                                               |
+| Type        | The system typeface in the system's text styles, so it grows with the person's setting. Nobody picks one: [the graph](#choosing-a-text-style) does. Sentence case everywhere. Numbers that change are monospaced digits.                                                                                                                                    |
+| Surfaces    | Three layers: the canvas, paper cards for reading and writing, glass for small controls that float. Never put glass behind text to be read, or a card inside a card.                                                                                                                                                                                        |
+| Edges       | Lines and fills are parts of the ink, on the scale of the greys: 3 of 100 for the ground beside the main one, 6 behind a small button or the open row, 10 behind a name in a sentence, 12 for the edge of a card, 44 for a line that says something itself. A hairline and a faint shadow lift a card. Not a heavy shadow, a gradient or a coloured border. |
+| Corners     | Buttons are circles, short labels are capsules. The rest goes by what it is: 40 for what reaches the edges of the screen, 26 for a card, 22 for what can be as low as one row, 12 for a picture among words. Inside another shape a corner is the outer one less the distance between them, so the two run side by side.                                    |
+| Space       | `Theme.pad` at the edge of the screen and `Theme.gap` between neighbours. Nothing touches a divider, the status bar or another control. When a screen looks crowded, remove something before you shrink it.                                                                                                                                                 |
+| Symbols     | SF Symbols in medium, and semibold when smaller than any words. One beside words is a step smaller than they are. One alone fills two fifths of its button or tile, at most 34 points, and four ninths of a button that is seen smaller than 44. It needs to be one that people already know, and always has an accessibility label.                        |
+| Line length | Words stop at `Theme.barWidth` on an iPad.                                                                                                                                                                                                                                                                                                                  |
 
 ### Choosing a text style
 
@@ -160,19 +160,20 @@ The reasons are rules that hold everywhere, and each is proved for every surface
 
 Four tones are enough. Whether they can be read on the canvas, a card and both bubbles, on light and dark, is checked when the core is compiled, so a colour that fails does not build:
 
-| Tone    | What                                              | Contrast at least | With Increase Contrast |
-| ------- | ------------------------------------------------- | ----------------- | ---------------------- |
-| Ink     | Black, white on dark                              |                   |                        |
-| Quiet   | 62 of 100 parts of ink, so it takes on the bubble | 4.5               | 7                      |
-| Faint   | 44 parts, for marks                               | 3                 | 4.5                    |
-| Problem | Dark orange, bright on dark                       | 4.5               | 7                      |
+| Tone    | What                                                           | Contrast at least | With Increase Contrast |
+| ------- | -------------------------------------------------------------- | ----------------- | ---------------------- |
+| Ink     | Black, white on dark                                           |                   |                        |
+| Quiet   | 62 of 100 parts of ink, so it takes on the bubble              | 4.5               | 7                      |
+| Faint   | 44 parts, for marks                                            | 3                 | 4.5                    |
+| Problem | Dark orange, bright on dark; a dot or symbol is livelier, at 3 | 4.5               | 7                      |
 
 The system's own secondary grey is not used: measured on a phone it had 2.9 to 3.7 to 1, where the Claude app has 6.
 
 ### Motion
 
 - Motion answers a touch and shows where something came from or went. Use `Theme.quick`.
-- Nothing moves on its own except signs of real work, such as the voice bars, the progress line and the model changing, and the models in the project list and on the pages of projects and examples and the parts of an assembly in their panel, which turn slowly so that every side can be seen. They rest after a minute, and stand still with Reduce Motion and in Low Power Mode.
+- Nothing moves on its own except signs of real work, such as the voice bars, the progress line and the model changing, and the models in the project list and the parts of an assembly in their panel, which turn slowly so that every side can be seen. They rest after a minute, and stand still with Reduce Motion and in Low Power Mode.
+- On the pages of projects and examples every model stands still. One turns while a finger or a pointer is on it, and on the card that a hold makes of it, and goes back to its first side when it is let go. With Reduce Motion it does not turn.
 - A value under a finger follows it with no animation at all. A whole screen under a finger keeps the finger's speed when it is let go, comes to rest with `Theme.slide`, and can be caught again on its way.
 - A model glides from one build to the next and never jumps. What has no counterpart fades.
 - With Reduce Motion, things fade instead of travelling.
@@ -253,17 +254,20 @@ In Rev0:
 
 ### Projects
 
-- The app starts on a page with every project as a turning picture, pinned ones first. Before the first project it starts at a new one.
+- The app starts on a page with every project as a picture, pinned ones first. Before the first project it starts at a new one.
 - One list, by name, each with its model turning beside it: pinned ones first, then the latest, with "View all" for the rest. "Projects" at its top leads back to the page, and "Examples" to that of the examples.
 - At the top right of the page are the search and the choice of what is shown, in one capsule. The search puts its field where the bar to ask in was, above the keyboard, and looks through every project whatever is left out otherwise. The choice says which projects are shown and how they are sorted, and its symbol is filled while some are left out.
 - "Select projects" in the same menu marks several, to pin or delete them at once. The row at the bottom then holds what can be done to them, and the way back.
 - A long hold on a project, in the list or on the page, picks its picture up and shows it on a card with what can be done to it. A tap on the card opens the project, and a touch beside it puts the picture back.
 - A tap on a project on the page takes the same picture straight to the viewer, without the card.
 - The examples are a page of the same parts (`PiecePage`, `PieceTile`), under headings. A tap opens a copy, and a long hold shows the card with that one action. A new page of models uses these parts too.
-- It is one picture all the way (`ProjectFlight`): it grows out of the row, turns to its first side, and ends where the viewer draws the same model. Never cut from one picture of a thing to another when one can become the other.
+- It is one picture all the way (`ProjectFlight`): it grows out of the row, turns to its first side, and ends where the viewer draws the same model. A tap in the list takes it straight there, while the open screen comes back from the side with its old model gone. Never cut from one picture of a thing to another when one can become the other.
 - On an iPad it stands beside the open project and can be put away. In a narrow window it makes way while a panel is open. The account is at its lower left and a new project at its lower right.
 - On an iPhone it lies underneath. The open screen [moves aside](#something-underneath) to show it.
 - The open project is marked with a grey field. Changing to another is one tap, with nothing in between.
+- Projects of other devices are in the same list and look the same. The first tap downloads one, and its row says so while that takes a moment. There is no button to sync and no sign for it.
+- When two devices changed the same thing, the model goes on with one of them, and a card above the bar has a picture of each. A tap on one is the answer. The card can be put away, and nothing waits for it.
+- The question before a deletion says where the project will be gone: here, or on all devices.
 
 ### Settings
 
@@ -273,6 +277,7 @@ In Rev0:
 - Changes count at once. There is nothing to save, so closing never loses anything.
 - What most people never need is behind a switch in Feature flags, off at first, and adds nothing anywhere until it is on (D224).
 - What belongs to one project is in that project's settings, under its picture and name: General, Setup and Usage.
+- All work in a project is stopped by pausing it there, not by a button over the conversation (D227). While it is paused, one row with Resume takes the place of the composer.
 
 ### Conversation
 

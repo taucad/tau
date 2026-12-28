@@ -48,7 +48,7 @@ struct ModelChooser: View {
                                 Text("Effort")
                                 Spacer()
                                 if effort == app.models.usualEffort(app.content.pack) { Badge("Recommended") }
-                                Text(effort.title).foregroundStyle(.secondary)
+                                Text(effort.title).styled(.words, .back)
                             }
                         }
                     }
@@ -148,7 +148,7 @@ private struct EffortChooser: View {
                             if level == app.models.usualEffort(pack) { Badge("Recommended") }
                             if level == .max { Badge("Uses much more", isWarning: true) }
                             Spacer()
-                            if level == app.models.effort(in: pack, for: model, of: own) { Image(systemName: "checkmark").font(.footnote.weight(.semibold)) }
+                            if level == app.models.effort(in: pack, for: model, of: own) { Image(systemName: "checkmark").styled(.action) }
                         }
                         .contentShape(.rect)
                     }
@@ -178,8 +178,7 @@ private struct Badge: View {
             if isWarning { Image(systemName: "exclamationmark.triangle") }
             Text(text)
         }
-        .font(.caption.weight(.medium))
-        .foregroundStyle(isWarning ? .primary : .secondary)
+        .styled(isWarning ? .choice : .detail)
         .padding(.horizontal, 10).padding(.vertical, 4)
         .background(isWarning ? Theme.warning.opacity(0.25) : Theme.fill, in: .capsule)
     }
@@ -253,7 +252,7 @@ struct KernelChooser: View {
             KernelRows(done: done)
             if let document = app.document, !document.isEmpty {
                 Text("This project keeps the kernel it is made with\(document.project.kernel.map { ", \($0.title)" } ?? "").")
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .styled(.detail)
                     .padding(.horizontal, Theme.pad).padding(.vertical, 8)
             }
         }
@@ -322,7 +321,7 @@ private struct TeamNote: View {
 
     var body: some View {
         Text(app.models.isPrivate(app.content.pack, in: app.document?.project) ? "A model on this \(ThisDevice.name) always works alone." : "More help costs more for each request.")
-            .font(.footnote).foregroundStyle(.secondary)
+            .styled(.detail)
     }
 }
 
@@ -351,7 +350,7 @@ private struct ChoiceHeader: View {
 
     var body: some View {
         Text(title)
-            .font(.footnote).foregroundStyle(.secondary)
+            .styled(.detail)
             .padding(.horizontal, Theme.pad).padding(.top, 10).padding(.bottom, 2)
             .accessibilityAddTraits(.isHeader)
     }
@@ -375,13 +374,13 @@ struct ChoiceRow: View {
                 if let symbol { Image(systemName: symbol).frame(width: 24) }
                 if let picture { Image(picture).frame(width: 24) }
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(title).foregroundStyle(isPaused ? .secondary : .primary)
+                    Text(title).styled(.name, isPaused ? .back : .usual)
                     // A reason is never cut short.
-                    if let detail { Text(detail).font(.footnote).foregroundStyle(.secondary).lineLimit(isPaused ? nil : 3) }
+                    if let detail { Text(detail).styled(.detail).lineLimit(isPaused ? nil : 3) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                if isOn { Image(systemName: "checkmark").font(.footnote.weight(.semibold)) }
-                if leads { Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary) }
+                if isOn { Image(systemName: "checkmark").styled(.action) }
+                if leads { Image(systemName: "chevron.right").mark(beside: .name) }
             }
             .padding(.horizontal, Theme.pad).padding(.vertical, 7)
             .frame(minHeight: Theme.target)

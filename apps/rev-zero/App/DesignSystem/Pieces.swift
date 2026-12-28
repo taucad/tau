@@ -66,6 +66,9 @@ struct PieceTile: View {
     let piece: Piece
     let pick: Pick?
     @Environment(AppModel.self) private var app
+    @Environment(\.accessibilityReduceMotion) private var isCalm
+    @State private var isPressed = false
+    @State private var isPointedAt = false
 
     init(_ piece: Piece, pick: Pick? = nil) {
         self.piece = piece
@@ -78,7 +81,7 @@ struct PieceTile: View {
                 RoundedRectangle(cornerRadius: Theme.cardRadius)
                     .fill(Theme.card)
                     .aspectRatio(1, contentMode: .fit)
-                    .overlay { TurningTile(piece: piece) }
+                    .overlay { StillPicture(piece: piece.id, place: .page) }
                     .clipShape(.rect(cornerRadius: Theme.cardRadius))
                     .overlay(alignment: .topTrailing) { if let pick { mark(pick.isPicked) } }
                 PieceCaption(piece: piece).padding(.horizontal, 6)
@@ -86,18 +89,42 @@ struct PieceTile: View {
             .contentShape(.rect)
             .accessibilityElement(children: .combine)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(Pressed(isPressed: $isPressed, dims: isCalm || pick != nil))
+        .onHover { isPointedAt = $0 } // NATIVE
+        .onChange(of: isTouched) { if $1 { app.spinner.touch(piece.id) } else { app.spinner.letGo(piece.id) } }
+        .onDisappear { app.spinner.leave(piece.id) }
         .accessibilityAddTraits(pick?.isPicked == true ? .isSelected : [])
         .picksUp(piece.id, in: .page, isEnabled: pick == nil)
     }
 
+    /// Its model turns while a finger or a pointer is on it, and on the card that a hold makes of it. The system gives the
+    /// button a touch only once it is no scroll.
+    private var isTouched: Bool {
+        guard pick == nil, !isCalm else { return false }
+        if let peek = app.peek, peek.piece == piece.id { return peek.place == .page && !peek.opens }
+        return isPressed || isPointedAt
+    }
+
     private func mark(_ isPicked: Bool) -> some View {
         Image(systemName: isPicked ? "checkmark.circle.fill" : "circle")
-            .font(.title2)
             .symbolRenderingMode(.palette)
-            .foregroundStyle(isPicked ? Theme.onAccent : Color.secondary, Theme.accent)
+            .foregroundStyle(isPicked ? Theme.onAccent : Theme.branch, Theme.accent)
+            .styled(.title)
             .padding(Theme.gap)
             .accessibilityHidden(true)
+    }
+}
+
+/// Says when it is pressed. It turns then, so it is dimmed only where it does not.
+// The app has a `Configuration` of its own, so the name of the system's is written out.
+private struct Pressed: ButtonStyle {
+    @Binding var isPressed: Bool
+    let dims: Bool
+
+    func makeBody(configuration: ButtonStyleConfiguration) -> some View {
+        configuration.label
+            .opacity(dims && configuration.isPressed ? 0.7 : 1)
+            .onChange(of: configuration.isPressed) { isPressed = $1 }
     }
 }
 
@@ -110,8 +137,8 @@ struct PieceCaption: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 4) {
-                Text(piece.name).font(.subheadline.weight(.medium)).lineLimit(textSize.isAccessibilitySize ? 3 : 1)
-                if piece.isPinned { Image(systemName: "pin.fill").font(.caption2).foregroundStyle(.secondary).accessibilityLabel("Pinned") }
+                Text(piece.name).styled(.name).lineLimit(textSize.isAccessibilitySize ? 3 : 1)
+                if piece.isPinned { Image(systemName: "pin.fill").mark(beside: .name).accessibilityLabel("Pinned") }
             }
             Group {
                 switch piece {
@@ -122,6 +149,8 @@ struct PieceCaption: View {
                             Text(activity.words).lineLimit(textSize.isAccessibilitySize ? nil : 1).contentTransition(.opacity)
                         }
                         .animation(Theme.quick, value: activity)
+                    } else if project.isPaused {
+                        Text("Paused")
                     } else if let news = app.news(in: project.id) {
                         Text(news.words)
                     } else {
@@ -130,9 +159,9 @@ struct PieceCaption: View {
                 case .example(let example): Text(example.detail).lineLimit(textSize.isAccessibilitySize ? nil : 2)
                 }
             }
-            .font(.caption)
-            .foregroundStyle(.secondary)
+            .styled(.detail)
             .multilineTextAlignment(.leading)
         }
+        .surface(.rows)
     }
 }

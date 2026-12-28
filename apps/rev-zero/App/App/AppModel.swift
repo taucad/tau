@@ -45,10 +45,16 @@ enum Appearance: String, CaseIterable, Identifiable {
 @Observable
 final class AppModel {
     private(set) var projects: [Project] = []
+    /// Those of `projects` that other devices made and this one has not downloaded.
+    private(set) var elsewhere: [UUID: CloudProject] = [:]
+    /// The account's projects in Tau Cloud, as it listed them last.
+    @ObservationIgnored private var cloud: [CloudProject] = []
+    /// Projects that were deleted here and may still be in the cloud, by their names there.
+    @ObservationIgnored private var gone = Set(UserDefaults.standard.stringArray(forKey: "deletedProjects") ?? []) {
+        didSet { UserDefaults.standard.set(gone.sorted(), forKey: "deletedProjects") }
+    }
     /// How often each project's pictures were written since the app started, so that its row reads them again.
     private(set) var pictures: [UUID: Int] = [:]
-    /// The turning pictures of the examples that this device has drawn.
-    private(set) var exampleTiles: [Example.ID: URL] = [:]
     private(set) var isLoaded = false
     /// The assistant that works on what is on the screen.
     var agent: AgentSession { front ?? first }
@@ -89,6 +95,17 @@ final class AppModel {
     /// What a long hold has picked up.
     private(set) var peek: Peek?
     @ObservationIgnored let places = ProjectPlaces()
+    @ObservationIgnored let stills = Stills()
+    /// Which project is on its way from a tap to the screen. The rule is in the core (`visit`).
+    private var visiting = visitInitial()
+    /// Those tapped since nothing was on its way. The core knows them by their place here.
+    private var tapped: [(piece: Piece, place: ProjectPlace?)] = []
+    /// The picture that goes back to its row, because the list was pulled open again.
+    private(set) var turnedBack: Peek.ID?
+    @ObservationIgnored private let ready = ReadyScenes()
+    @ObservationIgnored private var preparation: Preparation?
+    /// Projects that have left the screen and are being saved for the last time.
+    @ObservationIgnored private var farewells: [UUID: Task<Void, Never>] = [:]
     var showsCredit = false
     var problem: String?
     var appearance = Appearance(rawValue: UserDefaults.standard.string(forKey: "appearance") ?? "") ?? .system {
@@ -145,6 +162,7 @@ final class AppModel {
     }
     func turn(_ flag: FeatureFlag, on isOn: Bool) {
         if isOn { flags.insert(flag) } else { flags.remove(flag) }
+        if flag == .syncing { Task { await syncAll() } }
     }
     /// The kernel at work, as Tau's records name it. The open model's own comes before the choice for new ones.
     func kernelLabel(in session: AgentSession) -> String {
@@ -205,6 +223,10 @@ final class AppModel {
     @ObservationIgnored let store = ProjectStore()
     /// `nil` only where Metal is missing, which no supported device is.
     @ObservationIgnored let renderer = MTLCreateSystemDefaultDevice().flatMap { Renderer(device: $0) }
+    /// The model on a page of pictures that turns because it is touched.
+    @ObservationIgnored private(set) lazy var spinner = Spinner(renderer: renderer) { [weak self] in await self?.model(of: $0) }
+    /// The model that turned last, for the next touch.
+    @ObservationIgnored private var touched: (picture: Stills.Want, scene: ModelScene)?
     /// Time in the background, for all of them together.
     @ObservationIgnored let away = AwayWork()
     @ObservationIgnored private(set) lazy var providers = Providers(
@@ -225,6 +247,7 @@ final class AppModel {
         language.app = self
         await measurements.start()
         await reload()
+        await store.dropTiles()
         credit.start()
         #if DEBUG
         await Demo.run(in: self)
@@ -238,6 +261,7 @@ final class AppModel {
     func enterBackground() async {
         // Before anything else: iOS ends an app that uses the graphics processor from the background.
         language.enterBackground()
+        spinner.stop()
         dictation.stop()
         conversation.leave()
         // A few seconds are enough to write the project and its geometry.
@@ -245,6 +269,7 @@ final class AppModel {
         await measurements.pause()
         if let document { await keep(document) }
         for session in behind { await session.document?.saveNow() }
+        for farewell in farewells.values { await farewell.value }
         await language.settled()
         UIApplication.shared.endBackgroundTask(task)
     }
@@ -252,14 +277,33 @@ final class AppModel {
     func releaseMemory() {
         measurements.warnedOfMemory()
         language.warn()
+        stills.release()
+        touched = nil
+        ready.release()
         Task { await releaseEngines() }
     }
 
     // MARK: - Projects
 
     func reload() async {
-        projects = await store.all()
+        let here = await store.all()
+        let names = await store.names().union(here.compactMap(\.cloudProject))
+        let others = cloudOwner == nil ? [] : cloud.filter { $0.isOpen && !names.contains($0.id) && !gone.contains($0.id) }
+        elsewhere = Dictionary(others.map { ($0.here, $0) }) { first, _ in first }
+        projects = others.isEmpty ? here : (here + others.map { Project($0, of: cloudOwner) }).sorted { $0.updatedAt > $1.updatedAt }
+        guard !isLoaded else { return }
+        // The first page comes with its pictures, and not one after another.
+        let first = projects.filter(\.isPinned) + projects.filter { !$0.isPinned }
+        await stills.load(first.prefix(12).compactMap { still(of: .project($0.id)) })
         isLoaded = true
+    }
+
+    /// Where the picture of a project or an example is, and how often it was written.
+    func still(of piece: Piece.ID) -> Stills.Want? {
+        switch piece {
+        case .project(let id): Stills.Want(piece: piece, file: store.thumbnail(of: id), version: pictures[id, default: 0])
+        case .example(let id): Example.with(id: id)?.picture.map { Stills.Want(piece: piece, file: $0) }
+        }
     }
 
     /// An empty project, on the screen or for the assistant that asks for one.
@@ -271,10 +315,11 @@ final class AppModel {
     /// A long hold on a project or an example shows it larger, starting from its picture. A tap takes the picture on to
     /// the viewer.
     func pickUp(_ piece: Piece.ID, from place: ProjectPlace, opens: Bool = false) {
-        guard peek == nil, opening == nil, let spot = places.spot(of: piece, in: place) else { return }
+        guard peek == nil || opens, opening == nil, let spot = places.spot(of: piece, in: place) else { return }
         _ = UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
         let project: UUID? = if case .project(let id) = piece { id } else { nil }
-        withAnimation(UIAccessibility.isReduceMotionEnabled ? Theme.quick : nil) {
+        // Another picture that is on its way fades, and this one with it.
+        withAnimation(UIAccessibility.isReduceMotionEnabled || peek != nil ? Theme.quick : nil) {
             peek = Peek(piece: piece, project: project, place: place, spot: spot, opens: opens, window: place == .page ? places.page : nil)
         }
     }
@@ -282,15 +327,105 @@ final class AppModel {
     /// It is back in its place, or the viewer has it.
     func putDown(_ peek: Peek) { if self.peek?.id == peek.id { self.peek = nil } }
 
-    /// A tap on a project or an example. The finger that lets go of one it has picked up does not mean one.
+    /// A tap on a project or an example. The last one wins, also while another is on its way. The finger that lets go of
+    /// one it has picked up does not mean one.
     func choose(_ piece: Piece, from place: ProjectPlace? = nil) {
-        guard peek == nil else { return }
-        // Without a picture there is nothing to take there, and with Reduce Motion nothing travels.
-        if let place, places.spot(of: piece.id, in: place)?.image != nil, !UIAccessibility.isReduceMotionEnabled {
-            pickUp(piece.id, from: place, opens: true)
-            if peek != nil { return }
+        if visiting.stage == .rest {
+            guard peek == nil, opening == nil else { return }
+            tapped = []
         }
-        Task { await visit(piece) }
+        let seat = tapped.firstIndex { $0.piece.id == piece.id } ?? tapped.count
+        if seat == tapped.count { tapped.append((piece, place)) }
+        follow(.tapped(piece: UInt32(seat)))
+    }
+
+    /// The person pulled the list open again. A picture that is still on its way goes back.
+    func listReturned() { follow(.listReturned) }
+
+    /// The picture is where the viewer draws the model. Returns whether the project is open now.
+    @discardableResult func land() async -> Bool {
+        guard case .open(let seat) = follow(.landed) else { return false }
+        let isOpen = await visit(tapped[Int(seat)].piece)
+        follow(.opened)
+        return isOpen
+    }
+
+    @discardableResult private func follow(_ event: VisitEvent) -> VisitEffect {
+        let step = visitStep(visit: visiting, event: event)
+        visiting = step.visit
+        switch step.effect {
+        case .fly(let seat): fly(tapped[Int(seat)].piece, from: tapped[Int(seat)].place)
+        case .turnBack:
+            turnedBack = peek?.id
+            dropPreparation()
+        case .none, .open: break
+        }
+        return step.effect
+    }
+
+    private func fly(_ piece: Piece, from place: ProjectPlace?) {
+        var isOpen = false
+        if case .project(let project) = piece {
+            isOpen = document?.id == project.id
+            if !isOpen { prepare(project.id) }
+        }
+        // Without a picture there is nothing to take there, and with Reduce Motion nothing travels.
+        if let place, !isOpen, places.spot(of: piece.id, in: place)?.image != nil, !UIAccessibility.isReduceMotionEnabled {
+            // What lies over the old model would lie under the picture.
+            if place == .list { closeViews() }
+            pickUp(piece.id, from: place, opens: true)
+            if peek?.piece == piece.id { return }
+        }
+        if peek != nil { withAnimation(Theme.quick) { peek = nil } }
+        Task { await land() }
+    }
+
+    /// The project that will be on the screen: the one on its way there, or the open one.
+    var goal: UUID? {
+        if let seat = visitGoal(visit: visiting), case .project(let project) = tapped[Int(seat)].piece { return project.id }
+        return opening ?? document?.id
+    }
+
+    // MARK: - Ready to be shown
+
+    /// Start the engine of a closed project before its turn comes, away from the main thread.
+    private func prepare(_ id: UUID) {
+        guard preparation?.project.id != id else { return }
+        dropPreparation()
+        stopFilling()
+        // One that is being saved is read again once that is done.
+        guard held(id) == .nowhere, opensBeside(available: UInt64(max(0, EngineHost.available))),
+              let project = projects.first(where: { $0.id == id }), let device = renderer?.device
+        else { return }
+        preparation = Preparation(project, scene: ready.take(project), from: store, on: device)
+    }
+
+    private func dropPreparation() {
+        guard let preparation else { return }
+        self.preparation = nil
+        preparation.stop()
+        if let scene = preparation.scene { ready.keep(scene, of: preparation.project) }
+    }
+
+    /// The model of a project on its way to the screen, as soon as there is one. `nil` where nobody is making it.
+    func arrivingModel(of id: UUID) async -> ModelScene? {
+        if let scene = session(of: id)?.document?.scene { return scene }
+        guard let preparation, preparation.project.id == id else { return nil }
+        return await preparation.model()
+    }
+
+    /// What was made ready for a project, unless it has changed since.
+    private func takeReady(_ project: Project, _ files: [ProjectFile]) -> (engine: EngineHost?, scene: ModelScene?) {
+        guard let preparation, preparation.project.id == project.id else { return (nil, ready.take(project)) }
+        self.preparation = nil
+        let isSame = preparation.project.updatedAt == project.updatedAt && preparation.project.overrides == project.overrides
+        guard isSame, let engine = preparation.engine,
+              preparation.files.elementsEqual(files, by: { $0.path == $1.path && $0.bytes == $1.bytes })
+        else {
+            preparation.stop()
+            return (nil, isSame ? preparation.scene : nil)
+        }
+        return (engine, preparation.scene)
     }
 
     /// A project as it is now, or an example.
@@ -397,7 +532,7 @@ final class AppModel {
         let project = projects.first { $0.id == project.id } ?? project
         switch wayToOpen(held: held(project.id), isPerson: true) {
         case .wait:
-            await session(of: project.id)?.closing?.value
+            await saved(project.id)
             try await open(project)
         case .refuse: throw AppError.atWork
         case .takeBack:
@@ -407,26 +542,36 @@ final class AppModel {
             guard let session = session(of: project.id), session.document != nil, session.closing == nil else { return try await open(project) }
             bringBack(session)
         case .load:
+            let project = try await downloaded(project)
             let files = try await store.files(of: project)
-            await stepAway()
+            // The one before stays on the screen until this one takes its place, so that nothing is empty in between.
+            let before = await stepAway(staysInSight: opensBeside(available: UInt64(max(0, EngineHost.available))))
             // What the assistant said last there is shown again.
             if let session = session(of: project.id), session !== agent { bringBack(session) }
-            try await open(project, files: files, in: agent)
+            do { try await open(project, files: files, in: agent, inPlaceOf: before) } catch {
+                if let before {
+                    if document === before { agent.letGo() }
+                    sayFarewell(to: before)
+                }
+                throw error
+            }
         }
     }
 
     /// Open a project for the assistant, which goes on there. The screen follows when it shows that assistant.
     func open(_ project: Project, in session: AgentSession) async throws {
         guard session.document?.id != project.id else { return }
-        if wayToOpen(held: held(project.id), isPerson: false) == .wait { await self.session(of: project.id)?.closing?.value }
+        if wayToOpen(held: held(project.id), isPerson: false) == .wait { await saved(project.id) }
         guard wayToOpen(held: held(project.id), isPerson: false) == .load else { throw AppError.atWork }
+        let project = try await downloaded(project)
         let files = try await store.files(of: project)
         // What another one said there last is in the project's conversation.
         behind.removeAll { $0 !== session && $0.project == project.id && $0.document == nil }
         try await open(project, files: files, in: session)
     }
 
-    private func open(_ project: Project, files: [ProjectFile], in session: AgentSession) async throws {
+    /// - Parameter before: The project that is still on the screen, and leaves it when this one comes.
+    private func open(_ project: Project, files: [ProjectFile], in session: AgentSession, inPlaceOf before: ModelDocument? = nil) async throws {
         guard let renderer else { throw AppError.noGraphics }
         guard session === agent || behind.contains(where: { $0 === session }) else { throw AppError.left }
         guard wayToOpen(held: held(project.id), isPerson: false) == .load else { throw AppError.atWork }
@@ -440,8 +585,12 @@ final class AppModel {
             opening = project.id
         }
         stopFilling()
-        await putAway(session)
-        let document = try await ModelDocument.load(project, files: files, store: store, device: renderer.device, measurements: measurements)
+        touched = nil
+        if before == nil { await putAway(session) }
+        let (engine, scene) = takeReady(project, files)
+        let document = try await ModelDocument.load(
+            project, files: files, store: store, device: renderer.device, measurements: measurements, engine: engine, scene: scene
+        )
         await document.saveNow()
         document.onRest = { [weak self] document in
             guard let scene = document.scene, await self?.picture(scene, of: document.id) == true else { return }
@@ -449,11 +598,167 @@ final class AppModel {
             // The page of projects shows how far it is.
             if let self, self.document !== document { await photograph(document) }
         }
+        document.keeper.author = { [account] in VersionAuthor(account) }
+        document.keeper.signer = { [weak self] in self?.signer() ?? VersionSigner() }
+        document.keeper.works = { [weak self, weak document] project, files in
+            // One that did not build before says nothing about what was brought in.
+            guard let self, document?.failure == nil, document?.isEmpty == false else { return true }
+            return await tryOut(project, files) != nil
+        }
+        document.keeper.isBusy = { [weak self, weak document] in
+            guard let document else { return false }
+            return document.isHeld || self?.session(of: document.id)?.isAtWork == true
+        }
         session.take(document)
         if session === agent { page = .projects }
         document.open()
+        if let before { sayFarewell(to: before) }
         await session.meet(document)
         await reload()
+        sync(document)
+    }
+
+    // MARK: - Other devices
+
+    /// The account whose cloud keeps the projects, if the person wants that.
+    private var cloudOwner: String? { flags.contains(.syncing) && account.isSignedIn ? account.id : nil }
+
+    /// Send an open project's versions there and bring in those of other devices.
+    private func sync(_ document: ModelDocument) {
+        document.keeper.onDeleted = { [weak self, id = document.id, name = TauPlace.id(of: document.project)] stays in Task { await self?.wasDeleted(id, name, stays: stays) } }
+        guard let owner = cloudOwner, document.project.cloudAccount ?? owner == owner else { return document.keeper.use(nil) }
+        if document.project.cloudAccount == nil {
+            document.note { $0.cloudAccount = owner }
+            list(document.project)
+        }
+        document.keeper.use(place(of: document.project))
+    }
+
+    private func place(of project: Project) -> TauPlace {
+        TauPlace(project: TauPlace.id(of: project), name: project.name, cloud: TauCloud(account: account))
+    }
+
+    /// Somebody signed in or out, or changed their mind about it.
+    func syncAll() async {
+        // Versions have the account's name in them, which older versions of the app did not keep.
+        if account.isSignedIn, account.id == nil { await account.loadName() }
+        documents.forEach(sync)
+        await lookAround()
+    }
+
+    /// Other devices may have sent something. The service says nothing by itself, so it is asked now and then.
+    func lookForNews() async {
+        for round in 0... {
+            await document?.keeper.look()
+            if document == nil || isListShown || round.isMultiple(of: 4) { await lookAround() }
+            do { try await Task.sleep(for: .seconds(15)) } catch { return }
+        }
+    }
+
+    /// Learn which projects there are on other devices, and which were deleted there or here.
+    private func lookAround() async {
+        guard let owner = cloudOwner else {
+            if !elsewhere.isEmpty { await reload() }
+            return
+        }
+        let tau = TauCloud(account: account)
+        guard let listed = try? await tau.projects(), owner == cloudOwner else { return }
+        for project in listed where gone.contains(project.id) && project.canDeleteCloud { try? await tau.delete(project.id) }
+        if listed != cloud {
+            cloud = listed
+            await reload()
+        }
+        let names = Set(listed.map(\.id))
+        // One that is missing there may never have been sent, or be another account's. Only a deletion says that it is one.
+        for project in projects where project.cloudAccount == owner && !names.contains(TauPlace.id(of: project)) {
+            guard await (try? tau.isDeleted(TauPlace.id(of: project))) == true else { continue }
+            // Whether it has something that was never sent shows only once its last change is on the disk.
+            await saved(project.id)
+            if let keeper = session(of: project.id)?.document?.keeper {
+                await keeper.wasDeleted()
+                continue
+            }
+            let keeper = VersionKeeper(of: project.id, in: store)
+            keeper.onDeleted = { [weak self] stays in Task { await self?.wasDeleted(project.id, TauPlace.id(of: project), stays: stays) } }
+            await keeper.wasDeleted()
+        }
+    }
+
+    /// A project was deleted on another device. It goes here too, or stays as a project of its own because it has something
+    /// that was never sent. `name` is the one it had in the cloud: whoever hears of the deletion twice changes nothing the
+    /// second time.
+    private func wasDeleted(_ id: UUID, _ name: String, stays: Bool) async {
+        cloud.removeAll { $0.id == name }
+        guard let project = project(id), TauPlace.id(of: project) == name else { return }
+        guard stays else {
+            let isOpen = document?.id == id
+            await remove(project)
+            if isOpen { problem = "“\(project.name)” was deleted on another device." }
+            return
+        }
+        await note(id) { if TauPlace.id(of: $0) == name { $0.cloudProject = TauPlace.id(of: UUID()) } }
+        if let document = session(of: id)?.document {
+            sync(document)
+            // The list is read from the disk.
+            await document.saveNow()
+        }
+        await reload()
+    }
+
+    /// Signs versions with this device's key for whoever is signed in. It is read again for each, away from the screen,
+    /// because the device may have got a new one.
+    private func signer() -> VersionSigner {
+        // Without knowing whose they are, the keys would be made for nobody.
+        guard flags.contains(.signatures), let owner = account.id, account.isSignedIn else { return VersionSigner() }
+        let author = VersionAuthor(account)
+        return VersionSigner(
+            sign: { (try? SigningKeys.own(for: owner).sign(version: $0)) ?? $0 },
+            seal: { try SigningKeys.own(for: owner).seal($0, who: "\(author.name) <\(author.mail)>") }
+        )
+    }
+
+    /// Pictures of the open model as it is shown, and as another device has it.
+    func pictures(of question: OtherVersion, in document: ModelDocument) async -> (shown: UIImage?, other: UIImage?) {
+        await document.settled()
+        let picture = { [renderer] (scene: ModelScene?) in scene.flatMap { renderer?.thumbnail(of: $0, size: 512) }.flatMap(UIImage.init(data:)) }
+        guard let (project, files) = try? await store.other(question, of: document.id) else { return (picture(document.scene), nil) }
+        return (picture(document.scene), picture(await tryOut(project, files)))
+    }
+
+    /// Build a model that is not the open one. It has an engine of its own for as long as that takes.
+    private func tryOut(_ project: Project, _ files: [ProjectFile]) async -> ModelScene? {
+        guard let renderer, let text = files.first(where: { $0.path == project.start })?.bytes.flatMap({ String(data: $0, encoding: .utf8) }) else { return nil }
+        let engine = EngineHost(device: renderer.device, project: project, files: files)
+        defer { engine.stop() }
+        return try? await engine.build(source: text, overrides: project.overrideList)
+    }
+
+    /// A project of another device is brought here before anything is done with it.
+    private func downloaded(_ project: Project) async throws -> Project {
+        guard let there = elsewhere[project.id] else { return project }
+        guard let owner = cloudOwner else { throw AccountError.signedOut }
+        let project = try await store.download(there, from: place(of: project), of: owner)
+        elsewhere[project.id] = nil
+        if let index = projects.firstIndex(where: { $0.id == project.id }) { projects[index] = project }
+        return project
+    }
+
+    /// Why an open project is not sent to other devices, if the person can do something about it.
+    func trouble(in project: UUID) -> VersionKeeper.Trouble? { session(of: project)?.document?.keeper.trouble }
+
+    /// What is lost when projects are deleted, for the question before it.
+    func loss(of projects: [Project]) -> String {
+        let it = projects.count == 1 ? "It" : "They"
+        let shared = projects.filter { $0.cloudAccount != nil }
+        if shared.isEmpty, !projects.isEmpty, projects.allSatisfy({ $0.source != nil }) {
+            return "What you have not sent to GitHub is lost, and this cannot be undone. On GitHub everything stays as it is."
+        }
+        guard !shared.isEmpty else { return "\(it) exist\(projects.count == 1 ? "s" : "") only on this device, so this cannot be undone." }
+        let isDeletedThere = shared.allSatisfy { project in
+            project.cloudAccount == cloudOwner && cloud.first { $0.id == TauPlace.id(of: project) }?.canDeleteCloud != false
+        }
+        guard isDeletedThere else { return "What is in Tau Cloud and on other devices stays there." }
+        return "\(it) will be deleted on all your devices. This cannot be undone."
     }
 
     /// Leave the open project. The assistant goes on there if it is at work, and otherwise all of its memory comes back.
@@ -469,9 +774,35 @@ final class AppModel {
         if session === agent { closeViews() }
         document.stop()
         await keep(document)
-        let (id, scene) = (document.id, document.isPictured ? nil : document.scene)
         session.letGo()
-        if let scene { drawLater(scene, of: id) }
+        setAside(document)
+    }
+
+    /// Save a project that another one has taken the place of on the screen.
+    private func sayFarewell(to document: ModelDocument) {
+        let id = document.id
+        farewells[id] = Task { [weak self] in
+            await document.saveNow()
+            // Drawing its picture would hold up the last of the flight, unless somebody waits for it.
+            for _ in 0..<12 where self?.goal != id { try? await Task.sleep(for: .milliseconds(50)) }
+            await self?.keep(document)
+            self?.farewells[id] = nil
+            self?.setAside(document)
+            await self?.reload()
+        }
+    }
+
+    /// Wait until a project that is closing is on the disk.
+    private func saved(_ id: UUID) async {
+        await session(of: id)?.closing?.value
+        await farewells[id]?.value
+    }
+
+    /// What stays of a project that is closed and saved: its model for a while, and its turning picture.
+    private func setAside(_ document: ModelDocument) {
+        guard let scene = document.scene else { return }
+        if document.failure == nil, !document.isBuilding, document.isMain { ready.keep(scene, of: document.project) }
+        if !document.isPictured { drawLater(scene, of: document.id) }
     }
 
     private func drawLater(_ scene: ModelScene, of id: UUID) {
@@ -520,13 +851,16 @@ final class AppModel {
 
     private func held(_ project: UUID) -> Held {
         if arriving.contains(project) { return .arriving }
+        if farewells[project] != nil { return .closing }
         guard let session = session(of: project) else { return .nowhere }
         return session.closing != nil ? .closing : session.document != nil ? .open : .nowhere
     }
 
     /// Before anything else comes on the screen. The assistant goes on with the project it was asked in, never with the
     /// one that comes after it.
-    private func stepAway(stops: Bool = false) async {
+    ///
+    /// With `staysInSight` a project at rest is returned and not put away, for the next one to take its place.
+    @discardableResult private func stepAway(stops: Bool = false, staysInSight: Bool = false) async -> ModelDocument? {
         let left = agent
         let open = UInt32(behind.count(where: { $0.document != nil || $0.isAtWork }))
         let way: Leaving = stops && left.isAtWork ? .stop : wayToLeave(isAtWork: left.isAtWork, behind: open, available: UInt64(max(0, EngineHost.available)))
@@ -537,25 +871,32 @@ final class AppModel {
         }
         await conversation.end(goesOn: way == .goOn)
         // Somebody else was quicker.
-        guard left === agent else { return }
+        guard left === agent else { return nil }
         if way == .goOn {
             closeViews()
             behind.append(left)
             front = AgentSession(app: self)
             if let document = left.document {
                 document.stand(behind: true)
-                await photograph(document)
+                // The next one need not wait for it.
+                Task { await photograph(document) }
             }
             // It may have ended just now.
             if !left.isAtWork { cameToRest(left) }
-            return
+            return nil
         }
         await left.leave()
         if way == .stop, !stops, let document = left.document {
             document.say(ChatEntry(role: .problem, text: "This stopped when you left, because too much was going on for this \(ThisDevice.name). What was done so far is kept."))
             problem = "“\(document.project.name)” stopped, because too much is going on for this \(ThisDevice.name). Open it to go on."
         }
+        if staysInSight, let document = left.document {
+            closeViews()
+            document.stop()
+            return document
+        }
         await putAway(left)
+        return nil
     }
 
     /// An assistant that worked off the screen has the screen again.
@@ -576,6 +917,13 @@ final class AppModel {
 
     /// An assistant has nothing more to do. If the person is elsewhere, its project is put away and keeps only its answer.
     func cameToRest(_ session: AgentSession) {
+        // What it did is one version, which does not wait for the next change.
+        if let document = session.document {
+            Task {
+                await document.saveNow()
+                await document.keeper.record()
+            }
+        }
         guard session !== agent, session.document != nil else { return }
         session.resting?.cancel()
         session.resting = Task { [weak self, weak session] in
@@ -586,7 +934,7 @@ final class AppModel {
                 await session.rest()
                 await document.settled()
                 await keep(document)
-                if !document.isPictured, let scene = document.scene { drawLater(scene, of: document.id) }
+                setAside(document)
                 session.letGo(ofPlace: false)
                 await reload()
                 session.closing = nil
@@ -607,6 +955,28 @@ final class AppModel {
         await note(project.id) { $0.pinned = isPinned ? true : nil }
     }
 
+    /// Stop all work in a project and let none begin, until the person resumes it.
+    func pause(_ id: UUID) async {
+        await session(of: id)?.closing?.value
+        if agent.project == id {
+            dictation.cancel()
+            await conversation.end(goesOn: true)
+        }
+        await note(id) { $0.pause = ProjectPause() }
+        session(of: id)?.pause()
+    }
+
+    /// What was under way when it was paused goes on. For that its project has to be open.
+    func resume(_ id: UUID) async {
+        await session(of: id)?.closing?.value
+        guard let project = project(id), project.isPaused else { return }
+        if project.pause?.request != nil, session(of: id)?.document == nil {
+            do { try await open(project) } catch { return problem = message(for: error) }
+        }
+        await note(id) { $0.pause = nil }
+        await session(of: id)?.resume()
+    }
+
     /// Change what is written down about a project, open or not.
     func note(_ id: UUID, _ change: (inout Project) -> Void) async {
         // One that is at work off the screen would write over what is written past it.
@@ -615,6 +985,7 @@ final class AppModel {
             return list(document.project)
         }
         guard var project = projects.first(where: { $0.id == id }) else { return }
+        do { project = try await downloaded(project) } catch { return problem = message(for: error) }
         change(&project)
         // First, so that the next change starts from this one.
         list(project)
@@ -625,6 +996,7 @@ final class AppModel {
     func add(_ item: ContextItem, _ data: Data, to id: UUID) async throws {
         guard let project = project(id) else { return }
         guard (project.context ?? []).count < ContextItem.limit else { throw ContextError.full }
+        _ = try await downloaded(project)
         try await store.add(item, data, to: id)
         await note(id) { $0.context = ($0.context ?? []) + [item] }
     }
@@ -645,14 +1017,32 @@ final class AppModel {
         guard let index = projects.firstIndex(where: { $0.id == project.id }) else { return }
         projects[index].name = project.name
         projects[index].pinned = project.pinned
+        projects[index].pause = project.pause
         projects[index].instructions = project.instructions
         projects[index].context = project.context
         projects[index].team = project.team
         projects[index].model = project.model
         projects[index].effort = project.effort
+        projects[index].cloudAccount = project.cloudAccount
+        projects[index].cloudProject = project.cloudProject
     }
 
+    /// Delete a project, on every device that has it.
     func delete(_ project: Project) async {
+        // The list may not have its newest name there yet.
+        let project = self.project(project.id) ?? project
+        if project.cloudAccount != nil, project.cloudAccount == cloudOwner { gone.insert(TauPlace.id(of: project)) }
+        await remove(project)
+        // The other devices hear of it when there is a connection.
+        Task { await lookAround() }
+    }
+
+    /// Delete a project on this device.
+    private func remove(_ project: Project) async {
+        // What was not sent yet is not wanted there any more.
+        session(of: project.id)?.document?.keeper.use(nil)
+        if preparation?.project.id == project.id { dropPreparation() }
+        await farewells[project.id]?.value
         if document?.id == project.id {
             await stepAway(stops: true)
         } else if let session = session(of: project.id) {
@@ -664,33 +1054,49 @@ final class AppModel {
             behind.removeAll { $0 === session }
         }
         if peek?.piece == .project(project.id) { peek = nil }
-        do { try await store.delete(project.id) } catch { problem = message(for: error) }
+        ready.forget(project.id)
+        if elsewhere[project.id] == nil { do { try await store.delete(project.id) } catch { problem = message(for: error) } }
         await reload()
     }
 
     // MARK: - Turning pictures
 
-    /// Draw a model from every side for the project list and the page of projects. Returns false when that was not possible now.
+    /// Draw a model from every side for the project list. Returns false when that was not possible now.
     private func picture(_ scene: ModelScene, of id: UUID) async -> Bool {
         // The system takes the GPU away from an app that has left the screen.
-        for place in [Turntable.Place.row, .tile] {
-            guard let renderer, UIApplication.shared.applicationState != .background,
-                  let pictures = await renderer.turntable(of: scene, for: place)
-            else { return false }
-            do { try await store.saveTurntable(pictures, for: place, of: id) } catch { return false }
-            self.pictures[id, default: 0] += 1
-        }
+        guard let renderer, UIApplication.shared.applicationState != .background, let pictures = await renderer.turntable(of: scene)
+        else { return false }
+        do { try await store.saveTurntable(pictures, of: id) } catch { return false }
+        self.pictures[id, default: 0] += 1
         return true
     }
 
     /// Wait for the picture of the project that was closed last.
-    func pictured() async { await picturing?.value }
+    func pictured() async {
+        for farewell in farewells.values { await farewell.value }
+        await picturing?.value
+    }
 
-    /// Named after the newest kind of pictures, so that projects which have only the older ones are tried again.
-    private static let triedKey = "tilesTried"
+    /// The model of a project or an example that nobody has open, to turn on its page. What was built before comes from the
+    /// disk in a moment.
+    private func model(of piece: Piece.ID) async -> ModelScene? {
+        if case .project(let id) = piece, let scene = session(of: id)?.document?.scene { return scene }
+        guard let picture = still(of: piece), let device = renderer?.device else { return nil }
+        if let touched, touched.picture == picture { return touched.scene }
+        let project: Project, files: [ProjectFile]?
+        switch self.piece(piece) {
+        case .project(let found): (project, files) = (found, try? await store.files(of: found))
+        case .example(let example): (project, files) = (Project(name: example.name, entry: example.entry), await example.files())
+        case nil: return nil
+        }
+        guard let files, let scene = await EngineHost.model(of: project, files: files, on: device), !Task.isCancelled else { return nil }
+        touched = (picture, scene)
+        return scene
+    }
 
-    /// Projects from before there were these turning pictures get theirs, one at a time, while none is open. So do the
-    /// examples, for as long as their page is there.
+    private static let triedKey = "picturesTried"
+
+    /// Projects from before there were turning pictures get theirs, one at a time, while none is open.
     private func fillIn() {
         // What the assistant does somewhere else needs the memory more.
         guard filling == nil, documents.isEmpty, opening == nil, let renderer else { return }
@@ -702,52 +1108,25 @@ final class AppModel {
 
     private func fill(on device: any MTLDevice) async {
         for project in projects where !store.isPictured(project) {
+            // Noted before it is built, so a model that is too much for the phone cannot close the app at every start.
+            let tried = UserDefaults.standard.stringArray(forKey: Self.triedKey) ?? []
             guard !Task.isCancelled else { return }
-            guard let files = try? await store.files(of: project) else { continue }
-            await fill(project, files: files, as: project.id.uuidString, on: device) { await self.picture($0, of: project.id) }
-        }
-        for example in Example.all where page == .examples && exampleTiles[example.id] == nil {
+            guard !tried.contains(project.id.uuidString), let files = try? await store.files(of: project),
+                  let text = files.first(where: { $0.path == project.start })?.bytes.flatMap({ String(data: $0, encoding: .utf8) }),
+                  !text.allSatisfy(\.isWhitespace), !Task.isCancelled
+            else { continue }
+            UserDefaults.standard.set(tried + [project.id.uuidString], forKey: Self.triedKey)
+            let engine = EngineHost(device: device, project: project, files: files)
+            fillingEngine = engine
+            let scene = try? await engine.build(source: text, overrides: project.overrideList)
+            var isDone = scene == nil
+            if let scene, !Task.isCancelled { isDone = await picture(scene, of: project.id) }
+            // Interrupted, not too much.
+            if !isDone || Task.isCancelled && scene == nil { UserDefaults.standard.set(tried, forKey: Self.triedKey) }
             guard !Task.isCancelled else { return }
-            guard let folder = example.folder, let file = await example.tile(), let files = await example.files(in: folder) else { continue }
-            guard !FileManager.default.fileExists(atPath: file.path(percentEncoded: false)) else {
-                exampleTiles[example.id] = file
-                continue
-            }
-            await fill(Project(name: example.name, entry: example.entry), files: files, as: file.lastPathComponent, on: device) { scene in
-                guard let renderer = self.renderer, UIApplication.shared.applicationState != .background,
-                      let sides = await renderer.turntable(of: scene, for: .tile), (try? await example.keep(sides, in: file)) != nil
-                else { return false }
-                self.exampleTiles[example.id] = file
-                return true
-            }
+            fillingEngine = nil
         }
-        if !Task.isCancelled { filling = nil }
-    }
-
-    /// Build a model that nobody has open, and draw it.
-    private func fill(_ project: Project, files: [ProjectFile], as name: String, on device: any MTLDevice, draw: (ModelScene) async -> Bool) async {
-        // Noted before it is built, so a model that is too much for the phone cannot close the app at every start.
-        let tried = UserDefaults.standard.stringArray(forKey: Self.triedKey) ?? []
-        guard !tried.contains(name),
-              let text = files.first(where: { $0.path == project.start })?.bytes.flatMap({ String(data: $0, encoding: .utf8) }),
-              !text.allSatisfy(\.isWhitespace), !Task.isCancelled
-        else { return }
-        UserDefaults.standard.set(tried + [name], forKey: Self.triedKey)
-        let engine = EngineHost(device: device, project: project, files: files)
-        fillingEngine = engine
-        let scene = try? await engine.build(source: text, overrides: project.overrideList)
-        var isDone = scene == nil && !Task.isCancelled
-        if let scene, !Task.isCancelled { isDone = await draw(scene) }
-        // Interrupted, not too much.
-        if !isDone { UserDefaults.standard.set(tried, forKey: Self.triedKey) }
-        if !Task.isCancelled { fillingEngine = nil }
-    }
-
-    /// Those that were drawn before.
-    func findExampleTiles() async {
-        for example in Example.all where exampleTiles[example.id] == nil {
-            if let file = await example.tile(), FileManager.default.fileExists(atPath: file.path(percentEncoded: false)) { exampleTiles[example.id] = file }
-        }
+        filling = nil
     }
 
     private func stopFilling() {

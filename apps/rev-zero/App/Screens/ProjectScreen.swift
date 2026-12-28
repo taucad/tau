@@ -18,6 +18,8 @@ struct ProjectScreen: View {
     @State private var visit: RoomVisit?
     @State private var viewpoint = Viewpoint()
     @State private var isRefused = false
+    /// The viewer has come in under the picture that flew here from the list.
+    @State private var hasArrived = false
 
     var body: some View {
         @Bindable var app = app
@@ -49,6 +51,7 @@ struct ProjectScreen: View {
         .background(Theme.canvas)
         .animation(Theme.quick, value: app.panel)
         .animation(Theme.quick, value: app.isAtSessions)
+        .animation(Theme.quick, value: document.keeper.question)
         .modifier(SessionScreens())
         // Only the history shows how to come back from a look.
         .onChange(of: app.panel) { old, _ in if old == .history { Task { await document.look(at: nil) } } }
@@ -127,10 +130,13 @@ struct ProjectScreen: View {
                 ModelView(
                     document: document, renderer: renderer, lines: app.showsLines, grid: app.showsGrid,
                     isAway: visit?.needsViewer == false, isPictured: app.peek?.project == document.project.id,
-                    viewpoint: viewpoint, bottomInset: covered
+                    viewpoint: viewpoint, onSight: comeIn, bottomInset: covered
                 )
                 .ignoresSafeArea()
                 .opacity(viewerOpacity)
+                .animation(isLeaving ? Theme.quick : nil, value: isLeaving)
+                .opacity(hasArrived || !isArriving ? 1 : 0)
+                .onDisappear { document.isInSight = false }
                 .allowsHitTesting(!isRoomOpen)
                 .accessibilityHidden(isTalking || isRoomOpen)
             }
@@ -154,6 +160,9 @@ struct ProjectScreen: View {
         VStack(spacing: 0) {
             // The conversation covers the model.
             if wayBack == .bar || document.isolated.isEmpty, !isTalking { WholeModelButton(document: document) }
+            if !isTalking, !app.isInRoom, let question = document.keeper.question {
+                OtherVersionCard(document: document, question: question).id(question.version)
+            }
             AgentBar(actions: AgentBar.panels(of: app))
         }
     }
@@ -165,8 +174,15 @@ struct ProjectScreen: View {
         #if DEBUG
         if isRoomOpen, Demo.view == "room-entering" { return 0.5 }
         #endif
-        return isRoomOpen ? 0 : 1
+        return isRoomOpen || isLeaving ? 0 : 1
     }
+    /// Under the picture that flew here, once there is something to see.
+    private func comeIn() {
+        withAnimation(.easeOut(duration: 0.2)) { hasArrived = true } completion: { document.isInSight = true }
+    }
+    /// Another project is on its way here from the list, and this one makes room for it.
+    private var isLeaving: Bool { app.peek.map { $0.opens && $0.project != document.id } ?? false }
+    private var isArriving: Bool { app.peek.map { $0.opens && $0.place == .list && $0.project == document.id } ?? false }
 
     private var isCovered: Bool { app.panel != nil && !isTalking && !isPanelBeside }
     /// The conversation lies over the model on every screen.
@@ -203,6 +219,8 @@ struct ProjectScreen: View {
             )
             .environment(app)
             .environment(\.colorScheme, scheme)
+            .opacity(isLeaving ? 0 : 1)
+            .animation(Theme.quick, value: isLeaving)
         }
         if isTalking {
             // The conversation covers the model, so what acts on the model waits until it is in sight again.

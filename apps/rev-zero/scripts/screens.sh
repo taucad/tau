@@ -70,7 +70,14 @@ take() {
   started="$(SIMCTL_CHILD_GITHUB_TOKEN="$token" xcrun simctl launch --terminate-running-process --stdout="$PWD/$log" --stderr="$PWD/$log" "$device" "$bundle" --demo "$view" ${shape:+--shape "$shape"})" || return 2
   # The app says when the view is ready, which takes a stalled machine over half a minute. The wait after it is for
   # the transition.
-  for _ in $(seq "$patience"); do grep -q '^demo ' "$log" 2> /dev/null && break; sleep 0.5; done
+  for _ in $(seq "$patience"); do
+    grep -q '^demo ' "$log" 2> /dev/null && break
+    # A page that should be at rest: the calls of each of its threads say what goes on.
+    if grep -q '^page: busy' "$log" 2> /dev/null && [[ ! -e "$log.calls.txt" ]]; then
+      sample "${started##* }" 2 -file "$log.calls.txt" > /dev/null 2>&1 || touch "$log.calls.txt"
+    fi
+    sleep 0.5
+  done
   ready=$((SECONDS - began))
   sleep 2
   xcrun simctl io "$device" screenshot "$out/$prefix$view-$look.png" > /dev/null || return 2
@@ -109,6 +116,13 @@ views() {
   for view in "$@"; do
     ((place++ % shares == share - 1)) || continue
     shoot "$view" "$look" || failed=1
+    # What was seen on the way from the list to the viewer.
+    if [[ "$view" == list-tapped ]]; then
+      local file
+      for file in "$(xcrun simctl get_app_container "$device" "$bundle" data)"/Documents/flight-*.jpg; do
+        mv "$file" "$out/$prefix$look-${file##*/}" || failed=1
+      done
+    fi
     if [[ "$look" == light && -z "$prefix" ]]; then said "$view" || { echo "$view did not say what it has to"; failed=1; }; fi
   done
 }
@@ -165,6 +179,15 @@ said() {
         && grep -Fxq 'away: left too often: This stopped while you were away. What was done so far is kept.' "$log" \
         && grep -Fxq 'away: went on: It has a handle now.' "$log"
       ;;
+    # A project that is paused keeps what was asked, takes nothing new, and goes on when it is resumed after it was closed.
+    paused)
+      grep '^paused: ' "$log" || true
+      grep -Fxq 'paused: Put a handle on the cup, takes more: false' "$log" \
+        && grep -Fxq 'paused: closed, still paused: true' "$log" \
+        && grep -Fxq 'paused: resumed: The cup has a handle now.' "$log"
+      ;;
+    # Every session stands still while the project is paused, and goes on from there.
+    threads-paused) grep -Fxq 'paused: Paused, then Waiting for “Spring”, then Paused' "$log" ;;
     # Git and GnuPG accept a version that the device's key signed. The Macs of CI have no GnuPG, and then only the app checks.
     settings-signatures)
       grep '^signing: ' "$log" || true
@@ -172,6 +195,35 @@ said() {
       files="$(xcrun simctl get_app_container "$device" "$bundle" data)/Documents"
       cp "$files/signing-key.asc" "$files/signed-version" "$out/" || return 1
       grep -q '^signing: version and seal hold' "$log"
+      ;;
+    # A page of pictures that stand still costs next to nothing.
+    projects)
+      grep '^page: ' "$log" || true
+      grep -q '^page: at rest' "$log"
+      ;;
+    # One model turns under a finger, and nothing is drawn once it is let go. A picture
+    # may take the main thread no longer than a screen shows it, at 120 a second.
+    turning)
+      grep '^spin: ' "$log" || true
+      awk '/^spin: seen after/ { ok = $4 < 5000 && $6 > 10 && $13 <= 8000 } END { exit !ok }' "$log" \
+        && grep -Eq '^spin: the next one after [0-9]+ ms, first gone: true$' "$log" \
+        && grep -Fxq 'spin: at rest: true, 0 pictures drawn' "$log"
+      ;;
+    # A project flies from its row to the viewer. Nothing is empty in between, one that was left lately has its model at
+    # once, and the last tap wins.
+    list-tapped)
+      grep '^flight: ' "$log" || true
+      local line
+      for line in 'back: flew, never empty, with its model, sharp' 'turned back: Robot arm is open, in the air: false' \
+        'two taps, on the way: Fluted vase is open, in the air: false' 'two taps, while it opens: Fluted vase is open, in the air: false'; do
+        grep -Fxq "flight: $line" "$log" || { echo "flight: not said: $line"; return 1; }
+      done
+      grep -Eq '^flight: new: flew, never empty,' "$log" && grep -Eq '^flight: next: flew, never empty,' "$log"
+      ;;
+    # They come in one go.
+    examples)
+      grep '^stills: ' "$log" || true
+      awk '/^stills: / { ok = $2 > 0 && $2 >= $5 } END { exit !ok }' "$log"
       ;;
     # What Rev0 does not make is refused when it is asked for, and when a model writes it.
     refused)
@@ -257,6 +309,22 @@ said() {
         && grep -Fxq 'before: read again: true, the record names nothing: true' "$log" \
         && grep -Fxq 'before: newer: left as it is' "$log"
       ;;
+    # Versions are recorded by themselves: not while a finger is on a slider, once for a whole drag, and on closing. Git reads
+    # them, and what was said is in none.
+    project-versions)
+      grep '^versions: ' "$log" || true
+      local copy; copy="$(xcrun simctl get_app_container "$device" "$bundle" data)/Documents/versions"
+      git -C "$copy" log --reverse --format='%s | %an' HEAD || { ls -a "$copy" "$copy/.git"; return 1; }
+      git -C "$copy" ls-tree -r --name-only HEAD
+      grep -Fxq 'versions: recorded true, while held false, after it true' "$log" \
+        && grep -Fxq 'versions: on closing true' "$log" \
+        && git -C "$copy" fsck --strict --full \
+        && [ "$(git -C "$copy" log --reverse --format=%s HEAD | head -4 | tr '\n' ';')" = "Start;First version;Change the values;Change the project's description;" ] \
+        && [ "$(git -C "$copy" ls-tree -r --name-only HEAD | tr '\n' ' ')" = '.tau/parameters/main.scad.json main.scad tau.json ' ] \
+        && ! git -C "$copy" grep -q 'Nobody else' $(git -C "$copy" rev-list HEAD)
+      ;;
+    # Two devices changed one line: the other device's is shown, and a card has a picture of each.
+    project-question) grep -Fxq "versions: asked true, shows the other device's true" "$log" ;;
     # A link opens the version it names, straight from GitHub, and one that names nothing says so.
     # Where not everybody may read, the person's own account opens it.
     link | link-private) grep '^link: ' "$log" || true; grep -Fxq 'link: opened Fluted Vase, built' "$log" ;;
@@ -294,7 +362,7 @@ said() {
 }
 
 if wants phone; then
-  views light welcome projects preview sidebar examples examples-held examples-tapped model plain composer photos models effort kernels teams selection quick command away offer reply reply-parameters reply-conversation talk talk-working working working-parameters working-conversation working-typing working-waiting follow parameters parts conversation settings settings-usage settings-assistant settings-models settings-account settings-privacy settings-about settings-signatures project-general project-setup project-usage permission credit no-credit refused licences threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved threads-working "${downloads[@]}"
+  views light welcome projects preview sidebar examples examples-held examples-tapped model plain composer photos models effort kernels teams selection quick command away paused offer reply reply-parameters reply-conversation talk talk-working working working-parameters working-conversation working-typing working-waiting follow parameters parts conversation settings settings-usage settings-assistant settings-models settings-account settings-privacy settings-about settings-signatures project-general project-setup project-usage permission credit no-credit refused licences threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved threads-working threads-paused "${downloads[@]}"
   views light composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft
   views light questions-open questions-answered questions-opened questions-agent questions-forwarded questions-passed questions-own
   views light working-list
@@ -326,14 +394,14 @@ if wants work; then
   usdchecker --arkit "$out/shared.usdz" 2>&1 | tee "$out/shared-check.txt" || true
 fi
 if wants dark; then
-  views dark welcome projects preview sidebar examples examples-held model composer photos models effort kernels quick command away offer reply talk parameters parts assembly-parts alone conversation settings settings-usage project-setup permission credit no-credit teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved "${downloads[@]}"
+  views dark welcome projects preview sidebar examples examples-held model composer photos models effort kernels quick command away paused offer reply talk parameters parts assembly-parts alone conversation settings settings-usage project-setup permission credit no-credit teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved "${downloads[@]}"
   views dark composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft
   views dark questions-open questions-answered questions-own
   views dark working-conversation working-list working-typing working-waiting
 fi
 # A project picked up from the list, and its picture where the viewer takes over.
-if wants phone; then views light preview-list preview-landed tapped; fi
-if wants dark; then views dark preview-list preview-landed; fi
+if wants phone; then views light preview-list preview-landed tapped list-tapped turning; fi
+if wants dark; then views dark preview-list preview-landed list-tapped turning; fi
 # The steps of a model and its ideas.
 if wants phone; then views light history history-look history-picture history-ideas things; fi
 if wants dark; then views dark history-look things; fi
@@ -419,8 +487,8 @@ if wants speed; then
   grep -Eq '^speed: ([0-9]+) of \1 timed, 0 failed' "$out/speed-light.log" || failed=1
 fi
 # The flag, the row it adds to a project's settings, and what the zip says about itself.
-if wants phone; then views light settings-flags project-debug project-zip project-before settings-github settings-github-new settings-github-models project-github; fi
-if wants dark; then views dark project-zip settings-github; fi
+if wants phone; then views light settings-flags project-debug project-zip project-before project-versions project-question settings-github settings-github-new settings-github-models project-github; fi
+if wants dark; then views dark project-zip project-question settings-github; fi
 # The second page of the model list, and the list for one project.
 if wants phone; then views light more-models models-project; fi
 if wants hard; then
@@ -514,10 +582,10 @@ if wants ipad; then
   prefix=ipad-
   views light projects-search projects-pick settings-github
   views light welcome projects examples model composer photos models context
-  views light kernels reply-parameters parameters parts conversation settings settings-usage settings-assistant settings-models project-setup permission credit "${downloads[@]}" assembly-parts alone-parts room room-parameters sidebar sidebar-conversation teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved threads-working
+  views light kernels reply-parameters parameters parts conversation settings settings-usage settings-assistant settings-models project-setup permission credit "${downloads[@]}" assembly-parts alone-parts room room-parameters sidebar sidebar-conversation teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved threads-working threads-paused
   views light composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft
   views light questions-open questions-answered questions-own
-  views light projects-working formatting formatting-wide
+  views light projects-working list-tapped formatting formatting-wide
   views light things history-ideas
   views dark projects sidebar
   # Beside another app: with room for one column, and as narrow as a phone.

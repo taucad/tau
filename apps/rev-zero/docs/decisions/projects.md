@@ -4,7 +4,13 @@
 
 The list (D65) stays beside or beneath what is open, and "Projects" at its top leads back to the page. A new project is a page of its own, which "New project" opens. Before the first project there is nothing to show, so the app opens there.
 
-The models on the page turn as those in the list do (D66), which the owner asked for. They stood still at first, because the pictures of the list are 144 pixels wide and larger ones take room on the device and work to draw. So each project has a second set, as large as its still picture, with the ground under the model. Each is kept as two JPEGs, one for the colours and one for how solid each point is, which is several times smaller than a PNG. HEIC holds both in one, but three encoders at once waited for each other for ever in the simulator, and each held one of the few threads that Swift's tasks share. The first side is the still picture, so the flight to the viewer (D187) goes on as before, after the shorter way round to that side. Until the set is drawn after a change, the still picture shows the model as it is now. The examples turn too (D196).
+The pictures on the page stand still. For a day they turned as those in the list do (D66), each from 96 pictures of 512 pixels. The owner's phone then stuttered: every tile in sight unpacked two JPEGs twelve times a second and put them together on the processor, and drawing the sets for older projects kept the graphics and the engine busy meanwhile. A page at rest now costs nothing, which CI measures.
+
+They also came one after another, because each tile read its own. `Stills` reads those that come into sight together side by side and shows them in one go, has the first of them before the page is shown at the start of the app, and reads the rest of the page ahead of a scroll. How many it keeps follows `memory_plan`.
+
+One model turns while it is touched, which the owner asked for, and goes on turning on the card that a hold makes of it. It is drawn live on one surface that all tiles share (`Spinner`), at the pace of the screen. Its geometry is on the disk already, so nothing is drawn or stored ahead: the examples took 4 to 150 ms to open again in the simulator. The other ways were weighed: sets of pictures jump from side to side, take megabytes for each model and have to be drawn before anyone asks, a video has the same faults and is slow to start, and a surface for each tile costs memory for tiles that nobody touches.
+
+The surface begins with the drawing that made the still picture, from the same side and at the same size, takes its place only once it is drawn, and picks up speed from rest. Let go, it goes back the shorter way along the curve of a glide, whose proofs say that it starts at the speed it had and ends exactly at rest. Which tile has the surface is a proved rule too (`core/src/protocol/spin.rs`): only a touch starts a turn, a turning picture is never cut off by the next, and after the last touch nothing is drawn. A touch that begins a scroll starts nothing, because the system holds it back from the button.
 
 ## D181: A long hold on a project shows it in a bubble, the same in the list and on the page
 
@@ -48,8 +54,6 @@ Being a page, it takes the place of the open project, as the page of projects do
 
 The pictures come with the app, about as large as those that it keeps of projects, because building all of the examples on a phone takes minutes. The app draws them itself, so each lies exactly over the model in the viewer. They are `thumbnail.png` in the example's folder, which is also the name of a project's picture, so a copy has its picture from the start.
 
-They turn like the projects. The still pictures come with the app, but 96 for each of 28 examples would add some hundred megabytes to it. So each device draws them for itself while the page of examples is open, one example after another, and keeps them where the system may clear them away.
-
 ## D208: The page of projects has Claude's search and filter, with the rows that mean something here
 
 The owner asked for both, and for the same symbol on the button that shows the list. That symbol is two lines of our own drawing (`ListLines`), because SF Symbols has none like it. A wide screen keeps the system's symbol for a column at the side.
@@ -57,3 +61,13 @@ The owner asked for both, and for the same symbol on the button that shows the l
 Of the rows in Claude's menu, Pinned and Select projects came across. Yours, Team and Shared did not, because every project is the person's own and on this device, and Archived did not, because there is no archive. In their place are what the list could already sort and filter by: single models, assemblies and the order. The page and the list sort alike. What the page leaves out is forgotten when the app starts again, because the app opens there and projects would seem to be lost.
 
 Buttons that belong together stand in one capsule everywhere: `ButtonGroup` in our own rows and the system's own group in a navigation bar. The three over a model were the first to move. The capsule is 16 points narrower than three round buttons with space between them, which the bar to ask in gets.
+
+## D238: A tap in the list takes the picture to the viewer, and the project is ready when it lands
+
+The owner asked for it, so that changing project does not load the scene again. The screen came back from the side with the old model on it, stood empty for a moment and then showed the new one. Now the old model goes at the tap, the picture flies out of its row as it does from the page (D187), and turns into the model as the viewer is going to draw it.
+
+- **The engine starts at the tap**, away from the main thread, and the project takes over that engine with its model when the picture lands (`Preparation`). Before, everything began after the flight, and the old project was saved first. Now it is saved behind the scenes, and until then it counts as closing, so nobody reads it half written. Where less than 512 MB is left, one goes before the other comes, as before (`opens_beside`).
+- **The models of the projects left last stay on the GPU** (`ReadyScenes`), up to twelve and at most a sixteenth of the memory that is left, never more than 192 MB. They go on a memory warning. This is an exception to the rule that closing frees everything. Such a model is only shown first: the project is built as well, so an old one can never stay. The engine is told which meshes are there already and brings no other.
+- **The last tap wins** (`visit`, proved). A tap on another row while a picture flies sends that one instead. While a project is being opened it waits for that, because opening cannot be stopped halfway. Pulling the list open again takes the picture back to its row, and the old project was never left.
+
+With Reduce Motion nothing flies, and the project is as ready as otherwise.

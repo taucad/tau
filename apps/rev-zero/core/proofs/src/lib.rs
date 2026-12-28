@@ -41,6 +41,7 @@ mod follow;
 mod glide;
 mod install;
 mod kernel;
+mod link;
 mod lines_proofs;
 mod measure_proofs;
 mod memory;

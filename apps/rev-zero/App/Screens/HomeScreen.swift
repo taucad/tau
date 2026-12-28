@@ -46,6 +46,8 @@ struct HomeScreen: View {
         .environment(\.isAtTop, isAtTop)
         .environment(\.isPanelBeside, shares.isPanelBeside)
         .overlay { ProjectFlight(side: isWide && showsList ? Theme.sideWidth + 1 : 0) }
+        .overlay { if app.links.isReading { ReadingLink().transition(.opacity) } }
+        .animation(Theme.quick, value: app.links.isReading)
         .background {
             Color.clear
                 .onGeometryChange(for: CGSize.self) { $0.size } action: { room = $0 }
@@ -110,6 +112,23 @@ struct HomeScreen: View {
             if app.panel != .conversation { app.panel = nil }
         }
         if isWide { app.showsProjects = true } else { app.isDrawerOpen = true }
+    }
+}
+
+/// Over what was open, while the project that a link names is on its way.
+private struct ReadingLink: View {
+    @Environment(AppModel.self) private var app
+
+    // CUSTOM: the system's alert has no sign of progress, and one that closes by itself can take the next one with it.
+    var body: some View {
+        VStack(spacing: Theme.gap) {
+            ProgressView("Opening the link") // NATIVE
+            Button("Cancel") { app.links.cancel() }.frame(minWidth: Theme.target, minHeight: Theme.target)
+        }
+        .padding(Theme.pad)
+        .glassEffect(.regular, in: .rect(cornerRadius: Theme.cardRadius)) // NATIVE: Liquid Glass
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(.isModal)
     }
 }
 

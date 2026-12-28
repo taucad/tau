@@ -31,6 +31,8 @@ manifold-rust = { git = "https://github.com/taucad/openrscad", rev = "31b056db2c
 sha2 = "0.10"
 # Circuit boards arrive as Circuit JSON.
 serde_json = "1"
+# Git's own bytes: what a link to a version of a project names, read from GitHub.
+tau-git-engine = { path = "../../../libs/git-engine/core" }
 thiserror = "2"
 uniffi = "0.33"
 rev-zero-replicad = { path = "replicad", optional = true }

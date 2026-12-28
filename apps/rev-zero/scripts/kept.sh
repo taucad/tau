@@ -32,12 +32,12 @@ case "$what" in
     paths=(lib include)
     ;;
   core)
-    key="$({ echo "$compiler"; committed core scripts/build-core.sh scripts/build-replicad.sh scripts/licences.sh | grep -v 'core/proofs/'; } | short)"
+    key="$({ echo "$compiler"; committed core ../../libs/git-engine/core scripts/build-core.sh scripts/build-replicad.sh scripts/licences.sh | grep -v 'core/proofs/'; } | short)"
     root=.
     paths=(Packages/RevZeroCore/RevZeroCoreFFI.xcframework Packages/RevZeroCore/Sources/RevZeroCore App/Resources/Licences.json)
     ;;
   crates)
-    key="$({ echo "$compiler"; cat scripts/build-core.sh core/Cargo.lock core/Cargo.toml core/replicad/Cargo.toml core/bindgen/Cargo.lock; } | short)"
+    key="$({ echo "$compiler"; cat scripts/build-core.sh core/Cargo.lock core/Cargo.toml ../../libs/git-engine/core/Cargo.toml core/replicad/Cargo.toml core/bindgen/Cargo.lock; } | short)"
     root="$HOME"
     here="${PWD#"$HOME"/}"
     paths=(.cargo/registry .cargo/git "$here/core/target" "$here/core/bindgen/target")
@@ -48,7 +48,7 @@ case "$what" in
     paths=(build/packages build/compiled)
     ;;
   archive)
-    key="$({ echo "$compiler"; git rev-parse HEAD:./ HEAD:.github/actions/rev-zero-core; } | short)"
+    key="$({ echo "$compiler"; git rev-parse HEAD:./ HEAD:libs/git-engine/core HEAD:.github/actions/rev-zero-core; } | short)"
     root=.
     paths=(build/RevZero.xcarchive)
     ;;

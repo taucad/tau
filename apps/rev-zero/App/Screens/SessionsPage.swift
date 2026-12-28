@@ -186,7 +186,7 @@ private struct SessionRow: View {
         .contentShape(.rect)
         .background {
             // The page and the open session are side by side on a wide screen, so the page says which one it is.
-            if app.session === session { Color.primary.opacity(0.07).clipShape(.rect(cornerRadius: 10, style: .continuous)) }
+            if app.session === session { Theme.fill.clipShape(.rect(cornerRadius: Theme.pictureRadius, style: .continuous)) }
         }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(app.session === session ? .isSelected : [])

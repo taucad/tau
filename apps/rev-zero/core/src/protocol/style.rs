@@ -13,6 +13,8 @@
 //! What has to hold for this to look calm is proved in `proofs/src/style.rs`, for every surface, role, state and size of
 //! text a person can set. What a colour has to be to be read is checked when this is compiled.
 
+use super::spacing::{BUBBLE_RADIUS, CARD_RADIUS, TARGET};
+
 /// The sizes there are, each a text style of the system, so that it grows with the person's setting. The system has more:
 /// 20, 16 beside 17, and 12 are too near to a neighbour to be told apart, so they only make a screen restless. 16 is here
 /// for the conversation alone.
@@ -205,7 +207,7 @@ pub struct SymbolStyle {
     pub weight: TextWeight,
 }
 
-const FINGER: u32 = super::spacing::TARGET;
+const FINGER: u32 = TARGET;
 pub const SYMBOL_MOST: u32 = 34;
 
 /// The settings for the size of text, from the smallest: seven, and five more for people who need large text.
@@ -238,8 +240,69 @@ pub fn points(size: TextSize) -> Vec<u32> {
 /// on a coloured bubble the grey takes on its colour. The second of each is for a person who asked for more contrast.
 pub const QUIET: [u32; 2] = [62, 84];
 pub const FAINT: [u32; 2] = [44, 62];
-/// Behind a small button on a card.
-pub const FILL: u32 = 6;
+
+/// What is drawn in ink but is no text, from the faintest. All of it is a part of the ink, as the greys are, so there is
+/// one scale and nothing on it is picked by hand.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Enum))]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
+pub enum Shade {
+    /// The ground beside the main one, such as that of the project list.
+    Side,
+    /// Behind a small button, and behind the row that is open.
+    Fill,
+    /// Behind a name inside a sentence, which has no room around it to stand out by.
+    Label,
+    /// The edge of a card. Its shadow and its ground say the same.
+    Edge,
+    /// A line that says something by itself, such as what came of a message. It has to be seen as a mark has.
+    Branch,
+}
+
+/// How much of the ink each has, in hundredths, and for a person who asked for more contrast. Then an edge can be seen
+/// without its shadow.
+pub const fn shade(shade: Shade) -> [u32; 2] {
+    match shade {
+        Shade::Side => [3, 3],
+        Shade::Fill => [6, 10],
+        Shade::Label => [10, 14],
+        Shade::Edge => [12, FAINT[0]],
+        Shade::Branch => FAINT,
+    }
+}
+
+/// The same from 0 to 1.
+#[cfg(not(kani))]
+#[uniffi::export]
+pub fn shade_strength(of: Shade, has_more_contrast: bool) -> f64 {
+    f64::from(shade(of)[usize::from(has_more_contrast)]) / 100.0
+}
+
+/// How round a corner is, by what it is the corner of. What lies inside another shape near its corner follows it: the
+/// outer corner less the distance between them, as `PICTURE_RADIUS` and `OPTION_RADIUS` do. Then the two run side by side.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Enum))]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
+pub enum Corner {
+    /// What reaches the edges of the screen, whose own corners it follows.
+    Screen,
+    /// A card, and the tile of a project.
+    Card,
+    /// What can be as low as one row: a bubble, a row that is open, a short menu. At that height its ends are round.
+    Row,
+    /// A picture among words.
+    Picture,
+}
+
+#[cfg_attr(not(kani), uniffi::export)]
+pub const fn corner(of: Corner) -> u32 {
+    match of {
+        Corner::Screen => 40,
+        Corner::Card => CARD_RADIUS,
+        Corner::Row => FINGER / 2,
+        Corner::Picture => 12,
+    }
+}
 
 /// Red, green and blue.
 pub type Colour = [u32; 3];
@@ -354,13 +417,27 @@ const _: () = {
             assert!(contrast(PROBLEM[look][0], plain) >= 45 && contrast(PROBLEM[look][1], plain) >= 70);
             // On a small button too. There is none in what the person said.
             if !matches!(grounds[place], Ground::Person) {
-                let filled = over(plain, ink, FILL);
+                let filled = over(plain, ink, shade(Shade::Fill)[0]);
                 assert!(contrast(over(filled, ink, QUIET[0]), filled) >= 45 && contrast(over(filled, ink, FAINT[0]), filled) >= 30);
+                let filled = over(plain, ink, shade(Shade::Fill)[1]);
+                assert!(contrast(over(filled, ink, QUIET[1]), filled) >= 70);
             }
             place += 1;
         }
         look += 1;
     }
+    // Each shade is stronger than the one before, or as strong, and none weaker for a person who asked for more.
+    let shades = [Shade::Side, Shade::Fill, Shade::Label, Shade::Edge, Shade::Branch];
+    let mut place = 0;
+    while place < shades.len() {
+        let here = shade(shades[place]);
+        assert!(here[0] <= here[1]);
+        assert!(place == 0 || (shade(shades[place - 1])[0] < here[0] && shade(shades[place - 1])[1] < here[1]));
+        place += 1;
+    }
+    // A larger thing has rounder corners, and by enough to be seen. A bubble has those of a row.
+    assert!(corner(Corner::Picture) + 4 <= corner(Corner::Row) && corner(Corner::Row) + 4 <= corner(Corner::Card));
+    assert!(corner(Corner::Card) + 4 <= corner(Corner::Screen) && corner(Corner::Row) == BUBBLE_RADIUS);
     // The three tones can be told from each other.
     assert!(FAINT[0] + 15 <= QUIET[0] && QUIET[0] + 15 <= 100 && FAINT[1] + 15 <= QUIET[1] && QUIET[1] + 15 <= 100);
 };

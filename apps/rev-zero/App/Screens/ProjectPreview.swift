@@ -45,26 +45,41 @@ struct Peek: Identifiable {
     let window: CGRect?
 }
 
-/// The picture of a project or an example, as large as a tile and the card.
-enum StillPicture {
+/// The picture of a project or an example, as large as the place it is in.
+struct StillPicture: View {
+    let piece: Piece.ID
+    let place: ProjectPlace
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        let still = app.stills[piece]
+        ZStack {
+            if let image = still?.image {
+                Image(uiImage: image).resizable().scaledToFill()
+            } else if still != nil {
+                Image(systemName: "cube").placeholder(in: Theme.tile)
+            }
+        }
+        .accessibilityHidden(true)
+        // Its version rises when the picture is written, which is after the page is already back on screen.
+        .onChange(of: app.still(of: piece), initial: true) { if let want = $1 { app.stills.show(want) } }
+        .onDisappear { app.stills.leave(piece) }
+        .modifier(PickedUp(piece: piece, place: place, image: still?.image, step: nil))
+    }
+
     static func picture(of piece: Piece.ID, in app: AppModel) async -> UIImage? {
         let project: UUID
         switch piece {
         case .project(let id): project = id
         case .example(let id):
             guard let file = Example.with(id: id)?.picture else { return nil }
-            return await read(file)
+            return await Stills.image(in: file)
         }
         // The file is written when a project closes, so the open one is drawn as it is now.
         if app.document?.id == project, let scene = app.document?.scene, let now = app.renderer?.thumbnail(of: scene, size: 512) {
             return UIImage(data: now)
         }
-        return await read(app.store.thumbnail(of: project))
-    }
-
-    /// Unpacked at the size of a tile: a grid of full pictures is how a project list runs out of memory.
-    @concurrent private nonisolated static func read(_ file: URL) async -> UIImage? {
-        await UIImage(contentsOfFile: file.path(percentEncoded: false))?.byPreparingThumbnail(ofSize: CGSize(width: 512, height: 512))
+        return await Stills.image(in: app.store.thumbnail(of: project))
     }
 }
 

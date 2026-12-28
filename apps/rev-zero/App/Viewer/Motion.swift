@@ -329,6 +329,9 @@ final class Motion {
     /// Something is fading. A third picture in it would make a jump, so a new scene waits until this is over.
     var isFading: Bool { leaving != nil || !arriving.isEmpty }
 
+    /// Whether a part is not simply where it belongs, as it is.
+    func moves(_ index: Int) -> Bool { paths[index] != nil || bends[index] != nil || arriving.contains(index) }
+
     /// How much of what arrives is there. The rest is still what leaves.
     var arrived: Float { 1 - shares.offset }
 

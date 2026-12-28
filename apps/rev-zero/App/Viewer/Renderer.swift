@@ -81,7 +81,7 @@ final class Renderer {
     /// Bound where a part has no picture.
     private let blank: any MTLTexture
 
-    static let pixelFormat = MTLPixelFormat.bgra8Unorm_srgb
+    nonisolated static let pixelFormat = MTLPixelFormat.bgra8Unorm_srgb
     private static let depthFormat = MTLPixelFormat.depth32Float
     private static let samples = 4
 
@@ -438,7 +438,7 @@ final class Renderer {
         let only = part.map { part in Set(scene.build.instances.indices.filter { scene.build.instances[$0].name == part }) }
         let drawing = drawing(of: scene, selection: nil, palette: .light, only: only)
         let size = Turntable.size
-        guard !drawing.isEmpty, let targets = Targets(device: device, width: size, height: size), let texture = canvas(size) else { return nil }
+        guard !drawing.isEmpty, let targets = Targets(device: device, width: size, height: size), let canvas = Canvas(size, on: device) else { return nil }
         // Framed by the ball around the model, so no side of it leaves the picture.
         let box = part.flatMap { scene.box(of: nil, parts: [$0]) } ?? (drawing.low, drawing.high)
         var camera = Camera().facing(.corner).framing(low: box.low, high: box.high, aspect: 1)
@@ -448,12 +448,12 @@ final class Renderer {
             var commands: (any MTLCommandBuffer)?
             await withCheckedContinuation { done in
                 commands = draw(
-                    drawing, camera: camera, palette: .light, scale: 1, targets: targets, into: texture, isOpaque: false, grid: false,
+                    drawing, camera: camera, palette: .light, scale: 1, targets: targets, into: canvas.texture, isOpaque: false, grid: false,
                     onFinish: { done.resume() }
                 )
                 if commands == nil { done.resume() }
             }
-            guard commands?.status == .completed, let picture = await Self.png(pixels(of: texture), size: size) else { return nil }
+            guard commands?.status == .completed, let picture = await Self.png(canvas.pixels(), size: size) else { return nil }
             pictures.append(picture)
             if side == 0, !Task.isCancelled { begin(picture) }
             camera.yaw += 2 * .pi / Float(Turntable.count)
@@ -487,36 +487,18 @@ final class Renderer {
 
     /// The graphics processor draws it while the main thread goes on.
     private func drawn(_ drawing: Drawing, leaving: Drawing? = nil, camera: Camera, size: Int, isOpaque: Bool, cut: SIMD4<Float>? = nil) async -> Data? {
-        guard !drawing.isEmpty, let targets = Targets(device: device, width: size, height: size), let texture = canvas(size) else { return nil }
+        guard !drawing.isEmpty, let targets = Targets(device: device, width: size, height: size), let canvas = Canvas(size, on: device) else { return nil }
         var commands: (any MTLCommandBuffer)?
         await withCheckedContinuation { done in
             commands = draw(
-                drawing, leaving: leaving, camera: camera, palette: .light, scale: Self.portraitScale, targets: targets, into: texture,
+                drawing, leaving: leaving, camera: camera, palette: .light, scale: Self.portraitScale, targets: targets, into: canvas.texture,
                 isOpaque: isOpaque, cut: cut, onFinish: { done.resume() }
             )
             if commands == nil { done.resume() }
         }
         // Not drawn when the app has just left the screen. What the texture holds then is no picture.
         guard commands?.status == .completed else { return nil }
-        return pixels(of: texture)
-    }
-
-    /// A square to draw a picture on.
-    private func canvas(_ size: Int) -> (any MTLTexture)? {
-        let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: Self.pixelFormat, width: size, height: size, mipmapped: false)
-        descriptor.usage = .renderTarget
-        descriptor.storageMode = .shared
-        return device.makeTexture(descriptor: descriptor)
-    }
-
-    private func pixels(of texture: any MTLTexture) -> Data {
-        let size = texture.width
-        var pixels = Data(count: size * size * 4)
-        pixels.withUnsafeMutableBytes { bytes in
-            guard let base = bytes.baseAddress else { return }
-            texture.getBytes(base, bytesPerRow: size * 4, from: MTLRegionMake2D(0, 0, size, size), mipmapLevel: 0)
-        }
-        return pixels
+        return await canvas.pixels()
     }
 
     private nonisolated static func image(of pixels: Data, size: Int, isOpaque: Bool) -> CGImage? {
@@ -531,6 +513,31 @@ final class Renderer {
     private static func linear(_ value: Float) -> Double {
         let v = Double(value)
         return v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4)
+    }
+}
+
+/// A square to draw a picture on.
+private nonisolated final class Canvas: Sendable {
+    // Read only once the graphics processor is done with it, by whoever waited for that.
+    nonisolated(unsafe) let texture: any MTLTexture // lint: allow never drawn on and read at once
+
+    init?(_ size: Int, on device: any MTLDevice) {
+        let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: Renderer.pixelFormat, width: size, height: size, mipmapped: false)
+        descriptor.usage = .renderTarget
+        descriptor.storageMode = .shared
+        guard let texture = device.makeTexture(descriptor: descriptor) else { return nil }
+        self.texture = texture
+    }
+
+    /// Copied away from the main thread, which 96 pictures of a part kept busy.
+    @concurrent func pixels() async -> Data {
+        let size = texture.width
+        var pixels = Data(count: size * size * 4)
+        pixels.withUnsafeMutableBytes { bytes in
+            guard let base = bytes.baseAddress else { return }
+            texture.getBytes(base, bytesPerRow: size * 4, from: MTLRegionMake2D(0, 0, size, size), mipmapLevel: 0)
+        }
+        return pixels
     }
 }
 

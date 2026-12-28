@@ -20,6 +20,9 @@ struct ProjectScreen: View {
     @State private var isRefused = false
 
     var body: some View {
+        #if DEBUG
+        let _ = Stress.laysOut("project")
+        #endif
         @Bindable var app = app
         HStack(spacing: 0) {
             model

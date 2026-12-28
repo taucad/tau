@@ -25,6 +25,11 @@ enum Stress {
         return passed
     }
 
+    private static var layouts: [String: Int] = [:]
+
+    /// Counts how often a view is laid out.
+    static func laysOut(_ view: String) { layouts[view, default: 0] += 1 }
+
     // MARK: - Rounds
 
     /// A slider pulled back and forth, faster than the model can be built.
@@ -34,6 +39,7 @@ enum Stress {
         await app.document?.settled()
         let frames = FrameMeter()
         var memory: [Double] = []
+        layouts = [:]
         for round in 0..<12 {
             for step in 0..<60 {
                 set("cup_height", to: "\(40 + (step * 7 + round) % 100)", in: app, gesture: "drag")
@@ -45,9 +51,12 @@ enum Stress {
             memory.append(megabytes())
         }
         report("drags: \(frames.stop())")
+        // The slider moved 1,440 times. What only stands around the model has no reason to follow it.
+        let most = layouts.values.max() ?? 0
+        report("drags: laid out again: \(layouts.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }.joined(separator: ", "))")
         report("drags: one edit takes \(try await edits(of: "cup_height", from: 50, in: app))")
         let steady = isSteady("drags", memory, within: whileCaching)
-        return await closes("drags", app) && steady
+        return await closes("drags", app) && steady && most < 100
     }
 
     /// The same project opened and left again and again.

@@ -82,6 +82,9 @@ struct AgentBar: View {
     }
 
     var body: some View {
+        #if DEBUG
+        let _ = Stress.laysOut("bar")
+        #endif
         // In parts, because the compiler takes too long over all of it at once.
         presenting
             .onChange(of: isTyping) {

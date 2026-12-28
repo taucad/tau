@@ -533,6 +533,17 @@ if wants room; then
   awk '/^room-fast: arm colour/ { ok = $4 > 90 && $4 > $6 + 40 } END { exit !ok }' "$out/room-fast-light.log" ||
     { echo 'The model has no light in the fast room'; failed=1; }
   grep -q '^Last picture turned: ' "$out/room-fast-light.log" || { echo 'The fast room shows nothing between two camera pictures'; failed=1; }
+  # Parts that look alike are drawn together, and nobody can tell: the pictures are the same as of parts drawn one by one.
+  for view in room-many room-alike; do
+    shoot "$view" light || failed=1
+    grep "^$view: " "$out/$view-light.log" || failed=1
+    awk -v name="^$view: (together and apart|apart and together): " '$0 ~ name { count++; if ($(NF-5) > 0.5 || $(NF-3) > 0.5) bad = 1 } END { exit count != 2 || bad }' "$out/$view-light.log" ||
+      { echo "$view: parts look different when they are drawn together"; failed=1; }
+  done
+  awk '/^room-many: (together|together again|one selected|none selected): / { count++; if ($(NF-1) * 4 > $(NF-4)) bad = 1 } END { exit count != 4 || bad }' "$out/room-many-light.log" ||
+    { echo 'The room draws an engine part by part'; failed=1; }
+  awk '/^room-alike: together: / { ok = $(NF-1) <= $(NF-4) - 2 } END { exit !ok }' "$out/room-alike-light.log" ||
+    { echo 'Two parts with one picture are not drawn together'; failed=1; }
   # The arm on a floor, worked by hands. Nothing but a finger or the floor may move its foot.
   shoot room-check light || failed=1
   grep '^room: ' "$out/room-check-light.log" || failed=1

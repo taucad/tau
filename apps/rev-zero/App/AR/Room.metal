@@ -72,13 +72,75 @@ kernel void room_glance(texturecube<float> room [[texture(0)]], const device flo
     light[index] = dot(room.sample(smooth, direction, level(smaller)).rgb, float3(0.2126, 0.7152, 0.0722));
 }
 
+// MARK: - Parts drawn together
+
+/// How a part goes into the mesh of its group (RoomGroups.swift).
+struct Gathered {
+    /// From its own space to the middle of the group.
+    float4 rows[3];
+    /// How broad it is from each side, and how deep its faces sink.
+    float4 sink;
+    float4 color;
+    float2 finish;
+    uint first;
+    uint hasPicture;
+    uint isMirrored;
+};
+
+/// Two parts whose faces lie in one plane would flicker through each other. A narrow side, such as a floor's edge in a
+/// wall, sinks a few hundredths of a millimetre, and so shows less than a broad one.
+static float3 sunk(float3 facing, float4 sink) { return -facing * sink.w * (1 - 0.9 * dot(sink.xyz, facing * facing)); }
+
+/// Which way a part's face looks once the part is where it belongs.
+static float3 turned(float3 facing, float3 x, float3 y, float3 z) {
+    // Cofactors, so normals stay right under uneven scale and mirroring.
+    float3 normal = float3(dot(cross(y, z), facing), dot(cross(z, x), facing), dot(cross(x, y), facing));
+    return normalize(normal * sign(dot(cross(x, y), z)));
+}
+
+kernel void gather_points(uint id [[thread_position_in_grid]], const device SkyVertex *vertices [[buffer(0)]],
+                          constant Gathered &part [[buffer(1)]], device uint *out [[buffer(2)]]) {
+    float3 own = float3(vertices[id].position), facing = float3(vertices[id].normal);
+    float3 x = part.rows[0].xyz, y = part.rows[1].xyz, z = part.rows[2].xyz;
+    float scale = max(length(float3(x.x, y.x, z.x)), 1e-4);
+    float4 at = float4(own + sunk(facing, float4(part.sink.xyz, part.sink.w / scale)), 1);
+    float3 point = float3(dot(part.rows[0], at), dot(part.rows[1], at), dot(part.rows[2], at));
+    float3 normal = turned(facing, x, y, z);
+    device uint *to = out + id * (part.hasPicture ? 11 : 9);
+    for (uint axis = 0; axis < 3; axis++) {
+        to[axis] = as_type<uint>(point[axis]);
+        to[3 + axis] = as_type<uint>(normal[axis]);
+    }
+    if (part.hasPicture) {
+        // A picture stays with its part, so it goes by where a point is there and which way that faces.
+        to[6] = pack_float_to_unorm4x8(float4(normalize(facing) * 0.5 + 0.5, 1));
+        for (uint axis = 0; axis < 3; axis++) to[7 + axis] = as_type<uint>(own[axis]);
+        to[10] = 0;
+    } else {
+        to[6] = pack_float_to_unorm4x8(part.color);
+        to[7] = as_type<uint>(part.finish.x);
+        to[8] = as_type<uint>(part.finish.y);
+    }
+}
+
+/// One triangle. A mirrored part is wound the other way, which its group knows nothing of.
+kernel void gather_corners(uint id [[thread_position_in_grid]], const device uint *corners [[buffer(0)]],
+                           constant Gathered &part [[buffer(1)]], device uint *out [[buffer(2)]]) {
+    uint3 triangle = uint3(corners[id * 3], corners[id * 3 + 1], corners[id * 3 + 2]) + part.first;
+    if (part.isMirrored) triangle = triangle.xzy;
+    out[id * 3] = triangle.x;
+    out[id * 3 + 1] = triangle.y;
+    out[id * 3 + 2] = triangle.z;
+}
+
 // MARK: - The model
 
 // These run for every point and every pixel of every picture. They have no loops, and `scripts/shader_budget.py` holds
 // them to a number of reads and steps, so what a picture costs does not depend on the model or its light.
 
-// The table (RoomLight.swift): row 0 holds the grid and the light, and the others a part each. A material reads its textures in half
-// precision, so where a part stands is kept in two pieces that add up to all of it.
+// The table (RoomLight.swift): row 0 holds the grid and the light, the last ones a group each, and the others a part
+// each. A material reads its textures in half precision, so where a part stands is kept in two pieces that add up to
+// all of it.
 static float4 whole(texture2d<half> table, uint column, uint row) {
     return float4(table.read(uint2(column, row))) + float4(table.read(uint2(column + 3, row)));
 }
@@ -95,40 +157,35 @@ static float4 whole(texture2d<half> table, uint column, uint row) {
     // In cells of the grid, and how much of the shade there is.
     geometry.set_custom_attribute(float4(dot(rows[0], own), dot(rows[1], own), dot(rows[2], own), float(table.read(uint2(2, 0)).x)));
 
-    // Cofactors, so normals stay right under uneven scale and mirroring.
-    float3 x = rows[0].xyz, y = rows[1].xyz, z = rows[2].xyz;
-    float3 normal = float3(dot(cross(y, z), facing), dot(cross(z, x), facing), dot(cross(x, y), facing));
-    normal = normalize(normal * sign(dot(cross(x, y), z)));
+    float3 normal = turned(facing, rows[0].xyz, rows[1].xyz, rows[2].xyz);
     geometry.set_uv0(normal.xy);
     geometry.set_uv1(float2(normal.z, 0));
 
-    // Two parts whose faces lie in one plane would flicker through each other. A narrow side, such as a floor's edge in
-    // a wall, sinks a few hundredths of a millimetre, and so shows less than a broad one.
-    float4 sink = float4(table.read(uint2(7, row)));
-    geometry.set_model_position_offset(-facing * sink.w * (1 - 0.9 * dot(sink.xyz, facing * facing)));
+    geometry.set_model_position_offset(sunk(facing, float4(table.read(uint2(7, row)))));
 }
 
-[[visible]] void room_surface(realitykit::surface_parameters params) {
+/// Parts drawn together are where they belong already.
+[[visible]] void room_group_geometry(realitykit::geometry_parameters params) {
     auto geometry = params.geometry();
-    auto surface = params.surface();
     texture2d<half> table = params.textures().custom();
-    float4 custom = params.uniforms().custom_parameter();
+    // From the group's millimetres to cells of the grid: where it begins, and how many go into one.
+    float4 cells = whole(table, 0, uint(params.uniforms().custom_parameter().x));
+    geometry.set_custom_attribute(float4(geometry.model_position() * cells.w + cells.xyz, float(table.read(uint2(2, 0)).x)));
+}
 
-    float3 color = float3(params.material_constants().base_color_tint());
-    if (custom.y > 0) {
-        float4x4 placed = params.uniforms().model_to_world();
-        float3 facing = float3(dot(placed[0].xyz, geometry.normal()), dot(placed[1].xyz, geometry.normal()), dot(placed[2].xyz, geometry.normal()));
-        color *= picture(params.textures().base_color(), geometry.model_position(), normalize(facing), float4(table.read(uint2(6, uint(custom.x)))));
-    }
-    surface.set_base_color(half3(color));
-    surface.set_roughness(half(params.material_constants().roughness_scale()));
-    surface.set_metallic(half(params.material_constants().metallic_scale()));
-    surface.set_opacity(half(params.material_constants().opacity_scale()));
+/// The way a surface looks in the space of what is drawn.
+static float3 own_normal(realitykit::surface_parameters params) {
+    float4x4 placed = params.uniforms().model_to_world();
+    float3 normal = params.geometry().normal();
+    return normalize(float3(dot(placed[0].xyz, normal), dot(placed[1].xyz, normal), dot(placed[2].xyz, normal)));
+}
 
+/// Take away the light that the model keeps out. `normal` is the way the surface looks once it is where it belongs.
+static void shade(realitykit::surface_parameters params, texture2d<half> table, float3 color, float3 normal) {
+    auto geometry = params.geometry();
     float4 own = geometry.custom_attribute();
     if (own.w <= 0) return;
     float4 cells = float4(table.read(uint2(0, 0))), light = float4(table.read(uint2(1, 0)));
-    float3 normal = normalize(float3(geometry.uv0(), geometry.uv1().x));
     // Both sides are lit: flat shapes have only one.
     if (dot(geometry.normal(), geometry.view_direction()) < 0) normal = -normal;
     constexpr sampler smooth(filter::linear, address::clamp_to_edge);
@@ -141,7 +198,48 @@ static float4 whole(texture2d<half> table, uint column, uint row) {
     // Light that bounces between the walls of a hollow fills it again, the more the paler it is (Jimenez and others, 2016).
     float3 a = 2.0404 * color - 0.3324, b = -4.7951 * color + 0.6417, c = 2.7552 * color + 0.6903;
     float3 filled = max(float3(share), ((share * a + b) * share + c) * share);
-    surface.set_ambient_occlusion(half(saturate(dot(filled, float3(0.2126, 0.7152, 0.0722)))));
+    params.surface().set_ambient_occlusion(half(saturate(dot(filled, float3(0.2126, 0.7152, 0.0722)))));
+}
+
+[[visible]] void room_surface(realitykit::surface_parameters params) {
+    auto geometry = params.geometry();
+    auto surface = params.surface();
+    texture2d<half> table = params.textures().custom();
+    float4 custom = params.uniforms().custom_parameter();
+
+    float3 color = float3(params.material_constants().base_color_tint());
+    if (custom.y > 0) {
+        color *= picture(params.textures().base_color(), geometry.model_position(), own_normal(params), float4(table.read(uint2(6, uint(custom.x)))));
+    }
+    surface.set_base_color(half3(color));
+    surface.set_roughness(half(params.material_constants().roughness_scale()));
+    surface.set_metallic(half(params.material_constants().metallic_scale()));
+    surface.set_opacity(half(params.material_constants().opacity_scale()));
+
+    shade(params, table, color, normalize(float3(geometry.uv0(), geometry.uv1().x)));
+}
+
+[[visible]] void room_group_surface(realitykit::surface_parameters params) {
+    auto geometry = params.geometry();
+    auto surface = params.surface();
+    texture2d<half> table = params.textures().custom();
+    float4 custom = params.uniforms().custom_parameter();
+
+    // The same for all of a part, so it is the same all over a triangle.
+    float3 color = float3(geometry.color().rgb);
+    float2 finish = geometry.uv0();
+    if (custom.y > 0) {
+        float3 own = float3(geometry.uv0(), geometry.uv1().x);
+        color = float3(params.material_constants().base_color_tint())
+            * picture(params.textures().base_color(), own, normalize(color * 2 - 1), float4(table.read(uint2(6, uint(custom.x)))));
+        finish = float2(params.material_constants().roughness_scale(), params.material_constants().metallic_scale());
+    } else {
+        color *= color;
+    }
+    surface.set_base_color(half3(color));
+    surface.set_roughness(half(finish.x));
+    surface.set_metallic(half(finish.y));
+    shade(params, table, color, own_normal(params));
 }
 
 // MARK: - The floor

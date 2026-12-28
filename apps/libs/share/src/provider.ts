@@ -71,6 +71,8 @@ export type ShareProviderContext = {
   readonly artifactCodec: ShareArtifactCodec;
   readonly fetch: typeof globalThis.fetch;
   readonly githubGist?: GithubGistTransport;
+  /** Absolute address that answers one version's Git objects; without it `git~` links do not open. */
+  readonly gitVersionUrl?: string;
   readonly tau?: TauShareTransport;
 };
 

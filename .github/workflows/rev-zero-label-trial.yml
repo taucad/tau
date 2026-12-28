@@ -1,0 +1,22 @@
+name: Rev0 label trial
+on:
+  push:
+    branches: [claude/rev0-label-trial]
+permissions:
+  contents: read
+jobs:
+  trial:
+    runs-on: xcode-27
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          sparse-checkout: apps/rev-zero/trial
+      - run: |
+          cd apps/rev-zero/trial
+          xcrun swiftc -swift-version 5 -target arm64-apple-macos15.0 main.swift -o trial && ./trial
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signs
+          path: apps/rev-zero/trial/signs.png

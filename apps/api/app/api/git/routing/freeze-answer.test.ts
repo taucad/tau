@@ -15,6 +15,7 @@ import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { Test } from '@nestjs/testing';
 import { AuthGuard } from '@taucad/api-auth';
 import type { DatabaseService } from '@taucad/api-database';
+import { stubbedTogether } from '@taucad/api-database/testing/together';
 import { project, projectDeletion } from '@taucad/api-database/schema';
 import { HttpExceptionFilter } from '#filters/http-exception.filter.js';
 import { ShutdownService } from '@taucad/api-lifecycle/shutdown';
@@ -103,13 +104,12 @@ const databaseStub = (): DatabaseService => {
     }),
   });
   /* oxlint-enable typescript/promise-function-async -- end of the builder stub */
-  return {
-    database: {
-      select,
-      transaction: async (run: (transaction: unknown) => Promise<unknown>): Promise<unknown> =>
-        run({ execute: async (): Promise<void> => undefined, select }),
-    },
-  } as unknown as DatabaseService;
+  const database = {
+    select,
+    transaction: async (run: (transaction: unknown) => Promise<unknown>): Promise<unknown> =>
+      run({ execute: async (): Promise<void> => undefined, select }),
+  };
+  return { database, together: stubbedTogether(database) } as unknown as DatabaseService;
 };
 
 const recordingMetrics = (): {
@@ -146,6 +146,8 @@ const guardOver = (
     routes: {
       lookup: async () => route(),
       lookupAuthoritative: async () => (options.authoritative ?? route)(),
+      lookupIn: async () => (options.authoritative ?? route)(),
+      knownFrozen: () => false,
     },
     registry: new MemoryInFlightRegistry(),
     ...(options.holdMilliseconds === undefined ? {} : { options: { holdMilliseconds: options.holdMilliseconds } }),
@@ -238,7 +240,7 @@ describe('the freeze answer over HTTP (DW2)', () => {
       store,
       guardOver(() => frozen),
     );
-    vi.spyOn(service, 'authorize').mockResolvedValue(access);
+    vi.spyOn(service, 'authorizeRequest').mockResolvedValue(access);
     const moduleRef = await Test.createTestingModule({
       controllers: [GitController],
       providers: [
@@ -331,7 +333,12 @@ describe('the manifest-served advertisement under the route guard (DB1, DW2)', (
     const service = createService(
       watched,
       new RepositoryRouteGuard({
-        routes: { lookup: async () => defaultRoute, lookupAuthoritative: async () => defaultRoute },
+        routes: {
+          lookup: async () => defaultRoute,
+          lookupAuthoritative: async () => defaultRoute,
+          lookupIn: async () => defaultRoute,
+          knownFrozen: () => false,
+        },
         registry,
       }),
     );

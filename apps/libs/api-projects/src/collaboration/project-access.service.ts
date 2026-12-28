@@ -3,6 +3,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { DatabaseService } from '@taucad/api-database';
+import type { DatabaseType } from '@taucad/api-database';
 import { assertActiveProjectLocked, assertProjectActive } from '@taucad/api-database/project-lifecycle';
 import { project, projectCollaborator, projectInvitation, user } from '@taucad/api-database/schema';
 import { projectIdSchema } from '@taucad/project-core/project-id';
@@ -121,7 +122,20 @@ export class ProjectAccessService {
   public async authorize(projectId: ProjectId, userId: UserId, need: ProjectNeed): Promise<ProjectAccess> {
     // A deletion intent fences every replica immediately, including positive cache hits.
     await assertProjectActive(this.databaseService.database, projectId, userId);
-    const access = await this.#resolve(projectId, userId);
+    return this.decide(await this.#resolve(projectId, userId), need);
+  }
+
+  /**
+   * The rule {@link authorize} applies to what it read, for a caller that read {@link readAccess} itself. That caller
+   * also answers for the deletion fence.
+   *
+   * @param access - The caller's relation to the project, if there is one.
+   * @param need - The level the caller's action requires.
+   * @returns The project's owner and the caller's role.
+   * @throws NotFoundException When the project does not exist or the caller is not a member.
+   * @throws ForbiddenException When the caller is a member whose role is below `need`.
+   */
+  public decide(access: ProjectAccess | undefined, need: ProjectNeed): ProjectAccess {
     if (access === undefined) {
       throw new NotFoundException({ code: 'PROJECT_NOT_FOUND', message: 'Project not found' });
     }
@@ -132,6 +146,41 @@ export class ProjectAccessService {
       });
     }
     return access;
+  }
+
+  /**
+   * The caller's relation to a project as the database holds it now, in one statement and past the cache.
+   *
+   * @param database - The handle to read on, which may be one `DatabaseService.together` gave.
+   * @param projectId - The project being asked about.
+   * @param userId - The caller.
+   * @returns The access, or `undefined` when the caller has no relation to it.
+   */
+  public async readAccess(
+    database: Pick<DatabaseType, 'select'>,
+    projectId: ProjectId,
+    userId: UserId,
+  ): Promise<ProjectAccess | undefined> {
+    const [row] = await database
+      .select({ ownerId: project.ownerId, role: projectCollaborator.role })
+      .from(project)
+      .leftJoin(
+        projectCollaborator,
+        and(eq(projectCollaborator.projectId, project.id), eq(projectCollaborator.userId, userId)),
+      )
+      .where(eq(project.id, projectId))
+      .limit(1);
+
+    /* `project.owner_id` references `user.id`, and every user id any build minted is a `UserId` (`authUserIdOf`). A row
+       whose owner still does not parse grants no access, with a warning, and fails nothing else (OQ-B6). */
+    const ownerId = row === undefined ? undefined : readStoredOwnerId(row.ownerId, 'project access');
+    return row === undefined || ownerId === undefined
+      ? undefined
+      : row.ownerId === userId
+        ? { projectId, ownerId, role: 'owner' }
+        : row.role === 'write' || row.role === 'read'
+          ? { projectId, ownerId, role: row.role }
+          : undefined;
   }
 
   /**
@@ -512,34 +561,14 @@ export class ProjectAccessService {
    * @param userId - The caller.
    * @returns The access, or `undefined` when the caller has no relation to it.
    */
-  async #resolve(projectId: ProjectId, userId: string): Promise<ProjectAccess | undefined> {
+  async #resolve(projectId: ProjectId, userId: UserId): Promise<ProjectAccess | undefined> {
     const key = `${projectId}\u0000${userId}`;
     const cached = this.#cache.get(key);
     if (cached !== undefined && Date.now() - cached.at < authorizationCacheTtl) {
       return cached.access;
     }
 
-    const [row] = await this.databaseService.database
-      .select({ ownerId: project.ownerId, role: projectCollaborator.role })
-      .from(project)
-      .leftJoin(
-        projectCollaborator,
-        and(eq(projectCollaborator.projectId, project.id), eq(projectCollaborator.userId, userId)),
-      )
-      .where(eq(project.id, projectId))
-      .limit(1);
-
-    /* `project.owner_id` references `user.id`, and every user id any build minted is a `UserId` (`authUserIdOf`). A row
-       whose owner still does not parse grants no access, with a warning, and fails nothing else (OQ-B6). */
-    const ownerId = row === undefined ? undefined : readStoredOwnerId(row.ownerId, 'project access');
-    const access: ProjectAccess | undefined =
-      row === undefined || ownerId === undefined
-        ? undefined
-        : row.ownerId === userId
-          ? { projectId, ownerId, role: 'owner' }
-          : row.role === 'write' || row.role === 'read'
-            ? { projectId, ownerId, role: row.role }
-            : undefined;
+    const access = await this.readAccess(this.databaseService.database, projectId, userId);
 
     /* Cleared whole rather than evicted one by one: entries live five seconds,
        so the map is already bounded by request rate and this only stops a burst

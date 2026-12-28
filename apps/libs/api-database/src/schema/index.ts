@@ -1,9 +1,10 @@
 /**
- * Every Drizzle table of the API, one file per owning domain. The export
+ * Every Drizzle table of the API and the relations Better Auth joins by, one file per owning domain. The export
  * names are the ones `schema.ts` had, so `drizzle(client, { schema })` and
  * `drizzle-kit` see the identical object.
  */
 export * from '#schema/auth.schema.js';
+export * from '#schema/auth.relations.js';
 export * from '#schema/telemetry-purposes.schema.js';
 export * from '#schema/agent-observability.schema.js';
 export * from '#schema/storage.schema.js';

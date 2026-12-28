@@ -103,6 +103,8 @@ export const staticAuthConfig = {
       ipAddressHeaders: ['fly-client-ip', 'x-forwarded-for'],
     },
     cookiePrefix: 'tau',
+    // A session comes with its account in one statement (`auth.relations.ts`), on every signed-in request.
+    database: { joins: true },
     // Only use secure cookies in production. Note: this requires SSL.
     useSecureCookies: import.meta.env.PROD,
     defaultCookieAttributes: {

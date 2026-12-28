@@ -338,7 +338,7 @@ export class GitController implements OnModuleInit {
     const startedAt = performance.now();
     const operation: SyncOperation = service === 'git-receive-pack' ? 'push' : 'fetch';
     const advertisement = await this.withRetryAfter(reply, async () => {
-      const access = await this.repositories.authorize({
+      const access = await this.repositories.authorizeRequest({
         projectId,
         userId,
         mode: service === 'git-receive-pack' ? 'write' : 'read',
@@ -381,15 +381,10 @@ export class GitController implements OnModuleInit {
     const startedAt = performance.now();
     let output: Readable;
     try {
-      const access = await this.repositories.authorize({
-        projectId,
-        userId,
-        mode: 'read',
-        viaDevice,
-      });
-      applyHeaders(reply, noCacheHeaders);
-      output = await this.withRetryAfter(reply, async () =>
-        this.repositories.uploadPack({
+      output = await this.withRetryAfter(reply, async () => {
+        const access = await this.repositories.authorizeRequest({ projectId, userId, mode: 'read', viaDevice });
+        applyHeaders(reply, noCacheHeaders);
+        return this.repositories.uploadPack({
           access,
           body: request.raw,
           /* The tau-storage worker bounds a fetch's negotiation body (review C32) and a
@@ -397,8 +392,8 @@ export class GitController implements OnModuleInit {
           gzipped: request.headers['content-encoding'] === 'gzip',
           abort: this.abortWhenClientLeaves(reply),
           stages,
-        }),
-      );
+        });
+      });
     } catch (error) {
       stages.fail();
       this.recordFailure('fetch', error, startedAt);
@@ -458,15 +453,10 @@ export class GitController implements OnModuleInit {
     let answer: ReceivePackReply;
     try {
       /* D21/EQ11: a cloud host's push is the owner's, via that device. */
-      const access = await this.repositories.authorize({
-        projectId,
-        userId,
-        mode: 'write',
-        viaDevice,
-      });
-      applyHeaders(reply, noCacheHeaders);
-      answer = await this.withRetryAfter(reply, async () =>
-        this.repositories.receivePack({
+      answer = await this.withRetryAfter(reply, async () => {
+        const access = await this.repositories.authorizeRequest({ projectId, userId, mode: 'write', viaDevice });
+        applyHeaders(reply, noCacheHeaders);
+        return this.repositories.receivePack({
           access,
           // D28/NI16: the pusher is the authenticated session, never the body.
           committedBy: userId,
@@ -474,8 +464,8 @@ export class GitController implements OnModuleInit {
           gzipped: request.headers['content-encoding'] === 'gzip',
           abort: this.abortWhenClientLeaves(reply),
           stages,
-        }),
-      );
+        });
+      });
     } catch (error) {
       stages.fail();
       this.recordFailure('push', error, startedAt);

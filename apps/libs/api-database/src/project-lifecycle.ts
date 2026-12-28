@@ -22,7 +22,21 @@ export async function assertProjectActive(
   projectId: StoredProject,
   userId?: StoredOwner,
 ): Promise<void> {
-  const deletion = await readProjectDeletion(database, projectId);
+  assertNotDeleted(await readProjectDeletion(database, projectId), userId);
+}
+
+/**
+ * The decision {@link assertProjectActive} makes, for a caller that read the deletion itself.
+ *
+ * @param deletion - The project's deletion row, if it has one.
+ * @param userId - Who asks; anybody but the owner is told the project does not exist.
+ * @throws NotFoundException When it is deleted and somebody other than its owner asks.
+ * @throws GoneException `PROJECT_DELETED` when it is deleted.
+ */
+export function assertNotDeleted(
+  deletion: Pick<typeof projectDeletion.$inferSelect, 'ownerId'> | undefined,
+  userId?: StoredOwner,
+): void {
   if (!deletion) {
     return;
   }
@@ -33,7 +47,10 @@ export async function assertProjectActive(
 }
 
 /** Existing publication lock key. Acquire the owner lock first when both are needed. */
-export async function lockProjectLifecycle(transaction: OwnerLockTransaction, projectId: StoredProject): Promise<void> {
+export async function lockProjectLifecycle(
+  transaction: Pick<Database, 'execute'>,
+  projectId: StoredProject,
+): Promise<void> {
   await transaction.execute(sql`select pg_advisory_xact_lock(hashtextextended(${projectId}, 0))`);
 }
 

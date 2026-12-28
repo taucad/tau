@@ -633,6 +633,7 @@ final class AgentSession {
             }
             isWorking = false
             progress = ""
+            team?.passOnCopies()
             app.cameToRest(self)
         }
     }
@@ -730,6 +731,17 @@ final class AgentSession {
         var new = log ?? WorkLog()
         change(&new)
         log = new
+    }
+
+    /// The coordinator has read what the person wrote in a session, with nobody waiting for it here. The conversation says
+    /// so only when it did something about it.
+    func endAside(_ words: String, otherwise: String, by model: String?, changed: Bool) {
+        // A new request has begun, and has its own.
+        guard !isWorking else { return }
+        let work = log?.closed
+        log = nil
+        guard changed || work?.passed?.contains(where: \.isSent) == true else { return }
+        self.document?.say(ChatEntry(role: .assistant, text: words.isEmpty ? otherwise : words, author: model, work: work))
     }
 
     /// What went wrong, and what the person can do about it.
@@ -986,6 +998,8 @@ final class AgentSession {
                 note { $0.begin(progress, tool?.detail(of: call.input), call: call.id) }
                 let before = self.document.map { ($0.id, $0.revision) }
                 let result = await app.run(call, work: &work, in: self)
+                // Asked without a project, and this made or opened one: its conversation begins with the request.
+                sayUnsaid()
                 let changed = self.document.map { $0.id == before?.0 && $0.revision != before?.1 } ?? false
                 state = turnToolResult(state: state, failed: result.failed, changed: changed)
                 var picture: UUID?
@@ -1130,7 +1144,7 @@ final class AgentSession {
 
     /// How a turn of an agent begins: what was said before, and the model as it is now.
     func opening(for member: TeamMember) async -> (earlier: [JSONValue], blocks: [JSONValue], showsModel: Bool) {
-        let chat = member.role == .coordinator ? self.document?.project.chat ?? [] : member.role == .thread ? member.chat : []
+        let chat = member.role == .coordinator ? self.document?.project.chat ?? [] : member.chat
         let screen: String? = switch member.role {
         case .coordinator: app.screenDescription(for: member.pick, in: self)
         case .thread, .builder, .reader: self.document.map { "<model_now>\n\($0.summary(withSource: true))\n</model_now>" }
@@ -1139,9 +1153,11 @@ final class AgentSession {
         }
         var blocks: [JSONValue] = screen.map { [["type": "text", "text": .string($0)]] } ?? []
         // Only what they are about. Who needs one reads it.
-        if screen != nil, let notes = team?.notes, !notes.isEmpty {
-            blocks.append(["type": "text", "text": .string("<notes>\nThere are notes about: \(notes.map(\.title).joined(separator: "; ")). Use read_notes to read them.\n</notes>")])
+        if screen != nil, let memory = team?.memory, !memory.isEmpty {
+            blocks.append(["type": "text", "text": .string("<project_memory>\nThe project memory has something about: \(memory.map(\.title).joined(separator: "; ")). Use read_memory to read it.\n</project_memory>")])
         }
+        // It has not seen their numbers before: earlier turns are only what was said.
+        if let sessions = team?.roster(for: member) { blocks.append(["type": "text", "text": .string(sessions)]) }
         return (Self.turns(of: chat, toTau: true), blocks, screen != nil)
     }
 

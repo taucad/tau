@@ -23,6 +23,7 @@ use crate::engine::{
     EngineError, ExportFormat, Finish as PartFinish, Handle, MAXIMUM_PARTS, Picture as PartPicture, on_deep_stack,
     planner,
 };
+use crate::inspect::{self, Expectation, Inspection};
 use crate::kernel::{Identity, Input, KeyHasher, Plan, Shape as BuiltShape, ShapeKey, Stop};
 use crate::matrix::Matrix;
 use crate::parts::DisplayMode;
@@ -32,7 +33,7 @@ use crate::reads::{Digest, Files, Planner, Recorder, surface};
 use crate::saved::{
     color_in, finish_in, finish_out, handle_in, handle_out, mode_in, mode_out, picture_in, picture_out,
 };
-use crate::source::ParameterOverride;
+use crate::source::{Parameter, ParameterOverride};
 use crate::store::{Kind, Store};
 use crate::usd::{Exported, Material, Pictured, package_scene};
 
@@ -120,6 +121,12 @@ impl Model {
             && self.parts.iter().zip(&other.parts).all(|(ours, theirs)| bare(ours) == bare(theirs))
     }
 
+    /// The shapes that it names, each once.
+    pub fn shapes(&self) -> Vec<ShapeKey> {
+        let mut seen = HashSet::new();
+        self.parts.iter().map(|part| part.shape).filter(|shape| seen.insert(*shape)).collect()
+    }
+
     fn of(plan: &Plan) -> Result<Model, String> {
         if plan.parts.len() > MAXIMUM_PARTS {
             return Err(format!("The model has {} separate parts; the limit is {MAXIMUM_PARTS}", plan.parts.len()));
@@ -204,7 +211,7 @@ fn matrix_in(r: &mut Reader<'_>) -> Option<Matrix> {
 }
 
 /// A handle in another space.
-fn moved(handle: &Handle, into: &Matrix) -> Handle {
+pub(crate) fn moved(handle: &Handle, into: &Matrix) -> Handle {
     let point = |values: &[f64]| into.apply(std::array::from_fn(|i| values.get(i).copied().unwrap_or(0.0)));
     let (origin, pivot, tip) = (point(&[]), point(&handle.pivot), point(&handle.axis));
     let axis: [f64; 3] = std::array::from_fn(|i| tip[i] - origin[i]);
@@ -234,9 +241,7 @@ pub struct ItemLook {
 impl ItemLook {
     /// The shapes that it names, each once.
     pub fn shapes(&self) -> Vec<ShapeKey> {
-        let mut seen = HashSet::new();
-        let parts = self.model.iter().flat_map(|model| &model.parts);
-        parts.map(|part| part.shape).filter(|shape| seen.insert(*shape)).collect()
+        self.model.as_ref().map(|model| model.shapes()).unwrap_or_default()
     }
 }
 
@@ -722,6 +727,48 @@ impl SceneEngine {
             _ => None,
         };
         Ok(Exported { name, file: look.file.clone(), values: look.values.clone(), place, material })
+    }
+
+    /// What a person can change in a model file, with the ends and choices of each.
+    pub fn controls(&self, reading: &Arc<dyn Reading>, file: &str) -> Result<Vec<Parameter>, EngineError> {
+        self.reads_files(reading, |files| {
+            let input = Input { path: file, files, overrides: &[], planner: &self.planner };
+            self.planner.kernel(file)?.controls(&input)
+        })
+    }
+
+    /// Measures an item's model as it would be exported, and says what looks wrong with it.
+    pub fn inspect(
+        &self,
+        reading: &Arc<dyn Reading>,
+        item: Item,
+        expected: Option<&Expectation>,
+    ) -> Result<Inspection, EngineError> {
+        let looked = look(self, &Version { engine: self, reading }, &Key::Item(item));
+        let Some(Body::Item(look)) = looked.as_ref().and_then(|looked| looked.value.body.as_deref()) else {
+            return Err(EngineError::Internal { reason: TOO_DEEP.to_owned() });
+        };
+        if let Err(reason) = &look.model {
+            return Err(EngineError::Geometry { reason: reason.clone() });
+        }
+        let measured = self.reads_files(reading, |files| {
+            let input = Input { path: &look.file, files, overrides: &look.values, planner: &self.planner };
+            self.planner.kernel(&look.file)?.measure(&input, inspect::MAXIMUM_TRIANGLES, &self.stop)
+        });
+        self.planner.end_build();
+        Ok(inspect::inspect(measured?, expected))
+    }
+
+    /// Runs a kernel over the files of a version for an answer that is not kept.
+    fn reads_files<T: Send>(
+        &self,
+        reading: &Arc<dyn Reading>,
+        work: impl FnOnce(&Recorder) -> Result<T, EngineError> + Send,
+    ) -> Result<T, EngineError> {
+        let version = Arc::new(VersionFiles { reading: Arc::clone(reading), lost: AtomicBool::new(false) });
+        let files = Arc::clone(&version) as Arc<dyn Files>;
+        let done = on_deep_stack(|| work(&Recorder::new(&files)));
+        if version.lost.load(Ordering::Relaxed) { Err(unreadable()) } else { done }
     }
 
     /// A shape of the store, or why it cannot be made. `None` when it has to be built.

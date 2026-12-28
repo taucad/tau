@@ -202,7 +202,7 @@ where
 }
 
 /// Where a mesh is for the surface that asks. What its graphics card has when a job begins stays there until the job ends.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Mesh {
     /// In the store or on the surface's graphics card, with its box and what the kernel said.
     Here,

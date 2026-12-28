@@ -108,6 +108,9 @@ final class Team {
     /// Whether something will still happen without the person doing anything.
     var goesOn: Bool { isMoving || isAway }
 
+    /// The pictures that can still go along with a message that is passed on.
+    var sent: SentPictures { session.sent }
+
     /// The team that the person chose for this project.
     var choice: TeamChoice { app.team(in: session.document) }
 

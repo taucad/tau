@@ -27,7 +27,7 @@ struct ArcRow: View {
                 .frame(maxWidth: .infinity, minHeight: Theme.talk.sessionsNear, alignment: isPersons ? .trailing : .leading)
                 .background(alignment: isPersons ? .trailing : .leading) {
                     Arc(side: side, isMirrored: isPersons)
-                        .stroke(Color.primary.opacity(0.3), style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
+                        .stroke(Color.primary.opacity(0.4), style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
                         .frame(width: Theme.talk.arcEnd)
                         .accessibilityHidden(true)
                 }
@@ -43,7 +43,8 @@ struct ArcRow: View {
     }
 }
 
-/// From the edge of the words to a session: down from those above it, or up to those below it.
+/// An even quarter of a round between a message and its sessions: down from those above it, or up from those below it. Under
+/// a message it is the same shape turned over.
 // CUSTOM: the system draws no line between a message and what came of it.
 private struct Arc: Shape {
     let side: ArcRow.Side
@@ -56,7 +57,12 @@ private struct Arc: Shape {
         let edge = side == .below ? area.minY + free : area.maxY - free
         return Path { path in
             path.move(to: CGPoint(x: left, y: edge))
-            path.addQuadCurve(to: CGPoint(x: end, y: area.midY), control: CGPoint(x: left, y: area.midY))
+            // This far along both sides of the corner, the curve is as round as a circle.
+            let round = 0.5523
+            path.addCurve(
+                to: CGPoint(x: end, y: area.midY),
+                control1: CGPoint(x: left, y: edge + (area.midY - edge) * round), control2: CGPoint(x: end + (left - end) * round, y: area.midY)
+            )
         }
     }
 }

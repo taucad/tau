@@ -31,12 +31,14 @@ pub const SESSIONS_NEAR: u32 = 36;
 pub const SESSIONS_FAR: u32 = 8;
 /// A quiet line is as high as a finger needs, and its small words leave this much of it empty above and below them.
 pub const LINE_AIR: u32 = 12;
-/// The arc from the bubble to those words, from the edge of the bubble.
-pub const ARC_START: u32 = 8;
-pub const ARC_END: u32 = 24;
+/// The arc at the bubble to those words, from the side of the bubble: an even quarter of a round, a little wider than high.
+pub const ARC_START: u32 = 9;
+pub const ARC_END: u32 = 23;
 pub const ARC_WORDS: u32 = 32;
-/// What the arc leaves free under the bubble.
-pub const ARC_FREE: u32 = 4;
+/// What the arc leaves free between itself and the bubble. It never touches it.
+pub const ARC_FREE: u32 = 5;
+/// It ends at the middle of the words.
+pub const ARC_HEIGHT: u32 = SESSIONS_NEAR / 2 - ARC_FREE;
 
 /// The card to write in, and a card of the conversation.
 pub const CARD_RADIUS: u32 = 26;
@@ -66,7 +68,9 @@ pub const LEFT_BEHIND: u32 = 160;
 
 // An arc starts within the bubble, its words stand clear of it, and a finger finds the line.
 const _: () = assert!(ARC_START < ARC_END && ARC_END + 8 <= ARC_WORDS);
-const _: () = assert!(ARC_FREE < SESSIONS_NEAR / 2);
+const _: () = assert!(ARC_FREE >= 4 && ARC_FREE < SESSIONS_NEAR / 2);
+// It is wider than high, and by so little that it looks round.
+const _: () = assert!(ARC_HEIGHT <= ARC_END - ARC_START && ARC_END - ARC_START <= ARC_HEIGHT + 2);
 const _: () = assert!(SESSIONS_NEAR + SESSIONS_FAR >= TARGET);
 // One line of footnote is 18 high.
 const _: () = assert!(LINE_AIR * 2 + 18 <= TARGET);
@@ -114,7 +118,7 @@ pub fn air(piece: TalkPiece) -> u32 {
 pub fn space(above: TalkPiece, below: TalkPiece, is_one_message: bool) -> u32 {
     let has_sessions = above == TalkPiece::Sessions || below == TalkPiece::Sessions;
     let seen = if is_one_message {
-        // The arc comes out of the bubble.
+        // The arc stands at the bubble, and its own height has the room between them.
         if has_sessions { 0 } else { WITHIN }
     } else if has_sessions || (above == TalkPiece::Person) != (below == TalkPiece::Person) {
         APART

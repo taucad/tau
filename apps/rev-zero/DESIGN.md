@@ -244,7 +244,7 @@ In Rev0:
 | Rule                                                     | Measure                                                                                        |
 | -------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
 | What belongs to one message is closer than anything else | 8 within a message, 16 to the next from the same side, 24 when the side changes                |
-| Sessions are nearest to their own message                | The arc touches it. Nothing comes between the words and the arc                                |
+| Sessions are nearest to their own message                | The arc ends 5 from it. Nothing comes between the words and the arc                            |
 | An arc grows from the bubble it belongs to               | At the left under an answer, at the right under the person's words. Above for "came from"      |
 | Words of a list stand in line                            | 24 in, with the mark in that room. 8 between its lines, and between the bubbles of one answer  |
 | Bubbles                                                  | 16 from the edge of the screen, words 16 and 12 inside, corners 22                             |

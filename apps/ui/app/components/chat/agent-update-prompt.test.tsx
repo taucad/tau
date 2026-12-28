@@ -1,9 +1,12 @@
 import type { AgentInstalls } from '@taucad/types/desktop-agent-installs';
+import { cookieName } from '@taucad/ui-core/constants/cookie.constants';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AgentUpdatePrompt } from '#components/chat/agent-update-prompt.js';
 import { openAgentSignIns, useDetachedAgentTerminal } from '#components/terminal/agent-sign-ins.js';
+import { metaConfig } from '#constants/meta.constants.js';
+import { store as preferences } from '#hooks/use-cookie.js';
 
 vi.mock('#lib/build-target.js', () => ({ isDesktopTarget: () => true }));
 
@@ -43,7 +46,7 @@ function Detached(): React.JSX.Element {
 
 describe('AgentUpdatePrompt', () => {
   beforeEach(() => {
-    globalThis.localStorage.clear();
+    preferences.remove(`${metaConfig.cookiePrefix}${cookieName.agentUpdatesDismissed}`);
     shell.agents = [];
     shell.choose.mockReset();
   });

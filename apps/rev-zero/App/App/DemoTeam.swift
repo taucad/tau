@@ -75,11 +75,11 @@ enum DemoTeam {
             "": [says(write("Make it 5 mm thick.", to: lid), wait), more, says("I left the lid as it is.")],
             "Lid": [says("It is 5 mm thick.")],
         ]
-        held = "Lid"
+        held = ["Lid"]
         app.agent.send("Make the lid thicker still")
         for _ in 0..<200 where !team.isAtWork(lid.id) { try await Task.sleep(for: .milliseconds(50)) }
         team.stop(lid.id)
-        held = nil
+        held = []
         while app.agent.isWorking || team.isMoving { try await Task.sleep(for: .milliseconds(50)) }
         let isLeft = team.state(of: lid) == .idle && lid.chat.last?.text != "It is 5 mm thick."
         script[""] = [says(write("Go on.", to: lid), wait), says("The lid is thicker.")]

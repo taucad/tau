@@ -146,7 +146,10 @@ enum AgentTool: String, CaseIterable {
             ], required: ["from", "expecting"])
         case .show:
             let views = JSONValue.array(Destination.allCases.map { .string($0.rawValue) })
-            return object(["view": ["type": "string", "enum": views]], required: ["view"])
+            return object([
+                "view": ["type": "string", "enum": views],
+                "part": ["type": "string", "description": "With the view of the model: a part from the list of parts, to show it alone and as large as fits. Leave out for the whole model."],
+            ], required: ["view"])
         case .setAppearance:
             let choices = JSONValue.array(Appearance.allCases.map { .string($0.rawValue) })
             return object(["appearance": ["type": "string", "enum": choices]], required: ["appearance"])
@@ -226,8 +229,15 @@ extension AppModel {
             // The screen is the person's own while they are elsewhere.
             guard session === agent else { return .failure("The person is in another part of the app, so nothing was shown. Go on without it.") }
             guard destination != .room || RoomCamera.isSupported else { return .failure("This \(ThisDevice.name) cannot show a model in the room. An iPhone or an iPad can.") }
-            return await go(to: destination)
-                ? ToolResult(text: "Done.") : .failure("Open or create a project first.")
+            guard await go(to: destination) else { return .failure("Open or create a project first.") }
+            if destination == .model, let document {
+                await document.settled()
+                let part = input["part"]?.string ?? ""
+                guard document.showAlone(partTitled: part) else {
+                    return .failure("There is no part “\(part)” to show alone. There are: \(document.listedTitles.joined(separator: ", ")).")
+                }
+            }
+            return ToolResult(text: "Done.")
         case .setAppearance:
             guard let choice = input["appearance"]?.string.flatMap(Appearance.init(rawValue:)) else { return .failure("Unknown appearance.") }
             appearance = choice

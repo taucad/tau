@@ -1,0 +1,92 @@
+#if DEBUG
+import Foundation
+import RevZeroCore
+
+/// A project whose versions are recorded by themselves. `screens.sh` reads them with Git afterwards.
+enum DemoVersions {
+    static func run(in app: AppModel) async throws {
+        let name = "Recorded"
+        for project in app.projects where project.name == name { await app.delete(project) }
+        try await app.create(named: name)
+        guard let document = app.document else { throw AppError.noExample }
+        let folder = await app.store.folder(document.id).path(percentEncoded: false)
+        func newest() throws -> String? { try Versions(folder: folder).newest() }
+
+        document.write("width = 60; // [40:100]\ncube([width, 40, 20]);\n")
+        document.say(ChatEntry(role: .person, text: "Nobody else reads this"))
+        try await Task.sleep(for: .seconds(5))
+        let first = try newest()
+        guard let width = document.parameters.first else { throw AppError.noExample }
+        for step in 61...80 { document.set(width, to: "\(step)", gesture: "drag") }
+        try await Task.sleep(for: .seconds(5))
+        let held = try newest()
+        document.endGesture()
+        try await Task.sleep(for: .seconds(5))
+        let released = try newest()
+        say("recorded \(first != nil), while held \(held != first), after it \(released != first)")
+        // Nothing waits when the project closes.
+        app.rename(document, to: "\(name) twice")
+        await app.close()
+        say("on closing \(try newest() != released)")
+        // The next run finds it by its name.
+        try await app.open(app.projects.first { $0.id == document.id } ?? document.project)
+        if let document = app.document { app.rename(document, to: name) }
+        await app.document?.saveNow()
+        let copy = URL.documentsDirectory.appending(path: "versions").path(percentEncoded: false)
+        if FileManager.default.fileExists(atPath: copy) { try FileManager.default.removeItem(atPath: copy) }
+        try FileManager.default.copyItem(atPath: folder, toPath: copy)
+        _ = await app.go(to: .parameters)
+        print("demo ready: project-versions") // lint: allow read by CI
+    }
+
+    /// Another device made the model lower where this one made it longer in the same line, so the person has a choice.
+    static func ask(in app: AppModel) async throws {
+        let name = "Changed twice"
+        for project in app.projects where project.name == name { await app.delete(project) }
+        try await app.create(named: name)
+        guard let document = app.document else { throw AppError.noExample }
+        document.write("difference() {\n  cube([60, 40, 30]);\n  translate([4, 4, 4]) cube([52, 32, 30]);\n}\n")
+        await document.saveNow()
+        await document.keeper.record()
+        let files = FileManager.default
+        let here = await app.store.folder(document.id)
+        let there = files.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        try files.copyItem(at: here, to: there)
+        try Data(document.source.replacing("[60, 40, 30]", with: "[60, 40, 12]").utf8).write(to: there.appending(path: "main.scad"))
+        let other = try Versions(folder: there.path(percentEncoded: false))
+        guard let prepared = try other.prepare(author: .nobody, now: 1_800_000_000, answers: nil) else { throw AppError.noExample }
+        let version = try other.finish(commit: prepared.content)
+        document.write(document.source.replacing("[60, 40, 30]", with: "[90, 40, 30]"))
+        await document.saveNow()
+        await document.keeper.record()
+        // As if it had been fetched.
+        for path in try files.subpathsOfDirectory(atPath: there.appending(path: ".git/objects").path(percentEncoded: false)) {
+            let (from, to) = (there.appending(path: ".git/objects/\(path)"), here.appending(path: ".git/objects/\(path)"))
+            if !files.fileExists(atPath: to.path(percentEncoded: false)) { try files.copyItem(at: from, to: to) }
+        }
+        let cloud = here.appending(path: ".git/refs/remotes/cloud")
+        try files.createDirectory(at: cloud, withIntermediateDirectories: true)
+        try Data("\(version)\n".utf8).write(to: cloud.appending(path: "main"))
+        document.keeper.use(Told(newest: version))
+        await document.keeper.look()
+        await document.settled()
+        say("asked \(document.keeper.question != nil), shows the other device's \(document.source.contains("[60, 40, 12]"))")
+        // The pictures take a moment.
+        try await Task.sleep(for: .seconds(6))
+        print("demo ready: project-question") // lint: allow read by CI
+    }
+
+    /// A place that has one version and takes no other.
+    private struct Told: VersionPlace {
+        let newest: String
+
+        func ask(_ service: GitService, _ body: Data?) async throws -> Data? {
+            guard service == .upload else { throw PlaceError.notAllowed("") }
+            let line = "\(newest) refs/heads/main\n"
+            return Data((String(format: "%04x", line.utf8.count + 4) + line + "0000").utf8)
+        }
+    }
+
+    private static func say(_ words: String) { print("versions: \(words)") } // lint: allow read by CI
+}
+#endif

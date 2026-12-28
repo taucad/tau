@@ -48,6 +48,7 @@ mod send;
 mod lines_proofs;
 mod measure_proofs;
 mod memory;
+mod merging;
 mod offer;
 mod partners;
 mod question;

@@ -263,6 +263,9 @@ In Rev0:
 - On an iPad it stands beside the open project and can be put away. In a narrow window it makes way while a panel is open. The account is at its lower left and a new project at its lower right.
 - On an iPhone it lies underneath. The open screen [moves aside](#something-underneath) to show it.
 - The open project is marked with a grey field. Changing to another is one tap, with nothing in between.
+- Projects of other devices are in the same list and look the same. The first tap downloads one, and its row says so while that takes a moment. There is no button to sync and no sign for it.
+- When two devices changed the same thing, the model goes on with one of them, and a card above the bar has a picture of each. A tap on one is the answer. The card can be put away, and nothing waits for it.
+- The question before a deletion says where the project will be gone: here, or on all devices.
 
 ### Settings
 

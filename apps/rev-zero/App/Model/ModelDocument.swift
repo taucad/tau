@@ -38,6 +38,7 @@ final class ModelDocument: Identifiable {
 
     @ObservationIgnored let engine: EngineHost
     @ObservationIgnored let measurements: Measurements
+    @ObservationIgnored let keeper: VersionKeeper
     @ObservationIgnored private let store: ProjectStore
     @ObservationIgnored private var undoSteps: [Snapshot] = []
     @ObservationIgnored private var redoSteps: [Snapshot] = []
@@ -52,7 +53,7 @@ final class ModelDocument: Identifiable {
     @ObservationIgnored private var waiting: [CheckedContinuation<Void, Never>] = []
 
     /// What the disk holds, so that only what changed is written.
-    @ObservationIgnored private var written: [String: String]
+    @ObservationIgnored private var written: (files: [String: String], project: Project)
 
     private struct Snapshot {
         var files: [String: String]
@@ -72,23 +73,50 @@ final class ModelDocument: Identifiable {
         self.project = project
         self.store = store
         self.measurements = measurements
+        keeper = VersionKeeper(of: project.id, in: store)
         isPictured = store.isPictured(project)
-        // Anything else in the folder is for the engine to read, and stays as it is.
-        let texts: [String: String] = files.reduce(into: [:]) { texts, file in
-            guard modelPath(path: file.path) == file.path || file.path == project.start else { return }
-            texts[file.path] = file.bytes.flatMap { String(data: $0, encoding: .utf8) }
-        }
-        written = texts
+        let texts = Self.texts(of: files, in: project)
+        written = (texts, project)
         versions = Dictionary(uniqueKeysWithValues: (Array(texts.keys) + project.overrides.keys.map { "=\($0)" }).map { ($0, 1) })
         revision = 1
         self.files = texts.merging([project.start: ""]) { text, _ in text }
         engine = EngineHost(device: device, project: project, files: files)
         readSource()
+        keeper.onLanded = { [weak self] in await self?.takeLanded() }
+    }
+
+    /// Anything else in the folder is for the engine to read, and stays as it is.
+    nonisolated static func texts(of files: [ProjectFile], in project: Project) -> [String: String] {
+        files.reduce(into: [:]) { texts, file in
+            guard modelPath(path: file.path) == file.path || file.path == project.start else { return }
+            texts[file.path] = file.bytes.flatMap { String(data: $0, encoding: .utf8) }
+        }
     }
 
     /// Show the model. The engine answers from disk when nothing changed since it was last built.
     func open() {
+        // The app may have ended before it recorded the last changes, and a project from before versions has none.
+        keeper.recordSoon()
         if !isEmpty { advance(.changed) }
+    }
+
+    // MARK: - What another device has instead
+
+    /// Take the other device's changes where both had changed something, or keep what is shown. Either is an answer, and
+    /// the first can be undone like any change.
+    func choose(_ asked: OtherVersion, takesOther: Bool) async throws {
+        await saveNow()
+        // As it is with everything that was changed since it was asked.
+        guard let question = await keeper.asked(), question.version == asked.version else { return }
+        if takesOther {
+            let (other, all) = try await store.other(question, of: id)
+            let texts = Self.texts(of: all, in: other)
+            try await store.put(question.files.filter { modelPath(path: $0.path) != $0.path && $0.path != ProjectParts.manifest && !$0.path.hasPrefix(".") }, in: id)
+            if other.name != project.name { project.name = other.name }
+            change(files: texts, start: other.start, overrides: other.overrides)
+            await saveNow()
+        }
+        await keeper.answer(question)
     }
 
     // MARK: - Selection
@@ -295,7 +323,14 @@ final class ModelDocument: Identifiable {
     }
 
     /// The end of a drag: the next change starts a new undo step.
-    func endGesture() { gesture = nil }
+    func endGesture() {
+        guard gesture != nil else { return }
+        gesture = nil
+        keeper.recordSoon()
+    }
+
+    /// Whether a finger is on a control.
+    var isHeld: Bool { gesture != nil }
 
     private var snapshot: Snapshot { Snapshot(files: files, start: project.start, overrides: project.overrides) }
 
@@ -416,6 +451,7 @@ final class ModelDocument: Identifiable {
 
     /// Writes half a second after the last change, so a drag is one write.
     private func save() {
+        keeper.edited()
         saving?.cancel()
         saving = Task { [weak self] in
             do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
@@ -446,15 +482,44 @@ final class ModelDocument: Identifiable {
     func saveNow() async {
         saving?.cancel()
         saving = nil
-        let (before, now) = (written, files)
+        let edit = await keeper.willSave()
+        let (before, now) = (written, (files: files, project: project))
         // Set before the wait, so that a save which starts meanwhile goes on from this one.
         written = now
+        var isSaved = false
         do {
-            try await store.save(project, writing: now.filter { before[$0.key] != $0.value }, removing: before.keys.filter { now[$0] == nil })
+            try await store.save(
+                now.project, writing: now.files.filter { before.files[$0.key] != $0.value }, removing: before.files.keys.filter { now.files[$0] == nil }
+            )
+            isSaved = true
         } catch {
             written = before
             failure = "This project could not be saved: \(error.localizedDescription)"
         }
+        keeper.didSave(edit, isSaved)
+    }
+
+    /// The files are of another version now, with what other devices made. It is one change, which can be undone like any
+    /// other. Whatever the person changed while the files were written stays theirs.
+    private func takeLanded() async {
+        guard let (landed, texts) = try? await store.again(id) else { return }
+        let before = written
+        written = (texts, landed)
+        var files = texts
+        for path in Set(self.files.keys).union(before.files.keys) where self.files[path] != before.files[path] {
+            guard let mine = self.files[path], let theirs = texts[path], let old = before.files[path] else {
+                files[path] = self.files[path]
+                continue
+            }
+            files[path] = bringText(old: old, first: mine, other: theirs)
+        }
+        var overrides = landed.overrides
+        for name in Set(project.overrides.keys).union(before.project.overrides.keys) where project.overrides[name] != before.project.overrides[name] {
+            overrides[name] = project.overrides[name]
+        }
+        if project.name == before.project.name { project.name = landed.name }
+        let start = project.start == before.project.start ? landed.start : project.start
+        change(files: files, start: files[start] == nil ? project.start : start, overrides: overrides)
     }
 
     /// Off the screen it keeps only what its newest model needs.
@@ -463,12 +528,15 @@ final class ModelDocument: Identifiable {
     /// The project is going away: a build still running is of no use to anyone.
     func stop() {
         resting?.cancel()
+        keeper.stop()
         engine.stop()
     }
 
     /// Save everything, including the picture for the project list and the finished geometry.
     func close(thumbnail: Data?) async {
+        gesture = nil
         await saveNow()
+        await keeper.record()
         if let thumbnail { try? await store.saveThumbnail(thumbnail, of: id) }
         savingGeometry?.cancel()
         await engine.save()

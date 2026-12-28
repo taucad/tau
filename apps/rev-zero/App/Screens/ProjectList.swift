@@ -242,7 +242,8 @@ struct ProjectList: View {
     private func row(_ project: Project) -> some View {
         let isOpen = project.id == (app.opening ?? app.document?.id)
         let activity = app.activity(in: project.id)
-        let state = activity?.words ?? app.news(in: project.id)?.words
+        let isArriving = app.opening == project.id && app.elsewhere[project.id] != nil
+        let state = activity?.words ?? app.news(in: project.id)?.words ?? (isArriving ? "Downloading" : nil)
         return Button { app.choose(.project(project)) } label: {
             HStack(spacing: Theme.gap) {
                 TurningPicture(project: project.id, store: app.store, version: app.pictures[project.id, default: 0], open: app.document?.id)
@@ -254,7 +255,7 @@ struct ProjectList: View {
                     }
                 }
                 Spacer(minLength: 0)
-                if activity != nil { ProgressView().accessibilityHidden(true) }
+                if activity != nil || isArriving { ProgressView().accessibilityHidden(true) }
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 4)

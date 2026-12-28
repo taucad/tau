@@ -171,7 +171,7 @@ private struct PickedBar: View {
                         Button(projects.count == 1 ? "Delete project" : "Delete projects", role: .destructive, action: delete)
                         Button("Cancel", role: .cancel) {}
                     } message: {
-                        Text(projects.count == 1 ? "It exists only on this device, so this cannot be undone." : "They exist only on this device, so this cannot be undone.")
+                        Text(app.loss(of: projects))
                     }
             }
             .disabled(projects.isEmpty)

@@ -120,6 +120,8 @@ private struct ProjectGeneral: View {
             LabeledContent("Made with", value: project.isAssembly ? "Several models, put together" : project.kernel?.title ?? "A finished file")
             LabeledContent("Started") { Text(project.createdAt, format: .dateTime.day().month().year()) }
             LabeledContent("Last changed") { Text(project.updatedAt, format: .relative(presentation: .named)) }
+        } footer: {
+            if let trouble = app.trouble(in: project.id) { Text(trouble.words) }
         }
         if app.flags.contains(.debugging) {
             Section {
@@ -136,7 +138,7 @@ private struct ProjectGeneral: View {
                         Task { await app.delete(project) }
                     }
                 } message: {
-                    Text(project.source == nil ? "It exists only on this device, so this cannot be undone." : "What you have not sent to GitHub is lost, and this cannot be undone. The repository stays as it is.")
+                    Text(app.loss(of: [project]))
                 }
         }
     }

@@ -50,7 +50,6 @@ struct ProjectScreen: View {
         .animation(Theme.quick, value: app.panel)
         .animation(Theme.quick, value: app.isAtSessions)
         .animation(Theme.quick, value: document.keeper.question)
-        .modifier(SessionScreens())
         .navigationTitle(document.project.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }

@@ -73,14 +73,17 @@ const drawKey = (clearance: number): Drawing => {
 };
 
 const extrude = (drawing: Drawing, from: number, height: number): Shape3D =>
-  drawing.sketchOnPlane('XY', from).extrude(height) as Shape3D;
+  drawing.sketchOnPlane('XY', from).extrude(height);
 
 /** Positive for an outer outline, negative for a hole. */
-const signedArea = (loop: readonly Corner[]): number =>
-  loop.reduce((sum, [x, y], index) => {
+const signedArea = (loop: readonly Corner[]): number => {
+  let sum = 0;
+  for (const [index, [x, y]] of loop.entries()) {
     const [nextX, nextY] = loop[(index + 1) % loop.length]!;
-    return sum + x * nextY - nextX * y;
-  }, 0);
+    sum += x * nextY - nextX * y;
+  }
+  return sum;
+};
 
 /** Whether a point lies inside an outline, by counting crossings to its right. */
 const contains = (loop: readonly Corner[], [x, y]: Corner): boolean =>
@@ -130,9 +133,12 @@ export default function main(p = defaultParams): PlatePart[] {
     const islands = loops
       .filter((loop) => signedArea(loop) > 0)
       .map((outer) => {
-        const drawing = holes
-          .filter((hole) => contains(outer, hole[0]!))
-          .reduce((shape, hole) => shape.cut(drawLoop(hole)), drawLoop(outer));
+        let drawing = drawLoop(outer);
+        for (const hole of holes) {
+          if (contains(outer, hole[0]!)) {
+            drawing = drawing.cut(drawLoop(hole));
+          }
+        }
         return place(
           extrude(drawing, from, height),
           outer[0]![0] > clearColumn,

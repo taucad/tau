@@ -34,8 +34,7 @@ class Account {
   public isDown = false;
   /** What happens while GitHub adds a key. */
   public meanwhile: () => Promise<void> = async () => undefined;
-  private next = 1;
-
+  public next = 1;
   public readonly answer = async (_token: string, path: string, { method = 'GET', body }: Call = {}) => {
     if (this.isDown) {
       throw new HttpException({ code: 'GITHUB_UPSTREAM_UNAVAILABLE' }, 502);
@@ -50,6 +49,7 @@ class Account {
       if ([...this.keys.values()].some((key) => key.key_id === keyId)) {
         throw new HttpException({ code: 'GITHUB_UPSTREAM_FAILED', status: 422 }, 502);
       }
+      // eslint-disable-next-line @typescript-eslint/naming-convention -- GitHub's name.
       const key = { id: this.next, name, key_id: keyId, emails: [{ email: 'ada', verified: this.verified }] };
       this.next += 1;
       this.keys.set(key.id, key);

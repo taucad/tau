@@ -178,6 +178,8 @@ said() {
     # The page of projects is there at once, however much there is to save.
     leaving)
       grep '^leaving: ' "$log" || true
+      # In the middle. It took 239 ms at the least when a project was put away before the page came.
+      sed -nE 's/^leaving: .*there after ([0-9]+) ms.*/\1/p' "$log" | sort -n | awk '{ times[NR] = $1 } END { exit !(NR == 5 && times[3] < 200) }'
       ;;
     # A page of pictures that stand still costs next to nothing.
     projects)

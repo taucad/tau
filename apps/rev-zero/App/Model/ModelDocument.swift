@@ -96,24 +96,24 @@ final class ModelDocument: Identifiable {
     ///   - engine: One that has these files already.
     ///   - scene: The model as it was when the project was left, to be shown until the scene has built it.
     static func load(
-        _ project: Project, files: [ProjectFile], store: ProjectStore, device: any MTLDevice, measurements: Measurements,
-        engine: EngineHost? = nil, scene: ModelScene? = nil
+        _ project: Project, files: [ProjectFile], store: ProjectStore, measurements: Measurements, on device: any MTLDevice, engine: EngineHost,
+        scene: ModelScene? = nil
     ) async throws -> ModelDocument {
         let stage = try await SceneKeeper.open(project, files: files, in: store.scene(of: project.id), device: device)
         return ModelDocument(
-            project: project, files: files, page: await stage.plain(), stage: stage, store: store, device: device, measurements: measurements,
-            engine: engine, scene: scene
+            project: project, files: files, page: await stage.plain(), stage: stage, store: store, measurements: measurements, engine: engine,
+            scene: scene
         )
     }
 
     private init(
-        project: Project, files: [ProjectFile], page: ScenePlain, stage: SceneKeeper, store: ProjectStore, device: any MTLDevice,
-        measurements: Measurements, engine: EngineHost?, scene: ModelScene?
+        project: Project, files: [ProjectFile], page: ScenePlain, stage: SceneKeeper, store: ProjectStore, measurements: Measurements,
+        engine: EngineHost, scene: ModelScene?
     ) {
         let texts = Self.texts(of: files, in: project)
         written = (texts, project)
         keeper = VersionKeeper(of: project.id, in: store)
-        self.engine = engine ?? EngineHost(device: device, project: project, files: files, scene: scene)
+        self.engine = engine
         isPictured = store.isPictured(project)
         var opened = project
         (opened.start, opened.overrides) = (page.start, page.overrides)
@@ -128,12 +128,11 @@ final class ModelDocument: Identifiable {
         (view, idea, version, isFixed, isLook) = (page.view, page.name, page.version, page.isFixed, page.isLook)
         items = page.items
         (canUndo, canRedo) = (page.canUndo, page.canRedo)
-        self.engine.setFiles(now, start: page.start, insteadOf: texts)
+        engine.setFiles(now, start: page.start, insteadOf: texts)
         readSource()
         keeper.onLanded = { [weak self] in await self?.takeLanded() }
-        // It is of the plain files, which say nothing of other things in the scene, a finish or an idea.
-        if let scene, isMain, now == texts, page.start == project.start, page.overrides == project.overrides,
-           items.count < 2, items.allSatisfy({ $0.finish == nil }) { take(scene) }
+        // It is of the main one, as the project's files say it.
+        if let scene, isMain, now == texts, page.start == project.start, page.overrides == project.overrides { take(scene) }
         Task { [weak self, news = stage.news] in
             for await news in news { self?.hear(news) }
         }
@@ -159,7 +158,7 @@ final class ModelDocument: Identifiable {
         isShown = true
         beginBuilding()
         Task { [engine, stage] in
-            // What was built while the project was on its way goes to the disk, where the scene finds it.
+            // The scene draws the model. This one only reads, measures and exports it.
             await engine.releaseMemory()
             await stage.show()
         }

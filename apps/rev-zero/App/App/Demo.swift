@@ -250,6 +250,18 @@ enum Demo {
                 try await lookAtFastRoom(in: app)
                 return print("demo ready: room-fast in the room: \(app.isInRoom)") // lint: allow read by CI
             }
+            // Many parts, and two that wear the same picture.
+            if ["room-many", "room-alike"].contains(view), let example = Example.with(id: view == "room-many" ? "v8-engine" : "keepsake-box") {
+                try await app.open(example)
+                await app.document?.settled()
+                if view == "room-alike", let source = app.document?.source {
+                    app.document?.write(source.replacing("/Materials/Oak>", with: "/Materials/Walnut>"))
+                    await app.document?.settled()
+                }
+                guard try await enterRoom(in: app) else { return }
+                try await compareDraws(view, in: app)
+                return print("demo ready: \(view) in the room: \(app.isInRoom)") // lint: allow read by CI
+            }
             if view == "room-house" {
                 try await app.create(named: "Dollhouse")
                 app.document?.write(house)
@@ -310,7 +322,7 @@ enum Demo {
                 // Its own row turns once the model has been left alone.
                 try await Task.sleep(for: .seconds(5))
                 await measureTurning()
-            case "list-tapped": try await flyFromList(in: app)
+            case "list-tapped": try await openFromList(in: app)
             case "sidebar-conversation": app.panel = .conversation
             case "models", "models-project", "more-models", "effort", "kernels", "teams", "context":
                 if view != "models-project" { await app.close() }
@@ -609,85 +621,79 @@ enum Demo {
         _ = try await seen(one)
     }
 
-    /// When a picture on its way to the viewer became sharp.
-    static var sharpened: ContinuousClock.Instant?
-
-    /// Taps in the list: to a project that was not open lately, back to one that was, to two of them quickly after each
-    /// other, and one that is thought better of. The last flight is photographed on its way.
-    private static func flyFromList(in app: AppModel) async throws {
+    /// Taps in the list: to a project that was not open lately, back to one that was, and to two of them quickly after each
+    /// other. The last one is photographed as the screen comes back.
+    private static func openFromList(in app: AppModel) async throws {
         await app.pictured()
         let clock = ContinuousClock()
         func row(_ name: String) async throws -> Project {
             _ = await app.go(to: .projects)
             guard let project = app.projects.first(where: { $0.name == name }) else { throw AppError.noExample }
-            for _ in 0..<100 where app.places.spot(of: .project(project.id), in: .list)?.image == nil { try await Task.sleep(for: .milliseconds(50)) }
             // Until the list stands still.
-            try await Task.sleep(for: .seconds(1))
+            try await Task.sleep(for: .seconds(1.5))
             return project
         }
-        func fly(to project: Project) async throws -> String {
+        func open(_ project: Project) async throws -> String {
             let start = clock.now
-            sharpened = nil
-            app.choose(.project(project), from: .list)
-            let flew = app.peek != nil
-            var (isEmpty, opened, shown) = (false, Duration.zero, Duration.zero)
-            while clock.now - start < .seconds(20), app.peek != nil || shown == .zero {
+            app.choose(.project(project))
+            var (isEmpty, isOld) = (false, false)
+            var opened: Duration?, shown: Duration?, slid: Duration?, last = Duration.zero, pause = Duration.zero
+            // Until the screen has come back, which takes less than half a second.
+            while clock.now - start < .seconds(20), shown == nil || slid.map({ last - $0 < .seconds(0.6) }) ?? true {
                 let time = clock.now - start
                 if app.document == nil { isEmpty = true }
-                if opened == .zero, app.document?.id == project.id { opened = time }
-                if shown == .zero, app.document?.id == project.id, app.document?.scene != nil { shown = time }
+                if opened == nil, app.document?.id == project.id { opened = time }
+                if shown == nil, app.document?.id == project.id, app.document?.isInSight == true { shown = time }
+                if slid != nil { pause = max(pause, time - last) }
+                if slid == nil, !app.isDrawerOpen {
+                    slid = time
+                    isOld = app.document?.id != project.id && !app.hidesLeft
+                }
+                last = time
                 try await Task.sleep(for: .milliseconds(4))
             }
-            let times = [sharpened.map { $0 - start } ?? .zero, opened, shown, clock.now - start].map { "\(Int($0 / .milliseconds(1)))" }
-            print("flight: \(project.name): sharp after \(times[0]) ms, open after \(times[1]), its model after \(times[2]), over after \(times[3])") // lint: allow read by CI
-            return "\(flew ? "flew" : "did not fly"), \(isEmpty ? "empty in between" : "never empty"), \(shown == opened ? "with its model" : "without its model"), \(sharpened == nil ? "never sharp" : "sharp")"
+            let times = [opened, shown, slid, pause].map { $0.map { "\(Int($0 / .milliseconds(1)))" } ?? "never" }
+            print("opening: \(project.name): open after \(times[0]) ms, in sight after \(times[1]), the screen comes back after \(times[2]), held up for \(times[3]) at most") // lint: allow read by CI
+            return "\(isEmpty ? "empty in between" : "never empty"), \(isOld ? "with the old one" : "without the old one")"
         }
         let arm = try await row("Robot arm")
-        print("flight: new: \(try await fly(to: arm))") // lint: allow read by CI
+        print("opening: new: \(try await open(arm))") // lint: allow read by CI
         await app.document?.settled()
         let ball = try await row("Gyroid ball")
-        print("flight: next: \(try await fly(to: ball))") // lint: allow read by CI
+        print("opening: next: \(try await open(ball))") // lint: allow read by CI
         await app.document?.settled()
         _ = try await row("Robot arm")
-        print("flight: back: \(try await fly(to: arm))") // lint: allow read by CI
+        print("opening: back: \(try await open(arm))") // lint: allow read by CI
 
-        // Thought better of, on the way.
-        _ = try await row("Gyroid ball")
-        app.choose(.project(ball), from: .list)
-        try await Task.sleep(for: .milliseconds(200))
-        app.isDrawerOpen = true
-        try await Task.sleep(for: .seconds(2))
-        print("flight: turned back: \(app.document?.project.name ?? "nothing") is open, in the air: \(app.peek != nil)") // lint: allow read by CI
-
-        // Another one on the way, and another while the first is being opened.
-        for (wait, name) in [(150, "on the way"), (470, "while it opens")] {
+        // Another one at once, and another while the first is being opened.
+        for (wait, name) in [(1, "at once"), (60, "while it opens")] {
             _ = try await row("Gyroid ball")
             let pot = try await row("Fluted vase")
-            app.choose(.project(ball), from: .list)
+            app.choose(.project(ball))
             try await Task.sleep(for: .milliseconds(wait))
-            app.choose(.project(pot), from: .list)
+            app.choose(.project(pot))
             try await Task.sleep(for: .seconds(4))
-            print("flight: two taps, \(name): \(app.document?.project.name ?? "nothing") is open, in the air: \(app.peek != nil)") // lint: allow read by CI
+            print("opening: two taps, \(name): \(app.document?.project.name ?? "nothing") is open, the list too: \(app.isDrawerOpen)") // lint: allow read by CI
             _ = try await row("Robot arm")
-            _ = try await fly(to: arm)
+            _ = try await open(arm)
         }
 
         let last = try await row("Gyroid ball")
         let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
         guard let window = scene?.keyWindow else { return }
-        app.choose(.project(last), from: .list)
+        app.choose(.project(last))
         let start = clock.now
         var pictures: [(Int, UIImage)] = []
         // Drawing them holds up what they show, so they are no larger than it takes to see it.
         let format = UIGraphicsImageRendererFormat()
         format.scale = 2
-        while clock.now - start < .milliseconds(2_500) {
+        while clock.now - start < .milliseconds(1_500) {
             let time = Int((clock.now - start) / .milliseconds(1))
             pictures.append((time, UIGraphicsImageRenderer(bounds: window.bounds, format: format).image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: false) }))
-            try await Task.sleep(for: .milliseconds(80))
+            try await Task.sleep(for: .milliseconds(60))
         }
         for (time, picture) in pictures {
-            try picture.jpegData(compressionQuality: 0.8)?.write(to: .documentsDirectory.appending(path: "flight-\(String(format: "%04d", time)).jpg"))
+            try picture.jpegData(compressionQuality: 0.8)?.write(to: .documentsDirectory.appending(path: "opening-\(String(format: "%04d", time)).jpg"))
         }
     }
 
@@ -765,6 +771,49 @@ enum Demo {
         // The plate between the arm's two bars, which is orange.
         print("room-fast: arm colour \(colour(across: width * 0.493, down: height * 0.34))") // lint: allow read by CI
         print(Report(log: app.measurements.log).text) // lint: allow read by CI
+    }
+
+    /// Parts that are drawn together have to look exactly as they do one by one.
+    private static func compareDraws(_ view: String, in app: AppModel) async throws {
+        guard let room = Room.newest else { return print("demo failed: there is no room") } // lint: allow read by CI
+        func look(_ name: String) async throws -> [UInt8] {
+            try await Task.sleep(for: .seconds(2))
+            print("\(view): \(name): \(room.draws.parts) parts in \(room.draws.draws) draws") // lint: allow read by CI
+            guard let data = await app.roomPicture?()?.cgImage?.dataProvider?.data as Data? else { return [] }
+            return [UInt8](data)
+        }
+        func compare(_ name: String, _ one: [UInt8], _ other: [UInt8]) {
+            guard !one.isEmpty, one.count == other.count else { return print("\(view): \(name): no pictures") } // lint: allow read by CI
+            var (sum, far) = (0, 0)
+            for index in one.indices {
+                let off = abs(Int(one[index]) - Int(other[index]))
+                sum += off
+                if off > 24 { far += 1 }
+            }
+            let mean = Double(sum) / Double(one.count), share = 100 * Double(far) / Double(one.count)
+            print("\(view): \(name): \(mean.formatted(.number.precision(.fractionLength(3)))) off, \(share.formatted(.number.precision(.fractionLength(3)))) % far off") // lint: allow read by CI
+        }
+        // An engine at life size is more than the screen can hold.
+        if view == "room-many" {
+            // The first pinch that is felt only begins it.
+            room.zoom(by: 1.5)
+            room.zoom(by: 0.45)
+            room.endZoom()
+        }
+        let together = try await look("together")
+        room.keepsApart = true
+        let apart = try await look("apart")
+        let still = try await look("apart again")
+        room.keepsApart = false
+        let again = try await look("together again")
+        compare("the same twice", apart, still)
+        compare("together and apart", together, apart)
+        compare("apart and together", still, again)
+        // One that is touched leaves its group at once, and the groups are made anew.
+        app.document?.select(app.document?.scene?.build.instances.last)
+        _ = try await look("one selected")
+        app.document?.select(nil)
+        _ = try await look("none selected")
     }
 
     /// Share the open model as USDZ, and show the file as RealityKit draws it. That is the renderer behind Apple's own

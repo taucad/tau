@@ -119,7 +119,7 @@ views() {
     # What was seen on the way from the list to the viewer.
     if [[ "$view" == list-tapped ]]; then
       local file
-      for file in "$(xcrun simctl get_app_container "$device" "$bundle" data)"/Documents/flight-*.jpg; do
+      for file in "$(xcrun simctl get_app_container "$device" "$bundle" data)"/Documents/opening-*.jpg; do
         mv "$file" "$out/$prefix$look-${file##*/}" || failed=1
       done
     fi
@@ -209,16 +209,14 @@ said() {
         && grep -Eq '^spin: the next one after [0-9]+ ms, first gone: true$' "$log" \
         && grep -Fxq 'spin: at rest: true, 0 pictures drawn' "$log"
       ;;
-    # A project flies from its row to the viewer. Nothing is empty in between, one that was left lately has its model at
-    # once, and the last tap wins.
+    # A project from the list. The screen is never empty and never comes back with the old model, and the last tap wins.
     list-tapped)
-      grep '^flight: ' "$log" || true
+      grep '^opening: ' "$log" || true
       local line
-      for line in 'back: flew, never empty, with its model, sharp' 'turned back: Robot arm is open, in the air: false' \
-        'two taps, on the way: Fluted vase is open, in the air: false' 'two taps, while it opens: Fluted vase is open, in the air: false'; do
-        grep -Fxq "flight: $line" "$log" || { echo "flight: not said: $line"; return 1; }
+      for line in 'new: never empty, without the old one' 'next: never empty, without the old one' 'back: never empty, without the old one' \
+        'two taps, at once: Fluted vase is open, the list too: false' 'two taps, while it opens: Fluted vase is open, the list too: false'; do
+        grep -Fxq "opening: $line" "$log" || { echo "opening: not said: $line"; return 1; }
       done
-      grep -Eq '^flight: new: flew, never empty,' "$log" && grep -Eq '^flight: next: flew, never empty,' "$log"
       ;;
     # They come in one go.
     examples)
@@ -565,6 +563,17 @@ if wants room; then
   awk '/^room-fast: arm colour/ { ok = $4 > 90 && $4 > $6 + 40 } END { exit !ok }' "$out/room-fast-light.log" ||
     { echo 'The model has no light in the fast room'; failed=1; }
   grep -q '^Last picture turned: ' "$out/room-fast-light.log" || { echo 'The fast room shows nothing between two camera pictures'; failed=1; }
+  # Parts that look alike are drawn together, and nobody can tell: the pictures are the same as of parts drawn one by one.
+  for view in room-many room-alike; do
+    shoot "$view" light || failed=1
+    grep "^$view: " "$out/$view-light.log" || failed=1
+    awk -v name="^$view: (together and apart|apart and together): " '$0 ~ name { count++; if ($(NF-5) > 0.5 || $(NF-3) > 0.5) bad = 1 } END { exit count != 2 || bad }' "$out/$view-light.log" ||
+      { echo "$view: parts look different when they are drawn together"; failed=1; }
+  done
+  awk '/^room-many: (together|together again|one selected|none selected): / { count++; if ($(NF-1) * 4 > $(NF-4)) bad = 1 } END { exit count != 4 || bad }' "$out/room-many-light.log" ||
+    { echo 'The room draws an engine part by part'; failed=1; }
+  awk '/^room-alike: together: / { ok = $(NF-1) <= $(NF-4) - 2 } END { exit !ok }' "$out/room-alike-light.log" ||
+    { echo 'Two parts with one picture are not drawn together'; failed=1; }
   # The arm on a floor, worked by hands. Nothing but a finger or the floor may move its foot.
   shoot room-check light || failed=1
   grep '^room: ' "$out/room-check-light.log" || failed=1

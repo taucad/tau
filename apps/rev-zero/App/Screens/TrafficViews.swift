@@ -150,11 +150,16 @@ struct MessagesList: View {
                         }
                         .styled(.detail)
                         // One alone was asked for, so it is open at once.
-                        FoldedWords(words: item.text.isEmpty ? "The answer in the conversation." : item.text.withoutSessionLinks, lines: Int(Theme.talk.foldPassed), isOpen: passed.count == 1)
-                            .styled(.words)
-                            .contextMenu { // NATIVE
-                                if !item.text.isEmpty { Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = item.text.withoutSessionLinks } }
+                        FoldedWords(lines: Int(Theme.talk.foldPassed), isOpen: passed.count == 1) {
+                            let groups = SaidGroup.all(in: item.text.isEmpty ? "The answer in the conversation." : item.text.withoutSessionLinks)
+                            VStack(alignment: .leading, spacing: Theme.talk.within) {
+                                ForEach(Array(groups.enumerated()), id: \.offset) { _, group in SaidWords(group: group) }
                             }
+                        }
+                        .styled(.words)
+                        .contextMenu { // NATIVE
+                            if !item.text.isEmpty { Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = item.text.withoutSessionLinks } }
+                        }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }

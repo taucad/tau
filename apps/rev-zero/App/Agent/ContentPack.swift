@@ -91,6 +91,9 @@ nonisolated struct ContentPack: Codable, Hashable, Sendable {
     var instructions: [String]
     /// How the voice of a spoken conversation behaves. Without it there is none.
     var conversation: [String]?
+    /// How a model finds the name for a new project, while the assistant begins with the work. Without it the assistant
+    /// makes the project by itself.
+    var naming: [String]?
     /// How to use one tool well, by the tool's name. An app leaves out what is about a tool it does not have, so new
     /// tools can be explained here without misleading an older app.
     var guides: [String: String]?

@@ -33,3 +33,13 @@ Every open project holds an engine and a model, so there are at most four behind
 There is one copy of a project in memory, because a second would write over what the first one saved. `way_to_leave` and `way_to_open` in the core hold both rules. An assistant is refused a project that another one works in.
 
 The system gives the app one task in the background for all requests together. It ends with the last of them. A spoken conversation still ends when its project is left, because it is about what is on the screen, but what it asked for goes on. A model on this device answers one request at a time, as before.
+
+## D220: A request for something new gets its project as soon as it has a name
+
+The owner asked for it, after the page of projects stood on “Thinking” for a long time with no project in sight. A new project used to wait for the assistant's own call of `create_project`. The assistant thinks before its first call, for minutes with a demanding request, and the app acts on an answer only when all of it is there (D191). If the same answer also held the model's text, the project waited for that too. Until then there was nothing to open, to leave or to find again.
+
+Now a small model of the pack's `quick` routes is asked for a name beside the assistant, with the least thinking it has. When the name comes, the app makes the project, puts the person's words in it, and the assistant goes on there, so the project can be left at once (D210). When the assistant then asks for a new project, it gets this one, under the name the person has already seen. If it opens another project instead, the early one goes, because it holds nothing but the request, which moves along.
+
+The small model also says when nothing new is asked for, such as with a question. It sees the names of the projects for that. When it fails or is not sure, everything goes as before. It gets a request only if the person allowed its company (D173), which need not be the company of the model they chose, and never while a model on this device is chosen. Such a model still makes its project with its first answer. The instructions are `naming` in the content pack.
+
+`placing_step` in the core holds the order: one request never makes two projects at once, a name that comes late makes nothing, and a project with a model in it is never thrown away.

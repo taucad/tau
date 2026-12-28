@@ -239,6 +239,10 @@ extension AppModel {
 
         switch tool {
         case .createProject:
+            if await session.takesEarlyProject(), let document = session.document {
+                work.base = document.revision
+                return ToolResult(text: "Created and opened, with the name “\(document.project.name)”. The model is empty.")
+            }
             do {
                 try await create(named: input["name"]?.string ?? "Untitled", in: session)
             } catch {
@@ -249,7 +253,12 @@ extension AppModel {
         case .openProject:
             guard let id = input["id"]?.string.flatMap(UUID.init(uuidString:)), let project = projects.first(where: { $0.id == id })
             else { return .failure("No project has that id.") }
+            let early = await session.leavesEarlyProject()
             do { try await open(project, in: session) } catch { return .failure(message(for: error)) }
+            if let early, early.id != project.id {
+                session.bring(early.chat)
+                await delete(early)
+            }
             guard let document = session.document else { return .failure("The project did not open.") }
             work = TurnWork(base: 0, isBrief: work.isBrief, seen: work.seen == nil ? nil : [:], author: work.author)
             return await report(on: document, work: &work, withSource: true)
@@ -320,7 +329,10 @@ extension AppModel {
         default: break
         }
 
+        if session.document == nil { await session.placed() }
         guard let document = session.document else { return .failure("No project is open. Create or open one first.") }
+        // It was made after the assistant was told that there is none. An empty model has nothing to overlook.
+        if work.base == 0, document.isEmpty { work.base = document.revision }
         switch tool {
         case .renameProject:
             rename(document, to: input["name"]?.string ?? "")

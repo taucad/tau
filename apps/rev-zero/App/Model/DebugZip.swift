@@ -114,11 +114,13 @@ nonisolated struct DebugZip: Sendable {
 }
 
 extension ProjectStore {
-    /// The whole folder but the turning picture, which is large and can be drawn again. Nothing is saved meanwhile.
+    /// The whole folder but the turning pictures, which are large and can be drawn again. Nothing is saved meanwhile.
     func copy(_ id: UUID, to place: URL) throws {
         try FileManager.default.copyItem(at: folder(id), to: place)
-        let turntable = place.appending(path: turntable(of: id).lastPathComponent)
-        if FileManager.default.fileExists(atPath: turntable.path(percentEncoded: false)) { try FileManager.default.removeItem(at: turntable) }
+        for pictures in [turntable(of: id), tile(of: id)] {
+            let copy = place.appending(path: pictures.lastPathComponent)
+            if FileManager.default.fileExists(atPath: copy.path(percentEncoded: false)) { try FileManager.default.removeItem(at: copy) }
+        }
     }
 }
 

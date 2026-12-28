@@ -61,6 +61,8 @@ final class AppModel {
     /// The project on its way to the screen. Its row is marked at once, and nothing else is shown in between.
     private(set) var opening: UUID?
     var panel: Panel?
+    /// The button that leads back from parts shown alone, on its way between the bar and the panel.
+    let wayBack = WayBack()
     /// The project's sessions are on screen: beside the model, or in a drawer where there is no room for that.
     var showsSessions = false
     /// The session that is open, after those it was started by.

@@ -115,6 +115,12 @@ final class ModelDocument: Identifiable {
         return names.count == 1 ? Naming.part(name).title ?? project.name : "\(Naming.words(line.title)) × \(names.count)"
     }
 
+    /// The parts list has rows that can be shown alone. A model written as steps lists its parts only if it repeats one.
+    var listsSeveralParts: Bool {
+        guard let parts = scene?.build.parts, parts.count > 1 else { return false }
+        return project.isAssembly || !project.hasOutline || parts.contains { $0.names.count > 1 }
+    }
+
     // MARK: - Parts shown alone
 
     /// What is shown alone, in plain words.

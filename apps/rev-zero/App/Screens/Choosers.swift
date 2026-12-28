@@ -59,9 +59,7 @@ struct ModelChooser: View {
                 DeviceModelGroup(project: project, done: done) { path.append(.device($0)) }
             }
             .choices(project == nil ? "Select model" : "Model in this project")
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) { Button("Close", systemImage: "xmark", action: done) }
-            }
+            .closes(done)
             .navigationDestination(for: Page.self) { page in
                 switch page {
                 case .effort: EffortChooser(project: project)
@@ -232,9 +230,7 @@ struct ContextSheet: View {
                 }
             }
             .choices("Add context")
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) { Button("Close", systemImage: "xmark", action: done) }
-            }
+            .closes(done)
         }
     }
 

@@ -264,6 +264,11 @@ if wants work; then
   for line in 'a row: 2, Cap × 2 alone' 'one copy: 1, Cap alone' 'the same again: everything, nothing alone' 'the button: everything, nothing alone'; do
     grep -Fxq "alone: $line" "$out/alone-light.log" || { echo "alone: not said: $line"; grep '^alone' "$out/alone-light.log" || true; failed=1; }
   done
+  views light alone-parameters alone-moving
+  # That button goes from the panel to the bar when the panel closes, and back when it opens.
+  cp "$(xcrun simctl get_app_container "$device" "$bundle" data)"/Documents/way-back-*.jpg "$out/" || failed=1
+  grep '^way back' "$out/alone-moving-light.log" || true
+  for line in closed opened pulled; do grep -Fxq "way back: $line: moved, landed" "$out/alone-moving-light.log" || { echo "way back: $line"; failed=1; }; done
   # And from the modules of a single file, whose steps stay below them.
   grep -Fq 'Parts: Board, Rook × 2, Pawn × 8, Knight × 2, Bishop × 2, Queen 1, King 1, Rook × 2, Pawn × 8,' "$out/chess-parts-light.log" || failed=1
   grep -Fq 'demo ready: chess-copies Pawn 3 selected' "$out/chess-copies-light.log" || failed=1
@@ -316,6 +321,7 @@ if wants text; then
   views light settings-flags project-zip settings-github project-github
   prefix=
   prefix=large-text- views light projects-search projects-pick
+  prefix=large-text- views light alone alone-parameters
   xcrun simctl ui "$device" content_size large
   # Button Shapes, where the system draws a shape of its own behind a button that has no style.
   xcrun simctl spawn "$device" defaults write com.apple.Accessibility ButtonShapesEnabled -bool true

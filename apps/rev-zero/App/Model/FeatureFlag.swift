@@ -2,7 +2,7 @@ import Foundation
 
 /// Something that is off until the person turns it on, on the Feature flags page of the settings. One case adds one everywhere.
 enum FeatureFlag: String, CaseIterable, Identifiable {
-    case debugging, fastRoom, github
+    case debugging, fastRoom, github, signatures
 
     var id: String { rawValue }
     var title: String {
@@ -10,6 +10,7 @@ enum FeatureFlag: String, CaseIterable, Identifiable {
         case .debugging: "Debugging"
         case .fastRoom: "Smoother room"
         case .github: "GitHub"
+        case .signatures: "Signatures"
         }
     }
 
@@ -18,6 +19,7 @@ enum FeatureFlag: String, CaseIterable, Identifiable {
         case .debugging: "Adds a zip of the whole project to each project’s settings. With it, whoever looks into a fault can open the same model."
         case .fastRoom: "Shows your model in the room at up to 120 pictures a second, on a screen that has them. It counts from the next time you open the room."
         case .github: "Adds a page to these settings where you connect GitHub and see your repositories. Rev0 cannot open one yet."
+        case .signatures: "Adds a page to the settings with the keys this device can sign your projects with. Nothing is signed yet."
         }
     }
 

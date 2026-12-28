@@ -11,8 +11,8 @@ nonisolated struct Forwarded: Codable, Hashable, Sendable {
     var entry: UUID
 }
 
-/// The pictures that were sent last, so that they can go along when a message is passed on. A conversation keeps only how
-/// many there were, so they are gone when the app is.
+/// The pictures that were sent last. The project keeps them as files, but a message can be shown or passed on before they
+/// are written, and before there is a project.
 nonisolated struct SentPictures: Sendable {
     private var kept: [(entry: ChatEntry.ID, pictures: [Attachment])] = []
     private static let limit = 6
@@ -24,6 +24,8 @@ nonisolated struct SentPictures: Sendable {
     }
 
     subscript(entry: ChatEntry.ID) -> [Attachment] { kept.first { $0.entry == entry }?.pictures ?? [] }
+
+    func picture(_ name: UUID) -> Attachment? { kept.lazy.flatMap(\.pictures).first { $0.id == name } }
 }
 
 /// A message of the person's on its way to another agent.
@@ -55,13 +57,13 @@ extension Team {
         guard !written.isEmpty else { return nil }
         let has = Set((reader?.chat ?? []).flatMap { [$0.id, $0.forwarded?.entry].compactMap(\.self) })
         return written.suffix(min(max(count, 1), Forwarding.limit)).filter { !has.contains($0.from.entry) }.map { message, from in
-            let pictures = sent[from.entry]
+            let pictures = (message.shown ?? []).compactMap(sentPicture)
             let missing = (message.pictures ?? 0) > pictures.count ? "\n\n(From the app: They added pictures, which are no longer here.)" : ""
             let place = from.conversation == 0 ? "in the main conversation" : "in “\(title(of: from.conversation))”"
             let words = "The person wrote this \(place), and it is passed on to you word for word. It can hold more than your part.\n\(message.text)\(missing)"
             return Forwarding(
-                entry: ChatEntry(role: .person, text: message.text, pictures: message.pictures, forwarded: from),
-                blocks: [["type": "text", "text": .string(words)]] + pictures.map(\.block)
+                entry: ChatEntry(role: .person, text: message.text, pictures: message.pictures, shown: message.shown, forwarded: from),
+                blocks: [["type": "text", "text": .string(words)]] + pictures.map(Attachment.block)
             )
         }
     }

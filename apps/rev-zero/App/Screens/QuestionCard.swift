@@ -22,18 +22,33 @@ struct QuestionCard: View {
         let session = found?.session ?? (place == 0 ? nil : team?.session(numbered: place))
         let question = shown.question
         let isAsked = question?.isOpen == true
-        VStack(alignment: .leading, spacing: Theme.talk.optionInset) {
-            VStack(alignment: .leading, spacing: 4) {
+        let notes = [isAsked || isOpen ? question?.why : nil, isAsked ? waiting(shown) : nil].compactMap { $0 }
+        let hasRows = isAsked ? shown.choices != nil : isOpen || shown.chosen != nil || showsWords(of: shown)
+        let end = ending(of: shown)
+        let origin = question?.origin.flatMap { $0.conversation == place ? nil : $0 }
+        let isAskedElsewhere = isAsked && session != nil && entry.asks != nil
+        let isLastARow = isAskedElsewhere || end == nil && (hasRows || origin != nil)
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 0) {
                 if let link = entry.asks { source(found?.session.title ?? link.title, found?.session) }
-                head(shown, isAsked: isAsked)
-                if isAsked || isOpen, let why = question?.why { small(why) }
-                if let status = status(of: shown) { small(status) }
+                head(shown, isAsked: isAsked, below: notes.isEmpty && hasRows ? Theme.talk.bubbleTop : 0)
+                if !notes.isEmpty {
+                    VStack(alignment: .leading, spacing: 4) {
+                        ForEach(notes, id: \.self) { Text($0).styled(.detail) }
+                    }
+                    .padding(.top, 4)
+                    .padding(.bottom, hasRows ? Theme.talk.bubbleTop : 0)
+                }
             }
             .padding(.horizontal, Theme.talk.cardSide)
-            .padding(.bottom, (isAsked && shown.choices != nil) || status(of: shown) != nil ? Theme.talk.optionInset : 0)
-            answers(to: shown, from: session)
-            if let team, let origin = question?.origin, origin.conversation != place { ForwardedRow(team: team, origin: origin) }
-            if isAsked, let session, entry.asks != nil {
+            if hasRows { answers(to: shown, from: session) }
+            if let team, let origin { ForwardedRow(team: team, origin: origin).padding(.top, Theme.talk.optionInset) }
+            if let end {
+                Text(end).styled(.detail)
+                    .padding(.horizontal, Theme.talk.cardSide)
+                    .padding(.top, Theme.talk.within)
+            }
+            if isAskedElsewhere, let session {
                 Button { app.open(session) } label: {
                     Text("Write another answer").styled(.hint)
                         .padding(.horizontal, Theme.talk.cardSide)
@@ -41,12 +56,14 @@ struct QuestionCard: View {
                         .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
+                .padding(.top, Theme.talk.optionInset)
                 .accessibilityHint("Opens the \(word.one)")
             }
         }
         .surface(.talk)
-        .padding(.top, entry.asks == nil ? Theme.talk.bubbleTop : Theme.talk.optionInset)
-        .padding(.bottom, Theme.talk.optionInset)
+        // The name of the one that asks brings its own room, because a finger needs it.
+        .padding(.top, entry.asks == nil ? Theme.talk.cardSide : 0)
+        .padding(.bottom, isLastARow ? Theme.talk.optionInset : Theme.talk.bubbleSide)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.card, in: .rect(cornerRadius: Theme.talk.cardRadius))
         .overlay { RoundedRectangle(cornerRadius: Theme.talk.cardRadius).strokeBorder(Theme.line) }
@@ -65,10 +82,14 @@ struct QuestionCard: View {
     /// Which session asks. A tap leads to it.
     private func source(_ title: String, _ session: TeamMember?) -> some View {
         Button { if let session { app.open(session) } } label: {
-            Label(title, systemImage: "text.bubble")
-                .styled(.action, .back).lineLimit(1)
-                .frame(maxWidth: .infinity, minHeight: Theme.target, alignment: .leading)
-                .contentShape(.rect)
+            HStack(spacing: Theme.talk.markWords) {
+                Image(systemName: "bubble")
+                Text(title).lineLimit(1)
+            }
+            .styled(.words, .back)
+            .padding(.top, Theme.talk.cardSide)
+            .frame(maxWidth: .infinity, minHeight: Theme.target, alignment: .leading)
+            .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .disabled(session == nil)
@@ -76,24 +97,22 @@ struct QuestionCard: View {
         .accessibilityHint("Opens the \(word.one)")
     }
 
-    @ViewBuilder private func head(_ shown: ChatEntry, isAsked: Bool) -> some View {
+    @ViewBuilder private func head(_ shown: ChatEntry, isAsked: Bool, below: CGFloat) -> some View {
         let words = Text(shown.text.withoutSessionLinks).styled(isAsked ? .heading : .words).multilineTextAlignment(.leading)
         if isAsked || shown.choices == nil {
-            words.frame(maxWidth: .infinity, alignment: .leading).accessibilityAddTraits(.isHeader)
+            words.frame(maxWidth: .infinity, alignment: .leading).padding(.bottom, below).accessibilityAddTraits(.isHeader)
         } else {
-            Button {
-                withAnimation(Theme.quick) { isOpen.toggle() }
-                isChanging = false
-            } label: {
+            Button(action: fold) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     words.frame(maxWidth: .infinity, alignment: .leading)
                     Image(systemName: "chevron.right")
-                        .mark(beside: .words)
+                        .styled(.detail)
                         .rotationEffect(.degrees(isOpen ? 90 : 0))
+                        .frame(minWidth: Theme.talk.mark)
                         .accessibilityHidden(true)
                 }
-                .frame(minHeight: Theme.target - Theme.talk.bubbleTop)
-                .contentShape(Rectangle().inset(by: -6))
+                .padding(.bottom, below)
+                .contentShape(.rect)
             }
             .buttonStyle(.plain)
             .accessibilityValue(isOpen ? "All answers shown" : "Only the answer shown")
@@ -108,7 +127,7 @@ struct QuestionCard: View {
                     let isTaken = choice.title == shown.question?.answer
                     if isAsked || isChanging {
                         Button { answer(shown, session, with: choice.title) } label: {
-                            row(choice.title, choice.detail, isAdvised: choice.isAdvised == true, isTaken: isTaken)
+                            row(choice.title, choice.detail, isAdvised: choice.isAdvised == true, isTaken: isTaken, isOffered: true)
                                 .overlay { RoundedRectangle(cornerRadius: Theme.talk.optionRadius).strokeBorder(Theme.line) }
                         }
                         .buttonStyle(.plain)
@@ -118,20 +137,21 @@ struct QuestionCard: View {
                     }
                 }
             }
-            // Other words than those on offer. In the conversation they were written in they stand below as well.
             if !isAsked, let words = shown.question?.answer, shown.chosen == nil {
-                if entry.asks != nil || shown.question?.state.phase != .byPerson || words == Self.youDecide { row(words, nil, isAdvised: false, isTaken: true) }
+                if showsWords(of: shown) { row(words, nil, isAdvised: false, isTaken: true) }
             } else if !isAsked, !isOpen, let taken = shown.chosen {
-                row(taken.title, nil, isAdvised: false, isTaken: true)
+                // One place for the finger with the question above it.
+                row(taken.title, nil, isAdvised: false, isTaken: true).onTapGesture(perform: fold)
             }
         }
         .padding(.horizontal, Theme.talk.optionInset)
     }
 
-    private func row(_ title: String, _ detail: String?, isAdvised: Bool, isTaken: Bool) -> some View {
+    private func row(_ title: String, _ detail: String?, isAdvised: Bool, isTaken: Bool, isOffered: Bool = false) -> some View {
         HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
-                let name = Text(title).styled(.name)
+                // What was decided is read like the question, and what can be tapped stands out.
+                let name = Text(title).styled(isOffered ? .name : .words)
                 if isAdvised {
                     ViewThatFits(in: .horizontal) { // NATIVE: large text puts the mark on a line of its own
                         HStack(spacing: 8) { name; Advised() }
@@ -144,7 +164,11 @@ struct QuestionCard: View {
             }
             .multilineTextAlignment(.leading)
             .frame(maxWidth: .infinity, alignment: .leading)
-            if isTaken { Image(systemName: "checkmark").styled(.name).accessibilityHidden(true) }
+            if isTaken {
+                Image(systemName: "checkmark").styled(.words, .back)
+                    .frame(minWidth: Theme.talk.mark)
+                    .accessibilityHidden(true)
+            }
         }
         .padding(.horizontal, Theme.talk.bubbleSide).padding(.vertical, 10)
         .frame(minHeight: Theme.target)
@@ -154,21 +178,41 @@ struct QuestionCard: View {
         .accessibilityAddTraits(isTaken ? .isSelected : [])
     }
 
-    private func small(_ words: String) -> some View { Text(words).styled(.detail) }
+    private func fold() {
+        withAnimation(Theme.quick) { isOpen.toggle() }
+        isChanging = false
+    }
 
-    /// Who has it or who settled it, when that was not simply the person's tap.
-    private func status(of shown: ChatEntry) -> String? {
+    /// The answer was other words than those on offer. In the conversation they were written in they stand below as well.
+    private func showsWords(of shown: ChatEntry) -> Bool {
+        guard let question = shown.question, let answer = question.answer, shown.chosen == nil else { return false }
+        return entry.asks != nil || question.state.phase != .byPerson || answer == Self.youDecide
+    }
+
+    /// Who has it, or how to answer it.
+    private func waiting(_ shown: ChatEntry) -> String? {
         guard let question = shown.question else { return nil }
-        let agent = question.agent ?? "Another \(word.one)"
-        switch question.state.phase {
-        case .open where !question.isWithPerson: return "\(agent) looks into this. You can still answer."
-        case .open: return shown.choices == nil && entry.asks == nil ? "Write or say your answer." : nil
-        case .byPerson: return shown.chosen == nil && entry.asks == nil && question.answer != Self.youDecide ? "You answered in your own words." : nil
-        // Under the answer stands where they wrote it, unless that is here.
-        case .forPerson: return question.origin?.conversation == place ? "Answered with what you wrote here." : question.origin == nil ? "Forwarded from \(agent)" : nil
-        case .byAgent: return "Answered by \(agent)."
-        case .withdrawn: return "Not needed any more."
+        if !question.isWithPerson { return "\(question.agent ?? "Another \(word.one)") looks into this. You can still answer." }
+        return shown.choices == nil && entry.asks == nil ? "Write or say your answer." : nil
+    }
+
+    /// How it was settled, and when.
+    private func ending(of shown: ChatEntry) -> String? {
+        guard let question = shown.question else { return nil }
+        let agent = question.agent ?? "another \(word.one)"
+        let how: String? = switch question.state.phase {
+        case .open: nil
+        case .withdrawn: "Not needed any more"
+        case .byPerson:
+            if shown.chosen != nil || question.answer == Self.youDecide { question.answeredAt == nil ? nil : "Chosen" }
+            else { entry.asks == nil ? "You answered in your own words" : "Answered in your own words" }
+        // Above stands where they wrote it, unless that is here.
+        case .forPerson: question.origin == nil ? "Forwarded from \(agent)" : question.origin?.conversation == place ? "Answered with what you wrote here" : nil
+        case .byAgent: "Answered by \(agent)"
         }
+        guard let how else { return nil }
+        guard let date = question.answeredAt, !question.isWithdrawn else { return how }
+        return "\(how) · \(date.formatted(date: Calendar.current.isDateInToday(date) ? .omitted : .abbreviated, time: .shortened))"
     }
 
     @ViewBuilder private func menu(_ shown: ChatEntry, _ session: TeamMember?) -> some View {

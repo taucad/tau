@@ -6,17 +6,18 @@ import SwiftUI
 struct ConversationPanel: View {
     let document: ModelDocument
     @Environment(AppModel.self) private var app
+    @Environment(\.isPanelBeside) private var isPanelBeside
     @Environment(\.accessibilityReduceTransparency) private var isOpaque
 
     var body: some View {
         Talk(parts: parts, team: team, message: Bindable(app).messageToShow) {
-            if let activity = app.activity(in: document.id) { LiveWork(log: app.agent.log) { ActivityRow(activity: activity) } }
+            if let activity = app.activity(in: document.id) { LiveWork(log: showsWork ? app.agent.log : nil) { ActivityRow(activity: activity) } }
         }
         // CUSTOM: a veil of the canvas, not glass, which would blur the model away. It leaves the words a contrast of at
         // least 4.5 to 1 over a black part in light and over a white one in dark.
         .background { Theme.canvas.opacity(isOpaque ? 0.96 : 0.6).ignoresSafeArea() }
         .opensSessions(of: team, in: app)
-        .modifier(SessionDrawers(isInFront: app.path.isEmpty))
+        .modifier(SessionDrawers(isInFront: app.path.isEmpty && (isPanelBeside || !app.showsSessions)))
         .overlay {
             // Nothing was said, and nothing goes on that the list shows.
             if parts.isEmpty {
@@ -27,10 +28,10 @@ struct ConversationPanel: View {
 
     /// Everything that was said, and what goes on now in the order it will stand in once it is over.
     private var parts: [TalkPart] {
-        let (chat, agent) = (document.project.chat, app.agent)
+        let (chat, agent) = (document.project.chat.withoutRepeats, app.agent)
         let unnamed = team?.unnamed(in: chat, and: agent.log, of: 0) ?? [:]
         let heard = team?.heard(in: chat) ?? [:]
-        var parts = chat.flatMap { [TalkPart].message($0, in: team, place: 0, unnamed: unnamed[$0.id], heard: heard[$0.id]) }
+        var parts = chat.flatMap { [TalkPart].message($0, in: team, place: 0, unnamed: unnamed[$0.id], heard: heard[$0.id], showsWork: showsWork) }
         let (passed, answer) = agent.isWorking ? (agent.log?.passed, agent.reply) : (nil, "")
         parts.add(
             (answer.isEmpty ? team?.traffic(passed, of: 0) : team?.traffic(passed, of: 0, saying: answer, after: heard[TalkPart.live] ?? [])) ?? Traffic(),
@@ -40,6 +41,10 @@ struct ConversationPanel: View {
         parts += agent.waiting.map { TalkPart(id: .init(message: $0.id, place: .words), content: .waiting($0), isPersons: true) }
         return parts.joined
     }
+
+    /// Once sessions share the work, only they stand between the messages. What the assistant did beside that is under a long
+    /// hold on its answer. An assistant that works alone has nobody else to show.
+    private var showsWork: Bool { team?.sessions(of: 0).isEmpty != false }
 
     private var team: Team? { app.agent.team.flatMap { $0.project == document.id ? $0 : nil } }
 }
@@ -52,8 +57,7 @@ struct SessionsButton: View {
     var body: some View {
         let waiting = team.members.count { team.state(of: $0) == .waitingOnYou }
         Button {
-            app.path = []
-            app.showsSessions = true
+            app.showSessions()
         } label: {
             // CUSTOM: the system's badge is red and has a number, and nothing is wrong here. Not a `Label`, because a bar
             // draws only the symbol of one and leaves the dot out.

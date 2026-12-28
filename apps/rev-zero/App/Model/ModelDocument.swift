@@ -305,8 +305,14 @@ final class ModelDocument: Identifiable {
         save()
     }
 
+    /// An answer that is word for word the one just above it is not said twice. What was done for it goes to that one.
     func say(_ entry: ChatEntry) {
-        project.chat.append(entry)
+        if entry.role == .assistant, entry.question == nil, entry.asks == nil, let last = project.chat.last,
+           last.role == .assistant, last.question == nil, last.asks == nil, last.text == entry.text {
+            if let work = entry.work { project.chat[project.chat.count - 1].work = last.work?.joined(with: work) ?? work }
+        } else {
+            project.chat.append(entry)
+        }
         save()
     }
 
@@ -322,7 +328,10 @@ final class ModelDocument: Identifiable {
     func settle(_ id: ChatEntry.ID, _ event: QuestionEvent, answer: String? = nil) -> QuestionEffect {
         guard let place = project.chat.firstIndex(where: { $0.id == id }), let effect = project.chat[place].question?.take(event) else { return .refuse }
         guard effect != .refuse else { return effect }
-        if let answer { project.chat[place].question?.answer = answer }
+        if let answer {
+            project.chat[place].question?.answer = answer
+            project.chat[place].question?.answeredAt = .now
+        }
         save()
         return effect
     }

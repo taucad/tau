@@ -285,28 +285,64 @@ In Rev0:
 - The person's words are in a pale teal bubble on the right, everyone else's in a grey one on the left, with no name or picture.
 - [Where everything stands](#where-things-stand) comes from the core. A view in a conversation has no measures of its own.
 - Words keep a contrast of at least 4.5 to 1 over the darkest and lightest model. With Reduce Transparency the veil is nearly solid.
-- A long hold on an answer names the model that wrote it and offers Copy and Report. Neither stands in the conversation itself, so the words stay the quietest thing there.
+- A long hold on an answer names the model that wrote it and offers Copy, Show steps and Report. Neither stands in the conversation itself, so the words stay the quietest thing there.
 - Everything that can be done to a message is under a long hold on it (D215), which lifts the bubble as it is. What the person sent offers Copy. A message that waits offers Send now, Edit and Copy, and its paleness alone says that it waits. There are no buttons, rows or explanations under messages, except where the work cannot go on without the person.
 - A new reply does not pull someone away from what they are reading. A round button with an arrow takes them down.
 - What sessions wrote to each other is one grey line that says from whom and to whom, however many messages there were. A tap opens them in a drawer: which way each went, when, and its first lines.
 - Long words show their first lines, the last one fading, with "Show more". Never fold what would only hide a line.
 - The agents beside the assistant are threads when the team is Threads, and sessions when it is Workers. `TeamWord` has the word, and no screen writes it by itself. This guide says session for both.
-- The sessions a message went to or came from hang on it by an arc. One is named, several are counted ("3 threads"), and a tap opens the session or the list. Nothing else stands on that line, no symbol and no state. Over an answer are all the sessions it rests on: those that reported and those it names. No session stands at one answer twice.
+- No turn ends without words for the person (`closing.rs`). A model that says nothing is asked once more, and then the app says what was done.
+- A session that was started is named in full over the answer that tells of it, each in a line of its own on one arc. The person has not heard of it before, so it is never only counted. A tap opens it.
+- Over an answer an arc holds the sessions it rests on: those that reported and those it names. One is named, several are counted ("3 threads"), and a tap opens the session or the list. No symbol and no state stands on these lines.
+- In a conversation whose work is shared out, only sessions stand between the messages. What the assistant did beside that, such as a saved memory or a change of its own, is under Show steps, and the memory itself is on the page of all sessions. A session, and an assistant that works alone, has its "Worked for" line.
 - A message of the person's that an agent passes on stands in the other conversation as theirs, word for word and with its pictures. Under it an arc and "Forwarded from" say where they wrote it, and a tap goes there. The app copies the words; a model never writes in the person's name.
 - [A question](#questions) is a card of its own, in the session that asks and in the main conversation.
 - A session that is named in an answer is a small label in the assistant's own words, and a tap opens it. A name that belongs to no session stays plain words.
 - An answer with headings has a bubble for each, so that "Done", "Still working" and "Needs you" are seen before they are read. In a list the words stand in line and the marks beside them.
+- Pictures that were sent stand over the words of their message, large when there are few. A tap shows one as large as the screen.
+- On the way up "Previous message" leads to the start of the message above. On the way down it is gone.
 - Answers are read as Markdown by the system, and `SaidWords` draws all that a model commonly writes: tables, lists in lists, numbers, boxes to tick, quotes, code, lines across, links and words that are struck out. No sign of it is ever seen, also while the answer is still coming in (D235).
 - [A table](#where-things-stand) keeps its short columns whole and breaks the lines of the long ones. One that is still too wide moves under a finger, to the edge of its bubble. VoiceOver hears a row at a time, each value with the name of its column.
 - What is written in one session and not sent waits there while the person looks at another.
 
+### Marks and lines of sessions
+
+One mark stands beside a session's name wherever that is. Each has a shape of its own, and `session_mark` picks the most unresolved of the session and its tasks (D239). The rows below stand in that order.
+
+| Mark                  | Means                                                             | Heading        |
+| --------------------- | ----------------------------------------------------------------- | -------------- |
+| Half a disc, orange   | It asked the person something                                     | Waiting on you |
+| Exclamation, orange   | Its work ended without a result                                   | Did not work   |
+| The system's wheel    | At work                                                           | Working        |
+| Pause                 | Something is begun and does not go on: it, a task, or the project | Paused         |
+| Dotted ring           | It rests, and some of its tasks are not begun                     | Not finished   |
+| Tick in a ring        | Nothing is left to do                                             | Done           |
+| Tick in a filled disc | Somebody said that it is done with                                | Resolved       |
+
+What passes between sessions has one of three forms (`passed_place`), also when one answer has all of them.
+
+| What passed                                  | Where it stands                                                                        |
+| -------------------------------------------- | -------------------------------------------------------------------------------------- |
+| A session was started                        | Its full name over the answer that tells of it                                         |
+| A report or message came from one it started | Over the answer, counted when there are several                                        |
+| Everything else                              | One quiet line, such as "3 messages from 2 threads, sent to Lid". A tap shows them all |
+| A message that did not arrive                | In that line, with a sign of warning: "1 message did not arrive"                       |
+| A message of the person's, passed on         | Their bubble, with "Forwarded from"                                                    |
+| A question                                   | A card                                                                                 |
+
+Names on one arc belong together, so 8 points lie between them (`SESSIONS_BETWEEN`), and the line beside them is one line without marks where the rows meet. Each name can be tapped over the whole width, 28 points high, which is the least that Apple allows.
+
+- The page of all sessions lies between the project and one session, on every way there. The way back leads from a session to the page, and from the page to where the person was. On a wide screen it stands beside the model, and at the left while a session is open.
+- It has a heading for each mark, and a session is under the one of its most unresolved part. A dot says that there is something new. What is resolved is folded.
+- No screen shows what a tool was given. Each tool has its words in `words(for:)`, or the app does not build, and a tap leads to the session or unfolds what was said.
+
 ### Questions
 
-- The card is as wide as an answer, on paper with a hairline. In the main conversation its first line names the session that asks, and a tap opens it.
+- The card is as wide as an answer, on paper with a hairline. In the main conversation its first line names the session that asks, in grey and as large as the question, with a bubble before it. A tap opens the session.
 - One question at a time. It makes sense to someone who has read nothing else, and says what the answer changes when the answers do not.
 - Two to four answers to tap, each with what follows from it. The one the assistant would take stands first and is marked "Recommended", and nothing is chosen beforehand. Other words are always possible.
-- Once it is answered, the question and the answer stay and the rest folds away. A tap on the question opens it again, without moving the question.
-- When somebody other than the person settled it, the card says who. When an agent has it, the card says that too, and the person can still answer.
+- Once it is answered, the question and the answer stay and the rest folds away. A tap on the question or the answer opens it again, without moving the question. The answer is a filled row with a tick, in the same weight as the question, because there is nothing left to choose.
+- A small line under the answer says how it was settled and when: "Chosen · 7:24 AM", or who answered when that was not the person. When an agent has it, the card says that too, and the person can still answer.
 - An answer taken from what the person wrote elsewhere has "Forwarded from" under it, with the arc, and a tap goes there. A question the person gives to another session stands there in the same way.
 - "You decide", "Ask another thread" (or session) and "Change the answer" are under a long hold (D215).
 - It waits for as long as it takes. No question times out, and none answers itself.
@@ -328,6 +364,7 @@ In Rev0:
 | A corner inside a corner follows it                      | Pictures stand 8 inside the card of 26, so theirs are 18                                              |
 | An answer to tap lines up with its question              | A card's words are 20 inside it. An answer lies 4 inside, with corners of 22 and its words 16 further |
 | A row that goes on looks as if it did                    | Pictures are 80, or a little more or less so that the last one in sight is cut near its middle        |
+| Pictures of a message end in line                        | Rows are 288 wide: two of 141, or three of 92, with 6 between. Three rows, and then "+3"              |
 | Done and going on line up                                | One square of 20 for every mark, and the words 8 from it (`Marked`)                                   |
 | A number in a table is never broken                      | Only the widest columns give way, none below its longest word (`table.rs`). 16 between columns        |
 | Folding is worth a tap                                   | Six lines of the person's words, four of a message between sessions, and at least two more            |

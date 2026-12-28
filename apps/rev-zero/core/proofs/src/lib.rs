@@ -39,6 +39,7 @@ mod credit;
 mod cubes_proofs;
 mod dictate;
 mod follow;
+mod gather;
 mod github;
 mod glide;
 mod install;

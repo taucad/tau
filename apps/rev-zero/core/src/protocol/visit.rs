@@ -1,5 +1,5 @@
-//! The way from a tap on a project's picture to the project on the screen: which one is on its way, and what a tap or
-//! a change of mind does meanwhile.
+//! The way from a tap on a project to the project on the screen: which one is on its way, and what a tap does
+//! meanwhile.
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(not(kani), derive(uniffi::Enum))]
@@ -27,8 +27,6 @@ pub struct Visit {
 #[cfg_attr(not(kani), derive(uniffi::Enum))]
 pub enum VisitEvent {
     Tapped { piece: u32 },
-    /// The person pulled the list open again.
-    ListReturned,
     /// The picture is where the viewer draws the model, or there was nothing to fly.
     Landed,
     /// The project is open, or could not be opened.
@@ -41,8 +39,6 @@ pub enum VisitEffect {
     None,
     /// Take this one's picture to the viewer, in place of any other that is on its way.
     Fly { piece: u32 },
-    /// Take the picture back to its row. Nothing was left.
-    TurnBack,
     Open { piece: u32 },
 }
 
@@ -77,7 +73,6 @@ pub fn visit_step(visit: Visit, event: VisitEvent) -> VisitStep {
     match (visit.stage, event) {
         (VisitStage::Rest, VisitEvent::Tapped { piece }) => flies(piece),
         (VisitStage::Flying, VisitEvent::Tapped { piece }) if piece != visit.piece => flies(piece),
-        (VisitStage::Flying, VisitEvent::ListReturned) => VisitStep { visit: visit_initial(), effect: VisitEffect::TurnBack },
         (VisitStage::Flying, VisitEvent::Landed) => VisitStep {
             visit: Visit { stage: VisitStage::Opening, ..visit },
             effect: VisitEffect::Open { piece: visit.piece },
@@ -92,6 +87,6 @@ pub fn visit_step(visit: Visit, event: VisitEvent) -> VisitStep {
         },
         (VisitStage::Rest, _)
         | (VisitStage::Flying, VisitEvent::Tapped { .. } | VisitEvent::Opened)
-        | (VisitStage::Opening, VisitEvent::ListReturned | VisitEvent::Landed) => stays,
+        | (VisitStage::Opening, VisitEvent::Landed) => stays,
     }
 }

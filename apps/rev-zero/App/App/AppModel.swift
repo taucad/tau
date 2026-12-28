@@ -98,10 +98,11 @@ final class AppModel {
     private var visiting = visitInitial()
     /// Those tapped since nothing was on its way. The core knows them by their place here.
     private var tapped: [(piece: Piece, place: ProjectPlace?)] = []
-    /// The picture that goes back to its row, because the list was pulled open again.
-    private(set) var turnedBack: Peek.ID?
+    /// The project that comes takes a while, and the one before is out of sight until then.
+    private(set) var hidesLeft = false
+    /// The list stays open until the project is on the screen.
+    @ObservationIgnored private var isVisiting = false
     @ObservationIgnored private let ready = ReadyScenes()
-    @ObservationIgnored private var preparation: Preparation?
     /// Projects that have left the screen and are being saved for the last time.
     @ObservationIgnored private var farewells: [UUID: Task<Void, Never>] = [:]
     var showsCredit = false
@@ -338,9 +339,6 @@ final class AppModel {
         follow(.tapped(piece: UInt32(seat)))
     }
 
-    /// The person pulled the list open again. A picture that is still on its way goes back.
-    func listReturned() { follow(.listReturned) }
-
     /// The picture is where the viewer draws the model. Returns whether the project is open now.
     @discardableResult func land() async -> Bool {
         guard case .open(let seat) = follow(.landed) else { return false }
@@ -354,24 +352,15 @@ final class AppModel {
         visiting = step.visit
         switch step.effect {
         case .fly(let seat): fly(tapped[Int(seat)].piece, from: tapped[Int(seat)].place)
-        case .turnBack:
-            turnedBack = peek?.id
-            dropPreparation()
         case .none, .open: break
         }
         return step.effect
     }
 
     private func fly(_ piece: Piece, from place: ProjectPlace?) {
-        var isOpen = false
-        if case .project(let project) = piece {
-            isOpen = document?.id == project.id
-            if !isOpen { prepare(project.id) }
-        }
+        let isOpen = if case .project(let project) = piece { document?.id == project.id } else { false }
         // Without a picture there is nothing to take there, and with Reduce Motion nothing travels.
         if let place, !isOpen, places.spot(of: piece.id, in: place)?.image != nil, !UIAccessibility.isReduceMotionEnabled {
-            // What lies over the old model would lie under the picture.
-            if place == .list { closeViews() }
             pickUp(piece.id, from: place, opens: true)
             if peek?.piece == piece.id { return }
         }
@@ -383,48 +372,6 @@ final class AppModel {
     var goal: UUID? {
         if let seat = visitGoal(visit: visiting), case .project(let project) = tapped[Int(seat)].piece { return project.id }
         return opening ?? document?.id
-    }
-
-    // MARK: - Ready to be shown
-
-    /// Start the engine of a closed project before its turn comes, away from the main thread.
-    private func prepare(_ id: UUID) {
-        guard preparation?.project.id != id else { return }
-        dropPreparation()
-        stopFilling()
-        // One that is being saved is read again once that is done.
-        guard held(id) == .nowhere, opensBeside(available: UInt64(max(0, EngineHost.available))),
-              let project = projects.first(where: { $0.id == id }), let device = renderer?.device
-        else { return }
-        preparation = Preparation(project, scene: ready.take(project), from: store, on: device)
-    }
-
-    private func dropPreparation() {
-        guard let preparation else { return }
-        self.preparation = nil
-        preparation.stop()
-        if let scene = preparation.scene { ready.keep(scene, of: preparation.project) }
-    }
-
-    /// The model of a project on its way to the screen, as soon as there is one. `nil` where nobody is making it.
-    func arrivingModel(of id: UUID) async -> ModelScene? {
-        if let scene = session(of: id)?.document?.scene { return scene }
-        guard let preparation, preparation.project.id == id else { return nil }
-        return await preparation.model()
-    }
-
-    /// What was made ready for a project, unless it has changed since.
-    private func takeReady(_ project: Project, _ files: [ProjectFile]) -> (engine: EngineHost?, scene: ModelScene?) {
-        guard let preparation, preparation.project.id == project.id else { return (nil, ready.take(project)) }
-        self.preparation = nil
-        let isSame = preparation.project.updatedAt == project.updatedAt && preparation.project.overrides == project.overrides
-        guard isSame, let engine = preparation.engine,
-              preparation.files.elementsEqual(files, by: { $0.path == $1.path && $0.bytes == $1.bytes })
-        else {
-            preparation.stop()
-            return (nil, isSame ? preparation.scene : nil)
-        }
-        return (engine, preparation.scene)
     }
 
     /// A project as it is now, or an example.
@@ -452,13 +399,27 @@ final class AppModel {
         }
     }
 
-    /// The person picked a project from the list.
+    /// The person picked a project.
+    ///
+    /// Behind an open list the screen comes back once the new model is on it, so that nothing is made ready while it
+    /// slides. One that takes longer than a moment comes back without the old model.
     func visit(_ project: Project) async {
-        isDrawerOpen = false
-        guard opening == nil, document?.id != project.id else { return }
+        guard opening == nil, document?.id != project.id else { return isDrawerOpen = false }
         opening = project.id
-        defer { opening = nil }
+        (isVisiting, hidesLeft) = (true, false)
+        defer { (opening, isVisiting, hidesLeft) = (nil, false, false) }
+        let patience = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(0.3)) } catch { return }
+            self?.hidesLeft = true
+            self?.isDrawerOpen = false
+        }
+        defer { patience.cancel() }
         do { try await open(project) } catch { problem = message(for: error) }
+        while isDrawerOpen, let document, document.id == project.id, !document.isInSight, document.failure == nil, !document.isEmpty {
+            do { try await Task.sleep(for: .milliseconds(8)) } catch { break }
+        }
+        // Another one was tapped meanwhile, and the list stays for it.
+        if goal == nil || goal == project.id { isDrawerOpen = false }
     }
 
     /// Leave the open project for the start of a new one.
@@ -580,13 +541,19 @@ final class AppModel {
             if opening == project.id { opening = nil }
         }
         if session === agent {
-            isDrawerOpen = false
+            if !isVisiting { isDrawerOpen = false }
             opening = project.id
         }
         stopFilling()
         touched = nil
         if before == nil { await putAway(session) }
-        let (engine, scene) = takeReady(project, files)
+        let scene = ready.take(project)
+        // Not on the main thread, which has the screen to move.
+        let engine = await EngineHost.start(project, files: files, showing: scene, on: renderer.device)
+        guard session === agent || behind.contains(where: { $0 === session }) else {
+            engine.stop()
+            throw AppError.left
+        }
         let document = ModelDocument(
             project: project, files: files, store: store, device: renderer.device, measurements: measurements, engine: engine, scene: scene
         )
@@ -808,7 +775,7 @@ final class AppModel {
         let id = document.id
         farewells[id] = Task { [weak self] in
             await document.saveNow()
-            // Drawing its picture would hold up the last of the flight, unless somebody waits for it.
+            // Drawing its picture would hold up the screen as it comes back, unless somebody waits for it.
             for _ in 0..<12 where self?.goal != id { try? await Task.sleep(for: .milliseconds(50)) }
             await self?.keep(document)
             self?.farewells[id] = nil
@@ -1066,7 +1033,6 @@ final class AppModel {
     private func remove(_ project: Project) async {
         // What was not sent yet is not wanted there any more.
         session(of: project.id)?.document?.keeper.use(nil)
-        if preparation?.project.id == project.id { dropPreparation() }
         await farewells[project.id]?.value
         if document?.id == project.id {
             await stepAway(stops: true)

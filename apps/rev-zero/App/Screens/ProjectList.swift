@@ -7,38 +7,14 @@ struct ProjectList: View {
     let isBeside: Bool
     @Environment(AppModel.self) private var app
     @AppStorage("pinnedAreShown") private var showsPinned = true
-    @AppStorage("projectOrder") private var order = Order.changed
-    @AppStorage("projectKind") private var kind = Kind.all
+    @AppStorage("projectOrder") private var order = ProjectOrder.changed
+    @AppStorage("projectKind") private var kind = ProjectKind.all
     @State private var showsAll = false
     @State private var showsAllPinned = false
     @State private var isSearching = false
     @State private var words = ""
     @State private var doomed: Project?
     @FocusState private var isTyping: Bool
-
-    private enum Order: String, CaseIterable, Identifiable {
-        case changed, made, name
-        var id: String { rawValue }
-        var title: String {
-            switch self {
-            case .changed: "Last changed"
-            case .made: "Newest"
-            case .name: "Name"
-            }
-        }
-    }
-
-    private enum Kind: String, CaseIterable, Identifiable {
-        case all, single, assembly
-        var id: String { rawValue }
-        var title: String {
-            switch self {
-            case .all: "All projects"
-            case .single: "Single models"
-            case .assembly: "Assemblies"
-            }
-        }
-    }
 
     /// Enough to find what was made lately. The rest is one tap away.
     private var few: Int { isBeside ? 12 : 8 }
@@ -80,26 +56,13 @@ struct ProjectList: View {
         HStack(spacing: 0) {
             Wordmark()
             Spacer()
-            HStack(spacing: 0) {
-                iconButton("Search projects", symbol: "magnifyingglass", action: search)
+            ButtonGroup {
+                GroupButton("Search projects", symbol: "magnifyingglass", action: search)
                 // On a phone the rest of the open screen is the way back.
-                if isBeside { iconButton("Hide projects", symbol: "sidebar.left") { app.showsProjects = false } }
+                if isBeside { GroupButton("Hide projects", symbol: "sidebar.left") { app.showsProjects = false } }
             }
-            .glassEffect(.regular.interactive(), in: .capsule) // NATIVE: Liquid Glass
         }
         .topRow()
-    }
-
-    private func iconButton(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 17, weight: .medium))
-                .frame(width: Theme.target, height: Theme.target)
-                .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(title)
-        .accessibilityShowsLargeContentViewer { Label(title, systemImage: symbol) }
     }
 
     private var footer: some View {
@@ -148,7 +111,7 @@ struct ProjectList: View {
                 .submitLabel(.search)
                 .autocorrectionDisabled()
                 .padding(.leading, Theme.pad)
-            iconButton("Close search", symbol: "xmark") {
+            GroupButton("Close search", symbol: "xmark") {
                 words = ""
                 isSearching = false
             }
@@ -227,10 +190,10 @@ struct ProjectList: View {
             Text("Recents").accessibilityAddTraits(.isHeader)
             Spacer()
             Menu { // NATIVE
-                Picker("Sort by", selection: $order) { ForEach(Order.allCases) { Text($0.title).tag($0) } }
-                Picker("Show", selection: $kind) { ForEach(Kind.allCases) { Text($0.title).tag($0) } }
+                Picker("Sort by", selection: $order) { ForEach(ProjectOrder.allCases) { Text($0.title).tag($0) } }
+                Picker("Show", selection: $kind) { ForEach(ProjectKind.inList) { Text($0.title).tag($0) } }
             } label: {
-                Image(systemName: kind == .all ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill")
+                Image(systemName: kind.filterSymbol)
                     .frame(width: Theme.target, height: Theme.target)
                     .contentShape(.rect)
             }
@@ -249,7 +212,7 @@ struct ProjectList: View {
     }
 
     @ViewBuilder private var results: some View {
-        let found = app.projects.filter { $0.name.localizedStandardContains(wanted) }
+        let found = app.projects.named(wanted)
         ForEach(found) { row($0) }
         if found.isEmpty { note("No project is called that.") }
     }
@@ -272,15 +235,7 @@ struct ProjectList: View {
         Text(text).font(.subheadline).foregroundStyle(.secondary).padding(.horizontal, 8).plainRow()
     }
 
-    /// The store lists them by their last change.
-    private var recent: [Project] {
-        let projects = app.projects.filter { !$0.isPinned && (kind == .all || $0.isAssembly == (kind == .assembly)) }
-        return switch order {
-        case .changed: projects
-        case .made: projects.sorted { $0.createdAt > $1.createdAt }
-        case .name: projects.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-        }
-    }
+    private var recent: [Project] { order.sorted(app.projects.filter { !$0.isPinned && kind.holds($0) }) }
 
     // MARK: - A project
 

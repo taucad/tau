@@ -156,6 +156,7 @@ enum AgentTool: String, CaseIterable {
                 "model": ["type": "string", "description": "The model's name, such as GPT-6.2 Sol, or Auto, which picks a model for each request."],
                 "effort": ["type": "string", "enum": .array(Effort.allCases.map { .string($0.rawValue) })],
                 "lines": ["type": "boolean", "description": "Lines on the edges of the model."],
+                "debugging": ["type": "boolean", "description": "Offer a debug zip of each project in its settings. It is a feature flag."],
                 "grid": ["type": "boolean", "description": "The grid under the model."],
             ], required: [])
         case .setInstructions:
@@ -251,6 +252,7 @@ extension AppModel {
                 choose(effort, for: session.document?.id)
             }
             if let lines = input["lines"]?.bool { showsLines = lines }
+            if let debugging = input["debugging"]?.bool { turn(.debugging, on: debugging) }
             if let grid = input["grid"]?.bool { showsGrid = grid }
             let answers = models.choice(content.pack, in: session.document?.project) == nil ? "the model Auto picks for it" : models.name(of: model)
             return ToolResult(text: "New models: \(kernel.title). The next request goes to \(answers) with \(models.effort(in: content.pack, for: model, of: session.document?.project).rawValue) effort. Lines are \(showsLines ? "on" : "off") and the grid is \(showsGrid ? "on" : "off").")

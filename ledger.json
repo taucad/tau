@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-28T05:16:05.408Z",
+  "updatedAt": "2026-12-28T05:25:40.641Z",
   "ingested": [
     {
       "run": 49213404950,
@@ -11,97 +11,6 @@
       "conclusion": "cancelled",
       "artifacts": 3,
       "counted": 238,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 49213803201,
-      "attempt": 1,
-      "event": "push",
-      "lineage": "push:main",
-      "sha": "3c1d286de5cb562170b6d876580e4fdfd60b3ef2",
-      "at": "2026-12-14T05:22:20Z",
-      "conclusion": "failure",
-      "artifacts": 31,
-      "counted": 9175,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 49215740889,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-3685",
-      "sha": "f87ffae10f8d2d9aff81abcf8017716959b197da",
-      "at": "2026-12-14T05:18:05Z",
-      "conclusion": "success",
-      "artifacts": 27,
-      "counted": 22247,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 49216137523,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-3663",
-      "sha": "84410f344e69c8578698fed84071a9f0188e2af8",
-      "at": "2026-12-14T05:19:07Z",
-      "conclusion": "success",
-      "artifacts": 39,
-      "counted": 26422,
-      "replayed": 34027,
-      "rejected": 0
-    },
-    {
-      "run": 49216993343,
-      "attempt": 1,
-      "event": "push",
-      "lineage": "push:main",
-      "sha": "007f65af53f47acc21321a23700c849513ddb3ba",
-      "at": "2026-12-14T05:18:23Z",
-      "conclusion": "cancelled",
-      "artifacts": 0,
-      "counted": 0,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 49216993403,
-      "attempt": 1,
-      "event": "push",
-      "lineage": "push:main",
-      "sha": "007f65af53f47acc21321a23700c849513ddb3ba",
-      "at": "2026-12-14T05:22:21Z",
-      "conclusion": "success",
-      "artifacts": 1,
-      "counted": 1,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 49218391535,
-      "attempt": 1,
-      "event": "push",
-      "lineage": "push:main",
-      "sha": "b44902ddb1db3fe2d512ebcefad3d3c2291d2d32",
-      "at": "2026-12-14T05:19:34Z",
-      "conclusion": "cancelled",
-      "artifacts": 0,
-      "counted": 0,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 49218391931,
-      "attempt": 1,
-      "event": "push",
-      "lineage": "push:main",
-      "sha": "b44902ddb1db3fe2d512ebcefad3d3c2291d2d32",
-      "at": "2026-12-14T05:24:14Z",
-      "conclusion": "success",
-      "artifacts": 1,
-      "counted": 1,
       "replayed": 0,
       "rejected": 0
     },
@@ -17347,6 +17256,19 @@
       "counted": 0,
       "replayed": 0,
       "rejected": 0
+    },
+    {
+      "run": 52230150066,
+      "attempt": 1,
+      "event": "merge_group",
+      "lineage": "pr-4201",
+      "sha": "1c9e7f7a038c87d7369c03047042542df49a4a22",
+      "at": "2026-12-28T05:25:21Z",
+      "conclusion": "success",
+      "artifacts": 4,
+      "counted": 1926,
+      "replayed": 0,
+      "rejected": 0
     }
   ],
   "tasks": {
@@ -17517,25 +17439,25 @@
       }
     },
     "api-e2e:test:git": {
-      "executions": 635,
-      "tests": 15240,
+      "executions": 636,
+      "tests": 15264,
       "failures": 1,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-28T04:52:43Z",
+      "lastSeen": "2026-12-28T05:25:21Z",
       "targets": {
-        "test:git linux-x64": 616
+        "test:git linux-x64": 617
       }
     },
     "api-e2e:test:server-modes": {
-      "executions": 659,
-      "tests": 1318,
+      "executions": 660,
+      "tests": 1320,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-28T04:52:43Z",
+      "lastSeen": "2026-12-28T05:25:21Z",
       "targets": {
-        "test:server-modes linux-x64": 639
+        "test:server-modes linux-x64": 640
       }
     },
     "api-email:test": {
@@ -17682,14 +17604,14 @@
       }
     },
     "api:test:models": {
-      "executions": 646,
-      "tests": 3256,
+      "executions": 647,
+      "tests": 3261,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-28T04:52:43Z",
+      "lastSeen": "2026-12-28T05:25:21Z",
       "targets": {
-        "test:models linux-x64": 627
+        "test:models linux-x64": 628
       }
     },
     "apps-runtime-e2e:vitest": {
@@ -19019,25 +18941,25 @@
       }
     },
     "scripts:test": {
-      "executions": 1296,
-      "tests": 2182838,
+      "executions": 1297,
+      "tests": 2184674,
       "failures": 5,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-28T05:05:21Z",
+      "lastSeen": "2026-12-28T05:25:21Z",
       "targets": {
-        "test linux-x64": 1250
+        "test linux-x64": 1251
       }
     },
     "scripts:test:e2e": {
-      "executions": 1367,
-      "tests": 79986,
+      "executions": 1368,
+      "tests": 80045,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-28T05:05:21Z",
+      "lastSeen": "2026-12-28T05:25:21Z",
       "targets": {
-        "test:e2e linux-x64": 1322
+        "test:e2e linux-x64": 1323
       }
     },
     "settings-ui:test": {
@@ -20814,18 +20736,18 @@
       "targetKey": "test:git",
       "file": "src/git/tau-publish.spec.ts",
       "firstSeen": "2026-11-25T23:08:01Z",
-      "lastSeen": "2026-12-28T04:52:43Z",
+      "lastSeen": "2026-12-28T05:25:21Z",
       "lastFailure": "2026-11-25T23:08:01Z",
-      "executions": 624,
+      "executions": 625,
       "failures": 1,
       "retriedPasses": 0,
-      "passStreak": 623,
+      "passStreak": 624,
       "variants": {
         "linux-x64": {
-          "executions": 624,
+          "executions": 625,
           "failures": 1,
           "events": 0,
-          "lastSeen": "2026-12-28T04:52:43Z"
+          "lastSeen": "2026-12-28T05:25:21Z"
         }
       },
       "events": [],
@@ -20837,8 +20759,8 @@
         "linux-x64 15896913786623618866",
         "linux-x64 16974139621903861766",
         "linux-x64 12761723588602382076",
-        "linux-x64 1173473641797893357",
-        "linux-x64 9942019372328836592"
+        "linux-x64 9942019372328836592",
+        "linux-x64 1173473641797893357"
       ],
       "failureShas": [
         "ad6a2532d452cea0cafe2e483aa7b341f6f5c576"
@@ -26528,19 +26450,6 @@
       "events": [],
       "openFailures": [
         {
-          "run": 49213803201,
-          "attempt": 1,
-          "at": "2026-12-14T05:22:20Z",
-          "hash": "6640880077204860322",
-          "variant": "linux-x64",
-          "sha": "3c1d286de5cb562170b6d876580e4fdfd60b3ef2",
-          "lineage": "push:main",
-          "execution": 16,
-          "variantExecution": 16,
-          "error": "TimeoutError: locator.waitFor: Timeout 120000ms exceeded.",
-          "shadow": true
-        },
-        {
           "run": 49218536867,
           "attempt": 1,
           "at": "2026-12-14T05:48:30Z",
@@ -29830,19 +29739,6 @@
       "events": [],
       "openFailures": [
         {
-          "run": 49213803201,
-          "attempt": 1,
-          "at": "2026-12-14T05:22:20Z",
-          "hash": "6640880077204860322",
-          "variant": "linux-x64",
-          "sha": "3c1d286de5cb562170b6d876580e4fdfd60b3ef2",
-          "lineage": "push:main",
-          "execution": 16,
-          "variantExecution": 16,
-          "error": "TimeoutError: locator.textContent: Timeout 60000ms exceeded.",
-          "shadow": true
-        },
-        {
           "run": 49218536867,
           "attempt": 1,
           "at": "2026-12-14T05:48:30Z",
@@ -33131,19 +33027,6 @@
       },
       "events": [],
       "openFailures": [
-        {
-          "run": 49213803201,
-          "attempt": 1,
-          "at": "2026-12-14T05:22:20Z",
-          "hash": "6640880077204860322",
-          "variant": "linux-x64",
-          "sha": "3c1d286de5cb562170b6d876580e4fdfd60b3ef2",
-          "lineage": "push:main",
-          "execution": 16,
-          "variantExecution": 16,
-          "error": "TimeoutError: locator.waitFor: Timeout 120000ms exceeded.",
-          "shadow": true
-        },
         {
           "run": 49218536867,
           "attempt": 1,
@@ -51266,31 +51149,31 @@
       "targetKey": "test",
       "file": "src/flake-regression-workflow.test.ts",
       "firstSeen": "2026-11-25T23:53:17Z",
-      "lastSeen": "2026-12-28T05:05:21Z",
+      "lastSeen": "2026-12-28T05:25:21Z",
       "lastFailure": "2026-11-26T08:08:04Z",
-      "executions": 1256,
+      "executions": 1257,
       "failures": 5,
       "retriedPasses": 0,
-      "passStreak": 1251,
+      "passStreak": 1252,
       "variants": {
         "linux-x64": {
-          "executions": 1256,
+          "executions": 1257,
           "failures": 5,
           "events": 0,
-          "lastSeen": "2026-12-28T05:05:21Z"
+          "lastSeen": "2026-12-28T05:25:21Z"
         }
       },
       "events": [],
       "openFailures": [],
       "passHashes": [
-        "linux-x64 6179978593034504713",
         "linux-x64 5980749290470419539",
         "linux-x64 13501668569837856233",
         "linux-x64 11037715902756320879",
         "linux-x64 18057256570897735000",
         "linux-x64 17221282635031483890",
         "linux-x64 221863908609485291",
-        "linux-x64 6826263710578978549"
+        "linux-x64 6826263710578978549",
+        "linux-x64 7629708670450742441"
       ],
       "failureShas": [
         "fed01aadc523f2b1064a8638e1ed6403623eee65",
@@ -144878,7 +144761,6 @@
     }
   },
   "shadowTimedRuns": [
-    50307555346,
     50308158684,
     50308240243,
     50311972056,
@@ -145277,7 +145159,8 @@
     52225281055,
     52227461641,
     52227530138,
-    52228554505
+    52228554505,
+    52230150066
   ],
   "quarantineTracks": {
     "apps/cli-e2e/quarantine.json [\"src/commands/mcp.integration.test.ts > tau mcp with one thread per project > should stop every thread within the shutdown grace, even one running a model that never returns\",null,null,null] #346 2026-12-25": {

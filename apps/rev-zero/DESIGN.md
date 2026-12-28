@@ -300,7 +300,7 @@ In Rev0:
 
 ### Marks and lines of sessions
 
-One mark stands beside a session's name wherever that is. Each has a shape of its own, and `session_mark` picks the most unresolved of the session and its tasks (D236). The rows below stand in that order.
+One mark stands beside a session's name wherever that is. Each has a shape of its own, and `session_mark` picks the most unresolved of the session and its tasks (D239). The rows below stand in that order.
 
 | Mark                  | Means                                                             | Heading        |
 | --------------------- | ----------------------------------------------------------------- | -------------- |

@@ -105,7 +105,7 @@ In the other conversation it stands as the person's bubble. Under it an arc and 
 
 The pictures go along from the files the project keeps (D230). When they are gone, the agent is told that there were some. What was said to a model on this device is never passed on.
 
-## D236: One mark and one line for everything a session can be or do
+## D239: One mark and one line for everything a session can be or do
 
 The owner asked for the state of the most unresolved task beside a thread's name instead of a speech bubble, for the full names of threads that are started, for one line about the messages between threads, and for no tool calls in the main conversation. They also asked for a page of threads between the model and a thread.
 

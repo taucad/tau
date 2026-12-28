@@ -265,7 +265,7 @@ enum DemoTeam {
         "threads-started", "threads-silent", "threads-gathered", "threads-lost", "threads-steps", "threads-marks", "threads-search", "threads-failed", "threads-paused", "threads-unfinished", "threads-news",
     ]
 
-    /// Four threads are started, get messages and answer, and one message goes to nobody.
+    /// Four threads are started, one and then three, get messages and answer, and one message goes to nobody.
     private static func showLines(_ view: String, in app: AppModel) async throws {
         try await app.create(named: "Land Rover")
         app.team = .threaded
@@ -277,11 +277,15 @@ enum DemoTeam {
         let titles = ["Doors and bonnet that open on their hinges", "Suspension", "Engine bay", "Cabin controls"]
         let memory = ToolCall(id: "memory", name: "write_memory", input: ["title": "Who owns which file", "text": "Suspension has the chassis and the wheels. Engine bay has the engine. Nobody changes a shared size."])
         for title in titles { script[title] = [says("My part is in place.")] }
-        let begins = [memory] + titles.map { start(.thread, $0) } + [wait]
+        let begins = titles.dropLast().map { start(.thread, $0) } + [wait]
         // One coordinator says what it did when the app asks for it, and the other never says anything.
-        script[""] = view == "threads-silent" ? [does(begins, saying: ""), says("")] : [
-            does(begins, saying: ""), says("The doors, the suspension, the engine bay and the cabin each have a thread now. They keep to the sizes in the project memory."),
-            says(wait), says(wait), says(wait), says("All four parts are in place, and the doors open without touching the body."),
+        let isSilent = view == "threads-silent"
+        // Three threads can work beside the coordinator at once, so the fourth comes before them.
+        script[""] = [does([memory, start(.thread, titles[3]), wait], saying: ""), says(isSilent ? "" : "The cabin has a thread of its own now."), says(isSilent ? "" : "The controls are in the cabin.")]
+        try await play("Put the controls in the cabin", in: app)
+        script[""] = isSilent ? [does(begins, saying: ""), says("")] : [
+            does(begins, saying: ""), says("The doors, the suspension and the engine bay each have a thread now. They keep to the sizes in the project memory."),
+            says(wait), says(wait), says("All three parts are in place, and the doors open without touching the body."),
         ]
         try await play("Do it all, and make it move like the real one", in: app)
         guard let team = app.agent.team, team.threads.count == 4 else { return print("demo failed: no threads") } // lint: allow read by CI

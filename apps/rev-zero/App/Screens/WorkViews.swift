@@ -27,7 +27,7 @@ struct WorkLine: View {
         Button { app.drawer = .work(log) } label: {
             HStack(spacing: 4) {
                 Text(log.title + (log.steps.count == 1 ? ", 1 step" : ", \(log.steps.count) steps"))
-                Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
+                Image(systemName: "chevron.right").mark(beside: .detail)
                 Spacer(minLength: 0)
             }
             .quietLine()
@@ -56,10 +56,10 @@ struct LiveWork<Now: View>: View {
                         Marked { Color.clear } words: {
                             HStack(spacing: 4) {
                                 Text(steps.count == Self.most + 1 ? "1 earlier step" : "\(steps.count - Self.most) earlier steps")
-                                Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
+                                Image(systemName: "chevron.right").mark(beside: .detail)
                             }
                         }
-                        .font(.footnote).foregroundStyle(.secondary)
+                        .styled(.detail)
                         .frame(minHeight: 28)
                         .contentShape(.rect)
                     }
@@ -129,7 +129,7 @@ private struct StepRow: View {
     private func detail(_ more: String, _ session: TeamMember?) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             if step.isCode == true {
-                Text(more).font(.caption.monospaced()).foregroundStyle(.secondary) // lint: allow a piece of a model is code
+                Text(more).monospaced().styled(.detail)
             } else {
                 Text(more.withoutSessionLinks).styled(.detail)
             }
@@ -163,10 +163,10 @@ private struct StepPicture: View {
     var body: some View {
         Group {
             if let picture {
-                Image(uiImage: picture).resizable().scaledToFit().clipShape(.rect(cornerRadius: 12))
+                Image(uiImage: picture).resizable().scaledToFit().clipShape(.rect(cornerRadius: Theme.pictureRadius))
             } else if !isGone {
                 // Room for it, so that nothing jumps when it comes.
-                RoundedRectangle(cornerRadius: 12).fill(Theme.fill).aspectRatio(4 / 3, contentMode: .fit)
+                RoundedRectangle(cornerRadius: Theme.pictureRadius).fill(Theme.fill).aspectRatio(4 / 3, contentMode: .fit)
             }
         }
         .frame(maxWidth: 220, alignment: .leading)
@@ -320,21 +320,20 @@ struct TasksCard: View {
                         switch task.state {
                         case .done: TaskMark(state: .done)
                         case .doing where isMoving: ProgressView().controlSize(.small) // NATIVE
-                        case .doing: Image(systemName: "pause.circle").foregroundStyle(.secondary)
-                        case .open: Image(systemName: "circle.dotted").foregroundStyle(.secondary)
+                        case .doing: Image(systemName: "pause.circle").styled(.words, .back)
+                        case .open: Image(systemName: "circle.dotted").styled(.words, .back)
                         }
                     }
                     .accessibilityHidden(true)
                 } words: {
                     Text(task.title)
                         .strikethrough(task.state == .done)
-                        .foregroundStyle(task.state == .done ? .secondary : .primary)
+                        .styled(.words, task.state == .done ? .back : .usual)
                 }
                 .accessibilityElement(children: .combine)
                 .accessibilityValue(task.state.words)
             }
         }
-        .font(.callout)
         .bubble(Theme.assistantBubble)
         .animation(Theme.quick, value: tasks)
     }
@@ -357,12 +356,12 @@ private struct TaskMark: View {
     var body: some View {
         ZStack {
             if state == .open {
-                Circle().strokeBorder(Color.secondary.opacity(0.5), lineWidth: 1.5)
+                Circle().strokeBorder(Theme.branch, lineWidth: 1.5)
             } else {
                 Circle().fill(Theme.taskMarkFill)
                 Image(systemName: state == .done ? "checkmark" : "ellipsis")
-                    .font(.caption.weight(.semibold))
                     .foregroundStyle(Theme.taskMark)
+                    .mark(beside: .detail)
             }
         }
         .accessibilityHidden(true)

@@ -218,6 +218,7 @@ extension AppModel {
         case .openProject:
             guard let id = input["id"]?.string.flatMap(UUID.init(uuidString:)), let project = projects.first(where: { $0.id == id })
             else { return .failure("No project has that id.") }
+            guard !project.isPaused else { return .failure("The person paused “\(project.name)”. Only they can resume it, in its settings.") }
             let early = await session.leavesEarlyProject()
             do { try await open(project, in: session) } catch { return .failure(message(for: error)) }
             if let early, early.id != project.id {

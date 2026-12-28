@@ -15,6 +15,11 @@ struct ArcRow: View {
     /// Of the one session, or how many there are.
     private var name: String { passed.count == 1 ? team.session(numbered: passed[0].other)?.title ?? passed[0].title : "\(passed.count) sessions" }
 
+    /// Of several it is not all of them.
+    private func waiting(_ sessions: [TeamMember]) -> String {
+        sessions.count == 1 ? "Waiting on you" : "\(sessions.count { team.state(of: $0) == .waitingOnYou }) waiting on you"
+    }
+
     var body: some View {
         let sessions = passed.compactMap { team.session(numbered: $0.other) }
         Button {
@@ -29,7 +34,7 @@ struct ArcRow: View {
                     } else if passed.count == 1, !shown.tasks.isEmpty {
                         Text("\(shown.tasks.count { $0.state == .done })/\(shown.tasks.count)").monospacedDigit()
                     }
-                    if team.state(of: shown) == .waitingOnYou { Text("Waiting on you").foregroundStyle(Theme.warning).lineLimit(1) }
+                    if team.state(of: shown) == .waitingOnYou { Text(waiting(sessions)).foregroundStyle(Theme.warning).lineLimit(1) }
                 }
             }
             .font(.subheadline)

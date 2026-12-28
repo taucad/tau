@@ -73,6 +73,15 @@ nonisolated struct ChatEntry: Codable, Identifiable, Hashable, Sendable {
     var work: WorkLog?
     /// When it was said. Missing in what is older than this.
     var at: Date? = .now
+    /// Answers to a question that the person can tap.
+    var choices: [Choice]?
+
+    struct Choice: Codable, Hashable, Sendable {
+        /// What is sent when it is tapped.
+        var title: String
+        /// What follows from it.
+        var detail: String?
+    }
 
     /// The app answered by itself, without the assistant.
     static let app = "app"

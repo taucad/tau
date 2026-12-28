@@ -171,20 +171,20 @@ struct SessionsList: View {
             if team.isMoving {
                 Button("Stop all", systemImage: "stop.fill", action: app.agent.stop)
             }
-            if !team.notes.isEmpty {
+            if !team.memory.isEmpty {
                 Section {
-                    ForEach(team.notes.reversed()) { note in
+                    ForEach(team.memory.reversed()) { entry in
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(note.title)
-                            Text(note.text).font(.footnote).foregroundStyle(.secondary)
+                            Text(entry.title)
+                            Text(entry.text).font(.footnote).foregroundStyle(.secondary)
                         }
                         .accessibilityElement(children: .combine)
-                        .swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { team.forget(note) } }
+                        .swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { team.forget(entry) } }
                     }
                 } header: {
-                    Text("Shared notes")
+                    Text("Project memory")
                 } footer: {
-                    Text("What the sessions keep for each other. Swipe to delete one.")
+                    Text("What the sessions of this project remember. Swipe to delete something.")
                 }
             }
         }
@@ -275,6 +275,10 @@ struct SessionPage: View {
             parts.append(TalkPart(id: .init(message: TalkPart.start, place: .note), content: .note(path.joined(separator: " › "))))
         }
         parts += session.chat.flatMap { [TalkPart].message($0, in: team, place: session.id, unnamed: unnamed[$0.id], tasks: $0.id == session.tasksPlace ? session.tasks : []) }
+        // They belong to the question, which is the last thing that was said.
+        if team.state(of: session) == .waitingOnYou, let last = session.chat.last, let choices = last.choices {
+            parts.append(TalkPart(id: .init(message: last.id, place: .choices), content: .choices(choices, session.id)))
+        }
         if let resolver { parts.append(TalkPart(id: .init(message: TalkPart.end, place: .note), content: .note(resolver))) }
         if team.isAtWork(session.id) {
             // The list of tasks moves down here with the first change in this turn.
@@ -392,6 +396,34 @@ struct SessionPage: View {
         team.say(words.isEmpty ? "Use this picture." : words, pictures: session.draft.pictures, to: session.id)
         session.draft = Draft()
         isTyping = false
+    }
+}
+
+/// Answers to a question, to be tapped. The composer stays for any other.
+struct Choices: View {
+    let choices: [ChatEntry.Choice]
+    let answer: (String) -> Void
+
+    var body: some View {
+        VStack(spacing: Theme.talk.within) {
+            ForEach(choices, id: \.title) { choice in
+                Button { answer(choice.title) } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(choice.title).font(.callout.weight(.medium))
+                        if let detail = choice.detail, !detail.isEmpty { Text(detail).font(.footnote).foregroundStyle(.secondary) }
+                    }
+                    .multilineTextAlignment(.leading)
+                    .padding(.horizontal, Theme.talk.bubbleSide).padding(.vertical, Theme.talk.bubbleTop)
+                    .frame(maxWidth: .infinity, minHeight: Theme.target, alignment: .leading)
+                    .contentShape(.rect)
+                    // CUSTOM: paper and a hairline, as the composer.
+                    .background(Theme.card, in: .rect(cornerRadius: Theme.talk.bubbleRadius))
+                    .overlay { RoundedRectangle(cornerRadius: Theme.talk.bubbleRadius).strokeBorder(Theme.line) }
+                }
+                .buttonStyle(.plain)
+                .accessibilityElement(children: .combine)
+            }
+        }
     }
 }
 

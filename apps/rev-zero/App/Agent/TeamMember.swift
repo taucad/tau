@@ -31,6 +31,10 @@ final class TeamMember: Identifiable {
     var tasksPlace: ChatEntry.ID?
     /// Set while it has no seat.
     var aside: TeamRecord.Aside?
+    /// The coordinator told it, beside its other work, what became of words the person wrote here. Its report is no news.
+    @ObservationIgnored var isToldAside = false
+    /// Set when the person stopped it, until it goes on.
+    var halt: TeamRecord.Halt?
     /// The person's request that a thread was started for. The conversation shows the thread under the answer to it.
     var request: ChatEntry.ID?
     /// What the person has written to it and not sent. It waits here while they look at another session.
@@ -53,6 +57,7 @@ final class TeamMember: Identifiable {
     /// The last thing its model said in this turn.
     @ObservationIgnored var said = ""
     @ObservationIgnored var question: String?
+    @ObservationIgnored var choices: [ChatEntry.Choice]?
     /// Why its model did not answer.
     @ObservationIgnored var failure: (any Error)?
     /// What the person gave the project, once it is read. It is sent before everything else and is not kept with the turn.
@@ -65,7 +70,7 @@ final class TeamMember: Identifiable {
     /// A turn begins, or its work is over: what was its last turn is words from now on.
     func forget() {
         (messages, answer, results, running) = ([], nil, [:], [:])
-        (finding, plain, said, question, failure, added) = (nil, "", "", nil, nil, nil)
+        (finding, plain, said, question, choices, failure, added) = (nil, "", "", nil, nil, nil, nil)
         work = TurnWork(base: 0, seen: [:])
     }
 }
@@ -93,6 +98,15 @@ nonisolated struct TeamRecord: Codable, Sendable {
         var tasks: [SessionTask]?
         var former: [UInt32]?
         var asked: Asked?
+        var halt: Halt?
+    }
+
+    /// The person stopped a session. Other agents leave it alone.
+    enum Halt: String, Codable, Sendable {
+        /// The person has said nothing since to the agent that started it.
+        case fresh
+        /// They have, and may have asked for more of its work.
+        case past
     }
 
     /// What an agent named for one it started.
@@ -116,11 +130,12 @@ nonisolated struct TeamRecord: Codable, Sendable {
     var tree: Tree
     var topology: Topology
     var members: [Member]
-    var notes: [SharedNote]?
+    /// The project's memory. It is saved under the name it had first.
+    var notes: [MemoryEntry]?
 }
 
 /// Something one agent learned that the others can use, and the agents after them.
-nonisolated struct SharedNote: Codable, Hashable, Identifiable, Sendable {
+nonisolated struct MemoryEntry: Codable, Hashable, Identifiable, Sendable {
     var title: String
     var text: String
     /// Who wrote it, as the person knows them.
@@ -137,7 +152,7 @@ extension TeamMember {
         TeamRecord.Member(
             id: id, role: role, starter: starter, title: title, model: pick.model, effort: pick.effort.rawValue, chat: chat, tasksPlace: tasksPlace,
             messages: messages, arrived: arrived, calls: answer?.calls ?? [], results: results.mapValues(\.kept), aside: aside,
-            request: request, changedAt: changedAt, log: log, tasks: tasks, former: former, asked: asked
+            request: request, changedAt: changedAt, log: log, tasks: tasks, former: former, asked: asked, halt: halt
         )
     }
 
@@ -158,6 +173,7 @@ extension TeamMember {
         tasksPlace = record.tasksPlace ?? (record.log == nil ? record.chat.last?.id : nil)
         former = record.former ?? []
         asked = record.asked ?? .init()
+        halt = record.halt
         guard !record.calls.isEmpty else { return }
         answer = Reply(calls: record.calls)
         // What was running when the app ended may have changed the model or not. The agent has to look.

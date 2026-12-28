@@ -17,6 +17,8 @@ nonisolated struct TalkPart: Identifiable {
         case work(WorkLog)
         /// The list of tasks of a session. `isMoving` while it is at work on them.
         case tasks([SessionTask], isMoving: Bool)
+        /// What the person can answer with a tap, in the session with this number.
+        case choices([ChatEntry.Choice], UInt32)
         case note(String)
         /// What goes on. The screen says it in its own way.
         case now
@@ -24,7 +26,7 @@ nonisolated struct TalkPart: Identifiable {
     }
 
     /// Where it stands in its message. Not a number, which would change when something comes before it.
-    enum Place { case note, pictures, workBefore, above, words, below, workAfter, messages, tasks, now }
+    enum Place { case note, pictures, workBefore, above, words, below, workAfter, messages, tasks, choices, now }
 
     struct ID: Hashable {
         let message: UUID
@@ -47,7 +49,7 @@ nonisolated struct TalkPart: Identifiable {
         case .words, .answer, .pictures, .waiting: isPersons ? .person : .answer
         case .sessions: .sessions
         case .messages, .work, .note: .line
-        case .now, .tasks: .card
+        case .now, .tasks, .choices: .card
         }
     }
 

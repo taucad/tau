@@ -76,7 +76,7 @@ private struct StepRow: View {
                 .frame(width: width)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 6) {
-                Text(step.words)
+                Text(step.title)
                 if showsDetail, let detail = step.detail {
                     Text(detail)
                         .font(.caption.monospaced())

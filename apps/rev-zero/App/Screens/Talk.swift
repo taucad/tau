@@ -74,6 +74,7 @@ struct Talk<Now: View>: View {
         case .messages(let passed): if let team { MessagesLine(team: team, passed: passed) }
         case .work(let log): WorkLine(log: log)
         case .tasks(let tasks, let isMoving): TasksCard(tasks: tasks, isMoving: isMoving)
+        case .choices(let choices, let id): Choices(choices: choices) { team?.say($0, to: id) }
         case .note(let words): Text(words).quietLine()
         case .now: now()
         case .waiting(let message): WaitingMessage(message: message)

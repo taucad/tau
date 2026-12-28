@@ -16,6 +16,15 @@ nonisolated struct WorkStep: Codable, Hashable, Identifiable, Sendable {
     var picture: UUID?
     /// The call of the tool, until it has ended.
     var call: String?
+
+    /// `words` as the app says it now. What was written down before the project's memory had its name calls it notes.
+    var title: String {
+        switch words {
+        case "Read the shared notes": "Read the project memory"
+        case "Kept a note": "Saved to project memory"
+        default: words
+        }
+    }
 }
 
 /// Words that went from one agent to another, or what one did to another, as one of the two has it. It is written down on

@@ -33,7 +33,7 @@ fn nothing_moves_unsaid(before: &State<K, V>, after: &Outcome<K, V>, view: View)
         }
     }
     assert!(now.newest == version);
-    assert!(now.start == then.start && now.from == then.from);
+    assert!(now.start == then.start && now.from == then.from && now.by == then.by);
     assert!(now.end == then.end || after.record.ended == now.end.map(|end| (view, end)));
     assert!(after.record.events.len() <= 2);
     if let Some(draft) = &after.state.draft {
@@ -95,20 +95,26 @@ fn a_proposal_lands_only_when_nothing_is_against_it() {
     let (mut reads, mut writes) = (List::new(), List::new());
     reads.push((read, None));
     writes.push((written, kani::any()));
+    let listed = if kani::any() { Some(List::new()) } else { None };
+    let read_list = listed.is_some();
     let base = if kani::any() { version_of(view) } else { named(0) };
-    let after = step(&state, who, Ask::Propose { view, base, reads, writes }, FRESH, &world, &address_of);
+    let after = step(&state, who, Ask::Propose { view, base, reads, listed, writes }, FRESH, &world, &address_of);
     let person = who.actor == Actor::PERSON;
     let known = base == version_of(view) || world.held[0];
     let expected = first([
         !known || read != written,
         !may(&state.rights, who.actor, Right::Write, view),
         !open(&state, view),
-        !person && hand_on(&state, view, read),
+        !person && (hand_on(&state, view, read) || (read_list && hand_on(&state, view, 1))),
         world.stale,
     ]);
     expect_events(&state, &after, who, expected, Some(view));
     if let Answer::Landed { view: landed, version, .. } = after.answer {
         assert!(landed == view && version == view_of(&after.state, view).newest);
+        // The event keeps that the list was read, for whoever takes it in later.
+        let newest = after.record.events.iter().last().map(|(_, event)| &event.body);
+        let Some(Body::Change { reads, .. }) = newest else { unreachable!() };
+        assert!(reads.iter().any(|read| *read == super::line::LIST) == read_list);
     }
     assert!(after.state.rights == state.rights && after.record.ended.is_none() && after.record.started.is_none());
 }
@@ -204,8 +210,9 @@ fn an_alternative_starts_where_it_was_asked_for() {
         Some(shown) => {
             assert!(expected.is_none() && after.answer == Answer::Started { view: FRESH.view });
             let start = at.unwrap_or(view_of(&after.state, view).newest);
+            assert!(shown.by == who);
             assert!(shown.from == view && shown.start == start && shown.newest == start && shown.end.is_none());
-            assert!(after.record.started == Some(Started { name: FRESH.view, from: view, start }));
+            assert!(after.record.started == Some(Started { name: FRESH.view, from: view, by: who, start }));
             if who.actor == AGENT && right != Right::Fork {
                 assert!(may(&after.state.rights, AGENT, right, FRESH.view));
             }
@@ -270,7 +277,7 @@ fn an_alternative_goes_up_its_line_and_its_work_ends() {
 
 /// The screen, the hand and the values under it are the person's. Turning the screen and lifting the hand record what the
 /// hand did, and nothing else of the state changes.
-fn a_gesture(state: State<K, V>, who: Who, ask: Ask<K, V>, front: View, records: bool, down: bool) {
+fn a_gesture(state: State<K, V>, who: Who, ask: Ask<K, V>, front: View, records: bool, down: bool) -> Answer<K> {
     let after = step(&state, who, ask, FRESH, &World::any(), &address_of);
     let (person, place) = (who.actor == Actor::PERSON, any_view());
     let landed = nothing_moves_unsaid(&state, &after, place);
@@ -279,6 +286,7 @@ fn a_gesture(state: State<K, V>, who: Who, ask: Ask<K, V>, front: View, records:
     assert!(after.state.draft.is_some() == if person { down } else { state.draft.is_some() });
     assert!(person || (after.state.draft == state.draft && after.record.events.is_empty()));
     assert!(after.state.rights == state.rights && after.record.ended.is_none() && after.record.started.is_none());
+    after.answer
 }
 
 #[kani::proof]
@@ -289,35 +297,49 @@ fn the_person_turns_the_screen() {
     a_gesture(any_state(), any_who(), Ask::Show { view }, view, true, false);
 }
 
+/// What the hand asks is answered by the first reason against it. In a view whose work has ended that is always "closed",
+/// so the app can drop the touch and turn the screen (`LandsWhereAsked`, L26).
+fn expect_hand(state: &State<K, V>, who: Who, view: View, formed: bool, answer: &Answer<K>) {
+    let ended = !open(state, view);
+    let expected = first([!formed && !ended, who.actor != Actor::PERSON, ended, false, false]);
+    assert!(reason(answer) == expected && (expected.is_some() || *answer == Answer::Done));
+}
+
+/// The hand lifts from the view that it named. A lift that names another view than the hand is on leaves it down.
 #[kani::proof]
 #[kani::unwind(6)]
 #[kani::stub(crate::protocol::scene::apply, super::world::apply)]
 fn the_person_lifts_the_hand() {
-    let state = any_state();
-    let front = state.front;
-    a_gesture(state, any_who(), Ask::Lift, front, true, false);
+    let (state, who, view) = (any_state(), any_who(), any_view());
+    let (front, elsewhere) = (state.front, state.draft.is_some() && !hand_in(&state, view));
+    let records = hand_in(&state, view);
+    let answer = a_gesture(state.clone(), who, Ask::Lift { view }, front, records, elsewhere);
+    expect_hand(&state, who, view, !elsewhere, &answer);
 }
 
-/// A hand comes down only where the work goes on, and one at a time.
+/// A hand comes down in the view that the screen showed when it touched, only where the work goes on, and one at a time.
 #[kani::proof]
 #[kani::unwind(6)]
 #[kani::stub(crate::protocol::scene::apply, super::world::apply)]
 fn a_hand_comes_down_where_the_work_goes_on() {
-    let state = any_state();
-    let (front, down) = (state.front, state.draft.is_some() || open(&state, state.front));
+    let (state, who, view) = (any_state(), any_who(), any_view());
+    let formed = state.draft.is_none() && view == state.front;
+    let (front, down) = (state.front, state.draft.is_some() || (formed && open(&state, view)));
     let mut registers = List::new();
     registers.push(crate::any_below(2) as K);
-    a_gesture(state, any_who(), Ask::Hold { registers }, front, false, down);
+    let answer = a_gesture(state.clone(), who, Ask::Hold { view, registers }, front, false, down);
+    expect_hand(&state, who, view, formed, &answer);
 }
 
 #[kani::proof]
 #[kani::unwind(6)]
 #[kani::stub(crate::protocol::scene::apply, super::world::apply)]
 fn a_moving_hand_records_nothing() {
-    let state = any_state();
+    let (state, who, view, register) = (any_state(), any_who(), any_view(), crate::any_below(2) as K);
     let (front, down) = (state.front, state.draft.is_some());
-    let ask = Ask::Move { register: crate::any_below(2) as K, value: kani::any() };
-    a_gesture(state, any_who(), ask, front, false, down);
+    let ask = Ask::Move { view, register, value: kani::any() };
+    let answer = a_gesture(state.clone(), who, ask, front, false, down);
+    expect_hand(&state, who, view, hand_on(&state, view, register), &answer);
 }
 
 /// Whatever starts and stops agents changes the table and nothing else.

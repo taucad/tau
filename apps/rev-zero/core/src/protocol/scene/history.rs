@@ -268,3 +268,39 @@ pub fn restore_plan<K: Clone + PartialEq, V: PartialEq>(
     }
     plan
 }
+
+/// One row of a view's history: the changes of a step, or the change that opened the project.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Run {
+    /// Its changes, the newest one first. The view had it whole at the version that the first of these names.
+    pub changes: List<Address>,
+    /// Whether it counts in the version that was asked about. Undo takes a step back whole, so all of it does or none.
+    pub counts: bool,
+    /// Where the next row is looked for.
+    pub before: Version,
+}
+
+/// The newest row at or below `here`, for the history of version `at`. Undo and Redo are no rows: they change whether a
+/// row counts. The change that opened the project stands alone, because Undo does not reach it.
+pub fn run_below<K, V>(past: &impl Past<K, V>, at: Version, here: Version) -> Option<Run> {
+    let mut newest = here?;
+    while !past.head(newest).change {
+        newest = past.head(newest).follows?;
+    }
+    let Head { follows, origin, .. } = past.head(newest);
+    let mut run = Run { changes: List::new(), counts: counts(past.undone(at, newest)), before: follows };
+    run.changes.push(newest);
+    if follows.is_none() {
+        return Some(run);
+    }
+    while let Some(event) = run.before {
+        let head = past.head(event);
+        // A press has a step of its own, so the changes of a step have nothing between them.
+        if head.follows.is_none() || head.origin.step != origin.step {
+            break;
+        }
+        run.changes.push(event);
+        run.before = head.follows;
+    }
+    Some(run)
+}

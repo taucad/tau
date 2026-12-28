@@ -104,6 +104,8 @@ pub struct World {
     /// Whether the store answers a look at each value.
     pub answers: Vec<bool>,
     pub card: Vec<u8>,
+    /// The meshes, one bit each, whose boxes a camera that draws nothing has. It is asked for no more than it draws.
+    pub boxes: Vec<u8>,
     /// The value that the running look reads: the one from when it began.
     pub looks_at: u8,
     /// What the store is when it was asked to make room, while no job runs.
@@ -151,6 +153,13 @@ impl Owner for World {
     fn hand_over(&mut self, mesh: &u8) {
         assert!(self.mesh(mesh) == Mesh::Here && !self.card.contains(mesh));
         self.card.push(*mesh);
+    }
+
+    fn measure(&mut self, surface: &u8, mesh: &u8) {
+        let boxes = self.boxes[usize::from(*surface)];
+        // Later is too late: the store may have thrown the mesh away.
+        assert!(boxes >> mesh & 1 == 1 || self.card.contains(mesh) || self.mesh(mesh) == Mesh::Here);
+        self.boxes[usize::from(*surface)] = boxes | 1 << mesh;
     }
 
     fn take_off(&mut self, mesh: &u8) {
@@ -220,6 +229,7 @@ impl Scene {
             store: vec![Mesh::Missing; usize::from(MESHES)],
             answers: vec![false; usize::from(self.values)],
             card: Vec::new(),
+            boxes: vec![0; count],
             looks_at: 0,
             room: None,
         };

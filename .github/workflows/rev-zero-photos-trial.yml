@@ -3,10 +3,10 @@ name: Rev0 photos trial
 # Not to be merged. It holds and taps on a simulated phone, which the photographs of rev-zero.yml cannot.
 on:
   push:
-    branches: [claude/rev0-photos-trial3]
+    branches: [claude/rev0-photos-trial4]
 
 concurrency:
-  group: rev-zero-photos-trial3
+  group: rev-zero-photos-trial4
   cancel-in-progress: true
 
 permissions:

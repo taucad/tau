@@ -55,7 +55,15 @@ impl Item {
     pub const FIRST: Item = Item(0);
 }
 
-/// One thing that can be given a value. Changes to different registers never collide.
+/// What a change can be worked out from: a register, or the list of the items that are there. The list follows from the
+/// registers that say so of each item, so nobody writes it, and two additions never collide.
+pub trait Thing: Clone + PartialEq {
+    fn list() -> Self;
+    /// Whether an item is in the list exactly while this register is set.
+    fn lists(&self) -> bool;
+}
+
+/// One thing that can be given a value, or the list of the items. Changes to different registers never collide.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Register {
     /// The text of a file, by its path in the project.
@@ -65,6 +73,18 @@ pub enum Register {
     /// A control of an item, by the name its kernel gives it, such as `width` or `Core.cell`.
     Parameter { item: Item, name: String },
     Property { item: Item, property: Property },
+    /// The items that are there. It is among what a change was worked out from and never among what it writes.
+    Items,
+}
+
+impl Thing for Register {
+    fn list() -> Register {
+        Register::Items
+    }
+
+    fn lists(&self) -> bool {
+        matches!(self, Register::Start | Register::Property { property: Property::There, .. })
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -84,7 +104,9 @@ impl Register {
     /// while the starting file is set, and shows that file, so it has no registers of its own that say so.
     pub fn takes(&self, value: Option<&Value>) -> bool {
         match self {
-            Register::Property { item: Item::FIRST, property: Property::There | Property::Model } => return false,
+            Register::Items | Register::Property { item: Item::FIRST, property: Property::There | Property::Model } => {
+                return false;
+            }
             _ => {}
         }
         let Some(value) = value else { return true };
@@ -97,6 +119,7 @@ impl Register {
                 Property::Material => matches!(value, Value::Finish(_)),
                 Property::There => matches!(value, Value::There),
             },
+            Register::Items => false,
         }
     }
 }
@@ -164,7 +187,7 @@ pub type Entry<K, V> = (K, Option<V>);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Body<K, V> {
-    /// Gives registers values, all at once, each register at most once. `reads` are the registers it was worked out from.
+    /// Gives registers values, all at once, each register at most once. `reads` are the things it was worked out from.
     Change { writes: List<Entry<K, V>>, reads: List<K> },
     /// Says for changes how often each has now been undone or redone. A change counts while that number is even.
     Mark(List<(Address, u32)>),

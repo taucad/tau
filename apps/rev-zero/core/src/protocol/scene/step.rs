@@ -43,8 +43,9 @@ pub struct Who {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Ask<K, V> {
     /// A change, by an agent or by the person's own hand. `base` is a version the author knows, and the answer names what
-    /// was touched since.
-    Propose { view: View, base: Version, reads: List<Entry<K, V>>, writes: List<Entry<K, V>> },
+    /// was touched since. `listed` is there when it was worked out from the list of the items as well: the registers that
+    /// were set then and put an item in it.
+    Propose { view: View, base: Version, reads: List<Entry<K, V>>, listed: Option<List<K>>, writes: List<Entry<K, V>> },
     /// The person's press. The app names `at` when it presses for them: the press is then for that version alone.
     Undo { view: View, at: Option<Version> },
     Redo { view: View, at: Option<Version> },
@@ -148,7 +149,7 @@ impl<K, V> Event<K, V> {
     }
 }
 
-impl<K: Clone + PartialEq, V: Clone, P: Past<K, V>, N> Past<K, V> for Working<'_, K, V, P, N> {
+impl<K: Thing, V: Clone, P: Past<K, V>, N> Past<K, V> for Working<'_, K, V, P, N> {
     fn head(&self, event: Address) -> Head {
         find(&self.record.events, event).map_or_else(|| self.past.head(event), Event::head)
     }
@@ -210,7 +211,7 @@ impl<K: Clone + PartialEq, V: Clone, P: Past<K, V>, N> Past<K, V> for Working<'_
 
 impl<K, V, P, N> Working<'_, K, V, P, N>
 where
-    K: Clone + PartialEq,
+    K: Thing,
     V: Clone + PartialEq,
     P: Past<K, V>,
     N: Fn(&Event<K, V>) -> Address,
@@ -292,19 +293,23 @@ where
         fresh: Fresh,
         view: View,
         reads: List<Entry<K, V>>,
+        listed: Option<List<K>>,
         writes: List<Entry<K, V>>,
         known: bool,
     ) -> Answer<K> {
         let formed = known && well_formed(&reads, &writes);
         let mut read = List::new();
         reads.iter().for_each(|(register, _)| include(&mut read, register.clone()));
+        if listed.is_some() {
+            include(&mut read, K::list());
+        }
         let held = if who.actor == Actor::PERSON { None } else { self.hand_on(view, &read) };
         if let Some(refused) = self.gate(who, Right::Write, view, formed, held) {
             return Answer::Refused(refused);
         }
         self.make_way(who, fresh);
         let stale = match self.shown(view) {
-            Some(shown) => stale_reads(self, &shown.winners, &reads),
+            Some(shown) => stale_reads(self, &shown.winners, &reads, listed.as_ref()),
             None => List::new(),
         };
         if !stale.is_empty() {
@@ -481,7 +486,7 @@ where
 /// One ask, answered. `name` gives an event its address.
 pub fn step<K, V, P, N>(state: &State<K, V>, who: Who, ask: Ask<K, V>, fresh: Fresh, past: &P, name: &N) -> Outcome<K, V>
 where
-    K: Clone + PartialEq,
+    K: Thing,
     V: Clone + PartialEq,
     P: Past<K, V>,
     N: Fn(&Event<K, V>) -> Address,
@@ -498,7 +503,9 @@ where
     let known = base.is_some();
     let (touched, moved) = base.unwrap_or_else(|| (List::new(), false));
     let answer = match ask {
-        Ask::Propose { view, reads, writes, .. } => working.propose(who, fresh, view, reads, writes, known),
+        Ask::Propose { view, reads, listed, writes, .. } => {
+            working.propose(who, fresh, view, reads, listed, writes, known)
+        }
         Ask::Undo { view, at } => working.press(who, fresh, view, at, false),
         Ask::Redo { view, at } => working.press(who, fresh, view, at, true),
         Ask::Restore { view, to, .. } => working.restore(who, fresh, view, to, &touched, moved, known),

@@ -109,3 +109,15 @@ The design lets the log win whenever the plain files differ from it. But a perso
 ## D136: A change that changes nothing is not recorded
 
 The core records a proposal whose values are there already, which does no harm to the history. But the next press of Undo would then seem to do nothing. `SceneHost` answers that everything is so already, after it has made sure that what an agent read is still so.
+
+## D139: What a change was worked out from can be the list of the items
+
+Two agents that each looked at a scene with only a dollhouse could put a vase and a candlestick in one spot, because nothing either of them had read was changed by the other. So `Register` has `Items` beside the registers. It can be read and never written, an event keeps it among its reads, and taking an alternative in asks for it as for a register. What was seen of it is said as the registers that put an item in the list, so the answer can name those that differ. `SceneHost::propose` also reads, for everything an agent says about an item, that the item is there.
+
+## D140: A new thing is measured before it lands
+
+Where a candlestick has to stand depends on its own size, which nobody knows before it is built. So an agent's camera (`SceneHost::open_camera`) reads a version with the change that the agent means to propose laid over it. It draws nothing and records nothing. `SceneHost::spot` then gives the place for the same change, with what that was worked out from. Then the thing lands in its place in one change, with its shape built already. The rule for the place is `free` and `stand` (`core/src/protocol/scene/landmarks.rs`), in whole micrometres and with the box of each shape rounded outwards, so nothing is put into anything else by rounding. Boxes lie along the scene's axes: a thing that is turned by 45° gets more room than it needs.
+
+## D141: A camera that draws nothing takes the boxes in the step that builds the shape
+
+The step let such a camera count as drawing a shape without handing it anything, and the store could throw the shape away in the same step. `Owner::measure` hands it over before the store makes room, and `core/proofs/reach` stops when that comes too late or not at all.

@@ -128,6 +128,13 @@ impl Contents {
     pub fn read(&self, address: Address) -> Option<Vec<u8>> {
         read_content(&self.folder, &self.texts, address)
     }
+
+    /// These, with others that are held nowhere else.
+    pub fn with(&self, brought: Vec<Vec<u8>>) -> Contents {
+        let mut texts = HashMap::clone(&self.texts);
+        texts.extend(brought.into_iter().map(|bytes| (address_of(&bytes), bytes)));
+        Contents { folder: self.folder.clone(), texts: Arc::new(texts) }
+    }
 }
 
 /// The events of a project, with an index of who wrote and who marked what.

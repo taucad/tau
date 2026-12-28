@@ -7,6 +7,10 @@
 //! Nothing is decided here. [`SceneLog`] answers every ask and [`SceneView`] says what is drawn; this file puts the
 //! app's words for things into theirs.
 
+mod camera;
+
+pub use camera::{SceneBox, SceneLandmark, SceneSide, SceneSpot};
+
 use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -52,12 +56,33 @@ pub struct SceneValue {
     pub literal: Option<String>,
 }
 
-/// A change of the project's files and of the first item's values. What it leaves out stays as it is.
+/// Something about an item to set, or to give back to its file with `None`.
+#[derive(uniffi::Enum, Clone, Debug, PartialEq)]
+pub enum SceneTrait {
+    /// Whether it is in the scene. The first item is there while the project has a starting file.
+    There { is: bool },
+    /// The model file that it shows. The first item shows the starting file.
+    Model { path: Option<String> },
+    Name { name: Option<String> },
+    /// Where it stands: the first three rows of a transform in millimetres, twelve numbers.
+    Place { rows: Option<Vec<f64>> },
+    Value { value: SceneValue },
+}
+
+#[derive(uniffi::Record, Clone, Debug, PartialEq)]
+pub struct SceneItemChange {
+    /// The item's name for the scene, from [`SceneHost::new_item`] or [`ScenePage::items`].
+    pub item: String,
+    pub change: SceneTrait,
+}
+
+/// A change of the project's files, of the first item's values and of any item. What it leaves out stays as it is.
 #[derive(uniffi::Record, Clone, Debug, PartialEq)]
 pub struct SceneChange {
     pub files: Vec<ProjectFile>,
     pub start: Option<String>,
     pub values: Vec<SceneValue>,
+    pub items: Vec<SceneItemChange>,
 }
 
 /// Something that a change can touch, in the app's words.
@@ -70,8 +95,23 @@ pub enum SceneThing {
     Value {
         name: String,
     },
-    /// Anything about another item.
-    Item,
+    /// Which items there are.
+    Items,
+    /// Something about an item other than a value of the first one.
+    Item {
+        item: String,
+        part: ScenePart,
+    },
+}
+
+#[derive(uniffi::Enum, Clone, Debug, PartialEq, Eq)]
+pub enum ScenePart {
+    There,
+    Model,
+    Name,
+    Place,
+    Material,
+    Value { name: String },
 }
 
 /// What came of an ask.
@@ -107,8 +147,19 @@ pub struct ScenePage {
     pub files: Vec<SceneFile>,
     pub start: String,
     pub values: Vec<ParameterOverride>,
+    pub items: Vec<SceneItem>,
     pub can_undo: bool,
     pub can_redo: bool,
+}
+
+/// One thing in the scene.
+#[derive(uniffi::Record, Clone, Debug, PartialEq)]
+pub struct SceneItem {
+    pub item: String,
+    /// The name it was given. Without one, the first goes by the project's name and every other by its file's.
+    pub name: Option<String>,
+    /// The model file that it shows.
+    pub model: String,
 }
 
 /// What a surface draws.
@@ -190,8 +241,10 @@ struct Owner {
     page: Arc<Page>,
     page_version: Version,
     surfaces: Vec<SurfaceName>,
+    /// The cameras of agents, which read what they were made for.
+    cameras: HashMap<SurfaceName, camera::Camera>,
     next: Option<Work>,
-    card: HashMap<ShapeKey, CardShape>,
+    card: HashMap<ShapeKey, Arc<CardShape>>,
     /// Meshes that the app has not fetched yet.
     coming: HashMap<u64, (Arc<BuiltShape>, usize)>,
     /// Meshes that the app can let go of.
@@ -230,13 +283,34 @@ fn version_text(version: Version) -> String {
     version.map(hex).unwrap_or_default()
 }
 
-fn thing(register: &Register) -> SceneThing {
+fn thing_of(register: &Register) -> SceneThing {
     match register {
         Register::File(path) => SceneThing::File { path: path.clone() },
         Register::Start => SceneThing::Start,
         Register::Parameter { item: Item::FIRST, name } => SceneThing::Value { name: name.clone() },
-        Register::Parameter { .. } | Register::Property { .. } => SceneThing::Item,
+        Register::Parameter { item, name } => {
+            SceneThing::Item { item: item_text(*item), part: ScenePart::Value { name: name.clone() } }
+        }
+        Register::Property { item, property } => {
+            let part = match property {
+                Property::Place => ScenePart::Place,
+                Property::Model => ScenePart::Model,
+                Property::Material => ScenePart::Material,
+                Property::Name => ScenePart::Name,
+                Property::There => ScenePart::There,
+            };
+            SceneThing::Item { item: item_text(*item), part }
+        }
+        Register::Items => SceneThing::Items,
     }
+}
+
+fn item_text(item: Item) -> String {
+    format!("{:032x}", item.0)
+}
+
+fn item_of(text: &str) -> Option<Item> {
+    u128::from_str_radix(text, 16).ok().filter(|_| text.len() == 32).map(Item)
 }
 
 fn register(thing: &SceneThing) -> Option<Register> {
@@ -244,7 +318,30 @@ fn register(thing: &SceneThing) -> Option<Register> {
         SceneThing::File { path } => Some(Register::File(path.clone())),
         SceneThing::Start => Some(Register::Start),
         SceneThing::Value { name } => Some(value_register(name)),
-        SceneThing::Item => None,
+        SceneThing::Items => Some(Register::Items),
+        SceneThing::Item { item, part } => {
+            let item = item_of(item)?;
+            let property = match part {
+                ScenePart::Place => Property::Place,
+                ScenePart::Model => Property::Model,
+                ScenePart::Material => Property::Material,
+                ScenePart::Name => Property::Name,
+                ScenePart::There => Property::There,
+                ScenePart::Value { name } => return Some(Register::Parameter { item, name: name.clone() }),
+            };
+            Some(Register::Property { item, property })
+        }
+    }
+}
+
+/// The register that says whether the item is there that this one is about.
+fn shown_by(register: &Register) -> Option<Register> {
+    match register {
+        Register::Parameter { item: Item::FIRST, .. } | Register::Property { item: Item::FIRST, .. } => Some(Register::Start),
+        Register::Parameter { item, .. } | Register::Property { item, .. } => {
+            Some(Register::Property { item: *item, property: Property::There })
+        }
+        Register::File(_) | Register::Start | Register::Items => None,
     }
 }
 
@@ -253,7 +350,7 @@ fn value_register(name: &str) -> Register {
 }
 
 fn answer(answer: Answer<Register>) -> SceneAnswer {
-    let things = |registers: Vec<Register>| registers.iter().map(thing).collect();
+    let things = |registers: Vec<Register>| registers.iter().map(thing_of).collect();
     match answer {
         Answer::Unchanged { .. } => SceneAnswer::Unchanged,
         Answer::Refused(Refusal::OutOfDate(registers) | Refusal::Conflict(registers)) => {
@@ -267,8 +364,9 @@ fn answer(answer: Answer<Register>) -> SceneAnswer {
 
 type Writes = (Vec<Entry<Register, Value>>, Vec<Vec<u8>>);
 
-/// A change in the scene's own words, and the contents it names. The last word about a thing counts.
-fn writes(change: SceneChange) -> Writes {
+/// A change in the scene's own words, and the contents it names. The last word about a thing counts. `None` when it speaks
+/// of an item or a place that cannot be.
+fn writes(change: SceneChange) -> Option<Writes> {
     let mut writes: Vec<Entry<Register, Value>> = Vec::new();
     let mut contents = Vec::new();
     let mut write = |register: Register, value: Option<Value>| {
@@ -289,7 +387,29 @@ fn writes(change: SceneChange) -> Writes {
     for value in change.values {
         write(value_register(&value.name), value.literal.map(Value::Text));
     }
-    (writes, contents)
+    for SceneItemChange { item, change } in change.items {
+        let item = item_of(&item)?;
+        let property = |property| Register::Property { item, property };
+        match change {
+            SceneTrait::There { is } => write(property(Property::There), is.then_some(Value::There)),
+            SceneTrait::Model { path } => write(property(Property::Model), path.map(Value::Text)),
+            SceneTrait::Name { name } => write(property(Property::Name), name.map(Value::Text)),
+            SceneTrait::Place { rows } => {
+                let place = match rows {
+                    None => None,
+                    Some(rows) => {
+                        let rows: Vec<Number> = rows.into_iter().map(Number::new).collect::<Option<_>>()?;
+                        Some(Value::Place(rows.try_into().ok()?))
+                    }
+                };
+                write(property(Property::Place), place);
+            }
+            SceneTrait::Value { value } => {
+                write(Register::Parameter { item, name: value.name }, value.literal.map(Value::Text));
+            }
+        }
+    }
+    Some((writes, contents))
 }
 
 /// What the plain files hold of a scene: the files, the starting file and the first item's values.
@@ -344,8 +464,13 @@ impl Owner {
         seen
     }
 
+    /// The registers that put an item in the scene, as a version has them.
+    fn listed(&self, version: Version) -> Vec<Register> {
+        self.log.set_in(version).into_iter().filter(Register::lists).collect()
+    }
+
     fn propose(&mut self, who: Who, view: View, change: SceneChange) -> Result<SceneAnswer, SceneFault> {
-        let (mut writes, contents) = writes(change);
+        let Some((mut writes, contents)) = writes(change) else { return Ok(SceneAnswer::Refused) };
         let base = self.newest(view);
         // A value that is there already is no change, and a press of Undo must never seem to do nothing.
         writes.retain(|(register, value)| self.log.read_at(base, register) != *value);
@@ -353,7 +478,7 @@ impl Owner {
             return Ok(SceneAnswer::Unchanged);
         }
         let reads = self.seen(base, writes.iter().map(|(register, _)| register.clone()));
-        self.ask(who, Ask::Propose { view, base, reads, writes }, contents)
+        self.ask(who, Ask::Propose { view, base, reads, listed: None, writes }, contents)
     }
 
     fn recorded(&self, view: View) -> HashMap<Register, Value> {
@@ -372,6 +497,10 @@ impl Owner {
         let draft = state.draft.as_ref().filter(|draft| draft.view == state.front);
         let hand = draft.map(|draft| draft.now.to_vec()).unwrap_or_default();
         Page { recorded, hand, contents: self.log.contents() }
+    }
+
+    fn is_taken(&self, name: SurfaceName) -> bool {
+        self.surfaces.contains(&name) || self.cameras.contains_key(&name)
     }
 
     /// Every surface shows the scene as it is now.
@@ -398,8 +527,7 @@ impl Owner {
         }
         for change in self.view.card_changes() {
             match change {
-                OnCard::Put(key, shape) => {
-                    let known = CardShape::of(&shape);
+                OnCard::Put(key, shape, known) => {
                     for region in 0..known.regions() {
                         let mesh = key.mesh_key(region);
                         // The app lets go before it fetches, so one that comes back is fetched again.
@@ -439,7 +567,13 @@ impl Owner {
                 _ => None,
             }
         });
+        let items = items(&page.registers()).into_iter().map(|item| {
+            let property = |property| text(&Register::Property { item, property });
+            let model = if item == Item::FIRST { text(&Register::Start) } else { property(Property::Model) };
+            SceneItem { item: item_text(item), name: property(Property::Name), model: model.unwrap_or_default() }
+        });
         ScenePage {
+            items: items.collect(),
             version: version_text(self.newest(view)),
             files: self.files(page),
             start: text(&Register::Start).unwrap_or_default(),
@@ -493,6 +627,7 @@ impl SceneHost {
             page: Arc::new(Page { recorded: Arc::default(), hand: Vec::new(), contents }),
             page_version: None,
             surfaces: Vec::new(),
+            cameras: HashMap::new(),
             next: None,
             card: HashMap::new(),
             coming: HashMap::new(),
@@ -554,7 +689,7 @@ impl SceneHost {
     /// The finger gives what it is on other values. Nothing is recorded until it lifts.
     pub fn drag(&self, change: SceneChange) -> Result<SceneAnswer, SceneFault> {
         let mut owner = self.owner();
-        let (writes, contents) = writes(change);
+        let Some((writes, contents)) = writes(change) else { return Ok(SceneAnswer::Refused) };
         let mut came = SceneAnswer::Unchanged;
         for (register, value) in writes {
             let who = owner.person();
@@ -610,6 +745,11 @@ impl SceneHost {
         format!("{:032x}", self.owner().name())
     }
 
+    /// A name for an item that is to be added.
+    pub fn new_item(&self) -> String {
+        item_text(Item(self.owner().name()))
+    }
+
     /// A change by an agent, which looked at `version` and worked this out from `read` and from what it writes. It is
     /// refused when any of that reads otherwise now.
     pub fn propose(
@@ -628,17 +768,25 @@ impl SceneHost {
         if Actor(actor) == Actor::PERSON || owner.log.event(base).is_none() {
             return Ok(SceneAnswer::Refused);
         }
-        let (writes, contents) = writes(change);
+        let Some((writes, contents)) = writes(change) else { return Ok(SceneAnswer::Refused) };
+        let Some(read) = read.iter().map(register).collect::<Option<Vec<Register>>>() else {
+            return Ok(SceneAnswer::Refused);
+        };
+        let listed = read.contains(&Register::Items).then(|| owner.listed(Some(base)));
         let written = writes.iter().map(|(register, _)| register.clone());
-        let reads = owner.seen(Some(base), written.chain(read.iter().filter_map(register)));
+        let read = read.into_iter().filter(|register| *register != Register::Items);
+        // What it says about an item it says of one that is there.
+        let of = writes.iter().filter_map(|(register, _)| shown_by(register));
+        let reads = owner.seen(Some(base), written.chain(of).chain(read));
         let newest = owner.newest(View::MAIN);
-        let is_current = reads.iter().all(|(register, value)| owner.log.read_at(newest, register) == *value);
+        let same_items = listed.as_ref().is_none_or(|listed| *listed == owner.listed(newest));
+        let is_current = same_items && reads.iter().all(|(register, value)| owner.log.read_at(newest, register) == *value);
         if is_current && writes.iter().all(|write| reads.contains(write)) {
             // What it wants is there already, and a press of Undo must never seem to do nothing.
             return Ok(SceneAnswer::Unchanged);
         }
         let who = Who { actor: Actor(actor), request: Request(request), task: None };
-        owner.ask(who, Ask::Propose { view: View::MAIN, base: Some(base), reads, writes }, contents)
+        owner.ask(who, Ask::Propose { view: View::MAIN, base: Some(base), reads, listed, writes }, contents)
     }
 
     // What is drawn
@@ -646,7 +794,7 @@ impl SceneHost {
     /// A screen or a room is there, and shows what the person has in front of them.
     pub fn open_surface(&self, name: u32) {
         let mut owner = self.owner();
-        if owner.surfaces.contains(&name) {
+        if owner.is_taken(name) {
             return;
         }
         owner.surfaces.push(name);
@@ -884,14 +1032,14 @@ impl Owner {
         }
         // The scene is right about everything that the app did itself.
         let Some(copied) = self.log.copied() else { return Ok(()) };
-        let (found, contents) = writes(found);
+        let Some((found, contents)) = writes(found) else { return Ok(()) };
         let found = plain(found.into_iter().filter_map(|(register, value)| Some((register, value?))));
         let base = self.newest(View::MAIN);
         let mut writes = outside(&copied, &found);
         writes.retain(|(register, value)| self.log.read_at(base, register) != *value);
         if !writes.is_empty() {
             let reads = self.seen(base, writes.iter().map(|(register, _)| register.clone()));
-            self.ask(who, Ask::Propose { view: View::MAIN, base, reads, writes }, contents)?;
+            self.ask(who, Ask::Propose { view: View::MAIN, base, reads, listed: None, writes }, contents)?;
         }
         Ok(())
     }

@@ -95,20 +95,26 @@ fn a_proposal_lands_only_when_nothing_is_against_it() {
     let (mut reads, mut writes) = (List::new(), List::new());
     reads.push((read, None));
     writes.push((written, kani::any()));
+    let listed = if kani::any() { Some(List::new()) } else { None };
+    let read_list = listed.is_some();
     let base = if kani::any() { version_of(view) } else { named(0) };
-    let after = step(&state, who, Ask::Propose { view, base, reads, writes }, FRESH, &world, &address_of);
+    let after = step(&state, who, Ask::Propose { view, base, reads, listed, writes }, FRESH, &world, &address_of);
     let person = who.actor == Actor::PERSON;
     let known = base == version_of(view) || world.held[0];
     let expected = first([
         !known || read != written,
         !may(&state.rights, who.actor, Right::Write, view),
         !open(&state, view),
-        !person && hand_on(&state, view, read),
+        !person && (hand_on(&state, view, read) || (read_list && hand_on(&state, view, 1))),
         world.stale,
     ]);
     expect_events(&state, &after, who, expected, Some(view));
     if let Answer::Landed { view: landed, version, .. } = after.answer {
         assert!(landed == view && version == view_of(&after.state, view).newest);
+        // The event keeps that the list was read, for whoever takes it in later.
+        let newest = after.record.events.iter().last().map(|(_, event)| &event.body);
+        let Some(Body::Change { reads, .. }) = newest else { unreachable!() };
+        assert!(reads.iter().any(|read| *read == super::line::LIST) == read_list);
     }
     assert!(after.state.rights == state.rights && after.record.ended.is_none() && after.record.started.is_none());
 }

@@ -184,6 +184,7 @@ impl Bytes for Register {
                 item.write(out);
                 property.write(out);
             }
+            Register::Items => out(4),
         }
     }
     fn read(bytes: &mut impl Iterator<Item = u8>) -> Option<Register> {
@@ -192,6 +193,7 @@ impl Bytes for Register {
             1 => Register::Start,
             2 => Register::Parameter { item: Bytes::read(bytes)?, name: Bytes::read(bytes)? },
             3 => Register::Property { item: Bytes::read(bytes)?, property: Bytes::read(bytes)? },
+            4 => Register::Items,
             _ => return None,
         })
     }

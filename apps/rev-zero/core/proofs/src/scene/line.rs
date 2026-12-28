@@ -9,6 +9,20 @@ pub const REGISTERS: usize = 2;
 pub type K = u8;
 pub type V = u8;
 
+/// The list of the items, beside the registers.
+pub const LIST: K = 9;
+
+/// An item is there while the second register is set.
+impl Thing for K {
+    fn list() -> K {
+        LIST
+    }
+
+    fn lists(&self) -> bool {
+        *self == 1
+    }
+}
+
 /// The events in a form that a definition can be written over, a list for each thing an event has. (A list of records
 /// is what one would write, but Kani 0.69 reads two different values from one place of it. `a_place_holds_one_thing`
 /// is there to notice should that ever happen here.)

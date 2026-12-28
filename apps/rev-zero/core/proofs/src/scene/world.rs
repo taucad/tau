@@ -79,10 +79,11 @@ pub fn touched_since<A: PartialEq, B>(past: &impl Past<A, B>, at: Version, base:
     }
 }
 
-pub fn stale_reads<A: Clone + PartialEq, B: PartialEq>(
+pub fn stale_reads<A: Thing, B: PartialEq>(
     past: &impl Past<A, B>,
     _winners: &Winners<A>,
     _reads: &List<Entry<A, B>>,
+    _listed: Option<&List<A>>,
 ) -> List<A> {
     one(past, says(past, STALE))
 }
@@ -148,7 +149,7 @@ pub fn adoption<A: Clone + PartialEq, B: PartialEq>(
     Adoption { plan: plan(past, ADOPT), depends: one(past, true) }
 }
 
-pub fn conflicts<A: Clone + PartialEq, B: PartialEq>(
+pub fn conflicts<A: Thing, B: PartialEq>(
     past: &impl Past<A, B>,
     _depends: &List<A>,
     _start: Version,

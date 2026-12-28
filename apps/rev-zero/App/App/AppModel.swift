@@ -750,6 +750,14 @@ final class AppModel {
         Task { await document?.look(at: version) }
     }
 
+    /// Show what an agent saw. The conversation of a session makes room for it.
+    func look(like sight: Sight) {
+        if isAtSessions { closeSessions() }
+        drawer = nil
+        panel = .history
+        Task { await document?.look(like: sight) }
+    }
+
     /// The button of a panel opens it, and closes it again. A session has the place of the others, and makes room for them.
     func toggle(_ panel: Panel) {
         let wasCovered = isAtSessions && panel != .conversation

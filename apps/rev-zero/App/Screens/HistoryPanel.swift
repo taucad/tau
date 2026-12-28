@@ -16,7 +16,7 @@ struct HistoryPanel: View {
 
     var body: some View {
         List { // NATIVE
-            if document.isFixed { Section { looking.listRowBackground(Color.clear) } }
+            if document.isFixed || document.sight != nil { Section { looking.listRowBackground(Color.clear) } }
             if past.views.count > 1 {
                 Section {
                     ForEach(open, id: \.view, content: idea)
@@ -33,7 +33,7 @@ struct HistoryPanel: View {
                     Text("Steps")
                     Spacer()
                     // What is looked at has the same button above.
-                    if !document.isFixed {
+                    if !document.isFixed, document.sight == nil {
                         Button("Start an idea", systemImage: "arrow.triangle.branch", action: askName)
                             .font(.footnote.weight(.medium)).textCase(nil).frame(minHeight: Theme.target)
                             .disabled(isBusy)
@@ -86,7 +86,7 @@ struct HistoryPanel: View {
     /// What can be done with what is only looked at.
     private var looking: some View {
         VStack(alignment: .leading, spacing: Theme.gap) {
-            Text(document.isLook ? "This is how it was. Nothing has changed." : "This idea is put away, so it cannot be changed.").foregroundStyle(.secondary)
+            Text(document.sight != nil ? "This is what the assistant saw. Nothing has changed." : document.isLook ? "This is how it was. Nothing has changed." : "This idea is put away, so it cannot be changed.").foregroundStyle(.secondary)
             // One below the other when the words are large.
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: Theme.gap) { choices }

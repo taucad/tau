@@ -90,7 +90,7 @@ private struct StepRow: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(Theme.fill, in: .rect(cornerRadius: 10))
                 }
-                if showsPicture, let picture = step.picture { StepPicture(name: picture) }
+                if showsPicture, let picture = step.picture { StepPicture(name: picture, sight: step.sight) }
             }
             Spacer(minLength: 0)
         }
@@ -99,9 +99,10 @@ private struct StepRow: View {
     }
 }
 
-/// What the agent saw. An old one may be gone.
+/// What the agent saw. An old one may be gone. A tap shows the model as it was then, from the same side.
 private struct StepPicture: View {
     let name: UUID
+    let sight: Sight?
     @Environment(AppModel.self) private var app
     @State private var picture: UIImage?
     @State private var isGone = false
@@ -109,7 +110,13 @@ private struct StepPicture: View {
     var body: some View {
         Group {
             if let picture {
-                Image(uiImage: picture).resizable().scaledToFit().clipShape(.rect(cornerRadius: 12))
+                let image = Image(uiImage: picture).resizable().scaledToFit().clipShape(.rect(cornerRadius: 12))
+                // While the assistant works the screen stays with what it works on.
+                if let sight, !app.agent.isAtWork {
+                    Button { app.look(like: sight) } label: { image }.buttonStyle(.plain).accessibilityHint("Shows the model as it was, from the same side")
+                } else {
+                    image
+                }
             } else if !isGone {
                 // Room for it, so that nothing jumps when it comes.
                 RoundedRectangle(cornerRadius: 12).fill(Theme.fill).aspectRatio(4 / 3, contentMode: .fit)

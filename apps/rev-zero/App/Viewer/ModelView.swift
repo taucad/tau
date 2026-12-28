@@ -40,7 +40,7 @@ struct ModelView: UIViewRepresentable {
         canvas.isPictured = isPictured && !isCalm
         canvas.accessibilityLabel = "Model of \(document.project.name)"
         canvas.accessibilityValue = document.isolatedTitle.map { "\($0) shown alone" } ?? document.selectedTitle.map { "\($0) selected" }
-        canvas.show(document.shown, selection: document.marked.selection, parts: document.marked.parts, look: document.look, palette: colorScheme == .dark ? .dark : .light, lines: lines, grid: grid)
+        canvas.show(document.shown, selection: document.marked.selection, parts: document.marked.parts, look: document.look, sight: document.sight, palette: colorScheme == .dark ? .dark : .light, lines: lines, grid: grid)
         canvas.bottomInset = bottomInset
     }
 
@@ -89,6 +89,8 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     private var selection: Range<UInt32>?
     private var parts: Set<String> = []
     private var look: Int?
+    /// What a picture showed, until something else is asked for. The person turns it like anything else.
+    private var sight: Sight?
     private var palette = Renderer.Palette.light
     private var (lines, grid) = (true, true)
     private var drawing = Renderer.Drawing()
@@ -243,7 +245,7 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         releaseDrawables()
     }
 
-    func show(_ scene: ModelScene?, selection: Range<UInt32>?, parts: Set<String>, look: Int, palette: Renderer.Palette, lines: Bool, grid: Bool) {
+    func show(_ scene: ModelScene?, selection: Range<UInt32>?, parts: Set<String>, look: Int, sight: Sight?, palette: Renderer.Palette, lines: Bool, grid: Bool) {
         let wasEmpty = drawing.isEmpty
         let showsOthers = scene?.excerpt?.names != newest?.excerpt?.names
         if scene?.id != newest?.id {
@@ -265,6 +267,10 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         // A part shown alone fills the view, and so does the whole model after it.
         else if showsOthers, !drawing.isEmpty { frameModel(animated: true) }
         self.look = look
+        if sight != self.sight {
+            self.sight = sight
+            if let sight { frame(like: sight) }
+        }
         redraw()
     }
 
@@ -317,6 +323,13 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         guard let box else { return frameModel(animated: true) }
         goal = shownCamera.framing(low: box.low, high: box.high, aspect: shape)
         goal.distance *= 1.3
+        wake()
+    }
+
+    /// Move to where a picture was taken from.
+    private func frame(like sight: Sight) {
+        spin = .zero
+        goal = shownCamera.facing(sight.direction).framing(low: sight.low, high: sight.high, aspect: shape).nearest(to: shownCamera)
         wake()
     }
 
@@ -392,7 +405,7 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         drawable.whenShown { [onShow, run, rate = preferredFramesPerSecond] in onShow($0, run, rate) }
         let commands = renderer.draw(
             drawing, leaving: leaving, camera: camera, palette: palette, scale: Float(contentScaleFactor), targets: targets,
-            into: drawable.texture, presenting: drawable, lines: lines, grid: grid, onFinish: { [weak self] in self?.isDrawing = false }
+            into: drawable.texture, presenting: drawable, cut: sight?.cut, lines: lines, grid: grid, onFinish: { [weak self] in self?.isDrawing = false }
         )
         isDrawing = commands != nil
         if commands != nil { glided = 0 }
@@ -465,6 +478,8 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
 
     @objc private func pick(_ recognizer: UITapGestureRecognizer) {
         window?.endEditing(true)
+        // A tap would meet the half that is not drawn.
+        guard sight?.cut == nil else { return }
         let ray = ray(at: recognizer.location(in: self))
         let hit = scene?.nearest(origin: ray.origin, direction: ray.direction)?.instance
         if hit != nil { UISelectionFeedbackGenerator().selectionChanged() }

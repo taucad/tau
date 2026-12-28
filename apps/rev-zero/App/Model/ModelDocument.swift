@@ -25,6 +25,8 @@ final class ModelDocument: Identifiable {
     /// Whether an earlier version is on the screen, or an idea that was put away. Nothing can be changed there.
     private(set) var isFixed: Bool
     private(set) var isLook: Bool
+    /// What a picture showed, while the viewer shows it again.
+    private(set) var sight: Sight?
     /// What the viewer and the room show: `scene`, or the parts of it that are shown alone.
     private(set) var shown: ModelScene?
     /// The names of those parts. Empty while the whole model is shown.
@@ -300,7 +302,7 @@ final class ModelDocument: Identifiable {
 
     @discardableResult
     private func step(_ step: SceneAsk, in view: String? = nil) async -> SceneAnswer? {
-        gesture = nil
+        (gesture, sight) = (nil, nil)
         return await ask(step, in: view).value
     }
 
@@ -313,8 +315,16 @@ final class ModelDocument: Identifiable {
 
     /// Show another version, or the newest one again.
     func look(at version: String?) async {
+        sight = nil
         guard version != nil || isLook else { return }
         await step(.look(version))
+    }
+
+    /// Show again what a picture showed: the version it was taken of, from the same side and cut open in the same place.
+    func look(like sight: Sight) async {
+        guard case .done = await step(.look(sight.version)) else { return }
+        showWhole()
+        self.sight = sight
     }
 
     /// Make the model what it was at a version, as one step that Undo takes back.

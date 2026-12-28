@@ -6,6 +6,8 @@ import UIKit
 struct ToolResult {
     var text: String
     var image: Data?
+    /// Where `image` was taken from.
+    var sight: Sight?
     var failed = false
 
     static func failure(_ text: String) -> ToolResult { ToolResult(text: text, failed: true) }
@@ -403,7 +405,7 @@ extension AppModel {
         } else if tool != .setParameters, !work.isBrief, let seen = look(at: document, from: .corner, part: nil, expecting: work.look) {
             // Sent along at once: asking for it would cost another round.
             result.text += "\n\n" + seen.text
-            result.image = seen.image
+            (result.image, result.sight) = (seen.image, seen.sight)
         }
         return result
     }
@@ -552,7 +554,7 @@ extension AppModel {
             result.text = (placed + wrong.map { "PROBLEM with its shape: \($0)" } + [result.text]).joined(separator: "\n")
             if !result.failed, !work.isBrief, let seen = look(at: document, from: .corner, part: nil, expecting: input["expecting"]?.string ?? "") {
                 result.text += "\n\n" + seen.text
-                result.image = seen.image
+                (result.image, result.sight) = (seen.image, seen.sight)
             }
             return result
         }
@@ -641,7 +643,8 @@ extension AppModel {
         var text = "\(subject) \(direction.caption). The picture is \(Literal.format(Double(picture.width.rounded()))) mm wide at its middle."
         if !expecting.isEmpty { text += " You expected: \(expecting)" }
         text += "\nLook at it as an inspector who did not make it. Find what differs from the request first: missing or misplaced features, pieces that float or run into each other, wrong proportions, rough or broken surfaces."
-        return ToolResult(text: text, image: picture.data)
+        let sight = Sight(version: document.version, direction: direction, low: picture.low, high: picture.high)
+        return ToolResult(text: text, image: picture.data, sight: sight)
     }
 }
 

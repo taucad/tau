@@ -926,7 +926,7 @@ final class AgentSession {
                 var picture: UUID?
                 if let image = result.image, let id = self.document?.id { picture = await app.store.keep(picture: image, of: id) }
                 let words = result.failed ? "\(tool?.progress ?? "It") did not work" : tool?.done ?? "Done"
-                note { $0.finish(call: call.id, as: words, failed: result.failed, picture: picture) }
+                note { $0.finish(call: call.id, as: words, failed: result.failed, picture: picture, sight: result.sight) }
                 results.append(result.message(for: call))
             }
             messages.append(["role": "user", "content": .array(results)])

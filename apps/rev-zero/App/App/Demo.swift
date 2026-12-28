@@ -337,7 +337,7 @@ enum Demo {
             case "licences":
                 await app.close()
                 present(UIHostingController(rootView: NavigationStack { LicencesScreen() }.environment(app)))
-            case "history", "history-look", "history-ideas": try await showHistory(view, in: app)
+            case "history", "history-look", "history-ideas", "history-picture": try await showHistory(view, in: app)
             case "selection":
                 app.document?.selection = app.document?.scene?.build.instances.first.flatMap { part in
                     part.sourceStart.flatMap { start in part.sourceEnd.map { start..<$0 } }
@@ -380,6 +380,20 @@ enum Demo {
             }
             await document.startIdea(named: "Between the two", from: nil)
             await said("Something between the two", ["cup_height": "80"])
+        }
+        if view == "history-picture" {
+            // What it looked at once, after the model has changed.
+            var work = TurnWork(base: document.revision)
+            let input: JSONValue = ["from": "inside_from_right", "expecting": "A cup with a floor."]
+            let result = await app.run(ToolCall(id: "demo", name: AgentTool.lookAtModel.rawValue, input: input), work: &work, in: app.agent)
+            _ = document.set(["cup_height": "60"])
+            await document.settled()
+            guard let sight = result.sight else { return print("demo failed: \(result.text)") } // lint: allow read by CI
+            app.look(like: sight)
+            try await Task.sleep(for: .seconds(1))
+            await document.settled()
+            print("history: a look like the picture: \(document.isLook), \(document.sight == sight), \(document.parameters.first { $0.name == "cup_height" }.map(document.literal) ?? "none")") // lint: allow read by CI
+            return
         }
         _ = await app.go(to: .history)
         // The panel has slid in by then, and leaving another one ends a look.

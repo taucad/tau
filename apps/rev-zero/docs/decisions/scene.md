@@ -158,6 +158,8 @@ Three ideas that cannot be told apart after a restart cannot be chosen from. A r
 
 A step, an idea and what can be done with them stand in one panel, opened from the project's title, so that the model stays in sight above it while the person taps through the steps. A tap looks and changes nothing. While an earlier version is on the screen every other control that changes the model is off, and only the panel has the way back, so closing it ends the look. What the person says ends it too: words are about a model that can be changed. An answer in the conversation keeps the version it was about, and its long-hold menu shows that version in the same panel.
 
+A picture that an agent took keeps the version, the side it was taken from and the box that filled it. A tap on it shows that again in the viewer, cut open in the same place, with everything else as in any look.
+
 An idea is what the design calls an alternative. A step that an agent made is titled with the words of the message it was made for, because those are what the person remembers.
 
 ## D149: While the assistant works, the screen stays with the idea it works in

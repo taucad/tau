@@ -122,6 +122,7 @@ said() {
       ;;
     history) grep -Fxq 'history: 1 views, in main, look: false, steps: you taken back, Assistant, you, you' "$log" ;;
     history-look) grep -Fxq 'history: 1 views, in main, look: true, steps: you taken back, Assistant, you, you' "$log" ;;
+    history-picture) grep -Fxq 'history: a look like the picture: true, true, 110' "$log" ;;
     history-ideas)
       local line
       for line in 'history tool: The idea “Tall” is open now, and what you do next lands in it.' \
@@ -266,7 +267,7 @@ fi
 if wants phone; then views light preview-list preview-landed tapped; fi
 if wants dark; then views dark preview-list preview-landed; fi
 # The steps of a model and its ideas.
-if wants phone; then views light history history-look history-ideas; fi
+if wants phone; then views light history history-look history-picture history-ideas; fi
 if wants dark; then views dark history-look; fi
 # The search, the filter and the picking of several on the page of projects.
 if wants phone; then views light projects-search projects-nothing projects-filter projects-pick; fi

@@ -451,14 +451,14 @@ final class Renderer {
     }
 
     /// What the assistant sees: a square JPEG, which uploads several times faster than a PNG, and the width it covers.
-    func closeUp(of scene: ModelScene, from direction: ViewDirection, part: InspectedPart?, size: Int) -> (data: Data, width: Float)? {
+    func closeUp(of scene: ModelScene, from direction: ViewDirection, part: InspectedPart?, size: Int) -> (data: Data, width: Float, low: SIMD3<Float>, high: SIMD3<Float>)? {
         let drawing = drawing(of: scene, selection: nil, palette: .light, focus: part)
         let low = part.flatMap { SIMD3<Float>($0.min) } ?? drawing.low
         let high = part.flatMap { SIMD3<Float>($0.max) } ?? drawing.high
         let camera = Camera().facing(direction).framing(low: low, high: high, aspect: 1)
         let cut = direction.cut.map { SIMD4($0, dot($0, (low + high) / 2)) }
         guard let data = picture(drawing, camera: camera, size: size, isOpaque: true, cut: cut)?.jpegData(compressionQuality: 0.85) else { return nil }
-        return (data, 2 * camera.distance * tan(Camera.fieldOfView / 2))
+        return (data, 2 * camera.distance * tan(Camera.fieldOfView / 2), low, high)
     }
 
     func picture(_ drawing: Drawing, leaving: Drawing? = nil, camera: Camera, size: Int, isOpaque: Bool, cut: SIMD4<Float>? = nil) -> UIImage? {

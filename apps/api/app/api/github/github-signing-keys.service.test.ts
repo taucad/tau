@@ -32,9 +32,9 @@ class Account {
   public allowed = true;
   public verified = true;
   public isDown = false;
+  public next = 1;
   /** What happens while GitHub adds a key. */
   public meanwhile: () => Promise<void> = async () => undefined;
-  public next = 1;
   public readonly answer = async (_token: string, path: string, { method = 'GET', body }: Call = {}) => {
     if (this.isDown) {
       throw new HttpException({ code: 'GITHUB_UPSTREAM_UNAVAILABLE' }, 502);

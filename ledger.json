@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-28T03:17:16.026Z",
+  "updatedAt": "2026-12-28T03:22:35.979Z",
   "ingested": [
     {
       "run": 49192552172,
@@ -17116,6 +17116,19 @@
       "rejected": 0
     },
     {
+      "run": 52213658072,
+      "attempt": 1,
+      "event": "push",
+      "lineage": "push:main",
+      "sha": "692d28066f5c6368a5a426cd99f57c20386e32b1",
+      "at": "2026-12-28T03:18:57Z",
+      "conclusion": "success",
+      "artifacts": 1,
+      "counted": 1,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
       "run": 52214258176,
       "attempt": 1,
       "event": "merge_group",
@@ -17123,6 +17136,19 @@
       "sha": "36552b91ba68d70ef9acedb6ad0e02499fec0cb1",
       "at": "2026-12-28T03:12:31Z",
       "conclusion": "cancelled",
+      "artifacts": 0,
+      "counted": 0,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 52215050863,
+      "attempt": 1,
+      "event": "merge_group",
+      "lineage": "pr-4194",
+      "sha": "552238f20f237aace7c7690642d5228917eee1d9",
+      "at": "2026-12-28T03:22:30Z",
+      "conclusion": "success",
       "artifacts": 0,
       "counted": 0,
       "replayed": 0,
@@ -17473,14 +17499,14 @@
       }
     },
     "apps-runtime-e2e:vitest": {
-      "executions": 893,
-      "tests": 893,
+      "executions": 894,
+      "tests": 894,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:40:19Z",
-      "lastSeen": "2026-12-28T03:08:17Z",
+      "lastSeen": "2026-12-28T03:18:57Z",
       "targets": {
-        "vitest linux-x64 project=suites": 860
+        "vitest linux-x64 project=suites": 861
       }
     },
     "archive-core:test": {
@@ -144183,7 +144209,6 @@
     }
   },
   "shadowTimedRuns": [
-    50245653680,
     50246504888,
     50246509505,
     50248347733,
@@ -144582,7 +144607,8 @@
     52212521078,
     52213272010,
     52213620728,
-    52213620786
+    52213620786,
+    52215050863
   ],
   "quarantineTracks": {
     "apps/cli-e2e/quarantine.json [\"src/commands/mcp.integration.test.ts > tau mcp with one thread per project > should stop every thread within the shutdown grace, even one running a model that never returns\",null,null,null] #346 2026-12-25": {

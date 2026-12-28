@@ -57,7 +57,7 @@ struct StillPicture: View {
             if let image = still?.image {
                 Image(uiImage: image).resizable().scaledToFill()
             } else if still != nil {
-                Image(systemName: "cube").font(.largeTitle).foregroundStyle(.tertiary)
+                Image(systemName: "cube").placeholder(in: Theme.tile)
             }
         }
         .accessibilityHidden(true)

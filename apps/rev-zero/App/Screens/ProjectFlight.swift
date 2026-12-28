@@ -94,7 +94,7 @@ private struct Flight: View {
         ZStack {
             if let turning { Image(uiImage: turning).resizable() }
             if let still { Image(uiImage: still).resizable().transition(.opacity) }
-            if turning == nil, still == nil { Image(systemName: "cube").font(.largeTitle).foregroundStyle(.tertiary) }
+            if turning == nil, still == nil { Image(systemName: "cube").placeholder(in: Theme.tile) }
         }
         .opacity(isOver ? 0 : 1)
         .allowsHitTesting(false)

@@ -115,7 +115,7 @@ Rev0 has no warm palette, so its warmth comes from other places: plain words, pa
 | Edges       | A hairline and a faint shadow lift a card. Not a heavy shadow, a gradient or a coloured border.                                                                                                                                                          |
 | Corners     | Buttons are circles, short labels are capsules, cards have `Theme.cardRadius`. A shape inside a card has a smaller radius than the card.                                                                                                                 |
 | Space       | `Theme.pad` at the edge of the screen and `Theme.gap` between neighbours. Nothing touches a divider, the status bar or another control. When a screen looks crowded, remove something before you shrink it.                                              |
-| Symbols     | SF Symbols in one weight. A symbol alone needs to be one that people already know, and always has an accessibility label.                                                                                                                                |
+| Symbols     | SF Symbols in one weight. One beside words is a step smaller than they are, and one alone fills two fifths of its button or tile, at most 34 points. It needs to be one that people already know, and always has an accessibility label.                 |
 | Line length | Words stop at `Theme.barWidth` on an iPad.                                                                                                                                                                                                               |
 
 ### Choosing a text style

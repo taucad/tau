@@ -116,7 +116,7 @@ struct TurningPicture: View {
                 if let image {
                     Image(uiImage: image).resizable().scaledToFit()
                 } else {
-                    Image(systemName: "cube").font(.title3).foregroundStyle(.tertiary)
+                    Image(systemName: "cube").placeholder(in: Theme.picture)
                 }
             }
             .frame(width: Theme.picture, height: Theme.picture)

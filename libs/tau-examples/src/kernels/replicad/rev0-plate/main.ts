@@ -22,11 +22,14 @@ import {
 } from './wordmark.js';
 
 export const defaultParams = {
-  /** Width of the plate. Its height follows from the mark and the margin. */
-  width: 300,
+  /**
+   * Width of the plate. Its height follows from the mark and the margin. At 250
+   * it lies flat on a 256 mm bed in one piece.
+   */
+  width: 250,
   /** Clear space between the mark and each of the four edges. */
-  margin: 15,
-  cornerRadius: 12,
+  margin: 12.5,
+  cornerRadius: 10,
   thickness: 4,
   /** Height of the undersides and of the right sides, each above the last. */
   sideStep: 0.6,

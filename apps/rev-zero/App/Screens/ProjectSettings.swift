@@ -162,7 +162,7 @@ private struct GitHubSection: View {
             LabeledContent("Repository", value: "\(source.owner)/\(source.name)")
             if source.canChange {
                 Picker("Send to", selection: Binding(get: { source.sendsToMain == true }, set: { isMain in Task { await app.note(project.id) { $0.source?.sendsToMain = isMain ? true : nil } } })) {
-                    Text("A branch of its own").tag(false)
+                    Text("Own branch").tag(false)
                     Text(source.main.name).tag(true)
                 }
                 .disabled(projects.sending != nil)

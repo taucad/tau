@@ -32,7 +32,7 @@ struct RoomLayer: View {
         .sensoryFeedback(.selection, trigger: room.percent == 100) { $1 && !room.holdsSize }
     }
 
-    private func show() { room.show(document.shown, selection: document.marked.selection, parts: document.marked.parts) }
+    private func show() { visit.show(document.shown, selection: document.marked.selection, parts: document.marked.parts) }
 
     // MARK: - Hands
 

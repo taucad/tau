@@ -46,6 +46,12 @@ final class RoomVisit {
         self.camera = camera
     }
 
+    func show(_ scene: ModelScene?, selection: Range<UInt32>?, parts: Set<String>) {
+        let began = ContinuousClock.now
+        room.show(scene, selection: selection, parts: parts)
+        if isOpen { measurements.counted(.changed(milliseconds: (ContinuousClock.now - began) / .milliseconds(1))) }
+    }
+
     private func come() {
         drawn = 0
         if !isStill { room.enter { [viewpoint] in viewpoint.camera } }

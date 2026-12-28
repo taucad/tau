@@ -60,7 +60,9 @@ enum RoomReport {
     case turned(milliseconds: Double)
     /// The main thread's part in one refresh. Nothing else on the screen moves meanwhile.
     case worked(milliseconds: Double)
-    /// What RealityKit takes of that before the graphics processor can begin.
+    /// The same for another build or another choice of parts.
+    case changed(milliseconds: Double)
+    /// What RealityKit takes of one refresh before the graphics processor can begin.
     case handed(milliseconds: Double)
 }
 

@@ -127,6 +127,7 @@ final class Measurements {
         case .filled(let milliseconds): log.room["Camera's picture, of that", default: Tally()].add(milliseconds)
         case .turned(let milliseconds): log.room["Last picture turned", default: Tally()].add(milliseconds)
         case .worked(let milliseconds): log.room["Main thread, for one refresh", default: Tally()].add(milliseconds)
+        case .changed(let milliseconds): log.room["Main thread, for a change of the model", default: Tally()].add(milliseconds)
         case .handed(let milliseconds): log.room["Main thread, RealityKit, of that", default: Tally()].add(milliseconds)
         }
     }

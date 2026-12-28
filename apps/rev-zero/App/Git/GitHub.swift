@@ -13,6 +13,8 @@ final class GitHub {
     nonisolated struct Connection: Identifiable, Hashable, Sendable {
         var id: String
         var login: String
+        /// GitHub's number for the account.
+        var subject: Int?
         /// GitHub does not accept it any more, so its repositories cannot be read.
         var hasEnded = false
     }
@@ -189,7 +191,7 @@ final class GitHub {
     /// Closing the sheet is a choice, not a fault.
     private nonisolated static func isClosing(_ error: any Error) -> Bool { (error as? ASWebAuthenticationSessionError)?.code == .canceledLogin }
 
-    private nonisolated static func words(for error: any Error) -> String {
+    nonisolated static func words(for error: any Error) -> String {
         guard case AccountError.failed(let name) = error else { return message(for: error) }
         return switch name {
         case "GITHUB_CONSENT_DENIED": "GitHub was not connected, because access was not allowed there."
@@ -205,7 +207,7 @@ final class GitHub {
 private nonisolated extension GitHub.Connection {
     init?(_ answer: JSONValue) {
         guard let id = answer["id"]?.string, let login = answer["login"]?.string else { return nil }
-        self.init(id: id, login: login)
+        self.init(id: id, login: login, subject: answer["subject"]?.whole)
     }
 }
 

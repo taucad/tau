@@ -160,7 +160,7 @@ enum AgentTool: String, CaseIterable {
                 "effort": ["type": "string", "enum": .array(Effort.allCases.map { .string($0.rawValue) })],
                 "lines": ["type": "boolean", "description": "Lines on the edges of the model."],
                 "debugging": ["type": "boolean", "description": "Offer a debug zip of each project in its settings. It is a feature flag."],
-                "github": ["type": "boolean", "description": "Offer a page in the settings to connect GitHub and see repositories. It is a feature flag, and no repository can be opened yet."],
+                "github": ["type": "boolean", "description": "Offer a page in the settings to connect GitHub, open models from repositories and send changes back. It is a feature flag."],
                 "grid": ["type": "boolean", "description": "The grid under the model."],
             ], required: [])
         case .setInstructions:

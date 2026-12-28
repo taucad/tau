@@ -35,7 +35,7 @@ import {
   refusal,
   toolCalls,
 } from '#testing/live/live-assertions.js';
-import { chatIdSchema, messageIdSchema } from '@taucad/agent-host/wire';
+import { chatIdSchema, messageIdSchema, storedRunIdSchema } from '@taucad/agent-host/wire';
 
 /**
  * Live provider matrix.
@@ -66,7 +66,8 @@ const vertexModelIds = Object.values(modelList.vertexai)
 /** One current model per remaining provider wire, beside every Vertex row. */
 const matrixModelIds: readonly string[] = [
   ...vertexModelIds,
-  'anthropic-claude-sonnet-5.5',
+  'anthropic-claude-sonnet-5.6',
+  'anthropic-claude-opus-5.6',
   'anthropic-claude-fable-5.2',
   'openai-gpt-6.1-terra',
   'xai-grok-4.7',
@@ -264,7 +265,7 @@ const liveThread = async (options: LiveThreadOptions): Promise<HostRunSnapshot> 
         const session = await createLiveSession({
           gateway,
           chatId: chatIdSchema.parse(chatId),
-          runId: `${chatId}-run-${String(index + 1)}`,
+          runId: storedRunIdSchema.parse(`${chatId}-run-${String(index + 1)}`),
           leaderEpoch: `${chatId}-epoch-1`,
           systemPrompt,
           model,

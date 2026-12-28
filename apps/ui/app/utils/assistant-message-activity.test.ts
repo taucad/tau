@@ -27,6 +27,7 @@ import {
 import { finalizeInterruptedToolParts } from '#utils/chat.utils.js';
 import pingPongTurnLog from '#utils/__fixtures__/in-project-ping-pong-turn.jsonl?raw';
 import { testChatId, testMessageId, testToolCallId } from '#services/agent-ids.fixture.js';
+import { storedRunIdSchema } from '@taucad/agent-host/wire';
 
 type Part = MyUIMessage['parts'][number];
 
@@ -1002,7 +1003,7 @@ describe('desktop in-project turn replay', () => {
     );
   };
 
-  const secondRunId = 'req_VW4Q9O77Z8IOFHDu1VK98';
+  const secondRunId = storedRunIdSchema.parse('req_VW4Q9O77Z8IOFHDu1VK98');
   const racedToolCallId = testToolCallId('desktop-e2e-call-5');
   /* Verbatim shape of the live row the host emits for that call, as
    * `session.ts:573-580` composes it and `agent-host-client.ts` forwards it. */

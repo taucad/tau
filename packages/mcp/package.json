@@ -66,6 +66,7 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "catalog:",
+    "@taucad/project-core": "workspace:*",
     "@taucad/workbench": "workspace:*"
   },
   "peerDependencies": {
@@ -74,6 +75,7 @@
   },
   "devDependencies": {
     "@taucad/chat": "workspace:*",
+    "@taucad/ids": "workspace:*",
     "@taucad/runtime": "workspace:*",
     "zod": "catalog:"
   }

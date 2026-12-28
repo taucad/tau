@@ -1,4 +1,5 @@
 import { Fragment, useId } from 'react';
+import { isOneOf } from '@taucad/utils/one-of';
 import type { MousePresetId, OrbitStyleId, PersonProfile, ViewerPreferences } from '@taucad/preferences';
 import {
   effectiveGizmoStyle,
@@ -36,10 +37,6 @@ export type SetupViewerStepProps = Readonly<{
 }>;
 
 const gizmoChoices: readonly GizmoChoiceId[] = [...gizmoStyleIds, 'none'];
-
-const isPresetId = (value: string): value is MousePresetId => (mousePresetIds as readonly string[]).includes(value);
-const isGizmoChoice = (value: string): value is GizmoChoiceId => (gizmoChoices as readonly string[]).includes(value);
-const isOrbitStyle = (value: string): value is OrbitStyleId => (orbitStyleIds as readonly string[]).includes(value);
 
 /**
  * The binding legend: orbit, pan and zoom as key caps rendered from the preset data, then the bindings every preset
@@ -128,7 +125,7 @@ export function SetupViewerStep({
           <RadioGroup
             value={preset}
             onValueChange={(value) => {
-              if (isPresetId(value)) {
+              if (isOneOf(mousePresetIds, value)) {
                 onPresetChange(value);
               }
             }}
@@ -161,7 +158,7 @@ export function SetupViewerStep({
           <RadioGroup
             value={orbitStyle}
             onValueChange={(value) => {
-              if (isOrbitStyle(value)) {
+              if (isOneOf(orbitStyleIds, value)) {
                 onOrbitStyleChange(value);
               }
             }}
@@ -200,7 +197,7 @@ export function SetupViewerStep({
             variant='outline'
             value={gizmo}
             onValueChange={(value) => {
-              if (isGizmoChoice(value)) {
+              if (isOneOf(gizmoChoices, value)) {
                 onGizmoChange(value);
               }
             }}

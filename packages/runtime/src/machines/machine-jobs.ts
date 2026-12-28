@@ -20,11 +20,30 @@ import type { MachineFailure, MachineJobFailureCode } from '#machines/machine-ac
 import type { MachineArtifactReference } from '#machines/machine.js';
 import type { MachineCheck, MachineRunProgress } from '#machines/machine-observation.js';
 import type { MachineSettingsProvenance } from '#machines/settings.js';
+import type {
+  MachineActivityId,
+  MachineId,
+  MachineJobId,
+  MachineOperationId,
+  MachinePhysicalId,
+  MachinePreparationId,
+  MachineRunId,
+  MachineTransferId,
+} from '#machines/machine-ids.js';
+import {
+  machineActivityIdSchema,
+  machineIdSchema,
+  machineOperationIdSchema,
+  machineRunIdSchema,
+  machineTransferIdSchema,
+} from '#machines/machine-ids.js';
+import type { HostActorId } from '#host/host-ids.js';
+import { hostActorIdSchema } from '#host/host-ids.js';
 
 /** Who asked; recorded durably so a reload can still name them. @public */
 export type MachineRequester = Readonly<{
   kind: 'user' | 'agent';
-  id: string;
+  id: HostActorId;
   label: string;
 }>;
 
@@ -32,8 +51,8 @@ export type MachineRequester = Readonly<{
 export type MachineOperationKind = 'action' | 'stop' | 'hold' | 'transfer' | 'start';
 
 type ReceiptOf<Kind extends MachineOperationKind, Accepted> = Readonly<{
-  operationId: string;
-  machineId: string;
+  operationId: MachineOperationId;
+  machineId: MachineId;
   kind: Kind;
   observedAt: string;
 }> &
@@ -49,11 +68,11 @@ type ReceiptOf<Kind extends MachineOperationKind, Accepted> = Readonly<{
  * @public
  */
 export type MachineOperationReceipt =
-  | ReceiptOf<'action', Readonly<{ activityId?: string }>>
+  | ReceiptOf<'action', Readonly<{ activityId?: MachineActivityId }>>
   | ReceiptOf<'stop', Readonly<Record<never, never>>>
   | ReceiptOf<'hold', Readonly<Record<never, never>>>
-  | ReceiptOf<'transfer', Readonly<{ transferId: string }>>
-  | ReceiptOf<'start', Readonly<{ runId?: string }>>;
+  | ReceiptOf<'transfer', Readonly<{ transferId: MachineTransferId }>>
+  | ReceiptOf<'start', Readonly<{ runId?: MachineRunId }>>;
 
 /** The receipt of one kind of effect. @public */
 export type MachineReceipt<Kind extends MachineOperationKind> = Extract<MachineOperationReceipt, { kind: Kind }>;
@@ -65,8 +84,8 @@ export type MachineReceipt<Kind extends MachineOperationKind> = Extract<MachineO
  * @public
  */
 export type MachineOperation = Readonly<{
-  operationId: string;
-  machineId: string;
+  operationId: MachineOperationId;
+  machineId: MachineId;
   kind: MachineOperationKind;
   inputDigest: ContentDigest;
   state: 'planned' | 'sending' | 'accepted' | 'rejected' | 'confirming' | 'attention';
@@ -80,7 +99,7 @@ export type MachineOperation = Readonly<{
   approvedBy?: MachineRequester;
   attended?: boolean;
   /** For an action: which one, its label, and the activity it started when the machine reports one. */
-  action?: Readonly<{ componentId: string; id: string; label: string; activityId?: string }>;
+  action?: Readonly<{ componentId: string; id: string; label: string; activityId?: MachineActivityId }>;
 }>;
 
 /** What a program needs and will do, read from the artifact before anyone approves it. @public */
@@ -143,13 +162,13 @@ export type MachineJobState =
 
 /** Durable preparation identity bound to one machine, artifact and setup. @public */
 export type MachinePreparedJob = Readonly<{
-  preparedId: string;
+  preparedId: MachinePreparationId;
   preparedDigest: ContentDigest;
   configurationDigest: ContentDigest;
   providerDataDigest: ContentDigest;
   setupDigest: ContentDigest;
-  machineId: string;
-  physicalMachineId: string;
+  machineId: MachineId;
+  physicalMachineId: MachinePhysicalId;
   artifact: MachineArtifactReference;
   /** The name the program will have on the machine; only a stored delivery has one. */
   remoteName?: string;
@@ -161,8 +180,8 @@ export type MachinePreparedJob = Readonly<{
 /** One durable job: the request, what was vouched for, and what became of its run. @public */
 export type MachineJob = Readonly<{
   version: 1;
-  jobId: string;
-  machineId: string;
+  jobId: MachineJobId;
+  machineId: MachineId;
   artifact: MachineArtifactReference;
   configuration: CacheValue;
   requestedBy: MachineRequester;
@@ -175,15 +194,15 @@ export type MachineJob = Readonly<{
   prepared?: MachinePreparedJob;
   attestations?: ReadonlyArray<Readonly<{ id: string; by: MachineRequester; at: string }>>;
   attended?: boolean;
-  transferOperationId?: string;
-  startOperationId?: string;
-  transferId?: string;
+  transferOperationId?: MachineOperationId;
+  startOperationId?: MachineOperationId;
+  transferId?: MachineTransferId;
   receipt?: MachineOperationReceipt;
   failure?: Readonly<{ code: MachineJobFailureCode; message: string }>;
   resolvedBy?: MachineRequester;
   /** What became of the run, kept after the machine has forgotten it. */
   run?: Readonly<{
-    runId: string;
+    runId: MachineRunId;
     outcome: 'running' | 'completed' | 'cancelled' | 'failed' | 'interrupted' | 'unknown';
     endedAt?: string;
     progress?: MachineRunProgress;
@@ -206,20 +225,20 @@ export type MachineJobCheck =
 
 /** Ask for one job. The same `jobId` returns the existing job. @public */
 export type MachineRequestJobInput = Readonly<{
-  machineId: string;
+  machineId: MachineId;
   artifact: MachineArtifactReference;
   configuration: CacheValue;
   requestedBy: MachineRequester;
   /** Facts the caller already knows about the program; the host's own parse wins where both exist. */
   program?: Partial<MachineProgramSummary>;
   /** Caller-retained idempotency key; the same key returns the existing job. */
-  jobId: string;
+  jobId: MachineJobId;
   signal?: AbortSignal;
 }>;
 
 /** Preflight one program without recording anything. @public */
 export type MachineCheckJobInput = Readonly<{
-  machineId: string;
+  machineId: MachineId;
   artifact: MachineArtifactReference;
   /** Start-form values, possibly partial: the provider completes the rest from the machine's current setup. */
   configuration: CacheValue;
@@ -227,24 +246,28 @@ export type MachineCheckJobInput = Readonly<{
 }>;
 
 /** Read jobs, newest first, optionally for one machine and one project. @public */
-export type MachineListJobsInput = Readonly<{ machineId?: string; projectId?: ProjectId; signal?: AbortSignal }>;
+export type MachineListJobsInput = Readonly<{ machineId?: MachineId; projectId?: ProjectId; signal?: AbortSignal }>;
 
 /** Approve or deny one job. Approval carries what the person vouched for and the ids the host will use. @public */
 export type MachineResolveJobInput = Readonly<{
-  jobId: string;
+  jobId: MachineJobId;
   decision: 'approve' | 'deny';
   resolvedBy: MachineRequester;
   /** Ids of the attestations the person made, from `capabilities.jobs.attestations`. */
   attestations?: readonly string[];
   /** The person states they are at the machine. Refused from an agent. */
   attended?: boolean;
-  transferOperationId?: string;
-  startOperationId?: string;
+  transferOperationId?: MachineOperationId;
+  startOperationId?: MachineOperationId;
   signal?: AbortSignal;
 }>;
 
 /** Withdraw a job that has not started. @public */
-export type MachineWithdrawJobInput = Readonly<{ jobId: string; resolvedBy: MachineRequester; signal?: AbortSignal }>;
+export type MachineWithdrawJobInput = Readonly<{
+  jobId: MachineJobId;
+  resolvedBy: MachineRequester;
+  signal?: AbortSignal;
+}>;
 
 // ───────────────────────────── Schemas ─────────────────────────────
 
@@ -260,7 +283,7 @@ const text = z
   .refine((value) => value.isWellFormed());
 const instant = z.iso.datetime({ offset: true });
 const operationKind = z.enum(['action', 'stop', 'hold', 'transfer', 'start']);
-const receiptBase = { operationId: identity, machineId: identity, observedAt: instant };
+const receiptBase = { operationId: machineOperationIdSchema, machineId: machineIdSchema, observedAt: instant };
 
 /**
  * How long a host's quiesce waits, by default, for job starts already past their checks before it gives up
@@ -272,7 +295,7 @@ export const machineStartWaitMilliseconds = 10_000;
 /** Strict schema of one requester. @internal */
 export const machineRequesterSchema = z.strictObject({
   kind: z.enum(['user', 'agent']),
-  id: identity,
+  id: hostActorIdSchema,
   label: identity,
 });
 
@@ -282,15 +305,20 @@ export const machineOperationReceiptSchema: z.ZodType<MachineOperationReceipt> =
     ...receiptBase,
     kind: z.literal('action'),
     status: z.literal('accepted'),
-    activityId: identity.optional(),
+    activityId: machineActivityIdSchema.optional(),
   }),
   z.strictObject({ ...receiptBase, kind: z.enum(['stop', 'hold']), status: z.literal('accepted') }),
-  z.strictObject({ ...receiptBase, kind: z.literal('transfer'), status: z.literal('accepted'), transferId: identity }),
+  z.strictObject({
+    ...receiptBase,
+    kind: z.literal('transfer'),
+    status: z.literal('accepted'),
+    transferId: machineTransferIdSchema,
+  }),
   z.strictObject({
     ...receiptBase,
     kind: z.literal('start'),
     status: z.literal('accepted'),
-    runId: identity.optional(),
+    runId: machineRunIdSchema.optional(),
   }),
   z.strictObject({
     ...receiptBase,
@@ -308,8 +336,8 @@ export const machineOperationReceiptSchema: z.ZodType<MachineOperationReceipt> =
 
 /** Strict schema of one operation record. @internal */
 export const machineOperationSchema: z.ZodType<MachineOperation> = z.strictObject({
-  operationId: identity,
-  machineId: identity,
+  operationId: machineOperationIdSchema,
+  machineId: machineIdSchema,
   kind: operationKind,
   inputDigest: contentDigestSchema,
   state: z.enum(['planned', 'sending', 'accepted', 'rejected', 'confirming', 'attention']),
@@ -320,6 +348,11 @@ export const machineOperationSchema: z.ZodType<MachineOperation> = z.strictObjec
   approvedBy: machineRequesterSchema.optional(),
   attended: z.boolean().optional(),
   action: z
-    .strictObject({ componentId: identity, id: identity, label: identity, activityId: identity.optional() })
+    .strictObject({
+      componentId: identity,
+      id: identity,
+      label: identity,
+      activityId: machineActivityIdSchema.optional(),
+    })
     .optional(),
 });

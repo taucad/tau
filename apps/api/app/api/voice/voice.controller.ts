@@ -18,6 +18,8 @@ import { dictationMaxAudioBytes } from '@taucad/chat/schemas';
 import type { DictationStatus } from '@taucad/chat/schemas';
 import { AuthGuard, OptionalAuth, OptionalUser, User } from '@taucad/api-auth';
 import { invocationSignal } from '@taucad/api-llm-gateway';
+import { ConversationAllowance } from '#api/voice/conversation-allowance.service.js';
+import type { ConversationStatus } from '#api/voice/conversation.types.js';
 import { VoiceService } from '#api/voice/voice.service.js';
 import type { UserId } from '@taucad/types/user-id';
 
@@ -33,6 +35,7 @@ export class VoiceController implements OnModuleInit {
   public constructor(
     private readonly voice: VoiceService,
     private readonly adapterHost: HttpAdapterHost,
+    private readonly allowance: ConversationAllowance,
   ) {}
 
   /**
@@ -43,6 +46,13 @@ export class VoiceController implements OnModuleInit {
   @OptionalAuth()
   public status(@OptionalUser('id') userId: UserId | undefined): DictationStatus {
     return userId === undefined ? { available: false } : this.voice.status();
+  }
+
+  /** Whether the caller can hold a spoken conversation; the socket is on the same path (`ConversationGateway`). */
+  @Get('conversation')
+  public async conversation(@User('id') userId: UserId): Promise<ConversationStatus> {
+    const secondsLeft = await this.allowance.left(userId);
+    return { available: secondsLeft > 0, secondsLeft };
   }
 
   @Post('transcriptions')

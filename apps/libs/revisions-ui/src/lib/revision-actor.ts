@@ -49,6 +49,8 @@
 import { Topic } from '@taucad/events';
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import type { RevisionUserActor } from '@taucad/revisions';
+import { anonymousActorIdSchema } from '@taucad/ui-core/lib/revision-actor-id';
+import type { AnonymousActorId, RevisionActorId } from '@taucad/ui-core/lib/revision-actor-id';
 import { recordApiRequestId } from '@taucad/ui-core/lib/api-request-id';
 import { randomUuid } from '@taucad/utils/id';
 import type { RevisionPushStore } from '#lib/revision-pushes.js';
@@ -56,6 +58,7 @@ import { revisionPushRecordOf } from '#lib/revision-who.js';
 import type { RevisionWhoContext } from '#lib/revision-who.js';
 import type { RevisionSessionUser } from '#types/revision-client.types.js';
 import type { UserId } from '@taucad/types/user-id';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 
 /** Local-storage key prefix; one entry per workspace (EQ8). @public */
 export const anonymousRevisionsStorageKeyPrefix = 'tau-anonymous-revisions:';
@@ -225,12 +228,12 @@ const deviceSalt = (workspace: string): string => {
  * @param salt - The salt this pseudonym is for.
  * @returns A short hexadecimal digest.
  */
-const anonymousId = (salt: string): string => {
+const anonymousId = (salt: string): AnonymousActorId => {
   let hash = 0;
   for (const character of salt) {
     hash = (hash * 31 + (character.codePointAt(0) ?? 0)) % 0x7f_ff_ff_ff;
   }
-  return `anon:${hash.toString(16).padStart(8, '0')}`;
+  return anonymousActorIdSchema.parse(`anon:${hash.toString(16).padStart(8, '0')}`);
 };
 
 /**
@@ -267,7 +270,7 @@ export const revisionUserActor = (
     /** The account's salt for this workspace, from {@link useRevisionSalt}; absent signed out or before it answers. */
     salt?: string;
   }>,
-): RevisionUserActor => {
+): RevisionUserActor & Readonly<{ id: RevisionActorId }> => {
   if (input.anonymous || input.user === undefined) {
     /*
      * Signed in: the account's salt, so anonymity hides *who* and one person
@@ -311,7 +314,7 @@ export type RevisionActorHooks = Readonly<{
   /** The signed-in account's salt for this workspace, fetched once and cached in host state. */
   useRevisionSalt: (input: Readonly<{ workspace: string; userId: UserId | undefined }>) => string | undefined;
   /** React binding for one project's {@link RevisionWhoContext}. */
-  useRevisionWhoContext: (projectId: string | undefined) => RevisionWhoContext;
+  useRevisionWhoContext: (projectId: WorkingCopyId | undefined) => RevisionWhoContext;
 }>;
 
 /**
@@ -408,7 +411,7 @@ export const createRevisionActorHooks = (services: RevisionActorServices): Revis
    * @param projectId - The open project's id, when there is one.
    * @returns The context, re-rendering on sign-in, sign-out, the debug setting, and each push or row that arrives.
    */
-  const useRevisionWhoContext = (projectId: string | undefined): RevisionWhoContext => {
+  const useRevisionWhoContext = (projectId: WorkingCopyId | undefined): RevisionWhoContext => {
     const session = useRevisionSessionUser();
     const showAnonymousId = services.useDebugFlag();
     const accountId = session?.id;

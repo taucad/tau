@@ -21,6 +21,7 @@ import { tauViewerReadEncodings, tauViewerReadLimit } from '@taucad/mcp/viewer-p
 import type { TauViewerReadResult } from '@taucad/mcp/viewer-protocol';
 
 import { readModelRange } from '#mcp-viewer-read.js';
+import { viewerModelIdSchema } from '@taucad/mcp';
 
 /** Tool names the page calls; every one is app-only (`visibility: ['app']`). */
 export const viewerExportToolName = {
@@ -38,16 +39,12 @@ const exportsFolder = 'exports';
 /** The folder `export_model` writes artifacts to. */
 const artifactsFolder = '.tau/artifacts';
 
-const modelIdSchema = z
-  .string()
-  .min(1)
-  .optional()
-  .describe('The shown model the page names; the server finds the project folder from it.');
+const shownModelNote = 'The shown model the page names; the server finds the project folder from it.';
 
 /** Input of `app_export_formats`. */
 export const viewerExportFormatsInputSchema = z
   .object({
-    modelId: modelIdSchema,
+    modelId: viewerModelIdSchema.optional().describe(shownModelNote),
     targetFile: z.string().min(1).describe('Project-relative CAD source file.'),
   })
   .strict();
@@ -55,7 +52,7 @@ export const viewerExportFormatsInputSchema = z
 /** Input of `app_save_export`. */
 export const viewerSaveExportInputSchema = z
   .object({
-    modelId: modelIdSchema,
+    modelId: viewerModelIdSchema.optional().describe(shownModelNote),
     directory: z.string().min(1).describe('Project folder under exports/, such as exports or exports/stl.'),
     files: z
       .array(
@@ -73,7 +70,7 @@ export const viewerSaveExportInputSchema = z
 /** Input of `app_read_artifact`. */
 export const viewerReadArtifactInputSchema = z
   .object({
-    modelId: modelIdSchema,
+    modelId: viewerModelIdSchema.optional().describe(shownModelNote),
     artifactPath: z.string().min(1).describe('A file export_model wrote under .tau/artifacts/.'),
     offset: z.number().int().nonnegative(),
     length: z.number().int().positive(),

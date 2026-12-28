@@ -4,6 +4,7 @@ import type { Database } from '@taucad/api-database/owner-lock';
 import { agentEvidenceOutbox, agentEvidenceReceipt } from '@taucad/api-database/schema';
 import { stricterProtection } from '#evidence-admission.js';
 import type { SourceProtection } from '#evidence-admission.js';
+import type { SpanId, TraceId } from '#trace-ids.js';
 
 /** A backlog row leased to one worker, with the receipt facts delivery needs. */
 export type LeasedDelivery = Readonly<
@@ -27,7 +28,10 @@ export type LeasedDelivery = Readonly<
 >;
 
 /** The lease one settlement is fenced on. */
-export type DeliveryLease = Readonly<{ receiptId: string; owner: string }>;
+export type DeliveryLease = Readonly<{
+  receiptId: (typeof agentEvidenceOutbox.$inferSelect)['receiptId'];
+  owner: string;
+}>;
 
 /**
  * How a leased row settles. `sent` drops the payload: an accepted or uncertain
@@ -185,7 +189,7 @@ const claimsTakenObject = (error: unknown): boolean => {
 export const prepareSend = async (
   database: Database,
   { receiptId, owner }: DeliveryLease,
-  identity: Readonly<{ traceId: string; objectId: string; observedAt: Date }>,
+  identity: Readonly<{ traceId: TraceId; objectId: SpanId; observedAt: Date }>,
 ): Promise<'claimed' | 'taken' | 'lost'> => {
   try {
     const rows = await database
@@ -209,7 +213,9 @@ export const prepareSend = async (
 };
 
 /** The receipts of one fact, by account, project and semantic key: a call's generation, or its settlement. */
-export type FactKey = Readonly<{ principalId: string; projectId: string; semanticKey: string }>;
+export type FactKey = Readonly<
+  Pick<typeof agentEvidenceReceipt.$inferSelect, 'principalId' | 'projectId' | 'semanticKey'>
+>;
 
 const receiptsOf = (key: FactKey) =>
   and(

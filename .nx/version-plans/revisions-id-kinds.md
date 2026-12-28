@@ -1,0 +1,5 @@
+---
+revisions: minor
+---
+
+`@taucad/revisions` names more of its ids by kind. **Breaking for typed callers:** a version's id (`RevisionTag.id`, `CreateRevisionTagInput.id`, `VersionTagWrite.id`) is a `RevisionVersionId`, 32 lowercase hex digits, which `revisionVersionIdSchema` parses; a record device (`WorkingCopyOpened.recordDevices`, `TurnActors.chatDevice`, `ChatRefContext.deviceId`) is a `RecordDeviceId`; the `deviceId` option of the project root is a `HostDeviceId`; `authorAccountId` is a `UserId`; a publication is a `PublicationId`; and a turn placement's `requestId` is a `PlacementRequestId`. The last five kinds come from `@taucad/project-core`. The `requestId` of a branch verb, a switch or a publish is a `RevisionRequestId`: mint one with the new `generateRevisionRequestId`. `tauNoreplyAccountOf` names an account only when the address's local part is an account id, so an address with other text there (`ada+tau`) names none and the author's own name still shows. Every value earlier builds stored still reads: a chat segment named by its host stays that host's own.

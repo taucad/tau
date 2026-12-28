@@ -14,6 +14,8 @@ import type { ForeignRun } from '#log/foreign-runs.js';
 import { serializeLogEvent } from '#log/serialization.js';
 import { abandonedTurnOf } from '#log/event-types.js';
 import type { AgentLogEvent, UserProviderMessage } from '#log/event-types.js';
+import { segmentDeviceIdSchema } from '#wire/ids.js';
+import { storedRunIdSchema } from '#wire/stored-ids.js';
 
 const encoder = new TextEncoder();
 
@@ -32,7 +34,7 @@ const lifecycle = (runId: string, sequence: number, row: Readonly<{ state: strin
   }) as AgentLogEvent;
 
 const segment = (deviceId: string, events: readonly AgentLogEvent[], pulledQuiet?: number) => ({
-  deviceId,
+  deviceId: segmentDeviceIdSchema.parse(deviceId),
   bytes: encoder.encode(events.map((event) => serializeLogEvent(event)).join('')),
   ...(pulledQuiet === undefined ? {} : { pulledQuiet }),
 });
@@ -49,8 +51,8 @@ const run = (
     pulledQuiet = now - observedAt,
   }: Readonly<{ runId?: string; lastRecordedAt?: number; pulledQuiet?: number | undefined }> = {},
 ): ForeignRun => ({
-  deviceId: 'device-desktop',
-  runId,
+  deviceId: segmentDeviceIdSchema.parse('device-desktop'),
+  runId: storedRunIdSchema.parse(runId),
   state: 'running',
   lastRecordedAt,
   tip: { leaderEpoch: `epoch-${runId}`, sequence: 1 },
@@ -62,9 +64,9 @@ describe('the cross-device run fence (XD3)', () => {
   /* A refold reads every segment again; one whose rows did not change is not folded on its ledger again. */
   it('should fold a segment’s runs once for as long as its parsed rows are the same', () => {
     const events = [lifecycle('run-live', 0, { state: 'admitted', at: '2026-10-23T09:58:00.000Z' })];
-    const first = unsettledParsedRuns([{ deviceId: 'device-desktop', events }]);
-    const again = unsettledParsedRuns([{ deviceId: 'device-desktop', events }]);
-    const elsewhere = unsettledParsedRuns([{ deviceId: 'device-phone', events }]);
+    const first = unsettledParsedRuns([{ deviceId: segmentDeviceIdSchema.parse('device-desktop'), events }]);
+    const again = unsettledParsedRuns([{ deviceId: segmentDeviceIdSchema.parse('device-desktop'), events }]);
+    const elsewhere = unsettledParsedRuns([{ deviceId: segmentDeviceIdSchema.parse('device-phone'), events }]);
 
     expect(again[0]).toBe(first[0]);
     expect(elsewhere[0]).toMatchObject({ deviceId: 'device-phone' });
@@ -133,7 +135,7 @@ describe('the cross-device run fence (XD3)', () => {
       leaderEpoch: 'epoch-run-paused',
       sequence: 3,
       recordedAt: '2026-10-23T09:59:00.000Z',
-      runId: 'run-paused',
+      runId: storedRunIdSchema.parse('run-paused'),
       type: 'run.heartbeat',
     } as const satisfies AgentLogEvent;
     const seenAt = now - foreignRunStaleMilliseconds - 1;
@@ -244,7 +246,7 @@ describe('the cross-device run fence (XD3)', () => {
       leaderEpoch: 'epoch-phone',
       sequence: 0,
       recordedAt: '2026-10-23T10:00:00.000Z',
-      runId: 'run-taken',
+      runId: storedRunIdSchema.parse('run-taken'),
       type: 'message.appended',
       message: abandonedTurnOf({ id: testMessageId('user-taken'), role: 'user', content: 'taken over' }),
     } as const satisfies AgentLogEvent;
@@ -278,7 +280,7 @@ describe('the cross-device run fence (XD3)', () => {
       version: 1,
       leaderEpoch: 'epoch-ext',
       recordedAt: '2026-10-23T09:59:00.000Z',
-      runId: 'run-ext',
+      runId: storedRunIdSchema.parse('run-ext'),
     } as const;
     const rows: AgentLogEvent[] = [
       lifecycle('run-ext', 0, { state: 'admitted', at: '2026-10-23T09:59:00.000Z' }),
@@ -319,7 +321,7 @@ describe('the cross-device run fence (XD3)', () => {
   it('should measure a run from when its segment last changed on this device, whichever reader first reads it', async () => {
     const rows = [lifecycle('run-shared', 0, { state: 'admitted', at: '2026-10-23T09:00:00.000Z' })];
     const parsed = {
-      deviceId: 'device-desktop',
+      deviceId: segmentDeviceIdSchema.parse('device-desktop'),
       events: rows,
       receivedAt: now - foreignRunStaleMilliseconds - 1,
       pulledQuiet: foreignRunStaleMilliseconds + 1,
@@ -347,7 +349,7 @@ describe('the cross-device run fence (XD3)', () => {
         lifecycle(`run-${String(from + index)}`, 0, { state: 'admitted', at: '2026-10-23T09:00:00.000Z' }),
       );
     const read = (events: readonly AgentLogEvent[], at: number) =>
-      fresh.unsettledParsedRuns([{ deviceId: 'device-desktop', events }], at);
+      fresh.unsettledParsedRuns([{ deviceId: segmentDeviceIdSchema.parse('device-desktop'), events }], at);
     const first = many(0, 1);
 
     read(first, 1);

@@ -7,22 +7,27 @@
  */
 import type { MobilePanelId } from '@taucad/ui-core/constants/editor.constants';
 
-export type WorkbenchPanelId =
-  | 'browser'
-  | 'parameters'
-  | 'motion'
-  | 'files'
-  | 'model'
-  | 'print'
-  | 'revisions'
-  | 'agents'
-  | 'jobs'
-  | 'export'
-  | 'share'
-  | 'details'
-  | 'kernel'
-  | 'console'
-  | 'terminal';
+/** Every Workbench surface a pane intent can name. */
+export const workbenchPanelIds = [
+  'browser',
+  'parameters',
+  'motion',
+  'files',
+  'model',
+  'print',
+  'revisions',
+  'agents',
+  'jobs',
+  'export',
+  'share',
+  'details',
+  'kernel',
+  'console',
+  'terminal',
+] as const;
+
+/** One of {@link workbenchPanelIds}. */
+export type WorkbenchPanelId = (typeof workbenchPanelIds)[number];
 export type WorkbenchUtilityPanelId = Exclude<WorkbenchPanelId, 'files'>;
 
 /**

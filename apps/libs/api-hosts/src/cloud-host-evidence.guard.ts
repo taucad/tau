@@ -7,10 +7,12 @@ import { HostsService } from '#hosts.service.js';
 import type { ProjectId } from '@taucad/project-core/project-id';
 import { projectIdSchema } from '@taucad/project-core/project-id';
 import { userIdSchema } from '@taucad/types/user-id';
+import type { PairedDeviceId } from '@taucad/project-core/paired-device-id';
+import { pairedDeviceIdSchema } from '@taucad/project-core/paired-device-id';
 
 /** A provisioned cloud host reporting for its owner on its own project (T11). */
 export type CloudHostReporter = {
-  readonly deviceId: string;
+  readonly deviceId: PairedDeviceId;
   readonly projectId: ProjectId;
 };
 
@@ -69,7 +71,7 @@ export class CloudHostEvidenceGuard extends AuthGuard implements CanActivate {
       throw new UnauthorizedException({ code: 'UNAUTHORIZED' });
     }
     request.user = { id: ownerId.data };
-    request[reporterKey] = { deviceId: device.id, projectId: projectId.data };
+    request[reporterKey] = { deviceId: pairedDeviceIdSchema.parse(device.id), projectId: projectId.data };
     return true;
   }
 }

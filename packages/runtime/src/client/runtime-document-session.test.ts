@@ -8,6 +8,19 @@ import { openDeferredDocument } from '#client/runtime-document-deferred.js';
 import { runtimeDocumentProtocolSchemas } from '#types/runtime-document-protocol.schemas.js';
 import type { RuntimeDocumentProtocol } from '#types/runtime-document-protocol.types.js';
 import { protocolVersion } from '#types/protocol-header.types.js';
+import {
+  runtimeDocumentIdSchema,
+  runtimeEvaluationIdSchema,
+  runtimeOperationIdSchema,
+  runtimeRequestIdSchema,
+  runtimeSubscriptionIdSchema,
+} from '#types/runtime-ids.js';
+import type {
+  RuntimeDocumentId,
+  RuntimeEvaluationId,
+  RuntimeRequestId,
+  RuntimeSubscriptionId,
+} from '#types/runtime-ids.js';
 
 const nextTurn = async (): Promise<void> => {
   await new Promise<void>((resolve) => {
@@ -19,7 +32,7 @@ describe('document channel session', () => {
   it('signals exact native render and export tokens on view supersession and document close', async () => {
     const ports = new MessageChannel();
     const exportCalled = Promise.withResolvers<string>();
-    const viewOpened = Promise.withResolvers<{ subscriptionId: string; requestId: string }>();
+    const viewOpened = Promise.withResolvers<{ subscriptionId: RuntimeSubscriptionId; requestId: RuntimeRequestId }>();
     const server = createChannelServer<RuntimeDocumentProtocol>({
       port: wrapMessagePort(ports.port1, { label: 'native-abort-server' }),
       sessionKey: 'native-abort-test',
@@ -42,7 +55,10 @@ describe('document channel session', () => {
             'subscriptionId' in args &&
             'requestId' in args
           ) {
-            viewOpened.resolve({ subscriptionId: String(args.subscriptionId), requestId: String(args.requestId) });
+            viewOpened.resolve({
+              subscriptionId: runtimeSubscriptionIdSchema.parse(args.subscriptionId),
+              requestId: runtimeRequestIdSchema.parse(args.requestId),
+            });
           }
         },
         listen() {
@@ -63,17 +79,22 @@ describe('document channel session', () => {
       { signalAbort },
     );
     const document = sessions.open({
-      documentId: 'doc',
+      documentId: runtimeDocumentIdSchema.parse('doc'),
       file: { path: '/', filename: 'main.ts' },
       parameters: {},
       watch: false,
     });
     try {
-      server.notify('evaluating', { documentId: 'doc', intent: 0, evaluationId: '1', transient: false });
-      server.notify('evaluated', {
-        documentId: 'doc',
+      server.notify('evaluating', {
+        documentId: runtimeDocumentIdSchema.parse('doc'),
         intent: 0,
-        id: '1',
+        evaluationId: runtimeEvaluationIdSchema.parse('1'),
+        transient: false,
+      });
+      server.notify('evaluated', {
+        documentId: runtimeDocumentIdSchema.parse('doc'),
+        intent: 0,
+        id: runtimeEvaluationIdSchema.parse('1'),
         success: true,
         transient: false,
         views: [],
@@ -83,12 +104,17 @@ describe('document channel session', () => {
       await document.evaluation();
       const view = document.view();
       const { subscriptionId, requestId: firstRequestId } = await viewOpened.promise;
-      server.notify('rendering', { subscriptionId, requestId: firstRequestId, evaluationId: '1', intent: 0 });
-      server.notify('progress', {
-        documentId: 'doc',
+      server.notify('rendering', {
+        subscriptionId,
+        requestId: firstRequestId,
+        evaluationId: runtimeEvaluationIdSchema.parse('1'),
         intent: 0,
-        evaluationId: '1',
-        operationId: `render:${subscriptionId}:1:${firstRequestId}`,
+      });
+      server.notify('progress', {
+        documentId: runtimeDocumentIdSchema.parse('doc'),
+        intent: 0,
+        evaluationId: runtimeEvaluationIdSchema.parse('1'),
+        operationId: runtimeOperationIdSchema.parse(`render:${subscriptionId}:1:${firstRequestId}`),
         requestId: firstRequestId,
         phase: 'render',
         detail: { abortSequence: 5, abortGeneration: 7 },
@@ -99,10 +125,10 @@ describe('document channel session', () => {
       const exported = document.export('bom');
       const exportOperationId = await exportCalled.promise;
       server.notify('progress', {
-        documentId: 'doc',
+        documentId: runtimeDocumentIdSchema.parse('doc'),
         intent: 0,
-        evaluationId: '1',
-        operationId: exportOperationId,
+        evaluationId: runtimeEvaluationIdSchema.parse('1'),
+        operationId: runtimeOperationIdSchema.parse(exportOperationId),
         phase: 'export',
         detail: { abortSequence: 6, abortGeneration: 8 },
       });
@@ -181,17 +207,22 @@ describe('document channel session', () => {
       { operationTimeout: () => 20, onTimeout },
     );
     const document = sessions.open({
-      documentId: 'doc',
+      documentId: runtimeDocumentIdSchema.parse('doc'),
       file: { path: '/', filename: 'main.ts' },
       parameters: {},
       watch: false,
     });
     try {
-      server.notify('evaluating', { documentId: 'doc', intent: 0, evaluationId: 'e1', transient: false });
-      server.notify('evaluated', {
-        documentId: 'doc',
+      server.notify('evaluating', {
+        documentId: runtimeDocumentIdSchema.parse('doc'),
         intent: 0,
-        id: 'e1',
+        evaluationId: runtimeEvaluationIdSchema.parse('e1'),
+        transient: false,
+      });
+      server.notify('evaluated', {
+        documentId: runtimeDocumentIdSchema.parse('doc'),
+        intent: 0,
+        id: runtimeEvaluationIdSchema.parse('e1'),
         success: true,
         transient: false,
         views: [],
@@ -218,7 +249,7 @@ describe('document channel session', () => {
 
   it('acknowledges a pooled view frame after its materialisation deadline', async () => {
     const ports = new MessageChannel();
-    const opened = Promise.withResolvers<{ subscriptionId: string; requestId: string }>();
+    const opened = Promise.withResolvers<{ subscriptionId: RuntimeSubscriptionId; requestId: RuntimeRequestId }>();
     const resolving = Promise.withResolvers<void>();
     const release = Promise.withResolvers<void>();
     const pool = new SharedPool(new SharedArrayBuffer(4096), { maxEntries: 1 });
@@ -240,7 +271,10 @@ describe('document channel session', () => {
             'subscriptionId' in args &&
             'requestId' in args
           ) {
-            opened.resolve({ subscriptionId: String(args.subscriptionId), requestId: String(args.requestId) });
+            opened.resolve({
+              subscriptionId: runtimeSubscriptionIdSchema.parse(args.subscriptionId),
+              requestId: runtimeRequestIdSchema.parse(args.requestId),
+            });
           }
         },
         listen() {
@@ -266,17 +300,22 @@ describe('document channel session', () => {
       { operationTimeout: () => 20 },
     );
     const document = sessions.open({
-      documentId: 'doc',
+      documentId: runtimeDocumentIdSchema.parse('doc'),
       file: { path: '/', filename: 'main.ts' },
       parameters: {},
       watch: false,
     });
     try {
-      server.notify('evaluating', { documentId: 'doc', intent: 0, evaluationId: 'e1', transient: false });
-      server.notify('evaluated', {
-        documentId: 'doc',
+      server.notify('evaluating', {
+        documentId: runtimeDocumentIdSchema.parse('doc'),
         intent: 0,
-        id: 'e1',
+        evaluationId: runtimeEvaluationIdSchema.parse('e1'),
+        transient: false,
+      });
+      server.notify('evaluated', {
+        documentId: runtimeDocumentIdSchema.parse('doc'),
+        intent: 0,
+        id: runtimeEvaluationIdSchema.parse('e1'),
         success: true,
         transient: false,
         views: [],
@@ -287,12 +326,17 @@ describe('document channel session', () => {
       const view = document.view('board');
       const { subscriptionId, requestId } = await opened.promise;
       const rendered = view.rendering();
-      server.notify('rendering', { subscriptionId, requestId, evaluationId: 'e1', intent: 0 });
+      server.notify('rendering', {
+        subscriptionId,
+        requestId,
+        evaluationId: runtimeEvaluationIdSchema.parse('e1'),
+        intent: 0,
+      });
       server.notify('rendered', {
         subscriptionId,
         requestId,
         intent: 0,
-        evaluationId: 'e1',
+        evaluationId: runtimeEvaluationIdSchema.parse('e1'),
         transient: false,
         success: true,
         view: 'board',
@@ -349,44 +393,49 @@ describe('document channel session', () => {
       async (content) => materialiseBinaryContent(content, undefined),
       { signalAbort },
     );
-    const open = (documentId: string) =>
+    const open = (documentId: RuntimeDocumentId) =>
       sessions.open({
         documentId,
         file: { path: '/', filename: 'main.ts' },
         parameters: {},
         watch: false,
       });
-    const first = open('first');
-    const second = open('second');
-    const emitStart = (documentId: string, evaluationId: string, generation: number) => {
+    const first = open(runtimeDocumentIdSchema.parse('first'));
+    const second = open(runtimeDocumentIdSchema.parse('second'));
+    const emitStart = (documentId: RuntimeDocumentId, evaluationId: RuntimeEvaluationId, generation: number) => {
       server.notify('evaluating', { documentId, intent: 0, evaluationId, transient: false });
       server.notify('progress', {
         documentId,
         intent: 0,
         evaluationId,
-        operationId: `evaluate:${documentId}:${evaluationId}`,
+        operationId: runtimeOperationIdSchema.parse(`evaluate:${documentId}:${evaluationId}`),
         phase: 'evaluate',
         detail: { abortGeneration: generation },
       });
     };
-    emitStart('first', 'one', 7);
+    emitStart(runtimeDocumentIdSchema.parse('first'), runtimeEvaluationIdSchema.parse('one'), 7);
     await nextTurn();
     const pinnedExport = first.export('bom');
     const pinnedUpdate = first.update({ parameters: { value: 1 } });
     expect(signalAbort).not.toHaveBeenCalled();
-    emitStart('second', 'two', 8);
+    emitStart(runtimeDocumentIdSchema.parse('second'), runtimeEvaluationIdSchema.parse('two'), 8);
     await nextTurn();
     const ordinaryUpdate = second.update({ parameters: { value: 2 } });
     expect(signalAbort).toHaveBeenCalledExactlyOnceWith('two', 8, 1);
     const beforeProgress = second.update({ parameters: { value: 3 } });
     expect(signalAbort).toHaveBeenCalledTimes(1);
-    const early = open('early');
-    server.notify('evaluating', { documentId: 'early', intent: 0, evaluationId: 'four', transient: false });
+    const early = open(runtimeDocumentIdSchema.parse('early'));
+    server.notify('evaluating', {
+      documentId: runtimeDocumentIdSchema.parse('early'),
+      intent: 0,
+      evaluationId: runtimeEvaluationIdSchema.parse('four'),
+      transient: false,
+    });
     await nextTurn();
     const earlyUpdate = early.update({ parameters: { value: 4 } });
     expect(signalAbort).toHaveBeenLastCalledWith('four', undefined, 1);
-    const closing = open('closing');
-    emitStart('closing', 'five', 9);
+    const closing = open(runtimeDocumentIdSchema.parse('closing'));
+    emitStart(runtimeDocumentIdSchema.parse('closing'), runtimeEvaluationIdSchema.parse('five'), 9);
     await nextTurn();
     closing.close();
     expect(signalAbort).toHaveBeenLastCalledWith('five', 9, 1);
@@ -437,14 +486,19 @@ describe('document channel session', () => {
       { operationTimeout: () => evaluationTimeout },
     );
     const document = sessions.open({
-      documentId: 'budget',
+      documentId: runtimeDocumentIdSchema.parse('budget'),
       file: { path: '/', filename: 'main.ts' },
       parameters: {},
       watch: false,
     });
     const read = document.evaluation();
     evaluationTimeout = 250;
-    server.notify('evaluating', { documentId: 'budget', intent: 0, evaluationId: 'late-admission', transient: false });
+    server.notify('evaluating', {
+      documentId: runtimeDocumentIdSchema.parse('budget'),
+      intent: 0,
+      evaluationId: runtimeEvaluationIdSchema.parse('late-admission'),
+      transient: false,
+    });
     const result = await Promise.race([
       read.then(
         () => 'resolved',
@@ -497,19 +551,24 @@ describe('document channel session', () => {
       { operationTimeout: () => 20 },
     );
     const document = sessions.open({
-      documentId: 'watched',
+      documentId: runtimeDocumentIdSchema.parse('watched'),
       file: { path: '/', filename: 'main.ts' },
       parameters: {},
       watch: true,
     });
-    server.notify('evaluating', { documentId: document.id, intent: 0, evaluationId: 'e1', transient: false });
+    server.notify('evaluating', {
+      documentId: document.id,
+      intent: 0,
+      evaluationId: runtimeEvaluationIdSchema.parse('e1'),
+      transient: false,
+    });
     await expect(document.evaluation()).rejects.toMatchObject({ name: 'OperationTimeoutError', phase: 'evaluate' });
     await nextTurn();
     expect(commands).toContainEqual({ name: 'abort', args: { operationId: 'evaluate:watched:e1', reason: 2 } });
     server.notify('evaluated', {
       documentId: document.id,
       intent: 0,
-      id: 'e1',
+      id: runtimeEvaluationIdSchema.parse('e1'),
       success: true,
       transient: false,
       views: [],
@@ -518,11 +577,16 @@ describe('document channel session', () => {
     });
     await nextTurn();
     await expect(document.evaluation()).rejects.toMatchObject({ name: 'OperationTimeoutError' });
-    server.notify('evaluating', { documentId: document.id, intent: 0, evaluationId: 'e2', transient: false });
+    server.notify('evaluating', {
+      documentId: document.id,
+      intent: 0,
+      evaluationId: runtimeEvaluationIdSchema.parse('e2'),
+      transient: false,
+    });
     server.notify('evaluated', {
       documentId: document.id,
       intent: 0,
-      id: 'e2',
+      id: runtimeEvaluationIdSchema.parse('e2'),
       success: true,
       transient: false,
       views: [],
@@ -636,7 +700,7 @@ describe('document channel session', () => {
       });
     });
     const document = sessions.open({
-      documentId: 'document-1',
+      documentId: runtimeDocumentIdSchema.parse('document-1'),
       file: { path: '/', filename: 'main.ts' },
       parameters: {},
       watch: false,
@@ -647,11 +711,16 @@ describe('document channel session', () => {
     const opened = commands.find((command) => command.name === 'open')
       ?.args as RuntimeDocumentProtocol['notifies']['open']['args'];
     expect(opened.documentId).toBe(document.id);
-    server.notify('evaluating', { documentId: document.id, intent: 0, evaluationId: 'e1', transient: false });
+    server.notify('evaluating', {
+      documentId: document.id,
+      intent: 0,
+      evaluationId: runtimeEvaluationIdSchema.parse('e1'),
+      transient: false,
+    });
     server.notify('evaluated', {
       documentId: document.id,
       intent: 0,
-      id: 'e1',
+      id: runtimeEvaluationIdSchema.parse('e1'),
       success: true,
       transient: false,
       views: [],
@@ -662,7 +731,7 @@ describe('document channel session', () => {
     server.notify('described', {
       documentId: document.id,
       intent: 0,
-      evaluationId: 'e1',
+      evaluationId: runtimeEvaluationIdSchema.parse('e1'),
       success: false,
       kernelId: 'test',
       issues: [],
@@ -684,11 +753,16 @@ describe('document channel session', () => {
     ).rejects.toThrow('cannot stage files');
 
     const updated = document.update({ transient: true, parameters: { count: 2 } });
-    server.notify('evaluating', { documentId: document.id, intent: 1, evaluationId: 'e2', transient: true });
+    server.notify('evaluating', {
+      documentId: document.id,
+      intent: 1,
+      evaluationId: runtimeEvaluationIdSchema.parse('e2'),
+      transient: true,
+    });
     server.notify('evaluated', {
       documentId: document.id,
       intent: 1,
-      id: 'e2',
+      id: runtimeEvaluationIdSchema.parse('e2'),
       success: true,
       transient: true,
       views: [],
@@ -705,7 +779,7 @@ describe('document channel session', () => {
       subscriptionId: staleOpen.subscriptionId,
       intent: 1,
       requestId: staleOpen.requestId,
-      evaluationId: 'e2',
+      evaluationId: runtimeEvaluationIdSchema.parse('e2'),
       transient: true,
       success: true,
       view: 'board',
@@ -725,7 +799,7 @@ describe('document channel session', () => {
       subscriptionId: staleOpen.subscriptionId,
       intent: 1,
       requestId: newerRequest.requestId,
-      evaluationId: 'e2',
+      evaluationId: runtimeEvaluationIdSchema.parse('e2'),
       transient: true,
       success: true,
       view: 'board',
@@ -743,14 +817,14 @@ describe('document channel session', () => {
     server.notify('rendering', {
       subscriptionId: openedView.subscriptionId,
       requestId: openedView.requestId,
-      evaluationId: 'e2',
+      evaluationId: runtimeEvaluationIdSchema.parse('e2'),
       intent: 1,
     });
     server.notify('rendered', {
       subscriptionId: openedView.subscriptionId,
       intent: 1,
       requestId: openedView.requestId,
-      evaluationId: 'e2',
+      evaluationId: runtimeEvaluationIdSchema.parse('e2'),
       transient: true,
       success: true,
       view: 'board',
@@ -763,8 +837,8 @@ describe('document channel session', () => {
       scope: 'operation',
       documentId: document.id,
       intent: 1,
-      evaluationId: 'e2',
-      operationId: `render:${openedView.subscriptionId}:e2:${openedView.requestId}`,
+      evaluationId: runtimeEvaluationIdSchema.parse('e2'),
+      operationId: runtimeOperationIdSchema.parse(`render:${openedView.subscriptionId}:e2:${openedView.requestId}`),
       subscriptionId: openedView.subscriptionId,
       requestId: openedView.requestId,
       code: 'OPERATION_TIMEOUT',
@@ -785,8 +859,8 @@ describe('document channel session', () => {
       scope: 'operation',
       documentId: document.id,
       intent: 1,
-      evaluationId: 'e2',
-      operationId: `evaluate:${document.id}:e2`,
+      evaluationId: runtimeEvaluationIdSchema.parse('e2'),
+      operationId: runtimeOperationIdSchema.parse(`evaluate:${document.id}:e2`),
       code: 'OPERATION_TIMEOUT',
       phase: 'evaluate',
       message: 'Evaluation timed out.',

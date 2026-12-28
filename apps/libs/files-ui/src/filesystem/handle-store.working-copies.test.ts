@@ -11,6 +11,7 @@ import type * as HeldCopyRows from '#filesystem/held-copy-rows.js';
 import type * as WorkingCopyRowModule from '#filesystem/working-copy-row.js';
 import { workingCopyLocatorKey } from '#filesystem/working-copy-row.js';
 import { testWorkspaceId } from '#testing/workspace-id.fixture.js';
+import { exampleId } from '@taucad/ids/testing';
 
 vi.mock('@taucad/ui-core/lib/build-target', () => ({ isDesktopTarget: false }));
 
@@ -122,7 +123,7 @@ const rawPut = async (value: unknown): Promise<void> => {
 };
 
 const home = (projectId: string, providerBasePath: string): HandleStore.ProjectFileSystemConfig => ({
-  projectId,
+  projectId: exampleId(projectIdSchema, projectId),
   backend: 'indexeddb',
   providerBasePath,
 });
@@ -1255,7 +1256,12 @@ describe('fs-handles v5: the working-copies store', () => {
         projectId: string,
         providerBasePath: string,
       ): Parameters<Store['registerWorkingCopies']>[0][number] => ({
-        location: { projectId, backend: 'webaccess', workspaceId: testWorkspaceId('copy'), providerBasePath },
+        location: {
+          projectId: exampleId(projectIdSchema, projectId),
+          backend: 'webaccess',
+          workspaceId: testWorkspaceId('copy'),
+          providerBasePath,
+        },
         origin: 'discovered',
         cloudHeld: { devices: ['d0'] },
       });

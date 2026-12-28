@@ -30,7 +30,8 @@ export type ReportingGrant = DeliveryScope &
 /** The parts of the server's effective-purposes answer a host reads. @public */
 export type EffectivePurposesAnswer = Readonly<{
   epoch: string;
-  projectId?: string | undefined;
+  /** The project the answer is for, as received: compared with the project asked about, never read otherwise. */
+  projectId?: unknown;
   purposes: ReadonlyArray<Readonly<{ purpose: string; allowed: boolean; allowedSince?: number | undefined }>>;
   /** The server's clock when it answered; with the host's receipt time it puts `allowedSince` on the host's clock. */
   answeredAt?: number | undefined;

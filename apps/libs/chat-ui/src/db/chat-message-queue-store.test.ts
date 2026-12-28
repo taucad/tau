@@ -8,13 +8,17 @@ import {
   messageIdSchema,
   runIdSchema,
   startCommandIdOf,
+  storedRunIdSchema,
 } from '@taucad/agent-host/wire';
 import { idPrefix } from '@taucad/ids';
-import { examplePrefixedId } from '@taucad/ids/testing';
+import { examplePrefixedId, exampleId } from '@taucad/ids/testing';
+import { workingCopyIdSchema } from '@taucad/project-core/project-id';
+
+const copyExample = exampleId(workingCopyIdSchema, 'project');
 
 const runIdOf = (id: string) => runIdSchema.parse(examplePrefixedId(idPrefix.run, id.replaceAll('-', '')));
 const item = (id: string): QueuedChatMessage => ({
-  id,
+  id: messageIdSchema.parse(id),
   requestId: runIdOf(id),
   message: { id, role: 'user', parts: [{ type: 'text', text: id }] },
 });
@@ -37,7 +41,7 @@ const fixture = () => {
   };
   const mutex = new KeyedMutex<string>();
   const lock = mutex.run.bind(mutex);
-  const path = chatMessageQueuePath('project', 'chat');
+  const path = chatMessageQueuePath(copyExample, chatIdSchema.parse('chat'));
   return { files, client, path, open: () => createChatMessageQueueStore(client, path, lock) };
 };
 describe('durable chat message queue', () => {
@@ -86,7 +90,7 @@ describe('durable chat message queue', () => {
     expect(saved()).toEqual({ version: 1, items: [item('one'), item('two')], setAside: [legacy] });
     expect(warn).toHaveBeenCalledOnce();
 
-    await f.open().change('one', () => undefined);
+    await f.open().change(messageIdSchema.parse('one'), () => undefined);
     expect(saved()).toEqual({ version: 1, items: [item('two')], setAside: [legacy] });
     expect(warn).toHaveBeenCalledOnce();
     await expect(f.open().read()).resolves.toEqual({ version: 1, items: [item('two')], setAsideCount: 1 });
@@ -206,18 +210,18 @@ describe('durable chat message queue', () => {
     await a.enqueue(item('one'));
     await a.enqueue(item('two'));
     await f.open().enqueue(item('three'));
-    await a.move('one', undefined);
+    await a.move(messageIdSchema.parse('one'), undefined);
     const reordered1 = await f.open().read();
     expect(reordered1.items).toEqual([item('two'), item('three'), item('one')]);
     f.client.writeFile.mockRejectedValueOnce(new Error('disk full'));
-    await expect(a.move('one', 'three')).rejects.toThrow('disk full');
+    await expect(a.move(messageIdSchema.parse('one'), messageIdSchema.parse('three'))).rejects.toThrow('disk full');
     const reordered2 = await f.open().read();
     expect(reordered2.items).toEqual([item('two'), item('three'), item('one')]);
-    await a.move('one', 'three');
-    await a.move('one', 'three');
+    await a.move(messageIdSchema.parse('one'), messageIdSchema.parse('three'));
+    await a.move(messageIdSchema.parse('one'), messageIdSchema.parse('three'));
     const reordered3 = await f.open().read();
     expect(reordered3.items).toEqual([item('two'), item('one'), item('three')]);
-    await expect(a.move('one', 'missing')).rejects.toThrow('changed');
+    await expect(a.move(messageIdSchema.parse('one'), messageIdSchema.parse('missing'))).rejects.toThrow('changed');
     const reordered4 = await f.open().read();
     expect(reordered4.items).toEqual([item('two'), item('one'), item('three')]);
   });
@@ -234,7 +238,7 @@ describe('durable chat message queue', () => {
       },
     });
     const before = await a.read();
-    await expect(a.move('one', undefined)).rejects.toThrow('sending');
+    await expect(a.move(messageIdSchema.parse('one'), undefined)).rejects.toThrow('sending');
     expect(await f.open().read()).toEqual(before);
   });
   it('should preserve simultaneous submissions from independent clients across reopen', async () => {
@@ -244,17 +248,31 @@ describe('durable chat message queue', () => {
     await Promise.all([a.enqueue(item('one')), b.enqueue(item('two'))]);
     const saved1 = await f.open().read();
     expect(saved1.items).toEqual([item('one'), item('two')]);
-    expect(f.path).toBe('/.tau/composers/chats/project/chat/queue.json');
+    expect(f.path).toBe(`/.tau/composers/chats/${copyExample}/chat/queue.json`);
   });
   it('should preserve terminal authorization and original message identity across reopen', async () => {
     const f = fixture();
-    const authorized = { ...item('after-stop'), afterTerminalRunId: 'stopped-run' };
+    const authorized = { ...item('after-stop'), afterTerminalRunId: storedRunIdSchema.parse('stopped-run') };
     await f.open().enqueue(authorized);
     const reopened = await f.open().read();
     expect(reopened.items).toEqual([authorized]);
-    await f.open().enqueue({ ...authorized, afterTerminalRunId: 'different-run' });
+    await f.open().enqueue({ ...authorized, afterTerminalRunId: storedRunIdSchema.parse('different-run') });
     const duplicate = await f.open().read();
     expect(duplicate.items).toEqual([authorized]);
+  });
+  it('should read and keep a queue whose runs and message an earlier build named by other text', async () => {
+    const f = fixture();
+    const message = { id: 'a message of 2025', role: 'user', parts: [{ type: 'text', text: 'Hello' }] };
+    const stored = {
+      version: 1,
+      items: [{ id: message.id, requestId: runIdOf('older'), afterTerminalRunId: 'the stopped run', message }],
+      afterRunId: 'r/1',
+    };
+    f.files.set(f.path, new TextEncoder().encode(JSON.stringify(stored)));
+
+    await expect(f.open().read()).resolves.toEqual(stored);
+    await f.open().enqueue(item('one'));
+    await expect(f.open().read()).resolves.toEqual({ ...stored, items: [...stored.items, item('one')] });
   });
   it('should keep saved items when a write fails and allow retry', async () => {
     const f = fixture();
@@ -290,14 +308,18 @@ describe('durable chat message queue', () => {
       },
     } as const;
     await q.enqueue({ ...one, command });
-    await expect(q.change('one', () => undefined)).rejects.toThrow('being sent');
-    await expect(q.move('one', undefined)).rejects.toThrow('sending');
-    await q.acknowledge('one', generateCommandId());
+    await expect(q.change(messageIdSchema.parse('one'), () => undefined)).rejects.toThrow('being sent');
+    await expect(q.move(messageIdSchema.parse('one'), undefined)).rejects.toThrow('sending');
+    await q.acknowledge(messageIdSchema.parse('one'), generateCommandId());
     const saved3 = await q.read();
     expect(saved3.items).toHaveLength(1);
     const reopened = await f.open().read();
     expect(reopened.items[0]?.command).toEqual(command);
-    await q.acknowledge('one', startCommandIdOf(one.requestId), 'host:loopback:http://127.0.0.1:50829');
+    await q.acknowledge(
+      messageIdSchema.parse('one'),
+      startCommandIdOf(one.requestId),
+      'host:loopback:http://127.0.0.1:50829',
+    );
     const saved4 = await q.read();
     expect(saved4.items).toEqual([]);
     expect(saved4.afterPlacement).toBe('host:loopback:http://127.0.0.1:50829');
@@ -321,13 +343,13 @@ describe('durable chat message queue', () => {
     } as const;
     await q.enqueue({ ...one, command });
     await q.enqueue(item('two'));
-    const kept = await q.end('one', generateCommandId());
+    const kept = await q.end(messageIdSchema.parse('one'), generateCommandId());
     expect(kept.items.map((entry) => entry.id)).toEqual(['one', 'two']);
-    const ended = await q.end('one', startCommandIdOf(one.requestId));
+    const ended = await q.end(messageIdSchema.parse('one'), startCommandIdOf(one.requestId));
     expect(ended.items.map((entry) => entry.id)).toEqual(['two']);
     expect(ended.afterRunId).toBeUndefined();
     expect(ended.afterPlacement).toBeUndefined();
-    expect(await q.end('one', startCommandIdOf(one.requestId))).toEqual(ended);
+    expect(await q.end(messageIdSchema.parse('one'), startCommandIdOf(one.requestId))).toEqual(ended);
     const reopened = await f.open().read();
     expect(reopened.items.map((entry) => entry.id)).toEqual(['two']);
   });

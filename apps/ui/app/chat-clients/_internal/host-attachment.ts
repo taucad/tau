@@ -1,7 +1,7 @@
 import { createCallbackLogic } from 'xstate';
 import type { EventObject } from 'xstate';
 import type { SourceLiveEvent } from '@taucad/agent-host';
-import { agentWireLimits } from '@taucad/agent-host/wire';
+import { agentWireLimits, storedRunIdSchema } from '@taucad/agent-host/wire';
 import type { ChatId, ReadAnswer } from '@taucad/agent-host/wire';
 import { getErrno } from '@taucad/utils/error';
 import type { AgentHostClient } from '#services/agent-host-client.js';
@@ -369,7 +369,7 @@ export const hostAttachment = createCallbackLogic<EventObject, HostAttachmentInp
           owed = true;
         } else {
           /* Passed or ended: its discard is dropped, and the blocks it owed owe nothing. */
-          anchor.forgive(runId);
+          anchor.forgive(storedRunIdSchema.parse(runId));
         }
       }
     }

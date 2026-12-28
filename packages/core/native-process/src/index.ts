@@ -22,6 +22,8 @@ export type {
   NativeWorkerLauncher,
   NativeWorkerProcess,
 } from '#native-process-session.js';
+export { nativeRequestIdSchema } from '#native-request-id.js';
+export type { NativeRequestId } from '#native-request-id.js';
 export { runInNativeSandbox } from '#native-command.js';
 export type { NativeSandboxCommand, NativeSandboxCommandResult } from '#native-command.js';
 export {

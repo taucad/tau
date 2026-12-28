@@ -41,8 +41,9 @@ import type { ValidatedComputeEntry } from '#cache/compute-store-records.js';
 
 const asGeneration = (value: number): ComputeGeneration => value as ComputeGeneration;
 
-const equalBytes = (left: Uint8Array<ArrayBuffer>, right: Uint8Array<ArrayBuffer>): boolean =>
-  left.byteLength === right.byteLength && left.every((value, index) => value === right[index]);
+/** Both entries passed `validateComputeEntry`, so their digests stand for their bytes. */
+const equalContent = (left: ComputeStoreEntry, right: ComputeStoreEntry): boolean =>
+  left.contentDigest === right.contentDigest;
 
 type Workspace = {
   generation: ComputeGeneration;
@@ -235,7 +236,7 @@ export const createMemoryComputeEngine = (options: MemoryComputeEngineOptions = 
             return false;
           }
           const existing = workspace.entries.get(entry.actionDigest);
-          return existing === undefined || equalBytes(existing.bytes, entry.bytes);
+          return existing === undefined || equalContent(existing, entry);
         });
         const publishable: ComputeStoreEntry[] = [];
         const produced = new Set<ComputeStoreEntry['contentDigest']>();
@@ -281,7 +282,7 @@ export const createMemoryComputeEngine = (options: MemoryComputeEngineOptions = 
             continue;
           }
           const existing = workspace.entries.get(entry.actionDigest);
-          if (existing && !equalBytes(existing.bytes, entry.bytes)) {
+          if (existing && !equalContent(existing, entry)) {
             // I6: publish-once is never last-writer-wins.
             if (entry.determinism === 'equivalent') {
               conflicts.push({ digest: entry.actionDigest, outcome: 'first-writer-retained' });

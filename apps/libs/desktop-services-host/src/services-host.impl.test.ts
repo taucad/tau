@@ -30,6 +30,13 @@ import type { AgentHostConfig, ServicesHostOptions, UtilityMessage, UtilityPort 
 import { recordingTelemetryApi } from '#runtime-telemetry.fixture.js';
 import { chatIdSchema, generateCommandId, generateRunId, messageIdSchema } from '@taucad/agent-host/wire';
 import type { ChatId } from '@taucad/agent-host/wire';
+import {
+  hostActorIdSchema,
+  machineIdSchema,
+  machineJobIdSchema,
+  machineOperationIdSchema,
+} from '@taucad/runtime/machine';
+import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
 
 const cmdDirectCommandId = generateCommandId();
 const cmdRevisionCommandId = generateCommandId();
@@ -1350,7 +1357,7 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
   const turnCheckouts = (): Map<string, TauHost.TurnCheckout> =>
     toolRegistryCalls.at(-1)!.checkouts as Map<string, TauHost.TurnCheckout>;
 
-  const candidateCheckout = (cwd: string): TauHost.TurnCheckout => ({ cwd, mode: 'candidate', baseRevisionId: '' });
+  const candidateCheckout = (cwd: string): TauHost.TurnCheckout => ({ cwd, mode: 'candidate' });
 
   it.each([undefined, 'off'] as const)(
     "withholds the agent machine facet when the renderer's Machines setting is %s",
@@ -1454,14 +1461,14 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
       }
 
       await expect(facet.list({})).resolves.toMatchObject({ entries: [] });
-      const person = { kind: 'user', id: 'person', label: 'Person' } as const;
-      await expect(facet.setTesting({ machineId: 'any', enabled: true, requestedBy: person })).rejects.toThrow(
-        'ROUTE_DENIED',
-      );
+      const person = { kind: 'user', id: hostActorIdSchema.parse('person'), label: 'Person' } as const;
+      await expect(
+        facet.setTesting({ machineId: machineIdSchema.parse('any'), enabled: true, requestedBy: person }),
+      ).rejects.toThrow('ROUTE_DENIED');
       await expect(
         facet.approveAction({
-          machineId: 'any',
-          operationId: 'op-1',
+          machineId: machineIdSchema.parse('any'),
+          operationId: machineOperationIdSchema.parse('op-1'),
           intent: {
             componentId: 'controller',
             action: 'controller.wake',
@@ -1475,10 +1482,10 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
       ).rejects.toThrow('ROUTE_DENIED');
       await expect(
         facet.beginHold({
-          machineId: 'any',
+          machineId: machineIdSchema.parse('any'),
           componentId: 'gantry',
           capabilityRevision: '1',
-          operationId: 'hold-1',
+          operationId: machineOperationIdSchema.parse('hold-1'),
           hold: 'motion.jog',
           version: 1,
           parameters: { axis: 'x', direction: 1, feed: 100 },
@@ -1487,9 +1494,9 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
         }),
       ).rejects.toThrow('ROUTE_DENIED');
       /* Deciding a job is a person's (R16), a denial included. */
-      await expect(facet.resolveJob({ jobId: 'any', decision: 'deny', resolvedBy: person })).rejects.toThrow(
-        'ROUTE_DENIED',
-      );
+      await expect(
+        facet.resolveJob({ jobId: machineJobIdSchema.parse('any'), decision: 'deny', resolvedBy: person }),
+      ).rejects.toThrow('ROUTE_DENIED');
       const discovery = facet.discover({ providerId: 'bambu-simulator', configuration: {} });
       await expect(discovery[Symbol.asyncIterator]().next()).rejects.toThrow('ROUTE_DENIED');
     } finally {
@@ -2630,7 +2637,7 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
           systemPrompt: 'You are Tau.',
           toolChoice: 'auto',
           model: {
-            id: 'fixture-model',
+            id: modelRouteIdSchema.parse('fixture-model'),
             providerKind: 'vertexai',
             contextWindow: 200_000,
           },
@@ -2818,7 +2825,7 @@ describe('createServicesHost — the agentHost concern (launcher 2)', () => {
           systemPrompt: 'You are Tau.',
           toolChoice: 'auto',
           model: {
-            id: 'fixture-model',
+            id: modelRouteIdSchema.parse('fixture-model'),
             providerKind: 'vertexai',
             contextWindow: 200_000,
           },

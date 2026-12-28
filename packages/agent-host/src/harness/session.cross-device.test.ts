@@ -15,12 +15,15 @@ import type { ChatLogSegment } from '#log/segments.js';
 import { serializeLogEvent } from '#log/serialization.js';
 import type { ModelStreamEvent, ModelStreamRequest, ToolRegistry } from '#waist/ports.js';
 import { testChatId, testMessageId } from '#test/wire-ids.fixture.js';
+import { storedRunIdSchema } from '#wire/stored-ids.js';
+import { segmentDeviceIdSchema } from '#wire/ids.js';
+import type { StoredRunId } from '#wire/stored-ids.js';
 
 const encoder = new TextEncoder();
 const bytesOf = (events: readonly AgentLogEvent[]): Uint8Array<ArrayBuffer> =>
   encoder.encode(events.map((event) => serializeLogEvent(event)).join(''));
 const segment = (deviceId: string, events: readonly AgentLogEvent[]): ChatLogSegment => ({
-  deviceId,
+  deviceId: segmentDeviceIdSchema.parse(deviceId),
   bytes: bytesOf(events),
 });
 
@@ -49,7 +52,7 @@ const desktopRow = (
   leaderEpoch: 'epoch-desktop',
   sequence,
   recordedAt,
-  runId: 'run-desktop',
+  runId: storedRunIdSchema.parse('run-desktop'),
 });
 
 const desktopCommit: AgentLogEvent = {
@@ -92,7 +95,7 @@ const phoneSession = async (
 ) =>
   createAgentSession({
     chatId: testChatId('chat-xd'),
-    runId,
+    runId: storedRunIdSchema.parse(runId),
     leaderEpoch: 'epoch-phone',
     systemPrompt: 'static\n\ndynamic',
     systemPromptBlocks: [
@@ -160,12 +163,12 @@ describe('committedTurnContexts reads the rows by the history’s rule (XD3)', (
   const at = (
     sequence: number,
     runId: string,
-  ): Readonly<{ version: 1; leaderEpoch: string; sequence: number; recordedAt: string; runId: string }> => ({
+  ): Readonly<{ version: 1; leaderEpoch: string; sequence: number; recordedAt: string; runId: StoredRunId }> => ({
     version: 1,
     leaderEpoch: `epoch-${runId}`,
     sequence,
     recordedAt: '2026-10-24T00:00:00.000Z',
-    runId,
+    runId: storedRunIdSchema.parse(runId),
   });
   const turn: UserProviderMessage = { id: testMessageId('u1'), role: 'user', content: 'the person’s words' };
   const contextOf = (tag: string): TurnContextSnapshot => ({

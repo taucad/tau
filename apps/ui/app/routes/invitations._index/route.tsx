@@ -35,6 +35,7 @@ import { cloudProjectsQueryKeyFor, fetchCloudProjects } from '#hooks/use-cloud-p
 import { useOpenCloudProject } from '#hooks/use-open-cloud-project.js';
 import { useAwayCopyPrompt } from '#components/project-library/away-copy-dialog.js';
 import { clearPendingInvitation, readPendingInvitation } from '#lib/pending-invitation.lib.js';
+import { userIdSchema } from '@taucad/types/user-id';
 
 export const meta: MetaFunction = () => [{ title: 'Project invitation · Tau' }];
 export const handle: Handle = { title: 'Project invitation' };
@@ -205,7 +206,10 @@ export default function AcceptInvitation(): React.JSX.Element {
         /* N2: the listing this accept has just joined is the one the project
            route reads its role from. Dropping it left the opened project a frame
            with no role at all, which folds every collaborator affordance away. */
-        queryClient.setQueryData(cloudProjectsQueryKeyFor(session.user.id), listing);
+        const userId = userIdSchema.safeParse(session.user.id).data;
+        if (userId !== undefined) {
+          queryClient.setQueryData(cloudProjectsQueryKeyFor(userId), listing);
+        }
         const listed = listing.find((project) => project.id === accepted.projectId);
         if (listed === undefined) {
           /* Accepted, but the listing did not answer: the library is where every

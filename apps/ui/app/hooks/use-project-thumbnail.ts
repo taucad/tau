@@ -3,6 +3,7 @@ import { ObservationService } from '@taucad/fs-client/observation-service';
 import { useObservation } from '@taucad/fs-client/react/use-observation';
 import { isNotFound } from '@taucad/chat-ui/db/attachment-store';
 import { useFileManager } from '#hooks/use-file-manager.js';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 
 type Thumbnail = { readonly bytes: Uint8Array<ArrayBuffer>; readonly url: string } | undefined;
 type Files = ReturnType<typeof useFileManager>['recordFiles'];
@@ -64,7 +65,7 @@ function thumbnailFor(files: Files, watch: Watch, path: string): ObservationServ
 }
 
 /** Resolve one shared URL lease for the canonical project thumbnail and its actual source. */
-export function useProjectThumbnail(projectId: string | undefined): {
+export function useProjectThumbnail(projectId: WorkingCopyId | undefined): {
   readonly url: string | undefined;
   readonly status: 'registering' | 'pending' | 'ready' | 'error' | 'closed';
   readonly error: string | undefined;

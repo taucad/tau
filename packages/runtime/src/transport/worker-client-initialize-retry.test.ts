@@ -15,6 +15,7 @@ import { interruptSlotByteLength, publishInterruptEpoch } from '#framework/inter
 import { abortReason } from '#types/runtime-wire.types.js';
 import { fromComputeStoreChannel } from '#transport/_internal/compute-store-channel.js';
 import type { ComputeGeneration, ComputeStore, ComputeStoreControl } from '#types/runtime-compute.types.js';
+import { runtimeEvaluationIdSchema } from '#types/runtime-ids.js';
 
 const mocks = vi.hoisted(() => {
   const channel = {
@@ -384,7 +385,7 @@ describe('worker transport initialize filesystem bridge retries', () => {
       const slot = new SharedArrayBuffer(interruptSlotByteLength);
       // Without words, an abort changes only the document word.
       Atomics.store(signal, 0, documentAbortState(3, 1, 0));
-      expect(client.signalDocumentAbort('3', 1, abortReason.superseded)).toBe(true);
+      expect(client.signalDocumentAbort(runtimeEvaluationIdSchema.parse('3'), 1, abortReason.superseded)).toBe(true);
       expect(Atomics.load(new Int32Array(words), 1)).toBe(0);
 
       const subscription = mocks.channel.onNotify.mock.calls.findLast(([name]) => name === 'interruptWords');
@@ -392,9 +393,9 @@ describe('worker transport initialize filesystem bridge retries', () => {
       publishInterruptEpoch(slot, 4, 6);
       Atomics.store(signal, 0, documentAbortState(4, 2, 0));
       // A lost CAS leaves the words alone.
-      expect(client.signalDocumentAbort('4', 1, abortReason.superseded)).toBe(false);
+      expect(client.signalDocumentAbort(runtimeEvaluationIdSchema.parse('4'), 1, abortReason.superseded)).toBe(false);
       expect(Atomics.load(new Int32Array(words), 1)).toBe(0);
-      expect(client.signalDocumentAbort('4', 2, abortReason.superseded)).toBe(true);
+      expect(client.signalDocumentAbort(runtimeEvaluationIdSchema.parse('4'), 2, abortReason.superseded)).toBe(true);
       expect(Atomics.load(new Int32Array(words), 1)).toBe(6);
       await client.close();
     },

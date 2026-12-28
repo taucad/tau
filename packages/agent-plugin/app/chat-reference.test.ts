@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest';
 import type { TauViewerModel } from '@taucad/mcp/viewer-protocol';
 import type { GeometryComponentReference } from '@taucad/types';
 import { chatReferenceOf } from '#app/chat-reference.js';
+import { viewerModelIdSchema } from '@taucad/mcp';
 
 const model: TauViewerModel = {
-  id: 'm1',
+  id: viewerModelIdSchema.parse('m1'),
   title: 'Gearbox',
   path: '.tau/artifacts/main.glb',
   sourceFile: 'gears/main.ts',

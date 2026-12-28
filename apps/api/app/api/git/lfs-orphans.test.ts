@@ -27,9 +27,11 @@ describe.skipIf(!(await databaseReachable(databaseUrl)))('LFS orphan sweep', () 
   const now = new Date();
   const longAgo = new Date(now.getTime() - 3 * day);
 
-  const newProject = async (generation: number | undefined): Promise<{ ownerId: string; projectId: string }> => {
+  const newProject = async (
+    generation: number | undefined,
+    projectId: string = generateProjectId(),
+  ): Promise<{ ownerId: string; projectId: string }> => {
     const ownerId = `user-wp12-${randomBytes(6).toString('hex')}`;
-    const projectId = generateProjectId();
     owners.push(ownerId);
     await database.insert(user).values({ id: ownerId, name: 'WP12', email: `${ownerId}@tau.test` });
     await database.insert(project).values({ id: projectId, ownerId, name: 'orphans' });
@@ -97,6 +99,16 @@ describe.skipIf(!(await databaseReachable(databaseUrl)))('LFS orphan sweep', () 
     expect(marked.get(noRow.projectId)).toBe(1);
     expect(await markOf(neverCommitted.projectId, orphan)).toBe(now.getTime());
     expect(await markOf(noRow.projectId, another)).toBe(now.getTime());
+  });
+
+  it('should mark the stale objects of a project stored under an older id, and report that id', async () => {
+    const older = await newProject(0, `legacy-repo_${randomBytes(6).toString('hex')}`);
+    const orphan = await seed(older.projectId, {});
+
+    const marked = await sweep();
+
+    expect(marked.get(older.projectId)).toBe(1);
+    expect(await markOf(older.projectId, orphan)).toBe(now.getTime());
   });
 
   it('should leave a committed project, a recent request, an unfinalized reservation and a deleted project alone', async () => {

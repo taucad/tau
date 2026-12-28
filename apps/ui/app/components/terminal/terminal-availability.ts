@@ -19,6 +19,7 @@ import { useQuery } from '@tanstack/react-query';
 import type { DesktopTerminalBridge } from '@taucad/types/desktop-terminal';
 import { isDesktopTarget } from '#lib/build-target.js';
 import { desktopWorkspaceRoot } from '#lib/agent-host-placement.js';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 
 /** @public */
 export type TerminalAvailability =
@@ -116,7 +117,7 @@ export const desktopTerminalBridge = (): DesktopTerminalBridge | undefined =>
  * @public
  */
 export function useTerminalAvailability(
-  projectId: string | undefined,
+  projectId: WorkingCopyId | undefined,
   profile: 'editor' | 'shared' = 'editor',
 ): TerminalAvailability {
   const desktop = isDesktopTarget();

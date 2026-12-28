@@ -78,6 +78,9 @@ import { projectIdSchema } from '@taucad/project-core/project-id';
 import { repositoryIdOfProject } from '@taucad/api-git-core/project-repository-id';
 import type { UserId } from '@taucad/types/user-id';
 import { userIdSchema } from '@taucad/types/user-id';
+import type { GitCallerId } from '@taucad/api-git-core/git-ids';
+import { storageAccountIdSchema } from '@taucad/api-object-storage/storage-ids';
+import { gitCallerIdSchema } from '@taucad/api-git-core/git-ids';
 
 /**
  * The Tau Hosted Remote's request path in tau-api (charter D1, D3, D4; north
@@ -96,7 +99,7 @@ import { userIdSchema } from '@taucad/types/user-id';
 const flushPacketBytes = 4;
 
 /** The caller a derived-state repair is made as: nobody's account, and nobody's hydrate budget. */
-const derivedStateCaller = 'system:derived-state';
+const derivedStateCaller = gitCallerIdSchema.parse('system:derived-state');
 
 /** How the API checks receipts: tau-storage's verification keys and the applied-receipt ledger. */
 export type ReceiptVerification = {
@@ -143,7 +146,7 @@ export type GitAccess = {
    * publication viewer's repair. Keys the hydrate budgets, so an owner's own
    * reads are never spent by anybody else (D22).
    */
-  readonly callerId: string;
+  readonly callerId: GitCallerId;
   /**
    * The cloud host this request came through (D21), as the git transport
    * resolved it; absent for the account's own request. Recorded as the push's
@@ -277,7 +280,7 @@ export class GitRepositoryService implements PublicationRepositoryLeases {
    */
   public async authorize(args: {
     projectId: ProjectId;
-    userId: string;
+    userId: UserId;
     mode: 'read' | 'write' | 'finalize';
     /** The cloud host the owner's request came through (D21), when it did. */
     viaDevice?: string | undefined;
@@ -290,10 +293,10 @@ export class GitRepositoryService implements PublicationRepositoryLeases {
     );
     const caller =
       args.viaDevice === undefined
-        ? { role: access.role, callerId: args.userId }
+        ? { role: access.role, callerId: gitCallerIdSchema.parse(args.userId) }
         : ({
             role: 'write',
-            callerId: `device:${args.viaDevice}`,
+            callerId: gitCallerIdSchema.parse(`device:${args.viaDevice}`),
             viaDevice: args.viaDevice,
           } satisfies Pick<GitAccess, 'role' | 'callerId' | 'viaDevice'>);
 
@@ -355,7 +358,7 @@ export class GitRepositoryService implements PublicationRepositoryLeases {
    * @returns Live pack bytes, LFS bytes, retained bytes (never charged) and the allowance, all account-wide.
    */
   public async readStorageAllowance(
-    ownerId: string,
+    ownerId: UserId,
   ): Promise<{ storageBytes: number; lfsBytes: number; retainedBytes: number; storageLimitBytes: number }> {
     const [entitlements, usage] = await Promise.all([
       this.entitlementsService.getEntitlements(ownerId),
@@ -369,7 +372,7 @@ export class GitRepositoryService implements PublicationRepositoryLeases {
    * `retainedBytes` is reported beside it and never charged (D18).
    */
   public async readOwnerUsage(
-    ownerId: string,
+    ownerId: UserId,
   ): Promise<{ storageBytes: number; lfsBytes: number; retainedBytes: number }> {
     const rows = await this.databaseService.database
       .select({
@@ -390,7 +393,7 @@ export class GitRepositoryService implements PublicationRepositoryLeases {
   }
 
   /** Finalized LFS identities are the only objects the download API advertises. */
-  public async readLfsObjects(projectId: string, oids: readonly string[]): Promise<readonly GitLfsObjectState[]> {
+  public async readLfsObjects(projectId: ProjectId, oids: readonly string[]): Promise<readonly GitLfsObjectState[]> {
     if (oids.length === 0) {
       return [];
     }
@@ -561,7 +564,7 @@ export class GitRepositoryService implements PublicationRepositoryLeases {
     });
   }
 
-  public async readUsage(projectId: string): Promise<{ storageBytes: number; lfsBytes: number }> {
+  public async readUsage(projectId: ProjectId): Promise<{ storageBytes: number; lfsBytes: number }> {
     const rows = await this.databaseService.database
       .select({
         storageBytes: projectGit.storageBytes,
@@ -862,8 +865,8 @@ export class GitRepositoryService implements PublicationRepositoryLeases {
    * @returns The receipt's outcome, or `undefined` when tau-storage found nothing owed.
    */
   public async repairDerivedState(target: {
-    readonly projectId: string;
-    readonly ownerId: string;
+    readonly projectId: (typeof project.$inferSelect)['id'];
+    readonly ownerId: (typeof project.$inferSelect)['ownerId'];
   }): Promise<GitReceiptOutcome | undefined> {
     /* A stored id that no longer parses (ID1 accepts no older format) is
        skipped with one warning rather than a ZodError and its stack. The
@@ -978,7 +981,7 @@ export class GitRepositoryService implements PublicationRepositoryLeases {
     return repositoryLocator({
       ownerId: access.ownerId,
       projectId: repositoryIdOfProject(access.projectId),
-      ...(row.storageAccountId === null ? {} : { accountId: row.storageAccountId }),
+      ...(row.storageAccountId === null ? {} : { accountId: storageAccountIdSchema.parse(row.storageAccountId) }),
     });
   }
 
@@ -1285,7 +1288,7 @@ export class GitRepositoryService implements PublicationRepositoryLeases {
     access: Pick<GitAccess, 'ownerId' | 'callerId' | 'viaDevice'>,
     operation: GitOperation,
   ): Promise<void> {
-    const own = access.callerId === access.ownerId;
+    const own = access.callerId === gitCallerIdSchema.parse(access.ownerId);
     const shared = !own && access.viaDevice === undefined;
     const buckets = [
       {

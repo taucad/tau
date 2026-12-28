@@ -4,6 +4,7 @@ import { drainInFlight } from '#routing/in-flight.js';
 import type { InFlightRegistry } from '#routing/in-flight.js';
 import { routeCacheTtlMilliseconds } from '#routing/route.js';
 import { freezeAll, unfreezeAll } from '#routing/route-table.js';
+import { storageMigrationIdSchema } from '#git-ids.js';
 
 /**
  * The restore runbook's global freeze (W13 restore step 0, DW1), as the
@@ -58,7 +59,7 @@ export const freezeEverything = async (args: {
   drained: boolean;
 }> => {
   const { frozenAt, frozenUntil } = await freezeAll(args.database, {
-    migrationId: args.reason,
+    migrationId: storageMigrationIdSchema.parse(args.reason),
     forMilliseconds: args.forSeconds * 1000,
   });
   const settleMilliseconds = args.settleMilliseconds ?? routeCacheTtlMilliseconds;

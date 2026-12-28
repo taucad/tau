@@ -2,6 +2,8 @@ import { and, asc, eq, inArray, isNotNull, isNull } from 'drizzle-orm';
 import type { SQL } from 'drizzle-orm';
 import type { DatabaseService } from '@taucad/api-database';
 import { billingFinancialCase } from '@taucad/api-database/schema';
+import type { StripeAccountId } from '@taucad/billing/stripe-ids';
+import type { Recorded } from '@taucad/billing/recorded-billing-id';
 import type { FinancialEnvironment } from '#billing-policy.js';
 
 /** The states a financial case row can hold. */
@@ -42,7 +44,11 @@ export type FinancialCaseListing = Pick<
  */
 export async function listFinancialCases(
   databaseService: Pick<DatabaseService, 'database'>,
-  scope: { readonly environment: FinancialEnvironment; readonly stripeAccountId: string; readonly livemode: boolean },
+  scope: {
+    readonly environment: FinancialEnvironment;
+    readonly stripeAccountId: Recorded<StripeAccountId>;
+    readonly livemode: boolean;
+  },
   filter: {
     readonly state: ReadonlyArray<(typeof financialCaseStates)[number]>;
     readonly attributed: 'any' | boolean;

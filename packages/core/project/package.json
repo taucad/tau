@@ -39,11 +39,25 @@
     "./revision-id": "./src/revision-id.ts",
     "./checkout-id": "./src/checkout-id.ts",
     "./chat-id": "./src/chat-id.ts",
+    "./stored-chat-id": "./src/stored-chat-id.ts",
+    "./stored-project-id": "./src/stored-project-id.ts",
     "./chat-history-id": "./src/chat-history-id.ts",
     "./agent-host-id": "./src/agent-host-id.ts",
     "./acp-session-id": "./src/acp-session-id.ts",
     "./workspace-id": "./src/workspace-id.ts",
     "./shell-execution-id": "./src/shell-execution-id.ts",
+    "./model-route-id": "./src/model-route-id.ts",
+    "./model-attempt-id": "./src/model-attempt-id.ts",
+    "./parameter-request-id": "./src/parameter-request-id.ts",
+    "./record-device-id": "./src/record-device-id.ts",
+    "./host-device-id": "./src/host-device-id.ts",
+    "./paired-device-id": "./src/paired-device-id.ts",
+    "./credit-operation-id": "./src/credit-operation-id.ts",
+    "./host-session-id": "./src/host-session-id.ts",
+    "./operation-id": "./src/operation-id.ts",
+    "./measurement-id": "./src/measurement-id.ts",
+    "./placement-request-id": "./src/placement-request-id.ts",
+    "./user-id": "./src/user-id.ts",
     "./cloud-path": "./src/cloud-path.ts",
     "./share-artifact": "./src/share-artifact.ts",
     "./share-direct": "./src/share-direct.ts",
@@ -86,6 +100,16 @@
         "import": "./dist/chat-id.mjs",
         "default": "./dist/chat-id.mjs"
       },
+      "./stored-chat-id": {
+        "types": "./dist/stored-chat-id.d.mts",
+        "import": "./dist/stored-chat-id.mjs",
+        "default": "./dist/stored-chat-id.mjs"
+      },
+      "./stored-project-id": {
+        "types": "./dist/stored-project-id.d.mts",
+        "import": "./dist/stored-project-id.mjs",
+        "default": "./dist/stored-project-id.mjs"
+      },
       "./chat-history-id": {
         "types": "./dist/chat-history-id.d.mts",
         "import": "./dist/chat-history-id.mjs",
@@ -110,6 +134,66 @@
         "types": "./dist/shell-execution-id.d.mts",
         "import": "./dist/shell-execution-id.mjs",
         "default": "./dist/shell-execution-id.mjs"
+      },
+      "./model-attempt-id": {
+        "types": "./dist/model-attempt-id.d.mts",
+        "import": "./dist/model-attempt-id.mjs",
+        "default": "./dist/model-attempt-id.mjs"
+      },
+      "./model-route-id": {
+        "types": "./dist/model-route-id.d.mts",
+        "import": "./dist/model-route-id.mjs",
+        "default": "./dist/model-route-id.mjs"
+      },
+      "./parameter-request-id": {
+        "types": "./dist/parameter-request-id.d.mts",
+        "import": "./dist/parameter-request-id.mjs",
+        "default": "./dist/parameter-request-id.mjs"
+      },
+      "./record-device-id": {
+        "types": "./dist/record-device-id.d.mts",
+        "import": "./dist/record-device-id.mjs",
+        "default": "./dist/record-device-id.mjs"
+      },
+      "./host-device-id": {
+        "types": "./dist/host-device-id.d.mts",
+        "import": "./dist/host-device-id.mjs",
+        "default": "./dist/host-device-id.mjs"
+      },
+      "./paired-device-id": {
+        "types": "./dist/paired-device-id.d.mts",
+        "import": "./dist/paired-device-id.mjs",
+        "default": "./dist/paired-device-id.mjs"
+      },
+      "./credit-operation-id": {
+        "types": "./dist/credit-operation-id.d.mts",
+        "import": "./dist/credit-operation-id.mjs",
+        "default": "./dist/credit-operation-id.mjs"
+      },
+      "./host-session-id": {
+        "types": "./dist/host-session-id.d.mts",
+        "import": "./dist/host-session-id.mjs",
+        "default": "./dist/host-session-id.mjs"
+      },
+      "./operation-id": {
+        "types": "./dist/operation-id.d.mts",
+        "import": "./dist/operation-id.mjs",
+        "default": "./dist/operation-id.mjs"
+      },
+      "./measurement-id": {
+        "types": "./dist/measurement-id.d.mts",
+        "import": "./dist/measurement-id.mjs",
+        "default": "./dist/measurement-id.mjs"
+      },
+      "./placement-request-id": {
+        "types": "./dist/placement-request-id.d.mts",
+        "import": "./dist/placement-request-id.mjs",
+        "default": "./dist/placement-request-id.mjs"
+      },
+      "./user-id": {
+        "types": "./dist/user-id.d.mts",
+        "import": "./dist/user-id.mjs",
+        "default": "./dist/user-id.mjs"
       },
       "./cloud-path": {
         "types": "./dist/cloud-path.d.mts",

@@ -17,6 +17,7 @@ import {
   initializeWorkerForTesting,
   seedTestFileSystem,
 } from '../../test/support/kernel-worker.fixture.js';
+import { runtimeDocumentIdSchema, runtimeRequestIdSchema, runtimeSubscriptionIdSchema } from '#types/runtime-ids.js';
 /* oxlint-enable no-restricted-imports, import/extensions */
 
 const entry = 'main.ts';
@@ -101,13 +102,18 @@ const createWorker = async (options: { preserves: boolean }) => {
     rendered++;
   };
   worker.handleOpenDocument({
-    documentId: 'doc',
+    documentId: runtimeDocumentIdSchema.parse('doc'),
     intent: 0,
     file: createGeometryFile(entry),
     parameters: {},
     watch: true,
   });
-  worker.handleOpenView({ documentId: 'doc', subscriptionId: 'view', requestId: 'initial', view: 'display' });
+  worker.handleOpenView({
+    documentId: runtimeDocumentIdSchema.parse('doc'),
+    subscriptionId: runtimeSubscriptionIdSchema.parse('view'),
+    requestId: runtimeRequestIdSchema.parse('initial'),
+    view: 'display',
+  });
   await vi.waitFor(() => {
     expect(rendered).toBe(1);
   });
@@ -289,13 +295,18 @@ async function openWithResolver(input: {
     rendered++;
   };
   worker.handleOpenDocument({
-    documentId: 'doc',
+    documentId: runtimeDocumentIdSchema.parse('doc'),
     intent: 0,
     file: createGeometryFile(entry),
     parameters: {},
     watch: true,
   });
-  worker.handleOpenView({ documentId: 'doc', subscriptionId: 'view', requestId: 'initial', view: 'display' });
+  worker.handleOpenView({
+    documentId: runtimeDocumentIdSchema.parse('doc'),
+    subscriptionId: runtimeSubscriptionIdSchema.parse('view'),
+    requestId: runtimeRequestIdSchema.parse('initial'),
+    view: 'display',
+  });
   await vi.waitFor(() => {
     expect(input.settled ? input.settled(evaluated) : rendered >= 1).toBe(true);
   });

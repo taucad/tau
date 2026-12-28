@@ -22,6 +22,9 @@ import { reconcileLedger } from '@taucad/api-agent-observability/ledger-reconcil
 import { ledgerSettlements } from '@taucad/api-agent-observability/ledger-settlements';
 import { settlementEvidence } from '@taucad/api-agent-observability/settlement-evidence';
 import { testUserId } from '@taucad/types/testing/user-id.fixture';
+import { exampleId } from '@taucad/ids/testing';
+import { supplierRequestIdSchema } from '@taucad/billing/ledger-ids';
+import { billingSubjectIdSchema, meterContractIdSchema, supplierModelIdSchema } from '@taucad/billing/billing-ids';
 
 const databaseUrl = process.env['BILLING_TEST_DATABASE_URL'];
 if (!databaseUrl) {
@@ -43,7 +46,7 @@ const createFixture = async () => {
   await database
     .insert(user)
     .values({ id: userId, name: 'Settlements owner', email: `${suffix}@test.invalid`, emailVerified: true });
-  qualifiedMeterContracts.set(meterContractId, new Set(['uncached_input:']));
+  qualifiedMeterContracts.set(exampleId(meterContractIdSchema, meterContractId), new Set(['uncached_input:']));
   const policy = validateCommercialPolicy({
     schemaVersion: 1,
     environment,
@@ -87,7 +90,12 @@ const createFixture = async () => {
   const accountId = await ledger.ensureAccountBinding({ environment, authUserId: userId });
   const { purchaseId } = await seedPaidPurchase({ database, accountId, environment, atoms: 1000n });
   await fulfillPaidFixture({ database, ledger, source: 'purchased', accountId, causeId: purchaseId });
-  return { userId, accountId, sku, replica: { schemaVersion: 1, meterContractIds: [meterContractId] } };
+  return {
+    userId,
+    accountId,
+    sku,
+    replica: { schemaVersion: 1, meterContractIds: [exampleId(meterContractIdSchema, meterContractId)] },
+  };
 };
 
 type Fixture = Awaited<ReturnType<typeof createFixture>>;
@@ -100,7 +108,7 @@ const admission = (fixture: Fixture, key: string, projectHint: string | undefine
   requestDigest: `sha256:${key}`,
   requestKeyVersion: 1,
   category: 'llm',
-  modelId: 'settlements-model',
+  modelId: exampleId(supplierModelIdSchema, 'settlements-model'),
   modelDisplayName: 'Settlements Model',
   providerId: 'provider-test',
   activity: 'agent',
@@ -126,7 +134,7 @@ const settle = async (fixture: Fixture, key: string, input: [projectHint: string
   const { operationId, generation } = await admitted(fixture, key, projectHint);
   const receipt = await ledger.terminalizeOperation({
     operationId,
-    accountId: fixture.accountId,
+    accountId: exampleId(billingSubjectIdSchema, fixture.accountId),
     requestDigest: `sha256:${key}`,
     expectedGeneration: generation,
     evidence: {
@@ -134,7 +142,11 @@ const settle = async (fixture: Fixture, key: string, input: [projectHint: string
       usageOccurredAt: new Date(),
       executionStatus: 'succeeded',
       meterItems: [{ dimension: 'uncached_input', tier: null, quantity: tokens }],
-      normalizationEvidence: { version: 'test-v1', providerRequestId: `request-${key}`, fields: {} },
+      normalizationEvidence: {
+        version: 'test-v1',
+        providerRequestId: exampleId(supplierRequestIdSchema, `request-${key}`),
+        fields: {},
+      },
     },
     resolvedAt: new Date(),
   });

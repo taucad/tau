@@ -13,6 +13,8 @@ import process from 'node:process';
 import postgres from 'postgres';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import * as schema from '@taucad/api-database/schema';
+import { exampleId } from '@taucad/ids/testing';
+import { billingSubjectIdSchema } from '@taucad/billing/billing-ids';
 import { BillingPolicyService } from '#billing-policy.service.js';
 import { CreditLedgerService } from '#credit-ledger.service.js';
 import type { TerminalEvidence } from '#credit-ledger.types.js';
@@ -141,7 +143,7 @@ async function main(): Promise<void> {
     result.admitted += 1;
     const identity = {
       operationId: admission.operationId,
-      accountId: account.accountId,
+      accountId: exampleId(billingSubjectIdSchema, account.accountId),
       requestDigest: request.requestDigest,
     };
     if (!(await ledger.markDispatchIntent(admission.operationId, admission.generation))) {

@@ -1,11 +1,10 @@
 import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 import {
-  chatAdmissionKeySchema,
   chatRunAdmissionSchema,
   chatTurnRequestSchema,
-  generateChatAdmissionKey,
   parseChatTurnRequest,
 } from '#schemas/chat-turn-request.schema.js';
+import { chatAdmissionKeySchema, generateChatAdmissionKey } from '#schemas/chat-admission-id.js';
 import type { ChatTurnRequestInput } from '#schemas/chat-turn-request.schema.js';
 import type { MyUIMessage } from '#types/message.types.js';
 import { generateProjectId } from '@taucad/project-core/project-id';

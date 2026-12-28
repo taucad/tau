@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { execFileSync } from 'node:child_process';
 // oxlint-disable-next-line no-restricted-imports -- this test reads the build's own chunk rule.
-import { cloudCoreModulePattern, isIdKindModule, shareCardModulePattern } from './vite.config.js';
+import { chatLogModulePattern, cloudCoreModulePattern, isIdKindModule, shareCardModulePattern } from './vite.config.js';
 import { zooNeutralCloseMessages } from '#cloud/zoo-close-messages.js';
 
 /*
@@ -80,6 +80,26 @@ describe('cloudCoreModulePattern', () => {
     expect(cloudCoreModulePattern.test(`${root}/runtime/app-runtime.ts`)).toBe(false);
     expect(cloudCoreModulePattern.test(`${root}/cloud/root-billing.tsx`)).toBe(false);
     expect(cloudCoreModulePattern.test('/repo/apps/libs/billing-ui/src/db/billing-snapshot-database.ts')).toBe(false);
+  });
+});
+
+describe('chatLogModulePattern', () => {
+  it('should hold the roots that read and fold a chat log only', () => {
+    expect(chatLogModulePattern.test('/repo/packages/agent-host/src/launchers/chat-store.ts')).toBe(true);
+    expect(chatLogModulePattern.test('/repo/packages/agent-host/src/log/event-log-appender.ts')).toBe(true);
+    expect(chatLogModulePattern.test(String.raw`C:\repo\apps\ui\app\machines\chat-projection.logic.ts`)).toBe(true);
+    expect(chatLogModulePattern.test('/repo/packages/agent-host/src/launchers/agent-launcher.ts')).toBe(false);
+    expect(chatLogModulePattern.test('/repo/packages/agent-host/src/log/event-log-appender.test.ts')).toBe(false);
+  });
+
+  it('should name modules that exist', () => {
+    const held = execFileSync('git', ['ls-files', 'packages/agent-host/src', 'apps/ui/app/machines'], {
+      cwd: workspace,
+      encoding: 'utf8',
+    })
+      .split('\n')
+      .filter((path) => chatLogModulePattern.test(join(workspace, path)));
+    expect(held).toHaveLength(3);
   });
 });
 

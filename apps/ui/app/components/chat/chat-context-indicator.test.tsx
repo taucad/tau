@@ -5,6 +5,7 @@ import type { ContextUsageData } from '@taucad/chat';
 import { resolveKernel } from '@taucad/types/constants';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import type { ChatComposerContextValue } from '#hooks/active-chat-provider.js';
+import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
 
 // Mock the unified composer context so the connected `<ChatContextIndicator>`
 // can be exercised without mounting a real provider. The display component
@@ -43,7 +44,7 @@ const createUsageData = (overrides?: Partial<ContextUsageData>): ContextUsageDat
   totalInputTokens: 108_200,
   contextWindow: 200_000,
   percentUsed: 54.1,
-  modelId: 'anthropic-claude-haiku-5.5',
+  modelId: modelRouteIdSchema.parse('anthropic-claude-haiku-5.5'),
   ...overrides,
 });
 

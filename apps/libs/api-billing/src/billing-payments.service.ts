@@ -94,15 +94,71 @@ import {
   user,
 } from '@taucad/api-database/schema';
 import type { UserId } from '@taucad/types/user-id';
+import type {
+  StripeAccountId,
+  StripeChargeId,
+  StripeCheckoutSessionId,
+  StripeCustomerId,
+  StripeInvoiceId,
+  StripeObjectId,
+  StripePaymentIntentId,
+  StripePaymentMethodId,
+  StripePortalConfigurationId,
+  StripeProductId,
+} from '@taucad/billing/stripe-ids';
+import type { Recorded } from '@taucad/billing/recorded-billing-id';
+import type {
+  BillingPeriodId,
+  BillingPolicyId,
+  BillingPurchaseId,
+  BillingSubscriptionId,
+  CustomerBindingId,
+  ProviderLegId,
+  StripeSourceClaimId,
+} from '@taucad/billing/ledger-ids';
+import type { BillingSubjectId, PaymentActionId, PaymentRequestId, ReloadConsentId } from '@taucad/billing/billing-ids';
+import {
+  stripeAccountIdSchema,
+  stripeChargeIdSchema,
+  stripeCheckoutSessionIdSchema,
+  stripeCustomerIdSchema,
+  stripeDisputeIdSchema,
+  stripeInvoiceIdSchema,
+  stripeObjectIdSchema,
+  stripePaymentIntentIdSchema,
+  stripePaymentMethodIdSchema,
+  stripeProductIdSchema,
+  stripeRefundIdSchema,
+  stripeSubscriptionIdSchema,
+  stripeSubscriptionScheduleIdSchema,
+  stripeTaxCalculationIdSchema,
+  stripeTaxTransactionIdSchema,
+  stripePriceIdSchema,
+} from '@taucad/billing/stripe-ids';
+import { recordedBillingId, optionalRecordedBillingId } from '@taucad/billing/recorded-billing-id';
+import {
+  billingPurchaseIdSchema,
+  customerBindingIdSchema,
+  providerLegIdSchema,
+  billingPeriodIdSchema,
+  billingSubscriptionIdSchema,
+  subscriptionOfferIdSchema,
+} from '@taucad/billing/ledger-ids';
+import {
+  billingSubjectIdSchema,
+  paymentActionIdSchema,
+  paymentRequestIdSchema,
+  reloadConsentIdSchema,
+} from '@taucad/billing/billing-ids';
 
 type Database = DatabaseService['database'];
 type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0];
-type ActionRequest = { readonly requestId: string; readonly returnPath: string };
+type ActionRequest = { readonly requestId: PaymentRequestId; readonly returnPath: string };
 type PortalRequest = ActionRequest & { readonly flow?: 'subscription_cancel' };
 type TopupRequest = ActionRequest & { readonly amountMinor: string; readonly method: 'saved_card' | 'checkout' };
 type ReloadConsentRequest = ActionRequest & { readonly taxLocationRevision?: string };
 export type SubscriptionOfferView = {
-  readonly subscriptionId: string;
+  readonly subscriptionId: Recorded<BillingSubscriptionId>;
   readonly current: PaymentOfferSnapshot;
   readonly future?: {
     readonly effectivePeriodStart: string;
@@ -113,13 +169,13 @@ export type SubscriptionOfferView = {
 };
 export type PrepareRenewalOfferInput = {
   readonly environment: FinancialEnvironment;
-  readonly accountId: string;
-  readonly subscriptionId: string;
-  readonly policyId: string;
+  readonly accountId: Recorded<BillingSubjectId>;
+  readonly subscriptionId: Recorded<BillingSubscriptionId>;
+  readonly policyId: Recorded<BillingPolicyId>;
   readonly effectivePeriodStart: Date;
   readonly disclosedAt: Date;
   readonly disclosureEvidence: Record<string, unknown>;
-  readonly requestId: string;
+  readonly requestId: PaymentRequestId;
 };
 const reconciledSourceTypes = new Set(reconciledStripeSourceTypes);
 
@@ -156,9 +212,9 @@ type SourceClaim = {
   readonly id: string;
   readonly generation: bigint;
   readonly sourceType: string;
-  readonly sourceId: string;
+  readonly sourceId: Recorded<StripeObjectId>;
   readonly environment: FinancialEnvironment;
-  readonly stripeAccountId: string;
+  readonly stripeAccountId: Recorded<StripeAccountId>;
   readonly livemode: boolean;
   readonly sourceAcceptedAt?: Date;
   /** Highest delivery attempt among the claimed inbox events; paces retries of a source that stays pending. */
@@ -180,22 +236,26 @@ type ProviderLegClaim = { readonly leg: typeof billingProviderLeg.$inferSelect; 
 
 export type BillingPaymentsConfig = {
   readonly environment: FinancialEnvironment;
-  readonly stripeAccountId: string;
+  readonly stripeAccountId: Recorded<StripeAccountId>;
   readonly livemode: boolean;
   readonly uiOrigin: string;
   /** The Customer Portal configuration every session uses; absent or empty uses the account's default configuration. */
-  readonly portalConfigurationId?: string;
+  readonly portalConfigurationId?: Recorded<StripePortalConfigurationId>;
   readonly webhookSecret: string;
   // oxlint-disable-next-line typescript/no-restricted-types -- null structurally disables collection
   readonly collection: BillingCollection | null;
 };
 
-type Owner = { readonly ownerId: UserId; readonly accountId: string; readonly subjectId: string };
+type Owner = {
+  readonly ownerId: UserId;
+  readonly accountId: Recorded<BillingSubjectId>;
+  readonly subjectId: Recorded<BillingSubjectId>;
+};
 
 export type CashQualificationResult =
   | {
       readonly status: 'qualified';
-      readonly sourceClaimId: string;
+      readonly sourceClaimId: Recorded<StripeSourceClaimId>;
       readonly sourceGeneration: bigint;
       readonly projectionDigest: string;
       readonly principalLossMinor: bigint;
@@ -215,22 +275,22 @@ type UnclaimedCashProjection = {
 export type BillingCashQualification = {
   releaseQualifiedClaim(input: {
     readonly environment: FinancialEnvironment;
-    readonly stripeAccountId: string;
+    readonly stripeAccountId: Recorded<StripeAccountId>;
     readonly livemode: boolean;
-    readonly sourceClaimId: string;
+    readonly sourceClaimId: Recorded<StripeSourceClaimId>;
     readonly sourceGeneration: bigint;
     readonly reason: string;
   }): Promise<void>;
   qualifyInitialPayment(input: {
     readonly environment: FinancialEnvironment;
-    readonly accountId: string;
-    readonly causeId: string;
+    readonly accountId: Recorded<BillingSubjectId>;
+    readonly causeId: Recorded<BillingPurchaseId | BillingPeriodId>;
     readonly source: 'plan' | 'purchased';
-    readonly stripeAccountId: string;
+    readonly stripeAccountId: Recorded<StripeAccountId>;
     readonly livemode: boolean;
-    readonly customerId: string;
-    readonly paymentIntentId: string;
-    readonly chargeId: string;
+    readonly customerId: Recorded<StripeCustomerId>;
+    readonly paymentIntentId: Recorded<StripePaymentIntentId>;
+    readonly chargeId: Recorded<StripeChargeId>;
     readonly currency: string;
     readonly originalPrincipalMinor: bigint;
     readonly originalTaxMinor: bigint;
@@ -239,7 +299,7 @@ export type BillingCashQualification = {
   /** Applies what Stripe now reports for a fulfilled charge; absent in compositions without a cash service. */
   reconcileCharge?(input: {
     readonly environment: FinancialEnvironment;
-    readonly chargeId: string;
+    readonly chargeId: Recorded<StripeChargeId>;
     readonly maximumRefundPages: number;
   }): Promise<{ readonly status: 'applied' | 'no_cause' | 'pending' | 'attention' }>;
 };
@@ -269,7 +329,7 @@ export type BillingRecoveryNoticeTransport = {
   deliver(input: {
     readonly kind: string;
     /** The notice row's account, whose active owner receives it. */
-    readonly accountId: string;
+    readonly accountId: Recorded<BillingSubjectId>;
     readonly payload: Record<string, unknown>;
     readonly dedupeKey: string;
   }): Promise<{ readonly receipt: string }>;
@@ -281,7 +341,7 @@ export type BillingRecoveryNoticeTransport = {
  * a `billing.alert` naming the account. The grace period is unchanged (ruling E1).
  */
 export class RecoveryNoticeUndeliverableError extends Error {
-  public constructor(public readonly accountId: string) {
+  public constructor(public readonly accountId: Recorded<BillingSubjectId>) {
     super(`Recovery notice owner address for ${accountId} is undeliverable`);
     this.name = 'RecoveryNoticeUndeliverableError';
   }
@@ -344,7 +404,10 @@ export class BillingPaymentsService {
     }
     const effective = await this.policy.selectEffectivePolicy({
       environment: this.config.environment,
-      replica: { schemaVersion: 1, meterContractIds: [...qualifiedMeterContracts.keys()] },
+      replica: {
+        schemaVersion: 1,
+        meterContractIds: [...qualifiedMeterContracts.keys()],
+      },
     });
     const controls = effective.policy.autoReload;
     const offer = effective.policy.offers.find((candidate) => candidate.kind === 'top_up');
@@ -355,7 +418,7 @@ export class BillingPaymentsService {
     const customer = await retrieveStripeBillingCustomer(this.sourceStripe, binding.stripeCustomerId);
     const location = qualifyReloadCustomerLocation({
       accountId: owner.accountId,
-      customerBindingId: binding.id,
+      customerBindingId: recordedBillingId(customerBindingIdSchema, binding.id),
       customerId: binding.stripeCustomerId,
       livemode: this.config.livemode,
       customer,
@@ -368,23 +431,26 @@ export class BillingPaymentsService {
     // The durable leg owns the single Tax Calculation POST; the consent record is written only afterwards.
     const calculationId = await this.claimReloadTaxCalculation({
       accountId: owner.accountId,
-      customerBindingId: binding.id,
+      customerBindingId: recordedBillingId(customerBindingIdSchema, binding.id),
       customerId: binding.stripeCustomerId,
       reloadConsentId: null,
-      requestId: `reload-consent-tax:${digest({
-        accountId: owner.accountId,
-        customerBindingId: binding.id,
-        requestId: input.requestId,
-        principalMinor: controls.principalMinor,
-        locationRevision: location.revision,
-      })}`,
+      requestId: recordedBillingId(
+        paymentRequestIdSchema,
+        `reload-consent-tax:${digest({
+          accountId: owner.accountId,
+          customerBindingId: binding.id,
+          requestId: input.requestId,
+          principalMinor: controls.principalMinor,
+          locationRevision: location.revision,
+        })}`,
+      ),
       reference: taxReference,
       principalMinor: Number(controls.principalMinor),
       productId: this.config.collection.topupProductId,
       locationRevision: location.revision,
     });
     const taxSource = await fetchStripeTaxCalculationEvidence(this.sourceStripe, {
-      calculationId,
+      calculationId: recordedBillingId(stripeTaxCalculationIdSchema, calculationId),
       maximumLinePages: 10,
     });
     const qualified = qualifyReloadTaxCalculation({
@@ -502,7 +568,10 @@ export class BillingPaymentsService {
       });
     const effective = await this.policy.selectEffectivePolicy({
       environment: this.config.environment,
-      replica: { schemaVersion: 1, meterContractIds: [...qualifiedMeterContracts.keys()] },
+      replica: {
+        schemaVersion: 1,
+        meterContractIds: [...qualifiedMeterContracts.keys()],
+      },
     });
     const offer = effective.policy.offers.find((candidate) => candidate.kind === 'top_up');
     if (offer === undefined) throw new Error('Top-up offer is unavailable');
@@ -517,10 +586,10 @@ export class BillingPaymentsService {
       input.method === 'saved_card'
         ? await this.quoteSavedCardTax({
             accountId: owner.accountId,
-            customerBindingId: binding.id,
+            customerBindingId: recordedBillingId(customerBindingIdSchema, binding.id),
             customerId: binding.stripeCustomerId,
             principalMinor: Number(principal),
-            productId: this.config.collection?.topupProductId ?? '',
+            productId: recordedBillingId(stripeProductIdSchema, this.config.collection?.topupProductId ?? ''),
             requestId: input.requestId,
           })
         : undefined;
@@ -602,7 +671,7 @@ export class BillingPaymentsService {
         nextAttemptAt: new Date(),
       });
     });
-    return this.getAction(userId, actionId).catch(async () => {
+    return this.getAction(userId, paymentActionIdSchema.parse(actionId)).catch(async () => {
       const concurrent = await this.findOwnedPurchaseByRequest(owner.accountId, purpose, input.requestId);
       if (concurrent !== undefined) return this.purchaseToWire(owner, concurrent);
       const current = await this.findActivePurchase(owner.accountId);
@@ -615,7 +684,7 @@ export class BillingPaymentsService {
     });
   }
 
-  public async confirmAction(userId: UserId, actionId: string): Promise<WirePaymentAction> {
+  public async confirmAction(userId: UserId, actionId: PaymentActionId): Promise<WirePaymentAction> {
     this.assertCollectionEnabled();
     const owner = await this.resolveOwner(userId);
     const consent = await this.databaseService.database
@@ -671,9 +740,12 @@ export class BillingPaymentsService {
       });
       if (result.kind === 'payment_intent')
         await this.reconcilePurchase(owner.accountId, actionId, result.object.id, undefined, {
-          providerLegId: claimed.id,
-          customerBindingId: claimed.customerBindingId,
-          expectedPaymentMethodId: claimed.expectedPaymentMethodId,
+          providerLegId: recordedBillingId(providerLegIdSchema, claimed.id),
+          customerBindingId: recordedBillingId(customerBindingIdSchema, claimed.customerBindingId),
+          expectedPaymentMethodId:
+            claimed.expectedPaymentMethodId === undefined
+              ? undefined
+              : recordedBillingId(stripePaymentMethodIdSchema, claimed.expectedPaymentMethodId),
         });
     }
     return this.getAction(userId, actionId);
@@ -686,7 +758,7 @@ export class BillingPaymentsService {
    * @param actionId - The id a confirm or recover was called with.
    * @returns `true` for the account's own reload consent; `false` otherwise, including for an account with no owner.
    */
-  public async isReloadConsentAction(userId: UserId, actionId: string): Promise<boolean> {
+  public async isReloadConsentAction(userId: UserId, actionId: PaymentActionId): Promise<boolean> {
     const owner = await this.findOwner(userId);
     if (owner === undefined) return false;
     const rows = await this.databaseService.database
@@ -710,7 +782,7 @@ export class BillingPaymentsService {
     return rows[0] === undefined ? undefined : this.reloadConsentToWire(owner, rows[0]);
   }
 
-  public async revokeReloadConsent(userId: UserId, consentId: string): Promise<WireAutoReloadConsent> {
+  public async revokeReloadConsent(userId: UserId, consentId: ReloadConsentId): Promise<WireAutoReloadConsent> {
     const owner = await this.resolveOwner(userId);
     const rows = await this.databaseService.database
       .update(billingReloadConsent)
@@ -738,7 +810,10 @@ export class BillingPaymentsService {
     }
     const effective = await this.policy.selectEffectivePolicy({
       environment: input.environment,
-      replica: { schemaVersion: 1, meterContractIds: [...qualifiedMeterContracts.keys()] },
+      replica: {
+        schemaVersion: 1,
+        meterContractIds: [...qualifiedMeterContracts.keys()],
+      },
     });
     if (effective.policyId !== input.policyId) throw new ConflictException({ code: 'renewal_policy_not_approved' });
     const offer = effective.policy.offers.find((candidate) => candidate.kind === 'pro_monthly');
@@ -881,13 +956,16 @@ export class BillingPaymentsService {
           'subscription_schedule',
           createRequest,
         );
-        let scheduleId = existingScheduleId ?? createClaim.providerObjectId ?? undefined;
+        let scheduleId = optionalRecordedBillingId(
+          stripeSubscriptionScheduleIdSchema,
+          existingScheduleId ?? createClaim.providerObjectId,
+        );
         if (scheduleId === undefined && createClaim.mayDispatch) {
           const created = await createStripeSubscriptionScheduleOnce(this.stripe, {
-            subscriptionId: owned.stripeSubscriptionId,
+            subscriptionId: recordedBillingId(stripeSubscriptionIdSchema, owned.stripeSubscriptionId),
             idempotencyKey: createClaim.idempotencyKey,
           });
-          scheduleId = created.id;
+          scheduleId = recordedBillingId(stripeSubscriptionScheduleIdSchema, created.id);
         }
         if (scheduleId === undefined) throw new ConflictException({ code: 'renewal_schedule_outcome_unknown' });
         await this.finishRenewalLeg(createClaim, scheduleId);
@@ -895,11 +973,11 @@ export class BillingPaymentsService {
         const current = paymentOfferSnapshotSchema.parse(owned.offerSnapshot);
         const updateRequest = {
           scheduleId,
-          subscriptionOfferId: row.id,
+          subscriptionOfferId: recordedBillingId(subscriptionOfferIdSchema, row.id),
           currentStart: remote.items.data[0]?.current_period_start ?? 0,
           effectivePeriodStart: Math.floor(row.effectivePeriodStart.getTime() / 1000),
-          currentPriceId: current.stripePriceId ?? '',
-          futurePriceId: row.stripePriceId,
+          currentPriceId: recordedBillingId(stripePriceIdSchema, current.stripePriceId ?? ''),
+          futurePriceId: recordedBillingId(stripePriceIdSchema, row.stripePriceId),
         };
         const updateClaim = await this.claimRenewalLeg(
           row,
@@ -946,7 +1024,10 @@ export class BillingPaymentsService {
     return result;
   }
 
-  public async getSubscriptionOffer(userId: UserId, subscriptionId: string): Promise<SubscriptionOfferView> {
+  public async getSubscriptionOffer(
+    userId: UserId,
+    subscriptionId: Recorded<BillingSubscriptionId>,
+  ): Promise<SubscriptionOfferView> {
     const owner = await this.resolveOwner(userId);
     const owned = await this.databaseService.database
       .select()
@@ -982,7 +1063,7 @@ export class BillingPaymentsService {
     };
   }
 
-  public async cancelAction(userId: UserId, actionId: string): Promise<WirePaymentAction> {
+  public async cancelAction(userId: UserId, actionId: PaymentActionId): Promise<WirePaymentAction> {
     const owner = await this.resolveOwner(userId);
     // A hosted Checkout the customer walked away from is closed at Stripe first, so it can never be paid later.
     const [checkoutLeg] = await this.databaseService.database
@@ -1008,7 +1089,7 @@ export class BillingPaymentsService {
           })
           .where(eq(billingProviderLeg.id, checkoutLeg.id));
         await expireStripeCheckoutSession(this.stripe, {
-          sessionId: session.id,
+          sessionId: recordedBillingId(stripeCheckoutSessionIdSchema, session.id),
           idempotencyKey: `${checkoutLeg.id}:cancel-expire`,
         });
         session = await this.sourceStripe.checkout.sessions.retrieve(session.id);
@@ -1043,7 +1124,7 @@ export class BillingPaymentsService {
     return this.getAction(userId, actionId);
   }
 
-  public async recoverAction(userId: UserId, actionId: string): Promise<WirePaymentAction> {
+  public async recoverAction(userId: UserId, actionId: PaymentActionId): Promise<WirePaymentAction> {
     this.assertCollectionEnabled();
     const owner = await this.resolveOwner(userId);
     const [setupConsent] = await this.databaseService.database
@@ -1109,21 +1190,24 @@ export class BillingPaymentsService {
         .returning({ id: billingProviderLeg.id });
       if (claimed[0] !== undefined)
         await cancelStripePaymentIntent(this.stripe, {
-          paymentIntentId: original.providerObjectId,
+          paymentIntentId: recordedBillingId(stripePaymentIntentIdSchema, original.providerObjectId),
           idempotencyKey: cancellationKey,
         });
     }
-    const cancellationEvidence = await retrieveStripePaymentEvidence(this.sourceStripe, original.providerObjectId);
+    const cancellationEvidence = await retrieveStripePaymentEvidence(
+      this.sourceStripe,
+      recordedBillingId(stripePaymentIntentIdSchema, original.providerObjectId),
+    );
     if (
       !isConclusiveNoCharge(cancellationEvidence, {
-        customerId: binding[0].stripeCustomerId,
-        customerBindingId: original.customerBindingId,
+        customerId: recordedBillingId(stripeCustomerIdSchema, binding[0].stripeCustomerId),
+        customerBindingId: recordedBillingId(customerBindingIdSchema, original.customerBindingId),
         grossMinor: Number(exactPaymentOfferTotals(offer).grossMinor),
         livemode: offer.livemode,
-        paymentIntentId: original.providerObjectId,
+        paymentIntentId: recordedBillingId(stripePaymentIntentIdSchema, original.providerObjectId),
         paymentMethodId: paymentMethodId(original.request),
-        providerLegId: original.id,
-        purchaseId: purchase.id,
+        providerLegId: recordedBillingId(providerLegIdSchema, original.id),
+        purchaseId: recordedBillingId(billingPurchaseIdSchema, purchase.id),
       })
     ) {
       await this.databaseService.database
@@ -1266,7 +1350,10 @@ export class BillingPaymentsService {
     }
     const effective = await this.policy.selectEffectivePolicy({
       environment: this.config.environment,
-      replica: { schemaVersion: 1, meterContractIds: [...qualifiedMeterContracts.keys()] },
+      replica: {
+        schemaVersion: 1,
+        meterContractIds: [...qualifiedMeterContracts.keys()],
+      },
     });
     const offer = effective.policy.offers.find((candidate) => candidate.kind === 'pro_monthly');
     if (offer === undefined) throw new Error('Monthly offer is unavailable');
@@ -1541,7 +1628,7 @@ export class BillingPaymentsService {
     return this.portalToWire(owner, stored, result.object.url);
   }
 
-  public async getAction(userId: UserId, actionId: string): Promise<WirePaymentAction> {
+  public async getAction(userId: UserId, actionId: Recorded<PaymentActionId>): Promise<WirePaymentAction> {
     const owner = await this.resolveOwner(userId);
     const purchase = await this.databaseService.database
       .select()
@@ -1758,12 +1845,15 @@ export class BillingPaymentsService {
           const consent = await this.ownedReloadConsent(leg.accountId, leg.reloadConsentId);
           const customer = await this.ownedCustomer(leg.accountId, consent.customerBindingId);
           const qualification = qualifyReloadSetup({
-            consentId: consent.id,
+            consentId: recordedBillingId(reloadConsentIdSchema, consent.id),
             consentVersion: consent.version,
             customerId: customer.stripeCustomerId,
             livemode: this.config.livemode,
-            providerLegId: leg.id,
-            source: await retrieveStripeSetupEvidence(this.sourceStripe, leg.providerObjectId),
+            providerLegId: recordedBillingId(providerLegIdSchema, leg.id),
+            source: await retrieveStripeSetupEvidence(
+              this.sourceStripe,
+              recordedBillingId(stripeCheckoutSessionIdSchema, leg.providerObjectId),
+            ),
           });
           if (qualification.status !== 'qualified') {
             await this.releaseProviderLegClaim(leg.id, leaseUntil, qualification.reason);
@@ -1780,7 +1870,7 @@ export class BillingPaymentsService {
                 setupIntentId: qualification.setupIntentId,
                 paymentMethodId: qualification.paymentMethodId,
                 paymentMethod: {
-                  id: qualification.paymentMethodId,
+                  id: stripePaymentMethodIdSchema.parse(qualification.paymentMethodId),
                   brand: qualification.brand,
                   last4: qualification.last4,
                 },
@@ -1861,8 +1951,8 @@ export class BillingPaymentsService {
             recovered.object.object.id,
             undefined,
             {
-              providerLegId: leg.id,
-              customerBindingId: leg.customerBindingId,
+              providerLegId: recordedBillingId(providerLegIdSchema, leg.id),
+              customerBindingId: recordedBillingId(customerBindingIdSchema, leg.customerBindingId),
               expectedPaymentMethodId: paymentMethodId(leg.request),
             },
             { id: leg.id, leaseUntil },
@@ -1993,7 +2083,7 @@ export class BillingPaymentsService {
         // Stripe closes a Session at its own `expires_at`; only a Session still open needs the write.
         if (session.status === 'open') {
           await expireStripeCheckoutSession(this.stripe, {
-            sessionId: leg.providerObjectId,
+            sessionId: recordedBillingId(stripeCheckoutSessionIdSchema, leg.providerObjectId),
             idempotencyKey: `expire:${leg.id}`,
           });
           session = await this.sourceStripe.checkout.sessions.retrieve(leg.providerObjectId);
@@ -2063,14 +2153,15 @@ export class BillingPaymentsService {
     pending: string[];
     failed: string[];
     abandoned: string[];
-    undeliverable: Array<{ readonly notice: string; readonly accountId: string }>;
+    undeliverable: Array<{ readonly notice: string; readonly accountId: Recorded<BillingSubjectId> }>;
   }> {
+    const undeliverable: Array<{ readonly notice: string; readonly accountId: Recorded<BillingSubjectId> }> = [];
     const result = {
       processed: [] as string[],
       pending: [] as string[],
       failed: [] as string[],
       abandoned: [] as string[],
-      undeliverable: [] as Array<{ readonly notice: string; readonly accountId: string }>,
+      undeliverable,
     };
     if (input.environment !== this.config.environment || input.limit < 1 || input.limit > 100) {
       throw new RangeError('Invalid notice recovery scope');
@@ -2117,7 +2208,7 @@ export class BillingPaymentsService {
       try {
         const delivered = await this.noticeTransport.deliver({
           kind: claim.kind,
-          accountId: claim.accountId,
+          accountId: recordedBillingId(billingSubjectIdSchema, claim.accountId),
           payload: claim.payload,
           dedupeKey: claim.dedupeKey,
         });
@@ -2169,7 +2260,10 @@ export class BillingPaymentsService {
           if (parked[0] === undefined) {
             result.failed.push(claim.id);
           } else {
-            result.undeliverable.push({ notice: claim.id, accountId: claim.accountId });
+            result.undeliverable.push({
+              notice: claim.id,
+              accountId: recordedBillingId(billingSubjectIdSchema, claim.accountId),
+            });
           }
           continue;
         }
@@ -2207,7 +2301,7 @@ export class BillingPaymentsService {
 
   public async requestEnterpriseVatInvoice(
     userId: UserId,
-    input: { readonly requestId: string; readonly invoiceId: string },
+    input: { readonly requestId: PaymentRequestId; readonly invoiceId: StripeInvoiceId },
   ): Promise<FinancialCaseAnswer> {
     return this.tax.requestOwnedEnterpriseVatInvoice({
       environment: this.config.environment,
@@ -2249,10 +2343,10 @@ export class BillingPaymentsService {
         paymentIntentId,
         undefined,
         {
-          providerLegId: leg.id,
-          customerBindingId: leg.customerBindingId,
+          providerLegId: recordedBillingId(providerLegIdSchema, leg.id),
+          customerBindingId: recordedBillingId(customerBindingIdSchema, leg.customerBindingId),
           expectedPaymentMethodId: paymentMethodId(leg.request),
-          checkoutSessionId: session.id,
+          checkoutSessionId: recordedBillingId(stripeCheckoutSessionIdSchema, session.id),
         },
         { id: leg.id, leaseUntil },
       );
@@ -2505,12 +2599,12 @@ export class BillingPaymentsService {
   }
 
   private async quoteSavedCardTax(input: {
-    readonly accountId: string;
-    readonly customerBindingId: string;
-    readonly customerId: string;
+    readonly accountId: Recorded<BillingSubjectId>;
+    readonly customerBindingId: Recorded<CustomerBindingId>;
+    readonly customerId: Recorded<StripeCustomerId>;
     readonly principalMinor: number;
-    readonly productId: string;
-    readonly requestId: string;
+    readonly productId: Recorded<StripeProductId>;
+    readonly requestId: PaymentRequestId;
   }): Promise<{
     readonly taxMinor: number;
     readonly grossMinor: number;
@@ -2531,14 +2625,14 @@ export class BillingPaymentsService {
       customerBindingId: input.customerBindingId,
       customerId: input.customerId,
       reloadConsentId: null,
-      requestId: `manual-tax:${input.requestId}`,
+      requestId: recordedBillingId(paymentRequestIdSchema, `manual-tax:${input.requestId}`),
       reference,
       principalMinor: input.principalMinor,
       productId: input.productId,
       locationRevision: location.revision,
     });
     const source = await fetchStripeTaxCalculationEvidence(this.sourceStripe, {
-      calculationId,
+      calculationId: recordedBillingId(stripeTaxCalculationIdSchema, calculationId),
       maximumLinePages: 10,
     });
     const qualified = qualifyReloadTaxCalculation({
@@ -2633,7 +2727,7 @@ export class BillingPaymentsService {
     let transactionId = intent.leg.providerObjectId;
     if (intent.dispatch) {
       const created = await createStripeTaxTransactionOnce(this.stripe, {
-        calculationId,
+        calculationId: recordedBillingId(stripeTaxCalculationIdSchema, calculationId),
         reference,
         postedAt,
         idempotencyKey: intent.leg.idempotencyKey,
@@ -2647,7 +2741,7 @@ export class BillingPaymentsService {
     }
     if (transactionId === null) throw new ConflictException({ code: 'tax_transaction_identity_missing' });
     const evidence = await fetchStripeTaxTransactionEvidence(this.sourceStripe, {
-      transactionId,
+      transactionId: recordedBillingId(stripeTaxTransactionIdSchema, transactionId),
       maximumLinePages: 10,
     });
     if (evidence.transaction.reference !== reference) {
@@ -2661,15 +2755,15 @@ export class BillingPaymentsService {
    * calculation identity. A dispatched leg whose identity was never persisted stays unknown and never POSTs again.
    */
   private async claimReloadTaxCalculation(input: {
-    readonly accountId: string;
-    readonly customerBindingId: string;
-    readonly customerId: string;
+    readonly accountId: Recorded<BillingSubjectId>;
+    readonly customerBindingId: Recorded<CustomerBindingId>;
+    readonly customerId: Recorded<StripeCustomerId>;
     // oxlint-disable-next-line typescript/no-restricted-types -- the consent leg has no consent row yet.
-    readonly reloadConsentId: string | null;
-    readonly requestId: string;
+    readonly reloadConsentId: Recorded<ReloadConsentId> | null;
+    readonly requestId: Recorded<PaymentRequestId>;
     readonly reference: string;
     readonly principalMinor: number;
-    readonly productId: string;
+    readonly productId: Recorded<StripeProductId>;
     readonly locationRevision: string;
   }): Promise<string> {
     const request: Record<string, unknown> = {
@@ -2844,8 +2938,8 @@ export class BillingPaymentsService {
     const customer = await this.ownedCustomer(accountId, consent.customerBindingId);
     const remoteCustomer = await retrieveStripeBillingCustomer(this.sourceStripe, customer.stripeCustomerId);
     const location = qualifyReloadCustomerLocation({
-      accountId,
-      customerBindingId: consent.customerBindingId,
+      accountId: recordedBillingId(billingSubjectIdSchema, accountId),
+      customerBindingId: recordedBillingId(customerBindingIdSchema, consent.customerBindingId),
       customerId: customer.stripeCustomerId,
       livemode: this.config.livemode,
       customer: remoteCustomer,
@@ -2872,18 +2966,18 @@ export class BillingPaymentsService {
     })}`;
     const reference = `automatic:${taxRequestId}`;
     const calculationId = await this.claimReloadTaxCalculation({
-      accountId,
-      customerBindingId: consent.customerBindingId,
+      accountId: recordedBillingId(billingSubjectIdSchema, accountId),
+      customerBindingId: recordedBillingId(customerBindingIdSchema, consent.customerBindingId),
       customerId: customer.stripeCustomerId,
-      reloadConsentId: consent.id,
-      requestId: taxRequestId,
+      reloadConsentId: recordedBillingId(reloadConsentIdSchema, consent.id),
+      requestId: recordedBillingId(paymentRequestIdSchema, taxRequestId),
       reference,
       principalMinor: Number(consent.principalMinor),
       productId: this.config.collection.topupProductId,
       locationRevision: location.revision,
     });
     const taxSource = await fetchStripeTaxCalculationEvidence(this.sourceStripe, {
-      calculationId,
+      calculationId: recordedBillingId(stripeTaxCalculationIdSchema, calculationId),
       maximumLinePages: 10,
     });
     const tax = qualifyReloadTaxCalculation({
@@ -2939,7 +3033,11 @@ export class BillingPaymentsService {
     const automaticStartedAt = new Date();
     const inserted = await this.databaseService.database.transaction(async (tx) => {
       await this.lockPaymentAccount(tx, accountId);
-      await assertCollectionNotSpendBlocked(tx, this.config.environment, accountId);
+      await assertCollectionNotSpendBlocked(
+        tx,
+        this.config.environment,
+        recordedBillingId(billingSubjectIdSchema, accountId),
+      );
       const [lockedAccount] = await tx
         .select()
         .from(creditAccount)
@@ -3063,7 +3161,11 @@ export class BillingPaymentsService {
   ): Promise<void> {
     const allowed = await this.databaseService.database.transaction(async (tx) => {
       await this.lockPaymentAccount(tx, accountId);
-      await assertCollectionNotSpendBlocked(tx, this.config.environment, accountId);
+      await assertCollectionNotSpendBlocked(
+        tx,
+        this.config.environment,
+        recordedBillingId(billingSubjectIdSchema, accountId),
+      );
       // Read the consent in any state: a revoked one is the permanent reason that must close the purchase below.
       const [consent] = await tx
         .select()
@@ -3459,9 +3561,9 @@ export class BillingPaymentsService {
           id: row.id,
           generation,
           sourceType: row.sourceType,
-          sourceId: row.sourceId,
+          sourceId: recordedBillingId(stripeObjectIdSchema, row.sourceId),
           environment: row.environment as FinancialEnvironment,
-          stripeAccountId: row.stripeAccountId,
+          stripeAccountId: recordedBillingId(stripeAccountIdSchema, row.stripeAccountId),
           livemode: row.livemode,
           sourceAcceptedAt,
           hasFailureEvent,
@@ -3482,18 +3584,24 @@ export class BillingPaymentsService {
       if (claim.sourceType === 'charge') {
         chargeId = claim.sourceId;
       } else if (claim.sourceType === 'refund') {
-        const refund = await retrieveStripeRefund(this.sourceStripe, claim.sourceId);
+        const refund = await retrieveStripeRefund(
+          this.sourceStripe,
+          recordedBillingId(stripeRefundIdSchema, claim.sourceId),
+        );
         chargeId = stripeObjectId(refund.charge);
         stripeStatus = refund.status ?? undefined;
       } else {
-        const dispute = await retrieveStripeDispute(this.sourceStripe, claim.sourceId);
+        const dispute = await retrieveStripeDispute(
+          this.sourceStripe,
+          recordedBillingId(stripeDisputeIdSchema, claim.sourceId),
+        );
         chargeId = stripeObjectId(dispute.charge);
         stripeStatus = dispute.status;
       }
       if (chargeId === undefined) return { kind: 'idle', reason: 'no_charge_reference', stripeStatus };
       const applied = await this.cash.reconcileCharge({
         environment: this.config.environment,
-        chargeId,
+        chargeId: recordedBillingId(stripeChargeIdSchema, chargeId),
         maximumRefundPages: 10,
       });
       // `attention` finishes the source: the cash scan holds the account-scoped case until an operator acts.
@@ -3502,7 +3610,10 @@ export class BillingPaymentsService {
         : settledSource(stripeStatus);
     }
     if (claim.sourceType === 'payment_intent') {
-      const source = await retrieveStripePaymentEvidence(this.sourceStripe, claim.sourceId);
+      const source = await retrieveStripePaymentEvidence(
+        this.sourceStripe,
+        recordedBillingId(stripePaymentIntentIdSchema, claim.sourceId),
+      );
       const stripeStatus = source.paymentIntent.status;
       const providerLegId = source.paymentIntent.metadata['tau_provider_leg_id'];
       // Invoice and dashboard PaymentIntents carry no Tau leg; their invoices or the cash scan own them.
@@ -3535,16 +3646,19 @@ export class BillingPaymentsService {
         (leg.kind === 'payment_intent' && leg.providerObjectId !== claim.sourceId)
       )
         return this.unownedSourceOutcome({
-          customerId: stripeObjectId(source.paymentIntent.customer),
+          customerId: optionalRecordedBillingId(stripeCustomerIdSchema, stripeObjectId(source.paymentIntent.customer)),
           ownerLookup: { legId: providerLegId },
           waitingReason: 'leg_not_visible',
           stripeStatus,
         });
       const outcome = await this.reconcilePurchase(leg.accountId, leg.purchaseId, claim.sourceId, claim, {
-        providerLegId: leg.id,
-        customerBindingId: leg.customerBindingId,
+        providerLegId: recordedBillingId(providerLegIdSchema, leg.id),
+        customerBindingId: recordedBillingId(customerBindingIdSchema, leg.customerBindingId),
         expectedPaymentMethodId: paymentMethodId(leg.request),
-        checkoutSessionId: leg.kind === 'checkout_payment' ? (leg.providerObjectId ?? undefined) : undefined,
+        checkoutSessionId: optionalRecordedBillingId(
+          stripeCheckoutSessionIdSchema,
+          leg.kind === 'checkout_payment' ? leg.providerObjectId : undefined,
+        ),
       });
       return { stripeStatus, ...outcome };
     }
@@ -3572,7 +3686,7 @@ export class BillingPaymentsService {
         };
       if (leg === undefined || session.client_reference_id !== (leg.purchaseId ?? leg.subscriptionId))
         return this.unownedSourceOutcome({
-          customerId: stripeObjectId(session.customer),
+          customerId: optionalRecordedBillingId(stripeCustomerIdSchema, stripeObjectId(session.customer)),
           ownerLookup: { checkoutSessionId: claim.sourceId },
           waitingReason: 'leg_not_visible',
           stripeStatus,
@@ -3586,10 +3700,10 @@ export class BillingPaymentsService {
         typeof session.payment_intent === 'string' ? session.payment_intent : session.payment_intent?.id;
       if (leg.purchaseId !== null && paymentIntentId !== null && paymentIntentId !== undefined) {
         const outcome = await this.reconcilePurchase(leg.accountId, leg.purchaseId, paymentIntentId, claim, {
-          providerLegId: leg.id,
-          customerBindingId: leg.customerBindingId,
+          providerLegId: recordedBillingId(providerLegIdSchema, leg.id),
+          customerBindingId: recordedBillingId(customerBindingIdSchema, leg.customerBindingId),
           expectedPaymentMethodId: paymentMethodId(leg.request),
-          checkoutSessionId: leg.providerObjectId ?? undefined,
+          checkoutSessionId: optionalRecordedBillingId(stripeCheckoutSessionIdSchema, leg.providerObjectId),
         });
         return { ...outcome, stripeStatus };
       }
@@ -3679,7 +3793,7 @@ export class BillingPaymentsService {
       const accountId = ownedSubscription?.accountId;
       if (!accountId)
         return this.unownedSourceOutcome({
-          customerId: remoteCustomerId,
+          customerId: recordedBillingId(stripeCustomerIdSchema, remoteCustomerId),
           ownerLookup: { stripeSubscriptionId: remote.id },
           waitingReason: 'owner_not_bound',
           stripeStatus,
@@ -3717,7 +3831,7 @@ export class BillingPaymentsService {
    * keeps it `waiting` (a binding may still land, and is bounded by the wait), never `foreign`.
    */
   private async unownedSourceOutcome(input: {
-    readonly customerId: string | undefined;
+    readonly customerId: Recorded<StripeCustomerId> | undefined;
     readonly ownerLookup: Readonly<Record<string, string>>;
     readonly waitingReason: string;
     readonly stripeStatus: string | undefined;
@@ -3745,7 +3859,7 @@ export class BillingPaymentsService {
 
   private async reconcileInvoice(invoiceId: string, claim: SourceClaim): Promise<SourceOutcome> {
     const source = await fetchStripeInvoiceEvidence(this.sourceStripe, {
-      invoiceId,
+      invoiceId: recordedBillingId(stripeInvoiceIdSchema, invoiceId),
       maximumLinePages: 10,
       maximumPaymentPages: 10,
     });
@@ -3760,7 +3874,7 @@ export class BillingPaymentsService {
     if (remoteSubscriptionId === undefined) return { kind: 'idle', reason: 'standalone_invoice', stripeStatus };
     const unowned = async (): Promise<SourceOutcome> =>
       this.unownedSourceOutcome({
-        customerId: stripeObjectId(source.invoice.customer),
+        customerId: optionalRecordedBillingId(stripeCustomerIdSchema, stripeObjectId(source.invoice.customer)),
         ownerLookup: { stripeSubscriptionId: remoteSubscriptionId },
         waitingReason: 'owner_not_bound',
         stripeStatus,
@@ -3935,11 +4049,14 @@ export class BillingPaymentsService {
     const remoteSubscription = await this.sourceStripe.subscriptions.retrieve(remoteSubscriptionId);
     const qualification = qualifySubscriptionInvoice({
       offer: parsedOffer,
-      customerId,
-      subscriptionId: remoteSubscriptionId,
+      customerId: recordedBillingId(stripeCustomerIdSchema, customerId),
+      subscriptionId: recordedBillingId(stripeSubscriptionIdSchema, remoteSubscriptionId),
       subscription: remoteSubscription,
       invoice: source,
-      payment: await retrieveStripePaymentEvidence(this.sourceStripe, paymentIntentId),
+      payment: await retrieveStripePaymentEvidence(
+        this.sourceStripe,
+        recordedBillingId(stripePaymentIntentIdSchema, paymentIntentId),
+      ),
     });
     if (qualification.status === 'pending') return { kind: 'waiting', reason: qualification.reason, stripeStatus };
     if (qualification.status !== 'verified')
@@ -3984,7 +4101,7 @@ export class BillingPaymentsService {
           .for('update');
         await this.assertSourceClaim(tx, claim);
         if (overlapping[0] !== undefined) return undefined;
-        periodId = randomUUID();
+        periodId = billingPeriodIdSchema.parse(randomUUID());
         await tx.insert(billingPeriod).values({
           id: periodId,
           accountId,
@@ -4017,10 +4134,10 @@ export class BillingPaymentsService {
           stripeAccountId: this.config.stripeAccountId,
           livemode: this.config.livemode,
           sourceType: 'cash_charge',
-          sourceId: qualification.evidence.chargeIds[0] ?? '',
+          sourceId: recordedBillingId(stripeObjectIdSchema, qualification.evidence.chargeIds[0] ?? ''),
           digest: cash.projectionDigest,
         },
-        accountId,
+        accountId: recordedBillingId(billingSubjectIdSchema, accountId),
         paidEvidence: qualification.evidence,
         invoice: source.invoice,
       });
@@ -4034,8 +4151,8 @@ export class BillingPaymentsService {
         await this.assertSourceClaim(tx, claim);
         await this.ledger.applyCashDisposition(
           {
-            accountId,
-            causeId: periodId,
+            accountId: recordedBillingId(billingSubjectIdSchema, accountId),
+            causeId: recordedBillingId(billingPeriodIdSchema, periodId),
             source: 'plan',
             ...cash,
             occurredAt: cashOccurredAt(cash, qualification.evidence.paidAt),
@@ -4044,7 +4161,7 @@ export class BillingPaymentsService {
         );
         await this.tax.observeQualifiedCashCorrection({
           transaction: tx,
-          causeId: periodId,
+          causeId: recordedBillingId(billingPeriodIdSchema, periodId),
           source: 'plan',
           qualified: cash,
         });
@@ -4460,7 +4577,11 @@ export class BillingPaymentsService {
       .limit(1);
     return rows[0] === undefined
       ? undefined
-      : { ownerId: userId, accountId: rows[0].accountId, subjectId: rows[0].accountId };
+      : {
+          ownerId: userId,
+          accountId: recordedBillingId(billingSubjectIdSchema, rows[0].accountId),
+          subjectId: recordedBillingId(billingSubjectIdSchema, rows[0].accountId),
+        };
   }
 
   private async resolveOwner(userId: UserId): Promise<Owner> {
@@ -4469,7 +4590,7 @@ export class BillingPaymentsService {
     return owner;
   }
 
-  private async ensureCustomer(owner: Owner): Promise<{ id: string; stripeCustomerId: string }> {
+  private async ensureCustomer(owner: Owner): Promise<{ id: string; stripeCustomerId: Recorded<StripeCustomerId> }> {
     const intent = await this.databaseService.database.transaction(async (tx): Promise<CustomerIntent> => {
       const candidateId = randomUUID();
       await tx
@@ -4553,7 +4674,10 @@ export class BillingPaymentsService {
       return { binding, dispatch: true, leg: inserted[0] };
     });
     if (intent.binding.stripeCustomerId !== null)
-      return { id: intent.binding.id, stripeCustomerId: intent.binding.stripeCustomerId };
+      return {
+        id: intent.binding.id,
+        stripeCustomerId: recordedBillingId(stripeCustomerIdSchema, intent.binding.stripeCustomerId),
+      };
     if (intent.leg === undefined) throw new Error('Customer creation intent is missing');
     const customerLeg = intent.leg;
     let customer: Stripe.Customer;
@@ -4571,7 +4695,7 @@ export class BillingPaymentsService {
     } else {
       const recovered = await recoverStripeLegSource(this.sourceStripe, {
         kind: 'customer',
-        providerObjectId: customerLeg.providerObjectId ?? undefined,
+        providerObjectId: optionalRecordedBillingId(stripeObjectIdSchema, customerLeg.providerObjectId),
         metadataKey: 'tau_customer_binding_id',
         metadataValue: intent.binding.id,
       });
@@ -4607,7 +4731,7 @@ export class BillingPaymentsService {
         .set({ providerObjectId: customer.id, state: 'known' })
         .where(and(eq(billingProviderLeg.id, customerLeg.id), isNull(billingProviderLeg.providerObjectId)));
     });
-    return { id: intent.binding.id, stripeCustomerId: customer.id };
+    return { id: intent.binding.id, stripeCustomerId: recordedBillingId(stripeCustomerIdSchema, customer.id) };
   }
 
   private async selectOwnedDefaultCard(
@@ -4632,7 +4756,7 @@ export class BillingPaymentsService {
       method.card === undefined
     )
       throw new ConflictException({ code: 'saved_card_not_owned' });
-    return { id, brand: method.card.brand, last4: method.card.last4 };
+    return { id: stripePaymentMethodIdSchema.parse(id), brand: method.card.brand, last4: method.card.last4 };
   }
 
   private manualProviderRequest(
@@ -4823,7 +4947,11 @@ export class BillingPaymentsService {
   private async claimPurchaseLeg(accountId: string, actionId: string) {
     return this.databaseService.database.transaction(async (tx) => {
       await this.lockPaymentAccount(tx, accountId);
-      await assertCollectionNotSpendBlocked(tx, this.config.environment, accountId);
+      await assertCollectionNotSpendBlocked(
+        tx,
+        this.config.environment,
+        recordedBillingId(billingSubjectIdSchema, accountId),
+      );
       const purchase = await this.ownedPurchase(accountId, actionId, tx);
       if (purchase.state !== 'prepared') return undefined;
       // An automatic reload purchase is confirmed by its worker from the consent; its leg holds the worker's envelope,
@@ -4904,10 +5032,10 @@ export class BillingPaymentsService {
     paymentIntentId: string,
     claim?: SourceClaim,
     expected?: {
-      providerLegId: string;
-      customerBindingId: string;
-      expectedPaymentMethodId?: string;
-      checkoutSessionId?: string;
+      providerLegId: Recorded<ProviderLegId>;
+      customerBindingId: Recorded<CustomerBindingId>;
+      expectedPaymentMethodId?: Recorded<StripePaymentMethodId>;
+      checkoutSessionId?: Recorded<StripeCheckoutSessionId>;
     },
     providerClaim?: { readonly id: string; readonly leaseUntil: Date },
   ): Promise<Omit<SourceOutcome, 'stripeStatus'>> {
@@ -4917,7 +5045,10 @@ export class BillingPaymentsService {
       // to the cash scan.
       if (paymentIntentId !== purchase.paymentIntentId)
         return { kind: 'idle', reason: 'superseded_attempt', evidence: { purchaseId } };
-      const source = await retrieveStripePaymentEvidence(this.sourceStripe, paymentIntentId);
+      const source = await retrieveStripePaymentEvidence(
+        this.sourceStripe,
+        recordedBillingId(stripePaymentIntentIdSchema, paymentIntentId),
+      );
       return source.latestCharge?.id === purchase.chargeId
         ? { kind: 'settled', reason: 'reconciled' }
         : { kind: 'waiting', reason: 'fulfilled_charge_mismatch', evidence: { purchaseId } };
@@ -4944,7 +5075,7 @@ export class BillingPaymentsService {
           checkoutLeg?.sessionId === null || checkoutLeg?.sessionId === undefined
             ? undefined
             : await fetchStripeCheckoutSource(this.sourceStripe, {
-                sessionId: checkoutLeg.sessionId,
+                sessionId: recordedBillingId(stripeCheckoutSessionIdSchema, checkoutLeg.sessionId),
                 maximumLinePages: 10,
               });
         await this.tax.observePaidSource({
@@ -4955,10 +5086,10 @@ export class BillingPaymentsService {
             stripeAccountId: this.config.stripeAccountId,
             livemode: this.config.livemode,
             sourceType: 'cash_charge',
-            sourceId: evidence.chargeIds[0] ?? '',
+            sourceId: recordedBillingId(stripeObjectIdSchema, evidence.chargeIds[0] ?? ''),
             digest: cash.projectionDigest,
           },
-          accountId,
+          accountId: recordedBillingId(billingSubjectIdSchema, accountId),
           paidEvidence: evidence,
           ...(retainedCheckout === undefined ? {} : { checkout: retainedCheckout.session }),
           ...(taxTransaction === undefined ? {} : { taxTransaction }),
@@ -4981,8 +5112,8 @@ export class BillingPaymentsService {
             await this.assertProviderLegClaim(tx, providerClaim.id, providerClaim.leaseUntil);
           await this.ledger.applyCashDisposition(
             {
-              accountId,
-              causeId: purchaseId,
+              accountId: recordedBillingId(billingSubjectIdSchema, accountId),
+              causeId: recordedBillingId(billingPurchaseIdSchema, purchaseId),
               source: 'purchased',
               ...cash,
               occurredAt: cashOccurredAt(cash, evidence.paidAt),
@@ -4991,7 +5122,7 @@ export class BillingPaymentsService {
           );
           await this.tax.observeQualifiedCashCorrection({
             transaction: tx,
-            causeId: purchaseId,
+            causeId: recordedBillingId(billingPurchaseIdSchema, purchaseId),
             source: 'purchased',
             qualified: cash,
           });
@@ -5006,7 +5137,10 @@ export class BillingPaymentsService {
     if (purchase.state === 'failed' || purchase.state === 'canceled') {
       // Closed only on Stripe's proof that no money moved, which the database keeps immutable: a later event for its
       // PaymentIntent, such as the cancellation Stripe sends when a hosted Session expires, has nothing left to settle.
-      const source = await retrieveStripePaymentEvidence(this.sourceStripe, paymentIntentId);
+      const source = await retrieveStripePaymentEvidence(
+        this.sourceStripe,
+        recordedBillingId(stripePaymentIntentIdSchema, paymentIntentId),
+      );
       return source.paymentIntent.amount_received === 0
         ? { kind: 'idle', reason: 'purchase_closed', evidence: { purchaseState: purchase.state } }
         : {
@@ -5070,15 +5204,18 @@ export class BillingPaymentsService {
       if (leg !== undefined && (await this.closeExpiredCheckout(leg, checkout.session, 'failed', claim)))
         return { kind: 'settled', reason: 'reconciled' };
     }
-    const paymentSource = await retrieveStripePaymentEvidence(this.sourceStripe, paymentIntentId);
+    const paymentSource = await retrieveStripePaymentEvidence(
+      this.sourceStripe,
+      recordedBillingId(stripePaymentIntentIdSchema, paymentIntentId),
+    );
     // Without a delivered success event, a hosted Checkout is accepted at its settled charge's own time.
     // Saved-card and automatic charges (a leg whose request names a payment method) keep waiting for the event.
     const qualification = qualifyManualPayment({
       offer,
-      customerId: binding.stripeCustomerId,
+      customerId: recordedBillingId(stripeCustomerIdSchema, binding.stripeCustomerId),
       customerBindingId: expected.customerBindingId,
       providerLegId: expected.providerLegId,
-      purchaseId,
+      purchaseId: recordedBillingId(billingPurchaseIdSchema, purchaseId),
       paymentMethod: expected.expectedPaymentMethodId === undefined ? null : offer.paymentMethod,
       checkout,
       sourceAcceptance:
@@ -5108,7 +5245,7 @@ export class BillingPaymentsService {
         })
         .where(and(eq(billingProviderLeg.id, expected.providerLegId), eq(billingProviderLeg.purchaseId, purchaseId)));
       await cancelStripePaymentIntent(this.stripe, {
-        paymentIntentId,
+        paymentIntentId: recordedBillingId(stripePaymentIntentIdSchema, paymentIntentId),
         idempotencyKey: `${expected.providerLegId}:cancel`,
       });
       // The source now reads `canceled`, which the no-charge branch below terminalises.
@@ -5321,10 +5458,10 @@ export class BillingPaymentsService {
           stripeAccountId: this.config.stripeAccountId,
           livemode: this.config.livemode,
           sourceType: 'cash_charge',
-          sourceId: qualification.evidence.chargeIds[0] ?? '',
+          sourceId: recordedBillingId(stripeObjectIdSchema, qualification.evidence.chargeIds[0] ?? ''),
           digest: cash.projectionDigest,
         },
-        accountId,
+        accountId: recordedBillingId(billingSubjectIdSchema, accountId),
         paidEvidence: qualification.evidence,
         ...(checkout === undefined ? {} : { checkout: checkout.session }),
         ...(taxTransaction === undefined ? {} : { taxTransaction }),
@@ -5341,8 +5478,8 @@ export class BillingPaymentsService {
           await this.assertProviderLegClaim(tx, providerClaim.id, providerClaim.leaseUntil);
         await this.ledger.applyCashDisposition(
           {
-            accountId,
-            causeId: purchaseId,
+            accountId: recordedBillingId(billingSubjectIdSchema, accountId),
+            causeId: recordedBillingId(billingPurchaseIdSchema, purchaseId),
             source: 'purchased',
             ...cash,
             occurredAt: cashOccurredAt(cash, qualification.evidence.paidAt),
@@ -5351,7 +5488,7 @@ export class BillingPaymentsService {
         );
         await this.tax.observeQualifiedCashCorrection({
           transaction: tx,
-          causeId: purchaseId,
+          causeId: recordedBillingId(billingPurchaseIdSchema, purchaseId),
           source: 'purchased',
           qualified: cash,
         });
@@ -5383,11 +5520,11 @@ export class BillingPaymentsService {
     causeId: string,
     source: 'plan' | 'purchased',
     evidence: {
-      readonly stripeAccountId: string;
+      readonly stripeAccountId: Recorded<StripeAccountId>;
       readonly livemode: boolean;
-      readonly customerId: string;
-      readonly paymentIntentIds: readonly string[];
-      readonly chargeIds: readonly string[];
+      readonly customerId: Recorded<StripeCustomerId>;
+      readonly paymentIntentIds: ReadonlyArray<Recorded<StripePaymentIntentId>>;
+      readonly chargeIds: ReadonlyArray<Recorded<StripeChargeId>>;
       readonly currency: string;
       readonly principalMinor: string;
       readonly taxMinor: string;
@@ -5400,8 +5537,11 @@ export class BillingPaymentsService {
     }
     return this.cash.qualifyInitialPayment({
       environment: this.config.environment,
-      accountId,
-      causeId,
+      accountId: recordedBillingId(billingSubjectIdSchema, accountId),
+      causeId:
+        source === 'plan'
+          ? recordedBillingId(billingPeriodIdSchema, causeId)
+          : recordedBillingId(billingPurchaseIdSchema, causeId),
       source,
       stripeAccountId: evidence.stripeAccountId,
       livemode: evidence.livemode,
@@ -5515,9 +5655,9 @@ export class BillingPaymentsService {
       const session = await createStripeSetupCheckoutOnce(this.stripe, {
         idempotencyKey: intent.leg.idempotencyKey,
         customerId: customer.stripeCustomerId,
-        consentId: consent.id,
+        consentId: recordedBillingId(reloadConsentIdSchema, consent.id),
         consentVersion: consent.version,
-        providerLegId: intent.leg.id,
+        providerLegId: recordedBillingId(providerLegIdSchema, intent.leg.id),
         successUrl: returnUrl,
         cancelUrl: returnUrl,
       });
@@ -5563,7 +5703,10 @@ export class BillingPaymentsService {
     return rows[0];
   }
 
-  private async ownedCustomer(accountId: string, bindingId: string): Promise<{ readonly stripeCustomerId: string }> {
+  private async ownedCustomer(
+    accountId: string,
+    bindingId: string,
+  ): Promise<{ readonly stripeCustomerId: Recorded<StripeCustomerId> }> {
     const rows = await this.databaseService.database
       .select()
       .from(billingStripeCustomer)
@@ -5580,7 +5723,7 @@ export class BillingPaymentsService {
     const stripeCustomerId = rows[0]?.stripeCustomerId;
     if (stripeCustomerId === null || stripeCustomerId === undefined)
       throw new ConflictException({ code: 'stripe_customer_missing' });
-    return { stripeCustomerId };
+    return { stripeCustomerId: recordedBillingId(stripeCustomerIdSchema, stripeCustomerId) };
   }
 
   private paymentFrozen(offer: PaymentOfferSnapshot): NonNullable<WirePaymentAction['frozen']> {
@@ -5742,7 +5885,11 @@ export class BillingPaymentsService {
         .where(and(eq(creditAccount.id, accountId), eq(creditAccount.environment, this.config.environment)))
         .limit(1);
       if (rows[0]?.status !== 'open') throw new ConflictException({ code: 'payment_account_not_open' });
-      await assertCollectionNotSpendBlocked(tx, this.config.environment, accountId);
+      await assertCollectionNotSpendBlocked(
+        tx,
+        this.config.environment,
+        recordedBillingId(billingSubjectIdSchema, accountId),
+      );
     };
     if (transaction === undefined) {
       await this.databaseService.database.transaction(gate);
@@ -6019,13 +6166,15 @@ function canonicalRequest(value: unknown): unknown {
 }
 
 /** Reads the frozen card from a flat manual leg or from an automatic leg's nested provider request. */
-function paymentMethodId(request: Readonly<Record<string, unknown>>): string | undefined {
+function paymentMethodId(request: Readonly<Record<string, unknown>>): Recorded<StripePaymentMethodId> | undefined {
   const nested = request['request'];
   const source =
     typeof nested === 'object' && nested !== null && !Array.isArray(nested)
       ? (nested as Readonly<Record<string, unknown>>)
       : request;
-  return typeof source['payment_method'] === 'string' ? source['payment_method'] : undefined;
+  return typeof source['payment_method'] === 'string'
+    ? recordedBillingId(stripePaymentMethodIdSchema, source['payment_method'])
+    : undefined;
 }
 
 function automaticWorkGeneration(request: Readonly<Record<string, unknown>>): bigint | undefined {
@@ -6088,23 +6237,28 @@ function recoveryQuery(leg: typeof billingProviderLeg.$inferSelect): Parameters<
   if (leg.kind === 'customer')
     return {
       kind: 'customer',
-      providerObjectId: leg.providerObjectId ?? undefined,
+      providerObjectId: optionalRecordedBillingId(stripeObjectIdSchema, leg.providerObjectId),
       metadataKey: 'tau_customer_binding_id',
       metadataValue: leg.customerBindingId,
     };
   if (leg.kind === 'payment_intent')
     return {
       kind: 'payment_intent',
-      providerObjectId: leg.providerObjectId ?? undefined,
+      providerObjectId: optionalRecordedBillingId(stripeObjectIdSchema, leg.providerObjectId),
       metadataKey: 'tau_purchase_id',
       metadataValue: leg.purchaseId ?? '',
     };
   if (leg.kind === 'checkout_payment' || leg.kind === 'checkout_subscription')
     return {
       kind: 'checkout',
-      providerObjectId: leg.providerObjectId ?? undefined,
-      clientReferenceId: leg.purchaseId ?? leg.subscriptionId ?? '',
-      customerId: typeof leg.request['customer'] === 'string' ? leg.request['customer'] : undefined,
+      providerObjectId: optionalRecordedBillingId(stripeObjectIdSchema, leg.providerObjectId),
+      clientReferenceId:
+        optionalRecordedBillingId(billingPurchaseIdSchema, leg.purchaseId) ??
+        recordedBillingId(billingSubscriptionIdSchema, leg.subscriptionId ?? ''),
+      customerId:
+        typeof leg.request['customer'] === 'string'
+          ? recordedBillingId(stripeCustomerIdSchema, leg.request['customer'])
+          : undefined,
     };
-  return { kind: 'portal', providerObjectId: leg.providerObjectId ?? undefined };
+  return { kind: 'portal', providerObjectId: optionalRecordedBillingId(stripeObjectIdSchema, leg.providerObjectId) };
 }

@@ -14,6 +14,7 @@ import {
   initializeWorkerForTesting,
   seedTestFileSystem,
 } from '../../test/support/kernel-worker.fixture.js';
+import { runtimeDocumentIdSchema } from '#types/runtime-ids.js';
 /* oxlint-enable no-restricted-imports, import/extensions */
 
 let groupCount = 0;
@@ -366,7 +367,7 @@ const openDocument = async (worker: KernelRuntimeWorker): Promise<unknown> => {
   const evaluated = vi.fn();
   worker.onEvaluated = evaluated;
   worker.handleOpenDocument({
-    documentId: 'realm-document',
+    documentId: runtimeDocumentIdSchema.parse('realm-document'),
     intent: 1,
     file: createGeometryFile('model.realm'),
     parameters: {},

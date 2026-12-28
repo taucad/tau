@@ -55,13 +55,17 @@ import { projectEventTypes, projectIgnoredEvents, projectMachine } from '#machin
 import type { ProjectContext, ProjectEvent } from '#machines/project.machine.js';
 import { routeIdOf } from '@taucad/project-library/types/project-library.types';
 import type { LazyKernelOptionsFactory } from '#types/runtime-client.alias.js';
+import { exampleId } from '@taucad/ids/testing';
+import { workbenchViewIdSchema } from '@taucad/workbench';
+
+const view1 = exampleId(workbenchViewIdSchema, 'view_1');
 
 vi.mock('@taucad/files-ui/constants/browser.constants', () => ({
   isBrowser: true,
 }));
 
 const project: Project = createProjectFixture({
-  id: 'proj_aaaaaaaaaaaaaaaaaaaaa',
+  id: routeIdOf('proj_aaaaaaaaaaaaaaaaaaaaa'),
   name: 'Test Project',
   description: 'A test project',
   tags: ['a'],
@@ -93,8 +97,8 @@ const samples: Samples = {
   setMainFile: [{ type: 'setMainFile', path: 'main.ts' }],
   createGeometryUnit: [{ type: 'createGeometryUnit', entryPath: 'part.ts' }],
   setViewerGeometryDemand: [
-    { type: 'setViewerGeometryDemand', viewId: 'view_1', entryPath: 'main.ts' },
-    { type: 'setViewerGeometryDemand', viewId: 'view_1' },
+    { type: 'setViewerGeometryDemand', viewId: view1, entryPath: 'main.ts' },
+    { type: 'setViewerGeometryDemand', viewId: view1 },
   ],
   claimGeometryUnit: [{ type: 'claimGeometryUnit', claimId: 'claim_1', entryPath: 'main.ts' }],
   releaseGeometryUnit: [{ type: 'releaseGeometryUnit', claimId: 'claim_1' }],
@@ -106,10 +110,10 @@ const samples: Samples = {
   parkRuntime: [{ type: 'parkRuntime' }],
   resumeRuntime: [{ type: 'resumeRuntime' }],
   destroyGeometryUnit: [{ type: 'destroyGeometryUnit', entryPath: 'part.ts' }],
-  createViewGraphics: [{ type: 'createViewGraphics', viewId: 'view_1' }],
-  destroyViewGraphics: [{ type: 'destroyViewGraphics', viewId: 'view_1' }],
+  createViewGraphics: [{ type: 'createViewGraphics', viewId: view1 }],
+  destroyViewGraphics: [{ type: 'destroyViewGraphics', viewId: view1 }],
   viewPresentationChanged: [
-    { type: 'viewPresentationChanged', viewId: 'view_1', unitId: 'main.ts', mediaType: 'model/gltf-binary' },
+    { type: 'viewPresentationChanged', viewId: view1, unitId: 'main.ts', mediaType: 'model/gltf-binary' },
   ],
   modelComponentFocusObserved: [{ type: 'modelComponentFocusObserved', focus: { 'main.ts': 'root' } }],
   fileMoved: [{ type: 'fileMoved', oldPath: 'part.ts', newPath: 'moved.ts' }],

@@ -15,6 +15,7 @@ import {
 import type { AnnotationMark } from '#annotations/annotations.schema.js';
 import type { AnnotatedImage, MessageAnnotations } from '#annotations/index.js';
 import { messageMetadataSchema } from '#schemas/metadata.schema.js';
+import { annotationImageIdSchema } from '#annotations/annotation-image-id.js';
 
 const camera = {
   frameId: 'tau:root',
@@ -29,7 +30,7 @@ const camera = {
 const view = { path: 'main.ts', revision: 'geometry-1', scene: 'scene-1', camera };
 
 const viewImage = (overrides: Partial<AnnotatedImage> = {}): AnnotatedImage => ({
-  id: 'image-a',
+  id: annotationImageIdSchema.parse('image-a'),
   attachment: 'attachments/a.webp',
   width: 1568,
   height: 1045,
@@ -45,7 +46,7 @@ const annotations = (overrides: Partial<MessageAnnotations> = {}): MessageAnnota
     {
       number: 1,
       text: 'Make the hub 4 mm taller',
-      image: 'image-a',
+      image: annotationImageIdSchema.parse('image-a'),
       model: {
         part: { componentId: 'component:hub', label: 'Hub' },
         point: [-0.00586, -0.02469, 0.022],
@@ -108,7 +109,7 @@ describe('message annotations', () => {
         annotations({
           images: [
             viewImage({ marks: Array.from({ length: 8 }, () => stroke) }),
-            viewImage({ id: 'image-b', marks: Array.from({ length: 8 }, () => stroke) }),
+            viewImage({ id: annotationImageIdSchema.parse('image-b'), marks: Array.from({ length: 8 }, () => stroke) }),
           ],
         }),
       ),
@@ -241,8 +242,8 @@ describe('the agent block', () => {
     const record = agentAnnotationsOf(
       annotations({
         comments: [
-          { number: 1, text: '  ', image: 'image-a', at: [0.5, 0.5] },
-          { number: 2, text: 'Here', image: 'image-gone', at: [0.5, 0.5] },
+          { number: 1, text: '  ', image: annotationImageIdSchema.parse('image-a'), at: [0.5, 0.5] },
+          { number: 2, text: 'Here', image: annotationImageIdSchema.parse('image-gone'), at: [0.5, 0.5] },
         ],
       }),
       ['attachments/a.webp'],

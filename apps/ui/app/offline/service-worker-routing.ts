@@ -201,6 +201,58 @@ export const isCachedOnFirstUse = (request: Pick<RequestFacts, 'url' | 'method'>
   return url.origin === origin && (url.pathname.startsWith('/assets/') || url.pathname.startsWith('/csharp-language/'));
 };
 
+/** The cache modes of a request that asked past every cache: the wasm loader's retry (OW11), or a hard reload. */
+const pastCacheModes: ReadonlySet<string> = new Set(['reload', 'no-store']);
+
+/**
+ * What the worker does with a same-origin GET for a `.wasm` file asked for past every cache while it reads itself online
+ * (offline PWA blueprint revision 7, OW11, I5): it gives no answer, so the network's copy loads, and it checks only the
+ * copy it would have answered with. The wasm loader asks so once after a fetch with the file's integrity was refused,
+ * which a stored copy that fails that integrity causes; so the same load never fails twice on damaged stored bytes. The
+ * cache mode is no evidence of damage (a context with the cache disabled over DevTools sends every request as
+ * `reload`), so `check` schedules only a check against the request's own integrity, which replaces a copy that fails it.
+ *
+ * - `check: 'precache'` for a copy the precache holds; `'blob'` for one the kernel pack store holds.
+ * - A copy in the old first-use cache (`tau-assets-v3`) is neither checked nor answered: OW6a's move drops one whose
+ *   bytes fail the pack list's check.
+ * - `firstUse` for a listed pack file the worker does not hold: it is still copied on first use (and wanted, KA5a).
+ * - A `.wasm` the worker neither holds nor lists is no step aside (`undefined`): the worker has no answer for it anyway,
+ *   and the request goes on as any other miss, so its copy from the HTTP cache on first use (`keepForOffline`) still
+ *   runs.
+ *
+ * Offline the rule does not apply (`undefined`): the network has no copy to give, and the worker answers as usual.
+ *
+ * @param input - The request, the worker's origin, `navigator.onLine`, where the index holds the URL (`subresourceKey`'s
+ *   cache: the precache or the old first-use cache), and whether the kernel route holds its blob or lists it unstored.
+ * @returns What to do instead of answering, or `undefined` to answer as for any other request.
+ */
+export const wasmStepAside = (
+  input: Readonly<{
+    request: Pick<RequestFacts, 'url' | 'method' | 'cache'>;
+    origin: string;
+    online: boolean;
+    stored: 'precache' | 'assets' | undefined;
+    kernelRoute: boolean;
+    firstUseRoute: boolean;
+  }>,
+): Readonly<{ check: 'precache' | 'blob' | undefined; firstUse: boolean }> | undefined => {
+  const { request } = input;
+  if (!input.online || request.method !== 'GET' || !pastCacheModes.has(request.cache)) {
+    return undefined;
+  }
+  const url = new URL(request.url);
+  if (url.origin !== input.origin || !url.pathname.endsWith('.wasm')) {
+    return undefined;
+  }
+  if (input.stored !== undefined) {
+    return { check: input.stored === 'precache' ? 'precache' : undefined, firstUse: false };
+  }
+  if (input.kernelRoute) {
+    return { check: 'blob', firstUse: false };
+  }
+  return input.firstUseRoute ? { check: undefined, firstUse: true } : undefined;
+};
+
 const describeError = (error: unknown): string => {
   const message = typeof error === 'object' && error !== null ? (error as { message?: unknown }).message : error;
   return typeof message === 'string' ? message : 'unknown error';

@@ -16,6 +16,7 @@ import type {
 } from '#waist/ports.js';
 import type { JsonValue } from '#log/event-types.js';
 import { captureReferencePattern, nameScreenshotImages } from '#harness/screenshot-attachments.js';
+import type { StoredRunId } from '#wire/stored-ids.js';
 
 const bracketArrayAlias = /^(files|include|exclude)\[(0|[1-9][0-9]*)\]$/u;
 const pathFields = new Map<string, string>([
@@ -273,7 +274,7 @@ type CreateAgentToolsOptions = {
   readonly registry: ToolRegistry;
   readonly substitute?: ToolResultSubstituter | undefined;
   /** The run every dispatch from these tools belongs to (V19). */
-  readonly runId: string;
+  readonly runId: StoredRunId;
   /** The run's durable approval, when its host has one; forwarded on every invocation. */
   readonly approve?: HostToolApproval | undefined;
 };

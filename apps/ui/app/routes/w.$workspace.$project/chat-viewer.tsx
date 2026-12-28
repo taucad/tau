@@ -49,6 +49,7 @@ import type { ViewCameraSeed } from '@taucad/viewer/graphics/graphics-camera';
 import { ViewerIssues } from '#routes/w.$workspace.$project/chat-stack-trace.js';
 import { ChatViewerStatus } from '#routes/w.$workspace.$project/chat-viewer-status.js';
 import { ChatViewerControls } from '#routes/w.$workspace.$project/chat-viewer-controls.js';
+import { useShownTable } from '#routes/w.$workspace.$project/use-shown-table.js';
 import { useTableLane } from '#routes/w.$workspace.$project/use-table-lane.js';
 import { useViewerCameraInput } from '#routes/w.$workspace.$project/use-viewer-camera-input.js';
 import { useBoardFlip, ViewerKernelSettings } from '#routes/w.$workspace.$project/chat-viewer-kernel-settings.js';
@@ -85,10 +86,13 @@ import type { ViewerStageStatus } from '@taucad/workbench-panes/shell/viewer-sta
 import { ExactMeasurementProvider } from '@taucad/viewer/graphics/three/react/exact-measurement';
 import type { ExactOccurrenceDistanceRequest } from '@taucad/viewer/graphics/three/react/exact-measurement';
 import { measureExactOccurrenceDistance } from '#workers/measurement-exact.client.js';
+import { ParameterPreviewMark } from '@taucad/viewer/parameters/parameter-preview-mark';
+import type { ParameterPreviewKind } from '@taucad/viewer/parameters/parameter-preview-mark';
 import type { TableRequest } from '#machines/parameter-lane.js';
 import { useFeature } from '#flags/use-feature.js';
 import { defaultWorkbenchView } from '#lib/workbench-view.js';
 import { useFieldViewDrawable } from '#lib/field-view-support.js';
+import type { WorkbenchViewId } from '@taucad/workbench';
 
 type GraphicsSnapshot = SnapshotFrom<typeof graphicsMachine>;
 
@@ -369,7 +373,7 @@ function usePaneRuntimeView({
 
 type ChatViewerProps = {
   /** Unique Dockview panel ID for this viewer instance */
-  readonly viewId: string;
+  readonly viewId: WorkbenchViewId;
   /** File path being rendered in this viewer (undefined = empty state) */
   readonly entryPath: string | undefined;
   /** Dockview panel API for updating title, etc. */
@@ -802,10 +806,10 @@ const viewFieldTarget = ({
   isProjectOpening,
 }: Readonly<{
   profile: 'editor' | 'shared';
-  viewId: string;
+  viewId: WorkbenchViewId;
   entryPath: string;
   isProjectOpening: boolean;
-}>): Readonly<{ viewId: string; entryPath: string }> | undefined =>
+}>): Readonly<{ viewId: WorkbenchViewId; entryPath: string }> | undefined =>
   profile === 'editor' && entryPath !== '' && !isProjectOpening ? { viewId, entryPath } : undefined;
 
 /**
@@ -947,6 +951,16 @@ function GeometryStatus({ isEmpty = false }: { readonly isEmpty?: boolean }): Re
 }
 
 /**
+ * The preview a pane's table shows, a word and not the step, so a drag renders the pane once. A pane has it until the
+ * kernel's table is on its own screen. It is never `approximate`: the program computes every word it draws.
+ */
+const selectPreviewKind = (
+  snapshot: SnapshotFrom<typeof cadMachine>,
+  viewer: string,
+): ParameterPreviewKind | undefined =>
+  selectCadPanePreview(snapshot, viewer) === undefined ? undefined : 'unconfirmed';
+
+/**
  * Inner content of a viewer panel with an active file.
  * Separated to avoid conditional hook usage in the parent.
  * CadProvider + GraphicsProvider are wrapped above this -- all descendants use
@@ -960,7 +974,7 @@ const ViewerContent = memo(function ({
   profile,
   wait,
 }: {
-  readonly viewId: string;
+  readonly viewId: WorkbenchViewId;
   readonly entryPath: string;
   readonly profile: 'editor' | 'shared';
   readonly wait: ViewerWait | undefined;
@@ -1083,16 +1097,27 @@ const ViewerContent = memo(function ({
       };
     }, [entryPath, parameterService]),
   });
+  const shownTable = useShownTable({
+    // A closed document's picture, or the unit's own, is none this pane's view drew.
+    rendering: paneRendering === undefined ? undefined : rendering,
+    view: offeredViewId,
+    isFailed: unavailable !== undefined,
+  });
   // The unit's default view computes edges only while some pane shows them, and a pane that shows no table takes no
-  // part in the unit's program lane.
+  // part in the unit's program lane and holds back no sample of a drag.
   useEffect(() => {
     cadRef?.send({
       type: 'setViewerEdges',
       viewerId: viewId,
       shown: enableLines,
       ...(isTable ? { isTable } : {}),
+      ...(shownTable === undefined ? {} : { shownTable }),
     });
-  }, [cadRef, viewId, enableLines, isTable]);
+  }, [cadRef, viewId, enableLines, isTable, shownTable]);
+  const previewKind = useCadSelector(
+    useCallback((snapshot: SnapshotFrom<typeof cadMachine>) => selectPreviewKind(snapshot, viewId), [viewId]),
+    undefined,
+  );
   // A capture shows the committed build, so one asked for in the middle of a drag would not be what is on screen.
   const isDragged = useCadSelector(
     useCallback(
@@ -1568,6 +1593,7 @@ const ViewerContent = memo(function ({
           )
         }
       >
+        {isTable ? <ParameterPreviewMark preview={previewKind} /> : null}
         {!artifact && !overlayFailureMessage ? <GeometryStatus isEmpty={emptyModel} /> : null}
         {/* Reopen-renderer overlay — shown when the geometry unit was closed */}
         {isGeometryUnitClosed && (

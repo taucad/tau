@@ -9,6 +9,7 @@ import type { ObjectStorageService } from '@taucad/api-object-storage';
 import { ProjectPreviewController } from '#projects/project-preview.controller.js';
 import { objectStoragePreviewWriter } from '@taucad/api-git-core/project-preview-store';
 import { inspectProjectPreview, ProjectPreviewService } from '#projects/project-preview.service.js';
+import type { HttpAdapterHost } from '@nestjs/core';
 import { projectPreviewSchema } from '#projects/project-preview.dto.js';
 import type { DatabaseService } from '@taucad/api-database';
 import type { OwnerLockTransaction } from '@taucad/api-database/owner-lock';
@@ -47,6 +48,7 @@ describe('authenticated project previews', () => {
     service,
     budget,
     Object.assign(mock<DatabaseService>(), { database }),
+    mock<HttpAdapterHost>(),
   );
   const reply = mock<FastifyReply>();
   const projectId = projectIdOf('aaaaaaaaaaaaaaaaaaaaa');
@@ -65,7 +67,7 @@ describe('authenticated project previews', () => {
   });
 
   it('should write one bounded private image under the authorized owner, never caller-selected storage', async () => {
-    const result = await controller.put(projectId, testUserId('collaborator'), { image: image().toString('base64') });
+    const result = await controller.put(projectId, testUserId('collaborator'), { image: new Uint8Array(image()) });
     expect(access.authorize).toHaveBeenCalledWith(projectId, 'collaborator', 'write');
     const stored = storage.putBlob.mock.calls[0]?.[0];
     expect(stored).toMatchObject({
@@ -82,7 +84,7 @@ describe('authenticated project previews', () => {
       .mockResolvedValueOnce({ projectId, ownerId: testUserId('owner'), role: 'write' })
       .mockRejectedValueOnce(new NotFoundException());
     await expect(
-      controller.put(projectId, testUserId('owner'), { image: image().toString('base64') }),
+      controller.put(projectId, testUserId('owner'), { image: new Uint8Array(image()) }),
     ).rejects.toBeInstanceOf(NotFoundException);
     expect(storage.putBlob).not.toHaveBeenCalled();
   });
@@ -90,7 +92,7 @@ describe('authenticated project previews', () => {
   it('should atomically preserve an existing image during cached backfill', async () => {
     storage.putBlob.mockResolvedValue({ lost: true, alreadyExisted: true });
     await expect(
-      controller.put(projectId, testUserId('owner'), { image: image().toString('base64') }, '*'),
+      controller.put(projectId, testUserId('owner'), { image: new Uint8Array(image()) }, '*'),
     ).rejects.toMatchObject({
       status: 412,
     });
@@ -110,7 +112,7 @@ describe('authenticated project previews', () => {
   it('should deny read-only writers and malformed project ids without spending budget or storing', async () => {
     access.authorize.mockRejectedValue(new ForbiddenException());
     await expect(
-      controller.put(projectId, testUserId('reader'), { image: image().toString('base64') }),
+      controller.put(projectId, testUserId('reader'), { image: new Uint8Array(image()) }),
     ).rejects.toBeInstanceOf(ForbiddenException);
     expect(() => projectIdPipe.transform('../other')).toThrow(BadRequestException);
     expect(storage.putBlob).not.toHaveBeenCalled();
@@ -129,6 +131,13 @@ describe('authenticated project previews', () => {
     truncated.writeUInt32LE(32, 16);
     expect(() => inspectProjectPreview(truncated)).toThrow();
     expect(projectPreviewSchema.safeParse({ image: 'x'.repeat(1_400_000) }).success).toBe(false);
+  });
+
+  it('should read the image itself, and the base64 an older app sends, as the same bytes', () => {
+    const bytes = new Uint8Array(image());
+    expect(projectPreviewSchema.parse({ image: bytes }).image).toEqual(bytes);
+    expect(projectPreviewSchema.parse({ image: image().toString('base64') }).image).toEqual(bytes);
+    expect(projectPreviewSchema.safeParse({ image: 'AB==' }).success).toBe(false);
   });
 
   it('should bound a streamed object even if its reported length is wrong', async () => {

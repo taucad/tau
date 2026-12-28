@@ -21,6 +21,15 @@ import { materialiseDocumentExport, materialiseRendering } from '#transport/_int
 import type { BinaryContentDelivery } from '#types/runtime-wire.types.js';
 import type { ClientOperationObserver, ObservedAttempt, SettleReason } from '#client/runtime-operation-observer.js';
 import { abortReason } from '#types/runtime-wire.types.js';
+import type { RuntimeDocumentId, RuntimeEvaluationId, RuntimeOperationId } from '#types/runtime-ids.js';
+import {
+  evaluateOperationId,
+  renderOperationId,
+  runtimeEvaluationIdSchema,
+  runtimeOperationIdSchema,
+  runtimeRequestIdSchema,
+  runtimeSubscriptionIdSchema,
+} from '#types/runtime-ids.js';
 
 type OpenArgs = RuntimeDocumentProtocol['notifies']['open']['args'];
 type UpdateArgs = RuntimeDocumentProtocol['notifies']['update']['args'];
@@ -66,9 +75,9 @@ export class RuntimeDocumentSessionClient {
   readonly #channel: Channel<RuntimeDocumentProtocol>;
   readonly #resolveBinary: (content: BinaryContentDelivery) => Promise<Uint8Array<ArrayBuffer>>;
   readonly #timeoutMs: () => number;
-  readonly #onTimeout: (operationId: string) => void;
-  readonly #onTerminal: (operationId: string) => void;
-  readonly #signalAbort: (evaluationId: string, generation: number | undefined, reason: 1 | 2) => boolean;
+  readonly #onTimeout: (operationId: RuntimeOperationId) => void;
+  readonly #onTerminal: (operationId: RuntimeOperationId) => void;
+  readonly #signalAbort: (evaluationId: RuntimeEvaluationId, generation: number | undefined, reason: 1 | 2) => boolean;
   readonly #observer: ClientOperationObserver | undefined;
   readonly #terminationReason: () => SettleReason;
   readonly #entryFormat: (filename: string) => string | undefined;
@@ -86,9 +95,9 @@ export class RuntimeDocumentSessionClient {
     settings: {
       /** Milliseconds. */
       operationTimeout?: () => number;
-      onTimeout?: (operationId: string) => void;
-      onTerminal?: (operationId: string) => void;
-      signalAbort?: (evaluationId: string, generation: number | undefined, reason: 1 | 2) => boolean;
+      onTimeout?: (operationId: RuntimeOperationId) => void;
+      onTerminal?: (operationId: RuntimeOperationId) => void;
+      signalAbort?: (evaluationId: RuntimeEvaluationId, generation: number | undefined, reason: 1 | 2) => boolean;
       /** Builds one observation per attempt; absent when the client observes nothing. */
       observer?: ClientOperationObserver;
       /** Why pending attempts end when the session terminates. */
@@ -121,10 +130,10 @@ export class RuntimeDocumentSessionClient {
         this.terminate(new RuntimeTerminatedError());
       }),
       channel.onNotify('evaluated', (value) => {
-        onTerminal(`evaluate:${value.documentId}:${value.id}`);
+        onTerminal(evaluateOperationId(value.documentId, value.id));
       }),
       channel.onNotify('rendered', (value) => {
-        onTerminal(`render:${value.subscriptionId}:${value.evaluationId}:${value.requestId}`);
+        onTerminal(renderOperationId(value));
       }),
       channel.onNotify('errorEvent', (value) => {
         if (value.scope === 'operation') {
@@ -139,7 +148,7 @@ export class RuntimeDocumentSessionClient {
    * @returns A document handle with its own subscriptions and export pin.
    */
   public open(args: Omit<OpenArgs, 'intent'>): {
-    readonly id: string;
+    readonly id: RuntimeDocumentId;
     readonly evaluation: (options?: { signal?: AbortSignal }) => Promise<UpdateOutcome>;
     readonly update: (update: DocumentUpdate) => Promise<UpdateOutcome>;
     readonly view: (
@@ -174,14 +183,14 @@ export class RuntimeDocumentSessionClient {
     const terminationReason = this.#terminationReason;
     const entryFormat = this.#entryFormat(args.file.filename);
     const armDeadline = (settings: {
-      operationId: () => string | undefined;
-      signalTarget?: () => { evaluationId: string; generation?: number } | undefined;
-      fallbackRecoveryId: string;
+      operationId: () => RuntimeOperationId | undefined;
+      signalTarget?: () => { evaluationId: RuntimeEvaluationId; generation?: number } | undefined;
+      fallbackOperationId: RuntimeOperationId;
       isFresh: () => boolean;
       needsRecovery?: () => boolean;
       callback: () => void;
     }): (() => void) => {
-      const { operationId, fallbackRecoveryId, isFresh, callback } = settings;
+      const { operationId, fallbackOperationId, isFresh, callback } = settings;
       const milliseconds = this.#timeoutMs();
       if (milliseconds === 0) {
         return () => undefined;
@@ -206,7 +215,7 @@ export class RuntimeDocumentSessionClient {
             // The transport may have closed while the deadline fired.
           }
         }
-        this.#onTimeout(currentOperationId ?? fallbackRecoveryId);
+        this.#onTimeout(currentOperationId ?? fallbackOperationId);
       }, milliseconds);
       return () => {
         clearTimeout(timer);
@@ -229,7 +238,7 @@ export class RuntimeDocumentSessionClient {
     const disposers: Array<() => void> = [];
     let closed = false;
     let intent = 0;
-    let evaluationId: string | undefined;
+    let evaluationId: RuntimeEvaluationId | undefined;
     let latestCurrent: Evaluation | undefined;
     let latestDescription: Description | undefined;
     let operationError: Error | undefined;
@@ -237,22 +246,23 @@ export class RuntimeDocumentSessionClient {
     let status: DocumentStatus = 'evaluating';
     let pending = Promise.withResolvers<UpdateOutcome>();
     let hasUpdateWaiter = false;
-    let evaluationOperationId: string | undefined;
+    let evaluationOperationId: RuntimeOperationId | undefined;
     let timedOutEvaluationId: string | undefined;
     let timedOutUnknownIntent = false;
     let evaluationPhase = 'evaluate';
     let clearEvaluationDeadline: (() => void) | undefined;
     const reads = new Set<Waiter<UpdateOutcome>>();
-    const exportsInFlight = new Map<string, Waiter<never>>();
-    const exportAbortTargets = new Map<string, { sequence: string; generation?: number }>();
+    const exportsInFlight = new Map<RuntimeOperationId, Waiter<never>>();
+    const exportAbortTargets = new Map<RuntimeOperationId, { sequence: RuntimeEvaluationId; generation?: number }>();
     const exportPins = new Map<string, string>();
     let evaluationGeneration: number | undefined;
     let evaluationTransient = false;
     let committedEvaluationId: string | undefined;
     /* The evaluation attempt in flight. Its id is a placeholder until the worker names the evaluation. */
     let evaluationAttempt: ObservedAttempt | undefined;
-    const evaluationPlaceholder = (forIntent: number): string => `evaluate:${documentId}:intent-${String(forIntent)}`;
-    const beginEvaluation = (operationId: string): void => {
+    const evaluationPlaceholder = (forIntent: number): RuntimeOperationId =>
+      evaluateOperationId(documentId, `intent-${String(forIntent)}`);
+    const beginEvaluation = (operationId: RuntimeOperationId): void => {
       evaluationAttempt = observer?.begin({
         operation: 'evaluate',
         operationId,
@@ -415,7 +425,7 @@ export class RuntimeDocumentSessionClient {
           timedOutUnknownIntent = false;
           timedOutEvaluationId = value.evaluationId;
           evaluationId = value.evaluationId;
-          evaluationOperationId = `evaluate:${documentId}:${value.evaluationId}`;
+          evaluationOperationId = evaluateOperationId(documentId, value.evaluationId);
           observer?.rekey(evaluationPlaceholder(intent), evaluationOperationId);
           channel.notify('abort', { operationId: evaluationOperationId, reason: abortReason.timeout });
           return;
@@ -431,7 +441,7 @@ export class RuntimeDocumentSessionClient {
           pendingSettled = false;
         }
         evaluationId = value.evaluationId;
-        evaluationOperationId = `evaluate:${documentId}:${value.evaluationId}`;
+        evaluationOperationId = evaluateOperationId(documentId, value.evaluationId);
         if (evaluationAttempt) {
           evaluationAttempt.operationId = evaluationOperationId;
         } else if (newEvaluation) {
@@ -449,7 +459,9 @@ export class RuntimeDocumentSessionClient {
           clearEvaluationDeadline = armDeadline({
             operationId: () => evaluationOperationId,
             signalTarget: () => (evaluationId ? { evaluationId, generation: evaluationGeneration } : undefined),
-            fallbackRecoveryId: `pending:${documentId}:${admittedIntent}:${admittedEvaluationId}`,
+            fallbackOperationId: runtimeOperationIdSchema.parse(
+              `pending:${documentId}:${admittedIntent}:${admittedEvaluationId}`,
+            ),
             isFresh: () =>
               !closed && intent === admittedIntent && evaluationId === admittedEvaluationId && !timedOutEvaluationId,
             callback: () => {
@@ -492,7 +504,7 @@ export class RuntimeDocumentSessionClient {
       }),
       channel.onNotify('progress', (value) => {
         if (isCurrent(value.intent, value.evaluationId) && value.documentId === documentId) {
-          if (value.operationId === `evaluate:${documentId}:${value.evaluationId}` && !value.requestId) {
+          if (value.operationId === evaluateOperationId(documentId, value.evaluationId) && !value.requestId) {
             evaluationOperationId = value.operationId;
             if (value.phase === 'evaluate' && typeof value.detail?.['abortGeneration'] === 'number') {
               evaluationGeneration = value.detail['abortGeneration'];
@@ -610,7 +622,7 @@ export class RuntimeDocumentSessionClient {
       clearEvaluationDeadline = armDeadline({
         operationId: () => evaluationOperationId,
         signalTarget: () => (evaluationId ? { evaluationId, generation: evaluationGeneration } : undefined),
-        fallbackRecoveryId: `pending:${documentId}:${dispatchedIntent}`,
+        fallbackOperationId: runtimeOperationIdSchema.parse(`pending:${documentId}:${dispatchedIntent}`),
         isFresh: () => !closed && intent === dispatchedIntent && !pendingSettled,
         callback: () => {
           if (closed || pendingSettled) {
@@ -636,16 +648,16 @@ export class RuntimeDocumentSessionClient {
       if (closed) {
         throw new OperationAbortedError();
       }
-      const subscriptionId = randomUuid();
-      let requestId = randomUuid();
+      const subscriptionId = runtimeSubscriptionIdSchema.parse(randomUuid());
+      let requestId = runtimeRequestIdSchema.parse(randomUuid());
       let request = { ...initial };
       let viewClosed = false;
       let viewStatus: ViewStatus = 'rendering';
       let viewEvaluationId = evaluationId;
       let rendered: Rendering | undefined;
       let viewOperationError: Error | undefined;
-      let viewOperationId: string | undefined;
-      let viewAbortTarget: { sequence: string; generation?: number } | undefined;
+      let viewOperationId: RuntimeOperationId | undefined;
+      let viewAbortTarget: { sequence: RuntimeEvaluationId; generation?: number } | undefined;
       const signalViewAbort = (reason: 1 | 2): void => {
         if (viewAbortTarget) {
           this.#signalAbort(viewAbortTarget.sequence, viewAbortTarget.generation, reason);
@@ -659,10 +671,10 @@ export class RuntimeDocumentSessionClient {
       let clearViewDeadline: (() => void) | undefined;
       /* The render attempt in flight; its id is a placeholder until the worker starts rendering it. */
       let viewAttempt: ObservedAttempt | undefined;
-      const beginView = (operationId?: string): void => {
+      const beginView = (operationId?: RuntimeOperationId): void => {
         viewAttempt = observer?.begin({
           operation: 'render',
-          operationId: operationId ?? `render:${subscriptionId}:${viewEvaluationId ?? ''}:${requestId}`,
+          operationId: operationId ?? renderOperationId({ subscriptionId, evaluationId: viewEvaluationId, requestId }),
         });
       };
       const settleView = (reason: SettleReason): void => {
@@ -689,7 +701,9 @@ export class RuntimeDocumentSessionClient {
       const startViewDeadline = (dispatchedRequestId: string, dispatchedEvaluationId?: string): void => {
         clearViewDeadline = armDeadline({
           operationId: () => viewOperationId,
-          fallbackRecoveryId: `pending-view:${subscriptionId}:${dispatchedEvaluationId ?? ''}:${dispatchedRequestId}`,
+          fallbackOperationId: runtimeOperationIdSchema.parse(
+            `pending-view:${subscriptionId}:${dispatchedEvaluationId ?? ''}:${dispatchedRequestId}`,
+          ),
           isFresh: () =>
             !viewClosed &&
             requestId === dispatchedRequestId &&
@@ -889,7 +903,7 @@ export class RuntimeDocumentSessionClient {
             timedOutViewToken !== `${value.evaluationId}:${value.requestId}` &&
             timedOutViewRequestId !== value.requestId
           ) {
-            viewOperationId = `render:${subscriptionId}:${value.evaluationId}:${requestId}`;
+            viewOperationId = renderOperationId({ subscriptionId, evaluationId: value.evaluationId, requestId });
             if (viewAttempt) {
               viewAttempt.operationId = viewOperationId;
             } else {
@@ -912,7 +926,7 @@ export class RuntimeDocumentSessionClient {
             }
             if (value.phase === 'render' && typeof value.detail?.['abortSequence'] === 'number') {
               viewAbortTarget = {
-                sequence: String(value.detail['abortSequence']),
+                sequence: runtimeEvaluationIdSchema.parse(String(value.detail['abortSequence'])),
                 ...(typeof value.detail['abortGeneration'] === 'number'
                   ? { generation: value.detail['abortGeneration'] }
                   : {}),
@@ -989,7 +1003,7 @@ export class RuntimeDocumentSessionClient {
         settleViewReads({ superseded: true });
         viewPending = Promise.withResolvers<ViewUpdateOutcome>();
         hasViewUpdateWaiter = true;
-        requestId = randomUuid();
+        requestId = runtimeRequestIdSchema.parse(randomUuid());
         viewOperationId = undefined;
         viewAbortTarget = undefined;
         timedOutViewToken = undefined;
@@ -1033,7 +1047,7 @@ export class RuntimeDocumentSessionClient {
       if (closed) {
         throw operationError ?? new OperationAbortedError();
       }
-      const operationId = randomUuid();
+      const operationId = runtimeOperationIdSchema.parse(randomUuid());
       const exportAttempt = observer?.begin({ operation: 'export', operationId, format: target });
       /* An export ID is recorded as the extension that export writes, so telemetry attributes it by format. An export
        * requested before the first evaluation learns it when it settles. */
@@ -1079,7 +1093,7 @@ export class RuntimeDocumentSessionClient {
           exportPhase = value.phase === 'exporting' ? 'export' : value.phase;
           if (value.phase === 'export' && typeof value.detail?.['abortSequence'] === 'number') {
             exportAbortTargets.set(operationId, {
-              sequence: String(value.detail['abortSequence']),
+              sequence: runtimeEvaluationIdSchema.parse(String(value.detail['abortSequence'])),
               ...(typeof value.detail['abortGeneration'] === 'number'
                 ? { generation: value.detail['abortGeneration'] }
                 : {}),
@@ -1108,7 +1122,7 @@ export class RuntimeDocumentSessionClient {
       };
       const clearExportDeadline = armDeadline({
         operationId: () => operationId,
-        fallbackRecoveryId: `pending-export:${operationId}`,
+        fallbackOperationId: runtimeOperationIdSchema.parse(`pending-export:${operationId}`),
         isFresh: () => !closed && exportsInFlight.has(operationId),
         needsRecovery: () => !workerReplied,
         callback: () => {
@@ -1201,7 +1215,7 @@ export class RuntimeDocumentSessionClient {
     clearEvaluationDeadline = armDeadline({
       operationId: () => evaluationOperationId,
       signalTarget: () => (evaluationId ? { evaluationId, generation: evaluationGeneration } : undefined),
-      fallbackRecoveryId: `pending:${documentId}:${intent}`,
+      fallbackOperationId: runtimeOperationIdSchema.parse(`pending:${documentId}:${intent}`),
       isFresh: () => !closed && !pendingSettled,
       callback: () => {
         if (closed || pendingSettled) {

@@ -33,6 +33,15 @@ import { hashHostGitCredential, mintHostGitCredential } from '#host-git-credenti
 import { hostCapabilitiesSchema, hostControlMessageSchema } from '#hosts.dto.js';
 import type { HostCapabilities, HostControlMessage } from '#hosts.dto.js';
 import type { ProjectId } from '@taucad/project-core/project-id';
+import type { UserId } from '@taucad/types/user-id';
+import { userIdSchema } from '@taucad/types/user-id';
+import type { PairedDeviceId } from '@taucad/project-core/paired-device-id';
+import { pairedDeviceIdSchema } from '@taucad/project-core/paired-device-id';
+import type { HostSessionId } from '@taucad/project-core/host-session-id';
+import { hostSessionIdSchema } from '@taucad/project-core/host-session-id';
+import { readStored } from '@taucad/ids';
+import { hostConnectionIdSchema } from '#host-ids.js';
+import type { HostConnectionId } from '#host-ids.js';
 
 const pairingLifetimeSeconds = 600;
 /**
@@ -52,12 +61,12 @@ const controlPresenceRefresh = 20_000;
 const pairingStateSchema = z.object({
   deviceLabel: z.string(),
   userCode: z.string(),
-  approvedUserId: z.string().optional(),
+  approvedUserId: userIdSchema.optional(),
 });
 
 const sessionStateSchema = z.object({
-  userId: z.string(),
-  deviceId: z.string(),
+  userId: userIdSchema,
+  deviceId: pairedDeviceIdSchema,
   runtimeVersion: z.string(),
   expiresAt: z.string(),
   runtimeGrantHash: z.string(),
@@ -68,7 +77,7 @@ const sessionStateSchema = z.object({
 });
 
 const onlineDeviceStateSchema = z.object({
-  connectionId: z.string(),
+  connectionId: hostConnectionIdSchema,
   runtimeVersion: z.string().optional(),
   capacity: z.number().int().positive().optional(),
   /* Presence, not a column: a capability is only true while the device is
@@ -82,13 +91,13 @@ const sessionOutcomeSchema = z.discriminatedUnion('accepted', [
 ]);
 
 const controlEnvelopeSchema = z.discriminatedUnion('kind', [
-  z.object({ connectionId: z.string(), kind: z.literal('message'), payload: z.string() }),
-  z.object({ connectionId: z.string(), kind: z.literal('close'), reason: z.string() }),
+  z.object({ connectionId: hostConnectionIdSchema, kind: z.literal('message'), payload: z.string() }),
+  z.object({ connectionId: hostConnectionIdSchema, kind: z.literal('close'), reason: z.string() }),
 ]);
 
 const hostGrantSchema = z.object({
-  sessionId: z.string(),
-  deviceId: z.string(),
+  sessionId: hostSessionIdSchema,
+  deviceId: pairedDeviceIdSchema,
   route: z.enum(['runtime', 'fs', 'agent']),
 });
 
@@ -109,13 +118,13 @@ const hostRoutes: readonly HostRoute[] = ['runtime', 'fs', 'agent'];
  */
 type SessionRelay = {
   readonly sockets: Set<WebSocket>;
-  readonly deviceId: string;
+  readonly deviceId: PairedDeviceId;
   readonly timer: NodeJS.Timeout;
 };
 
 type OnlineDevice = {
   readonly socket: WebSocket;
-  readonly connectionId: string;
+  readonly connectionId: HostConnectionId;
   readonly subscriber: ReturnType<RedisService['createDuplicateClient']>;
   readonly presenceTimer: NodeJS.Timeout;
   runtimeVersion?: string;
@@ -148,12 +157,12 @@ type HostSessionOffer = {
 const hashSecret = (secret: string): string => createHash('sha256').update(secret).digest('base64url');
 const pairingKey = (deviceCodeHash: string): string => `host:pairing:device:${deviceCodeHash}`;
 const userCodeKey = (userCode: string): string => `host:pairing:user:${userCode}`;
-const sessionKey = (sessionId: string): string => `host:session:${sessionId}`;
-const browserRouteKey = (sessionId: string, route: HostRoute): string => `host:browser:${sessionId}:${route}`;
+const sessionKey = (sessionId: HostSessionId): string => `host:session:${sessionId}`;
+const browserRouteKey = (sessionId: HostSessionId, route: HostRoute): string => `host:browser:${sessionId}:${route}`;
 const hostGrantKey = (grantHash: string): string => `host:host-grant:${grantHash}`;
-const onlineDeviceKey = (deviceId: string): string => `host:online:${deviceId}`;
-const controlChannel = (deviceId: string): string => `host:control:${deviceId}`;
-const sessionOutcomeKey = (sessionId: string): string => `host:session-outcome:${sessionId}`;
+const onlineDeviceKey = (deviceId: PairedDeviceId): string => `host:online:${deviceId}`;
+const controlChannel = (deviceId: PairedDeviceId): string => `host:control:${deviceId}`;
+const sessionOutcomeKey = (sessionId: HostSessionId): string => `host:session-outcome:${sessionId}`;
 /**
  * The offer reaches the daemon on pub/sub; its answer comes back the same way.
  *
@@ -163,8 +172,8 @@ const sessionOutcomeKey = (sessionId: string): string => `host:session-outcome:$
  * reconnect: measured p50 96.9 ms of a 139 ms dial, against a daemon whose real
  * accept took 5.3 ms.
  */
-const sessionOutcomeChannel = (sessionId: string): string => `host:session-outcome-channel:${sessionId}`;
-const deviceSessionsKey = (deviceId: string): string => `host:device-sessions:${deviceId}`;
+const sessionOutcomeChannel = (sessionId: HostSessionId): string => `host:session-outcome-channel:${sessionId}`;
+const deviceSessionsKey = (deviceId: PairedDeviceId): string => `host:device-sessions:${deviceId}`;
 const normalizeUserCode = (code: string): string => code.toUpperCase().replaceAll(/[^A-Z0-9]/gu, '');
 /**
  * Ruling 4: an agent grant exists only for a device that advertised the
@@ -191,7 +200,7 @@ const mintAgentGrant = (
 const cloudHostLabel = 'Cloud';
 /** How many directory rows one host lists; a page has no use for more. */
 const runListLimit = 200;
-const newDeviceId = (): string => `agent_${randomUUID().replaceAll('-', '')}`;
+const newDeviceId = (): PairedDeviceId => pairedDeviceIdSchema.parse(`agent_${randomUUID().replaceAll('-', '')}`);
 const randomUserCode = (): string => {
   const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   const bytes = randomBytes(8);
@@ -200,11 +209,11 @@ const randomUserCode = (): string => {
 
 @Injectable()
 export class HostsService implements OnModuleDestroy {
-  private readonly onlineDevices = new Map<string, OnlineDevice>();
+  private readonly onlineDevices = new Map<PairedDeviceId, OnlineDevice>();
   private readonly relayHandles = new Map<WebSocket, DistributedRelayHandle>();
-  private readonly sessionSockets = new Map<string, SessionRelay>();
+  private readonly sessionSockets = new Map<HostSessionId, SessionRelay>();
   /** Devices whose control socket this process closed when it began to stop. */
-  private readonly departedAtStop = new Set<string>();
+  private readonly departedAtStop = new Set<PairedDeviceId>();
   readonly #logger = new Logger(HostsService.name);
 
   public constructor(
@@ -279,7 +288,7 @@ export class HostsService implements OnModuleDestroy {
     };
   }
 
-  public async approvePairing(userCodeInput: string, userId: string): Promise<void> {
+  public async approvePairing(userCodeInput: string, userId: UserId): Promise<void> {
     const userCode = normalizeUserCode(userCodeInput);
     const deviceCodeHash = await this.redisService.client.get(userCodeKey(userCode));
     if (!deviceCodeHash) {
@@ -307,7 +316,7 @@ export class HostsService implements OnModuleDestroy {
 
   public async exchangePairing(
     deviceCode: string,
-  ): Promise<{ deviceId: string; credential: string; accountId: string } | undefined> {
+  ): Promise<{ deviceId: PairedDeviceId; credential: string; accountId: UserId } | undefined> {
     const deviceCodeHash = hashSecret(deviceCode);
     const raw = await this.redisService.client.get(pairingKey(deviceCodeHash));
     if (!raw) {
@@ -375,8 +384,8 @@ export class HostsService implements OnModuleDestroy {
    * when the provisioner refuses or is unreachable; the half-created device is
    * revoked first.
    */
-  public async provisionCloudHost(options: { userId: string; projectId: ProjectId }): Promise<{
-    readonly deviceId: string;
+  public async provisionCloudHost(options: { userId: UserId; projectId: ProjectId }): Promise<{
+    readonly deviceId: PairedDeviceId;
     readonly label: string;
     readonly state: 'existing' | 'provisioned';
   }> {
@@ -400,9 +409,9 @@ export class HostsService implements OnModuleDestroy {
       /* Provisioned before the push credential existed (RV-W10 F5): its
        * container can never clone or push, so answering `existing` would pin
        * the owner to a host that restart-loops. Retire it and start over. */
-      await this.revokeDevice(existing.id, options.userId);
+      await this.revokeDevice(pairedDeviceIdSchema.parse(existing.id), options.userId);
     } else if (existing) {
-      return { deviceId: existing.id, label: existing.label, state: 'existing' };
+      return { deviceId: pairedDeviceIdSchema.parse(existing.id), label: existing.label, state: 'existing' };
     }
     const credential = randomBytes(32).toString('base64url');
     const gitCredential = mintHostGitCredential();
@@ -424,7 +433,7 @@ export class HostsService implements OnModuleDestroy {
       if (!raced) {
         throw error;
       }
-      return { deviceId: raced.id, label: raced.label, state: 'existing' };
+      return { deviceId: pairedDeviceIdSchema.parse(raced.id), label: raced.label, state: 'existing' };
     }
     try {
       await this.cloudHostProvisioner.start({
@@ -473,7 +482,7 @@ export class HostsService implements OnModuleDestroy {
    * @returns The directory rows.
    * @throws When the device is not the caller's.
    */
-  public async listRuns(deviceId: string, userId: string): Promise<Array<typeof agentRun.$inferSelect>> {
+  public async listRuns(deviceId: PairedDeviceId, userId: UserId): Promise<Array<typeof agentRun.$inferSelect>> {
     const owned = await this.databaseService.database
       .select({ id: hostDevice.id })
       .from(hostDevice)
@@ -505,8 +514,8 @@ export class HostsService implements OnModuleDestroy {
     return rows[0];
   }
 
-  public async registerControl(deviceId: string, socket: WebSocket): Promise<void> {
-    const connectionId = randomUUID();
+  public async registerControl(deviceId: PairedDeviceId, socket: WebSocket): Promise<void> {
+    const connectionId = hostConnectionIdSchema.parse(randomUUID());
     const existingRaw = await this.redisService.client.get(onlineDeviceKey(deviceId));
     const existing = existingRaw ? onlineDeviceStateSchema.safeParse(JSON.parse(existingRaw)) : undefined;
     const subscriber = this.redisService.createDuplicateClient();
@@ -559,7 +568,7 @@ export class HostsService implements OnModuleDestroy {
     });
   }
 
-  public async handleControlMessage(deviceId: string, raw: string): Promise<void> {
+  public async handleControlMessage(deviceId: PairedDeviceId, raw: string): Promise<void> {
     let value: unknown;
     try {
       value = JSON.parse(raw);
@@ -614,7 +623,7 @@ export class HostsService implements OnModuleDestroy {
     await this.redisService.client.publish(sessionOutcomeChannel(message.sessionId), payload);
   }
 
-  public async listDevices(userId: string): Promise<HostDeviceListing[]> {
+  public async listDevices(userId: UserId): Promise<HostDeviceListing[]> {
     const devices = await this.databaseService.database
       .select()
       .from(hostDevice)
@@ -622,7 +631,7 @@ export class HostsService implements OnModuleDestroy {
       .orderBy(desc(hostDevice.createdAt));
     return Promise.all(
       devices.map(async ({ credentialHash: _credentialHash, gitCredentialHash: _gitCredentialHash, ...device }) => {
-        const raw = await this.redisService.client.get(onlineDeviceKey(device.id));
+        const raw = await this.redisService.client.get(onlineDeviceKey(pairedDeviceIdSchema.parse(device.id)));
         const parsed = raw ? onlineDeviceStateSchema.safeParse(JSON.parse(raw)) : undefined;
         const online = parsed?.success ? parsed.data : undefined;
         return {
@@ -638,7 +647,7 @@ export class HostsService implements OnModuleDestroy {
     );
   }
 
-  public async renameDevice(deviceId: string, userId: string, label: string): Promise<void> {
+  public async renameDevice(deviceId: PairedDeviceId, userId: UserId, label: string): Promise<void> {
     const updated = await this.databaseService.database
       .update(hostDevice)
       .set({ label })
@@ -662,7 +671,7 @@ export class HostsService implements OnModuleDestroy {
    *
    * @param ownerId - The account being deleted.
    */
-  public async retireCloudHosts(ownerId: string): Promise<void> {
+  public async retireCloudHosts(ownerId: UserId): Promise<void> {
     const hosts = await this.databaseService.database
       .select({ id: hostDevice.id })
       .from(hostDevice)
@@ -670,7 +679,7 @@ export class HostsService implements OnModuleDestroy {
     for (const host of hosts) {
       try {
         // oxlint-disable-next-line no-await-in-loop -- one account's cloud hosts, one per project; sequential keeps the Docker daemon calm.
-        await this.revokeDevice(host.id, ownerId);
+        await this.revokeDevice(pairedDeviceIdSchema.parse(host.id), ownerId);
       } catch (error) {
         this.#logger.warn(
           { err: error, deviceId: host.id },
@@ -680,7 +689,7 @@ export class HostsService implements OnModuleDestroy {
     }
   }
 
-  public async revokeDevice(deviceId: string, userId: string): Promise<void> {
+  public async revokeDevice(deviceId: PairedDeviceId, userId: UserId): Promise<void> {
     const updated = await this.databaseService.database
       .update(hostDevice)
       .set({ revokedAt: new Date() })
@@ -708,7 +717,10 @@ export class HostsService implements OnModuleDestroy {
     }
     await this.redisService.client.del(onlineDeviceKey(deviceId));
     const distributedSessionIds = await this.redisService.client.smembers(deviceSessionsKey(deviceId));
-    const sessionIds = new Set([...this.sessionSockets.keys(), ...distributedSessionIds]);
+    const sessionIds = new Set([
+      ...this.sessionSockets.keys(),
+      ...distributedSessionIds.flatMap((sessionId) => readStored(hostSessionIdSchema, sessionId) ?? []),
+    ]);
     const sessions = await Promise.all(
       [...sessionIds].map(async (sessionId) => ({ sessionId, state: await this.readSession(sessionId) })),
     );
@@ -729,8 +741,8 @@ export class HostsService implements OnModuleDestroy {
   }
 
   public async createSession(options: {
-    deviceId: string;
-    userId: string;
+    deviceId: PairedDeviceId;
+    userId: UserId;
     runtimeVersion: string;
   }): Promise<HostSessionOffer> {
     const owned = await this.databaseService.database
@@ -753,7 +765,7 @@ export class HostsService implements OnModuleDestroy {
       throw new ConflictException({ code: 'VERSION_MISMATCH', runtimeVersion: online.runtimeVersion });
     }
 
-    const sessionId = `as_${randomUUID().replaceAll('-', '')}`;
+    const sessionId = hostSessionIdSchema.parse(`as_${randomUUID().replaceAll('-', '')}`);
     const runtimeAuthorization = randomBytes(32).toString('base64url');
     const fileSystemAuthorization = randomBytes(32).toString('base64url');
     const agent = mintAgentGrant(online.capabilities);
@@ -831,9 +843,9 @@ export class HostsService implements OnModuleDestroy {
   }
 
   public async acceptBrowserRoute(options: {
-    sessionId: string;
+    sessionId: HostSessionId;
     route: HostRoute;
-    userId: string;
+    userId: UserId;
     socket: WebSocket;
   }): Promise<void> {
     const state = await this.readSession(options.sessionId);
@@ -850,7 +862,7 @@ export class HostsService implements OnModuleDestroy {
   }
 
   public async acceptHostRoute(options: {
-    sessionId: string;
+    sessionId: HostSessionId;
     route: HostRoute;
     authorization: string | undefined;
     socket: WebSocket;
@@ -881,7 +893,7 @@ export class HostsService implements OnModuleDestroy {
     await this.parkRoute({ ...options, side: 'host', deviceId: grant.deviceId });
   }
 
-  private async findCloudHost(userId: string, projectId: string) {
+  private async findCloudHost(userId: UserId, projectId: string) {
     const rows = await this.databaseService.database
       .select({ id: hostDevice.id, label: hostDevice.label, gitCredentialHash: hostDevice.gitCredentialHash })
       .from(hostDevice)
@@ -905,7 +917,7 @@ export class HostsService implements OnModuleDestroy {
    * often enough for it to matter.
    */
   private async recordRun(
-    deviceId: string,
+    deviceId: PairedDeviceId,
     message: Extract<HostControlMessage, { readonly type: 'run' }>,
   ): Promise<void> {
     const rows = await this.databaseService.database
@@ -940,10 +952,10 @@ export class HostsService implements OnModuleDestroy {
   }
 
   private async parkRoute(options: {
-    readonly sessionId: string;
+    readonly sessionId: HostSessionId;
     readonly route: HostRoute;
     readonly side: 'browser' | 'host';
-    readonly deviceId: string;
+    readonly deviceId: PairedDeviceId;
     readonly socket: WebSocket;
   }): Promise<void> {
     const { sessionId, route, side, socket } = options;
@@ -984,7 +996,7 @@ export class HostsService implements OnModuleDestroy {
     }
   }
 
-  private openSessionRelay(sessionId: string, deviceId: string): SessionRelay {
+  private openSessionRelay(sessionId: HostSessionId, deviceId: PairedDeviceId): SessionRelay {
     /* One keepalive per session, not per socket and not per frame: the cost is a
      * single pipeline every 30 s regardless of how much is flowing. */
     const timer = setInterval(() => {
@@ -1010,7 +1022,7 @@ export class HostsService implements OnModuleDestroy {
    * @param sessionId - The session with at least one open socket.
    * @param deviceId - Owner of the session, whose session set expires with it.
    */
-  private async touchSession(sessionId: string, deviceId: string): Promise<void> {
+  private async touchSession(sessionId: HostSessionId, deviceId: PairedDeviceId): Promise<void> {
     const pipeline = this.redisService.client.multi();
     pipeline.expire(sessionKey(sessionId), sessionLifetimeSeconds);
     for (const route of hostRoutes) {
@@ -1020,12 +1032,12 @@ export class HostsService implements OnModuleDestroy {
     await pipeline.exec();
   }
 
-  private async readSession(sessionId: string) {
+  private async readSession(sessionId: HostSessionId) {
     const raw = await this.redisService.client.get(sessionKey(sessionId));
     return raw ? sessionStateSchema.parse(JSON.parse(raw)) : undefined;
   }
 
-  private async deleteSession(sessionId: string, state: z.infer<typeof sessionStateSchema>): Promise<void> {
+  private async deleteSession(sessionId: HostSessionId, state: z.infer<typeof sessionStateSchema>): Promise<void> {
     await this.redisService.client.del(
       sessionKey(sessionId),
       ...hostRoutes.map((route) => browserRouteKey(sessionId, route)),
@@ -1036,11 +1048,14 @@ export class HostsService implements OnModuleDestroy {
     await this.redisService.client.srem(deviceSessionsKey(state.deviceId), sessionId);
   }
 
-  private async publishControl(deviceId: string, envelope: z.infer<typeof controlEnvelopeSchema>): Promise<number> {
+  private async publishControl(
+    deviceId: PairedDeviceId,
+    envelope: z.infer<typeof controlEnvelopeSchema>,
+  ): Promise<number> {
     return this.redisService.client.publish(controlChannel(deviceId), JSON.stringify(envelope));
   }
 
-  private async writeControlPresence(deviceId: string, online: OnlineDevice): Promise<void> {
+  private async writeControlPresence(deviceId: PairedDeviceId, online: OnlineDevice): Promise<void> {
     await this.redisService.client.eval(
       `local raw = redis.call('GET', KEYS[1])
        if not raw then return 0 end
@@ -1061,7 +1076,11 @@ export class HostsService implements OnModuleDestroy {
     );
   }
 
-  private async refreshControlPresence(deviceId: string, connectionId: string, socket: WebSocket): Promise<void> {
+  private async refreshControlPresence(
+    deviceId: PairedDeviceId,
+    connectionId: HostConnectionId,
+    socket: WebSocket,
+  ): Promise<void> {
     const result = await this.redisService.client.eval(
       `local raw = redis.call('GET', KEYS[1])
        if not raw then return 0 end
@@ -1116,7 +1135,7 @@ export class HostsService implements OnModuleDestroy {
     }
   }
 
-  private async deleteControlPresence(deviceId: string, connectionId: string): Promise<void> {
+  private async deleteControlPresence(deviceId: PairedDeviceId, connectionId: HostConnectionId): Promise<void> {
     await this.redisService.client.eval(
       `local raw = redis.call('GET', KEYS[1])
        if not raw then return 0 end
@@ -1143,8 +1162,8 @@ export class HostsService implements OnModuleDestroy {
    * @returns The outcome, or `undefined` when the offer timed out or cannot be answered.
    */
   private async waitForSessionOutcome(
-    sessionId: string,
-    deviceId: string,
+    sessionId: HostSessionId,
+    deviceId: PairedDeviceId,
   ): Promise<z.infer<typeof sessionOutcomeSchema> | undefined> {
     const announced = Promise.withResolvers<z.infer<typeof sessionOutcomeSchema>>();
     const subscriber = this.redisService.createDuplicateClient();
@@ -1167,8 +1186,8 @@ export class HostsService implements OnModuleDestroy {
   }
 
   private async pollSessionOutcome(
-    sessionId: string,
-    deviceId: string,
+    sessionId: HostSessionId,
+    deviceId: PairedDeviceId,
     announced: Promise<z.infer<typeof sessionOutcomeSchema>>,
   ): Promise<z.infer<typeof sessionOutcomeSchema> | undefined> {
     const deadline = Date.now() + sessionOfferTimeout;
@@ -1204,7 +1223,7 @@ export class HostsService implements OnModuleDestroy {
     return undefined;
   }
 
-  private async publishSessionClose(sessionId: string, reason: string): Promise<void> {
+  private async publishSessionClose(sessionId: HostSessionId, reason: string): Promise<void> {
     const envelope = JSON.stringify({ kind: 'close', code: 4003, reason });
     const pipeline = this.redisService.client.multi();
     for (const route of hostRoutes) {

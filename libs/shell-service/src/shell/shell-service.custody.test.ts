@@ -4,7 +4,7 @@
  * rule 2): a launch whose cleanup cannot be confirmed is `interrupted`, keeps its private roots, and blocks further
  * commands and Terminal sessions on its checkout. Nothing here proves native termination.
  */
-import { toolCallIdSchema } from '@taucad/agent-host/wire';
+import { storedRunIdSchema, toolCallIdSchema } from '@taucad/agent-host/wire';
 import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readdir, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -94,7 +94,7 @@ const sessionRoots = async (): Promise<readonly string[]> => {
 
 const call = (runId: string, command: string) => ({
   toolCallId: toolCallIdSchema.parse(`call-${runId}`),
-  runId,
+  runId: storedRunIdSchema.parse(runId),
   signal: new AbortController().signal,
   approve: undefined,
   input: { command },

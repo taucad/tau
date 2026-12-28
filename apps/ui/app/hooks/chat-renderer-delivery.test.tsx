@@ -17,7 +17,7 @@ import { projectSessionsStandIn } from '#services/project-sessions.fixture.js';
 import { testChatId, testMessageId, testRunId } from '#services/agent-ids.fixture.js';
 import { startCommandIdOf } from '@taucad/agent-host/wire';
 
-const keyProject = routeKeyFixture('project');
+const project = routeKeyFixture('project');
 
 /** The live project sessions every store in this file follows, as the runtime hands it the registry's (A7c). */
 const liveSessions = projectSessionsStandIn();
@@ -40,7 +40,7 @@ const dependencies = vi.hoisted(() => {
     },
     activeSession: undefined as ChatSession | undefined,
     sessions: undefined as ReturnType<typeof createSessionsActor> | undefined,
-    getChat: async () => ({ id: 'mounted', resourceId: 'project', name: '', messages: [], createdAt: 0, updatedAt: 0 }),
+    getChat: async () => ({ id: 'mounted', resourceId: project, name: '', messages: [], createdAt: 0, updatedAt: 0 }),
     patchChat: async () => undefined,
     touchChatRecency: async () => undefined,
     consumeChatStartupRequest: async () => undefined,
@@ -102,7 +102,7 @@ vi.mock('#chat-clients/_internal/use-turn-admission.js', () => ({
   useTurnAdmission: () => ({ surfaceDispatchFailure: vi.fn() }),
 }));
 vi.mock('#hooks/use-sessions.js', () => ({ useSessions: () => dependencies.sessions }));
-vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ routeKey: 'project' }) }));
+vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ routeKey: project }) }));
 vi.mock('#hooks/use-telemetry-purposes.js', () => ({ useTelemetryPurposes: () => ({ isAllowed: () => false }) }));
 vi.mock('#hooks/use-privacy-preferences.js', () => ({ usePrivacyPreferences: () => ({ preferences: undefined }) }));
 vi.mock('#hooks/use-theme.js', async (importOriginal) => ({
@@ -144,7 +144,7 @@ it('should render first held reasoning through production ChatMessage before dur
   }
   function Transcript(): React.JSX.Element {
     store = useChatSessionStore();
-    const acquired = useChatSession(testChatId('mounted'), 'project');
+    const acquired = useChatSession(testChatId('mounted'), project);
     dependencies.activeSession = acquired;
     return acquired === undefined ? <div /> : <ProductionTranscript />;
   }
@@ -157,9 +157,9 @@ it('should render first held reasoning through production ChatMessage before dur
   );
   const current = store!;
   const session = current.get(testChatId('mounted'))!;
-  const owner = createActor(projectSessionMachine, { input: { routeKey: keyProject } });
+  const owner = createActor(projectSessionMachine, { input: { routeKey: project } });
   owner.start();
-  liveSessions.set(keyProject, owner);
+  liveSessions.set(project, owner);
   let rows: unknown[] = [];
   let deliver: (() => void) | undefined;
   const detach = vi.fn();
@@ -191,7 +191,7 @@ it('should render first held reasoning through production ChatMessage before dur
     queueMicrotask(() => deliver?.());
     return { commandId: command.commandId, generation: 1, status: 'applied', effect: 'durable', cursor: 2 };
   });
-  const unconnect = current.publishProjectHostConnector('project', async () => ({
+  const unconnect = current.publishProjectHostConnector(project, async () => ({
     hostCommand,
     subscribeLive: (_chatId: string, listener: Parameters<AgentHostClient['subscribeLive']>[1]) => {
       deliverLive = listener;
@@ -203,7 +203,7 @@ it('should render first held reasoning through production ChatMessage before dur
     close: async () => undefined,
   }));
   const message = { id: 'u', role: 'user', parts: [{ type: 'text', text: 'hi' }] } as const;
-  const unadmit = publishChatTurnAdmission({ routeKey: 'project', chatId: testChatId('mounted') }, async (gesture) => ({
+  const unadmit = publishChatTurnAdmission({ routeKey: project, chatId: testChatId('mounted') }, async (gesture) => ({
     runId: testRunId('run'),
     attempt: 0,
     leaseTurnId: undefined,
@@ -295,7 +295,7 @@ it('should render first held reasoning through production ChatMessage before dur
     expect(current.get(testChatId('mounted'))).toBe(session);
     expect(hostCommand).toHaveBeenCalledTimes(1);
     expect(subscribe).toHaveBeenCalledTimes(1);
-    const releaseSidebar = current.observe(testChatId('mounted'), 'project');
+    const releaseSidebar = current.observe(testChatId('mounted'), project);
     releaseSidebar();
     expect(detach).not.toHaveBeenCalled();
   } finally {

@@ -11,6 +11,7 @@ import { chatProjectionLogic, chunksOf } from '#machines/chat-projection.logic.j
 import { lifecycleRow } from '#machines/chat-projection.fixture.js';
 import { hostAttachment } from '#chat-clients/_internal/host-attachment.js';
 import { testChatId, testMessageId } from '#services/agent-ids.fixture.js';
+import { storedRunIdSchema } from '@taucad/agent-host/wire';
 
 const chatId = testChatId('chat_local');
 const admitted = { ...lifecycleRow(0, 'admitted'), admission: { kind: 'tau', turnId: 'user_1' } };
@@ -26,7 +27,7 @@ const facts = (rows: readonly unknown[]): ProjectionBatch =>
 const delta = (text: string, sourceGeneration: string, runId = 'run_1'): SourceLiveEvent => ({
   type: 'text-delta',
   chatId,
-  runId,
+  runId: storedRunIdSchema.parse(runId),
   messageId: testMessageId('assistant_1'),
   contentIndex: 0,
   delta: text,
@@ -37,7 +38,7 @@ const delta = (text: string, sourceGeneration: string, runId = 'run_1'): SourceL
 const openBlock: SourceLiveEvent = {
   type: 'text-start',
   chatId,
-  runId: 'run_1',
+  runId: storedRunIdSchema.parse('run_1'),
   messageId: testMessageId('assistant_1'),
   contentIndex: 0,
   sourceGeneration: 'host-a',
@@ -47,7 +48,7 @@ const openBlock: SourceLiveEvent = {
 const tailDelta = (text: string): SourceLiveEvent => ({
   type: 'text-delta',
   chatId,
-  runId: 'run_1',
+  runId: storedRunIdSchema.parse('run_1'),
   messageId: testMessageId('assistant_1'),
   contentIndex: 0,
   delta: text,

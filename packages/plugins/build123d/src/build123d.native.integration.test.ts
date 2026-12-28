@@ -6,7 +6,7 @@ import { resolve } from 'node:path';
 
 import { createRuntimeParameterAgentClient } from '@taucad/agent-tools/runtime';
 import { validateTauCadTopology } from '@taucad/geometry-core';
-import { parameterRequestIdSchema } from '@taucad/chat/schemas/tools/parameter';
+import { parameterRequestIdSchema } from '@taucad/project-core/parameter-request-id';
 import { evaluatePose } from '@taucad/kinematics';
 import type { TauCadTopologyPayload, TauCadTopologyRoot } from '@taucad/geometry-core';
 import {

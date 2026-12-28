@@ -1,4 +1,6 @@
 /** The rendered source of one selected measurement witness. */
+import type { MeasurementId } from '@taucad/project-core/measurement-id';
+
 export type MeasurementAnchor = {
   point: [number, number, number];
   /** Witness in the selected occurrence's local render geometry; valid only for the recorded source revision. */
@@ -26,7 +28,7 @@ export type MeasurementOperation =
 
 /** A resolved measurement retains its witnesses and source evidence, even when the source later changes. */
 export type MeasurementRecord = {
-  id: string;
+  id: MeasurementId;
   frameId: string;
   /** Unit X/Y/Z axes of the named frame in physical tau:root coordinates. */
   frameBasis?: [[number, number, number], [number, number, number], [number, number, number]];

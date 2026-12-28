@@ -11,6 +11,11 @@ export type ToolchainLock = {
   readonly java: { readonly ci: string; readonly minimum: number };
   readonly tlc: Pinned & { readonly build: string };
   readonly community: Pinned;
+  readonly tlx: {
+    readonly version: string;
+    /** `binarySha256` is the extracted executable's, checked again before an installed copy is kept. */
+    readonly assets: Readonly<Record<TlxPlatform, Pinned & { readonly binarySha256: string }>>;
+  };
   readonly apalache: Pinned & { readonly version: string; readonly jarSha256: string };
   readonly lean: {
     readonly version: string;
@@ -20,7 +25,16 @@ export type ToolchainLock = {
 
 export type LeanPlatform = 'linux-x64' | 'darwin-arm64';
 
-export type ToolName = 'java' | 'tlc' | 'apalache' | 'lean';
+/** The `<platform>-<arch>` pairs tlx publishes a build for that the lock pins. */
+export type TlxPlatform = 'linux-x64' | 'linux-arm64' | 'darwin-arm64';
+
+/**
+ * What checks a configuration. `tlc` (the default) is the judge of every specification; `tlx`, the same
+ * check in seconds, repeats verdicts TLC has already given, and leaves to TLC any it cannot repeat.
+ */
+export type Checker = 'tlc' | 'tlx';
+
+export type ToolName = 'java' | 'tlc' | 'tlx' | 'apalache' | 'lean';
 
 /** Where the runner looks for tools and writes scratch; tests point it at a temporary root. */
 export type FormalContext = {
@@ -31,6 +45,7 @@ export type FormalContext = {
 export type LocatedTools = {
   readonly java?: { readonly bin: string; readonly major: number };
   readonly tlc?: { readonly jar: string; readonly community: string };
+  readonly tlx?: { readonly bin: string };
   readonly apalache?: { readonly jar: string };
   readonly lean?: { readonly bin: string; readonly lib: string };
 };
@@ -44,12 +59,27 @@ export const readLock = (file = lockPath): ToolchainLock => JSON.parse(readFileS
 
 export const cacheDirectory = (context: FormalContext): string => path.join(context.root, 'node_modules/.cache/formal');
 
-export type ToolDirectories = { readonly tlc: string; readonly apalache: string; readonly lean: string };
+/** The checker `FORMAL_CHECKER` selects, `tlc` when unset; any other value throws rather than falls back. */
+export const selectedChecker = (context: FormalContext): Checker => {
+  const name = context.env['FORMAL_CHECKER'] || 'tlc'; // eslint-disable-line @typescript-eslint/prefer-nullish-coalescing -- an empty variable is an unset one
+  if (name !== 'tlc' && name !== 'tlx') {
+    throw new Error(`FORMAL_CHECKER is tlc or tlx, not ${name}`);
+  }
+  return name;
+};
+
+export type ToolDirectories = {
+  readonly tlc: string;
+  readonly tlx: string;
+  readonly apalache: string;
+  readonly lean: string;
+};
 
 export const toolDirectories = (context: FormalContext, lock: ToolchainLock): ToolDirectories => {
   const cache = cacheDirectory(context);
   return {
     tlc: path.join(cache, `tlc-${lock.tlc.build}`),
+    tlx: path.join(cache, `tlx-${lock.tlx.version}`),
     apalache: path.join(cache, `apalache-${lock.apalache.version}`),
     lean: path.join(cache, `lean-${lock.lean.version}`),
   };
@@ -81,6 +111,7 @@ export const locateTools = (context: FormalContext, lock: ToolchainLock = readLo
   const directories = toolDirectories(context, lock);
   const jar = path.join(directories.tlc, 'tla2tools.jar');
   const community = path.join(directories.tlc, 'CommunityModules-deps.jar');
+  const tlx = path.join(directories.tlx, 'tlx');
   const apalacheJar = path.join(directories.apalache, 'lib/apalache.jar');
   const elanHome = context.env['ELAN_HOME'] ?? path.join(homedir(), '.elan');
   const leanHomes = [directories.lean, path.join(elanHome, `toolchains/leanprover--lean4---v${lock.lean.version}`)];
@@ -89,6 +120,7 @@ export const locateTools = (context: FormalContext, lock: ToolchainLock = readLo
   return {
     ...(java ? { java } : {}),
     ...(existsSync(jar) && existsSync(community) ? { tlc: { jar, community } } : {}),
+    ...(existsSync(tlx) ? { tlx: { bin: tlx } } : {}),
     ...(existsSync(apalacheJar) ? { apalache: { jar: apalacheJar } } : {}),
     ...(leanHome ? { lean: { bin: path.join(leanHome, 'bin/lean'), lib: path.join(leanHome, 'lib/lean') } } : {}),
   };
@@ -102,6 +134,7 @@ export const toolchainId = (tools: LocatedTools, lock: ToolchainLock = readLock(
   [
     `java:${tools.java ? String(tools.java.major) : 'absent'}`,
     `tlc:${tools.tlc ? `${lock.tlc.build}+${lock.community.sha256.slice(0, 12)}` : 'absent'}`,
+    `tlx:${tools.tlx ? lock.tlx.version : 'absent'}`,
     `apalache:${tools.apalache ? lock.apalache.version : 'absent'}`,
     `lean:${tools.lean ? lock.lean.version : 'absent'}`,
   ].join(' ');

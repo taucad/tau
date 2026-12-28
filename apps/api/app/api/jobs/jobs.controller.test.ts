@@ -16,6 +16,8 @@ import { JobsController } from '#api/jobs/jobs.controller.js';
 import type { JobsService } from '#api/jobs/jobs.service.js';
 import type { WorkerActionPublishDto } from '#api/jobs/jobs.dto.js';
 import type { ObjectStorageService } from '@taucad/api-object-storage';
+import { userIdSchema } from '@taucad/types/user-id';
+import { exampleId } from '@taucad/ids/testing';
 
 const device = { id: 'device-authenticated', ownerId: 'owner-1' };
 
@@ -317,7 +319,7 @@ describe('JobsController retired dispatch', () => {
     const { controller, jobs } = harness();
 
     try {
-      await controller.submit(submission, 'owner-1');
+      await controller.submit(submission, exampleId(userIdSchema, 'owner-1'));
       expect.fail('Job dispatch should be unavailable.');
     } catch (error) {
       expect(error).toBeInstanceOf(ServiceUnavailableException);

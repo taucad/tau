@@ -1,8 +1,9 @@
 /* oxlint-disable new-cap -- NestJS decorators use PascalCase */
 import { Controller, Get, HttpCode, NotFoundException, Param, Post, Req } from '@nestjs/common';
+import type { PipeTransform } from '@nestjs/common';
 import type { FastifyRequest } from 'fastify';
-import type { AuthSession, AuthUser } from '@taucad/api-auth';
-import { RequireWebSession, UseAuth, User } from '@taucad/api-auth';
+import type { AuthSession, AuthUser, AuthSessionId } from '@taucad/api-auth';
+import { RequireWebSession, UseAuth, User, authSessionIdSchema } from '@taucad/api-auth';
 import { AccountService } from '#api/account/account.service.js';
 import type { DesktopSignIn } from '#api/account/account.service.js';
 
@@ -13,6 +14,17 @@ export type AccountSession = {
   readonly session: Omit<AuthSession, 'token'> & { readonly token: '' };
   readonly user: AuthUser;
 };
+
+/** The sign-in a route names; text that can be no sign-in's id is one this account does not have. */
+const signInIdPipe = {
+  transform: (value: string): AuthSessionId => {
+    const signInId = authSessionIdSchema.safeParse(value);
+    if (!signInId.success) {
+      throw new NotFoundException({ code: 'DESKTOP_SIGN_IN_NOT_FOUND', message: 'This sign-in was not found.' });
+    }
+    return signInId.data;
+  },
+} satisfies PipeTransform<string, AuthSessionId>;
 
 @UseAuth()
 @Controller({ path: 'account', version: '1' })
@@ -40,7 +52,10 @@ export class AccountController {
   @Post('desktop-sign-ins/:signInId/revoke')
   @HttpCode(204)
   @RequireWebSession()
-  public async revokeDesktopSignIn(@User() user: AuthUser, @Param('signInId') signInId: string): Promise<void> {
+  public async revokeDesktopSignIn(
+    @User() user: AuthUser,
+    @Param('signInId', signInIdPipe) signInId: AuthSessionId,
+  ): Promise<void> {
     if (!(await this.accountService.revokeDesktopSignIn(user.id, signInId))) {
       throw new NotFoundException({ code: 'DESKTOP_SIGN_IN_NOT_FOUND', message: 'This sign-in was not found.' });
     }

@@ -163,6 +163,42 @@ describe('GithubController over HTTP', () => {
     });
   });
 
+  it.each([
+    {},
+    { attemptId: 7 },
+    { attemptId: '' },
+    { attemptId: 'attempt-1' },
+    { attemptId: `${'0'.repeat(8)}-0000-0000-0000-${'0'.repeat(12)}` },
+  ])('should refuse completion with 400 GITHUB_COMPLETION_INVALID when the body is %j', async (body) => {
+    await withApp(configured, async ({ app, getSession, github }) => {
+      getSession.mockResolvedValue(signedIn);
+      const complete = vi.spyOn(github, 'complete');
+
+      const response = await app.inject({ method: 'POST', url: '/v1/github/connections/complete', payload: body });
+
+      expect([response.statusCode, response.json<{ code: string }>().code]).toStrictEqual([
+        400,
+        'GITHUB_COMPLETION_INVALID',
+      ]);
+      expect(complete).not.toHaveBeenCalled();
+    });
+  });
+
+  it('should refuse to cancel a malformed attempt with 400 GITHUB_COMPLETION_INVALID', async () => {
+    await withApp(configured, async ({ app, getSession, github }) => {
+      getSession.mockResolvedValue(signedIn);
+      const cancel = vi.spyOn(github, 'cancel');
+
+      const response = await app.inject({ method: 'DELETE', url: '/v1/github/connection-attempts/attempt-1' });
+
+      expect([response.statusCode, response.json<{ code: string }>().code]).toStrictEqual([
+        400,
+        'GITHUB_COMPLETION_INVALID',
+      ]);
+      expect(cancel).not.toHaveBeenCalled();
+    });
+  });
+
   it('should answer 503 GITHUB_CONNECTION_UNAVAILABLE for the configuration probe when the App is unconfigured', async () => {
     await withApp({ TAU_FRONTEND_URL: frontend }, async ({ app, getSession }) => {
       getSession.mockResolvedValue(signedIn);
@@ -215,6 +251,88 @@ describe('GithubController over HTTP', () => {
       });
     },
   );
+
+  it.each([
+    { client: 'desktop', origin: undefined, completionMode: 'app', status: 201, code: undefined },
+    {
+      client: 'desktop',
+      origin: undefined,
+      completionMode: 'desktop-poll',
+      status: 400,
+      code: 'GITHUB_COMPLETION_MODE_INVALID',
+    },
+    {
+      client: 'desktop',
+      origin: undefined,
+      completionMode: undefined,
+      status: 400,
+      code: 'GITHUB_COMPLETION_MODE_INVALID',
+    },
+    { client: 'desktop', origin: 'https://evil.example', completionMode: 'app', status: 400, code: 'ORIGIN_INVALID' },
+    {
+      client: 'desktop',
+      origin: 'app://tau',
+      completionMode: 'app',
+      status: 400,
+      code: 'GITHUB_COMPLETION_MODE_INVALID',
+    },
+    { client: 'desktop', origin: 'app://tau', completionMode: 'desktop-poll', status: 201, code: undefined },
+    { client: 'web', origin: undefined, completionMode: 'app', status: 400, code: 'ORIGIN_INVALID' },
+    { client: 'web', origin: frontend, completionMode: 'app', status: 400, code: 'GITHUB_COMPLETION_MODE_INVALID' },
+  ] as const)(
+    'should answer a $client client from origin $origin asking for completion $completionMode with $status $code',
+    async ({ client, origin, completionMode, status, code }) => {
+      await withApp(configured, async ({ app, getSession }) => {
+        getSession.mockResolvedValue({ ...signedIn, client });
+
+        const response = await app.inject({
+          method: 'POST',
+          url: '/v1/github/connections/start',
+          headers: origin === undefined ? {} : { origin },
+          payload: { completionMode },
+        });
+
+        expect(response.statusCode).toBe(status);
+        expect(response.json<{ code?: string }>().code).toBe(code);
+      });
+    },
+  );
+
+  it('should hand the proof of an app completion to the service', async () => {
+    await withApp(configured, async ({ app, getSession, github }) => {
+      getSession.mockResolvedValue({ ...signedIn, client: 'desktop' });
+      const complete = vi
+        .spyOn(github, 'complete')
+        .mockResolvedValue({ id: connectionOne, subject: 42, login: 'octo', generation: 1 });
+      const attemptId = '00000000-0000-4000-8000-000000000001';
+
+      await app.inject({
+        method: 'POST',
+        url: '/v1/github/connections/complete',
+        payload: { attemptId, proof: 'the-proof' },
+      });
+
+      expect(complete).toHaveBeenCalledExactlyOnceWith('tau-user', 'session-1', attemptId, 'the-proof');
+    });
+  });
+
+  it.each([
+    ['desktop', 201],
+    ['web', 400],
+  ] as const)('should answer a %s client that sets write access without an origin with %i', async (client, status) => {
+    await withApp(configured, async ({ app, getSession, github }) => {
+      getSession.mockResolvedValue({ ...signedIn, client });
+      vi.spyOn(github, 'setRepositoryWrite').mockResolvedValue({ writeEnabled: true });
+
+      const response = await app.inject({
+        method: 'POST',
+        url: `/v1/github/connections/${connectionOne}/repositories/7/write`,
+        payload: { enabled: true },
+      });
+
+      expect(response.statusCode).toBe(status);
+    });
+  });
 
   it('should start a bodiless request with the default return location', async () => {
     await withApp(configured, async ({ app, getSession }) => {

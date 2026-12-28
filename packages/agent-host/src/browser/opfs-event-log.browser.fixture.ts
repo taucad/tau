@@ -4,6 +4,8 @@ import { serializeLogEvent } from '#log/serialization.js';
 import type { AgentLogEvent } from '#log/event-types.js';
 import type { ModelTransport, ToolRegistry } from '#waist/ports.js';
 import { testChatId, testMessageId, testModelAttemptId } from '#test/wire-ids.fixture.js';
+import { storedRunIdSchema, storedCreditOperationIdSchema } from '#wire/stored-ids.js';
+import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
 
 type TestSyncAccessHandle = {
   getSize(): number;
@@ -24,7 +26,7 @@ const event = (sequence: number): AgentLogEvent => ({
   leaderEpoch: 'browser-epoch',
   sequence,
   recordedAt: '2026-08-31T00:00:00.000Z',
-  runId: 'browser-run',
+  runId: storedRunIdSchema.parse('browser-run'),
   message: { id: testMessageId(`browser-message-${sequence}`), role: 'user', content: `${sequence}` },
 });
 
@@ -36,10 +38,10 @@ const invocationEvent = (sequence: number): AgentLogEvent =>
         leaderEpoch: 'browser-recovery-epoch',
         sequence,
         recordedAt: '2026-09-05T00:00:00.000Z',
-        runId: 'browser-recovery-run',
+        runId: storedRunIdSchema.parse('browser-recovery-run'),
         attemptId: testModelAttemptId('browser-recovery-attempt'),
         purpose: 'generation',
-        modelId: 'browser-recovery-model',
+        modelId: modelRouteIdSchema.parse('browser-recovery-model'),
       }
     : {
         version: 1,
@@ -47,9 +49,9 @@ const invocationEvent = (sequence: number): AgentLogEvent =>
         leaderEpoch: 'browser-recovery-epoch',
         sequence,
         recordedAt: '2026-09-05T00:00:01.000Z',
-        runId: 'browser-recovery-run',
+        runId: storedRunIdSchema.parse('browser-recovery-run'),
         attemptId: testModelAttemptId('browser-recovery-attempt'),
-        operationId: 'browser-recovery-operation',
+        operationId: storedCreditOperationIdSchema.parse('browser-recovery-operation'),
         status: 'pending',
       };
 
@@ -152,7 +154,7 @@ globalThis.addEventListener('message', async () => {
       const durableRecoveryLog = await createOpfsEventLog({ fileHandle: recoveryFile, access: 'write' });
       const session = await createAgentSession({
         chatId: testChatId('browser-recovery-chat'),
-        runId: 'browser-recovery-run',
+        runId: storedRunIdSchema.parse('browser-recovery-run'),
         leaderEpoch: 'browser-recovery-epoch',
         systemPrompt: 'browser recovery',
         model: { id: 'browser-recovery-model', contextWindow: 8192, providerKind: 'openai' },

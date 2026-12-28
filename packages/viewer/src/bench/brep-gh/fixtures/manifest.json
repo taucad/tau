@@ -12,6 +12,7 @@
     "mesh": "Tau mesh path: renderTessellated (tessellation high) then convertReplicadGeometriesToGltf with TAU_cad_topology; the GLBs are byte-identical to the version 0 set",
     "oneBuild": "Each table and GLB come from the same kernel build of the example at its default parameters; closed from the kernel (BRep_Tool::IsClosed), component ids from the GLB part nodes, tolerance.edge from the mesh tolerance, ids.complete decided by the core from the kernel's and the mesh's face and edge ids",
     "script": "../brep-gh-fixtures-generate.browser.test.ts (pnpm nx run viewer:bench:brep-gh:fixtures). Two runs give the same SHA-256 for every file. X4's three artifacts are copied from X4, not generated.",
+    "planesReversed": "The tables of drinking-glass, six-axis-arm, heat-exchanger and v8-engine were written again on 2026-12-24 with the same kernel and the same @taucad/brep-table-core, patched with one rule of #3982 (normalizeFrames keeps a plane's reversed flag when it makes the frame right-handed). Against the first set only that flag of 2, 10, 2 and 113 planes and the structure signature differ; the other ten tables and every GLB are unchanged. The script does not make them: a current core also writes tighter boxes, and the installed kernel's extractor writes TFN2 buffers, not the TFN1 that TFT0 is assembled from",
     "next": "Generated natively, without the re-encode, once the fork's extractor writes version 1 (release 2, W27)"
   },
   "omitted": [
@@ -197,8 +198,8 @@
         "file": "drinking-glass.table.bin.gz",
         "format": "tau.face-table/1",
         "bytes": 14180,
-        "gzipBytes": 6019,
-        "sha256": "573f60d8c3ff0f21f222d4c0c2c49a3644e5f3e32a9d2af76b41687392b1814e",
+        "gzipBytes": 6020,
+        "sha256": "e9805dfd7b6f82fd7fe2056d8f9cb2142e7a3d6df0ff8a9b67c79d93dfcad22c",
         "framesMadeRightHanded": 4,
         "extrusionsToBezier": 0,
         "validated": "strict"
@@ -357,8 +358,8 @@
         "file": "six-axis-arm.table.bin.gz",
         "format": "tau.face-table/1",
         "bytes": 115640,
-        "gzipBytes": 32760,
-        "sha256": "308a443515c249c6bc433198e0513864ab20c7b2bdb15eea93778c06051fb988",
+        "gzipBytes": 32765,
+        "sha256": "551f2b2a1b5bb27dc8e6be622cb9b4fbf58ccb5d6746366343b1bf57247e1a68",
         "framesMadeRightHanded": 20,
         "extrusionsToBezier": 0,
         "validated": "strict"
@@ -389,8 +390,8 @@
         "file": "heat-exchanger.table.bin.gz",
         "format": "tau.face-table/1",
         "bytes": 949616,
-        "gzipBytes": 216198,
-        "sha256": "f4fb880b4f26156d75783a40ff86cc78e488ff682e3b22e4e62a9dc3699d8ef1",
+        "gzipBytes": 216194,
+        "sha256": "aad7d08d059294a431555d7fed3cbcda69ed688b94f26b1688f52a965ba2aefe",
         "framesMadeRightHanded": 2,
         "extrusionsToBezier": 0,
         "validated": "strict"
@@ -421,8 +422,8 @@
         "file": "v8-engine.table.bin.gz",
         "format": "tau.face-table/1",
         "bytes": 2011720,
-        "gzipBytes": 462178,
-        "sha256": "e6dfa9a0afbce7f471f518980d5200d3a941ddd4e42b834f4664bca4bd93cff3",
+        "gzipBytes": 462151,
+        "sha256": "7e2928f201db3fc0890ac8848d64f703d5e6f798450e9dcffaacc74ddf91d556",
         "framesMadeRightHanded": 195,
         "extrusionsToBezier": 0,
         "validated": "strict"

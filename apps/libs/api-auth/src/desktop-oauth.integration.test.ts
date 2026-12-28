@@ -5,7 +5,13 @@
  */
 /* eslint-disable @typescript-eslint/naming-convention -- OAuth wire parameters (RFC 6749, RFC 7009, RFC 7636) and the provider's API names keep their spelling */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { desktopClientId, desktopOauthDisabledPaths, desktopTokenLifetimes } from '#config/desktop-oauth.js';
+import {
+  desktopClientId,
+  desktopOauthDisabledPaths,
+  desktopTokenLifetimes,
+  rev0ClientId,
+  rev0RedirectUri,
+} from '#config/desktop-oauth.js';
 import { createSessionCacheHarness } from '#testing/session-cache.fixture.js';
 import type { CookieJar, SessionCacheHarness } from '#testing/session-cache.fixture.js';
 import {
@@ -100,6 +106,41 @@ describe('Tau Desktop OAuth sign-in', () => {
       const location = locationOf(response);
       expect(location.pathname === '/auth/desktop').toBe(admitted);
       // A refused URI is never redirected to, not even with an error.
+      expect(location.href.startsWith(redirect)).toBe(false);
+    });
+
+    it('should hand Rev0 its code at its own address', async () => {
+      const { consentUrl, back, code } = await approveSignIn(h, jar, {
+        clientId: rev0ClientId,
+        redirect: rev0RedirectUri,
+      });
+
+      expect(consentUrl.searchParams.get('client_id')).toBe(rev0ClientId);
+      expect(back.href.startsWith(`${rev0RedirectUri}?`)).toBe(true);
+      expect(code).not.toBe('');
+    });
+
+    it.each([
+      ["the desktop's loopback shape", loopbackRedirect()],
+      ['another path of its scheme', 'com.taucad.revzero:/elsewhere'],
+      ['an authority after its scheme', 'com.taucad.revzero://signed-in'],
+      ['an added query', `${rev0RedirectUri}?next=x`],
+      ['another scheme', 'com.attacker.app:/signed-in'],
+    ])('should refuse Rev0 %s', async (_label, redirect) => {
+      const response = await h.inject({
+        url: authorizeUrl({
+          client_id: rev0ClientId,
+          redirect_uri: redirect,
+          state: 's',
+          code_challenge: pkcePair().challenge,
+          code_challenge_method: 'S256',
+          prompt: 'consent',
+        }),
+        jar,
+      });
+
+      const location = locationOf(response);
+      expect(location.pathname).not.toBe('/auth/desktop');
       expect(location.href.startsWith(redirect)).toBe(false);
     });
 
@@ -386,8 +427,8 @@ describe('Tau Desktop OAuth sign-in', () => {
       expect(rows('oauthClient')).toHaveLength(before);
     });
 
-    it('should hold exactly the seeded desktop client', () => {
-      expect(rows('oauthClient').map((row) => row['clientId'])).toEqual([desktopClientId]);
+    it('should hold exactly the seeded native clients', () => {
+      expect(rows('oauthClient').map((row) => row['clientId'])).toEqual([desktopClientId, rev0ClientId]);
     });
   });
 });

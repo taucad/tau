@@ -5,6 +5,7 @@
  * 1. `off`: initial
  * 2. `on`: `measureActiveChanged` (on)
  */
+import { measurementIdSchema } from '@taucad/project-core/measurement-id';
 import { guardActors } from '@taucad/xstate-testing/inspect';
 import { pathTable, unansweredEvents, unreachedStates } from '@taucad/xstate-testing/paths';
 import { describe, expect, it } from 'vitest';
@@ -49,7 +50,7 @@ const released = (awaitingTargets = false): MeasureSessionEvent => ({
 
 const exactManifest: Partial<MeasureExactRequest['manifest']> = {};
 const exactRequest: MeasureExactRequest = {
-  id: 'measurement_1',
+  id: measurementIdSchema.parse('measurement_1'),
   manifest: exactManifest as MeasureExactRequest['manifest'],
   geometryKey: 'g',
   occurrenceA: 'a',
@@ -274,7 +275,10 @@ describe('measure session', () => {
   it('should run one exact query at a time, cancelling the one a new commit replaces', () => {
     const session = startSession();
     session.actor.send({ type: 'committed', exact: exactRequest });
-    session.actor.send({ type: 'committed', exact: { ...exactRequest, id: 'measurement_2' } });
+    session.actor.send({
+      type: 'committed',
+      exact: { ...exactRequest, id: measurementIdSchema.parse('measurement_2') },
+    });
     // A commit that asks for none still replaces the running one.
     session.actor.send({ type: 'committed' });
     expect(session.work()).toEqual([

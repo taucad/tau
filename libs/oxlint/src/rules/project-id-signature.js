@@ -8,9 +8,9 @@ import { createSignatureListener } from './branded-id-signature.js';
 /**
  * `branded-id-signature` for project ids alone (route-key cloud identity charter, D4 (b); TypeScript policy § 14). A
  * Tau Cloud client names the project in a path, a header, a query or a body, so where the cloud-client modules take a
- * project id it is a `ProjectId`, never a plain string that a route key fits. `.oxlintrc.json` holds this rule at
- * "error" for those modules, where `branded-id-signature` itself may still be held at "warn" for ids whose kinds are
- * not yet declared (jobs, devices, accounts).
+ * project id it is a `ProjectId`, never a plain string that a route key fits. `.oxlintrc.json` turns this
+ * rule on for those modules. `branded-id-signature` reports the same sites, but a name `branded-id-exemptions.js` lists
+ * passes it; none passes this one.
  *
  * @param {string} name
  * @returns {boolean} `true` for `projectId`, `cloudProjectId`, `targetProjectIds` and every other name whose kind is a

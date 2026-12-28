@@ -35,6 +35,8 @@ final class ModelDocument: Identifiable {
     var parts: Set<String> = []
     /// Counts the requests to bring what is selected into view, or the whole model when nothing is.
     var look = 0
+    /// The viewer shows the model, and nothing has to stand in for it any more.
+    var isInSight = false
 
     @ObservationIgnored let engine: EngineHost
     @ObservationIgnored let measurements: Measurements

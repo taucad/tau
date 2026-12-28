@@ -127,13 +127,13 @@ struct ProjectScreen: View {
                 ModelView(
                     document: document, renderer: renderer, lines: app.showsLines, grid: app.showsGrid,
                     isAway: visit?.needsViewer == false, isPictured: app.peek?.project == document.project.id,
-                    viewpoint: viewpoint, bottomInset: covered
+                    viewpoint: viewpoint, onSight: comeIn, bottomInset: covered
                 )
                 .ignoresSafeArea()
                 .opacity(viewerOpacity)
                 .animation(isLeaving ? Theme.quick : nil, value: isLeaving)
                 .opacity(hasArrived || !isArriving ? 1 : 0)
-                .onAppear { withAnimation(.easeOut(duration: 0.2)) { hasArrived = true } }
+                .onDisappear { document.isInSight = false }
                 .allowsHitTesting(!isRoomOpen)
                 .accessibilityHidden(isTalking || isRoomOpen)
             }
@@ -169,6 +169,10 @@ struct ProjectScreen: View {
         if isRoomOpen, Demo.view == "room-entering" { return 0.5 }
         #endif
         return isRoomOpen || isLeaving ? 0 : 1
+    }
+    /// Under the picture that flew here, once there is something to see.
+    private func comeIn() {
+        withAnimation(.easeOut(duration: 0.2)) { hasArrived = true } completion: { document.isInSight = true }
     }
     /// Another project is on its way here from the list, and this one makes room for it.
     private var isLeaving: Bool { app.peek.map { $0.opens && $0.project != document.id } ?? false }

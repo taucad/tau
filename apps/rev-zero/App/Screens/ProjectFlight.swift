@@ -209,10 +209,8 @@ private struct Flight: View {
         async let large = StillPicture.picture(of: piece.id, in: app)
         if !isCalm { await turn(from: step) }
         let picture = await large
-        withAnimation(Theme.quick) { still = picture }
         // Under the sharp picture the small one would only blur its edges.
-        try? await Task.sleep(for: .seconds(0.4))
-        if still != nil { turning = nil }
+        withAnimation(Theme.quick) { still = picture } completion: { if still != nil { turning = nil } }
     }
 
     /// The model as the viewer is going to draw it, or `nil` where nobody is making it.
@@ -239,13 +237,12 @@ private struct Flight: View {
     /// The model itself takes the place of its small picture on the way.
     private func sharpen(with picture: UIImage?) async {
         guard let picture else { return }
-        withAnimation(Theme.quick) { sharp = picture }
+        // Under the sharp picture the small one would only blur its edges. It stays until the sharp one is really there: on
+        // a busy phone that is later than the clock says.
+        withAnimation(Theme.quick) { sharp = picture } completion: { (turning, still) = (nil, nil) }
         #if DEBUG
         Demo.sharpened = .now
         #endif
-        // Under the sharp picture the small one would only blur its edges.
-        try? await Task.sleep(for: .seconds(0.3))
-        (turning, still) = (nil, nil)
     }
 
     /// The shorter way round to the first side, in a quarter of a second. A busy phone shows fewer sides, and takes no longer.
@@ -307,14 +304,17 @@ private struct Flight: View {
         }
     }
 
-    /// Until the viewer has the model, or something else needs the place.
+    /// Until the viewer shows the model, or something else needs the place.
     private func seesModel() async {
-        while let document = app.document, document.id == app.peek?.project, document.scene == nil, document.failure == nil, !document.isEmpty,
+        let clock = ContinuousClock()
+        var built: ContinuousClock.Instant?
+        while let document = app.document, document.id == app.peek?.project, !document.isInSight, document.failure == nil, !document.isEmpty,
             app.panel == nil, !app.isDrawerOpen {
-            do { try await Task.sleep(for: .milliseconds(50)) } catch { return }
+            if document.scene != nil { built = built ?? clock.now }
+            // A viewer that cannot draw does not keep the picture for ever.
+            if let built, clock.now - built > .seconds(3) { return }
+            do { try await Task.sleep(for: .milliseconds(20)) } catch { return }
         }
-        // Its first picture reaches the screen a few frames later, and out of the list it comes in under this one.
-        try? await Task.sleep(for: .milliseconds(peek.place == .list && peek.opens ? 300 : 150))
     }
 }
 

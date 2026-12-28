@@ -18,8 +18,9 @@ actor ProjectStore {
     /// The model from every side (`Turntable`).
     nonisolated func turntable(of id: UUID) -> URL { root.appending(path: "\(id.uuidString)/turntable.plist") }
 
-    /// The history of the model. Its name keeps it out of `files`.
-    nonisolated func scene(of id: UUID) -> URL { root.appending(path: "\(id.uuidString)/.scene", directoryHint: .isDirectory) }
+    /// The history of the model is in this folder of a project. Its name keeps it out of `files`.
+    static let scene = ".scene"
+    nonisolated func scene(of id: UUID) -> URL { root.appending(path: "\(id.uuidString)/\(Self.scene)", directoryHint: .isDirectory) }
 
     /// Whether the turning picture shows the model as it is now.
     nonisolated func isPictured(_ project: Project) -> Bool {

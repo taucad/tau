@@ -88,6 +88,8 @@ nonisolated struct DebugZip: Sendable {
         let counts = [
             ("Model files", model.count),
             ("Parameters you changed", project.overrides.count),
+            // What Undo can bring back is in there too.
+            ("Earlier and present versions of its files", names("\(ProjectStore.scene)/contents").count),
             ("Messages in the conversation", project.chat.count),
             // The first is the conversation itself.
             ("Sessions, with their work", team?.members.count { $0.id != 0 } ?? 0),

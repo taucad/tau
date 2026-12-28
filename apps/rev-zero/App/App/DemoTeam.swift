@@ -225,6 +225,24 @@ enum DemoTeam {
                 team.answer(entry.id, of: lid, with: "Lift off")
                 try await become { team.isIdle && !app.agent.isWorking && last(in: app) == "The box has a lid that lifts off." }
             }
+            if view == "questions-forwarded", let entry = team.openQuestion(of: lid) {
+                // An agent answers with what the person wrote to it.
+                script[""] = [says(answer(lid, "Lift off", quote: "simple to print")), says("The lid lifts off.")]
+                try await play("Whatever is simple to print", in: app)
+                try await become { team.isIdle && lid.chat.last { $0.id == entry.id }?.question?.isOpen == false && last(in: app) == "The lid lifts off." }
+                app.open(lid)
+            }
+            if view == "questions-passed", let entry = team.openQuestion(of: lid) {
+                // The person lets another thread decide.
+                script["Wall"] = [says("The wall is 3 mm thick and flat.")]
+                script[""] = [says(start(.thread, "Wall", "Look at the wall."), wait), says("The wall is flat.")]
+                try await play("Look at the wall", in: app)
+                guard let wall = team.threads.first(where: { $0.title == "Wall" }) else { return print("demo failed: no second thread") } // lint: allow read by CI
+                script["Wall"] = [says(answer(lid, "Lift off")), says("The lid lifts off, because the wall has no room for a pin.")]
+                team.pass(entry.id, of: lid, to: wall)
+                try await become { team.isIdle && wall.chat.last?.text.hasPrefix("The lid lifts off") == true }
+                app.open(wall)
+            }
             if isFact { app.open(lid) }
         }
         app.panel = .conversation
@@ -271,7 +289,7 @@ enum DemoTeam {
         script["Wall"] = [says("The wall is 3 mm thick and flat.")]
         script["Spring"] = [says(tasks(1, "Look at the clasp", "Bend the spring", "Check its thickness"), look), says("")]
         held = view == "threads-asked" ? ["Spring", ""] : ["Spring"]
-        script[""] = [says([start(.thread, "Lid", "Work out the lid and how it opens."), start(.thread, "Clasp", "Work out a clasp that a thumb can open.\n\nShared sizes:\n- The wall is 3 mm thick and 40 mm high.\n- The lid lies 2 mm over the edge.\n- Leave 0.3 mm between parts that move.\n\nMake it one piece with the wall, without a screw, and say how far the spring bends when it is opened.")]), says(view == "threads-status" ? status : "[Lid](#3) and [Clasp](#4) each have a thread now.")]
+        script[""] = [says([start(.thread, "Lid", "Work out the lid and how it opens."), start(.thread, "Clasp", "Work out a clasp that a thumb can open.\n\nShared sizes:\n- The wall is 3 mm thick and 40 mm high.\n- The lid lies 2 mm over the edge.\n- Leave 0.3 mm between parts that move.\n\nMake it one piece with the wall, without a screw, and say how far the spring bends when it is opened.", forward: 1)]), says(view == "threads-status" ? status : "[Lid](#3) and [Clasp](#4) each have a thread now.")]
         app.agent.send("It needs a lid and a clasp")
         guard let team = app.agent.team else { return print("demo failed: no team") } // lint: allow read by CI
         for _ in 0..<100 where app.agent.reply.isEmpty && view != "threads-asked" || !team.threads.contains(where: { team.state(of: $0) == .waitingOnYou }) { try await Task.sleep(for: .milliseconds(50)) }
@@ -289,7 +307,7 @@ enum DemoTeam {
         case "threads-messages", "threads-message":
             open("Clasp")
             try await Task.sleep(for: .seconds(1))
-            let task = app.session.flatMap { session in session.chat.first.flatMap { team.passed($0, isTask: true) } }
+            let task = app.session.flatMap { session in session.chat.lazy.compactMap { team.passed($0, isTask: true) }.first }
             let words = "The wall is thick enough for a clasp of one piece. I need to know whether the lid has a lip at the front, because the hook has to hold on to something that does not bend. If there is none, I add one of 1.5 mm, 12 mm wide, in the middle, and keep the rest of the edge as it is."
             app.drawer = .messages([task, view == "threads-message" ? nil : Passed(kind: .words, isSent: true, other: 0, title: "", text: words)].compactMap(\.self))
         case "threads-draft":
@@ -330,8 +348,8 @@ enum DemoTeam {
 
     private static let wait = ToolCall(id: "wait", name: "wait", input: [:])
 
-    private static func start(_ role: AgentRole, _ title: String, _ task: String = "Change your part.") -> ToolCall {
-        ToolCall(id: "start_\(title)", name: "start_agent", input: ["role": .string(role.name), "title": .string(title), "task": .string(task)])
+    private static func start(_ role: AgentRole, _ title: String, _ task: String = "Change your part.", forward: Int = 0) -> ToolCall {
+        ToolCall(id: "start_\(title)", name: "start_agent", input: ["role": .string(role.name), "title": .string(title), "task": .string(task), "forward": .number(Double(forward))])
     }
 
     private static func play(_ words: String, in app: AppModel) async throws {

@@ -215,7 +215,7 @@ said() {
 if wants phone; then
   views light welcome projects preview sidebar examples examples-held examples-tapped model plain composer photos models effort kernels teams selection quick command away offer reply reply-parameters reply-conversation talk talk-working working working-parameters working-conversation working-typing working-waiting follow parameters parts conversation settings settings-usage settings-assistant settings-models settings-account settings-privacy settings-about project-general project-setup project-usage permission credit no-credit refused licences threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved threads-working "${downloads[@]}"
   views light composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft
-  views light questions-open questions-answered questions-opened questions-agent questions-own
+  views light questions-open questions-answered questions-opened questions-agent questions-forwarded questions-passed questions-own
   views light working-list
 fi
 if wants work; then

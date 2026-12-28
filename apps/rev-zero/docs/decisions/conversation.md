@@ -90,3 +90,13 @@ The app checks a quote against what the person has written to that agent since t
 - No time limit and no answer taken by default. Silence is not a yes.
 - No list of several questions on one card. One at a time is easier to answer by voice and on a phone.
 - Workers do not ask. They put the question into their report, and the session that started them answers or asks it.
+
+## D232: The person's own words are passed on, not retold
+
+The owner asked for "Forwarded from project chat" as in the Claude app, for the assistant and on the screen.
+
+An agent that gives work to another one can pass on the person's newest messages there: `forward` in `start_agent` and `message_agent`, with how many. It names no words. The app copies the message with its pictures, so a model can neither change what the person said nor write in their name. A message that the other one has already is not sent twice. A thread's own message moved to another thread keeps where it was written first.
+
+In the other conversation it stands as the person's bubble. Under it an arc and "Forwarded from project chat", or the name of the thread, say where they wrote it, and a tap goes there. What the agent added is the quiet line below it (D230).
+
+Pictures are kept only while the app runs. When they are gone, the agent is told that there were some. What was said to a model on this device is never passed on.

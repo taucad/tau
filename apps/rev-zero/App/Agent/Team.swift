@@ -47,7 +47,9 @@ final class Team {
     /// Whether what is in the way goes by itself, once the person is back.
     @ObservationIgnored private var isAway = false
     /// What the person wrote in sessions while the coordinator was at work on a request. It reads that afterwards.
-    @ObservationIgnored private var copies: [(session: TeamMember, words: String)] = []
+    @ObservationIgnored private var copies: [(session: TeamMember, entry: ChatEntry)] = []
+    /// Those it reads now, by their place.
+    @ObservationIgnored private(set) var reading: [(session: TeamMember, entry: ChatEntry.ID)] = []
     /// The sessions whose copies the coordinator reads now. Nobody waits for it then, and what it says is not shown unless
     /// it did something. `nil` at all other times.
     @ObservationIgnored private var origins: [TeamMember]?
@@ -111,6 +113,9 @@ final class Team {
 
     /// The project's own conversation.
     var conversation: [ChatEntry] { session.document?.id == project ? session.document?.project.chat ?? [] : [] }
+
+    /// The pictures of messages that are passed on.
+    var sent: SentPictures { session.sent }
 
     func member(_ id: UInt32) -> TeamMember? { members.first { $0.id == id } }
 
@@ -231,17 +236,20 @@ final class Team {
         if let open, open.choices?.contains(where: { $0.title == words }) == true { return answer(open.id, of: member, with: words) }
         guard isSeated(member) else { return }
         let note = startsThreads ? "\n\n(From the app: The main conversation has a copy, and may move work that does not belong here. Answer the person as always.)" : ""
-        tell(member, ChatEntry(role: .person, text: words, pictures: pictures.isEmpty ? nil : pictures.count), "The person writes to you: \(words)\(note)", pictures)
+        let entry = ChatEntry(role: .person, text: words, pictures: pictures.isEmpty ? nil : pictures.count)
+        tell(member, entry, "The person writes to you: \(words)\(note)", pictures)
         if let open { settle(member, open.id, .personAnswered, answer: words) }
         guard startsThreads else { return }
-        copies.append((member, words))
+        copies.append((member, entry))
         passOnCopies()
     }
 
     /// What the person says or does reaches a session that has its seat.
-    private func tell(_ member: TeamMember, _ entry: ChatEntry, _ words: String, _ pictures: [Attachment] = []) {
+    /// `isWritten` is false when they passed on words that are not theirs, which nobody may quote as theirs.
+    private func tell(_ member: TeamMember, _ entry: ChatEntry, _ words: String, _ pictures: [Attachment] = [], isWritten: Bool = true) {
         member.halt = nil
-        spoke(to: member.id, entry.text)
+        spoke(to: member.id, isWritten ? entry.text : "")
+        session.sent.keep(pictures, of: entry.id)
         member.chat.append(entry)
         member.changedAt = .now
         member.arrived.append(["type": "text", "text": .string(words)])
@@ -270,7 +278,8 @@ final class Team {
         let words = Self.request(entry, of: member, because: "The person gives you this question to decide.")
         if let decider {
             guard decider !== member, isSeated(decider) else { return }
-            tell(decider, ChatEntry(role: .person, text: "Decide this for “\(member.title)”: \(entry.text)"), words)
+            let link = QuestionLink(session: member.id, title: member.title, entry: entry.id)
+            tell(decider, ChatEntry(role: .person, text: entry.text, asks: link, forwarded: Forwarded(conversation: member.id, title: member.title, entry: entry.id)), words, isWritten: false)
         } else {
             let coordinator = coordinator(pick(for: .coordinator))
             if !isAttended, !session.isWorking, Self.isQuiet(tree.agents[0]) {
@@ -297,11 +306,11 @@ final class Team {
 
     /// The one place where a question changes. The person sees it in the main conversation too as soon as it is theirs.
     @discardableResult
-    private func settle(_ member: TeamMember, _ id: ChatEntry.ID, _ event: QuestionEvent, answer: String? = nil) -> QuestionEffect {
+    private func settle(_ member: TeamMember, _ id: ChatEntry.ID, _ event: QuestionEvent, answer: String? = nil, origin: Forwarded? = nil) -> QuestionEffect {
         guard let place = member.chat.firstIndex(where: { $0.id == id }), var question = member.chat[place].question else { return .refuse }
         let effect = question.take(event)
         guard effect != .refuse else { return effect }
-        if let answer { question.answer = answer }
+        if let answer { (question.answer, question.origin) = (answer, question.isInTheirWords ? origin : nil) }
         switch (question.state.phase, question.state.holder) {
         case (.byAgent(let agent), _), (.forPerson(let agent), _), (.open, .agent(let agent)): question.agent = name(of: agent)
         default: break
@@ -348,16 +357,17 @@ final class Team {
             guard origins != nil else { return }
             origins? += copies.map(\.session)
         }
-        let words = copies.map(\.words).joined(separator: "\n")
+        let words = copies.map(\.entry.text).joined(separator: "\n")
         for copy in copies {
             coordinator.arrived.append(["type": "text", "text": .string("""
             <copy session="\(copy.session.id)" title="\(copy.session.title)">
             The person wrote this in “\(copy.session.title)”, which answers them. You get a copy only so that work reaches the right session.
-            \(copy.words)
+            \(copy.entry.text)
             </copy>
-            If it belongs there, or if you are not sure, use no tool and end. The person does not see what you say then. If it is work for another session, or they ask for one of its own, write to that session or start one, with the person's words and all it needs. Then tell “\(copy.session.title)” with message_agent what you moved, that it leaves that work, and to report what it has done of it already. Do not do the work yourself, and do not answer the person's question. If you moved something, end with one sentence to the person that says where it went.
+            If it belongs there, or if you are not sure, use no tool and end. The person does not see what you say then. If it is work for another session, or they ask for one of its own, write to that session or start one. Pass the person's own words on with forward, and add what else it needs. Then tell “\(copy.session.title)” with message_agent what you moved, that it leaves that work, and to report what it has done of it already. Do not do the work yourself, and do not answer the person's question. If you moved something, end with one sentence to the person that says where it went.
             """)])
         }
+        reading += copies.map { (session: $0.session, entry: $0.entry.id) }
         copies = []
         // They may want more of what they had stopped.
         spoke(to: 0, words)
@@ -375,7 +385,7 @@ final class Team {
     private func endAside() {
         guard origins != nil else { return }
         let titles = Set((origins ?? []).map(\.title)).sorted().map { "“\($0)”" }.joined(separator: " and ")
-        origins = nil
+        (origins, reading) = (nil, [])
         let member = member(0)
         session.endAside(member?.said ?? "", otherwise: titles.isEmpty ? "I took care of a question." : "I passed on what you wrote in \(titles).", by: member?.pick.model, changed: (member?.work.changes ?? 0) > changesBefore)
     }
@@ -450,7 +460,7 @@ final class Team {
         let isNews = origins != nil && !isReportAside && Self.unread(tree.agents[0]) > Self.unread(before.agents[0])
         if !isAttended, event != .said(to: 0), does, !did || isNews {
             if isReportAside { readAside([]) } else if let onWake {
-                (isAttended, origins) = (true, nil)
+                (isAttended, origins, reading) = (true, nil, [])
                 onWake()
             }
         }
@@ -845,12 +855,15 @@ final class Team {
                 if same.halt == .fresh { return .failure(Self.halted(same)) }
                 return .failure("You already have “\(same.title)”, number \(same.id). Write to it with message_agent, and it goes on from what it knows. If this is other work, give the new one another title.")
             }
+            let forwards = input["forward"]?.number.flatMap { Int(exactly: $0) } ?? 0
+            let passedOn = forwards > 0 ? forwarding(forwards, from: member, to: nil) : []
+            guard let passedOn else { return .failure(Self.nothingToForward) }
             let answer = start(role, by: seat, ticket)
             guard case .started(_, let id) = answer else { return said(answer, "") }
             let new = TeamMember(id: id, role: role, starter: member.id, title: title.isEmpty ? role.title : title, pick: pick(for: role, asked))
             new.asked = asked
-            new.arrived = [["type": "text", "text": .string("Your task, from the agent that started you:\n\(task)")]]
-            new.chat = [ChatEntry(role: .person, text: task, author: String(member.id))]
+            new.arrived = passedOn.flatMap(\.blocks) + [["type": "text", "text": .string("Your task, from the agent that started you:\n\(task)")]]
+            new.chat = passedOn.map(\.entry) + [ChatEntry(role: .person, text: task, author: String(member.id))]
             new.log = WorkLog()
             new.request = (member.id == 0 ? session.document?.project.chat ?? [] : member.chat).last { $0.role == .person }?.id
             members.append(new)
@@ -858,20 +871,28 @@ final class Team {
             let isOther = asked.model != nil && asked.model != new.pick.model
             return ToolResult(text: "Agent \(id) has started." + (isOther ? " It uses \(new.pick.model) instead." : ""))
         case .messageAgent:
-            guard let words = input["text"]?.string, !words.isEmpty else { return .failure("There are no words.") }
+            let (words, forwards) = (input["text"]?.string ?? "", input["forward"]?.number.flatMap { Int(exactly: $0) } ?? 0)
+            guard !words.isEmpty || forwards > 0 else { return .failure("There are no words.") }
             guard let reader = named else { return .failure(Denial.noSuchAgent.words) }
+            guard forwards < 1 || reader.id != 0 else { return .failure("The person's words go down to the agents you started or to one beside you. Tell the main conversation in words of your own.") }
+            let passedOn = forwards > 0 ? forwarding(forwards, from: member, to: reader) : []
+            guard let passedOn else { return .failure(Self.nothingToForward) }
+            guard !words.isEmpty || !passedOn.isEmpty else { return .failure("It has that message already.") }
             guard reader.halt != .fresh else { return .failure(Self.halted(reader)) }
             // It answers what the coordinator told it aside.
             if reader.id == 0, member.isToldAside { isReportAside = true }
             // Its work is awaited already, whatever it is told beside it.
             let isAwaited = agent(reader.id)?.reports ?? reader.aside?.reports ?? false
             let question = openQuestion(of: reader).map { "\n(From the app: Nobody has answered your question “\($0.text)” yet. If you still need the answer when you have done this, ask again.)" } ?? ""
-            let answer = hand("<message from=\"\(member.id)\" title=\"\(member.title)\">\n\(words)\n</message>\(question)", to: reader, from: member, seat, ticket)
+            let message = words.isEmpty ? "" : "<message from=\"\(member.id)\" title=\"\(member.title)\">\n\(words)\n</message>"
+            let answer = hand(message + question, after: passedOn.flatMap(\.blocks), to: reader, from: member, seat, ticket)
             guard answer == .delivered || answer == .woke else { return said(answer, "") }
             if member.id == 0, !isAwaited, origins?.contains(where: { $0 === reader }) == true { reader.isToldAside = true }
-            note(for: member) { $0.pass(Passed(kind: .words, isSent: true, other: reader.id, title: reader.title, text: words)) }
+            reader.chat += passedOn.map(\.entry)
+            let all = (passedOn.map(\.entry.text) + [words]).filter { !$0.isEmpty }.joined(separator: "\n\n")
+            note(for: member) { $0.pass(Passed(kind: .words, isSent: true, other: reader.id, title: reader.title, text: all)) }
             if reader.id != 0 {
-                reader.chat.append(ChatEntry(role: .person, text: words, author: String(member.id)))
+                if !words.isEmpty { reader.chat.append(ChatEntry(role: .person, text: words, author: String(member.id))) }
             } else {
                 note(for: reader) { $0.pass(Passed(kind: .words, isSent: false, other: member.id, title: member.title, text: words)) }
             }
@@ -935,7 +956,10 @@ final class Team {
             }
             let answer = hand("<answer from=\"\(member.id)\" title=\"\(member.title)\" question=\"\(entry.text)\">\n\(words)\n</answer>", to: named, from: member, seat, ticket)
             guard answer == .delivered || answer == .woke else { return said(answer, "") }
-            settle(named, entry.id, event, answer: words)
+            // Where the person wrote it, when these are their words.
+            let place = (member.id == 0 ? conversation : member.chat).last { $0.role == .person && $0.author == nil && $0.asks == nil && Question.holds($0.text, input["quote"]?.string) }
+            let origin = place.map { $0.forwarded ?? Forwarded(conversation: member.id, title: member.id == 0 ? "" : member.title, entry: $0.id) }
+            settle(named, entry.id, event, answer: words, origin: origin)
             named.chat.append(ChatEntry(role: .person, text: words, author: String(member.id)))
             note(for: member) { $0.pass(Passed(kind: .words, isSent: true, other: named.id, title: named.title, text: words)) }
             return ToolResult(text: "Answered. “\(named.title)” goes on with it.")
@@ -975,7 +999,7 @@ final class Team {
     }
 
     /// Words of one agent reach another, which goes on when it was at rest.
-    private func hand(_ words: String, to reader: TeamMember, from member: TeamMember, _ seat: UInt8, _ ticket: UInt32) -> Answer {
+    private func hand(_ words: String, after blocks: [JSONValue] = [], to reader: TeamMember, from member: TeamMember, _ seat: UInt8, _ ticket: UInt32) -> Answer {
         let answer: Answer
         if reader.aside == nil { answer = step(.message(from: seat, ticket: ticket, to: reader.id)) } else {
             guard reach(of: member).contains(where: { $0 === reader }) else { return .refused(why: .notAllowed) }
@@ -983,7 +1007,8 @@ final class Team {
         }
         guard answer == .delivered || answer == .woke else { return answer }
         (reader.halt, reader.changedAt) = (nil, .now)
-        reader.arrived.append(["type": "text", "text": .string(words)])
+        reader.arrived += blocks
+        if !words.isEmpty { reader.arrived.append(["type": "text", "text": .string(words)]) }
         return answer
     }
 
@@ -1037,6 +1062,8 @@ final class Team {
         let old = Set(finished.dropLast(Self.mostWorkers).map(\.id))
         if !old.isEmpty { members.removeAll { old.contains($0.id) } }
     }
+
+    private static let nothingToForward = "The person has written nothing here that can be passed on. Say it in your own words."
 
     /// Start an agent. A thread at rest makes room for it, and is opened again when somebody writes to it.
     private func start(_ role: AgentRole, by seat: UInt8, _ ticket: UInt32) -> Answer {
@@ -1122,7 +1149,7 @@ final class Team {
 
     /// Returns when the coordinator has ended and is content with it, or has nothing left but to wait for threads.
     func coordinatorEnds() async throws {
-        (isAttended, origins) = (true, nil)
+        (isAttended, origins, reading) = (true, nil, [])
         defer { isAttended = false }
         while isAtWork(0) || pumping != nil {
             if tree.phase == .paused, !isAway, pumping == nil {

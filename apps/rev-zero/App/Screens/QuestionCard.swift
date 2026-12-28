@@ -32,6 +32,7 @@ struct QuestionCard: View {
             .padding(.horizontal, Theme.talk.cardSide)
             .padding(.bottom, (isAsked && shown.choices != nil) || status(of: shown) != nil ? Theme.talk.optionInset : 0)
             answers(to: shown, from: session)
+            if let team, let origin = question?.origin, origin.conversation != place { ForwardedRow(team: team, origin: origin) }
             if isAsked, let session, entry.asks != nil {
                 Button { app.open(session) } label: {
                     Text("Write another answer").font(.callout).foregroundStyle(.secondary)
@@ -161,7 +162,8 @@ struct QuestionCard: View {
         case .open where !question.isWithPerson: return "\(agent) looks into this. You can still answer."
         case .open: return shown.choices == nil && entry.asks == nil ? "Write or say your answer." : nil
         case .byPerson: return shown.chosen == nil && entry.asks == nil && question.answer != Self.youDecide ? "You answered in your own words." : nil
-        case .forPerson: return "Taken from what you wrote in \(agent)."
+        // Under the answer stands where they wrote it, unless that is here.
+        case .forPerson: return question.origin?.conversation == place ? "Answered with what you wrote here." : question.origin == nil ? "Forwarded from \(agent)" : nil
         case .byAgent: return "Answered by \(agent)."
         case .withdrawn: return "Not needed any more."
         }

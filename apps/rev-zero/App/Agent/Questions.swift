@@ -50,6 +50,8 @@ nonisolated struct Question: Codable, Hashable, Sendable {
     var why: String?
     /// The title of a choice, or other words.
     var answer: String?
+    /// Where the person wrote the answer, when an agent passed it on.
+    var origin: Forwarded?
     /// What the agent that has it, or that settled it, was called then.
     var agent: String?
     /// What the person has written to other agents since it was asked.
@@ -64,6 +66,8 @@ nonisolated struct Question: Codable, Hashable, Sendable {
 
     var isOpen: Bool { state.phase == .open }
     var isWithdrawn: Bool { state.phase == .withdrawn }
+    /// An agent answered it with what the person wrote.
+    var isInTheirWords: Bool { if case .forPerson = state.phase { true } else { false } }
     /// Whether the person is the one to answer it now.
     var isWithPerson: Bool { isOpen && state.holder == .person }
 
@@ -77,6 +81,7 @@ nonisolated struct Question: Codable, Hashable, Sendable {
     mutating func renumber(to asker: UInt32) { state.asker = asker }
 
     mutating func hear(_ words: String, to agent: UInt32) {
+        guard !words.isEmpty else { return }
         let heard = (said ?? []) + [Said(to: agent, words: String(words.prefix(2_000)))]
         said = Array(heard.suffix(20))
     }
@@ -84,9 +89,14 @@ nonisolated struct Question: Codable, Hashable, Sendable {
     /// Whether the person wrote these words to that agent since the question was asked. So an agent that answers for them has
     /// to show where they said it.
     func quotes(_ quote: String?, to agent: UInt32) -> Bool {
+        said?.contains { $0.to == agent && Self.holds($0.words, quote) } == true
+    }
+
+    /// Whether a quote stands in some words, apart from its capitals and points.
+    static func holds(_ words: String, _ quote: String?) -> Bool {
         func plain(_ text: String) -> String { " " + text.lowercased().split { !$0.isLetter && !$0.isNumber }.joined(separator: " ") + " " }
         guard let quote, case let quote = plain(quote), quote.count > 3 else { return false }
-        return said?.contains { $0.to == agent && plain($0.words).contains(quote) } == true
+        return plain(words).contains(quote)
     }
 }
 

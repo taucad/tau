@@ -230,8 +230,9 @@ struct SessionPage: View {
     var body: some View {
         Talk(parts: parts, team: team) {
             LiveWork(log: session.log) {
-                HStack(spacing: 8) {
-                    SessionSymbol(team: team, session: session)
+                Marked {
+                    SessionSymbol(team: team, session: session).font(.callout)
+                } words: {
                     Text(team.status(of: session)).font(.callout).foregroundStyle(.secondary).contentTransition(.opacity)
                     if let start = session.log?.start, team.isMoving(session) {
                         Text(start, style: .timer).font(.callout).monospacedDigit().foregroundStyle(.secondary)

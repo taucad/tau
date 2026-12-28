@@ -235,6 +235,7 @@ In Rev0:
 - Long words show their first lines, the last one fading, with "Show more". Never fold what would only hide a line.
 - The agents beside the assistant are threads when the team is Threads, and sessions when it is Workers. `TeamWord` has the word, and no screen writes it by itself. This guide says session for both.
 - The sessions a message went to or came from hang on it by an arc. One is named, several are counted ("3 threads"), and a tap opens the session or the list. Nothing else stands on that line, no symbol and no state. Over an answer are all the sessions it rests on: those that reported and those it names. No session stands at one answer twice.
+- A message of the person's that an agent passes on stands in the other conversation as theirs, word for word and with its pictures. Under it an arc and "Forwarded from" say where they wrote it, and a tap goes there. The app copies the words; a model never writes in the person's name.
 - [A question](#questions) is a card of its own, in the session that asks and in the main conversation.
 - A session that is named in an answer is a small label in the assistant's own words, and a tap opens it. A name that belongs to no session stays plain words.
 - An answer with headings has a bubble for each, so that "Done", "Still working" and "Needs you" are seen before they are read. In a list the words stand in line and the marks beside them.
@@ -247,7 +248,8 @@ In Rev0:
 - Two to four answers to tap, each with what follows from it. The one the assistant would take stands first and is marked "Recommended", and nothing is chosen beforehand. Other words are always possible.
 - Once it is answered, the question and the answer stay and the rest folds away. A tap on the question opens it again, without moving the question.
 - When somebody other than the person settled it, the card says who. When an agent has it, the card says that too, and the person can still answer.
-- "You decide", "Ask another session" and "Change the answer" are under a long hold (D215).
+- An answer taken from what the person wrote elsewhere has "Forwarded from" under it, with the arc, and a tap goes there. A question the person gives to another session stands there in the same way.
+- "You decide", "Ask another thread" (or session) and "Change the answer" are under a long hold (D215).
 - It waits for as long as it takes. No question times out, and none answers itself.
 
 ### Where things stand
@@ -267,6 +269,7 @@ In Rev0:
 | A corner inside a corner follows it                      | Pictures stand 8 inside the card of 26, so theirs are 18                                              |
 | An answer to tap lines up with its question              | A card's words are 20 inside it. An answer lies 4 inside, with corners of 22 and its words 16 further |
 | A row that goes on looks as if it did                    | Pictures are 80, or a little more or less so that the last one in sight is cut near its middle        |
+| Done and going on line up                                | One square of 20 for every mark, and the words 8 from it (`Marked`)                                   |
 | Folding is worth a tap                                   | Six lines of the person's words, four of a message between sessions, and at least two more            |
 
 In CI every photographed conversation is measured on screen, and the job fails when a part stands elsewhere (`App/App/Ruler.swift`).

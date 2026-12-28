@@ -59,7 +59,7 @@ pub(crate) fn folder(path: &str) -> &str {
 
 /// Materials and their pictures, which every project has unless it has a file of the same name.
 /// `scripts/surfaces.py` makes the pictures.
-fn surface(path: &str) -> Option<&'static [u8]> {
+pub(crate) fn surface(path: &str) -> Option<&'static [u8]> {
     match path {
         "surfaces/materials.usda" => Some(include_bytes!("../surfaces/materials.usda")),
         "surfaces/oak.jpg" => Some(include_bytes!("../surfaces/oak.jpg")),
@@ -135,7 +135,7 @@ impl Recorder {
         reuse::note(&mut lock(&self.asked), path.to_owned(), digest);
     }
 
-    fn reads(&self) -> ReadSet {
+    pub fn reads(&self) -> ReadSet {
         ReadSet(lock(&self.asked).clone())
     }
 }
@@ -243,7 +243,8 @@ impl Planner {
         plan
     }
 
-    fn plan_or_fail(
+    /// The plan, or why there is none, and what was read for it either way.
+    pub fn plan_or_fail(
         &self,
         path: &str,
         overrides: &[ParameterOverride],

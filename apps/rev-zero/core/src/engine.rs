@@ -28,7 +28,7 @@ use crate::store::{Kind, Store};
 use crate::usd::{self, Usd};
 
 /// Placed parts before a model is refused, so a runaway loop cannot fill the draw list.
-const MAXIMUM_PARTS: usize = 20_000;
+pub(crate) const MAXIMUM_PARTS: usize = 20_000;
 /// The evaluator recurses; a secondary iOS thread's default 512 KiB stack is far too small.
 const STACK_BYTES: usize = 64 << 20;
 /// Builds a mesh stays resident after its last use, so scrubbing back is instant.
@@ -439,7 +439,7 @@ impl State {
     }
 }
 
-fn grow(bounds: &mut Option<([f64; 3], [f64; 3])>, transform: &Matrix, points: &[[f64; 3]]) {
+pub(crate) fn grow(bounds: &mut Option<([f64; 3], [f64; 3])>, transform: &Matrix, points: &[[f64; 3]]) {
     for point in points {
         let p = transform.apply(*point);
         let (min, max) = bounds.get_or_insert((p, p));
@@ -450,9 +450,21 @@ fn grow(bounds: &mut Option<([f64; 3], [f64; 3])>, transform: &Matrix, points: &
     }
 }
 
+/// Every kernel of the app.
+pub(crate) fn planner() -> Planner {
+    Planner::new(vec![
+        Box::new(OpenRscad::default()),
+        Box::new(Circuit::default()),
+        Box::new(Fields),
+        Box::new(Usd),
+        #[cfg(feature = "replicad")]
+        Box::new(crate::replicad::Replicad::default()),
+    ])
+}
+
 /// Run engine work on its own deep stack and turn a panic into an error, so a
 /// kernel bug costs one failed build instead of the app.
-fn on_deep_stack<T: Send>(work: impl FnOnce() -> Result<T, EngineError> + Send) -> Result<T, EngineError> {
+pub(crate) fn on_deep_stack<T: Send>(work: impl FnOnce() -> Result<T, EngineError> + Send) -> Result<T, EngineError> {
     std::thread::scope(|scope| {
         std::thread::Builder::new()
             .name("rev-zero-engine".to_owned())
@@ -505,14 +517,7 @@ impl Engine {
         Self {
             state: Mutex::default(),
             project: Mutex::new(Project { files: ProjectFiles::default(), entry: ENTRY.to_owned() }),
-            planner: Planner::new(vec![
-                Box::new(OpenRscad::default()),
-                Box::new(Circuit::default()),
-                Box::new(Fields),
-                Box::new(Usd),
-                #[cfg(feature = "replicad")]
-                Box::new(crate::replicad::Replicad::default()),
-            ]),
+            planner: planner(),
             stop: Stop::default(),
             cache_bytes: usize::try_from(cache_bytes).unwrap_or(usize::MAX),
             store: folder.and_then(|folder| Store::new(PathBuf::from(folder)).ok()),

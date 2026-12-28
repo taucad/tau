@@ -1,5 +1,5 @@
 {
-  "check": "INVARIANTS TypeOK NothingElseIsDrawn PlacementIsCurrent LastGoodIsOwn DrawnIsHeld BuiltOnce PictureIsExact ShowsWhatIsBuilt\nPROPERTIES NoStepBack EveryBuildShows ForwardOnly KeepsLastGood StartedOnlyIfWanted",
+  "check": "INVARIANTS TypeOK NothingElseIsDrawn PlacementIsCurrent LastGoodIsOwn DrawnIsHeld BuiltOnce PictureIsExact ShowsWhatIsBuilt\nPROPERTIES NoStepBack EveryBuildShows ForwardOnly KeepsLastGood StartedOnlyIfWanted FadesAreKept",
   "base": {
     "views": ["screen", "camera"],
     "cameras": ["camera"],
@@ -10,6 +10,7 @@
     "MaxTurns": 3,
     "MaxShots": 1,
     "MaxEvictions": 1,
+    "MaxMisfits": 0,
     "Match": "key",
     "Place": "now",
     "Deliver": "forward",
@@ -26,7 +27,8 @@
     "Tell": "turn",
     "Lens": "exact",
     "fails": [],
-    "Failure": "told"
+    "Failure": "told",
+    "Fade": "whole"
   },
   "configs": {
     "target": {
@@ -203,6 +205,30 @@
       "MaxEvictions": 1,
       "fails": ["k1"],
       "Failure": "camera-waits"
+    },
+    "target-does-not-fit": {
+      "ref": "A screen and the room with one item and three meshes, two of which do not fit on the graphics card when a lane has taken them",
+      "views": ["screen", "room"],
+      "cameras": [],
+      "items": [1],
+      "keys": ["k1", "k2", "k3"],
+      "places": ["p1"],
+      "MaxTurns": 4,
+      "MaxShots": 0,
+      "MaxEvictions": 1,
+      "MaxMisfits": 2
+    },
+    "mistake-fade-forgets": {
+      "check": "PROPERTY FadesAreKept",
+      "Fade": "last",
+      "views": ["screen"],
+      "cameras": [],
+      "items": [1],
+      "keys": ["k1", "k2", "k3"],
+      "places": ["p1"],
+      "MaxTurns": 3,
+      "MaxShots": 0,
+      "MaxEvictions": 0
     }
   }
 }

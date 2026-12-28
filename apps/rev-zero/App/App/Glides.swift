@@ -14,6 +14,7 @@ enum Glides {
         (example: "copper-lamp", name: "height", values: ["", ""]),
         (example: "keepsake-box", name: "Opening.position", values: ["-90", "-20"]),
         (example: "twisted-vase", name: "sidesCount", values: ["8", "10"]),
+        (example: "quadcopter", name: "show_propellers", values: ["false", "true"]),
     ]
     private static let size = 512
     /// The mean difference, of 255, that two pictures of the same thing may have.
@@ -40,7 +41,26 @@ enum Glides {
             }
             await app.close()
         }
+        if let example = Example.with(id: "heat-exchanger"), let renderer = app.renderer {
+            try await app.open(example)
+            await app.document?.settled()
+            passed = try alone(in: app.document, with: renderer) && passed
+            await app.close()
+        }
         print("demo \(passed ? "ready" : "failed"): glide") // lint: allow read by CI
+    }
+
+    /// Every copy of a part shown without the rest, and the whole model again.
+    private static func alone(in document: ModelDocument?, with renderer: Renderer) throws -> Bool {
+        guard let document, let whole = document.shown, let part = whole.build.parts.first(where: { $0.names.count > 1 }) else {
+            print("glide: nothing to show alone") // lint: allow read by CI
+            return false
+        }
+        document.toggleAlone(Set(part.names))
+        guard let alone = document.shown else { return false }
+        document.showWhole()
+        guard let last = document.shown else { return false }
+        return try film([whole, alone, last], as: "alone", with: renderer)
     }
 
     /// Empty ones are chosen from the slider: far up, then half way back.

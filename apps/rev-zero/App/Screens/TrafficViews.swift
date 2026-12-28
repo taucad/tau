@@ -91,14 +91,14 @@ struct TrafficLine: View {
                     ForEach(passed) { item in
                         VStack(alignment: .leading, spacing: 4) {
                             Text(phrase(item, isFirst: true)).font(.footnote.weight(.medium))
-                            Text(item.text.isEmpty ? "The answer above." : LocalizedStringKey(item.text)).font(.callout).textSelection(.enabled)
+                            Text(item.text.isEmpty ? "The answer above." : LocalizedStringKey(item.text)).font(.subheadline).textSelection(.enabled)
                         }
                         .foregroundStyle(.secondary)
                         .accessibilityElement(children: .combine)
                     }
                     ForEach(others, id: \.self) { other in
                         Button("View \(name(of: other))") { app.open(number: other) }
-                            .font(.callout)
+                            .font(.subheadline)
                             .frame(minHeight: 32)
                     }
                 }

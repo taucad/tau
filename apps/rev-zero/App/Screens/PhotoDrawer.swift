@@ -56,12 +56,11 @@ struct PhotoDrawer: View {
             let width = max(space.size.width - 2 * margin, 0)
             let height = max(top + space.safeAreaInsets.bottom - margin, 0)
             ZStack {
-                // Wider than tall, the picker takes itself to lie sideways and shows five small photos in a row. So it is a
-                // little taller than the drawer when that is low, and the drawer cuts off its lower end.
-                Color.clear.overlay(alignment: .top) { Group {
-                    if ProcessInfo.processInfo.environment["TRIAL"] == "Bleed" { photos.ignoresSafeArea() } else { photos }
+                // The picker shows five small photos in a row where it is not clearly taller than wide: at a width of 386 it
+                // needs 440. So it is taller than the low drawer, which cuts off its lower end, where the oldest photos are.
+                Color.clear.overlay(alignment: .top) {
+                    photos.ignoresSafeArea().frame(width: width, height: max(height, width + 64, 450))
                 }
-                .frame(width: width, height: 340 + extra) }
                 VStack(spacing: 0) {
                     ZStack(alignment: .top) {
                         handle(low: low, tall: tall, top: top)
@@ -160,7 +159,7 @@ struct PhotoDrawer: View {
 
 /// Takes hold of the drawer.
 // CUSTOM: the photos are another process, and a touch goes through to them wherever nothing is drawn above. So this draws
-// a shade that no one sees, over all of its area.
+// the drawer's own colour over all of its area, too thin to see.
 private struct Grip: UIViewRepresentable {
     enum Pull {
         case moved(up: CGFloat), ended(up: CGFloat, speed: CGFloat), tapped
@@ -172,7 +171,7 @@ private struct Grip: UIViewRepresentable {
 
     func makeUIView(context: Context) -> UIView {
         let view = UIView()
-        view.backgroundColor = UIColor(white: 0, alpha: 0.02)
+        view.backgroundColor = UIColor(Theme.card).withAlphaComponent(0.02)
         view.addGestureRecognizer(UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.pan)))
         view.addGestureRecognizer(UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.tap)))
         return view

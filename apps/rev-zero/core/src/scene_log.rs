@@ -1,6 +1,7 @@
 //! A scene on disk, and the one owner of its state.
 //!
 //! The log is the truth: every record that a step made, in the order they were made, each with its length and a digest.
+//! The names that people read, of the views and of the agents, stand beside them in the log. No rule looks at a name.
 //! A file's text is kept by its own address and written before the record that names it. Opening a project works the
 //! scene out from the whole log, so nothing on disk can disagree with it. A second file, the sitting, holds what is not
 //! history: the view in front and what the person's hand is on. It may be lost.
@@ -15,6 +16,7 @@ use std::collections::HashMap;
 use std::fs::{self, File};
 use std::io::{Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use sha2::{Digest, Sha256};
 
@@ -97,12 +99,75 @@ fn put(path: &Path, bytes: &[u8], lasting: bool) -> std::io::Result<()> {
     })
 }
 
+/// One line of the log.
+enum Entered {
+    /// What a step made. When it started a view, with the name that people know it by.
+    Record { record: SceneRecord, name: Option<String> },
+    /// An agent began to work.
+    Admitted { actor: Actor, name: String },
+}
+
+impl Bytes for Entered {
+    fn write(&self, out: &mut impl FnMut(u8)) {
+        match self {
+            Entered::Record { record, name } => {
+                out(0);
+                record.write(out);
+                name.write(out);
+            }
+            Entered::Admitted { actor, name } => {
+                out(1);
+                actor.write(out);
+                name.write(out);
+            }
+        }
+    }
+
+    fn read(bytes: &mut impl Iterator<Item = u8>) -> Option<Entered> {
+        Some(match u8::read(bytes)? {
+            0 => Entered::Record { record: Bytes::read(bytes)?, name: Bytes::read(bytes)? },
+            1 => Entered::Admitted { actor: Bytes::read(bytes)?, name: Bytes::read(bytes)? },
+            _ => return None,
+        })
+    }
+}
+
 /// The files and pictures that a value names.
 fn contents_of(value: Option<&Value>) -> Option<Address> {
     match value {
         Some(Value::Content(address)) => Some(*address),
         Some(Value::Finish(finish)) => finish.picture.map(|picture| picture.content),
         _ => None,
+    }
+}
+
+fn content_path(folder: &Path, address: Address) -> PathBuf {
+    folder.join("contents").join(format!("{:032x}{:032x}", address.0, address.1))
+}
+
+fn read_content(folder: &Path, texts: &HashMap<Address, Vec<u8>>, address: Address) -> Option<Vec<u8>> {
+    let held = texts.get(&address).cloned();
+    held.or_else(|| fs::read(content_path(folder, address)).ok().filter(|bytes| address_of(bytes) == address))
+}
+
+/// The contents of a scene as they were at one moment. A recorded one is never changed or removed, so it needs no lock.
+#[derive(Clone)]
+pub struct Contents {
+    folder: PathBuf,
+    texts: Arc<HashMap<Address, Vec<u8>>>,
+}
+
+impl Contents {
+    /// The bytes that an address names. `None` when they are not held, or are not what was written.
+    pub fn read(&self, address: Address) -> Option<Vec<u8>> {
+        read_content(&self.folder, &self.texts, address)
+    }
+
+    /// These, with others that are held nowhere else.
+    pub fn with(&self, brought: Vec<Vec<u8>>) -> Contents {
+        let mut texts = HashMap::clone(&self.texts);
+        texts.extend(brought.into_iter().map(|bytes| (address_of(&bytes), bytes)));
+        Contents { folder: self.folder.clone(), texts: Arc::new(texts) }
     }
 }
 
@@ -243,6 +308,9 @@ pub struct SceneLog {
     torn: bool,
     events: Events,
     state: SceneState,
+    /// The names of the views and agents, for people to read. The main view and the person have none.
+    views: HashMap<View, String>,
+    actors: HashMap<Actor, String>,
     /// Contents that the draft names and no record does, by their addresses.
     texts: HashMap<Address, Vec<u8>>,
 }
@@ -259,8 +327,16 @@ impl SceneLog {
         let bytes = fs::read(&path).map_err(SceneError::Unreadable)?;
         let Some((MAGIC, mut rest)) = bytes.split_first_chunk::<8>() else { return Err(SceneError::Unknown) };
         let (mut events, mut state) = (Events::default(), SceneState::default());
-        while let Some((record, behind)) = unframed(rest) {
-            let record: SceneRecord = read_all(record).ok_or(SceneError::Unknown)?;
+        let (mut views, mut actors) = (HashMap::new(), HashMap::new());
+        while let Some((entered, behind)) = unframed(rest) {
+            rest = behind;
+            let (record, name) = match read_all(entered).ok_or(SceneError::Unknown)? {
+                Entered::Record { record, name } => (record, name),
+                Entered::Admitted { actor, name } => {
+                    actors.insert(actor, name);
+                    continue;
+                }
+            };
             for (address, event) in &record.events {
                 if *address != event_address(event) || events.held.contains_key(address) {
                     return Err(SceneError::Unknown);
@@ -268,7 +344,9 @@ impl SceneLog {
                 events.insert(*address, event.clone());
             }
             state = take(&state, &events, &record).ok_or(SceneError::Unknown)?;
-            rest = behind;
+            if let Some((started, name)) = record.started.zip(name) {
+                views.insert(started.name, name);
+            }
         }
         let end = (bytes.len() - rest.len()) as u64;
         if !rest.is_empty() {
@@ -277,7 +355,7 @@ impl SceneLog {
         }
         let log = File::options().write(true).open(&path).map_err(SceneError::Unreadable)?;
         let torn = !rest.is_empty();
-        let mut scene = SceneLog { folder, log, end, torn, events, state, texts: HashMap::new() };
+        let mut scene = SceneLog { folder, log, end, torn, events, state, views, actors, texts: HashMap::new() };
         scene.mend().map_err(SceneError::NotRecorded)?;
         scene.sit_down(fresh)?;
         Ok(scene)
@@ -293,9 +371,10 @@ impl SceneLog {
         }
         let Some(draft) = draft.filter(|draft| keeps_draft(&self.state, &self.events, draft)) else { return Ok(()) };
         let who = Who { actor: Actor::PERSON, request: draft.request, task: None };
+        let view = draft.view;
         self.state.draft = Some(draft);
         self.texts = texts.into_iter().map(|bytes| (address_of(&bytes), bytes)).collect();
-        match self.ask(who, Ask::Lift, Vec::new(), Fresh { draft: fresh, step: fresh, view: View::MAIN }) {
+        match self.ask(who, Ask::Lift { view }, Vec::new(), None, Fresh { draft: fresh, step: fresh, view: View::MAIN }) {
             // The project opens on a full disk as well. The draft stays, and whatever the person does next records it.
             Err(SceneError::NotRecorded(_)) => Ok(()),
             done => done.map(|_| ()),
@@ -330,17 +409,90 @@ impl SceneLog {
         self.events.held.get(&event)
     }
 
+    /// The name that people know a view by. The main view has none.
+    pub fn view_name(&self, view: View) -> Option<&str> {
+        self.views.get(&view).map(String::as_str)
+    }
+
+    /// The name that people know an agent by. The person has none.
+    pub fn actor_name(&self, actor: Actor) -> Option<&str> {
+        self.actors.get(&actor).map(String::as_str)
+    }
+
+    /// Keeps the name of an agent that begins to work, for as long as the history says what it did.
+    pub fn admit(&mut self, actor: Actor, name: String) -> Result<(), SceneError> {
+        self.append(&Entered::Admitted { actor, name: name.clone() }).map_err(SceneError::NotRecorded)?;
+        self.actors.insert(actor, name);
+        Ok(())
+    }
+
+    /// The rows of a view's history, the newest first, each with the registers it wrote. The change that opened the
+    /// project is the last one.
+    pub fn rows(&self, view: View) -> Vec<(Run, Vec<Register>)> {
+        let newest = find_view(&self.state.views, view).and_then(|shown| shown.newest);
+        let mut rows = Vec::new();
+        let mut below = newest;
+        while let Some(run) = run_below(&self.events, newest, below) {
+            below = run.before;
+            let written = written_by(&self.events, &run.changes);
+            rows.push((run, written));
+        }
+        rows
+    }
+
+    /// Whether a version is one that the view has passed through, or the past that it started from.
+    pub fn has(&self, view: View, version: Address) -> bool {
+        let newest = find_view(&self.state.views, view).and_then(|shown| shown.newest);
+        touched_since(&self.events, newest, Some(version)).is_some()
+    }
+
     /// The bytes that an address names. `None` when they are not held, or are not what was written.
     pub fn content(&self, address: Address) -> Option<Vec<u8>> {
-        let held = self.texts.get(&address).cloned();
-        held.or_else(|| fs::read(self.content_path(address)).ok().filter(|bytes| address_of(bytes) == address))
+        read_content(&self.folder, &self.texts, address)
+    }
+
+    /// The contents that can be named now, to read from while the scene goes on.
+    pub fn contents(&self) -> Contents {
+        Contents { folder: self.folder.clone(), texts: Arc::new(self.texts.clone()) }
     }
 
     fn content_path(&self, address: Address) -> PathBuf {
-        self.folder.join("contents").join(format!("{:032x}{:032x}", address.0, address.1))
+        content_path(&self.folder, address)
     }
 
-    /// Answers one ask. `contents` are the files and pictures that its values name and the scene may not have yet.
+    /// Whether a press of Undo in a view, or one of Redo, has something to do.
+    pub fn can_undo(&self, view: View) -> bool {
+        // A hand that moved something is recorded first, and then taken back.
+        let drafted = self.state.draft.as_ref().is_some_and(|draft| draft.view == view && !drafted(draft).is_empty());
+        drafted || find_view(&self.state.views, view).is_some_and(|shown| !undo_plan(&self.events, shown.newest).is_empty())
+    }
+
+    pub fn can_redo(&self, view: View) -> bool {
+        find_view(&self.state.views, view).is_some_and(|shown| !redo_plan(&self.events, shown.newest).is_empty())
+    }
+
+    /// What the plain files of the project held when they were last written from the scene, or `None` when that is not
+    /// known or was not finished.
+    pub fn copied(&self) -> Option<Vec<(Register, Value)>> {
+        let saved = fs::read(self.folder.join("copy")).ok()?;
+        read_all(unframed(&saved)?.0)
+    }
+
+    /// Say that the plain files are about to be written, with `None`, or that they now hold this.
+    pub fn set_copied(&self, copied: Option<&Vec<(Register, Value)>>) -> Result<(), SceneError> {
+        let path = self.folder.join("copy");
+        let done = match copied {
+            Some(copied) => framed(&bytes_of(copied)).and_then(|frame| put(&path, &frame, true)),
+            None => match fs::remove_file(&path) {
+                Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error),
+                _ => File::open(&self.folder).and_then(|folder| folder.sync_all()),
+            },
+        };
+        done.map_err(SceneError::NotRecorded)
+    }
+
+    /// Answers one ask. `contents` are the files and pictures that its values name and the scene may not have yet, and
+    /// `name` is what people are to call the view that it starts.
     ///
     /// The answer is given when what it says is on disk. After an error the scene is as it was before the ask.
     pub fn ask(
@@ -348,12 +500,13 @@ impl SceneLog {
         who: Who,
         ask: Ask<Register, Value>,
         contents: Vec<Vec<u8>>,
+        name: Option<String>,
         fresh: Fresh,
     ) -> Result<Reply, SceneError> {
         let sound = match &ask {
             Ask::Propose { writes, .. } => writes.iter().all(|(register, value)| register.takes(value.as_ref())),
-            Ask::Hold { registers } => registers.iter().all(|register| register.takes(None)),
-            Ask::Move { register, value } => register.takes(value.as_ref()),
+            Ask::Hold { registers, .. } => registers.iter().all(|register| register.takes(None)),
+            Ask::Move { register, value, .. } => register.takes(value.as_ref()),
             _ => true,
         };
         if !sound {
@@ -379,10 +532,17 @@ impl SceneLog {
         }
 
         if !record.is_empty() {
-            self.keep(&lasting, &brought).and_then(|()| self.append(&record)).map_err(SceneError::NotRecorded)?;
-        }
-        for (address, event) in record.events {
-            self.events.insert(address, event);
+            let name = name.filter(|_| record.started.is_some());
+            let entered = Entered::Record { record, name };
+            self.keep(&lasting, &brought).and_then(|()| self.append(&entered)).map_err(SceneError::NotRecorded)?;
+            if let Entered::Record { record, name } = entered {
+                if let Some((started, name)) = record.started.zip(name) {
+                    self.views.insert(started.name, name);
+                }
+                for (address, event) in record.events {
+                    self.events.insert(address, event);
+                }
+            }
         }
         brought.retain(|address, _| drafted.contains(address) && !self.content_path(*address).exists());
         self.texts = brought;
@@ -418,8 +578,8 @@ impl SceneLog {
         Ok(())
     }
 
-    fn append(&mut self, record: &SceneRecord) -> std::io::Result<()> {
-        let frame = framed(&bytes_of(record))?;
+    fn append(&mut self, entered: &Entered) -> std::io::Result<()> {
+        let frame = framed(&bytes_of(entered))?;
         // Nothing ever follows half a record.
         self.mend()?;
         self.torn = true;

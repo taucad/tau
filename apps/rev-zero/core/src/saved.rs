@@ -45,7 +45,7 @@ pub(crate) struct Saved {
     pub build: Build,
 }
 
-fn mode_out(w: &mut Writer, mode: DisplayMode) {
+pub(crate) fn mode_out(w: &mut Writer, mode: DisplayMode) {
     w.u8(match mode {
         DisplayMode::Solid => 0,
         DisplayMode::Highlight => 1,
@@ -53,7 +53,7 @@ fn mode_out(w: &mut Writer, mode: DisplayMode) {
     });
 }
 
-fn mode_in(r: &mut Reader<'_>) -> Option<DisplayMode> {
+pub(crate) fn mode_in(r: &mut Reader<'_>) -> Option<DisplayMode> {
     match r.u8()? {
         0 => Some(DisplayMode::Solid),
         1 => Some(DisplayMode::Highlight),
@@ -66,12 +66,63 @@ fn point_out(w: &mut Writer, point: &[f64]) {
     point.iter().for_each(|value| w.f64(*value));
 }
 
-fn point_in(r: &mut Reader<'_>) -> Option<[f64; 3]> {
+pub(crate) fn point_in(r: &mut Reader<'_>) -> Option<[f64; 3]> {
     Some([r.f64()?, r.f64()?, r.f64()?])
 }
 
-fn color_in(r: &mut Reader<'_>) -> Option<[f32; 4]> {
+pub(crate) fn color_in(r: &mut Reader<'_>) -> Option<[f32; 4]> {
     Some([r.f32()?, r.f32()?, r.f32()?, r.f32()?])
+}
+
+pub(crate) fn finish_out(w: &mut Writer, finish: &Finish) {
+    w.f32(finish.metalness);
+    w.f32(finish.roughness);
+    w.option(&finish.texture, |w, texture| {
+        w.u64(texture.key);
+        [texture.across_s, texture.across_t, texture.up_s, texture.up_t].iter().for_each(|v| w.f32(*v));
+    });
+}
+
+pub(crate) fn finish_in(r: &mut Reader<'_>) -> Option<Finish> {
+    Some(Finish {
+        metalness: r.f32()?,
+        roughness: r.f32()?,
+        texture: r.option(|r| {
+            Some(Texture {
+                key: r.u64()?,
+                across_s: r.f32()?,
+                across_t: r.f32()?,
+                up_s: r.f32()?,
+                up_t: r.f32()?,
+            })
+        })?,
+    })
+}
+
+pub(crate) fn handle_out(w: &mut Writer, handle: &Handle) {
+    w.texts(&handle.parts);
+    w.bytes(handle.control.as_bytes());
+    [handle.position, handle.min, handle.max, handle.ratio].iter().for_each(|v| w.f64(*v));
+    w.u8(handle.turns.into());
+    point_out(w, &handle.pivot);
+    point_out(w, &handle.axis);
+}
+
+pub(crate) fn handle_in(r: &mut Reader<'_>) -> Option<Handle> {
+    let (parts, control) = (r.texts()?, r.text()?);
+    let [position, min, max, ratio] = [r.f64()?, r.f64()?, r.f64()?, r.f64()?];
+    let turns = r.u8()? != 0;
+    let (pivot, axis) = (point_in(r)?.to_vec(), point_in(r)?.to_vec());
+    Some(Handle { parts, control, position, min, max, turns, ratio, pivot, axis })
+}
+
+pub(crate) fn picture_out(w: &mut Writer, picture: &Picture) {
+    w.u64(picture.key);
+    w.bytes(picture.path.as_bytes());
+}
+
+pub(crate) fn picture_in(r: &mut Reader<'_>) -> Option<Picture> {
+    Some(Picture { key: r.u64()?, path: r.text()? })
 }
 
 fn bulk_in(r: &mut Reader<'_>) -> Option<Bulk> {
@@ -96,12 +147,7 @@ impl Saved {
             w.option(&instance.name, |w, name| w.bytes(name.as_bytes()));
             w.list(&instance.transform, |w, value| w.f32(*value));
             w.option(&instance.color, |w, color| w.list(color, |w, value| w.f32(*value)));
-            w.f32(instance.finish.metalness);
-            w.f32(instance.finish.roughness);
-            w.option(&instance.finish.texture, |w, texture| {
-                w.u64(texture.key);
-                [texture.across_s, texture.across_t, texture.up_s, texture.up_t].iter().for_each(|v| w.f32(*v));
-            });
+            finish_out(w, &instance.finish);
             mode_out(w, instance.mode);
             w.option(&instance.source_start, |w, value| w.u32(*value));
             w.option(&instance.source_end, |w, value| w.u32(*value));
@@ -110,18 +156,8 @@ impl Saved {
             w.bytes(part.title.as_bytes());
             w.texts(&part.names);
         });
-        w.list(&build.handles, |w, handle| {
-            w.texts(&handle.parts);
-            w.bytes(handle.control.as_bytes());
-            [handle.position, handle.min, handle.max, handle.ratio].iter().for_each(|v| w.f64(*v));
-            w.u8(handle.turns.into());
-            point_out(w, &handle.pivot);
-            point_out(w, &handle.axis);
-        });
-        w.list(&build.pictures, |w, picture| {
-            w.u64(picture.key);
-            w.bytes(picture.path.as_bytes());
-        });
+        w.list(&build.handles, handle_out);
+        w.list(&build.pictures, picture_out);
         w.option(&build.bounds, |w, bounds| {
             point_out(w, &bounds.min);
             point_out(w, &bounds.max);
@@ -143,33 +179,15 @@ impl Saved {
                 name: r.option(Reader::text)?,
                 transform: r.list(4, Reader::f32)?,
                 color: r.option(|r| r.list(4, Reader::f32))?,
-                finish: Finish {
-                    metalness: r.f32()?,
-                    roughness: r.f32()?,
-                    texture: r.option(|r| {
-                        Some(Texture {
-                            key: r.u64()?,
-                            across_s: r.f32()?,
-                            across_t: r.f32()?,
-                            up_s: r.f32()?,
-                            up_t: r.f32()?,
-                        })
-                    })?,
-                },
+                finish: finish_in(r)?,
                 mode: mode_in(r)?,
                 source_start: r.option(Reader::u32)?,
                 source_end: r.option(Reader::u32)?,
             })
         })?;
         let parts = r.list(16, |r| Some(ListedPart { title: r.text()?, names: r.texts()? }))?;
-        let handles = r.list(80, |r| {
-            let (parts, control) = (r.texts()?, r.text()?);
-            let [position, min, max, ratio] = [r.f64()?, r.f64()?, r.f64()?, r.f64()?];
-            let turns = r.u8()? != 0;
-            let (pivot, axis) = (point_in(r)?.to_vec(), point_in(r)?.to_vec());
-            Some(Handle { parts, control, position, min, max, turns, ratio, pivot, axis })
-        })?;
-        let pictures = r.list(9, |r| Some(Picture { key: r.u64()?, path: r.text()? }))?;
+        let handles = r.list(80, handle_in)?;
+        let pictures = r.list(9, picture_in)?;
         let bounds = r.option(|r| Some(Bounds { min: point_in(r)?.to_vec(), max: point_in(r)?.to_vec() }))?;
         let triangle_count = r.u64()?;
         let (warnings, degradations, echoes) = (r.texts()?, r.texts()?, r.texts()?);

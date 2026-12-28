@@ -1,6 +1,6 @@
 # Decisions: the live scene
 
-The scene that a person and several agents change at the same time. The models of it are in [`specs/scene`](../../specs/scene/README.md) and [`specs/scene-lean`](../../specs/scene-lean/Scene.lean). What is here so far is its core: the history, who may change what, and saving. Nothing in the app uses it yet.
+The scene that a person and several agents change at the same time. The models of it are in [`specs/scene`](../../specs/scene/README.md) and [`specs/scene-lean`](../../specs/scene-lean/Scene.lean). What is here so far is its core (the history, who may change what, and saving) and how its items are built. Nothing in the app uses it yet.
 
 ## D110: The history of a scene is a line of changes that only grows, and everything on screen is worked out from it
 
@@ -45,3 +45,95 @@ The next thing the person does records it. Refusing to open would keep a person 
 ## D120: The core refuses a value of the wrong kind, and any word about whether the first item is there
 
 The line of events only grows, so a wrong value would stay for every later reader to cope with. The first item is there while the project has a starting file, and shows that file (`Register::takes`).
+
+## D121: What a look read decides whether it is worked out again
+
+The engine records what each task read and what it was told (`core/src/protocol/scene/build.rs`). A stored answer is used when every value it read is still the same, so a change that leaves a file's controls as they were stops there. The proofs say that a look from the store is the look that working it out anew would give. In random edits of 450 steps, every look was the same as one from an empty store, with 129 kernel runs in place of 3,600.
+
+## D122: Running an assembly is one task
+
+The design gives each part's model a run of its own. The assembly kernel opens its stage and runs the parts in one go, and it keeps each part's plan in memory by what that part read. So a change to one part runs that part and composes the stage again. After a restart the stage is not split, and one change runs every part once.
+
+## D123: An item's parts are listed from the root of its file, and the root's own place is told beside them
+
+The place of an item stands for what its file gives its root. With the two apart, moving an item changes no list, builds nothing and runs nothing. A root that flattens space has no way back, so its parts keep it in them.
+
+## D124: Facts are one file for a key, eight for a key at most
+
+A key is a project's own, because most projects have a `main.scad`. Shapes belong to every project, as before. What leaves memory first is on disk already, then what waits is written, and only what cannot be written is dropped, first what nobody sees. The same function decides in memory and on disk, and the proofs are about that function.
+
+## D125: What went wrong for a reason outside the model is not kept
+
+A panic, a stop, a file that could not be read and a lack of memory say nothing about the model, so the next look tries again. A mistake in a script is as wrong the next time, and is kept. Replicad now tells a lack of memory apart. A step of OpenCascade that catches it inside and answers something else still looks like a wrong model.
+
+## D126: An export of several items is whole, or it is an error that names the item
+
+A file for a printer must not lack a part without a word. STL, 3MF and OBJ join the parts of all items. USDZ holds each item in its place, with only what stands under the default prim of its file. STEP needs a single exact model that nobody has moved. A single item that is as its file has it gives the file that the model alone would.
+
+## D127: Two things of the design are still to come for building
+
+The design has each control say which files it was read from, for an agent that sets it. That comes with the agent's tools. It also has the live scene written into the project as a layer, which comes with the surfaces.
+
+## D128: The step for what the surfaces show is proved by taking it through every state of a small scene
+
+`Surfaces::step` (`core/src/protocol/scene/surface.rs`) is lists of surfaces, items and shapes in each other. Kani did not get as far as solving it in four minutes, even with room for two in each list. So Kani proves the rules it calls, for one item from any state, and `core/proofs/reach` runs the step itself, from the start of a small scene, through every state that it can reach. Counters are compared by their order only, so the states are finite in number and the run covers histories of every length. It says nothing about a scene with more items, surfaces or meshes than the five in it. This is what TLC does for the models, on the source that the app ships.
+
+## D129: The owner's store takes part in the step
+
+The design had the step answer which facts to write, to drop and to put on the graphics card. The order of these matters: a shape that was just taken has to reach the card before the store may throw it away. So the step calls the store in that order (`Owner::hand_over`, `make_room`, `take_off`), and the proof has a store that stops the run when a call comes at the wrong time.
+
+## D130: The graphics card says which meshes it refused
+
+The design had it name a shape. The step would then guess which meshes of that shape are missing, and the store may have thrown them away by then. Now every lane gives back each shape with a refused mesh. A build that was told such a mesh is there ends with its shape incomplete, and is treated as one that was stopped.
+
+## D131: A build that ends without its shape was stopped
+
+The step does not need to be told how a build ended. When a mesh cannot be made, the store says so. When one is still missing, something outside the model went wrong, and the item gives the shape up until its next look or until another build completes it.
+
+## D132: The view of a scene runs no kernel, and a build reads the version that its look read
+
+`SceneView` (`core/src/scene_view.rs`) joins the step to today's engine. Each call answers at most one piece of work, which the owner runs on a thread of its own and hands back. The calls can read files of the store, so they stay off the main thread. By the time a build begins, the surface may read another version. So each look keeps the version it was a look at, and the build of its shapes reads that one.
+
+## D133: The app holds one object for a project's scene, and runs its work elsewhere
+
+`SceneHost` (`core/src/scene_host.rs`) has the log, the engine and what the surfaces show. Every call answers at once, except for the disk, and leaves at most one piece of work to fetch, which runs on a thread of its own. So a change never waits for a build. It decides nothing itself. In random runs of 500 asks, with drags, agents, and closing and opening again, its files, values, Undo and Redo were those of a plain list of versions. Its drawings had the same meshes, colours and warnings as today's engine gives, with places and bounds the same to within rounding.
+
+## D134: A surface is still drawn from one list of parts
+
+The viewer, the room and the pictures all read a `Build`. `core/src/scene_draw.rs` makes one from the shapes that the items draw, each where its item stands. The parts of every item but the first have its name in front, because the app finds a part by its name. Only the first item has handles so far: a handle names a value, and does not say whose.
+
+## D135: What another program did to the plain files comes in as a change
+
+The design lets the log win whenever the plain files differ from it. But a person can go back to an older version of the app, which knows only the plain files, and work there. Their changes would be gone without a word after the next update. So the scene keeps a list of what it last wrote to the plain files. When a project is opened and they differ from that list, the differences land as one change that Undo takes back. While they are being written there is no such list, so half a copy is never taken for somebody's change.
+
+## D136: A change that changes nothing is not recorded
+
+The core records a proposal whose values are there already, which does no harm to the history. But the next press of Undo would then seem to do nothing. `SceneHost` answers that everything is so already, after it has made sure that what an agent read is still so.
+
+## D139: What a change was worked out from can be the list of the items
+
+Two agents that each looked at a scene with only a dollhouse could put a vase and a candlestick in one spot, because nothing either of them had read was changed by the other. So `Register` has `Items` beside the registers. It can be read and never written, an event keeps it among its reads, and taking an alternative in asks for it as for a register. What was seen of it is said as the registers that put an item in the list, so the answer can name those that differ. `SceneHost::propose` also reads, for everything an agent says about an item, that the item is there.
+
+## D140: A new thing is measured before it lands
+
+Where a candlestick has to stand depends on its own size, which nobody knows before it is built. So an agent's camera (`SceneHost::open_camera`) reads a version with the change that the agent means to propose laid over it. It draws nothing and records nothing. `SceneHost::spot` then gives the place for the same change, with what that was worked out from. Then the thing lands in its place in one change, with its shape built already. The rule for the place is `free` and `stand` (`core/src/protocol/scene/landmarks.rs`), in whole micrometres and with the box of each shape rounded outwards, so nothing is put into anything else by rounding. Boxes lie along the scene's axes: a thing that is turned by 45° gets more room than it needs.
+
+## D141: A camera that draws nothing takes the boxes in the step that builds the shape
+
+The step let such a camera count as drawing a shape without handing it anything, and the store could throw the shape away in the same step. `Owner::measure` hands it over before the store makes room, and `core/proofs/reach` stops when that comes too late or not at all.
+
+## D144: Whatever the person asks names the view they saw
+
+The screen and the owner of the scene run on different threads. An assistant can take an idea in while a touch on that idea is on its way, and the owner would then put the touch into the main scene. So `Ask::Hold`, `Ask::Move` and `Ask::Lift` name a view, as every other ask does, and the owner never fills in the one in front. When the work in that view has ended the answer is `Closed`, whatever else the ask names, and the app drops the touch. A hand still comes down only in the view in front, because the app shows what is under it there and nowhere else.
+
+## D145: Views and agents have names in the log, and no rule reads them
+
+Three ideas that cannot be told apart after a restart cannot be chosen from. A record that starts a view says who started it and for which message, and stands in one frame of the log with the name that people read. An agent's name is written when it is admitted. The names are kept beside the state and not in it, so `step` cannot decide anything by one. An agent that was admitted may only look until it is granted more, for each view apart or for all of them.
+
+## D146: A row of the history is one step
+
+`run_below` finds the rows one below the other: the changes that one press of Undo takes back, and at the bottom the change that opened the project. A press is no row. It changes whether a row counts, and it always changes that for a whole step, which `a_press_marks_whole_steps` proves. In random runs of 400 asks over up to twelve views, with drags, agents, takings in, and closing and opening again, the views, the histories and the pages were those of a plain list of versions.
+
+## D147: A look at another version is known to the host and to no rule
+
+`SceneHost::look` turns the screen to a version. The page then says that it is a look, with Undo and Redo off, and the app switches its controls off. The rules are not told, because a look changes nothing. Whatever turns the screen to another view ends the look. Agents do not read the page on the screen but `SceneHost::page_in`, which is a view as it is recorded.

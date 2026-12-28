@@ -106,21 +106,33 @@ extension AgentTool {
 nonisolated enum TeamTool: String, CaseIterable, Sendable {
     case startAgent = "start_agent"
     case messageAgent = "message_agent"
+    case listAgents = "list_agents"
+    case readAgent = "read_agent"
     case wait
     case stopAgent = "stop_agent"
     case resolveThread = "resolve_thread"
+    case renameAgent = "rename_agent"
     case askPerson = "ask_person"
-    case writeNote = "write_note"
-    case readNotes = "read_notes"
+    case writeMemory = "write_memory"
+    case readMemory = "read_memory"
     case setTasks = "set_tasks"
+
+    /// The tool a call means. Conversations from before the project's memory had its name still call it notes.
+    init?(calledAs name: String) {
+        switch name {
+        case "write_note": self = .writeMemory
+        case "read_notes": self = .readMemory
+        default: self.init(rawValue: name)
+        }
+    }
 
     var needs: Permission {
         switch self {
-        case .startAgent, .wait, .stopAgent, .resolveThread: .start
-        case .messageAgent: .message
+        case .startAgent, .wait, .stopAgent, .resolveThread, .renameAgent: .start
+        case .messageAgent, .listAgents, .readAgent: .message
         case .askPerson: .ask
-        case .writeNote: .note
-        case .readNotes: .read
+        case .writeMemory: .note
+        case .readMemory: .read
         // Every agent may look.
         case .setTasks: .look
         }
@@ -134,8 +146,11 @@ nonisolated enum TeamTool: String, CaseIterable, Sendable {
         case .messageAgent: other.isEmpty ? "Wrote to the one that started it" : "Wrote to “\(other)”"
         case .stopAgent: "Stopped “\(other)”"
         case .resolveThread: "Closed “\(other)”"
-        case .writeNote: "Kept a note"
-        case .readNotes: "Read the shared notes"
+        case .renameAgent: "Renamed a session to “\(input?["title"]?.string ?? "")”"
+        case .listAgents: "Looked through the sessions"
+        case .readAgent: "Read “\(other)”"
+        case .writeMemory: "Saved to project memory"
+        case .readMemory: "Read the project memory"
         case .wait, .askPerson, .setTasks: nil
         }
     }
@@ -143,48 +158,77 @@ nonisolated enum TeamTool: String, CaseIterable, Sendable {
     func detail(of input: JSONValue?) -> String? {
         switch self {
         case .messageAgent: input?["text"]?.string
-        case .writeNote: [input?["title"]?.string, input?["text"]?.string].compactMap(\.self).joined(separator: "\n")
+        case .writeMemory: [input?["title"]?.string, input?["text"]?.string].compactMap(\.self).joined(separator: "\n")
         default: nil
         }
     }
 
     private var summary: String {
         switch self {
-        case .startAgent: "Give a task to another agent. It works by itself, beside you, and reports back to you. Say everything it needs: it has not read this conversation. Use wait to rest until a report comes."
-        case .messageAgent: "Write to an agent you started, to the one that started you, or to a thread beside you. It reads this with its next request. A thread beside you does not report back; ask it to write to you."
+        case .startAgent: "Give a task to a new agent. It works by itself, beside you, and reports back to you. Say everything it needs: it has not read this conversation. Use wait to rest until a report comes. For more work on something an agent already had, use message_agent instead."
+        case .messageAgent: "Write to an agent you started, to the one that started you, or to a thread beside you. One at work reads this with its next request. One that has finished or is closed goes on from what was said in it, and one you started reports back to you again. A thread beside you does not report back; ask it to write to you. Leave one that the person stopped until they ask for its work."
+        case .listAgents: "See the agents you can write to: their numbers, titles, how far they are and what they said last. Your request already names the latest. Use this when they may have changed since."
+        case .readAgent: "Read what was said in another agent's conversation, and its tasks. It does not disturb that agent."
         case .wait: "Rest until an agent you started reports. Returns at once if a report is already here."
         case .stopAgent: "Stop an agent you started, and everything it started."
-        case .resolveThread: "Close a thread you started whose work is finished. The person can open it again."
-        case .askPerson: "Ask the person one question and rest until they answer in this thread. Other work goes on. Do not ask what you can decide."
-        case .writeNote: "Keep something for every agent of this project, also later ones: a size that has to fit, a choice the person made, what was tried and did not work. A note with the same title is replaced, and one without text is taken away. Not for reports or for what the model shows by itself."
-        case .readNotes: "Read the notes that the agents of this project have kept."
+        case .resolveThread: "Close a thread you started whose work is finished. It opens again when you or the person write to it."
+        case .renameAgent: "Give an agent you started another title, when its work is no longer what the title says."
+        case .askPerson: "Ask the person one question and rest until they answer in this thread. Other work goes on. Do not ask what you can decide. When you can name the likely answers, give them as choices, which the person taps. They can always write something else."
+        case .writeMemory: "Save something in the project memory, for every agent of this project, also later ones: a size that has to fit, a choice the person made, what was tried and did not work. An entry with the same title is replaced, and one without text is taken away. Not for reports or for what the model shows by itself."
+        case .readMemory: "Read the project memory: what the agents of this project have saved for each other."
         case .setTasks: "Keep the list of your tasks, which the person watches. Give the whole list each time: it replaces the one before. Call it in the same answer as your next other tool, so that it costs no time."
         }
     }
 
-    private func input(_ roles: [AgentRole]) -> JSONValue {
+    private func input(_ roles: [AgentRole], _ models: [ContentPack.Route]) -> JSONValue {
         func object(_ properties: JSONValue, _ required: JSONValue) -> JSONValue {
             ["type": "object", "properties": properties, "required": required, "additionalProperties": false]
         }
         let agent: JSONValue = ["type": "integer", "description": "The agent's number."]
+        let title: JSONValue = ["type": "string", "description": "Two to four words for the work, in sentence case."]
         switch self {
         case .startAgent:
-            return object([
+            var properties: [String: JSONValue] = [
                 "role": ["type": "string", "enum": .array(roles.map { .string($0.name) })],
-                "title": ["type": "string", "description": "Two to four words for the work, in sentence case."],
+                "title": title,
                 "task": ["type": "string", "description": "All it needs to know: what to do, which files or parts are its own, the sizes that have to fit, and what to report."],
                 "effort": ["type": "string", "enum": .array(Effort.allCases.map { .string($0.rawValue) }), "description": "How hard it thinks. Leave out for the usual."],
-            ], ["role", "title", "task"])
+            ]
+            if !models.isEmpty {
+                let uses = models.map { "\($0.model) for \($0.suits) work" }.joined(separator: ", ")
+                properties["model"] = [
+                    "type": "string", "enum": .array(models.map { .string($0.model) }),
+                    "description": .string("Which model it uses: \(uses). Leave out for the usual."),
+                ]
+            }
+            return object(.object(properties), ["role", "title", "task"])
         case .messageAgent: return object(["agent": agent, "text": ["type": "string"]], ["agent", "text"])
+        case .listAgents:
+            let states = ThreadState.allCases.map { JSONValue.string($0.name) }
+            return object(["state": ["type": "string", "enum": .array(states), "description": "Only those in this state. Leave out for all."]], [])
+        case .readAgent:
+            return object([
+                "agent": agent,
+                "last": ["type": "integer", "description": .string("How many of the newest messages, at most \(Team.mostRead). Leave out for \(Team.usuallyRead).")],
+            ], ["agent"])
+        case .renameAgent: return object(["agent": agent, "title": title], ["agent", "title"])
         case .wait: return object([:], [])
         case .stopAgent, .resolveThread: return object(["agent": agent], ["agent"])
-        case .askPerson: return object(["question": ["type": "string"]], ["question"])
-        case .writeNote:
+        case .askPerson:
+            let choice = object([
+                "title": ["type": "string", "description": "The answer as the person would say it, in one to five words. It is sent to you when they tap it."],
+                "detail": ["type": "string", "description": "What follows from it, in one short sentence."],
+            ], ["title"])
+            return object([
+                "question": ["type": "string"],
+                "choices": ["type": "array", "items": choice, "description": "2 to 4 answers that differ, the one you advise first. Leave out for an open question."],
+            ], ["question"])
+        case .writeMemory:
             return object([
                 "title": ["type": "string", "description": "What it is about, in a few words. Every agent sees the titles."],
-                "text": ["type": "string", "description": .string("At most \(SharedNote.longest) characters.")],
+                "text": ["type": "string", "description": .string("At most \(MemoryEntry.longest) characters.")],
             ], ["title", "text"])
-        case .readNotes: return object([:], [])
+        case .readMemory: return object([:], [])
         case .setTasks:
             let task = object([
                 "title": ["type": "string", "description": "What is done when it is done, in a few words, such as: Add hinges to the doors."],
@@ -194,8 +238,8 @@ nonisolated enum TeamTool: String, CaseIterable, Sendable {
         }
     }
 
-    /// What an agent of this role is offered, in the same words every time.
-    static func definitions(of role: AgentRole, in topology: Topology) -> [JSONValue] {
+    /// What an agent of this role is offered, in the same words every time. `models` are those it may name for another.
+    static func definitions(of role: AgentRole, in topology: Topology, naming models: [ContentPack.Route]) -> [JSONValue] {
         let rule = topology.roles[Int(role.rawValue)]
         let starts = AgentRole.allCases.filter { rule.starts & (1 << $0.rawValue) != 0 }
         return allCases.filter { tool in
@@ -204,10 +248,10 @@ nonisolated enum TeamTool: String, CaseIterable, Sendable {
             if tool == .askPerson { return role != .coordinator }
             // The person follows the coordinator by its conversation.
             if tool == .setTasks { return role != .coordinator }
-            if tool == .writeNote || tool == .readNotes { return true }
+            if tool == .writeMemory || tool == .readMemory { return true }
             return !starts.isEmpty || tool == .messageAgent && role != .coordinator
         }
-        .map { ["name": .string($0.rawValue), "description": .string($0.summary), "input_schema": $0.input(starts)] }
+        .map { ["name": .string($0.rawValue), "description": .string($0.summary), "input_schema": $0.input(starts, models)] }
     }
 }
 
@@ -221,7 +265,7 @@ extension Denial {
         case .tooManyAtOnce: "Too many agents are at work. Wait for one to report first."
         case .noRoom: "There is no room for another agent now."
         case .noSuchAgent: "No agent has that number."
-        case .gone: "That agent has finished and left."
+        case .gone: "That agent has finished and is not at work."
         case .busy: "It, or an agent it started, is still working, or it waits for the person's answer."
         case .unread: "Something arrived that you have not read. Read it first."
         case .answering: "It has words it has not answered yet. Try again later."

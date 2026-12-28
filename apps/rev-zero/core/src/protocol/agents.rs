@@ -14,8 +14,10 @@
 //!    agents can wait for each other. A question to the person is a report, never a wait.
 //! 2. Every agent at work is owed exactly one thing by the host ([`Owed`]), or waits for an agent
 //!    below it, or for the one model on the device, which the machine hands on by itself. The
-//!    host gives each thing it owes a deadline.
-//! 3. Everything an agent can repeat draws on a count that only the person refills.
+//!    host settles each thing it owes: a silent connection counts as a failure.
+//! 3. Only an answer of a model makes more work. What comes of one answer comes to an end by
+//!    itself. How many answers a request takes has no limit: the person sees the work and can
+//!    stop it, and failures one after another end it.
 //! 4. An agent is never started with a permission its starter lacks, and runs a tool only while
 //!    its role covers it. Words between agents carry no rights: what an agent does with them is
 //!    its own doing, within its own role.
@@ -36,14 +38,6 @@ pub const MAXIMUM_ROLES: usize = 8;
 pub const MAXIMUM_LAYERS: u8 = 4;
 /// Times one request to a model is sent again after it failed, before the agent gives up.
 pub const MAXIMUM_RETRIES: u8 = 2;
-/// Most answers from models before the person is asked whether to go on, whatever a topology says.
-pub const MAXIMUM_CALLS: u8 = 100;
-/// Most messages between agents in one request, whatever a topology says.
-pub const MAXIMUM_MESSAGES: u8 = 40;
-/// Most agents one request may start, whatever a topology says.
-pub const MAXIMUM_STARTS: u8 = 32;
-/// Most model answers one agent may use tools after, in one turn. `protocol` stops at the same number.
-pub const MAXIMUM_STEPS: u8 = 24;
 
 /// The coordinator's number. Its seat is never free.
 pub const COORDINATOR: u32 = 0;
@@ -131,27 +125,18 @@ pub struct RoleRule {
     /// it, and it can be woken again. An agent of any other role is a worker: it has no surface of
     /// its own, and its seat is free the moment its work ends.
     pub durable: bool,
-    /// Model answers it may use tools after, in one turn: from when it starts or wakes until it rests.
-    pub steps: u8,
     /// What it is allowed, one bit for each [`Permission`].
     pub grants: u16,
 }
 
-/// What one request may use, across the whole tree.
+/// How many agents work side by side. Nothing limits how long they work or what that costs: the person has Stop, and an
+/// account without credit pauses everything.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(not(kani), derive(uniffi::Record))]
 pub struct Limits {
     /// Agents at work at the same time, the coordinator included. Agents cannot go past it; the
     /// person, writing to a thread, can.
     pub at_once: u8,
-    /// Agents started by one request.
-    pub in_all: u8,
-    /// Answers from models before the person is asked whether to go on.
-    pub calls: u8,
-    /// Messages between agents in one request.
-    pub messages: u8,
-    /// Cost before the person is asked whether to go on, in millionths of a US dollar.
-    pub budget: u32,
 }
 
 /// Who may start and message whom, with which permissions, and how much. Role 0 is the coordinator.
@@ -162,7 +147,7 @@ pub struct Topology {
     pub limits: Limits,
 }
 
-const NO_ROLE: RoleRule = RoleRule { layer: 0, starts: 0, peers: false, durable: false, steps: 1, grants: 0 };
+const NO_ROLE: RoleRule = RoleRule { layer: 0, starts: 0, peers: false, durable: false, grants: 0 };
 
 /// A topology as the machine reads it: a fixed number of places, of which the first `count` are
 /// roles. The proofs are about this form, and [`Topology`] is how it crosses to the host.
@@ -203,8 +188,7 @@ fn may_start(rule: RoleRule, role: u8) -> bool {
 /// - The coordinator has full access, and a role is never allowed more than a role that may start it.
 /// - A role that starts others may manage agents, one that writes to its peers may message, and
 ///   only a thread, which the person can see, may ask the person.
-/// - Every role has steps for at least one round of tools.
-/// - Every limit is within what the machine counts.
+/// - No more agents work at once than there are seats.
 ///
 /// The machine holds a tree to the first three at every start by itself, also under a topology
 /// that this function refuses. So the answer says whether a topology is useful, not whether it
@@ -214,15 +198,9 @@ pub fn topology_is_sound(topology: &Topology) -> bool {
     Rules::of(topology).is_some_and(|rules| rules_are_sound(&rules))
 }
 
-/// Whether every limit is within what the machine counts.
+/// Whether there are seats for as many agents as may work at once.
 pub fn limits_are_sound(limits: Limits) -> bool {
-    limits.at_once >= 1
-        && usize::from(limits.at_once) <= MAXIMUM_AGENTS
-        && limits.in_all <= MAXIMUM_STARTS
-        && limits.calls >= 1
-        && limits.calls <= MAXIMUM_CALLS
-        && limits.messages <= MAXIMUM_MESSAGES
-        && limits.budget >= 1
+    limits.at_once >= 1 && usize::from(limits.at_once) <= MAXIMUM_AGENTS
 }
 
 pub fn rules_are_sound(rules: &Rules) -> bool {
@@ -238,8 +216,7 @@ pub fn rules_are_sound(rules: &Rules) -> bool {
             } else {
                 role.layer >= 1 && role.layer < MAXIMUM_LAYERS
             };
-            // With one step a role could never run a tool: its first answer that asks for one is its last.
-            sound &= placed && role.steps >= 2 && role.steps <= MAXIMUM_STEPS;
+            sound &= placed;
             sound &= permits(MAY_EVERYTHING, role.grants);
             sound &= role.starts == 0 || (role.durable && permits(role.grants, MAY_START));
             sound &= !role.peers || permits(role.grants, MAY_MESSAGE);
@@ -267,37 +244,37 @@ const READER_MAY: u16 = MAY_LOOK | MAY_READ | MAY_NOTE;
 /// topology to another and keep its threads: the coordinator, a thread, a builder, a reader and
 /// an inspector. `reach` is what the coordinator may start.
 fn standard_roles(reach: u8) -> Vec<RoleRule> {
-    let worker = |steps, grants| RoleRule { layer: 2, starts: 0, peers: false, durable: false, steps, grants };
+    let worker = |grants| RoleRule { layer: 2, starts: 0, peers: false, durable: false, grants };
     vec![
         // Full access.
-        RoleRule { layer: 0, starts: reach, peers: false, durable: true, steps: 24, grants: MAY_EVERYTHING },
+        RoleRule { layer: 0, starts: reach, peers: false, durable: true, grants: MAY_EVERYTHING },
         // Everything but the app itself.
-        RoleRule { layer: 1, starts: 0b11100, peers: true, durable: true, steps: 24, grants: THREAD_MAY },
+        RoleRule { layer: 1, starts: 0b11100, peers: true, durable: true, grants: THREAD_MAY },
         // Changes the model.
-        worker(16, BUILDER_MAY),
+        worker(BUILDER_MAY),
         // Reads, looks and takes notes.
-        worker(12, READER_MAY),
+        worker(READER_MAY),
         // Only takes and views pictures and measurements.
-        worker(8, MAY_LOOK),
+        worker(MAY_LOOK),
     ]
 }
 
 /// The coordinator alone. It starts nobody; threads the project already has can still be written to.
 #[cfg_attr(not(kani), uniffi::export)]
 pub fn topology_solo() -> Topology {
-    Topology { roles: standard_roles(0), limits: Limits { at_once: 2, in_all: 0, calls: 24, messages: 4, budget: 500_000 } }
+    Topology { roles: standard_roles(0), limits: Limits { at_once: 2 } }
 }
 
 /// The coordinator and its workers: builders, readers and inspectors.
 #[cfg_attr(not(kani), uniffi::export)]
 pub fn topology_flat() -> Topology {
-    Topology { roles: standard_roles(0b11100), limits: Limits { at_once: 4, in_all: 6, calls: 40, messages: 20, budget: 1_000_000 } }
+    Topology { roles: standard_roles(0b11100), limits: Limits { at_once: 4 } }
 }
 
 /// The coordinator, threads that stay with the project, and the workers of both.
 #[cfg_attr(not(kani), uniffi::export)]
 pub fn topology_threaded() -> Topology {
-    Topology { roles: standard_roles(0b11110), limits: Limits { at_once: 6, in_all: 10, calls: 80, messages: 40, budget: 2_000_000 } }
+    Topology { roles: standard_roles(0b11110), limits: Limits { at_once: 6 } }
 }
 
 // ----------------------------------------------------------------- tree ----
@@ -336,7 +313,7 @@ pub enum Outcome {
     Done,
     /// Finished, but a fault remains in the model.
     Flawed,
-    /// Too many steps, or the same failure again and again.
+    /// One failure after another.
     GaveUp,
     /// Its model did not answer, or would not take the request.
     Failed,
@@ -387,7 +364,7 @@ pub struct Agent {
     pub carries: u8,
     /// How its work last ended. Meaningful while it rests, and in a free seat.
     pub outcome: Outcome,
-    /// Its steps in this turn and what is known of the model it changed.
+    /// How its turn goes and what is known of the model it changed.
     pub turn: TurnState,
 }
 
@@ -423,14 +400,9 @@ pub enum Pause {
     /// The coordinator's model failed again and again. Only the machine gives this reason, and
     /// only the person takes it away.
     NoAnswer,
-    /// The cost reached the limit for one go. Only the machine gives this reason, and only the
-    /// person's word takes it away.
-    Budget,
-    /// The models were asked as often as one go allows. As for the cost.
-    Steps,
 }
 
-const EVERY_PAUSE: [Pause; 10] = [
+const EVERY_PAUSE: [Pause; 8] = [
     Pause::Suspended,
     Pause::Offline,
     Pause::Limited,
@@ -439,8 +411,6 @@ const EVERY_PAUSE: [Pause; 10] = [
     Pause::ModelPaused,
     Pause::Closed,
     Pause::NoAnswer,
-    Pause::Budget,
-    Pause::Steps,
 ];
 
 /// The bit of a reason to pause in [`Tree::why`]. Several reasons can hold at once, and the tree
@@ -456,17 +426,12 @@ pub fn pause_bit(why: Pause) -> u16 {
         Pause::ModelPaused => 1 << 5,
         Pause::Closed => 1 << 6,
         Pause::NoAnswer => 1 << 7,
-        Pause::Budget => 1 << 8,
-        Pause::Steps => 1 << 9,
     }
 }
 
-const ANY_PAUSE: u16 = (1 << 10) - 1;
-/// The reasons that ask the person whether to spend more. Taking one away is their consent to
-/// another go, and they are one question: both go together.
-const ASKS: u16 = 1 << 8 | 1 << 9;
-/// The reasons only the machine gives. They are about the work in hand and end with it.
-const OWN: u16 = ASKS | 1 << 7;
+const ANY_PAUSE: u16 = (1 << 8) - 1;
+/// The reason only the machine gives. It is about the work in hand and ends with it.
+const OWN: u16 = 1 << 7;
 /// The reasons the person's words end: the machine's own, because writing is saying to go on,
 /// and the two that say the person is away, because they are here.
 const WORDS_END: u16 = OWN | 1 | 1 << 6;
@@ -480,14 +445,6 @@ pub struct Tree {
     /// Every reason for which nothing may move now, one bit for each ([`pause_bit`]). A reason
     /// is kept while nobody is at work too, so that the next request waits for it.
     pub why: u16,
-    /// Requests to models that were answered or failed since the person last said to go.
-    pub calls: u8,
-    /// Cost since the person last said to go, in millionths of a US dollar.
-    pub spent: u32,
-    /// Agents started since nobody was at work.
-    pub started: u8,
-    /// Messages between agents since nobody was at work.
-    pub sent: u8,
     /// The number the next agent gets. It only grows.
     pub births: u32,
     /// The seat of the agent the model on the device is answering, or [`NO_SEAT`].
@@ -504,10 +461,6 @@ pub struct Board {
     pub agents: [Agent; MAXIMUM_AGENTS],
     pub phase: RunPhase,
     pub why: u16,
-    pub calls: u8,
-    pub spent: u32,
-    pub started: u8,
-    pub sent: u8,
     pub births: u32,
     pub device: u8,
     pub confined: bool,
@@ -521,10 +474,6 @@ impl Board {
             agents,
             phase: tree.phase,
             why: tree.why,
-            calls: tree.calls,
-            spent: tree.spent,
-            started: tree.started,
-            sent: tree.sent,
             births: tree.births,
             device: tree.device,
             confined: tree.confined,
@@ -536,10 +485,6 @@ impl Board {
             agents: self.agents.to_vec(),
             phase: self.phase,
             why: self.why,
-            calls: self.calls,
-            spent: self.spent,
-            started: self.started,
-            sent: self.sent,
             births: self.births,
             device: self.device,
             confined: self.confined,
@@ -564,7 +509,7 @@ const NOBODY: Agent = Agent {
     inbox: 0,
     carries: 0,
     outcome: Outcome::Done,
-    turn: TurnState { steps: 0, failures: 0, repairs: 0, verdict: Verdict::Sound, told: false },
+    turn: TurnState { failures: 0, repairs: 0, verdict: Verdict::Sound, told: false },
 };
 
 /// A project that has not been spoken to: the coordinator rests and every other seat is free.
@@ -602,7 +547,7 @@ pub fn board_initial() -> Board {
     agents[ROOT].phase = Phase::Resting;
     agents[ROOT].durable = true;
     agents[ROOT].grants = MAY_EVERYTHING;
-    Board { agents, phase: RunPhase::Idle, why: 0, calls: 0, spent: 0, started: 0, sent: 0, births: 1, device: NO_SEAT, confined: false }
+    Board { agents, phase: RunPhase::Idle, why: 0, births: 1, device: NO_SEAT, confined: false }
 }
 
 // --------------------------------------------------------------- events ----
@@ -656,9 +601,8 @@ pub enum TreeEvent {
     /// A reason for which nothing can go on. The host ends every request in flight. It holds
     /// until `Resume` names it, also through a time in which nobody is at work.
     Interrupt { why: Pause },
-    /// A reason has passed: the host saw it pass, or the person said to go on. A reason that asks
-    /// whether to spend more, and a coordinator whose model does not answer, pass only by the
-    /// person's word. The tree goes on when no reason is left.
+    /// A reason has passed: the host saw it pass, or the person said to go on. A coordinator
+    /// whose model does not answer passes only by the person's word. The tree goes on when no reason is left.
     Resume { why: Pause },
     /// A change landed in a copy of the model outside a tool result that the machine took: the
     /// person changed what they see, or a tool's change landed and its agent had been stopped
@@ -672,8 +616,8 @@ pub enum TreeEvent {
     /// model, and none is moved to one.
     Confine { on: bool },
 
-    /// A model answered. `cost` is in millionths of a US dollar.
-    Reply { agent: u8, ticket: u32, ending: Ending, cost: u32 },
+    /// A model answered.
+    Reply { agent: u8, ticket: u32, ending: Ending },
     /// A model did not answer.
     Failed { agent: u8, ticket: u32, failure: Failure },
     /// The wait before sending again is over.
@@ -714,16 +658,12 @@ pub enum Denial {
     NotPermitted,
     /// As many agents are at work as may be at once.
     TooManyAtOnce,
-    /// This request has started as many agents as it may.
-    TooManyInAll,
     /// Every seat is taken. A resting thread has to give up its seat first.
     NoRoom,
     /// No agent ever had this number.
     NoSuchAgent,
     /// That agent has left its seat: its work ended, or its thread was resolved or set aside.
     Gone,
-    /// This request has sent as many messages as it may.
-    TooManyMessages,
     /// It, or an agent below it, is still at work.
     Busy,
     /// Words or a report arrived that its model has not read. It reads them first.
@@ -768,7 +708,7 @@ pub enum Owed {
     /// Nothing: the seat is free, rests, waits for agents it started or for the model on the
     /// device, or all is paused.
     Nothing,
-    /// A request to its model with this ticket, answered by `Reply` or `Failed` before a deadline.
+    /// A request to its model with this ticket, answered by `Reply` or `Failed`.
     Reply,
     /// The results of its tools, then `ToolsDone`.
     Tools,
@@ -977,7 +917,7 @@ fn end(agent: &mut Agent, outcome: Outcome) {
     agent.reports &= agent.durable && outcome == Outcome::Asked;
 }
 
-/// A turn of its own begins, with its steps again. What is known of the model stays: a change
+/// A turn of its own begins. What is known of the model stays: a change
 /// nobody measured, or a fault its model was told about, is not forgotten by resting.
 fn begin_turn(agent: &mut Agent) {
     agent.turn = TurnState { verdict: agent.turn.verdict, told: agent.turn.told, ..turn_initial() };
@@ -1067,7 +1007,6 @@ fn finish_turn(tree: &mut Board, slot: usize, checked: Option<Verdict>) -> Optio
     let mut outcome = None;
     if checked.is_none() && (agent.inbox > 0 || mates) {
         // Not the end yet: there is something to read or someone to wait for.
-        agent.turn.steps = agent.turn.steps.saturating_add(1);
         if agent.inbox > 0 {
             call(&mut agent);
         } else {
@@ -1227,13 +1166,8 @@ fn spoken_for(event: TreeEvent) -> Option<(u8, u32, Phase)> {
 /// or has gone.
 fn settle(tree: &mut Board, asked: Option<Pause>, passes: bool) {
     if !anyone_works(tree) {
-        // Nothing is counted while nobody works, and the machine's own reasons to pause were
-        // about work that is over. What the phone said still holds.
+        // The machine's own reason to pause was about work that is over. What the phone said still holds.
         tree.phase = RunPhase::Idle;
-        tree.calls = 0;
-        tree.spent = 0;
-        tree.started = 0;
-        tree.sent = 0;
         tree.why &= !OWN;
     } else {
         if let Some(why) = asked {
@@ -1349,18 +1283,11 @@ fn outside(rules: &Rules, tree: &mut Board, event: TreeEvent, named: Option<usiz
             if !tree.agents[slot].durable {
                 return refused(Denial::NotAllowed);
             }
-            // Writing is saying to go on, and whoever writes is here: a question about spending
-            // is answered, and the reasons that say the person is away are over.
-            if tree.why & ASKS != 0 {
-                tree.calls = 0;
-                tree.spent = 0;
-            }
+            // Writing is saying to go on, and whoever writes is here: the reasons that say the
+            // person is away are over.
             tree.why &= !WORDS_END;
-            // The person's words are a new request: it may start and write to as many agents as
-            // any other. To a thread at rest they begin a turn that no agent is owed a report of,
+            // To a thread at rest the words begin a turn that no agent is owed a report of,
             // unless it rested on a question.
-            tree.started = 0;
-            tree.sent = 0;
             let resting = tree.agents[slot].phase == Phase::Resting;
             then.hears = Some(Hears { slot, wake: true, owes: false, report: false });
             if resting { Answer::Woke } else { Answer::Delivered }
@@ -1425,14 +1352,7 @@ fn outside(rules: &Rules, tree: &mut Board, event: TreeEvent, named: Option<usiz
             if tree.why & bit == 0 {
                 return Answer::Ignored;
             }
-            if bit & ASKS != 0 {
-                // The person's consent to another go. The two questions are one.
-                tree.why &= !ASKS;
-                tree.calls = 0;
-                tree.spent = 0;
-            } else {
-                tree.why &= !bit;
-            }
+            tree.why &= !bit;
             Answer::Accepted
         }
         TreeEvent::Landed { copy } => {
@@ -1520,9 +1440,7 @@ fn inside(rules: &Rules, tree: &mut Board, this: &mut Agent, slot: usize, event:
     let limits = rules.limits;
     let refused = |why| Answer::Refused { why };
     match event {
-        TreeEvent::Reply { ending, cost, .. } => {
-            tree.calls = tree.calls.saturating_add(1);
-            tree.spent = tree.spent.saturating_add(cost);
+        TreeEvent::Reply { ending, .. } => {
             this.retries = 0;
             // The answer was given to everything its request carried.
             this.carries = 0;
@@ -1536,8 +1454,8 @@ fn inside(rules: &Rules, tree: &mut Board, this: &mut Agent, slot: usize, event:
                     }
                     let step = turn_step(this.turn, true, false);
                     this.turn = step.next;
-                    let allowed = u32::from(rule(rules, this.role).steps);
-                    if step.decision == TurnDecision::RunTools && step.next.steps < allowed {
+                    // A role the topology does not know runs no tool.
+                    if step.decision == TurnDecision::RunTools && usize::from(this.role) < rules.count {
                         enter(this, Phase::Tools);
                     } else {
                         outcome = Some(Outcome::GaveUp);
@@ -1549,19 +1467,10 @@ fn inside(rules: &Rules, tree: &mut Board, this: &mut Agent, slot: usize, event:
                 // rests, whatever became of the old one.
                 then.ends = Some(Ends { slot, outcome, below: false, tell: Some(true), reads: true });
             }
-            // One go is used up: ask before spending more, if anything is left to do.
-            if tree.spent >= limits.budget {
-                then.pause = Some(Pause::Budget);
-            } else if tree.calls >= limits.calls {
-                then.pause = Some(Pause::Steps);
-            }
             Answer::Accepted
         }
 
         TreeEvent::Failed { failure, .. } => {
-            // A request that failed was a request. It counts toward the go like one that was
-            // answered, so that no run of failures goes on without the person.
-            tree.calls = tree.calls.saturating_add(1);
             match failure {
                 Failure::Transient if this.retries < MAXIMUM_RETRIES => {
                     this.retries += 1;
@@ -1575,9 +1484,6 @@ fn inside(rules: &Rules, tree: &mut Board, this: &mut Agent, slot: usize, event:
                     this.retries = 0;
                     then.ends = Some(Ends { slot, outcome: Outcome::Failed, below: false, tell: Some(true), reads: true });
                 }
-            }
-            if tree.calls >= limits.calls {
-                then.pause = Some(Pause::Steps);
             }
             Answer::Accepted
         }
@@ -1616,17 +1522,10 @@ fn inside(rules: &Rules, tree: &mut Board, this: &mut Agent, slot: usize, event:
             if !may_start(rule(rules, this.role), role) || usize::from(role) >= rules.count {
                 return refused(Denial::NotAllowed);
             }
-            if tree.started >= limits.in_all {
-                return refused(Denial::TooManyInAll);
-            }
             if working(tree) >= limits.at_once {
                 return refused(Denial::TooManyAtOnce);
             }
-            let answer = seat(tree, slot, *this, role, started, own, local, None);
-            if matches!(answer, Answer::Started { .. }) {
-                tree.started += 1;
-            }
-            answer
+            seat(tree, slot, *this, role, started, own, local, None)
         }
 
         TreeEvent::Message { to, .. } => {
@@ -1644,14 +1543,10 @@ fn inside(rules: &Rules, tree: &mut Board, this: &mut Agent, slot: usize, event:
             if slot == receiver || !(up || down || across) {
                 return refused(Denial::NotAllowed);
             }
-            if tree.sent >= limits.messages {
-                return refused(Denial::TooManyMessages);
-            }
             let resting = that.phase == Phase::Resting;
             if resting && working(tree) >= limits.at_once {
                 return refused(Denial::TooManyAtOnce);
             }
-            tree.sent += 1;
             // When its starter writes to it, its starter is to hear how it ends.
             then.hears = Some(Hears { slot: receiver, wake: true, owes: down, report: false });
             if resting { Answer::Woke } else { Answer::Delivered }
@@ -1856,7 +1751,6 @@ pub fn seat_fits(tree: &Board, slot: usize) -> bool {
 pub fn run_fits(limits: Limits, tree: &Board) -> bool {
     let root = tree.agents[ROOT];
     let idle = tree.phase == RunPhase::Idle;
-    let asked = tree.why & ASKS != 0;
     // The coordinator is there, with number 0, and changes what the person sees.
     let mut fits = limits_are_sound(limits)
         && root.phase != Phase::Free
@@ -1869,14 +1763,10 @@ pub fn run_fits(limits: Limits, tree: &Board) -> bool {
         && root.variant == 0
         && !root.reports
         && tree.births >= 1;
-    // Idle is when nobody is at work. Then nothing is counted and the machine has no reason of
-    // its own to pause. Otherwise the tree runs exactly when there is no reason to pause.
+    // Idle is when nobody is at work. Then the machine has no reason of its own to pause. Otherwise the tree runs exactly when there is no reason to pause.
     fits &= idle != anyone_works(tree);
-    fits &= !idle || (tree.calls == 0 && tree.spent == 0 && tree.started == 0 && tree.sent == 0 && tree.why & OWN == 0);
+    fits &= !idle || tree.why & OWN == 0;
     fits &= tree.why & !ANY_PAUSE == 0 && (idle || (tree.phase == RunPhase::Paused) == (tree.why != 0));
-    // A go has room left, or the person is being asked.
-    fits &= idle || asked || (tree.calls < limits.calls && tree.spent < limits.budget);
-    fits &= tree.started <= limits.in_all && tree.sent <= limits.messages;
     // The model on the device answers an agent that asks it, whenever one does.
     let mut wanted = false;
     let mut slot = 0;

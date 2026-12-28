@@ -16,7 +16,7 @@ enum Demo {
         return arguments[flag + 1]
     }()
 
-    /// The shape to stand in, from the start: `sideways`, or the size of a window in points, such as `507x900`.
+    /// The shape to stand in, from the start: `sideways`, or the size of a window in points, such as `507x900` or, for an iPad on its side, `1194x834`.
     private static let shape: String? = {
         let arguments = ProcessInfo.processInfo.arguments
         guard let flag = arguments.firstIndex(of: "--shape"), arguments.indices.contains(flag + 1) else { return nil }
@@ -45,7 +45,12 @@ enum Demo {
         guard let shape, let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first, let window = scene.keyWindow else { return }
         let sides = shape.split(separator: "x").compactMap { Double($0) }
         if sides.count == 2 {
-            window.frame = CGRect(x: 0, y: 0, width: sides[0], height: sides[1])
+            // An iPad does not turn for an app. A window wider than its screen is drawn smaller, so all of it can be seen.
+            let room = scene.effectiveGeometry.coordinateSpace.bounds.size
+            let scale = min(1, room.width / sides[0], room.height / sides[1])
+            window.bounds = CGRect(x: 0, y: 0, width: sides[0], height: sides[1])
+            window.transform = CGAffineTransform(scaleX: scale, y: scale)
+            window.center = CGPoint(x: sides[0] * scale / 2, y: sides[1] * scale / 2)
             window.traitOverrides.horizontalSizeClass = sides[0] < 600 ? .compact : .regular
         } else {
             scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight)) { print("shape: \($0)") } // lint: allow read by CI

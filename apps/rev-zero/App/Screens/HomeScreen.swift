@@ -123,7 +123,7 @@ private struct SaysAnswers: ViewModifier {
 
     private var said: AttributedString? {
         guard !app.agent.isWorking, !app.conversation.isOn, !app.agent.needsPermission else { return nil }
-        let words = app.agent.problem ?? app.agent.reply
+        let words = (app.agent.problem ?? app.agent.reply).withoutSessionLinks
         guard !words.isEmpty else { return nil }
         // Without the marks for bold and the like.
         return (try? AttributedString(markdown: words, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(words)

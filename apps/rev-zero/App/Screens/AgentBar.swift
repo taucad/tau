@@ -219,7 +219,7 @@ struct AgentBar: View {
         if let problem = app.agent.problem { return .init(text: problem, isProblem: true, open: open) }
         if let failure = app.document?.failure, failure != seenFailure { return .init(text: failure, isProblem: true) }
         guard !app.agent.reply.isEmpty, app.panel != .conversation else { return nil }
-        return .init(text: app.agent.reply, isProblem: false, open: open)
+        return .init(text: app.agent.reply.withoutSessionLinks, isProblem: false, open: open)
     }
 
     private func dismissNote() {

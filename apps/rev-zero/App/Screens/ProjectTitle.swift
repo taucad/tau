@@ -54,7 +54,7 @@ struct ProjectTitle: View {
     }
 
     private var title: String {
-        guard let visit else { return document.project.name }
+        guard let visit else { return document.idea.map { "\($0) · \(document.project.name)" } ?? document.project.name }
         if visit.camera?.isBlind == true { return "No picture" }
         switch visit.camera?.sense {
         case .lost: return "Lost its place"
@@ -89,6 +89,7 @@ struct ProjectTitle: View {
     private var projectItems: some View {
         Section(document.project.name) {
             Button("Rename", systemImage: "pencil", action: rename)
+            Button("History and ideas", systemImage: Panel.history.symbol) { app.panel = .history }
             Button("Project settings", systemImage: "gearshape", action: showSettings)
             Menu("Share", systemImage: "square.and.arrow.up") {
                 Button("For 3D printing (3MF)") { export(.threeMf) }

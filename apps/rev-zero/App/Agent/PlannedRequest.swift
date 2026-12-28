@@ -146,7 +146,7 @@ extension AppModel {
         }
         let before = document.scene?.build.instances
         let next = document.replaced(by: model.source, startingIn: Project.defaultEntry)
-        document.write(next.files, start: next.start)
+        document.write(next.files, start: next.start, by: work.author)
         work.expectation = Expectation(size: input["size"]?.array?.compactMap(\.number) ?? [], bodies: model.bodies)
         work.expectedAt = document.revision
         work.look = ""

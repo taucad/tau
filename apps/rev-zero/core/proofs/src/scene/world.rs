@@ -250,8 +250,9 @@ fn any_end(target: View) -> Option<End> {
 /// The main view, an alternative started in it, and one started in either of them. Any view is in front, any work but the
 /// main view's may have ended, the table has up to two lines, and a hand may be on a register of the view in front.
 pub fn any_state() -> State<K, V> {
+    let by = Who { actor: Actor(kani::any()), request: Request(kani::any()), task: None };
     let shown = |name: View, from: View, end| {
-        Shown { name, from, start: version_of(from), newest: version_of(name), winners: Winners::new(), end }
+        Shown { name, from, by, start: version_of(from), newest: version_of(name), winners: Winners::new(), end }
     };
     let from = if kani::any() { View::MAIN } else { FIRST };
     let mut state = State::default();

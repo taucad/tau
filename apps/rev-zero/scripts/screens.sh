@@ -120,6 +120,11 @@ said() {
         && grep -Eq '^device whole: .*keep it shallow.*240 mm wide.*You cannot see it' "$log" \
         && grep -Eq '^device noHistory: .*keep it shallow' "$log"
       ;;
+    history) grep -Fxq 'history: 1 views, in main, look: false, steps: you taken back, Assistant, you, you' "$log" ;;
+    history-look) grep -Fxq 'history: 1 views, in main, look: true, steps: you taken back, Assistant, you, you' "$log" ;;
+    history-ideas)
+      grep -Fxq 'history: 4 views, in Between the two, look: false, steps: Assistant, you, you taken back, Assistant, you, you' "$log"
+      ;;
     # Two values changed by words, taken back in one step, and a request that is more than values handed on.
     quick)
       grep -q '^quick: 100 and 2.8, one undo is as written and as written$' "$log" \
@@ -247,6 +252,9 @@ fi
 # A project picked up from the list, and its picture where the viewer takes over.
 if wants phone; then views light preview-list preview-landed tapped; fi
 if wants dark; then views dark preview-list preview-landed; fi
+# The steps of a model and its ideas.
+if wants phone; then views light history history-look history-ideas; fi
+if wants dark; then views dark history-look; fi
 # The search, the filter and the picking of several on the page of projects.
 if wants phone; then views light projects-search projects-nothing projects-filter projects-pick; fi
 if wants dark; then views dark projects-search projects-pick; fi
@@ -263,7 +271,7 @@ if wants text; then
   # One of the sizes for people who need large text.
   xcrun simctl ui "$device" content_size accessibility-extra-large
   prefix=large-text-
-  views light welcome projects examples model composer models quick command away offer reply-parameters talk-working working-conversation working-typing working-waiting follow parameters parts conversation settings settings-usage project-setup permission credit no-credit teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved "${downloads[@]}"
+  views light welcome projects examples model composer models quick command away offer reply-parameters talk-working working-conversation working-typing working-waiting follow parameters parts history-look history-ideas conversation settings settings-usage project-setup permission credit no-credit teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved "${downloads[@]}"
   views light working-list projects-working
   views light settings-flags project-zip
   prefix=
@@ -378,7 +386,7 @@ if wants ipad; then
   prefix=ipad-
   views light projects-search projects-pick
   views light welcome projects examples model composer photos models context
-  views light kernels reply-parameters parameters parts conversation settings settings-usage settings-assistant settings-models project-setup permission credit "${downloads[@]}" assembly-parts room room-parameters sidebar sidebar-conversation teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved threads-working
+  views light kernels reply-parameters parameters parts history-ideas conversation settings settings-usage settings-assistant settings-models project-setup permission credit "${downloads[@]}" assembly-parts room room-parameters sidebar sidebar-conversation teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved threads-working
   views light projects-working
   views dark projects sidebar
   # Beside another app: with room for one column, and as narrow as a phone.

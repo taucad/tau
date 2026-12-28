@@ -50,6 +50,8 @@ struct ProjectScreen: View {
         .animation(Theme.quick, value: app.panel)
         .animation(Theme.quick, value: app.isAtSessions)
         .modifier(SessionScreens())
+        // Only the history shows how to come back from a look.
+        .onChange(of: app.panel) { old, _ in if old == .history { Task { await document.look(at: nil) } } }
         .navigationTitle(document.project.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
@@ -317,7 +319,7 @@ private struct ResetAll<Face: View>: View {
     }
 }
 
-/// Parameters, parts or the conversation.
+/// Parameters, parts, the conversation or the history.
 struct PanelContent: View {
     let panel: Panel
     let document: ModelDocument
@@ -325,10 +327,11 @@ struct PanelContent: View {
     var body: some View {
         Group {
             switch panel {
-            case .parameters: ParametersPanel(document: document)
-            case .parts where document.project.isAssembly || !document.project.hasOutline && document.scene?.build.parts.isEmpty == false: AssemblyPanel(document: document)
-            case .parts: PartsPanel(document: document)
+            case .parameters: ParametersPanel(document: document).disabled(document.isFixed)
+            case .parts where document.project.isAssembly || !document.project.hasOutline && document.scene?.build.parts.isEmpty == false: AssemblyPanel(document: document).disabled(document.isFixed)
+            case .parts: PartsPanel(document: document).disabled(document.isFixed)
             case .conversation: ConversationPanel(document: document)
+            case .history: HistoryPanel(document: document)
             }
         }
         .scrollDismissesKeyboard(.interactively)

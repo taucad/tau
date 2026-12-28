@@ -2,13 +2,34 @@ import Foundation
 import Metal
 import RevZeroCore
 
-/// Something that is done to a project's scene.
+/// Something that is done to a project's scene, in the view that whoever asks has in front of them.
 nonisolated enum SceneAsk: Sendable {
-    case change(SceneChange)
+    /// Without an author it is the person's.
+    case change(SceneChange, by: SceneAuthor?)
     /// The finger comes down on these, moves them, and lifts.
     case hold([SceneThing]), drag(SceneChange), lift
-    case undo, redo
-    case propose(SceneProposal)
+    /// The app names the version when it presses for the person: at any other the press does nothing.
+    case undo(at: String?), redo(at: String?)
+    case propose(SceneProposal, by: SceneAuthor?)
+    /// Back to an earlier version, as one step.
+    case restore(String)
+    /// Show another version, or the newest again. Nothing in the scene changes.
+    case look(String?)
+    /// An idea is an alternative to what it is started from. The screen stays where it is.
+    case fork(name: String, at: String?)
+    case show, close, adopt(regardless: Bool)
+}
+
+/// An agent that changes the scene, by the name people know it by, and the message of the person it does it for.
+nonisolated struct SceneAuthor: Sendable {
+    static let assistant = "Assistant"
+
+    var name: String
+    /// The message's `ChatEntry.id`.
+    var request: UUID
+
+    /// What the scene calls a message.
+    static func token(of request: UUID) -> String { request.uuidString.replacing("-", with: "").lowercased() }
 }
 
 /// Something that an agent wants to stand beside another thing.
@@ -48,6 +69,12 @@ nonisolated enum SceneSearch: Sendable {
 
 /// A project's model in words: its files and values.
 nonisolated struct ScenePlain: Sendable {
+    var view: String
+    /// What the view is called. The main one has no name.
+    var name: String?
+    /// Whether it is another version than the newest, or one of an idea that is put away. Nothing can be changed there.
+    var isFixed: Bool
+    var isLook: Bool
     var version: String
     var files: [String: String]
     var start: String
@@ -55,6 +82,13 @@ nonisolated struct ScenePlain: Sendable {
     var items: [SceneItem]
     var canUndo: Bool
     var canRedo: Bool
+}
+
+/// How a scene came to be what it is.
+nonisolated struct ScenePast: Sendable {
+    var views: [SceneViewed] = []
+    /// Of the view in front, the newest first.
+    var steps: [SceneStep] = []
 }
 
 /// What is drawn now.
@@ -89,8 +123,8 @@ actor SceneKeeper {
     private var pictures: [UInt64: GPUPicture] = [:]
     private var texts: [String: String] = [:]
     private var last: ModelScene?
-    /// All that the assistant and its helpers do goes by one name, which the scene gives out.
-    private var agent: String?
+    /// What the scene knows each agent by that has changed something since it was opened.
+    private var agents: [String: String] = [:]
     private var cameras = SceneKeeper.surface
     /// Those who wait for what a camera reads to be built.
     private var waiting: [UInt32: CheckedContinuation<Void, Never>] = [:]
@@ -121,20 +155,40 @@ actor SceneKeeper {
 
     // MARK: - The model
 
-    func ask(_ ask: SceneAsk) throws -> SceneAnswer {
+    func ask(_ ask: SceneAsk, in view: String) throws -> SceneAnswer {
         // Also when it could not be kept: whoever waits for this one waits no longer.
         asks += 1
         defer { goOn() }
         return switch ask {
-        case .change(let change): try host.change(change: change)
-        case .hold(let things): try host.hold(things: things)
-        case .drag(let change): try host.drag(change: change)
-        case .lift: try host.lift()
-        case .undo: try host.undo()
-        case .redo: try host.redo()
-        case .propose(let proposal): try land(proposal)
+        case .change(let change, nil): try host.change(view: view, change: change)
+        case .change(let change, let author?):
+            // It was written for what the page says, and the page is what the scene had when the last ask was answered.
+            try host.propose(by: agent(for: author), view: view, version: host.pageIn(view: view)?.version ?? "", read: [], change: change)
+        case .hold(let things): try host.hold(view: view, things: things)
+        case .drag(let change): try host.drag(view: view, change: change)
+        case .lift: try host.lift(view: view)
+        case .undo(let version): try host.undo(view: view, at: version)
+        case .redo(let version): try host.redo(view: view, at: version)
+        case .propose(let proposal, let author): try land(proposal, in: view, by: author)
+        case .restore(let version): try host.restore(by: nil, view: view, to: version, seen: nil)
+        case .look(let version): try host.look(version: version)
+        case .fork(let name, let version): try host.fork(by: nil, view: view, name: name, at: version)
+        case .show: try host.show(view: view)
+        case .close: try host.close(by: nil, view: view)
+        case .adopt(let regardless): try host.adopt(by: nil, view: view, regardless: regardless)
         }
     }
+
+    private func agent(for author: SceneAuthor) throws -> SceneAgent {
+        let agent = try agents[author.name] ?? host.admit(name: author.name)
+        if agents.updateValue(agent, forKey: author.name) == nil {
+            // What it may do is asked before a tool of its runs, so the scene itself holds it to nothing less.
+            _ = try host.grant(agent: agent, right: .write, view: nil)
+        }
+        return SceneAgent(agent: agent, request: SceneAuthor.token(of: author.request))
+    }
+
+    func past() -> ScenePast { ScenePast(views: host.views(), steps: host.steps(view: host.page().view)) }
 
     /// The model as it is on the screen.
     func plain() -> ScenePlain { plain(host.page()) }
@@ -152,10 +206,11 @@ actor SceneKeeper {
             files[file.path] = text
         }
         self.texts = texts
+        let viewed = host.views().first { $0.view == page.view }
         return ScenePlain(
-            version: page.version, files: files, start: page.start,
-            overrides: Dictionary(page.values.map { ($0.name, $0.literal) }) { first, _ in first }, items: page.items,
-            canUndo: page.canUndo, canRedo: page.canRedo
+            view: page.view, name: viewed?.name, isFixed: page.isLook || viewed?.end != nil, isLook: page.isLook, version: page.version,
+            files: files, start: page.start, overrides: Dictionary(page.values.map { ($0.name, $0.literal) }) { first, _ in first },
+            items: page.items, canUndo: page.canUndo, canRedo: page.canRedo
         )
     }
 
@@ -163,8 +218,8 @@ actor SceneKeeper {
 
     /// Build a thing where nobody sees it, and find where it can stand. What is found has to be asked
     /// for with `SceneAsk.propose`: until then its shape is kept.
-    func find(_ placing: ScenePlacing) async -> SceneSearch {
-        let page = host.page()
+    func find(_ placing: ScenePlacing, in view: String) async -> SceneSearch {
+        guard let page = host.pageIn(view: view) else { return .impossible }
         var change = SceneChange(files: [], start: nil, values: [], items: [])
         let item: String
         switch placing.thing {
@@ -198,12 +253,10 @@ actor SceneKeeper {
     }
 
     /// Its shape is in the store until this is answered, so the thing is there at once in its place.
-    private func land(_ proposal: SceneProposal) throws -> SceneAnswer {
+    private func land(_ proposal: SceneProposal, in view: String, by author: SceneAuthor?) throws -> SceneAnswer {
         defer { host.closeCamera(name: proposal.camera) }
-        let agent = try agent ?? host.admit()
-        self.agent = agent
         return try host.propose(
-            agent: agent, request: host.newRequest(), version: proposal.version, read: proposal.read, change: proposal.change
+            by: author.map(agent(for:)), view: view, version: proposal.version, read: proposal.read, change: proposal.change
         )
     }
 

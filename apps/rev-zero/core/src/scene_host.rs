@@ -117,11 +117,29 @@ pub enum ScenePart {
 /// What came of an ask.
 #[derive(uniffi::Enum, Clone, Debug, PartialEq, Eq)]
 pub enum SceneAnswer {
-    Done,
+    /// It was recorded, and made this version of the view.
+    Landed {
+        view: String,
+        version: String,
+    },
     /// Granted, and everything was so already.
-    Unchanged,
+    Unchanged {
+        view: String,
+        version: String,
+    },
+    /// This view was started.
+    Started {
+        view: String,
+    },
+    Done,
+    /// The work in that view has ended, and nothing lands there any more.
+    Closed,
     /// These read otherwise than when the author looked.
     OutOfDate {
+        things: Vec<SceneThing>,
+    },
+    /// The view that would take these in has other values for them. The person can take them in all the same.
+    Conflict {
         things: Vec<SceneThing>,
     },
     /// The person's hand is on these. Ask again when it lifts.
@@ -132,6 +150,66 @@ pub enum SceneAnswer {
     Refused,
 }
 
+/// An agent that asks, and the message of the person that it works for.
+#[derive(uniffi::Record, Clone, Debug, PartialEq, Eq)]
+pub struct SceneAgent {
+    /// From [`SceneHost::admit`].
+    pub agent: String,
+    /// From [`SceneHost::new_request`].
+    pub request: String,
+}
+
+/// What an agent may be allowed to do in a view. Everyone may look.
+#[derive(uniffi::Enum, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SceneRight {
+    /// Start an alternative there.
+    Fork,
+    Write,
+    /// End the work there, or take it in elsewhere.
+    Close,
+}
+
+/// How the work in a view ended.
+#[derive(uniffi::Enum, Clone, Debug, PartialEq, Eq)]
+pub enum SceneEnd {
+    GivenUp,
+    TakenInto { view: String },
+}
+
+/// The main scene, or an alternative to it.
+#[derive(uniffi::Record, Clone, Debug, PartialEq, Eq)]
+pub struct SceneViewed {
+    pub view: String,
+    /// What people know it by. The main one has no name.
+    pub name: Option<String>,
+    /// The view it was started in. The main one names itself.
+    pub from: String,
+    /// The name of the agent that started it. `None` for the person.
+    pub agent: Option<String>,
+    /// What it was started for.
+    pub request: String,
+    /// The version it started from.
+    pub start: String,
+    pub newest: String,
+    pub end: Option<SceneEnd>,
+}
+
+/// One row of a view's history: what one press of Undo takes back, or how the project began.
+#[derive(uniffi::Record, Clone, Debug, PartialEq, Eq)]
+pub struct SceneStep {
+    /// The version after its last change.
+    pub version: String,
+    /// The names of the agents that made it. Empty for the person.
+    pub agents: Vec<String>,
+    pub request: String,
+    /// What it changed.
+    pub things: Vec<SceneThing>,
+    /// Whether it counts now. It does not after Undo, until Redo.
+    pub counts: bool,
+    /// The change that opened the project, which Undo does not reach.
+    pub is_opening: bool,
+}
+
 /// A file as it is now. Two with one `content` have the same bytes.
 #[derive(uniffi::Record, Clone, Debug, PartialEq, Eq, Hash)]
 pub struct SceneFile {
@@ -139,9 +217,12 @@ pub struct SceneFile {
     pub content: String,
 }
 
-/// The project as it is on the screen, with what is under the person's hand.
+/// The project as it is on the screen, with what is under the person's hand, or as a view has it.
 #[derive(uniffi::Record, Clone, Debug, PartialEq)]
 pub struct ScenePage {
+    pub view: String,
+    /// Whether the person looks at another version than the view's newest. Nothing can be changed there.
+    pub is_look: bool,
     /// The recorded version, for an agent to say later what it had seen. It leaves out the hand.
     pub version: String,
     pub files: Vec<SceneFile>,
@@ -240,6 +321,8 @@ struct Owner {
     names: u64,
     page: Arc<Page>,
     page_version: Version,
+    /// The version that the person looks at, in place of the newest one of the view in front.
+    look: Option<Address>,
     surfaces: Vec<SurfaceName>,
     /// The cameras of agents, which read what they were made for.
     cameras: HashMap<SurfaceName, camera::Camera>,
@@ -305,12 +388,28 @@ fn thing_of(register: &Register) -> SceneThing {
     }
 }
 
+fn name_text(name: u128) -> String {
+    format!("{name:032x}")
+}
+
+fn name_of(text: &str) -> Option<u128> {
+    u128::from_str_radix(text, 16).ok().filter(|_| text.len() == 32)
+}
+
 fn item_text(item: Item) -> String {
-    format!("{:032x}", item.0)
+    name_text(item.0)
 }
 
 fn item_of(text: &str) -> Option<Item> {
-    u128::from_str_radix(text, 16).ok().filter(|_| text.len() == 32).map(Item)
+    name_of(text).map(Item)
+}
+
+fn view_text(view: View) -> String {
+    name_text(view.0)
+}
+
+fn view_of(text: &str) -> Option<View> {
+    name_of(text).map(View)
 }
 
 fn register(thing: &SceneThing) -> Option<Register> {
@@ -352,13 +451,19 @@ fn value_register(name: &str) -> Register {
 fn answer(answer: Answer<Register>) -> SceneAnswer {
     let things = |registers: Vec<Register>| registers.iter().map(thing_of).collect();
     match answer {
-        Answer::Unchanged { .. } => SceneAnswer::Unchanged,
-        Answer::Refused(Refusal::OutOfDate(registers) | Refusal::Conflict(registers)) => {
-            SceneAnswer::OutOfDate { things: things(registers) }
+        Answer::Landed { view, version, .. } => {
+            SceneAnswer::Landed { view: view_text(view), version: version_text(version) }
         }
+        Answer::Unchanged { view, version } => {
+            SceneAnswer::Unchanged { view: view_text(view), version: version_text(version) }
+        }
+        Answer::Started { view } => SceneAnswer::Started { view: view_text(view) },
+        Answer::Ended { .. } | Answer::Done => SceneAnswer::Done,
+        Answer::Refused(Refusal::Closed) => SceneAnswer::Closed,
+        Answer::Refused(Refusal::OutOfDate(registers)) => SceneAnswer::OutOfDate { things: things(registers) },
+        Answer::Refused(Refusal::Conflict(registers)) => SceneAnswer::Conflict { things: things(registers) },
         Answer::Refused(Refusal::Held { registers, .. }) => SceneAnswer::Held { things: things(registers) },
-        Answer::Refused(Refusal::Malformed | Refusal::NotAllowed | Refusal::Closed) => SceneAnswer::Refused,
-        Answer::Landed { .. } | Answer::Started { .. } | Answer::Ended { .. } | Answer::Done => SceneAnswer::Done,
+        Answer::Refused(Refusal::Malformed | Refusal::NotAllowed) => SceneAnswer::Refused,
     }
 }
 
@@ -440,16 +545,46 @@ impl Owner {
         Who { actor: Actor::PERSON, request: Request(self.name()), task: None }
     }
 
+    /// Whoever asks: an agent, or the person when none is named. `None` when nobody can be called that.
+    fn who(&mut self, by: Option<SceneAgent>) -> Option<Who> {
+        let Some(SceneAgent { agent, request }) = by else { return Some(self.person()) };
+        let actor = Actor(name_of(&agent)?);
+        let request = Request(name_of(&request)?);
+        (actor != Actor::PERSON).then_some(Who { actor, request, task: None })
+    }
+
     fn newest(&self, view: View) -> Version {
         find_view(&self.log.state().views, view).and_then(|shown| shown.newest)
     }
 
-    fn ask(&mut self, who: Who, ask: Ask<Register, Value>, contents: Vec<Vec<u8>>) -> Result<SceneAnswer, SceneFault> {
-        let fresh = self.fresh();
-        let reply = self.log.ask(who, ask, contents, fresh);
+    fn ask(&mut self, who: Who, ask: Ask<Register, Value>) -> Result<SceneAnswer, SceneFault> {
+        self.ask_with(who, ask, Vec::new(), None)
+    }
+
+    /// Asks with the contents that the ask names, and with a name for the view that it starts.
+    fn ask_with(
+        &mut self,
+        who: Who,
+        ask: Ask<Register, Value>,
+        contents: Vec<Vec<u8>>,
+        name: Option<String>,
+    ) -> Result<SceneAnswer, SceneFault> {
+        let (fresh, front) = (self.fresh(), self.log.state().front);
+        let reply = self.log.ask(who, ask, contents, name, fresh);
+        if self.log.state().front != front {
+            // Whoever turned the screen to another view, the person goes on there.
+            self.look = None;
+        }
         // Also after an error: the page is then the one that was there.
         self.turn_page();
         Ok(answer(reply?.answer))
+    }
+
+    /// Records what the person's hand did, in the view it is on.
+    fn lift(&mut self) -> Result<(), SceneFault> {
+        let Some(view) = self.log.state().draft.as_ref().map(|draft| draft.view) else { return Ok(()) };
+        let who = self.person();
+        self.ask(who, Ask::Lift { view }).map(|_| ())
     }
 
     /// The values that these registers have in a version, which is what an author who looked at it saw.
@@ -475,10 +610,16 @@ impl Owner {
         // A value that is there already is no change, and a press of Undo must never seem to do nothing.
         writes.retain(|(register, value)| self.log.read_at(base, register) != *value);
         if writes.is_empty() {
-            return Ok(SceneAnswer::Unchanged);
+            return Ok(SceneAnswer::Unchanged { view: view_text(view), version: version_text(base) });
         }
         let reads = self.seen(base, writes.iter().map(|(register, _)| register.clone()));
-        self.ask(who, Ask::Propose { view, base, reads, listed: None, writes }, contents)
+        self.ask_with(who, Ask::Propose { view, base, reads, listed: None, writes }, contents, None)
+    }
+
+    /// Everything that is set in a version.
+    fn values_in(&self, version: Version) -> HashMap<Register, Value> {
+        let set = self.log.set_in(version).into_iter();
+        set.filter_map(|register| self.log.read_at(version, &register).map(|value| (register, value))).collect()
     }
 
     fn recorded(&self, view: View) -> HashMap<Register, Value> {
@@ -487,14 +628,22 @@ impl Owner {
         registers.filter_map(|register| Some((register.clone(), self.log.read(view, register)?))).collect()
     }
 
+    /// The version on the person's screen.
+    fn on_screen(&self) -> Version {
+        self.look.or_else(|| self.newest(self.log.state().front))
+    }
+
     fn read_page(&self) -> Page {
         let state = self.log.state();
-        let recorded = if self.newest(state.front) == self.page_version {
+        let recorded = if self.on_screen() == self.page_version {
             Arc::clone(&self.page.recorded)
         } else {
-            Arc::new(self.recorded(state.front))
+            Arc::new(match self.look {
+                Some(version) => self.values_in(Some(version)),
+                None => self.recorded(state.front),
+            })
         };
-        let draft = state.draft.as_ref().filter(|draft| draft.view == state.front);
+        let draft = state.draft.as_ref().filter(|draft| draft.view == state.front && self.look.is_none());
         let hand = draft.map(|draft| draft.now.to_vec()).unwrap_or_default();
         Page { recorded, hand, contents: self.log.contents() }
     }
@@ -506,11 +655,11 @@ impl Owner {
     /// Every surface shows the scene as it is now.
     fn turn_page(&mut self) {
         let page = self.read_page();
-        let front = self.newest(self.log.state().front);
-        if front == self.page_version && page.hand == self.page.hand {
+        let version = self.on_screen();
+        if version == self.page_version && page.hand == self.page.hand {
             return;
         }
-        self.page_version = front;
+        self.page_version = version;
         self.page = Arc::new(page);
         let items = items(&self.page.registers());
         let reading = |page: &Arc<Page>| Arc::clone(page) as Arc<dyn Reading>;
@@ -555,7 +704,8 @@ impl Owner {
         files.collect()
     }
 
-    fn page_of(&self, view: View, page: &Page) -> ScenePage {
+    /// A page as the app reads it: of a view as it is now, or of the version that the person looks at.
+    fn page_of(&self, view: View, look: Option<Address>, page: &Page) -> ScenePage {
         let text = |register: &Register| match page.value(register) {
             Some(Value::Text(text)) => Some(text),
             _ => None,
@@ -572,14 +722,18 @@ impl Owner {
             let model = if item == Item::FIRST { text(&Register::Start) } else { property(Property::Model) };
             SceneItem { item: item_text(item), name: property(Property::Name), model: model.unwrap_or_default() }
         });
+        // Nothing is undone in a version that is looked at, nor where the work has ended.
+        let goes_on = look.is_none() && find_view(&self.log.state().views, view).is_some_and(|shown| shown.end.is_none());
         ScenePage {
+            view: view_text(view),
+            is_look: look.is_some(),
             items: items.collect(),
-            version: version_text(self.newest(view)),
+            version: version_text(look.or_else(|| self.newest(view))),
             files: self.files(page),
             start: text(&Register::Start).unwrap_or_default(),
             values: values.collect(),
-            can_undo: self.log.can_undo(view),
-            can_redo: self.log.can_redo(view),
+            can_undo: goes_on && self.log.can_undo(view),
+            can_redo: goes_on && self.log.can_redo(view),
         }
     }
 }
@@ -626,6 +780,7 @@ impl SceneHost {
             names: 0,
             page: Arc::new(Page { recorded: Arc::default(), hand: Vec::new(), contents }),
             page_version: None,
+            look: None,
             surfaces: Vec::new(),
             cameras: HashMap::new(),
             next: None,
@@ -646,7 +801,14 @@ impl SceneHost {
     /// The project as it is on the screen.
     pub fn page(&self) -> ScenePage {
         let owner = self.owner();
-        owner.page_of(owner.log.state().front, &owner.page)
+        owner.page_of(owner.log.state().front, owner.look, &owner.page)
+    }
+
+    /// A view as it is recorded, whatever the person has in front of them. Agents read this one.
+    pub fn page_in(&self, view: String) -> Option<ScenePage> {
+        let owner = self.owner();
+        let view = view_of(&view).filter(|view| find_view(&owner.log.state().views, *view).is_some())?;
+        Some(owner.page_of(view, None, &owner.recorded_page(view)))
     }
 
     /// The bytes of a [`SceneFile`].
@@ -668,33 +830,42 @@ impl SceneHost {
         page.contents.read(address)
     }
 
-    // The person's hand
+    // The person's hand. Each ask names the view that the screen showed when they touched it. When the work there has
+    // ended meanwhile the answer is "closed", and the page is the one of the view that they go on in.
 
     /// A change that the person made, as one step of Undo. It takes the place of what was there, whatever that was.
-    pub fn change(&self, change: SceneChange) -> Result<SceneAnswer, SceneFault> {
+    pub fn change(&self, view: String, change: SceneChange) -> Result<SceneAnswer, SceneFault> {
         let mut owner = self.owner();
-        let (who, front) = (owner.person(), owner.log.state().front);
+        let Some(view) = view_of(&view) else { return Ok(SceneAnswer::Refused) };
+        if find_view(&owner.log.state().views, view).is_some_and(|shown| shown.end.is_some()) {
+            return Ok(SceneAnswer::Closed);
+        }
         // What the hand is on is recorded first, and what is there after that is what this change replaces.
-        owner.ask(who, Ask::Lift, Vec::new())?;
-        owner.propose(who, front, change)
+        owner.lift()?;
+        let who = owner.person();
+        owner.propose(who, view, change)
     }
 
     /// The person's finger comes down on these.
-    pub fn hold(&self, things: Vec<SceneThing>) -> Result<SceneAnswer, SceneFault> {
+    pub fn hold(&self, view: String, things: Vec<SceneThing>) -> Result<SceneAnswer, SceneFault> {
+        let Some(view) = view_of(&view) else { return Ok(SceneAnswer::Refused) };
+        let registers = things.iter().filter_map(register).collect();
         let mut owner = self.owner();
         let who = owner.person();
-        owner.ask(who, Ask::Hold { registers: things.iter().filter_map(register).collect() }, Vec::new())
+        owner.ask(who, Ask::Hold { view, registers })
     }
 
     /// The finger gives what it is on other values. Nothing is recorded until it lifts.
-    pub fn drag(&self, change: SceneChange) -> Result<SceneAnswer, SceneFault> {
+    pub fn drag(&self, view: String, change: SceneChange) -> Result<SceneAnswer, SceneFault> {
+        let (Some(view), Some((writes, contents))) = (view_of(&view), writes(change)) else {
+            return Ok(SceneAnswer::Refused);
+        };
         let mut owner = self.owner();
-        let Some((writes, contents)) = writes(change) else { return Ok(SceneAnswer::Refused) };
-        let mut came = SceneAnswer::Unchanged;
+        let mut came = SceneAnswer::Done;
         for (register, value) in writes {
             let who = owner.person();
-            came = owner.ask(who, Ask::Move { register, value }, contents.clone())?;
-            if came == SceneAnswer::Refused {
+            came = owner.ask_with(who, Ask::Move { view, register, value }, contents.clone(), None)?;
+            if came != SceneAnswer::Done {
                 break;
             }
         }
@@ -702,47 +873,186 @@ impl SceneHost {
     }
 
     /// The finger lifts, and what it did is one step of Undo.
-    pub fn lift(&self) -> Result<SceneAnswer, SceneFault> {
+    pub fn lift(&self, view: String) -> Result<SceneAnswer, SceneFault> {
+        let Some(view) = view_of(&view) else { return Ok(SceneAnswer::Refused) };
         let mut owner = self.owner();
         let who = owner.person();
-        owner.ask(who, Ask::Lift, Vec::new())
+        owner.ask(who, Ask::Lift { view })
     }
 
-    pub fn undo(&self) -> Result<SceneAnswer, SceneFault> {
-        let mut owner = self.owner();
-        let (who, view) = (owner.person(), owner.log.state().front);
-        owner.ask(who, Ask::Undo { view, at: None }, Vec::new())
+    /// The person's press. When the app presses for them, `at` is the version that it is for, and it does nothing at any
+    /// other.
+    pub fn undo(&self, view: String, at: Option<String>) -> Result<SceneAnswer, SceneFault> {
+        self.press(&view, at, false)
     }
 
-    pub fn redo(&self) -> Result<SceneAnswer, SceneFault> {
+    pub fn redo(&self, view: String, at: Option<String>) -> Result<SceneAnswer, SceneFault> {
+        self.press(&view, at, true)
+    }
+
+    // History and alternatives
+
+    /// Every view of the scene, in the order they were started, the main one first.
+    pub fn views(&self) -> Vec<SceneViewed> {
+        let owner = self.owner();
+        let views = owner.log.state().views.iter().map(|shown| SceneViewed {
+            view: view_text(shown.name),
+            name: owner.log.view_name(shown.name).map(str::to_owned),
+            from: view_text(shown.from),
+            agent: owner.log.actor_name(shown.by.actor).map(str::to_owned),
+            request: name_text(shown.by.request.0),
+            start: version_text(shown.start),
+            newest: version_text(shown.newest),
+            end: shown.end.map(|end| match end {
+                End::GivenUp => SceneEnd::GivenUp,
+                End::TakenInto(view) => SceneEnd::TakenInto { view: view_text(view) },
+            }),
+        });
+        views.collect()
+    }
+
+    /// The history of a view, the newest step first. How the project began is the last one.
+    pub fn steps(&self, view: String) -> Vec<SceneStep> {
+        let Some(view) = view_of(&view) else { return Vec::new() };
+        let owner = self.owner();
+        let rows = owner.log.rows(view).into_iter().filter_map(|(run, written)| {
+            let version = *run.changes.first()?;
+            let mut agents: Vec<String> = Vec::new();
+            for event in run.changes.iter().rev().filter_map(|change| owner.log.event(*change)) {
+                let name = owner.log.actor_name(event.origin.actor);
+                if let Some(name) = name.filter(|name| !agents.iter().any(|there| there == name)) {
+                    agents.push(name.to_owned());
+                }
+            }
+            Some(SceneStep {
+                version: version_text(Some(version)),
+                agents,
+                request: name_text(owner.log.event(version)?.origin.request.0),
+                things: written.iter().map(thing_of).collect(),
+                counts: run.counts,
+                is_opening: run.before.is_none(),
+            })
+        });
+        rows.collect()
+    }
+
+    /// Turns the person's screen to a view, at its newest version.
+    pub fn show(&self, view: String) -> Result<SceneAnswer, SceneFault> {
+        let Some(view) = view_of(&view) else { return Ok(SceneAnswer::Refused) };
         let mut owner = self.owner();
-        let (who, view) = (owner.person(), owner.log.state().front);
-        owner.ask(who, Ask::Redo { view, at: None }, Vec::new())
+        let who = owner.person();
+        let came = owner.ask(who, Ask::Show { view })?;
+        if came == SceneAnswer::Done {
+            owner.look = None;
+            owner.turn_page();
+        }
+        Ok(came)
+    }
+
+    /// Shows the person another version, or the newest one again with `None`. It changes nothing in the scene.
+    pub fn look(&self, version: Option<String>) -> Result<SceneAnswer, SceneFault> {
+        let mut owner = self.owner();
+        let look = version.as_deref().and_then(unhex).filter(|version| owner.log.event(*version).is_some());
+        if look.is_none() && version.is_some() {
+            return Ok(SceneAnswer::Refused);
+        }
+        owner.lift()?;
+        owner.look = look.filter(|_| look != owner.newest(owner.log.state().front));
+        owner.turn_page();
+        Ok(SceneAnswer::Done)
+    }
+
+    /// Goes back to an earlier version of a view, as one step of Undo. An agent names in `seen` the version of which it
+    /// was shown everything. When it is `None` the person asks.
+    pub fn restore(
+        &self,
+        by: Option<SceneAgent>,
+        view: String,
+        to: String,
+        seen: Option<String>,
+    ) -> Result<SceneAnswer, SceneFault> {
+        let mut owner = self.owner();
+        let (Some(who), Some(view), Some(to)) = (owner.who(by), view_of(&view), unhex(&to)) else {
+            return Ok(SceneAnswer::Refused);
+        };
+        let base = match seen {
+            Some(seen) => unhex(&seen),
+            None if who.actor == Actor::PERSON => owner.newest(view),
+            None => None,
+        };
+        let ask = Ask::Restore { view, to: Some(to), base };
+        if base.is_none() || ![base, Some(to)].into_iter().flatten().all(|version| owner.log.event(version).is_some()) {
+            return Ok(SceneAnswer::Refused);
+        }
+        owner.ask(who, ask)
+    }
+
+    /// Starts an alternative from a version of a view, or from its newest one. The screen stays where it is.
+    pub fn fork(
+        &self,
+        by: Option<SceneAgent>,
+        view: String,
+        name: String,
+        at: Option<String>,
+    ) -> Result<SceneAnswer, SceneFault> {
+        let mut owner = self.owner();
+        let (Some(who), Some(view)) = (owner.who(by), view_of(&view)) else { return Ok(SceneAnswer::Refused) };
+        let at = match at.map(|at| unhex(&at).filter(|at| owner.log.event(*at).is_some())) {
+            None => None,
+            Some(None) => return Ok(SceneAnswer::Refused),
+            Some(known) => Some(known),
+        };
+        owner.ask_with(who, Ask::Fork { view, at }, Vec::new(), Some(name))
+    }
+
+    /// Ends the work in an alternative. It can still be looked at, taken in, and used as the start of another.
+    pub fn close(&self, by: Option<SceneAgent>, view: String) -> Result<SceneAnswer, SceneFault> {
+        let mut owner = self.owner();
+        let (Some(who), Some(view)) = (owner.who(by), view_of(&view)) else { return Ok(SceneAnswer::Refused) };
+        owner.ask(who, Ask::Close { view })
+    }
+
+    /// Takes an alternative into the nearest view up its line whose work goes on, which the answer names. Only the person
+    /// can do it regardless of a conflict.
+    pub fn adopt(&self, by: Option<SceneAgent>, view: String, regardless: bool) -> Result<SceneAnswer, SceneFault> {
+        let mut owner = self.owner();
+        let (Some(who), Some(source)) = (owner.who(by), view_of(&view)) else { return Ok(SceneAnswer::Refused) };
+        owner.ask(who, Ask::Adopt { source, regardless })
     }
 
     // Agents
 
-    /// An agent begins to work on the main view. The app keeps the name it gets, which no later agent has.
-    pub fn admit(&self) -> Result<String, SceneFault> {
+    /// An agent begins to work, under a name for people to read. The app keeps the one it gets, which no later agent has.
+    /// It may do nothing but look until [`SceneHost::grant`] says so.
+    pub fn admit(&self, name: String) -> Result<String, SceneFault> {
         let mut owner = self.owner();
-        let (who, actor) = (owner.person(), Actor(owner.name()));
-        let row = Row { actor, right: Right::Write, view: Some(View::MAIN), gives: true };
-        owner.ask(who, Ask::Allow(row), Vec::new())?;
-        Ok(format!("{:032x}", actor.0))
+        let actor = Actor(owner.name());
+        owner.log.admit(actor, name)?;
+        Ok(name_text(actor.0))
+    }
+
+    /// Lets an agent do something in one view, or with `None` in every view and those that are started later.
+    pub fn grant(&self, agent: String, right: SceneRight, view: Option<String>) -> Result<SceneAnswer, SceneFault> {
+        self.allow(&agent, right, view, true)
+    }
+
+    /// Takes a right back. For one view it leaves the agent the right on the others.
+    pub fn revoke(&self, agent: String, right: SceneRight, view: Option<String>) -> Result<SceneAnswer, SceneFault> {
+        self.allow(&agent, right, view, false)
     }
 
     /// An agent stops. Nothing it asks from now on is granted.
     pub fn dismiss(&self, agent: String) -> Result<SceneAnswer, SceneFault> {
-        let Ok(actor) = u128::from_str_radix(&agent, 16) else { return Ok(SceneAnswer::Refused) };
+        let Some(actor) = name_of(&agent) else { return Ok(SceneAnswer::Refused) };
         let mut owner = self.owner();
         let who = owner.person();
-        owner.ask(who, Ask::End(Actor(actor)), Vec::new())
+        owner.ask(who, Ask::End(Actor(actor)))
     }
 
     /// The name of a message of the person. All that agents do for one message is one step of Undo, as long as the
     /// person does nothing in between.
     pub fn new_request(&self) -> String {
-        format!("{:032x}", self.owner().name())
+        name_text(self.owner().name())
     }
 
     /// A name for an item that is to be added.
@@ -750,22 +1060,21 @@ impl SceneHost {
         item_text(Item(self.owner().name()))
     }
 
-    /// A change by an agent, which looked at `version` and worked this out from `read` and from what it writes. It is
-    /// refused when any of that reads otherwise now.
+    /// A change by an agent, or by the person when none is named, who looked at `version` and worked this out from `read`
+    /// and from what it writes. It is refused when any of that reads otherwise now.
     pub fn propose(
         &self,
-        agent: String,
-        request: String,
+        by: Option<SceneAgent>,
+        view: String,
         version: String,
         read: Vec<SceneThing>,
         change: SceneChange,
     ) -> Result<SceneAnswer, SceneFault> {
-        let number = |text: &str| u128::from_str_radix(text, 16).ok();
         let mut owner = self.owner();
-        let (Some(actor), Some(request), Some(base)) = (number(&agent), number(&request), unhex(&version)) else {
+        let (Some(who), Some(view), Some(base)) = (owner.who(by), view_of(&view), unhex(&version)) else {
             return Ok(SceneAnswer::Refused);
         };
-        if Actor(actor) == Actor::PERSON || owner.log.event(base).is_none() {
+        if owner.log.event(base).is_none() {
             return Ok(SceneAnswer::Refused);
         }
         let Some((writes, contents)) = writes(change) else { return Ok(SceneAnswer::Refused) };
@@ -778,15 +1087,16 @@ impl SceneHost {
         // What it says about an item it says of one that is there.
         let of = writes.iter().filter_map(|(register, _)| shown_by(register));
         let reads = owner.seen(Some(base), written.chain(of).chain(read));
-        let newest = owner.newest(View::MAIN);
+        let shown = find_view(&owner.log.state().views, view);
+        let newest = shown.and_then(|shown| shown.newest);
+        let goes_on = shown.is_some_and(|shown| shown.end.is_none());
         let same_items = listed.as_ref().is_none_or(|listed| *listed == owner.listed(newest));
         let is_current = same_items && reads.iter().all(|(register, value)| owner.log.read_at(newest, register) == *value);
-        if is_current && writes.iter().all(|write| reads.contains(write)) {
+        if goes_on && is_current && writes.iter().all(|write| reads.contains(write)) {
             // What it wants is there already, and a press of Undo must never seem to do nothing.
-            return Ok(SceneAnswer::Unchanged);
+            return Ok(SceneAnswer::Unchanged { view: view_text(view), version: version_text(newest) });
         }
-        let who = Who { actor: Actor(actor), request: Request(request), task: None };
-        owner.ask(who, Ask::Propose { view: View::MAIN, base: Some(base), reads, listed, writes }, contents)
+        owner.ask_with(who, Ask::Propose { view, base: Some(base), reads, listed, writes }, contents, None)
     }
 
     // What is drawn
@@ -953,8 +1263,8 @@ impl SceneHost {
     pub fn copy(&self) -> Result<ScenePage, SceneFault> {
         let owner = self.owner();
         owner.log.set_copied(None)?;
-        let page = owner.recorded_page();
-        Ok(owner.page_of(View::MAIN, &page))
+        let page = owner.recorded_page(View::MAIN);
+        Ok(owner.page_of(View::MAIN, None, &page))
     }
 
     /// The plain files hold this version now.
@@ -963,10 +1273,7 @@ impl SceneHost {
         let Some(version) = unhex(&version).filter(|version| owner.log.event(*version).is_some()) else {
             return Ok(());
         };
-        let set = owner.log.set_in(Some(version)).into_iter();
-        let held: Vec<_> = set
-            .filter_map(|register| owner.log.read_at(Some(version), &register).map(|value| (register, value)))
-            .collect();
+        let held = owner.values_in(Some(version));
         Ok(owner.log.set_copied(Some(&plain(held.into_iter())))?)
     }
 
@@ -997,6 +1304,37 @@ impl SceneHost {
         lock(&self.owner)
     }
 
+    fn press(&self, view: &str, at: Option<String>, redo: bool) -> Result<SceneAnswer, SceneFault> {
+        let mut owner = self.owner();
+        let (who, view) = (owner.person(), view_of(view));
+        let at = at.map(|at| unhex(&at));
+        let Some(view) = view.filter(|_| at != Some(None)) else { return Ok(SceneAnswer::Refused) };
+        owner.ask(who, if redo { Ask::Redo { view, at } } else { Ask::Undo { view, at } })
+    }
+
+    fn allow(
+        &self,
+        agent: &str,
+        right: SceneRight,
+        view: Option<String>,
+        gives: bool,
+    ) -> Result<SceneAnswer, SceneFault> {
+        let view = match view.map(|view| view_of(&view)) {
+            None => None,
+            Some(None) => return Ok(SceneAnswer::Refused),
+            named => named.flatten(),
+        };
+        let Some(actor) = name_of(agent).map(Actor) else { return Ok(SceneAnswer::Refused) };
+        let right = match right {
+            SceneRight::Fork => Right::Fork,
+            SceneRight::Write => Right::Write,
+            SceneRight::Close => Right::Close,
+        };
+        let mut owner = self.owner();
+        let who = owner.person();
+        owner.ask(who, Ask::Allow(Row { actor, right, view, gives }))
+    }
+
     fn trouble(&self, page: &Arc<Page>, item: Item, trouble: Trouble) -> String {
         let reading = Arc::clone(page) as Arc<dyn Reading>;
         let looked = || self.engine.check(&reading, item);
@@ -1016,9 +1354,9 @@ impl SceneHost {
 }
 
 impl Owner {
-    /// The main view as it is recorded, without the hand.
-    fn recorded_page(&self) -> Page {
-        let recorded = Arc::new(self.recorded(View::MAIN));
+    /// A view as it is recorded, without the hand.
+    fn recorded_page(&self, view: View) -> Page {
+        let recorded = Arc::new(self.recorded(view));
         Page { recorded, hand: Vec::new(), contents: self.log.contents() }
     }
 
@@ -1039,7 +1377,7 @@ impl Owner {
         writes.retain(|(register, value)| self.log.read_at(base, register) != *value);
         if !writes.is_empty() {
             let reads = self.seen(base, writes.iter().map(|(register, _)| register.clone()));
-            self.ask(who, Ask::Propose { view: View::MAIN, base, reads, listed: None, writes }, contents)?;
+            self.ask_with(who, Ask::Propose { view: View::MAIN, base, reads, listed: None, writes }, contents, None)?;
         }
         Ok(())
     }

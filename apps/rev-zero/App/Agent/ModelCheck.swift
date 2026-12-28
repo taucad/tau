@@ -16,6 +16,8 @@ struct TurnWork {
     var isBrief = false
     /// The version of each file and value it last read, where several agents change one model. `nil` when it is alone.
     var seen: [String: UInt64]?
+    /// Who does it, and for which message. The history of the scene says so.
+    var author: SceneAuthor?
     /// Counts its own changes.
     var changes = 0
 

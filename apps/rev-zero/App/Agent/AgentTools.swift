@@ -225,7 +225,7 @@ extension AppModel {
             else { return .failure("No project has that id.") }
             do { try await open(project, in: session) } catch { return .failure(message(for: error)) }
             guard let document = session.document else { return .failure("The project did not open.") }
-            work = TurnWork(base: 0, isBrief: work.isBrief, seen: work.seen == nil ? nil : [:])
+            work = TurnWork(base: 0, isBrief: work.isBrief, seen: work.seen == nil ? nil : [:], author: work.author)
             return await report(on: document, work: &work, withSource: true)
         case .pinProject:
             guard let isPinned = input["pinned"]?.bool else { return .failure("Say whether it is pinned.") }
@@ -338,7 +338,7 @@ extension AppModel {
             if let seen = work.seen, !document.takes(values.keys.map { "=\($0)" }, seen: seen) {
                 return await refused("the person or another agent changed one of these values after you read it")
             }
-            let unknown = document.set(values)
+            let unknown = document.set(values, by: work.author)
             work.wrote(document, after: revision)
             guard unknown.isEmpty else {
                 var result = await report(on: document, work: &work, withSource: false)
@@ -355,7 +355,7 @@ extension AppModel {
             if let seen = work.seen, !document.takes(next.files, seen: seen) {
                 return await refused("the person or another agent changed what this writes after you read it")
             }
-            document.write(next.files, start: next.start)
+            document.write(next.files, start: next.start, by: work.author)
             work.wrote(document, after: revision)
         }
         if tool != .setParameters, let expect = input["expect"] {
@@ -409,7 +409,7 @@ extension AppModel {
         let hadSeenAll = work.seen != nil || editIsCurrent(base: work.base, current: revision)
         let besides = document.title(of: other)
         func title(_ item: String) -> String { document.items.first { $0.item == item }.map(document.title) ?? name }
-        switch await document.place(ScenePlacing(thing: placing, beside: other.item, side: side.side, gap: gap)) {
+        switch await document.place(ScenePlacing(thing: placing, beside: other.item, side: side.side, gap: gap), by: work.author) {
         case .nowhere(.tooNarrow(let item, let lacks)):
             return .failure("It does not fit there: “\(title(item))” is in the way, and \(Literal.format(lacks)) mm are missing. Nothing was changed. Take another side or a smaller gap, or move that thing first.")
         case .nowhere(.noBox(let item, let trouble)):

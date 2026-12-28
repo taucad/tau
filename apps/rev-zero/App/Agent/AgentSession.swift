@@ -99,6 +99,8 @@ final class AgentSession {
         var project: UUID
         /// The change itself. Anything done to the model after it has a later one.
         var revision: UInt64
+        /// What the scene calls it, so that a press for it never takes back anything else.
+        var version: String
         var values: [Adjustment]
         var request: Request
     }
@@ -114,7 +116,7 @@ final class AgentSession {
     private struct Obeyed {
         var request: Request
         /// The change it took back or made again, to be reversed when the words were read wrongly.
-        var step: (command: Command, project: UUID, revision: UInt64)?
+        var step: (command: Command, project: UUID, revision: UInt64, version: String)?
     }
     private var obeyed: Obeyed?
 
@@ -313,10 +315,10 @@ final class AgentSession {
 
     /// Take the quick change back.
     func takeBack() async {
-        guard canTakeBack, !isWorking else { return }
+        guard canTakeBack, !isWorking, let version = quick?.version else { return }
         quick = nil
         dismiss()
-        await document?.undo()
+        await document?.undo(at: version)
     }
 
     /// It was read wrongly: take it back, and let the assistant have the same words.
@@ -324,6 +326,7 @@ final class AgentSession {
         guard canAskInstead, !isWorking, var request = obeyed?.request ?? quick?.request else { return }
         let document = self.document
         var back: Command?
+        let version = obeyed?.step?.version ?? quick?.version
         if let step = obeyed?.step, let document, document.id == step.project, editIsCurrent(base: step.revision, current: document.revision) {
             back = step.command == .undo ? .redo : .undo
         } else if obeyed == nil {
@@ -334,7 +337,7 @@ final class AgentSession {
         (request.isSaid, request.isForAssistant) = (true, true)
         Task {
             // The assistant starts from the model as it was before.
-            if back == .redo { await document?.redo() } else if back != nil { await document?.undo() }
+            if back == .redo { await document?.redo(at: version) } else if back != nil { await document?.undo(at: version) }
             start(request)
         }
     }
@@ -355,15 +358,16 @@ final class AgentSession {
         step = quickStep(phase: step.next, event: .changed(revision: document.revision))
         let revision = document.revision
         await document.settled()
+        let version = document.version
         guard self.document === document else { return true }
         step = quickStep(phase: step.next, event: .built(succeeded: document.failure == nil, current: document.revision))
         switch step.effect {
         case .answer:
-            quick = Quick(project: document.id, revision: revision, values: values, request: request)
+            quick = Quick(project: document.id, revision: revision, version: version, values: values, request: request)
             reply = values.sentence
             return true
         case .takeBackAndHand:
-            await document.undo()
+            await document.undo(at: version)
             return Task.isCancelled
         default: return Task.isCancelled
         }
@@ -383,7 +387,7 @@ final class AgentSession {
         reply = said
         obeyed = Obeyed(request: request)
         if let document, changesModel(command: command.command) {
-            obeyed?.step = (command.command, document.id, document.revision)
+            obeyed?.step = (command.command, document.id, document.revision, document.version)
         }
         return true
     }
@@ -523,6 +527,7 @@ final class AgentSession {
             // A request made on the project list belongs to the project it ends up in.
             if !request.isSaid { unsaid = [entry] }
             if place != nil { sayUnsaid() }
+            await self.document?.goOn()
             let end = ContinuousClock.now + Self.patience
             let isGoingOn = request.team != .new
             var isDone = isGoingOn ? false : await change(request, within: Self.patience)
@@ -829,6 +834,8 @@ final class AgentSession {
         messages.append(["role": "user", "content": .array([words] + request.pictures.map(\.block) + heard.flatMap(\.blocks))])
         let isBrief = ModelCatalog.isOnDevice(pick.model) && pack.profile(for: pick.model)?.pictures == false
         var work = TurnWork(base: self.document?.revision ?? 0, isBrief: isBrief)
+        // Nothing is said in a project before there is one.
+        work.author = (self.document?.newestRequest ?? unsaid.last?.id).map { SceneAuthor(name: SceneAuthor.assistant, request: $0) }
         var state = turnInitial()
         var check = ModelCheck.sound
         var added = await context(of: self.document?.project)

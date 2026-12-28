@@ -95,7 +95,7 @@ struct HomeScreen: View {
 
     /// What stands beside the model. The rule is in the core (`columns`).
     private var shares: Columns {
-        let hasPanel = app.document != nil && (app.isAtSessions || app.panel == .parameters || app.panel == .parts)
+        let hasPanel = app.document != nil && (app.isAtSessions || app.panel == .parameters || app.panel == .parts || app.panel == .history)
         // Before the first layout only the system's word says how wide it will be.
         guard room != .zero else { return Columns(list: width == .regular ? .beside : .beneath, isPanelBeside: width == .regular) }
         return columns(width: UInt32(max(room.width, 0)), height: UInt32(max(room.height, 0)), hasPanel: hasPanel)

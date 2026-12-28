@@ -1,0 +1,207 @@
+import RevZeroCore
+import SwiftUI
+
+/// Every step of the model, and the ideas that were started from it.
+///
+/// A tap on a step shows the model as it was then, above the panel. Nothing changes by that. From there the person goes
+/// back to it, which is a step like any other, or starts an idea from it.
+struct HistoryPanel: View {
+    let document: ModelDocument
+    @Environment(AppModel.self) private var app
+    @State private var past = ScenePast()
+    @State private var isNaming = false
+    @State private var name = ""
+    /// The idea that was to be used, and what it and the one it goes into have both changed.
+    @State private var clash: (view: SceneViewed, things: [SceneThing])?
+
+    var body: some View {
+        List { // NATIVE
+            if document.isFixed { Section { looking } }
+            if past.views.count > 1 {
+                Section {
+                    ForEach(open, id: \.view, content: idea)
+                } header: {
+                    Text("Ideas")
+                } footer: {
+                    if isBusy { Text("The assistant is at work here. When it is done, or when you stop it, you can go to another idea.") }
+                }
+            }
+            Section {
+                ForEach(past.steps, id: \.version, content: step)
+            } header: {
+                HStack {
+                    Text("Steps")
+                    Spacer()
+                    Button("Start an idea", systemImage: "arrow.triangle.branch", action: askName)
+                        .font(.footnote.weight(.medium)).textCase(nil).frame(minHeight: Theme.target)
+                        .disabled(isBusy)
+                }
+            }
+            if !ended.isEmpty { Section("Used or put away") { ForEach(ended, id: \.view, content: idea) } }
+        }
+        .listStyle(.plain)
+        // What is on the screen, and every change of it, wherever it came from.
+        .task(id: document.version + document.view) { past = await document.past() }
+        .alert("Start an idea", isPresented: $isNaming) {
+            TextField("Name", text: $name)
+            Button("Cancel", role: .cancel) {}
+            Button("Start") {
+                let version = document.isLook ? document.version : nil
+                turn { await document.startIdea(named: name.isEmpty ? usualName : name, from: version) }
+            }
+        } message: {
+            Text("You go on in a copy. What you have now stays as it is, and you can use the idea or put it away.")
+        }
+        .confirmationDialog("Both were changed", isPresented: Binding(get: { clash != nil }, set: { if !$0 { clash = nil } }), titleVisibility: .visible, presenting: clash) { clash in // NATIVE
+            Button("Use the idea’s") { turn { _ = await document.use(clash.view.view, regardless: true) } }
+            Button("Cancel", role: .cancel) {}
+        } message: { clash in
+            Text("\(words(for: clash.things)) changed in the idea and in what it was started from. Undo brings yours back.")
+        }
+    }
+
+    /// While the assistant works the model on the screen is the one it works on, so the screen stays there.
+    private var isBusy: Bool { app.agent.isAtWork }
+    private var open: [SceneViewed] { past.views.filter { $0.end == nil } }
+    private var ended: [SceneViewed] { past.views.filter { $0.end != nil } }
+    private var usualName: String { "Idea \(past.views.count)" }
+
+    private func turn(_ change: @escaping () async -> Void) {
+        Task {
+            await change()
+            past = await document.past()
+        }
+    }
+
+    private func askName() {
+        name = usualName
+        isNaming = true
+    }
+
+    // MARK: - Looking
+
+    /// What can be done with what is only looked at.
+    private var looking: some View {
+        VStack(alignment: .leading, spacing: Theme.gap) {
+            Text(document.isLook ? "This is how it was. Nothing has changed." : "This idea is put away, so it cannot be changed.").foregroundStyle(.secondary)
+            // One below the other when the words are large.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: Theme.gap) { choices }
+                VStack(alignment: .leading, spacing: Theme.gap) { choices }
+            }
+        }
+        .padding(.vertical, 4)
+    }
+
+    @ViewBuilder private var choices: some View {
+        if document.isLook, let here = past.steps.first(where: { $0.version == document.version }), current?.end == nil {
+            Button("Go back to this") { turn { await document.goBack(to: here.version) } }.buttonStyle(.borderedProminent).tint(Theme.accent).foregroundStyle(Theme.canvas)
+        }
+        Button("Start an idea") { askName() }.buttonStyle(.bordered).disabled(isBusy)
+        Button("Newest") { turn { await document.goOn() } }.buttonStyle(.bordered)
+    }
+
+    private var current: SceneViewed? { past.views.first { $0.view == document.view } }
+
+    // MARK: - Ideas
+
+    private func title(of view: SceneViewed) -> String { view.name ?? "Main" }
+
+    private func title(ofView view: String) -> String { past.views.first { $0.view == view }.map(title) ?? "Main" }
+
+    private func idea(_ view: SceneViewed) -> some View {
+        let isHere = view.view == document.view
+        return HStack(spacing: Theme.gap) {
+            Button { turn { await document.show(view.view) } } label: {
+                HStack(spacing: Theme.gap) {
+                    Image(systemName: isHere ? "checkmark.circle.fill" : "circle").foregroundStyle(isHere ? Theme.accent : .secondary)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(title(of: view)).fontWeight(isHere ? .semibold : .regular)
+                        if let origin = origin(of: view) { Text(origin).font(.footnote).foregroundStyle(.secondary) }
+                    }
+                    Spacer(minLength: 0)
+                }
+                .frame(minHeight: Theme.target)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .disabled(isBusy && !isHere)
+            .accessibilityAddTraits(isHere ? .isSelected : [])
+            if view.name != nil {
+                Menu("What to do with \(title(of: view))", systemImage: "ellipsis") {
+                    Button("Use this idea", systemImage: "arrow.triangle.merge") { use(view) }
+                    if view.end == nil { Button("Put away", systemImage: "archivebox") { turn { await document.putAway(view.view) } } }
+                }
+                .labelStyle(.iconOnly)
+                .frame(minWidth: Theme.target, minHeight: Theme.target)
+                .disabled(isBusy)
+            }
+        }
+    }
+
+    private func origin(of view: SceneViewed) -> String? {
+        switch view.end {
+        case .givenUp: "Put away"
+        case .takenInto(let into): "Used in \(title(ofView: into))"
+        case nil: view.name == nil ? nil : "Started from \(title(ofView: view.from))"
+        }
+    }
+
+    private func use(_ view: SceneViewed) {
+        turn {
+            let things = await document.use(view.view)
+            if !things.isEmpty { clash = (view, things) }
+        }
+    }
+
+    // MARK: - Steps
+
+    private func step(_ step: SceneStep) -> some View {
+        let isHere = step.version == document.version
+        let asked = request(of: step)
+        let changed = step.isOpening ? "How it began" : words(for: step.things)
+        return Button { turn { await document.look(at: step.version) } } label: {
+            HStack(spacing: Theme.gap) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(asked ?? changed).lineLimit(2).strikethrough(!step.counts)
+                    Text(details(of: step, changed: asked == nil ? nil : changed)).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                }
+                Spacer(minLength: 0)
+                if isHere { Image(systemName: "eye").foregroundStyle(.secondary).accessibilityHidden(true) }
+            }
+            .frame(minHeight: Theme.target)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(step.counts ? .primary : .secondary)
+        .disabled(isBusy)
+        .accessibilityAddTraits(isHere ? .isSelected : [])
+        .accessibilityHint("Shows the model as it was then")
+    }
+
+    /// What the person said, for a step that an agent made for it.
+    private func request(of step: SceneStep) -> String? {
+        guard !step.agents.isEmpty else { return nil }
+        return document.project.chat.first { SceneAuthor.token(of: $0.id) == step.request }?.text
+    }
+
+    private func details(of step: SceneStep, changed: String?) -> String {
+        let who = step.isOpening ? nil : step.agents.isEmpty ? "You" : step.agents.formatted(.list(type: .and))
+        return [who, changed, step.counts ? nil : "Taken back"].compactMap(\.self).joined(separator: " · ")
+    }
+
+    /// What was changed, in the words of the other panels.
+    private func words(for things: [SceneThing]) -> String {
+        var names: [String] = []
+        for thing in things {
+            let name = switch thing {
+            case .file, .start: "Shape"
+            case .value(let name): Naming.parameter(name)
+            case .items: "What is there"
+            case .item(let item, _): document.items.first { $0.item == item }.map(document.title) ?? "Something that is gone"
+            }
+            if !names.contains(name) { names.append(name) }
+        }
+        return names.count > 3 ? "\(names.prefix(2).joined(separator: ", ")) and \(names.count - 2) more" : names.formatted(.list(type: .and))
+    }
+}

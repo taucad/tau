@@ -32,14 +32,6 @@ impl<K, V> Default for State<K, V> {
     }
 }
 
-/// Who asks, and for what. The app says so, never an agent itself.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Who {
-    pub actor: Actor,
-    pub request: Request,
-    pub task: Option<Task>,
-}
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Ask<K, V> {
     /// A change, by an agent or by the person's own hand. `base` is a version the author knows, and the answer names what
@@ -58,12 +50,12 @@ pub enum Ask<K, V> {
     Adopt { source: View, regardless: bool },
     /// Puts a view on the person's screen.
     Show { view: View },
-    /// The person's hand comes down on registers of the view in front.
-    Hold { registers: List<K> },
+    /// The person's hand comes down on registers of the view that the screen showed them, which is the one in front.
+    Hold { view: View, registers: List<K> },
     /// The hand gives one of them another value.
-    Move { register: K, value: Option<V> },
+    Move { view: View, register: K, value: Option<V> },
     /// The hand lifts.
-    Lift,
+    Lift { view: View },
     /// For whatever starts and stops agents.
     Allow(Row),
     End(Actor),
@@ -99,11 +91,12 @@ pub struct Record<K, V> {
     pub ended: Option<(View, End)>,
 }
 
-/// A view that was started: its name, the view it was started in and the version it started from.
+/// A view that was started: its name, the view it was started in, who started it, and the version it started from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Started {
     pub name: View,
     pub from: View,
+    pub by: Who,
     pub start: Version,
 }
 
@@ -392,8 +385,8 @@ where
                 entry.1 = winner(self, start, &entry.0);
             }
         }
-        self.state.views.push(Shown { name: fresh.view, from: view, start, newest: start, winners, end: None });
-        self.record.started = Some(Started { name: fresh.view, from: view, start });
+        self.state.views.push(Shown { name: fresh.view, from: view, by: who, start, newest: start, winners, end: None });
+        self.record.started = Some(Started { name: fresh.view, from: view, by: who, start });
         if who.actor != Actor::PERSON {
             for right in [Right::Write, Right::Close] {
                 let row = Row { actor: who.actor, right, view: Some(fresh.view), gives: true };
@@ -452,34 +445,54 @@ where
         answer
     }
 
-    fn hold(&mut self, who: Who, registers: List<K>) -> Answer<K> {
-        let front = self.state.front;
-        let formed = !registers.is_empty() && self.state.draft.is_none();
-        let ended = self.shown(front).is_some_and(|shown| shown.end.is_some());
-        if let Some(refused) = refusal(formed, who.actor == Actor::PERSON, ended, None, None) {
+    /// What is against an ask of the person's hand: it is theirs alone, and it lies where the work goes on.
+    fn hand_gate(&self, who: Who, view: View, formed: bool) -> Option<Refusal<K>> {
+        let shown = self.shown(view);
+        // The work may have ended while the touch was on its way. That is told before what else the hand names.
+        let ended = shown.is_some_and(|shown| shown.end.is_some());
+        refusal(shown.is_some() && (formed || ended), who.actor == Actor::PERSON, ended, None, None)
+    }
+
+    fn hold(&mut self, who: Who, view: View, registers: List<K>) -> Answer<K> {
+        // The app shows the values under a hand in the view in front, and only there.
+        let formed = !registers.is_empty() && self.state.draft.is_none() && view == self.state.front;
+        if let Some(refused) = self.hand_gate(who, view, formed) {
             return Answer::Refused(refused);
         }
         let mut before = List::new();
-        if let Some(shown) = self.shown(front) {
+        if let Some(shown) = self.shown(view) {
             for register in registers.iter() {
                 if !before.iter().any(|(there, _)| there == register) {
                     before.push((register.clone(), value_of(self, winning(&shown.winners, register), register)));
                 }
             }
         }
-        self.state.draft = Some(Draft { view: front, base: self.newest(front), request: who.request, now: before.clone(), before });
+        self.state.draft = Some(Draft { view, base: self.newest(view), request: who.request, now: before.clone(), before });
         Answer::Done
     }
 
-    fn move_hand(&mut self, who: Who, register: K, value: Option<V>) -> Answer<K> {
-        let place = self.state.draft.as_mut().and_then(|draft| draft.now.iter_mut().find(|(there, _)| *there == register));
-        match place {
-            Some(entry) if who.actor == Actor::PERSON => {
-                entry.1 = value;
-                Answer::Done
-            }
-            _ => Answer::Refused(Refusal::Malformed),
+    fn move_hand(&mut self, who: Who, view: View, register: K, value: Option<V>) -> Answer<K> {
+        let draft = self.state.draft.as_ref().filter(|draft| draft.view == view);
+        let held = draft.is_some_and(|draft| draft.now.iter().any(|(there, _)| *there == register));
+        if let Some(refused) = self.hand_gate(who, view, held) {
+            return Answer::Refused(refused);
         }
+        if let Some(draft) = self.state.draft.as_mut() {
+            if let Some(entry) = draft.now.iter_mut().find(|(there, _)| *there == register) {
+                entry.1 = value;
+            }
+        }
+        Answer::Done
+    }
+
+    /// A hand that is down in no view lifts as well: another ask of the person may have recorded what it did already.
+    fn lift(&mut self, who: Who, fresh: Fresh, view: View) -> Answer<K> {
+        let elsewhere = self.state.draft.as_ref().is_some_and(|draft| draft.view != view);
+        if let Some(refused) = self.hand_gate(who, view, !elsewhere) {
+            return Answer::Refused(refused);
+        }
+        self.make_way(who, fresh);
+        Answer::Done
     }
 }
 
@@ -521,12 +534,9 @@ where
                 Answer::Refused(Refusal::Malformed)
             }
         }
-        Ask::Hold { registers } => working.hold(who, registers),
-        Ask::Move { register, value } => working.move_hand(who, register, value),
-        Ask::Lift => {
-            working.make_way(who, fresh);
-            Answer::Done
-        }
+        Ask::Hold { view, registers } => working.hold(who, view, registers),
+        Ask::Move { view, register, value } => working.move_hand(who, view, register, value),
+        Ask::Lift { view } => working.lift(who, fresh, view),
         Ask::Allow(row) => {
             working.state.rights = set_right(&working.state.rights, row);
             Answer::Done

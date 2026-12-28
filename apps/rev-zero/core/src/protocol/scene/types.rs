@@ -40,6 +40,14 @@ pub struct Step(pub Word);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Item(pub Word);
 
+/// Who asks, and for what. The app says so, never an agent itself.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Who {
+    pub actor: Actor,
+    pub request: Request,
+    pub task: Option<Task>,
+}
+
 impl View {
     /// The main view. Every other view has a random name.
     pub const MAIN: View = View(0);

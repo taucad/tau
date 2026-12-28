@@ -357,6 +357,18 @@ final class Team {
 
     private func isCurrent(_ seat: UInt8, _ ticket: UInt32) -> Bool { tree.phase == .running && tree.agents[Int(seat)].ticket == ticket }
 
+    /// Whoever was started by another works for the message that the first of them was started for.
+    private func author(for member: TeamMember) -> SceneAuthor? {
+        guard let document = session.document else { return nil }
+        var first = member
+        // Nobody is started by one that came later.
+        while first.id != 0, !document.project.chat.contains(where: { $0.id == first.request }), let starter = self.member(first.starter), starter.id < first.id {
+            first = starter
+        }
+        guard let request = first.id == 0 ? document.newestRequest : first.request else { return nil }
+        return SceneAuthor(name: member.id == 0 ? SceneAuthor.assistant : member.title, request: request)
+    }
+
     private func perform(_ owed: Owed, for member: TeamMember, in seat: UInt8, _ ticket: UInt32) async {
         switch owed {
         case .nothing: break
@@ -556,6 +568,7 @@ final class Team {
         note(for: member) { $0.begin(tool.progress, tool.detail(of: call.input), call: call.id) }
         let task = member.running[call.id] ?? Task {
             var work = member.work
+            work.author = author(for: member)
             let result = await app.run(call, work: &work, in: session)
             member.work = work
             var picture: UUID?

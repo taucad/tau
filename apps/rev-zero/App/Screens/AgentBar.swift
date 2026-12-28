@@ -29,13 +29,14 @@ struct AgentBar: View {
 
     /// What there is to open about a model.
     static func panels(of app: AppModel) -> [Action] {
-        Panel.allCases.map { panel in
+        // One in the place of another, or the box to write in would have no room.
+        Panel.allCases.filter { $0 != (app.panel == .history ? .parts : .history) }.map { panel in
             // The conversation covers the model, so work, which can take minutes, needs a way in and out of it. An answer
             // is a way in by itself. The parameters are for the hands, whatever the assistant is doing.
             let stays: Stay = switch panel {
             case .parameters: .always
             case .conversation: .atWork
-            case .parts: .atRest
+            case .parts, .history: .atRest
             }
             return Action(title: panel.title, symbol: panel.symbol, isOn: app.panel == panel, stays: stays) { app.toggle(panel) }
         }

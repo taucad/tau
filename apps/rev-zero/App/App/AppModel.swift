@@ -6,7 +6,7 @@ import SwiftUI
 
 /// Views the assistant can take the person to.
 enum Destination: String, CaseIterable {
-    case model, parameters, parts, conversation, room, projects, settings
+    case model, parameters, parts, conversation, history, room, projects, settings
     case projectSettings = "project_settings"
 }
 
@@ -14,6 +14,8 @@ enum Destination: String, CaseIterable {
 /// a wide screen.
 enum Panel: String, CaseIterable, Identifiable {
     case parameters, parts, conversation
+    /// It is opened from the project's title.
+    case history
     var id: String { rawValue }
     var title: String { rawValue.capitalized }
     var symbol: String {
@@ -21,6 +23,7 @@ enum Panel: String, CaseIterable, Identifiable {
         case .parameters: "slider.horizontal.3"
         case .parts: "square.stack.3d.up"
         case .conversation: "text.bubble"
+        case .history: "clock.arrow.circlepath"
         }
     }
 }
@@ -444,7 +447,7 @@ final class AppModel {
     }
 
     private func keep(_ document: ModelDocument) async {
-        let picture = document.scene.flatMap { renderer?.thumbnail(of: $0, size: 512) }
+        let picture = document.isMain ? document.scene.flatMap { renderer?.thumbnail(of: $0, size: 512) } : nil
         await document.close(thumbnail: picture)
         if picture != nil { pictures[document.id, default: 0] += 1 }
     }
@@ -706,9 +709,16 @@ final class AppModel {
         case .parameters: panel = .parameters
         case .parts: panel = .parts
         case .conversation: panel = .conversation
+        case .history: panel = .history
         case .model, .room, .projects, .settings, .projectSettings: panel = nil
         }
         return true
+    }
+
+    /// Show the model as it was, beside its history, which has the way back.
+    func look(at version: String) {
+        panel = .history
+        Task { await document?.look(at: version) }
     }
 
     /// The button of a panel opens it, and closes it again. A session has the place of the others, and makes room for them.
@@ -754,10 +764,12 @@ final class AppModel {
             case .parameters: "the model and its parameters, as sliders and switches"
             case .parts: "the model and the list of its parts"
             case .conversation: "this conversation, with the model behind it"
+            case .history: "the model and the list of its steps and ideas"
             case nil: "the model"
             }
             lines.append("The person has the project “\(document.project.name)” open and sees \(view).")
             if let session = self.session { lines.append("The session “\(session.title)” is open beside it.") }
+            if let idea = document.idea { lines.append("This is an idea of theirs, “\(idea)”, beside the main model. What you change is changed in the idea alone.") }
             if isInRoom { lines.append("The model stands in their room, seen through the camera.") }
             if !showsLines { lines.append("They have turned the lines on its edges off.") }
             if !showsGrid { lines.append("They have turned the grid under it off.") }

@@ -327,6 +327,7 @@ enum Demo {
             case "licences":
                 await app.close()
                 present(UIHostingController(rootView: NavigationStack { LicencesScreen() }.environment(app)))
+            case "history", "history-look", "history-ideas": try await showHistory(view, in: app)
             case "selection":
                 app.document?.selection = app.document?.scene?.build.instances.first.flatMap { part in
                     part.sourceStart.flatMap { start in part.sourceEnd.map { start..<$0 } }
@@ -337,6 +338,42 @@ enum Demo {
         } catch {
             print("demo failed: \(error)") // lint: allow read by CI
         }
+    }
+
+    /// A few steps by hand and by the assistant, one of them taken back, and ideas that were started, used and put away.
+    private static func showHistory(_ view: String, in app: AppModel) async throws {
+        guard let document = app.document else { return }
+        func said(_ text: String, _ values: [String: String]) async {
+            document.say(ChatEntry(role: .person, text: text))
+            _ = document.set(values, by: document.newestRequest.map { SceneAuthor(name: SceneAuthor.assistant, request: $0) })
+            await document.settled()
+        }
+        await said("Make the cup taller", ["cup_height": "110"])
+        _ = document.set(["cup_height": "120"])
+        await document.settled()
+        await document.undo()
+        if view == "history-ideas" {
+            let main = document.view
+            await document.startIdea(named: "Low and wide", from: nil)
+            await said("Try it low", ["cup_height": "50"])
+            let low = document.view
+            await document.show(main)
+            await document.startIdea(named: "Tall", from: nil)
+            await said("Try it very tall", ["cup_height": "150"])
+            await document.putAway(document.view)
+            await document.show(main)
+            _ = await document.use(low)
+            await document.startIdea(named: "Between the two", from: nil)
+            await said("Something between the two", ["cup_height": "80"])
+        }
+        _ = await app.go(to: .history)
+        // The panel has slid in by then, and leaving another one ends a look.
+        try await Task.sleep(for: .seconds(1))
+        let past = await document.past()
+        if view == "history-look", let first = past.steps.dropLast().last { await document.look(at: first.version) }
+        await document.settled()
+        let steps = past.steps.map { "\($0.agents.first ?? "you")\($0.counts ? "" : " taken back")" }.joined(separator: ", ")
+        print("history: \(past.views.count) views, in \(document.idea ?? "main"), look: \(document.isLook), steps: \(steps)") // lint: allow read by CI
     }
 
     /// What only a tap on the page of projects brings.

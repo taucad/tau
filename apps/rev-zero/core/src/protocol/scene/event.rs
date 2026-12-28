@@ -248,6 +248,17 @@ impl Bytes for Value {
     }
 }
 
+impl Bytes for Who {
+    fn write(&self, out: &mut impl FnMut(u8)) {
+        self.actor.write(out);
+        self.request.write(out);
+        self.task.write(out);
+    }
+    fn read(bytes: &mut impl Iterator<Item = u8>) -> Option<Who> {
+        Some(Who { actor: Bytes::read(bytes)?, request: Bytes::read(bytes)?, task: Bytes::read(bytes)? })
+    }
+}
+
 impl Bytes for Origin {
     fn write(&self, out: &mut impl FnMut(u8)) {
         self.actor.write(out);
@@ -325,10 +336,12 @@ impl Bytes for Started {
     fn write(&self, out: &mut impl FnMut(u8)) {
         self.name.write(out);
         self.from.write(out);
+        self.by.write(out);
         self.start.write(out);
     }
     fn read(bytes: &mut impl Iterator<Item = u8>) -> Option<Started> {
-        Some(Started { name: Bytes::read(bytes)?, from: Bytes::read(bytes)?, start: Bytes::read(bytes)? })
+        let (name, from) = (Bytes::read(bytes)?, Bytes::read(bytes)?);
+        Some(Started { name, from, by: Bytes::read(bytes)?, start: Bytes::read(bytes)? })
     }
 }
 

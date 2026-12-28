@@ -137,3 +137,29 @@ The tool `place_beside` takes a name, a side and a gap. The app builds the thing
 ## D143: What stands in the room stays where it is
 
 The room put the model down again after each change: on its lowest point, and over its middle when it had grown away from there. With one model nobody noticed. With two things, a candlestick beside the dollhouse would shift the dollhouse, and a thing that hangs lower than the rest would lift it. So the room keeps which point of the scene stands on the floor from when it is set down until somebody presses Place again. The price is that a single model that grows downwards grows into the floor.
+
+## D144: Whatever the person asks names the view they saw
+
+The screen and the owner of the scene run on different threads. An assistant can take an idea in while a touch on that idea is on its way, and the owner would then put the touch into the main scene. So `Ask::Hold`, `Ask::Move` and `Ask::Lift` name a view, as every other ask does, and the owner never fills in the one in front. When the work in that view has ended the answer is `Closed`, whatever else the ask names, and the app drops the touch. A hand still comes down only in the view in front, because the app shows what is under it there and nowhere else.
+
+## D145: Views and agents have names in the log, and no rule reads them
+
+Three ideas that cannot be told apart after a restart cannot be chosen from. A record that starts a view says who started it and for which message, and stands in one frame of the log with the name that people read. An agent's name is written when it is admitted. The names are kept beside the state and not in it, so `step` cannot decide anything by one. An agent that was admitted may only look until it is granted more, for each view apart or for all of them.
+
+## D146: A row of the history is one step
+
+`run_below` finds the rows one below the other: the changes that one press of Undo takes back, and at the bottom the change that opened the project. A press is no row. It changes whether a row counts, and it always changes that for a whole step, which `a_press_marks_whole_steps` proves. In random runs of 400 asks over up to twelve views, with drags, agents, takings in, and closing and opening again, the views, the histories and the pages were those of a plain list of versions.
+
+## D147: A look at another version is known to the host and to no rule
+
+`SceneHost::look` turns the screen to a version. The page then says that it is a look, with Undo and Redo off, and the app switches its controls off. The rules are not told, because a look changes nothing. Whatever turns the screen to another view ends the look. Agents do not read the page on the screen but `SceneHost::page_in`, which is a view as it is recorded.
+
+## D148: The history is a panel, and a look lives as long as it is open
+
+A step, an idea and what can be done with them stand in one panel, opened from the project's title, so that the model stays in sight above it while the person taps through the steps. A tap looks and changes nothing. While an earlier version is on the screen every other control that changes the model is off, and only the panel has the way back, so closing it ends the look. What the person says ends it too: words are about a model that can be changed. An answer in the conversation keeps the version it was about, and its long-hold menu shows that version in the same panel.
+
+An idea is what the design calls an alternative. A step that an agent made is titled with the words of the message it was made for, because those are what the person remembers.
+
+## D149: While the assistant works, the screen stays with the idea it works in
+
+The design lets the person turn to another idea while an agent goes on in the one its message was said in. `ModelDocument` is one page of the scene, for the screen and for every agent of the project, so turning the screen would turn the agents too. Until agents have a page of their own the panel says so, and looking, going to another idea, starting one and using one wait until the work is over or stopped. Undo, Redo and everything done by hand go on as before.

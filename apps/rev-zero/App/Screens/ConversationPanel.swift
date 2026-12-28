@@ -35,7 +35,8 @@ struct ConversationPanel: View {
         .opensSessions(of: team, in: app)
         .modifier(SessionDrawers(isInFront: app.path.isEmpty))
         .overlay {
-            if document.project.chat.isEmpty {
+            // Nothing was said, and nothing goes on that the list shows.
+            if parts.isEmpty {
                 ContentUnavailableView("No conversation yet", systemImage: "text.bubble", description: Text("Tap the microphone and say what to change."))
             }
         }

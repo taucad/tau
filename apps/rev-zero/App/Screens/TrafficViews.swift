@@ -124,6 +124,9 @@ struct MessagesList: View {
                         // One alone was asked for, so it is open at once.
                         FoldedWords(words: item.text.isEmpty ? "The answer in the conversation." : item.text.withoutSessionLinks, lines: Int(Theme.talk.foldPassed), isOpen: passed.count == 1)
                             .font(.subheadline)
+                            .contextMenu { // NATIVE
+                                if !item.text.isEmpty { Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = item.text.withoutSessionLinks } }
+                            }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }

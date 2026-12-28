@@ -893,6 +893,8 @@ final class AgentSession {
                 note { $0.begin(progress, tool?.detail(of: call.input), call: call.id) }
                 let before = self.document.map { ($0.id, $0.revision) }
                 let result = await app.run(call, work: &work, in: self)
+                // Asked without a project, and this made or opened one: its conversation begins with the request.
+                sayUnsaid()
                 let changed = self.document.map { $0.id == before?.0 && $0.revision != before?.1 } ?? false
                 state = turnToolResult(state: state, failed: result.failed, changed: changed)
                 var picture: UUID?

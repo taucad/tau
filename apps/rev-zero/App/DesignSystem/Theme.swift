@@ -14,6 +14,10 @@ enum Theme {
     static let personBubble = Color("PersonBubble")
     /// Behind what the assistant and the app said.
     static let assistantBubble = Color("AssistantBubble")
+    /// The tick of a finished task, and the line to the next one.
+    static let taskMark = Color("TaskMark")
+    /// The disc behind that tick.
+    static let taskMarkFill = Color("TaskMarkFill")
     /// The project list beside a model: a shade below the canvas.
     static let side = Color.primary.opacity(0.03)
     static let warning = Color.orange

@@ -117,9 +117,6 @@ final class Team {
     /// The project's own conversation.
     var conversation: [ChatEntry] { session.document?.id == project ? session.document?.project.chat ?? [] : [] }
 
-    /// The pictures of messages that are passed on.
-    var sent: SentPictures { session.sent }
-
     func member(_ id: UInt32) -> TeamMember? { members.first { $0.id == id } }
 
     /// The agent as the core has it. `nil` once it has left its seat.

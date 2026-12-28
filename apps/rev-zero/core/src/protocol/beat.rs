@@ -56,6 +56,12 @@ pub fn room_beat_initial() -> RoomBeat {
     RoomBeat { has_picture: false, first: 0, ahead: 0, waiting: 0 }
 }
 
+/// `ROOM_WAITING`, for the app to count the refreshes that it cost.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn room_waiting() -> u8 {
+    ROOM_WAITING
+}
+
 /// `ROOM_AHEAD`, for the app to try whether it can say where the phone will be by then.
 #[cfg_attr(not(kani), uniffi::export)]
 pub fn room_ahead() -> u32 {

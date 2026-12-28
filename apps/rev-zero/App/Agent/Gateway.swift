@@ -59,10 +59,23 @@ nonisolated enum Wire {
 
     func request(_ body: JSONValue) -> JSONValue {
         switch self {
-        case .messages: body
+        case .messages: Self.leavingOutStaleThinking(body)
         case .responses: OpenAIWire.request(body)
         case .completions: CompletionsWire.request(body)
         }
+    }
+
+    /// The beta that `leavingOutStaleThinking` needs.
+    static let thinkingControls = "thinking-binding-controls-2026-08-01"
+
+    /// Anthropic ties each thinking block to the instructions, tools and messages it was written under, and by default
+    /// refuses a request in which any of them changed. They do change in the middle of a turn, such as when the assistant
+    /// goes on in a new project as the lead of its team. So a block that no longer fits is left out, and the rest is read.
+    private static func leavingOutStaleThinking(_ body: JSONValue) -> JSONValue {
+        guard case .object(var members) = body, case .object(var thinking) = members["thinking"] else { return body }
+        thinking["block_binding"] = ["prefix_mismatch_behavior": "drop_block"]
+        members["thinking"] = .object(thinking)
+        return .object(members)
     }
 
     var assembler: any Assembler {
@@ -93,7 +106,10 @@ nonisolated enum Gateway {
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
-        if wire == .messages { request.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version") }
+        if wire == .messages {
+            request.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version")
+            request.setValue(Wire.thinkingControls, forHTTPHeaderField: "anthropic-beta")
+        }
         request.setValue(UUID().uuidString, forHTTPHeaderField: "x-tau-attempt-id")
         request.setValue(kernel, forHTTPHeaderField: "x-tau-kernel")
         if let project { request.setValue(label(of: project), forHTTPHeaderField: "x-tau-project-id") }

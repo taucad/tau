@@ -43,3 +43,9 @@ Now a small model of the pack's `quick` routes is asked for a name beside the as
 The small model also says when nothing new is asked for, such as with a question. It sees the names of the projects for that. When it fails or is not sure, everything goes as before. It gets a request only if the person allowed its company (D173), which need not be the company of the model they chose, and never while a model on this device is chosen. Such a model still makes its project with its first answer. The instructions are `naming` in the content pack.
 
 `placing_step` in the core holds the order: one request never makes two projects at once, a name that comes late makes nothing, and a project with a model in it is never thrown away.
+
+## D241: Thinking that no longer fits its conversation is left out, and does not end the request
+
+Anthropic ties each thinking block to everything sent before it: the instructions, the tools and the messages. Opus 5.6, Sonnet 5.6 and Fable 5.2 refuse a request in which any of that changed. Rev0 changes it on purpose. A request for something new begins without a project, and since D220 it gets one while the assistant is at its first answer. The assistant then goes on there as the lead of the team, with other instructions and other tools, and takes along what it has thought. So the second request of a new project was refused with "The model provider rejected reasoning replayed from earlier in this chat", and "Go on" sent the same again.
+
+Every request to Anthropic now asks for such a block to be left out (`block_binding`, `drop_block`). Anthropic compares the blocks itself, so this also holds for changes that come later, such as an update of the app between a request and "Go on". What is lost is the thinking before the change. What was said and what the tools gave stays.

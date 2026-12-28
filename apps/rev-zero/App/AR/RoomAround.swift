@@ -3,7 +3,7 @@ import os
 import RealityKit
 import UIKit
 
-/// The light of the room as `RoomScreen`'s renderer takes it. ARView does this by itself.
+/// The light of the room as `RoomScreen`'s renderer takes it.
 ///
 /// ARKit pieces a picture of the whole room together and gives a new one now and then. Making light of it is work for a
 /// moment and not for every picture, so it is done once for each, one at a time.
@@ -21,6 +21,8 @@ final class RoomAround {
     private let buffer: any MTLBuffer
     private var seen: ObjectIdentifier?
     private var work: Task<Void, Never>?
+    /// Some points of the picture that the newest light was made from.
+    private var lit: [Float] = []
 
     init?() {
         guard let tools = Self.tools,
@@ -65,12 +67,31 @@ final class RoomAround {
         commands.commit()
         work = Task { [weak self] in
             for await _ in done {}
-            await self?.makeLight()
+            if self?.isNews == true { await self?.makeLight() }
             self?.work = nil
         }
     }
 
+    /// ARKit gives new pictures of a room that has not changed, and making light of one is work for the graphics
+    /// processor that the room's pictures would wait for.
+    private var isNews: Bool {
+        let now = sampled()
+        guard now.count == lit.count else { return true }
+        let change = zip(now, lit).reduce(Float(0)) { $0 + abs($1.0 - $1.1) }
+        return change > 0.03 * lit.reduce(0, +)
+    }
+
+    /// The brightness of one point in 67, which no column or row lines up with.
+    private func sampled() -> [Float] {
+        let texels = buffer.contents().assumingMemoryBound(to: SIMD4<Float16>.self)
+        return stride(from: 0, to: Self.width * Self.height, by: 67).map { at in
+            let light = SIMD4<Float>(texels[at])
+            return light.x + light.y + light.z
+        }
+    }
+
     private func makeLight() async {
+        lit = sampled()
         let bytes = Data(bytes: buffer.contents(), count: buffer.length)
         let layout = CGImageAlphaInfo.noneSkipLast.rawValue | CGBitmapInfo.floatComponents.rawValue | CGBitmapInfo.byteOrder16Little.rawValue
         guard let provider = CGDataProvider(data: bytes as CFData), let space = CGColorSpace(name: CGColorSpace.extendedLinearSRGB),
@@ -84,7 +105,7 @@ final class RoomAround {
         } catch {
             Logger(subsystem: "com.taucad.revzero", category: "room").error("No light of the room: \(error, privacy: .public)")
             #if DEBUG
-            print("room-fast: no light: \(error)") // lint: allow read by CI
+            print("room-camera: no light: \(error)") // lint: allow read by CI
             #endif
         }
     }

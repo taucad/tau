@@ -42,8 +42,9 @@ struct ProjectTitle: View {
             .surface(.bar)
             .padding(.horizontal, visit == nil ? 0 : 14)
             .frame(minHeight: Theme.target)
-            // Over the camera's picture the words need something behind them, like the buttons.
-            .glassEffect(visit == nil ? .identity : .regular.interactive(), in: .capsule) // NATIVE: Liquid Glass
+            // Over the camera's picture the words need something behind them, like the buttons. The menu that comes out of it is
+            // the system's and moves by itself, so this does not answer to the finger as well.
+            .glassEffect(visit == nil ? .identity : .regular, in: .capsule) // NATIVE: Liquid Glass
             .frame(maxWidth: width)
             .contentShape(.rect)
         }
@@ -56,20 +57,20 @@ struct ProjectTitle: View {
 
     private var title: String {
         guard let visit else { return document.idea.map { "\($0) · \(document.project.name)" } ?? document.project.name }
-        if visit.camera?.isBlind == true { return "No picture" }
+        if visit.isBlind { return "No picture" }
         switch visit.camera?.sense {
         case .lost: return "Lost its place"
         case .blank: return "Too dark to see"
         default: break
         }
-        return visit.room.scale == 1 ? "Life size" : Double(visit.room.scale).formatted(.percent.precision(.fractionLength(0)))
+        return visit.room.percent == 100 ? "Life size" : (Double(visit.room.percent) / 100).formatted(.percent.precision(.fractionLength(0)))
     }
 
     // MARK: - What it holds
 
     @ViewBuilder private func roomItems(_ room: Room) -> some View {
         Section {
-            Button("Life size", systemImage: "ruler") { withAnimation(Theme.quick) { room.lifeSize() } }.disabled(room.scale == 1)
+            Button("Life size", systemImage: "ruler") { withAnimation(Theme.quick) { room.lifeSize() } }.disabled(room.percent == 100)
             Toggle("Lock size", systemImage: "lock", isOn: Binding(get: { room.holdsSize }, set: { room.holdsSize = $0 }))
         }
         Section {

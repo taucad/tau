@@ -165,6 +165,7 @@ enum Demo {
                 try await ask(for: "Twisted vase", in: app)
                 return print("demo ready: offer") // lint: allow read by CI
             }
+            if view == "started" { return try await startProject(in: app) }
             if view == "device" { return try await makeFromList(in: app) }
             if view == "stress" {
                 let passed = try await Stress.run(in: app)
@@ -706,6 +707,20 @@ enum Demo {
         app.agent.send("Make me a vase with a twist")
         while app.agent.example == nil, app.agent.isWorking { try await Task.sleep(for: .milliseconds(50)) }
         print("offer: \(app.agent.example?.name ?? "nothing")") // lint: allow read by CI
+    }
+
+    /// A request made without a project, seen in the conversation of the one the assistant has just made for it.
+    private static func startProject(in app: AppModel) async throws {
+        picks = ["None of these", "From simple solids", "None of these"]
+        script = [call("create_project", ["name": .string(name)])]
+        // The answer after that never comes to its end.
+        meanwhile = [{ half = ("", {}) }]
+        app.agent.send("Make a desk tidy with a pen cup and a tray")
+        while app.document == nil, app.agent.isWorking { try await Task.sleep(for: .milliseconds(50)) }
+        app.panel = .conversation
+        try await Task.sleep(for: .seconds(2))
+        print("started: working: \(app.agent.isWorking), said: \((app.document?.project.chat ?? []).map(\.text).joined(separator: " / "))") // lint: allow read by CI
+        print("demo ready: started") // lint: allow read by CI
     }
 
     /// A file that is half written, as while the assistant works on it. What the person can set stays, and so does what

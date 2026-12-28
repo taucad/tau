@@ -302,25 +302,23 @@ pub fn rules_are_sound(rules: &Rules) -> bool {
 }
 
 const THREAD_MAY: u16 = MAY_EVERYTHING & !MAY_STEER;
-const BUILDER_MAY: u16 = MAY_LOOK | MAY_READ | MAY_NOTE | MAY_CHANGE;
-const READER_MAY: u16 = MAY_LOOK | MAY_READ | MAY_NOTE;
+const WORKER_MAY: u16 = MAY_LOOK | MAY_READ | MAY_NOTE | MAY_CHANGE;
+const CHECKER_MAY: u16 = MAY_LOOK | MAY_READ | MAY_NOTE;
 
 /// The roles every shipped topology has, in the same places, so a project can move from one
-/// topology to another and keep its threads: the coordinator, a thread, a builder, a reader and
-/// an inspector. `reach` is what the coordinator may start.
+/// topology to another and keep its threads: the coordinator, a thread, a worker and a checker.
+/// `reach` is what the coordinator may start.
 fn standard_roles(reach: u8) -> Vec<RoleRule> {
-    let worker = |grants| RoleRule { layer: 2, starts: 0, peers: false, durable: false, grants };
+    let leaf = |grants| RoleRule { layer: 2, starts: 0, peers: false, durable: false, grants };
     vec![
         // Full access. It uses all of it only where it starts nobody.
         RoleRule { layer: 0, starts: reach, peers: false, durable: true, grants: MAY_EVERYTHING },
         // Everything but the app itself. It leads, so its workers do what is done to the model.
-        RoleRule { layer: 1, starts: 0b11100, peers: true, durable: true, grants: THREAD_MAY },
-        // Changes the model.
-        worker(BUILDER_MAY),
-        // Reads and looks.
-        worker(READER_MAY),
-        // Only takes and views pictures and measurements, beside the memory that everybody has.
-        worker(MAY_LOOK),
+        RoleRule { layer: 1, starts: 0b1100, peers: true, durable: true, grants: THREAD_MAY },
+        // Does any work on the model. Its task says which.
+        leaf(WORKER_MAY),
+        // The same, but it cannot change the model.
+        leaf(CHECKER_MAY),
     ]
 }
 
@@ -331,17 +329,160 @@ pub fn topology_solo() -> Topology {
     Topology { roles: standard_roles(0), limits: Limits { at_once: 4 } }
 }
 
-/// The coordinator leads, and its workers do the work: builders, readers and inspectors.
+/// The coordinator leads, and its workers and checkers do the work.
 #[cfg_attr(not(kani), uniffi::export)]
 pub fn topology_flat() -> Topology {
-    Topology { roles: standard_roles(0b11100), limits: Limits { at_once: 4 } }
+    Topology { roles: standard_roles(0b1100), limits: Limits { at_once: 4 } }
 }
 
 /// The coordinator leads threads that stay with the project, they lead workers, and only workers do the work. With every
 /// seat in use at once there is a place for a worker beside each of four that lead ([`room_to_lead`]).
 #[cfg_attr(not(kani), uniffi::export)]
 pub fn topology_threaded() -> Topology {
-    Topology { roles: standard_roles(0b11110), limits: Limits { at_once: 8 } }
+    Topology { roles: standard_roles(0b1110), limits: Limits { at_once: 8 } }
+}
+
+/// A topology from before a worker and a checker took the places of a builder, a reader and an inspector: five roles, of
+/// which the last two now are one. Any other is given back as it is.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn topology_carried(topology: &Topology) -> Topology {
+    let mut carried = topology.clone();
+    if topology.roles.len() == OLD_ROLES {
+        carried.roles.truncate(usize::from(CHECKER) + 1);
+        for role in &mut carried.roles {
+            role.starts &= (1 << (CHECKER + 1)) - 1;
+        }
+    }
+    carried
+}
+
+/// The tree of such a project: who inspected is a checker, and everybody else stays as they are.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn tree_carried(topology: &Topology, tree: Tree) -> Tree {
+    let mut tree = tree;
+    if topology.roles.len() == OLD_ROLES {
+        for agent in &mut tree.agents {
+            if agent.role > CHECKER {
+                agent.role = CHECKER;
+                agent.grants = CHECKER_MAY;
+            }
+        }
+    }
+    tree
+}
+
+/// The place of the checker among the shipped roles, and how many roles there were before it.
+const CHECKER: u8 = 3;
+const OLD_ROLES: usize = 5;
+
+// --------------------------------------------------------------- tools ----
+
+/// Every tool there is, so that no agent is offered one that the machine then refuses, and none is left without one it
+/// needs. The host has one of these for each of its own, and offers nothing that [`offers`] does not.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Enum))]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
+pub enum ToolKind {
+    CreateProject,
+    OpenProject,
+    RenameProject,
+    PinProject,
+    Show,
+    SetAppearance,
+    SetChoices,
+    SetInstructions,
+    ReadModel,
+    LookUpLibrary,
+    /// Sizes and findings in words, for every model, also one that cannot see.
+    MeasureModel,
+    /// A picture.
+    LookAtModel,
+    WriteModel,
+    WriteExactModel,
+    WriteAssembly,
+    EditModel,
+    SetParameters,
+    Undo,
+    /// Only for a model on the device, which has a list of tools of its own.
+    WriteFeatures,
+    StartAgent,
+    MessageAgent,
+    ListAgents,
+    ReadAgent,
+    Wait,
+    StopAgent,
+    ResolveThread,
+    RenameAgent,
+    AskPerson,
+    AnswerQuestion,
+    PassQuestion,
+    WriteMemory,
+    ReadMemory,
+    SetTasks,
+}
+
+/// What an agent has to be allowed to run a tool.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn tool_needs(tool: ToolKind) -> u16 {
+    match tool {
+        ToolKind::CreateProject
+        | ToolKind::OpenProject
+        | ToolKind::RenameProject
+        | ToolKind::PinProject
+        | ToolKind::Show
+        | ToolKind::SetAppearance
+        | ToolKind::SetChoices
+        | ToolKind::SetInstructions => MAY_STEER,
+        ToolKind::ReadModel | ToolKind::LookUpLibrary | ToolKind::MeasureModel => MAY_READ,
+        ToolKind::LookAtModel => MAY_LOOK,
+        ToolKind::WriteModel
+        | ToolKind::WriteExactModel
+        | ToolKind::WriteAssembly
+        | ToolKind::EditModel
+        | ToolKind::SetParameters
+        | ToolKind::Undo
+        | ToolKind::WriteFeatures => MAY_CHANGE,
+        ToolKind::StartAgent | ToolKind::Wait | ToolKind::StopAgent | ToolKind::ResolveThread | ToolKind::RenameAgent => MAY_START,
+        ToolKind::MessageAgent | ToolKind::ListAgents | ToolKind::ReadAgent | ToolKind::AnswerQuestion | ToolKind::PassQuestion => MAY_MESSAGE,
+        ToolKind::AskPerson => MAY_ASK,
+        ToolKind::WriteMemory | ToolKind::ReadMemory | ToolKind::SetTasks => MAY_NOTE,
+    }
+}
+
+/// Whether an agent of this role is offered a tool. `sees` is whether its model takes pictures, and `others` whether the
+/// project has threads it may write to, though it starts nobody.
+///
+/// - It is offered only what its role may use ([`uses`]), so the machine never refuses the kind of tool it was offered.
+/// - Only one that leads starts others. Whoever has somebody can write to them, read them, wait for them and stop them:
+///   nobody can wait for one they cannot reach.
+/// - A model that cannot see still measures.
+/// - The person follows the coordinator by what it says, so it keeps no list of tasks.
+pub fn offers(rules: &Rules, role: u8, sees: bool, others: bool, tool: ToolKind) -> bool {
+    let this = rule(rules, role);
+    usize::from(role) < rules.count.min(MAXIMUM_ROLES)
+        && permits(uses(this), tool_needs(tool))
+        && match tool {
+            ToolKind::LookAtModel => sees,
+            ToolKind::WriteFeatures => false,
+            ToolKind::StartAgent => leads(this),
+            ToolKind::MessageAgent
+            | ToolKind::ListAgents
+            | ToolKind::ReadAgent
+            | ToolKind::Wait
+            | ToolKind::StopAgent
+            | ToolKind::ResolveThread
+            | ToolKind::RenameAgent
+            | ToolKind::AnswerQuestion
+            | ToolKind::PassQuestion => leads(this) || others,
+            ToolKind::SetTasks => role != 0,
+            _ => true,
+        }
+}
+
+/// [`offers`] for the host. Under a topology that the machine does not read nobody has a tool.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn tool_offered(topology: &Topology, role: u8, sees: bool, others: bool, tool: ToolKind) -> bool {
+    Rules::of(topology).is_some_and(|rules| offers(&rules, role, sees, others, tool))
 }
 
 // ----------------------------------------------------------------- tree ----
@@ -802,6 +943,43 @@ pub fn owed(tree: &Board, slot: usize) -> Owed {
         Phase::Backoff => Owed::Timer,
         Phase::Free | Phase::Waiting | Phase::Resting => Owed::Nothing,
     }
+}
+
+/// Whether an agent that wants to start another may go on waiting for a free place. `queue` has one bit for the seat of
+/// everyone who does so now, itself included.
+///
+/// It is the one thing an agent waits for in the middle of its tools, where the tree does not see it. So it may last only
+/// while the host owes something to somebody who is not in the queue, and who can therefore come to an end. When that is
+/// nobody, whoever asks is told that there is no place, and goes on without it: all places may be taken by agents that lead
+/// and wait for each other's, or by one that rests on those.
+pub fn place_comes(tree: &Board, queue: u16) -> bool {
+    let mut comes = false;
+    let mut slot = 0;
+    while slot < MAXIMUM_AGENTS {
+        comes |= queue >> slot & 1 == 0 && owed(tree, slot) != Owed::Nothing;
+        slot += 1;
+    }
+    comes
+}
+
+/// [`place_comes`] for the host, which names those in the queue by their seats.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn tree_place_comes(tree: &Tree, queue: &[u8]) -> bool {
+    let bits = queue.iter().filter(|seat| usize::from(**seat) < MAXIMUM_AGENTS).fold(0, |bits, seat| bits | 1 << seat);
+    Board::of(tree).is_some_and(|board| place_comes(&board, bits))
+}
+
+/// Whether something will arrive for the agent in this seat when it waits: it has words it has not read, or somebody it
+/// started is at work and will report to it. The host tells one that waits for nothing so, because its model would only be
+/// asked again at once. Somebody it started may be at work for the person alone, and then does not report.
+pub fn wait_ends(tree: &Board, slot: usize) -> bool {
+    slot < MAXIMUM_AGENTS && (tree.agents[slot].inbox > 0 || has_reporting_child(tree, slot))
+}
+
+/// [`wait_ends`] for the host.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn tree_wait_ends(tree: &Tree, seat: u8) -> bool {
+    Board::of(tree).is_some_and(|board| wait_ends(&board, usize::from(seat)))
 }
 
 /// Whether the agent in this seat asks the model on the device while that answers another.

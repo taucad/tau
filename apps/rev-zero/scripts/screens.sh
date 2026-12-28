@@ -500,6 +500,8 @@ if wants work; then
   grep -Fxq 'team: the assistant has tools for the model: false, was refused one: true, effort: low' "$out/team-light.log" || failed=1
   grep -Fxq 'team: every agent has the memory: true, every session has a task list: true' "$out/team-light.log" || failed=1
   grep -Fxq 'team: the assistant alone remembers: Green like moss, as the person chose.' "$out/team-light.log" || failed=1
+  # Solo reaches the threads there are, and nobody takes back what another agent changed after them.
+  grep -Fxq 'team: alone beside a thread: took back its own: true, left what came after: true, the thread: The rim fits.' "$out/team-light.log" || failed=1
   grep -Fxq 'team: both parts changed: true, workers left: 0, answer: The stand has thicker feet and taller posts.' "$out/team-light.log" || failed=1
   grep -Fxq 'team: after the answer: The lid is round, as you asked.' "$out/team-light.log" || failed=1
   # A closed thread and a finished worker go on when they are written to, and no second session appears.

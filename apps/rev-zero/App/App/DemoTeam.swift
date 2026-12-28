@@ -37,19 +37,19 @@ enum DemoTeam {
         }
         script = [
             // It leads, so its own change is refused.
-            "": [edit("post.scad", "d = 12", "d = 20"), says(start(.builder, "Plate"), start(.builder, "Posts"), wait), says(wait), says("The stand has thicker feet and taller posts.")],
+            "": [edit("post.scad", "d = 12", "d = 20"), says(start(.worker, "Plate"), start(.worker, "Posts"), wait), says(wait), says("The stand has thicker feet and taller posts.")],
             "Plate": [edit("plate.scad", "60, 6]", "60, 8]"), says("The plate is 8 mm thick.")],
             "Posts": [edit("post.scad", "d = 12", "d = 14"), says("The posts are 14 mm across.")],
         ]
         try await play("Make it sturdier", in: app)
         let files = app.document?.files ?? [:]
         let isChanged = files["plate.scad"]?.contains("60, 8]") == true && files["post.scad"]?.contains("d = 14") == true
-        let workers = app.agent.team?.members.filter { $0.role == .builder && $0.aside == nil }.count ?? 0
-        let leads = AgentTool.offered(to: .coordinator, in: AgentTopology.threaded.rules).contains { [.look, .read, .change].contains($0.needs) }
+        let workers = app.agent.team?.members.filter { $0.role == .worker && $0.aside == nil }.count ?? 0
+        let leads = AgentTool.offered(to: .coordinator, in: AgentTopology.threaded.rules).contains { permits(grants: permissionBit(permission: .look) | permissionBit(permission: .read) | permissionBit(permission: .change), needs: toolNeeds(tool: $0.kind)) }
         let effort = app.agent.team?.members.first?.pick.effort.rawValue ?? "none"
         print("team: the assistant has tools for the model: \(leads), was refused one: \(wasRefused), effort: \(effort)") // lint: allow read by CI
         let offers = AgentTopology.allCases.flatMap { topology in
-            AgentRole.allCases.map { role in (role, Set(TeamTool.definitions(of: role, in: topology.rules, naming: []).compactMap { $0["name"]?.string })) }
+            AgentRole.allCases.map { role in (role, Set(TeamTool.definitions(of: role, in: topology.rules).compactMap { $0["name"]?.string })) }
         }
         let remember = offers.allSatisfy { $0.1.isSuperset(of: ["write_memory", "read_memory"]) }
         let keepTasks = offers.allSatisfy { $0.0 == .coordinator || $0.1.contains("set_tasks") }
@@ -199,8 +199,14 @@ enum DemoTeam {
         while app.agent.isWorking || team.isMoving { try await Task.sleep(for: .milliseconds(50)) }
         print("question: the assistant's own: \(own?.text ?? "nothing"), then: \(last(in: app)), left open: \(app.document?.openQuestion != nil)") // lint: allow read by CI
 
+        try await workAlone(beside: lid, of: team, in: app)
+
         // Also when it works alone. Whatever the person writes next is the answer.
+        let stand = app.document?.project
+        try await app.create(named: "Post")
         app.team = .solo
+        app.document?.write(Demo.post)
+        await app.document?.settled()
         let color = ToolCall(id: "color", name: "write_memory", input: ["title": "Color", "text": "Green like moss, as the person chose."])
         Demo.script = [says(ask("Which color?", .preference)), says(color), says("It is green now.")]
         try await play("Paint it", in: app)
@@ -209,6 +215,32 @@ enum DemoTeam {
         let settled = app.document?.project.chat.first { $0.id == alone?.id }?.question
         print("team: the assistant alone remembers: \(app.agent.team?.memory.last?.text ?? "nothing")") // lint: allow read by CI
         print("question: alone: \(alone?.text ?? "nothing"), answered: \(settled?.answer ?? "open"), then: \(last(in: app))") // lint: allow read by CI
+        if let stand { try await app.open(stand, in: app.agent) }
+    }
+
+    /// Solo in a project that has a thread: the assistant changes the model itself, takes that back, and has the thread go on.
+    /// What the thread's worker changed after it is not taken back with its own.
+    private static func workAlone(beside lid: TeamMember, of team: Team, in app: AppModel) async throws {
+        app.team = .solo
+        func plate(_ old: String, _ new: String) -> Reply {
+            Demo.call("edit_model", ["edits": [["file": "plate.scad", "find": .string(old), "replace": .string(new)]]])
+        }
+        let undo = ToolCall(id: "undo", name: "undo", input: [:])
+        var results: [Bool] = []
+        func thickness(_ height: String) { results.append(app.document?.files["plate.scad"]?.contains("60, \(height)]") == true) }
+        script = [
+            "": [plate("60, 10]", "60, 12]"), says(undo), says("The plate is 10 mm thick again.")],
+            "Lid": [says(start(.worker, "Rim"), wait), says("The rim fits.")],
+            "Rim": [plate("60, 14]", "60, 16]"), says("The plate is 16 mm thick for the rim.")],
+        ]
+        try await play("Try a thicker plate", in: app)
+        thickness("10")
+        let write = ToolCall(id: "rim", name: "message_agent", input: ["agent": .number(Double(lid.id)), "text": "Make a rim that fits a plate of 14 mm."])
+        script[""] = [plate("60, 10]", "60, 14]"), says(write, wait), says(undo), says("The lid has a rim.")]
+        try await play("Give the lid a rim", in: app)
+        try await become { team.isIdle && !app.agent.isWorking && last(in: app) == "The lid has a rim." }
+        thickness("16")
+        print("team: alone beside a thread: took back its own: \(results[0]), left what came after: \(results[1]), the thread: \(lid.chat.last?.text ?? "nothing")") // lint: allow read by CI
     }
 
     /// Questions as the person sees them: open, answered, opened again, and settled by an agent.
@@ -372,7 +404,7 @@ enum DemoTeam {
         let look = ToolCall(id: "look", name: "look_at_model", input: ["from": "corner", "expecting": "The wall where the clasp goes, 3 mm thick."])
         script["Clasp"] = [
             says(tasks(0, "Look at the wall it goes on", "Shape the clasp", "Shape the spring behind it", "Check that a thumb opens it")),
-            says(tasks(2, "Look at the wall it goes on", "Shape the clasp", "Shape the spring behind it", "Check that a thumb opens it"), start(.inspector, "Wall", "Measure the wall."), start(.builder, "Spring", "Make the spring behind the clasp: 0.8 mm thick, 12 mm long."), wait),
+            says(tasks(2, "Look at the wall it goes on", "Shape the clasp", "Shape the spring behind it", "Check that a thumb opens it"), start(.checker, "Wall", "Measure the wall."), start(.worker, "Spring", "Make the spring behind the clasp: 0.8 mm thick, 12 mm long."), wait),
             says(wait),
         ]
         script["Wall"] = [says("The wall is 3 mm thick and flat.")]

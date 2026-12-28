@@ -20,6 +20,10 @@ struct TurnWork {
     var seen: [String: UInt64]?
     /// Counts its own changes.
     var changes = 0
+    /// What it changed in this turn beside others, the newest last, for `takeBack`.
+    var own: [ModelDocument.OwnChange] = []
+    /// Whether nobody else is at work, so that the newest change of all is the one that is meant.
+    var isAlone = false
 
     /// A size only holds for the values it was given for. The number of bodies outlives a slider, but not a change by
     /// another agent.
@@ -29,12 +33,31 @@ struct TurnWork {
         return expectation
     }
 
-    /// Note a change it has just made, before anybody else can make one. `revision` is the one before.
-    mutating func wrote(_ document: ModelDocument, after revision: UInt64) {
+    /// Note a change it has just made, before anybody else can make one. The rest is how the model was before it.
+    mutating func wrote(_ document: ModelDocument, after revision: UInt64, _ before: ModelDocument.Snapshot, _ versions: [String: UInt64]) {
         guard document.revision != revision else { return }
         changes += 1
         guard seen != nil else { return }
+        own.append(document.change(since: before, versions))
         for (name, version) in document.versions where version == document.revision { seen?[name] = version }
+    }
+}
+
+extension TurnWork {
+    /// Take back its own newest change. False when somebody has changed the same since, whose work would be lost.
+    mutating func takeBack(in document: ModelDocument) -> Bool {
+        guard let last = own.last, document.takes(last.names, seen: last.became) else { return false }
+        own.removeLast()
+        document.takeBack(last)
+        changes += 1
+        for name in last.names {
+            seen?[name] = document.versions[name]
+            // It is again what its change before that had left.
+            for place in own.indices where own[place].became[name] != nil && own[place].became[name] == last.was[name] {
+                own[place].became[name] = document.versions[name]
+            }
+        }
+        return true
     }
 }
 

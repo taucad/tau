@@ -884,7 +884,8 @@ final class AgentSession {
             team.stop()
             return false
         }
-        return topology != .solo || !team.isIdle
+        // The assistant alone can write to the threads there are, whether they are at work or not.
+        return topology != .solo || !team.isIdle || team.hasThreads
     }
 
     /// Whether other agents may have a part of a request. None may where nothing leaves the device.
@@ -1293,17 +1294,17 @@ final class AgentSession {
             )
             return try await app.reply(to: ask, from: pick, pack, in: self) { [weak self] text in self?.write(text) }
         }
+        let canSee = app.models.canSee(pick.model)
+        let tools = AgentTool.offered(to: .coordinator, in: team ?? AgentTopology.solo.rules, sees: canSee)
         if let team {
-            let tools = AgentTool.offered(to: .coordinator, in: team)
             return try await send(
                 Self.with(added, messages), to: pick, as: system(pack, words(for: .coordinator, in: team, pack), for: tools),
                 with: .array(tools.map(\.definition) + TeamTool.alone)
             ) { [weak self] text in self?.write(text) }
         }
-        let canSee = app.models.canSee(pick.model)
         return try await send(
             Self.with(added, messages), to: pick, as: system(pack, pack.instructions + [AgentRole.coordinator.brief(in: AgentTopology.solo.rules)]),
-            with: .array(((canSee ? AgentTool.definitions : AgentTool.definitionsWithoutPictures).array ?? []) + TeamTool.alone)
+            with: .array(tools.map(\.definition) + TeamTool.alone)
         ) { [weak self] text in self?.write(text) }
     }
 
@@ -1336,12 +1337,10 @@ final class AgentSession {
         let isLeading = team.map { roleLeads(topology: $0.topology, role: member.role.rawValue) } ?? false
         let screen: String? = switch member.role {
         case .coordinator: app.screenDescription(for: member.pick, in: self, isLeading: isLeading)
-        case .thread, .builder, .reader: self.document.map { document in
-            let brief = member.role == .builder ? app.kernelBrief(in: self).map { "\n\($0)" } ?? "" : ""
+        case .thread, .worker, .checker: self.document.map { document in
+            let brief = member.role == .worker ? app.kernelBrief(in: self).map { "\n\($0)" } ?? "" : ""
             return "<model_now>\n\(document.summary(withSource: !isLeading))\(brief)\n</model_now>"
         }
-        // It goes by what it sees.
-        case .inspector: nil
         }
         var blocks: [JSONValue] = screen.map { [["type": "text", "text": .string($0)]] } ?? []
         if let titles = team?.memoryTitles { blocks.append(titles) }
@@ -1363,13 +1362,12 @@ final class AgentSession {
         }
         #endif
         let pack = app.content.pack
-        var tools = AgentTool.offered(to: member.role, in: topology)
-        if !app.models.canSee(member.pick.model) { tools.removeAll { $0 == .lookAtModel } }
-        if member.added == nil { member.added = member.role == .inspector ? [] : await context(of: self.document?.project).blocks }
+        let tools = AgentTool.offered(to: member.role, in: topology, sees: app.models.canSee(member.pick.model))
+        if member.added == nil { member.added = await context(of: self.document?.project).blocks }
         let words = words(for: member.role, in: topology, pack)
         return try await send(
             Self.with(member.added ?? [], member.messages), to: member.pick, as: system(pack, words, for: tools),
-            with: .array(tools.map(\.definition) + TeamTool.definitions(of: member.role, in: topology, naming: app.models.offers(pack, in: own))), onText: onText
+            with: .array(tools.map(\.definition) + TeamTool.definitions(of: member.role, in: topology, others: team?.hasThreads == true, naming: app.models.offers(pack, in: own))), onText: onText
         )
     }
 

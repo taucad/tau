@@ -67,7 +67,13 @@ nonisolated enum TeamChoice: String, CaseIterable, Codable, Identifiable, Sendab
 
 /// The roles every topology names, by their place in it.
 nonisolated enum AgentRole: UInt8, CaseIterable, Codable, Sendable {
-    case coordinator, thread, builder, reader, inspector
+    case coordinator, thread, worker, checker
+
+    /// Projects from before had five. The third was a builder, and the last two, a reader and an inspector, are a checker.
+    init(from decoder: any Decoder) throws {
+        let place = try decoder.singleValueContainer().decode(UInt8.self)
+        self = Self(rawValue: place) ?? .checker
+    }
 
     /// Its name for the models and in the content pack.
     var name: String { "\(self)" }
@@ -77,37 +83,58 @@ nonisolated enum AgentRole: UInt8, CaseIterable, Codable, Sendable {
         switch self {
         case .coordinator: "Session"
         case .thread: "Thread"
-        case .builder: "Building"
-        case .reader: "Finding out"
-        case .inspector: "Checking"
+        case .worker: "Building"
+        case .checker: "Checking"
         }
     }
 
+    /// A conversation from before may still say one of the old names.
     init?(name: String) {
-        guard let role = Self.allCases.first(where: { $0.name == name }) else { return nil }
-        self = role
+        switch name {
+        case "builder": self = .worker
+        case "reader", "inspector": self = .checker
+        default:
+            guard let role = Self.allCases.first(where: { $0.name == name }) else { return nil }
+            self = role
+        }
+    }
+
+    /// Those one of this role may start.
+    func starts(in topology: Topology) -> [AgentRole] {
+        let starts = topology.roles[Int(rawValue)].starts
+        return Self.allCases.filter { starts & (1 << $0.rawValue) != 0 }
     }
 }
 
 extension AgentTool {
-    /// What an agent has to be allowed to run it.
-    var needs: Permission {
+    /// The tool as the core knows it. The core decides who has it.
+    nonisolated var kind: ToolKind {
         switch self {
-        case .lookAtModel: .look
-        case .readModel, .lookUpLibrary: .read
-        case .writeModel, .writeExactModel, .writeAssembly, .editModel, .setParameters, .writeFeatures, .undo: .change
-        case .createProject, .openProject, .renameProject, .pinProject, .show, .setAppearance, .setChoices, .setInstructions: .steer
+        case .createProject: .createProject
+        case .openProject: .openProject
+        case .renameProject: .renameProject
+        case .pinProject: .pinProject
+        case .writeModel: .writeModel
+        case .writeExactModel: .writeExactModel
+        case .writeAssembly: .writeAssembly
+        case .editModel: .editModel
+        case .lookUpLibrary: .lookUpLibrary
+        case .setParameters: .setParameters
+        case .readModel: .readModel
+        case .measureModel: .measureModel
+        case .lookAtModel: .lookAtModel
+        case .undo: .undo
+        case .show: .show
+        case .setAppearance: .setAppearance
+        case .setChoices: .setChoices
+        case .setInstructions: .setInstructions
+        case .writeFeatures: .writeFeatures
         }
     }
 
-    /// Those an agent of this role has. One that leads others has none that reads, looks at or changes the model.
-    static func offered(to role: AgentRole, in topology: Topology) -> [AgentTool] {
-        among(several: roleUses(topology: topology, role: role.rawValue))
-    }
-
-    /// Those of one agent among several. None of them can take a change back, because the newest one may be another's.
-    private static func among(several grants: UInt16) -> [AgentTool] {
-        allCases.filter { $0 != .writeFeatures && $0 != .undo && permits(grants: grants, needs: permissionBit(permission: $0.needs)) }
+    /// Those an agent of this role has. `sees` is whether its model takes pictures.
+    static func offered(to role: AgentRole, in topology: Topology, sees: Bool = true) -> [AgentTool] {
+        allCases.filter { toolOffered(topology: topology, role: role.rawValue, sees: sees, others: false, tool: $0.kind) }
     }
 }
 
@@ -137,13 +164,23 @@ nonisolated enum TeamTool: String, CaseIterable, Sendable {
         }
     }
 
-    var needs: Permission {
+    /// The tool as the core knows it. The core decides who has it.
+    var kind: ToolKind {
         switch self {
-        case .startAgent, .wait, .stopAgent, .resolveThread, .renameAgent: .start
-        case .messageAgent, .listAgents, .readAgent, .answerQuestion, .passQuestion: .message
-        case .askPerson: .ask
-        // The core gives this to every agent, whatever its role.
-        case .writeMemory, .readMemory, .setTasks: .note
+        case .startAgent: .startAgent
+        case .messageAgent: .messageAgent
+        case .listAgents: .listAgents
+        case .readAgent: .readAgent
+        case .wait: .wait
+        case .stopAgent: .stopAgent
+        case .resolveThread: .resolveThread
+        case .renameAgent: .renameAgent
+        case .askPerson: .askPerson
+        case .answerQuestion: .answerQuestion
+        case .passQuestion: .passQuestion
+        case .writeMemory: .writeMemory
+        case .readMemory: .readMemory
+        case .setTasks: .setTasks
         }
     }
 
@@ -279,28 +316,20 @@ nonisolated enum TeamTool: String, CaseIterable, Sendable {
         }
     }
 
-    /// What an agent of this role is offered, in the same words every time. `models` are those it may name for another.
-    static func definitions(of role: AgentRole, in topology: Topology, naming models: [ContentPack.Route]) -> [JSONValue] {
-        let rule = topology.roles[Int(role.rawValue)]
-        let uses = roleUses(topology: topology, role: role.rawValue)
-        let starts = AgentRole.allCases.filter { rule.starts & (1 << $0.rawValue) != 0 }
-        return allCases.filter { tool in
-            // The core keeps it for those that rest on a question. The coordinator ends its turn with one.
-            if tool == .askPerson, role == .coordinator { return true }
-            guard permits(grants: uses, needs: permissionBit(permission: tool.needs)) else { return false }
-            if tool == .askPerson { return true }
-            // The person follows the coordinator by its conversation.
-            if tool == .setTasks { return role != .coordinator }
-            if memory.contains(tool) { return true }
-            // An agent that starts nobody has nobody to wait for.
-            return !starts.isEmpty || tool == .messageAgent && role != .coordinator
-        }
-        .map { $0.definition(starts, models) }
+    /// Those an agent of this role has. `others` is whether the project has threads that one who starts nobody can write to.
+    static func offered(to role: AgentRole, in topology: Topology, others: Bool = false) -> [TeamTool] {
+        allCases.filter { toolOffered(topology: topology, role: role.rawValue, sees: true, others: others, tool: $0.kind) }
+    }
+
+    /// The same as they are sent, in the same words every time. `models` are those it may name for another.
+    static func definitions(of role: AgentRole, in topology: Topology, others: Bool = false, naming models: [ContentPack.Route] = []) -> [JSONValue] {
+        let starts = role.starts(in: topology)
+        return offered(to: role, in: topology, others: others).map { $0.definition(starts, models) }
     }
 
     static let memory = [writeMemory, readMemory]
 
-    /// What the assistant alone is offered beside its own tools.
+    /// What the assistant is offered beside its own tools while the project has no sessions, and before there is a project.
     static let alone = ([askPerson] + memory).map { $0.definition() }
 
     /// As it is sent to a model.

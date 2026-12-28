@@ -10,10 +10,15 @@ extension Team {
     /// The longest part of one message that another agent reads.
     private static let longest = 3_000
 
+    /// Whether there are threads, which the assistant can write to also when it starts nobody.
+    var hasThreads: Bool { members.contains { $0.role == .thread } }
+
     /// Whom an agent may write to besides the one that started it: those it started and, for a thread, the threads beside it.
+    /// A worker that has finished is started again for that, so it is not among them where its starter works alone.
     func reach(of member: TeamMember) -> [TeamMember] {
         let beside = member.role == .thread ? sessions(of: member.starter).filter { $0.role == .thread && $0 !== member } : []
-        return sessions(of: member.id) + beside
+        let starts = member.role.starts(in: topology)
+        return sessions(of: member.id).filter { $0.role == .thread || $0.aside == nil || starts.contains($0.role) } + beside
     }
 
     /// One that was started for the same work before, going by its title.

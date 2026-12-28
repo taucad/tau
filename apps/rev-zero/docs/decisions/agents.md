@@ -10,7 +10,7 @@ The assistant alone keeps the loop it had, in `AgentSession`. It is also what a 
 
 ## D88: Among several agents a change is refused only when something it writes was changed since its agent read it
 
-The assistant alone is refused after any change by the person, because it is cheap to look again. Two builders that change different files would refuse each other all the time that way. So the document keeps a version for each file and each value, and `change_lands` compares only those that are written.
+The assistant alone is refused after any change by the person, because it is cheap to look again. Two workers that change different files would refuse each other all the time that way. So the document keeps a version for each file and each value, and `change_lands` compares only those that are written.
 
 ## D89: Earlier turns of a thread are plain words, as they are for the assistant alone
 
@@ -137,11 +137,11 @@ For several agents it is one more reason to pause in the core, `Held`. The perso
 
 With Workers and Threads the assistant had every tool, and its instructions asked it to share the work out. So it could just as well do the work itself, or look at the model again after each report, while the person waited for it. Now the tools follow from the role. A role that can start others leads, and has no tool that reads the model's text, looks at it, measures it or changes it. That follows from `starts` in the topology, so a team that is added later cannot say otherwise. The core refuses such a call and the app does not offer the tool. The grants stay as they were, because they are what a role may hand on (D75).
 
-| Team    | Leads                                                                          | Works on the model               |
-| ------- | ------------------------------------------------------------------------------ | -------------------------------- |
-| Solo    | nobody                                                                         | the assistant                    |
-| Workers | the assistant                                                                  | builders, readers and inspectors |
-| Threads | the assistant leads threads and has workers for small things, threads lead too | builders, readers and inspectors |
+| Team    | Leads                                                                          | Works on the model   |
+| ------- | ------------------------------------------------------------------------------ | -------------------- |
+| Solo    | nobody                                                                         | the assistant        |
+| Workers | the assistant                                                                  | workers and checkers |
+| Threads | the assistant leads threads and has workers for small things, threads lead too | workers and checkers |
 
 One that leads still reads the size, the parts and the parameter values, because without them it could not tell what a request is about. It steers the app: it opens, names and pins projects, and keeps the project memory. The app still measures the whole model at the end by itself, with no model asked, and one that leads has each finding corrected by the agent that made the part.
 
@@ -159,8 +159,37 @@ Every other agent takes what `start_agent` names for it, a model, an effort or b
 
 ## D240: Every agent has the project memory, and every session keeps a task list
 
-The memory was a permission of a role, so an inspector had none, and Solo had none either. Now the core gives it to every role in every topology (`ALWAYS`), so no team that is added later can leave it out. An inspector still goes by what it sees, but it learns what was settled, such as a size the person chose. The assistant alone reads and writes the same memory, which is saved with the project and shown in the list of sessions.
+The memory was a permission of a role, so an inspector (now a checker, D243) had none, and Solo had none either. Now the core gives it to every role in every topology (`ALWAYS`), so no team that is added later can leave it out. It still goes by what it sees, but it learns what was settled, such as a size the person chose. The assistant alone reads and writes the same memory, which is saved with the project and shown in the list of sessions.
 
 A model on this device has room for a few tools only. It gets the newest entries with the request, up to 1,200 characters, and cannot write any.
 
 The task list needed the permission to look at the model. D236 took that from threads, and the list went with it. It needs no permission of a role any more. The assistant in the main conversation has none, because the person follows it by what it says.
+
+## D243: One worker and one checker do the work, and the core says who has which tool
+
+There were three roles for the work on the model: a builder, a reader and an inspector. The one that leads had to pick the right one, and a wrong pick could not be put right by the agent itself: a reader found the fault and had no tool for it, and an inspector whose model takes no pictures had no tool at all. Now there are two.
+
+- A **worker** can do everything to the model. Its task says what the work is.
+- A **checker** has the same tools but none that changes the model, so its report is about what was there. It reads the model's text, which an inspector could not.
+
+Both have `measure_model`, which gives sizes and faults in words. So a checker can check whatever its model can see.
+
+Which tool an agent has is one function in the core (`offers`). Before, the core knew permissions, and the app turned them into tools with exceptions of its own that no proof saw. Now the app has no such rule. What is proved, for the teams that ship and where it says so for any other:
+
+- An agent is offered only tools that the machine lets it run, in any team and any tree.
+- Who has which tool, tool by tool, with and without pictures.
+- Whoever can change the model can also read it, measure it and take a change back. Whoever leads can start somebody for each thing it cannot do itself.
+- Whoever can wait can also write to the one it waits for, read it and stop it.
+- Nobody waits for ever. There are two ways to wait. An agent rests until one it started reports, which always lies in a layer below and is at work, so that there is no ring. Or its `start_agent` waits for a free place, and only while somebody outside that queue goes on (`place_comes`). Otherwise it hears that there is no place.
+
+The proofs begin where the core ends. That a model answers, that a tool comes to its end and that the app carries out what it owes is not part of them. A model that asks for the same thing again and again is stopped by the person.
+
+Two ways to get stuck were found by this. In Solo the assistant could rest for a thread that itself waited for a place, and the app took the assistant for somebody who would soon be done. And an agent that waited for a thread that works for the person alone, and so reports to nobody else, was asked again at once, without end.
+
+A project from before is carried over as it stands (`tree_carried`), also with agents at work: a builder is a worker, a reader and an inspector are checkers. The content pack keeps the three old roles for apps that still ask for them.
+
+## D244: Solo reaches the threads there are, and everyone takes back only their own change
+
+In Solo the assistant starts nobody, and for that it also had no tool to write to threads that the project already has. When a project has threads, a request in Solo now goes the way of the other teams: the assistant does the work itself, and can write to a thread, read it, wait for it, answer it and stop it. It does not lead for that, so it keeps its tools for the model. A worker that has finished is not reached, because writing to it would start it again.
+
+In a team nobody could undo, because the newest change may be somebody else's. Now `undo` there takes back the newest change of the agent that asks, since it was last spoken to, and only while nobody has changed the same file or value since (`change_lands`). It puts back what that change wrote and leaves the rest, as a change of its own that the person can undo. When nobody else is at work and the agent has changed nothing yet, the newest change of all is meant, as when a person asks for it.

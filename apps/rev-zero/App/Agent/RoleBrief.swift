@@ -27,9 +27,8 @@ nonisolated extension AgentRole {
         switch self {
         case .coordinator: "the assistant the person talks with"
         case .thread: "a thread"
-        case .builder: "a builder"
-        case .reader: "a reader"
-        case .inspector: "an inspector"
+        case .worker: "a worker"
+        case .checker: "a checker"
         }
     }
 
@@ -37,12 +36,12 @@ nonisolated extension AgentRole {
     private func part(in topology: Topology, isReader: Bool) -> String {
         let uses = roleUses(topology: topology, role: rawValue)
         func can(_ permission: Permission) -> Bool { permits(grants: uses, needs: permissionBit(permission: permission)) }
-        let deeds: [(Permission, String)] = [(.change, "change the model"), (.read, "read its text"), (.look, "look at or measure it")]
+        let deeds: [(Permission, String)] = [(.change, "change the model"), (.read, "read the model's text"), (.read, "measure it"), (.look, "look at it")]
         let does = deeds.filter { can($0.0) }.map(\.1)
         guard roleLeads(topology: topology, role: rawValue) else {
             return "\(isReader ? "do the work yourself and start" : "does the work itself and starts") nobody. \(isReader ? "You" : "It") can \(Self.list(does, "and"))."
         }
-        let starts = Self.list(started(in: topology).map(\.called), "or")
+        let starts = Self.list(starts(in: topology).map(\.called), "or")
         let cannot = Self.list(deeds.filter { !can($0.0) }.map(\.1), "or")
         return "only \(isReader ? "lead. You" : "leads. It") can start \(starts), and \(isReader ? "have" : "has") no tool to \(cannot)."
     }
@@ -52,16 +51,11 @@ nonisolated extension AgentRole {
         words.count < 2 ? words.joined() : "\(words.dropLast().joined(separator: ", ")) \(last) \(words.last ?? "")"
     }
 
-    private func started(in topology: Topology) -> [AgentRole] {
-        let starts = topology.roles[Int(rawValue)].starts
-        return Self.allCases.filter { starts & (1 << $0.rawValue) != 0 }
-    }
-
     /// These and everyone they can start, in the order of their layers.
     private static func reachable(from first: Set<AgentRole>, in topology: Topology) -> [AgentRole] {
         var all = first
         // An agent starts only roles of a greater layer, and these are in that order.
-        for role in allCases where all.contains(role) { all.formUnion(role.started(in: topology)) }
+        for role in allCases where all.contains(role) { all.formUnion(role.starts(in: topology)) }
         return allCases.filter(all.contains)
     }
 }

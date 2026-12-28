@@ -475,11 +475,11 @@ private struct SessionMenu: View {
             Section(session.title) {
                 if !session.tasks.isEmpty {
                     Button { app.drawer = .tasks(session) } label: {
-                        Label("Tasks", systemImage: "checklist")
+                        Label("Tasks", systemImage: "list.bullet.clipboard")
                         Text("\(session.tasks.count { $0.state == .done }) of \(session.tasks.count) done")
                     }
                 }
-                Button("All \(team.word.many)", systemImage: "list.bullet.indent") { app.drawer = .sessions }
+                Button("All \(team.word.many)", systemImage: "checklist") { app.drawer = .sessions }
             }
             Section {
                 Button("Rename", systemImage: "pencil") {

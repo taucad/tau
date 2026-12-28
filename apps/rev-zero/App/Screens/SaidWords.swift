@@ -107,6 +107,13 @@ nonisolated extension URL {
 }
 
 nonisolated extension String {
+    /// What fits a small card: of an answer with headings only what stands before them, which says the most important.
+    var opening: String {
+        let groups = SaidGroup.all(in: self)
+        guard groups.count > 1, let first = groups.first, first.heading == nil else { return withoutSessionLinks }
+        return first.lines.map(\.words).joined(separator: "\n").withoutSessionLinks
+    }
+
     /// While an answer is still being given, a link at its end may be half there. Its words are shown and its address is not.
     var withoutHalfLink: String {
         replacing(/\[([^\[\]]*)(?:\](?:\([^)]*)?)?$/) { String($0.output.1) }

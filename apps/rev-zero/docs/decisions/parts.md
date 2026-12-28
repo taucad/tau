@@ -19,7 +19,7 @@ What sits several times _inside_ one file of an assembly is one part.
 
 "Bolt 1" to "Bolt 4" are a bolt, and "Finger" and "Other finger" are a finger. When nothing is shared the first name speaks for all, and opening the row shows every name.
 
-## D213: A tap on a row selects every copy, and a tap in the model selects one
+## D213: A tap on a row stands for every copy, and a tap in the model selects one
 
 The row stands for all of them, and the finger on the model for the one it touches. That opens the row, so that the list shows which one it is. Only one copy turns in the list, so eight bolts cost as much to draw as one.
 
@@ -41,3 +41,11 @@ A module from another file is one part, whatever it holds. The evaluator says wh
 - Replicad: in OpenCascade a moved shape is another place for the same topology. `cpp/kernel.cpp` follows the steps behind a part back to where its topology was made, through mirrors too. A compound that a script put together is taken apart if one of its shapes is in the model again. Turning the crank of the V8 engine then makes no triangles at all.
 
 A shape that is modelled again in another place has no such link, and its triangles are made again. It is still counted with its like, by measure (D211).
+
+## D223: A tap on a row shows its parts alone
+
+The rest of the model goes, what was tapped fills the view, and a button at the bottom leads back. For "Bolt × 8" that is all eight where they stand, and for one of its copies that one. A second tap on the row leads back too. A tap in the model still only selects, since a finger lands there by chance.
+
+It is a scene like any other (`App/Model/Excerpt.swift`): the instances that belong to it with the meshes they already have, and a glide from the scene before. So nothing is built, a slider moves the part while it stands alone, and the room shows the same. If a change leaves none of the parts, the whole model is back. If there are more or fewer copies than before, a row that was shown whole still is.
+
+The list stays open, so that one part after another can be looked at. What is saved, exported, measured and shown to the assistant is always the whole model. The assistant is told what is alone, and `show` takes a part for the same thing.

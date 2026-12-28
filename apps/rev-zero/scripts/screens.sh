@@ -152,6 +152,8 @@ said() {
     # The conversation opens and closes while the assistant works.
     working) grep -q '^working: true, over the model: nothing$' "$log" && grep -q '^activity: Thinking, said in the conversation: false$' "$log" ;;
     working-conversation) grep -q '^working: true, over the model: conversation$' "$log" && grep -q '^activity: Thinking, said in the conversation: true$' "$log" ;;
+    # What was asked without a project is in the conversation of the new one from its start.
+    started) grep -Fxq 'started: working: true, said: Make a desk tidy with a pen cup and a tray' "$log" ;;
     # More can be written while the assistant works, and waits in sight once it is sent.
     working-typing) grep -Fxq 'working: true, written: And make the cup a little taller' "$log" ;;
     working-waiting) grep -Fxq 'waiting: And make the cup a little taller' "$log" ;;
@@ -239,6 +241,9 @@ if wants dark; then views dark preview-list preview-landed; fi
 # The search, the filter and the picking of several on the page of projects.
 if wants phone; then views light projects-search projects-nothing projects-filter projects-pick; fi
 if wants dark; then views dark projects-search projects-pick; fi
+# A project the assistant has just made, while it goes on.
+if wants phone; then views light started; fi
+if wants dark; then views dark started; fi
 # Several projects at work at the same time.
 if wants phone; then views light together projects-working projects-working-list; fi
 if wants dark; then views dark projects-working projects-working-list; fi

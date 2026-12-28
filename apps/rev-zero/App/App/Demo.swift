@@ -426,8 +426,13 @@ enum Demo {
         }
         // The middle of the fourth field of the top row (`StillCamera`), which is as tall as the screen.
         let (width, height) = (Double(picture.width), Double(picture.height))
-        let place = Int(height / 12) * picture.bytesPerRow + Int(width / 2 - height / 12) * 4
-        print("room-fast: camera colour \(bytes[place + 2]) \(bytes[place + 1]) \(bytes[place])") // lint: allow read by CI
+        func colour(across: Double, down: Double) -> String {
+            let place = Int(down) * picture.bytesPerRow + Int(across) * 4
+            return "\(bytes[place + 2]) \(bytes[place + 1]) \(bytes[place])"
+        }
+        print("room-fast: camera colour \(colour(across: width / 2 - height / 12, down: height / 12))") // lint: allow read by CI
+        // The plate between the arm's two bars, which is orange.
+        print("room-fast: arm colour \(colour(across: width * 0.493, down: height * 0.34))") // lint: allow read by CI
         print(Report(log: app.measurements.log).text) // lint: allow read by CI
     }
 

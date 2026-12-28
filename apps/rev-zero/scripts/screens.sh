@@ -344,6 +344,9 @@ if wants room; then
   grep -A3 '^room-fast: \|^Graphics work' "$out/room-fast-light.log" || true
   awk '/^room-fast: camera colour/ { ok = ($4-188)^2 < 10 && ($5-107)^2 < 10 && ($6-79)^2 < 10 } END { exit !ok }' "$out/room-fast-light.log" ||
     { echo "The fast room changes the camera's colours"; failed=1; }
+  awk '/^room-fast: arm colour/ { ok = $4 > 90 && $4 > $6 + 40 } END { exit !ok }' "$out/room-fast-light.log" ||
+    { echo 'The model has no light in the fast room'; failed=1; }
+  grep -q '^Last picture turned: ' "$out/room-fast-light.log" || { echo 'The fast room shows nothing between two camera pictures'; failed=1; }
   # The arm on a floor, worked by hands. Nothing but a finger or the floor may move its foot.
   shoot room-check light || failed=1
   grep '^room: ' "$out/room-check-light.log" || failed=1

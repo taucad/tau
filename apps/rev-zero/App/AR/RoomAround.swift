@@ -1,4 +1,5 @@
 import Metal
+import os
 import RealityKit
 import UIKit
 
@@ -81,7 +82,15 @@ final class RoomAround {
               let flat = CGImage(
                   width: Self.width, height: Self.height, bitsPerComponent: 16, bitsPerPixel: 64, bytesPerRow: Self.width * 8, space: space,
                   bitmapInfo: CGBitmapInfo(rawValue: layout), provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent
-              ), let light = try? await EnvironmentResource(equirectangular: flat), !Task.isCancelled else { return }
-        onLight?(light)
+              ) else { return }
+        do {
+            let light = try await EnvironmentResource(equirectangular: flat)
+            if !Task.isCancelled { onLight?(light) }
+        } catch {
+            Logger(subsystem: "com.taucad.revzero", category: "room").error("No light of the room: \(error, privacy: .public)")
+            #if DEBUG
+            print("room-fast: no light: \(error)") // lint: allow read by CI
+            #endif
+        }
     }
 }

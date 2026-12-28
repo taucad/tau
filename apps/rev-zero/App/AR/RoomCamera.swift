@@ -352,6 +352,7 @@ final class RoomCamera {
     @ObservationIgnored var moment: () -> RoomMoment = { RoomMoment() }
     /// Drawn by `RoomScreen` over a camera picture of its own making, instead of by the system.
     @ObservationIgnored var screen: RoomScreen?
+    @ObservationIgnored var around: RoomAround?
     @ObservationIgnored var size = CGSize(width: 400, height: 800)
     /// `nil` before a surface is found.
     @ObservationIgnored var floorHeight: Float? = -0.35

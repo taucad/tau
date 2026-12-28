@@ -110,7 +110,7 @@ describe('repository version gateway', () => {
     expect(response.status).toBe(200);
     expect(response.headers.get('cache-control')).toContain('immutable');
     const bytes = new Uint8Array(gunzipSync(await response.arrayBuffer()));
-    const objects = await readGitObjects(bytes);
+    const objects = await readGitObjects(bytes, version);
     const files = openGitVersion(objects, { version, root: 'house' });
     expect(files.map((file) => [file.path, new TextDecoder().decode(file.content)])).toEqual([
       ['main.scad', model],

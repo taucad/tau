@@ -29,7 +29,9 @@ export type GitVersionPlan = {
 
 // eslint-disable-next-line @typescript-eslint/naming-convention -- the platform's own option name.
 const strictText = { fatal: true, ignoreBOM: true } as const;
-const nameBytes = 20;
+/** The digits of a name, by the hash that made it. */
+const nameDigits = { 'SHA-1': 40, 'SHA-256': 64 } as const;
+type GitHash = keyof typeof nameDigits;
 /** A frame's kind and length take fewer bytes than this. */
 const frameHeaderMaxBytes = 32;
 /** Folders one version may hold, so that folders holding nothing but folders end too. */
@@ -63,18 +65,20 @@ export const frameGitObject = ({ kind, body }: GitObject): Uint8Array<ArrayBuffe
   return frame;
 };
 
-const nameOfFrame = async (frame: Uint8Array<ArrayBuffer>): Promise<string> =>
-  toHex(new Uint8Array(await crypto.subtle.digest('SHA-1', frame)));
+/** The hash a version is named with: GitHub's names are SHA-1, Tau's are SHA-256. */
+const hashOf = (version: string): GitHash => (version.length === nameDigits['SHA-256'] ? 'SHA-256' : 'SHA-1');
 
 /**
- * Read a version's objects and name each by its own bytes.
+ * Read a version's objects and name each by its own bytes, with the hash that names the version.
  *
  * @param bytes - Framed objects, one after another.
+ * @param version - The version asked for.
  * @returns The objects, by the names computed here.
  * @throws {ShareError} `SHARE_ARTIFACT_INVALID` when the bytes are not whole objects.
  * @public
  */
-export const readGitObjects = async (bytes: Uint8Array<ArrayBuffer>): Promise<GitObjects> => {
+export const readGitObjects = async (bytes: Uint8Array<ArrayBuffer>, version: string): Promise<GitObjects> => {
+  const hash = hashOf(version);
   const objects = new Map<string, GitObject>();
   let at = 0;
   while (at < bytes.byteLength) {
@@ -89,7 +93,7 @@ export const readGitObjects = async (bytes: Uint8Array<ArrayBuffer>): Promise<Gi
       return failMismatch();
     }
     // oxlint-disable-next-line no-await-in-loop -- one object at a time keeps one copy in the digest.
-    const name = await nameOfFrame(bytes.subarray(at, end));
+    const name = toHex(new Uint8Array(await crypto.subtle.digest(hash, bytes.subarray(at, end))));
     objects.set(name, { kind: match.groups!['kind'] as GitObjectKind, body: bytes.subarray(bodyAt, end) });
     at = end;
   }
@@ -98,7 +102,8 @@ export const readGitObjects = async (bytes: Uint8Array<ArrayBuffer>): Promise<Gi
 
 type TreeEntry = { readonly mode: string; readonly segment: string; readonly name: string };
 
-const readTree = (body: Uint8Array<ArrayBuffer>): readonly TreeEntry[] => {
+const readTree = (body: Uint8Array<ArrayBuffer>, hash: GitHash): readonly TreeEntry[] => {
+  const nameBytes = nameDigits[hash] / 2;
   const entries: TreeEntry[] = [];
   let at = 0;
   while (at < body.byteLength) {
@@ -143,12 +148,11 @@ export const planGitVersion = (
   target: { readonly version: string; readonly root: string },
 ): GitVersionPlan => {
   const trail = new Set([target.version]);
+  const hash = hashOf(target.version);
   const commit = objects.get(target.version);
-  const tree =
-    commit?.kind === 'commit'
-      ? /^tree (?<name>[0-9a-f]{40})\n/u.exec(new TextDecoder('latin1').decode(commit.body.subarray(0, 46)))
-      : undefined;
-  if (!tree) {
+  const head = commit?.kind === 'commit' ? new TextDecoder('latin1').decode(commit.body.subarray(0, 70)) : '';
+  const top = /^tree (?<name>[0-9a-f]+)\n/u.exec(head)?.groups?.['name'];
+  if (top?.length !== nameDigits[hash]) {
     return failMismatch();
   }
   const entriesOf = (name: string): readonly TreeEntry[] => {
@@ -157,9 +161,9 @@ export const planGitVersion = (
       return failMismatch();
     }
     trail.add(name);
-    return readTree(object.body);
+    return readTree(object.body, hash);
   };
-  let folder = tree.groups!['name']!;
+  let folder = top;
   for (const segment of target.root === '' ? [] : target.root.split('/')) {
     const next = entriesOf(folder).find((entry) => entry.segment === segment);
     if (next?.mode !== '40000') {

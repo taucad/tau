@@ -1,18 +1,25 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
+import { projectIdSchema } from '@taucad/project-core/project-id';
 import { projectManifestSchemaUrl } from '@taucad/types';
 import { createShareArchive, shareArtifactCodec } from '#artifact.js';
 import { frameGitObject } from '#git-objects.js';
 import type { GitObject, GitObjectKind } from '#git-objects.js';
 import { formatGitReference } from '#git-reference.js';
+import type { GitReference } from '#git-reference.js';
 import { gitShareProvider } from '#git.js';
 
 const encode = (text: string): Uint8Array<ArrayBuffer> => new TextEncoder().encode(text);
 
-const createHistory = () => {
+type Place = GitReference['place'];
+const github: Place = { host: 'github', repositoryId: 42 };
+const tau: Place = { host: 'tau', projectId: projectIdSchema.parse('proj_0123456789abcdefghijk') };
+const hashOf = { github: 'sha1', tau: 'sha256' } as const;
+
+const createHistory = (place: Place) => {
   const objects = new Map<string, GitObject>();
   const add = (kind: GitObjectKind, body: Uint8Array<ArrayBuffer>): string => {
-    const name = createHash('sha1').update(frameGitObject({ kind, body })).digest('hex');
+    const name = createHash(hashOf[place.host]).update(frameGitObject({ kind, body })).digest('hex');
     objects.set(name, { kind, body });
     return name;
   };
@@ -28,7 +35,7 @@ const createHistory = () => {
   const commit = (root: string): string =>
     add('commit', encode(`tree ${root}\nauthor A <a@tau.test> 0 +0000\ncommitter A <a@tau.test> 0 +0000\n\nOne\n`));
   const blob = (text: string): string => add('blob', encode(text));
-  return { objects, blob, tree, commit };
+  return { place, objects, blob, tree, commit };
 };
 
 const manifest = JSON.stringify({
@@ -39,8 +46,11 @@ const manifest = JSON.stringify({
   assets: { main: { entryPath: 'main.ts' } },
 });
 
-const createProject = (...more: ReadonlyArray<readonly [mode: string, segment: string, name: string]>) => {
-  const history = createHistory();
+const createProject = (
+  place: Place = github,
+  ...more: ReadonlyArray<readonly [mode: string, segment: string, name: string]>
+) => {
+  const history = createHistory(place);
   const project = history.tree([
     ...more,
     ['100644', 'main.ts', history.blob('export default 1;')],
@@ -56,14 +66,18 @@ const createProject = (...more: ReadonlyArray<readonly [mode: string, segment: s
 };
 
 const open = async (
-  { objects, version }: { readonly objects: ReadonlyMap<string, GitObject>; readonly version: string },
+  {
+    place,
+    objects,
+    version,
+  }: { readonly place: Place; readonly objects: ReadonlyMap<string, GitObject>; readonly version: string },
   options: { readonly root?: string; readonly change?: (sent: GitObject[]) => GitObject[] } = {},
 ) => {
   const sent = options.change?.([...objects.values()]) ?? [...objects.values()];
   const body = new Uint8Array(Buffer.concat(sent.map((object) => frameGitObject(object))));
   const fetch = vi.fn<typeof globalThis.fetch>(async () => new Response(body));
   const reference = formatGitReference({
-    place: { host: 'github', repositoryId: 42 },
+    place,
     version,
     root: options.root ?? 'birdhouse',
   });
@@ -92,31 +106,33 @@ const open = async (
 const textOf = ({ body }: GitObject): string => new TextDecoder().decode(body);
 
 describe('git share provider', () => {
-  it('should open the folder of the version the link names', async () => {
-    const files = await open(createProject());
-    expect(Object.keys(files)).toEqual(['main.ts', 'tau.json']);
-    expect(files['main.ts']).toBe('export default 1;');
-  });
+  describe.each([github, tau])('a version kept at $host', (place) => {
+    it('should open the folder of the version the link names', async () => {
+      const files = await open(createProject(place));
+      expect(Object.keys(files)).toEqual(['main.ts', 'tau.json']);
+      expect(files['main.ts']).toBe('export default 1;');
+    });
 
-  it.each([
-    ['a file', 'export default 1;', 'export default 2;'],
-    ['the project details', 'Birdhouse', 'Birdcages'],
-    ['the commit', 'One', 'Two'],
-  ])('should refuse the version when one byte of %s changed', async (_name, before, after) => {
-    const change = (sent: GitObject[]): GitObject[] =>
-      sent.map((object) =>
-        object.kind !== 'tree' && textOf(object).includes(before)
-          ? { ...object, body: encode(textOf(object).replace(before, after)) }
-          : object,
-      );
-    await expect(open(createProject(), { change })).rejects.toMatchObject({
-      code: 'SHARE_ARTIFACT_INVALID',
-      message: 'What arrived is not the version this link names.',
+    it.each([
+      ['a file', 'export default 1;', 'export default 2;'],
+      ['the project details', 'Birdhouse', 'Birdcages'],
+      ['the commit', 'One', 'Two'],
+    ])('should refuse the version when one byte of %s changed', async (_name, before, after) => {
+      const change = (sent: GitObject[]): GitObject[] =>
+        sent.map((object) =>
+          object.kind !== 'tree' && textOf(object).includes(before)
+            ? { ...object, body: encode(textOf(object).replace(before, after)) }
+            : object,
+        );
+      await expect(open(createProject(place), { change })).rejects.toMatchObject({
+        code: 'SHARE_ARTIFACT_INVALID',
+        message: 'What arrived is not the version this link names.',
+      });
     });
   });
 
   it('should refuse another whole version sent in its place', async () => {
-    const other = createProject(['100644', 'extra.ts', '0'.repeat(40)]);
+    const other = createProject(github, ['100644', 'extra.ts', '0'.repeat(40)]);
     await expect(open(createProject(), { change: () => [...other.objects.values()] })).rejects.toMatchObject({
       message: 'What arrived is not the version this link names.',
     });
@@ -138,13 +154,13 @@ describe('git share provider', () => {
     ['a link to another file', '120000'],
     ['another repository', '160000'],
   ])('should refuse a folder that holds %s', async (_name, mode) => {
-    await expect(open(createProject([mode, 'elsewhere', '1'.repeat(40)]))).rejects.toMatchObject({
+    await expect(open(createProject(github, [mode, 'elsewhere', '1'.repeat(40)]))).rejects.toMatchObject({
       code: 'SHARE_ARTIFACT_INVALID',
     });
   });
 
   it('should leave out what Tau keeps for itself and keep saved values', async () => {
-    const history = createHistory();
+    const history = createHistory(github);
     const values = history.tree([['100644', 'main.ts.json', history.blob('{}')]]);
     const own = history.tree([
       ['100644', 'chat.json', history.blob('private')],
@@ -162,7 +178,7 @@ describe('git share provider', () => {
   });
 
   it('should end on folders that hold only folders', async () => {
-    const history = createHistory();
+    const history = createHistory(github);
     let folder = history.tree([]);
     for (let depth = 0; depth < 40; depth += 1) {
       folder = history.tree([

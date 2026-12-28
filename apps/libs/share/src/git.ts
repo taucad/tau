@@ -35,7 +35,9 @@ export const gitShareProvider: ShareProvider = {
     url.searchParams.set('reference', reference);
     let response: Response;
     try {
-      response = await context.fetch(url, { credentials: 'omit', signal });
+      /* Tau answers for a private project to the people it is shared with, so it has to know who asks. */
+      const credentials = target.place.host === 'tau' ? 'include' : 'omit';
+      response = await context.fetch(url, { credentials, signal });
     } catch (error) {
       if (error instanceof Error && error.name === 'AbortError') {
         throw error;
@@ -45,7 +47,9 @@ export const gitShareProvider: ShareProvider = {
     if (response.status === 404) {
       throw new ShareError(
         'SHARE_PROVIDER_UNAVAILABLE',
-        'This version is not on GitHub, or its repository is private.',
+        target.place.host === 'tau'
+          ? 'This version is not in Tau, or its project is not shared with you.'
+          : 'This version is not on GitHub, or its repository is private.',
       );
     }
     if (response.status === 413) {
@@ -57,7 +61,10 @@ export const gitShareProvider: ShareProvider = {
     if (!response.ok) {
       throw new ShareError('SHARE_PROVIDER_UNAVAILABLE', 'This version could not be loaded. Try again.');
     }
-    const objects = await readGitObjects(await readBounded(response, { maxBytes: gitVersionMaxBytes, signal }));
+    const objects = await readGitObjects(
+      await readBounded(response, { maxBytes: gitVersionMaxBytes, signal }),
+      target.version,
+    );
     const packed = await context.artifactCodec.pack(repositoryProjectSnapshot(openGitVersion(objects, target)), signal);
     return context.artifactCodec.openArchive(packed.archive, signal);
   },

@@ -277,6 +277,22 @@ said() {
         && grep -Fxq 'before: read again: true, the record names nothing: true' "$log" \
         && grep -Fxq 'before: newer: left as it is' "$log"
       ;;
+    # Versions are recorded by themselves: not while a finger is on a slider, once for a whole drag, and on closing. Git reads
+    # them, and what was said is in none.
+    project-versions)
+      grep '^versions: ' "$log" || true
+      local copy; copy="$(xcrun simctl get_app_container "$device" "$bundle" data)/Documents/versions"
+      git -C "$copy" log --reverse --format='%s | %an' HEAD || { ls -a "$copy" "$copy/.git"; return 1; }
+      git -C "$copy" ls-tree -r --name-only HEAD
+      grep -Fxq 'versions: recorded true, while held false, after it true' "$log" \
+        && grep -Fxq 'versions: on closing true' "$log" \
+        && git -C "$copy" fsck --strict --full \
+        && [ "$(git -C "$copy" log --reverse --format=%s HEAD | head -4 | tr '\n' ';')" = "Start;First version;Change the values;Change the project's description;" ] \
+        && [ "$(git -C "$copy" ls-tree -r --name-only HEAD | tr '\n' ' ')" = '.tau/parameters/main.scad.json main.scad tau.json ' ] \
+        && ! git -C "$copy" grep -q 'Nobody else' $(git -C "$copy" rev-list HEAD)
+      ;;
+    # Two devices changed one line: the other device's is shown, and a card has a picture of each.
+    project-question) grep -Fxq "versions: asked true, shows the other device's true" "$log" ;;
     # A link opens the version it names, straight from GitHub, and one that names nothing says so.
     # Where not everybody may read, the person's own account opens it.
     link | link-private) grep '^link: ' "$log" || true; grep -Fxq 'link: opened Fluted Vase, built' "$log" ;;
@@ -435,8 +451,8 @@ if wants speed; then
   grep -Eq '^speed: ([0-9]+) of \1 timed, 0 failed' "$out/speed-light.log" || failed=1
 fi
 # The flag, the row it adds to a project's settings, and what the zip says about itself.
-if wants phone; then views light settings-flags project-debug project-zip project-before settings-github settings-github-new settings-github-models project-github; fi
-if wants dark; then views dark project-zip settings-github; fi
+if wants phone; then views light settings-flags project-debug project-zip project-before project-versions project-question settings-github settings-github-new settings-github-models project-github; fi
+if wants dark; then views dark project-zip project-question settings-github; fi
 # The second page of the model list, and the list for one project.
 if wants phone; then views light more-models models-project; fi
 if wants hard; then

@@ -42,6 +42,14 @@ enum Appearance: String, CaseIterable, Identifiable {
 @Observable
 final class AppModel {
     private(set) var projects: [Project] = []
+    /// Those of `projects` that other devices made and this one has not downloaded.
+    private(set) var elsewhere: [UUID: CloudProject] = [:]
+    /// The account's projects in Tau Cloud, as it listed them last.
+    @ObservationIgnored private var cloud: [CloudProject] = []
+    /// Projects that were deleted here and may still be in the cloud, by their names there.
+    @ObservationIgnored private var gone = Set(UserDefaults.standard.stringArray(forKey: "deletedProjects") ?? []) {
+        didSet { UserDefaults.standard.set(gone.sorted(), forKey: "deletedProjects") }
+    }
     /// How often each project's pictures were written since the app started, so that its row reads them again.
     private(set) var pictures: [UUID: Int] = [:]
     private(set) var isLoaded = false
@@ -151,6 +159,7 @@ final class AppModel {
     }
     func turn(_ flag: FeatureFlag, on isOn: Bool) {
         if isOn { flags.insert(flag) } else { flags.remove(flag) }
+        if flag == .syncing { Task { await syncAll() } }
     }
     /// The kernel at work, as Tau's records name it. The open model's own comes before the choice for new ones.
     func kernelLabel(in session: AgentSession) -> String {
@@ -274,7 +283,11 @@ final class AppModel {
     // MARK: - Projects
 
     func reload() async {
-        projects = await store.all()
+        let here = await store.all()
+        let names = await store.names().union(here.compactMap(\.cloudProject))
+        let others = cloudOwner == nil ? [] : cloud.filter { $0.isOpen && !names.contains($0.id) && !gone.contains($0.id) }
+        elsewhere = Dictionary(others.map { ($0.here, $0) }) { first, _ in first }
+        projects = others.isEmpty ? here : (here + others.map { Project($0, of: cloudOwner) }).sorted { $0.updatedAt > $1.updatedAt }
         guard !isLoaded else { return }
         // The first page comes with its pictures, and not one after another.
         let first = projects.filter(\.isPinned) + projects.filter { !$0.isPinned }
@@ -526,6 +539,7 @@ final class AppModel {
             guard let session = session(of: project.id), session.document != nil, session.closing == nil else { return try await open(project) }
             bringBack(session)
         case .load:
+            let project = try await downloaded(project)
             let files = try await store.files(of: project)
             // The one before stays on the screen until this one takes its place, so that nothing is empty in between.
             let before = await stepAway(staysInSight: opensBeside(available: UInt64(max(0, EngineHost.available))))
@@ -546,6 +560,7 @@ final class AppModel {
         guard session.document?.id != project.id else { return }
         if wayToOpen(held: held(project.id), isPerson: false) == .wait { await saved(project.id) }
         guard wayToOpen(held: held(project.id), isPerson: false) == .load else { throw AppError.atWork }
+        let project = try await downloaded(project)
         let files = try await store.files(of: project)
         // What another one said there last is in the project's conversation.
         behind.removeAll { $0 !== session && $0.project == project.id && $0.document == nil }
@@ -580,12 +595,167 @@ final class AppModel {
             // The page of projects shows how far it is.
             if let self, self.document !== document { await photograph(document) }
         }
+        document.keeper.author = { [account] in VersionAuthor(account) }
+        document.keeper.signer = { [weak self] in self?.signer() ?? VersionSigner() }
+        document.keeper.works = { [weak self, weak document] project, files in
+            // One that did not build before says nothing about what was brought in.
+            guard let self, document?.failure == nil, document?.isEmpty == false else { return true }
+            return await tryOut(project, files) != nil
+        }
+        document.keeper.isBusy = { [weak self, weak document] in
+            guard let document else { return false }
+            return document.isHeld || self?.session(of: document.id)?.isAtWork == true
+        }
         session.take(document)
         if session === agent { page = .projects }
         document.open()
         if let before { sayFarewell(to: before) }
         await session.meet(document)
         await reload()
+        sync(document)
+    }
+
+    // MARK: - Other devices
+
+    /// The account whose cloud keeps the projects, if the person wants that.
+    private var cloudOwner: String? { flags.contains(.syncing) && account.isSignedIn ? account.id : nil }
+
+    /// Send an open project's versions there and bring in those of other devices.
+    private func sync(_ document: ModelDocument) {
+        document.keeper.onDeleted = { [weak self, id = document.id, name = TauPlace.id(of: document.project)] stays in Task { await self?.wasDeleted(id, name, stays: stays) } }
+        guard let owner = cloudOwner, document.project.cloudAccount ?? owner == owner else { return document.keeper.use(nil) }
+        if document.project.cloudAccount == nil {
+            document.note { $0.cloudAccount = owner }
+            list(document.project)
+        }
+        document.keeper.use(place(of: document.project))
+    }
+
+    private func place(of project: Project) -> TauPlace {
+        TauPlace(project: TauPlace.id(of: project), name: project.name, cloud: TauCloud(account: account))
+    }
+
+    /// Somebody signed in or out, or changed their mind about it.
+    func syncAll() async {
+        // Versions have the account's name in them, which older versions of the app did not keep.
+        if account.isSignedIn, account.id == nil { await account.loadName() }
+        documents.forEach(sync)
+        await lookAround()
+    }
+
+    /// Other devices may have sent something. The service says nothing by itself, so it is asked now and then.
+    func lookForNews() async {
+        for round in 0... {
+            await document?.keeper.look()
+            if document == nil || isListShown || round.isMultiple(of: 4) { await lookAround() }
+            do { try await Task.sleep(for: .seconds(15)) } catch { return }
+        }
+    }
+
+    /// Learn which projects there are on other devices, and which were deleted there or here.
+    private func lookAround() async {
+        guard let owner = cloudOwner else {
+            if !elsewhere.isEmpty { await reload() }
+            return
+        }
+        let tau = TauCloud(account: account)
+        guard let listed = try? await tau.projects(), owner == cloudOwner else { return }
+        for project in listed where gone.contains(project.id) && project.canDeleteCloud { try? await tau.delete(project.id) }
+        if listed != cloud {
+            cloud = listed
+            await reload()
+        }
+        let names = Set(listed.map(\.id))
+        // One that is missing there may never have been sent, or be another account's. Only a deletion says that it is one.
+        for project in projects where project.cloudAccount == owner && !names.contains(TauPlace.id(of: project)) {
+            guard await (try? tau.isDeleted(TauPlace.id(of: project))) == true else { continue }
+            // Whether it has something that was never sent shows only once its last change is on the disk.
+            await saved(project.id)
+            if let keeper = session(of: project.id)?.document?.keeper {
+                await keeper.wasDeleted()
+                continue
+            }
+            let keeper = VersionKeeper(of: project.id, in: store)
+            keeper.onDeleted = { [weak self] stays in Task { await self?.wasDeleted(project.id, TauPlace.id(of: project), stays: stays) } }
+            await keeper.wasDeleted()
+        }
+    }
+
+    /// A project was deleted on another device. It goes here too, or stays as a project of its own because it has something
+    /// that was never sent. `name` is the one it had in the cloud: whoever hears of the deletion twice changes nothing the
+    /// second time.
+    private func wasDeleted(_ id: UUID, _ name: String, stays: Bool) async {
+        cloud.removeAll { $0.id == name }
+        guard let project = project(id), TauPlace.id(of: project) == name else { return }
+        guard stays else {
+            let isOpen = document?.id == id
+            await remove(project)
+            if isOpen { problem = "“\(project.name)” was deleted on another device." }
+            return
+        }
+        await note(id) { if TauPlace.id(of: $0) == name { $0.cloudProject = TauPlace.id(of: UUID()) } }
+        if let document = session(of: id)?.document {
+            sync(document)
+            // The list is read from the disk.
+            await document.saveNow()
+        }
+        await reload()
+    }
+
+    /// Signs versions with this device's key for whoever is signed in. It is read again for each, away from the screen,
+    /// because the device may have got a new one.
+    private func signer() -> VersionSigner {
+        // Without knowing whose they are, the keys would be made for nobody.
+        guard flags.contains(.signatures), let owner = account.id, account.isSignedIn else { return VersionSigner() }
+        let author = VersionAuthor(account)
+        return VersionSigner(
+            sign: { (try? SigningKeys.own(for: owner).sign(version: $0)) ?? $0 },
+            seal: { try SigningKeys.own(for: owner).seal($0, who: "\(author.name) <\(author.mail)>") }
+        )
+    }
+
+    /// Pictures of the open model as it is shown, and as another device has it.
+    func pictures(of question: OtherVersion, in document: ModelDocument) async -> (shown: UIImage?, other: UIImage?) {
+        await document.settled()
+        let picture = { [renderer] (scene: ModelScene?) in scene.flatMap { renderer?.thumbnail(of: $0, size: 512) }.flatMap(UIImage.init(data:)) }
+        guard let (project, files) = try? await store.other(question, of: document.id) else { return (picture(document.scene), nil) }
+        return (picture(document.scene), picture(await tryOut(project, files)))
+    }
+
+    /// Build a model that is not the open one. It has an engine of its own for as long as that takes.
+    private func tryOut(_ project: Project, _ files: [ProjectFile]) async -> ModelScene? {
+        guard let renderer, let text = files.first(where: { $0.path == project.start })?.bytes.flatMap({ String(data: $0, encoding: .utf8) }) else { return nil }
+        let engine = EngineHost(device: renderer.device, project: project, files: files)
+        defer { engine.stop() }
+        return try? await engine.build(source: text, overrides: project.overrideList)
+    }
+
+    /// A project of another device is brought here before anything is done with it.
+    private func downloaded(_ project: Project) async throws -> Project {
+        guard let there = elsewhere[project.id] else { return project }
+        guard let owner = cloudOwner else { throw AccountError.signedOut }
+        let project = try await store.download(there, from: place(of: project), of: owner)
+        elsewhere[project.id] = nil
+        if let index = projects.firstIndex(where: { $0.id == project.id }) { projects[index] = project }
+        return project
+    }
+
+    /// Why an open project is not sent to other devices, if the person can do something about it.
+    func trouble(in project: UUID) -> VersionKeeper.Trouble? { session(of: project)?.document?.keeper.trouble }
+
+    /// What is lost when projects are deleted, for the question before it.
+    func loss(of projects: [Project]) -> String {
+        let it = projects.count == 1 ? "It" : "They"
+        let shared = projects.filter { $0.cloudAccount != nil }
+        if shared.isEmpty, !projects.isEmpty, projects.allSatisfy({ $0.source != nil }) {
+            return "What you have not sent to GitHub is lost, and this cannot be undone. On GitHub everything stays as it is."
+        }
+        guard !shared.isEmpty else { return "\(it) exist\(projects.count == 1 ? "s" : "") only on this device, so this cannot be undone." }
+        let isDeletedThere = shared.allSatisfy { project in
+            project.cloudAccount == cloudOwner && cloud.first { $0.id == TauPlace.id(of: project) }?.canDeleteCloud != false
+        }
+        guard isDeletedThere else { return "What is in Tau Cloud and on other devices stays there." }
+        return "\(it) will be deleted on all your devices. This cannot be undone."
     }
 
     /// Leave the open project. The assistant goes on there if it is at work, and otherwise all of its memory comes back.
@@ -744,6 +914,13 @@ final class AppModel {
 
     /// An assistant has nothing more to do. If the person is elsewhere, its project is put away and keeps only its answer.
     func cameToRest(_ session: AgentSession) {
+        // What it did is one version, which does not wait for the next change.
+        if let document = session.document {
+            Task {
+                await document.saveNow()
+                await document.keeper.record()
+            }
+        }
         guard session !== agent, session.document != nil else { return }
         session.resting?.cancel()
         session.resting = Task { [weak self, weak session] in
@@ -805,6 +982,7 @@ final class AppModel {
             return list(document.project)
         }
         guard var project = projects.first(where: { $0.id == id }) else { return }
+        do { project = try await downloaded(project) } catch { return problem = message(for: error) }
         change(&project)
         // First, so that the next change starts from this one.
         list(project)
@@ -815,6 +993,7 @@ final class AppModel {
     func add(_ item: ContextItem, _ data: Data, to id: UUID) async throws {
         guard let project = project(id) else { return }
         guard (project.context ?? []).count < ContextItem.limit else { throw ContextError.full }
+        _ = try await downloaded(project)
         try await store.add(item, data, to: id)
         await note(id) { $0.context = ($0.context ?? []) + [item] }
     }
@@ -841,9 +1020,24 @@ final class AppModel {
         projects[index].team = project.team
         projects[index].model = project.model
         projects[index].effort = project.effort
+        projects[index].cloudAccount = project.cloudAccount
+        projects[index].cloudProject = project.cloudProject
     }
 
+    /// Delete a project, on every device that has it.
     func delete(_ project: Project) async {
+        // The list may not have its newest name there yet.
+        let project = self.project(project.id) ?? project
+        if project.cloudAccount != nil, project.cloudAccount == cloudOwner { gone.insert(TauPlace.id(of: project)) }
+        await remove(project)
+        // The other devices hear of it when there is a connection.
+        Task { await lookAround() }
+    }
+
+    /// Delete a project on this device.
+    private func remove(_ project: Project) async {
+        // What was not sent yet is not wanted there any more.
+        session(of: project.id)?.document?.keeper.use(nil)
         if preparation?.project.id == project.id { dropPreparation() }
         await farewells[project.id]?.value
         if document?.id == project.id {
@@ -858,7 +1052,7 @@ final class AppModel {
         }
         if peek?.piece == .project(project.id) { peek = nil }
         ready.forget(project.id)
-        do { try await store.delete(project.id) } catch { problem = message(for: error) }
+        if elsewhere[project.id] == nil { do { try await store.delete(project.id) } catch { problem = message(for: error) } }
         await reload()
     }
 

@@ -127,8 +127,8 @@ struct DeleteQuestion: ViewModifier {
             titleVisibility: .visible, presenting: doomed
         ) { project in
             Button("Delete project", role: .destructive) { Task { await app.delete(project) } }
-        } message: { _ in
-            Text("It exists only on this device, so this cannot be undone.")
+        } message: { project in
+            Text(app.loss(of: [project]))
         }
     }
 }

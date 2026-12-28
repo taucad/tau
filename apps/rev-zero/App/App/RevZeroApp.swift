@@ -14,6 +14,8 @@ struct RevZeroApp: App {
                 .task { await app.start() }
                 .onOpenURL { app.links.open($0, in: app) }
                 .task(id: app.account.isSignedIn) { await app.conversation.refresh() }
+                .task(id: app.account.isSignedIn) { await app.syncAll() }
+                .task(id: phase) { if phase == .active { await app.lookForNews() } }
                 // A model on this device was chosen, and the voice of a conversation is Tau's.
                 .onChange(of: app.models.isPrivate(app.content.pack, in: app.document?.project)) { if $1 { app.conversation.leave() } }
                 .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in

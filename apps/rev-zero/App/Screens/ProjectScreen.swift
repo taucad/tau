@@ -51,6 +51,7 @@ struct ProjectScreen: View {
         .background(Theme.canvas)
         .animation(Theme.quick, value: app.panel)
         .animation(Theme.quick, value: app.isAtSessions)
+        .animation(Theme.quick, value: document.keeper.question)
         .modifier(SessionScreens())
         .navigationTitle(document.project.name)
         .navigationBarTitleDisplayMode(.inline)
@@ -157,6 +158,9 @@ struct ProjectScreen: View {
         VStack(spacing: 0) {
             // The conversation covers the model.
             if wayBack == .bar || document.isolated.isEmpty, !isTalking { WholeModelButton(document: document) }
+            if !isTalking, !app.isInRoom, let question = document.keeper.question {
+                OtherVersionCard(document: document, question: question).id(question.version)
+            }
             AgentBar(actions: AgentBar.panels(of: app))
         }
     }

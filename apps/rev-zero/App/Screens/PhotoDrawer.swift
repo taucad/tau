@@ -55,9 +55,11 @@ struct PhotoDrawer: View {
             let width = max(space.size.width - 2 * margin, 0)
             let height = max(top + space.safeAreaInsets.bottom - margin, 0)
             ZStack {
-                // Wider than tall, the picker takes itself to lie sideways and shows five small photos in a row. So it is a
-                // little taller than the drawer when that is low, and the drawer cuts off its lower end.
-                Color.clear.overlay(alignment: .top) { photos.frame(width: width, height: max(height, width + 1)) }
+                // The picker shows five small photos in a row where it is not clearly taller than wide: at a width of 386 it
+                // needs 440. So it is taller than the low drawer, which cuts off its lower end, where the oldest photos are.
+                Color.clear.overlay(alignment: .top) {
+                    photos.ignoresSafeArea().frame(width: width, height: max(height, width + 64, 450))
+                }
                 VStack(spacing: 0) {
                     ZStack(alignment: .top) {
                         handle(low: low, tall: tall, top: top)

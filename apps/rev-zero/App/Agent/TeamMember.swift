@@ -37,6 +37,8 @@ final class TeamMember: Identifiable {
     var halt: TeamRecord.Halt?
     /// The person's request that a thread was started for. The conversation shows the thread under the answer to it.
     var request: ChatEntry.ID?
+    /// The message its work goes on for, when that is a later one. The history of the scene says so.
+    var cause: ChatEntry.ID?
     /// When it was last started, spoken to or done.
     var changedAt = Date.now
 

@@ -222,6 +222,7 @@ final class Team {
         member.halt = nil
         spoke(to: member.id)
         member.chat.append(ChatEntry(role: .person, text: words))
+        member.cause = member.chat.last?.id
         member.changedAt = .now
         let isCopied = startsThreads && !isChoice
         let note = isCopied ? "\n\n(From the app: The main conversation has a copy, and may move work that does not belong here. Answer the person as always.)" : ""
@@ -454,13 +455,15 @@ final class Team {
     /// Whoever was started by another works for the message that the first of them was started for.
     private func author(for member: TeamMember) -> SceneAuthor? {
         guard let document = session.document else { return nil }
+        let name = member.id == 0 ? SceneAuthor.assistant : member.title
+        if member.id != 0, let cause = member.cause { return SceneAuthor(name: name, request: cause) }
         var first = member
         // Nobody is started by one that came later.
         while first.id != 0, !document.project.chat.contains(where: { $0.id == first.request }), let starter = self.member(first.starter), starter.id < first.id {
             first = starter
         }
         guard let request = first.id == 0 ? document.newestRequest : first.request else { return nil }
-        return SceneAuthor(name: member.id == 0 ? SceneAuthor.assistant : member.title, request: request)
+        return SceneAuthor(name: name, request: request)
     }
 
     private func perform(_ owed: Owed, for member: TeamMember, in seat: UInt8, _ ticket: UInt32) async {
@@ -745,6 +748,7 @@ final class Team {
             }
             guard answer == .delivered || answer == .woke else { return said(answer, "") }
             reader.halt = nil
+            if reader.starter == member.id { reader.cause = author(for: member)?.request }
             if member.id == 0, !isAwaited, origins?.contains(where: { $0 === reader }) == true { reader.isToldAside = true }
             reader.arrived.append(["type": "text", "text": .string("<message from=\"\(member.id)\" title=\"\(member.title)\">\n\(words)\n</message>")])
             note(for: member) { $0.pass(Passed(kind: .words, isSent: true, other: reader.id, title: reader.title, text: words)) }

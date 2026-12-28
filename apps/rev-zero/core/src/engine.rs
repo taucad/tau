@@ -439,7 +439,7 @@ impl State {
     }
 }
 
-fn grow(bounds: &mut Option<([f64; 3], [f64; 3])>, transform: &Matrix, points: &[[f64; 3]]) {
+pub(crate) fn grow(bounds: &mut Option<([f64; 3], [f64; 3])>, transform: &Matrix, points: &[[f64; 3]]) {
     for point in points {
         let p = transform.apply(*point);
         let (min, max) = bounds.get_or_insert((p, p));

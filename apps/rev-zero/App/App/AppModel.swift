@@ -187,6 +187,7 @@ final class AppModel {
     let dictation = Dictation()
     let measurements = Measurements()
     @ObservationIgnored private(set) lazy var credit = CreditStore(account: account)
+    @ObservationIgnored private(set) lazy var gitHub = GitHub(account: account)
     @ObservationIgnored let store = ProjectStore()
     /// `nil` only where Metal is missing, which no supported device is.
     @ObservationIgnored let renderer = MTLCreateSystemDefaultDevice().flatMap { Renderer(device: $0) }
@@ -790,6 +791,7 @@ final class AppModel {
             if !showsLines { lines.append("They have turned the lines on its edges off.") }
             if !showsGrid { lines.append("They have turned the grid under it off.") }
             lines.append(document.summary(withSource: true))
+            if let title = document.isolatedTitle { lines.append("Only the part “\(title)” is shown, without the rest of the model, which is all still there.") }
             if !document.parts.isEmpty, let title = document.selectedTitle {
                 let names = document.parts.sorted().prefix(20).joined(separator: ", ")
                 lines.append("They have selected the part “\(title)” (\(names)), and “this” or “it” most likely means it.")
@@ -813,8 +815,9 @@ final class AppModel {
         lines.append("The assistant's model is \(models.name(of: pick.model))\(models.choice(content.pack, in: document?.project) == nil ? ", which Auto picked for this request" : ""), with \(pick.effort.title.lowercased()) effort.")
         guard isInSight else { return "<screen>\n\(lines.joined(separator: "\n"))\n</screen>" }
         if showsSettings {
-            lines.append("The settings are open on top\(settingsPage.map { ", at “\($0.title)”" } ?? ""). They hold: \(SettingsPage.allCases.map(\.title).joined(separator: ", ")).")
+            lines.append("The settings are open on top\(settingsPage.map { ", at “\($0.title)”" } ?? ""). They hold: \(([.account] + SettingsPage.groups(in: self).joined()).map(\.title).joined(separator: ", ")).")
         }
+        if showsSettings, settingsPage == .github { lines.append("There they connect their GitHub account and see its repositories. Only they can connect it or disconnect it, and no repository can be opened yet.") }
         if let projectInSettings { lines.append("The settings of the project “\(projectInSettings.name)” are open on top: its name, your instructions and context for it, and what it has used.\(flags.contains(.debugging) ? " Under General is a debug zip of it, which only they can save or share." : "")") }
         if showsCredit { lines.append("The page where they buy credit is open on top. Only they can buy; you cannot do it for them.") }
         return "<screen>\n\(lines.joined(separator: "\n"))\n</screen>"

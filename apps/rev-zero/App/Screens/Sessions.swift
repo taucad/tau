@@ -170,20 +170,20 @@ struct SessionsList: View {
             if team.isMoving {
                 Button("Stop all", systemImage: "stop.fill", action: app.agent.stop)
             }
-            if !team.notes.isEmpty {
+            if !team.memory.isEmpty {
                 Section {
-                    ForEach(team.notes.reversed()) { note in
+                    ForEach(team.memory.reversed()) { entry in
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(note.title)
-                            Text(note.text).font(.footnote).foregroundStyle(.secondary)
+                            Text(entry.title)
+                            Text(entry.text).font(.footnote).foregroundStyle(.secondary)
                         }
                         .accessibilityElement(children: .combine)
-                        .swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { team.forget(note) } }
+                        .swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { team.forget(entry) } }
                     }
                 } header: {
-                    Text("Shared notes")
+                    Text("Project memory")
                 } footer: {
-                    Text("What the sessions keep for each other. Swipe to delete one.")
+                    Text("What the sessions of this project remember. Swipe to delete something.")
                 }
             }
         }
@@ -234,14 +234,19 @@ struct SessionPage: View {
                         .font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4)
                 }
                 ForEach(lines) { line in
+                    let tasks = line.id == session.tasksPlace ? session.tasks : []
                     if line.passed.isEmpty {
-                        ChatLine(entry: line.entry, team: team, place: session.id, unnamed: unnamed[line.id])
+                        ChatLine(entry: line.entry, team: team, place: session.id, unnamed: unnamed[line.id], tasks: tasks)
                     } else {
                         // What it was asked to do is worth reading at once.
                         TrafficLine(team: team, passed: line.passed, isOpen: line.id == session.chat.first?.id)
                         // What was done for it, when nothing was said at the end.
                         if let work = line.entry.work { WorkOnly(team: team, work: work, place: session.id) }
+                        if !tasks.isEmpty { TasksCard(tasks: tasks) }
                     }
+                }
+                if team.state(of: session) == .waitingOnYou, let choices = session.chat.last?.choices {
+                    Choices(choices: choices) { team.say($0, to: session.id) }
                 }
                 if let resolver { Text(resolver).font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4) }
                 if team.isAtWork(session.id) {
@@ -249,6 +254,8 @@ struct SessionPage: View {
                     if !traffic.from.isEmpty { ArcRow(team: team, passed: traffic.from, side: .below) }
                     if !traffic.to.isEmpty { ArcRow(team: team, passed: traffic.to, side: .below) }
                     if !traffic.beside.isEmpty { TrafficLine(team: team, passed: traffic.beside) }
+                    // It moves down here with the first change in this turn.
+                    if !session.tasks.isEmpty, session.tasksPlace == nil { TasksCard(tasks: session.tasks, isMoving: team.isMoving(session)) }
                     LiveWork(log: session.log) {
                         HStack(spacing: 8) {
                             SessionSymbol(team: team, session: session)
@@ -304,8 +311,8 @@ struct SessionPage: View {
     private var lines: [Line] {
         session.chat.enumerated().reduce(into: []) { lines, next in
             let passed = team.passed(next.element, isTask: next.offset == 0)
-            // The task stands by itself, because it is open.
-            if let passed, next.element.work == nil, lines.count > 1, let last = lines.last, !last.passed.isEmpty, last.entry.work == nil {
+            // The task stands by itself, because it is open, and so does what the list of tasks stands under.
+            if let passed, next.element.work == nil, ![next.element.id, lines.last?.id].contains(session.tasksPlace), lines.count > 1, let last = lines.last, !last.passed.isEmpty, last.entry.work == nil {
                 lines[lines.count - 1].passed.append(passed)
             } else {
                 lines.append(Line(entry: next.element, passed: passed.map { [$0] } ?? []))
@@ -395,6 +402,35 @@ struct SessionPage: View {
         team.say(draft.trimmingCharacters(in: .whitespacesAndNewlines), to: session.id)
         draft = ""
         isTyping = false
+    }
+}
+
+/// Answers to a question, to be tapped. The composer stays for any other.
+private struct Choices: View {
+    let choices: [ChatEntry.Choice]
+    let answer: (String) -> Void
+
+    var body: some View {
+        VStack(spacing: 8) {
+            ForEach(choices, id: \.title) { choice in
+                Button { answer(choice.title) } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(choice.title).font(.callout.weight(.medium))
+                        if let detail = choice.detail, !detail.isEmpty { Text(detail).font(.footnote).foregroundStyle(.secondary) }
+                    }
+                    .multilineTextAlignment(.leading)
+                    .padding(.horizontal, 14).padding(.vertical, 10)
+                    .frame(maxWidth: .infinity, minHeight: Theme.target, alignment: .leading)
+                    .contentShape(.rect)
+                    // CUSTOM: paper and a hairline, as the composer.
+                    .background(Theme.card, in: .rect(cornerRadius: 20))
+                    .overlay { RoundedRectangle(cornerRadius: 20).strokeBorder(Theme.line) }
+                }
+                .buttonStyle(.plain)
+                .accessibilityElement(children: .combine)
+            }
+        }
+        .padding(.trailing, 16)
     }
 }
 

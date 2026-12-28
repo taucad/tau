@@ -24,9 +24,11 @@ The conversation with the assistant and one thread are read side by side, and th
 
 The names on screen are Auto, Solo, Workers and Threads. The person's choice of a model holds for every agent; with Auto each role gets the model and effort the content pack names. Solo stays the usual choice until the others were tried with real models, because what they cost is not measured yet.
 
-## D199: What one agent learns, the others can read in shared notes
+## D199: What one agent learns, the others can read in the project memory
 
-A project has one list of at most 32 notes of 600 characters, saved with the tree. Every turn names their titles, and an agent reads them when it needs one, so they cost little in requests that do not. A note with the same title is replaced. An inspector neither reads nor writes any, because it goes by what it sees. The person finds the notes under the list of threads and can delete them.
+A project has one memory of at most 32 entries of 600 characters, saved with the tree. Every turn names their titles, and an agent reads them when it needs one, so they cost little in requests that do not. An entry with the same title is replaced. An inspector neither reads nor writes any, because it goes by what it sees. The person finds the memory under the list of sessions and can delete what is in it.
+
+It was called shared notes at first. What was saved then is read as before, and older conversations that call `write_note` and `read_notes` reach the same tools. Solo does not use it yet: it has no team that would keep it.
 
 ## D200: Everything said in a conversation has a bubble, teal for the person and grey for the assistant
 
@@ -71,6 +73,12 @@ A finished task has a blue tick on a pale disc and struck words, and a blue line
 
 The blue is Claude's. It is the one place in the app with it, so that what is done stands out from what is not.
 
+## D226: The task list stands in the session where it last changed
+
+A session's conversation shows the list as a card at the turn that last changed it, before the answer of that turn. While the session works, the card stands over the steps that go on. There is one card, which moves with each change, so no old copy says something else. The header and the drawer keep the list too.
+
+The card is drawn as Claude draws it in a thread: a ring that turns for the task at work, dotted rings for those that wait, and no line between them.
+
 ## D217: Work has no limit on its cost, its length or its agents
 
 A request with five threads on a car stopped after five minutes with 7 of 22 tasks done, because it had cost two dollars. The number was ours, not the person's. So the limits on cost, on answers of models, on steps in a turn, and on agents and messages in a request are gone, and with them the time after which an answer, a tool or a measurement was given up. This takes back the limits in D77 and in the first design.
@@ -92,3 +100,27 @@ The person's choice of a model still holds for every agent, and then the tool do
 The content pack named Opus 5.6 for every role, so with Auto a session did not follow what Auto picks. The pack now says only how hard a role thinks. A project can have a model and an effort of its own, as it has a team (D198). Without one it follows the settings. The order is the project's choice, the choice in the settings, then Auto, which takes the first model that can answer in the pack's `routes`. A choice that is gone or paused gives way to the next in that order.
 
 A model picked in an open project is that project's own. Before, it changed the model of every project. The project's settings and the list of models both offer "As in the settings".
+
+## D216: An agent goes on with a session that exists, and cannot start a second one for the same work
+
+One project ended up with two sessions of the same name. The first had finished its part, and the second knew nothing of it. Two things could lead there. A new turn of the assistant did not say which sessions exist or what their numbers are, because earlier turns are plain words (D89). And an agent that wrote to a session without a seat was refused, though the person's own words open it again.
+
+Now a request names the sessions its agent can write to, with their state and last words. `message_agent` reaches every one of them: a thread that made room or was closed gets its seat again, and a worker that has finished is started again in the same session, with what was said in it. A number from before still leads there. `start_agent` refuses a title that a session of the same role under the same agent already has, and names that session. So a second one takes another title, on purpose.
+
+Three tools are new. `list_agents` shows the sessions as they are now, `read_agent` shows what was said in one without disturbing it, and `rename_agent` gives one another title when its work has changed. The core decides about seats and permissions as before.
+
+An agent can also go on with a session that the person closed. New words from the person on that part are a reason to open it, and a second session would know nothing of the first.
+
+## D218: What the person stops is left alone, and a question can be answered with a tap
+
+An agent could go on with a session right after the person had stopped it, because writing to a session opens it again (D216). Now `message_agent` and a second `start_agent` for it are refused until the person has spoken to the agent that started it. From then on the session is listed as stopped by the person, and the agent reads in their words whether they want more of it. Writing to the session takes the mark away. Stop for everything marks nothing, because people often say to go on after it.
+
+`ask_person` takes 2 to 4 choices beside the question, each with a title and a line on what follows. They stand under the question while the session waits. A tap sends the title as the person's own words, and the composer stays for any other answer. The choices are kept with the question, and an agent that is told of the question reads them too. The assistant in the main conversation still asks by answering, without choices: the core keeps `ask_person` for threads.
+
+## D223: The main conversation reads what the person writes in a session, and speaks only when it moved something
+
+A session knows only its own part. What the person writes there may be work for another one, and only the main conversation can start a session. Now it gets a copy of the words when Threads is the team. The session answers the person as always. The main conversation can write to another session or start one, and tells the first one what it moved.
+
+Nobody waits for the main conversation then, so its words are dropped unless it started or wrote to a session, stopped or closed one, or changed the model. So the person does not get two answers. The report of the session that was told is dropped in the same way, and a report of work that was moved is not. When the person writes in the main conversation meanwhile, that is answered as always. While it is at work on a request, copies wait for its end.
+
+A tap on an answer that the session offered is not copied, because it belongs nowhere else. Every other message in a session costs one more request to the main conversation's model.

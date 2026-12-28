@@ -32,7 +32,7 @@ case "$what" in
     paths=(lib include)
     ;;
   core)
-    key="$({ echo "$compiler"; committed core scripts/build-core.sh scripts/build-replicad.sh scripts/licences.sh | grep -v 'core/proofs/'; } | short)"
+    key="$({ echo "$compiler"; committed core ../../libs/git-engine/signing scripts/build-core.sh scripts/build-replicad.sh scripts/licences.sh | grep -v 'core/proofs/'; } | short)"
     root=.
     paths=(Packages/RevZeroCore/RevZeroCoreFFI.xcframework Packages/RevZeroCore/Sources/RevZeroCore App/Resources/Licences.json)
     ;;
@@ -48,7 +48,7 @@ case "$what" in
     paths=(build/packages build/compiled)
     ;;
   archive)
-    key="$({ echo "$compiler"; git rev-parse HEAD:./ HEAD:.github/actions/rev-zero-core; } | short)"
+    key="$({ echo "$compiler"; git rev-parse HEAD:./ HEAD:libs/git-engine/signing HEAD:.github/actions/rev-zero-core; } | short)"
     root=.
     paths=(build/RevZero.xcarchive)
     ;;

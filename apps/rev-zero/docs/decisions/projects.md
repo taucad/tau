@@ -73,7 +73,7 @@ At first the picture in the row flew to the viewer and turned into the model, as
 - **The models of the projects left last stay on the GPU** (`ReadyScenes`), up to twelve and at most a sixteenth of the memory that is left, never more than 192 MB. They go on a memory warning. This is an exception to the rule that closing frees everything. Such a model is only shown first: the project is built as well, so an old one can never stay. The engine is told which meshes are there already and brings no other.
 - **The last tap wins** (`visit`, proved). While a project is being opened a tap on another waits for that, because opening cannot be stopped halfway, and the list stays until the last one is there.
 
-## D241: A project that is left is off the screen first, and saved after that
+## D245: A project that is left is off the screen first, and saved after that
 
 The owner found that the page of projects came late from an open project. The page waited until the project was put away: its picture was drawn and packed on the main thread, its files, its version and its geometry were written, and every project was read again. Now the page is there at once, and all of that happens behind it.
 

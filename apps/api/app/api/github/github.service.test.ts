@@ -270,6 +270,42 @@ describe('GithubService connection completion', () => {
   });
 });
 
+describe('GithubService completion in an app', () => {
+  const user = testUserId('tau-user');
+  const session = testAuthSessionId('session-1');
+
+  it('should return to the app with a proof and complete only with it', async () => {
+    stubGithub(() => json(tokenBody));
+    const { github, values } = harness();
+    const started = await github.start(user, session, undefined, 'app');
+
+    const back = new URL(await github.callback({ state: stateOf(started.authorizationUrl), code: 'a'.repeat(32) }));
+    const proof = back.searchParams.get('proof') ?? '';
+
+    expect(back.href.startsWith('com.taucad.revzero:/github?')).toBe(true);
+    expect([...back.searchParams.keys()]).toStrictEqual(['attempt', 'proof']);
+    expect(back.searchParams.get('attempt')).toBe(started.attemptId);
+    expect(proof).toMatch(/^[\w-]{43}$/u);
+    expect([...values.values()].join('')).not.toContain(proof);
+    for (const wrong of [undefined, '', 'b'.repeat(43)]) {
+      // oxlint-disable-next-line no-await-in-loop -- each refusal must leave the attempt for the next.
+      await expect(github.complete(user, session, started.attemptId, wrong)).rejects.toMatchObject({
+        response: { code: 'GITHUB_COMPLETION_OWNER_MISMATCH' },
+      });
+    }
+    await expect(github.complete(user, session, started.attemptId, proof)).resolves.toMatchObject({ login: 'octo' });
+  });
+
+  it('should return a refusal to the app without a proof', async () => {
+    const { github } = harness();
+    const started = await github.start(user, session, undefined, 'app');
+
+    await expect(github.callback({ state: stateOf(started.authorizationUrl), error: 'access_denied' })).resolves.toBe(
+      `com.taucad.revzero:/github?attempt=${started.attemptId}&error=GITHUB_CONSENT_DENIED`,
+    );
+  });
+});
+
 describe('GithubService REST cache and refusals', () => {
   const requestJson = async (github: GithubService, key: string): Promise<unknown> =>
     (

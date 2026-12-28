@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/naming-convention -- GitHub OAuth and REST wire fields retain provider names. */
 /* eslint-disable @typescript-eslint/member-ordering -- OAuth lifecycle helpers stay beside the flow they protect. */
 /* eslint-disable max-params-no-constructor/max-params-no-constructor -- identity and catalog coordinates remain explicit security inputs. */
-import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import {
   BadGatewayException,
   BadRequestException,
@@ -31,6 +31,11 @@ import { userIdSchema } from '@taucad/types/user-id';
 import type { UserId } from '@taucad/types/user-id';
 
 const apiVersion = '2026-03-10';
+/**
+ * Where an `app` attempt ends. iOS hands an address of this scheme only to the sign-in sheet Rev0 itself opened, as
+ * with `rev0RedirectUri`.
+ */
+const appCompletionUrl = 'com.taucad.revzero:/github';
 const startTtlSeconds = 600;
 const completionTtlSeconds = 300;
 /** Pages of 100 read to find a repository's installation; past 1,000 installations or repositories access is `unknown`. */
@@ -141,13 +146,16 @@ const blobSchema = z.object({
   size: z.number().int().nonnegative(),
 });
 
+const completionModes = ['browser', 'desktop-poll', 'app'] as const;
+type CompletionMode = (typeof completionModes)[number];
+
 type StartRecord = Readonly<{
   userId: UserId;
   sessionId: AuthSessionId;
   verifier: string;
   attemptId: GithubAttemptId;
   returnTo: string;
-  completionMode: 'browser' | 'desktop-poll';
+  completionMode: CompletionMode;
 }>;
 type PendingRecord = StartRecord &
   Readonly<{
@@ -158,6 +166,8 @@ type PendingRecord = StartRecord &
     refreshToken?: string;
     accessTokenExpiresAt: string;
     refreshTokenExpiresAt?: string;
+    /** SHA-256 of the proof the app's return address carried; only an `app` attempt has one. */
+    proofHash?: string;
   }>;
 
 type ConnectionRow = typeof githubConnection.$inferSelect;
@@ -170,8 +180,10 @@ const failedKey = (attemptId: GithubAttemptId): string => `github:connection:fai
 const completionLockKey = (attemptId: GithubAttemptId): string => `github:connection:complete:${attemptId}`;
 const refreshKey = (connectionId: GithubConnectionId): string => `github:connection:refresh:${connectionId}`;
 const base64url = (value: Uint8Array<ArrayBuffer>): string => Buffer.from(value).toString('base64url');
-const oauthChallenge = (verifier: string): string =>
-  base64url(Uint8Array.from(createHash('sha256').update(verifier).digest()));
+const sha256 = (value: string): Uint8Array<ArrayBuffer> => Uint8Array.from(createHash('sha256').update(value).digest());
+const provesReturn = (proof: string | undefined, proofHash: string | undefined): boolean =>
+  proof !== undefined && proofHash !== undefined && timingSafeEqual(sha256(proof), Buffer.from(proofHash, 'base64url'));
+const oauthChallenge = (verifier: string): string => base64url(sha256(verifier));
 const reconnectRequired = (): UnauthorizedException =>
   new UnauthorizedException({ code: 'GITHUB_RECONNECT_REQUIRED', message: 'Reconnect GitHub to continue.' });
 const pause = async (): Promise<void> =>
@@ -462,7 +474,8 @@ export class GithubService {
     completionMode: unknown = 'browser',
   ): Promise<{ attemptId: GithubAttemptId; authorizationUrl: string }> {
     const configuration = this.requireConfiguration();
-    if (completionMode !== 'browser' && completionMode !== 'desktop-poll') {
+    const mode = completionModes.find((known) => known === completionMode);
+    if (mode === undefined) {
       throw new BadRequestException({ code: 'GITHUB_COMPLETION_MODE_INVALID' });
     }
     if (
@@ -479,7 +492,7 @@ export class GithubService {
     const state = base64url(Uint8Array.from(randomBytes(32)));
     const verifier = base64url(Uint8Array.from(randomBytes(48)));
     const attemptId = githubAttemptIdSchema.parse(randomUUID());
-    const record: StartRecord = { userId, sessionId, verifier, attemptId, returnTo, completionMode };
+    const record: StartRecord = { userId, sessionId, verifier, attemptId, returnTo, completionMode: mode };
     const stored = await this.redisService.client.set(
       startKey(state),
       JSON.stringify(record),
@@ -530,8 +543,13 @@ export class GithubService {
       if (typeof parameters.code !== 'string' || !oauthValuePattern.test(parameters.code)) {
         throw new BadRequestException({ code: 'GITHUB_CALLBACK_FAILED' });
       }
-      await this.storePending(start, parameters.code);
-      return this.completionUrl(start);
+      /*
+       * Without this, whoever starts an attempt could send its GitHub address to somebody else and collect the
+       * connection. The proof goes only to the phone GitHub was approved on.
+       */
+      const proof = start.completionMode === 'app' ? base64url(Uint8Array.from(randomBytes(32))) : undefined;
+      await this.storePending(start, parameters.code, proof);
+      return this.completionUrl(start, { proof });
     } catch (error) {
       const code = callbackFailureCode(error);
       this.logger.warn(
@@ -551,11 +569,11 @@ export class GithubService {
           // The redirect still carries the code; an unrecorded failure only makes a poller wait for expiry.
         }
       }
-      return this.completionUrl(start, code);
+      return this.completionUrl(start, { error: code });
     }
   }
 
-  private async storePending(start: StartRecord, code: string): Promise<void> {
+  private async storePending(start: StartRecord, code: string, proof: string | undefined): Promise<void> {
     const configuration = this.requireConfiguration();
     const token = this.tokenResponse(
       await this.githubJson('https://github.com/login/oauth/access_token', {
@@ -577,6 +595,7 @@ export class GithubService {
     const now = Date.now();
     const pending: PendingRecord = {
       ...start,
+      ...(proof === undefined ? {} : { proofHash: base64url(sha256(proof)) }),
       githubSubject: profile.id,
       login: profile.login,
       ...(profile.avatar_url === null ? {} : { avatarUrl: profile.avatar_url }),
@@ -604,6 +623,7 @@ export class GithubService {
     userId: UserId,
     sessionId: AuthSessionId,
     attemptId: GithubAttemptId,
+    proof?: string,
   ): Promise<{ id: string; subject: number; login: string; avatarUrl?: string; generation: number }> {
     this.requireConfiguration();
     const key = pendingKey(attemptId);
@@ -613,6 +633,9 @@ export class GithubService {
     }
     const pending = this.openPending(raw, userId, attemptId);
     if (pending.userId !== userId || pending.sessionId !== sessionId || pending.attemptId !== attemptId) {
+      throw new UnauthorizedException({ code: 'GITHUB_COMPLETION_OWNER_MISMATCH' });
+    }
+    if (pending.completionMode === 'app' && !provesReturn(proof, pending.proofHash)) {
       throw new UnauthorizedException({ code: 'GITHUB_COMPLETION_OWNER_MISMATCH' });
     }
     const lockKey = completionLockKey(attemptId);
@@ -1113,12 +1136,21 @@ export class GithubService {
     };
   }
 
-  private completionUrl(start: StartRecord | undefined, error?: CallbackFailureCode): string {
-    const url = new URL('/github/complete', this.frontendUrl);
+  private completionUrl(
+    start: StartRecord | undefined,
+    { proof, error }: { proof?: string | undefined; error?: CallbackFailureCode },
+  ): string {
+    const isApp = start?.completionMode === 'app';
+    const url = isApp ? new URL(appCompletionUrl) : new URL('/github/complete', this.frontendUrl);
     if (start !== undefined) {
       url.searchParams.set('attempt', start.attemptId);
-      url.searchParams.set('returnTo', start.returnTo);
-      url.searchParams.set('mode', start.completionMode);
+      if (!isApp) {
+        url.searchParams.set('returnTo', start.returnTo);
+        url.searchParams.set('mode', start.completionMode);
+      }
+    }
+    if (proof !== undefined) {
+      url.searchParams.set('proof', proof);
     }
     if (error !== undefined) {
       url.searchParams.set('error', error);

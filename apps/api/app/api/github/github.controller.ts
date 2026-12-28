@@ -20,13 +20,13 @@ import type { PipeTransform } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { z } from 'zod';
 import type { FastifyReply, FastifyRequest } from 'fastify';
-import { PublicAuth, UseAuth, User } from '@taucad/api-auth';
+import { AuthClient, PublicAuth, UseAuth, User } from '@taucad/api-auth';
 import { GithubService, githubBranchNameOf, githubTreeHeadOf } from '#api/github/github.service.js';
 import type { Environment } from '@taucad/api-core';
 import { readGithubConnectionId, githubAttemptIdSchema } from '@taucad/types/github-connection-id';
 import type { GithubConnectionId, GithubAttemptId } from '@taucad/types/github-connection-id';
 import type { UserId } from '@taucad/types/user-id';
-import type { AuthSessionId } from '@taucad/api-auth';
+import type { AuthClientKind, AuthSessionId } from '@taucad/api-auth';
 
 type AuthenticatedRequest = FastifyRequest & { session: { session: { id: AuthSessionId } } };
 type StartBody = Readonly<{ returnTo?: unknown; completionMode?: unknown }>;
@@ -88,14 +88,16 @@ export class GithubController {
   @Post('connections/start')
   public async start(
     @User('id') userId: UserId,
+    @AuthClient() client: AuthClientKind,
     @Req() request: AuthenticatedRequest,
     @Body() body: unknown,
   ): ReturnType<GithubService['start']> {
-    const { origin } = request.headers;
-    if (origin !== this.frontendOrigin && origin !== 'app://tau') {
-      throw new BadRequestException({ code: 'ORIGIN_INVALID' });
-    }
+    this.requireOrigin(request, client);
     const { returnTo, completionMode } = typeof body === 'object' && body !== null ? (body as StartBody) : {};
+    // Only an app with no page gets its answer by scheme, and it gets it no other way: that answer carries the proof.
+    if ((completionMode === 'app') !== (request.headers.origin === undefined)) {
+      throw new BadRequestException({ code: 'GITHUB_COMPLETION_MODE_INVALID' });
+    }
     return this.github.start(userId, request.session.session.id, returnTo, completionMode);
   }
 
@@ -124,8 +126,14 @@ export class GithubController {
     @Req() request: AuthenticatedRequest,
     @Body() body: unknown,
   ): ReturnType<GithubService['complete']> {
-    const attemptId: unknown = typeof body === 'object' && body !== null ? Reflect.get(body, 'attemptId') : undefined;
-    return this.github.complete(userId, request.session.session.id, githubAttemptIdPipe.transform(attemptId));
+    const { attemptId, proof } =
+      typeof body === 'object' && body !== null ? (body as Readonly<{ attemptId?: unknown; proof?: unknown }>) : {};
+    return this.github.complete(
+      userId,
+      request.session.session.id,
+      githubAttemptIdPipe.transform(attemptId),
+      typeof proof === 'string' ? proof : undefined,
+    );
   }
 
   @Get('connections')
@@ -169,12 +177,11 @@ export class GithubController {
     @User('id') userId: UserId,
     @Param('id') id: string,
     @Param('repositoryId') repositoryId: string,
+    @AuthClient() client: AuthClientKind,
     @Req() request: FastifyRequest,
     @Body() body: unknown,
   ): ReturnType<GithubService['setRepositoryWrite']> {
-    if (request.headers.origin !== this.frontendOrigin && request.headers.origin !== 'app://tau') {
-      throw new BadRequestException({ code: 'ORIGIN_INVALID' });
-    }
+    this.requireOrigin(request, client);
     const input = z.object({ enabled: z.boolean() }).strict().safeParse(body);
     if (!input.success) {
       throw new BadRequestException({ code: 'GITHUB_WRITE_SETTING_INVALID' });
@@ -287,5 +294,16 @@ export class GithubController {
     // The head is refused (400) before an unknown connection (401), as when the service checked both in that order.
     githubTreeHeadOf(head);
     return this.github.tree(userId, ownedConnectionOf(connection), repository, head);
+  }
+
+  /**
+   * Refuses a request another site's page could have caused. Rev0 has no page, so it sends no `Origin`. That is
+   * accepted only with a native app's access token, which a browser never attaches by itself.
+   */
+  private requireOrigin(request: FastifyRequest, client: AuthClientKind): void {
+    const { origin } = request.headers;
+    if (origin === undefined ? client !== 'desktop' : origin !== this.frontendOrigin && origin !== 'app://tau') {
+      throw new BadRequestException({ code: 'ORIGIN_INVALID' });
+    }
   }
 }

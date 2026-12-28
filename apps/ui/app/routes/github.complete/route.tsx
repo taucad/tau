@@ -25,6 +25,10 @@ type Outcome = Readonly<{ title: string; detail: string; failed: boolean; code?:
  */
 const expiredAttemptCodes: ReadonlySet<string> = new Set(['GITHUB_CALLBACK_EXPIRED', 'GITHUB_COMPLETION_EXPIRED']);
 
+/** The `state` Rev0 adds to the App's installation address, and where its sheet waits to be told that GitHub is done. */
+const appSetupState = 'rev0';
+const appSetupReturn = 'com.taucad.revzero:/github';
+
 export default function GithubConnectionCompleteRoute(): React.JSX.Element {
   const [parameters] = useSearchParams();
   const navigate = useNavigate();
@@ -65,6 +69,12 @@ export default function GithubConnectionCompleteRoute(): React.JSX.Element {
       return;
     }
     if (setupReturn) {
+      if (parameters.get('state') === appSetupState) {
+        globalThis.location.assign(appSetupReturn);
+        // oxlint-disable-next-line react/set-state-in-effect -- what stays in sight where no Rev0 sheet takes the address.
+        setOutcome({ title: 'GitHub access updated', detail: 'Return to Rev0 to continue.', failed: false });
+        return;
+      }
       /* Session storage is read here, not during render, so the server render matches the first client one. */
       setupPath.current ??= { path: githubSetupReturn.take() };
       const { path } = setupPath.current;
@@ -116,7 +126,7 @@ export default function GithubConnectionCompleteRoute(): React.JSX.Element {
     return () => {
       active = false;
     };
-  }, [attempt, navigate, outcome, returnTo, setupReturn]);
+  }, [attempt, navigate, outcome, parameters, returnTo, setupReturn]);
 
   const connectAgain = async (): Promise<void> => {
     setRestarting(true);

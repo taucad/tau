@@ -114,17 +114,21 @@ impl<'a> Iterator for Entries<'a> {
 }
 
 pub(crate) fn split_entry(data: &[u8]) -> Result<(Entry<'_>, &[u8])> {
-    const BAD: Error = Error::Malformed("tree entry");
-    let space = data.iter().take(7).position(|&byte| byte == b' ').ok_or(BAD)?;
-    let mode = Mode::from_text(&data[..space]).ok_or(BAD)?;
+    let (mode, name, rest) = split_name(data)?;
+    let (id, rest) = rest.split_first_chunk().ok_or(BAD_ENTRY)?;
+    Ok((Entry { mode, name, id: ObjectId(*id) }, rest))
+}
+
+const BAD_ENTRY: Error = Error::Malformed("tree entry");
+
+/// An entry's mode and name, and what follows them.
+pub(crate) fn split_name(data: &[u8]) -> Result<(Mode, &[u8], &[u8])> {
+    let space = data.iter().take(7).position(|&byte| byte == b' ').ok_or(BAD_ENTRY)?;
+    let mode = Mode::from_text(&data[..space]).ok_or(BAD_ENTRY)?;
     let after = &data[space + 1..];
-    let end = after.iter().position(|&byte| byte == 0).ok_or(BAD)?;
+    let end = after.iter().position(|&byte| byte == 0).ok_or(BAD_ENTRY)?;
     let (name, rest) = (&after[..end], &after[end + 1..]);
-    if name.is_empty() || name.contains(&b'/') {
-        return Err(BAD);
-    }
-    let id = ObjectId::read(rest).map_err(|_| BAD)?;
-    Ok((Entry { mode, name, id }, &rest[ObjectId::LENGTH..]))
+    if name.is_empty() || name.contains(&b'/') { Err(BAD_ENTRY) } else { Ok((mode, name, rest)) }
 }
 
 /// Git's order of entries: by name, where a folder's name counts as if it ended in `/`.

@@ -4,7 +4,7 @@
 //! panics or overflows on a stranger's bytes, and that what is written reads back as the same.
 
 use crate::delta::{self, Step, split_size, split_step, write_copy};
-use crate::object::{is_unsafe_name, order, split_entry as split_tree_entry};
+use crate::object::{is_unsafe_name, order, split_name};
 use crate::pack::{Base, LONGEST, split_entry, write_entry};
 use crate::{Kind, ObjectId, bytes, id};
 use std::cmp::Ordering;
@@ -108,44 +108,55 @@ fn delta_copy_round_trip() {
     assert!(step == Step::Copy { from: from as usize, length } && rest.is_empty());
 }
 
-/// Applying any delta to any base neither fails badly nor returns another size than the delta claims.
+/// Going through any delta over any base never fails badly. What comes out has the size the delta claims, and never
+/// more than the limit, also when it is refused half way.
 #[kani::proof]
-#[kani::unwind(9)]
-fn delta_apply_any_bytes() {
+#[kani::unwind(8)]
+fn delta_pieces_add_up() {
     let base: [u8; 2] = kani::any();
     let delta: [u8; 5] = kani::any();
     let delta = some(&delta);
-    if let Ok(out) = delta::apply(&base, delta, 3) {
-        assert!(out.len() <= 3);
-        assert!(delta::sizes(delta) == Ok((2, out.len() as u64)));
+    let mut total = 0;
+    let result = delta::pieces(&base, delta, 3, |piece| {
+        total += piece.len() as u64;
+        Ok(())
+    });
+    assert!(total <= 3);
+    if result.is_ok() {
+        assert!(delta::sizes(delta) == Ok((2, total)));
     }
 }
 
-/// The check at the end of `encode` is the truth: a delta it lets through rebuilds the target.
+/// The check at the end of `encode` is the truth: the pieces of a delta it lets through are the target.
 #[kani::proof]
 #[kani::unwind(6)]
-#[kani::solver(kissat)]
 fn delta_check_is_sound() {
     let base: [u8; 2] = kani::any();
     let steps: [u8; 3] = kani::any();
     let target: [u8; 2] = kani::any();
     // The sizes have proofs of their own.
     let delta = [2, 2, steps[0], steps[1], steps[2]];
-    if delta::rebuilds(&base, &delta, &target) == Ok(true) {
-        assert!(delta::apply(&base, &delta, 2).is_ok_and(|out| out[..] == target));
-    }
+    kani::assume(delta::rebuilds(&base, &delta, &target));
+    let mut at = 0;
+    let result = delta::pieces(&base, &delta, 2, |piece| {
+        for &byte in piece {
+            assert!(byte == target[at]);
+            at += 1;
+        }
+        Ok(())
+    });
+    assert!(result.is_ok() && at == 2);
 }
 
-/// A tree's entry: any bytes are read or refused, and reading one always gets further.
+/// The head of a tree's entry: any bytes are read or refused, and reading one always gets further.
 #[kani::proof]
-#[kani::unwind(31)]
-#[kani::solver(kissat)]
+#[kani::unwind(14)]
 fn tree_entry_reads_any_bytes() {
-    let data: [u8; 30] = kani::any();
+    let data: [u8; 12] = kani::any();
     let data = some(&data);
-    if let Ok((entry, rest)) = split_tree_entry(data) {
-        assert!(!entry.name.is_empty());
-        assert!(entry.mode.text().len() + 1 + entry.name.len() + 1 + 20 + rest.len() == data.len());
+    if let Ok((mode, name, rest)) = split_name(data) {
+        assert!(!name.is_empty());
+        assert!(mode.text().len() + 1 + name.len() + 1 + rest.len() == data.len());
     }
 }
 

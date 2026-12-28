@@ -6,6 +6,7 @@ use std::hint::black_box;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::Instant;
+use tau_git_engine::history::Shallow;
 use tau_git_engine::object::Commit;
 use tau_git_engine::pack::{self, Choice, Ingest, Item, Pack, Packs, find_many};
 use tau_git_engine::tree::{self, Side};
@@ -92,9 +93,11 @@ fn main() -> Any<()> {
     time("  git merge-base --is-ancestor", runs, || {
         git(&folder, &["merge-base", "--is-ancestor", &old_text, &new_text], b"").map(|_| 1)
     })?;
-    time(&format!("what is missing, {back} behind"), runs, || Ok(history::missing(&packs, &[new], &[old])?.len()))?;
+    time(&format!("what is missing, {back} behind"), runs, || {
+        Ok(history::missing(&packs, &[new], &[old], &Shallow::default())?.len())
+    })?;
 
-    let needed = history::missing(&packs, &[new], &[old])?;
+    let needed = history::missing(&packs, &[new], &[old], &Shallow::default())?;
     let mut bodies = Vec::new();
     for needed in &needed {
         let like = needed.like.map(|like| packs.need(&like).map(|object| (like, object.data))).transpose()?;

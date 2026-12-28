@@ -1,7 +1,7 @@
 //! Questions about history, answered from as few commits as possible.
 
 use crate::object::{Commit, Link, Mode};
-use crate::{Kind, ObjectId, Objects, Result, tree};
+use crate::{Error, Kind, ObjectId, Objects, Result, tree};
 use std::collections::{BinaryHeap, HashMap, HashSet};
 
 /// Reached from the first commit asked about.
@@ -19,6 +19,7 @@ struct Known {
 
 struct Walk<'a> {
     objects: &'a dyn Objects,
+    shallow: &'a Shallow,
     known: HashMap<ObjectId, Known>,
     /// Newest first. Only a wish: a wrong clock costs time, never the answer.
     queue: BinaryHeap<(i64, ObjectId)>,
@@ -27,9 +28,26 @@ struct Walk<'a> {
     visited: Vec<ObjectId>,
 }
 
+/// Where history is cut off, by the commits whose parents are left out.
+#[derive(Clone, Debug, Default)]
+pub struct Shallow {
+    /// In what is asked for now.
+    pub new: HashSet<ObjectId>,
+    /// In what the other side has.
+    pub old: HashSet<ObjectId>,
+}
+
+impl Shallow {
+    /// Which of a commit's marks its parents get.
+    fn pass(&self, id: &ObjectId, marks: u8) -> u8 {
+        let cut = |ends: &HashSet<ObjectId>, mark| if ends.contains(id) { mark } else { 0 };
+        marks & !cut(&self.new, NEW) & !cut(&self.old, OLD)
+    }
+}
+
 impl<'a> Walk<'a> {
-    fn new(objects: &'a dyn Objects) -> Self {
-        Self { objects, known: HashMap::new(), queue: BinaryHeap::new(), open: 0, visited: Vec::new() }
+    fn new(objects: &'a dyn Objects, shallow: &'a Shallow) -> Self {
+        Self { objects, shallow, known: HashMap::new(), queue: BinaryHeap::new(), open: 0, visited: Vec::new() }
     }
 
     /// Marks a commit, and everything already known to be behind it.
@@ -41,8 +59,16 @@ impl<'a> Walk<'a> {
                 Some(known) => {
                     self.open -= usize::from(!known.is_done && known.marks == NEW);
                     known.marks |= mark;
-                    if known.is_done {
-                        next.extend_from_slice(&known.parents);
+                    let pass = self.shallow.pass(&id, mark);
+                    if known.is_done && pass != 0 {
+                        // Every commit on this stack gets the same marks, so a cut one goes its own way.
+                        if pass == mark {
+                            next.extend_from_slice(&known.parents);
+                        } else {
+                            for parent in known.parents.clone() {
+                                self.reach(parent, pass)?;
+                            }
+                        }
                     }
                 }
                 None => {
@@ -60,7 +86,8 @@ impl<'a> Walk<'a> {
 
     /// Visits the newest commit left. Returns false once every commit left is also behind the second.
     fn step(&mut self) -> Result<bool> {
-        if self.open == 0 {
+        // Behind a cut, the other side lacks what is behind what it has. Then only the whole walk tells.
+        if self.open == 0 && self.shallow.old.is_empty() {
             return Ok(false);
         }
         let Some((_, id)) = self.queue.pop() else { return Ok(false) };
@@ -69,8 +96,11 @@ impl<'a> Walk<'a> {
         self.visited.push(id);
         let marks = known.marks;
         self.open -= usize::from(marks == NEW);
-        for parent in known.parents.clone() {
-            self.reach(parent, marks)?;
+        let pass = self.shallow.pass(&id, marks);
+        if pass != 0 {
+            for parent in known.parents.clone() {
+                self.reach(parent, pass)?;
+            }
         }
         Ok(true)
     }
@@ -82,7 +112,8 @@ impl<'a> Walk<'a> {
 /// is exact whatever the commits' dates are. `old` is contained only if a walk from `new` meets it, and once every
 /// commit left to visit is also behind `old`, none of them can lead to `old`, because history has no circles.
 pub fn contains(objects: &dyn Objects, new: ObjectId, old: ObjectId) -> Result<bool> {
-    let mut walk = Walk::new(objects);
+    let shallow = Shallow::default();
+    let mut walk = Walk::new(objects, &shallow);
     walk.reach(old, OLD)?;
     walk.reach(new, NEW)?;
     while walk.known.get(&old).is_some_and(|known| known.marks & NEW == 0) {
@@ -103,10 +134,15 @@ pub struct Needed {
 /// Every object behind `wants` that someone who has everything behind `haves` may lack, commits first.
 ///
 /// Never leaves out one that is lacking. Can name one that is not, such as a file that was moved. A have this side does
-/// not know is ignored.
-pub fn missing(objects: &dyn Objects, wants: &[ObjectId], haves: &[ObjectId]) -> Result<Vec<Needed>> {
+/// not know is ignored. For a whole copy, `shallow` is `Shallow::default()`.
+pub fn missing(
+    objects: &dyn Objects,
+    wants: &[ObjectId],
+    haves: &[ObjectId],
+    shallow: &Shallow,
+) -> Result<Vec<Needed>> {
     let mut needed = Vec::new();
-    let mut walk = Walk::new(objects);
+    let mut walk = Walk::new(objects, shallow);
     let mut seen = HashSet::new();
     let mut trees = Vec::new();
     for &have in haves {
@@ -119,7 +155,7 @@ pub fn missing(objects: &dyn Objects, wants: &[ObjectId], haves: &[ObjectId]) ->
     }
     for &want in wants {
         let mut tags = Vec::new();
-        let target = peel(objects, want, &mut |tag| tags.push(tag))?.ok_or(crate::Error::Missing(want))?;
+        let target = peel(objects, want, &mut |tag| tags.push(tag))?.ok_or(Error::Missing(want))?;
         for link in tags {
             if !haves.contains(&link.id) && seen.insert(link.id) {
                 needed.push(Needed { link, like: None });
@@ -142,7 +178,9 @@ pub fn missing(objects: &dyn Objects, wants: &[ObjectId], haves: &[ObjectId]) ->
     commits.sort_unstable_by_key(|(id, _)| std::cmp::Reverse(rank.get(id).copied()));
     for (id, known) in commits {
         needed.push(Needed { link: Link { kind: Kind::Commit, id: *id }, like: None });
-        let before = known.parents.first().and_then(|parent| walk.known.get(parent)).map(|parent| parent.tree);
+        // The tree before is a help only if the other side has it or gets it.
+        let parent = known.parents.first().filter(|_| !shallow.new.contains(id));
+        let before = parent.and_then(|parent| walk.known.get(parent)).map(|parent| parent.tree);
         trees.push((before, known.tree));
     }
     for (before, after) in trees {
@@ -162,6 +200,36 @@ pub fn missing(objects: &dyn Objects, wants: &[ObjectId], haves: &[ObjectId]) ->
         })?;
     }
     Ok(needed)
+}
+
+/// Where to cut so that every one of `wants` comes with `depth` commits of its history, itself included.
+pub fn cut(objects: &dyn Objects, wants: &[ObjectId], depth: u32) -> Result<HashSet<ObjectId>> {
+    let (mut ends, mut seen) = (HashSet::new(), HashSet::new());
+    let mut level = Vec::new();
+    for &want in wants {
+        match peel(objects, want, &mut |_| {})?.ok_or(Error::Missing(want))? {
+            Link { kind: Kind::Commit, id } if seen.insert(id) => level.push(id),
+            _ => {}
+        }
+    }
+    // By levels, so that each commit is met first at its shortest distance.
+    for step in 1..=depth.max(1) {
+        for id in std::mem::take(&mut level) {
+            let data = objects.need_kind(&id, Kind::Commit)?;
+            let commit = Commit::parse(&data)?;
+            if step == depth.max(1) {
+                if commit.parents().len() > 0 {
+                    ends.insert(id);
+                }
+            } else {
+                level.extend(commit.parents().filter(|parent| seen.insert(*parent)));
+            }
+        }
+        if level.is_empty() {
+            break;
+        }
+    }
+    Ok(ends)
 }
 
 /// What a tag, or a tag of a tag, stands for. Nothing if the object is not here.

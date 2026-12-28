@@ -9,6 +9,7 @@ struct GitHubPage: View {
 
     var body: some View {
         let gitHub = app.gitHub
+        @Bindable var projects = app.gitHubProjects
         Form { // NATIVE
             if gitHub.needsSignIn {
                 Section {
@@ -23,6 +24,7 @@ struct GitHubPage: View {
                 repositories
                 if !gitHub.connections.isEmpty { accounts }
             }
+            if let problem = projects.problem, projects.choice == nil { Section { Text(problem).foregroundStyle(.secondary) } }
             if let problem = gitHub.problem {
                 Section {
                     Text(problem).foregroundStyle(.secondary)
@@ -31,6 +33,7 @@ struct GitHubPage: View {
             }
         }
         .refreshable { await gitHub.read() }
+        .sheet(item: $projects.choice) { ModelsInRepository(choice: $0).environment(app) } // NATIVE
         .modifier(Searches(words: $words, isOn: gitHub.repositories.count > 8))
         .task(id: app.account.isSignedIn) { await gitHub.read() }
         .confirmationDialog("Disconnect \(leaving?.login ?? "GitHub")?", isPresented: Binding(get: { leaving != nil }, set: { if !$0 { leaving = nil } }), titleVisibility: .visible, presenting: leaving) { connection in // NATIVE
@@ -98,10 +101,66 @@ struct GitHubPage: View {
     }
 }
 
-private struct RepositoryRow: View {
-    let repository: GitHub.Repository
+/// The models of a repository that has several.
+private struct ModelsInRepository: View {
+    let choice: GitHubProjects.Choice
+    @Environment(AppModel.self) private var app
+    @Environment(\.dismiss) private var dismiss
+    @State private var words = ""
+    /// The one that was tapped.
+    @State private var picked: RepositoryModel?
 
     var body: some View {
+        let projects = app.gitHubProjects
+        let wanted = words.trimmingCharacters(in: .whitespacesAndNewlines)
+        let found = choice.models.filter { wanted.isEmpty || $0.title(in: choice.repository.name).localizedStandardContains(wanted) || $0.folder.localizedStandardContains(wanted) }
+        NavigationStack {
+            List { // NATIVE
+                if let problem = projects.problem { Section { Text(problem).foregroundStyle(.secondary) } }
+                Section {
+                    ForEach(found, id: \.self) { model in
+                        Button {
+                            picked = model
+                            Task { await projects.open(model, from: choice, in: app) }
+                        } label: {
+                            HStack(spacing: Theme.gap) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(model.title(in: choice.repository.name))
+                                    if !model.folder.isEmpty { Text(model.folder).font(.footnote).foregroundStyle(.secondary).lineLimit(2).truncationMode(.middle) }
+                                }
+                                Spacer(minLength: 0)
+                                if picked == model, projects.opening != nil { ProgressView().accessibilityLabel("Opening") }
+                            }
+                            .contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    if found.isEmpty { Text("No model is called that.").foregroundStyle(.secondary) }
+                } header: {
+                    Text("Pick a model to open")
+                }
+            }
+            .disabled(projects.opening != nil)
+            .modifier(Searches(words: $words, isOn: choice.models.count > 8, prompt: "Search models"))
+            .page(choice.repository.name)
+            .closes { dismiss() }
+        }
+    }
+}
+
+/// A tap opens the model in it.
+private struct RepositoryRow: View {
+    let repository: GitHub.Repository
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        let projects = app.gitHubProjects
+        Button { Task { await projects.open(repository, in: app) } } label: { label.contentShape(.rect) }
+            .buttonStyle(.plain)
+            .disabled(repository.offer == .nothing || projects.opening != nil)
+    }
+
+    private var label: some View {
         HStack(spacing: Theme.gap) {
             Image(systemName: repository.isPrivate ? "lock" : "book.closed").frame(width: 28).accessibilityLabel(repository.isPrivate ? "Private" : "Public")
             VStack(alignment: .leading, spacing: 2) {
@@ -109,6 +168,8 @@ private struct RepositoryRow: View {
                 if let detail = repository.detail { Text(detail).font(.footnote).foregroundStyle(.secondary).lineLimit(2) }
                 if let limit { Text(limit).font(.footnote).foregroundStyle(.secondary) }
             }
+            Spacer(minLength: 0)
+            if app.gitHubProjects.opening == repository.id { ProgressView().accessibilityLabel("Opening") }
         }
         .accessibilityElement(children: .combine)
     }
@@ -116,7 +177,7 @@ private struct RepositoryRow: View {
     private var limit: String? {
         switch repository.offer {
         case .change: nil
-        case .look: "You can look at it, not change it"
+        case .look: "You can open it, but not send changes back"
         case .nothing: "GitHub does not let Tau open it"
         }
     }
@@ -126,8 +187,9 @@ private struct RepositoryRow: View {
 private struct Searches: ViewModifier {
     @Binding var words: String
     let isOn: Bool
+    var prompt = "Search repositories"
 
     func body(content: Content) -> some View {
-        if isOn { content.searchable(text: $words, prompt: "Search repositories") } else { content } // NATIVE
+        if isOn { content.searchable(text: $words, prompt: prompt) } else { content } // NATIVE
     }
 }

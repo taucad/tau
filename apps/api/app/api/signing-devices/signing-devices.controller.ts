@@ -2,6 +2,7 @@
 import { Body, Controller, Delete, Get, HttpCode, NotFoundException, Param, Post } from '@nestjs/common';
 import type { AuthUser } from '@taucad/api-auth';
 import { UseAuth, User } from '@taucad/api-auth';
+import { GithubSigningKeysService } from '#api/github/github-signing-keys.service.js';
 import { AddSigningDeviceDto } from '#api/signing-devices/signing-devices.dto.js';
 import type { SigningDevice } from '#api/signing-devices/signing-devices.schema.js';
 import { SigningDevicesService } from '#api/signing-devices/signing-devices.service.js';
@@ -13,7 +14,10 @@ import { SigningDevicesService } from '#api/signing-devices/signing-devices.serv
 @UseAuth()
 @Controller({ path: 'account/signing-devices', version: '1' })
 export class SigningDevicesController {
-  public constructor(private readonly signingDevicesService: SigningDevicesService) {}
+  public constructor(
+    private readonly signingDevicesService: SigningDevicesService,
+    private readonly githubSigningKeysService: GithubSigningKeysService,
+  ) {}
 
   @Get()
   public async list(@User() user: AuthUser): Promise<{ devices: SigningDevice[] }> {
@@ -32,5 +36,6 @@ export class SigningDevicesController {
     if (!(await this.signingDevicesService.remove(user.id, id))) {
       throw new NotFoundException({ code: 'SIGNING_DEVICE_NOT_FOUND', message: 'This device was not found.' });
     }
+    await this.githubSigningKeysService.forgetDevice(user.id, id);
   }
 }

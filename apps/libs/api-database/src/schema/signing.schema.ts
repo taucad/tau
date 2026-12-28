@@ -1,5 +1,6 @@
-import { index, integer, pgTable, text, timestamp } from 'drizzle-orm/pg-core';
+import { bigint, index, integer, pgTable, primaryKey, text, timestamp } from 'drizzle-orm/pg-core';
 import { user } from '#schema/auth.schema.js';
+import { githubConnection } from '#schema/github.schema.js';
 
 /* oxlint-disable @typescript-eslint/no-unsafe-return -- Drizzle `references(() => …)` FK factories defer table symbols */
 
@@ -30,6 +31,32 @@ export const signingDevice = pgTable(
     removedAt: timestamp('removed_at', { withTimezone: true }),
   },
   (table) => [index('signing_device_user_idx').on(table.userId)],
+);
+
+/**
+ * The key a device signs with for one GitHub account, as Tau added it there. The row is written before GitHub is asked,
+ * so that a key whose number was never heard can still be found and taken away.
+ */
+export const githubSigningKey = pgTable(
+  'github_signing_key',
+  {
+    connectionId: text('connection_id')
+      .notNull()
+      .references(() => githubConnection.id, { onDelete: 'cascade' }),
+    deviceId: text('device_id')
+      .notNull()
+      .references(() => signingDevice.id, { onDelete: 'cascade' }),
+    /** The OpenPGP fingerprint of the key, in small hex. */
+    fingerprint: text('fingerprint').notNull(),
+    /** What GitHub calls the key. Null until GitHub has answered. */
+    githubKeyId: bigint('github_key_id', { mode: 'number' }),
+    /** When Tau noticed that the person deleted the key on GitHub. It is not put back unless they ask. */
+    deletedThereAt: timestamp('deleted_there_at', { withTimezone: true }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.connectionId, table.deviceId] }),
+    index('github_signing_key_device_idx').on(table.deviceId),
+  ],
 );
 
 /* oxlint-enable @typescript-eslint/no-unsafe-return -- see file-leading disable */

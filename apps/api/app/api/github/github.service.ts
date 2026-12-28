@@ -1423,6 +1423,25 @@ export class GithubService {
     );
   }
 
+  /** Calls GitHub as the person, for what Tau changes in their account. */
+  public async asPerson(
+    accessToken: string,
+    path: string,
+    { method = 'GET', body }: Readonly<{ method?: 'GET' | 'POST' | 'DELETE'; body?: unknown }> = {},
+  ): Promise<unknown> {
+    return this.githubJson(`https://api.github.com${path}`, {
+      method,
+      headers: {
+        accept: 'application/vnd.github+json',
+        authorization: `Bearer ${accessToken}`,
+        'x-github-api-version': apiVersion,
+        'user-agent': 'tau-github-app',
+        ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+  }
+
   private async githubJson(url: string, init: RequestInit, cacheKey?: string): Promise<unknown> {
     const cached = cacheKey === undefined ? undefined : this.responseCache.get(cacheKey);
     const headers = new Headers(init.headers);
@@ -1448,6 +1467,9 @@ export class GithubService {
     }
     if (!response.ok) {
       throw upstreamRefusal(response);
+    }
+    if (response.status === 204) {
+      return undefined;
     }
     const body: unknown = await response.json();
     const etag = response.headers.get('etag');

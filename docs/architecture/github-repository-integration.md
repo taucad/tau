@@ -23,7 +23,7 @@ Register separate GitHub Apps for local development, staging, and production. Ea
 | ------------------------ | -------------------------------------------------------- |
 | Repository permissions   | Contents read/write, Metadata read                       |
 | Organization permissions | None                                                     |
-| User permissions         | None; do not request email addresses                     |
+| Account permissions      | GPG keys read/write; do not request email addresses      |
 | User access-token expiry | Enabled                                                  |
 | Webhooks                 | No configured delivery for the first release             |
 | OAuth callback           | `<api-origin>/v1/github/callback`, exact per environment |
@@ -53,6 +53,14 @@ The frontend receives no App secret or connection key. The client id, secret and
 An authenticated start request creates a ten-minute single-use state and PKCE verifier in Redis, bound to Tau user, session, fixed return location, and attempt id. GitHub redirects only to the API callback. The callback atomically consumes state, exchanges the code, validates `/user`, stores a five-minute encrypted pending result, and redirects without credentials to a fixed completion page. The originating authenticated session completes the connection. The callback never answers with an API error body: consent denial, an expired or replayed state, and a failed exchange redirect to the completion page with an `error` code, and the failure is recorded against a readable attempt so a polling client stops. Removing a connection revokes the user's grant at GitHub (best effort) before the row is deleted. The grant belongs to the GitHub account and the App, not to the Tau account, so revoking it also invalidates the App tokens of every other Tau account connected to the same GitHub account; those connections end at Reconnect GitHub on their next GitHub request.
 
 Connection rows belong to one Tau user and GitHub numeric subject. Access and refresh tokens are independently nonce-encrypted with associated user, connection, purpose, and key version. Refresh is serialized per connection, persists GitHub's rotated pair atomically, and converts ambiguous or revoked results to reconnect-required. Request logs and incoming HTTP trace spans record `/v1/github/callback` and `/v1/auth/callback/*` by path only (the query with `code` and `state` is dropped by the request logger's URL redaction and the HTTP instrumentation's span hook), and redact request/response token bodies, authorization headers, signed action URLs, and ciphertext.
+
+## Signing keys
+
+`PUT /v1/github/connections/:id/signing-key` puts the key of one of the person's devices on their GitHub account, so that GitHub shows what the device signs as Verified. The API forwards a key only when a device on the account's list of signing devices signed a statement that names the Tau account, the GitHub account and the exact certificate. The answer's `state` says whether a signature will show as Verified (`on`), or why not: the person has not allowed Tau to change their keys (`permission`), the address in the key is not theirs (`address`), or they deleted the key on GitHub (`deleted`), after which it returns only with `again: true`.
+
+Removing a signing device takes its keys off every connected GitHub account, and disconnecting an account takes off the keys of all devices before the grant is revoked. `github_signing_key` is written before GitHub is asked, so a key whose number was never heard can still be found by its fingerprint. What GitHub does not answer is finished when any device next asks. `apps/api/specs/github-signing-keys` models this. If the person revokes the App on GitHub first, or a device adds its key in the moment the account is disconnected, Tau can no longer delete the key.
+
+A connection from before the App had this permission keeps working and answers `permission` until the person authorizes the App again. Repository tokens handed to clients never carry it: they are scoped to contents and metadata of one repository.
 
 ## Repository and transport contract
 

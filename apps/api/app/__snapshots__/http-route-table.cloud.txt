@@ -146,6 +146,7 @@ POST /telemetry/ingest | v1 | AuthGuard | optional | TelemetryController.ingest
 POST /test-api/test | v1 | - | required | TestApiController.test
 POST /voice/transcriptions | v1 | AuthGuard | required | VoiceController.transcribe
 PUT /git/lfs/:handle | v1 | AuthGuard | required | GitProxyController.relayPut
+PUT /github/connections/:id/signing-key | v1 | AuthGuard | required | GithubController.signingKey
 PUT /projects/:projectId | v1 | AuthGuard | required | ProjectsController.register
 PUT /projects/:projectId/preview | v1 | AuthGuard | required | ProjectPreviewController.put
 PUT /telemetry-purposes | v1 | AuthGuard | required | TelemetryPurposeController.recordDecisions

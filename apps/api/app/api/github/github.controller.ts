@@ -11,6 +11,7 @@ import {
   HttpStatus,
   Param,
   Post,
+  Put,
   Query,
   Req,
   Res,
@@ -22,6 +23,8 @@ import { z } from 'zod';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { AuthClient, PublicAuth, UseAuth, User } from '@taucad/api-auth';
 import { GithubService, githubBranchNameOf, githubTreeHeadOf } from '#api/github/github.service.js';
+import { GithubSigningKeyDto } from '#api/github/github-signing-keys.dto.js';
+import { GithubSigningKeysService } from '#api/github/github-signing-keys.service.js';
 import type { Environment } from '@taucad/api-core';
 import { readGithubConnectionId, githubAttemptIdSchema } from '@taucad/types/github-connection-id';
 import type { GithubConnectionId, GithubAttemptId } from '@taucad/types/github-connection-id';
@@ -80,6 +83,7 @@ export class GithubController {
 
   public constructor(
     private readonly github: GithubService,
+    private readonly signingKeys: GithubSigningKeysService,
     config: ConfigService<Environment, true>,
   ) {
     this.frontendOrigin = new URL(config.get('TAU_FRONTEND_URL', { infer: true })).origin;
@@ -201,7 +205,23 @@ export class GithubController {
     if (connectionId === undefined) {
       return;
     }
+    // First, because Tau can take nothing off the account once its access is given up.
+    await this.signingKeys.forgetConnection(userId, connectionId);
     return this.github.remove(userId, connectionId);
+  }
+
+  /** Puts the device's key on the GitHub account, so that what the device signs shows there as Verified. */
+  @Put('connections/:id/signing-key')
+  @Header('Cache-Control', 'no-store')
+  public async signingKey(
+    @User('id') userId: UserId,
+    @Param('id') id: string,
+    @AuthClient() client: AuthClientKind,
+    @Req() request: FastifyRequest,
+    @Body() body: GithubSigningKeyDto,
+  ): ReturnType<GithubSigningKeysService['put']> {
+    this.requireOrigin(request, client);
+    return this.signingKeys.put(userId, ownedConnectionOf(id), body);
   }
 
   @Delete('connection-attempts/:attemptId')

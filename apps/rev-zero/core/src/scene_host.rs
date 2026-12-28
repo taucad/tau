@@ -201,6 +201,8 @@ struct Owner {
     drew: HashMap<SurfaceName, Vec<(u64, Drew)>>,
     exported: HashMap<u64, Result<Vec<u8>, EngineError>>,
     exports: u64,
+    /// Shapes that were made since the last drawing.
+    made: u32,
 }
 
 /// The scene of one open project.
@@ -499,6 +501,7 @@ impl SceneHost {
             drew: HashMap::new(),
             exported: HashMap::new(),
             exports: 0,
+            made: 0,
         };
         owner.take_in(plain_files)?;
         owner.turn_page();
@@ -677,9 +680,13 @@ impl SceneHost {
     pub fn finish(&self, job: Arc<SceneJob>) {
         let Some(mut done) = lock(&job.done).take() else { return };
         let mut owner = self.owner();
-        if let Done::Export(name, file) = &mut done {
-            let file = std::mem::replace(file, Ok(Vec::new()));
-            owner.exported.insert(*name, file);
+        match &mut done {
+            Done::Export(name, file) => {
+                let file = std::mem::replace(file, Ok(Vec::new()));
+                owner.exported.insert(*name, file);
+            }
+            Done::Build(built) => owner.made += built.made.len() as u32,
+            Done::Look { .. } => {}
         }
         let work = owner.view.done(done);
         owner.went_on(work);
@@ -713,7 +720,13 @@ impl SceneHost {
                 Some((drawing.item, Arc::clone(model)))
             })
             .collect();
-        let build = (!drew.is_empty()).then(|| compose(&drawings, &owner.card));
+        let made = std::mem::take(&mut owner.made);
+        let build = (!drew.is_empty()).then(|| {
+            let build = compose(&drawings, &owner.card);
+            let shapes: BTreeSet<ShapeKey> = drew.iter().flat_map(|(_, model)| model.shapes()).collect();
+            let reused_parts = (shapes.len() as u32).saturating_sub(made);
+            Build { rebuilt_parts: made, reused_parts, ..build }
+        });
         owner.turn += 1;
         let turn = owner.turn;
         owner.drew.entry(name).or_default().push((turn, drew));

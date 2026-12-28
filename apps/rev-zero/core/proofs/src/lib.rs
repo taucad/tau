@@ -44,6 +44,7 @@ mod glide;
 mod install;
 mod kernel;
 mod link;
+mod send;
 mod lines_proofs;
 mod measure_proofs;
 mod memory;
@@ -58,7 +59,9 @@ mod saving;
 #[cfg(feature = "scene")]
 mod scene;
 mod sign_in;
+mod spacing;
 mod storage;
+mod style;
 mod talk;
 mod turns;
 

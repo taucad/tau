@@ -1,0 +1,17 @@
+# Decisions: style
+
+## D234: A text says what it is for, and the core picks its size, weight and colour
+
+The owner asked for a reasoned graph that picks the font of every surface, kept in code and in AGENTS.md, and then for the same for weight and colour. Every view had picked its own: about thirty combinations of size and weight, six of them fixed sizes, and three greys. A task that went on was semibold, so its lines could break elsewhere when its turn came. The name in the top row was 17 points where the Claude app has 15, and the system's secondary grey had a contrast of 2.9 to 3.7 to 1, below the 4.5 the design guide asks for.
+
+The graph is `text_style` in `core/src/protocol/style.rs`, with three questions: where the text stands, what it is for, how it stands now. The design guide draws it.
+
+- **A role is a step from the words around it, not a size.** So the same row is right in a sheet and in a conversation, and one number changes a whole surface.
+- **The sizes 12 and 20 are gone.** They are too near to 13 and 22 to look meant. 16 stays for the conversation alone.
+- **The greys are parts of the ink**, 62 and 44 of 100, and let the ground through. On the teal bubble the grey becomes a little teal by itself.
+- **Problem is a darker orange on light**, because the system's cannot be read as words there (2.2 to 1).
+- **The proofs use the system's table of sizes**, for all twelve settings. A debug build compares that table with the system, and CI fails when Apple changes it.
+
+What the proofs cannot say is whether it is beautiful. `--demo styles` puts every role on every surface on one screen, for the eye.
+
+The screens move over in steps, because others are at work on them. `scripts/unstyled.txt` lists those still to go. Icon sizes, corners, lines and fills come after them, in the same way.

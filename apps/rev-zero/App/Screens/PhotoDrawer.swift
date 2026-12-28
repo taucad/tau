@@ -36,6 +36,7 @@ struct PhotoDrawer: View {
     let tray: PhotoTray
     /// How far its top is above the lower margin of the screen, and none before the handle was moved.
     @State private var pulled: CGFloat?
+    @State private var extra: CGFloat = 0
     /// The same when the finger took hold of the handle.
     @State private var start: CGFloat?
 
@@ -57,7 +58,10 @@ struct PhotoDrawer: View {
             ZStack {
                 // Wider than tall, the picker takes itself to lie sideways and shows five small photos in a row. So it is a
                 // little taller than the drawer when that is low, and the drawer cuts off its lower end.
-                Color.clear.overlay(alignment: .top) { photos.frame(width: width, height: max(height, width + 1)) }
+                Color.clear.overlay(alignment: .top) { Group {
+                    if ProcessInfo.processInfo.environment["TRIAL"] == "Bleed" { photos.ignoresSafeArea() } else { photos }
+                }
+                .frame(width: width, height: 340 + extra) }
                 VStack(spacing: 0) {
                     ZStack(alignment: .top) {
                         handle(low: low, tall: tall, top: top)
@@ -138,7 +142,7 @@ struct PhotoDrawer: View {
             if let takePicture = tray.takePicture { RoundButton("Camera", symbol: "camera", action: takePicture) }
             Spacer(minLength: Theme.gap)
             if tray.picked.isEmpty {
-                RoundButton("Search all photos", symbol: "magnifyingglass", action: tray.search)
+                RoundButton("Search all photos", symbol: "magnifyingglass", action: { extra += 20 })
             } else {
                 Button { tray.attach(tray.picked) } label: {
                     Text(tray.picked.count == 1 ? "Attach 1 photo" : "Attach \(tray.picked.count) photos")

@@ -176,6 +176,27 @@ final class HoldTests: XCTestCase {
     func testGripSolid() { grip("Solid") }
     func testGripStrip() { grip("Strip") }
 
+    private func heights(_ look: String) {
+        app.launchEnvironment["TRIAL"] = look
+        start(look, demo: "projects", hint: "What do you want to make?")
+        openPhotos(wait: 15)
+        close.tap()
+        sleep(2)
+        any("What do you want to make?").tap()
+        sleep(3)
+        openPhotos(wait: 8)
+        for step in 0...20 {
+            let photo = app.images.matching(NSPredicate(format: "label BEGINSWITH %@", "Photo,")).firstMatch
+            print("TRIAL \(look) height \(340 + step * 20) photo \(photo.exists ? photo.frame.width : 0)")
+            if step % 5 == 0 { keep("height-\(340 + step * 20)") }
+            app.buttons["Search all photos"].firstMatch.tap()
+            sleep(2)
+        }
+    }
+
+    func testPlain() { heights("Plain") }
+    func testBleed() { heights("Bleed") }
+
     func testBase() { columns("Base") }
     func testLate() { columns("Late") }
     func testFixed() { columns("Fixed") }

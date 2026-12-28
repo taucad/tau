@@ -26,12 +26,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - part: col
-            looks: Base Panel
-          - part: use1
-            looks: Model
-          - part: use2
-            looks: Projects
+          - part: plain
+            looks: Plain
+          - part: bleed
+            looks: Bleed
     env:
       RUSTUP_TOOLCHAIN: '1.98'
     steps:

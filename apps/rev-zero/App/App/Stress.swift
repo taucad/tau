@@ -33,8 +33,8 @@ enum Stress {
         app.document?.write(Demo.source)
         await app.document?.settled()
         let frames = FrameMeter()
-        var memory: [Double] = []
-        for round in 0..<12 {
+        var round = 0
+        let steady = try await staysSteady("drags", times: 12, within: whileCaching) {
             for step in 0..<60 {
                 set("cup_height", to: "\(40 + (step * 7 + round) % 100)", in: app, gesture: "drag")
                 set("tray_length", to: "\(80 + (step * 5 + round) % 120)", in: app, gesture: "drag")
@@ -42,11 +42,10 @@ enum Stress {
             }
             app.document?.endGesture()
             await app.document?.settled()
-            memory.append(megabytes())
+            round += 1
         }
         report("drags: \(frames.stop())")
         report("drags: one edit takes \(try await edits(of: "cup_height", from: 50, in: app))")
-        let steady = isSteady("drags", memory, within: whileCaching)
         return await closes("drags", app) && steady
     }
 
@@ -102,18 +101,17 @@ enum Stress {
         await app.document?.settled()
         report("large: \(app.document?.scene?.build.triangleCount ?? 0) triangles, \(megabytes()) MB")
         let frames = FrameMeter()
-        var memory: [Double] = []
-        for step in 0..<16 {
+        var step = 0
+        let steady = try await staysSteady("large", within: whileCaching) {
             set("size", to: "\(20 + step)", in: app)
             await app.document?.settled()
-            memory.append(megabytes())
+            step += 1
         }
         report("large: \(frames.stop())")
         report("large: one edit takes \(try await edits(of: "size", from: 36, in: app))")
         // What the phone does when it runs short.
         await app.document?.releaseMemory()
         report("large: \(megabytes()) MB after a memory warning")
-        let steady = isSteady("large", memory, within: whileCaching)
         return await closes("large", app) && steady
     }
 
@@ -149,16 +147,18 @@ enum Stress {
         return "\(rounded(sorted[sorted.count / 2])) ms, \(rounded(most)) ms at most"
     }
 
-    /// The same thing sixteen times over. When memory rose, sixteen more tell a leak, which rises again, from the
+    /// The same thing a number of times over. When memory rose, as many more tell a leak, which rises again, from the
     /// system taking something in once.
-    static func staysSteady(_ round: String, during turn: () async throws -> Void) async throws -> Bool {
+    static func staysSteady(
+        _ round: String, times: Int = 16, within allowance: Double = whileRepeating, during turn: () async throws -> Void
+    ) async throws -> Bool {
         for _ in 0..<2 {
             var memory: [Double] = []
-            for _ in 0..<16 {
+            for _ in 0..<times {
                 try await turn()
                 memory.append(megabytes())
             }
-            if isSteady(round, memory, within: whileRepeating) { return true }
+            if isSteady(round, memory, within: allowance) { return true }
         }
         return false
     }

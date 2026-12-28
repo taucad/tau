@@ -81,6 +81,8 @@ The app checks a quote against what the person has written to that agent since t
 
 **Where it stands.** What became of a question is kept once, with the session that asked. The main conversation has a pointer to it, so the two cards never disagree. A question that agents settle among themselves is not put before the person, and is seen in the session.
 
+**It looks like the one in the Claude app**, by the owner's wish and measured from their picture: the name of the session in grey at the size of the question and close above it, 20 from the edge of the card to its words, 12 from the question to the answer, the tick and the arrow in one line, and 8 further down when it was chosen. Questions that were answered before the time was kept have no such line.
+
 **The main assistant asks too**, also when it works alone, which is the usual case. The tree of agents is unchanged: for it, the assistant ends its turn as with any answer.
 
 **No small model decides.** The app's own on-device model was measured on 76 questions written for this, half of them the person's to answer. It chose rightly for 42 and sent 27 of the person's 38 to an agent. One trained on that set chose rightly for 83 in 100 and still sent one in five of the person's to an agent. The words of a question do not say who knows the answer, and the one that asks can say what it is about for nothing. The set is small and has one author, so it speaks against this use and not against the model.

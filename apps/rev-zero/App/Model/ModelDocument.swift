@@ -322,7 +322,10 @@ final class ModelDocument: Identifiable {
     func settle(_ id: ChatEntry.ID, _ event: QuestionEvent, answer: String? = nil) -> QuestionEffect {
         guard let place = project.chat.firstIndex(where: { $0.id == id }), let effect = project.chat[place].question?.take(event) else { return .refuse }
         guard effect != .refuse else { return effect }
-        if let answer { project.chat[place].question?.answer = answer }
+        if let answer {
+            project.chat[place].question?.answer = answer
+            project.chat[place].question?.answeredAt = .now
+        }
         save()
         return effect
     }

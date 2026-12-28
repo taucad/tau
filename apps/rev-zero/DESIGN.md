@@ -302,11 +302,11 @@ In Rev0:
 
 ### Questions
 
-- The card is as wide as an answer, on paper with a hairline. In the main conversation its first line names the session that asks, and a tap opens it.
+- The card is as wide as an answer, on paper with a hairline. In the main conversation its first line names the session that asks, in grey and as large as the question, with a bubble before it. A tap opens the session.
 - One question at a time. It makes sense to someone who has read nothing else, and says what the answer changes when the answers do not.
 - Two to four answers to tap, each with what follows from it. The one the assistant would take stands first and is marked "Recommended", and nothing is chosen beforehand. Other words are always possible.
-- Once it is answered, the question and the answer stay and the rest folds away. A tap on the question opens it again, without moving the question.
-- When somebody other than the person settled it, the card says who. When an agent has it, the card says that too, and the person can still answer.
+- Once it is answered, the question and the answer stay and the rest folds away. A tap on the question or the answer opens it again, without moving the question. The answer is a filled row with a tick, in the same weight as the question, because there is nothing left to choose.
+- A small line under the answer says how it was settled and when: "Chosen · 7:24 AM", or who answered when that was not the person. When an agent has it, the card says that too, and the person can still answer.
 - An answer taken from what the person wrote elsewhere has "Forwarded from" under it, with the arc, and a tap goes there. A question the person gives to another session stands there in the same way.
 - "You decide", "Ask another thread" (or session) and "Change the answer" are under a long hold (D215).
 - It waits for as long as it takes. No question times out, and none answers itself.

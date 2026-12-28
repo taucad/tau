@@ -1,85 +1,122 @@
 import PhotosUI
 import SwiftUI
 
-/// The person's photos in a drawer: under the words at first, where the keyboard was, and over them once it is pulled up.
-///
-/// The picker runs outside the app, which sees only what is chosen. It takes no touch while its opacity is less than
-/// full, not even during a fade, and a simulator does not show that. So the system's own sheet brings it here, and nothing
-/// may fade or dim it. Buttons that lie on it do no harm.
-struct PhotoDrawer: View {
-    /// How far it is pulled up, and how the words above make room for it.
-    struct Heights {
-        let low, tall: CGFloat
-
-        /// Low, the photos stay three in a row, which the system changes in a wider shape. Tall, it ends under the top row.
-        init(window: CGSize) {
-            low = window.height > 0 ? min(window.height * 0.42, 313) : 313
-            tall = max(window.height - Theme.target - Theme.pad, low + 1)
-        }
-    }
-
-    @Binding var photos: [PhotosPickerItem]
+/// What the bar shows of the person's photos, and what it does with them. The drawer lies above the whole screen, because
+/// pulled up it covers more than the bar has.
+@Observable
+final class PhotoTray {
+    /// Picked, in their order, and not attached yet.
+    var picked: [PhotosPickerItem] = []
     let room: Int
-    let heights: Heights
     /// None where there is no camera, or it is in use.
-    let takePicture: (() -> Void)?
-    let search: () -> Void
-    let attach: () -> Void
-    let close: () -> Void
-    @State private var detent: PresentationDetent
+    @ObservationIgnored let takePicture: (() -> Void)?
+    @ObservationIgnored let search: () -> Void
+    @ObservationIgnored let attach: ([PhotosPickerItem]) -> Void
+    @ObservationIgnored let close: () -> Void
 
     init(
-        photos: Binding<[PhotosPickerItem]>, room: Int, heights: Heights, takePicture: (() -> Void)?,
-        search: @escaping () -> Void, attach: @escaping () -> Void, close: @escaping () -> Void
+        room: Int, takePicture: (() -> Void)?, search: @escaping () -> Void,
+        attach: @escaping ([PhotosPickerItem]) -> Void, close: @escaping () -> Void
     ) {
-        _photos = photos
         self.room = room
-        self.heights = heights
         self.takePicture = takePicture
         self.search = search
         self.attach = attach
         self.close = close
-        _detent = State(initialValue: .height(heights.low))
     }
+}
 
-    private var low: PresentationDetent { .height(heights.low) }
-    private var tall: PresentationDetent { .height(heights.tall) }
+/// The person's photos under the words, where the keyboard was. Pulled up, they fill the screen up to its top row.
+///
+/// The picker runs outside the app, which sees only what is chosen. It takes no touch while its opacity is less than full,
+/// not even in a fade, and a simulator does not show that. So nothing here fades it: it slides in. What lies on it does no
+/// harm.
+// CUSTOM: in a sheet of the system's the picker makes that sheet as tall as the screen, whatever height it was given.
+struct PhotoDrawer: View {
+    let tray: PhotoTray
+    /// How far its top is above the lower margin of the screen, and none before the handle was moved.
+    @State private var pulled: CGFloat?
+    /// The same when the finger took hold of the handle.
+    @State private var start: CGFloat?
+
+    /// What the bar leaves free for it, above the lower margin of the screen. Three photos in a row and a part of a third
+    /// row, and never so much that the words above have no room.
+    static func low(in window: CGSize) -> CGFloat { window.height > 0 ? min(window.height * 0.42, 313) : 313 }
+    private static let edge: CGFloat = 8
 
     var body: some View {
-        PhotosPicker( // NATIVE
-            selection: $photos, maxSelectionCount: max(1, room), selectionBehavior: .continuousAndOrdered, matching: .images
+        GeometryReader { space in
+            let low = Self.low(in: space.size)
+            let tall = max(space.size.height - Theme.target - Self.edge, low + 1)
+            let top = min(max(pulled ?? low, 120), tall)
+            // It leaves the edges of the screen on the way up, and meets them there.
+            let margin = Self.edge * (1 - min(max((top - low) / (tall - low), 0), 1))
+            let shape = RoundedRectangle(cornerRadius: 40, style: .continuous)
+            ZStack {
+                photos
+                VStack(spacing: 0) {
+                    ZStack(alignment: .top) {
+                        handle(low: low, tall: tall, top: top)
+                        closeButton.padding(Theme.pad).frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    Spacer(minLength: 0)
+                    actions.padding(.horizontal, 24).padding(.bottom, 24)
+                }
+            }
+            .frame(width: max(space.size.width - 2 * margin, 0), height: max(top + space.safeAreaInsets.bottom - margin, 0))
+            .background(Theme.card)
+            .clipShape(shape)
+            .overlay { shape.strokeBorder(Theme.line).allowsHitTesting(false) }
+            .position(x: space.size.width / 2, y: space.size.height - top + (top + space.safeAreaInsets.bottom - margin) / 2)
+        }
+        .ignoresSafeArea(.keyboard)
+        .accessibilityElement(children: .contain)
+        .accessibilityAction(.escape, tray.close)
+    }
+
+    private var photos: some View {
+        @Bindable var tray = tray
+        return PhotosPicker( // NATIVE
+            selection: $tray.picked, maxSelectionCount: max(1, tray.room), selectionBehavior: .continuousAndOrdered, matching: .images
         ) { Text("Photos") }
             .photosPickerStyle(.inline)
             .photosPickerDisabledCapabilities([.search, .collectionNavigation, .stagingArea, .selectionActions])
             .photosPickerAccessoryVisibility(.hidden, edges: .all)
-            .ignoresSafeArea()
-            .overlay(alignment: .top) { handle }
-            .overlay(alignment: .topLeading) { closeButton.padding(Theme.pad) }
-            .overlay(alignment: .bottom) { actions.padding(.horizontal, 24).padding(.bottom, 24).ignoresSafeArea() }
-            .animation(Theme.quick, value: photos.count)
-            .presentationDetents([low, tall], selection: $detent)
-            .presentationDragIndicator(.hidden)
-            .presentationBackground(Theme.card)
-            // The words above can be read, written and sent.
-            .presentationBackgroundInteraction(.enabled)
     }
 
-    // CUSTOM: the system's handle is too small to take hold of here, because the photos beneath it take every other touch.
-    private var handle: some View {
+    // CUSTOM: only a sheet has the system's handle.
+    private func handle(low: CGFloat, tall: CGFloat, top: CGFloat) -> some View {
         Capsule().fill(.white).frame(width: 56, height: 5)
             .shadow(color: .black.opacity(0.4), radius: 2)
             .padding(.top, 8)
-            .frame(width: 160, height: Theme.target, alignment: .top)
+            .frame(width: 180, height: Theme.target, alignment: .top)
             .contentShape(.rect)
-            .onTapGesture { detent = detent == low ? tall : low }
+            .gesture(
+                // Measured on the screen, because the handle moves with the drawer.
+                DragGesture(minimumDistance: 2, coordinateSpace: .global)
+                    .onChanged { drag in
+                        let from = start ?? top
+                        start = from
+                        pulled = from - drag.translation.height
+                    }
+                    .onEnded { drag in
+                        let end = (start ?? top) - drag.predictedEndTranslation.height
+                        start = nil
+                        if end < low * 0.6 { return tray.close() }
+                        withAnimation(Theme.quick) { pulled = end > (low + tall) / 2 ? tall : nil }
+                    }
+            )
+            .onTapGesture { withAnimation(Theme.quick) { pulled = pulled == nil ? tall : nil } }
             .accessibilityElement()
             .accessibilityLabel("Height of the photos")
-            .accessibilityValue(detent == low ? "Low" : "Tall")
-            .accessibilityAdjustableAction { detent = $0 == .increment ? tall : low }
+            .accessibilityValue(pulled == nil ? "Low" : "Tall")
+            .accessibilityAdjustableAction { direction in
+                withAnimation(Theme.quick) { pulled = direction == .increment ? tall : nil }
+            }
     }
 
     private var closeButton: some View {
-        Button(action: close) {
+        Button(action: tray.close) {
             Image(systemName: "xmark")
                 .font(.system(size: 17, weight: .medium))
                 .foregroundStyle(Theme.onAccent)
@@ -93,13 +130,13 @@ struct PhotoDrawer: View {
 
     private var actions: some View {
         HStack {
-            if let takePicture { RoundButton("Camera", symbol: "camera", action: takePicture) }
+            if let takePicture = tray.takePicture { RoundButton("Camera", symbol: "camera", action: takePicture) }
             Spacer(minLength: Theme.gap)
-            if photos.isEmpty {
-                RoundButton("Search all photos", symbol: "magnifyingglass", action: search)
+            if tray.picked.isEmpty {
+                RoundButton("Search all photos", symbol: "magnifyingglass", action: tray.search)
             } else {
-                Button(action: attach) {
-                    Text(photos.count == 1 ? "Attach 1 photo" : "Attach \(photos.count) photos")
+                Button { tray.attach(tray.picked) } label: {
+                    Text(tray.picked.count == 1 ? "Attach 1 photo" : "Attach \(tray.picked.count) photos")
                         .font(.body.weight(.medium)).foregroundStyle(Theme.onAccent)
                         .monospacedDigit().contentTransition(.numericText())
                         .padding(.horizontal, 20).frame(minHeight: Theme.target)
@@ -108,5 +145,6 @@ struct PhotoDrawer: View {
                 .buttonStyle(.plain)
             }
         }
+        .animation(Theme.quick, value: tray.picked.count)
     }
 }

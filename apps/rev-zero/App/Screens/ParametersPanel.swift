@@ -69,7 +69,7 @@ struct ValueControl: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             row
-            if let detail, !detail.isEmpty { Text(detail).font(.caption).foregroundStyle(.secondary) }
+            if let detail, !detail.isEmpty { Text(detail).styled(.detail) }
         }
         .padding(.vertical, 4)
     }
@@ -171,7 +171,7 @@ struct NumberRow: View {
                     .multilineTextAlignment(textSize.isAccessibilitySize ? .leading : .trailing)
                     .monospacedDigit()
                     .frame(maxWidth: textSize.isAccessibilitySize ? .infinity : 96)
-                    .foregroundStyle(.secondary)
+                    .styled(.words, .back)
             }
             Slider( // NATIVE
                 value: Binding(get: { min(max(value, range.lowerBound), range.upperBound) }, set: { set(snapped($0, in: range)) }),

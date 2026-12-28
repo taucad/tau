@@ -157,6 +157,11 @@ said() {
     offer) grep -q '^offer: opened Twisted vase, nothing else goes on$' "$log" ;;
     # A thread is in every place where it can stand.
     threads-*) grep -Fxq 'threads: Waiting on you: Lid; Working: Clasp; Idle: Base; Resolved: Feet; Memory: Wall and floor' "$log" ;;
+    # The core's table of sizes, which the proofs rest on, is the system's.
+    styles)
+      grep '^styles: ' "$log" || true
+      grep -Fxq 'styles: 84 sizes, 0 off' "$log"
+      ;;
     # The conversation opens and closes while the assistant works.
     working) grep -q '^working: true, over the model: nothing$' "$log" && grep -q '^activity: Thinking, said in the conversation: false$' "$log" ;;
     working-conversation) grep -q '^working: true, over the model: conversation$' "$log" && grep -q '^activity: Thinking, said in the conversation: true$' "$log" ;;
@@ -232,7 +237,8 @@ if wants phone; then
   views light working-list
 fi
 if wants work; then
-  views light assembly assembly-parameters assembly-parts assembly-copies assembly-shared alone alone-parts alone-parameters alone-copy alone-script alone-moving engine-parts chess-parts chess-copies chess-steps quadcopter-parts arm arm-moved arm-parameters arm-broken arm-hand box box-shared vase-shared link link-refused
+  views light assembly assembly-parameters assembly-parts assembly-copies assembly-shared alone alone-parts alone-copy alone-script engine-parts chess-parts chess-copies chess-steps quadcopter-parts arm arm-moved arm-parameters arm-broken arm-hand box box-shared vase-shared link link-refused
+  views light alone-parameters alone-moving
   # Copies of a part are one row with their number, from an assembly and from a script.
   grep -Fq 'Parts: Cap × 2, Bolt × 8, Housing, Core.' "$out/assembly-parts-light.log" || failed=1
   grep -Fq 'demo ready: engine-parts Piston × 8 selected' "$out/engine-parts-light.log" || failed=1
@@ -257,7 +263,7 @@ if wants work; then
   usdchecker --arkit "$out/shared.usdz" 2>&1 | tee "$out/shared-check.txt" || true
 fi
 if wants dark; then
-  views dark welcome projects preview sidebar examples examples-held model composer photos models effort kernels quick command away offer reply talk parameters parts assembly-parts alone alone-parts conversation settings settings-usage project-setup permission credit no-credit teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved "${downloads[@]}"
+  views dark welcome projects preview sidebar examples examples-held model composer photos models effort kernels quick command away offer reply talk parameters parts assembly-parts alone conversation settings settings-usage project-setup permission credit no-credit teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved "${downloads[@]}"
   views dark working-conversation working-list working-typing working-waiting
 fi
 # A project picked up from the list, and its picture where the viewer takes over.
@@ -278,11 +284,16 @@ if wants phone; then
   views light welcome composer photos parameters sidebar-conversation
   shape= prefix=
 fi
+# Every style of text on every surface.
+if wants phone; then views light styles styles-more; fi
+if wants dark; then views dark styles styles-more; fi
 if wants text; then
   # One of the sizes for people who need large text.
   xcrun simctl ui "$device" content_size accessibility-extra-large
   prefix=large-text-
-  views light welcome projects examples model composer models quick command away offer reply-parameters talk-working working-conversation working-typing working-waiting follow parameters parts alone alone-parts alone-parameters conversation settings settings-usage project-setup permission credit no-credit teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved "${downloads[@]}"
+  views light styles
+  views light welcome projects examples model composer models quick command away offer reply-parameters talk-working working-conversation working-typing working-waiting follow parameters parts alone-parts conversation settings settings-usage project-setup permission credit no-credit teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved "${downloads[@]}"
+  views light alone alone-parameters
   views light working-list projects-working
   views light settings-flags project-zip settings-github
   prefix=
@@ -409,7 +420,7 @@ if wants ipad; then
   prefix=ipad-
   views light projects-search projects-pick settings-github
   views light welcome projects examples model composer photos models context
-  views light kernels reply-parameters parameters parts conversation settings settings-usage settings-assistant settings-models project-setup permission credit "${downloads[@]}" assembly-parts alone alone-parts alone-parameters room room-parameters sidebar sidebar-conversation teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved threads-working
+  views light kernels reply-parameters parameters parts conversation settings settings-usage settings-assistant settings-models project-setup permission credit "${downloads[@]}" assembly-parts alone-parts room room-parameters sidebar sidebar-conversation teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved threads-working
   views light projects-working
   views dark projects sidebar
   # Beside another app: with room for one column, and as narrow as a phone.

@@ -393,6 +393,7 @@
     },
     "CrossDevice.handoff.cfg": {
       "tier": "nightly",
+      "checker": "tlc",
       "expect": "pass",
       "ref": "XD1 handoff: AdmittedAfterSeen under Rehome (rehomeStaleTerm: the rows a term has read since its first row, no clock), W3's merge, a term's first row stamped after the rows its device read (the merge's clock assumption), MaxRows 3, MaxTerms 3, MaxSyncs 2 (16 s, 33,965 states)"
     },
@@ -414,6 +415,7 @@
     },
     "CrossDevice.liveness.cfg": {
       "tier": "nightly",
+      "checker": "tlc",
       "expect": "pass",
       "ref": "EQ3: EventuallyConverged under weak fairness on Sync, W3's merge, at MaxRows 2 and MaxSyncs 4 (27 s)"
     },
@@ -427,6 +429,7 @@
     },
     "CrossDevice.merge.cfg": {
       "tier": "nightly",
+      "checker": "tlc",
       "expect": "pass",
       "ref": "EQ3: ViewsConverge and OwnFileOrder under W3's merge, at MaxRows 3 and MaxSyncs 2 against the blueprint's 6 and 3: this run takes 218 s (590,815 states) of the 5-minute budget"
     },
@@ -446,6 +449,7 @@
     },
     "CrossDevice.today-EventuallyConverged.cfg": {
       "tier": "nightly",
+      "checker": "tlc",
       "expect": {
         "violated": "EventuallyConverged"
       },

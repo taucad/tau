@@ -6,6 +6,8 @@ nonisolated struct FollowUp: Identifiable, Equatable {
     let id = UUID()
     let words: String
     let pictures: [Attachment]
+    /// The question it answers with a tap.
+    var answers: ChatEntry.ID?
     /// The project's agents have it, and read it when their coordinator is next asked. It cannot be taken back.
     var isHanded = false
 

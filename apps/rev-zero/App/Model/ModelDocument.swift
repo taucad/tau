@@ -450,6 +450,19 @@ final class ModelDocument: Identifiable {
         save()
     }
 
+    /// What became of the assistant's own question.
+    @discardableResult
+    func settle(_ id: ChatEntry.ID, _ event: QuestionEvent, answer: String? = nil) -> QuestionEffect {
+        guard let place = project.chat.firstIndex(where: { $0.id == id }), let effect = project.chat[place].question?.take(event) else { return .refuse }
+        guard effect != .refuse else { return effect }
+        if let answer { project.chat[place].question?.answer = answer }
+        save()
+        return effect
+    }
+
+    /// The assistant's newest question that nobody has answered.
+    var openQuestion: ChatEntry? { project.chat.last { $0.question?.isOpen == true } }
+
     /// The newest request goes to a model on this device after all.
     func keepRequestHere() {
         guard let place = project.chat.lastIndex(where: { $0.role == .person }) else { return }

@@ -13,7 +13,7 @@ extension View {
         #endif
     }
 
-    /// A conversation with another page over it is told only of some of its parts, so it is not measured.
+    /// Lets the measuring leave out a conversation that another page covers: its parts are no longer placed.
     func ruled(column: UUID) -> some View {
         #if DEBUG
         return onAppear { Ruler.covered.remove(column) }.onDisappear { Ruler.covered.insert(column) }
@@ -43,7 +43,7 @@ enum Ruler {
 
     static func report() {
         var (count, faults) = (0, [String]())
-        for (id, column) in columns where !covered.contains(id) {
+        for column in columns.filter({ !covered.contains($0.key) }).values {
             for drawn in column.values {
                 count += 1
                 let (name, frame) = ("\(drawn.part.piece) \(drawn.part.id.place)", drawn.frame)

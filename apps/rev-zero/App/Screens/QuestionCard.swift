@@ -82,12 +82,13 @@ struct QuestionCard: View {
     /// Which session asks. A tap leads to it.
     private func source(_ title: String, _ session: TeamMember?) -> some View {
         Button { if let session { app.open(session) } } label: {
-            HStack(spacing: Theme.talk.markWords) {
-                Image(systemName: "bubble")
-                Text(title).lineLimit(1)
+            Group {
+                // What cannot be opened does not look as if it could.
+                if session == nil { Text(title).styled(.words, .back) } else { SessionLabel(title: title).styled(.words) }
             }
-            .styled(.words, .back)
+            .multilineTextAlignment(.leading)
             .padding(.top, Theme.talk.cardSide)
+            .padding(.bottom, 4)
             .frame(maxWidth: .infinity, minHeight: Theme.target, alignment: .leading)
             .contentShape(.rect)
         }

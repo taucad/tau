@@ -83,13 +83,13 @@ struct SaidLine: View {
     @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
-        let said = self.said
+        let ink = Styles.link(contrast)
+        let said = self.said(ink)
         let pieces = said.runs[\.link].map { (link: $0.0, words: AttributedString(said[$0.1])) }
         if pieces.contains(where: { $0.link?.session != nil }) {
-            let ink = Styles.name(contrast)
             pieces.reduce(Text(verbatim: "")) { text, piece in
                 guard let link = piece.link, link.session != nil else { return Text("\(text)\(Text(piece.words))") }
-                return Text("\(text)\(Self.name(piece.words, link, ink))")
+                return Text("\(text)\(SessionLabel.text(piece.words, link, ink))")
             }
             .textRenderer(SessionLabels(ink: ink))
         } else {
@@ -98,8 +98,8 @@ struct SaidLine: View {
     }
 
     /// What names no session of this project is left as plain words, so that nothing looks as if it could be opened when it
-    /// cannot. A link to somewhere else has a line under it: its ink is that of the words.
-    private var said: AttributedString {
+    /// cannot. A link to somewhere else has the same teal, and a line under it instead of a label.
+    private func said(_ ink: Color) -> AttributedString {
         var said = words
         for (link, place) in words.runs[\.link] {
             guard let link else { continue }
@@ -107,14 +107,26 @@ struct SaidLine: View {
                 if id != 0, sessions?.session(numbered: id) == nil { said[place].link = nil }
             } else {
                 said[place].swiftUI.underlineStyle = .single
+                said[place].swiftUI.foregroundColor = ink
             }
         }
         return said
     }
+}
+
+/// The name of a session alone, on what opens it, in the look it has in a sentence.
+struct SessionLabel: View {
+    let title: String
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    var body: some View {
+        let ink = Styles.link(contrast)
+        Self.text(AttributedString(title), nil, ink).textRenderer(SessionLabels(ink: ink))
+    }
 
     /// The room at both ends of the label and that of its sign are spaces that never break, so they belong to the link: a tap
     /// on the sign opens the session too, and nothing lies over what stands beside the label.
-    private static func name(_ words: AttributedString, _ link: URL, _ ink: Color) -> Text {
+    fileprivate static func text(_ words: AttributedString, _ link: URL?, _ ink: Color) -> Text {
         func part(_ words: AttributedString, _ part: SessionName.Part) -> Text {
             var words = words
             words.link = link

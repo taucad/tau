@@ -146,4 +146,6 @@ The owner asked for the state of the most unresolved task beside a thread's name
 
 The owner asked for it, after the Claude app. The label was grey in black words, so it looked like emphasis more than like something to open. It had no speech bubble because a picture among words is no part of their link (D230). Now the bubble is drawn over spaces that belong to the link, so a tap on it opens the session too.
 
-The label has the teal of the person's bubble, and its words a darker one, or a lighter one on dark. The core checks when it is compiled that they can be read (`NAME` in `core/src/protocol/style.rs`). The names on an arc over an answer stay plain, as the owner asked before.
+The label has the teal of the person's bubble, and its words a darker one, or a lighter one on dark. The core checks when it is compiled that they can be read (`LINK` in `core/src/protocol/style.rs`). The names on an arc over an answer stay plain, as the owner asked before.
+
+For consistency the session that asks a question has the same label on the card, and a link to somewhere else has the same teal with a line under it. The ticks of the task list stay blue (D208).

@@ -310,9 +310,9 @@ pub const PROBLEM: [[Colour; 2]; 2] = [[[0xA3, 0x4A, 0x00], [0x7A, 0x36, 0x00]],
 /// The same for a dot or a symbol, which is seen at 3 to 1 and so can be a livelier orange than words.
 pub const PROBLEM_MARK: [Colour; 2] = [[0xD9, 0x64, 0x00], [0xFF, 0x9F, 0x0A]];
 
-/// The name of a session inside a sentence, on light and on dark, each then for more contrast. It can be opened, and Tau's
-/// teal says so. It stands on `Ground::Person`, a shade of the same teal.
-pub const NAME: [[Colour; 2]; 2] = [[[0x0A, 0x5C, 0x50], [0x04, 0x44, 0x3B]], [[0x9F, 0xEB, 0xDB], [0xD8, 0xFF, 0xF5]]];
+/// Words among others that open something, on light and on dark, each then for more contrast: Tau's teal says so. The name
+/// of a session stands on `Ground::Person`, a shade of the same teal, and a link to somewhere else has a line under it.
+pub const LINK: [[Colour; 2]; 2] = [[[0x0A, 0x5C, 0x50], [0x04, 0x44, 0x3B]], [[0x9F, 0xEB, 0xDB], [0xD8, 0xFF, 0xF5]]];
 
 /// What words stand on, on light and on dark. The app has them in its assets, because the system needs one of them before
 /// the app runs, and `scripts/lint.sh` holds the two against each other.
@@ -363,9 +363,9 @@ pub fn problem_mark_shades() -> Shades {
 
 #[cfg(not(kani))]
 #[uniffi::export]
-pub fn name_shades(has_more_contrast: bool) -> Shades {
+pub fn link_shades(has_more_contrast: bool) -> Shades {
     let more = usize::from(has_more_contrast);
-    Shades { light: packed(NAME[0][more]), dark: packed(NAME[1][more]) }
+    Shades { light: packed(LINK[0][more]), dark: packed(LINK[1][more]) }
 }
 
 /// How much of the ink a tone has, from 0 to 1.
@@ -429,8 +429,6 @@ const _: () = {
     let mut look = 0;
     while look < 2 {
         let ink = if look == 0 { 0 } else { 255 };
-        let label = ground(Ground::Person)[look];
-        assert!(contrast(NAME[look][0], label) >= 45 && contrast(NAME[look][1], label) >= 70);
         let mut place = 0;
         while place < grounds.len() {
             let plain = ground(grounds[place])[look];
@@ -438,6 +436,7 @@ const _: () = {
             assert!(contrast(over(plain, ink, QUIET[0]), plain) >= 45 && contrast(over(plain, ink, QUIET[1]), plain) >= 70);
             assert!(contrast(over(plain, ink, FAINT[0]), plain) >= 30 && contrast(over(plain, ink, FAINT[1]), plain) >= 45);
             assert!(contrast(PROBLEM[look][0], plain) >= 45 && contrast(PROBLEM[look][1], plain) >= 70);
+            assert!(contrast(LINK[look][0], plain) >= 45 && contrast(LINK[look][1], plain) >= 70);
             // On a small button too. There is none in what the person said.
             if !matches!(grounds[place], Ground::Person) {
                 assert!(contrast(PROBLEM_MARK[look], plain) >= 30);

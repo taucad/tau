@@ -836,7 +836,7 @@ export class RepositoriesService {
     try {
       const { place, version, root } = parseGitReference(query.reference);
       if (place.host !== 'github') {
-        throw new GatewayError(404, 'Versions kept in Tau are not served here.');
+        throw new GatewayError(404, 'A version kept in Tau is asked for at its project.');
       }
       const repository = await publicGithubRepository(
         place.repositoryId,

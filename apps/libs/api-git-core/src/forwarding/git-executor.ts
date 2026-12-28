@@ -71,6 +71,16 @@ export type GitExecutor = {
   endRead(facts: GrantFacts, session: string): Promise<void>;
 
   /**
+   * One version and one folder of it, found by the SHA-256 name of its commit: the commit, the trees on the way and
+   * everything below, each in the form Git hashes, gzipped as a whole. Only what a branch or version leads to is
+   * served, and only by tau-git; tau-storage refuses it.
+   */
+  version(facts: GrantFacts, question: GitVersionQuestion): Promise<Uint8Array<ArrayBuffer>>;
+
+  /** The SHA-256 name of a commit that a branch or version leads to. Only tau-git answers. */
+  versionName(facts: GrantFacts, commit: string): Promise<string>;
+
+  /**
    * A project deletion's fence (D10, NI12): the tombstone manifest, committed
    * by tau-storage so no repository write is reachable from tau-api's image.
    * Idempotent: an already tombstoned repository answers its tombstone.
@@ -98,6 +108,9 @@ export type GitReadRequest = {
   readonly generation: number;
   readonly session?: string;
 };
+
+/** The version a link names, and the project's folder in it; `''` is the repository's root. */
+export type GitVersionQuestion = { readonly name: string; readonly folder: string };
 
 /** What a tombstone commit reports: the moments the purge is scheduled from. */
 export type StorageTombstone = {

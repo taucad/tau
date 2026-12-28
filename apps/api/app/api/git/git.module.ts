@@ -27,6 +27,7 @@ import { StorageReceiptsController } from '#api/git/forwarding/receipts.controll
 import { repositoryRouteGuardProvider } from '@taucad/api-git-core/routing/routing.providers';
 import { RecentCallers } from '#api/git/recent-callers.js';
 import { RevisionSaltController } from '#api/git/revision-salt.controller.js';
+import { GitVersionsController } from '#api/git/versions.controller.js';
 import { UsageController } from '#api/git/usage.controller.js';
 import { PublicationRateLimiterService } from '@taucad/api-redis';
 import { S3RepositoryStore } from '@taucad/api-git-core/store/s3-repository-store';
@@ -45,6 +46,7 @@ import { S3RepositoryStore } from '@taucad/api-git-core/store/s3-repository-stor
     GitController,
     GitCatalogueController,
     GitPushesController,
+    GitVersionsController,
     GitProxyController,
     RevisionSaltController,
     UsageController,

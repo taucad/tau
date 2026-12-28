@@ -71,11 +71,15 @@ const open = async (
     objects,
     version,
   }: { readonly place: Place; readonly objects: ReadonlyMap<string, GitObject>; readonly version: string },
-  options: { readonly root?: string; readonly change?: (sent: GitObject[]) => GitObject[] } = {},
+  options: {
+    readonly fetch?: typeof globalThis.fetch;
+    readonly root?: string;
+    readonly change?: (sent: GitObject[]) => GitObject[];
+  } = {},
 ) => {
   const sent = options.change?.([...objects.values()]) ?? [...objects.values()];
   const body = new Uint8Array(Buffer.concat(sent.map((object) => frameGitObject(object))));
-  const fetch = vi.fn<typeof globalThis.fetch>(async () => new Response(body));
+  const fetch = options.fetch ?? (async () => new Response(body));
   const reference = formatGitReference({
     place,
     version,
@@ -86,6 +90,7 @@ const open = async (
     {
       origin: 'https://tau.new',
       gitVersionUrl: 'https://api.tau.new/v1/repositories/version',
+      projectsUrl: 'https://api.tau.new/v1/projects',
       fetch,
       artifactCodec: {
         ...shareArtifactCodec,
@@ -129,6 +134,17 @@ describe('git share provider', () => {
         message: 'What arrived is not the version this link names.',
       });
     });
+  });
+
+  it('should ask Tau for a version kept there, as the person who opens it', async () => {
+    const asked = vi.fn<typeof globalThis.fetch>(async () => new Response(undefined, { status: 401 }));
+    await expect(open(createProject(tau), { fetch: asked })).rejects.toMatchObject({ code: 'SHARE_AUTH_REQUIRED' });
+    const [url, options] = asked.mock.calls[0]!;
+    expect(url).toBeInstanceOf(URL);
+    expect((url as URL).href).toMatch(
+      /^https:\/\/api\.tau\.new\/v1\/projects\/proj_0123456789abcdefghijk\/git\/versions\/[0-9a-f]{64}\?folder=birdhouse$/u,
+    );
+    expect(options).toMatchObject({ credentials: 'include' });
   });
 
   it('should refuse another whole version sent in its place', async () => {

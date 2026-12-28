@@ -30,8 +30,7 @@ struct GroupButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 17, weight: .medium))
-                .foregroundStyle(isOn ? Theme.onAccent : .primary)
+                .symbol(in: Theme.target, isOn ? .filled : .usual)
                 .opacity(isEnabled ? 1 : 0.4)
                 .frame(width: Theme.target, height: Theme.target)
                 // On is the button turned inside out, a little smaller than the capsule around it.

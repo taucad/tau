@@ -94,6 +94,8 @@ enum DemoTogether {
 
     /// A request on the page of projects has its project before the assistant has answered at all, and goes on in it.
     private static func makeEarly(_ view: String, in app: AppModel) async throws {
+        // Left by an earlier view that failed.
+        for project in app.projects where project.name == "Pen holder" { await app.delete(project) }
         try await app.create(named: names[1])
         app.document?.write(Demo.plate)
         await app.document?.settled()

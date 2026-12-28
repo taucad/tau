@@ -5,9 +5,9 @@ import RevZeroCore
 nonisolated enum AgentTopology: String, CaseIterable, Codable, Identifiable, Sendable {
     /// The coordinator alone.
     case solo
-    /// The coordinator and its workers.
+    /// The coordinator leads, and its workers do the work.
     case flat
-    /// The coordinator, threads that stay with the project, and the workers of both.
+    /// The coordinator leads threads that stay with the project, those lead workers, and the workers do the work.
     case threaded
 
     var id: String { rawValue }
@@ -21,11 +21,14 @@ nonisolated enum AgentTopology: String, CaseIterable, Codable, Identifiable, Sen
         }
     }
 
-    /// What Auto takes for a request of this size.
+    /// Whether the assistant leads others, and so has no tool for the model itself.
+    var isLed: Bool { roleLeads(topology: rules, role: AgentRole.coordinator.rawValue) }
+
+    /// What Auto takes for a request of this size. One ordinary object is made fastest by one assistant with all the tools:
+    /// somebody else would have to be told of it first, and would report back.
     init(for demand: Demand) {
         self = switch demand {
-        case .quick: .solo
-        case .standard: .flat
+        case .quick, .standard: .solo
         case .demanding: .threaded
         }
     }
@@ -51,10 +54,10 @@ nonisolated enum TeamChoice: String, CaseIterable, Codable, Identifiable, Sendab
 
     var detail: String {
         switch self {
-        case .auto: "Brings in more help for bigger requests"
+        case .auto: "Works alone, and leads threads when a design is big"
         case .solo: "One assistant does everything"
-        case .flat: "The assistant hands out parts of the work, to be done at the same time"
-        case .threaded: "Each big part gets a thread of its own that you can open and reply to"
+        case .flat: "The assistant only leads. The sessions it starts do all the work, several at a time"
+        case .threaded: "The assistant only leads. Each big part gets a thread of its own that you can open and reply to"
         }
     }
 
@@ -97,8 +100,13 @@ extension AgentTool {
         }
     }
 
+    /// Those an agent of this role has. One that leads others has none that reads, looks at or changes the model.
+    static func offered(to role: AgentRole, in topology: Topology) -> [AgentTool] {
+        among(several: roleUses(topology: topology, role: role.rawValue))
+    }
+
     /// Those of one agent among several. None of them can take a change back, because the newest one may be another's.
-    static func among(several grants: UInt16) -> [AgentTool] {
+    private static func among(several grants: UInt16) -> [AgentTool] {
         allCases.filter { $0 != .writeFeatures && $0 != .undo && permits(grants: grants, needs: permissionBit(permission: $0.needs)) }
     }
 }
@@ -134,8 +142,7 @@ nonisolated enum TeamTool: String, CaseIterable, Sendable {
         case .startAgent, .wait, .stopAgent, .resolveThread, .renameAgent: .start
         case .messageAgent, .listAgents, .readAgent, .answerQuestion, .passQuestion: .message
         case .askPerson: .ask
-        case .writeMemory: .note
-        case .readMemory: .read
+        case .writeMemory, .readMemory: .note
         // Every agent may look.
         case .setTasks: .look
         }
@@ -202,13 +209,13 @@ nonisolated enum TeamTool: String, CaseIterable, Sendable {
                 "title": title,
                 "forward": forward,
                 "task": ["type": "string", "description": "All it needs to know beside a message you forward: what to do, which files or parts are its own, the sizes that have to fit, and what to report."],
-                "effort": ["type": "string", "enum": .array(Effort.allCases.map { .string($0.rawValue) }), "description": "How hard it thinks. Leave out for the usual."],
+                "effort": ["type": "string", "enum": .array(Effort.allCases.map { .string($0.rawValue) }), "description": "How hard it thinks: more for a part where shape or fit is hard to get right. Leave out for the project's usual. Beside threads, the others you start yourself always take the least."],
             ]
             if !models.isEmpty {
                 let uses = models.map { "\($0.model) for \($0.suits) work" }.joined(separator: ", ")
                 properties["model"] = [
                     "type": "string", "enum": .array(models.map { .string($0.model) }),
-                    "description": .string("Which model it uses: \(uses). Leave out for the usual."),
+                    "description": .string("Which model it uses: \(uses). Leave out for the project's usual."),
                 ]
             }
             return object(.object(properties), ["role", "title", "task"])
@@ -269,11 +276,12 @@ nonisolated enum TeamTool: String, CaseIterable, Sendable {
     /// What an agent of this role is offered, in the same words every time. `models` are those it may name for another.
     static func definitions(of role: AgentRole, in topology: Topology, naming models: [ContentPack.Route]) -> [JSONValue] {
         let rule = topology.roles[Int(role.rawValue)]
+        let uses = roleUses(topology: topology, role: role.rawValue)
         let starts = AgentRole.allCases.filter { rule.starts & (1 << $0.rawValue) != 0 }
         return allCases.filter { tool in
             // The core keeps it for those that rest on a question. The coordinator ends its turn with one.
             if tool == .askPerson, role == .coordinator { return true }
-            guard permits(grants: rule.grants, needs: permissionBit(permission: tool.needs)) else { return false }
+            guard permits(grants: uses, needs: permissionBit(permission: tool.needs)) else { return false }
             if tool == .askPerson { return true }
             // The person follows the coordinator by its conversation.
             if tool == .setTasks { return role != .coordinator }

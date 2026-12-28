@@ -219,7 +219,7 @@ private struct ProjectSetup: View {
             .buttonStyle(.plain)
             .sheet(isPresented: $picksModel) { ModelChooser(project: project.id) { picksModel = false }.environment(app) } // NATIVE
         } footer: {
-            Text("Answers here, and in every \(TeamWord(for: project.team ?? app.usualTeam).one) started here.")
+            Text(answers)
         }
         Section {
             Picker("Team", selection: Binding(get: { project.team }, set: { team in Task { await app.note(project.id) { $0.team = team } } })) {
@@ -227,7 +227,7 @@ private struct ProjectSetup: View {
                 ForEach(TeamChoice.allCases) { Text($0.title).tag(TeamChoice?.some($0)) }
             }
         } footer: {
-            Text("How the assistant shares out its work here.")
+            Text("\((project.team ?? app.usualTeam).detail).")
         }
         Section {
             ForEach(context) { item in
@@ -265,6 +265,14 @@ private struct ProjectSetup: View {
         } footer: {
             Text("Pictures, notes or data sheets. The assistant gets all of them with every request here, so long ones use more credits. Models on this device read the words when there is room, and see no pictures.")
         }
+    }
+
+    /// What the choice above is for.
+    private var answers: String {
+        let team = project.team ?? app.usualTeam
+        let word = TeamWord(for: team).one
+        guard team.topology?.isLed == true else { return "Answers here, and in every \(word) started here." }
+        return "The usual model and effort of every \(word) here. The assistant can take others for one of them. It leads with this model too, always at low effort."
     }
 
     private var model: String { app.models.choice(app.content.pack, in: project).map(app.models.name(of:)) ?? "Auto" }

@@ -819,14 +819,18 @@ final class AppModel {
         if !agent.isWorking, agent.problem == nil { agent.dismiss() }
     }
 
-    /// What the person is looking at, for the assistant.
-    func screenDescription(for pick: ModelPick, in session: AgentSession) -> String {
+    /// How a new model is to be written, for whoever writes it. The person's choice comes before what was picked for them.
+    func kernelBrief(in session: AgentSession) -> String? { kernel.brief ?? session.making.brief }
+
+    /// What the person is looking at, for the assistant. One that leads others gets the model's sizes, parts and parameters,
+    /// and not its text.
+    func screenDescription(for pick: ModelPick, in session: AgentSession, isLeading: Bool = false) -> String {
         let isInSight = session === agent
         let document = session.document
         var lines: [String] = []
         if let document, !isInSight {
             lines.append("You work on the project “\(document.project.name)”. The person has gone to another part of the app meanwhile and does not see it now.")
-            lines.append(document.summary(withSource: true))
+            lines.append(document.summary(withSource: !isLeading))
         } else if !isInSight {
             lines.append("The person has gone to another part of the app meanwhile. You have no project open. To make something new, create a project first.")
         } else if let document {
@@ -841,7 +845,7 @@ final class AppModel {
             if isInRoom { lines.append("The model stands in their room, seen through the camera.") }
             if !showsLines { lines.append("They have turned the lines on its edges off.") }
             if !showsGrid { lines.append("They have turned the grid under it off.") }
-            lines.append(document.summary(withSource: true))
+            lines.append(document.summary(withSource: !isLeading))
             if let title = document.isolatedTitle { lines.append("Only the part “\(title)” is shown, without the rest of the model, which is all still there.") }
             if !document.parts.isEmpty, let title = document.selectedTitle {
                 let names = document.parts.sorted().prefix(20).joined(separator: ", ")
@@ -862,7 +866,7 @@ final class AppModel {
             lines.append("Their projects\(document == nil ? "" : ", in the list on their screen"), newest first:\n" + list.joined(separator: "\n"))
         }
         // A model on the device has steps of its own and no tool for exact shapes.
-        if let brief = kernel.brief ?? (ModelCatalog.isOnDevice(pick.model) ? nil : session.making.brief) { lines.append(brief) }
+        if !isLeading, let brief = ModelCatalog.isOnDevice(pick.model) ? kernel.brief : kernelBrief(in: session) { lines.append(brief) }
         lines.append("The assistant's model is \(models.name(of: pick.model))\(models.choice(content.pack, in: document?.project) == nil ? ", which Auto picked for this request" : ""), with \(pick.effort.title.lowercased()) effort.")
         guard isInSight else { return "<screen>\n\(lines.joined(separator: "\n"))\n</screen>" }
         if showsSettings {

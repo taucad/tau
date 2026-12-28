@@ -67,6 +67,7 @@ enum Demo {
         app.instructions = view.hasPrefix("settings") || view.hasPrefix("project-") ? "My printer has a 0.4 mm nozzle. I use M3 screws." : ""
         app.turn(.debugging, on: view == "project-debug")
         app.turn(.github, on: view.hasPrefix("settings-github"))
+        app.turn(.signatures, on: view == "settings-signatures")
         for project in app.projects where project.name == name || DemoTogether.names.contains(project.name) || Example.all.contains(where: { $0.name == project.name }) { await app.delete(project) }
         app.models.allowed = view == "permission" ? [] : ["Anthropic", "OpenAI"]
         // Written straight away, so CI sees it even if the app then stops.
@@ -993,7 +994,6 @@ enum Demo {
 
     /// The keys as CryptoKit has them, signing and checking. The files are for CI, which asks GnuPG and Git about them.
     private static func sign(in app: AppModel) async throws {
-        app.turn(.signatures, on: true)
         let keys = try SigningKeys.passing()
         let trial = try keys.tryOut()
         app.signingDevices.show(keys, trial, others: [SigningDevices.Device(id: "ipad", name: "iPad", added: Date(timeIntervalSince1970: 1_797_000_000), isRemoved: false)])

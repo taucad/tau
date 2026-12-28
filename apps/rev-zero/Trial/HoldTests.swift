@@ -79,6 +79,7 @@ final class HoldTests: XCTestCase {
         sleep(2)
         keep("three-picked")
         XCTAssertTrue(any("Attach 3").exists, "a third is picked up there")
+        guard any("Attach ").exists else { return }
         any("Attach ").tap()
         sleep(7)
         keep("attached")
@@ -141,7 +142,11 @@ final class HoldTests: XCTestCase {
         guard handle.exists else { return }
         point(200, handle.frame.minY + 90)
         sleep(2)
-        any("Attach ").tap()
+        keep("picked")
+        let attach = any("Attach ")
+        XCTAssertTrue(attach.exists)
+        guard attach.exists else { return }
+        attach.tap()
         sleep(7)
         keep("attached")
         XCTAssertEqual(count, 1)

@@ -132,6 +132,8 @@ Where a candlestick has to stand depends on its own size, which nobody knows bef
 
 The step let such a camera count as drawing a shape without handing it anything, and the store could throw the shape away in the same step. `Owner::measure` hands it over before the store makes room, and `core/proofs/reach` stops when that comes too late or not at all.
 
+A picture has a camera of its own as well (`SceneHost::open_picture`). It reads one recorded version, so what the person or another agent does while it is being built changes nothing in it, and it never shows an older shape in place of one that cannot be built: that thing is left out and named. The app takes the picture once the camera's drawing is settled.
+
 ## D142: The assistant says what stands beside what, and never where
 
 The tool `place_beside` takes a name, a side and a gap. The app builds the thing where nobody sees it, finds the place and lets it land with its shape, as one step of Undo (`ModelDocument.place`). A model that writes coordinates has to guess how large both things are, and a thing that shows up in the wrong place and is moved afterwards is what the person would see. When something changed between looking and landing, the app looks again by itself, three times at most. An error in the new file comes back with its line, and nothing lands. All agents of a project propose under one name for now, because the tree of agents already decides which of them may change the model.

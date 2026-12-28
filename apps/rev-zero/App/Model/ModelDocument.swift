@@ -710,6 +710,7 @@ nonisolated func message(for error: any Error) -> String {
     case SceneFault.Unknown: "This project was made by a newer version of Rev0. Update the app to open it."
     case EngineError.StaleEdit: "That value changed a moment ago. Try again."
     case EngineError.Internal: "The model engine stopped. Your project is safe; undo the last change or try again."
+    case SigningError.Form: "The signature could not be made."
     default: error.localizedDescription
     }
 }

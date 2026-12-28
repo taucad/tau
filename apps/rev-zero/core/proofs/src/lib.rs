@@ -49,6 +49,7 @@ mod offer;
 mod partners;
 mod question;
 mod model_memory;
+mod placing;
 mod refusal;
 mod reuse_proofs;
 mod room;

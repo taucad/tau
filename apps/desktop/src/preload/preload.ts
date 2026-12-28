@@ -53,6 +53,7 @@ import {
   revealPathChannel,
   agentHostRatingChannel,
   agentHostSessionChannels,
+  externalAgentsChangedChannel,
   externalAgentsChannel,
   hostHandOffChannel,
   machinesChannels,
@@ -388,6 +389,15 @@ contextBridge.exposeInMainWorld('tau', {
   /* A call, not a value (D17): main answers when ACP discovery settles, which no
    * longer blocks this window's creation. */
   externalAgents: async (): Promise<unknown> => ipcRenderer.invoke(externalAgentsChannel),
+  onExternalAgentsChanged: (listener: () => void): (() => void) => {
+    const handler = (): void => {
+      listener();
+    };
+    ipcRenderer.on(externalAgentsChangedChannel, handler);
+    return () => {
+      ipcRenderer.off(externalAgentsChangedChannel, handler);
+    };
+  },
   compute: {
     inspect: async (projectRoot: string) =>
       (await ipcRenderer.invoke(computeControlChannels.inspect, projectRoot)) as unknown,

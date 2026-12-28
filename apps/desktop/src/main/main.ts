@@ -165,7 +165,7 @@ import {
   reportDesktopSignal,
   reportRevisionEngineFailure,
 } from '#main/error-reporting.js';
-import { createExternalAgentDiscovery } from '#main/external-agent-discovery.js';
+import { createExternalAgentDiscovery, externalAgentRefreshMilliseconds } from '#main/external-agent-discovery.js';
 import { bootHealthFileName, buildIdentity, startBootHealth } from '#main/boot-health.js';
 import type { BootHealth, LaunchMode } from '#main/boot-health.js';
 import { bootDeadlineScaleOf, createBootWatchdog } from '#main/boot-watchdog.js';
@@ -212,6 +212,7 @@ import {
   agentHostRatingChannel,
   agentHostSessionChannels,
   machinesChannels,
+  externalAgentsChangedChannel,
   externalAgentsChannel,
   hostHandOffChannel,
   quitChannels,
@@ -1875,6 +1876,11 @@ const bootstrapElectronApp = async (): Promise<void> => {
     },
     log,
     now: Date.now,
+    onChange() {
+      for (const window of BrowserWindow.getAllWindows()) {
+        window.webContents.send(externalAgentsChangedChannel);
+      }
+    },
   });
   /* Started here and not awaited (D17): the window used to be unable to exist
    * until this settled, because the descriptors were frozen into its
@@ -1892,6 +1898,11 @@ const bootstrapElectronApp = async (): Promise<void> => {
         skipOptionalStep('agent-discovery', error);
       }
     })();
+    /* ACP agent policy rule 8: a window left open lists nothing, so the timer is what notices an updated CLI. */
+    setInterval(() => {
+      // async-iife: bootstrap -- a timer tick has no caller; `refresh` never rejects.
+      void externalAgents.refresh();
+    }, externalAgentRefreshMilliseconds).unref();
   }
 
   /* Every IPC entry point is pinned to the app's own top-level document. The

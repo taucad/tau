@@ -135,7 +135,9 @@ Use the version and model probe budgets from `packages/host`. Never pass a small
 
 Where a host has a user-facing agent list, re-probe refused profiles on the next listing, at most once per 30 s, and re-post the adapters. Do not disturb running sessions.
 
-Re-discover every agent every ten minutes on every host, the desktop and `tau serve` alike, and fold each answer in with `refreshAcpAgentDiscovery`: a model one answer omits stays listed until `acpModelWithdrawalRefreshes` refreshes in a row have omitted it, and an agent whose model probe answered nothing keeps its list.
+Re-discover every agent every ten minutes on every host, the desktop and `tau serve` alike, and fold each answer in with `refreshAcpAgentDiscovery`: a model one answer omits stays listed until `acpModelWithdrawalRefreshes` refreshes in a row have omitted it, and an agent whose model probe answered nothing keeps its list. At most one refresh per ten minutes counts towards that withdrawal.
+
+On the desktop, also refresh in the background when a listing is answered from a discovery older than a minute, and tell every open window when the descriptors change. Opening the model picker lists again when its listing is older than a minute.
 
 **Why**: Claude Code listed only its unversioned aliases on a boot under load, so one short list is not a withdrawal; but a list kept forever offers a model the CLI withdrew, and every turn on it fails.
 

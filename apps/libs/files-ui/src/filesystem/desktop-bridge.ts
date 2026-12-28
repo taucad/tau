@@ -58,6 +58,8 @@ type DesktopShell = {
   /** Main found no window-state file and no launch link or file: the first launch after install. */
   readonly firstRun?: boolean;
   readonly externalAgents?: () => Promise<unknown>;
+  /** Tells the page main's external agents changed; absent on a shell that predates it. */
+  readonly onExternalAgentsChanged?: (listener: () => void) => () => void;
   readonly compute?: DesktopBridge['compute'];
   readonly appIcon: { setTheme(theme: 'light' | 'dark'): void };
   readonly window?: {
@@ -457,6 +459,8 @@ export type DesktopBridge = {
    * (D17). Empty means Tau's own runs only.
    */
   externalAgents(): Promise<readonly ExternalAgentDescriptor[]>;
+  /** Hear that {@link DesktopBridge.externalAgents} answers something new; absent on a shell that predates it. */
+  onExternalAgentsChanged?: ((listener: () => void) => () => void) | undefined;
 };
 
 /**
@@ -535,6 +539,7 @@ export const desktopBridge = (): DesktopBridge | undefined => {
         .array(externalAgentDescriptorSchema)
         .max(16)
         .safeParse(await (shell.externalAgents?.() ?? [])).data ?? [],
+    onExternalAgentsChanged: shell.onExternalAgentsChanged,
     nodeFs: {
       homeRoot: shell.nodeFs.homeRoot,
       connect: async () => connectServices('nodeFs'),

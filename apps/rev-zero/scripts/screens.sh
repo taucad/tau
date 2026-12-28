@@ -180,6 +180,14 @@ said() {
       grep '^page: ' "$log" || true
       grep -q '^page: at rest' "$log"
       ;;
+    # One model turns under a finger, and nothing is drawn once it is let go. A picture
+    # may take the main thread no longer than a screen shows it, at 120 a second.
+    turning)
+      grep '^spin: ' "$log" || true
+      awk '/^spin: seen after/ { ok = $4 < 5000 && $6 > 10 && $13 <= 8000 } END { exit !ok }' "$log" \
+        && grep -Eq '^spin: the next one after [0-9]+ ms, first gone: true$' "$log" \
+        && grep -Fxq 'spin: at rest: true, 0 pictures drawn' "$log"
+      ;;
     # A project flies from its row to the viewer. Nothing is empty in between, one that was left lately has its model at
     # once, and the last tap wins.
     list-tapped)
@@ -344,8 +352,8 @@ if wants dark; then
   views dark working-conversation working-list working-typing working-waiting
 fi
 # A project picked up from the list, and its picture where the viewer takes over.
-if wants phone; then views light preview-list preview-landed tapped list-tapped; fi
-if wants dark; then views dark preview-list preview-landed list-tapped; fi
+if wants phone; then views light preview-list preview-landed tapped list-tapped turning; fi
+if wants dark; then views dark preview-list preview-landed list-tapped turning; fi
 # The search, the filter and the picking of several on the page of projects.
 if wants phone; then views light projects-search projects-nothing projects-filter projects-pick; fi
 if wants dark; then views dark projects-search projects-pick; fi

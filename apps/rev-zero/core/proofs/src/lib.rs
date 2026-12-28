@@ -61,6 +61,7 @@ mod saving;
 mod scene;
 mod sign_in;
 mod spacing;
+mod spin;
 mod storage;
 mod style;
 mod table;

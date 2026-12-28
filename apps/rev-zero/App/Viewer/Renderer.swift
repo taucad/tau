@@ -409,10 +409,18 @@ final class Renderer {
 
     /// A square PNG that is see-through where there is no model, so it suits a light and a dark project list.
     func thumbnail(of scene: ModelScene, size: Int) -> Data? {
-        let drawing = drawing(of: scene, selection: nil, palette: .light)
-        let camera = Camera().facing(.corner).framing(low: drawing.low, high: drawing.high, aspect: 1)
+        let (drawing, camera) = portrait(of: scene)
         return picture(drawing, camera: camera, size: size, isOpaque: false)?.pngData()
     }
+
+    /// What the still picture of a project shows, and from where. A model that turns under a finger begins with the same.
+    func portrait(of scene: ModelScene) -> (drawing: Drawing, camera: Camera) {
+        let drawing = drawing(of: scene, selection: nil, palette: .light)
+        return (drawing, Camera().facing(.corner).framing(low: drawing.low, high: drawing.high, aspect: 1))
+    }
+
+    /// How heavy its lines are.
+    static let portraitScale: Float = 2
 
     /// The model as the viewer draws it when it opens: from the same side, in the same colours and as sharp, without the
     /// ground, on nothing. The main thread does not wait for it.
@@ -484,7 +492,7 @@ final class Renderer {
     func picture(_ drawing: Drawing, leaving: Drawing? = nil, camera: Camera, size: Int, isOpaque: Bool, cut: SIMD4<Float>? = nil) -> UIImage? {
         guard !drawing.isEmpty, let targets = Targets(device: device, width: size, height: size), let texture = canvas(size) else { return nil }
         // Waiting takes a few milliseconds, and only when a picture is asked for.
-        let commands = draw(drawing, leaving: leaving, camera: camera, palette: .light, scale: 2, targets: targets, into: texture, isOpaque: isOpaque, cut: cut)
+        let commands = draw(drawing, leaving: leaving, camera: camera, palette: .light, scale: Self.portraitScale, targets: targets, into: texture, isOpaque: isOpaque, cut: cut)
         commands?.waitUntilCompleted()
         // Not drawn when the app has just left the screen. What the texture holds then is no picture.
         guard commands?.status == .completed else { return nil }

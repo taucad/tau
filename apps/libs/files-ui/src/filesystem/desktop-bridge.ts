@@ -309,6 +309,8 @@ export type DesktopMachinesSetting = {
 const machinesSettingClock = (): number => performance.timeOrigin + performance.now();
 
 export type DesktopBridge = {
+  /** Hear that {@link DesktopBridge.externalAgents} answers something new; absent on a shell that predates it. */
+  readonly onExternalAgentsChanged?: ((listener: () => void) => () => void) | undefined;
   /** Exact AP242 measurement in the desktop services utility. */
   readonly exactMeasurement: { connect(): Promise<MessagePort> };
   readonly runtimeKernelIds: readonly string[];
@@ -459,8 +461,6 @@ export type DesktopBridge = {
    * (D17). Empty means Tau's own runs only.
    */
   externalAgents(): Promise<readonly ExternalAgentDescriptor[]>;
-  /** Hear that {@link DesktopBridge.externalAgents} answers something new; absent on a shell that predates it. */
-  onExternalAgentsChanged?: ((listener: () => void) => () => void) | undefined;
 };
 
 /**

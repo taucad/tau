@@ -343,6 +343,14 @@
       "owner": "desktop boot"
     },
     {
+      "id": "B23",
+      "bound": "Desktop external-agent refresh (10 min): re-reads each agent's models with no window asking, so an updated CLI shows without a restart; it bounds nothing and holds no process open (external-agent-discovery.ts externalAgentRefreshMilliseconds)",
+      "site": "apps/desktop/src/main/main.ts",
+      "token": "void externalAgents.refresh();",
+      "class": "None",
+      "owner": "desktop agents"
+    },
+    {
       "id": "C1",
       "bound": "Leader heartbeat (M2 leading)",
       "site": "packages/agent-host/src/launchers/leadership/leadership.machine.ts",

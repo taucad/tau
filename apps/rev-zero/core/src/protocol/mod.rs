@@ -11,6 +11,7 @@
 mod adjust;
 mod agents;
 mod away;
+mod beat;
 mod behind;
 mod builds;
 mod choice;
@@ -42,6 +43,7 @@ mod turns;
 pub use adjust::*;
 pub use agents::*;
 pub use away::*;
+pub use beat::*;
 pub use behind::*;
 pub use builds::*;
 pub use choice::*;

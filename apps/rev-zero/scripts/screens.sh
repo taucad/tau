@@ -254,7 +254,7 @@ if wants phone; then
   # A phone on its side, where there is hardly any height.
   shape=sideways prefix=sideways-
   views light welcome composer photos parameters sidebar-conversation
-  views light composer-pictures threads-status
+  views light composer-pictures threads-status threads-draft
   shape= prefix=
 fi
 if wants text; then

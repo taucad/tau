@@ -60,8 +60,9 @@ struct Talk<Now: View>: View {
         case .words(let entry): words(entry)
         case .answer(let words):
             VStack(alignment: .leading, spacing: Theme.talk.within) {
-                ForEach(Array(SaidGroup.all(in: words.withoutHalfLink).enumerated()), id: \.offset) { _, group in
-                    SaidWords(group: group).bubble(Theme.assistantBubble)
+                let groups = SaidGroup.all(in: words.withoutHalfLink)
+                ForEach(Array(groups.enumerated()), id: \.offset) { _, group in
+                    SaidWords(group: group, isOneOfSeveral: groups.count > 1).bubble(Theme.assistantBubble)
                 }
             }
         case .pictures(let count):
@@ -189,8 +190,9 @@ private struct Answer: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.talk.within) {
-            ForEach(Array(SaidGroup.all(in: entry.text).enumerated()), id: \.offset) { _, group in
-                SaidWords(group: group)
+            let groups = SaidGroup.all(in: entry.text)
+            ForEach(Array(groups.enumerated()), id: \.offset) { _, group in
+                SaidWords(group: group, isOneOfSeveral: groups.count > 1)
                     .filled(Theme.assistantBubble)
                     .contextMenu { // NATIVE
                         Section(author) {

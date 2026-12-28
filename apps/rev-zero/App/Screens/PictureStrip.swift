@@ -49,17 +49,21 @@ struct PictureStrip: View {
     }
 }
 
-/// Beside the words, because over a keyboard a low window has no height for a strip above them. A tap takes one out.
+/// Among the buttons under the words, because over a keyboard a low window has no height for a strip above them. A tap
+/// takes one out.
 struct SmallPictureStrip: View {
     @Binding var pictures: [Attachment]
+    /// As high as the buttons beside them look.
+    private static let side: CGFloat = 36
 
     var body: some View {
         ScrollView(.horizontal) {
             HStack(spacing: Theme.talk.pictureGap) {
                 ForEach(pictures) { picture in
                     Button { pictures.removeAll { $0.id == picture.id } } label: {
-                        PictureTile(picture: picture, side: Theme.target, radius: 10)
+                        PictureTile(picture: picture, side: Self.side, radius: 10)
                             .overlay(alignment: .topTrailing) { RemoveMark(size: 16).padding(2) }
+                            .frame(height: Theme.target)
                             .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
@@ -68,10 +72,9 @@ struct SmallPictureStrip: View {
             }
         }
         .scrollIndicators(.hidden)
-        // Three side by side, and the rest a pull away.
-        .frame(width: CGFloat(min(pictures.count, 3)) * (Theme.target + CGFloat(Theme.talk.pictureGap)))
-        .padding(.leading, 12)
-        .padding(.top, 8)
+        // Three and a part of the next, so that it shows when there are more.
+        .frame(width: min(CGFloat(pictures.count), 3.5) * (Self.side + Theme.talk.pictureGap))
+        .padding(.leading, Theme.talk.within)
     }
 }
 

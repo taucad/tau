@@ -26,10 +26,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - part: plain
-            looks: Plain
-          - part: bleed
-            looks: Bleed
+          - part: col
+            looks: Base GripBase
+          - part: use
+            looks: Model Panel
     env:
       RUSTUP_TOOLCHAIN: '1.98'
     steps:

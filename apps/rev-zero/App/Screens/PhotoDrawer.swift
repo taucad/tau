@@ -36,7 +36,6 @@ struct PhotoDrawer: View {
     let tray: PhotoTray
     /// How far its top is above the lower margin of the screen, and none before the handle was moved.
     @State private var pulled: CGFloat?
-    @State private var extra: CGFloat = 0
     /// The same when the finger took hold of the handle.
     @State private var start: CGFloat?
 
@@ -141,7 +140,7 @@ struct PhotoDrawer: View {
             if let takePicture = tray.takePicture { RoundButton("Camera", symbol: "camera", action: takePicture) }
             Spacer(minLength: Theme.gap)
             if tray.picked.isEmpty {
-                RoundButton("Search all photos", symbol: "magnifyingglass", action: { extra += 20 })
+                RoundButton("Search all photos", symbol: "magnifyingglass", action: tray.search)
             } else {
                 Button { tray.attach(tray.picked) } label: {
                     Text(tray.picked.count == 1 ? "Attach 1 photo" : "Attach \(tray.picked.count) photos")

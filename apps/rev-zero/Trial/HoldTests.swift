@@ -230,7 +230,7 @@ final class HoldTests: XCTestCase {
         XCTAssertTrue(attach.exists)
         guard attach.exists else { return }
         attach.tap()
-        sleep(7)
+        for _ in 0..<40 where count < 1 { sleep(1) }
         keep("attached")
         XCTAssertEqual(count, 1)
     }

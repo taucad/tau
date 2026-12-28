@@ -84,8 +84,8 @@ where
                 entry.1 = winner(past, started.start, &entry.0);
             }
         }
-        let Started { name, from, start } = started;
-        state.views.push(Shown { name, from, start, newest: start, winners, end: None });
+        let Started { name, from, by, start } = started;
+        state.views.push(Shown { name, from, by, start, newest: start, winners, end: None });
     }
     if let Some((view, end)) = record.ended {
         if view == View::MAIN {

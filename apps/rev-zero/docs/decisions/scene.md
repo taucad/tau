@@ -121,3 +121,19 @@ Where a candlestick has to stand depends on its own size, which nobody knows bef
 ## D141: A camera that draws nothing takes the boxes in the step that builds the shape
 
 The step let such a camera count as drawing a shape without handing it anything, and the store could throw the shape away in the same step. `Owner::measure` hands it over before the store makes room, and `core/proofs/reach` stops when that comes too late or not at all.
+
+## D144: Whatever the person asks names the view they saw
+
+The screen and the owner of the scene run on different threads. An assistant can take an idea in while a touch on that idea is on its way, and the owner would then put the touch into the main scene. So `Ask::Hold`, `Ask::Move` and `Ask::Lift` name a view, as every other ask does, and the owner never fills in the one in front. When the work in that view has ended the answer is `Closed`, whatever else the ask names, and the app drops the touch. A hand still comes down only in the view in front, because the app shows what is under it there and nowhere else.
+
+## D145: Views and agents have names in the log, and no rule reads them
+
+Three ideas that cannot be told apart after a restart cannot be chosen from. A record that starts a view says who started it and for which message, and stands in one frame of the log with the name that people read. An agent's name is written when it is admitted. The names are kept beside the state and not in it, so `step` cannot decide anything by one. An agent that was admitted may only look until it is granted more, for each view apart or for all of them.
+
+## D146: A row of the history is one step
+
+`run_below` finds the rows one below the other: the changes that one press of Undo takes back, and at the bottom the change that opened the project. A press is no row. It changes whether a row counts, and it always changes that for a whole step, which `a_press_marks_whole_steps` proves. In random runs of 400 asks over up to twelve views, with drags, agents, takings in, and closing and opening again, the views, the histories and the pages were those of a plain list of versions.
+
+## D147: A look at another version is known to the host and to no rule
+
+`SceneHost::look` turns the screen to a version. The page then says that it is a look, with Undo and Redo off, and the app switches its controls off. The rules are not told, because a look changes nothing. Whatever turns the screen to another view ends the look. Agents do not read the page on the screen but `SceneHost::page_in`, which is a view as it is recorded.

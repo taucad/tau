@@ -151,6 +151,20 @@ impl Line {
             || (0..index).any(|change| self.marks[index][change] > 0 && self.writes[change][register].is_some())
     }
 
+    /// Whether a change goes on with the step of the event before it, in the scope of Undo.
+    pub fn goes_on(&self, change: usize) -> bool {
+        change > 1 && change < N && self.change[change] && self.change[change - 1] && self.step[change] == self.step[change - 1]
+    }
+
+    /// Whether every mark names whole steps, as the presses make them (`a_press_marks_whole_steps`).
+    pub fn is_whole(&self) -> bool {
+        (0..self.count).all(|mark| {
+            (2..mark).all(|change| {
+                !self.goes_on(change) || (self.marks[mark][change] > 0) == (self.marks[mark][change - 1] > 0)
+            })
+        })
+    }
+
     /// The saved scene of the first `count` events, in whatever order its registers lie.
     pub fn winners(&self, count: usize) -> Winners<K> {
         let mut winners = List::new();

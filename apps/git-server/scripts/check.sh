@@ -175,6 +175,11 @@ CONFLICT=refs/heads/conflicts/main/device
 same 'removes main' "$(operation remove-ref '{"ref":"refs/heads/main"}' | jq -r .code)" GIT_REF_NOT_REMOVABLE
 same 'removes a line' "$(operation remove-ref "{\"ref\":\"$CONFLICT\",\"tip\":\"$OPEN\"}" | jq -r .ref)" $CONFLICT
 ok 'removes a decided conflict and nothing else'
+(cd "$ROOT" && node --import tsx apps/git-server/scripts/version.ts "$FIRST/project" "$WORK/a" "$C")
+ok 'gives one version by its SHA-256 name, and none that it must not'
+names() { operation version-name '{}' --data "{\"commit\":\"$1\"}" | jq -r .code; }
+same 'a name after a conflict' "$(names "$(git ls-remote "$P" main | cut -f1)")" GIT_VERSION_HAS_NO_NAME
+same 'a name of a chat' "$(names "$(git ls-remote "$P" refs/tau/chats/c | cut -f1)")" GIT_VERSION_NOT_FOUND
 
 echo 'The library of the browser'
 (cd "$ROOT" && node --import tsx apps/git-server/scripts/browser-library.ts "$P")

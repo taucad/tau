@@ -24,6 +24,7 @@ mod service;
 mod spool;
 mod storage;
 mod tidy;
+mod version;
 mod wire;
 
 use crate::config::Config;

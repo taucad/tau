@@ -7,6 +7,7 @@
 use crate::commit::add_header;
 use crate::object::{Commit, Mode, entries};
 use crate::{Error, Kind, ObjectId, ObjectId256, Objects, Result, bytes};
+use std::borrow::Cow;
 use std::collections::HashMap;
 
 /// The names worked out so far. Keep it between saves: only new objects are then hashed.
@@ -61,11 +62,16 @@ impl Names {
 
     /// Names one object. Everything it refers to must be named.
     pub fn convert(&self, kind: Kind, data: &[u8]) -> Result<ObjectId256> {
+        Ok(ObjectId256::of(kind, &self.content(kind, data)?))
+    }
+
+    /// The content that the SHA-256 name is the hash of. Everything the object refers to must be named.
+    pub fn content<'a>(&self, kind: Kind, data: &'a [u8]) -> Result<Cow<'a, [u8]>> {
         Ok(match kind {
-            Kind::Blob => ObjectId256::of(kind, data),
-            Kind::Tree => ObjectId256::of(kind, &self.tree(data)?),
-            Kind::Commit => ObjectId256::of(kind, &self.commit(data)?),
-            Kind::Tag => ObjectId256::of(kind, &self.tag(data)?),
+            Kind::Blob => data.into(),
+            Kind::Tree => self.tree(data)?.into(),
+            Kind::Commit => self.commit(data)?.into(),
+            Kind::Tag => self.tag(data)?.into(),
         })
     }
 

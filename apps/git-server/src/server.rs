@@ -88,7 +88,17 @@ fn git_answer(kind: &'static str, body: Body) -> Answer {
 /// The operation of `/v1/storage/<project>/<operation>`, as a word that numbers may be counted under.
 fn operation(path: &str) -> Option<(&str, &'static str)> {
     let (project, name) = path.strip_prefix("/v1/storage/")?.split_once('/')?;
-    let known = ["git-upload-pack", "git-receive-pack", "remove-ref", "derive", "git-read", "tombstone", "preview"];
+    let known = [
+        "git-upload-pack",
+        "git-receive-pack",
+        "remove-ref",
+        "derive",
+        "git-read",
+        "tombstone",
+        "preview",
+        "version",
+        "version-name",
+    ];
     Some((project, known.into_iter().find(|known| *known == name)?))
 }
 
@@ -206,6 +216,16 @@ impl Server {
                     return Err(Refusal::new(413, "GIT_READ_REFUSED", "The request body is too large."));
                 }
                 Ok(json(&service.preview(&grant, body).await?))
+            }
+            "version" | "version-name" => {
+                let (body, is_over) = self.read(request, limits::QUESTION_BYTES, operation).await?;
+                if is_over {
+                    return Err(Refusal::new(413, "GIT_READ_REFUSED", "The request body is too large."));
+                }
+                if operation == "version" {
+                    return Ok(answer(StatusCode::OK, "application/gzip", service.version(&grant, &body).await?));
+                }
+                Ok(json(&service.version_name(&grant, &body).await?))
             }
             "remove-ref" => Ok(json(&service.remove_ref(grant).await?)),
             "tombstone" => Ok(json(&service.tombstone(grant).await?)),

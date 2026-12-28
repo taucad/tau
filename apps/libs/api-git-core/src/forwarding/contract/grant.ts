@@ -47,6 +47,8 @@ export const storageOperations = [
   'git-read',
   'tombstone',
   'preview',
+  'version',
+  'version-name',
 ] as const;
 
 export type StorageOperation = (typeof storageOperations)[number];

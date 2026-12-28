@@ -11,6 +11,7 @@ use crate::receipts::Receipts;
 use crate::refusal::Refusal;
 use crate::repository::{Known, Recent, Repositories, Snapshot, lock};
 use crate::storage::Sort;
+use crate::version::{self, VersionAsked, VersionNameAsked};
 use crate::{clock, limits, tidy};
 use bytes::Bytes;
 use sha2::{Digest, Sha256};
@@ -18,7 +19,8 @@ use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use tau_git_engine::{Error, ObjectId};
+use tau_git_engine::names256::Names;
+use tau_git_engine::{Error, ObjectId, ObjectId256};
 use tokio::sync::{Semaphore, mpsc};
 use tokio_util::task::TaskTracker;
 
@@ -34,6 +36,8 @@ pub struct Service {
     tidying: Mutex<HashMap<String, bool>>,
     /// The files at the newest branch tip of a few repositories, so that the next list reads only what changed.
     listed: Mutex<Recent<HashMap<ObjectId, BlobFacts>>>,
+    /// The SHA-256 names of a few repositories' objects.
+    named: Mutex<Recent<Names>>,
     /// Repositories that a caller reads at one generation over several requests.
     readings: Mutex<HashMap<String, (Arc<Snapshot>, Instant)>>,
 }
@@ -64,6 +68,10 @@ const READINGS: Duration = Duration::from_secs(15);
 const LISTED_BYTES: u64 = 32 << 20;
 const LISTED_FILE_BYTES: u64 = 96;
 
+/// What the names may take in memory, and what one does.
+const NAMED_BYTES: u64 = 64 << 20;
+const NAME_BYTES: u64 = 64;
+
 impl Service {
     pub fn new(repositories: Repositories, receipts: Receipts) -> Self {
         let cores = std::thread::available_parallelism().map_or(1, usize::from);
@@ -75,6 +83,7 @@ impl Service {
             unpacking: Semaphore::new(cores.clamp(2, 8)),
             tidying: Mutex::default(),
             listed: Mutex::new(Recent::new(LISTED_BYTES)),
+            named: Mutex::new(Recent::new(NAMED_BYTES)),
             readings: Mutex::default(),
         }
     }
@@ -579,6 +588,60 @@ impl Service {
             true
         };
         Ok(serde_json::json!({ "lost": !is_written }))
+    }
+
+    /// One version, or a folder of it, for whoever has its SHA-256 name.
+    pub async fn version(&self, grant: &Grant, body: &[u8]) -> Result<Bytes, Refusal> {
+        let asked: VersionAsked = serde_json::from_slice(body)
+            .map_err(|_| Refusal::bad_read("A request for a version names it and a folder."))?;
+        let Some(name) = ObjectId256::from_hex(asked.name.as_bytes()) else { return Err(Refusal::no_version()) };
+        self.with_names(grant, move |open, names| version::pack(open, names, name, &asked.folder)).await
+    }
+
+    /// The SHA-256 name of a version.
+    pub async fn version_name(&self, grant: &Grant, body: &[u8]) -> Result<serde_json::Value, Refusal> {
+        let asked: VersionNameAsked = serde_json::from_slice(body)
+            .map_err(|_| Refusal::bad_read("A request for a version's name names its commit."))?;
+        let Some(commit) = ObjectId::from_hex(asked.commit.as_bytes()) else { return Err(Refusal::no_version()) };
+        let name = self.with_names(grant, move |open, names| version::name(open, names, commit)).await?;
+        Ok(serde_json::json!({ "name": name.to_string() }))
+    }
+
+    /// Brings the names of a repository's objects up to date and lets `work` use them. The stored names are a copy that
+    /// can be lost at any time: they are then worked out again, which reads the whole history once.
+    async fn with_names<T: Send + 'static>(
+        &self,
+        grant: &Grant,
+        work: impl FnOnce(&Snapshot, &Names) -> Result<T, Refusal> + Send + 'static,
+    ) -> Result<T, Refusal> {
+        let folder = grant.folder();
+        let open = self.open(grant).await?;
+        let held = lock(&self.named).remove(&folder);
+        let mut names = match held {
+            Some(names) => names,
+            None => match self.repositories.storage.get(&folder, version::NAMES_KEY).await? {
+                Some(found) => version::read_names(&found.bytes().await?),
+                None => Names::default(),
+            },
+        };
+        let _turn = self.unpacking.acquire().await.map_err(Refusal::failed)?;
+        let (names, file, answer) = tokio::task::spawn_blocking(move || {
+            let before = names.iter().count();
+            version::add_names(&open, &mut names)?;
+            let is_new = names.iter().count() > before;
+            let file = is_new.then(|| version::write_names(&names));
+            let answer = work(&open, &names);
+            Ok::<_, Refusal>((names, file, answer))
+        })
+        .await??;
+        if let Some(file) = file
+            && let Err(error) = self.repositories.storage.put(&folder, version::NAMES_KEY, file, Sort::Plain).await
+        {
+            log::warn("The names of versions were not written", &[("cause", error.to_string().into())]);
+        }
+        let size = names.iter().count() as u64 * NAME_BYTES;
+        lock(&self.named).put(&folder, names, size);
+        answer
     }
 
     pub async fn read(&self, grant: &Grant, body: &[u8]) -> Result<Bytes, Refusal> {

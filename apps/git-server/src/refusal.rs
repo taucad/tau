@@ -26,6 +26,11 @@ impl Refusal {
         Self::new(503, "GIT_PUSH_RACE_LOST", "Another push for this project committed first; retry.")
     }
 
+    /// The same for one that does not exist and one that no branch leads to, so that the answer tells nobody more.
+    pub fn no_version() -> Self {
+        Self::new(404, "GIT_VERSION_NOT_FOUND", "This project has no such version or folder.")
+    }
+
     pub fn deleted() -> Self {
         Self::new(410, "GIT_REPOSITORY_DELETED", "This project has been deleted.")
     }

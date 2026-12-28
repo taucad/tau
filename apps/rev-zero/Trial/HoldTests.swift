@@ -131,6 +131,8 @@ final class HoldTests: XCTestCase {
         app.launchEnvironment["TRIAL"] = look
         start(look, demo: "projects", hint: "What do you want to make?")
         for round in 1...3 {
+            // Closed with nothing written, the bar closes too.
+            if !any("Add pictures").exists { any("What do you want to make?").tap(); sleep(3) }
             openPhotos(wait: round == 1 ? 15 : 6)
             let photo = app.images.matching(NSPredicate(format: "label BEGINSWITH %@", "Photo,")).firstMatch
             print("TRIAL \(look) round \(round) photo \(photo.exists ? photo.frame : .zero)")
@@ -179,6 +181,8 @@ final class HoldTests: XCTestCase {
     func testFixed() { columns("Fixed") }
     func testNoMove() { columns("NoMove") }
     func testNoClip() { columns("NoClip") }
+    func testBig() { columns("Big") }
+    func testGrow() { columns("Grow") }
 
     func testModel() {
         start("Model", demo: "reply-conversation", hint: "Ask for a change")

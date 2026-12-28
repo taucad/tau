@@ -60,6 +60,8 @@ struct PhotoDrawer: View {
                     photos.frame(width: max(space.size.width - 16, 0), height: 340)
                 } else if PhotoLook.name == "Strip" {
                     photos.padding(.top, 28)
+                } else if PhotoLook.name == "Big" || PhotoLook.name == "Grow" {
+                    Color.clear.overlay(alignment: .top) { photos.frame(height: PhotoLook.name == "Grow" && isPlaced ? 339 : 760) }
                 } else {
                     photos
                 }
@@ -80,7 +82,7 @@ struct PhotoDrawer: View {
         }
         .ignoresSafeArea(.keyboard)
         .task {
-            try? await Task.sleep(for: .milliseconds(400))
+            try? await Task.sleep(for: .milliseconds(PhotoLook.name == "Grow" ? 2000 : 400))
             isPlaced = true
         }
         .accessibilityElement(children: .contain)

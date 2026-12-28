@@ -43,6 +43,7 @@ mod storage;
 mod style;
 mod talk;
 mod turns;
+mod visit;
 
 pub use adjust::*;
 pub use agents::*;
@@ -78,3 +79,4 @@ pub use storage::*;
 pub use style::*;
 pub use talk::*;
 pub use turns::*;
+pub use visit::*;

@@ -65,6 +65,7 @@ mod storage;
 mod style;
 mod talk;
 mod turns;
+mod visit;
 
 fn any_below(limit: usize) -> usize {
     let value = kani::any();

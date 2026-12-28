@@ -259,7 +259,7 @@ In Rev0:
 - A long hold on a project, in the list or on the page, picks its picture up and shows it on a card with what can be done to it. A tap on the card opens the project, and a touch beside it puts the picture back.
 - A tap on a project on the page takes the same picture straight to the viewer, without the card.
 - The examples are a page of the same parts (`PiecePage`, `PieceTile`), under headings. A tap opens a copy, and a long hold shows the card with that one action. A new page of models uses these parts too.
-- It is one picture all the way (`ProjectFlight`): it grows out of the row, turns to its first side, and ends where the viewer draws the same model. Never cut from one picture of a thing to another when one can become the other.
+- It is one picture all the way (`ProjectFlight`): it grows out of the row, turns to its first side, and ends where the viewer draws the same model. A tap in the list takes it straight there, while the open screen comes back from the side with its old model gone. Never cut from one picture of a thing to another when one can become the other.
 - On an iPad it stands beside the open project and can be put away. In a narrow window it makes way while a panel is open. The account is at its lower left and a new project at its lower right.
 - On an iPhone it lies underneath. The open screen [moves aside](#something-underneath) to show it.
 - The open project is marked with a grey field. Changing to another is one tap, with nothing in between.

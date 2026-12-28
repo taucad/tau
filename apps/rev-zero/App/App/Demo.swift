@@ -218,7 +218,7 @@ enum Demo {
             if view == "team" { return try await DemoTeam.run(in: app) }
             if view.hasPrefix("questions-") { return try await DemoTeam.showQuestions(view, in: app) }
             if view.hasPrefix("threads-") { return try await DemoTeam.show(view, in: app) }
-            if ["projects", "sidebar", "preview", "tapped"].contains(where: view.hasPrefix) { try await fillList(in: app) }
+            if ["projects", "sidebar", "preview", "tapped", "list-tapped"].contains(where: view.hasPrefix) { try await fillList(in: app) }
             if view == "room-check" { return try await standInRoom(in: app) }
             if ["room", "room-entering", "room-left"].contains(view), let example = Example.with(id: "robot-arm") {
                 try await app.open(example)
@@ -291,6 +291,7 @@ enum Demo {
                 // Its own row turns once the model has been left alone.
                 try await Task.sleep(for: .seconds(5))
                 await measureTurning("turning")
+            case "list-tapped": try await flyFromList(in: app)
             case "sidebar-conversation": app.panel = .conversation
             case "models", "models-project", "more-models", "effort", "kernels", "teams", "context":
                 if view != "models-project" { await app.close() }
@@ -482,6 +483,81 @@ enum Demo {
         app.pickUp(piece.id, from: place)
         try await Task.sleep(for: .seconds(view == "preview-landed" ? 6 : 2))
         if app.peek == nil { print("demo failed: \(piece.name) was not picked up") } // lint: allow read by CI
+    }
+
+    /// Taps in the list: to a project that was not open lately, back to one that was, to two of them quickly after each
+    /// other, and one that is thought better of. The last flight is photographed on its way.
+    private static func flyFromList(in app: AppModel) async throws {
+        await app.pictured()
+        let clock = ContinuousClock()
+        func row(_ name: String) async throws -> Project {
+            _ = await app.go(to: .projects)
+            guard let project = app.projects.first(where: { $0.name == name }) else { throw AppError.noExample }
+            for _ in 0..<100 where app.places.spot(of: .project(project.id), in: .list)?.image == nil { try await Task.sleep(for: .milliseconds(50)) }
+            // Until the list stands still.
+            try await Task.sleep(for: .seconds(1))
+            return project
+        }
+        func fly(to project: Project) async throws -> String {
+            let start = clock.now
+            app.choose(.project(project), from: .list)
+            let flew = app.peek != nil
+            var (isEmpty, opened, shown) = (false, Duration.zero, Duration.zero)
+            while clock.now - start < .seconds(20), app.peek != nil || shown == .zero {
+                let time = clock.now - start
+                if app.document == nil { isEmpty = true }
+                if opened == .zero, app.document?.id == project.id { opened = time }
+                if shown == .zero, app.document?.id == project.id, app.document?.scene != nil { shown = time }
+                try await Task.sleep(for: .milliseconds(4))
+            }
+            let times = [opened, shown, clock.now - start].map { "\(Int($0 / .milliseconds(1)))" }
+            print("flight: \(project.name): open after \(times[0]) ms, its model after \(times[1]), over after \(times[2])") // lint: allow read by CI
+            return "\(flew ? "flew" : "did not fly"), \(isEmpty ? "empty in between" : "never empty"), \(shown == opened ? "with its model" : "without its model")"
+        }
+        let arm = try await row("Robot arm")
+        print("flight: new: \(try await fly(to: arm))") // lint: allow read by CI
+        await app.document?.settled()
+        let ball = try await row("Gyroid ball")
+        print("flight: next: \(try await fly(to: ball))") // lint: allow read by CI
+        await app.document?.settled()
+        _ = try await row("Robot arm")
+        print("flight: back: \(try await fly(to: arm))") // lint: allow read by CI
+
+        // Thought better of, on the way.
+        _ = try await row("Gyroid ball")
+        app.choose(.project(ball), from: .list)
+        try await Task.sleep(for: .milliseconds(200))
+        app.isDrawerOpen = true
+        try await Task.sleep(for: .seconds(2))
+        print("flight: turned back: \(app.document?.project.name ?? "nothing") is open, in the air: \(app.peek != nil)") // lint: allow read by CI
+
+        // Another one on the way, and another while the first is being opened.
+        for (wait, name) in [(150, "on the way"), (470, "while it opens")] {
+            _ = try await row("Gyroid ball")
+            let pot = try await row("Fluted vase")
+            app.choose(.project(ball), from: .list)
+            try await Task.sleep(for: .milliseconds(wait))
+            app.choose(.project(pot), from: .list)
+            try await Task.sleep(for: .seconds(4))
+            print("flight: two taps, \(name): \(app.document?.project.name ?? "nothing") is open, in the air: \(app.peek != nil)") // lint: allow read by CI
+            _ = try await row("Robot arm")
+            _ = try await fly(to: arm)
+        }
+
+        let last = try await row("Gyroid ball")
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        guard let window = scene?.keyWindow else { return }
+        app.choose(.project(last), from: .list)
+        let start = clock.now
+        var pictures: [(Int, UIImage)] = []
+        while clock.now - start < .milliseconds(1_800) {
+            let time = Int((clock.now - start) / .milliseconds(1))
+            pictures.append((time, UIGraphicsImageRenderer(bounds: window.bounds).image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: false) }))
+            try await Task.sleep(for: .milliseconds(40))
+        }
+        for (time, picture) in pictures {
+            try picture.jpegData(compressionQuality: 0.8)?.write(to: .documentsDirectory.appending(path: "flight-\(String(format: "%04d", time)).jpg"))
+        }
     }
 
     /// The pictures in sight come in one go, and not one after another.

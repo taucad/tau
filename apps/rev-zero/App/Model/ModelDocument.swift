@@ -68,7 +68,13 @@ final class ModelDocument: Identifiable {
     private(set) var canUndo = false
     private(set) var canRedo = false
 
-    init(project: Project, files: [ProjectFile], store: ProjectStore, device: any MTLDevice, measurements: Measurements) {
+    /// - Parameters:
+    ///   - engine: One that has these files already.
+    ///   - scene: The model as it was when the project was left, to be shown until the engine has built it.
+    init(
+        project: Project, files: [ProjectFile], store: ProjectStore, device: any MTLDevice, measurements: Measurements,
+        engine: EngineHost? = nil, scene: ModelScene? = nil
+    ) {
         self.project = project
         self.store = store
         self.measurements = measurements
@@ -82,8 +88,9 @@ final class ModelDocument: Identifiable {
         versions = Dictionary(uniqueKeysWithValues: (Array(texts.keys) + project.overrides.keys.map { "=\($0)" }).map { ($0, 1) })
         revision = 1
         self.files = texts.merging([project.start: ""]) { text, _ in text }
-        engine = EngineHost(device: device, project: project, files: files)
+        self.engine = engine ?? EngineHost(device: device, project: project, files: files, scene: scene)
         readSource()
+        if let scene { take(scene) }
     }
 
     /// Show the model. The engine answers from disk when nothing changed since it was last built.

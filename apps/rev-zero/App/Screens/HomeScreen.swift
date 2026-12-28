@@ -59,6 +59,7 @@ struct HomeScreen: View {
         }
         .onChange(of: isWide ? showsList : app.isDrawerOpen, initial: true) { app.isListShown = $1 }
         // On a phone a panel is a sheet, which would cover the list.
+        .onChange(of: app.isDrawerOpen) { if $1 { app.listReturned() } }
         .onChange(of: app.isDrawerOpen) { if $1, !isWide, app.panel != .conversation { app.panel = nil } }
         .onChange(of: app.account.isSignedIn) { if !$1 { app.gitHub.forget(); app.gitHubProjects.forget() } }
         .modifier(SaysAnswers())

@@ -3,6 +3,9 @@ import SwiftUI
 /// One picture of a project or an example on its way from its place to a card and on to the viewer, and back again.
 /// After a tap it goes to the viewer without the card.
 ///
+/// Out of the list it flies over the screen that comes back from the side, whose old model is gone by then. Meanwhile the
+/// model itself is made ready, and drawn once as the viewer will draw it, so the picture is sharp before it lands.
+///
 /// The picture is never exchanged for another on the way. It grows from where a finger touched it, and ends as large and in
 /// the same place as the viewer draws the same model from the same side. Only then does the viewer take over.
 // CUSTOM: the system's menu under a hold has a preview of its own, and cannot hand it on to the screen it opens.
@@ -33,6 +36,8 @@ private struct Flight: View {
 
     @Environment(AppModel.self) private var app
     @Environment(\.accessibilityReduceMotion) private var isCalm
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.displayScale) private var displayScale
     @State private var stage = Stage.held
     /// The screen beneath is there, and only the picture still stands in for the model.
     @State private var isThere = false
@@ -41,6 +46,8 @@ private struct Flight: View {
     /// The small picture from the list, which turns to the side that the viewer begins with.
     @State private var turning: UIImage?
     @State private var still: UIImage?
+    /// The model as the viewer is going to draw it.
+    @State private var sharp: UIImage?
     @State private var doomed: Project?
     @ScaledMetric(relativeTo: .subheadline) private var captionHeight: CGFloat = 60
     @ScaledMetric private var rowHeight = Theme.target
@@ -77,6 +84,7 @@ private struct Flight: View {
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
         .accessibilityAction(.escape, close)
+        .onChange(of: app.turnedBack) { if $1 == peek.id { goBack() } }
         .task { await arrive() }
     }
 
@@ -86,7 +94,7 @@ private struct Flight: View {
         RoundedRectangle(cornerRadius: stage == .viewer && !isCalm ? 0 : Theme.cardRadius, style: .continuous)
             .fill(stage == .viewer ? Theme.canvas : Theme.card)
             .shadow(color: .black.opacity(stage == .card ? 0.16 : 0), radius: 24, y: 8)
-            .opacity(isThere || stage == .held && peek.place == .list ? 0 : 1)
+            .opacity(isThere || peek.place == .list && (stage == .held || peek.opens) ? 0 : 1)
             .allowsHitTesting(false)
     }
 
@@ -94,7 +102,9 @@ private struct Flight: View {
         ZStack {
             if let turning { Image(uiImage: turning).resizable() }
             if let still { Image(uiImage: still).resizable().transition(.opacity) }
-            if turning == nil, still == nil { Image(systemName: "cube").placeholder(in: Theme.tile) }
+            // There from the start, because a view that comes in on the way would be ahead of the others.
+            Image(uiImage: sharp ?? UIImage()).resizable().opacity(sharp == nil ? 0 : 1)
+            if turning == nil, still == nil, sharp == nil { Image(systemName: "cube").placeholder(in: Theme.tile) }
         }
         .opacity(isOver ? 0 : 1)
         .allowsHitTesting(false)
@@ -190,6 +200,10 @@ private struct Flight: View {
         }
         #endif
         guard let step = peek.spot.step else { return }
+        if peek.opens {
+            await turn(from: step)
+            return await sharpen()
+        }
         async let large = StillPicture.picture(of: piece.id, in: app)
         if !isCalm { await turn(from: step) }
         let picture = await large
@@ -197,6 +211,28 @@ private struct Flight: View {
         // Under the sharp picture the small one would only blur its edges.
         try? await Task.sleep(for: .seconds(0.4))
         if still != nil { turning = nil }
+    }
+
+    /// The model itself takes the place of its small picture on the way. One that takes longer to build has its still
+    /// picture stand in for it.
+    private func sharpen() async {
+        let standIn = Task {
+            do { try await Task.sleep(for: .seconds(0.25)) } catch { return }
+            let picture = await StillPicture.picture(of: piece.id, in: app)
+            if !Task.isCancelled { withAnimation(Theme.quick) { still = picture } }
+        }
+        defer { standIn.cancel() }
+        let size = min(Int((ModelView.square(in: region).width * displayScale).rounded()), 2_048)
+        guard case .project(let project) = piece, let renderer = app.renderer, let scene = await app.arrivingModel(of: project.id),
+              let picture = await renderer.arrival(
+                  of: scene, size: size, scale: Float(displayScale), palette: colorScheme == .dark ? .dark : .light, lines: app.showsLines
+              )
+        else { return await standIn.value }
+        standIn.cancel()
+        withAnimation(Theme.quick) { sharp = picture }
+        // Under the sharp picture the small one would only blur its edges.
+        try? await Task.sleep(for: .seconds(0.3))
+        (turning, still) = (nil, nil)
     }
 
     /// The shorter way round to the first side, in a quarter of a second.
@@ -237,7 +273,11 @@ private struct Flight: View {
         Task {
             // Opening a project keeps the main thread busy, so it waits until nothing moves.
             try? await Task.sleep(for: .seconds(0.45))
-            guard await app.visit(piece) else {
+            // Another one was tapped, or the list was pulled open again.
+            guard app.peek?.id == peek.id, stage == .viewer else { return }
+            let isOpen = peek.opens ? await app.land() : await app.visit(piece)
+            guard app.peek?.id == peek.id else { return }
+            guard isOpen else {
                 // The list has closed by now, and there is no row to go back to.
                 return peek.place == .page ? goBack() : app.putDown(peek)
             }
@@ -258,8 +298,8 @@ private struct Flight: View {
             app.panel == nil, !app.isDrawerOpen {
             do { try await Task.sleep(for: .milliseconds(50)) } catch { return }
         }
-        // Its first picture reaches the screen a few frames later.
-        try? await Task.sleep(for: .milliseconds(150))
+        // Its first picture reaches the screen a few frames later, and out of the list it comes in under this one.
+        try? await Task.sleep(for: .milliseconds(peek.place == .list && peek.opens ? 300 : 150))
     }
 }
 

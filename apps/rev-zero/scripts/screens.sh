@@ -339,6 +339,11 @@ if wants work; then
   grep -Fxq 'team: sent now: person: Make the lid flat / assistant: I make the lid flat. / person: Blue, please / assistant: The lid is flat and blue.' "$out/team-light.log" || failed=1
 fi
 if wants room; then
+  # The room at up to 120 pictures a second, behind a feature flag. The camera's colours come through as they are.
+  shoot room-fast light || failed=1
+  grep -A3 '^room-fast: \|^Graphics work' "$out/room-fast-light.log" || true
+  awk '/^room-fast: camera colour/ { ok = ($4-188)^2 < 10 && ($5-107)^2 < 10 && ($6-79)^2 < 10 } END { exit !ok }' "$out/room-fast-light.log" ||
+    { echo "The fast room changes the camera's colours"; failed=1; }
   # The arm on a floor, worked by hands. Nothing but a finger or the floor may move its foot.
   shoot room-check light || failed=1
   grep '^room: ' "$out/room-check-light.log" || failed=1
@@ -354,11 +359,6 @@ if wants room; then
   stands 'hardly pinched' "$((east + 10)) $((up - 20)) $south" 100
   stands pinched "$((east + 10)) $((up - 20)) $south" 200
   views light room room-entering room-left room-parameters room-parts room-house room-gliding room-glided
-  # The room at up to 120 pictures a second, behind a feature flag. The camera's colours come through as they are.
-  shoot room-fast light || failed=1
-  grep -A3 '^room-fast: \|^Graphics work' "$out/room-fast-light.log" || true
-  awk '/^room-fast: camera colour/ { ok = ($4-188)^2 < 10 && ($5-107)^2 < 10 && ($6-79)^2 < 10 } END { exit !ok }' "$out/room-fast-light.log" ||
-    { echo "The fast room changes the camera's colours"; failed=1; }
   # Stopped first: a simulator that shuts down takes the graphics away while RealityKit draws, then kills the app for
   # not answering and writes that down as a crash.
   xcrun simctl terminate "$device" "$bundle" || true

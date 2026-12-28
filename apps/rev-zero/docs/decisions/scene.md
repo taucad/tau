@@ -137,3 +137,5 @@ Three ideas that cannot be told apart after a restart cannot be chosen from. A r
 ## D147: A look at another version is known to the host and to no rule
 
 `SceneHost::look` turns the screen to a version. The page then says that it is a look, with Undo and Redo off, and the app switches its controls off. The rules are not told, because a look changes nothing. Whatever turns the screen to another view ends the look. Agents do not read the page on the screen but `SceneHost::page_in`, which is a view as it is recorded.
+
+What an agent sees drawn is a surface of its own, from `SceneHost::open_surface_in`. It stays with one view, whatever the person turns to, and shows nothing that their hand has not let go of. So several agents can each see the idea they work in while the screen shows another. The shapes are shared: what two ideas have in common is built once.

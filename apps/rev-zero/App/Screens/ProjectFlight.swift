@@ -204,9 +204,12 @@ private struct Flight: View {
 
     /// The shorter way round to the first side, in a quarter of a second.
     private func turn(from step: Int) async {
-        // Those of the examples stand still.
-        guard case .project(let project) = piece else { return }
-        let pictures = await Turntable.read(peek.place == .list ? app.store.turntable(of: project.id) : app.store.tile(of: project.id))
+        let file: URL? = switch piece {
+        case .project(let project): peek.place == .list ? app.store.turntable(of: project.id) : app.store.tile(of: project.id)
+        case .example(let example): app.exampleTiles[example.id]
+        }
+        guard let file else { return }
+        let pictures = await Turntable.read(file)
         guard pictures.count > 1 else { return }
         let start = step % pictures.count
         let way = start > pictures.count / 2 ? pictures.count - start : -start

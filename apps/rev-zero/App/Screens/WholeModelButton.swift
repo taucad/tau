@@ -22,6 +22,8 @@ struct WholeModelButton: View {
                 .glassEffect(.regular.interactive(), in: .capsule) // NATIVE: Liquid Glass
                 .background { SpotMark(spot: app.wayBack.bar) }
                 .opacity(app.wayBack.isFlying ? 0 : 1)
+                // The panel's own animation would fade it, so that it is seen in both places.
+                .transaction(value: app.wayBack.isFlying) { $0.animation = nil }
                 .padding(.top, Theme.gap)
                 .transition(.scale(scale: 0.8).combined(with: .opacity))
             }
@@ -41,6 +43,7 @@ struct RoundWholeModelButton: View {
             .disabled(document.isolated.isEmpty)
             .background { SpotMark(spot: app.wayBack.panel) }
             .opacity(app.wayBack.isFlying ? 0 : document.isolated.isEmpty ? 0.4 : 1)
+            .transaction(value: app.wayBack.isFlying) { $0.animation = nil }
     }
 }
 

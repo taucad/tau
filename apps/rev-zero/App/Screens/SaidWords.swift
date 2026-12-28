@@ -39,6 +39,8 @@ nonisolated struct SaidGroup {
 /// The words of one group of an answer.
 struct SaidWords: View {
     let group: SaidGroup
+    /// One of several, which are all equally wide, so that they are seen as one answer.
+    var isOneOfSeveral = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.talk.within) {
@@ -54,6 +56,7 @@ struct SaidWords: View {
                 }
             }
         }
+        .frame(maxWidth: isOneOfSeveral ? .infinity : nil, alignment: .leading)
     }
 }
 

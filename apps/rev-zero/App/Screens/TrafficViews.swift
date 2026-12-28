@@ -87,10 +87,7 @@ struct MessagesLine: View {
                 Text(summary).lineLimit(2).multilineTextAlignment(.leading)
                 Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
             }
-            .font(.footnote)
-            .foregroundStyle(.secondary)
-            .frame(maxWidth: .infinity, minHeight: Theme.target, alignment: .leading)
-            .contentShape(.rect)
+            .quietLine()
         }
         .buttonStyle(.plain)
         .accessibilityHint(passed.count == 1 && passed[0].text.isEmpty ? "Opens the other side" : "Shows the messages")
@@ -127,6 +124,9 @@ struct MessagesList: View {
                         // One alone was asked for, so it is open at once.
                         FoldedWords(words: item.text.isEmpty ? "The answer in the conversation." : item.text.withoutSessionLinks, lines: Int(Theme.talk.foldPassed), isOpen: passed.count == 1)
                             .font(.subheadline)
+                            .contextMenu { // NATIVE
+                                if !item.text.isEmpty { Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = item.text.withoutSessionLinks } }
+                            }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }

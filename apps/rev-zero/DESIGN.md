@@ -260,6 +260,7 @@ In Rev0:
 | Bubbles                                                  | 16 from the edge of the screen, words 16 and 12 inside, corners 22                                    |
 | Whose words they are is seen at once                     | The person's leave at least 36 free at the left                                                       |
 | Everything that can be tapped is at least 44 high        | The line of sessions is 36 beside its message, and 8 more on the side away from it                    |
+| Room for a finger looks empty, so it counts as space     | A quiet line leaves 12 free above and below its words, and that much less stands around it            |
 | A corner inside a corner follows it                      | Pictures stand 8 inside the card of 26, so theirs are 18                                              |
 | An answer to tap lines up with its question              | A card's words are 20 inside it. An answer lies 4 inside, with corners of 22 and its words 16 further |
 | A row that goes on looks as if it did                    | Pictures are 80, or a little more or less so that the last one in sight is cut near its middle        |

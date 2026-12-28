@@ -5,16 +5,28 @@ fn from_the_words(space: u32, is_near: bool) -> u32 {
     space + SESSIONS_NEAR / 2 + if is_near { 0 } else { SESSIONS_FAR }
 }
 
-/// Two things of one message are always closer than any two of different messages, as they are seen: the room for the
-/// finger beside the names of sessions looks empty and counts.
+/// What the eye sees as empty between two things: the room between them, and what each leaves free for the finger.
+fn seen(above: TalkPiece, below: TalkPiece, is_one_message: bool) -> u32 {
+    space(above, below, is_one_message) + air(above) + air(below)
+}
+
+/// Two lines cannot come closer than their targets allow, whether they belong together or not.
+fn are_lines(a: TalkPiece, b: TalkPiece) -> bool {
+    a == TalkPiece::Line && b == TalkPiece::Line
+}
+
+/// Two things of one message are always closer than the same two of different messages. And those without room of their own
+/// are closer than any two of different messages.
 #[kani::proof]
 fn what_belongs_together_stands_closer() {
     let (a, b, c, d): (TalkPiece, TalkPiece, TalkPiece, TalkPiece) = (kani::any(), kani::any(), kani::any(), kani::any());
-    let seen = |above: TalkPiece, below: TalkPiece| {
-        let sessions = (above == TalkPiece::Sessions) as u32 + (below == TalkPiece::Sessions) as u32;
-        space(above, below, false) + sessions * SESSIONS_FAR
-    };
-    assert!(space(a, b, true) < seen(c, d));
+    assert!(space(a, b, true) <= space(a, b, false));
+    if air(a) + air(b) < APART {
+        assert!(space(a, b, true) < space(a, b, false));
+    }
+    if air(a) == 0 && air(b) == 0 {
+        assert!(seen(a, b, true) < seen(c, d, false));
+    }
 }
 
 /// The names of sessions stand nearer to their own message than to any other, so an arc is never read the wrong way.
@@ -36,13 +48,14 @@ fn an_arc_touches_its_message() {
     assert!(space(own, TalkPiece::Sessions, true) == 0 && space(TalkPiece::Sessions, own, true) == 0);
 }
 
-/// Who speaks is seen from the space alone: a change of side is never as close as the same side going on.
+/// Who speaks is seen from the space alone: a change of side is never as close as the same side going on. What each leaves
+/// free for the finger is taken off, so that a line does not stand in a hole.
 #[kani::proof]
 fn a_change_of_side_is_wider() {
     let (a, b): (TalkPiece, TalkPiece) = (kani::any(), kani::any());
-    kani::assume(a != TalkPiece::Sessions && b != TalkPiece::Sessions);
+    kani::assume(a != TalkPiece::Sessions && b != TalkPiece::Sessions && !are_lines(a, b));
     let changes = (a == TalkPiece::Person) != (b == TalkPiece::Person);
-    assert!(space(a, b, false) == if changes { APART } else { NEXT });
+    assert!(seen(a, b, false) == if changes { APART } else { NEXT });
     // And the same both ways.
     assert!(space(a, b, false) == space(b, a, false));
 }

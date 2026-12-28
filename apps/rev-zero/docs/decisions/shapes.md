@@ -6,7 +6,7 @@ An app in Split View can be as narrow as a phone, and a phone on its side is as 
 
 ## D191: In a low window the words come first
 
-A phone on its side has about 400 points of height, and its keyboard takes half. Under 500 points the pictures of a request stand beside its words and not above them, the words take two lines before they scroll, the photo library leaves the top row in sight, the name is at half its size, and a model is framed between the two rows of buttons.
+A phone on its side has about 400 points of height, and its keyboard takes half. Under 500 points the pictures of a request stand small among the buttons and not above its words, the words take two lines before they scroll, the photo library leaves the top row in sight, the name is at half its size, and a model is framed between the two rows of buttons.
 
 ## D192: The keyboard does not count as a smaller window
 

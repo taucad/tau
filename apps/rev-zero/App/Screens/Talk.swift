@@ -12,6 +12,8 @@ struct Talk<Now: View>: View {
 
     /// The person reads further up.
     @State private var isBehind = false
+    /// Where what is in sight ends: above the bar, or the keyboard.
+    @State private var end = CGFloat.infinity
     @State private var column = UUID()
 
     var body: some View {
@@ -29,12 +31,13 @@ struct Talk<Now: View>: View {
                 .frame(maxWidth: Theme.barWidth)
                 .frame(maxWidth: .infinity)
                 .id(TalkEnd.end)
+                .onGeometryChange(for: Bool.self) { [end] in $0.frame(in: .global).maxY - end > Theme.talk.leftBehind } action: { isBehind = $0 }
             }
             .defaultScrollAnchor(.bottom)
             .scrollDismissesKeyboard(.interactively)
-            .onScrollGeometryChange(for: Bool.self) { place in
-                place.contentSize.height + place.contentInsets.bottom - place.bounds.maxY > Theme.talk.leftBehind
-            } action: { isBehind = $1 }
+            .overlay {
+                Color.clear.allowsHitTesting(false).onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { end = $0 }
+            }
             // What is new never pulls anyone away from what they read. This is the way down instead.
             .overlay(alignment: .bottom) {
                 if isBehind {
@@ -58,8 +61,9 @@ struct Talk<Now: View>: View {
         case .question(let entry, let place): QuestionCard(entry: entry, team: team, place: place)
         case .answer(let words):
             VStack(alignment: .leading, spacing: Theme.talk.within) {
-                ForEach(Array(SaidGroup.all(in: words.withoutHalfLink).enumerated()), id: \.offset) { _, group in
-                    SaidWords(group: group).bubble(Theme.assistantBubble)
+                let groups = SaidGroup.all(in: words.withoutHalfLink)
+                ForEach(Array(groups.enumerated()), id: \.offset) { _, group in
+                    SaidWords(group: group, isOneOfSeveral: groups.count > 1).bubble(Theme.assistantBubble)
                 }
             }
         case .pictures(let count):
@@ -71,7 +75,7 @@ struct Talk<Now: View>: View {
         case .messages(let passed): if let team { MessagesLine(team: team, passed: passed) }
         case .work(let log): WorkLine(log: log)
         case .tasks(let tasks, let isMoving): TasksCard(tasks: tasks, isMoving: isMoving)
-        case .note(let words): Text(words).font(.footnote).foregroundStyle(.secondary)
+        case .note(let words): Text(words).quietLine()
         case .now: now()
         case .waiting(let message): WaitingMessage(message: message)
         }
@@ -98,6 +102,15 @@ struct Talk<Now: View>: View {
 private nonisolated enum TalkEnd { case end }
 
 extension View {
+    /// Small words between the messages: high enough for a finger, however small they are.
+    func quietLine() -> some View {
+        font(.footnote)
+            .foregroundStyle(.secondary)
+            .padding(.vertical, Theme.talk.lineAir)
+            .frame(maxWidth: .infinity, minHeight: Theme.target, alignment: .leading)
+            .contentShape(.rect)
+    }
+
     /// The shape behind everything that is said. The person's stands at the right, all others at the left.
     // CUSTOM: the system has no message bubble.
     func bubble(_ colour: Color) -> some View { filled(colour).placed() }
@@ -123,6 +136,7 @@ struct FoldedWords: View {
     let lines: Int
     @State var isOpen = false
     /// With one line fewer than makes folding worth it, and with that one.
+    @State private var folded: CGFloat = 0
     @State private var short: CGFloat = 0
     @State private var long: CGFloat = 0
     @ScaledMetric(relativeTo: .body) private var line = 22
@@ -132,7 +146,9 @@ struct FoldedWords: View {
         let isFolded = isLong && !isOpen
         VStack(alignment: .leading, spacing: 4) {
             Text(words)
-                .lineLimit(isFolded ? lines : nil)
+                .fixedSize(horizontal: false, vertical: true)
+                // Cut, not shortened: the system would put three dots into the line that fades.
+                .frame(height: isFolded ? folded : nil, alignment: .top)
                 .mask {
                     VStack(spacing: 0) {
                         Color.black
@@ -141,6 +157,7 @@ struct FoldedWords: View {
                 }
                 .background(alignment: .top) {
                     ZStack(alignment: .top) {
+                        measure(lines) { folded = $0 }
                         measure(lines + Int(Theme.talk.foldLeast) - 1) { short = $0 }
                         measure(lines + Int(Theme.talk.foldLeast)) { long = $0 }
                     }
@@ -174,8 +191,9 @@ private struct Answer: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.talk.within) {
-            ForEach(Array(SaidGroup.all(in: entry.text).enumerated()), id: \.offset) { _, group in
-                SaidWords(group: group)
+            let groups = SaidGroup.all(in: entry.text)
+            ForEach(Array(groups.enumerated()), id: \.offset) { _, group in
+                SaidWords(group: group, isOneOfSeveral: groups.count > 1)
                     .filled(Theme.assistantBubble)
                     .contextMenu { // NATIVE
                         Section(author) {

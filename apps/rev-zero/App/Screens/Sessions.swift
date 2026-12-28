@@ -224,6 +224,7 @@ struct SessionPage: View {
     @Environment(\.isPanelBeside) private var isPanelBeside
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var photos: [PhotosPickerItem] = []
+    @Environment(\.isLow) private var isLow
     @FocusState private var isTyping: Bool
 
     var body: some View {
@@ -332,14 +333,15 @@ struct SessionPage: View {
     private var composer: some View {
         let shape = RoundedRectangle(cornerRadius: Theme.cardRadius)
         return VStack(alignment: .leading, spacing: 0) {
-            if !session.draft.pictures.isEmpty { PictureStrip(pictures: Bindable(session).draft.pictures) }
+            if !session.draft.pictures.isEmpty, !isLow { PictureStrip(pictures: Bindable(session).draft.pictures) }
             HStack(alignment: .bottom, spacing: 0) {
                 PhotosPicker(selection: $photos, maxSelectionCount: max(1, room), selectionBehavior: .ordered, matching: .images) { Chip(symbol: "plus") } // NATIVE
                     .buttonStyle(.plain)
                     .disabled(room == 0)
                     .accessibilityLabel("Add pictures")
+                if !session.draft.pictures.isEmpty, isLow { SmallPictureStrip(pictures: Bindable(session).draft.pictures) }
                 TextField("Reply in \(session.title)", text: Bindable(session).draft.words, axis: .vertical)
-                    .lineLimit(1...5)
+                    .lineLimit(1...(isLow ? 2 : 5))
                     .font(.callout)
                     .focused($isTyping)
                     .padding(.leading, 8).padding(.vertical, 12)

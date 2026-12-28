@@ -252,7 +252,6 @@ struct AgentBar: View {
             if isOpen, let note, note.isProblem { AgentNote(content: note, dismiss: dismissNote) }
             if !pictures.isEmpty, !isLow { PictureStrip(pictures: Bindable(app.agent).draft.pictures) }
             HStack(spacing: 0) {
-                if !pictures.isEmpty, isLow { SmallPictureStrip(pictures: Bindable(app.agent).draft.pictures) }
                 if isWorkShown {
                     ProgressView().padding(.leading, 14)
                         .accessibilityLabel(app.agent.activity?.words ?? "Working")
@@ -270,8 +269,8 @@ struct AgentBar: View {
                     .onSubmit(send)
                     .padding(.leading, isWorkShown ? 8 : Theme.pad)
                     .padding(.trailing, isOpen ? Theme.pad : 0)
-                    .padding(.top, isOpen ? 14 : 12)
-                    .padding(.bottom, isOpen ? 6 : 12)
+                    .padding(.top, isOpen ? isLow ? 10 : 14 : 12)
+                    .padding(.bottom, isOpen ? isLow ? 2 : 6 : 12)
                     // Longer words scroll, and there the same drag goes back to their start.
                     .simultaneousGesture(pullDown, isEnabled: isTyping && draft.count < 150)
                 if !isOpen, app.agent.isWorking {
@@ -350,6 +349,8 @@ struct AgentBar: View {
             if app.kernel != .auto {
                 pill(app.kernel.title, symbol: app.kernel.symbol, label: "Kernel", opens: .kernel).layoutPriority(1)
             }
+            // Over the words there is no room for them, and beside them both would be too small.
+            if !pictures.isEmpty, isLow { SmallPictureStrip(pictures: Bindable(app.agent).draft.pictures) }
             Spacer(minLength: 0)
             talk
             // With nothing written there is nothing to send, and its place offers to stop or to speak instead.

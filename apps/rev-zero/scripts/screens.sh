@@ -213,7 +213,9 @@ said() {
 }
 
 if wants phone; then
-  views light welcome projects preview sidebar examples examples-held examples-tapped model plain composer composer-pictures photos models effort kernels teams selection quick command away offer reply reply-parameters reply-conversation talk talk-working working working-parameters working-conversation working-typing working-waiting follow parameters parts conversation settings settings-usage settings-assistant settings-models settings-account settings-privacy settings-about project-general project-setup project-usage permission credit no-credit refused licences threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved questions-open questions-answered questions-opened questions-agent questions-own threads-asked threads-status threads-behind threads-messages threads-message threads-draft threads-working "${downloads[@]}"
+  views light welcome projects preview sidebar examples examples-held examples-tapped model plain composer photos models effort kernels teams selection quick command away offer reply reply-parameters reply-conversation talk talk-working working working-parameters working-conversation working-typing working-waiting follow parameters parts conversation settings settings-usage settings-assistant settings-models settings-account settings-privacy settings-about project-general project-setup project-usage permission credit no-credit refused licences threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved threads-working "${downloads[@]}"
+  views light composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft
+  views light questions-open questions-answered questions-opened questions-agent questions-own
   views light working-list
 fi
 if wants work; then
@@ -238,7 +240,9 @@ if wants work; then
   usdchecker --arkit "$out/shared.usdz" 2>&1 | tee "$out/shared-check.txt" || true
 fi
 if wants dark; then
-  views dark welcome projects preview sidebar examples examples-held model composer composer-pictures photos models effort kernels quick command away offer reply talk parameters parts assembly-parts alone conversation settings settings-usage project-setup permission credit no-credit teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved questions-open questions-answered questions-own threads-asked threads-status threads-behind threads-messages threads-message threads-draft "${downloads[@]}"
+  views dark welcome projects preview sidebar examples examples-held model composer photos models effort kernels quick command away offer reply talk parameters parts assembly-parts alone conversation settings settings-usage project-setup permission credit no-credit teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved "${downloads[@]}"
+  views dark composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft
+  views dark questions-open questions-answered questions-own
   views dark working-conversation working-list working-typing working-waiting
 fi
 # A project picked up from the list, and its picture where the viewer takes over.
@@ -256,14 +260,17 @@ if wants dark; then views dark projects-working projects-working-list; fi
 if wants phone; then
   # A phone on its side, where there is hardly any height.
   shape=sideways prefix=sideways-
-  views light welcome composer composer-pictures photos parameters sidebar-conversation
+  views light welcome composer photos parameters sidebar-conversation
+  views light composer-pictures threads-status threads-draft
   shape= prefix=
 fi
 if wants text; then
   # One of the sizes for people who need large text.
   xcrun simctl ui "$device" content_size accessibility-extra-large
   prefix=large-text-
-  views light welcome projects examples model composer composer-pictures models quick command away offer reply-parameters talk-working working-conversation working-typing working-waiting follow parameters parts alone-parts conversation settings settings-usage project-setup permission credit no-credit teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved questions-open questions-answered questions-own threads-asked threads-status threads-behind threads-messages threads-message threads-draft "${downloads[@]}"
+  views light welcome projects examples model composer models quick command away offer reply-parameters talk-working working-conversation working-typing working-waiting follow parameters parts alone-parts conversation settings settings-usage project-setup permission credit no-credit teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved "${downloads[@]}"
+  views light composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft
+  views light questions-open questions-answered questions-own
   views light working-list projects-working
   views light settings-flags project-zip
   prefix=
@@ -273,7 +280,8 @@ if wants text; then
   xcrun simctl spawn "$device" defaults write com.apple.Accessibility ButtonShapesEnabled -bool true
   prefix=button-shapes-
   views light projects-search projects-pick
-  views light projects model composer composer-pictures photos kernels reply parameters parts settings
+  views light projects model composer photos kernels reply parameters parts settings
+  views light composer-pictures threads-status
   grep -h '^button shapes:' "$out/button-shapes-model-light.log" 2> /dev/null || true
   prefix=
   xcrun simctl spawn "$device" defaults delete com.apple.Accessibility ButtonShapesEnabled || true
@@ -389,8 +397,10 @@ if wants ipad; then
   shown=
   prefix=ipad-
   views light projects-search projects-pick
-  views light welcome projects examples model composer composer-pictures photos models context
-  views light kernels reply-parameters parameters parts conversation settings settings-usage settings-assistant settings-models project-setup permission credit "${downloads[@]}" assembly-parts alone-parts room room-parameters sidebar sidebar-conversation teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved questions-open questions-answered questions-own threads-asked threads-status threads-behind threads-messages threads-message threads-draft threads-working
+  views light welcome projects examples model composer photos models context
+  views light kernels reply-parameters parameters parts conversation settings settings-usage settings-assistant settings-models project-setup permission credit "${downloads[@]}" assembly-parts alone-parts room room-parameters sidebar sidebar-conversation teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved threads-working
+  views light composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft
+  views light questions-open questions-answered questions-own
   views light projects-working
   views dark projects sidebar
   # Beside another app: with room for one column, and as narrow as a phone.

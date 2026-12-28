@@ -4,7 +4,7 @@ extension View {
     /// Lets CI measure where a part of a conversation was drawn. It does nothing in the app that people get.
     func ruled(_ part: TalkPart, below above: TalkPart?, in column: UUID) -> some View {
         #if DEBUG
-        return onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { Ruler.keep($0, of: part, below: above, in: column) }
+        return onGeometryChange(for: CGRect.self) { $0.frame(in: .scrollView) } action: { Ruler.keep($0, of: part, below: above, in: column) }
             .onDisappear { Ruler.forget(part, in: column) }
         #else
         return self

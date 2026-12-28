@@ -8,7 +8,7 @@ fn any_refresh() -> RoomRefresh {
     RoomRefresh { at: kani::any(), is_new: kani::any(), is_moving: kani::any(), is_carried: kani::any() }
 }
 
-/// Never more than two pictures wait, so the app never blocks on the screen, and no picture is guessed further ahead
+/// Never more than two pictures wait to be drawn, and no picture is guessed further ahead
 /// than the camera's next one.
 fn beat_holds(s: &RoomBeat) -> bool {
     s.waiting <= ROOM_WAITING && s.ahead <= ROOM_AHEAD && (s.has_picture || (s.ahead == 0 && s.waiting == 0))

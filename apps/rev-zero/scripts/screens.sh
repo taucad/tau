@@ -525,14 +525,14 @@ if wants work; then
   grep -Fxq 'team: sent now: person: Make the lid flat / assistant: I make the lid flat. / person: Blue, please / assistant: The lid is flat and blue.' "$out/team-light.log" || failed=1
 fi
 if wants room; then
-  # The room at up to 120 pictures a second, behind a feature flag. The camera's colours come through as they are.
-  shoot room-fast light || failed=1
-  grep -A3 '^room-fast: \|^Graphics work' "$out/room-fast-light.log" || true
-  awk '/^room-fast: camera colour/ { ok = ($4-188)^2 < 10 && ($5-107)^2 < 10 && ($6-79)^2 < 10 } END { exit !ok }' "$out/room-fast-light.log" ||
-    { echo "The fast room changes the camera's colours"; failed=1; }
-  awk '/^room-fast: arm colour/ { ok = $4 > 90 && $4 > $6 + 40 } END { exit !ok }' "$out/room-fast-light.log" ||
-    { echo 'The model has no light in the fast room'; failed=1; }
-  grep -q '^Last picture turned: ' "$out/room-fast-light.log" || { echo 'The fast room shows nothing between two camera pictures'; failed=1; }
+  # The camera's colours come through as they are.
+  shoot room-camera light || failed=1
+  grep -A9 '^room-camera: \|^Work on a picture\|^Refreshes of the room' "$out/room-camera-light.log" || true
+  awk '/^room-camera: camera colour/ { ok = ($4-188)^2 < 10 && ($5-107)^2 < 10 && ($6-79)^2 < 10 } END { exit !ok }' "$out/room-camera-light.log" ||
+    { echo "The room changes the camera's colours"; failed=1; }
+  awk '/^room-camera: arm colour/ { ok = $4 > 90 && $4 > $6 + 40 } END { exit !ok }' "$out/room-camera-light.log" ||
+    { echo 'The model has no light in the room'; failed=1; }
+  grep -q '^Last picture turned: ' "$out/room-camera-light.log" || { echo 'The room shows nothing between two camera pictures'; failed=1; }
   # Parts that look alike are drawn together, and nobody can tell: the pictures are the same as of parts drawn one by one.
   for view in room-many room-alike; do
     shoot "$view" light || failed=1

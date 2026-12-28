@@ -64,6 +64,7 @@ mod saving;
 mod scene;
 mod sessions;
 mod shade;
+mod sharpness;
 mod sign_in;
 mod spacing;
 mod spin;

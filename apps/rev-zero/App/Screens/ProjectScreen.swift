@@ -94,7 +94,7 @@ struct ProjectScreen: View {
 
     private var isRoomOpen: Bool { visit?.isOpen == true }
     /// The camera never gave a picture, so the room never opened.
-    private var isRoomBlind: Bool { visit.map { !$0.isOpen && $0.camera?.isBlind == true } ?? false }
+    private var isRoomBlind: Bool { visit.map { !$0.isOpen && $0.isBlind } ?? false }
 
     private func enterRoom() {
         document.measurements.began("going to the room")

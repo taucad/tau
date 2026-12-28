@@ -9,6 +9,20 @@ pub const REGISTERS: usize = 2;
 pub type K = u8;
 pub type V = u8;
 
+/// The list of the items, beside the registers.
+pub const LIST: K = 9;
+
+/// An item is there while the second register is set.
+impl Thing for K {
+    fn list() -> K {
+        LIST
+    }
+
+    fn lists(&self) -> bool {
+        *self == 1
+    }
+}
+
 /// The events in a form that a definition can be written over, a list for each thing an event has. (A list of records
 /// is what one would write, but Kani 0.69 reads two different values from one place of it. `a_place_holds_one_thing`
 /// is there to notice should that ever happen here.)
@@ -135,6 +149,20 @@ impl Line {
     pub fn touches(&self, index: usize, register: usize) -> bool {
         self.writes[index][register].is_some()
             || (0..index).any(|change| self.marks[index][change] > 0 && self.writes[change][register].is_some())
+    }
+
+    /// Whether a change goes on with the step of the event before it, in the scope of Undo.
+    pub fn goes_on(&self, change: usize) -> bool {
+        change > 1 && change < N && self.change[change] && self.change[change - 1] && self.step[change] == self.step[change - 1]
+    }
+
+    /// Whether every mark names whole steps, as the presses make them (`a_press_marks_whole_steps`).
+    pub fn is_whole(&self) -> bool {
+        (0..self.count).all(|mark| {
+            (2..mark).all(|change| {
+                !self.goes_on(change) || (self.marks[mark][change] > 0) == (self.marks[mark][change - 1] > 0)
+            })
+        })
     }
 
     /// The saved scene of the first `count` events, in whatever order its registers lie.

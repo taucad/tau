@@ -4,6 +4,7 @@
 //! project with one item shows what it always has.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
+use std::sync::Arc;
 
 use crate::bulk::Bulk;
 use crate::engine::{Bounds, Build, Finish, Instance, Picture, Texture, grow};
@@ -12,12 +13,12 @@ use crate::listing::{self, Look};
 use crate::matrix::Matrix;
 use crate::parts::DisplayMode;
 use crate::protocol::scene::{Address, Item, Number, Register, Value};
-use crate::scene_build::moved;
+use crate::scene_build::{Model, moved};
 use crate::scene_view::Drawing;
 use crate::usd::PICTURE_COVERS;
 
 /// What is known of a shape on the graphics card. Its triangles are with the host.
-pub(crate) struct CardShape {
+pub struct CardShape {
     regions: Vec<CardRegion>,
     warnings: Vec<String>,
     errors: Vec<String>,
@@ -46,6 +47,18 @@ impl CardShape {
     pub(crate) fn regions(&self) -> usize {
         self.regions.len()
     }
+
+    /// What the kernel says is wrong with it.
+    pub(crate) fn errors(&self) -> &[String] {
+        &self.errors
+    }
+
+    /// Makes a box large enough for all that is solid of the shape, where `transform` puts it.
+    pub(crate) fn grow(&self, bounds: &mut Option<([f64; 3], [f64; 3])>, transform: &Matrix) {
+        for region in self.regions.iter().filter(|region| region.mode != DisplayMode::Background) {
+            grow(bounds, transform, &region.corners);
+        }
+    }
 }
 
 /// The name of a picture that the scene holds by its content. A path cannot look like it.
@@ -60,7 +73,7 @@ pub(crate) fn picture_content(path: &str) -> Option<Address> {
     Some(Address(half(name.get(..32))?, half(name.get(32..))?))
 }
 
-pub(crate) fn compose(drawings: &[Drawing], card: &HashMap<ShapeKey, CardShape>) -> Build {
+pub(crate) fn compose(drawings: &[Drawing], card: &HashMap<ShapeKey, Arc<CardShape>>) -> Build {
     let mut build = Build {
         instances: Vec::new(),
         parts: Vec::new(),
@@ -84,7 +97,7 @@ pub(crate) fn compose(drawings: &[Drawing], card: &HashMap<ShapeKey, CardShape>)
     let mut files = BTreeSet::new();
     for drawing in drawings {
         let Some(model) = drawing.draws.as_ref().and_then(|looked| looked.look.model.as_ref().ok()) else { continue };
-        let stands = place(&drawing.place.0).or(model.root).unwrap_or(Matrix::IDENTITY);
+        let stands = stands(drawing, model);
         let cover = material(&drawing.place.1);
         let is_first = drawing.item == Item::FIRST;
         // A name is how the app finds a part again, so two items must not have one in common.
@@ -154,6 +167,11 @@ pub(crate) fn compose(drawings: &[Drawing], card: &HashMap<ShapeKey, CardShape>)
     build.parts = listing::list(names.iter().map(String::as_str).zip(pieces).collect());
     build.bounds = bounds.map(|(min, max): ([f64; 3], [f64; 3])| Bounds { min: min.to_vec(), max: max.to_vec() });
     build
+}
+
+/// Where an item stands: where it was placed, or where its own file puts it.
+pub(crate) fn stands(drawing: &Drawing, model: &Model) -> Matrix {
+    place(&drawing.place.0).or(model.root).unwrap_or(Matrix::IDENTITY)
 }
 
 fn place(value: &Option<Value>) -> Option<Matrix> {

@@ -56,6 +56,7 @@ struct AgentBar: View {
     @Environment(\.horizontalSizeClass) private var width
     @Environment(\.isLow) private var isLow
     @Environment(\.window) private var window
+    @Environment(\.isPanelBeside) private var isPanelBeside
     /// Put away by the person. The title still says that the model is not built.
     @State private var seenFailure: String?
     @State private var photos: [PhotosPickerItem] = []
@@ -63,8 +64,6 @@ struct AgentBar: View {
     @State private var chooser: Chooser?
     /// Picked in a sheet, and opened when the sheet is gone.
     @State private var next: Source?
-    /// Send was pressed over the photos. What it may ask needs the screen without them.
-    @State private var sendsNext = false
     @FocusState private var isTyping: Bool
 
     /// What is written and not sent.
@@ -101,7 +100,13 @@ struct AgentBar: View {
             // The closed card has Stop while the assistant works, and no room for this.
             .onChange(of: app.dictation.problem) { if $1 != nil, app.agent.isWorking { isTyping = true } }
             .onChange(of: app.isDrawerOpen) { if $1 { isTyping = false } }
-            .onChange(of: giveWay) { if $1 { closeDrawer() } }
+            // Something else wants the screen.
+            .onChange(of: app.isDrawerOpen || app.isAtSessions || isBusy || chooser != nil) { if $1 { closeDrawer() } }
+            .onChange(of: app.wantsPhotos, initial: true) {
+                guard app.wantsPhotos, !isInSheet else { return }
+                app.wantsPhotos = false
+                openPhotos()
+            }
             .onChange(of: app.wantsRequest, initial: true) {
                 guard app.wantsRequest, app.document == nil else { return }
                 app.wantsRequest = false
@@ -117,7 +122,7 @@ struct AgentBar: View {
                 draft = wanted.draft
                 if let picture = wanted.picture { keep(await Attachment.make(from: picture)) }
                 isTyping = wanted.chooser == nil && !wanted.showsPhotos
-                if wanted.showsPhotos { open(.photos) }
+                if wanted.showsPhotos { openPhotos() }
             }
             #endif
     }
@@ -150,22 +155,27 @@ struct AgentBar: View {
         VStack(spacing: 0) {
             row
             // Where the drawer comes to lie. The row's own margin stays between them.
-            if source == .photos { Color.clear.frame(height: drawer.low) }
+            if source == .photos { Color.clear.frame(height: PhotoDrawer.low(in: window)) }
         }
         .animation(Theme.quick, value: source)
-        .sheet(isPresented: isShowing(.photos), onDismiss: drawerClosed) { // NATIVE
-            PhotoDrawer(
-                photos: $photos, room: room, heights: drawer,
-                takePicture: CameraPicker.isAvailable && !app.isInRoom ? { open(.camera) } : nil,
-                search: { open(.album) }, attach: attachPhotos, close: closeDrawer
-            )
+        .onChange(of: source) { old, new in
+            if new == .photos {
+                withAnimation(Theme.quick) { app.photoTray = tray }
+            } else if old == .photos {
+                withAnimation(Theme.quick) { app.photoTray = nil }
+            }
+            if old == .album, new == nil { isTyping = true }
         }
+        .onDisappear { if source == .photos { app.photoTray = nil } }
         .photosPicker( // NATIVE
             isPresented: isShowing(.album), selection: $photos, maxSelectionCount: max(1, room), selectionBehavior: .ordered, matching: .images
         )
-        // In the drawer they can still change.
-        .onChange(of: photos) { if source != .photos { addPhotos() } }
-        .onChange(of: source) { old, new in if old == .album, new == nil { isTyping = true } }
+        .onChange(of: photos) {
+            guard !photos.isEmpty else { return }
+            add(photos)
+            // The next time it opens with nothing chosen.
+            photos = []
+        }
     }
 
     /// With everything that can open over it.
@@ -387,21 +397,8 @@ struct AgentBar: View {
 
     private func openNext() {
         if next == nil { isTyping = true }
-        let wanted = next
+        if next == .room { takeRoom() } else if next == .photos { openPhotos() } else { source = next }
         next = nil
-        if wanted == .room { takeRoom() } else if let wanted { open(wanted) }
-    }
-
-    /// One thing at a time: what is wanted over the photos waits until they are gone.
-    private func open(_ wanted: Source) {
-        if source == .photos {
-            guard wanted != .photos else { return }
-            next = wanted
-            source = nil
-        } else {
-            if wanted == .photos { isTyping = false }
-            source = wanted == .photos && (width == .regular || isLow) ? .album : wanted
-        }
     }
 
     private func takeRoom() {
@@ -432,10 +429,10 @@ struct AgentBar: View {
             if app.roomPicture != nil {
                 Button("What you see now", systemImage: "camera.viewfinder", action: takeRoom).disabled(room == 0)
             } else if CameraPicker.isAvailable, !app.isInRoom {
-                Button("Camera", systemImage: "camera") { open(.camera) }.disabled(room == 0)
+                Button("Camera", systemImage: "camera") { source = .camera }.disabled(room == 0)
             }
-            Button("Photos", systemImage: "photo") { open(.photos) }.disabled(room == 0)
-            Button("Files", systemImage: "doc") { open(.files) }.disabled(room == 0)
+            Button("Photos", systemImage: "photo", action: openPhotos).disabled(room == 0)
+            Button("Files", systemImage: "doc") { source = .files }.disabled(room == 0)
             Divider()
             Button { chooser = .kernel } label: {
                 Text("Kernel")
@@ -540,53 +537,52 @@ struct AgentBar: View {
 
     private func send() {
         guard isReady else { return }
-        if source == .photos {
-            sendsNext = true
-            return closeDrawer()
-        }
         // Not taken, the words stay to be changed, and the card says why.
         guard app.agent.send(draft, pictures: pictures) else { return }
         draft = ""
         pictures = []
         isTyping = false
+        closeDrawer()
     }
 
     // MARK: - Pictures
 
     private var room: Int { max(0, Attachment.limit - pictures.count) }
 
-    private var drawer: PhotoDrawer.Heights { .init(window: window) }
+    /// In the sheet of a panel, which has no height for the photos as well.
+    private var isInSheet: Bool { !isPanelBeside && app.panel != nil && app.panel != .conversation }
 
-    /// Something else wants the screen.
-    private var giveWay: Bool {
-        app.isDrawerOpen || chooser != nil || isBusy || app.isAtSessions || app.projectInSettings != nil || app.agent.needsPermission
+    private func openPhotos() {
+        if width == .regular || isLow {
+            source = .album
+        } else if isInSheet {
+            // The words are the same in the bar beneath, which takes over.
+            app.panel = nil
+            app.wantsPhotos = true
+        } else {
+            isTyping = false
+            source = .photos
+        }
+    }
+
+    private var tray: PhotoTray {
+        PhotoTray(
+            room: room, takePicture: CameraPicker.isAvailable && !app.isInRoom ? { source = .camera } : nil,
+            search: { source = .album },
+            attach: { chosen in
+                closeDrawer()
+                isTyping = true
+                add(chosen)
+            },
+            close: closeDrawer
+        )
     }
 
     private func closeDrawer() {
         if source == .photos { source = nil }
     }
 
-    private func drawerClosed() {
-        // Picked and not attached.
-        photos = []
-        if next != nil { openNext() }
-        if sendsNext {
-            sendsNext = false
-            send()
-        }
-    }
-
-    private func attachPhotos() {
-        closeDrawer()
-        addPhotos()
-        isTyping = true
-    }
-
-    private func addPhotos() {
-        let chosen = photos
-        guard !chosen.isEmpty else { return }
-        // The next time it opens with nothing chosen.
-        photos = []
+    private func add(_ chosen: [PhotosPickerItem]) {
         Task { for item in chosen { await read(try? await item.loadTransferable(type: Data.self)) } }
     }
 

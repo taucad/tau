@@ -191,7 +191,7 @@ said() {
     together)
       grep '^together: ' "$log" || true
       local line
-      for line in 'at work: 2, done: The answer is ready' 'pictures: 3' 'the same copy: true, still working: true' 'Pencil stand: 100, The answer is ready' \
+      for line in 'at work: 2, done: The answer is ready' 'pictures: 3' 'kept on the device: true, as in the settings again: true' 'the same copy: true, still working: true' 'Pencil stand: 100, The answer is ready' \
         'Shelf tidy: 120, The answer is ready' 'Plant pot: 90, The answer is ready' 'the memory is back: true' \
         'opened again: The cup is 100 mm tall now.'; do
         grep -Fxq "together: $line" "$log" || { echo "together: not said: $line"; return 1; }
@@ -304,8 +304,8 @@ fi
 # The flag, the row it adds to a project's settings, and what the zip says about itself.
 if wants phone; then views light settings-flags project-debug project-zip; fi
 if wants dark; then views dark project-zip; fi
-# The second page of the model list.
-if wants phone; then views light more-models; fi
+# The second page of the model list, and the list for one project.
+if wants phone; then views light more-models models-project; fi
 if wants hard; then
   # Hard use, for memory that only grows (App/App/Stress.swift). Then the system's own search for lost memory, for the eye.
   running() { xcrun simctl spawn "$device" launchctl list | awk -v app="$bundle" 'index($3, app) { print $1; exit }'; }

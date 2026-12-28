@@ -10,9 +10,9 @@
       "issue": 374,
       "tracker": "taucad/tau-brain",
       "class": "timing-budget",
-      "created": "2026-12-14",
-      "expires": "2026-12-28",
-      "evidence": "3 flake events (retry 3) in its last 136 executions; runs 48197543829, 49180003119, 49218536867"
+      "created": "2026-12-28",
+      "expires": "2027-01-11",
+      "evidence": "4 flake events (retry 4) in its last 230 executions; runs 50170978994, 50455107853, 50976418982, 51231590098"
     },
     {
       "test": "src/revisions.release.test.ts > should refuse release when the pending queue cannot be written and keep the root usable",

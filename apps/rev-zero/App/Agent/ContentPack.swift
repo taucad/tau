@@ -73,7 +73,6 @@ nonisolated struct ContentPack: Codable, Hashable, Sendable {
         var blocks: [Int]
         /// What only this role reads, after those.
         var words: [String]
-        var model: String?
         var effort: String?
     }
 

@@ -51,7 +51,8 @@ enum Ruler {
                 if [.sessions, .line].contains(drawn.part.piece), drawn.part.id.place != .note, frame.height < Theme.target - 0.5 {
                     faults.append("\(name) is only \(frame.height) high")
                 }
-                if let above = drawn.above, let its = column[above.id]?.frame {
+                // One that went out at the top keeps the place it last had, so only a neighbour in sight is measured against.
+                if let above = drawn.above, let its = column[above.id]?.frame, its.maxY > 0 {
                     let (space, wanted) = (frame.minY - its.maxY, TalkPart.space(above, drawn.part))
                     if abs(space - wanted) > 0.7 { faults.append("\(name) stands \(space) below \(above.piece), not \(wanted)") }
                     if abs(frame.minX - its.minX) > 0.7, !drawn.part.isPersons, !above.isPersons { faults.append("\(name) does not line up") }

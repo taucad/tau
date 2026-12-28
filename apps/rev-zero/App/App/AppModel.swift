@@ -648,22 +648,26 @@ final class AppModel {
 
     // MARK: - Turning pictures
 
-    /// Draw a model from every side for the project list. Returns false when that was not possible now.
+    /// Draw a model from every side for the project list and the page of projects. Returns false when that was not possible now.
     private func picture(_ scene: ModelScene, of id: UUID) async -> Bool {
         // The system takes the GPU away from an app that has left the screen.
-        guard let renderer, UIApplication.shared.applicationState != .background, let pictures = await renderer.turntable(of: scene)
-        else { return false }
-        do { try await store.saveTurntable(pictures, of: id) } catch { return false }
-        self.pictures[id, default: 0] += 1
+        for place in [Turntable.Place.row, .tile] {
+            guard let renderer, UIApplication.shared.applicationState != .background,
+                  let pictures = await renderer.turntable(of: scene, for: place)
+            else { return false }
+            do { try await store.saveTurntable(pictures, for: place, of: id) } catch { return false }
+            self.pictures[id, default: 0] += 1
+        }
         return true
     }
 
     /// Wait for the picture of the project that was closed last.
     func pictured() async { await picturing?.value }
 
-    private static let triedKey = "picturesTried"
+    /// Named after the newest kind of pictures, so that projects which have only the older ones are tried again.
+    private static let triedKey = "tilesTried"
 
-    /// Projects from before there were turning pictures get theirs, one at a time, while none is open.
+    /// Projects from before there were these turning pictures get theirs, one at a time, while none is open.
     private func fillIn() {
         // What the assistant does somewhere else needs the memory more.
         guard filling == nil, documents.isEmpty, opening == nil, let renderer else { return }

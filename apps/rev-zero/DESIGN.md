@@ -160,12 +160,12 @@ The reasons are rules that hold everywhere, and each is proved for every surface
 
 Four tones are enough. Whether they can be read on the canvas, a card and both bubbles, on light and dark, is checked when the core is compiled, so a colour that fails does not build:
 
-| Tone    | What                                              | Contrast at least | With Increase Contrast |
-| ------- | ------------------------------------------------- | ----------------- | ---------------------- |
-| Ink     | Black, white on dark                              |                   |                        |
-| Quiet   | 62 of 100 parts of ink, so it takes on the bubble | 4.5               | 7                      |
-| Faint   | 44 parts, for marks                               | 3                 | 4.5                    |
-| Problem | Dark orange, bright on dark                       | 4.5               | 7                      |
+| Tone    | What                                                           | Contrast at least | With Increase Contrast |
+| ------- | -------------------------------------------------------------- | ----------------- | ---------------------- |
+| Ink     | Black, white on dark                                           |                   |                        |
+| Quiet   | 62 of 100 parts of ink, so it takes on the bubble              | 4.5               | 7                      |
+| Faint   | 44 parts, for marks                                            | 3                 | 4.5                    |
+| Problem | Dark orange, bright on dark; a dot or symbol is livelier, at 3 | 4.5               | 7                      |
 
 The system's own secondary grey is not used: measured on a phone it had 2.9 to 3.7 to 1, where the Claude app has 6.
 

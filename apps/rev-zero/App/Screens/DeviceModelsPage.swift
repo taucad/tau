@@ -23,17 +23,17 @@ struct DeviceModelsPage: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(app.models.name(of: AppleProvider.id))
                         Text(app.providers.apple.trouble(with: AppleProvider.id) ?? "Built into this \(ThisDevice.name). For simple shapes and changing sizes.")
-                            .font(.footnote).foregroundStyle(.secondary)
+                            .styled(.detail)
                     }
                     .accessibilityElement(children: .combine)
                 } header: {
-                    Text(Self.about).font(.footnote).textCase(nil).padding(.bottom, 8)
+                    Text(Self.about).styled(.detail).textCase(nil).padding(.bottom, 8)
                 }
                 ForEach(rows) { row in
                     DeviceModelSection(row: row, delete: { doomed = row }, showLicence: { licence = row.entry })
                 }
                 if rows.isEmpty, !app.deviceModels.hasList {
-                    Section { Text("Models to download appear when you are online.").foregroundStyle(.secondary) }
+                    Section { Text("Models to download appear when you are online.").styled(.words, .back) }
                 }
             }
             .task {
@@ -86,10 +86,10 @@ private struct DeviceModelSection: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(row.entry.name)
                     Text(row.words)
-                        .font(.footnote).foregroundStyle(.secondary)
+                        .styled(.detail)
                         .monospacedDigit().contentTransition(.numericText())
                     if row.isReady, let trouble = app.deviceModels.trouble(with: row.id) {
-                        Text(trouble).font(.footnote).foregroundStyle(.secondary)
+                        Text(trouble).styled(.detail)
                     }
                 }
                 .accessibilityElement(children: .combine)
@@ -142,14 +142,14 @@ struct ModelLicence: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                Text(entry.licence.name).font(.headline)
-                Text(entry.licence.notice).font(.footnote)
+                Text(entry.licence.name).styled(.heading)
+                Text(entry.licence.notice).styled(.detail)
                 // The list writes the version behind the address.
                 if let address = entry.source?.split(separator: " ").first.flatMap({ URL(string: String($0)) }), address.scheme == "https" {
-                    Link(address.absoluteString, destination: address).font(.footnote).multilineTextAlignment(.leading) // NATIVE
+                    Link(address.absoluteString, destination: address).styled(.detail).multilineTextAlignment(.leading) // NATIVE
                 }
-                if let text { Text(text).font(.footnote).textSelection(.enabled) }
-                if isMissing { Text("The whole text appears when you are online.").font(.footnote).foregroundStyle(.secondary) }
+                if let text { Text(text).styled(.detail).textSelection(.enabled) }
+                if isMissing { Text("The whole text appears when you are online.").styled(.detail) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding()

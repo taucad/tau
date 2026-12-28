@@ -133,11 +133,14 @@ jobs:
 
           # The application's newest successful production deploy, recorded by
           # the `production` environment with the tag it ran at.
+          # Any deploy that ever succeeded counts, whatever its latest status:
+          # GitHub turns a success `inactive` once a later deploy to the
+          # environment succeeds, and the UI and the API share this one.
           current=""
           for row in $(gh api "repos/$GH_REPO/deployments?environment=production&per_page=100" \
             | jq -r --arg app "$app" '.[] | select(.ref | startswith($app + "@")) | "\(.id):\(.ref)"'); do
-            state=$(gh api "repos/$GH_REPO/deployments/${row%%:*}/statuses?per_page=1" --jq '.[0].state // empty')
-            if [ "$state" = success ]; then
+            succeeded=$(gh api "repos/$GH_REPO/deployments/${row%%:*}/statuses?per_page=100" --jq 'any(.[]; .state == "success")')
+            if [ "$succeeded" = true ]; then
               current=${row#*:}
               break
             fi

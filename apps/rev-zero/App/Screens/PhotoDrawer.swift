@@ -53,18 +53,12 @@ struct PhotoDrawer: View {
             // It leaves the edges of the screen on the way up, and meets them there.
             let margin = Self.edge * (1 - min(max((top - low) / (tall - low), 0), 1))
             let shape = RoundedRectangle(cornerRadius: 40, style: .continuous)
+            let width = max(space.size.width - 2 * margin, 0)
+            let height = max(top + space.safeAreaInsets.bottom - margin, 0)
             ZStack {
-                if PhotoLook.name == "Late" {
-                    if isPlaced { photos } else { Color.clear }
-                } else if PhotoLook.name == "Fixed" {
-                    photos.frame(width: max(space.size.width - 16, 0), height: 340)
-                } else if PhotoLook.name == "Strip" {
-                    photos.padding(.top, 28)
-                } else if PhotoLook.name == "Big" || PhotoLook.name == "Grow" {
-                    Color.clear.overlay(alignment: .top) { photos.frame(height: PhotoLook.name == "Grow" && isPlaced ? 339 : 760) }
-                } else {
-                    photos
-                }
+                // Wider than tall, the picker takes itself to lie sideways and shows five small photos in a row. So it is a
+                // little taller than the drawer when that is low, and the drawer cuts off its lower end.
+                Color.clear.overlay(alignment: .top) { photos.frame(width: width, height: max(height, width + 1)) }
                 VStack(spacing: 0) {
                     ZStack(alignment: .top) {
                         handle(low: low, tall: tall, top: top)
@@ -74,7 +68,7 @@ struct PhotoDrawer: View {
                     actions.padding(.horizontal, 24).padding(.bottom, 24)
                 }
             }
-            .frame(width: max(space.size.width - 2 * margin, 0), height: max(top + space.safeAreaInsets.bottom - margin, 0))
+            .frame(width: width, height: height)
             .background(Theme.card)
             .clipShape(PhotoLook.name == "NoClip" ? AnyShape(Rectangle()) : AnyShape(shape))
             .overlay { shape.strokeBorder(Theme.line).allowsHitTesting(false) }
@@ -168,7 +162,8 @@ struct PhotoDrawer: View {
 enum PhotoLook { static let name = ProcessInfo.processInfo.environment["TRIAL"] ?? "Base" }
 
 /// Takes hold of the drawer.
-// CUSTOM: a view of its own, because a drag that begins on a drawing over the photos goes to the photos.
+// CUSTOM: the photos are another process, and a touch goes through to them wherever nothing is drawn above. So this draws
+// a shade that no one sees, over all of its area.
 private struct Grip: UIViewRepresentable {
     enum Pull {
         case moved(up: CGFloat), ended(up: CGFloat, speed: CGFloat), tapped
@@ -180,13 +175,7 @@ private struct Grip: UIViewRepresentable {
 
     func makeUIView(context: Context) -> UIView {
         let view = UIView()
-        switch PhotoLook.name {
-        case "Faint": view.backgroundColor = UIColor(white: 0, alpha: 0.01)
-        case "Shade": view.backgroundColor = UIColor(white: 0, alpha: 0.1)
-        case "Half": view.backgroundColor = UIColor(white: 0, alpha: 0.5)
-        case "Solid": view.backgroundColor = .black
-        default: break
-        }
+        view.backgroundColor = UIColor(white: 0, alpha: 0.02)
         view.addGestureRecognizer(UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.pan)))
         view.addGestureRecognizer(UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.tap)))
         return view

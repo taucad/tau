@@ -8,6 +8,9 @@ import SwiftUI
 final class RoomVisit {
     let room = Room()
     private(set) var camera: RoomCamera?
+    /// There is no picture of the room, and none to wait for.
+    var isBlind: Bool { hasFailed || camera?.isBlind == true }
+    private var hasFailed = false
     /// The room is what is seen, and what takes the touches.
     private(set) var isOpen = false
     /// The viewer has to be drawn: always, but for the time that the room covers it.
@@ -29,20 +32,24 @@ final class RoomVisit {
     func start() {
         guard camera == nil else { return }
         come()
-        #if DEBUG
-        let isFast = FeatureFlag.kept.contains(.fastRoom) || ["room-fast", "room-many", "room-alike"].contains(Demo.view)
-        #else
-        let isFast = FeatureFlag.kept.contains(.fastRoom)
-        #endif
-        let camera = RoomCamera.make(showing: room.anchor, isFast: isFast) { [weak self] camera, time in
-            self?.update(camera, time)
+        let camera = RoomCamera.make(showing: room.anchor) { [weak self] camera, time in self?.update(camera, time) }
+        guard let camera else {
+            hasFailed = true
+            return
         }
         camera.moment = { [weak room = self.room] in room?.moment ?? RoomMoment() }
         camera.onReport = { [weak self] in
+            // Before that the viewer is what is seen, and it counts its own.
             guard let self, isOpen else { return }
             measurements.counted($0)
         }
         self.camera = camera
+    }
+
+    func show(_ scene: ModelScene?, selection: Range<UInt32>?, parts: Set<String>) {
+        let began = ContinuousClock.now
+        room.show(scene, selection: selection, parts: parts)
+        if isOpen { measurements.counted(.changed(milliseconds: (ContinuousClock.now - began) / .milliseconds(1))) }
     }
 
     private func come() {
@@ -54,8 +61,6 @@ final class RoomVisit {
         guard camera.isSeeing, let sight = camera.sight else { return }
         // Nothing moves on before the viewer begins to fade.
         room.update(with: camera, after: isOpen ? time : 0)
-        // Before that the viewer is what is seen, and it counts its own.
-        if isOpen, !camera.isFast { measurements.showedRoom(after: time) }
         guard !isOpen, !isLeaving else { return }
         drawn += 1
         // Seen from as near as the phone will show it. ARKit's focus changes the angle a hair, which is not worth a move.

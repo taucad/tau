@@ -308,7 +308,10 @@ where
         if !stale.is_empty() {
             return Answer::Refused(Refusal::OutOfDate(stale));
         }
-        self.change(view, who, fresh.step, Plan { writes, reads: read })
+        // A value that is there already is no change, and a press of Undo must never seem to do nothing.
+        let mut new = List::new();
+        writes.iter().filter(|write| !reads.iter().any(|read| read == *write)).for_each(|write| new.push(write.clone()));
+        self.change(view, who, fresh.step, Plan { writes: new, reads: read })
     }
 
     /// Everything that comes before the values: form, rights, whether the work there has ended, and the hand.

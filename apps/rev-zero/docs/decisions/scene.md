@@ -108,9 +108,11 @@ A thing can be given a finish of its own (`SceneTrait::Finish`): a colour, how m
 
 The design lets the log win whenever the plain files differ from it. But a person can go back to an older version of the app, which knows only the plain files, and work there. Their changes would be gone without a word after the next update. So the scene keeps a list of what it last wrote to the plain files. When a project is opened and they differ from that list, the differences land as one change that Undo takes back. While they are being written there is no such list, so half a copy is never taken for somebody's change.
 
+The list also names the version it was written from. When the log does not hold that version, it has lost its end, to damage or to an older backup, and the plain files know more than it does. Then everything in which they differ from the scene comes in as that one change.
+
 ## D136: A change that changes nothing is not recorded
 
-The core records a proposal whose values are there already, which does no harm to the history. But the next press of Undo would then seem to do nothing. `SceneHost` answers that everything is so already, after it has made sure that what an agent read is still so.
+A step that changed nothing would make the next press of Undo seem to do nothing, and turn Redo off. So `step` leaves out each value that is there already, after everything else has been asked, and answers "unchanged" when none is left (law H45). It was first done in `SceneHost`, outside the proofs.
 
 ## D139: What a change was worked out from can be the list of the items
 

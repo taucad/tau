@@ -10,6 +10,8 @@ struct SessionsList: View {
     @Environment(AppModel.self) private var app
     /// The headings the person folded or unfolded. What is resolved is folded at first.
     @State private var isOpen: [SessionMark: Bool] = [:]
+    /// What the sessions remember is for them first, and can be long.
+    @State private var showsMemory = false
     @State private var isSearching = false
     @State private var words = ""
     @FocusState private var isTyping: Bool
@@ -58,7 +60,10 @@ struct SessionsList: View {
             }
         }
         #if DEBUG
-        .onAppear { if Demo.view == "threads-search" { (isSearching, words) = (true, "in place") } }
+        .onAppear {
+            if Demo.view == "threads-search" { (isSearching, words) = (true, "in place") }
+            showsMemory = Demo.view == "threads-news"
+        }
         #endif
     }
 
@@ -66,9 +71,15 @@ struct SessionsList: View {
 
     @ViewBuilder private func group(_ heading: SessionMark, _ sessions: [TeamMember]) -> some View {
         let isOpen = isOpen[heading] ?? (heading != .resolved)
-        Button { withAnimation(Theme.quick) { self.isOpen[heading] = !isOpen } } label: {
+        self.heading(heading.title, sessions.count, spoken: team.word.count(sessions.count), isOpen: isOpen) { self.isOpen[heading] = !isOpen }
+        if isOpen { ForEach(sessions) { SessionRow(team: team, session: $0) } }
+    }
+
+    /// A tap folds and unfolds what is below it.
+    private func heading(_ title: String, _ count: Int, spoken: String, isOpen: Bool, turn: @escaping () -> Void) -> some View {
+        Button { withAnimation(Theme.quick, turn) } label: {
             HStack(spacing: 6) {
-                Text("\(heading.title) · \(sessions.count)").styled(.detail)
+                Text("\(title) · \(count)").styled(.detail)
                 Image(systemName: "chevron.down").mark(beside: .detail).rotationEffect(.degrees(isOpen ? 0 : -90)).accessibilityHidden(true)
                 Spacer(minLength: 0)
             }
@@ -77,10 +88,9 @@ struct SessionsList: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(heading.title), \(team.word.count(sessions.count))")
+        .accessibilityLabel("\(title), \(spoken)")
         .accessibilityValue(isOpen ? "Shown" : "Hidden")
         .accessibilityAddTraits(.isHeader)
-        if isOpen { ForEach(sessions) { SessionRow(team: team, session: $0) } }
     }
 
     /// The project's own conversation, which all others come from.
@@ -112,10 +122,11 @@ struct SessionsList: View {
     }
 
     @ViewBuilder private var memory: some View {
-        Text("Project memory").styled(.detail)
-            .padding(.leading, 8).padding(.top, Theme.gap)
-            .frame(minHeight: Theme.target)
-            .accessibilityAddTraits(.isHeader)
+        heading("Project memory", team.memory.count, spoken: team.memory.count == 1 ? "1 entry" : "\(team.memory.count) entries", isOpen: showsMemory) { showsMemory.toggle() }
+        if showsMemory { remembered }
+    }
+
+    @ViewBuilder private var remembered: some View {
         ForEach(team.memory.reversed()) { entry in
             VStack(alignment: .leading, spacing: 2) {
                 Text(entry.title).styled(.words)

@@ -1,0 +1,87 @@
+name: Rev0 turning trial
+
+# Not to be merged. It films the page of projects, which the photographs of rev-zero.yml cannot.
+on:
+  push:
+    branches: [claude/rev0-turning-trial]
+
+concurrency:
+  group: rev-zero-turning-trial
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  actions: read
+
+defaults:
+  run:
+    working-directory: apps/rev-zero
+
+jobs:
+  film:
+    name: Film
+    runs-on: xcode-27
+    timeout-minutes: 75
+    env:
+      RUSTUP_TOOLCHAIN: '1.98'
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            apps/rev-zero
+            .github/actions/rev-zero-core
+      - uses: ./.github/actions/rev-zero-core
+        with:
+          target: simulator
+          token: ${{ github.token }}
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/kept.sh fetch packages simulator
+      - name: Film
+        run: |
+          xcodegen generate
+          device="$(xcrun simctl list devices available --json | python3 -c '
+          import json, sys
+          found = [(r, d) for r, ds in json.load(sys.stdin)["devices"].items() if "iOS" in r for d in ds if d["name"].startswith("iPhone") and "Pro" in d["name"] and "Max" not in d["name"]]
+          print(sorted(found, key=lambda p: (p[0], p[1]["name"]))[-1][1]["udid"])')"
+          xcodebuild build -project RevZero.xcodeproj -scheme RevZero -configuration Debug \
+            -destination "id=$device" -derivedDataPath build ARCHS=arm64 CODE_SIGNING_ALLOWED=NO \
+            -clonedSourcePackagesDirPath build/packages > build.log 2>&1 \
+            || { grep -E "(error|warning):" build.log | sort -u | head -60; tail -20 build.log; exit 1; }
+          app=build/Build/Products/Debug-iphonesimulator/RevZero.app
+          bundle="$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")"
+          xcrun simctl bootstatus "$device" -b > /dev/null
+          xcrun simctl install "$device" "$app"
+          mkdir -p film
+          film() {
+            local view="$1" look="$2" name="$1-$2" from="$3"
+            xcrun simctl ui "$device" appearance "$look"
+            [[ "$from" == start ]] && { xcrun simctl io "$device" recordVideo --codec h264 --force "film/$name.mov" & camera=$!; sleep 2; }
+            xcrun simctl launch --terminate-running-process --stdout="$PWD/film/$name.log" --stderr="$PWD/film/$name.log" "$device" "$bundle" --demo "$view"
+            for _ in $(seq 240); do grep -q '^demo ' "film/$name.log" && break; sleep 0.5; done
+            [[ "$from" == start ]] || { xcrun simctl io "$device" recordVideo --codec h264 --force "film/$name.mov" & camera=$!; }
+            sleep "${wait_for:-14}"
+            [[ "$view" != projects ]] || ps -Aro %cpu,rss,comm | grep -m1 RevZero | tee "film/$name.cpu" || true
+            kill -INT "$camera"; wait "$camera" || true
+            cat "film/$name.log"
+          }
+          film projects light ready
+          wait_for=150
+          film examples light start
+          tiles="$(xcrun simctl get_app_container "$device" "$bundle" data)/Library/Caches/Examples"
+          ls -l "$tiles" | tee film/tiles.txt
+          wait_for=10
+          film examples dark ready
+          film examples-tapped light start
+          folder="$(xcrun simctl get_app_container "$device" "$bundle" data)/Documents/Projects"
+          ls -l "$folder"/* | tee film/files.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: film
+          path: |
+            apps/rev-zero/film
+            apps/rev-zero/build.log
+          if-no-files-found: ignore
+          retention-days: 3

@@ -166,7 +166,7 @@ final class RoomLight {
                 // Flat shapes have one side, and a mirrored part is wound the other way.
                 surface.faceCulling = .none
                 self.surface = surface
-                shared = try CustomMaterial(
+                var shared = try CustomMaterial(
                     surfaceShader: .init(named: "room_group_surface", in: library),
                     geometryModifier: .init(named: "room_group_geometry", in: library), lightingModel: .lit
                 )

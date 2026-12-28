@@ -448,53 +448,50 @@ struct SessionsColumn: View {
 
 /// The same as screens of their own, where there is no room beside the model: the page of all sessions on top of the project,
 /// and a session on top of the page. One that another session started lies on top of that one, so the way back leads up.
+///
+/// The stack is told of all of them at once (`AppModel.sessionScreens`). So a jump past some of them is one slide, and they still
+/// lie beneath.
 struct SessionScreens: ViewModifier {
     @Environment(AppModel.self) private var app
-    @Environment(\.isPanelBeside) private var isPanelBeside
 
     func body(content: Content) -> some View {
-        content.navigationDestination(isPresented: isOpen) { // NATIVE
+        content.navigationDestination(for: SessionPlace.self) { place in // NATIVE
             if let team = app.agent.team {
-                SessionsList(team: team)
-                    .background(Theme.canvas)
-                    .modifier(OpenSession())
-                    .navigationTitle(team.word.titles)
-                    .navigationBarTitleDisplayMode(.large)
+                if let session = place.session {
+                    SessionPage(team: team, session: session)
+                        .navigationTitle(session.title)
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbar {
+                            ToolbarItem(placement: .principal) { SessionTitle(team: team, session: session).environment(app) }
+                            ToolbarItem(placement: .topBarTrailing) { SessionMenu(team: team, session: session).environment(app) }
+                        }
+                } else {
+                    SessionsList(team: team)
+                        .background(Theme.canvas)
+                        .navigationTitle(team.word.titles)
+                        .navigationBarTitleDisplayMode(.large)
+                }
             }
         }
-    }
-
-    private var isOpen: Binding<Bool> {
-        Binding(get: { !isPanelBeside && app.isAtSessions }, set: { if !$0, !isPanelBeside { app.closeSessions() } })
     }
 }
 
-private struct OpenSession: ViewModifier {
-    /// How many sessions lie beneath.
-    var depth = 0
-    @Environment(AppModel.self) private var app
-    @Environment(\.isPanelBeside) private var isPanelBeside
+/// A screen on top of the project: one session, or the page of all of them.
+nonisolated struct SessionPlace: Hashable {
+    var session: TeamMember?
 
-    func body(content: Content) -> some View {
-        content.navigationDestination(isPresented: isOpen) { // NATIVE
-            if let team = app.agent.team, app.path.indices.contains(depth) {
-                let session = app.path[depth]
-                // The core lets nobody go deeper than this: a worker starts no one.
-                AnyView(SessionPage(team: team, session: session).modifier(OpenSession(depth: depth + 1)))
-                    .navigationTitle(session.title)
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        ToolbarItem(placement: .principal) { SessionTitle(team: team, session: session).environment(app) }
-                        ToolbarItem(placement: .topBarTrailing) { SessionMenu(team: team, session: session).environment(app) }
-                    }
-            }
+    static func == (one: Self, other: Self) -> Bool { one.session === other.session }
+    func hash(into hasher: inout Hasher) { hasher.combine(session.map(ObjectIdentifier.init)) }
+}
+
+extension AppModel {
+    /// The screens on top of the project, the last one in front.
+    var sessionScreens: [SessionPlace] {
+        get { document == nil || agent.team == nil || !isAtSessions ? [] : [SessionPlace()] + path.map { SessionPlace(session: $0) } }
+        set {
+            // The person went back.
+            guard newValue != sessionScreens else { return }
+            if newValue.isEmpty { closeSessions() } else { path = newValue.compactMap(\.session) }
         }
-    }
-
-    private var isOpen: Binding<Bool> {
-        Binding(
-            get: { !isPanelBeside && app.path.count > depth },
-            set: { if !$0, !isPanelBeside, app.path.count > depth { app.path.removeSubrange(depth...) } }
-        )
     }
 }

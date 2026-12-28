@@ -103,6 +103,10 @@ final class AppModel {
     var projectKind = ProjectKind.all
     /// The bar for a new project takes the keyboard as soon as it is there.
     var wantsRequest = false
+    /// The person's photos lie in a drawer under the bar.
+    var photoTray: PhotoTray?
+    /// They were asked for where there is no room for them, and the next bar on the screen opens them.
+    var wantsPhotos = false
 
     /// How new models are made.
     var kernel = Kernel(rawValue: UserDefaults.standard.string(forKey: "kernel") ?? "") ?? .auto {

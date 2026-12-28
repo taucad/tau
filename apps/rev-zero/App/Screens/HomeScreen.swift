@@ -46,7 +46,7 @@ struct HomeScreen: View {
         .environment(\.isAtTop, isAtTop)
         .environment(\.isPanelBeside, shares.isPanelBeside)
         // Never with a fade: the photos would take no touch.
-        .overlay { if let tray = app.photoTray { PhotoDrawer(tray: tray).transition(.move(edge: .bottom)) } }
+        .overlay { if let tray = app.photoTray { PhotoDrawer(tray: tray).transition(Trial.look == "NoMove" ? .identity : .move(edge: .bottom)) } }
         .overlay { ProjectFlight(side: isWide && showsList ? Theme.sideWidth + 1 : 0) }
         .background {
             Color.clear

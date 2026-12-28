@@ -36,6 +36,7 @@ struct PhotoDrawer: View {
     let tray: PhotoTray
     /// How far its top is above the lower margin of the screen, and none before the handle was moved.
     @State private var pulled: CGFloat?
+    @State private var isPlaced = false
     /// The same when the finger took hold of the handle.
     @State private var start: CGFloat?
 
@@ -53,7 +54,13 @@ struct PhotoDrawer: View {
             let margin = Self.edge * (1 - min(max((top - low) / (tall - low), 0), 1))
             let shape = RoundedRectangle(cornerRadius: 40, style: .continuous)
             ZStack {
-                photos
+                if Trial.look == "Late" {
+                    if isPlaced { photos } else { Color.clear }
+                } else if Trial.look == "Fixed" {
+                    photos.frame(width: max(space.size.width - 16, 0), height: 340)
+                } else {
+                    photos
+                }
                 VStack(spacing: 0) {
                     ZStack(alignment: .top) {
                         handle(low: low, tall: tall, top: top)
@@ -65,11 +72,15 @@ struct PhotoDrawer: View {
             }
             .frame(width: max(space.size.width - 2 * margin, 0), height: max(top + space.safeAreaInsets.bottom - margin, 0))
             .background(Theme.card)
-            .clipShape(shape)
+            .clipShape(Trial.look == "NoClip" ? AnyShape(Rectangle()) : AnyShape(shape))
             .overlay { shape.strokeBorder(Theme.line).allowsHitTesting(false) }
             .position(x: space.size.width / 2, y: space.size.height - top + (top + space.safeAreaInsets.bottom - margin) / 2)
         }
         .ignoresSafeArea(.keyboard)
+        .task {
+            try? await Task.sleep(for: .milliseconds(400))
+            isPlaced = true
+        }
         .accessibilityElement(children: .contain)
         .accessibilityAction(.escape, tray.close)
     }
@@ -149,6 +160,8 @@ struct PhotoDrawer: View {
         .animation(Theme.quick, value: tray.picked.count)
     }
 }
+
+enum Trial { static let look = ProcessInfo.processInfo.environment["TRIAL"] ?? "Base" }
 
 /// Takes hold of the drawer.
 // CUSTOM: a view of its own, because a drag that begins on a drawing over the photos goes to the photos.

@@ -87,8 +87,12 @@ final class HoldTests: XCTestCase {
 
         openPhotos()
         keep("open-again")
-        drag(up: true)
+        handle.tap()
+        sleep(2)
+        keep("tapped-up")
+        XCTAssertLessThan(handle.frame.minY, low - 200, "a tap takes it up")
         drag(up: false)
+        keep("dragged-down")
         XCTAssertEqual(handle.frame.minY, low, accuracy: 80, "it comes down again")
         close.tap()
         sleep(2)
@@ -110,7 +114,7 @@ final class HoldTests: XCTestCase {
         if photo.exists { point(photo.frame.midX, photo.frame.midY) }
         sleep(2)
         point(365, 134)
-        sleep(6)
+        for _ in 0..<30 where count < 4 { sleep(1) }
         keep("from-album")
         XCTAssertEqual(count, 4, "one more from the album")
 
@@ -121,6 +125,28 @@ final class HoldTests: XCTestCase {
         XCTAssertFalse(close.exists, "sending closes it")
         print("TRIAL \(trial) alert \(app.alerts.firstMatch.exists)")
     }
+
+    /// How wide a photo is, on the first opening and on two later ones.
+    private func columns(_ look: String) {
+        app.launchEnvironment["TRIAL"] = look
+        start(look, demo: "projects", hint: "What do you want to make?")
+        for round in 1...3 {
+            openPhotos(wait: round == 1 ? 15 : 6)
+            let photo = app.images.matching(NSPredicate(format: "label BEGINSWITH %@", "Photo,")).firstMatch
+            print("TRIAL \(look) round \(round) photo \(photo.exists ? photo.frame : .zero)")
+            keep("round-\(round)")
+            XCTAssertTrue(close.exists)
+            guard close.exists else { return }
+            close.tap()
+            sleep(2)
+        }
+    }
+
+    func testBase() { columns("Base") }
+    func testLate() { columns("Late") }
+    func testFixed() { columns("Fixed") }
+    func testNoMove() { columns("NoMove") }
+    func testNoClip() { columns("NoClip") }
 
     func testModel() {
         start("Model", demo: "reply-conversation", hint: "Ask for a change")

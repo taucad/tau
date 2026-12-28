@@ -52,6 +52,7 @@ mod reuse_proofs;
 mod room;
 #[cfg(feature = "scene")]
 mod scene;
+mod shade;
 mod sign_in;
 mod storage;
 mod talk;

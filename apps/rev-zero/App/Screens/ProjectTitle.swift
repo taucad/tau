@@ -40,14 +40,11 @@ struct ProjectTitle: View {
                 Image(systemName: "chevron.down").mark(beside: .detail).accessibilityHidden(true)
             }
             .surface(.bar)
-            .padding(.horizontal, visit == nil ? 0 : 14)
-            .frame(minHeight: Theme.target)
-            // Over the camera's picture the words need something behind them, like the buttons.
-            .glassEffect(visit == nil ? .identity : .regular.interactive(), in: .capsule) // NATIVE: Liquid Glass
-            .frame(maxWidth: width)
+            .frame(minHeight: visit == nil ? Theme.target : nil)
+            .frame(maxWidth: visit == nil ? width : nil)
             .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .modifier(Backing(isInRoom: visit != nil, width: width))
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .animation(Theme.quick, value: title)
         .accessibilityHint(visit == nil ? "Project and viewer settings" : "Size and project settings")
@@ -56,20 +53,20 @@ struct ProjectTitle: View {
 
     private var title: String {
         guard let visit else { return document.project.name }
-        if visit.camera?.isBlind == true { return "No picture" }
+        if visit.isBlind { return "No picture" }
         switch visit.camera?.sense {
         case .lost: return "Lost its place"
         case .blank: return "Too dark to see"
         default: break
         }
-        return visit.room.scale == 1 ? "Life size" : Double(visit.room.scale).formatted(.percent.precision(.fractionLength(0)))
+        return visit.room.percent == 100 ? "Life size" : (Double(visit.room.percent) / 100).formatted(.percent.precision(.fractionLength(0)))
     }
 
     // MARK: - What it holds
 
     @ViewBuilder private func roomItems(_ room: Room) -> some View {
         Section {
-            Button("Life size", systemImage: "ruler") { withAnimation(Theme.quick) { room.lifeSize() } }.disabled(room.scale == 1)
+            Button("Life size", systemImage: "ruler") { withAnimation(Theme.quick) { room.lifeSize() } }.disabled(room.percent == 100)
             Toggle("Lock size", systemImage: "lock", isOn: Binding(get: { room.holdsSize }, set: { room.holdsSize = $0 }))
         }
         Section {
@@ -99,6 +96,22 @@ struct ProjectTitle: View {
                 Button("For drawing and animation (OBJ)") { export(.obj) }
             }
             .disabled(document.scene == nil || isBusy)
+        }
+    }
+}
+
+/// Over the camera's picture the words need something behind them, like the buttons. It is the system's own glass button,
+/// which turns into its menu by itself. Glass of ours under the words was a second layer to work out while a menu opened,
+/// over a picture that never rests.
+private struct Backing: ViewModifier {
+    let isInRoom: Bool
+    let width: CGFloat
+
+    func body(content: Content) -> some View {
+        if isInRoom {
+            content.buttonStyle(.glass).buttonBorderShape(.capsule).controlSize(.large).frame(maxWidth: width) // NATIVE: Liquid Glass
+        } else {
+            content.buttonStyle(.plain)
         }
     }
 }

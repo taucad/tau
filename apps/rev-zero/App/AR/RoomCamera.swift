@@ -1,4 +1,3 @@
-import Combine
 import RealityKit
 import SwiftUI
 
@@ -40,13 +39,15 @@ struct RoomMoment {
     var middle = SIMD3<Float>.zero
 }
 
-/// What `RoomScreen` counts. ARView says none of it.
+/// What `RoomScreen` counts.
 enum RoomReport {
     /// A picture reached the screen, on one that shows `rate` a second.
     case shown(at: Double, rate: Int)
     /// Work of the graphics processor on one picture, from its beginning to its end.
     case drawn(milliseconds: Double)
     case turned(milliseconds: Double)
+    /// The main thread's part in one refresh. Nothing else on the screen moves meanwhile.
+    case worked(milliseconds: Double)
 }
 
 #if !targetEnvironment(simulator)
@@ -68,7 +69,6 @@ final class RoomCamera {
     @ObservationIgnored var bottomInset: CGFloat = 0
     private(set) var sense = Sense.starting
 
-    /// Counted by `RoomScreen` alone.
     @ObservationIgnored var onReport: ((RoomReport) -> Void)?
     /// What the model does, for `RoomScreen`.
     @ObservationIgnored var moment: () -> RoomMoment = { RoomMoment() }
@@ -257,49 +257,6 @@ protocol RoomStage: AnyObject {
     func picture() async -> UIImage?
 }
 
-/// The system's own view of a room. It draws at most 60 pictures a second.
-final class SystemStage: RoomStage {
-    private let arView = ARView(frame: .zero, cameraMode: .ar, automaticallyConfigureSession: false)
-    private var frames: (any Cancellable)?
-
-    init(showing content: AnchorEntity) {
-        arView.scene.addAnchor(content)
-        // Each costs a pass over the whole picture, and blurs a model that should look crisp.
-        arView.renderOptions.formUnion([.disableMotionBlur, .disableDepthOfField, .disableFaceMesh, .disablePersonOcclusion, .disableGroundingShadows])
-    }
-
-    var view: UIView { arView }
-    var session: ARSession { arView.session }
-    var exposure: Float {
-        get { arView.environment.lighting.intensityExponent }
-        set { arView.environment.lighting.intensityExponent = newValue }
-    }
-
-    func start(onFrame: @escaping (TimeInterval) -> Void, moment: @escaping () -> RoomMoment, report: @escaping (RoomReport) -> Void) {
-        frames = arView.scene.subscribe(to: SceneEvents.Update.self) { onFrame($0.deltaTime) }
-    }
-
-    func stop() {
-        frames?.cancel()
-        frames = nil
-        arView.scene.anchors.removeAll()
-    }
-
-    func ray(at place: CGPoint) -> (origin: SIMD3<Float>, direction: SIMD3<Float>)? {
-        arView.ray(through: place).map { ($0.origin, simd_normalize($0.direction)) }
-    }
-
-    func project(_ point: SIMD3<Float>) -> CGPoint? { arView.project(point) }
-
-    func raycast(from place: CGPoint, allowing target: ARRaycastQuery.Target, alignment: ARRaycastQuery.TargetAlignment) -> [ARRaycastResult] {
-        arView.raycast(from: place, allowing: target, alignment: alignment)
-    }
-
-    func picture() async -> UIImage? {
-        await withCheckedContinuation { answer in arView.snapshot(saveToHDR: false) { answer.resume(returning: $0) } }
-    }
-}
-
 /// Passes on what the session says about its tracking and its anchors.
 private final class SessionWatcher: NSObject, ARSessionDelegate {
     var onSense: ((Sense) -> Void)?
@@ -350,7 +307,7 @@ final class RoomCamera {
     @ObservationIgnored let onFrame: (RoomCamera, TimeInterval) -> Void
     @ObservationIgnored var onReport: ((RoomReport) -> Void)?
     @ObservationIgnored var moment: () -> RoomMoment = { RoomMoment() }
-    /// Drawn by `RoomScreen` over a camera picture of its own making, instead of by the system.
+    /// Draws the model over a camera picture of its own making.
     @ObservationIgnored var screen: RoomScreen?
     @ObservationIgnored var around: RoomAround?
     @ObservationIgnored var size = CGSize(width: 400, height: 800)
@@ -362,12 +319,8 @@ final class RoomCamera {
     static let forward = simd_normalize(SIMD3<Float>(0, -0.6, -1))
     private static let up = simd_normalize(SIMD3<Float>(0, 1, -0.6))
 
-    init(showing content: AnchorEntity, onFrame: @escaping (RoomCamera, TimeInterval) -> Void) {
+    init(showing content: Entity, onFrame: @escaping (RoomCamera, TimeInterval) -> Void) {
         self.onFrame = onFrame
-        let eye = PerspectiveCamera()
-        eye.camera.fieldOfViewInDegrees = 60
-        eye.look(at: Self.forward, from: .zero, relativeTo: nil)
-        self.content.addChild(eye)
         self.content.addChild(content)
         // Something for a shadow to fall on.
         let floor = ModelEntity(mesh: .generatePlane(width: 4, depth: 4), materials: [UnlitMaterial(color: UIColor(white: 0.72, alpha: 1))])
@@ -408,11 +361,10 @@ final class RoomCamera {
 
 struct RoomPicture: View {
     let camera: RoomCamera
-    @State private var frames: EventSubscription?
 
     var body: some View {
         Group {
-            if let screen = camera.screen { Drawn(screen: screen) } else { system }
+            if let screen = camera.screen { Drawn(screen: screen) }
         }
         .onGeometryChange(for: CGSize.self) { $0.size } action: { camera.size = $0 }
     }
@@ -422,14 +374,6 @@ struct RoomPicture: View {
         func makeUIView(context: Context) -> RoomScreen { screen }
         func updateUIView(_ view: RoomScreen, context: Context) {}
         static func dismantleUIView(_ view: RoomScreen, coordinator: ()) { view.stop() }
-    }
-
-    private var system: some View {
-        RealityView { content in // NATIVE
-            content.camera = .virtual
-            content.add(camera.content)
-            frames = content.subscribe(to: SceneEvents.Update.self) { [camera] in camera.onFrame(camera, $0.deltaTime) }
-        }
     }
 }
 #endif

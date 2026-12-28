@@ -20,8 +20,10 @@ final class RoomLight {
         didSet {
             guard presence != oldValue else { return }
             floor.components.set(OpacityComponent(opacity: presence))
-            guard made != nil, let commands = queue.makeCommandBuffer() else { return }
-            fillTable(commands)
+            // On its way in or out this changes with every picture. The parts have not, so their rows are not worked out again.
+            guard made != nil, !values.isEmpty, let commands = queue.makeCommandBuffer() else { return }
+            values[2].x = presence
+            sendTable(commands)
             commands.commit()
         }
     }
@@ -68,6 +70,10 @@ final class RoomLight {
     private var pictures: [UInt64: TextureResource] = [:]
 
     private var parts: [Part] = []
+    /// Those that cast a shadow, which what light passes through does not, and their triangles.
+    private var solid: (parts: [Part], triangles: Int) = ([], 0)
+    /// What the table holds.
+    private var values: [SIMD4<Float>] = []
     /// The newest shape, and the light as it is now.
     private var shape = Shape()
     private var lighting = Light()
@@ -318,6 +324,8 @@ final class RoomLight {
     /// The model has changed. Its new shade is worked out with the next pictures.
     func light(_ shown: [(instance: Instance, mesh: GPUMesh)], low: SIMD3<Float>, high: SIMD3<Float>) {
         parts = shown.map { Part(instance: $0.instance, mesh: $0.mesh) }
+        solid.parts = parts.filter { $0.instance.mode == .solid && ($0.instance.color?.last ?? 1) >= 1 }
+        solid.triangles = solid.parts.reduce(0) { $0 + $1.mesh.indexCount / 3 }
         let size = high - low
         shape.middle = (low + high) / 2
         shape.box = Self.box(low: low, high: high)
@@ -332,7 +340,7 @@ final class RoomLight {
         shape.grid = Grid(
             cells: SIMD4(Float(grid.across), Float(grid.deep), Float(grid.layers), Float(grid.columns)), size: 2 * longest / Float(grid.longest)
         )
-        work = shadeStep(work: work, event: .shape(triangles: UInt32(clamping: solid.reduce(0) { $0 + $1.mesh.indexCount / 3 }))).next
+        work = shadeStep(work: work, event: .shape(triangles: UInt32(clamping: solid.triangles))).next
         // The parts are others already, in the shade there is.
         guard made != nil, let commands = queue.makeCommandBuffer() else { return }
         fillTable(commands)
@@ -343,9 +351,6 @@ final class RoomLight {
     private static func box(low: SIMD3<Float>, high: SIMD3<Float>) -> SIMD3<Float> {
         simd_max((high - low) / 2 * 1.002, .init(repeating: 0.05))
     }
-
-    /// What light passes through casts no shadow.
-    private var solid: [Part] { parts.filter { $0.instance.mode == .solid && ($0.instance.color?.last ?? 1) >= 1 } }
 
     /// Follow the model as it is turned by hand: the light stays where it is in the room.
     func turn(with model: Entity) {
@@ -388,8 +393,7 @@ final class RoomLight {
         pass.colorAttachments[0].clearColor = MTLClearColor(red: -4, green: -4, blue: 0, alpha: 0)
         guard let encoder = commands.makeRenderCommandEncoder(descriptor: pass) else { return }
         defer { encoder.endEncoding() }
-        let parts = solid
-        let all = parts.reduce(0) { $0 + $1.mesh.indexCount / 3 }
+        let (parts, all) = solid
         guard all > 0 else { return }
         encoder.setRenderPipelineState(drawing)
         var sky = Sky(box: shape.box, toward: lighting.toward, gain: lighting.gain)
@@ -473,7 +477,7 @@ final class RoomLight {
 
     func fillTable(_ commands: any MTLCommandBuffer) {
         let height = table.descriptor.height
-        var values = [SIMD4<Float>](repeating: .zero, count: Self.tableWidth * height)
+        values = [SIMD4<Float>](repeating: .zero, count: Self.tableWidth * height)
         // The grid that is shown may still be that of the shape before.
         let under = made?.shape ?? shape, light = made?.light ?? lighting
         values[0] = under.grid.cells
@@ -506,6 +510,13 @@ final class RoomLight {
             values[start + 3] = cells - near
             values[start + 6] = line.laid ?? .zero
         }
+        sendTable(commands)
+    }
+
+    private func sendTable(_ commands: any MTLCommandBuffer) {
+        let height = table.descriptor.height
+        // A taller table is filled as a whole first.
+        guard values.count == Self.tableWidth * height else { return }
         let width = Self.tableWidth * MemoryLayout<SIMD4<Float>>.stride
         let buffer = values.withUnsafeBytes { bytes in
             bytes.baseAddress.flatMap { device.makeBuffer(bytes: $0, length: bytes.count, options: .storageModeShared) }

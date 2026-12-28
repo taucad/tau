@@ -145,6 +145,10 @@ extension RoomCamera {
         around.onLight = { [weak screen] in screen?.lighting.resource = $0 }
         around.beginPlain()
         camera.screen = screen
+        // TEMPORARY
+        let ball = ModelEntity(mesh: .generateSphere(radius: 0.06), materials: [SimpleMaterial(color: .white, roughness: 0, isMetallic: true)])
+        ball.position = [0, 0.02, -0.6]
+        camera.content.addChild(ball)
         return camera
     }
 

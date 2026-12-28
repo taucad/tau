@@ -38,7 +38,12 @@ final class RoomAround {
         let texels = buffer.contents().assumingMemoryBound(to: SIMD4<Float16>.self)
         for row in 0..<Self.height {
             let light = Float16(1.1 - 0.8 * Float(row) / Float(Self.height))
-            for column in 0..<Self.width { texels[row * Self.width + column] = [light, light, light, 1] }
+            for column in 0..<Self.width {
+                texels[row * Self.width + column] = [light, light, light, 1]
+                // TEMPORARY: ahead red, right green, left blue, above yellow.
+                let across = Float(column) / Float(Self.width)
+                if row < 24 { texels[row * Self.width + column] = [1, 1, 0, 1] } else if abs(across - 0.5) < 0.12 { texels[row * Self.width + column] = [1, 0, 0, 1] } else if abs(across - 0.75) < 0.12 { texels[row * Self.width + column] = [0, 1, 0, 1] } else if abs(across - 0.25) < 0.12 { texels[row * Self.width + column] = [0, 0, 1, 1] }
+            }
         }
         work = Task { [weak self] in
             await self?.makeLight()

@@ -1,0 +1,82 @@
+import RevZeroCore
+import SwiftUI
+
+/// Two devices changed the same thing, so only one of them is shown. The card has a picture of each, and a tap on one is
+/// the answer. Nothing waits for it.
+struct OtherVersionCard: View {
+    let document: ModelDocument
+    let question: OtherVersion
+    @Environment(AppModel.self) private var app
+    @State private var pictures: (shown: UIImage?, other: UIImage?)?
+    @State private var isAway = false
+
+    var body: some View {
+        if !isAway {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 0) {
+                    Text("This was also changed on another device.")
+                        .styled(.words)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityAddTraits(.isHeader)
+                    Spacer(minLength: 0)
+                    Button { isAway = true } label: {
+                        Image(systemName: "xmark").styled(.action, .back).frame(width: Theme.target, height: Theme.target).contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Decide later")
+                }
+                HStack(spacing: Theme.gap) {
+                    choice("Keep this", pictures?.shown) { choose(other: false) }
+                    choice("Use the other", pictures?.other) { choose(other: true) }
+                }
+                .padding(.trailing, Theme.pad)
+            }
+            .surface(.rows)
+            .padding([.leading, .bottom], Theme.pad)
+            .padding(.top, 4)
+            .background(Theme.card, in: .rect(cornerRadius: Theme.cardRadius))
+            .overlay { RoundedRectangle(cornerRadius: Theme.cardRadius).strokeBorder(Theme.line) }
+            .frame(maxWidth: Theme.barWidth)
+            .padding(.horizontal, Theme.pad)
+            .padding(.bottom, 8)
+            .transition(.opacity)
+            .task(id: question.version) { pictures = await app.pictures(of: question, in: document) }
+            .onAppear { AccessibilityNotification.Announcement("This was also changed on another device.").post() }
+        }
+    }
+
+    private func choice(_ title: String, _ picture: UIImage?, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 4) {
+                ZStack {
+                    if let picture {
+                        Image(uiImage: picture).resizable().scaledToFit()
+                    } else if pictures == nil {
+                        ProgressView()
+                    } else {
+                        Image(systemName: "cube").placeholder(in: 96)
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .frame(height: 96)
+                .accessibilityHidden(true)
+                Text(title).styled(.action)
+            }
+            .padding(8)
+            .frame(minHeight: Theme.target)
+            .background(Theme.fill, in: .rect(cornerRadius: Theme.pictureRadius))
+            .contentShape(.rect(cornerRadius: Theme.pictureRadius))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func choose(other: Bool) {
+        isAway = true
+        Task {
+            do { try await document.choose(question, takesOther: other) } catch {
+                app.problem = message(for: error)
+                isAway = false
+            }
+        }
+    }
+}

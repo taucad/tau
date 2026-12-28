@@ -36,14 +36,23 @@ actor EngineHost {
     private var generation = 0
     private var last: ModelScene?
 
-    /// `folder` is where finished geometry is kept, if not with that of every other project.
-    init(device: any MTLDevice, project: Project, files: [ProjectFile], folder: URL? = nil) {
+    /// `folder` is where finished geometry is kept, if not with that of every other project. The meshes of `scene` are on
+    /// the GPU already, so the first build brings only what it lacks.
+    init(device: any MTLDevice, project: Project, files: [ProjectFile], folder: URL? = nil, scene: ModelScene? = nil) {
         let plan = memoryPlan(available: UInt64(Self.available))
         engine = Engine(cacheBytes: plan.engineCacheBytes, folder: (folder ?? Self.folder())?.path(percentEncoded: false))
         engine.setEntry(path: project.start)
         engine.setFiles(files: files)
         gpuBudget = Int(plan.gpuBytes)
         self.device = device
+        meshes = scene?.meshes ?? [:]
+        pictures = scene?.pictures ?? [:]
+        recent = meshes.mapValues { _ in 0 }
+    }
+
+    /// The same, off the main thread.
+    @concurrent nonisolated static func start(_ project: Project, files: [ProjectFile], showing scene: ModelScene?, on device: any MTLDevice) async -> EngineHost {
+        EngineHost(device: device, project: project, files: files, scene: scene)
     }
 
     /// Bytes the app may still use. The simulator has no limit and says 0, which would leave no room for caches,
@@ -82,6 +91,17 @@ actor EngineHost {
         next.handover = Handover(last.map { Arrival(of: next, after: $0, device: device) })
         last = next
         return next
+    }
+
+    /// The finished model of a project that nobody has open, or `nil` where there is none or the task is cancelled. One
+    /// that had to be made is kept on the disk.
+    @concurrent nonisolated static func model(of project: Project, files: [ProjectFile], on device: any MTLDevice) async -> ModelScene? {
+        guard let text = files.first(where: { $0.path == project.start })?.bytes.flatMap({ String(data: $0, encoding: .utf8) }), !Task.isCancelled
+        else { return nil }
+        let host = EngineHost(device: device, project: project, files: files)
+        let scene = await withTaskCancellationHandler { try? await host.build(source: text, overrides: project.overrideList) } onCancel: { host.stop() }
+        if scene != nil { Task(priority: .utility) { await host.save() } }
+        return scene
     }
 
     /// Tell the engine what the project's files say now. It does not wait for a build, which keeps the files it began with.

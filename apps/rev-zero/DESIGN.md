@@ -160,12 +160,12 @@ The reasons are rules that hold everywhere, and each is proved for every surface
 
 Four tones are enough. Whether they can be read on the canvas, a card and both bubbles, on light and dark, is checked when the core is compiled, so a colour that fails does not build:
 
-| Tone    | What                                              | Contrast at least | With Increase Contrast |
-| ------- | ------------------------------------------------- | ----------------- | ---------------------- |
-| Ink     | Black, white on dark                              |                   |                        |
-| Quiet   | 62 of 100 parts of ink, so it takes on the bubble | 4.5               | 7                      |
-| Faint   | 44 parts, for marks                               | 3                 | 4.5                    |
-| Problem | Dark orange, bright on dark                       | 4.5               | 7                      |
+| Tone    | What                                                           | Contrast at least | With Increase Contrast |
+| ------- | -------------------------------------------------------------- | ----------------- | ---------------------- |
+| Ink     | Black, white on dark                                           |                   |                        |
+| Quiet   | 62 of 100 parts of ink, so it takes on the bubble              | 4.5               | 7                      |
+| Faint   | 44 parts, for marks                                            | 3                 | 4.5                    |
+| Problem | Dark orange, bright on dark; a dot or symbol is livelier, at 3 | 4.5               | 7                      |
 
 The system's own secondary grey is not used: measured on a phone it had 2.9 to 3.7 to 1, where the Claude app has 6.
 
@@ -173,6 +173,7 @@ The system's own secondary grey is not used: measured on a phone it had 2.9 to 3
 
 - Motion answers a touch and shows where something came from or went. Use `Theme.quick`.
 - Nothing moves on its own except signs of real work, such as the voice bars, the progress line and the model changing, and the models in the project list and the parts of an assembly in their panel, which turn slowly so that every side can be seen. They rest after a minute, and stand still with Reduce Motion and in Low Power Mode.
+- On the pages of projects and examples every model stands still. One turns while a finger or a pointer is on it, and on the card that a hold makes of it, and goes back to its first side when it is let go. With Reduce Motion it does not turn.
 - A value under a finger follows it with no animation at all. A whole screen under a finger keeps the finger's speed when it is let go, comes to rest with `Theme.slide`, and can be caught again on its way.
 - A model glides from one build to the next and never jumps. What has no counterpart fades.
 - With Reduce Motion, things fade instead of travelling.
@@ -260,10 +261,13 @@ In Rev0:
 - A long hold on a project, in the list or on the page, picks its picture up and shows it on a card with what can be done to it. A tap on the card opens the project, and a touch beside it puts the picture back.
 - A tap on a project on the page takes the same picture straight to the viewer, without the card.
 - The examples are a page of the same parts (`PiecePage`, `PieceTile`), under headings. A tap opens a copy, and a long hold shows the card with that one action. A new page of models uses these parts too.
-- It is one picture all the way (`ProjectFlight`): it grows out of the row, turns to its first side, and ends where the viewer draws the same model. Never cut from one picture of a thing to another when one can become the other.
+- It is one picture all the way (`ProjectFlight`): it grows out of the row, turns to its first side, and ends where the viewer draws the same model. A tap in the list takes it straight there, while the open screen comes back from the side with its old model gone. Never cut from one picture of a thing to another when one can become the other.
 - On an iPad it stands beside the open project and can be put away. In a narrow window it makes way while a panel is open. The account is at its lower left and a new project at its lower right.
 - On an iPhone it lies underneath. The open screen [moves aside](#something-underneath) to show it.
 - The open project is marked with a grey field. Changing to another is one tap, with nothing in between.
+- Projects of other devices are in the same list and look the same. The first tap downloads one, and its row says so while that takes a moment. There is no button to sync and no sign for it.
+- When two devices changed the same thing, the model goes on with one of them, and a card above the bar has a picture of each. A tap on one is the answer. The card can be put away, and nothing waits for it.
+- The question before a deletion says where the project will be gone: here, or on all devices.
 
 ### Settings
 

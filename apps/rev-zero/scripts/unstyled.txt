@@ -1,18 +1,6 @@
 # Screens that still pick a font or a grey by hand. A file leaves this list when its texts say what they are for
 # (App/AGENTS.md), and never comes onto it. Some are in pull requests that were open when it was made.
-App/DesignSystem/Closing.swift
-App/DesignSystem/Pieces.swift
-App/Screens/AgentBar.swift
-App/Screens/Choosers.swift
-App/Screens/DeviceModelsPage.swift
-App/Screens/GitHubPage.swift
-App/Screens/ProjectList.swift
-App/Screens/ProjectScreen.swift
-App/Screens/ProjectSettings.swift
-App/Screens/ProjectsPage.swift
 App/Screens/Sessions.swift
-App/Screens/SettingsScreen.swift
 App/Screens/Talk.swift
 App/Screens/WaitingMessage.swift
-App/Screens/WholeModelButton.swift
 App/Screens/WorkViews.swift

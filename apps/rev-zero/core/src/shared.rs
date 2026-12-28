@@ -12,6 +12,9 @@ const SCHEMA: &str = "https://tau.new/schemas/tau-v1.json";
 /// The longest name `tau.json` may hold, in the units JavaScript counts.
 const LONGEST_NAME: usize = 200;
 
+/// A file of values with none in it, which is the same as no file.
+pub(crate) const NO_VALUES: &str = r#"{"activeGroup":"default","groups":{"default":{"values":{}}}}"#;
+
 /// What `tau.json` says about a project.
 #[derive(uniffi::Record, Clone, Debug, PartialEq)]
 pub struct Manifest {
@@ -146,7 +149,7 @@ pub fn write_values(values: Vec<ParameterOverride>, before: Option<Vec<u8>>) -> 
     SharedValues { file: (!is_empty).then(|| text(&Value::Object(record))), apart }
 }
 
-fn object(bytes: &[u8]) -> Option<Map<String, Value>> {
+pub(crate) fn object(bytes: &[u8]) -> Option<Map<String, Value>> {
     match serde_json::from_slice(bytes) {
         Ok(Value::Object(object)) => Some(object),
         _ => None,
@@ -154,7 +157,7 @@ fn object(bytes: &[u8]) -> Option<Map<String, Value>> {
 }
 
 /// As Tau writes JSON: two spaces, and a line break at the end.
-fn text(value: &Value) -> Vec<u8> {
+pub(crate) fn text(value: &Value) -> Vec<u8> {
     let mut text = format!("{value:#}");
     text.push('\n');
     text.into_bytes()

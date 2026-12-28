@@ -93,10 +93,10 @@ struct ProjectsPage: View {
                 Text("No project is called that.")
             } else {
                 Text(app.projectKind == .pinned ? "Nothing is pinned. Hold a project to pin it." : "None of this kind.")
-                Button("Show all projects") { app.projectKind = .all }.fontWeight(.medium).frame(minHeight: Theme.target)
+                Button("Show all projects") { app.projectKind = .all }.styled(.action).frame(minHeight: Theme.target)
             }
         }
-        .foregroundStyle(.secondary)
+        .styled(.words, .back)
         .multilineTextAlignment(.center)
         .padding(Theme.pad)
     }
@@ -131,7 +131,7 @@ struct SearchBar: View {
     var body: some View {
         HStack(spacing: 8) {
             HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass").font(.system(size: 17, weight: .medium)).accessibilityHidden(true)
+                Image(systemName: "magnifyingglass").symbol(in: Theme.target).accessibilityHidden(true)
                 TextField(hint, text: $words)
                     .focused(isTyping)
                     .submitLabel(.search)
@@ -172,12 +172,13 @@ private struct PickedBar: View {
                         Button(projects.count == 1 ? "Delete project" : "Delete projects", role: .destructive, action: delete)
                         Button("Cancel", role: .cancel) {}
                     } message: {
-                        Text(projects.count == 1 ? "It exists only on this device, so this cannot be undone." : "They exist only on this device, so this cannot be undone.")
+                        Text(app.loss(of: projects))
                     }
             }
             .disabled(projects.isEmpty)
             Text(projects.isEmpty ? "Select projects" : "\(projects.count) selected")
-                .font(.subheadline)
+                .styled(.words)
+                .surface(.bar)
                 .monospacedDigit()
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)

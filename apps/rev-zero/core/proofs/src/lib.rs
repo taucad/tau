@@ -49,6 +49,7 @@ mod send;
 mod lines_proofs;
 mod measure_proofs;
 mod memory;
+mod merging;
 mod offer;
 mod partners;
 mod question;
@@ -63,11 +64,13 @@ mod scene;
 mod sessions;
 mod sign_in;
 mod spacing;
+mod spin;
 mod storage;
 mod style;
 mod table;
 mod talk;
 mod turns;
+mod visit;
 
 fn any_below(limit: usize) -> usize {
     let value = kani::any();

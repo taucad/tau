@@ -13,7 +13,7 @@ struct GitHubPage: View {
         Form { // NATIVE
             if gitHub.needsSignIn {
                 Section {
-                    Text("Your GitHub connection is kept with your Tau account.").foregroundStyle(.secondary)
+                    Text("Your GitHub connection is kept with your Tau account.").styled(.words, .back)
                     SignInButton().listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 12, trailing: 16))
                 }
             } else if !gitHub.isLoaded, gitHub.problem == nil {
@@ -24,10 +24,10 @@ struct GitHubPage: View {
                 repositories
                 if !gitHub.connections.isEmpty { accounts }
             }
-            if let problem = projects.problem, projects.choice == nil { Section { Text(problem).foregroundStyle(.secondary) } }
+            if let problem = projects.problem, projects.choice == nil { Section { Text(problem).styled(.words, .back) } }
             if let problem = gitHub.problem {
                 Section {
-                    Text(problem).foregroundStyle(.secondary)
+                    Text(problem).styled(.words, .back)
                     Button("Try again") { Task { await gitHub.read() } }.disabled(gitHub.isBusy)
                 }
             }
@@ -45,9 +45,9 @@ struct GitHubPage: View {
 
     private var connect: some View {
         Section {
-            Text("Connect GitHub to see your repositories here.").foregroundStyle(.secondary)
+            Text("Connect GitHub to see your repositories here.").styled(.words, .back)
             Button { Task { await app.gitHub.connect() } } label: {
-                Text("Connect GitHub").fontWeight(.semibold).foregroundStyle(Theme.onAccent).frame(maxWidth: .infinity, minHeight: 32)
+                Text("Connect GitHub").styled(.action, .filled).frame(maxWidth: .infinity, minHeight: 32)
             }
             .buttonStyle(.borderedProminent) // NATIVE
             .buttonBorderShape(.capsule)
@@ -73,7 +73,7 @@ struct GitHubPage: View {
         if gitHub.isReading {
             Section { ProgressView().frame(maxWidth: .infinity).accessibilityLabel("Reading more repositories") }
         } else if found.isEmpty, gitHub.problem == nil, gitHub.connections.contains(where: { !$0.hasEnded }) {
-            Section { Text(wanted.isEmpty ? "Tau may not see any of your repositories yet." : "No repository is called that.").foregroundStyle(.secondary) }
+            Section { Text(wanted.isEmpty ? "Tau may not see any of your repositories yet." : "No repository is called that.").styled(.words, .back) }
         }
         if gitHub.connections.contains(where: { !$0.hasEnded }) {
             Section {
@@ -92,7 +92,7 @@ struct GitHubPage: View {
                         Button("Disconnect") { leaving = connection }.disabled(app.gitHub.isBusy)
                             .accessibilityLabel("Disconnect \(connection.login)")
                     }
-                    if connection.hasEnded { Text("GitHub has ended this connection. Connect it again.").font(.footnote).foregroundStyle(.secondary) }
+                    if connection.hasEnded { Text("GitHub has ended this connection. Connect it again.").styled(.detail) }
                 }
             }
             Button(app.gitHub.connections.contains(where: \.hasEnded) ? "Connect again" : "Add an account") { Task { await app.gitHub.connect() } }
@@ -116,7 +116,7 @@ private struct ModelsInRepository: View {
         let found = choice.models.filter { wanted.isEmpty || $0.title(in: choice.repository.name).localizedStandardContains(wanted) || $0.folder.localizedStandardContains(wanted) }
         NavigationStack {
             List { // NATIVE
-                if let problem = projects.problem { Section { Text(problem).foregroundStyle(.secondary) } }
+                if let problem = projects.problem { Section { Text(problem).styled(.words, .back) } }
                 Section {
                     ForEach(found, id: \.self) { model in
                         Button {
@@ -126,7 +126,7 @@ private struct ModelsInRepository: View {
                             HStack(spacing: Theme.gap) {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(model.title(in: choice.repository.name))
-                                    if !model.folder.isEmpty { Text(model.folder).font(.footnote).foregroundStyle(.secondary).lineLimit(2).truncationMode(.middle) }
+                                    if !model.folder.isEmpty { Text(model.folder).styled(.detail).lineLimit(2).truncationMode(.middle) }
                                 }
                                 Spacer(minLength: 0)
                                 if picked == model, projects.opening != nil { ProgressView().accessibilityLabel("Opening") }
@@ -135,7 +135,7 @@ private struct ModelsInRepository: View {
                         }
                         .buttonStyle(.plain)
                     }
-                    if found.isEmpty { Text("No model is called that.").foregroundStyle(.secondary) }
+                    if found.isEmpty { Text("No model is called that.").styled(.words, .back) }
                 } header: {
                     Text("Pick a model to open")
                 }
@@ -165,8 +165,8 @@ private struct RepositoryRow: View {
             Image(systemName: repository.isPrivate ? "lock" : "book.closed").frame(width: 28).accessibilityLabel(repository.isPrivate ? "Private" : "Public")
             VStack(alignment: .leading, spacing: 2) {
                 Text(repository.name)
-                if let detail = repository.detail { Text(detail).font(.footnote).foregroundStyle(.secondary).lineLimit(2) }
-                if let limit { Text(limit).font(.footnote).foregroundStyle(.secondary) }
+                if let detail = repository.detail { Text(detail).styled(.detail).lineLimit(2) }
+                if let limit { Text(limit).styled(.detail) }
             }
             Spacer(minLength: 0)
             if app.gitHubProjects.opening == repository.id { ProgressView().accessibilityLabel("Opening") }

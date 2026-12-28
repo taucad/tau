@@ -31,7 +31,7 @@ struct ProjectSettings: View {
                     Section {
                         VStack(spacing: Theme.gap) {
                             ProjectPicture(project: project)
-                            Text(project.name).font(.title3.weight(.semibold)).multilineTextAlignment(.center)
+                            Text(project.name).styled(.title).multilineTextAlignment(.center)
                             Picker("Part", selection: $tab) { ForEach(Tab.allCases) { Text($0.title).tag($0) } }
                                 .pickerStyle(.segmented) // NATIVE
                                 .labelsHidden()
@@ -70,7 +70,7 @@ private struct ProjectPicture: View {
             if let image {
                 Image(uiImage: image).resizable().scaledToFit().padding(8)
             } else {
-                Image(systemName: "cube").font(.title).foregroundStyle(.tertiary)
+                Image(systemName: "cube").placeholder(in: 96)
             }
         }
         .frame(width: 96, height: 96)
@@ -118,6 +118,8 @@ private struct ProjectGeneral: View {
             LabeledContent("Made with", value: project.isAssembly ? "Several models, put together" : project.kernel?.title ?? "A finished file")
             LabeledContent("Started") { Text(project.createdAt, format: .dateTime.day().month().year()) }
             LabeledContent("Last changed") { Text(project.updatedAt, format: .relative(presentation: .named)) }
+        } footer: {
+            if let trouble = app.trouble(in: project.id) { Text(trouble.words) }
         }
         Section {
             Button(project.isPaused ? "Resume project" : "Pause project") {
@@ -141,7 +143,7 @@ private struct ProjectGeneral: View {
                         Task { await app.delete(project) }
                     }
                 } message: {
-                    Text(project.source == nil ? "It exists only on this device, so this cannot be undone." : "What you have not sent to GitHub is lost, and this cannot be undone. The repository stays as it is.")
+                    Text(app.loss(of: [project]))
                 }
         }
     }
@@ -181,7 +183,7 @@ private struct GitHubSection: View {
                 }
                 .disabled(projects.sending != nil)
             }
-            if let outcome = projects.outcomes[project.id] { Text(outcome).foregroundStyle(.secondary) }
+            if let outcome = projects.outcomes[project.id] { Text(outcome).styled(.words, .back) }
             if let page = source.page { Link("See it on GitHub", destination: page) }
             if let link = source.link { ShareLink("Share a link", item: link) } // NATIVE
         } header: {
@@ -248,7 +250,7 @@ private struct ProjectSetup: View {
                     Text(item.name).lineLimit(1).truncationMode(.middle)
                     Spacer(minLength: 0)
                     Button { Task { await app.remove(item, from: project.id) } } label: {
-                        Image(systemName: "xmark").foregroundStyle(.secondary).frame(width: Theme.target, height: Theme.target).contentShape(.rect)
+                        Image(systemName: "xmark").symbol(in: Theme.target, .back).frame(width: Theme.target, height: Theme.target).contentShape(.rect)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Remove \(item.name)")
@@ -271,7 +273,7 @@ private struct ProjectSetup: View {
             .photosPicker(isPresented: $picksPhotos, selection: $photos, maxSelectionCount: max(1, ContextItem.limit - context.count), matching: .images)
             .fileImporter(isPresented: $picksFiles, allowedContentTypes: ContextItem.kinds, allowsMultipleSelection: true) { add($0) }
             .onChange(of: photos) { addPhotos() }
-            if let problem { Text(problem).font(.footnote).foregroundStyle(.secondary) }
+            if let problem { Text(problem).styled(.detail) }
         } header: {
             Text("Context")
         } footer: {

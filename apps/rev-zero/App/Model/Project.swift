@@ -15,6 +15,10 @@ nonisolated struct Project: Codable, Identifiable, Hashable, Sendable {
     var chat: [ChatEntry] = []
     /// Kept at the top of the project list. Missing means no.
     var pinned: Bool?
+    /// The account whose cloud has it. Nothing made under one account is sent to another.
+    var cloudAccount: String?
+    /// What it is called there. Missing means that the name comes from `id`.
+    var cloudProject: String?
     /// Set while the person has paused it. Nobody works here until they resume it.
     var pause: ProjectPause?
     /// What the person wants the assistant to keep in mind here.

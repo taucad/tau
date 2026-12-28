@@ -9,8 +9,8 @@ import os
 ///
 /// Finished geometry is not here. The engine keeps it for every project together (`EngineHost`).
 actor ProjectStore {
-    private let root: URL
-    private let log = Logger(subsystem: "com.taucad.revzero", category: "store")
+    let root: URL
+    let log = Logger(subsystem: "com.taucad.revzero", category: "store")
 
     init(root: URL = .documentsDirectory.appending(path: "Projects", directoryHint: .isDirectory)) {
         self.root = root
@@ -37,6 +37,7 @@ actor ProjectStore {
     func all() -> [Project] {
         let folders = (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []
         return folders.compactMap { folder in
+            finishLanding(folder)
             do {
                 return try ProjectParts.read(folder)
             } catch {

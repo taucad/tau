@@ -161,10 +161,12 @@ final class RoomScreen: UIView {
         last = time
         let next = newest(), moment = self.moment()
         let isNew = next.map { $0.time != shot?.time } ?? false
+        let isLost = !moment.isCarried && !canTurn(for: moment), isFull = beat.waiting >= roomWaiting()
         let step = roomBeat(state: beat, refresh: RoomRefresh(
-            at: UInt64(max(time, 0) * 1_000_000), isNew: isNew, isMoving: moment.isMoving, isCarried: moment.isCarried || !canTurn(for: moment)
+            at: UInt64(max(time, 0) * 1_000_000), isNew: isNew, isMoving: moment.isMoving, isCarried: moment.isCarried || isLost
         ))
         beat = step.next
+        report(.refreshed(step.picture != .keep ? .shown : isFull ? .full : isLost ? .lost : moment.isCarried ? .carried : .same))
         switch step.picture {
         case .keep:
             // Whoever waits for a camera that gives nothing still has to be told that time passes.

@@ -21,6 +21,10 @@ struct Report {
         if !log.room.isEmpty {
             sections.append((["Work on a picture of the room, in ms: pictures, usual, slowest in 20, longest"] + rows(log.room)).joined(separator: "\n"))
         }
+        if !log.refreshes.isEmpty {
+            let lines = log.refreshes.sorted { $0.value > $1.value }.map { "\($0.key): \($0.value)" }
+            sections.append((["Refreshes of the room"] + lines).joined(separator: "\n"))
+        }
         if !log.models.isEmpty {
             let speeds = log.tokensPerSecond.sorted { $0.key < $1.key }.compactMap { name, tally in
                 tally.time(coveringPercent: 50).map { "\(name): \(Self.one($0)) tokens a second" }

@@ -521,7 +521,7 @@ fi
 if wants room; then
   # The camera's colours come through as they are.
   shoot room-camera light || failed=1
-  grep -A9 '^room-camera: \|^Work on a picture' "$out/room-camera-light.log" || true
+  grep -A9 '^room-camera: \|^Work on a picture\|^Refreshes of the room' "$out/room-camera-light.log" || true
   awk '/^room-camera: camera colour/ { ok = ($4-188)^2 < 10 && ($5-107)^2 < 10 && ($6-79)^2 < 10 } END { exit !ok }' "$out/room-camera-light.log" ||
     { echo "The room changes the camera's colours"; failed=1; }
   awk '/^room-camera: arm colour/ { ok = $4 > 90 && $4 > $6 + 40 } END { exit !ok }' "$out/room-camera-light.log" ||

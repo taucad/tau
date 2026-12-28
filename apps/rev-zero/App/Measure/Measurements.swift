@@ -115,6 +115,7 @@ final class Measurements {
     /// A picture of the room, or work on one.
     func counted(_ report: RoomReport) {
         switch report {
+        case .refreshed(let end): log.refreshes[end.rawValue, default: 0] += 1
         case .shown(let time, let rate):
             guard time > 0 else { return }
             // Longer than any stutter is time spent elsewhere.
@@ -265,6 +266,8 @@ nonisolated struct MeasurementLog: Codable, Sendable {
     var pictures: [String: Pictures] = [:]
     /// Work of the graphics processor on the room's pictures.
     var room: [String: Tally] = [:]
+    /// What became of the room's refreshes. Those that the system left out are in none of them.
+    var refreshes: [String: Int] = [:]
     var models: [String: Tally] = [:]
     var tokensPerSecond: [String: Tally] = [:]
     /// In megabytes.

@@ -39,8 +39,18 @@ struct RoomMoment {
     var middle = SIMD3<Float>.zero
 }
 
+/// What became of one refresh of the screen.
+enum RoomRefreshed: String {
+    case shown = "shown"
+    case full = "left out, two pictures were still being drawn"
+    case lost = "left out, the phone's way was not known"
+    case carried = "left out, the model went along with the phone"
+    case same = "left out, nothing was new"
+}
+
 /// What `RoomScreen` counts.
 enum RoomReport {
+    case refreshed(RoomRefreshed)
     /// A picture reached the screen, on one that shows `rate` a second.
     case shown(at: Double, rate: Int)
     /// Work of the graphics processor on one picture, from its beginning to its end, with `side` percent of the screen's side.

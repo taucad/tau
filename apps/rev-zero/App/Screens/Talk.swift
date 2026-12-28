@@ -12,8 +12,7 @@ struct Talk<Now: View>: View {
 
     /// The person reads further up.
     @State private var isBehind = false
-    /// Where what is in sight ends: above the bar, or the keyboard.
-    @State private var end = CGFloat.infinity
+    @State private var ends = Ends()
     @State private var column = UUID()
 
     var body: some View {
@@ -31,12 +30,12 @@ struct Talk<Now: View>: View {
                 .frame(maxWidth: Theme.barWidth)
                 .frame(maxWidth: .infinity)
                 .id(TalkEnd.end)
-                .onGeometryChange(for: Bool.self) { [end] in $0.frame(in: .global).maxY - end > Theme.talk.leftBehind } action: { isBehind = $0 }
+                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { ends.said = $0; look() }
             }
             .defaultScrollAnchor(.bottom)
             .scrollDismissesKeyboard(.interactively)
             .overlay {
-                Color.clear.allowsHitTesting(false).onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { end = $0 }
+                Color.clear.allowsHitTesting(false).onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { ends.seen = $0; look() }
             }
             // What is new never pulls anyone away from what they read. This is the way down instead.
             .overlay(alignment: .bottom) {
@@ -53,6 +52,11 @@ struct Talk<Now: View>: View {
                 message.wrappedValue = nil
             }
         }
+    }
+
+    private func look() {
+        let isFar = ends.said - ends.seen > Theme.talk.leftBehind
+        if isFar != isBehind { isBehind = isFar }
     }
 
     @ViewBuilder private func view(of part: TalkPart) -> some View {
@@ -100,6 +104,13 @@ struct Talk<Now: View>: View {
 }
 
 private nonisolated enum TalkEnd { case end }
+
+/// Where the conversation ends, and where what is in sight does: above the bar, or the keyboard. Either can move alone.
+/// Not observed, because it changes with every point that is scrolled.
+private final class Ends {
+    var said: CGFloat = 0
+    var seen = CGFloat.infinity
+}
 
 extension View {
     /// Small words between the messages: high enough for a finger, however small they are.

@@ -146,10 +146,6 @@ extension RoomCamera {
         around.beginPlain()
         camera.screen = screen
         camera.around = around
-        // TEMPORARY
-        let ball = ModelEntity(mesh: .generateSphere(radius: 0.045), materials: [SimpleMaterial(color: .white, roughness: 0, isMetallic: true)])
-        ball.position = [0, -0.3, -0.33]
-        camera.content.addChild(ball)
         return camera
     }
 
@@ -182,8 +178,9 @@ final class StillCamera {
         eye.look(at: RoomCamera.forward, from: .zero, relativeTo: nil)
         // As tall as the simulator's own room is seen, on a picture that is wider than the screen.
         let size = SIMD2<Float>(8, 6), focal = size.y / 2 / tan(RoomCamera.angle / 2)
-        // Fewer than a phone's, so that a slow Mac too has refreshes between two of them.
-        let time = ((CACurrentMediaTime() - began) * 25).rounded(.down) / 25
+        // A new one eight times a second, so that a slow Mac too has refreshes between two of them. Their own times are as
+        // close as a camera's.
+        let time = ((CACurrentMediaTime() - began) * 8).rounded(.down) / 25
         return RoomShot(time: time, camera: eye.transform.matrix, focal: [focal, focal], centre: size / 2, size: size, luma: luma, chroma: chroma)
     }
 }

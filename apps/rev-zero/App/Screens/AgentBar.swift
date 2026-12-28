@@ -749,7 +749,7 @@ struct AgentNote: View {
         }
         .sheet(isPresented: $isAddingCredit) { // NATIVE
             NavigationStack {
-                CreditPage().page("Credit").toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { isAddingCredit = false } } }
+                CreditPage().page("Credit").closes { isAddingCredit = false }
             }
             .environment(app)
         }

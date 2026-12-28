@@ -516,13 +516,7 @@ struct SessionsSide: View {
     var body: some View {
         SessionsList(team: team)
             .safeAreaBar(edge: .top) { // NATIVE: blurs the rows that scroll beneath
-                HStack {
-                    Text("Sessions").font(.headline).accessibilityAddTraits(.isHeader)
-                    Spacer(minLength: 0)
-                    RoundButton("Back to projects", symbol: "xmark", action: app.closeSessions)
-                }
-                .topRow()
-                .padding(.horizontal, Theme.pad)
+                PanelHeader("Sessions", close: app.closeSessions) {}.topRow()
             }
     }
 }
@@ -534,7 +528,7 @@ struct SessionsColumn: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 8) {
+            PanelHeader(close: app.closeSessions) {
                 if let session = app.session {
                     RoundButton(app.path.count > 1 ? "Back" : "All sessions", symbol: "chevron.left") {
                         app.path.removeLast()
@@ -542,9 +536,9 @@ struct SessionsColumn: View {
                     }
                     SessionTitle(team: team, session: session)
                 } else {
-                    Text("Sessions").font(.headline).lineLimit(1).accessibilityAddTraits(.isHeader)
+                    PanelTitle(words: "Sessions")
                 }
-                Spacer(minLength: 0)
+            } actions: {
                 if let session = app.session {
                     SessionMenu(team: team, session: session)
                         .labelStyle(.iconOnly)
@@ -552,9 +546,8 @@ struct SessionsColumn: View {
                         .frame(width: Theme.target, height: Theme.target)
                         .glassEffect(.regular.interactive(), in: .circle) // NATIVE: Liquid Glass
                 }
-                RoundButton("Close", symbol: "xmark", action: app.closeSessions)
             }
-            .padding(.horizontal, Theme.pad).padding(.top, 8).padding(.bottom, Theme.gap)
+            .padding(.top, 8).padding(.bottom, Theme.gap)
             if let session = app.session {
                 SessionPage(team: team, session: session).id(ObjectIdentifier(session))
             } else {

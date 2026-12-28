@@ -113,7 +113,7 @@ struct SettingsScreen: View {
         }
         .buttonStyle(.plain)
         .page("Settings")
-        .toolbar { close }
+        .closes { dismiss() }
     }
 
     private func chevron(@ViewBuilder _ label: () -> some View) -> some View {
@@ -138,7 +138,7 @@ struct SettingsScreen: View {
             .padding(Theme.gap)
         }
         .page("Settings")
-        .toolbar { close }
+        .closes { dismiss() }
     }
 
     private func pill(_ page: SettingsPage, @ViewBuilder label: () -> some View) -> some View {
@@ -152,10 +152,6 @@ struct SettingsScreen: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(page == open ? .isSelected : [])
-    }
-
-    private var close: some ToolbarContent {
-        ToolbarItem(placement: .topBarLeading) { Button("Close", systemImage: "xmark") { dismiss() } }
     }
 }
 

@@ -191,7 +191,7 @@ private struct DrawerContent: View {
             .background(Theme.canvas)
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .topBarLeading) { Button("Close", systemImage: "xmark") { dismiss() } } }
+            .closes { dismiss() }
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)

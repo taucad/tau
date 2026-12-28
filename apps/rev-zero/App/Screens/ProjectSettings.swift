@@ -50,9 +50,7 @@ struct ProjectSettings: View {
                 }
                 .scrollDismissesKeyboard(.interactively)
                 .page("Project settings")
-                .toolbar {
-                    ToolbarItem(placement: .topBarLeading) { Button("Close", systemImage: "xmark") { dismiss() } }
-                }
+                .closes { dismiss() }
             }
         }
         .task(id: Reading(isWanted: tab == .usage, isSignedIn: app.account.isSignedIn)) {

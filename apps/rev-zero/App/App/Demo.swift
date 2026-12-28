@@ -66,6 +66,7 @@ enum Demo {
         (app.showsLines, app.showsGrid) = (view != "plain", view != "plain")
         app.instructions = view.hasPrefix("settings") || view.hasPrefix("project-") ? "My printer has a 0.4 mm nozzle. I use M3 screws." : ""
         app.turn(.debugging, on: view == "project-debug")
+        app.turn(.github, on: view.hasPrefix("settings-github"))
         for project in app.projects where project.name == name || DemoTogether.names.contains(project.name) || Example.all.contains(where: { $0.name == project.name }) { await app.delete(project) }
         app.models.allowed = view == "permission" ? [] : ["Anthropic", "OpenAI"]
         // Written straight away, so CI sees it even if the app then stops.
@@ -152,6 +153,7 @@ enum Demo {
                 try await ask(for: "Twisted vase", in: app)
                 return print("demo ready: offer") // lint: allow read by CI
             }
+            if view == "started" { return try await startProject(in: app) }
             if view == "device" { return try await makeFromList(in: app) }
             if view == "stress" {
                 let passed = try await Stress.run(in: app)
@@ -276,10 +278,10 @@ enum Demo {
             case "quick": try await change(in: app)
             case "away": try await goAway(in: app)
             case "command": try await command(in: app)
-            case "settings", "settings-usage", "settings-assistant", "settings-models", "settings-account", "settings-privacy", "settings-about", "settings-flags", "settings-signatures":
+            case "settings", "settings-usage", "settings-assistant", "settings-models", "settings-account", "settings-privacy", "settings-about", "settings-flags", "settings-signatures", "settings-github", "settings-github-new":
                 await app.close()
                 if view == "settings-signatures" { try await sign(in: app) }
-                app.settingsPage = SettingsPage(rawValue: String(view.dropFirst("settings-".count)))
+                app.settingsPage = SettingsPage(rawValue: String(view.dropFirst("settings-".count).prefix { $0 != "-" }))
                 app.showsSettings = true
             case "project-general", "project-setup", "project-usage":
                 guard let id = app.document?.id else { break }
@@ -690,6 +692,20 @@ enum Demo {
         print("offer: \(app.agent.example?.name ?? "nothing")") // lint: allow read by CI
     }
 
+    /// A request made without a project, seen in the conversation of the one the assistant has just made for it.
+    private static func startProject(in app: AppModel) async throws {
+        picks = ["None of these", "From simple solids", "None of these"]
+        script = [call("create_project", ["name": .string(name)])]
+        // The answer after that never comes to its end.
+        meanwhile = [{ half = ("", {}) }]
+        app.agent.send("Make a desk tidy with a pen cup and a tray")
+        while app.document == nil, app.agent.isWorking { try await Task.sleep(for: .milliseconds(50)) }
+        app.panel = .conversation
+        try await Task.sleep(for: .seconds(2))
+        print("started: working: \(app.agent.isWorking), said: \((app.document?.project.chat ?? []).map(\.text).joined(separator: " / "))") // lint: allow read by CI
+        print("demo ready: started") // lint: allow read by CI
+    }
+
     /// A file that is half written, as while the assistant works on it. What the person can set stays, and so does what
     /// they have set.
     private static func breakOff(in app: AppModel) async throws {
@@ -951,6 +967,7 @@ enum Demo {
 
     /// Tau's books in the form Tau sends them, for the pages that show them. Nobody is signed in here.
     static func answer(to path: String, _ query: [String: String]) -> JSONValue? {
+        if view?.hasPrefix("settings-github") == true { return gitHub(path, query) }
         guard view == "settings-usage" || view == "project-usage" else { return nil }
         func model(_ id: String, _ name: String, _ atoms: String) -> JSONValue {
             ["modelId": .string(id), "modelDisplayName": .string(name), "netUsedCreditAtoms": .string(atoms), "eventCount": "9"]
@@ -985,6 +1002,30 @@ enum Demo {
         try Data(keys.certificate(for: who).utf8).write(to: .documentsDirectory.appending(path: "signing-key.asc"))
         try keys.sign(version: content).write(to: .documentsDirectory.appending(path: "signed-version"))
         print("signing: version and seal hold, in the chip: \(keys.isInChip), \(trial.version) and \(trial.seal)") // lint: allow read by CI
+    }
+
+    /// A connected account with two owners, one of them an organization, or none yet.
+    private static func gitHub(_ path: String, _ query: [String: String]) -> JSONValue? {
+        func repository(_ id: Int, _ name: String, of owner: String, _ detail: JSONValue, isPrivate: Bool = false, access: String = "write", archived: Bool = false) -> JSONValue {
+            [
+                "id": .number(Double(id)), "name": .string(name), "owner": ["login": .string(owner)], "description": detail,
+                "visibility": .string(isPrivate ? "private" : "public"), "access": .string(access), "archived": .bool(archived), "disabled": false,
+            ]
+        }
+        switch path {
+        case "v1/github/connections": return view == "settings-github-new" ? [] : [["id": "one", "login": "ada"]]
+        case "v1/github/installations":
+            return ["totalCount": 2, "installations": [["id": 1, "suspended": false], ["id": 2, "suspended": false]]]
+        case "v1/github/repositories" where query["installationId"] == "1":
+            return ["totalCount": 3, "repositories": [
+                repository(11, "pencil-pots", of: "ada", "Pots for the desk, one size for each drawer", isPrivate: true),
+                repository(12, "bike-parts", of: "ada", .null),
+                repository(13, "first-prints", of: "ada", "What I made in 2024", archived: true),
+            ]]
+        case "v1/github/repositories":
+            return ["totalCount": 1, "repositories": [repository(21, "bench-fixtures", of: "north-workshop", "Clamps and jigs", access: "read")]]
+        default: return nil
+        }
     }
 
     /// What the App Store would offer. The simulator has no products.

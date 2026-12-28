@@ -156,10 +156,12 @@ said() {
     # An example that already is what was asked for, opened in place of the assistant's work.
     offer) grep -q '^offer: opened Twisted vase, nothing else goes on$' "$log" ;;
     # A thread is in every place where it can stand.
-    threads-*) grep -Fxq 'threads: Waiting on you: Lid; Working: Clasp; Idle: Base; Resolved: Feet; Notes: Wall and floor' "$log" ;;
+    threads-*) grep -Fxq 'threads: Waiting on you: Lid; Working: Clasp; Idle: Base; Resolved: Feet; Memory: Wall and floor' "$log" ;;
     # The conversation opens and closes while the assistant works.
     working) grep -q '^working: true, over the model: nothing$' "$log" && grep -q '^activity: Thinking, said in the conversation: false$' "$log" ;;
     working-conversation) grep -q '^working: true, over the model: conversation$' "$log" && grep -q '^activity: Thinking, said in the conversation: true$' "$log" ;;
+    # What was asked without a project is in the conversation of the new one from its start.
+    started) grep -Fxq 'started: working: true, said: Make a desk tidy with a pen cup and a tray' "$log" ;;
     # More can be written while the assistant works, and waits in sight once it is sent.
     working-typing) grep -Fxq 'working: true, written: And make the cup a little taller' "$log" ;;
     working-waiting) grep -Fxq 'waiting: And make the cup a little taller' "$log" ;;
@@ -251,6 +253,9 @@ if wants dark; then views dark preview-list preview-landed; fi
 # The search, the filter and the picking of several on the page of projects.
 if wants phone; then views light projects-search projects-nothing projects-filter projects-pick; fi
 if wants dark; then views dark projects-search projects-pick; fi
+# A project the assistant has just made, while it goes on.
+if wants phone; then views light started; fi
+if wants dark; then views dark started; fi
 # Several projects at work at the same time.
 if wants phone; then views light together projects-working projects-working-list; fi
 if wants dark; then views dark projects-working projects-working-list; fi
@@ -266,7 +271,7 @@ if wants text; then
   prefix=large-text-
   views light welcome projects examples model composer models quick command away offer reply-parameters talk-working working-conversation working-typing working-waiting follow parameters parts alone-parts conversation settings settings-usage project-setup permission credit no-credit teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved "${downloads[@]}"
   views light working-list projects-working
-  views light settings-flags project-zip
+  views light settings-flags project-zip settings-github
   prefix=
   prefix=large-text- views light projects-search projects-pick
   xcrun simctl ui "$device" content_size large
@@ -308,8 +313,8 @@ if wants speed; then
   grep -Eq '^speed: ([0-9]+) of \1 timed, 0 failed' "$out/speed-light.log" || failed=1
 fi
 # The flag, the row it adds to a project's settings, and what the zip says about itself.
-if wants phone; then views light settings-flags project-debug project-zip; fi
-if wants dark; then views dark project-zip; fi
+if wants phone; then views light settings-flags project-debug project-zip settings-github settings-github-new; fi
+if wants dark; then views dark project-zip settings-github; fi
 # The second page of the model list, and the list for one project.
 if wants phone; then views light more-models models-project; fi
 if wants hard; then
@@ -348,6 +353,12 @@ if wants work; then
   grep '^team: ' "$out/team-light.log" || failed=1
   grep -Fxq 'team: both parts changed: true, workers left: 0, answer: The stand has thicker feet and taller posts.' "$out/team-light.log" || failed=1
   grep -Fxq 'team: after the answer: The lid is round, as you asked.' "$out/team-light.log" || failed=1
+  # A closed thread and a finished worker go on when they are written to, and no second session appears.
+  grep -Fxq 'team: went on: Lid, Plate, Posts, lid: It is 4 mm thick., plate: The plate is 10 mm thick., answer: Both are thicker.' "$out/team-light.log" || failed=1
+  # What the person stopped stays stopped until they speak again.
+  grep -Fxq 'team: stopped by the person: left alone: true, then: It is 5 mm thick., lids: 1' "$out/team-light.log" || failed=1
+  # The main conversation reads what is written in a session, and speaks only when it moved something.
+  grep -Fxq 'team: copies: quiet: true, moved: The color has a session of its own. / The posts are red.' "$out/team-light.log" || failed=1
   grep -Fxq 'team: sent now: person: Make the lid flat / assistant: I make the lid flat. / person: Blue, please / assistant: The lid is flat and blue.' "$out/team-light.log" || failed=1
 fi
 if wants room; then
@@ -375,7 +386,7 @@ if wants ipad; then
   start iPad Pro
   shown=
   prefix=ipad-
-  views light projects-search projects-pick
+  views light projects-search projects-pick settings-github
   views light welcome projects examples model composer photos models context
   views light kernels reply-parameters parameters parts conversation settings settings-usage settings-assistant settings-models project-setup permission credit "${downloads[@]}" assembly-parts alone-parts room room-parameters sidebar sidebar-conversation teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved threads-working
   views light projects-working

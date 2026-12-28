@@ -16,12 +16,14 @@ nonisolated enum AccountError: LocalizedError {
     case signedOut
     case refused(String)
     case unreachable
+    /// Tau answered with a refusal, under this name.
+    case failed(String)
 
     var errorDescription: String? {
         switch self {
         case .signedOut: "Sign in to ask Tau’s models, or pick a model on this device."
         case .refused(let reason): reason
-        case .unreachable: "Tau could not be reached. Check your connection and try again."
+        case .unreachable, .failed: "Tau could not be reached. Check your connection and try again."
         }
     }
 }
@@ -170,7 +172,8 @@ final class Account {
         _ = try? await URLSession.shared.data(for: Self.form("v1/auth/oauth2/revoke", ["token": token, "client_id": Self.client]))
     }
 
-    private func browse(to page: URL) async throws -> URL {
+    /// Show a page that ends by coming back to this app, and hand over the address it came back with.
+    func browse(to page: URL) async throws -> URL {
         guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first, let window = scene.keyWindow else {
             throw AccountError.refused("The sign-in page could not be shown.")
         }
@@ -242,12 +245,15 @@ final class Account {
             let token = try await accessToken()
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
             let (data, response) = try await URLSession.shared.data(for: request)
-            switch (response as? HTTPURLResponse)?.statusCode ?? 0 {
-            case 200: return try JSONDecoder().decode(JSONValue.self, from: data)
-            case 204: return .null
-            case 401 where attempt == 0: reject(token)
-            default: throw AccountError.unreachable
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            if status == 204 { return .null }
+            if (200..<300).contains(status) { return try JSONDecoder().decode(JSONValue.self, from: data) }
+            // GitHub's own sign-in can end too. That says nothing about this token.
+            if let refusal = (try? JSONDecoder().decode(JSONValue.self, from: data))?["code"]?.string, refusal.hasPrefix("GITHUB_") {
+                throw AccountError.failed(refusal)
             }
+            guard status == 401, attempt == 0 else { throw AccountError.unreachable }
+            reject(token)
         }
         throw AccountError.unreachable
     }

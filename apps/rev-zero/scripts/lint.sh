@@ -29,6 +29,24 @@ forbid '\.unwrap\(\)|\.expect\(|panic!|todo!' 'The core returns errors; it does 
 forbid 'import (WebKit|JavaScriptCore)' 'Native only: no web view and no JavaScript.' "${swift[@]}"
 forbid 'Rev[ ]Zero' 'The name is written Rev0.' App content project.yml docs README.md AGENTS.md
 
+# A text says what it is for, and the core picks its size, weight and colour. The files still listed do it by hand.
+styled=()
+while IFS= read -r file; do styled+=("$file"); done < <(
+  find App -name '*.swift' ! -path App/DesignSystem/Styled.swift | sort | grep -vxFf <(grep -v '^#' scripts/unstyled.txt)
+)
+forbid '\.font\(|\.fontWeight\(|foregroundStyle\(.*\.(secondary|tertiary)|placeholderText' \
+  'Say what the text is for with .styled or .mark (App/AGENTS.md).' /dev/null "${styled[@]}"
+
+# What words stand on is in the assets, and the core checks that they can be read there. Both have to say the same.
+for pair in Canvas:Canvas Card:Card Person:PersonBubble Assistant:AssistantBubble; do
+  core="$(grep -E "Ground::${pair%%:*} => " core/src/protocol/style.rs | grep -oE '0x[0-9A-F]{2}' | tr '\n' ' ')"
+  asset="$(jq -r '[.colors[].color.components | .red, .green, .blue] | join(" ") + " "' "App/Resources/Assets.xcassets/${pair##*:}.colorset/Contents.json")"
+  if [[ -z "$core" || "$core" != "$asset" ]]; then
+    printf '%s: the colour in the assets and in core/src/protocol/style.rs differ.\n%s\n%s\n\n' "${pair##*:}" "$asset" "$core"
+    failed=1
+  fi
+done
+
 # The proofs of the tree of agents run again only when it or the rules of a turn changed
 # (.github/workflows/rev-zero-agents.yml), so it reads nothing else.
 if grep -nE '(super|crate)::' core/src/protocol/agents.rs | grep -v 'super::turns::'; then

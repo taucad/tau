@@ -45,29 +45,8 @@ struct Peek: Identifiable {
     let window: CGRect?
 }
 
-/// The picture of a project or an example, as large as the place it is in.
-struct StillPicture: View {
-    let piece: Piece.ID
-    let place: ProjectPlace
-    @Environment(AppModel.self) private var app
-    @State private var image: UIImage?
-
-    var body: some View {
-        ZStack {
-            if let image {
-                Image(uiImage: image).resizable().scaledToFill()
-            } else {
-                Image(systemName: "cube").font(.largeTitle).foregroundStyle(.tertiary)
-            }
-        }
-        .accessibilityHidden(true)
-        // The count rises when the picture is written, which is after the page is already back on screen.
-        .task(id: version) { image = await Self.picture(of: piece, in: app) }
-        .modifier(PickedUp(piece: piece, place: place, image: image, step: nil))
-    }
-
-    private var version: Int { if case .project(let id) = piece { app.pictures[id, default: 0] } else { 0 } }
-
+/// The picture of a project or an example, as large as a tile and the card.
+enum StillPicture {
     static func picture(of piece: Piece.ID, in app: AppModel) async -> UIImage? {
         let project: UUID
         switch piece {

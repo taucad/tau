@@ -35,7 +35,7 @@ struct HistoryPanel: View {
                     // What is looked at has the same button above.
                     if !document.isFixed, document.sight == nil {
                         Button("Start an idea", systemImage: "arrow.triangle.branch", action: askName)
-                            .font(.footnote.weight(.medium)).textCase(nil).frame(minHeight: Theme.target)
+                            .styled(.action).textCase(nil).frame(minHeight: Theme.target)
                             .disabled(isBusy)
                     }
                 }
@@ -43,6 +43,7 @@ struct HistoryPanel: View {
             if !ended.isEmpty { Section("Used or put away") { ForEach(ended, id: \.view, content: idea) } }
         }
         .listStyle(.plain)
+        .surface(.rows)
         // What is on the screen, and every change of it, wherever it came from.
         .task(id: document.version + document.view) { past = await document.past() }
         .alert("Start an idea", isPresented: $isNaming) {
@@ -86,7 +87,7 @@ struct HistoryPanel: View {
     /// What can be done with what is only looked at.
     private var looking: some View {
         VStack(alignment: .leading, spacing: Theme.gap) {
-            Text(document.sight != nil ? "This is what the assistant saw. Nothing has changed." : document.isLook ? "This is how it was. Nothing has changed." : "This idea is put away, so it cannot be changed.").foregroundStyle(.secondary)
+            Text(document.sight != nil ? "This is what the assistant saw. Nothing has changed." : document.isLook ? "This is how it was. Nothing has changed." : "This idea is put away, so it cannot be changed.").styled(.words, .back)
             // One below the other when the words are large.
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: Theme.gap) { choices }
@@ -117,10 +118,10 @@ struct HistoryPanel: View {
         return HStack(spacing: Theme.gap) {
             Button { turn { await document.show(view.view) } } label: {
                 HStack(spacing: Theme.gap) {
-                    Image(systemName: isHere ? "checkmark.circle.fill" : "circle").foregroundStyle(isHere ? Theme.accent : .secondary)
+                    Image(systemName: isHere ? "checkmark.circle.fill" : "circle").styled(.words, isHere ? .usual : .back)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(title(of: view)).fontWeight(isHere ? .semibold : .regular)
-                        if let origin = origin(of: view) { Text(origin).font(.footnote).foregroundStyle(.secondary) }
+                        Text(title(of: view)).styled(.name)
+                        if let origin = origin(of: view) { Text(origin).styled(.detail) }
                     }
                     Spacer(minLength: 0)
                 }
@@ -166,17 +167,16 @@ struct HistoryPanel: View {
         return Button { turn { await document.look(at: step.version) } } label: {
             HStack(spacing: Theme.gap) {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(asked ?? changed).lineLimit(2).strikethrough(!step.counts)
-                    Text(details(of: step, changed: asked == nil ? nil : changed)).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                    Text(asked ?? changed).strikethrough(!step.counts).styled(.name, step.counts ? .usual : .back).lineLimit(2)
+                    Text(details(of: step, changed: asked == nil ? nil : changed)).styled(.detail).lineLimit(1)
                 }
                 Spacer(minLength: 0)
-                if isHere { Image(systemName: "eye").foregroundStyle(.secondary).accessibilityHidden(true) }
+                if isHere { Image(systemName: "eye").styled(.words, .back).accessibilityHidden(true) }
             }
             .frame(minHeight: Theme.target)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .foregroundStyle(step.counts ? .primary : .secondary)
         .disabled(isBusy)
         .accessibilityAddTraits(isHere ? .isSelected : [])
         .accessibilityHint("Shows the model as it was then")

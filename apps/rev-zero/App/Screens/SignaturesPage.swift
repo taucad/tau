@@ -28,14 +28,14 @@ struct SignaturesPage: View {
             others
             if !app.account.isSignedIn {
                 Section {
-                    Text("Sign in, and your other devices know this one.").foregroundStyle(.secondary)
+                    Text("Sign in, and your other devices know this one.").styled(.words, .back)
                     SignInButton().listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 12, trailing: 16))
                 }
             }
             if devices.keys != nil, app.account.email != nil { gitHub }
             if let problem = devices.problem {
                 Section {
-                    Text(problem).foregroundStyle(.secondary)
+                    Text(problem).styled(.words, .back)
                     Button("Try again") { Task { await devices.refresh() } }
                 }
             }
@@ -59,7 +59,7 @@ struct SignaturesPage: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(device.name)
                             if let added = device.added {
-                                Text("Added \(added.formatted(date: .abbreviated, time: .omitted))").font(.footnote).foregroundStyle(.secondary)
+                                Text("Added \(added.formatted(date: .abbreviated, time: .omitted))").styled(.detail)
                             }
                         }
                         .accessibilityElement(children: .combine)

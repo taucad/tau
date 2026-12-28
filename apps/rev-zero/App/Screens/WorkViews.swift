@@ -227,7 +227,7 @@ private struct DrawerContent: View {
 private struct TasksList: View {
     let tasks: [SessionTask]
     /// As high as a line of the words, so that a mark stands beside the first one.
-    @ScaledMetric(relativeTo: .body) private var mark = 22
+    @ScaledMetric(relativeTo: .subheadline) private var mark = 20
 
     var body: some View {
         ScrollView {
@@ -237,8 +237,8 @@ private struct TasksList: View {
                         TaskMark(state: task.state).frame(width: mark, height: mark)
                         Text(task.title)
                             .strikethrough(task.state == .done)
-                            .fontWeight(task.state == .doing ? .semibold : .regular)
-                            .foregroundStyle(task.state == .done ? .secondary : .primary)
+                            // The colour alone tells the one that goes on, so no line breaks elsewhere when its turn comes.
+                            .styled(.words, task.state == .doing ? .usual : .back)
                         Spacer(minLength: 0)
                     }
                     .padding(.bottom, place < tasks.count - 1 ? 20 : 0)
@@ -255,6 +255,7 @@ private struct TasksList: View {
                     .accessibilityValue(task.state.words)
                 }
             }
+            .surface(.rows)
             .padding(.horizontal, 20).padding(.vertical, Theme.pad)
             .animation(Theme.quick, value: tasks.map(\.state))
         }

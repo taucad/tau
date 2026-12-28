@@ -4,7 +4,7 @@
 
 The list (D65) stays beside or beneath what is open, and "Projects" at its top leads back to the page. A new project is a page of its own, which "New project" opens. Before the first project there is nothing to show, so the app opens there.
 
-The models on the page turn as those in the list do (D66), which the owner asked for. They stood still at first, because the pictures of the list are 144 pixels wide and larger ones take room on the device and work to draw. So each project has a second set, as large as its still picture, with the ground under the model. Each is kept as two JPEGs, one for the colours and one for how solid each point is, which is several times smaller than a PNG. HEIC holds both in one, but three encoders at once waited for each other for ever in the simulator, and each held one of the few threads that Swift's tasks share. The first side is the still picture, so the flight to the viewer (D187) goes on as before, after the shorter way round to that side. Until the set is drawn after a change, the still picture shows the model as it is now. The examples stand still, because their pictures come with the app and 96 for each would make it much larger.
+The models on the page turn as those in the list do (D66), which the owner asked for. They stood still at first, because the pictures of the list are 144 pixels wide and larger ones take room on the device and work to draw. So each project has a second set, as large as its still picture, with the ground under the model. Each is kept as two JPEGs, one for the colours and one for how solid each point is, which is several times smaller than a PNG. HEIC holds both in one, but three encoders at once waited for each other for ever in the simulator, and each held one of the few threads that Swift's tasks share. The first side is the still picture, so the flight to the viewer (D187) goes on as before, after the shorter way round to that side. Until the set is drawn after a change, the still picture shows the model as it is now. The examples turn too (D196).
 
 ## D181: A long hold on a project shows it in a bubble, the same in the list and on the page
 
@@ -47,6 +47,8 @@ The owner asked for it. They were a list of names in a sheet, so what a model lo
 Being a page, it takes the place of the open project, as the page of projects does. Leaving a project keeps everything.
 
 The pictures come with the app, about as large as those that it keeps of projects, because building all of the examples on a phone takes minutes. The app draws them itself, so each lies exactly over the model in the viewer. They are `thumbnail.png` in the example's folder, which is also the name of a project's picture, so a copy has its picture from the start.
+
+They turn like the projects. The still pictures come with the app, but 96 for each of 28 examples would add some hundred megabytes to it. So each device draws them for itself while the page of examples is open, one example after another, and keeps them where the system may clear them away.
 
 ## D208: The page of projects has Claude's search and filter, with the rows that mean something here
 

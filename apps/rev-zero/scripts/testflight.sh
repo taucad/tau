@@ -73,15 +73,16 @@ upload() {
     -authenticationKeyPath "$key" -authenticationKeyID "$APP_STORE_CONNECT_KEY_ID" \
     -authenticationKeyIssuerID "$APP_STORE_CONNECT_ISSUER_ID"
 }
-# Apple has to allow the app the extra memory. Without that a build still goes out, and large models say they do not fit.
+# Apple has to allow the app the extra memory and the links. Without that a build still goes out: large models say they
+# do not fit, and links open in the browser.
 if ! upload > build/upload.log 2>&1; then
-  if ! grep -qi 'increased-memory-limit\|increased memory' build/upload.log; then
+  if ! grep -qi 'increased-memory-limit\|increased memory\|associated.domains' build/upload.log; then
     grep -E "error:|ERROR" build/upload.log | sort -u | head -40 || true
     tail -20 build/upload.log
     exit 1
   fi
-  echo "::warning::Apple did not allow the memory entitlement for this app, so build $build goes without it."
-  grep -i 'memory' build/upload.log | sort -u | head -5
+  echo "::warning::Apple did not allow the memory or the link entitlement for this app, so build $build goes without them."
+  grep -i 'memory\|associated' build/upload.log | sort -u | head -5
   codesign --force --sign - "$bundle"
   quiet upload upload
 fi

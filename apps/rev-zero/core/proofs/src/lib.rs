@@ -43,6 +43,7 @@ mod github;
 mod glide;
 mod install;
 mod kernel;
+mod link;
 mod lines_proofs;
 mod measure_proofs;
 mod memory;
@@ -57,6 +58,7 @@ mod room;
 mod scene;
 mod sign_in;
 mod storage;
+mod style;
 mod talk;
 mod turns;
 

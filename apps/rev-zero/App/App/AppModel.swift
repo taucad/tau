@@ -47,6 +47,8 @@ final class AppModel {
     private(set) var projects: [Project] = []
     /// How often each project's pictures were written since the app started, so that its row reads them again.
     private(set) var pictures: [UUID: Int] = [:]
+    /// The turning pictures of the examples that this device has drawn.
+    private(set) var exampleTiles: [Example.ID: URL] = [:]
     private(set) var isLoaded = false
     /// The assistant that works on what is on the screen.
     var agent: AgentSession { front ?? first }
@@ -193,6 +195,7 @@ final class AppModel {
     let account = Account()
     let dictation = Dictation()
     let measurements = Measurements()
+    let links = Links()
     @ObservationIgnored private(set) lazy var credit = CreditStore(account: account)
     @ObservationIgnored private(set) lazy var signingDevices = SigningDevices(account: account)
     @ObservationIgnored private(set) lazy var gitHub = GitHub(account: account)
@@ -375,6 +378,15 @@ final class AppModel {
         if peek?.piece == .example(example.id) { peek?.project = project.id }
         try await store.add(project, from: folder)
         try await open(project)
+    }
+
+    /// Open a copy of what a link names.
+    func open(_ linked: LinkedProject) async throws {
+        try await store.add(linked.project, linked.files)
+        opening = linked.project.id
+        defer { opening = nil }
+        await stepAway()
+        try await open(linked.project)
     }
 
     /// Show a project: the copy that is open already, with whoever works on it, or the one on disk.
@@ -674,7 +686,8 @@ final class AppModel {
     /// Named after the newest kind of pictures, so that projects which have only the older ones are tried again.
     private static let triedKey = "tilesTried"
 
-    /// Projects from before there were these turning pictures get theirs, one at a time, while none is open.
+    /// Projects from before there were these turning pictures get theirs, one at a time, while none is open. So do the
+    /// examples, for as long as their page is there.
     private func fillIn() {
         // What the assistant does somewhere else needs the memory more.
         guard filling == nil, documents.isEmpty, opening == nil, let renderer else { return }
@@ -686,27 +699,52 @@ final class AppModel {
 
     private func fill(on device: any MTLDevice) async {
         for project in projects where !store.isPictured(project) {
-            // Noted before it is built, so a model that is too much for the phone cannot close the app at every start.
-            let tried = UserDefaults.standard.stringArray(forKey: Self.triedKey) ?? []
             guard !Task.isCancelled else { return }
-            guard !tried.contains(project.id.uuidString), let files = try? await store.files(of: project),
-                  let text = files.first(where: { $0.path == project.start })?.bytes.flatMap({ String(data: $0, encoding: .utf8) }),
-                  !text.allSatisfy(\.isWhitespace), !Task.isCancelled
-            else { continue }
-            UserDefaults.standard.set(tried + [project.id.uuidString], forKey: Self.triedKey)
-            let engine = EngineHost(device: device, project: project, files: files)
-            fillingEngine = engine
-            let scene = try? await engine.build(source: text, overrides: project.overrideList)
-            var isDone = scene == nil
-            if let scene, !Task.isCancelled { isDone = await picture(scene, of: project.id) }
-            guard !Task.isCancelled else {
-                // Interrupted, not too much.
-                if !isDone || scene == nil { UserDefaults.standard.set(tried, forKey: Self.triedKey) }
-                return
-            }
-            fillingEngine = nil
+            guard let files = try? await store.files(of: project) else { continue }
+            await fill(project, files: files, as: project.id.uuidString, on: device) { await self.picture($0, of: project.id) }
         }
-        filling = nil
+        for example in Example.all where page == .examples && exampleTiles[example.id] == nil {
+            guard !Task.isCancelled else { return }
+            guard let folder = example.folder, let file = await example.tile(), let files = await example.files(in: folder) else { continue }
+            guard !FileManager.default.fileExists(atPath: file.path(percentEncoded: false)) else {
+                exampleTiles[example.id] = file
+                continue
+            }
+            await fill(Project(name: example.name, entry: example.entry), files: files, as: file.lastPathComponent, on: device) { scene in
+                guard let renderer = self.renderer, UIApplication.shared.applicationState != .background,
+                      let sides = await renderer.turntable(of: scene, for: .tile), (try? await example.keep(sides, in: file)) != nil
+                else { return false }
+                self.exampleTiles[example.id] = file
+                return true
+            }
+        }
+        if !Task.isCancelled { filling = nil }
+    }
+
+    /// Build a model that nobody has open, and draw it.
+    private func fill(_ project: Project, files: [ProjectFile], as name: String, on device: any MTLDevice, draw: (ModelScene) async -> Bool) async {
+        // Noted before it is built, so a model that is too much for the phone cannot close the app at every start.
+        let tried = UserDefaults.standard.stringArray(forKey: Self.triedKey) ?? []
+        guard !tried.contains(name),
+              let text = files.first(where: { $0.path == project.start })?.bytes.flatMap({ String(data: $0, encoding: .utf8) }),
+              !text.allSatisfy(\.isWhitespace), !Task.isCancelled
+        else { return }
+        UserDefaults.standard.set(tried + [name], forKey: Self.triedKey)
+        let engine = EngineHost(device: device, project: project, files: files)
+        fillingEngine = engine
+        let scene = try? await engine.build(source: text, overrides: project.overrideList)
+        var isDone = scene == nil && !Task.isCancelled
+        if let scene, !Task.isCancelled { isDone = await draw(scene) }
+        // Interrupted, not too much.
+        if !isDone { UserDefaults.standard.set(tried, forKey: Self.triedKey) }
+        if !Task.isCancelled { fillingEngine = nil }
+    }
+
+    /// Those that were drawn before.
+    func findExampleTiles() async {
+        for example in Example.all where exampleTiles[example.id] == nil {
+            if let file = await example.tile(), FileManager.default.fileExists(atPath: file.path(percentEncoded: false)) { exampleTiles[example.id] = file }
+        }
     }
 
     private func stopFilling() {

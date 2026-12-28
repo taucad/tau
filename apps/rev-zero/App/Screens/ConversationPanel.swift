@@ -66,13 +66,17 @@ struct ConversationPanel: View {
             .opensSessions(of: team, in: app)
             .modifier(SessionDrawers(isInFront: app.path.isEmpty))
             .overlay {
-                if document.project.chat.isEmpty {
+                if isUntouched {
                     ContentUnavailableView("No conversation yet", systemImage: "text.bubble", description: Text("Tap the microphone and say what to change."))
                 }
             }
         }
     }
 
+    /// Nothing was said, and nothing goes on that the list shows.
+    private var isUntouched: Bool {
+        document.project.chat.isEmpty && !isAnswering && app.agent.waiting.isEmpty && app.activity(in: document.id) == nil
+    }
     private var isAnswering: Bool { app.agent.isWorking && !app.agent.reply.isEmpty }
     private var team: Team? { app.agent.team.flatMap { $0.project == document.id ? $0 : nil } }
 }

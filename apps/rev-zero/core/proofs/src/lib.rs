@@ -50,6 +50,7 @@ mod measure_proofs;
 mod memory;
 mod offer;
 mod partners;
+mod question;
 mod model_memory;
 mod placing;
 mod refusal;

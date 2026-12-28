@@ -66,6 +66,31 @@ The assistant names a session inside its sentence as `[the lid](#3)`, in words t
 - A message that stands alone in the drawer is open at once.
 - Pictures change their size by a few points so that a row never looks complete when it is not.
 
+## D231: A question is a card, and a proved rule says who may answer it
+
+The owner asked that sessions can put questions to whoever runs them, that a question can be passed on until a person or an agent answers it, and that the right information goes with it.
+
+**Who gets it.** The one that asks names the kind of question: a preference, a permission, a fact or an approach. A preference or a permission is before the person at once. A fact or an approach goes first to the agent that started the session, which answers it, gives it to a session that knows, or leaves it to the person. `core/src/protocol/question.rs` has the rules, and the proofs say that:
+
+- no agent settles what is the person's to decide, unless the person gave it away or the agent quotes their words;
+- every question that nobody answers reaches the person, because agents may pass it on twice at most, and one that rests, waits or is stopped loses it to them;
+- the person's answer is taken whoever has the question, and also after it was settled;
+- the one that asked gets one answer. After that only the person changes anything.
+
+The app checks a quote against what the person has written to that agent since the question was asked. That shows that they wrote the words, not that they meant them as an answer, so the card says where the answer came from and can be changed.
+
+**Where it stands.** What became of a question is kept once, with the session that asked. The main conversation has a pointer to it, so the two cards never disagree. A question that agents settle among themselves is not put before the person, and is seen in the session.
+
+**The main assistant asks too**, also when it works alone, which is the usual case. The tree of agents is unchanged: for it, the assistant ends its turn as with any answer.
+
+**No small model decides.** The app's own on-device model was measured on 76 questions written for this, half of them the person's to answer. It chose rightly for 42 and sent 27 of the person's 38 to an agent. One trained on that set chose rightly for 83 in 100 and still sent one in five of the person's to an agent. The words of a question do not say who knows the answer, and the one that asks can say what it is about for nothing. The set is small and has one author, so it speaks against this use and not against the model.
+
+**Not built**
+
+- No time limit and no answer taken by default. Silence is not a yes.
+- No list of several questions on one card. One at a time is easier to answer by voice and on a phone.
+- Workers do not ask. They put the question into their report, and the session that started them answers or asks it.
+
 ## D232: The person's own words are passed on, not retold
 
 The owner asked for "Forwarded from project chat" as in the Claude app, for the assistant and on the screen.

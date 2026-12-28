@@ -115,7 +115,7 @@ Rev0 has no warm palette, so its warmth comes from other places: plain words, pa
 | Edges       | A hairline and a faint shadow lift a card. Not a heavy shadow, a gradient or a coloured border.                                                                                                                                                          |
 | Corners     | Buttons are circles, short labels are capsules, cards have `Theme.cardRadius`. A shape inside a card has a smaller radius than the card.                                                                                                                 |
 | Space       | `Theme.pad` at the edge of the screen and `Theme.gap` between neighbours. Nothing touches a divider, the status bar or another control. When a screen looks crowded, remove something before you shrink it.                                              |
-| Symbols     | SF Symbols in one weight. A symbol alone needs to be one that people already know, and always has an accessibility label.                                                                                                                                |
+| Symbols     | SF Symbols in one weight. One beside words is a step smaller than they are, and one alone fills two fifths of its button or tile, at most 34 points. It needs to be one that people already know, and always has an accessibility label.                 |
 | Line length | Words stop at `Theme.barWidth` on an iPad.                                                                                                                                                                                                               |
 
 ### Choosing a text style
@@ -288,28 +288,41 @@ In Rev0:
 - The agents beside the assistant are threads when the team is Threads, and sessions when it is Workers. `TeamWord` has the word, and no screen writes it by itself. This guide says session for both.
 - The sessions a message went to or came from hang on it by an arc. One is named, several are counted ("3 threads"), and a tap opens the session or the list. Nothing else stands on that line, no symbol and no state. Over an answer are all the sessions it rests on: those that reported and those it names. No session stands at one answer twice.
 - A message of the person's that an agent passes on stands in the other conversation as theirs, word for word and with its pictures. Under it an arc and "Forwarded from" say where they wrote it, and a tap goes there. The app copies the words; a model never writes in the person's name.
+- [A question](#questions) is a card of its own, in the session that asks and in the main conversation.
 - A session that is named in an answer is a small label in the assistant's own words, and a tap opens it. A name that belongs to no session stays plain words.
 - An answer with headings has a bubble for each, so that "Done", "Still working" and "Needs you" are seen before they are read. In a list the words stand in line and the marks beside them.
 - What is written in one session and not sent waits there while the person looks at another.
+
+### Questions
+
+- The card is as wide as an answer, on paper with a hairline. In the main conversation its first line names the session that asks, and a tap opens it.
+- One question at a time. It makes sense to someone who has read nothing else, and says what the answer changes when the answers do not.
+- Two to four answers to tap, each with what follows from it. The one the assistant would take stands first and is marked "Recommended", and nothing is chosen beforehand. Other words are always possible.
+- Once it is answered, the question and the answer stay and the rest folds away. A tap on the question opens it again, without moving the question.
+- When somebody other than the person settled it, the card says who. When an agent has it, the card says that too, and the person can still answer.
+- An answer taken from what the person wrote elsewhere has "Forwarded from" under it, with the arc, and a tap goes there. A question the person gives to another session stands there in the same way.
+- "You decide", "Ask another thread" (or session) and "Change the answer" are under a long hold (D215).
+- It waits for as long as it takes. No question times out, and none answers itself.
 
 ### Where things stand
 
 `core/src/protocol/spacing.rs` has every measure of a conversation and of the pictures in the composer, with proofs (D230). `Talk` draws both the project's conversation and a session from one list of parts, and asks the core for the room between any two. Change a number there, never in a view.
 
-| Rule                                                     | Measure                                                                                        |
-| -------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| What belongs to one message is closer than anything else | 8 within a message, 16 to the next from the same side, 24 when the side changes                |
-| Sessions are nearest to their own message                | The arc ends 5 from it. Nothing comes between the words and the arc                            |
-| An arc grows from the bubble it belongs to               | At the left under an answer, at the right under the person's words. Above for "came from"      |
-| Words of a list stand in line                            | 24 in, with the mark in that room. 8 between its lines, and between the bubbles of one answer  |
-| Bubbles                                                  | 16 from the edge of the screen, words 16 and 12 inside, corners 22                             |
-| Whose words they are is seen at once                     | The person's leave at least 36 free at the left                                                |
-| Everything that can be tapped is at least 44 high        | The line of sessions is 36 beside its message, and 8 more on the side away from it             |
-| Room for a finger looks empty, so it counts as space     | A quiet line leaves 12 free above and below its words, and that much less stands around it     |
-| A corner inside a corner follows it                      | Pictures stand 8 inside the card of 26, so theirs are 18                                       |
-| A row that goes on looks as if it did                    | Pictures are 80, or a little more or less so that the last one in sight is cut near its middle |
-| Done and going on line up                                | One square of 20 for every mark, and the words 8 from it (`Marked`)                            |
-| Folding is worth a tap                                   | Six lines of the person's words, four of a message between sessions, and at least two more     |
+| Rule                                                     | Measure                                                                                               |
+| -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| What belongs to one message is closer than anything else | 8 within a message, 16 to the next from the same side, 24 when the side changes                       |
+| Sessions are nearest to their own message                | The arc ends 5 from it. Nothing comes between the words and the arc                                   |
+| An arc grows from the bubble it belongs to               | At the left under an answer, at the right under the person's words. Above for "came from"             |
+| Words of a list stand in line                            | 24 in, with the mark in that room. 8 between its lines, and between the bubbles of one answer         |
+| Bubbles                                                  | 16 from the edge of the screen, words 16 and 12 inside, corners 22                                    |
+| Whose words they are is seen at once                     | The person's leave at least 36 free at the left                                                       |
+| Everything that can be tapped is at least 44 high        | The line of sessions is 36 beside its message, and 8 more on the side away from it                    |
+| Room for a finger looks empty, so it counts as space     | A quiet line leaves 12 free above and below its words, and that much less stands around it            |
+| A corner inside a corner follows it                      | Pictures stand 8 inside the card of 26, so theirs are 18                                              |
+| An answer to tap lines up with its question              | A card's words are 20 inside it. An answer lies 4 inside, with corners of 22 and its words 16 further |
+| A row that goes on looks as if it did                    | Pictures are 80, or a little more or less so that the last one in sight is cut near its middle        |
+| Done and going on line up                                | One square of 20 for every mark, and the words 8 from it (`Marked`)                                   |
+| Folding is worth a tap                                   | Six lines of the person's words, four of a message between sessions, and at least two more            |
 
 In CI every photographed conversation is measured on screen, and the job fails when a part stands elsewhere (`App/App/Ruler.swift`).
 

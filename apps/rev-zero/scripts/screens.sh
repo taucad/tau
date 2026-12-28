@@ -208,11 +208,20 @@ said() {
       unzip -q "$(xcrun simctl get_app_container "$device" "$bundle" data)/Documents/debug.zip" -d "$zip" || return 1
       inside="$(cd "$zip"/* && find . -type f ! -name thumbnail.png | sed -E 's/[0-9A-F-]{36}/ID/' | LC_ALL=C sort | tr '\n' ' ')"
       echo "zip holds: $inside"
-      [[ "$inside" == './about.json ./project/.agents/pictures/ID.jpg ./project/.agents/team.json ./project/.context/ID.txt ./project/main.scad ./project/project.json ' ]] \
+      [[ "$inside" == './about.json ./project/.agents/pictures/ID.jpg ./project/.agents/team.json ./project/.context/ID.txt ./project/.rev0/conversation.json ./project/.rev0/project.json ./project/.tau/parameters/main.scad.json ./project/main.scad ./project/tau.json ' ]] \
         && grep -Fxq 'zip: Model files: 1; Parameters you changed: 1; Messages in the conversation: 4; Sessions, with their work: 1; Pictures the assistant saw: 1; Context you added: 1; Instructions: For this project' "$log" \
-        && grep -q '"77"' "$zip"/*/about.json && grep -q '"77"' "$zip"/*/project/project.json \
+        && grep -q '"77"' "$zip"/*/about.json && grep -Eq ': 77$' "$zip"/*/project/.tau/parameters/main.scad.json \
         && grep -q '(pinned)\\n(another project)\\nMake it wider' "$zip"/*/project/.agents/team.json \
         && ! grep -rq 'Ada' "$zip"
+      ;;
+    # A project as it was saved before opens with everything in it, though a save that did not end left files beside it. It is
+    # taken apart when it is saved, and is the same afterwards. One of a newer version is left as it is.
+    project-before)
+      grep '^before: ' "$log" || true
+      grep -Fxq 'before: opened: Old cup, 77, 2 said, pinned true, It stands on a shelf.' "$log" \
+        && grep -Fxq 'before: files: .rev0/conversation.json .rev0/project.json .tau/parameters/main.scad.json main.scad tau.json' "$log" \
+        && grep -Fxq 'before: read again: true, the record names nothing: true' "$log" \
+        && grep -Fxq 'before: newer: left as it is' "$log"
       ;;
     # A link opens the version it names, straight from GitHub, and one that names nothing says so.
     link) grep '^link: ' "$log" || true; grep -Fxq 'link: opened Fluted Vase, built' "$log" ;;
@@ -356,7 +365,7 @@ if wants speed; then
   grep -Eq '^speed: ([0-9]+) of \1 timed, 0 failed' "$out/speed-light.log" || failed=1
 fi
 # The flag, the row it adds to a project's settings, and what the zip says about itself.
-if wants phone; then views light settings-flags project-debug project-zip settings-github settings-github-new settings-github-models project-github; fi
+if wants phone; then views light settings-flags project-debug project-zip project-before settings-github settings-github-new settings-github-models project-github; fi
 if wants dark; then views dark project-zip settings-github; fi
 # The second page of the model list, and the list for one project.
 if wants phone; then views light more-models models-project; fi

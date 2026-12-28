@@ -177,6 +177,7 @@ enum Demo {
             if view == "repository" { return try await openFromRepository(in: app) }
             if view.hasPrefix("link") { return try await openLink(in: app) }
             if view == "samples" { return try await openEach(in: app) }
+            if view == "project-before" { return try await DemoBefore.run(in: app) }
             if view == "library" { return try await showLibrary(in: app) }
             if view.hasPrefix("arm") || view.hasPrefix("box"),
                let example = Example.with(id: view.hasPrefix("arm") ? "robot-arm" : "keepsake-box") {

@@ -697,7 +697,8 @@ impl Owner {
     /// What a surface reads. `None` when there is none of that name: it must not be taken for the person's.
     fn page_on(&self, name: SurfaceName) -> Option<&Arc<Page>> {
         let desk = self.desks.get(&name).map(|desk| &desk.page);
-        desk.or_else(|| self.surfaces.contains(&name).then_some(&self.page))
+        let own = desk.or_else(|| self.cameras.get(&name).map(|camera| &camera.page));
+        own.or_else(|| self.surfaces.contains(&name).then_some(&self.page))
     }
 
     /// Every surface shows the scene as it is now.
@@ -1264,7 +1265,8 @@ impl SceneHost {
                 Some((drawing.item, Arc::clone(model)))
             })
             .collect();
-        let made = std::mem::take(&mut owner.made);
+        // What was made is counted once, for a screen.
+        let made = if owner.cameras.contains_key(&name) { 0 } else { std::mem::take(&mut owner.made) };
         let build = (!drew.is_empty()).then(|| {
             let build = compose(&drawings, &owner.card);
             let shapes: BTreeSet<ShapeKey> = drew.iter().flat_map(|(_, model)| model.shapes()).collect();

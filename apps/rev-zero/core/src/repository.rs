@@ -274,7 +274,8 @@ impl ChangeMaker {
         let root = base.root.ok_or(VersionError::Missing)?;
         let mut made = MemoryObjects::default();
         let mut edits: BTreeMap<String, Option<ObjectId>> = BTreeMap::new();
-        let mut present: HashSet<&str> = HashSet::from([PROJECT]);
+        // The app keeps these two apart from the model's files, so that they are not among them does not mean they are gone.
+        let mut present: HashSet<&str> = HashSet::from([PROJECT, MANIFEST]);
         for file in &project.files {
             let Some(bytes) = &file.bytes else { continue };
             if !stays_inside(file.path.as_bytes()) {

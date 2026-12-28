@@ -85,8 +85,8 @@ const _: () = assert!(PICTURE_INSET < CARD_RADIUS);
 const _: () = assert!(WITHIN < NEXT && NEXT < APART);
 // There is room for a mark such as "10." before the words of a list.
 const _: () = assert!(LIST_WORDS >= NEXT);
-// The system's small wheel is 20 wide.
-const _: () = assert!(MARK >= 20);
+// The widest mark, a sign of warning, is 18 wide. The system's small wheel is about 15.
+const _: () = assert!(MARK >= 18);
 // The targets of two buttons side by side do not meet, though each is larger than what is seen of it.
 const _: () = assert!(REMOVE + 2 * REMOVE_INSET <= TARGET && PICTURE_LEAST + PICTURE_GAP >= TARGET);
 const _: () = assert!(PICTURE_LEAST <= PICTURE && PICTURE <= PICTURE_MOST);

@@ -6,6 +6,8 @@
  * of the closure's mutable state — no fence, no cut, no capture — so it takes
  * only the port, the records filesystem and the host's identity seams.
  */
+import type { HostDeviceId } from '@taucad/project-core/host-device-id';
+import type { RecordDeviceId } from '@taucad/project-core/record-device-id';
 import { revisionId } from '#algorithms/index.js';
 import { chatRefName, projectChats, replayChatSegment, writeChatRef } from '#chat-ref.js';
 import { LfsQuotaError } from '#lfs-client.js';
@@ -21,9 +23,9 @@ import type {
   RevisionPushSession,
 } from '#revision-port.js';
 import type { SyncRefOutcome } from '#sync.types.js';
-import { chatIdsOfNames, parseChatName } from '#chat-name.js';
-import type { ChatName } from '#chat-name.js';
-import { revisionBranchNameSchema } from '#revision-authority.js';
+import { chatIdsOfNames, parseChatName } from '@taucad/project-core/stored-chat-id';
+import type { ChatName } from '@taucad/project-core/stored-chat-id';
+import { revisionBranchNameSchema } from '#revision-branch-id.js';
 import type { RevisionActorsOptions, RevisionFileSystem } from '#revision-effects.types.js';
 
 /**
@@ -67,8 +69,8 @@ export const createChatEffects = (
     | Readonly<{
         port: RevisionPort;
         filesystem: RevisionFileSystem;
-        deviceId: string;
-        ownDevices: ReadonlySet<string>;
+        deviceId: RecordDeviceId;
+        ownDevices: ReadonlySet<RecordDeviceId | HostDeviceId>;
       }>
     | undefined
   >;
@@ -136,13 +138,13 @@ export const createChatEffects = (
     | Readonly<{
         port: RevisionPort;
         filesystem: RevisionFileSystem;
-        deviceId: string;
-        ownDevices: ReadonlySet<string>;
+        deviceId: RecordDeviceId;
+        ownDevices: ReadonlySet<RecordDeviceId | HostDeviceId>;
       }>
     | undefined
   > => {
     const hostId = deviceId?.();
-    if (hostId === undefined || hostId === '') {
+    if (hostId === undefined) {
       return undefined;
     }
     try {
@@ -154,7 +156,7 @@ export const createChatEffects = (
         /* The host id named this host's segments before record devices did, so
          * a segment it wrote then is still its own, never projected back as
          * another device's (EQ10 ruling, RV-W7 #8). */
-        ownDevices: new Set([...(await recordDevices.ownDevices()), hostId]),
+        ownDevices: new Set<RecordDeviceId | HostDeviceId>([...(await recordDevices.ownDevices()), hostId]),
       };
     } catch (error) {
       /* A device file this host cannot read names no segment: no chat is

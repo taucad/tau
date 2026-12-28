@@ -175,7 +175,7 @@ describe('normalizeFrames (face-table-v1.md § 6)', () => {
     }
   });
 
-  it('flips a plane without touching its parameters, and leaves right-handed frames alone', () => {
+  it('turns the z of a plane without touching its parameters or reversed, and leaves right-handed frames alone', () => {
     const mirrored: FaceSpec = {
       kind: faceKind.plane,
       surface: [0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, -1],
@@ -191,7 +191,10 @@ describe('normalizeFrames (face-table-v1.md § 6)', () => {
     };
     const plane = normalizeFrames(partOf('plane', sectionsOf([mirrored], [])));
     expect(floatOfBits(plane.sections.surfaces[11]!)).toBe(1);
-    expect(Math.floor(plane.sections.faces[4]! / faceFlag.reversed) % 2).toBe(1);
+    expect(plane.sections.faces[4]).toBe(0);
+    const reversed = normalizeFrames(partOf('plane', sectionsOf([{ ...mirrored, flags: faceFlag.reversed }], [])));
+    expect(floatOfBits(reversed.sections.surfaces[11]!)).toBe(1);
+    expect(reversed.sections.faces[4]).toBe(faceFlag.reversed);
     expect([...plane.sections.curves]).toEqual([...sectionsOf([mirrored], []).curves]);
     const cube = cubePart();
     expect(normalizeFrames(cube).sections).toEqual(cube.sections);

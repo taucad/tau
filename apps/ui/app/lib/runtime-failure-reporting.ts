@@ -1,6 +1,7 @@
 import type { RuntimeObservationInput } from '@taucad/telemetry/client';
 import type { ErrorDetails } from '#lib/error-details.js';
 import { reportUiError } from '#lib/error-reporting.js';
+import type { RuntimeOperationId } from '@taucad/runtime/types';
 
 /*
  * Kernel attempts that end in a failure of the runtime rather than of the model (SB4): `terminated`, `timed-out` and
@@ -26,7 +27,8 @@ const runtimePhases: ReadonlySet<string> = new Set([
 ]);
 
 /** A settled attempt as the client emits it: the shared input shape, plus the fields only the runtime's own carries. */
-type ObservedAttempt = RuntimeObservationInput & Readonly<{ operationId?: string; issues?: readonly string[] }>;
+type ObservedAttempt = RuntimeObservationInput &
+  Readonly<{ operationId?: RuntimeOperationId; issues?: readonly string[] }>;
 
 /** A kernel attempt the runtime could not complete: terminated, timed out or discarded. */
 export class RuntimeAttemptFailure extends Error {

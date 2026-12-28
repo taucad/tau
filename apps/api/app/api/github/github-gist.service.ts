@@ -14,6 +14,7 @@ import { BetterAuthService } from '@taucad/api-auth';
 import { DatabaseService } from '@taucad/api-database';
 import { account, githubGistPreference } from '@taucad/api-database/schema';
 import type { Environment } from '@taucad/api-core';
+import type { UserId } from '@taucad/types/user-id';
 
 const artifactLimit = 921_600;
 const filenames = ['tau-project.zip.base64url', 'tau-project.jwe'] as const;
@@ -51,7 +52,7 @@ export class GithubGistService {
     private readonly config: ConfigService<Environment, true>,
   ) {}
 
-  public async capability(userId: string, headers: Headers): Promise<GistCapability> {
+  public async capability(userId: UserId, headers: Headers): Promise<GistCapability> {
     const preference = await this.database.database.query.githubGistPreference.findFirst({
       where: eq(githubGistPreference.userId, userId),
     });
@@ -78,7 +79,7 @@ export class GithubGistService {
     }
   }
 
-  public async setEnabled(userId: string, headers: Headers, enabled: boolean): Promise<{ enabled: boolean }> {
+  public async setEnabled(userId: UserId, headers: Headers, enabled: boolean): Promise<{ enabled: boolean }> {
     if (enabled) {
       const credential = await this.credential(userId, headers);
       if (!credential?.scopes.includes('gist')) {
@@ -93,7 +94,7 @@ export class GithubGistService {
   }
 
   public async mutate(
-    userId: string,
+    userId: UserId,
     headers: Headers,
     input: { action: 'create' | 'update' | 'delete'; id?: string; revision?: string; payload?: unknown },
   ): Promise<GistMutationResult | undefined> {

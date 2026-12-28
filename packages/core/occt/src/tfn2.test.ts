@@ -176,7 +176,7 @@ describe('decodeTfn2Part on the golden box buffer', () => {
     expect(part.ids).toEqual({ kernel: kernelIds, mesh });
   });
 
-  it('normalises a left-handed frame', () => {
+  it('normalises the left-handed frame of a plane, which keeps its reversed flag', () => {
     const bytes = golden();
     const surfaces = getWord(bytes, 6);
     const shadows = getWord(bytes, 26);
@@ -188,7 +188,7 @@ describe('decodeTfn2Part on the golden box buffer', () => {
     }
     const after = decoded(bytes).part;
     expect([...after.sections.surfaces.subarray(0, 12)]).toEqual([...before.sections.surfaces.subarray(0, 12)]);
-    expect(after.sections.faces[4]).not.toBe(before.sections.faces[4]);
+    expect([...after.sections.faces]).toEqual([...before.sections.faces]);
   });
 });
 

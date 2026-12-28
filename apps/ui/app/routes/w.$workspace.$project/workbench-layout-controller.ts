@@ -6,6 +6,8 @@
  */
 /* oxlint-disable typescript/no-restricted-types -- Checked filesystem absence uses null. */
 import type { ViewerNode, WorkbenchLaneNode, WorkbenchLayout, WorkbenchTab } from '@taucad/workbench';
+import type { LayoutDigest } from '#workbench-records/workbench-layout.machine.js';
+import { contentDigestSchema } from '@taucad/cache-core';
 import { workbenchPaths } from '@taucad/workbench';
 import type { CheckedFileWriteResult } from '@taucad/types';
 import type { ActorOptions, AnyActorLogic } from 'xstate';
@@ -21,13 +23,13 @@ import { createRecordSyncMachine } from '#workbench-records/record-sync.machine.
 export type WorkbenchLayoutSnapshot = Readonly<{
   layout: WorkbenchLayout;
   refused: ReadonlyArray<Readonly<{ tab: WorkbenchTab; reason: 'debug-only' }>>;
-  layoutDigest: `sha256:${string}` | 'missing';
+  layoutDigest: LayoutDigest;
   /** Fingerprint of the existing device rollback slot, not call-specific history. */
   restoreTarget?: string;
   restoreUnavailable?: string;
   restoring?: boolean;
   /** The layout revision this page acknowledged on screen (rule 4); absent while unknown, as while no adapter is attached. */
-  appliedDigest?: `sha256:${string}` | 'missing';
+  appliedDigest?: LayoutDigest;
   /** The latest restore notice for the page's live region. */
   notice?: Readonly<{ text: string; version: number }>;
 }>;
@@ -37,7 +39,7 @@ export type WorkbenchLayoutController = Readonly<{
   snapshot: () => WorkbenchLayoutSnapshot | undefined;
   subscribe: (listener: () => void) => () => void;
   restorePreviousArrangement: (
-    expected: Readonly<{ layoutDigest: string; target: string; eligible: () => boolean }>,
+    expected: Readonly<{ layoutDigest: LayoutDigest; target: string; eligible: () => boolean }>,
   ) => Promise<boolean>;
   registerViewer: (apply: (node: ViewerNode, applied: () => void) => void) => () => void;
   /**
@@ -89,7 +91,7 @@ type LayoutState = Readonly<{
   layout: WorkbenchLayout | undefined;
   bytes: Uint8Array<ArrayBuffer> | null;
   refusal: { code: 'INVALID_RECORD' | 'NEWER_RECORD'; message: string } | undefined;
-  digest: `sha256:${string}` | 'missing';
+  digest: LayoutDigest;
 }>;
 
 /** The trees and lane flags of a layout one person changed. */
@@ -175,7 +177,8 @@ export function createWorkbenchLayoutStore(
     if (disposed) {
       return;
     }
-    const digest = snapshot.bytes === null ? 'missing' : (`sha256:${digestHex('sha256', snapshot.bytes)}` as const);
+    const digest =
+      snapshot.bytes === null ? 'missing' : contentDigestSchema.parse(`sha256:${digestHex('sha256', snapshot.bytes)}`);
     state = { layout: snapshot.record ?? state.layout, bytes: snapshot.bytes, refusal: snapshot.refusal, digest };
     observed = true;
     input.onChange(state, origin === 'own' ? 'write' : 'read', patch);

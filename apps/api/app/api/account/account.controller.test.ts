@@ -86,6 +86,23 @@ describe('AccountController', () => {
     });
   });
 
+  it.each(['has%20space%2Fslash', '%C3%A9'])(
+    'should answer the sign-in name %s, which no session has, as an unknown sign-in',
+    async (signInId) => {
+      await withApp('web', async (app, service) => {
+        service.revokeDesktopSignIn.mockResolvedValue(false);
+
+        const response = await app.inject({
+          method: 'POST',
+          url: `/v1/account/desktop-sign-ins/${signInId}/revoke`,
+        });
+
+        expect(response.statusCode).toBe(404);
+        expect(response.json()).toMatchObject({ code: 'DESKTOP_SIGN_IN_NOT_FOUND' });
+      });
+    },
+  );
+
   it('should refuse sign-in management to Tau Desktop', async () => {
     await withApp('desktop', async (app, service) => {
       const list = await app.inject({ method: 'GET', url: '/v1/account/desktop-sign-ins' });

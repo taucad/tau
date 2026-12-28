@@ -7,13 +7,16 @@
 import { z } from 'zod';
 
 import { commandAnswerSchema } from '#wire/commands.schema.js';
-import { commandIdSchema } from '#wire/ids.js';
+import { agentWorkerIdSchema, commandIdSchema } from '#wire/ids.js';
+import type { AgentWorkerId, CommandId } from '#wire/ids.js';
+import { readStored } from '@taucad/ids';
 import { chatIdSchema } from '@taucad/project-core/chat-id';
 import type { CommandAnswer, HostCommand } from '#wire/commands.schema.js';
 import { sourceLiveEventSchema, readAnswerSchema, readRequestSchema } from '#wire/frames.schema.js';
 import type { SourceLiveEvent } from '#waist/ports.js';
 import type { ReadAnswer, ReadRequest } from '#wire/frames.schema.js';
 import type { ChatId } from '@taucad/project-core/chat-id';
+import { storedCommandIdSchema } from '#wire/stored-ids.js';
 
 /** The envelope every build reads. @internal */
 export const leadershipFrameSchema = z.looseObject({
@@ -24,7 +27,7 @@ export const leadershipFrameSchema = z.looseObject({
   kind: z.string().min(1),
   chatId: chatIdSchema,
   /** The worker's `tabId` (RH-R5). */
-  sender: z.string().min(1),
+  sender: agentWorkerIdSchema,
   /** The sender's integer term epoch (D5); for `cmd` and `es`, the epoch the frame addresses. */
   epoch: z.number().int().nonnegative(),
   body: z.unknown(),
@@ -40,16 +43,16 @@ const bodies = {
   hb: z.looseObject({ state: z.enum(['leading', 'released']) }),
   /* The command is the holder's own to read: an unreadable one is answered `COMMAND_UNREADABLE` (SC-R4). */
   cmd: z.looseObject({ corr, commandId: commandIdSchema, type: z.string().min(1), payload: z.unknown() }),
-  ans: z.looseObject({ to: z.string().min(1), corr, answer: commandAnswerSchema }),
+  ans: z.looseObject({ to: agentWorkerIdSchema, corr, answer: commandAnswerSchema }),
   es: z.looseObject({ corr, request: readRequestSchema }),
-  en: z.looseObject({ to: z.string().min(1), corr, answer: readAnswerSchema }),
+  en: z.looseObject({ to: agentWorkerIdSchema, corr, answer: readAnswerSchema }),
   live: z.looseObject({ event: sourceLiveEventSchema }),
   /* A relaying worker's ask for the holder's tail (chat reconnect D7), answered by `lt` to its sender. */
   ls: z.looseObject({ corr }),
   /* Only `to` is read before the frame is known to be this worker's: another worker's tail is not parsed. */
-  ltTo: z.looseObject({ to: z.string().min(1) }),
+  ltTo: z.looseObject({ to: agentWorkerIdSchema }),
   lt: z.looseObject({
-    to: z.string().min(1),
+    to: agentWorkerIdSchema,
     corr,
     events: z.array(sourceLiveEventSchema),
     withheldInputs: z.array(z.string()),
@@ -58,36 +61,43 @@ const bodies = {
 
 /** A frame this build understood, or why it did not. @internal */
 export type LeadershipMessage =
-  | Readonly<{ kind: 'hb'; sender: string; epoch: number; state: 'leading' | 'released'; foreign: boolean }>
-  | Readonly<{ kind: 'cmd'; sender: string; epoch: number; corr: string; command: HostCommand; foreign: false }>
+  | Readonly<{ kind: 'hb'; sender: AgentWorkerId; epoch: number; state: 'leading' | 'released'; foreign: boolean }>
+  | Readonly<{ kind: 'cmd'; sender: AgentWorkerId; epoch: number; corr: string; command: HostCommand; foreign: false }>
   /**
    * Another build's command (I32): read only for its return address and its key as that build wrote it, which may be
    * an id this build no longer reads (a `req_` key from before run and command ids had their own kinds). It is
    * refused `LEADER_VERSION_MISMATCH`, never run, so the sending tab holds the send rather than giving it up. `key` is
    * that command's `commandId`, unparsed, and absent when it sent none: the refusal then goes by its `corr` alone.
    */
-  | Readonly<{ kind: 'cmd'; sender: string; epoch: number; corr: string; key?: string; foreign: true }>
-  | Readonly<{ kind: 'ans'; sender: string; epoch: number; to: string; corr: string; answer: CommandAnswer }>
-  | Readonly<{ kind: 'es'; sender: string; epoch: number; corr: string; request: ReadRequest; foreign: boolean }>
-  | Readonly<{ kind: 'en'; sender: string; epoch: number; to: string; corr: string; answer: ReadAnswer }>
+  | Readonly<{ kind: 'cmd'; sender: AgentWorkerId; epoch: number; corr: string; key?: string; foreign: true }>
+  | Readonly<{
+      kind: 'ans';
+      sender: AgentWorkerId;
+      epoch: number;
+      to: AgentWorkerId;
+      corr: string;
+      answer: CommandAnswer;
+    }>
+  | Readonly<{ kind: 'es'; sender: AgentWorkerId; epoch: number; corr: string; request: ReadRequest; foreign: boolean }>
+  | Readonly<{ kind: 'en'; sender: AgentWorkerId; epoch: number; to: AgentWorkerId; corr: string; answer: ReadAnswer }>
   /** A live delta of the holder's run, for this worker's subscribers (SC-R15). */
-  | Readonly<{ kind: 'live'; sender: string; epoch: number; event: SourceLiveEvent }>
+  | Readonly<{ kind: 'live'; sender: AgentWorkerId; epoch: number; event: SourceLiveEvent }>
   /** A relaying worker of this build asks the holder for its live tail (D7). */
-  | Readonly<{ kind: 'ls'; sender: string; epoch: number; corr: string }>
+  | Readonly<{ kind: 'ls'; sender: AgentWorkerId; epoch: number; corr: string }>
   /**
    * The holder's answer to this worker's `ls`, posted behind every live frame it had buffered: its tail, and the tool
    * calls whose input deltas a subscriber served from it is not sent (D7).
    */
   | Readonly<{
       kind: 'lt';
-      sender: string;
+      sender: AgentWorkerId;
       epoch: number;
       corr: string;
       events: readonly SourceLiveEvent[];
       withheldInputs: readonly string[];
     }>
-  /** A `cmd` whose body this build cannot read: still answered (I15), with its return address if it has one. */
-  | Readonly<{ kind: 'unreadable'; sender: string; epoch: number; corr?: string; commandId?: string }>;
+  /** A `cmd` whose body this build cannot read: still answered (I15), with its return address and its key if it has them. */
+  | Readonly<{ kind: 'unreadable'; sender: AgentWorkerId; epoch: number; corr?: string; commandId?: CommandId }>;
 
 /**
  * Parse one frame for a chat, as this build reads it.
@@ -100,7 +110,7 @@ export type LeadershipMessage =
  */
 export const parseLeadershipFrame = (
   value: unknown,
-  self: Readonly<{ chatId: ChatId; sender: string; wire: number; build: string }>,
+  self: Readonly<{ chatId: ChatId; sender: AgentWorkerId; wire: number; build: string }>,
 ): LeadershipMessage | undefined => {
   const envelope = leadershipFrameSchema.safeParse(value).data;
   if (envelope === undefined || envelope.chatId !== self.chatId || envelope.sender === self.sender) {
@@ -118,19 +128,18 @@ export const parseLeadershipFrame = (
       /* I32: another build's command is only refused, so it is read for its return address and its key as sent. */
       const body = foreign ? undefined : bodies.cmd.safeParse(envelope.body).data;
       if (body === undefined) {
-        const loose = z
-          .looseObject({ corr: corr.optional(), commandId: z.string().optional() })
-          .safeParse(envelope.body).data;
+        const loose = z.looseObject({ corr: corr.optional() }).safeParse(envelope.body).data;
         if (foreign && loose?.corr !== undefined) {
-          const key = loose.commandId === undefined || loose.commandId === '' ? {} : { key: loose.commandId };
-          return { kind: 'cmd', sender, epoch, corr: loose.corr, ...key, foreign };
+          const key = readStored(storedCommandIdSchema, loose['commandId']);
+          return { kind: 'cmd', sender, epoch, corr: loose.corr, ...(key === undefined ? {} : { key }), foreign };
         }
+        const commandId = readStored(commandIdSchema, loose?.['commandId']);
         return {
           kind: 'unreadable',
           sender,
           epoch,
           ...(loose?.corr === undefined ? {} : { corr: loose.corr }),
-          ...(loose?.commandId === undefined ? {} : { commandId: loose.commandId }),
+          ...(commandId === undefined ? {} : { commandId }),
         };
       }
       return {

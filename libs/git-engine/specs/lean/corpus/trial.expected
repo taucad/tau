@@ -1,0 +1,353 @@
+//! Runs every rule on the inputs the model was run on. Generated, as `rules.expected` is.
+
+#![allow(clippy::all, clippy::pedantic, clippy::nursery)]
+
+use tau_git_rules::*;
+
+fn mix(sum: u64, value: u64) -> u64 {
+    (sum * 1000003 + value + 1) % 2147483647
+}
+
+#[test]
+fn the_rust_answers_as_the_model_does() {
+    let mut answers = String::new();
+    let mut sum = 0;
+    for n in 0..8192_usize {
+        let mut rest = n;
+        let i0 = [false, true][rest % 2];
+        rest /= 2;
+        let i1 = [false, true][rest % 2];
+        rest /= 2;
+        let i2 = [false, true][rest % 2];
+        rest /= 2;
+        let i3 = [false, true][rest % 2];
+        rest /= 2;
+        let i4 = [false, true][rest % 2];
+        rest /= 2;
+        let i5 = [false, true][rest % 2];
+        rest /= 2;
+        let i6 = [false, true][rest % 2];
+        rest /= 2;
+        let i7 = [false, true][rest % 2];
+        rest /= 2;
+        let i8 = [false, true][rest % 2];
+        rest /= 2;
+        let i9 = [false, true][rest % 2];
+        rest /= 2;
+        let i10 = [false, true][rest % 2];
+        rest /= 2;
+        let i11 = [false, true][rest % 2];
+        rest /= 2;
+        let i12 = [false, true][rest % 2];
+        rest /= 2;
+        assert_eq!(rest, 0);
+        let answer = admit_ref(RefFacts { pushable: i0, removes: i1, is_new: i2, expected: i3, forward: i4, present: i5, log: i6, grows: i7, conflict_space: i8, conflict_name: i9, undecided: i10, numbered: i11, number_free: i12 });
+        sum = mix(sum, answer as u64);
+    }
+    answers.push_str(&format!("admit_ref 8192 {sum}\n"));
+    let mut sum = 0;
+    for n in 0..100_usize {
+        let mut rest = n;
+        let i0 = [Verdict::Accept, Verdict::NotPushable, Verdict::Removal, Verdict::Stale, Verdict::NotForward, Verdict::Missing, Verdict::Rewritten, Verdict::ConflictName, Verdict::Undecided, Verdict::NumberTaken][rest % 10];
+        rest /= 10;
+        let i1 = [Verdict::Accept, Verdict::NotPushable, Verdict::Removal, Verdict::Stale, Verdict::NotForward, Verdict::Missing, Verdict::Rewritten, Verdict::ConflictName, Verdict::Undecided, Verdict::NumberTaken][rest % 10];
+        rest /= 10;
+        assert_eq!(rest, 0);
+        let answer = admit_next(i0, i1);
+        sum = mix(sum, answer as u64);
+    }
+    answers.push_str(&format!("admit_next 100 {sum}\n"));
+    let mut sum = 0;
+    for n in 0..1024_usize {
+        let mut rest = n;
+        let i0 = [0, 1, 2, 5][rest % 4];
+        rest /= 4;
+        let i1 = [0, 1, 2, 5][rest % 4];
+        rest /= 4;
+        let i2 = [0, 1, 2, 5][rest % 4];
+        rest /= 4;
+        let i3 = [0, 1, 2, 5][rest % 4];
+        rest /= 4;
+        let i4 = [0, 1, 2, 5][rest % 4];
+        rest /= 4;
+        assert_eq!(rest, 0);
+        let answer = admit_size(SizeFacts { largest_file: i0, file_limit: i1, incoming: i2, plan_left: i3, repository_left: i4 });
+        sum = mix(sum, answer as u64);
+    }
+    answers.push_str(&format!("admit_size 1024 {sum}\n"));
+    let mut sum = 0;
+    for n in 0..64_usize {
+        let mut rest = n;
+        let i0 = [0, 1, 2, 5][rest % 4];
+        rest /= 4;
+        let i1 = [0, 1, 2, 5][rest % 4];
+        rest /= 4;
+        let i2 = [0, 1, 2, 5][rest % 4];
+        rest /= 4;
+        assert_eq!(rest, 0);
+        let answer = in_time(i0, i1, i2);
+        sum = mix(sum, answer as u64);
+    }
+    answers.push_str(&format!("in_time 64 {sum}\n"));
+    let mut sum = 0;
+    for n in 0..1024_usize {
+        let mut rest = n;
+        let i0 = [Phase::Idle, Phase::Storing, Phase::Writing, Phase::Checking][rest % 4];
+        rest /= 4;
+        let i1 = [0, 1, 2, 5][rest % 4];
+        rest /= 4;
+        let i2 = [0, 1, 2, 5][rest % 4];
+        rest /= 4;
+        let i3 = [0, 1, 2, 5][rest % 4];
+        rest /= 4;
+        let i4 = [0, 1, 2, 5][rest % 4];
+        rest /= 4;
+        assert_eq!(rest, 0);
+        let answer = write_or_stop(Writer { phase: i0, left: i1, started: i2 }, i3, i4);
+        sum = mix(sum, answer.next.phase as u64);
+        sum = mix(sum, answer.next.left as u64);
+        sum = mix(sum, answer.next.started as u64);
+        sum = mix(sum, answer.effect as u64);
+    }
+    answers.push_str(&format!("write_or_stop 1024 {sum}\n"));
+    let mut sum = 0;
+    for n in 0..32768_usize {
+        let mut rest = n;
+        let i0 = [Phase::Idle, Phase::Storing, Phase::Writing, Phase::Checking][rest % 4];
+        rest /= 4;
+        let i1 = [0, 1, 2, 5][rest % 4];
+        rest /= 4;
+        let i2 = [0, 1, 2, 5][rest % 4];
+        rest /= 4;
+        let i3 = [WriterEvent::Admitted, WriterEvent::Stored, WriterEvent::StoreFailed, WriterEvent::Won, WriterEvent::Lost, WriterEvent::NoAnswer, WriterEvent::SawOurs, WriterEvent::SawAnother][rest % 8];
+        rest /= 8;
+        let i4 = [0, 1, 2, 5][rest % 4];
+        rest /= 4;
+        let i5 = [0, 1, 2, 5][rest % 4];
+        rest /= 4;
+        let i6 = [0, 1, 2, 5][rest % 4];
+        rest /= 4;
+        assert_eq!(rest, 0);
+        let answer = writer_step(Writer { phase: i0, left: i1, started: i2 }, i3, i4, i5, i6);
+        sum = mix(sum, answer.next.phase as u64);
+        sum = mix(sum, answer.next.left as u64);
+        sum = mix(sum, answer.next.started as u64);
+        sum = mix(sum, answer.effect as u64);
+    }
+    answers.push_str(&format!("writer_step 32768 {sum}\n"));
+    let mut sum = 0;
+    for n in 0..4096_usize {
+        let mut rest = n;
+        let i0 = [false, true][rest % 2];
+        rest /= 2;
+        let i1 = [false, true][rest % 2];
+        rest /= 2;
+        let i2 = [0, 1, 2, 5][rest % 4];
+        rest /= 4;
+        let i3 = [0, 1, 2, 5][rest % 4];
+        rest /= 4;
+        let i4 = [0, 1, 2, 5][rest % 4];
+        rest /= 4;
+        let i5 = [0, 1, 2, 5][rest % 4];
+        rest /= 4;
+        let i6 = [0, 1, 2, 5][rest % 4];
+        rest /= 4;
+        assert_eq!(rest, 0);
+        let answer = may_delete(i0, i1, i2, i3, i4, i5, i6);
+        sum = mix(sum, answer as u64);
+    }
+    answers.push_str(&format!("may_delete 4096 {sum}\n"));
+    let mut sum = 0;
+    for n in 0..16_usize {
+        let mut rest = n;
+        let i0 = [0, 1, 2, 5][rest % 4];
+        rest /= 4;
+        let i1 = [0, 1, 2, 5][rest % 4];
+        rest /= 4;
+        assert_eq!(rest, 0);
+        let answer = join_pack(i0, i1);
+        sum = mix(sum, answer as u64);
+    }
+    answers.push_str(&format!("join_pack 16 {sum}\n"));
+    let mut sum = 0;
+    for n in 0..4_usize {
+        let mut rest = n;
+        let i0 = [false, true][rest % 2];
+        rest /= 2;
+        let i1 = [false, true][rest % 2];
+        rest /= 2;
+        assert_eq!(rest, 0);
+        let answer = send_pack(i0, i1);
+        sum = mix(sum, answer as u64);
+    }
+    answers.push_str(&format!("send_pack 4 {sum}\n"));
+    let mut sum = 0;
+    for n in 0..1152_usize {
+        let mut rest = n;
+        let i0 = [false, true][rest % 2];
+        rest /= 2;
+        let i1 = [false, true][rest % 2];
+        rest /= 2;
+        let i2 = [false, true][rest % 2];
+        rest /= 2;
+        let i3 = [false, true][rest % 2];
+        rest /= 2;
+        let i4 = [false, true][rest % 2];
+        rest /= 2;
+        let i5 = [false, true][rest % 2];
+        rest /= 2;
+        let i6 = [false, true][rest % 2];
+        rest /= 2;
+        let i7 = [Net::Idle, Net::Sending, Net::Fetching][rest % 3];
+        rest /= 3;
+        let i8 = [Landing::None, Landing::Ready, Landing::Noted][rest % 3];
+        rest /= 3;
+        assert_eq!(rest, 0);
+        let answer = decide(Device { live: i0, unsaved: i1, unrecorded: i2, busy: i3, ahead: i4, sent_newest: i5, behind: i6, net: i7, landing: i8 });
+        sum = mix(sum, answer as u64);
+    }
+    answers.push_str(&format!("decide 1152 {sum}\n"));
+    let mut sum = 0;
+    for n in 0..1152_usize {
+        let mut rest = n;
+        let i0 = [false, true][rest % 2];
+        rest /= 2;
+        let i1 = [false, true][rest % 2];
+        rest /= 2;
+        let i2 = [false, true][rest % 2];
+        rest /= 2;
+        let i3 = [false, true][rest % 2];
+        rest /= 2;
+        let i4 = [false, true][rest % 2];
+        rest /= 2;
+        let i5 = [false, true][rest % 2];
+        rest /= 2;
+        let i6 = [false, true][rest % 2];
+        rest /= 2;
+        let i7 = [Net::Idle, Net::Sending, Net::Fetching][rest % 3];
+        rest /= 3;
+        let i8 = [Landing::None, Landing::Ready, Landing::Noted][rest % 3];
+        rest /= 3;
+        assert_eq!(rest, 0);
+        let answer = may_save(Device { live: i0, unsaved: i1, unrecorded: i2, busy: i3, ahead: i4, sent_newest: i5, behind: i6, net: i7, landing: i8 });
+        sum = mix(sum, answer as u64);
+    }
+    answers.push_str(&format!("may_save 1152 {sum}\n"));
+    let mut sum = 0;
+    for n in 0..21888_usize {
+        let mut rest = n;
+        let i0 = [false, true][rest % 2];
+        rest /= 2;
+        let i1 = [false, true][rest % 2];
+        rest /= 2;
+        let i2 = [false, true][rest % 2];
+        rest /= 2;
+        let i3 = [false, true][rest % 2];
+        rest /= 2;
+        let i4 = [false, true][rest % 2];
+        rest /= 2;
+        let i5 = [false, true][rest % 2];
+        rest /= 2;
+        let i6 = [false, true][rest % 2];
+        rest /= 2;
+        let i7 = [Net::Idle, Net::Sending, Net::Fetching][rest % 3];
+        rest /= 3;
+        let i8 = [Landing::None, Landing::Ready, Landing::Noted][rest % 3];
+        rest /= 3;
+        let i9 = [DeviceEvent::Edited, DeviceEvent::Saved, DeviceEvent::BusyBegan, DeviceEvent::BusyEnded, DeviceEvent::Recorded, DeviceEvent::SendStarted, DeviceEvent::SendDone, DeviceEvent::SendRefused, DeviceEvent::SendLost, DeviceEvent::News, DeviceEvent::FetchStarted, DeviceEvent::FetchedNothing, DeviceEvent::FetchedNewer, DeviceEvent::FetchFailed, DeviceEvent::TargetNoted, DeviceEvent::Landed, DeviceEvent::LandedMerge, DeviceEvent::Paused, DeviceEvent::Resumed][rest % 19];
+        rest /= 19;
+        assert_eq!(rest, 0);
+        let answer = device_step(Device { live: i0, unsaved: i1, unrecorded: i2, busy: i3, ahead: i4, sent_newest: i5, behind: i6, net: i7, landing: i8 }, i9);
+        sum = mix(sum, answer.live as u64);
+        sum = mix(sum, answer.unsaved as u64);
+        sum = mix(sum, answer.unrecorded as u64);
+        sum = mix(sum, answer.busy as u64);
+        sum = mix(sum, answer.ahead as u64);
+        sum = mix(sum, answer.sent_newest as u64);
+        sum = mix(sum, answer.behind as u64);
+        sum = mix(sum, answer.net as u64);
+        sum = mix(sum, answer.landing as u64);
+    }
+    answers.push_str(&format!("device_step 21888 {sum}\n"));
+    let mut sum = 0;
+    for n in 0..1152_usize {
+        let mut rest = n;
+        let i0 = [false, true][rest % 2];
+        rest /= 2;
+        let i1 = [false, true][rest % 2];
+        rest /= 2;
+        let i2 = [false, true][rest % 2];
+        rest /= 2;
+        let i3 = [false, true][rest % 2];
+        rest /= 2;
+        let i4 = [false, true][rest % 2];
+        rest /= 2;
+        let i5 = [false, true][rest % 2];
+        rest /= 2;
+        let i6 = [false, true][rest % 2];
+        rest /= 2;
+        let i7 = [Net::Idle, Net::Sending, Net::Fetching][rest % 3];
+        rest /= 3;
+        let i8 = [Landing::None, Landing::Ready, Landing::Noted][rest % 3];
+        rest /= 3;
+        assert_eq!(rest, 0);
+        let answer = on_deleted(Device { live: i0, unsaved: i1, unrecorded: i2, busy: i3, ahead: i4, sent_newest: i5, behind: i6, net: i7, landing: i8 });
+        sum = mix(sum, answer as u64);
+    }
+    answers.push_str(&format!("on_deleted 1152 {sum}\n"));
+    let mut sum = 0;
+    for n in 0..4096_usize {
+        let mut rest = n;
+        let i0 = [false, true][rest % 2];
+        rest /= 2;
+        let i1 = [false, true][rest % 2];
+        rest /= 2;
+        let i2 = [false, true][rest % 2];
+        rest /= 2;
+        let i3 = [false, true][rest % 2];
+        rest /= 2;
+        let i4 = [0, 1, 2, 5][rest % 4];
+        rest /= 4;
+        let i5 = [0, 1, 2, 5][rest % 4];
+        rest /= 4;
+        let i6 = [0, 1, 2, 5][rest % 4];
+        rest /= 4;
+        let i7 = [0, 1, 2, 5][rest % 4];
+        rest /= 4;
+        assert_eq!(rest, 0);
+        let answer = seal_due(i0, i1, i2, i3, i4, i5, i6, i7);
+        sum = mix(sum, answer as u64);
+    }
+    answers.push_str(&format!("seal_due 4096 {sum}\n"));
+    let mut sum = 0;
+    for n in 0..432_usize {
+        let mut rest = n;
+        let i0 = [Form::None, Form::Unread, Form::Invalid, Form::Valid][rest % 4];
+        rest /= 4;
+        let i1 = [Key::Trusted, Key::Removed, Key::Unknown][rest % 3];
+        rest /= 3;
+        let i2 = [Form::None, Form::Unread, Form::Invalid, Form::Valid][rest % 4];
+        rest /= 4;
+        let i3 = [Key::Trusted, Key::Removed, Key::Unknown][rest % 3];
+        rest /= 3;
+        let i4 = [Covers::No, Covers::Same, Covers::OtherContent][rest % 3];
+        rest /= 3;
+        assert_eq!(rest, 0);
+        let answer = show_signature(SignatureFacts { classical_form: i0, classical_key: i1, seal_form: i2, seal_key: i3, covers: i4 });
+        sum = mix(sum, answer as u64);
+    }
+    answers.push_str(&format!("show_signature 432 {sum}\n"));
+    let mut sum = 0;
+    for n in 0..4_usize {
+        let mut rest = n;
+        let i0 = [false, true][rest % 2];
+        rest /= 2;
+        let i1 = [false, true][rest % 2];
+        rest /= 2;
+        assert_eq!(rest, 0);
+        let answer = open_link(i0, i1);
+        sum = mix(sum, answer as u64);
+    }
+    answers.push_str(&format!("open_link 4 {sum}\n"));
+    assert_eq!(answers, include_str!("answers.expected"));
+}

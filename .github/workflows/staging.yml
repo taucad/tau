@@ -305,6 +305,28 @@ jobs:
       prebuilt: true
     secrets: inherit
 
+  # The Rust Git server (`tau-git-staging`, Tau Brain
+  # research/rev0-git-persistence-charter.md W8): the `git-server` project, listed by the
+  # plan once it carries the `deploy:staging` tag. It has its own Dockerfile, so this job
+  # builds it rather than `fly-images.yml`. No deploy waits for it: `tau-api` sends it
+  # nothing until repositories move (W9), which then puts it before the API deploy as
+  # `deploy-storage-staging` is.
+  # `needs.plan.result` stays before `fromJSON`; see `deploy-api-staging`.
+  deploy-git-server-staging:
+    name: Deploy git-server (Staging)
+    needs: [plan, ci]
+    if: >-
+      !cancelled() && needs.plan.result == 'success' && contains(fromJSON(needs.plan.outputs.deploy-apps), 'git-server') &&
+      needs.ci.outputs.workspace == 'success' && needs.ci.outputs.affected == 'success'
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/deploy.yml
+    with:
+      environment: staging
+      app: git-server
+    secrets: inherit
+
   # The private maintenance app (`tau-maintenance-staging`, north star DC4): the
   # `maintenance` project, whose code is `api`'s maintenance command (implicit
   # dependency), so the plan lists it whenever `api` or its Fly configs change. It

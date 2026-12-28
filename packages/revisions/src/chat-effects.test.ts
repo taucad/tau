@@ -1,15 +1,17 @@
+import type { RecordDeviceId } from '@taucad/project-core/record-device-id';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { NodeFsProvider } from '@taucad/filesystem/backend/node';
-import { revisionId } from '#algorithms/index.js';
+import { ImmutableRevisionTree, revisionId } from '#algorithms/index.js';
 import { createMemoryProvider } from '@taucad/filesystem/backend';
 import type { RevisionPort } from '#revision-port.js';
 import { createChatEffects } from '#chat-effects.js';
+import { chatSegmentPath } from '#chat-ref.js';
 import { createIsomorphicGitRevisionPort } from '#isomorphic-git-adapter.js';
-import { testIdentity } from '#test/identity.js';
-import { exampleChatId, exampleProjectId } from '#test/example-ids.js';
+import { recordedBy, testIdentity } from '#test/identity.js';
+import { exampleChatId, exampleProjectId, exampleRecordDeviceId, exampleHostDeviceId } from '#test/example-ids.js';
 
 const roots: string[] = [];
 afterAll(async () => {
@@ -32,7 +34,10 @@ const setup = async () => {
     deviceId: undefined,
     identity: testIdentity,
     onChatsProjected: undefined,
-    recordDevices: { deviceFor: async () => 'test-device', ownDevices: async () => new Set<string>() },
+    recordDevices: {
+      deviceFor: async () => exampleRecordDeviceId('test-device'),
+      ownDevices: async () => new Set<RecordDeviceId>(),
+    },
     now: () => 0,
   });
   return { push, effects };
@@ -107,10 +112,13 @@ describe('chat recovery cancellation', () => {
     const effects = createChatEffects({
       port,
       recordsFileSystem: async () => filesystem,
-      deviceId: () => 'device',
+      deviceId: () => exampleHostDeviceId('device'),
       identity: testIdentity,
       onChatsProjected: undefined,
-      recordDevices: { deviceFor: async () => 'device', ownDevices: async () => new Set(['device']) },
+      recordDevices: {
+        deviceFor: async () => exampleRecordDeviceId('device'),
+        ownDevices: async () => new Set([exampleRecordDeviceId('device')]),
+      },
       now: () => 0,
     });
     await expect(
@@ -126,6 +134,66 @@ describe('chat recovery cancellation', () => {
     expect(fetch).toHaveBeenCalledOnce();
     expect(readRef).not.toHaveBeenCalled();
     expect(push).not.toHaveBeenCalled();
+  });
+});
+
+describe('chat projection', () => {
+  /* Hosts named their chat segments after themselves before record devices did, and those segments are still on the
+   * remotes: this host's own is never projected back over its live log, and another host's is read as before. */
+  it("keeps a segment this host named before record devices its own, and reads another host's", async () => {
+    /* In memory: a host id is `<host name>:<user>`, and Windows allows no colon in a file name. */
+    const unchecked = async (): Promise<never> => {
+      throw new Error('Projecting a chat makes no checked write.');
+    };
+    const filesystem = Object.assign(await createMemoryProvider(), {
+      writeFileChecked: unchecked,
+      deleteFileChecked: unchecked,
+    });
+    await filesystem.mkdir('.tau/chats/example', { recursive: true });
+    await filesystem.writeFile('.tau/chats/example/events.jsonl', 'live and growing\n');
+    const base = createIsomorphicGitRevisionPort({ filesystem });
+    const [ours, theirs] = ['workshop.local:ada', 'laptop.local:ada'].map((host) => chatSegmentPath(host));
+    const stored = await base.writeRevision({
+      parents: [],
+      tree: new ImmutableRevisionTree([
+        [ours!, 'written here\n'],
+        [theirs!, 'written there\n'],
+      ]),
+      provenance: { source: 'user', ...recordedBy('ada'), createdAt: 0 },
+      summary: { generated: 'Chat example' },
+    });
+    const head = revisionId(stored.commitId);
+    const tracking = 'refs/remotes/origin/tau/chats/example';
+    await base.updateRef({ name: tracking, expectedHead: undefined, head });
+    const effects = createChatEffects({
+      port: {
+        ...base,
+        listRemoteRefs: async () => [{ name, head }],
+        fetch: async () => ({ refs: [{ name: tracking, head }] }),
+        push: async () => ({ refs: [] }),
+      },
+      recordsFileSystem: async () => filesystem,
+      deviceId: () => exampleHostDeviceId('workshop.local:ada'),
+      identity: testIdentity,
+      onChatsProjected: undefined,
+      recordDevices: {
+        deviceFor: async () => exampleRecordDeviceId('device'),
+        ownDevices: async () => new Set([exampleRecordDeviceId('device')]),
+      },
+      now: () => 0,
+    });
+
+    await effects.replayRejectedChat({
+      chatId: exampleChatId('example'),
+      name,
+      remote: 'origin',
+      signal: new AbortController().signal,
+      syncChats: true,
+      refusal: 'fetch first',
+    });
+
+    expect(await filesystem.exists(`.tau/chats/example/${ours!}`)).toBe(false);
+    expect(await filesystem.readFile(`.tau/chats/example/${theirs!}`, 'utf8')).toBe('written there\n');
   });
 });
 
@@ -145,10 +213,13 @@ describe('chat recording', () => {
     const effects = createChatEffects({
       port: createIsomorphicGitRevisionPort({ filesystem }),
       recordsFileSystem: async () => filesystem,
-      deviceId: () => 'device',
+      deviceId: () => exampleHostDeviceId('device'),
       identity: testIdentity,
       onChatsProjected: undefined,
-      recordDevices: { deviceFor: async () => 'device', ownDevices: async () => new Set(['device']) },
+      recordDevices: {
+        deviceFor: async () => exampleRecordDeviceId('device'),
+        ownDevices: async () => new Set([exampleRecordDeviceId('device')]),
+      },
       now: () => 0,
     });
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);

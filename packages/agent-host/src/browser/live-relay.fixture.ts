@@ -7,7 +7,7 @@
 
 import { createBrowserChatStore } from '#browser.js';
 import type { BrowserChatStoreOptions } from '#browser.js';
-import { delays, model, projectId } from '#browser/leadership.fixture.js';
+import { delays, model, scopeId } from '#browser/leadership.fixture.js';
 import type { MemoryFileSystem } from '#browser/leadership.fixture.js';
 import type { ExternalAgentPort, ExternalAgentTurn } from '#host/external-agent.js';
 import { fakePlacement } from '#host/tau-agent-host.fixture.js';
@@ -97,7 +97,7 @@ export const relayTab = (
   };
   const launcher = createAgentLauncher({
     chats: createBrowserChatStore({
-      projectId,
+      scopeId,
       tabId,
       build: options.build ?? 'build-1',
       log: { kind: 'provider', fileSystem },
@@ -272,7 +272,7 @@ export const playHolder = (
     generation?: string;
   }>,
 ): PlayedHolder => {
-  const channel = new BroadcastChannel(chatLeadershipNames(projectId, chatId).channel);
+  const channel = new BroadcastChannel(chatLeadershipNames(scopeId, chatId).channel);
   channels.push(channel);
   const asks: HeardAsk[] = [];
   channel.addEventListener(

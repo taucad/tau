@@ -78,10 +78,11 @@ describe('lift on stored traces and native tables', () => {
     expect(get('drinking-glass').result.statistics).toMatchObject({
       vertices: 8,
       linear: 0,
-      newton: 8,
+      // Where a blend meets the wall, a cone.
+      newton: 4,
     });
     expect(get('drinking-glass').result.artifact.solves).toEqual([
-      { kind: 'gauss-newton', iterations: 8, vertices: 8, seed: 'base-vertex' },
+      { kind: 'gauss-newton', iterations: 8, vertices: 4, seed: 'base-vertex' },
     ]);
   });
 
@@ -187,7 +188,8 @@ describe("X2's controls", () => {
     expect(wrong.statistics.facesMatched).toBeLessThan(wrong.statistics.faces);
     expect(wrong.artifact.notLifted['no-rule']).toBeGreaterThan(0);
     expect(wrong.artifact.checked.base.maxWordError).toBeLessThan(liftBaseTolerance);
-    expect(wrong.artifact.slots.some((slot) => slot.reason === 'no-rule')).toBe(true);
+    // The fillet has no face the rules know: what decides it is no longer exact.
+    expect(wrong.artifact.slots.some((slot) => slot.level === 'first-order')).toBe(true);
     for (const { sample, comparison } of compareSamples(wrong.artifact, fixture)) {
       if (sample.same && comparison.failedGuards.length === 0) {
         expect(comparison.failures).toEqual([]);

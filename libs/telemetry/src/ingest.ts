@@ -31,8 +31,8 @@ export const retiredIngestEntrySchema = z.object({ name: z.enum(retiredIngestEnt
 
 /* Agent usage (W36-C). Every string is a bounded label: ids and codes are shape-checked, the rest are enums. */
 
-/** A descriptor's agent id: `tau`, `claude`, `codex`, … @public */
-export const agentIdSchema = z.string().regex(/^[a-z][\d_a-z-]{0,31}$/);
+/** The label an agent's descriptor names it by: `tau`, `claude`, `codex`, … @public */
+export const agentLabelSchema = z.string().regex(/^[a-z][\d_a-z-]{0,31}$/);
 
 /**
  * The agent ids recorded as themselves: Tau's own and the ACP registry's pinned adapters
@@ -234,7 +234,7 @@ const agentSessionEntrySchema = z.object({
   name: z.literal(IngestEntryName.AGENT_SESSION),
   duration: agentDurationSchema,
   detail: z.object({
-    agentId: agentIdSchema,
+    agentId: agentLabelSchema,
     placement: z.enum(agentPlacements),
     /** The refusal's code rides the refused turn entry, so `tau.agent.errors` counts it once. */
     outcome: z.enum(['started', 'ended', 'refused']),
@@ -281,7 +281,7 @@ const agentTurnEntrySchema = z.object({
   name: z.literal(IngestEntryName.AGENT_TURN),
   duration: agentDurationSchema,
   detail: z.object({
-    agentId: agentIdSchema,
+    agentId: agentLabelSchema,
     placement: z.enum(agentPlacements),
     outcome: z.enum(['completed', 'cancelled', 'error', 'refused']),
     errorCode: agentErrorCodeSchema.optional(),
@@ -531,7 +531,7 @@ const kernelAutoResolvedEntrySchema = z.object({
   duration: z.number().nonnegative(),
   detail: z.strictObject({
     hostProfile: z.enum(kernelHostProfiles),
-    agentId: agentIdSchema,
+    agentId: agentLabelSchema,
     kernel: z.enum(kernelIds).optional(),
     /** The project's main already bound a kernel when the turn was admitted. */
     hadOwner: z.boolean(),

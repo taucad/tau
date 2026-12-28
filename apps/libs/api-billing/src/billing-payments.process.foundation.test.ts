@@ -19,6 +19,17 @@ import type {
 import { seedBillingFixturePolicy } from '#testing/billing-policy.fixture.js';
 import { qualifyReloadCustomerLocation } from '#billing-payments.recovery.js';
 import { testUserId } from '@taucad/types/testing/user-id.fixture';
+import { exampleId } from '@taucad/ids/testing';
+import {
+  stripeAccountIdSchema,
+  stripeChargeIdSchema,
+  stripeCustomerIdSchema,
+  stripePaymentIntentIdSchema,
+  stripePaymentMethodIdSchema,
+  stripeProductIdSchema,
+} from '@taucad/billing/stripe-ids';
+import { billingPolicyIdSchema, customerBindingIdSchema } from '@taucad/billing/ledger-ids';
+import { billingOfferIdSchema, billingSubjectIdSchema } from '@taucad/billing/billing-ids';
 
 if (process.env['BILLING_TEST_DATABASE_URL'] === undefined || process.env['BILLING_TEST_OWNED'] === undefined) {
   throw new Error('Use the isolated billing launcher');
@@ -816,11 +827,11 @@ const seedPaidUnfulfilled = async () => {
   const legId = randomUUID();
   const offer: PaymentOfferSnapshot = {
     version: 'payment-offer-v1',
-    policyId: 'process-policy',
-    offerId: 'top-up',
+    policyId: exampleId(billingPolicyIdSchema, 'process-policy'),
+    offerId: exampleId(billingOfferIdSchema, 'top-up'),
     environment: 'development',
-    accountId: base.accountId,
-    stripeAccountId: 'acct_fixture',
+    accountId: exampleId(billingSubjectIdSchema, base.accountId),
+    stripeAccountId: exampleId(stripeAccountIdSchema, 'acct_fixture'),
     livemode: false,
     currency: 'usd',
     principalMinor: '500',
@@ -830,7 +841,7 @@ const seedPaidUnfulfilled = async () => {
     creditAtoms: '5000000',
     ceilingCreditAtoms: null,
     stripePriceId: null,
-    stripeProductId: 'prod_topup',
+    stripeProductId: exampleId(stripeProductIdSchema, 'prod_topup'),
     quantity: 1,
     term: 'one_time',
     taxBasis: 'synthetic_local_zero_tax',
@@ -838,15 +849,15 @@ const seedPaidUnfulfilled = async () => {
   };
   const evidence: PaidPaymentEvidence = {
     version: 'stripe-paid-v1',
-    stripeAccountId: 'acct_fixture',
+    stripeAccountId: exampleId(stripeAccountIdSchema, 'acct_fixture'),
     livemode: false,
-    customerId: customerSearchId,
+    customerId: exampleId(stripeCustomerIdSchema, customerSearchId),
     currency: 'usd',
     principalMinor: '500',
     taxMinor: '0',
     grossMinor: '500',
-    paymentIntentIds: ['pi_process_paid'],
-    chargeIds: ['ch_process_paid'],
+    paymentIntentIds: [exampleId(stripePaymentIntentIdSchema, 'pi_process_paid')],
+    chargeIds: [exampleId(stripeChargeIdSchema, 'ch_process_paid')],
     invoiceId: null,
     subscriptionId: null,
     subscriptionItemId: null,
@@ -917,11 +928,11 @@ const seedSucceededWithoutEvent = async () => {
   const chargeId = `ch_${randomUUID().replaceAll('-', '')}`;
   const offer: PaymentOfferSnapshot = {
     version: 'payment-offer-v1',
-    policyId: 'process-policy',
-    offerId: 'top-up',
+    policyId: exampleId(billingPolicyIdSchema, 'process-policy'),
+    offerId: exampleId(billingOfferIdSchema, 'top-up'),
     environment: 'development',
-    accountId: base.accountId,
-    stripeAccountId: 'acct_fixture',
+    accountId: exampleId(billingSubjectIdSchema, base.accountId),
+    stripeAccountId: exampleId(stripeAccountIdSchema, 'acct_fixture'),
     livemode: false,
     currency: 'usd',
     principalMinor: '500',
@@ -931,11 +942,11 @@ const seedSucceededWithoutEvent = async () => {
     creditAtoms: '5000000',
     ceilingCreditAtoms: null,
     stripePriceId: null,
-    stripeProductId: 'prod_topup',
+    stripeProductId: exampleId(stripeProductIdSchema, 'prod_topup'),
     quantity: 1,
     term: 'one_time',
     taxBasis: 'synthetic_local_zero_tax',
-    paymentMethod: { id: 'pm_process', brand: 'visa', last4: '4242' },
+    paymentMethod: { id: exampleId(stripePaymentMethodIdSchema, 'pm_process'), brand: 'visa', last4: '4242' },
   };
   await database.insert(schema.billingPurchase).values({
     id: purchaseId,
@@ -989,11 +1000,11 @@ const seedPersistedReplacement = async () => {
   const replacementId = randomUUID();
   const offer: PaymentOfferSnapshot = {
     version: 'payment-offer-v1',
-    policyId: 'process-policy',
-    offerId: 'top-up',
+    policyId: exampleId(billingPolicyIdSchema, 'process-policy'),
+    offerId: exampleId(billingOfferIdSchema, 'top-up'),
     environment: 'development',
-    accountId: base.accountId,
-    stripeAccountId: 'acct_fixture',
+    accountId: exampleId(billingSubjectIdSchema, base.accountId),
+    stripeAccountId: exampleId(stripeAccountIdSchema, 'acct_fixture'),
     livemode: false,
     currency: 'usd',
     principalMinor: '500',
@@ -1003,11 +1014,11 @@ const seedPersistedReplacement = async () => {
     creditAtoms: '5000000',
     ceilingCreditAtoms: null,
     stripePriceId: null,
-    stripeProductId: 'prod_topup',
+    stripeProductId: exampleId(stripeProductIdSchema, 'prod_topup'),
     quantity: 1,
     term: 'one_time',
     taxBasis: 'synthetic_local_zero_tax',
-    paymentMethod: { id: 'pm_old', brand: 'visa', last4: '4242' },
+    paymentMethod: { id: exampleId(stripePaymentMethodIdSchema, 'pm_old'), brand: 'visa', last4: '4242' },
   };
   await database.insert(schema.billingPurchase).values({
     id: purchaseId,
@@ -1027,9 +1038,9 @@ const seedPersistedReplacement = async () => {
   const noChargeEvidence: NoChargeEvidence = {
     version: 'stripe-no-charge-v1',
     status: 'canceled',
-    paymentIntentId: 'pi_old',
-    customerId: customerSearchId,
-    stripeAccountId: 'acct_fixture',
+    paymentIntentId: exampleId(stripePaymentIntentIdSchema, 'pi_old'),
+    customerId: exampleId(stripeCustomerIdSchema, customerSearchId),
+    stripeAccountId: exampleId(stripeAccountIdSchema, 'acct_fixture'),
     livemode: false,
     amountReceived: '0',
     amountCapturable: '0',
@@ -1105,11 +1116,11 @@ const seedAttentionManual = async () => {
   const legId = randomUUID();
   const offer: PaymentOfferSnapshot = {
     version: 'payment-offer-v1',
-    policyId: 'process-policy',
-    offerId: 'top-up',
+    policyId: exampleId(billingPolicyIdSchema, 'process-policy'),
+    offerId: exampleId(billingOfferIdSchema, 'top-up'),
     environment: 'development',
-    accountId: base.accountId,
-    stripeAccountId: 'acct_fixture',
+    accountId: exampleId(billingSubjectIdSchema, base.accountId),
+    stripeAccountId: exampleId(stripeAccountIdSchema, 'acct_fixture'),
     livemode: false,
     currency: 'usd',
     principalMinor: '500',
@@ -1119,11 +1130,11 @@ const seedAttentionManual = async () => {
     creditAtoms: '5000000',
     ceilingCreditAtoms: null,
     stripePriceId: null,
-    stripeProductId: 'prod_topup',
+    stripeProductId: exampleId(stripeProductIdSchema, 'prod_topup'),
     quantity: 1,
     term: 'one_time',
     taxBasis: 'synthetic_local_zero_tax',
-    paymentMethod: { id: 'pm_old', brand: 'visa', last4: '4242' },
+    paymentMethod: { id: exampleId(stripePaymentMethodIdSchema, 'pm_old'), brand: 'visa', last4: '4242' },
   };
   await database.insert(schema.billingPurchase).values({
     id: purchaseId,
@@ -1178,11 +1189,11 @@ const seedPreparedManual = async () => {
   const legId = randomUUID();
   const offer: PaymentOfferSnapshot = {
     version: 'payment-offer-v1',
-    policyId: 'process-policy',
-    offerId: 'top-up',
+    policyId: exampleId(billingPolicyIdSchema, 'process-policy'),
+    offerId: exampleId(billingOfferIdSchema, 'top-up'),
     environment: 'development',
-    accountId: base.accountId,
-    stripeAccountId: 'acct_fixture',
+    accountId: exampleId(billingSubjectIdSchema, base.accountId),
+    stripeAccountId: exampleId(stripeAccountIdSchema, 'acct_fixture'),
     livemode: false,
     currency: 'usd',
     principalMinor: '500',
@@ -1192,11 +1203,11 @@ const seedPreparedManual = async () => {
     creditAtoms: '5000000',
     ceilingCreditAtoms: null,
     stripePriceId: null,
-    stripeProductId: 'prod_topup',
+    stripeProductId: exampleId(stripeProductIdSchema, 'prod_topup'),
     quantity: 1,
     term: 'one_time',
     taxBasis: 'stripe_tax',
-    paymentMethod: { id: 'pm_old', brand: 'visa', last4: '4242' },
+    paymentMethod: { id: exampleId(stripePaymentMethodIdSchema, 'pm_old'), brand: 'visa', last4: '4242' },
   };
   await database.insert(schema.billingPurchase).values({
     id: purchaseId,
@@ -1256,9 +1267,9 @@ const seedEnabledReload = async () => {
     .set({ stripeCustomerId: customerId })
     .where(eq(schema.billingStripeCustomer.id, base.bindingId));
   const location = qualifyReloadCustomerLocation({
-    accountId: base.accountId,
-    customerBindingId: base.bindingId,
-    customerId,
+    accountId: exampleId(billingSubjectIdSchema, base.accountId),
+    customerBindingId: exampleId(customerBindingIdSchema, base.bindingId),
+    customerId: exampleId(stripeCustomerIdSchema, customerId),
     livemode: false,
     customer: {
       id: customerId,
@@ -1274,11 +1285,11 @@ const seedEnabledReload = async () => {
   const consentId = randomUUID();
   const offer: PaymentOfferSnapshot = {
     version: 'payment-offer-v1',
-    policyId: 'process-policy',
-    offerId: 'top-up',
+    policyId: exampleId(billingPolicyIdSchema, 'process-policy'),
+    offerId: exampleId(billingOfferIdSchema, 'top-up'),
     environment: 'development',
-    accountId: base.accountId,
-    stripeAccountId: 'acct_fixture',
+    accountId: exampleId(billingSubjectIdSchema, base.accountId),
+    stripeAccountId: exampleId(stripeAccountIdSchema, 'acct_fixture'),
     livemode: false,
     currency: 'usd',
     principalMinor: '2500',
@@ -1288,11 +1299,11 @@ const seedEnabledReload = async () => {
     creditAtoms: '25000000',
     ceilingCreditAtoms: null,
     stripePriceId: null,
-    stripeProductId: 'prod_topup',
+    stripeProductId: exampleId(stripeProductIdSchema, 'prod_topup'),
     quantity: 1,
     term: 'one_time',
     taxBasis: 'stripe_tax',
-    paymentMethod: { id: 'pm_reload_process', brand: 'visa', last4: '4242' },
+    paymentMethod: { id: exampleId(stripePaymentMethodIdSchema, 'pm_reload_process'), brand: 'visa', last4: '4242' },
   };
   await database.insert(schema.billingReloadConsent).values({
     id: consentId,
@@ -1318,7 +1329,7 @@ const seedEnabledReload = async () => {
     checkoutSessionId: `cs_${consentId}`,
     setupIntentId: `seti_${consentId}`,
     paymentMethodId: 'pm_reload_process',
-    paymentMethod: { id: 'pm_reload_process', brand: 'visa', last4: '4242' },
+    paymentMethod: { id: exampleId(stripePaymentMethodIdSchema, 'pm_reload_process'), brand: 'visa', last4: '4242' },
     consentedAt: new Date(),
     state: 'enabled',
   });

@@ -7,6 +7,7 @@ import type { TauViewerModel, TauViewerViewState } from '@taucad/mcp/viewer-prot
 
 import { createMcpViewerPoser } from '#mcp-viewer-pose.js';
 import type { McpViewerPosePages } from '#mcp-viewer-pose.js';
+import { viewerModelIdSchema } from '@taucad/mcp';
 
 const topologyExtension = 'TAU_cad_topology';
 
@@ -72,7 +73,7 @@ const mechanism = {
 };
 
 const model: TauViewerModel = {
-  id: 'model-1',
+  id: viewerModelIdSchema.parse('model-1'),
   title: 'main',
   path: '.tau/artifacts/main.glb',
   sourceFile: 'main.ts',

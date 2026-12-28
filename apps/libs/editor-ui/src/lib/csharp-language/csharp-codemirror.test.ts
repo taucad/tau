@@ -34,6 +34,8 @@ import {
   positionAt,
 } from '#lib/csharp-language/csharp-codemirror.js';
 import type { CsharpClient } from '#lib/csharp-language/csharp-codemirror.js';
+import { exampleId } from '@taucad/ids/testing';
+import { workingCopyIdSchema } from '@taucad/project-core/project-id';
 
 type Handler = (method: string, params: unknown) => unknown;
 
@@ -450,7 +452,7 @@ function workspaceFor(files: Readonly<Record<string, string>>) {
   fileManagerRef.getSnapshot.mockReturnValue({
     context: { rootDirectory: '/project' },
   } as ReturnType<EditorLanguageEnvironment['fileManagerRef']['getSnapshot']>);
-  const session = new EditorDocumentSession({ contentService, projectId: 'test' });
+  const session = new EditorDocumentSession({ contentService, projectId: exampleId(workingCopyIdSchema, 'test') });
   const environment: EditorLanguageEnvironment = {
     session,
     diagnostics: new EditorDiagnostics(),

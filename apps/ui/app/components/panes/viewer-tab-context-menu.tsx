@@ -18,9 +18,10 @@ import { NativeFileManagerIcon, useRevealInFileManager } from '#hooks/use-native
 import { withTabContextMenu } from '#components/panes/with-tab-context-menu.js';
 import type { DockviewTabIconRenderer } from '#components/panes/dockview-tab.js';
 import { useProjectWorkspace } from '#routes/w.$workspace.$project/project-workspace-context.js';
+import type { WorkbenchViewId } from '@taucad/workbench';
 
 type ViewerPanelParameters = {
-  viewId: string;
+  viewId: WorkbenchViewId;
   entryPath: string | undefined;
 };
 

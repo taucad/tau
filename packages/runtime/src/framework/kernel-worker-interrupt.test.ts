@@ -14,6 +14,8 @@ import {
   initializeWorkerForTesting,
   seedTestFileSystem,
 } from '../../test/support/kernel-worker.fixture.js';
+import { runtimeDocumentIdSchema } from '#types/runtime-ids.js';
+import type { RuntimeEvaluationId } from '#types/runtime-ids.js';
 /* oxlint-enable no-restricted-imports, import/extensions */
 
 const parameters = {
@@ -67,7 +69,7 @@ const interruptKernel = (buffer: ArrayBufferLike, hold: (runtime: KernelRuntime)
 
 const openDocument = (worker: KernelRuntimeWorker, intent = 0): void => {
   worker.handleOpenDocument({
-    documentId: 'doc',
+    documentId: runtimeDocumentIdSchema.parse('doc'),
     intent,
     file: createGeometryFile('model.circuit'),
     parameters: {},
@@ -103,7 +105,7 @@ describe('KernelRuntime.armInterrupt', () => {
     worker.onInterruptWords = (handoff) => {
       handoffs.push(handoff);
     };
-    let evaluationId: string | undefined;
+    let evaluationId: RuntimeEvaluationId | undefined;
     worker.onDocumentProgressUpdate = (event) => {
       if (event.phase === 'evaluate') {
         evaluationId = event.evaluationId;
@@ -190,7 +192,11 @@ describe('KernelRuntime.armInterrupt', () => {
       await vi.waitFor(() => {
         expect(builds).toHaveLength(1);
       });
-      worker.handleUpdateDocument({ documentId: 'doc', intent: 1, parameters: { revision: 2 } });
+      worker.handleUpdateDocument({
+        documentId: runtimeDocumentIdSchema.parse('doc'),
+        intent: 1,
+        parameters: { revision: 2 },
+      });
       await vi.waitFor(() => {
         expect(builds).toHaveLength(2);
       });

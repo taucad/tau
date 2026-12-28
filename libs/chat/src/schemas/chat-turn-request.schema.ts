@@ -1,40 +1,14 @@
 import { z } from 'zod';
-import { generatePrefixedId, idPrefix, idSchema, opaqueIdFormat } from '@taucad/ids';
-import type { Id, IdSchema } from '@taucad/ids';
+import { agentHostIdSchema } from '@taucad/project-core/agent-host-id';
+import { chatIdSchema } from '@taucad/project-core/chat-id';
+import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
 import { projectIdSchema } from '@taucad/project-core/project-id';
+import { revisionIdSchema } from '@taucad/project-core/revision-id';
+import { chatAdmissionKeySchema } from '#schemas/chat-admission-id.js';
 import { safeValidateUiMessages, uiMessagesSchema } from '#schemas/message.schema.js';
 import { agentConfigSchema } from '#schemas/agent-config.schema.js';
 import type { MyUIMessage } from '#types/message.types.js';
 import type { AgentConfig } from '#schemas/agent-config.schema.js';
-
-/**
- * The key a client admits one logical chat run under (`admission.idempotencyKey`): minted once for the run and re-sent
- * only when that same run is retried after a transport interruption (branded ids ID2).
- *
- * @public
- */
-export type ChatAdmissionKey = Id<'ChatAdmissionKey'>;
-
-/**
- * A chat admission key: the client chooses it, so it is opaque. Any characters, 1 to 128 of them; the admission a
- * request carries also asks for at least 16 ({@link chatRunAdmissionSchema}). Tau mints `cak_` keys
- * ({@link generateChatAdmissionKey}); a key an earlier client minted as a UUID, stored or re-sent on a retry, still
- * reads.
- *
- * @public
- */
-export const chatAdmissionKeySchema: IdSchema<ChatAdmissionKey> = idSchema(
-  opaqueIdFormat({ noun: 'chat admission key', maxLength: 128, alphabet: 'any' }),
-);
-
-/**
- * Mint a chat admission key.
- *
- * @returns A fresh key: `cak_` and 21 letters or digits.
- * @public
- */
-export const generateChatAdmissionKey = (): ChatAdmissionKey =>
-  chatAdmissionKeySchema.parse(generatePrefixedId(idPrefix.chatAdmission));
 
 /**
  * Admission metadata for one logical chat run.
@@ -67,9 +41,9 @@ export const chatRunAdmissionSchema = z
  */
 export const chatExecutionTargetSchema = z
   .object({
-    hostId: z.string().min(1).max(128),
-    workspaceId: z.string().min(1).max(128).optional(),
-    baseRevisionId: z.string().min(1).max(256).optional(),
+    hostId: z.string().min(1).max(128).pipe(agentHostIdSchema),
+    workspaceId: checkoutIdSchema.optional(),
+    baseRevisionId: revisionIdSchema.optional(),
   })
   .strict()
   .meta({ id: 'ChatExecutionTarget' });
@@ -101,7 +75,7 @@ export const chatExecutionTargetSchema = z
  */
 export const chatTurnRequestSchema = z
   .object({
-    id: z.string(),
+    id: chatIdSchema,
     projectId: projectIdSchema,
     messages: uiMessagesSchema,
     agent: agentConfigSchema,

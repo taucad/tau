@@ -17,6 +17,7 @@ import { spawnAcpAdapter } from '#acp/spawn.js';
 import type * as Spawn from '#acp/spawn.js';
 import { grokPermissionNotification } from '#acp/grok-controls.js';
 import type { AcpAdapter } from '#acp/index.js';
+import { acpRequestIdSchema } from '#host-ids.js';
 
 vi.mock('#acp/spawn.js', () => ({ spawnAcpAdapter: vi.fn() }));
 
@@ -253,7 +254,7 @@ describe('ACP adapter connection', () => {
             sessionCommitted: false,
             notices: true,
           },
-          lend: { requestId: 'run-1:0', prompt: { fresh: [{ type: 'text', text: 'hi' }] } },
+          lend: { requestId: acpRequestIdSchema.parse('run-1:0'), prompt: { fresh: [{ type: 'text', text: 'hi' }] } },
         },
         clock: new StepClock(),
       },

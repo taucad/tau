@@ -8,6 +8,7 @@ import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import type { MachineClient } from '@taucad/runtime/machine';
 import type { RuntimeTransportFacet } from '@taucad/runtime/transport';
 import { createFixture, entry } from '#routes/w.$workspace.$project/chat-print.fixture.js';
+import { machineIdSchema } from '@taucad/runtime/machine';
 
 let enabled = true;
 vi.doMock('#flags/use-feature.js', async (original) => ({
@@ -62,7 +63,10 @@ describe('production Machines navigation and layout', () => {
     document.documentElement.classList.toggle('dark', theme === 'dark');
     const fixture = createFixture({
       entries: Array.from({ length: 64 }, (_, index) =>
-        entry({ machineId: `machine-${index}`, name: `Workshop ${String(index).padStart(2, '0')}` }),
+        entry({
+          machineId: machineIdSchema.parse(`machine-${index}`),
+          name: `Workshop ${String(index).padStart(2, '0')}`,
+        }),
       ),
     });
     machines = { available: true, ...fixture.client };

@@ -38,6 +38,7 @@ import { selectRemoteHeads, selectSyncFacet, syncMachine } from '#sync.machine.j
 import type { SyncMachineEvent } from '#sync.machine.js';
 import type { SyncFacet, SyncPushOutcome, VersionRenumbering } from '#sync.types.js';
 import type { CheckoutRecord, ConflictRecord, RevisionGitOperation, RevisionPortErrorCode } from '#revision-port.js';
+import type { RevisionRequestId } from '#revision-request-id.js';
 import { turnMachine } from '#turn.machine.js';
 import type { TurnFailureCode, TurnOutcome, TurnSettlement } from '#turn.machine.js';
 import type { LeasedAttemptKey, TurnAttemptKey, TurnCutOf } from '#turn.types.js';
@@ -266,7 +267,7 @@ export type ProjectRevisionsMachineEvent =
   | Readonly<{ type: 'checkoutRemoved'; requestId: string; checkoutId: CheckoutId }>
   | Readonly<{ type: 'addCheckout'; requestId: string; branch: string; from: string }>
   | Readonly<{ type: 'removeCheckout'; requestId: string; id: CheckoutId | undefined }>
-  | Readonly<{ type: 'switch'; requestId: string; branch: string }>
+  | Readonly<{ type: 'switch'; requestId: RevisionRequestId; branch: string }>
   | Readonly<{ type: 'followChat'; chatId: ChatId }>
   | Readonly<{ type: 'pinTo'; checkoutId: CheckoutId }>
   /* The remote child's own verbs, routed through the root: a host holds the
@@ -391,7 +392,7 @@ export type ProjectRevisionsMachineEmitted =
     }>
   | Readonly<{
       type: 'switchResolved';
-      requestId: string;
+      requestId: RevisionRequestId;
       branch: string;
       /** `reroot` moves the workbench; `applyToLive` asks for head(branch) on live. */
       mode: 'reroot' | 'applyToLive';
@@ -399,7 +400,7 @@ export type ProjectRevisionsMachineEmitted =
       /** The branch the selection was on: what an Undo switches back to (I11). */
       from?: string;
     }>
-  | Readonly<{ type: 'switchRefused'; requestId: string; branch: string; reason: string }>
+  | Readonly<{ type: 'switchRefused'; requestId: RevisionRequestId; branch: string; reason: string }>
   /**
    * An admission refused before or after placement, or an attempt of a run another attempt holds.
    *

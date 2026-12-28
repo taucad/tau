@@ -9,11 +9,12 @@ import {
   setMachineConfiguration,
 } from '#machines/settings.js';
 import type { MachineSettingsRecord, SettingsDefinition } from '#machines/settings.js';
+import { machineProfileIdSchema } from '@taucad/types/machine-profile-id';
 
 const settings: MachineSettingsRecord = {
   version: 1,
   typeId: 'bambu.x1c',
-  activeProfile: 'default',
+  activeProfile: machineProfileIdSchema.parse('default'),
   profiles: {
     default: { name: 'Default', configurations: {} },
     fine: {
@@ -94,7 +95,7 @@ describe('versioned machine preferences', () => {
   it('should edit only the captured profile and retain opaque blocks through deterministic serialization', async () => {
     const edit = await setMachineConfiguration({
       settings,
-      profileId: 'fine',
+      profileId: machineProfileIdSchema.parse('fine'),
       definition,
       values: { process: 'Fine', walls: 3 },
     });
@@ -118,7 +119,7 @@ describe('versioned machine preferences', () => {
     expect(serializeMachineSettings({ record: read.record })).toBe(text);
     const current = await readMachineConfiguration({
       settings: read.record,
-      profileId: 'fine',
+      profileId: machineProfileIdSchema.parse('fine'),
       definition,
     });
     if (current.status === 'current') {
@@ -131,21 +132,21 @@ describe('versioned machine preferences', () => {
     expect(
       await readMachineConfiguration({
         settings,
-        profileId: 'default',
+        profileId: machineProfileIdSchema.parse('default'),
         definition,
       }),
     ).toEqual({ status: 'absent' });
     expect(
       await setMachineConfiguration({
         settings,
-        profileId: 'missing',
+        profileId: machineProfileIdSchema.parse('missing'),
         definition,
         values: {},
       }),
     ).toMatchObject({ code: 'PROFILE_NOT_FOUND' });
     const removed = await setMachineConfiguration({
       settings: edit.settings,
-      profileId: 'fine',
+      profileId: machineProfileIdSchema.parse('fine'),
       definition,
       values: undefined,
     });
@@ -156,7 +157,7 @@ describe('versioned machine preferences', () => {
     expect(
       await setMachineConfiguration({
         settings,
-        profileId: 'fine',
+        profileId: machineProfileIdSchema.parse('fine'),
         definition,
         values: { walls: -1 },
       }),
@@ -166,7 +167,7 @@ describe('versioned machine preferences', () => {
     const spy = vi.spyOn(schema['~standard'], 'validate');
     const edit = await setMachineConfiguration({
       settings,
-      profileId: 'fine',
+      profileId: machineProfileIdSchema.parse('fine'),
       definition,
       values: { walls: 3 },
     });
@@ -178,7 +179,7 @@ describe('versioned machine preferences', () => {
       [1, 2, 3].map(async () =>
         readMachineConfiguration({
           settings: edit.settings,
-          profileId: 'fine',
+          profileId: machineProfileIdSchema.parse('fine'),
           definition,
         }),
       ),
@@ -194,7 +195,7 @@ describe('versioned machine preferences', () => {
     expect(
       await readMachineConfiguration({
         settings: edit.settings,
-        profileId: 'fine',
+        profileId: machineProfileIdSchema.parse('fine'),
         definition: future,
       }),
     ).toMatchObject({ code: 'CONFIGURATION_VERSION_UNSUPPORTED' });
@@ -208,7 +209,7 @@ describe('versioned machine preferences', () => {
     expect(
       await setMachineConfiguration({
         settings,
-        profileId: 'fine',
+        profileId: machineProfileIdSchema.parse('fine'),
         definition: defaults as unknown as SettingsDefinition<typeof schema>,
         values: {},
       }),
@@ -216,7 +217,7 @@ describe('versioned machine preferences', () => {
     await expect(
       readMachineConfiguration({
         settings,
-        profileId: 'default',
+        profileId: machineProfileIdSchema.parse('default'),
         definition,
         signal: AbortSignal.abort(),
       }),

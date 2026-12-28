@@ -115,6 +115,8 @@ const openClosure = (
 
 const pendingClosure: SectionSurfaceClosure = { status: 'pending' };
 
+const tracedTables = new Set([sceneTag.brepTablePresentation]);
+
 /** Records a source capped per loop because its census could not run where it is allowed to. */
 const recordSourceUnsupported = (failure: SectionTopologyFailure, reason: string): void => {
   recordRendererSpan('renderer.section-source-unsupported', {
@@ -731,7 +733,9 @@ export const collectSectionSurfaceSources = (
       hasPositionAttribute(object.geometry) &&
       !hasSceneTag(object, sceneTag.sectionViewHelper) &&
       // A field's proxy box is not its surface: the field is capped from its own distance (`section-field-caps.ts`).
-      !hasSceneTag(object, sceneTag.fieldPresentation)
+      !hasSceneTag(object, sceneTag.fieldPresentation) &&
+      // Nor are a table's boxes and grids: its parts are capped from their crossings (`section-table-caps.ts`).
+      !hasSceneTagInHierarchy(object, tracedTables)
     ) {
       // A glTF that is registering or failed to register stands in mesh by mesh; its meshes are never graded here.
       const provisionalRoot = findAncestorInMap(object, provisionalRoots);

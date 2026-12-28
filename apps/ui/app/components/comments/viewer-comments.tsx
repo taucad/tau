@@ -3,8 +3,9 @@ import { useSelector } from '@xstate/react';
 import type { ActorRefFrom, SnapshotFrom } from 'xstate';
 import type { Rendering } from '@taucad/runtime';
 import { modelSupportsInput } from '@taucad/chat';
-import { annotationLimits, numberAfterRemoval } from '@taucad/chat/annotations';
+import { annotationLimits, generateAnnotationImageId, numberAfterRemoval } from '@taucad/chat/annotations';
 import type {
+  AnnotationImageId,
   AnnotatedImage,
   AnnotationCamera,
   AnnotationComment,
@@ -161,7 +162,7 @@ type PictureRetake = Readonly<{
 export const withoutFailedRetake = (
   current: MessageAnnotations | undefined,
   retake: PictureRetake,
-  imageId: string,
+  imageId: AnnotationImageId,
 ): MessageAnnotations | undefined => {
   if (current === retake.applied || current === undefined || retake.previous === undefined) {
     return current === retake.applied ? retake.previous : current;
@@ -255,7 +256,7 @@ const placementOf = (pick: CommentSurfacePick, graphicsRef: GraphicsActorRef, sc
       scene: presentedSceneHash(graphicsRef),
     },
     size: { width, height },
-    newImageId: randomUuid(),
+    newImageId: generateAnnotationImageId(),
   };
 };
 
@@ -390,7 +391,7 @@ export function ViewerComments({
   );
 
   const takePicture = useCallback(
-    async (imageId: string, pick: CommentSurfacePick, retake?: PictureRetake): Promise<void> => {
+    async (imageId: AnnotationImageId, pick: CommentSurfacePick, retake?: PictureRetake): Promise<void> => {
       if (!cadRef || !graphicsRef || !imageService || !draftRef || !model) {
         return;
       }

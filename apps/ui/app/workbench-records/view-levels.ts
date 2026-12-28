@@ -7,6 +7,8 @@ import { personRecordStores } from '#preferences/person-record.store.js';
 import { usePersonRecord } from '#preferences/use-person-record.js';
 import type { ViewResolutionLevels } from '#workbench-records/view-record-binding-changes.js';
 import { exceptionsForView, useViewExceptions, viewExceptionsStore } from '#workbench-records/view-exceptions.js';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
+import type { WorkbenchViewId } from '@taucad/workbench';
 
 /**
  * The levels for one view, read now: for a create-only seed outside React's render.
@@ -15,7 +17,7 @@ import { exceptionsForView, useViewExceptions, viewExceptionsStore } from '#work
  * @param viewId - The view.
  * @returns The levels.
  */
-export const readViewLevels = (projectId: string, viewId: string): ViewResolutionLevels => ({
+export const readViewLevels = (projectId: WorkingCopyId, viewId: WorkbenchViewId): ViewResolutionLevels => ({
   person: personRecordStores.viewer.read().viewDefaults,
   exceptions: exceptionsForView(viewExceptionsStore.read(), projectId, viewId),
 });
@@ -23,7 +25,7 @@ export const readViewLevels = (projectId: string, viewId: string): ViewResolutio
 /** Where a project's view record sessions read the levels above each view, and hear of their changes. */
 export type ViewLevelsSource = Readonly<{
   /** The levels for one view now. */
-  read: (viewId: string) => ViewResolutionLevels;
+  read: (viewId: WorkbenchViewId) => ViewResolutionLevels;
   /** Hear of a change to the person's defaults or the exceptions, here or in another tab. */
   subscribe: (listener: () => void) => () => void;
 }>;
@@ -35,7 +37,7 @@ export type ViewLevelsSource = Readonly<{
  * @param projectId - The project.
  * @returns The source.
  */
-export const deviceViewLevels = (projectId: string): ViewLevelsSource => ({
+export const deviceViewLevels = (projectId: WorkingCopyId): ViewLevelsSource => ({
   read: (viewId) => readViewLevels(projectId, viewId),
   subscribe: (listener) => {
     const unsubscribes = [personRecordStores.viewer.subscribe(listener), viewExceptionsStore.subscribe(listener)];
@@ -55,7 +57,7 @@ export const deviceViewLevels = (projectId: string): ViewLevelsSource => ({
  * @param viewId - The view.
  * @returns The levels, stable while none of them changes.
  */
-export const useViewLevels = (projectId: string, viewId: string): ViewResolutionLevels => {
+export const useViewLevels = (projectId: WorkingCopyId, viewId: WorkbenchViewId | undefined): ViewResolutionLevels => {
   const { viewer } = usePersonRecord();
   const exceptions = exceptionsForView(useViewExceptions(), projectId, viewId);
   return useMemo(() => ({ person: viewer.viewDefaults, exceptions }), [exceptions, viewer.viewDefaults]);

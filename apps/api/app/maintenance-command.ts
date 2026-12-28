@@ -54,6 +54,8 @@ import { reapExpiredEmailEvents } from '@taucad/api-email/retention';
 import { pruneDesktopRefreshTokens } from '@taucad/api-auth/desktop-sign-in-retention';
 import { optionValue, optionalOperand as optionalOperandOf, requiredOperand } from '#maintenance-arguments.js';
 import { storableProjectId } from '@taucad/api-git-core/project-repository-id';
+import { storageAccountIdSchema } from '@taucad/api-object-storage/storage-ids';
+import { storedProjectIdSchema } from '@taucad/project-core/stored-project-id';
 
 /**
  * `revisions-maintenance`: the singleton entry for everything that must happen
@@ -244,7 +246,7 @@ const environmentValue = (name: string): string => {
  * into the deployment as secrets on the maintenance group.
  */
 const restoreAccount = (): StorageAccount => ({
-  id: 'tau-restore-source',
+  id: storageAccountIdSchema.parse('tau-restore-source'),
   endpoint: environmentValue('TAU_S3_RESTORE_ENDPOINT'),
   region: process.env['TAU_S3_RESTORE_REGION'] ?? 'auto',
   bucket: environmentValue('TAU_S3_RESTORE_BUCKET'),
@@ -658,7 +660,9 @@ async function main(): Promise<void> {
           locator: repositoryLocator({
             ownerId: storableOwnerId(ownerId),
             projectId: storableProjectId(projectId),
-            ...(held.storageAccountId === null ? {} : { accountId: held.storageAccountId }),
+            ...(held.storageAccountId === null
+              ? {}
+              : { accountId: storageAccountIdSchema.parse(held.storageAccountId) }),
           }),
           operator: option(args, 'operator') ?? 'operator',
           report,
@@ -730,10 +734,14 @@ async function main(): Promise<void> {
           return repositoryLocator({
             ownerId: storableOwnerId(target.ownerId),
             projectId: storableProjectId(target.projectId),
-            ...(target.storageAccountId === null ? {} : { accountId: target.storageAccountId }),
+            ...(target.storageAccountId === null
+              ? {}
+              : { accountId: storageAccountIdSchema.parse(target.storageAccountId) }),
           });
         };
-        const projectId = optionalOperand(args, 'project');
+        const projectOperand = optionalOperand(args, 'project');
+        // A project stored under an older id is audited like any other, so the operand reads as a stored name does.
+        const projectId = projectOperand === undefined ? undefined : storedProjectIdSchema.parse(projectOperand);
         for await (const line of auditProvenance(
           {
             database,

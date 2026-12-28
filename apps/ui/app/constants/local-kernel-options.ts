@@ -2,9 +2,14 @@ import { debugKernelOptions, defaultKernelOptions } from '#constants/kernel-opti
 import { isFeatureEnabled } from '#flags/feature-flags.js';
 import type { LazyKernelOptionsFactory } from '#types/runtime-client.alias.js';
 import type { ComputeReuseMode } from '@taucad/ui-core/lib/compute-reuse-preference';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 
 export const localKernelOptions =
-  (_projectId: string, _nativeKernelId: string | undefined, computeMode: ComputeReuseMode): LazyKernelOptionsFactory =>
+  (
+    _projectId: WorkingCopyId,
+    _nativeKernelId: string | undefined,
+    computeMode: ComputeReuseMode,
+  ): LazyKernelOptionsFactory =>
   async () => {
     // Shipped builds boot the production runtime (charter D28); the debug
     // runtime — replicad `withSourceMapping` plus `devtoolsTelemetry` — is a

@@ -5,12 +5,13 @@ import type { BrowserBridge, BrowserSnapshot } from '@taucad/types/browser';
 import { KeyboardProvider } from '@taucad/ui/components/keyboard';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import { BrowserPane } from '#components/browser/browser-pane.js';
+import { browserPaneTabIdSchema } from '@taucad/types/browser-pane-ids';
 
 vi.mock('#hooks/use-settings-dialog.js', () => ({ useSettingsDialog: () => ({ open: vi.fn() }) }));
 const snapshot: BrowserSnapshot = {
   tabs: [
     {
-      id: 'one',
+      id: browserPaneTabIdSchema.parse('one'),
       title: 'Reference',
       url: 'https://example.com/',
       isLoading: false,
@@ -19,12 +20,16 @@ const snapshot: BrowserSnapshot = {
       zoom: 1,
     },
   ],
-  activeTabId: 'one',
+  activeTabId: browserPaneTabIdSchema.parse('one'),
   settings: { searchEngine: 'duckduckgo', rememberHistory: true, defaultZoom: 1 },
   history: [],
   downloads: [],
 };
-const preview = { tabId: 'one', url: 'https://example.com/', dataUrl: 'data:image/jpeg;base64,dGVzdA==' };
+const preview = {
+  tabId: browserPaneTabIdSchema.parse('one'),
+  url: 'https://example.com/',
+  dataUrl: 'data:image/jpeg;base64,dGVzdA==',
+};
 const command = vi.fn<BrowserBridge['command']>();
 const unsubscribe = vi.fn();
 const frames = new Map<number, FrameRequestCallback>();

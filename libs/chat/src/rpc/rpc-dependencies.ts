@@ -37,7 +37,8 @@ import type {
   StatContentMetadata,
 } from '@taucad/types';
 import type { KernelIssue } from '@taucad/runtime';
-import type { ViewFieldValues, WorkbenchView } from '@taucad/workbench';
+import type { RevisionId } from '@taucad/project-core/revision-id';
+import type { ViewFieldValues, WorkbenchView, WorkbenchViewId } from '@taucad/workbench';
 
 /** Local execution metadata that never enters an RPC payload or durable record. @public */
 export type RpcInvocationContext = Readonly<{
@@ -231,7 +232,7 @@ export type RpcWorkbenchClient = {
    * at the format value over a personal default is kept as an exception, as the view menu keeps it. Called after the
    * view record is written. A host with no person (the CLI, MCP) leaves it absent and writes the value alone.
    */
-  markViewFieldsSet?(viewId: string, fields: ViewFieldsSet): void | Promise<void>;
+  markViewFieldsSet?(viewId: WorkbenchViewId, fields: ViewFieldsSet): void | Promise<void>;
 };
 
 /** Shared semantic parameter client attached by a host with checked authority. @public */
@@ -404,8 +405,8 @@ export type RpcRevisionsClient = {
   describe(): Promise<
     Readonly<{
       branch: string | undefined;
-      revisionId: string | undefined;
-      branches: ReadonlyArray<Readonly<{ name: string; revisionId: string }>>;
+      revisionId: RevisionId | undefined;
+      branches: ReadonlyArray<Readonly<{ name: string; revisionId: RevisionId }>>;
       line: string;
     }>
   >;
@@ -418,7 +419,7 @@ export type RpcRevisionsClient = {
    */
   conflict(revision: string | undefined): Promise<
     | Readonly<{
-        revisionId: string;
+        revisionId: RevisionId;
         labels: Readonly<{ ours: string; theirs: string }>;
         files: ReadonlyArray<
           Readonly<{

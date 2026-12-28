@@ -17,6 +17,8 @@ import type { StorageReceiptFacts } from '#forwarding/contract/receipt.js';
 import { ReplayGuard } from '#forwarding/contract/replay-guard.js';
 import { testRepositoryId } from '#testing/project-repository-id.fixture.js';
 import { testUserId } from '@taucad/types/testing/user-id.fixture';
+import { exampleId } from '@taucad/ids/testing';
+import { gitCallerIdSchema } from '#git-ids.js';
 
 /**
  * The tau-api <-> tau-storage contract (DC1; W9 Finding 2, "Grant and receipt
@@ -51,7 +53,7 @@ const facts: StorageGrantFacts = {
   path: pushPath,
   owner: testUserId('user-owner'),
   project: testRepositoryId('proj-1'),
-  callerId: 'user-owner',
+  callerId: exampleId(gitCallerIdSchema, 'user-owner'),
   committedBy: 'user-owner',
   remainingBytes: 1024,
   storageLimitBytes: 4096,

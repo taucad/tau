@@ -171,7 +171,11 @@ export type ShellApprovalPayload = JsonObject & {
   /** Project-relative; `''` is the checkout root. */
   readonly cwd: string;
   /** The checkout and the admission it was approved against; a re-admitted root asks again. */
-  readonly checkout: { readonly runId: string; readonly admission: string; readonly fingerprint: string };
+  readonly checkout: {
+    readonly runId: NonNullable<HostToolInvocation['runId']>;
+    readonly admission: string;
+    readonly fingerprint: string;
+  };
   /** Resolved physical folders and lowercase host names, exactly as they will be granted. */
   readonly access: {
     readonly reason: string;
@@ -192,6 +196,6 @@ export type ShellApprovalPayload = JsonObject & {
  */
 export type ShellRunRequest = Pick<HostToolInvocation, 'toolCallId' | 'signal' | 'approve'> &
   Readonly<{
-    runId: string;
+    runId: NonNullable<HostToolInvocation['runId']>;
     input: ShellInput;
   }>;

@@ -37,7 +37,7 @@ import { StrictMode } from 'react';
 import { createActor } from 'xstate';
 import type { ActorRefFrom } from 'xstate';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { workbenchRecords, workbenchPaths } from '@taucad/workbench';
+import { workbenchRecords, workbenchPaths, workbenchViewIdSchema } from '@taucad/workbench';
 import type { WorkbenchLaneNode, WorkbenchLayout, WorkbenchView } from '@taucad/workbench';
 import type { PreviousWorkbenchLayout } from '@taucad/ui-core/types/editor.types';
 import type { CheckedFileWriteResult } from '@taucad/types';
@@ -61,6 +61,10 @@ import {
   selectAppliedLayoutDigest,
   selectIntentOutcome,
 } from '#workbench-records/workbench-layout.machine.js';
+import { exampleId } from '@taucad/ids/testing';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
+
+const copyP = routeKeyFixture('p');
 
 let fileManager: unknown;
 let project: unknown;
@@ -80,7 +84,7 @@ const encoder = new TextEncoder();
 const first = (): WorkbenchLayout => ({
   version: 1,
   lanes: { chat: true, workbench: true },
-  viewer: { kind: 'group', tabs: [{ kind: 'view', view: 'v-abcd1234' }] },
+  viewer: { kind: 'group', tabs: [{ kind: 'view', view: workbenchViewIdSchema.parse('v-abcd1234') }] },
   workbench: { kind: 'group', tabs: [{ kind: 'pane', pane: 'parameters' }] },
 });
 const second = (): WorkbenchLayout => ({
@@ -234,17 +238,17 @@ function mount(
     };
   };
   const ports = createViewRecordPorts({
-    projectId: 'p',
-    root: '/projects/p',
+    projectId: copyP,
+    root: `/projects/${copyP}`,
     host: { files, watch },
     setViewRecord: () => undefined,
     setViewEntryPath: () => undefined,
     setAppliedWorkbenchRevision: () => undefined,
   });
-  const layoutHost = createProjectLayoutHost({ projectId: 'p', ports });
+  const layoutHost = createProjectLayoutHost({ projectId: copyP, ports });
   if (options.viewExists !== false) {
     // A view session read the view's record: the rollback a foreign change saves keeps it.
-    layoutHost.viewRecordPorts.setViewRecord('v-abcd1234', viewSeed());
+    layoutHost.viewRecordPorts.setViewRecord(exampleId(workbenchViewIdSchema, 'v-abcd1234'), viewSeed());
   }
   const send = vi.fn((event: { type: string; layout?: PreviousWorkbenchLayout; panelState?: unknown }) => {
     if (event.type === 'setPreviousLayout') {
@@ -318,7 +322,7 @@ function mount(
   controller = shim;
   fileManager = { parameterFiles: files, workbenchFiles: { ...files, deleteFileChecked: vi.fn() } };
   project = {
-    projectId: 'p',
+    projectId: copyP,
     projectRuntime: {
       layout: layoutHost,
       shell,
@@ -563,7 +567,7 @@ describe('live workbench record host', () => {
       () => {
         expect(host.writes).toHaveBeenCalledWith(
           expect.objectContaining({
-            path: '/projects/p/.tau/workbench/layout.json',
+            path: `/projects/${copyP}/.tau/workbench/layout.json`,
           }),
         );
       },
@@ -703,14 +707,14 @@ describe('live workbench record host', () => {
     expect(host.appliedDigest).toBeDefined();
     await host.failRead();
     await waitFor(() => {
-      expect(readRecordIssues('p')).toEqual([]);
+      expect(readRecordIssues(copyP)).toEqual([]);
     });
     await host.set(host.bytes!);
     await waitFor(() => {
       expect(host.appliedDigest).toBe(host.controller.snapshot()?.layoutDigest);
     });
     await waitFor(() => {
-      expect(readRecordIssues('p')).toEqual([]);
+      expect(readRecordIssues(copyP)).toEqual([]);
     });
     expect(host.writes).not.toHaveBeenCalled();
     host.unmount();
@@ -1522,14 +1526,14 @@ describe('live workbench record host', () => {
     expect(changed).toHaveBeenCalled();
     expect(screen.queryByRole('alert')).toBeNull();
     await waitFor(() => {
-      expect(readRecordIssues('p')).toMatchObject([{ kind: 'layout', state: 'invalid' }]);
+      expect(readRecordIssues(copyP)).toMatchObject([{ kind: 'layout', state: 'invalid' }]);
     });
     await host.set(encoder.encode('{"version":2}'));
     await waitFor(() => {
       expect(host.controller.snapshot()).toBeUndefined();
     });
     await waitFor(() => {
-      expect(readRecordIssues('p')).toMatchObject([{ kind: 'layout', state: 'newer' }]);
+      expect(readRecordIssues(copyP)).toMatchObject([{ kind: 'layout', state: 'newer' }]);
     });
     expect(host.writes).not.toHaveBeenCalled();
     host.unmount();

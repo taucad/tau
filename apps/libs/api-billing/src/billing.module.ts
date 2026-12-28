@@ -24,10 +24,13 @@ import { BillingPolicyService } from '#billing-policy.service.js';
 import { BillingPolicyReadiness } from '#billing-policy.readiness.js';
 import { CreditLedgerService } from '#credit-ledger.service.js';
 import { BillingUsageService } from '#billing-usage.service.js';
+import { BillingAppleController, BillingAppleNotificationController } from '#billing-apple.controller.js';
+import { BillingAppleService } from '#billing-apple.service.js';
 import { BillingAttemptController } from '#billing-attempt.controller.js';
 import { HostsModule } from '@taucad/api-hosts';
 import { BillingEstimatesService } from '#billing-estimates.service.js';
 import { BillableModelInvocationService } from '#billable-model-invocation.service.js';
+import { VoiceMinutesService } from '#voice-minutes.service.js';
 import { billableModelQualificationResolverKey } from '#billable-model-invocation.types.js';
 import {
   CodeOwnedBillableModelQualificationResolver,
@@ -36,6 +39,14 @@ import {
 import { createBillableModelInputCounters, createBillableModelProviderAdapters } from '#billable-model-provider.js';
 import { stripeClientKey, stripeReadClientKey } from '#billing.constants.js';
 import type { Environment } from '@taucad/api-core';
+import {
+  stripeAccountIdSchema,
+  stripePortalConfigurationIdSchema,
+  stripePriceIdSchema,
+  stripeProductIdSchema,
+} from '@taucad/billing/stripe-ids';
+import { billingSubjectIdSchema } from '@taucad/billing/billing-ids';
+import { optionalRecordedBillingId, recordedBillingId } from '@taucad/billing/recorded-billing-id';
 
 /**
  * Send every funded provider call to a local upstream instead, path preserved.
@@ -64,7 +75,12 @@ const providerUpstreamFetch =
 /** PostgreSQL financial authority; unqualified legacy collection and hosted callers remain closed. */
 @Module({
   imports: [DatabaseModule, EmailModule, HostsModule, ModelModule],
-  controllers: [BillingController, BillingAttemptController],
+  controllers: [
+    BillingController,
+    BillingAttemptController,
+    BillingAppleController,
+    BillingAppleNotificationController,
+  ],
   providers: [
     LlmGatewayAuthGuard,
     {
@@ -107,7 +123,10 @@ const providerUpstreamFetch =
               sourceStripe,
               protectedStripe,
               environment,
-              stripeAccountId: config.get('STRIPE_ACCOUNT_ID', { infer: true }),
+              stripeAccountId: recordedBillingId(
+                stripeAccountIdSchema,
+                config.get('STRIPE_ACCOUNT_ID', { infer: true }),
+              ),
               livemode: config.get('STRIPE_LIVEMODE', { infer: true }),
             },
             payments,
@@ -130,7 +149,7 @@ const providerUpstreamFetch =
         // Ordinary app composition has no protected refund credential.
         return new BillingCashService(database, sourceStripe, ledger, {
           environment: environment.success ? environment.data : 'development',
-          stripeAccountId: config.get('STRIPE_ACCOUNT_ID', { infer: true }),
+          stripeAccountId: recordedBillingId(stripeAccountIdSchema, config.get('STRIPE_ACCOUNT_ID', { infer: true })),
           livemode: config.get('STRIPE_LIVEMODE', { infer: true }),
         });
       },
@@ -145,7 +164,7 @@ const providerUpstreamFetch =
         const environment = financialEnvironmentSchema.safeParse(config.get('BILLING_ENVIRONMENT', { infer: true }));
         return new BillingSupplierReconciliationService(database, {
           environment: environment.success ? environment.data : 'development',
-          stripeAccountId: config.get('STRIPE_ACCOUNT_ID', { infer: true }),
+          stripeAccountId: recordedBillingId(stripeAccountIdSchema, config.get('STRIPE_ACCOUNT_ID', { infer: true })),
           livemode: config.get('STRIPE_LIVEMODE', { infer: true }),
         });
       },
@@ -190,7 +209,7 @@ const providerUpstreamFetch =
         const environment = financialEnvironmentSchema.safeParse(config.get('BILLING_ENVIRONMENT', { infer: true }));
         return new BillingJournalReconciliationService(database, metrics, {
           environment: environment.success ? environment.data : 'development',
-          stripeAccountId: config.get('STRIPE_ACCOUNT_ID', { infer: true }),
+          stripeAccountId: recordedBillingId(stripeAccountIdSchema, config.get('STRIPE_ACCOUNT_ID', { infer: true })),
           livemode: config.get('STRIPE_LIVEMODE', { infer: true }),
         });
       },
@@ -227,21 +246,30 @@ const providerUpstreamFetch =
           sourceStripe,
           {
             environment: environment.success ? environment.data : 'development',
-            stripeAccountId: accountId,
+            stripeAccountId: recordedBillingId(stripeAccountIdSchema, accountId),
             livemode: livemode ?? false,
             uiOrigin: config.get('TAU_FRONTEND_URL', { infer: true }),
-            portalConfigurationId: config.get('STRIPE_PORTAL_CONFIGURATION_ID', { infer: true }),
+            portalConfigurationId: optionalRecordedBillingId(
+              stripePortalConfigurationIdSchema,
+              config.get('STRIPE_PORTAL_CONFIGURATION_ID', { infer: true }),
+            ),
             webhookSecret:
               environment.success && accountId && livemode !== undefined
                 ? config.get('STRIPE_WEBHOOK_SECRET', { infer: true })
                 : '',
             collection: resolveBillingCollection({
               environment: environment.success ? environment.data : undefined,
-              stripeAccountId: accountId,
+              stripeAccountId: recordedBillingId(stripeAccountIdSchema, accountId),
               livemode,
               liveCollectionEnabled: config.get('BILLING_LIVE_COLLECTION_ENABLED', { infer: true }),
-              monthlyPriceId: config.get('STRIPE_PRICE_ID_PRO_MONTHLY', { infer: true }),
-              topupProductId: config.get('STRIPE_PRODUCT_ID_CREDIT_PACK', { infer: true }),
+              monthlyPriceId: optionalRecordedBillingId(
+                stripePriceIdSchema,
+                config.get('STRIPE_PRICE_ID_PRO_MONTHLY', { infer: true }),
+              ),
+              topupProductId: optionalRecordedBillingId(
+                stripeProductIdSchema,
+                config.get('STRIPE_PRODUCT_ID_CREDIT_PACK', { infer: true }),
+              ),
             }),
           },
           policy,
@@ -252,6 +280,23 @@ const providerUpstreamFetch =
             deliverability: new EmailDeliverabilityService(database),
           }),
         );
+      },
+    },
+    {
+      provide: BillingAppleService,
+      inject: [DatabaseService, CreditLedgerService, ConfigService],
+      useFactory(
+        database: DatabaseService,
+        ledger: CreditLedgerService,
+        config: ConfigService<Environment, true>,
+      ): BillingAppleService {
+        const environment = financialEnvironmentSchema.safeParse(config.get('BILLING_ENVIRONMENT', { infer: true }));
+        return new BillingAppleService(database, ledger, {
+          environment: environment.success ? environment.data : undefined,
+          sandboxAccountIds: config
+            .get('BILLING_APPLE_SANDBOX_ACCOUNT_IDS', { infer: true })
+            .map((id) => recordedBillingId(billingSubjectIdSchema, id)),
+        });
       },
     },
     BillingService,
@@ -271,6 +316,7 @@ const providerUpstreamFetch =
     BillingUsageService,
     BillingEstimatesService,
     BillableModelInvocationService,
+    VoiceMinutesService,
     {
       provide: billableModelQualificationResolverKey,
       inject: [ConfigService],
@@ -304,6 +350,7 @@ const providerUpstreamFetch =
     BillingPolicyService,
     BillableModelInvocationService,
     BillingSupplierReconciliationService,
+    VoiceMinutesService,
   ],
 })
 export class BillingModule {}

@@ -8,6 +8,7 @@ import {
   ChatMessageToolStopMachine,
 } from '#routes/w.$workspace.$project/chat-message-tool-machines.js';
 import { admittedForTest } from '#routes/w.$workspace.$project/admitted-part.test-utils.js';
+import { machineOperationIdSchema, machineIdSchema } from '@taucad/runtime/machine/ids';
 
 vi.mock('#components/chat/chat-tool-error.js', () => ({
   ChatToolError: ({
@@ -152,7 +153,7 @@ describe('ChatMessageToolGetMachine', () => {
         part={admittedForTest({
           toolCallId: 'get-1',
           state: 'output-available',
-          input: { machineId: 'bench-sim' },
+          input: { machineId: machineIdSchema.parse('bench-sim') },
           output:
             'Bench (bench-sim): Bambu Lab A1 mini (simulated, no machine attached), firmware 1.0. connected, ready. Observed now.',
         })}
@@ -168,7 +169,7 @@ describe('ChatMessageToolGetMachine', () => {
         part={admittedForTest({
           toolCallId: 'get-1',
           state: 'output-available',
-          input: { machineId: 'workshop-x1c' },
+          input: { machineId: machineIdSchema.parse('workshop-x1c') },
           output: 'Something new',
         })}
       />,
@@ -255,7 +256,11 @@ describe('ChatMessageToolGetMachine', () => {
   it('should not show the machine id while the call runs', () => {
     render(
       <ChatMessageToolGetMachine
-        part={admittedForTest({ toolCallId: 'get-1', state: 'input-available', input: { machineId: 'workshop-x1c' } })}
+        part={admittedForTest({
+          toolCallId: 'get-1',
+          state: 'input-available',
+          input: { machineId: machineIdSchema.parse('workshop-x1c') },
+        })}
       />,
     );
 
@@ -416,7 +421,7 @@ describe('ChatMessageToolStopMachine', () => {
           input: {},
           output: {
             status: 'done',
-            operationId: 'stop-1',
+            operationId: machineOperationIdSchema.parse('stop-1'),
             message:
               'Workshop X1C took the stop. Leaves motion halts, heaters off, position kept; to recover: Home (machine_action motion motion.home).',
           },
@@ -436,7 +441,7 @@ describe('ChatMessageToolStopMachine', () => {
         part={admittedForTest({
           toolCallId: 'stop-1',
           state: 'output-available',
-          input: { machineId: 'workshop-x1c' },
+          input: { machineId: machineIdSchema.parse('workshop-x1c') },
           output: {
             status: 'rejected',
             code: 'MACHINE_OFFLINE',
@@ -461,7 +466,7 @@ describe('ChatMessageToolStopMachine', () => {
         part={admittedForTest({
           toolCallId: 'stop-1',
           state: 'output-error',
-          input: { machineId: 'workshop-x1c' },
+          input: { machineId: machineIdSchema.parse('workshop-x1c') },
           errorText: 'Timed out.',
         })}
       />,
@@ -476,7 +481,11 @@ describe('ChatMessageToolStopMachine', () => {
   it('should say it is stopping while the call runs', () => {
     render(
       <ChatMessageToolStopMachine
-        part={admittedForTest({ toolCallId: 'stop-1', state: 'input-available', input: { machineId: 'workshop-x1c' } })}
+        part={admittedForTest({
+          toolCallId: 'stop-1',
+          state: 'input-available',
+          input: { machineId: machineIdSchema.parse('workshop-x1c') },
+        })}
       />,
     );
 

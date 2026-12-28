@@ -12,6 +12,7 @@ import { localKernelOptions } from '#constants/local-kernel-options.js';
 import { remoteKernelOptions } from '#constants/remote-kernel-options.js';
 import type { ProjectKernelSelection } from '#hooks/use-project-kernel-options.js';
 import type { ProjectChoices } from '#runtime/choices.js';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 
 /**
  * Derive the kernel selection for one project.
@@ -26,7 +27,7 @@ export const selectProjectKernelSelection = (
     ProjectChoices,
     'computePlacement' | 'computeSelectionRevision' | 'computeReuseMode' | 'computeReuseRevision'
   >,
-  project: Readonly<{ projectId: string; nativeKernelId?: string }>,
+  project: Readonly<{ projectId: WorkingCopyId; nativeKernelId?: string }>,
 ): ProjectKernelSelection => {
   const { computePlacement: placement, computeSelectionRevision, computeReuseMode, computeReuseRevision } = choices;
   const isLocal = placement.state === 'local';

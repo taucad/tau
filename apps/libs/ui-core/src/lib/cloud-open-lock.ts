@@ -9,11 +9,12 @@
  * intent is gone), so the project is downloaded and written once per device.
  */
 import type { ProjectReadiness, RevisionStatusProjection } from '@taucad/revisions';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 
 /** The Web Lock one project's cold open is held under. */
-export const cloudOpenLockName = (projectId: string): string => `tau:open-cloud-project:${projectId}`;
+export const cloudOpenLockName = (projectId: WorkingCopyId): string => `tau:open-cloud-project:${projectId}`;
 
-const channelName = (projectId: string): string => `tau:open-cloud-project:${projectId}`;
+const channelName = (projectId: WorkingCopyId): string => `tau:open-cloud-project:${projectId}`;
 
 /** One readiness notice from the tab that holds the open. */
 type ReadinessNotice = Readonly<{ readiness: ProjectReadiness }>;
@@ -80,7 +81,8 @@ const defaultBounds: CloudOpenBounds = { heartbeat: 5000, holderStall: 120_000, 
  */
 export const holdCloudOpen = async (
   input: Readonly<{
-    projectId: string;
+    /** The opening copy's route key. */
+    projectId: WorkingCopyId;
     owed: () => boolean;
     connect: () => Promise<void>;
     source: OpenSource;
@@ -189,7 +191,10 @@ export const holdCloudOpen = async (
  * @param listener - Told each state the opener reaches.
  * @returns Stops following.
  */
-export const followCloudOpen = (projectId: string, listener: (readiness: ProjectReadiness) => void): (() => void) => {
+export const followCloudOpen = (
+  projectId: WorkingCopyId,
+  listener: (readiness: ProjectReadiness) => void,
+): (() => void) => {
   if (typeof BroadcastChannel === 'undefined') {
     return () => undefined;
   }

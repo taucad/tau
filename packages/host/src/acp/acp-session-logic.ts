@@ -7,7 +7,7 @@
  * text checkpoint is E23) lives inside the `lentTurn` actor for exactly one lend.
  */
 
-import { messageIdSchema } from '@taucad/agent-host/wire';
+import { interruptIdSchema, messageIdSchema } from '@taucad/agent-host/wire';
 import { createAsyncLogic, createCallbackLogic } from 'xstate';
 
 import type { ExternalAgentLogEvent, ProviderMessage } from '@taucad/agent-host';
@@ -45,6 +45,7 @@ import {
 import type { AcpPromptTurn, AcpSessionPresentation } from '#acp/session.js';
 import type { AcpWireFrame } from '#acp/spawn.js';
 import type { ChatId } from '@taucad/agent-host/wire';
+import type { AcpRequestId } from '#host-ids.js';
 
 /** A lent turn's seams: the prompt seams, and the record writer when the turn has one. */
 export type AcpLentSeams = AcpPromptTurn & {
@@ -58,10 +59,10 @@ export type AcpSessionEffects = {
   readonly createId: () => string;
   readonly onFrame?: ((frame: AcpWireFrame) => void) | undefined;
   /** The seams of the turn lent under this request id. */
-  readonly seams: (requestId: string) => AcpLentSeams | undefined;
+  readonly seams: (requestId: AcpRequestId) => AcpLentSeams | undefined;
   /** Activate the MCP binding for this turn; the returned function releases it (EA-R6). */
   readonly bind?:
-    | ((requestId: string, token: string | undefined) => (() => void | Promise<void>) | undefined)
+    | ((requestId: AcpRequestId, token: string | undefined) => (() => void | Promise<void>) | undefined)
     | undefined;
   /** The skill publication's directories, named on every session open (D-040). */
   readonly publishSkills: (signal: AbortSignal) => Promise<readonly string[]>;
@@ -381,7 +382,7 @@ export const provideAcpSession = (effects: AcpSessionEffects): typeof acpSession
               await seams.append([
                 {
                   type: 'interrupt.recorded',
-                  interruptId: elicitationId,
+                  interruptId: interruptIdSchema.parse(elicitationId),
                   phase: 'requested',
                   reason,
                   payload: asJson(login),
@@ -448,7 +449,7 @@ export const provideAcpSession = (effects: AcpSessionEffects): typeof acpSession
                 await seams.append([
                   {
                     type: 'interrupt.recorded',
-                    interruptId: command.elicitationId,
+                    interruptId: interruptIdSchema.parse(command.elicitationId),
                     phase: 'resolved',
                     reason: 'approved',
                     payload: { outcome: 'approved' },

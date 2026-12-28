@@ -42,7 +42,9 @@
     "@taucad/api-core": "workspace:*",
     "@taucad/api-llm-gateway": "workspace:*",
     "@taucad/api-observability": "workspace:*",
+    "@taucad/billing": "workspace:*",
     "@taucad/chat": "workspace:*",
+    "@taucad/project-core": "workspace:*",
     "@taucad/types": "workspace:*",
     "ai": "catalog:",
     "fastify": "catalog:",
@@ -51,7 +53,6 @@
   "devDependencies": {
     "@nestjs/core": "catalog:",
     "@taucad/api-billing": "workspace:*",
-    "@taucad/project-core": "workspace:*",
     "dotenv": "catalog:",
     "reflect-metadata": "^0.2.2",
     "vitest": "catalog:",

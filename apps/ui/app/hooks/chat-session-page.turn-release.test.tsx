@@ -22,9 +22,10 @@ import { publishChatTurnAdmission } from '#chat-clients/_internal/chat-host-bind
 import { lifecycleRow, publishLogRows, writerOwnedCatchUp } from '#machines/chat-projection.fixture.js';
 import { projectSessionsStandIn } from '#services/project-sessions.fixture.js';
 import { admitted, applied, defaultAdmit, send } from '#services/chat-session-store.turn-release.fixture.js';
-import { startCommandIdOf } from '@taucad/agent-host/wire';
+import { startCommandIdOf, storedRunIdSchema } from '@taucad/agent-host/wire';
+import { exampleId } from '@taucad/ids/testing';
 
-const keyProject = routeKeyFixture('project');
+const project = routeKeyFixture('project');
 
 const liveSessions = projectSessionsStandIn();
 
@@ -45,7 +46,7 @@ const dependencies = vi.hoisted(() => {
       files.clear();
     },
     activeSession: undefined as ChatSession | undefined,
-    getChat: async () => ({ id: 'mounted', resourceId: 'project', name: '', messages: [], createdAt: 0, updatedAt: 0 }),
+    getChat: async () => ({ id: 'mounted', resourceId: project, name: '', messages: [], createdAt: 0, updatedAt: 0 }),
     patchChat: async () => undefined,
     touchChatRecency: async () => undefined,
     consumeChatStartupRequest: async () => undefined,
@@ -87,7 +88,7 @@ vi.mock('#hooks/use-file-manager.js', () => ({ useFileManager: () => ({ recordFi
 vi.mock('#hooks/active-chat-provider.js', () => ({
   useActiveChatSession: () => ({
     activeChatId: 'mounted',
-    activeChatKey: dependencies.activeSession?.key ?? { routeKey: 'project', chatId: 'mounted' },
+    activeChatKey: dependencies.activeSession?.key ?? { routeKey: project, chatId: 'mounted' },
     draftActorRef: dependencies.activeSession?.draftActorRef,
   }),
 }));
@@ -134,7 +135,7 @@ it('Q4 A: after R1’s reads the queued message leaves the strip as its turn sta
   let store: ChatSessionStore | undefined;
   function Page(): React.JSX.Element {
     store = useChatSessionStore();
-    const session = useChatSession(testChatId('mounted'), 'project');
+    const session = useChatSession(testChatId('mounted'), project);
     dependencies.activeSession = session;
     return session === undefined ? (
       <div />
@@ -154,11 +155,11 @@ it('Q4 A: after R1’s reads the queued message leaves the strip as its turn sta
   );
   const current = store!;
   const session = current.get(testChatId('mounted'))!;
-  const owner = createActor(projectSessionMachine, { input: { routeKey: keyProject } });
+  const owner = createActor(projectSessionMachine, { input: { routeKey: project } });
   owner.start();
-  liveSessions.set(keyProject, owner);
+  liveSessions.set(project, owner);
   const hostCommand = vi.fn<AgentHostClient['hostCommand']>(async (command) => applied(command));
-  const unconnect = current.publishProjectHostConnector('project', async () => ({
+  const unconnect = current.publishProjectHostConnector(project, async () => ({
     hostCommand,
     catchUp: writerOwnedCatchUp,
     read: async () =>
@@ -168,7 +169,7 @@ it('Q4 A: after R1’s reads the queued message leaves the strip as its turn sta
     subscribe: () => vi.fn(),
     close: async () => undefined,
   }));
-  const unadmit = publishChatTurnAdmission({ routeKey: 'project', chatId: testChatId('mounted') }, async (gesture) =>
+  const unadmit = publishChatTurnAdmission({ routeKey: project, chatId: testChatId('mounted') }, async (gesture) =>
     defaultAdmit(gesture, testChatId('mounted')),
   );
   const started = (): string[] =>
@@ -205,7 +206,11 @@ it('Q4 A: after R1’s reads the queued message leaves the strip as its turn sta
     read([admitted(0, testRunId('s'), 's'), lifecycleRow(1, 'running', testRunId('s'))], 0);
     // R1's second read: S's end and another tab's run B admitted and running, in one read.
     read(
-      [lifecycleRow(2, 'completed', testRunId('s')), admitted(3, 'run_b', 'b'), lifecycleRow(4, 'running', 'run_b')],
+      [
+        lifecycleRow(2, 'completed', testRunId('s')),
+        admitted(3, exampleId(storedRunIdSchema, 'run_b'), 'b'),
+        lifecycleRow(4, 'running', 'run_b'),
+      ],
       2,
     );
     await act(async () => {

@@ -11,6 +11,8 @@ import {
   tauViewerToolName,
 } from '#viewer-protocol.js';
 import type { TauViewerModel, TauViewerViewState } from '#viewer-protocol.js';
+import { viewerModelIdSchema } from '#viewer-ids.js';
+import { workbenchViewIdSchema } from '@taucad/workbench';
 
 const uiExtension = { 'io.modelcontextprotocol/ui': { mimeTypes: ['text/html;profile=mcp-app'] } };
 
@@ -38,7 +40,7 @@ const page = { html: '<!doctype html><title>Tau viewer</title>', sha256: 'a'.rep
 const resourceUri = tauViewerResourceUri(page.sha256);
 
 const model: TauViewerModel = {
-  id: 'model-1',
+  id: viewerModelIdSchema.parse('model-1'),
   title: 'bracket',
   path: '.tau/artifacts/bracket.glb',
   sourceFile: 'src/bracket.ts',
@@ -48,7 +50,12 @@ const model: TauViewerModel = {
 };
 
 const view: TauViewerViewState = {
-  model: { id: 'model-1', title: 'bracket', path: '.tau/artifacts/bracket.glb', sourceFile: 'src/bracket.ts' },
+  model: {
+    id: viewerModelIdSchema.parse('model-1'),
+    title: 'bracket',
+    path: '.tau/artifacts/bracket.glb',
+    sourceFile: 'src/bracket.ts',
+  },
   selected: [{ componentId: 'component:arm', label: 'Arm', kind: 'part', selector: 'node/2' }],
   hidden: ['component:bolt'],
   isolated: [],
@@ -544,7 +551,10 @@ describe('Tau MCP viewer', () => {
   });
 
   it('should serve the saved view to the page alone, only from a host that keeps one', async () => {
-    const saved = { viewId: 'front', components: { hidden: ['component:bolt'], isolated: [] } };
+    const saved = {
+      viewId: workbenchViewIdSchema.parse('front'),
+      components: { hidden: ['component:bolt'], isolated: [] },
+    };
     const workbenchState = vi.fn<NonNullable<TauMcpViewer['workbenchState']>>(async () => saved);
     const client = await connect(clients.claudeDesktop, { ...createViewer(), workbenchState });
 

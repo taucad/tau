@@ -6,6 +6,7 @@ import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import type { MachineSettingsHandle } from '#components/print/use-machine-settings.js';
 import type { BambuStudioMode } from '#components/print/use-bambu-studio.js';
 import { MachineProfiles } from '#components/print/machine-profiles.js';
+import { machineProfileIdSchema } from '@taucad/types/machine-profile-id';
 
 vi.mock('@taucad/viewer/parameters/parameter-select', () => ({
   ParameterSelect: ({ value }: { value: string }) => <div>{value}</div>,
@@ -20,7 +21,7 @@ describe('machine profile observation recovery', () => {
       record: {
         version: 1,
         typeId: 'bambu.x1c',
-        activeProfile: 'draft',
+        activeProfile: machineProfileIdSchema.parse('draft'),
         profiles: { draft: { name: 'Unsaved draft', configurations: {} } },
       },
       pending: 0,

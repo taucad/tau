@@ -1,6 +1,7 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Side-effect import to polyfill IndexedDB for the project-directory rows.
 import 'fake-indexeddb/auto';
 import JSZip from 'jszip';
+import type { OperationId } from '@taucad/project-core/operation-id';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { projectIdentityPath, serializeProjectIdentity } from '@taucad/project-core/identity';
 import { projectToManifest, serializeProjectManifest, projectIdSchema } from '@taucad/types';
@@ -8,7 +9,7 @@ import { applyBatchWithPrimitives } from '#backend/batch.js';
 import { MemoryProvider } from '#backend/memory-provider.js';
 import { createInlineImportDecoder, createInlineImportMeasurer } from '#importer/decode.js';
 import { planImport, zipImportSource } from '#importer/sources.js';
-import { stageImport } from '#importer/staging.js';
+import { importStagingDirectory, stageImport } from '#importer/staging.js';
 import { applyChangesetToProvider } from '#changeset-provider.js';
 import { MutationPipeline } from '#mutation-pipeline.js';
 import type { StorageRootConfig } from '#mount-table.js';
@@ -23,6 +24,7 @@ import { exactPathKey, liveRows, openTrustTable } from '#backend/trust-table.js'
 import type { TrustTable } from '#backend/trust-table.js';
 import { batchWriteScope, bindTrust, isVersionedPath, isVersionedRootPath, withWriteScope } from '#write-seam.js';
 import { migratedRouteKeys } from '#testing/route-keys.js';
+import { exampleOperationId } from '#testing/example-ids.js';
 
 let databaseSequence = 0;
 
@@ -434,7 +436,7 @@ describe('writer routes through the write seam', () => {
       const plan = await planImport(zipImportSource(blob), { policy: tauPathPolicy });
       await stageImport({
         port: { provider, apply: async (entries) => applyBatchWithPrimitives(provider, entries) },
-        operationId: 'req_seam',
+        operationId: exampleOperationId('seam'),
         plan,
         decode: createInlineImportDecoder(),
         measure: createInlineImportMeasurer(),
@@ -449,7 +451,7 @@ describe('writer routes through the write seam', () => {
           scope,
           files: {},
           manifest,
-          staging: { operationId: 'req_seam' },
+          staging: { operationId: exampleOperationId('seam') },
         }),
       ).resolves.toEqual({ status: 'committed' });
 
@@ -463,7 +465,7 @@ describe('writer routes through the write seam', () => {
      * and whether the seam was told it is unscoped.
      */
     const stageThroughService = async (
-      operationId: string,
+      operationId: OperationId,
       target: string,
     ): Promise<{ inPlace?: string; batches: Array<{ paths: string[]; unscoped: boolean }> }> => {
       const zip = new JSZip();
@@ -502,12 +504,14 @@ describe('writer routes through the write seam', () => {
     it("should label an import's staging unscoped where it stages under `.tau/staging`", async () => {
       Object.defineProperty(provider, 'capabilities', { value: { ...provider.capabilities, movesInPlace: true } });
 
-      const { inPlace, batches } = await stageThroughService('req_moves', 'moved');
+      const { inPlace, batches } = await stageThroughService(exampleOperationId('moves'), 'moved');
 
       expect(inPlace).toBeUndefined();
       expect(batches.length).toBeGreaterThan(0);
       for (const batch of batches) {
-        expect(batch.paths.every((path) => path.startsWith('.tau/staging/import-req_moves'))).toBe(true);
+        expect(batch.paths.every((path) => path.startsWith(importStagingDirectory(exampleOperationId('moves'))))).toBe(
+          true,
+        );
         expect(batch.unscoped).toBe(true);
       }
       expect(rootWrites.unmarked()).toEqual([]);
@@ -517,7 +521,7 @@ describe('writer routes through the write seam', () => {
     it('should scope an in-place import, which writes its project directory under that directory lock', async () => {
       expect(provider.capabilities.movesInPlace).not.toBe(true);
 
-      const { inPlace, batches } = await stageThroughService('req_in_place', 'gear');
+      const { inPlace, batches } = await stageThroughService(exampleOperationId('in_place'), 'gear');
 
       expect(inPlace).toBe('gear');
       const project = batches.filter(({ paths }) => paths.some((path) => path.startsWith('gear/')));

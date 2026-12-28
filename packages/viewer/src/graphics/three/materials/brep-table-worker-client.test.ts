@@ -9,7 +9,9 @@ import { gunzipSync } from 'node:zlib';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { applyDemotions, checkArrivedTable } from '@taucad/brep-lift-core/check';
 import { readFaceTable, readParametricArtifact } from '@taucad/brep-table-core';
-import { startBrepTableLoad } from '#graphics/three/materials/brep-table-loader.js';
+import { brepTableEdgeAnchorSteps } from '#graphics/three/materials/brep-table-edge-anchors.js';
+import { finishSteps } from '#graphics/three/materials/brep-table-grids.js';
+import { startBrepTableEdgeAnchors, startBrepTableLoad } from '#graphics/three/materials/brep-table-loader.js';
 import { loadBrepTable } from '#graphics/three/materials/brep-table-pack.js';
 import type { BrepTableLoad, LoadBrepTableOptions } from '#graphics/three/materials/brep-table-pack.js';
 import {
@@ -403,6 +405,165 @@ describe('the BRep table worker', () => {
       'the previous content holds no program',
     );
   });
+
+  it('should find where the edges of every bench table run as the page does, drop a search that is cancelled, and take the next', async () => {
+    const { start, started } = workerStarter();
+    const client = createBrepTableWorkerClient(start);
+    const find = async (bytes: Uint8Array<ArrayBuffer>): Promise<unknown> =>
+      new Promise((resolve, reject) => {
+        client.edges(bytes, { anchors: resolve, failed: reject, unavailable: reject });
+      });
+    const bytes = bytesOf('src/bench/brep-gh/fixtures/spur-gearbox.table.bin.gz');
+    const read = readFaceTable(bytes);
+    if (!read.ok) {
+      throw new Error(read.issues[0].code);
+    }
+    const expected = finishSteps(brepTableEdgeAnchorSteps(read.value));
+    expect(await find(bytes)).toEqual(expected);
+
+    // Cancelled as soon as it is sent: the worker hears of it before it searches.
+    const dropped = vi.fn<() => void>();
+    const { port } = started[0]!;
+    const post = port.postMessage.bind(port);
+    const cancelled = new Promise<void>((resolve) => {
+      vi.spyOn(port, 'postMessage').mockImplementationOnce((message, transfer) => {
+        post(message, transfer);
+        queueMicrotask(() => {
+          cancel();
+          resolve();
+        });
+      });
+    });
+    const cancel = client.edges(bytes, { anchors: dropped, failed: dropped, unavailable: dropped });
+    await cancelled;
+    const small = bytesOf('src/bench/brep-gh/fixtures/hollow-box.table.bin.gz');
+    expect(await find(small)).toHaveLength(1);
+    expect(dropped).not.toHaveBeenCalled();
+    await expect(find(new Uint8Array(8))).rejects.toThrow('the content is no table');
+    expect(started).toHaveLength(1);
+    expect(started[0]!.messages).toContain('dropped');
+
+    const lost = vi.fn<() => void>();
+    client.edges(small, { anchors: dropped, failed: dropped, unavailable: lost });
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    started[0]!.crash();
+    expect(lost).toHaveBeenCalledTimes(1);
+  });
+
+  it('should find the edges of a large table in the worker, and on the page where there is none or the table is small', async () => {
+    const find = async (path: string, client: BrepTableWorkerClient): Promise<number> => {
+      const loaded = loadBrepTable(bytesOf(path));
+      if (!loaded.ok) {
+        throw new Error(loaded.refusal.message);
+      }
+      return new Promise((resolve) => {
+        startBrepTableEdgeAnchors(
+          loaded.table,
+          (anchors) => {
+            resolve(anchors.length);
+          },
+          client,
+        );
+      });
+    };
+    const large = 'src/bench/brep-gh/fixtures/spur-gearbox.table.bin.gz';
+    const { start, started } = workerStarter();
+    expect(await find('src/bench/brep-gh/fixtures/hollow-box.table.bin.gz', createBrepTableWorkerClient(start))).toBe(
+      1,
+    );
+    expect(started).toHaveLength(0);
+    expect(await find(large, createBrepTableWorkerClient(start))).toBe(19);
+    expect(started[0]!.requests).toEqual(['edges']);
+    expect(
+      await find(
+        large,
+        createBrepTableWorkerClient(() => undefined),
+      ),
+    ).toBe(19);
+  });
+
+  it('should load and check tables ahead of a search that runs, which then goes on to its end', async () => {
+    const { start, started } = workerStarter();
+    const client = createBrepTableWorkerClient(start);
+    const small = bytesOf(`${own}/ibeam.0.tft1.gz`);
+    const [previous, large] = [
+      bytesOf(`${own}/ibeam.tpa0.gz`),
+      bytesOf('src/bench/brep-gh/fixtures/spur-gearbox.table.bin.gz'),
+    ];
+    await load(client, small);
+    // Every slice is a few steps, however fast the machine: the search has hundreds.
+    let now = 0;
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => {
+      now += 8;
+      return now;
+    });
+    const found = new Promise((resolve, reject) => {
+      client.edges(large, { anchors: resolve, failed: reject, unavailable: reject });
+    });
+    await vi.waitFor(() => {
+      expect(started[0]!.requests).toContain('edges');
+    });
+    await settle();
+    const loaded = load(client, small);
+    const checked = client.check({ previous, arrived: small, demotions: {}, changed: {} });
+    expect(await loaded).toMatchObject({ ok: true });
+    expect(await checked).toMatchObject({ outcome: 'no-claim' });
+    expect(started[0]!.messages).not.toContain('edges');
+    const anchors = await found;
+    clock.mockRestore();
+    const read = readFaceTable(large);
+    expect(read.ok && finishSteps(brepTableEdgeAnchorSteps(read.value))).toEqual(anchors);
+  }, 20_000);
+
+  it.each([
+    { fate: 'keep a worker that searches', isHung: false },
+    { fate: 'give up a worker that hangs in a search', isHung: true },
+  ])(
+    'should $fate for longer than the silence it is allowed',
+    async ({ isHung }) => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const { start, started } = workerStarter();
+      const client = createBrepTableWorkerClient(start);
+      await load(client, bytesOf(`${own}/ibeam.0.tft1.gz`));
+      vi.useFakeTimers();
+      // A machine on which each step takes a slice, and each slice 40 ms.
+      let now = 0;
+      vi.spyOn(performance, 'now').mockImplementation(() => {
+        now += 40;
+        return now;
+      });
+      const wait = globalThis.setTimeout;
+      globalThis.setTimeout = ((run: () => void, milliseconds = 0) =>
+        wait(run, Math.max(milliseconds, 40))) as typeof setTimeout;
+      try {
+        const outcomes: string[] = [];
+        client.edges(bytesOf('src/bench/brep-gh/fixtures/spur-gearbox.table.bin.gz'), {
+          anchors: () => outcomes.push('anchors'),
+          failed: () => outcomes.push('failed'),
+          unavailable: () => outcomes.push('unavailable'),
+        });
+        await vi.advanceTimersByTimeAsync(brepTableWorkerSilentMilliseconds / 2);
+        if (isHung) {
+          started[0]!.hush();
+        }
+        await vi.advanceTimersByTimeAsync(brepTableWorkerSilentMilliseconds + 1000);
+        expect(outcomes).toEqual(isHung ? ['unavailable'] : []);
+        expect(started[0]!.isTerminated()).toBe(isHung);
+        if (!isHung) {
+          await vi.advanceTimersByTimeAsync(brepTableWorkerSilentMilliseconds * 100);
+          expect(outcomes).toEqual(['anchors']);
+          // Nothing more is said once there is nothing to do.
+          const said = started[0]!.messages.length;
+          await vi.advanceTimersByTimeAsync(brepTableWorkerSilentMilliseconds);
+          expect(started[0]!.messages).toHaveLength(said);
+        }
+      } finally {
+        // Before the fake clock goes: it would leave its own behind.
+        globalThis.setTimeout = wait;
+      }
+    },
+    30_000,
+  );
 
   it('should be the only module that opens a table without validating it', () => {
     const unchecked = '@taucad/brep-table-core/validated';

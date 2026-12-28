@@ -20,21 +20,15 @@
  * `'/models/part.step'`) are read from the runtime filesystem (`project-files.ts`) and are build dependencies.
  */
 
-import { Mesh, Primitive, WebIO } from '@gltf-transform/core';
-import {
-  allExtensions,
-  detectEdges,
-  markClosedMeshesSingleSided,
-  normalizeGltfGeometryNames,
-  srgbToLinear,
-} from '@taucad/geometry-core';
-import type { Document, Material, Node, Scene } from '@gltf-transform/core';
+import { srgbToLinear } from '@taucad/geometry-core';
 import type { AnyCircuitElement } from 'circuit-json';
 import type { ComponentType } from 'react';
 import { z } from 'zod';
 
-import type { BoardPresentationOptions } from '#board-geometry.js';
-import type { PartAppearance } from '#presentation-materials.js';
+import type { PartAppearance } from '#engine/presentation-materials.js';
+import type { PartsServices, PlacedBody, PlacedParts } from '#engine/part-shapes.js';
+import { StageCache } from '#stage-cache.js';
+import { UnitCache } from '#unit-cache.js';
 import { schematicThemeOptions } from '#svg-themes.js';
 import {
   kicadFootprintCacheUrl,
@@ -48,12 +42,10 @@ import {
   canonicalModelReferences,
   causeText,
   decodeDataUrl,
-  modelReferenceOf,
   normalizeModelUrl,
   resolveModels,
 } from '#model-resolver.js';
-import type { ResolverElement } from '#model-resolver.js';
-import type * as GenericBodyEngine from '#engine/generic-body.js';
+import type { CircuitStage } from '#engine/view-inputs.js';
 import { projectFileReader, projectPathOfReference, projectReferencesIn } from '#project-files.js';
 import {
   assetHosts,
@@ -70,7 +62,7 @@ import type { ReadProjectFile } from '#project-files.js';
 import type { KernelIssue } from '@taucad/runtime/types';
 import { collectCircuitIssues } from '#engine/circuit-issues.js';
 import type { KernelServices } from '@taucad/runtime/kernel';
-import { cadEdgeOverlayMaterialDefaults, createExportFile } from '@taucad/runtime/types';
+import { createExportFile } from '@taucad/runtime/types';
 import {
   createFrameClassifier,
   createKernelError,
@@ -86,6 +78,8 @@ import {
   parseStackTrace,
   registerKernelModule,
   resolveSourcePath,
+  sha256Bytes,
+  sha256String,
   toVmEntryPath,
 } from '@taucad/runtime/kernel';
 
@@ -100,6 +94,8 @@ import {
  * packages.
  */
 const corePackage = { name: '@tscircuit/core', version: '0.0.2509' } as const;
+/** The version of `circuit-json-to-gltf`, which models the parts. */
+const converterVersion = '0.0.169';
 const propsPackage = { name: '@tscircuit/props', version: '0.0.751' } as const;
 const reactPackage = { name: 'react', version: '19.3.1' } as const;
 
@@ -107,7 +103,7 @@ const reactPackage = { name: 'react', version: '19.3.1' } as const;
 const millimetersToMeters = 0.001;
 
 /** The kernel's version; it is also the provenance of the electrical document. */
-const kernelVersion = `1.24.10+kicad.${kicadPackVersion}`;
+const kernelVersion = `1.24.16+kicad.${kicadPackVersion}`;
 
 /** Who wrote a board's electrical document. */
 const producer = { name: 'tscircuit', version: kernelVersion } as const;
@@ -254,10 +250,33 @@ const displayGlbConvention: GlbConvention = {
  */
 type CircuitElement = { type: string };
 
+/**
+ * The half of a circuit a run of its code settles, with what both share. Declared here, not in
+ * `engine/circuit-phases.ts`, whose core types would otherwise enter this package's declarations through the kernel context.
+ */
+type CircuitScope = 'board' | 'schematic';
+
 type TscircuitNativeHandle = {
   circuitJson: CircuitElement[];
   /** Public selection IDs mapped to the converter's current sheet IDs. */
   sheets: ReadonlyMap<string, string>;
+  /**
+   * What the circuit was evaluated from, on a handle whose circuit JSON lacks the arranged and wired schematic
+   * (`engine/circuit-phases.ts`). The settled circuit draws it for the view or export that shows it; a handle restored
+   * without its circuit has that half settled from this ({@link wholeCircuit}).
+   */
+  source?: CircuitSource;
+};
+
+/** An evaluated module: its bundled code, which later edits of the project cannot change, and its parameters. */
+type CircuitSource = {
+  readonly entryPath: string;
+  readonly code: string;
+  readonly parameters: Record<string, unknown>;
+  /** The digest of all its schematic is drawn from: circuits that share it share a schematic, unless it is opaque. */
+  readonly schematic?: string | undefined;
+  /** Whether that carries a value the digest cannot tell from another, such as a function. */
+  readonly isSchematicOpaque?: boolean | undefined;
 };
 
 type TscircuitContext = {
@@ -265,7 +284,8 @@ type TscircuitContext = {
   acquire: boolean;
   /**
    * Evaluate an entry module's board component to settled circuit JSON, reading project footprints through
-   * `readProjectFile` and `kicad:` footprints outside the pack through the project's asset `store`.
+   * `readProjectFile` and `kicad:` footprints outside the pack through the project's asset `store`. The half outside
+   * `scope` is left out where it can be.
    */
   renderCircuit: (
     module: unknown,
@@ -273,13 +293,20 @@ type TscircuitContext = {
     sources: {
       readonly readProjectFile: ReadProjectFile;
       readonly store: AssetStore;
+      readonly scope: CircuitScope;
     },
-  ) => Promise<{
-    circuitJson: CircuitElement[];
-    authoredSheets: ReadonlyMap<string, string>;
-    /** Props the engine's schemas dropped, as `element\0prop` mapped to the number of components. */
-    ignoredProps?: ReadonlyMap<string, number>;
-  }>;
+  ) => Promise<RenderedCircuit>;
+};
+
+type RenderedCircuit = {
+  circuitJson: CircuitElement[];
+  authoredSheets: ReadonlyMap<string, string>;
+  /** Props the engine's schemas dropped, as `element\0prop` mapped to the number of components. */
+  ignoredProps?: ReadonlyMap<string, number>;
+  /** Draws the schematic a `board` scope left out, on this very circuit, and gives its circuit JSON whole. Runs once. */
+  drawSchematic?: (() => Promise<CircuitElement[]>) | undefined;
+  /** All the schematic is drawn from (`schematicInputOf`), of either half. */
+  schematicInput?: { readonly text: string; readonly isOpaque: boolean } | undefined;
 };
 
 type CircuitComponent = ComponentType<Record<string, unknown>>;
@@ -324,11 +351,6 @@ const asCircuitJson = (circuitJson: CircuitElement[]) => converterCircuitJsonSch
 const stringField = (element: CircuitElement, key: string): string | undefined => {
   const value: unknown = Reflect.get(element, key);
   return typeof value === 'string' && value !== '' ? value : undefined;
-};
-
-const numberField = (element: CircuitElement, key: string): number | undefined => {
-  const value: unknown = Reflect.get(element, key);
-  return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
 };
 
 // Names supplied by an author are stable across reordered evaluations. Generated names and
@@ -805,283 +827,13 @@ const withViewBox = (svg: string): string => {
     : svg;
 };
 
-// Feature edges (30 degrees) for the given triangle primitives, as LINES beside each in its mesh.
-const addFeatureEdges = (document: Document, primitives: readonly Primitive[]): void => {
-  const edgeMaterial = document
-    .createMaterial('tau-edge-material')
-    .setBaseColorFactor([...cadEdgeOverlayMaterialDefaults.baseColorFactor])
-    .setMetallicFactor(cadEdgeOverlayMaterialDefaults.metallicFactor)
-    .setRoughnessFactor(cadEdgeOverlayMaterialDefaults.roughnessFactor)
-    .setDoubleSided(cadEdgeOverlayMaterialDefaults.doubleSided)
-    .setAlphaMode(cadEdgeOverlayMaterialDefaults.alphaMode);
-  for (const primitive of primitives) {
-    const positions = primitive.getAttribute('POSITION')?.getArray();
-    const indices = primitive.getIndices()?.getArray();
-    if (primitive.getMode() !== Primitive.Mode['TRIANGLES'] || !(positions instanceof Float32Array)) {
-      continue;
-    }
-    const edges = detectEdges(
-      positions,
-      indices instanceof Uint16Array || indices instanceof Uint32Array ? indices : undefined,
-      30,
-    );
-    if (edges.positions.length === 0) {
-      continue;
-    }
-    const lines = document
-      .createPrimitive()
-      .setMode(Primitive.Mode['LINES']!)
-      .setMaterial(edgeMaterial)
-      .setAttribute('POSITION', document.createAccessor('edge-positions').setType('VEC3').setArray(edges.positions));
-    for (const parent of primitive.listParents()) {
-      if (parent instanceof Mesh) {
-        parent.addPrimitive(lines);
-      }
-    }
-  }
-};
-
-const boundsOf = (node: Node): { min: number[]; max: number[] } | undefined => {
-  const mesh = node.getMesh();
-  if (!mesh) {
-    return undefined;
-  }
-  const min = [Infinity, Infinity, Infinity];
-  const max = [-Infinity, -Infinity, -Infinity];
-  for (const primitive of mesh.listPrimitives()) {
-    const position = primitive.getAttribute('POSITION');
-    if (!position) {
-      continue;
-    }
-    const lo = position.getMin([]);
-    const hi = position.getMax([]);
-    for (let axis = 0; axis < 3; axis++) {
-      min[axis] = Math.min(min[axis]!, lo[axis]!);
-      max[axis] = Math.max(max[axis]!, hi[axis]!);
-    }
-  }
-  return { min, max };
-};
-
-// The converter's board slab: the root mesh spanning a board's outline and thickness (the converter
-// names it generically, so it is matched by size, not name).
-const boardSlabTest = (circuitJson: CircuitElement[]): ((node: Node) => boolean) => {
-  const boards = circuitJson.filter((element) => element.type === 'pcb_board');
-  return (node) => {
-    const bounds = boundsOf(node);
-    if (!bounds) {
-      return false;
-    }
-    const size = bounds.max.map((value, axis) => value - bounds.min[axis]!);
-    return boards.some(
-      (board) =>
-        Math.abs((size[0] ?? 0) - (numberField(board, 'width') ?? Number.NaN)) < 0.5 &&
-        Math.abs((size[2] ?? 0) - (numberField(board, 'height') ?? Number.NaN)) < 0.5 &&
-        Math.abs((size[1] ?? 0) - (numberField(board, 'thickness') ?? 1.6)) < 0.2,
-    );
-  };
-};
-
-/** The name `circuit-json-to-gltf` gives the node of its own via barrels. */
-const converterViaPlatingName = 'Via Plating';
-
-// Swap the converter's untextured board slab for the layered presentation board, and give the
-// component bodies presentation materials. With edges, the part bodies and the board core (its
-// outline and holes) get feature edges; copper, mask, finish and silkscreen get none, as their
-// outlines would be most of the lines and read as noise.
-const presentBoard = async (
-  document: Document,
-  scene: Scene | undefined,
-  {
-    circuitJson,
-    options,
-    includeEdges,
-    appearances,
-    input,
-    markings,
-  }: {
-    circuitJson: CircuitElement[];
-    options: BoardPresentationOptions;
-    includeEdges: boolean;
-    appearances: ReadonlyMap<string, PartAppearance>;
-    input: readonly CircuitElement[];
-    markings: boolean;
-  },
-): Promise<Node | undefined> => {
-  const { buildPresentationBoard } = await import('#board-geometry.js');
-  const { applyPartAppearances } = await import('#presentation-materials.js');
-  const isBoardSlab = boardSlabTest(circuitJson);
-  const slabMaterials = new Set<Material>();
-  for (const node of scene?.listChildren() ?? []) {
-    if (isBoardSlab(node)) {
-      for (const primitive of node.getMesh()?.listPrimitives() ?? []) {
-        const material = primitive.getMaterial();
-        if (material) {
-          slabMaterials.add(material);
-        }
-      }
-      node.dispose();
-    }
-  }
-  for (const material of slabMaterials) {
-    material.dispose();
-  }
-  // The converter also lines some vias' drills with a tube of its own ("Via Plating"), core face to core face at the
-  // drill's radius: hidden behind the presentation board's bore wall, coincident with the core's drilled wall, and
-  // coloured as gold whatever the finish. The presentation board draws every plated bore itself.
-  const viaPlating: Node[] = [];
-  scene?.traverse((node) => {
-    if (node.getName() === converterViaPlatingName) {
-      viaPlating.push(node);
-    }
-  });
-  for (const node of viaPlating) {
-    const mesh = node.getMesh();
-    const materials = new Set(mesh?.listPrimitives().map((primitive) => primitive.getMaterial()));
-    for (const primitive of mesh?.listPrimitives() ?? []) {
-      primitive.dispose();
-    }
-    mesh?.dispose();
-    node.dispose();
-    for (const material of materials) {
-      // A material another primitive still uses stays.
-      if (material && !material.listParents().some((parent) => parent instanceof Primitive)) {
-        material.dispose();
-      }
-    }
-  }
-  const partNodes: Node[] = [];
-  scene?.traverse((node) => {
-    partNodes.push(node);
-  });
-  applyPartAppearances(document, partNodes, (name) => appearances.get(name));
-  const primitivesOf = (): Primitive[] =>
-    document
-      .getRoot()
-      .listMeshes()
-      .flatMap((mesh) => mesh.listPrimitives());
-  const partPrimitives = includeEdges ? primitivesOf() : [];
-  if (markings && scene) {
-    const { addPartMarkings } = await import('#engine/markings.js');
-    addPartMarkings(document, scene, {
-      input,
-      nodes: partNodes,
-      authored: circuitJson,
-    });
-  }
-  const board = await buildPresentationBoard(document, circuitJson, options);
-  if (board && scene) {
-    scene.addChild(board);
-  }
-  if (includeEdges) {
-    const corePrimitives = primitivesOf().filter((primitive) => primitive.getMaterial()?.getName() === 'pcb-core');
-    addFeatureEdges(document, [...partPrimitives, ...corePrimitives]);
-  }
-  return board;
-};
-
-// Re-parent the converter's Y-up millimetre scene under one node carrying the requested convention.
-const applyGlbConvention = async (
-  glb: Uint8Array<ArrayBuffer>,
-  { coordinateSystem, unit }: GlbConvention,
-  {
-    circuitJson,
-    options: { finish, markings = true },
-    includeEdges,
-    appearances,
-    input,
-  }: {
-    circuitJson: CircuitElement[];
-    options: BoardViewOptions;
-    includeEdges: boolean;
-    appearances: ReadonlyMap<string, PartAppearance>;
-    input: readonly CircuitElement[];
-  },
-): Promise<{ content: Uint8Array<ArrayBuffer>; issues: KernelIssue[] }> => {
-  const io = new WebIO().registerExtensions(allExtensions);
-  const document = await io.readBinary(glb);
-  const root = document.getRoot();
-  const scene = root.getDefaultScene() ?? root.listScenes()[0];
-  // Converter part bodies only: the presentation board below is built afterwards.
-  markClosedMeshesSingleSided(document);
-  const board = await presentBoard(document, scene, {
-    circuitJson,
-    options: { finish },
-    includeEdges,
-    appearances,
-    input,
-    markings,
-  });
-  if (!scene) {
-    return { content: glb, issues: [] };
-  }
-  const scale = unit.length === 'meter' ? millimetersToMeters : 1;
-  const wrapper = document.createNode('tscircuit').setScale([scale, scale, scale]);
-  if (coordinateSystem === 'z-up') {
-    wrapper.setRotation(zUpRotation);
-  }
-  for (const child of scene.listChildren()) {
-    // oxlint-disable-next-line unicorn/prefer-dom-node-remove -- gltf-transform scene graph, not the DOM
-    scene.removeChild(child);
-    wrapper.addChild(child);
-  }
-  scene.addChild(wrapper);
-  // Every part and the board become components, and the board carries its electrical document (charter W2).
-  const metadata = await import('#engine/electrical-model.js');
-  const payload = metadata.attachElectricalMetadata(document, { circuitJson, producer, board });
-  const content = await writeGlb(io, document);
-  const problems = metadata.glbMetadataIssues(content, payload);
-  if (problems.length === 0) {
-    return { content, issues: [] };
-  }
-  // Fail soft (charter D9): the board ships without metadata a reader would reject.
-  metadata.detachElectricalMetadata(document);
-  return {
-    content: await writeGlb(io, document),
-    issues: [
-      {
-        message: `The board's part and electrical metadata were left out: ${problems.slice(0, 5).join('; ')}.`,
-        code: 'RUNTIME',
-        type: 'runtime',
-        severity: 'warning',
-        details: { producer: 'tscircuit', kind: 'electrical-metadata', problems },
-      },
-    ],
-  };
-};
-
-// Write the board's document and clear the converter's generated names (`Scene`, `Material_1`, `Box0`) at the Tau
-// boundary, per the geometry naming policy.
-const writeGlb = async (io: WebIO, document: Document): Promise<Uint8Array<ArrayBuffer>> => {
-  const written = await io.writeBinary(document);
-  const copy = new Uint8Array(written.byteLength);
-  copy.set(written);
-  return normalizeGltfGeometryNames(copy, {
-    format: 'glb',
-    rewriteLegacyGeneratedShapeNames: true,
-    materialNamePolicy: 'clear-generated',
-    materialNameSource: 'external-generated',
-    sceneNamePolicy: 'clear-generated',
-    sceneNameSource: 'external-generated',
-  });
-};
-
-type ConverterOutput = {
-  glb: Uint8Array<ArrayBuffer>;
-  issues: KernelIssue[];
-  /** Each part node's colour source, per-model material fixes and LED lens, by node (source component) name. */
-  appearances: ReadonlyMap<string, PartAppearance>;
-  /** The converter's input (circuit JSON after model resolution), which the part markings read. */
-  input: readonly CircuitElement[];
-};
-
 // How each part's materials should be read, from the converter input (after `resolveModels`): pack models,
 // generic bodies and STEP models carry KiCad's palette as linear colours, user GLBs carry authored linear colours,
 // and everything else (footprinter bodies, OBJ, STL) carries authored sRGB. LEDs add their lens colour.
-const partAppearances = async (input: CircuitElement[]): Promise<Map<string, PartAppearance>> => {
+const partAppearances = async (input: readonly CircuitElement[]): Promise<Map<string, PartAppearance>> => {
   const pack = await loadKicadPack();
-  const { kicadPalette, ledTint } = await import('#presentation-materials.js');
-  const { resistorBandColors } = await import('#resistor-bands.js');
+  const { kicadPalette, ledTint } = await import('#engine/presentation-materials.js');
+  const { resistorBandColors } = await import('#engine/resistor-bands.js');
   const sources = new Map(
     input
       .filter((element) => element.type === 'source_component')
@@ -1138,485 +890,528 @@ const partAppearances = async (input: CircuitElement[]): Promise<Map<string, Par
   return appearances;
 };
 
-// The converter's GLB per settled circuit and parts mode. It takes seconds on a dense board, while
-// the post-pass (presentation board, edges) is cheap, so a view change such as the edge toggle
-// reuses it. Keyed weakly by the handle's circuit JSON, so it lives as long as that evaluation. A conversion in which
-// a download failed is not kept, so the next render tries again (blueprint R17); a store miss is kept, because the
-// store records a bundle names are build dependencies, and a record arriving makes a new evaluation.
-const converterOutputs = new WeakMap<CircuitElement[], Map<boolean, Promise<ConverterOutput>>>();
-
-// The passed-on references whose model fails to convert on its own. A model can fetch and still not parse (a
-// malformed glTF), which rejects the whole board without the guard seeing a failure; converting each passed-on
-// model alone names the ones to replace, so the others keep their authored models.
-const failingModels = async ({
-  input,
-  passThrough,
-}: {
-  readonly input: readonly CircuitElement[];
-  readonly passThrough: ReadonlySet<string>;
-}): Promise<string[]> => {
-  const { convertCircuitJsonToGltf } = await import('#engine/gltf.js');
-  const probes = new Map<string, CircuitElement>();
-  for (const element of input) {
-    const reference = element.type === 'cad_component' ? modelReferenceOf(element) : undefined;
-    const url = reference === undefined ? undefined : normalizeModelUrl(reference.url);
-    if (url !== undefined && passThrough.has(url) && !probes.has(url)) {
-      probes.set(url, element);
-    }
-  }
-  const failing = await Promise.all(
-    [...probes].map(async ([url, element]) => {
-      const probe = await withOfflineFetch(async () => {
-        try {
-          await convertCircuitJsonToGltf(asCircuitJson([element]), {
-            format: 'glb',
-            boardTextureResolution: 0,
-          });
-          return true;
-        } catch {
-          return false;
-        }
-      });
-      return probe.value && !probe.failures.has(url) ? [] : [url];
-    }),
-  );
-  return failing.flat();
-};
-
-// Footprint strings the converter drew no body for, kept for the life of the module so a later conversion gives
-// their parts the generic body on its first pass. Learned from the converter's output only (see `partsWithoutBody`).
-const bodilessFootprints = new Set<string>();
-
-/**
- * The parts a conversion drew no body for: by `cad_component_id`, to give a generic body or to retry as failed; and
- * the parts whose checked model it placed off their copper, with their residuals in millimetres.
- */
-type PartsWithoutBody = {
-  readonly bodiless: ReadonlySet<string>;
-  readonly failed: ReadonlySet<string>;
-  readonly misaligned: ReadonlyMap<string, number>;
-};
-
-// The residual of each checked part (`alignmentChecked`) whose drawn model misses its own copper (`engine/alignment.ts`):
-// its leads outside its drills or a pad without a contact. Only those parts' vertices are read. A part on a folded
-// board, or one whose copper or mesh cannot be read, is not judged.
-const misalignedParts = async (
-  byId: ReadonlyMap<string, Node>,
-  {
-    circuitJson,
-    input,
-    alignmentChecked,
-  }: {
-    circuitJson: CircuitElement[];
-    input: readonly ResolverElement[];
-    alignmentChecked: ReadonlySet<string>;
-  },
-): Promise<Map<string, number>> => {
-  const misaligned = new Map<string, number>();
-  const checked = input.filter(
-    (element) =>
-      element.type === 'cad_component' &&
-      alignmentChecked.has(stringField(element, 'cad_component_id') ?? '') &&
-      Reflect.get(element, 'is_on_folded_board') !== true,
-  );
-  if (checked.length === 0) {
-    return misaligned;
-  }
-  const { boardMeshOfNode, measureAlignment, partCopper } = await import('#engine/alignment.js');
-  const board = circuitJson.find((element) => element.type === 'pcb_board');
-  const thickness = (board && numberField(board, 'thickness')) ?? 1.6;
-  const layers = new Map(
-    circuitJson
-      .filter((element) => element.type === 'pcb_component')
-      .map((element) => [stringField(element, 'pcb_component_id'), stringField(element, 'layer')] as const),
-  );
-  for (const element of checked) {
-    const id = stringField(element, 'cad_component_id') ?? '';
-    const pcbComponentId = stringField(element, 'pcb_component_id');
-    const node = byId.get(id);
-    const copper =
-      pcbComponentId === undefined
-        ? undefined
-        : partCopper(circuitJson.filter((part) => stringField(part, 'pcb_component_id') === pcbComponentId));
-    if (!node || !copper) {
-      continue;
-    }
-    const position: unknown = Reflect.get(element, 'position');
-    const bottom = layers.get(pcbComponentId) === 'bottom';
-    const surface =
-      isRecordObject(position) && typeof position['z'] === 'number'
-        ? position['z']
-        : (bottom ? -thickness : thickness) / 2;
-    const alignment = measureAlignment(boardMeshOfNode(node), copper, {
-      surface,
-      inward: bottom ? 1 : -1,
-      thickness,
-    });
-    if (alignment.rule !== 'unjudged' && !alignment.aligned) {
-      misaligned.set(id, alignment.residual);
-    }
-  }
-  return misaligned;
-};
-
-// A part body the converter drew from nothing: when a model it was handed does not load (a GLB or STEP it cannot
-// read), it draws one translucent box (`createBoxMesh`) in the part's place. A model the part asked to show
-// translucent is not one, and neither is a loaded model whose own materials are translucent. The box is told apart by
-// both marks the converter gives a meshless part (circuit-json-to-gltf `addMaterialFromColor` with `makeTransparent`):
-// its material (blended, alpha 0.5, metalness 0.05, roughness 0.95, untextured) and its geometry (a single primitive
-// whose vertices are exactly the eight corners of its bounds). A loaded model keeps its own materials.
-const meshlessMaterial = {
-  alpha: 0.5,
-  metallic: 0.05,
-  roughness: 0.95,
-} as const;
-const isUnloadedModelBox = (node: Node): boolean => {
-  const primitives = node.getMesh()?.listPrimitives() ?? [];
-  const [primitive] = primitives;
-  const material = primitive?.getMaterial();
-  const position = primitive?.getAttribute('POSITION');
-  if (
-    primitives.length !== 1 ||
-    !material ||
-    !position ||
-    material.getAlphaMode() !== 'BLEND' ||
-    material.getAlpha() !== meshlessMaterial.alpha ||
-    material.getMetallicFactor() !== meshlessMaterial.metallic ||
-    material.getRoughnessFactor() !== meshlessMaterial.roughness ||
-    material.getBaseColorTexture() !== null
-  ) {
-    return false;
-  }
-  const min = position.getMin([]);
-  const max = position.getMax([]);
-  const corners = new Set<string>();
-  const vertex: number[] = [];
-  for (let index = 0; index < position.getCount(); index++) {
-    position.getElement(index, vertex);
-    if (vertex.some((value, axis) => value !== min[axis] && value !== max[axis])) {
-      return false;
-    }
-    corners.add(vertex.join(','));
-  }
-  return corners.size === 8;
-};
-
-// The converter's part nodes: by the `cad_component_id` each carries in `extras.tscircuit`, else counted by name.
-const partNodesOf = (document: Document): { byId: Map<string, Node>; byName: Map<string, number> } => {
-  const byId = new Map<string, Node>();
-  const byName = new Map<string, number>();
-  for (const node of document.getRoot().listNodes()) {
-    const metadata: unknown = node.getMesh() ? Reflect.get(node.getExtras(), 'tscircuit') : undefined;
-    const id: unknown = isRecordObject(metadata) ? metadata['cad_component_id'] : undefined;
-    if (typeof id === 'string') {
-      byId.set(id, node);
-    } else if (node.getMesh()) {
-      byName.set(node.getName(), (byName.get(node.getName()) ?? 0) + 1);
-    }
-  }
-  return { byId, byName };
-};
-
-// Whether a part with no node is one the converter was to draw from its footprint string alone (no model, no JSCAD)
-// and is not copper only: its kind has a body (`genericBodyOf`) and it is more than one lone pad or hole.
-const takesGenericBody = (
-  element: ResolverElement,
-  {
-    circuitJson,
-    ftype,
-    genericBodyOf,
-  }: {
-    circuitJson: CircuitElement[];
-    ftype: string | undefined;
-    genericBodyOf: typeof GenericBodyEngine.genericBodyOf;
-  },
-): boolean => {
-  const pcbComponentId = stringField(element, 'pcb_component_id');
-  if (
-    pcbComponentId === undefined ||
-    modelReferenceOf(element) !== undefined ||
-    Boolean(Reflect.get(element, 'model_jscad'))
-  ) {
-    return false;
-  }
-  const own = circuitJson.filter((part) => stringField(part, 'pcb_component_id') === pcbComponentId);
-  const copper = own.filter((part) => part.type === 'pcb_smtpad' || part.type === 'pcb_plated_hole').length;
-  const lonePad = copper <= 1 && !own.some((part) => part.type.startsWith('pcb_courtyard'));
-  return !lonePad && genericBodyOf(circuitJson, pcbComponentId, { ftype }) !== undefined;
-};
-
-// Compare the converter's part nodes with the circuit's `cad_component`s; a node without a `cad_component_id` counts
-// for one part of its name, so parts sharing a name are counted, not merged. A part with no node that
-// `takesGenericBody` is bodiless (and its footprint string is remembered); a part whose passed-on model did not load
-// (no node, or the converter's translucent box) is failed, so the resolver gives it a placeholder.
-const partsWithoutBody = async (
-  glb: Uint8Array<ArrayBuffer>,
-  {
-    circuitJson,
-    input,
-    passThrough,
-    alignmentChecked,
-  }: {
-    circuitJson: CircuitElement[];
-    input: readonly ResolverElement[];
-    passThrough: ReadonlySet<string>;
-    alignmentChecked: ReadonlySet<string>;
-  },
-): Promise<PartsWithoutBody> => {
-  const { byId, byName } = partNodesOf(await new WebIO().registerExtensions(allExtensions).readBinary(glb));
-  const sources = new Map(
-    circuitJson
-      .filter((element) => element.type === 'source_component')
-      .map((element) => [stringField(element, 'source_component_id'), element] as const),
-  );
-  const { genericBodyOf } = await import('#engine/generic-body.js');
-  const bodiless = new Set<string>();
-  const failed = new Set<string>();
-  for (const element of input.filter((candidate) => candidate.type === 'cad_component')) {
-    const id = stringField(element, 'cad_component_id') ?? '';
-    const source = sources.get(stringField(element, 'source_component_id'));
-    const name = (source && stringField(source, 'name')) ?? '';
-    const node = byId.get(id);
-    const sameName = byName.get(name) ?? 0;
-    const reference = modelReferenceOf(element);
-    const url = reference ? normalizeModelUrl(reference.url) : undefined;
-    const passedOn = url !== undefined && passThrough.has(url);
-    if (node !== undefined || sameName > 0) {
-      if (!node) {
-        byName.set(name, sameName - 1);
-      } else if (passedOn && Reflect.get(element, 'show_as_translucent_model') !== true && isUnloadedModelBox(node)) {
-        failed.add(url);
-      }
-      continue;
-    }
-    const footprint = stringField(element, 'footprinter_string');
-    if (passedOn) {
-      failed.add(url);
-    } else if (
-      footprint &&
-      takesGenericBody(element, {
-        circuitJson,
-        ftype: source && stringField(source, 'ftype'),
-        genericBodyOf,
-      })
-    ) {
-      bodiless.add(id);
-      bodilessFootprints.add(footprint);
-    }
-  }
-  // A model that did not load is the converter's box, not the model: it is retried, not judged.
-  const loaded = new Set(
-    [...alignmentChecked].filter((id) => {
-      const element = input.find((candidate) => stringField(candidate, 'cad_component_id') === id);
-      const reference = element && modelReferenceOf(element);
-      return !(reference && failed.has(normalizeModelUrl(reference.url)));
-    }),
-  );
-  const misaligned = await misalignedParts(byId, {
-    circuitJson,
-    input,
-    alignmentChecked: loaded,
-  });
-  return { bodiless, failed, misaligned };
-};
-
-// The parts whose footprint string an earlier conversion drew no body for.
-const knownBodiless = (circuitJson: readonly CircuitElement[]): Set<string> =>
-  new Set(
-    circuitJson.flatMap((element) => {
-      const footprint = element.type === 'cad_component' ? stringField(element, 'footprinter_string') : undefined;
-      const id = stringField(element, 'cad_component_id');
-      return footprint !== undefined && id !== undefined && bodilessFootprints.has(footprint) ? [id] : [];
-    }),
-  );
-
-// Convert with every model reference made local by the resolver. A reference the resolver passed on (the `data:` URL
-// of an authored, project or stored model) can still fail: the converter drops a failed GLB or STEP silently and rejects the
-// whole board on a failed OBJ, STL or glTF. So a conversion in which one failed runs again with the failed
-// references as placeholder bodies. When the converter rejected without the guard seeing a failure, each passed-on
-// model is converted alone to find the failing ones (all of them, if none fails alone); each retry has strictly
-// fewer passed-on references, so the recursion ends. After a conversion succeeds, a part it drew no body for
-// (`partsWithoutBody`) is converted once more as a generic body or a placeholder, each with a warning; the sets only
-// grow, so that recursion ends too.
-const convert = async (
-  circuitJson: CircuitElement[],
-  {
-    store,
-    readProjectFile,
-    failed = new Set(),
-    bodiless = knownBodiless(circuitJson),
-    misaligned = new Map(),
-  }: {
-    store: AssetStore;
-    readProjectFile: ReadProjectFile | undefined;
-    failed?: ReadonlySet<string>;
-    bodiless?: ReadonlySet<string>;
-    misaligned?: ReadonlyMap<string, number>;
-  },
-): Promise<ConverterOutput> => {
-  const { convertCircuitJsonToGltf } = await import('#engine/gltf.js');
-  const attempt = await withOfflineFetch(async () => {
-    const resolved = await resolveModels(circuitJson, {
-      isAdmittedUrl: isAdmittedModelUrl,
-      fetchAsset: hostFetch,
-      storedModel: async ({ url }) => store.lookup(url),
-      ...(readProjectFile ? { readProjectFile } : {}),
-      failed,
-      bodiless,
-      misaligned,
-    });
-    try {
-      // The converter never rasterizes a board texture: the presentation board is layer geometry.
-      const glb = await convertCircuitJsonToGltf(asCircuitJson(resolved.input), {
-        format: 'glb',
-        boardTextureResolution: 0,
-      });
-      // Read inside the trap too: the GLB reader may try to fetch a resource the GLB names.
-      const missing =
-        glb instanceof ArrayBuffer
-          ? await partsWithoutBody(new Uint8Array(glb), {
-              circuitJson,
-              ...resolved,
-            })
-          : undefined;
-      return { resolved, glb, missing, error: undefined };
-    } catch (error) {
-      return { resolved, glb: undefined, missing: undefined, error };
-    }
-  });
-  const { resolved, glb, missing, error } = attempt.value;
-  const failures = [...resolved.passThrough].filter((url) => attempt.failures.has(url));
-  let retry = failures;
-  if (failures.length === 0 && error !== undefined && resolved.passThrough.size > 0) {
-    const failing = await failingModels(resolved);
-    retry = failing.length > 0 ? failing : [...resolved.passThrough];
-  }
-  if (retry.length > 0) {
-    return convert(circuitJson, {
-      store,
-      readProjectFile,
-      failed: new Set([...failed, ...retry]),
-      bodiless,
-      misaligned,
-    });
-  }
-  if (error !== undefined) {
-    throw error instanceof Error ? error : new Error('circuit-json-to-gltf failed without an error object.');
-  }
-  if (!(glb instanceof ArrayBuffer) || !missing) {
-    throw new TypeError('circuit-json-to-gltf did not return binary GLB bytes.');
-  }
-  const newlyBodiless = [...missing.bodiless].filter((id) => !bodiless.has(id));
-  const newlyFailed = [...missing.failed].filter((url) => !failed.has(url));
-  const newlyMisaligned = [...missing.misaligned].filter(([id]) => !misaligned.has(id));
-  if (newlyBodiless.length > 0 || newlyFailed.length > 0 || newlyMisaligned.length > 0) {
-    return convert(circuitJson, {
-      store,
-      readProjectFile,
-      failed: new Set([...failed, ...newlyFailed]),
-      bodiless: new Set([...bodiless, ...newlyBodiless]),
-      misaligned: new Map([...misaligned, ...newlyMisaligned]),
-    });
-  }
-  // The resolver names each model it replaced once, by part; the trap does not repeat those URLs.
-  const networkIssues = attempt.issues.filter((issue) => {
-    const url: unknown = isRecordObject(issue.details) ? issue.details['url'] : undefined;
-    return typeof url !== 'string' || !resolved.reported.has(normalizeModelUrl(url));
-  });
-  return {
-    glb: new Uint8Array(glb),
-    issues: [...resolved.issues, ...networkIssues],
-    appearances: await partAppearances(resolved.input),
-    input: resolved.input,
-  };
-};
-
 /** Where a board conversion reads models from: the project, its asset store, and whether the store downloads. */
 type ModelSources = {
   readonly acquire: boolean;
   readonly runtime: Pick<KernelServices, 'filesystem' | 'signal' | 'tracer'>;
 };
 
-const hasDownloadFailure = ({ issues }: ConverterOutput): boolean =>
+const hasDownloadFailure = (issues: readonly KernelIssue[]): boolean =>
   issues.some((issue) => isRecordObject(issue.details) && issue.details['cause'] !== undefined);
 
-// A project model's bytes are part of the evaluation's build key, so a changed model is a new handle: the outputs of
-// one circuit JSON never go stale.
-const convertedGlb = async (
-  circuitJson: CircuitElement[],
-  { acquire, runtime }: ModelSources,
-): Promise<ConverterOutput> => {
-  const byMode = converterOutputs.get(circuitJson) ?? new Map<boolean, Promise<ConverterOutput>>();
-  converterOutputs.set(circuitJson, byMode);
-  let output = byMode.get(acquire);
-  if (!output) {
-    const store = createAssetStore({
-      filesystem: runtime.filesystem,
-      acquire,
-      fetch: hostFetch,
-      signal: runtime.signal,
-      tracer: runtime.tracer,
-    });
-    output = (async () => {
-      try {
-        return await convert(circuitJson, {
-          store,
-          readProjectFile: projectFileReader(runtime.filesystem),
-        });
-      } finally {
-        store.report();
+const modelStore = ({ acquire, runtime }: ModelSources): AssetStore =>
+  createAssetStore({
+    filesystem: runtime.filesystem,
+    acquire,
+    fetch: hostFetch,
+    signal: runtime.signal,
+    tracer: runtime.tracer,
+  });
+
+/**
+ * The units a kernel holds: about six of the densest board measured, without limit on small ones. They serve every view
+ * option and every edit, so what counts is how many circuits back an undo stays cheap.
+ */
+const unitBudget = 192 * 1024 * 1024;
+
+/** The routed boards a kernel holds, each a few hundred kilobytes of JSON. */
+const routingBudget = 16 * 1024 * 1024;
+
+/**
+ * Core's memory of routed boards. Core names each result by its own version, the solver and everything it was given to
+ * route, so an edit that leaves the copper alone takes the routes it had. The solvers may also ask for solutions of
+ * parts of a problem, which they fit to the one at hand: those are refused, as a board routed with one's help could
+ * differ from the same board routed from nothing.
+ */
+const routingMemory = () => {
+  const routed = new StageCache<{ readonly text: string; readonly byteLength: number }>(routingBudget);
+  const isWhole = (key: string): boolean => key.startsWith('routes:');
+  // Async functions, by which the solvers know not to ask in the middle of a step.
+  return {
+    async getItem(key: string) {
+      const held = isWhole(key) ? await routed.get(key) : undefined;
+      return held?.text ?? null;
+    },
+    async setItem(key: string, text: string): Promise<void> {
+      if (isWhole(key)) {
+        await routed.set(key, async () => ({ text, byteLength: 2 * text.length }));
       }
-    })();
-    byMode.set(acquire, output);
+    },
+  };
+};
+
+/** What every unit is built with: a change of any of these is a change of geometry. */
+const environment = `${kernelVersion} ${corePackage.version} ${converterVersion}`;
+
+/** The drawings a kernel holds: about ten of the densest board measured. */
+const drawingBudget = 16 * 1024 * 1024;
+
+/** A view's SVG before anything that changes with the values and the diagnostics, and the issues of drawing it. */
+type Drawing = { readonly svg: string; readonly issues: KernelIssue[]; readonly byteLength: number };
+
+type DrawSchematic = () => Promise<CircuitElement[]>;
+
+type ContextStages = {
+  readonly units: UnitCache;
+  readonly drawings: StageCache<Drawing>;
+  /** Draws the schematic of a circuit that is still held, by its handle ({@link holdCircuit}). */
+  readonly undrawn: WeakMap<TscircuitNativeHandle, DrawSchematic>;
+  /** The handles of `undrawn`, the oldest first. */
+  readonly recent: Array<WeakRef<TscircuitNativeHandle>>;
+  /** What each stage reads of a settled circuit, and its key, as long as the evaluation lives. */
+  readonly inputs: WeakMap<CircuitElement[], Map<CircuitStage, Promise<StageInput>>>;
+  /** Each settled circuit's parts where they lie, as long as the evaluation lives. */
+  readonly parts: WeakMap<CircuitElement[], Promise<PlacedParts>>;
+};
+
+/** What a stage reads of a circuit, and its digest: equal for circuits the stage cannot tell apart. */
+type StageInput = { readonly elements: CircuitElement[]; readonly digest: string };
+
+// Each kernel context's stages go with it.
+const contextStages = new WeakMap<TscircuitContext, ContextStages>();
+
+const stagesOf = (context: TscircuitContext): ContextStages => {
+  const stages = contextStages.get(context) ?? {
+    units: new UnitCache(environment, unitBudget),
+    drawings: new StageCache<Drawing>(drawingBudget),
+    undrawn: new WeakMap(),
+    recent: [],
+    inputs: new WeakMap(),
+    parts: new WeakMap(),
+  };
+  contextStages.set(context, stages);
+  return stages;
+};
+
+/** The settled circuits a kernel holds until their schematic is drawn: the densest board measured takes 32 MB. */
+const heldCircuits = 2;
+
+/** Holds a settled circuit for its handle, so its schematic is drawn on it; the oldest beyond the bound is let go. */
+const holdCircuit = (
+  { undrawn, recent }: ContextStages,
+  handle: TscircuitNativeHandle,
+  drawSchematic: DrawSchematic,
+): void => {
+  undrawn.set(handle, drawSchematic);
+  recent.push(new WeakRef(handle));
+  const oldest = recent.length > heldCircuits ? recent.shift()?.deref() : undefined;
+  if (oldest) {
+    undrawn.delete(oldest);
   }
-  const kept = output;
+};
+
+// A stage depends on what it reads of the circuit's content alone (`engine/view-inputs.ts`), so an edit that leaves
+// that as it was (a comment, the schematic, a capacitor's value, a parameter nothing reads) finds the stage under the
+// same key. The diagnostics, whose text numbers each render, and the values reach a view only with its electrical
+// document, which is written anew.
+const stageInputOf = async (
+  { inputs }: ContextStages,
+  stage: CircuitStage,
+  circuitJson: CircuitElement[],
+): Promise<StageInput> => {
+  const known = inputs.get(circuitJson) ?? new Map<CircuitStage, Promise<StageInput>>();
+  inputs.set(circuitJson, known);
+  let input = known.get(stage);
+  if (!input) {
+    input = (async () => {
+      const { stageInput } = await import('#engine/view-inputs.js');
+      const elements = stageInput(stage, circuitJson);
+      return { elements, digest: await sha256String(JSON.stringify(elements)) };
+    })();
+    known.set(stage, input);
+  }
+  return input;
+};
+
+/** A view's drawing of what it reads of a circuit, from the context's memory when it holds it. */
+const drawingOf = async (
+  circuitJson: CircuitElement[],
+  {
+    context,
+    stage,
+    options,
+    draw,
+  }: {
+    context: TscircuitContext;
+    stage: Exclude<CircuitStage, 'board'>;
+    options: Readonly<Record<string, unknown>>;
+    draw: (elements: CircuitElement[]) => Promise<Omit<Drawing, 'byteLength'>>;
+  },
+): Promise<Drawing> => {
+  const stages = stagesOf(context);
+  const { elements, digest } = await stageInputOf(stages, stage, circuitJson);
+  return stages.drawings.reuse(`${stage}/${digest}/${JSON.stringify(options)}`, async () => {
+    // A converter may sort the array it is given.
+    const { svg, issues } = await draw([...elements]);
+    return { svg, issues, byteLength: 2 * svg.length };
+  });
+};
+
+/** The converter, given a part's elements at a time. It never rasterizes a board texture: the board is layer geometry. */
+const convertElements: PartsServices['convert'] = async (elements) => {
+  const { convertCircuitJsonToGltf } = await import('#engine/gltf.js');
+  return convertCircuitJsonToGltf(asCircuitJson([...elements]), {
+    format: 'glb',
+    boardTextureResolution: 0,
+  });
+};
+
+/**
+ * A circuit's parts where they lie. The parts of an evaluation are found once; the shapes they show are units of the
+ * context. Parts whose download failed are not kept, so the next render tries again (blueprint R17); a store miss is
+ * kept, because the store records a bundle names are build dependencies, and a record arriving makes a new evaluation.
+ */
+const partsOf = async (
+  circuitJson: CircuitElement[],
+  { context, runtime }: { context: TscircuitContext; runtime: KernelServices },
+): Promise<PlacedParts> => {
+  const stages = stagesOf(context);
+  const held = stages.parts.get(circuitJson);
+  if (held) {
+    try {
+      return await held;
+    } catch {
+      // Another request's work may be cancelled or fail with it: this one then does its own.
+    }
+  }
+  const { elements } = await stageInputOf(stages, 'parts', circuitJson);
+  const store = modelStore({ acquire: context.acquire, runtime });
+  const readProjectFile = projectFileReader(runtime.filesystem);
+  const placed = (async () => {
+    try {
+      const { placedPartsOf } = await import('#engine/part-shapes.js');
+      return await placedPartsOf(elements, {
+        units: stages.units,
+        signal: runtime.signal,
+        convert: convertElements,
+        offline: withOfflineFetch,
+        appearanceOf: partAppearances,
+        resolve: async (known) =>
+          resolveModels(elements, {
+            isAdmittedUrl: isAdmittedModelUrl,
+            fetchAsset: hostFetch,
+            storedModel: async ({ url }) => store.lookup(url),
+            readProjectFile,
+            ...known,
+          }),
+      });
+    } finally {
+      store.report();
+    }
+  })();
+  stages.parts.set(circuitJson, placed);
+  const forget = (): void => {
+    if (stages.parts.get(circuitJson) === placed) {
+      stages.parts.delete(circuitJson);
+    }
+  };
   try {
-    const converted = await kept;
-    if (hasDownloadFailure(converted) && byMode.get(acquire) === kept) {
-      byMode.delete(acquire);
+    const parts = await placed;
+    if (hasDownloadFailure(parts.issues)) {
+      forget();
     }
-    return converted;
+    return parts;
   } catch (error) {
-    // A failed conversion is not kept, so the next request tries again.
-    if (byMode.get(acquire) === kept) {
-      byMode.delete(acquire);
-    }
+    forget();
     throw error;
   }
 };
 
-// One GLB path for render and export (charter D6, D8).
+// One GLB path for render and export (charter D6, D8): the units a request shows, where its circuit puts them, under one
+// node carrying the requested convention.
 const circuitJsonToGlb = async (
   circuitJson: CircuitElement[],
-  convention: GlbConvention,
+  { coordinateSystem, unit }: GlbConvention,
   {
     includeEdges = false,
-    sources,
-    ...options
+    finish,
+    markings: showsMarkings = true,
+    context,
+    runtime,
   }: BoardViewOptions & {
     includeEdges?: boolean | undefined;
-    sources: ModelSources;
+    context: TscircuitContext;
+    runtime: KernelServices;
   },
 ): Promise<{ content: Uint8Array<ArrayBuffer>; issues: KernelIssue[] }> => {
-  const converted = await convertedGlb(circuitJson, sources);
-  // Each pass reads its own copy, so no edit can reach the cached bytes.
-  const {
-    value: { content, issues: metadataIssues },
-    issues,
-  } = await withOfflineFetch(async () =>
-    applyGlbConvention(new Uint8Array(converted.glb), convention, {
-      circuitJson,
-      options,
-      includeEdges,
-      appearances: converted.appearances,
-      input: converted.input,
-    }),
-  );
-  return { content, issues: [...converted.issues, ...issues, ...metadataIssues] };
+  const { bodies, markings, issues } = await partsOf(circuitJson, { context, runtime });
+  runtime.signal.throwIfAborted();
+  const { boardPieces, pieceEdges } = await import('#engine/part-shapes.js');
+  const stages = stagesOf(context);
+  const { units } = stages;
+  const { elements } = await stageInputOf(stages, 'board', circuitJson);
+  const board = await boardPieces(units, elements, { includeEdges, signal: runtime.signal });
+  runtime.signal.throwIfAborted();
+  const { assembleGlb } = await import('#engine/assemble-board.js');
+  const { boardMetadataOf, componentIdsOf, boardComponentId, glbMetadataIssues } =
+    await import('#engine/electrical-model.js');
+  const { boardFinishStyle } = await import('#engine/board-geometry.js');
+
+  const componentIds = componentIdsOf(circuitJson);
+  const used = new Map<string, number>();
+  // The same part keeps its id whatever else is edited: its designator's, as in the file's other metadata.
+  const idOf = ({ component, name }: PlacedBody, suffix = ''): string => {
+    const own = componentIds.get(component ?? '')?.id ?? `node:${name ?? 'unnamed'}`;
+    const id = `${own}${suffix}`;
+    const count = (used.get(id) ?? 0) + 1;
+    used.set(id, count);
+    return count === 1 ? id : `${id}-${String(count)}`;
+  };
+  const shown = [
+    ...(await Promise.all(
+      bodies.map(async (body) => ({
+        ...body,
+        identity: idOf(body),
+        pieces: includeEdges ? [body.body, await pieceEdges(units, body.body)] : [body.body],
+      })),
+    )),
+    ...(showsMarkings
+      ? markings.map((marking) => ({ ...marking, identity: idOf(marking, '/marking'), pieces: [marking.body] }))
+      : []),
+  ];
+  const nodes = [
+    ...shown.map(({ identity, name, translation, pieces, extras }) => ({
+      identity,
+      name,
+      translation,
+      pieces,
+      extras,
+    })),
+    ...(board.length > 0 ? [{ identity: boardComponentId, name: 'pcb', pieces: board }] : []),
+  ];
+
+  let payload: Parameters<typeof glbMetadataIssues>[1];
+  const glbWith = (hasMetadata: boolean): Uint8Array<ArrayBuffer> =>
+    assembleGlb({
+      nodes,
+      root: {
+        name: 'tscircuit',
+        scale: unit.length === 'meter' ? millimetersToMeters : 1,
+        ...(coordinateSystem === 'z-up' ? { rotation: zUpRotation } : {}),
+      },
+      styleOf: (materialName) => boardFinishStyle(materialName, finish),
+      // Every part and the board become components, and the board carries its electrical document (charter W2).
+      ...(hasMetadata
+        ? {
+            metadata(written) {
+              const described = boardMetadataOf(
+                written.map((place, index) => ({ ...place, component: shown[index]?.component })),
+                { circuitJson, producer, board: board.length > 0 ? nodes.length - 1 : undefined },
+              );
+              payload = described?.payload;
+              return { extensions: described?.extensions ?? {} };
+            },
+          }
+        : {}),
+    });
+  const content = glbWith(true);
+  const problems = glbMetadataIssues(content, payload);
+  if (problems.length === 0) {
+    return { content, issues: [...issues] };
+  }
+  // Fail soft (charter D9): the board ships without metadata a reader would reject.
+  return {
+    content: glbWith(false),
+    issues: [
+      ...issues,
+      {
+        message: `The board's part and electrical metadata were left out: ${problems.slice(0, 5).join('; ')}.`,
+        code: 'RUNTIME',
+        type: 'runtime',
+        severity: 'warning',
+        details: { producer: 'tscircuit', kind: 'electrical-metadata', problems },
+      },
+    ],
+  };
 };
 
 const textExportFile = (format: 'csv' | 'txt' | 'json', name: string, text: string) =>
   createExportFile(format, name, new TextEncoder().encode(text));
+
+// =============================================================================
+// Evaluation
+// =============================================================================
+
+class TscircuitBuildError extends Error {
+  public readonly issues: KernelIssue[];
+  public constructor(issues: KernelIssue[]) {
+    super(issues.map((issue) => issue.message).join('; '));
+    this.issues = issues;
+  }
+}
+
+type SettledCircuit = RenderedCircuit & { readonly networkIssues: KernelIssue[] };
+
+// Run an evaluated module's code and settle the half of its circuit `scope` names.
+const settleCircuit = async (
+  { entryPath, code, parameters }: CircuitSource,
+  {
+    runtime,
+    context,
+    scope,
+    sourceMap,
+  }: {
+    runtime: KernelServices;
+    context: TscircuitContext;
+    scope: CircuitScope;
+    sourceMap: string | undefined;
+  },
+): Promise<SettledCircuit> => {
+  const executeResult = await runtime.execute(code);
+  if (!executeResult.success) {
+    throw new TscircuitBuildError(enrichIssueLocation(executeResult.issues, toVmEntryPath(entryPath)));
+  }
+  // `kicad:` footprints come from the store before core places their pads: footprints shape the circuit, so unlike
+  // 3D models they cannot wait for the board view. The store reaches only the admitted `.kicad_mod` URLs, through the
+  // host's own `fetch`; the trap still refuses every other request.
+  const store = createAssetStore({
+    filesystem: runtime.filesystem,
+    acquire: context.acquire,
+    fetch: hostFetch,
+    signal: runtime.signal,
+    tracer: runtime.tracer,
+  });
+  try {
+    const { value, issues } = await withOfflineFetch(async () =>
+      context.renderCircuit(executeResult.value, parameters, {
+        readProjectFile: projectFileReader(runtime.filesystem),
+        store,
+        scope,
+      }),
+    );
+    return { ...value, networkIssues: issues };
+  } catch (error) {
+    const stackFrames = parseStackTrace(error, {
+      classifyFrame: createFrameClassifier(),
+      sourceMap,
+      resolveSourcePath,
+      lastEntryName: executeResult.entryUrl,
+    });
+    const location = deriveLocationFromFrames(stackFrames, sourceMap, resolveSourcePath);
+    throw new TscircuitBuildError([
+      {
+        message: error instanceof Error ? error.message : String(error),
+        code: 'RUNTIME',
+        type: 'runtime',
+        severity: 'error',
+        stackFrames,
+        location,
+      },
+    ]);
+  } finally {
+    store.report();
+  }
+};
+
+const isCircuitSource = (value: unknown): value is CircuitSource =>
+  isRecordObject(value) &&
+  typeof value['entryPath'] === 'string' &&
+  typeof value['code'] === 'string' &&
+  isRecordObject(value['parameters']);
+
+type SchematicHalf = { readonly elements: CircuitElement[]; readonly byteLength: number };
+
+// The circuits joined with their schematics, as long as their handles live.
+const wholeCircuits = new WeakMap<TscircuitNativeHandle, Promise<CircuitElement[] | undefined>>();
+
+/**
+ * The schematic of a handle's circuit, or of the circuit its code makes now when its own is no longer held.
+ *
+ * @returns The schematic, or `undefined` when that code gives the schematic other input than the evaluated circuit did.
+ */
+const schematicHalf = async (
+  handle: TscircuitNativeHandle,
+  source: CircuitSource,
+  { runtime, context }: { runtime: KernelServices; context: TscircuitContext },
+): Promise<readonly CircuitElement[] | undefined> => {
+  const { schematicOf } = await import('#engine/circuit-phases.js');
+  const { units, undrawn } = stagesOf(context);
+  const drawSchematic = undrawn.get(handle);
+  // What its schematic is shared under.
+  const shared = source.isSchematicOpaque ? undefined : source.schematic;
+  // A circuit draws its schematic once.
+  undrawn.delete(handle);
+  if (!drawSchematic) {
+    const held = shared === undefined ? undefined : await units.held<SchematicHalf>('schematic', shared);
+    if (held) {
+      return held.elements;
+    }
+    const rerun = await settleCircuit(source, { runtime, context, scope: 'schematic', sourceMap: undefined });
+    // The parts may be the same and only their arrangement (`schX`) differ, which the joined halves would not show.
+    if (source.schematic !== undefined && source.schematic !== (await sha256String(rerun.schematicInput?.text ?? ''))) {
+      return undefined;
+    }
+    // Not kept for other handles: this run may place what it draws differently.
+    return schematicOf(rerun.circuitJson);
+  }
+  const draw = async (): Promise<SchematicHalf> => {
+    const { value } = await withOfflineFetch(drawSchematic);
+    const elements = schematicOf(value);
+    return { elements, byteLength: 2 * JSON.stringify(elements).length };
+  };
+  // An edit that only places something on the board leaves the schematic as it was, whichever handle drew it.
+  const { value: half } = shared === undefined ? { value: await draw() } : await units.unit('schematic', shared, draw);
+  return half.elements;
+};
+
+/**
+ * A handle's circuit JSON with its schematic arranged, wired and checked, drawn on first use. The circuit the handle was
+ * evaluated from draws it. Where that is no longer held (a handle restored from a store, or one of several edits ago)
+ * its code runs again, and what it makes is used only if it is the same circuit.
+ *
+ * @returns The whole circuit, or `undefined` for one whose code makes another circuit each time it runs.
+ */
+const wholeCircuit = async (
+  handle: TscircuitNativeHandle,
+  services: { runtime: KernelServices; context: TscircuitContext },
+): Promise<CircuitElement[] | undefined> => {
+  const { circuitJson, source } = handle;
+  if (!source) {
+    return circuitJson;
+  }
+  for (;;) {
+    const held = wholeCircuits.get(handle);
+    const whole =
+      held ??
+      (async () => {
+        const { joinHalves } = await import('#engine/circuit-phases.js');
+        const schematic = await schematicHalf(handle, source, services);
+        return schematic && joinHalves(circuitJson, schematic);
+      })();
+    wholeCircuits.set(handle, whole);
+    try {
+      // oxlint-disable-next-line no-await-in-loop -- Runs again only after another request's work failed.
+      return await whole;
+    } catch (error) {
+      // A failed or cancelled run is not kept, so the next request tries again.
+      if (wholeCircuits.get(handle) === whole) {
+        wholeCircuits.delete(handle);
+      }
+      // Another request's run may be cancelled or fail with it: this one then does its own.
+      if (!held || services.runtime.signal.aborted) {
+        throw error;
+      }
+    }
+  }
+};
+
+const changedCircuitIssue: KernelIssue = {
+  message:
+    'The schematic could not be drawn because this design changes between runs: run again, its code made other parts, ' +
+    'connections or schematic positions. Remove what varies, such as random numbers or the time.',
+  code: 'RUNTIME',
+  type: 'runtime',
+  severity: 'error',
+  details: { producer: 'tscircuit', view: 'schematic' },
+};
+
+/** The issues of a whole circuit that its evaluation, which left the schematic out, did not report. */
+const schematicIssues = (whole: readonly CircuitElement[], evaluated: readonly CircuitElement[]): KernelIssue[] => {
+  // Core quotes a component with the number of its render (`<chip#12 name=".U1" />`), which differs between runs.
+  const textOf = ({ message }: KernelIssue): string => message.replaceAll(/#\d+/gu, '');
+  const reported = new Set(collectCircuitIssues(evaluated).map((issue) => textOf(issue)));
+  return collectCircuitIssues(whole).filter((issue) => !reported.has(textOf(issue)));
+};
 
 // =============================================================================
 // Kernel module definition
@@ -1717,7 +1512,7 @@ export const tscircuitKernel = defineKernel({
     'calculate-elbow': { name: 'calculate-elbow', version: '0.0.13' },
     'circuit-json-to-gltf': {
       name: 'circuit-json-to-gltf',
-      version: '0.0.169',
+      version: converterVersion,
     },
     earcut: { name: 'earcut', version: '3.2.4' },
     'graphics-debug': { name: 'graphics-debug', version: '0.0.100' },
@@ -1791,6 +1586,17 @@ export const tscircuitKernel = defineKernel({
   // lens is rounded, and chip resistors of 0603 and larger carry their value code (the `markings` option).
   // 1.24.10: a tapered trace (a teardrop) is drawn to its curve on the board and in the Gerber export, a free-standing
   // via on the trace's net takes one, and the board opens the mask at a `pcbsoldermaskopening`.
+  // 1.24.12: board GLBs carry no texture coordinates nothing reads, store equal vertices and equal geometry once and
+  // leave out the vertices no triangle uses; the triangles are unchanged. A handle lacks the arranged and wired
+  // schematic, and says what to settle it from; footprints load in step, so a circuit is numbered alike every time.
+  // 1.24.13: each distinct part is modelled once and placed, so an edit builds what it changed; parts of one kind share
+  // a mesh, every primitive names its geometry (`extras.tau.digest`) and every node says what it is (`extras.tau.id`). The
+  // board is put together from pieces, so its mask has more, smaller triangles on level laminate, on the same surface.
+  // A schematic is drawn again only after an edit that reaches it, and a board is routed again only when what is to be
+  // routed has changed.
+  // 1.24.14: bare laminate in a mask opening has the colour of the light the mask around it lets in, by the opening's
+  // width; wider openings than a pad's clearance are laminate faces of their own.
+  // 1.24.16: a part marking is one slab over the union of its strokes, so its curves show no speckles.
   version: kernelVersion,
   optionsSchema: tscircuitOptionsSchema,
   views: {
@@ -1866,11 +1672,13 @@ export const tscircuitKernel = defineKernel({
   },
 
   async initialize(options, runtime): Promise<TscircuitContext> {
-    const [reactModule, jsxRuntimeModule, core] = await Promise.all([
+    const [reactModule, jsxRuntimeModule, core, circuitPhases] = await Promise.all([
       import('#engine/react.js'),
       import('#engine/jsx-runtime.js'),
       import('#engine/core.js'),
+      import('#engine/circuit-phases.js'),
     ]);
+    const { boardHalfOf, limitPhases, schematicInputOf, settleTogether } = circuitPhases;
     const { React: react } = reactModule;
     const { jsxRuntime } = jsxRuntimeModule;
     const tscircuitCore: Record<string, unknown> = { ...core };
@@ -1904,9 +1712,10 @@ export const tscircuitKernel = defineKernel({
       package: propsPackage,
     });
     runtime.logger.debug('Initialized tscircuit kernel with @tscircuit/core');
+    const localCacheEngine = routingMemory();
     return {
       acquire: options.parts !== 'local',
-      async renderCircuit(module, parameters, { readProjectFile, store }) {
+      async renderCircuit(module, parameters, { readProjectFile, store, scope }) {
         const component = resolveCircuitComponent(module);
         if (!component) {
           throw new Error(
@@ -1919,23 +1728,26 @@ export const tscircuitKernel = defineKernel({
         // Routing is never gated (blueprint R11, D7): core skips autorouting when its pre-route placement checks
         // find an error unless `placementDrcChecksDisabled` is set, and reads the platform's value before any
         // board's. An author's own `drcChecksDisabled` or `placementDrcChecksDisabled` still turns checks off.
+        const inStep = settleTogether();
         const circuit = new core.RootCircuit({
           platform: {
             autorouter: 'auto',
             placementDrcChecksDisabled: true,
+            localCacheEngine,
             footprintLibraryMap: {
-              kicad: async (name: string) => resolveKicadFootprint(name, store),
+              kicad: async (name: string) => inStep(async () => resolveKicadFootprint(name, store)),
             },
             // Project `.kicad_mod` files and imports. Tau sets no `projectBaseUrl`, so references stay as authored.
             footprintFileParserMap: {
               // eslint-disable-next-line @typescript-eslint/naming-convention -- core keys parsers by file extension.
               kicad_mod: {
-                loadFromUrl: async (url: string) => loadKicadFootprintFile(url, readProjectFile),
+                loadFromUrl: async (url: string) => inStep(async () => loadKicadFootprintFile(url, readProjectFile)),
               },
             },
           },
         });
         circuit.add(react.createElement(component, parameters));
+        const limited = limitPhases(circuit, { scope, phases: core.orderedRenderPhases });
         await circuit.renderUntilSettled();
         const authoredSheets = new Map<string, string>();
         const components = circuit.children.flatMap((child) => [child, ...child.getDescendants()]);
@@ -1952,10 +1764,17 @@ export const tscircuitKernel = defineKernel({
         }
         // Blueprint R6: report every prop the engine's schemas dropped, after settling, as core no longer warns.
         const ignoredProps = countIgnoredProps(components);
+        const circuitJson = circuit.getCircuitJson();
         return {
-          circuitJson: circuit.getCircuitJson(),
           authoredSheets,
           ignoredProps,
+          circuitJson,
+          ...(limited.isLimited()
+            ? { schematicInput: schematicInputOf(circuit.firstChild ?? undefined, circuitJson) }
+            : {}),
+          ...(scope === 'board' && limited.isLimited()
+            ? { circuitJson: boardHalfOf(circuitJson), drawSchematic: limited.drawSchematic }
+            : {}),
         };
       },
     };
@@ -2030,64 +1849,36 @@ export const tscircuitKernel = defineKernel({
     if (!bundleResult.success) {
       throw new TscircuitBuildError(enrichIssueLocation(bundleResult.issues, relativeFilePath));
     }
-
-    const executeResult = await runtime.execute(bundleResult.code);
-    if (!executeResult.success) {
-      throw new TscircuitBuildError(enrichIssueLocation(executeResult.issues, relativeFilePath));
-    }
-
-    let circuitJson: CircuitElement[];
-    let authoredSheets: ReadonlyMap<string, string>;
-    let networkIssues: KernelIssue[];
-    let ignoredProps: ReadonlyMap<string, number> | undefined;
-    // `kicad:` footprints come from the store before core places their pads: footprints shape the circuit, so unlike
-    // 3D models they cannot wait for the board view. The store reaches only the admitted `.kicad_mod` URLs, through the
-    // host's own `fetch`; the trap still refuses every other request.
-    const store = createAssetStore({
-      filesystem: runtime.filesystem,
-      acquire: context.acquire,
-      fetch: hostFetch,
-      signal: runtime.signal,
-      tracer: runtime.tracer,
+    const source: CircuitSource = { entryPath, code: bundleResult.code, parameters };
+    const rendered = await settleCircuit(source, {
+      runtime,
+      context,
+      scope: 'board',
+      sourceMap: bundleResult.sourceMap,
     });
-    try {
-      ({
-        value: { circuitJson, authoredSheets, ignoredProps },
-        issues: networkIssues,
-      } = await withOfflineFetch(async () =>
-        context.renderCircuit(executeResult.value, parameters, {
-          readProjectFile: projectFileReader(runtime.filesystem),
-          store,
-        }),
-      ));
-      runtime.signal.throwIfAborted();
-    } catch (error) {
-      const stackFrames = parseStackTrace(error, {
-        classifyFrame: createFrameClassifier(),
-        sourceMap: bundleResult.sourceMap,
-        resolveSourcePath,
-        lastEntryName: executeResult.entryUrl,
-      });
-      const location = deriveLocationFromFrames(stackFrames, bundleResult.sourceMap, resolveSourcePath);
-      throw new TscircuitBuildError([
-        {
-          message: error instanceof Error ? error.message : String(error),
-          code: 'RUNTIME',
-          type: 'runtime',
-          severity: 'error',
-          stackFrames,
-          location,
-        },
-      ]);
-    } finally {
-      store.report();
-    }
+    runtime.signal.throwIfAborted();
+    const { authoredSheets, ignoredProps, networkIssues, drawSchematic, schematicInput } = rendered;
 
     // Canonical model references (R14): core appends the host's origin to tscircuit CDN URLs, so the same source
     // would give a different handle, export and cache key per host.
-    circuitJson = canonicalModelReferences(circuitJson);
+    const circuitJson = canonicalModelReferences(rendered.circuitJson);
     const sheets = sheetsOf(circuitJson, authoredSheets);
-    const handle: TscircuitNativeHandle = { circuitJson, sheets: sheets.map };
+    const schematic = schematicInput === undefined ? undefined : await sha256String(schematicInput.text);
+    const handle: TscircuitNativeHandle = {
+      circuitJson,
+      sheets: sheets.map,
+      ...(drawSchematic
+        ? {
+            source: {
+              ...source,
+              ...(schematic === undefined ? {} : { schematic, isSchematicOpaque: schematicInput?.isOpaque }),
+            },
+          }
+        : {}),
+    };
+    if (drawSchematic) {
+      holdCircuit(stagesOf(context), handle, drawSchematic);
+    }
     const hasBoard = circuitJson.some((element) => element.type === 'pcb_board');
     const hasSchematic = circuitJson.some((element) => element.type.startsWith('schematic_'));
     // Without a board, a circuit offers its schematic and, with parts, its breadboard.
@@ -2124,9 +1915,14 @@ export const tscircuitKernel = defineKernel({
         if (request.instance !== undefined && sheetId === undefined) {
           throw new TypeError(`Unknown schematic sheet instance: ${request.instance}`);
         }
+        const whole = await wholeCircuit(handle, { runtime, context });
+        if (!whole) {
+          throw new TscircuitBuildError([changedCircuitIssue]);
+        }
         return {
+          issues: schematicIssues(whole, circuitJson),
           content: withViewBox(
-            convertCircuitJsonToSchematicSvg(asCircuitJson(circuitJson), {
+            convertCircuitJsonToSchematicSvg(asCircuitJson(whole), {
               ...(sheetId === undefined ? {} : { schematicSheetId: sheetId }),
               ...schematicThemeOptions(request.options.theme),
             }),
@@ -2135,29 +1931,47 @@ export const tscircuitKernel = defineKernel({
       }
       case 'pcb': {
         const { renderPcbView, withElectricalDocument } = await import('#engine/pcb-view.js');
-        // The same document as the board GLB's, from the same handle and producer (charter I5).
-        const { content, issues } = withElectricalDocument(renderPcbView(circuitJson, request.options), {
-          circuitJson,
-          producer,
+        const { svg } = await drawingOf(circuitJson, {
+          context,
+          stage: 'pcb',
+          options: request.options,
+          draw: async (elements) => ({ svg: renderPcbView(elements, request.options), issues: [] }),
         });
+        // The same document as the board GLB's, from the same handle and producer (charter I5).
+        const { content, issues } = withElectricalDocument(svg, { circuitJson, producer });
         return { content: withViewBox(content), issues };
       }
       case 'assembly': {
         const { renderAssemblyView } = await import('#engine/assembly-view.js');
-        return { content: withViewBox(renderAssemblyView(circuitJson, request.options)) };
+        const { svg } = await drawingOf(circuitJson, {
+          context,
+          stage: 'assembly',
+          options: request.options,
+          draw: async (elements) => ({ svg: withViewBox(renderAssemblyView(elements, request.options)), issues: [] }),
+        });
+        return { content: svg };
       }
       case 'breadboard': {
         const { renderBreadboardView } = await import('#engine/breadboard-view.js');
-        const view = renderBreadboardView(circuitJson, request.options);
-        return { content: view.svg, issues: breadboardIssues(view) };
+        const { svg, issues } = await drawingOf(circuitJson, {
+          context,
+          stage: 'breadboard',
+          options: request.options,
+          async draw(elements) {
+            const view = renderBreadboardView(elements, request.options);
+            return { svg: view.svg, issues: breadboardIssues(view) };
+          },
+        });
+        return { content: svg, issues };
       }
       case 'board': {
         const { content, issues } = await circuitJsonToGlb(circuitJson, displayGlbConvention, {
           ...request.options,
           includeEdges: request.content?.includeEdges === true,
-          sources: { acquire: context.acquire, runtime },
+          context,
+          runtime,
         });
-        return { content, issues };
+        return { content, digest: `sha256:${await sha256Bytes(content)}`, issues };
       }
     }
   },
@@ -2167,6 +1981,7 @@ export const tscircuitKernel = defineKernel({
       JSON.stringify({
         circuitJson: handle.circuitJson,
         sheets: [...handle.sheets],
+        source: handle.source,
       }),
     );
   },
@@ -2198,7 +2013,11 @@ export const tscircuitKernel = defineKernel({
     ) {
       throw new TypeError('Invalid tscircuit serialized handle: sheet mappings do not match circuit JSON.');
     }
-    return { circuitJson: parsed['circuitJson'], sheets: mappings };
+    const { source } = parsed;
+    if (source !== undefined && !isCircuitSource(source)) {
+      throw new TypeError('Invalid tscircuit serialized handle: expected the evaluated source.');
+    }
+    return { circuitJson: parsed['circuitJson'], sheets: mappings, ...(source ? { source } : {}) };
   },
 
   async export(input, runtime, context) {
@@ -2214,7 +2033,8 @@ export const tscircuitKernel = defineKernel({
           {
             finish,
             includeEdges: exportContent?.includeEdges === true,
-            sources: { acquire: context.acquire, runtime },
+            context,
+            runtime,
           },
         );
         return {
@@ -2242,9 +2062,10 @@ export const tscircuitKernel = defineKernel({
         };
       }
       case 'circuit': {
+        const whole = await wholeCircuit(input.handle, { runtime, context });
         return {
-          files: [textExportFile('json', 'circuit.json', JSON.stringify(circuitJson, null, 2))],
-          issues,
+          files: [textExportFile('json', 'circuit.json', JSON.stringify(whole ?? circuitJson, null, 2))],
+          issues: whole ? collectCircuitIssues(whole) : [...issues, changedCircuitIssue],
         };
       }
       case 'gerber': {
@@ -2270,11 +2091,3 @@ export const tscircuitKernel = defineKernel({
     }
   },
 });
-
-class TscircuitBuildError extends Error {
-  public readonly issues: KernelIssue[];
-  public constructor(issues: KernelIssue[]) {
-    super(issues.map((issue) => issue.message).join('; '));
-    this.issues = issues;
-  }
-}

@@ -6,7 +6,10 @@ import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import { ChatInterfaceMobile } from '#routes/w.$workspace.$project/chat-interface-mobile.js';
 import { mobileDrawerOpenSnapPoint } from '@taucad/ui-core/constants/editor.constants';
 import type { WorkbenchPanelId } from '#routes/w.$workspace.$project/project-workspace-context.panels.js';
-import { mobilePanelByWorkbenchPanel } from '#routes/w.$workspace.$project/project-workspace-context.panels.js';
+import {
+  mobilePanelByWorkbenchPanel,
+  workbenchPanelIds,
+} from '#routes/w.$workspace.$project/project-workspace-context.panels.js';
 import { readPhoneFrameHint } from '#lib/frame-hint.js';
 
 const state = vi.hoisted(() => ({
@@ -678,17 +681,14 @@ describe('ChatInterfaceMobile', () => {
     terminal: 'Terminal',
   } as const satisfies Record<WorkbenchPanelId, string>;
 
-  it.each(Object.keys(paneBodies) as WorkbenchPanelId[])(
-    'should open the %s registry pane in the sheet with its own body (I1)',
-    async (panel) => {
-      state.drawerOpen = true;
-      state.activeTab = mobilePanelByWorkbenchPanel[panel];
-      renderShell();
+  it.each(workbenchPanelIds)('should open the %s registry pane in the sheet with its own body (I1)', async (panel) => {
+    state.drawerOpen = true;
+    state.activeTab = mobilePanelByWorkbenchPanel[panel];
+    renderShell();
 
-      const surface = await screen.findByRole('region', { name: paneTitles[panel] });
-      expect(await within(surface).findByText(paneBodies[panel])).toBeInTheDocument();
-    },
-  );
+    const surface = await screen.findByRole('region', { name: paneTitles[panel] });
+    expect(await within(surface).findByText(paneBodies[panel])).toBeInTheDocument();
+  });
 
   it.each([
     ['model-tree', 'Model tree'],

@@ -11,9 +11,14 @@ import { basename, join } from 'node:path';
 
 import { createRuntimeClient, defineKernel, defineRuntime, fromMemoryFs } from '@taucad/runtime';
 import type { RuntimeOperationObservation } from '@taucad/runtime';
-import { createHostAdmissionAuthority, HostAdmissionRefusal } from '@taucad/runtime/host';
+import { createHostAdmissionAuthority, HostAdmissionRefusal, hostWorkspaceIdSchema } from '@taucad/runtime/host';
 import { createKernelSuccess, nonemptyExportFiles } from '@taucad/runtime/kernel';
-import { createPreparationHost, parsePluginDeployment, systemLibraryRefusal } from '@taucad/runtime/preparation/node';
+import {
+  createPreparationHost,
+  parsePluginDeployment,
+  systemLibraryRefusal,
+  preparationAttemptIdSchema,
+} from '@taucad/runtime/preparation/node';
 import type {
   DependencyFile,
   HostIndicators,
@@ -30,6 +35,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createNodeHostTelemetry } from '#telemetry.js';
 import type { NodeHostTelemetry } from '#telemetry.js';
+import { hostActorIdSchema, hostAuthorityIdSchema, hostInstanceIdSchema } from '@taucad/runtime/machine';
+import { userIdSchema } from '@taucad/project-core/user-id';
 
 /**
  * Paths whose next `writeFile` fails with ENOSPC: the kernel's own, read back from `/dev/full`, where there is one.
@@ -121,7 +128,11 @@ const reporterHarness = async (configDirectory: string) => {
     configDir: configDirectory,
     env: {},
     cloudBuild: false,
-    readIdentity: async () => ({ kind: 'signed-in', authorization: 'Bearer test-token', principalId: 'account-1' }),
+    readIdentity: async () => ({
+      kind: 'signed-in',
+      authorization: 'Bearer test-token',
+      principalId: userIdSchema.parse('account-1'),
+    }),
     platform: 'linux',
     fetch: api as typeof globalThis.fetch,
   });
@@ -327,7 +338,7 @@ describe('T19: pre-dispatch refusal reaches the Node host reporter with no kerne
       const refusal = systemLibraryRefusal({
         package: input.package,
         output: 'libGL.so.1: cannot open shared object file: No such file or directory',
-        attemptId: 'seal',
+        attemptId: preparationAttemptIdSchema.parse('seal'),
       });
       return refusal === undefined
         ? undefined
@@ -381,10 +392,13 @@ describe('T19: pre-dispatch refusal reaches the Node host reporter with no kerne
     const { telemetry, flushed } = await reporterHarness(join(directory, 'config'));
     const client = gatedClient(telemetry);
     cleanups.push(client.close);
-    const authority = createHostAdmissionAuthority({ hostId: 'host-a' });
-    const scope = { authorityId: 'authority-a', workspaceId: 'workspace-a' } as const;
+    const authority = createHostAdmissionAuthority({ hostId: hostInstanceIdSchema.parse('host-a') });
+    const scope = {
+      authorityId: hostAuthorityIdSchema.parse('authority-a'),
+      workspaceId: hostWorkspaceIdSchema.parse('workspace-a'),
+    } as const;
     const session = authority.issueTrustedSession({
-      actor: { kind: 'agent', id: 'agent-a' },
+      actor: { kind: 'agent', id: hostActorIdSchema.parse('agent-a') },
       ...scope,
       grants: [{ route: 'jobs', operation: 'jobs.submit' }],
     });
@@ -394,7 +408,7 @@ describe('T19: pre-dispatch refusal reaches the Node host reporter with no kerne
     const request = {
       session,
       ...scope,
-      ...(code === 'WORKSPACE_MISMATCH' ? { workspaceId: 'workspace-b' } : {}),
+      ...(code === 'WORKSPACE_MISMATCH' ? { workspaceId: hostWorkspaceIdSchema.parse('workspace-b') } : {}),
       route: 'jobs',
       operation: code === 'ROUTE_DENIED' ? 'jobs.cancel' : 'jobs.submit',
     } as const;

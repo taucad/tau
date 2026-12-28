@@ -2,39 +2,14 @@ import type { ProjectLocator } from '@taucad/filesystem';
 import type { Chat } from '@taucad/chat';
 import type { FileSystemBackend, ProjectManifest } from '@taucad/types';
 import type { EditorState } from '@taucad/ui-core/types/editor.types';
-import { generatePrefixedId, idPrefix, idSchema, prefixedIdFormat } from '@taucad/ids';
-import type { Id, IdSchema } from '@taucad/ids';
 import { workingCopyKeysSchema } from '@taucad/project-core/project-id';
 import type { ProjectId, WorkingCopyId } from '@taucad/project-core/project-id';
 import type { ProjectLibraryState } from '#types/project-library.types.js';
+import type { JournaledOperationId, JournaledProjectId, JournaledWorkspaceId } from '#types/journal-ids.js';
 
-/**
- * One project library operation (branded ids ID2, R6): a journaled create, duplicate or permanent delete, the import
- * staging a create commits, or one workspace selection. Minted by the library under its own prefix; it was minted under
- * the request prefix before, and a journal row that still holds such an id is refused by its replay, never migrated
- * (operator ruling OQ-B5): it lists and the person can discard it.
- *
- * @public
- */
-export type OperationId = Id<'OperationId'>;
-
-/**
- * An operation id: `op_` and 21 letters or digits.
- *
- * @public
- */
-export const operationIdSchema: IdSchema<OperationId> = idSchema(
-  prefixedIdFormat({ prefix: idPrefix.operation, noun: 'operation id' }),
-);
-
-/**
- * Mint an operation id.
- *
- * @returns A fresh `op_` id.
- * @public
- */
-export const generateOperationId = (): OperationId => operationIdSchema.parse(generatePrefixedId(idPrefix.operation));
-
+/* A row is read back unparsed. Its ids are typed as the journal's kinds (`journal-ids.ts`), which hold every text an
+ * earlier build wrote. A row whose operation id was minted before operations had their own prefix is refused by its replay, never migrated: it
+ * lists and the person can discard it. */
 export type PendingProjectBackend = Exclude<FileSystemBackend, 'memory'>;
 
 export type PendingProjectStorage =
@@ -54,17 +29,17 @@ export type PendingProjectStorage =
     }
   | {
       readonly backend: 'webaccess';
-      /** Journal data, read back unparsed: a `WorkspaceId` only through `workspaceIdSchema`, which a replay applies. */
-      readonly workspaceId: string;
+      /** A `WorkspaceId` only through `workspaceIdSchema`, which a replay applies. */
+      readonly workspaceId: JournaledWorkspaceId;
       readonly providerBasePath: string;
     };
 
 export type PendingCreateProjectOperation = PendingProjectStorage & {
-  /** Journal data, read back unparsed: an `OperationId` only through `operationIdSchema`, which a replay applies. */
-  readonly operationId: string;
+  /** An `OperationId` only through `operationIdSchema`, which a replay applies. */
+  readonly operationId: JournaledOperationId;
   readonly kind: 'create';
-  /** Journal data, read back unparsed: a kind only through `recoveryRouteKeys` or `projectIdSchema` (ID1). */
-  readonly projectId: string;
+  /** A `ProjectId` only through `recoveryRouteKeys` or `projectIdSchema` (ID1). */
+  readonly projectId: JournaledProjectId;
   readonly manifest: ProjectManifest;
   readonly library: ProjectLibraryState;
   readonly files: Record<string, { readonly content: Uint8Array<ArrayBuffer>; readonly mode?: '100644' | '100755' }>;
@@ -73,7 +48,7 @@ export type PendingCreateProjectOperation = PendingProjectStorage & {
    * intent and source pin live in its staging directory, and the commit moves
    * its files in. The journal holds this locator, never the imported bytes.
    */
-  readonly staging?: { readonly operationId: string };
+  readonly staging?: { readonly operationId: JournaledOperationId };
   /**
    * The authored `tau.json` bytes to commit, kept only while they declare
    * `manifest` exactly: a linked repository's own (W7.3). Absent, the commit
@@ -92,13 +67,13 @@ export type PendingCreateProjectOperation = PendingProjectStorage & {
 };
 
 export type PendingDuplicateProjectOperation = PendingProjectStorage & {
-  /** Journal data, read back unparsed: an `OperationId` only through `operationIdSchema`, which a replay applies. */
-  readonly operationId: string;
+  /** An `OperationId` only through `operationIdSchema`, which a replay applies. */
+  readonly operationId: JournaledOperationId;
   readonly kind: 'duplicate';
-  /** Journal data, as `projectId`: the duplicated project, read back unparsed. */
-  readonly sourceProjectId: string;
-  /** Journal data, read back unparsed: a kind only through `recoveryRouteKeys` or `projectIdSchema` (ID1). */
-  readonly projectId: string;
+  /** The duplicated project. */
+  readonly sourceProjectId: JournaledProjectId;
+  /** A `ProjectId` only through `recoveryRouteKeys` or `projectIdSchema` (ID1). */
+  readonly projectId: JournaledProjectId;
   readonly manifest: ProjectManifest;
   readonly library: ProjectLibraryState;
   /** Stable source snapshot captured before the durable operation is created. */
@@ -108,14 +83,14 @@ export type PendingDuplicateProjectOperation = PendingProjectStorage & {
 };
 
 export type PendingPermanentDeleteProjectOperation = {
-  /** Journal data, read back unparsed: an `OperationId` only through `operationIdSchema`, which a replay applies. */
-  readonly operationId: string;
+  /** An `OperationId` only through `operationIdSchema`, which a replay applies. */
+  readonly operationId: JournaledOperationId;
   readonly kind: 'permanent-delete';
   /**
-   * The project the deleted directory must hold: the authority verifies its identity against it. Journal data, read back
-   * unparsed: a kind only through `permanentDeleteRouteKeys` or `recoveryRouteKeys` (ID1).
+   * The project the deleted directory must hold: the authority verifies its identity against it. A
+   * `ProjectId` only through `permanentDeleteRouteKeys` or `recoveryRouteKeys` (ID1).
    */
-  readonly projectId: string;
+  readonly projectId: JournaledProjectId;
   /**
    * The route the delete addresses, beside the project id its directory is verified against (project identity
    * blueprint W2): the route the authority revokes, while it is mounted on the deleted directory, and the library row
@@ -150,7 +125,7 @@ export type PendingProjectRecoveryReason =
  * told why and offered the Trash.
  */
 export type SoleCopyCancellation = {
-  readonly operationId: string;
+  readonly operationId: JournaledOperationId;
   /** The route of the cancelled delete: the key of the library row it was asked from (project identity W2). */
   readonly routeId: WorkingCopyId;
   /** The project the cancelled delete was verifying, as its journal row's keys parse (`permanentDeleteRouteKeys`). */
@@ -165,7 +140,7 @@ export type SoleCopyCancellation = {
 };
 
 type PendingProjectRecoveryBase = {
-  readonly operationId: string;
+  readonly operationId: JournaledOperationId;
   /**
    * The route the operation's row is keyed by (project identity W7): the copy a route access is held back for while
    * the row recovers. A migrated copy's route is its project id's key; a minted copy's (`wc_…`) is its own, never the

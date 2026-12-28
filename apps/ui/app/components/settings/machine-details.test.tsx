@@ -7,11 +7,13 @@ import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import { MachineDetails } from '#components/settings/machine-details.js';
 import { simulatorProvider, x1cProvider } from '#components/settings/machine-details.fixture.js';
 import { providerFor, routerManifest } from '#components/print/testing/machines.fixture.js';
+import { exampleId } from '@taucad/ids/testing';
+import { machineIdSchema } from '@taucad/runtime/machine/ids';
 
 const renderDetails = (provider: MachineProvider, firmware: string): void => {
   render(
     <TooltipProvider>
-      <MachineDetails provider={provider} machineId='workshop-x1c' firmware={firmware} />
+      <MachineDetails provider={provider} machineId={exampleId(machineIdSchema, 'workshop-x1c')} firmware={firmware} />
     </TooltipProvider>,
   );
 };

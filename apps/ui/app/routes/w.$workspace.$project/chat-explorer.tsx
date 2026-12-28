@@ -220,7 +220,9 @@ function ModelPanelBodyContent({ onRequestOpen }: { readonly onRequestOpen?: () 
   const editorRef = project?.editorRef;
   const openPartGallery = useOpenPartGallery();
   const sources = useMemo(
-    (): Pick<WorkbenchPanesHost, 'model'> => ({
+    (): Pick<WorkbenchPanesHost, 'model'> & { usePaneSetting: undefined } => ({
+      // The model pane declares no person-level setting.
+      usePaneSetting: undefined,
       model: {
         usePanelLayout: useModelPanelLayout,
         useThumbnails: useExplorerPartThumbnails,

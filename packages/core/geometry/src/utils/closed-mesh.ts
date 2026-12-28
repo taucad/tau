@@ -28,12 +28,15 @@ const tableSize = (count: number): number => 2 ** Math.ceil(Math.log2(count * 2 
  * @returns The distinct positions and, per part, each vertex's welded id.
  */
 const weld = (parts: readonly TriangleMeshPart[]): { welded: Float32Array; ids: Uint32Array[] } => {
-  const vertexCount = parts.reduce((count, { positions }) => count + positions.length / 3, 0);
+  // The primitives of one solid often share their positions, which then weld once.
+  const arrays = [...new Set(parts.map(({ positions }) => positions))];
+  const vertexCount = arrays.reduce((count, positions) => count + positions.length / 3, 0);
   const welded = new Float32Array(vertexCount * 3);
   const mask = tableSize(vertexCount) - 1;
   const slots = new Int32Array(mask + 1).fill(-1);
   let weldedCount = 0;
-  const ids = parts.map(({ positions }) => {
+  const idsOf = new Map<ArrayLike<number>, Uint32Array>();
+  for (const positions of arrays) {
     const partIds = new Uint32Array(positions.length / 3);
     for (let vertex = 0; vertex < partIds.length; vertex++) {
       const x = Math.fround(positions[vertex * 3]!);
@@ -54,9 +57,9 @@ const weld = (parts: readonly TriangleMeshPart[]): { welded: Float32Array; ids: 
       }
       partIds[vertex] = id;
     }
-    return partIds;
-  });
-  return { welded, ids };
+    idsOf.set(positions, partIds);
+  }
+  return { welded, ids: parts.map(({ positions }) => idsOf.get(positions)!) };
 };
 
 /**
@@ -203,6 +206,114 @@ export const markClosedMeshesSingleSided = (document: Document): boolean => {
   return materials.size > 0;
 };
 
+type GltfJson = ReturnType<typeof readGlbJson>;
+
+type ReadArray = (buffer: ArrayBuffer, start?: number, length?: number) => ArrayLike<number>;
+
+/** How to read the accessor component types that positions and indices use, by glTF code. */
+const accessorArrays = new Map<number, { readonly bytes: number; readonly read: ReadArray }>([
+  [5121, { bytes: 1, read: (...range) => new Uint8Array(...range) }],
+  [5123, { bytes: 2, read: (...range) => new Uint16Array(...range) }],
+  [5125, { bytes: 4, read: (...range) => new Uint32Array(...range) }],
+  [5126, { bytes: 4, read: (...range) => new Float32Array(...range) }],
+]);
+
+const accessorWidths = new Map<string, number>([
+  ['SCALAR', 1],
+  ['VEC3', 3],
+]);
+
+type GltfAccessor = NonNullable<GltfJson['accessors']>[number];
+type GltfBufferView = NonNullable<GltfJson['bufferViews']>[number];
+
+// Whether an accessor's values lie one after another in the GLB's own binary chunk, with nothing to decode.
+const isPacked = (accessor: GltfAccessor, view: GltfBufferView, stride: number): boolean => {
+  const isPlain = accessor.sparse === undefined && accessor.normalized !== true && view.extensions === undefined;
+  return isPlain && view.buffer === 0 && (view.byteStride ?? stride) === stride;
+};
+
+/**
+ * Read tightly packed accessors straight from a GLB's binary chunk, each one once.
+ *
+ * @param glb - The GLB bytes.
+ * @param json - Its JSON chunk.
+ * @returns A reader that throws for storage it does not read: sparse, interleaved, compressed or external.
+ */
+const createAccessorReader = (glb: Uint8Array<ArrayBuffer>, json: GltfJson): ((index: number) => ArrayLike<number>) => {
+  const binaryStart = 28 + new DataView(glb.buffer, glb.byteOffset, glb.byteLength).getUint32(12, true);
+  const arrays = new Map<number, ArrayLike<number>>();
+  if (json.buffers?.[0]?.uri !== undefined) {
+    throw new Error('The buffer is not in the binary chunk');
+  }
+  return (index) => {
+    const known = arrays.get(index);
+    if (known) {
+      return known;
+    }
+    const accessor = json.accessors?.[index];
+    const view = json.bufferViews?.[accessor?.bufferView ?? -1];
+    const component = accessorArrays.get(accessor?.componentType ?? 0);
+    const width = accessorWidths.get(accessor?.type ?? '');
+    if (!accessor || !view || !component || !width || !isPacked(accessor, view, width * component.bytes)) {
+      throw new Error('The accessor is not packed in the binary chunk');
+    }
+    const start = glb.byteOffset + binaryStart + (view.byteOffset ?? 0) + (accessor.byteOffset ?? 0);
+    const length = accessor.count * width;
+    const array =
+      start % component.bytes === 0
+        ? component.read(glb.buffer, start, length)
+        : component.read(glb.buffer.slice(start, start + length * component.bytes));
+    arrays.set(index, array);
+    return array;
+  };
+};
+
+/**
+ * The materials that only closed solids use, from the GLB's bytes: parsing it into a document copies every buffer and
+ * takes longer than the test itself.
+ *
+ * @param glb - The GLB bytes.
+ * @param json - Its JSON chunk.
+ * @returns Which materials have no other user than closed `TRIANGLES` meshes, by index.
+ */
+const closedOnlyMaterials = (glb: Uint8Array<ArrayBuffer>, json: GltfJson): Set<number> => {
+  const read = createAccessorReader(glb, json);
+  const closed = new Set<number>();
+  const open = new Set<number>();
+  for (const { primitives } of json.meshes ?? []) {
+    const isSurface = ({ mode = 4 }: { mode?: number }): boolean => mode === 4;
+    const triangles = primitives.filter((primitive) => isSurface(primitive));
+    const isClosed =
+      triangles.every(({ attributes }) => attributes['POSITION'] !== undefined) &&
+      isClosedTriangleMesh(
+        triangles.map(({ attributes, indices }) => ({
+          positions: read(attributes['POSITION']!),
+          indices: indices === undefined ? undefined : read(indices),
+        })),
+      );
+    for (const primitive of primitives) {
+      if (primitive.material !== undefined) {
+        (isClosed && isSurface(primitive) ? closed : open).add(primitive.material);
+      }
+    }
+  }
+  return new Set([...closed].filter((material) => !open.has(material)));
+};
+
+/**
+ * {@link closedOnlyMaterials} for a GLB with storage that function does not read.
+ *
+ * @param glb - The GLB bytes.
+ * @returns Which materials have no other user than closed `TRIANGLES` meshes, by index.
+ */
+const closedOnlyMaterialsOfDocument = async (glb: Uint8Array<ArrayBuffer>): Promise<Set<number>> => {
+  const document = await registerTauGltfExtensions(new WebIO()).registerExtensions(allExtensions).readBinary(glb);
+  const before = document.getRoot().listMaterials();
+  markClosedMeshesSingleSided(document);
+  // In-place changes keep their index; copies are appended after the GLB's own materials and left out here.
+  return new Set([...before.entries()].filter(([, material]) => !material.getDoubleSided()).map(([index]) => index));
+};
+
 /**
  * {@link markClosedMeshesSingleSided} for a GLB a kernel's engine wrote, editing only the `doubleSided` flags of the
  * GLB's own JSON so every other byte stays as written. A material shared with an open surface stays double-sided
@@ -215,16 +326,16 @@ export const markClosedMeshesSingleSided = (document: Document): boolean => {
 export const markClosedGlbMeshesSingleSided = async (
   glb: Uint8Array<ArrayBuffer>,
 ): Promise<Uint8Array<ArrayBuffer>> => {
-  const document = await registerTauGltfExtensions(new WebIO()).registerExtensions(allExtensions).readBinary(glb);
-  if (!markClosedMeshesSingleSided(document)) {
-    return glb;
-  }
   const json = readGlbJson(glb);
-  // In-place changes keep their index; copies are appended after the GLB's own materials and left out here.
-  const materials = document.getRoot().listMaterials();
+  let closed: Set<number>;
+  try {
+    closed = closedOnlyMaterials(glb, json);
+  } catch {
+    closed = await closedOnlyMaterialsOfDocument(glb);
+  }
   let changed = false;
   for (const [index, material] of (json.materials ?? []).entries()) {
-    if (material.doubleSided === true && materials[index]?.getDoubleSided() === false) {
+    if (closed.has(index) && material.doubleSided === true && (material.alphaMode ?? 'OPAQUE') === 'OPAQUE') {
       material.doubleSided = false;
       changed = true;
     }

@@ -9,6 +9,8 @@ import { ChatMessageDataUsage } from '#routes/w.$workspace.$project/chat-message
 import { receiptDeadlines } from '#routes/w.$workspace.$project/chat-receipt-credits.js';
 import { testUserId } from '@taucad/types/testing/user-id.fixture';
 import type { UserId } from '@taucad/types/user-id';
+import { modelAttemptIdSchema } from '@taucad/project-core/model-attempt-id';
+import { creditOperationIdSchema } from '@taucad/project-core/credit-operation-id';
 
 /* A funded deployment with the Cloud chunk loaded (adaptive app deployment mode W12). */
 vi.mock('#cloud/use-deployment-mode.js', async () => {
@@ -179,7 +181,13 @@ afterEach(() => {
 describe('ChatMessageDataUsage', () => {
   it('shows the credits the receipt says were charged, not a local price', async () => {
     stubReceipts({ op1: terminalReceipt('op1', '12345') });
-    renderUsage([usagePart({ operationId: 'op1', attemptId: 'att_1', billingStatus: 'terminal' })]);
+    renderUsage([
+      usagePart({
+        operationId: creditOperationIdSchema.parse('op1'),
+        attemptId: modelAttemptIdSchema.parse('att_1'),
+        billingStatus: 'terminal',
+      }),
+    ]);
 
     await waitFor(() => {
       expect(screen.getByLabelText(/Tau credits: 1$/)).toBeInTheDocument();
@@ -195,7 +203,7 @@ describe('ChatMessageDataUsage', () => {
 
   it('shows Pending until the operation has a receipt', async () => {
     stubReceipts({ op1: pendingReceipt('op1') });
-    renderUsage([usagePart({ operationId: 'op1', billingStatus: 'pending' })]);
+    renderUsage([usagePart({ operationId: creditOperationIdSchema.parse('op1'), billingStatus: 'pending' })]);
 
     await waitFor(() => {
       expect(screen.getByLabelText(/Tau credits: Pending/)).toBeInTheDocument();
@@ -204,7 +212,10 @@ describe('ChatMessageDataUsage', () => {
 
   it('notes how many charges are still pending beside the settled total', async () => {
     stubReceipts({ op1: terminalReceipt('op1', '12345'), op2: pendingReceipt('op2') });
-    renderUsage([usagePart({ operationId: 'op1' }), usagePart({ id: 'dat_2', operationId: 'op2' })]);
+    renderUsage([
+      usagePart({ operationId: creditOperationIdSchema.parse('op1') }),
+      usagePart({ id: 'dat_2', operationId: creditOperationIdSchema.parse('op2') }),
+    ]);
 
     await waitFor(() => {
       expect(screen.getByLabelText(/Tau credits: 1 · 1 pending/)).toBeInTheDocument();
@@ -214,7 +225,10 @@ describe('ChatMessageDataUsage', () => {
   /* Chat performance WP-13 step 6: a turn's operations are read in one request, not one per operation. */
   it('should read every operation of a turn in one batch request', async () => {
     stubReceipts({ op1: terminalReceipt('op1', '12345'), op2: pendingReceipt('op2') });
-    renderUsage([usagePart({ operationId: 'op2' }), usagePart({ id: 'dat_2', operationId: 'op1' })]);
+    renderUsage([
+      usagePart({ operationId: creditOperationIdSchema.parse('op2') }),
+      usagePart({ id: 'dat_2', operationId: creditOperationIdSchema.parse('op1') }),
+    ]);
 
     await waitFor(() => {
       expect(screen.getByLabelText(/Tau credits: 1 · 1 pending/)).toBeInTheDocument();
@@ -228,7 +242,10 @@ describe('ChatMessageDataUsage', () => {
   it('should read one operation at a time from an API without the batch route', async () => {
     stubReceipts({ op1: terminalReceipt('op1', '12345'), op2: pendingReceipt('op2') }, { batch: false });
     renderUsage(
-      [usagePart({ operationId: 'op1' }), usagePart({ id: 'dat_2', operationId: 'op2' })],
+      [
+        usagePart({ operationId: creditOperationIdSchema.parse('op1') }),
+        usagePart({ id: 'dat_2', operationId: creditOperationIdSchema.parse('op2') }),
+      ],
       testUserId('user'),
       {
         apiBaseUrl: 'https://legacy.example',
@@ -254,7 +271,7 @@ describe('ChatMessageDataUsage', () => {
     ['another operation', { operationId: 'op_other' }],
   ])('refuses a receipt belonging to %s', async (_label, override) => {
     stubReceipts({ op1: { ...terminalReceipt('op1', '12345'), ...override } });
-    renderUsage([usagePart({ operationId: 'op1' })]);
+    renderUsage([usagePart({ operationId: creditOperationIdSchema.parse('op1') })]);
 
     await waitFor(() => {
       expect(screen.getByLabelText(/Tau credits: Can’t check/u)).toBeInTheDocument();
@@ -265,7 +282,7 @@ describe('ChatMessageDataUsage', () => {
   /* W9 D2 (R4, I15): a receipt with no answer is "Can't check" after one ask deadline, with a Retry that rereads it. */
   it('says it cannot check after the deadline, and its Retry rereads the receipt', async () => {
     stubReceipts({});
-    renderUsage([usagePart({ operationId: 'op1' })]);
+    renderUsage([usagePart({ operationId: creditOperationIdSchema.parse('op1') })]);
     const trigger = await screen.findByRole('button', { name: /Tau credits: Can’t check/u });
 
     act(() => {

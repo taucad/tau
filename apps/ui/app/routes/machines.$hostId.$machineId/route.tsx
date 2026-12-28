@@ -4,7 +4,7 @@ import { MachinesDisabled } from '#components/machines/machines-disabled.js';
 import { useCallback, useMemo } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { Printer } from 'lucide-react';
-import type { MachineClient, MachineJob } from '@taucad/runtime/machine';
+import type { MachineClient, MachineJob, MachineId } from '@taucad/runtime/machine';
 import { CopyButton } from '@taucad/ui/components/copy-button';
 import { Button } from '@taucad/ui/components/button';
 import { ControlSurface } from '@taucad/ui/components/control-surface';
@@ -19,6 +19,8 @@ import { useSettingsDialog } from '#hooks/use-settings-dialog.js';
 import { isMachineRouteIdentity, machineDeepLink, machineUrl } from '#utils/machine-url.utils.js';
 import { textLinkVariants } from '@taucad/ui/components/text-link.variants';
 import { cn } from '@taucad/ui/utils/cn';
+import type { HostInstanceId } from '@taucad/runtime/job';
+import { hostInstanceIdSchema, machineIdSchema } from '@taucad/runtime/machine';
 
 export const meta = (): Array<{ title: string }> => [{ title: 'Machine · Tau' }];
 const projectGuidance = (
@@ -43,8 +45,8 @@ function ConnectedMachine({
   machineId,
 }: {
   readonly client: MachineClient;
-  readonly hostId: string;
-  readonly machineId: string;
+  readonly hostId: HostInstanceId;
+  readonly machineId: MachineId;
 }): React.JSX.Element {
   const scheme = useDesktopScheme();
   const directory = useMachineDirectory(client);
@@ -57,7 +59,7 @@ function ConnectedMachine({
   const navigate = useNavigate();
   const sourceLink = useCallback((job: MachineJob) => <MachineProjectLink job={job} hostId={hostId} />, [hostId]);
   const select = useCallback(
-    (selected: string) => {
+    (selected: MachineId) => {
       void navigate(machineUrl({ hostId, machineId: selected }));
     },
     [hostId, navigate],
@@ -159,13 +161,20 @@ function ConnectedMachine({
 }
 export default function MachineRoute(): React.JSX.Element {
   const scheme = useDesktopScheme();
-  const { hostId = '', machineId = '' } = useParams();
+  const parameters = useParams();
   const machines = useMachinesFacet();
   const enabled = useFeature('machines');
   if (!enabled) {
     return <MachinesDisabled />;
   }
-  if (!isMachineRouteIdentity(hostId) || !isMachineRouteIdentity(machineId)) {
+  const hostId = hostInstanceIdSchema.safeParse(parameters['hostId']).data;
+  const machineId = machineIdSchema.safeParse(parameters['machineId']).data;
+  if (
+    hostId === undefined ||
+    machineId === undefined ||
+    !isMachineRouteIdentity(hostId) ||
+    !isMachineRouteIdentity(machineId)
+  ) {
     return (
       <div className='container mx-auto px-4 pt-5'>
         <PageHeader title='Invalid machine link' />

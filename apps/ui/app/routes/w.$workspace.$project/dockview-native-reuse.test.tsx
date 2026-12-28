@@ -1,5 +1,6 @@
 /* oxlint-disable eslint/no-await-in-loop -- Each native Dockview container is mounted and disposed in order. */
 // @vitest-environment jsdom
+import { workbenchViewIdSchema } from '@taucad/workbench';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { useState } from 'react';
@@ -41,7 +42,7 @@ describe('native Dockview record adoption', () => {
       api!.fromJSON(
         toDockview(
           'viewer',
-          { kind: 'group', tabs: [{ kind: 'view', view: 'v-1234abcd' }] },
+          { kind: 'group', tabs: [{ kind: 'view', view: workbenchViewIdSchema.parse('v-1234abcd') }] },
           { dimensions: { width: 800, height: 600 } },
         ),
         { reuseExistingPanels: true },
@@ -56,8 +57,8 @@ describe('native Dockview record adoption', () => {
       kind: 'split',
       direction: 'row',
       children: [
-        { kind: 'group', size: 1, tabs: [{ kind: 'view', view: 'v-1234abcd' }] },
-        { kind: 'group', size: 2, tabs: [{ kind: 'view', view: 'v-5678abcd' }] },
+        { kind: 'group', size: 1, tabs: [{ kind: 'view', view: workbenchViewIdSchema.parse('v-1234abcd') }] },
+        { kind: 'group', size: 2, tabs: [{ kind: 'view', view: workbenchViewIdSchema.parse('v-5678abcd') }] },
       ],
     };
     for (const dimensions of [

@@ -22,10 +22,13 @@ export type OwnerPlanSettings = {
   readonly environment: string | undefined;
 };
 
+/** An owner as the rows hold it: the usage pass only groups and joins on it. */
+type StoredOwner = NonNullable<(typeof billingOwnerBinding.$inferSelect)['authUserId']>;
+
 export type OwnerPlan = { readonly plan: BillingTier; readonly limitBytes: number };
 
 export type OwnerSubscriptionRow = TierSubscription & {
-  readonly ownerId: string;
+  readonly ownerId: StoredOwner;
   readonly overrides: (typeof subscriptionExtension.$inferSelect)['overrides'];
 };
 
@@ -43,7 +46,7 @@ const ownerBatch = 1000;
  * @returns A plan for every owner id.
  */
 export const ownerPlansOf = (
-  ownerIds: readonly string[],
+  ownerIds: readonly StoredOwner[],
   rows: readonly OwnerSubscriptionRow[],
   settings: OwnerPlanSettings & { readonly now: number },
 ): Map<string, OwnerPlan> => {
@@ -74,7 +77,7 @@ export const ownerPlansOf = (
  */
 export const readOwnerPlans = async (
   database: Pick<DatabaseType, 'select'>,
-  ownerIds: readonly string[],
+  ownerIds: readonly StoredOwner[],
   settings: OwnerPlanSettings,
 ): Promise<Map<string, OwnerPlan>> => {
   const rows: OwnerSubscriptionRow[] = [];

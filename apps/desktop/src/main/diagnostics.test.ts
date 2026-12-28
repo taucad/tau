@@ -13,6 +13,7 @@ import {
   watchRendererHangs,
   windowsSandboxRecordPrefix,
 } from '#main/diagnostics.js';
+import { electronRuntimeHostIdSchema } from '@taucad/runtime/electron/renderer';
 
 const logDirectory = (): string => mkdtempSync(join(tmpdir(), 'tau-diagnostics-'));
 
@@ -537,9 +538,14 @@ describe('forwarders', () => {
     const log = { filePath: '', log: vi.fn() };
     const hooks = kernelUtilityDiagnostics(log);
 
-    hooks.onUtilityFork?.({ hostId: 'host-1', entry: '/dist/main/kernel-host.js' });
-    hooks.onUtilityStderr?.({ hostId: 'host-1', chunk: 'Error: boot failed\n' });
-    hooks.onUtilityExit?.({ hostId: 'host-1', exitCode: 1, released: false, stderrTail: 'Error: boot failed\n' });
+    hooks.onUtilityFork?.({ hostId: electronRuntimeHostIdSchema.parse('host-1'), entry: '/dist/main/kernel-host.js' });
+    hooks.onUtilityStderr?.({ hostId: electronRuntimeHostIdSchema.parse('host-1'), chunk: 'Error: boot failed\n' });
+    hooks.onUtilityExit?.({
+      hostId: electronRuntimeHostIdSchema.parse('host-1'),
+      exitCode: 1,
+      released: false,
+      stderrTail: 'Error: boot failed\n',
+    });
 
     expect(log.log.mock.calls).toEqual([
       ['info', 'kernel.fork', { hostId: 'host-1', entry: '/dist/main/kernel-host.js' }],
@@ -552,7 +558,7 @@ describe('forwarders', () => {
     const log = { filePath: '', log: vi.fn() };
 
     kernelUtilityDiagnostics(log).onUtilityExit?.({
-      hostId: 'host-3',
+      hostId: electronRuntimeHostIdSchema.parse('host-3'),
       exitCode: 0,
       released: true,
       peakResidentBytes: 812_000_000,
@@ -568,7 +574,11 @@ describe('forwarders', () => {
   it('treats a kill main ordered as expected, whatever the exit code', () => {
     const log = { filePath: '', log: vi.fn() };
 
-    kernelUtilityDiagnostics(log).onUtilityExit?.({ hostId: 'host-2', exitCode: 143, released: true });
+    kernelUtilityDiagnostics(log).onUtilityExit?.({
+      hostId: electronRuntimeHostIdSchema.parse('host-2'),
+      exitCode: 143,
+      released: true,
+    });
 
     expect(log.log).toHaveBeenCalledWith('info', 'kernel.exit', {
       hostId: 'host-2',
@@ -605,7 +615,10 @@ describe('kernelUtilityDiagnostics: Windows sandbox records', () => {
   it('D01a: should log a refused native launch with its state, component version and protocol range', () => {
     const log = { filePath: '', log: vi.fn() };
 
-    kernelUtilityDiagnostics(log).onUtilityStderr?.({ hostId: 'host-1', chunk: line(refusal) });
+    kernelUtilityDiagnostics(log).onUtilityStderr?.({
+      hostId: electronRuntimeHostIdSchema.parse('host-1'),
+      chunk: line(refusal),
+    });
 
     expect(log.log.mock.calls).toEqual([
       [
@@ -627,7 +640,7 @@ describe('kernelUtilityDiagnostics: Windows sandbox records', () => {
     const hooks = kernelUtilityDiagnostics(log);
 
     hooks.onUtilityStderr?.({
-      hostId: 'host-1',
+      hostId: electronRuntimeHostIdSchema.parse('host-1'),
       chunk: `${line({ kind: 'state', state: 'component-outdated', reason: 'older', ...versions })}${line({ kind: 'state', previous: 'component-outdated', state: 'ready', reason: 'the sandbox is set up', ...versions })}`,
     });
 
@@ -652,9 +665,15 @@ describe('kernelUtilityDiagnostics: Windows sandbox records', () => {
     const hooks = kernelUtilityDiagnostics(log);
     const record = line(refusal);
 
-    hooks.onUtilityStderr?.({ hostId: 'host-1', chunk: `worker warning\n${record.slice(0, 40)}` });
-    hooks.onUtilityStderr?.({ hostId: 'host-2', chunk: 'another utility\n' });
-    hooks.onUtilityStderr?.({ hostId: 'host-1', chunk: `${record.slice(40)}after\n` });
+    hooks.onUtilityStderr?.({
+      hostId: electronRuntimeHostIdSchema.parse('host-1'),
+      chunk: `worker warning\n${record.slice(0, 40)}`,
+    });
+    hooks.onUtilityStderr?.({ hostId: electronRuntimeHostIdSchema.parse('host-2'), chunk: 'another utility\n' });
+    hooks.onUtilityStderr?.({
+      hostId: electronRuntimeHostIdSchema.parse('host-1'),
+      chunk: `${record.slice(40)}after\n`,
+    });
 
     expect(log.log.mock.calls).toEqual([
       ['warn', 'kernel.stderr', { hostId: 'host-1', chunk: 'worker warning' }],
@@ -668,9 +687,15 @@ describe('kernelUtilityDiagnostics: Windows sandbox records', () => {
     const log = { filePath: '', log: vi.fn() };
     const hooks = kernelUtilityDiagnostics(log);
 
-    hooks.onUtilityStderr?.({ hostId: 'host-1', chunk: 'tau-windows-sandbox-record not json\n' });
-    hooks.onUtilityStderr?.({ hostId: 'host-1', chunk: 'tau-windows-sandbox-record {"kind":' });
-    hooks.onUtilityExit?.({ hostId: 'host-1', exitCode: 1, released: false });
+    hooks.onUtilityStderr?.({
+      hostId: electronRuntimeHostIdSchema.parse('host-1'),
+      chunk: 'tau-windows-sandbox-record not json\n',
+    });
+    hooks.onUtilityStderr?.({
+      hostId: electronRuntimeHostIdSchema.parse('host-1'),
+      chunk: 'tau-windows-sandbox-record {"kind":',
+    });
+    hooks.onUtilityExit?.({ hostId: electronRuntimeHostIdSchema.parse('host-1'), exitCode: 1, released: false });
 
     expect(log.log.mock.calls).toEqual([
       ['warn', 'kernel.stderr', { hostId: 'host-1', chunk: 'tau-windows-sandbox-record not json' }],

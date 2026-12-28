@@ -7,14 +7,16 @@
 import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
 import { projectIdSchema } from '@taucad/project-core/project-id';
 import type { ProjectId } from '@taucad/project-core/project-id';
+import { publicationIdSchema } from '@taucad/project-core/publication-id';
+import type { PublicationId } from '@taucad/project-core/publication-id';
 import { revisionIdSchema } from '@taucad/project-core/revision-id';
-import { revisionBranchNameSchema } from '@taucad/revisions';
-import type { RevisionBranchName, RevisionLine, RevisionStatusProjection } from '@taucad/revisions';
+import { revisionBranchNameSchema, revisionVersionIdSchema } from '@taucad/revisions';
+import type { RevisionBranchName, RevisionLine, RevisionStatusProjection, RevisionVersionId } from '@taucad/revisions';
 import type { CheckoutId } from '@taucad/project-core/checkout-id';
 import type { RevisionId } from '@taucad/project-core/revision-id';
 
 /** The id kinds a status frame carries as text in the fields the page parses. */
-type ParsedKind = CheckoutId | ProjectId | RevisionBranchName | RevisionId;
+type ParsedKind = CheckoutId | ProjectId | PublicationId | RevisionBranchName | RevisionId | RevisionVersionId;
 
 /** `T` with each {@link ParsedKind} in it as text; plain strings and string literal unions are kept. */
 type Textual<T> = T extends ParsedKind
@@ -27,7 +29,7 @@ type Textual<T> = T extends ParsedKind
 
 /**
  * The fields whose ids the page parses: the project the frame is for, the checkouts and branches it routes and acts on,
- * the revisions they name, and the revisions the project's versions name.
+ * the revisions they name, the project's versions and the revisions they name, and the last publication.
  */
 type ParsedField =
   | 'projectId'
@@ -112,7 +114,7 @@ const noPublish: RevisionStatusProjection['publish'] = {
 
 /**
  * Give a status frame's ids their kinds, one field and one row at a time (ID3): a checkout id, branch name or revision
- * id its kind refuses reads as none, a conflict row or a version whose revision id is refused is set aside, and each
+ * id its kind refuses reads as none, a conflict row or a version whose id or revision id is refused is set aside, and each
  * is warned about; nothing else changes. A frame is the projection of one project's root, which opens only for a
  * project id, so a frame whose project is not one is no projection at all.
  *
@@ -183,9 +185,11 @@ export const parseRevisionStatusFrame = (frame: RevisionStatusFrame): RevisionSt
     publish: {
       ...(publishFacet ?? noPublish),
       tags: (versions ?? []).flatMap((tag) => {
+        const id = idOf(revisionVersionIdSchema, tag.id, `version ${tag.name} id`);
         const revisionId = idOf(revisionIdSchema, tag.revisionId, `version ${tag.name} revision id`);
-        return revisionId === undefined ? [] : [{ ...tag, revisionId }];
+        return id === undefined || revisionId === undefined ? [] : [{ ...tag, id, revisionId }];
       }),
+      publicationId: idOf(publicationIdSchema, publishFacet?.publicationId, 'publication id'),
     },
   };
 };

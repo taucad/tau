@@ -40,6 +40,7 @@ import { toast } from '@taucad/ui/components/sonner';
 import { cn } from '@taucad/ui/utils/cn';
 import { chatListShapeOf, readChatListShape, writeChatListShape } from '#components/nav/chat-list-shape.js';
 import type { ChatListRow } from '#components/nav/chat-list-shape.js';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 
 const chatsPerPage = 5;
 /** Joins chat ids into one effect key; ids never contain it. */
@@ -294,7 +295,7 @@ type ChatListState = Readonly<{
  * @returns The remembered shape, or undefined when this device never listed the project.
  */
 const useRememberedChatListShape = (
-  projectId: string,
+  projectId: WorkingCopyId,
   { isExpanded, isSettled, isKnownEmpty, chatCount, hasMore }: ChatListState,
 ): string | undefined => {
   const remembered = useSyncExternalStore(

@@ -7,6 +7,7 @@
 
 import type { KernelIssueCode } from '#types/kernel-issue-codes.js';
 import type { ResourceLimitDetails } from '#types/runtime.types.js';
+import type { RuntimeOperationId } from '#types/runtime-ids.js';
 
 /** The client operation an observation describes. @public */
 export type RuntimeOperation = 'initialize' | 'describe' | 'evaluate' | 'render' | 'export' | 'transcode';
@@ -141,7 +142,7 @@ export type WorkerOperationFacts = Readonly<{
 /** One settled attempt, as the client saw it. Local data: a host decides what, if anything, leaves the device. @public */
 export type RuntimeOperationObservation = Readonly<{
   /** The id the client uses for this attempt; root spans carry it as `operation.id`. */
-  operationId: string;
+  operationId: RuntimeOperationId;
   operation: RuntimeOperation;
   /** The selected kernel's id, once one was selected. */
   kernel: string | undefined;
@@ -175,7 +176,7 @@ export type RuntimeOperationObservation = Readonly<{
  * the page died (a browser tab kill runs no code). Carries only the closed operation name and the attempt id. @public
  */
 export type RuntimeOperationBegin = Readonly<{
-  operationId: string;
+  operationId: RuntimeOperationId;
   operation: RuntimeOperation;
 }>;
 
@@ -185,7 +186,7 @@ export type RuntimeOperationBegin = Readonly<{
  * of the settlement. @public
  */
 export type RuntimeLateTerminal = Readonly<{
-  operationId: string;
+  operationId: RuntimeOperationId;
   operation: RuntimeOperation;
   settledAs: 'timed-out' | 'cancelled' | 'abandoned';
   /** From the attempt's settlement to the late reply. Milliseconds. */

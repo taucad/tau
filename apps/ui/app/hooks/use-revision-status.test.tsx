@@ -9,6 +9,7 @@
  * actor, not the client's own bookkeeping.
  */
 
+import { hostDeviceIdSchema } from '@taucad/project-core/host-device-id';
 import { testChatId } from '#services/agent-ids.fixture.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, renderHook, waitFor } from '@testing-library/react';
@@ -46,6 +47,7 @@ import {
   workingCopyKeysSchema,
 } from '@taucad/project-core/project-id';
 import { testProjectId } from '#services/revision-ids.fixture.js';
+import { exampleId } from '@taucad/ids/testing';
 
 type RevisionAnswer = Awaited<ReturnType<AgentChannelClient['revision']>>;
 
@@ -406,7 +408,7 @@ describe('the page client of the worker revision root', () => {
     try {
       client.open();
       await entered.promise;
-      client.send({ command: 'setDeviceId', deviceId: 'device-1' });
+      client.send({ command: 'setDeviceId', deviceId: hostDeviceIdSchema.parse('device-1') });
       const saved = client.saveRevision();
       await Promise.resolve();
       await Promise.resolve();
@@ -509,7 +511,7 @@ describe('the page client of the worker revision root', () => {
       const toasts: RevisionToast[] = [];
       client.subscribeToasts((toast) => toasts.push(toast));
       try {
-        client.send({ command: 'setDeviceId', deviceId: 'device-1' });
+        client.send({ command: 'setDeviceId', deviceId: hostDeviceIdSchema.parse('device-1') });
         client.remoteCredential({ apiBaseUrl: 'http://api.test' });
         client.open();
         client.send({ command: 'setActor', actor: { kind: 'user', id: 'user-1' } });
@@ -678,7 +680,10 @@ describe('the page client of the worker revision root', () => {
         origin: 'cloned',
       },
     ]);
-    const client = createHostRevisionClient({ projectId: copyKey, connect: async () => channel });
+    const client = createHostRevisionClient({
+      projectId: exampleId(workingCopyIdSchema, copyKey),
+      connect: async () => channel,
+    });
 
     client.open();
     await waitFor(() => {
@@ -719,7 +724,10 @@ describe('the page client of the worker revision root', () => {
         origin: 'created',
       },
     ]);
-    const client = createHostRevisionClient({ projectId: copyKey, connect: async () => channel });
+    const client = createHostRevisionClient({
+      projectId: exampleId(workingCopyIdSchema, copyKey),
+      connect: async () => channel,
+    });
 
     client.open();
     await waitFor(() => {
@@ -774,7 +782,10 @@ describe('the page client of the worker revision root', () => {
         origin: 'created',
       },
     ]);
-    const client = createHostRevisionClient({ projectId: copyKey, connect: async () => channel });
+    const client = createHostRevisionClient({
+      projectId: exampleId(workingCopyIdSchema, copyKey),
+      connect: async () => channel,
+    });
 
     client.open();
     await waitFor(() => {
@@ -943,7 +954,7 @@ describe('the page client of the worker revision root', () => {
       async *revisionEvents() {
         yield {
           kind: 'event',
-          value: { type: 'chats.projected', projectId, chatIds: ['remote-chat'] },
+          value: { type: 'chats.projected', projectId: testProjectId('alpha'), chatIds: ['remote-chat'] },
         };
       },
       close: vi.fn(),
@@ -958,7 +969,7 @@ describe('the page client of the worker revision root', () => {
     expect(observed).toEqual([
       {
         type: 'event',
-        event: { type: 'chats.projected', projectId, chatIds: ['remote-chat'] },
+        event: { type: 'chats.projected', projectId: testProjectId('alpha'), chatIds: ['remote-chat'] },
       },
     ]);
     client.close();
@@ -970,7 +981,11 @@ describe('the page client of the worker revision root', () => {
       async *revisionEvents() {
         yield {
           kind: 'event',
-          value: { type: 'chats.projected', projectId, chatIds: ['chat/legacy', 'chat_remote'] },
+          value: {
+            type: 'chats.projected',
+            projectId: testProjectId('alpha'),
+            chatIds: ['chat/legacy', 'chat_remote'],
+          },
         };
       },
       close: vi.fn(),
@@ -984,17 +999,55 @@ describe('the page client of the worker revision root', () => {
 
     client.subscribeEvents((event) => replayed.push({ type: 'event', event }));
 
-    const parsed = { type: 'event', event: { type: 'chats.projected', projectId, chatIds: ['chat_remote'] } };
+    const parsed = {
+      type: 'event',
+      event: { type: 'chats.projected', projectId: testProjectId('alpha'), chatIds: ['chat_remote'] },
+    };
     expect(live).toEqual([parsed]);
     expect(replayed).toEqual([parsed]);
     client.close();
   });
 
+  it.each([undefined, 'my-old-project'])(
+    'should pass on a projection that names the project %j, without it, live and on replay',
+    async (named) => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const channel = revisionChannel({
+        revision: vi.fn(async (): Promise<RevisionAnswer> => ({ result: null, status: { projectId, branch: 'main' } })),
+        async *revisionEvents() {
+          yield {
+            kind: 'event',
+            value: {
+              type: 'chats.projected',
+              ...(named === undefined ? {} : { projectId: named }),
+              chatIds: ['chat_remote'],
+            },
+          };
+        },
+        close: vi.fn(),
+      });
+      const client = createHostRevisionClient({ projectId, connect: async () => channel });
+      const live: WorkerRevisionResponse[] = [];
+      client.subscribeEvents((event) => live.push({ type: 'event', event }));
+      client.open();
+      await settle();
+      const replayed: WorkerRevisionResponse[] = [];
+      client.subscribeEvents((event) => replayed.push({ type: 'event', event }));
+
+      const passedOn = { type: 'event', event: { type: 'chats.projected', chatIds: ['chat_remote'] } };
+      expect(live).toEqual([passedOn]);
+      expect(replayed).toEqual([passedOn]);
+      expect(warn).toHaveBeenCalledOnce();
+      warn.mockRestore();
+      client.close();
+    },
+  );
+
   it('should not replay a projection with no ids after the host connection closes', async () => {
     const channel = revisionChannel({
       revision: vi.fn(async (): Promise<RevisionAnswer> => ({ result: null, status: { projectId, branch: 'main' } })),
       async *revisionEvents() {
-        yield { kind: 'event', value: { type: 'chats.projected', projectId, chatIds: [] } };
+        yield { kind: 'event', value: { type: 'chats.projected', projectId: testProjectId('alpha'), chatIds: [] } };
       },
       close: vi.fn(),
     });
@@ -1003,7 +1056,9 @@ describe('the page client of the worker revision root', () => {
     await settle();
     const before: WorkerRevisionResponse[] = [];
     client.subscribeEvents((event) => before.push({ type: 'event', event }));
-    expect(before).toEqual([{ type: 'event', event: { type: 'chats.projected', projectId, chatIds: [] } }]);
+    expect(before).toEqual([
+      { type: 'event', event: { type: 'chats.projected', projectId: testProjectId('alpha'), chatIds: [] } },
+    ]);
 
     client.close();
     const observed: WorkerRevisionResponse[] = [];
@@ -1015,7 +1070,7 @@ describe('the page client of the worker revision root', () => {
   it('should hold every frame until the route opens, so the credential precedes the first fetch (D36)', () => {
     const { worker, ports, messages } = controlledWorker();
     const revisionClient = getRevisionClient({ projectId, worker });
-    revisionClient.send({ command: 'setDeviceId', deviceId: 'device-1' });
+    revisionClient.send({ command: 'setDeviceId', deviceId: hostDeviceIdSchema.parse('device-1') });
     revisionClient.remoteCredential({ apiBaseUrl: 'http://api.test', origin: 'https://github.com' });
 
     /* Connecting starts the root and its opening fetch. */
@@ -1112,7 +1167,7 @@ describe('the page client of the worker revision root', () => {
     revisionClient.open();
     ports[0]?.postMessage({
       type: 'event',
-      event: { type: 'chats.projected', projectId, chatIds: [testChatId('remote-chat')] },
+      event: { type: 'chats.projected', projectId: testProjectId('alpha'), chatIds: [testChatId('remote-chat')] },
     } satisfies WorkerRevisionResponse);
 
     const observed: WorkerRevisionResponse[] = [];
@@ -1121,7 +1176,7 @@ describe('the page client of the worker revision root', () => {
     expect(observed).toEqual([
       {
         type: 'event',
-        event: { type: 'chats.projected', projectId, chatIds: ['remote-chat'] },
+        event: { type: 'chats.projected', projectId: testProjectId('alpha'), chatIds: ['remote-chat'] },
       },
     ]);
     unsubscribe();
@@ -1135,13 +1190,15 @@ describe('the page client of the worker revision root', () => {
     revisionClient.open();
     ports[0]?.postMessage({
       type: 'event',
-      event: { type: 'chats.projected', projectId, chatIds: [] },
+      event: { type: 'chats.projected', projectId: testProjectId('alpha'), chatIds: [] },
     } satisfies WorkerRevisionResponse);
 
     const observed: WorkerRevisionResponse[] = [];
     const unsubscribe = revisionClient.subscribeEvents((event) => observed.push({ type: 'event', event }));
 
-    expect(observed).toEqual([{ type: 'event', event: { type: 'chats.projected', projectId, chatIds: [] } }]);
+    expect(observed).toEqual([
+      { type: 'event', event: { type: 'chats.projected', projectId: testProjectId('alpha'), chatIds: [] } },
+    ]);
     unsubscribe();
     revisionClient.close();
   });
@@ -1150,7 +1207,7 @@ describe('the page client of the worker revision root', () => {
     const { worker, ports } = controlledWorker();
     const revisionClient = getRevisionClient({ projectId, worker });
     revisionClient.open();
-    const copyProjectId = 'proj_minted000000000000000';
+    const copyProjectId = projectIdSchema.parse('proj_minted000000000000000');
     ports[0]?.postMessage({
       type: 'event',
       event: { type: 'chats.projected', projectId: copyProjectId, chatIds: [testChatId('remote-chat')] },
@@ -1172,7 +1229,7 @@ describe('the page client of the worker revision root', () => {
     revisionClient.open();
     ports[0]?.postMessage({
       type: 'event',
-      event: { type: 'chats.projected', projectId, chatIds: [testChatId('closed-chat')] },
+      event: { type: 'chats.projected', projectId: testProjectId('alpha'), chatIds: [testChatId('closed-chat')] },
     } satisfies WorkerRevisionResponse);
 
     revisionClient.close();
@@ -1190,7 +1247,7 @@ describe('the page client of the worker revision root', () => {
     revisionClient.open();
     ports[0]?.postMessage({
       type: 'event',
-      event: { type: 'chats.projected', projectId, chatIds: [testChatId('quiesced-chat')] },
+      event: { type: 'chats.projected', projectId: testProjectId('alpha'), chatIds: [testChatId('quiesced-chat')] },
     } satisfies WorkerRevisionResponse);
 
     await revisionClient.quiesce();
@@ -1386,11 +1443,11 @@ describe('the page client of the worker revision root', () => {
 
     ports[0]?.postMessage({
       type: 'event',
-      event: { type: 'chats.projected', projectId, chatIds: [testChatId('retired-chat')] },
+      event: { type: 'chats.projected', projectId: testProjectId('alpha'), chatIds: [testChatId('retired-chat')] },
     } satisfies WorkerRevisionResponse);
     ports[1]?.postMessage({
       type: 'event',
-      event: { type: 'chats.projected', projectId, chatIds: [testChatId('current-chat')] },
+      event: { type: 'chats.projected', projectId: testProjectId('alpha'), chatIds: [testChatId('current-chat')] },
     } satisfies WorkerRevisionResponse);
     const observed: WorkerRevisionResponse[] = [];
     revisionClient.subscribeEvents((event) => observed.push({ type: 'event', event }));

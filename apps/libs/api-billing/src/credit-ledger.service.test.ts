@@ -7,6 +7,10 @@ import type { BillingPolicyService } from '#billing-policy.service.js';
 import type { DatabaseService } from '@taucad/api-database';
 import type { MetricsService } from '@taucad/api-observability/metrics';
 import { testUserId } from '@taucad/types/testing/user-id.fixture';
+import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
+import { exampleId } from '@taucad/ids/testing';
+import { meterContractIdSchema, supplierModelIdSchema } from '@taucad/billing/billing-ids';
+import { recordedBillingId } from '@taucad/billing/recorded-billing-id';
 
 const attributes = {
   'gen_ai.request.model': 'model-a',
@@ -137,7 +141,7 @@ describe('CreditLedgerService.admitOperation', () => {
     return { ledger, transaction };
   };
   /* The catalog fact a funded Together route bills against: its supplier id carries an organization prefix. */
-  const together = supplierIdentityForRoute('together-kimi-k3.1-pro');
+  const together = supplierIdentityForRoute(exampleId(modelRouteIdSchema, 'together-kimi-k3.1-pro'));
   const admission = (overrides: Partial<QualifiedAdmissionInput> = {}): QualifiedAdmissionInput => ({
     environment: 'development',
     authUserId: testUserId('user'),
@@ -152,7 +156,10 @@ describe('CreditLedgerService.admitOperation', () => {
     activity: 'agent',
     sku: 'model:together-kimi-k3.1-pro',
     maximumQuantities: [{ dimension: 'uncached_input', tier: null, quantity: 1n }],
-    replica: { schemaVersion: 1, meterContractIds: ['model-meter-v1:together-kimi-k3.1-pro'] },
+    replica: {
+      schemaVersion: 1,
+      meterContractIds: [exampleId(meterContractIdSchema, 'model-meter-v1:together-kimi-k3.1-pro')],
+    },
     executionDeadline: new Date(Date.now() + 30_000),
     ...overrides,
   });
@@ -167,8 +174,8 @@ describe('CreditLedgerService.admitOperation', () => {
   });
 
   it.each([
-    ['a model id with whitespace', { modelId: 'moonshotai/Kimi K3' }],
-    ['a model id with an empty segment', { modelId: 'moonshotai//Kimi' }],
+    ['a model id with whitespace', { modelId: recordedBillingId(supplierModelIdSchema, 'moonshotai/Kimi K3') }],
+    ['a model id with an empty segment', { modelId: recordedBillingId(supplierModelIdSchema, 'moonshotai//Kimi') }],
     ['a provider id with a slash', { providerId: 'together/ai' }],
     ['a project hint outside the identity class', { projectHint: 'project hint' }],
   ])('should refuse %s as a typed bad request before reading the database', async (_name, overrides) => {

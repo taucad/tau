@@ -1,8 +1,14 @@
 import type { ModelCostRates, StopReason, Usage } from '@earendil-works/pi-ai';
-import type { ModelAttemptId } from '#wire/ids.js';
+import type { ModelAttemptId, CommandId, InterruptId } from '#wire/ids.js';
 import type { ChatId } from '@taucad/project-core/chat-id';
 import { messageIdSchema } from '@taucad/project-core/chat-history-id';
 import type { MessageId, ToolCallId, TurnId } from '@taucad/project-core/chat-history-id';
+import type { CheckoutId, TreeId } from '@taucad/project-core/checkout-id';
+import type { CreditOperationId } from '@taucad/project-core/credit-operation-id';
+import type { ModelRouteId } from '@taucad/project-core/model-route-id';
+import type { ProjectId } from '@taucad/project-core/project-id';
+import type { RevisionId } from '@taucad/project-core/revision-id';
+import type { Stored, StoredRunId } from '#wire/stored-ids.js';
 
 /** A JSON object that is safe to persist in the session log. @public */
 export type JsonObject = { readonly [key: string]: JsonValue };
@@ -306,14 +312,14 @@ export type LogEventBase = {
   readonly leaderEpoch: string;
   readonly sequence: number;
   readonly recordedAt: string;
-  readonly runId: string;
+  readonly runId: StoredRunId;
   /**
    * The term's integer epoch: above every epoch in the log on the term's first (claiming) append, and repeated by the
    * term's later rows (D5). Absent on legacy rows, which count as epoch 0.
    */
   readonly epoch?: number | undefined;
   /** The command that wrote the row; the ledger's applied set is folded from it (D15). */
-  readonly commandId?: string | undefined;
+  readonly commandId?: Stored<CommandId> | undefined;
   /**
    * The run attempt a lifecycle or settlement row belongs to, from 1. A legacy row without one (or with 0) takes the
    * attempt its position implies.
@@ -403,7 +409,7 @@ export type SafeguardRecordedEvent = LogEventBase &
 /** Records an interrupt request or resolution. @public */
 export type InterruptRecordedEvent = LogEventBase & {
   readonly type: 'interrupt.recorded';
-  readonly interruptId: string;
+  readonly interruptId: InterruptId;
   readonly phase: 'requested' | 'resolved';
   readonly reason: string;
   readonly payload?: JsonValue;
@@ -423,7 +429,7 @@ export type ApprovalSpentEvent = LogEventBase & {
   readonly type: 'approval.spent';
   readonly phase: 'spent' | 'released';
   /** The interrupt whose answer was recalled. */
-  readonly interruptId: string;
+  readonly interruptId: InterruptId;
   /** The call that recalled it. */
   readonly toolCallId: ToolCallId;
   /** The key the call recalled under. */
@@ -447,22 +453,22 @@ export type TurnFinalizedLogEvent = LogEventBase & {
   readonly type: 'turn.finalized';
   /** Stable user-message id of the turn this revision records. */
   readonly turnId: TurnId;
-  readonly runId: string;
+  readonly runId: StoredRunId;
   readonly chatId: ChatId;
-  readonly projectId: string;
+  readonly projectId: Stored<ProjectId>;
   /** The checkout the turn ran on; absent when the host could not name one. */
-  readonly checkoutId?: string | undefined;
+  readonly checkoutId?: Stored<CheckoutId> | undefined;
   /** Absent when the turn changed nothing, so nothing was minted (I5). */
-  readonly revisionId?: string | undefined;
+  readonly revisionId?: Stored<RevisionId> | undefined;
   /** The branch the checkout tracks, absent when it is detached. */
   readonly branch?: string | undefined;
   /** Paths that differ between the revision's first parent and the revision. */
   readonly changedPaths: readonly string[];
   /** Object id of the recorded **tree**, not of the revision that carries it. */
-  readonly treeId?: string | undefined;
+  readonly treeId?: Stored<TreeId> | undefined;
   readonly trigger: 'turn';
   /** Every lease on the checkout when the turn was placed (AC9). */
-  readonly runIds: readonly string[];
+  readonly runIds: readonly StoredRunId[];
 };
 
 /** Host-confirmed first versioned file change through an admitted attempt's tools. @public */
@@ -471,25 +477,25 @@ export type TurnChangedLogEvent = LogEventBase & {
   readonly turnId: TurnId;
   readonly chatId: ChatId;
   readonly attempt: number;
-  readonly checkoutId: string;
+  readonly checkoutId: Stored<CheckoutId>;
 };
 
 /** A turn whose writes could not be merged into the checkout it ran on. @public */
 export type TurnConflictedLogEvent = LogEventBase & {
   readonly type: 'turn.conflicted';
   readonly turnId: TurnId;
-  readonly runId: string;
+  readonly runId: StoredRunId;
   readonly chatId: ChatId;
-  readonly checkoutId?: string | undefined;
+  readonly checkoutId?: Stored<CheckoutId> | undefined;
 };
 
 /** A turn that ran and ended without a revision: no outcome is silent. @public */
 export type TurnFailedLogEvent = LogEventBase & {
   readonly type: 'turn.failed';
   readonly turnId: TurnId;
-  readonly runId: string;
+  readonly runId: StoredRunId;
   readonly chatId: ChatId;
-  readonly checkoutId?: string | undefined;
+  readonly checkoutId?: Stored<CheckoutId> | undefined;
   readonly reason: string;
   /** Why, as a code the page phrases; `reason` is the diagnostic. */
   readonly code?: string | undefined;
@@ -573,9 +579,9 @@ export type RunFailureDetail = {
  * @public
  */
 export type TurnPlacement = {
-  readonly checkoutId: string;
+  readonly checkoutId: Stored<CheckoutId>;
   readonly branch?: string | undefined;
-  readonly baseRevisionId?: string | undefined;
+  readonly baseRevisionId?: Stored<RevisionId> | undefined;
   readonly mode: 'direct' | 'candidate';
 };
 
@@ -624,7 +630,7 @@ export type ModelInvocationPreparedEvent = LogEventBase & {
   readonly type: 'model.invocation-prepared';
   readonly attemptId: ModelAttemptId;
   readonly purpose: 'generation' | 'compaction';
-  readonly modelId: string;
+  readonly modelId: ModelRouteId;
   /** The opaque account that funded the call; only that account may resolve it (RV5-F2). */
   readonly principal?: string | undefined;
 };
@@ -633,7 +639,7 @@ export type ModelInvocationPreparedEvent = LogEventBase & {
 export type ModelInvocationBoundEvent = LogEventBase & {
   readonly type: 'model.invocation-bound';
   readonly attemptId: ModelAttemptId;
-  readonly operationId: string;
+  readonly operationId: Stored<CreditOperationId>;
   readonly status: 'pending' | 'terminal' | 'unavailable';
 };
 
@@ -651,7 +657,7 @@ export type ModelInvocationSettledEvent = LogEventBase & {
 } & (
     | {
         readonly outcome: 'settled' | 'released' | 'absorbed';
-        readonly operationId: string;
+        readonly operationId: Stored<CreditOperationId>;
         readonly chargedCreditAtoms: string;
       }
     | { readonly outcome: 'voided' }

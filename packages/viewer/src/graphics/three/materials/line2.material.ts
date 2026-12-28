@@ -122,6 +122,34 @@ export const compositeOverViewportSrgb = (rgb: unknown, alpha: unknown, viewport
 };
 
 /**
+ * What {@link Line2NodeMaterial.setup} reads and writes on its own material: Three's private flags, which its types leave
+ * out, and the node slots, whose TSL types do not compose, so they stay open as the `Fn` inputs do.
+ */
+type LineGraphMaterial = {
+  readonly _useAlphaToCoverage: boolean;
+  readonly _useDash: boolean;
+  readonly _useWorldUnits: boolean;
+  readonly vertexColors: boolean;
+  readonly transparent: boolean;
+  readonly edgePresentationCoverage: boolean;
+  readonly edgePresentationLineWidth: number;
+  readonly usesAnalyticCoverage: boolean;
+  readonly analyticButtCaps: boolean;
+  readonly useViewportSrgbBlend: boolean;
+  readonly edgeStartNode?: any;
+  readonly edgeEndNode?: any;
+  readonly dashScaleNode?: any;
+  readonly offsetNode?: any;
+  readonly dashSizeNode?: any;
+  readonly gapSizeNode?: any;
+  readonly lineColorNode?: any;
+  readonly opacityNode?: any;
+  vertexNode?: any;
+  colorNode?: any;
+  outputNode?: any;
+};
+
+/**
  * Fat-line node material for overlays on the WebGPU viewport (`reversedDepthBuffer: true`).
  *
  * **Divergence 1 — reversed-Z near trim.** three.js `Line2NodeMaterial` estimates the
@@ -235,7 +263,7 @@ export class Line2NodeMaterial extends ThreeLine2NodeMaterial {
    * thin line (about half the ink of WebGL's sRGB-space resolve for the 1.25 px viewport axes).
    */
   public get usesAnalyticCoverage(): boolean {
-    return this.transparent && !this.edgePresentationCoverage && (this as any).worldUnits !== true;
+    return this.transparent && !this.edgePresentationCoverage && !this.worldUnits;
   }
 
   /** @inheritdoc */
@@ -271,17 +299,17 @@ export class Line2NodeMaterial extends ThreeLine2NodeMaterial {
 
   /** @inheritdoc */
   public override setup(builder: unknown): void {
-    const self = this as any;
+    const self = this as unknown as LineGraphMaterial;
     const { renderer } = builder as {
       readonly renderer: { readonly currentSamples: number };
     };
 
-    const useAlphaToCoverage = self._useAlphaToCoverage as boolean;
-    const vertexColors = self.vertexColors as boolean | undefined;
-    const useDash = self._useDash as boolean;
-    const useWorldUnits = self._useWorldUnits as boolean;
-    const useEdgePresentationCoverage = self.edgePresentationCoverage === true;
-    const useAnalyticCoverage = self.usesAnalyticCoverage === true;
+    const useAlphaToCoverage = self._useAlphaToCoverage;
+    const { vertexColors } = self;
+    const useDash = self._useDash;
+    const useWorldUnits = self._useWorldUnits;
+    const useEdgePresentationCoverage = self.edgePresentationCoverage;
+    const useAnalyticCoverage = self.usesAnalyticCoverage;
     // Three r184 ScreenNode(DPR).setup replaces its singleton _output for every
     // builder. Preparing another graph before rendering leaves earlier uniforms
     // at their initial DPR=1. Own the scalar in this graph; cached builders share
@@ -624,7 +652,7 @@ export class Line2NodeMaterial extends ThreeLine2NodeMaterial {
       return vec4(lineColorNode, alpha);
     })();
 
-    if (self.transparent && self.useViewportSrgbBlend !== false) {
+    if (self.transparent && self.useViewportSrgbBlend) {
       const opacityNode = (self.opacityNode ? float(self.opacityNode) : materialOpacity).mul(self.colorNode.a);
       const viewportColor = tauOpaqueViewportTexture();
 

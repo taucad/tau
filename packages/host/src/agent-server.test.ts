@@ -25,6 +25,13 @@ import { handOffMintPath, handOffSessionPath, hostSessionCookieName, startAgentS
 import { externalAgentDescriptorSchema } from '@taucad/agent-host/wire';
 import type { ExternalAgentDescriptor } from '@taucad/agent-host/wire';
 import type { AgentServerHandle } from '#agent-server.js';
+import {
+  hostActorIdSchema,
+  hostAuthorityIdSchema,
+  hostInstanceIdSchema,
+  machineIdSchema,
+} from '@taucad/runtime/machine';
+import { hostWorkspaceIdSchema } from '@taucad/runtime/host';
 
 const token = 'agent-server-token-with-at-least-32-characters';
 
@@ -378,10 +385,10 @@ describe('startAgentServer', () => {
       streamingMachines: async () => [],
       issueSession: () => session,
       admitRoute: () => ({
-        hostId: 'host',
-        actor: { kind: 'user', id: 'user' },
-        authorityId: 'authority',
-        workspaceId: 'workspace',
+        hostId: hostInstanceIdSchema.parse('host'),
+        actor: { kind: 'user', id: hostActorIdSchema.parse('user') },
+        authorityId: hostAuthorityIdSchema.parse('authority'),
+        workspaceId: hostWorkspaceIdSchema.parse('workspace'),
         route: 'machines',
         signal: new AbortController().signal,
         assertCurrent() {
@@ -397,7 +404,7 @@ describe('startAgentServer', () => {
         },
       })),
       async completeBinding() {
-        return { status: 'bound', machineId: 'fixture' };
+        return { status: 'bound', machineId: machineIdSchema.parse('fixture') };
       },
       describeBinding: () => undefined,
       async removeBinding({ machineId }) {

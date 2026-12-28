@@ -19,6 +19,7 @@ import { createProjectHosts } from '#workers/agent-host-projects.js';
 import { createImplementationLoader } from '#workers/agent-host-implementation.js';
 import { randomUuid } from '@taucad/utils/id';
 import { loadCode } from '@taucad/ui-core/lib/code-loading';
+import type { AgentPageId } from '#workers/agent-host-ids.js';
 
 type WorkerScope = {
   addEventListener(type: 'message', listener: (event: MessageEvent<unknown>) => void): void;
@@ -127,12 +128,12 @@ const composerFocus: ResidentWorkerContext['composerFocus'] = {
   subscribe: (listener) => composerFocusTopic.subscribe(listener),
 };
 
-let tabId: string | undefined;
+let tabId: AgentPageId | undefined;
 let requestRebridge: ResidentWorkerContext['requestRebridge'];
 let forwardTelemetry: ResidentWorkerContext['forwardTelemetry'];
 let forwardViewFieldsSet: ResidentWorkerContext['viewFieldsSet'];
 
-const requireTab = (): string => {
+const requireTab = (): AgentPageId => {
   if (tabId === undefined) {
     throw Object.assign(new Error('The agent host worker has no tab identity yet.'), {
       code: 'WORKER_NOT_INITIALIZED',

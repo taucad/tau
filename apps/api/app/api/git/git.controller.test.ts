@@ -29,10 +29,11 @@ import type { GitLfsService } from '#api/git/git-lfs.service.js';
 import type { GitAccess, GitRepositoryService } from '#api/git/git.service.js';
 import { PublicationRateLimiterService } from '@taucad/api-redis';
 import type { MetricsService } from '@taucad/api-observability/metrics';
-import { examplePrefixedId } from '@taucad/ids/testing';
+import { examplePrefixedId, exampleId } from '@taucad/ids/testing';
 import { idPrefix } from '@taucad/ids';
 import { generateProjectId, projectIdSchema } from '@taucad/project-core/project-id';
 import type { ProjectId } from '@taucad/project-core/project-id';
+import { pairedDeviceIdSchema } from '@taucad/project-core/paired-device-id';
 
 const projectIdOf = (seed: string) => projectIdSchema.parse(examplePrefixedId(idPrefix.project, seed));
 
@@ -80,7 +81,7 @@ const hostRequest = (projectId: ProjectId): FastifyRequest => {
   const raw = mock<IncomingMessage>();
   attachHostDevice(raw, {
     ownerId: testUserId('user-owner'),
-    deviceId: 'agent_cloud',
+    deviceId: exampleId(pairedDeviceIdSchema, 'agent_cloud'),
     projectId,
   });
   return { raw, headers: {} } as unknown as FastifyRequest;

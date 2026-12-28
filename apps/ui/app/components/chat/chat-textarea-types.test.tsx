@@ -21,6 +21,9 @@ import type { DraftAttachmentOptions } from '#hooks/use-chat.js';
 import type { DraftAttachment, DraftAttachmentSource, PendingDraftImage } from '@taucad/chat-ui/hooks/draft.machine';
 import type { ChatTextareaSubmitPayload } from '#components/chat/chat-textarea-types.js';
 import { storedRef } from '@taucad/chat-ui/utils/attachment.test-utils';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
+
+const copyP1 = routeKeyFixture('p1');
 
 // ---------------------------------------------------------------------------
 // Unified composer-context mock — `useChatTextareaLogic` is a single
@@ -843,7 +846,7 @@ describe('useChatTextareaLogic — multi-image OS drag-drop dispatch', () => {
   });
 
   it('should resolve a project chat rail against its composer directory, then its transcript (F5)', () => {
-    const directories = chatAttachmentDirectories('p1', testChatId('c1'));
+    const directories = chatAttachmentDirectories(copyP1, testChatId('c1'));
     const { result } = renderHook(
       () => useChatTextareaLogic({ ref: undefined, onSubmit: vi.fn(async () => undefined) }),
       {

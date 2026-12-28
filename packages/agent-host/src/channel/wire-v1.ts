@@ -43,6 +43,8 @@ import type { AgentLogEvent, JsonValue } from '#log/event-types.js';
 import type { ChatId } from '@taucad/project-core/chat-id';
 import { chatIdSchema } from '@taucad/project-core/chat-id';
 import { messageIdSchema, turnIdSchema } from '@taucad/project-core/chat-history-id';
+import { interruptIdSchema } from '#wire/ids.js';
+import { storedRevisionIdSchema, storedRunIdSchema } from '#wire/stored-ids.js';
 
 const text = z.string().min(1);
 const batchRows = 16;
@@ -56,12 +58,12 @@ const window = {
 const startBase = {
   chatId: chatIdSchema,
   type: z.literal('start'),
-  runId: text,
+  runId: storedRunIdSchema,
   message: userProviderMessageSchema,
   config: agentChannelAdmissionConfigSchema.optional(),
   /* Accepted from a v1 client and ignored: placement answers both (drift item 4). */
   mode: z.enum(['direct', 'candidate']).optional(),
-  baseRevisionId: text.optional(),
+  baseRevisionId: storedRevisionIdSchema.optional(),
 };
 
 /** Every v1 request, as `@taucad/cli@0.1.0-beta.0` and the v1 page send it. @internal */
@@ -72,14 +74,14 @@ export const v1RequestSchema = z.union([
     trigger: z.enum(['retry', 'edit', 'regenerate']),
     retainedMessageIds: z.array(messageIdSchema),
   }),
-  z.strictObject({ chatId: chatIdSchema, type: z.literal('steer'), runId: text, message: z.string() }),
-  z.strictObject({ chatId: chatIdSchema, type: z.literal('cancel'), runId: text }),
+  z.strictObject({ chatId: chatIdSchema, type: z.literal('steer'), runId: storedRunIdSchema, message: z.string() }),
+  z.strictObject({ chatId: chatIdSchema, type: z.literal('cancel'), runId: storedRunIdSchema }),
   z.strictObject({ chatId: chatIdSchema, type: z.literal('resume') }),
   z.strictObject({
     chatId: chatIdSchema,
     type: z.literal('interrupt'),
-    runId: text,
-    interruptId: text,
+    runId: storedRunIdSchema,
+    interruptId: interruptIdSchema,
     kind: z.enum(['approval', 'operator', 'safeguard']),
     prompt: z.string(),
     payload: jsonValueSchema.optional(),
@@ -87,8 +89,8 @@ export const v1RequestSchema = z.union([
   z.strictObject({
     chatId: chatIdSchema,
     type: z.literal('resolve-interrupt'),
-    runId: text,
-    interruptId: text,
+    runId: storedRunIdSchema,
+    interruptId: interruptIdSchema,
     outcome: z.enum(['approved', 'denied', 'cancelled']),
     optionId: text.optional(),
     payload: jsonValueSchema.optional(),
@@ -103,7 +105,7 @@ export type V1Request = z.infer<typeof v1RequestSchema>;
 
 const snapshotSchema = z.strictObject({
   chatId: chatIdSchema,
-  runId: text,
+  runId: storedRunIdSchema,
   turnId: turnIdSchema,
   state: z.enum(['admitted', 'running', 'paused', 'completed', 'failed', 'cancelled']),
   messages: z.array(providerMessageSchema),

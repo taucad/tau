@@ -11,6 +11,7 @@ import { isAbsolute } from 'node:path';
 
 import { canonicalPath } from '@taucad/desktop-services-host/project-roots';
 import type { ChatId } from '@taucad/project-core/chat-id';
+import { permissionRequestIdSchema } from '@taucad/types/desktop-ids';
 import { isPermissionMode, permissionChannels, permissionChatIdOf } from '@taucad/types/desktop';
 import type {
   DesktopPermissionMode,
@@ -59,7 +60,7 @@ export const registerPermissionBridge = (options: PermissionBridgeOptions): Perm
 
   const forward = async (operation: PermissionOperation): Promise<DesktopPermissionMode> => {
     requests += 1;
-    const requestId = `permissions-${String(requests)}`;
+    const requestId = permissionRequestIdSchema.parse(`permissions-${String(requests)}`);
     const answer = Promise.withResolvers<DesktopPermissionMode>();
     waiters.set(requestId, answer);
     let answerTimeout: ReturnType<typeof setTimeout> | undefined;

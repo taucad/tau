@@ -94,6 +94,7 @@ import {
   bestRouteForActiveKernel,
   exportDocumentWithValidatedInput,
 } from '@taucad/files-ui/utils/export-formats.utils';
+import { defaultMachineProfileId } from '@taucad/types/machine-profile-id';
 
 /** The export target every print goes through (blueprint D3). */
 const gcodeContainerFormat: FileExtension = 'gcode.3mf';
@@ -586,7 +587,7 @@ export const usePrintPrepare = ({
   }, [artifact]);
   const filamentColors =
     slice !== undefined && slice.rendering === rendering ? slice.summary.filamentColors : modelColors;
-  const preferenceKey = `${machineSettings.typeId ?? ''}:${machineSettings.record?.activeProfile ?? 'default'}:${entry?.machineId ?? ''}`;
+  const preferenceKey = `${machineSettings.typeId ?? ''}:${machineSettings.record?.activeProfile ?? defaultMachineProfileId}:${entry?.machineId ?? ''}`;
   const submission = useMemo<Record<string, unknown>>(() => {
     const preferences = bambuPreferencesOf(provider, machineSettings.machine);
     const { material: _material, plate: _plate, ...flags } = preferences ?? {};
@@ -1093,7 +1094,7 @@ export const usePrintPrepare = ({
         ? {
             scope: 'project',
             typeId: machineSettings.typeId,
-            profileId: machineSettings.record?.activeProfile ?? 'default',
+            profileId: machineSettings.record?.activeProfile ?? defaultMachineProfileId,
             configurationVersions: Object.fromEntries(
               Object.entries(
                 machineSettings.record?.profiles[machineSettings.record.activeProfile]?.configurations ?? {},

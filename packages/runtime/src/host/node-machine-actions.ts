@@ -11,8 +11,6 @@
  * @module
  */
 
-import { randomUUID } from 'node:crypto';
-
 import { checkMachineAction } from '#machines/machine-check.js';
 import { isUnattendedAction, standardMachineActions } from '#machines/machine-actions.js';
 import type {
@@ -22,7 +20,6 @@ import type {
   MachineFailure,
   MachineHoldDescriptor,
 } from '#machines/machine-actions.js';
-import { identity } from '#host/node-machine-context.js';
 import type { MachineOperationTelemetry, NodeMachineHostContext } from '#host/node-machine-context.js';
 import {
   applyOperationResult,
@@ -52,6 +49,14 @@ import type {
 } from '#machines/machine-jobs.js';
 import { machineActionDefinitionOf } from '#machines/machine.js';
 import type { MachineCommandReceipt, MachineProviderHold, MachineSession } from '#machines/machine.js';
+import type { MachineId, MachineOperationId, MachineRunId } from '#machines/machine-ids.js';
+import {
+  generateMachineOperationId,
+  machineIdSchema,
+  machineOperationIdSchema,
+  machineRunIdSchema,
+  machineTransferIdSchema,
+} from '#machines/machine-ids.js';
 
 type Admitted = Readonly<{ admitted: AdmittedHostOperation; signal: AbortSignal }>;
 
@@ -69,9 +74,9 @@ export type NodeMachineAdmission =
 
 /** One operation to run once. @internal */
 export type NodeMachineRunInput<Kind extends MachineOperationKind = MachineOperationKind> = Readonly<{
-  machineId: string;
+  machineId: MachineId;
   kind: Kind;
-  operationId: string;
+  operationId: MachineOperationId;
   /** What was asked; its digest makes the id idempotent. */
   intent: Readonly<Record<string, unknown>>;
   requestedBy?: MachineRequester;
@@ -98,9 +103,9 @@ export type NodeMachineOperations = Readonly<{
   >;
   run<Kind extends MachineOperationKind>(input: NodeMachineRunInput<Kind>): Promise<MachineReceipt<Kind>>;
   /** Publish a machine's recent operations into its directory entry. */
-  publish(machineId: string): Promise<void>;
+  publish(machineId: MachineId): Promise<void>;
   /** End every hold of a machine (or of every machine), telling the provider to release. */
-  releaseHolds(machineId?: string): Promise<void>;
+  releaseHolds(machineId?: MachineId): Promise<void>;
   close(): void;
 }>;
 
@@ -186,7 +191,7 @@ export const createNodeMachineOperations = (
     context;
   const settlement = new AbortController();
 
-  const publish = async (machineId: string): Promise<void> => {
+  const publish = async (machineId: MachineId): Promise<void> => {
     const recent: MachineOperation[] = [...operations.values()]
       .filter(({ planned }) => planned.machineId === machineId)
       .toSorted((left, right) => right.updatedAt.localeCompare(left.updatedAt))
@@ -263,8 +268,8 @@ export const createNodeMachineOperations = (
     input: NodeMachineRunInput<Kind>,
   ): Promise<MachineReceipt<Kind>> => {
     const startedAt = performance.now();
-    const operationId = identity.parse(input.operationId);
-    const machineId = identity.parse(input.machineId);
+    const operationId = machineOperationIdSchema.parse(input.operationId);
+    const machineId = machineIdSchema.parse(input.machineId);
     const inputDigest = await operationInputDigest({ machineId, kind: input.kind, intent: input.intent });
     const queues = input.machineQueue
       ? [`operation:${operationId}`, `machine:${machineId}`]
@@ -453,7 +458,12 @@ export const createNodeMachineOperations = (
   // A stop is journaled as it is sent, never before: the planned and sending records, then the reply, each as far as
   // the journal takes them. A journal that refuses is reported; the machine was told to stop either way.
   const journalStop = async (
-    input: Readonly<{ machineId: string; operationId: string; requestedBy: MachineRequester; sentAt: string }>,
+    input: Readonly<{
+      machineId: MachineId;
+      operationId: MachineOperationId;
+      requestedBy: MachineRequester;
+      sentAt: string;
+    }>,
     receipt: MachineReceipt<'stop'>,
   ): Promise<void> => {
     const { machineId, operationId } = input;
@@ -530,7 +540,7 @@ export const createNodeMachineOperations = (
           componentId: planned.action.componentId,
           action: planned.action.id,
           version: Number(intent['version']),
-          expectedRunId: typeof intent['expectedRunId'] === 'string' ? intent['expectedRunId'] : null,
+          expectedRunId: machineRunIdSchema.safeParse(intent['expectedRunId']).data ?? null,
           parameters: intent['parameters'],
         });
         if (answer.status === 'confirmed') {
@@ -563,11 +573,12 @@ export const createNodeMachineOperations = (
       }
     } else if (reconcile && session && operation.receipt?.status === 'unknown' && planned.kind !== 'hold') {
       let reply: MachineCommandReceipt | undefined;
+      const transferId = machineTransferIdSchema.safeParse(intent['transferId']).data;
       try {
         reply = await session.reconcile({
           operationId: planned.operationId,
           kind: planned.kind,
-          ...(typeof intent['transferId'] === 'string' ? { transferId: intent['transferId'] } : {}),
+          ...(transferId === undefined ? {} : { transferId }),
           signal,
         });
       } catch (error) {
@@ -603,12 +614,12 @@ export const createNodeMachineOperations = (
   };
 
   /** The check running for each operation; one at a time per operation. */
-  const settling = new Map<string, Promise<void>>();
+  const settling = new Map<MachineOperationId, Promise<void>>();
   /** Operations a report reached while their check was running; each is checked once more when it finishes. */
   const reportedWhileSettling = new Set<string>();
   /** Operations the escalation clock asked to look up at the provider on their next check. */
   const reconcileWanted = new Set<string>();
-  const settleOne = async (operationId: string): Promise<void> => {
+  const settleOne = async (operationId: MachineOperationId): Promise<void> => {
     try {
       await effectQueue.queueFor(`operation:${operationId}`, async () => {
         const operation = operations.get(operationId);
@@ -671,8 +682,8 @@ export const createNodeMachineOperations = (
     lease: number;
     timer?: ReturnType<typeof setTimeout>;
   };
-  const holds = new Map<string, ActiveHold>();
-  const release = async (holdId: string, hold: ActiveHold): Promise<MachineOperationReceipt> => {
+  const holds = new Map<MachineOperationId, ActiveHold>();
+  const release = async (holdId: MachineOperationId, hold: ActiveHold): Promise<MachineOperationReceipt> => {
     let receipt: MachineOperationReceipt;
     try {
       receipt = operationReceipt(hold.operation.planned, await hold.provider.release());
@@ -701,8 +712,8 @@ export const createNodeMachineOperations = (
     return receipt;
   };
   /** Holds being released, so a caller who ends one already ending gets the same receipt. */
-  const endings = new Map<string, Promise<MachineOperationReceipt>>();
-  const endHold = async (holdId: string): Promise<MachineOperationReceipt | undefined> => {
+  const endings = new Map<MachineOperationId, Promise<MachineOperationReceipt>>();
+  const endHold = async (holdId: MachineOperationId): Promise<MachineOperationReceipt | undefined> => {
     const ending = endings.get(holdId);
     if (ending) {
       return ending;
@@ -723,14 +734,14 @@ export const createNodeMachineOperations = (
     endings.set(holdId, released);
     return released;
   };
-  const arm = (holdId: string, hold: ActiveHold): void => {
+  const arm = (holdId: MachineOperationId, hold: ActiveHold): void => {
     clearTimeout(hold.timer);
     // A missed renewal ends the hold: the host tells the provider to release.
     hold.timer = setTimeout(() => {
       void endHold(holdId);
     }, hold.lease);
   };
-  const releaseHolds = async (machineId?: string): Promise<void> => {
+  const releaseHolds = async (machineId?: MachineId): Promise<void> => {
     await Promise.all(
       [...holds]
         .filter(([, hold]) => machineId === undefined || hold.operation.planned.machineId === machineId)
@@ -741,10 +752,10 @@ export const createNodeMachineOperations = (
   // ───────────── Admission ─────────────
 
   type Asked = Readonly<{
-    machineId: string;
+    machineId: MachineId;
     componentId: string;
     capabilityRevision: string;
-    operationId: string;
+    operationId: MachineOperationId;
     id: string;
     version: number;
     expectedRunId: MachineApplyActionInput['expectedRunId'];
@@ -771,16 +782,16 @@ export const createNodeMachineOperations = (
   }>;
   // ponytail: in memory, pruned of expired records on each decision; a restart drops pending approvals (the person
   // approves again). Bounded by what people decide in ten minutes.
-  const approvals = new Map<string, ActionApproval>();
+  const approvals = new Map<MachineOperationId, ActionApproval>();
   // What an approval covers: the journal's own digest of the action, the run the person saw included.
   const approvalDigest = async (
-    machineId: string,
+    machineId: MachineId,
     intent: Readonly<{
       componentId: string;
       action: string;
       version: number;
       // oxlint-disable-next-line typescript/no-restricted-types -- null is the statement that no run was seen.
-      expectedRunId: string | null;
+      expectedRunId: MachineRunId | null;
       parameters: unknown;
     }>,
   ): Promise<string> =>
@@ -993,8 +1004,8 @@ export const createNodeMachineOperations = (
         });
       },
       async approveAction(input) {
-        const machineId = identity.parse(input.machineId);
-        const operationId = identity.parse(input.operationId);
+        const machineId = machineIdSchema.parse(input.machineId);
+        const operationId = machineOperationIdSchema.parse(input.operationId);
         const approvedBy = requesterOf(input.admitted.actor, input.approvedBy);
         // An agent never approves, its own request or another's: only a person's session records a decision.
         if (approvedBy.kind !== 'user') {
@@ -1041,8 +1052,11 @@ export const createNodeMachineOperations = (
       },
       async stop(input) {
         const startedAt = performance.now();
-        const machineId = identity.parse(input.machineId);
-        const asked = identity.parse(input.operationId ?? randomUUID());
+        const machineId = machineIdSchema.parse(input.machineId);
+        const asked =
+          input.operationId === undefined
+            ? generateMachineOperationId()
+            : machineOperationIdSchema.parse(input.operationId);
         const existing = operations.get(asked);
         // A stop the machine took is not sent twice under its id; any other earlier use of the id (a lost or refused
         // stop, another kind) never keeps the machine running: the stop is sent again, journaled under a fresh id.
@@ -1054,7 +1068,7 @@ export const createNodeMachineOperations = (
         ) {
           return existing.receipt;
         }
-        const operationId = existing ? randomUUID() : asked;
+        const operationId = existing ? generateMachineOperationId() : asked;
         const planned = { operationId, machineId, kind: 'stop' } as const;
         const ofStop = (receipt: MachineOperationReceipt): MachineReceipt<'stop'> => {
           if (!isReceiptOf(receipt, 'stop')) {
@@ -1245,8 +1259,8 @@ export const createNodeMachineOperations = (
         return receipt;
       },
       async reconcileOperation(input) {
-        const machineId = identity.parse(input.machineId);
-        const operationId = identity.parse(input.operationId);
+        const machineId = machineIdSchema.parse(input.machineId);
+        const operationId = machineOperationIdSchema.parse(input.operationId);
         return effectQueue.queueFor(`operation:${operationId}`, async () => {
           input.signal.throwIfAborted();
           input.admitted.assertCurrent();
@@ -1269,7 +1283,7 @@ export const createNodeMachineOperations = (
             message: 'Only a person can let untested controls be tried.',
           });
         }
-        const machineId = identity.parse(input.machineId);
+        const machineId = machineIdSchema.parse(input.machineId);
         return effectQueue.queueFor(`machine:${machineId}`, async () => {
           input.signal.throwIfAborted();
           input.admitted.assertCurrent();

@@ -45,9 +45,11 @@ import {
   testToolCallId,
   testTurnId,
 } from '#test/wire-ids.fixture.js';
-import type { CommandId } from '#wire/ids.js';
+import type { CommandId, SegmentDeviceId } from '#wire/ids.js';
 import type { ChatId } from '@taucad/project-core/chat-id';
 import type { RunId } from '@taucad/project-core/chat-history-id';
+import { interruptIdSchema, segmentDeviceIdSchema } from '#wire/ids.js';
+import { storedCheckoutIdSchema, storedProjectIdSchema, storedRunIdSchema } from '#wire/stored-ids.js';
 
 /** A model call that waits until released, as a call binding at the gateway does. */
 const heldTransport = () => {
@@ -1348,7 +1350,7 @@ describe('placement and settlement per attempt (RA-S13)', () => {
         runId: testRunId('run-1'),
         state: 'running',
         attempt: 1,
-        placement: { checkoutId: 'checkout-branch', mode: 'direct' },
+        placement: { checkoutId: storedCheckoutIdSchema.parse('checkout-branch'), mode: 'direct' },
       },
       {
         type: 'run.lifecycle',
@@ -1364,7 +1366,7 @@ describe('placement and settlement per attempt (RA-S13)', () => {
         attempt: 1,
         chatId: testChatId('chat-resume'),
         turnId: testTurnId('turn-1'),
-        checkoutId: 'checkout-branch',
+        checkoutId: storedCheckoutIdSchema.parse('checkout-branch'),
         reason: 'The host executing this run is gone.',
       },
     ]);
@@ -1381,7 +1383,7 @@ describe('placement and settlement per attempt (RA-S13)', () => {
     });
 
     expect(fake.calls.find((call) => call.verb === 'admit' && call.key.attempt === 2)).toMatchObject({
-      checkoutId: 'checkout-branch',
+      checkoutId: storedCheckoutIdSchema.parse('checkout-branch'),
       key: { runId: testRunId('run-1'), attempt: 2 },
     });
     await host.close();
@@ -1509,7 +1511,7 @@ describe('placement and settlement per attempt (RA-S13)', () => {
                 ...fact,
                 row: {
                   type: 'turn.failed',
-                  runId: fact.key.runId,
+                  runId: storedRunIdSchema.parse(fact.key.runId),
                   attempt: fact.key.attempt,
                   turnId: fact.key.turnId,
                   chatId: fact.key.chatId,
@@ -1549,7 +1551,7 @@ describe('placement and settlement per attempt (RA-S13)', () => {
       const port: TurnPlacementPort = {
         ...fake.port,
         async *settlements(input) {
-          yield { kind: 'changed', key: unreadable, checkoutId: 'checkout-live' };
+          yield { kind: 'changed', key: unreadable, checkoutId: storedCheckoutIdSchema.parse('checkout-live') };
           yield* fake.port.settlements(input);
         },
       };
@@ -1587,7 +1589,7 @@ describe('placement and settlement per attempt (RA-S13)', () => {
         attempt: 1,
         turnId: testTurnId('turn-1'),
         chatId: testChatId('chat-reopen'),
-        projectId: 'project-1',
+        projectId: storedProjectIdSchema.parse('project-1'),
         changedPaths: [],
         trigger: 'turn',
         runIds: [testRunId('run-1')],
@@ -1601,7 +1603,7 @@ describe('placement and settlement per attempt (RA-S13)', () => {
         reconcile: async ({ requestId }) => ({
           requestId,
           status: 'applied',
-          held: [{ key: settledKey, checkoutId: 'checkout-live' }],
+          held: [{ key: settledKey, checkoutId: storedCheckoutIdSchema.parse('checkout-live') }],
         }),
       },
       'reopen-ack',
@@ -1635,7 +1637,7 @@ describe('placement and settlement per attempt (RA-S13)', () => {
         reconcile: async ({ requestId }) => ({
           requestId,
           status: 'applied',
-          held: held.map((key) => ({ key, checkoutId: 'checkout-live' })),
+          held: held.map((key) => ({ key, checkoutId: storedCheckoutIdSchema.parse('checkout-live') })),
         }),
       },
       prefix,
@@ -1663,7 +1665,7 @@ describe('placement and settlement per attempt (RA-S13)', () => {
           runId: testRunId('run-1'),
           turnId: testTurnId('turn-1'),
           chatId: testChatId('chat-legacy'),
-          projectId: 'project-1',
+          projectId: storedProjectIdSchema.parse('project-1'),
           changedPaths: [],
           trigger: 'turn',
           runIds: [testRunId('run-1')],
@@ -1687,7 +1689,12 @@ describe('placement and settlement per attempt (RA-S13)', () => {
         runId: testRunId('run-1'),
         attempt: 0,
       };
-      const unreadable: PlacedAttemptKey = { ...settled, turnId: '', runId: testRunId('run-9'), attempt: 2 };
+      const unreadable: PlacedAttemptKey = {
+        ...settled,
+        turnId: '',
+        runId: testRunId('run-9'),
+        attempt: 2,
+      };
       await seedLog(file, [
         ...completedFirstTurn,
         {
@@ -1695,7 +1702,7 @@ describe('placement and settlement per attempt (RA-S13)', () => {
           runId: testRunId('run-1'),
           turnId: testTurnId('turn-1'),
           chatId: testChatId('chat-unreadable-lease'),
-          projectId: 'project-1',
+          projectId: storedProjectIdSchema.parse('project-1'),
           changedPaths: [],
           trigger: 'turn',
           runIds: [testRunId('run-1')],
@@ -1709,7 +1716,10 @@ describe('placement and settlement per attempt (RA-S13)', () => {
           reconcile: async ({ requestId }) => ({
             requestId,
             status: 'applied',
-            held: [unreadable, settled].map((key) => ({ key, checkoutId: 'checkout-live' })),
+            held: [unreadable, settled].map((key) => ({
+              key,
+              checkoutId: storedCheckoutIdSchema.parse('checkout-live'),
+            })),
           }),
         },
         'unreadable-lease',
@@ -1770,7 +1780,7 @@ describe('placement and settlement per attempt (RA-S13)', () => {
           runId: testRunId('run-2'),
           turnId: testTurnId('turn-2'),
           chatId: testChatId('chat-older'),
-          projectId: 'project-1',
+          projectId: storedProjectIdSchema.parse('project-1'),
           changedPaths: [],
           trigger: 'turn',
           runIds: [testRunId('run-2')],
@@ -1810,7 +1820,7 @@ describe('placement and settlement per attempt (RA-S13)', () => {
         reconcile: async ({ requestId }) => ({
           requestId,
           status: 'applied',
-          held: [{ key: heldKey, checkoutId: 'checkout-live' }],
+          held: [{ key: heldKey, checkoutId: storedCheckoutIdSchema.parse('checkout-live') }],
         }),
         complete: async ({ requestId, key: completed }) => {
           fake.calls.push({ verb: 'complete', key: completed, rows: 0 });
@@ -1859,7 +1869,7 @@ describe('placement and settlement per attempt (RA-S13)', () => {
         reconcile: async ({ requestId }) => ({
           requestId,
           status: 'applied',
-          held: [{ key: heldKey, checkoutId: 'checkout-live' }],
+          held: [{ key: heldKey, checkoutId: storedCheckoutIdSchema.parse('checkout-live') }],
         }),
         complete: async (input) => {
           completes += 1;
@@ -1982,7 +1992,12 @@ describe('the external slot through its driver handle (RA-S14, with W10 EA-S8)',
     const answer = await host.command({
       type: 'resolve-interrupt',
       commandId: key(),
-      payload: { chatId: testChatId('chat-approve'), runId: testRunId('run-1'), interruptId, outcome: 'approved' },
+      payload: {
+        chatId: testChatId('chat-approve'),
+        runId: testRunId('run-1'),
+        interruptId: interruptIdSchema.parse(interruptId),
+        outcome: 'approved',
+      },
     });
 
     expect(answer).toMatchObject({ status: 'applied', effect: 'durable' });
@@ -1999,7 +2014,7 @@ describe('the external slot through its driver handle (RA-S14, with W10 EA-S8)',
    */
   it('should write an external agent’s approval and what follows under a new term while it holds its slot', async () => {
     const encoder = new TextEncoder();
-    let foreign: ReadonlyArray<{ deviceId: string; bytes: Uint8Array<ArrayBuffer> }> = [];
+    let foreign: ReadonlyArray<{ deviceId: SegmentDeviceId; bytes: Uint8Array<ArrayBuffer> }> = [];
     const file = createMemoryLogFile({ segments: async () => foreign });
     const done = Promise.withResolvers<void>();
     const port: ExternalAgentPort = {
@@ -2032,7 +2047,7 @@ describe('the external slot through its driver handle (RA-S14, with W10 EA-S8)',
       `${JSON.stringify({ version: 1, leaderEpoch: 'phone', sequence, recordedAt: at, runId: testRunId('run-phone'), ...body })}\n`;
     foreign = [
       {
-        deviceId: 'device-phone',
+        deviceId: segmentDeviceIdSchema.parse('device-phone'),
         bytes: encoder.encode(
           phone(0, { type: 'run.lifecycle', state: 'admitted' }) +
             phone(1, { type: 'message.appended', message: { id: 'phone-user', role: 'user', content: 'phone' } }) +
@@ -2044,7 +2059,12 @@ describe('the external slot through its driver handle (RA-S14, with W10 EA-S8)',
     const answer = await host.command({
       type: 'resolve-interrupt',
       commandId: key(),
-      payload: { chatId: testChatId('chat-approve-term'), runId: testRunId('run-1'), interruptId, outcome: 'approved' },
+      payload: {
+        chatId: testChatId('chat-approve-term'),
+        runId: testRunId('run-1'),
+        interruptId: interruptIdSchema.parse(interruptId),
+        outcome: 'approved',
+      },
     });
 
     expect(answer).toMatchObject({ status: 'applied', effect: 'durable' });
@@ -2275,7 +2295,7 @@ describe('the external slot through its driver handle (RA-S14, with W10 EA-S8)',
       {
         type: 'interrupt.recorded',
         runId: testRunId('run-1'),
-        interruptId: 'int-orphan',
+        interruptId: interruptIdSchema.parse('int-orphan'),
         phase: 'requested',
         reason: 'approval',
         payload: { kind: 'approval', prompt: 'Write main.ts?', agentId: 'stub-agent' },
@@ -2290,7 +2310,9 @@ describe('the external slot through its driver handle (RA-S14, with W10 EA-S8)',
     const ending = log.slice(
       log.findIndex(
         (event) =>
-          event.type === 'interrupt.recorded' && event.phase === 'resolved' && event.interruptId === 'int-orphan',
+          event.type === 'interrupt.recorded' &&
+          event.phase === 'resolved' &&
+          event.interruptId === interruptIdSchema.parse('int-orphan'),
       ),
     );
     expect(ending.slice(0, 2)).toMatchObject([

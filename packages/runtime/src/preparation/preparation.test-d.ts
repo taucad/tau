@@ -19,6 +19,7 @@ import type {
   PluginDeployment,
   VariantAxis,
 } from '#preparation/preparation.types.js';
+import { preparationAttemptIdSchema } from '#preparation/preparation-ids.js';
 
 test('parsePluginDeployment returns the schema v1 type', () => {
   expectTypeOf(parsePluginDeployment).returns.toEqualTypeOf<PluginDeployment>();
@@ -74,7 +75,7 @@ test('a blocked state names its reason, and a missing system library carries the
   >();
   const blocked: Extract<PreparationState, { status: 'blocked' }> = {
     status: 'blocked',
-    attemptId: 'a',
+    attemptId: preparationAttemptIdSchema.parse('a'),
     reason: 'missing-system-library',
     message: 'm',
     detail: { library: 'libGL.so.1' },

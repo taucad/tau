@@ -20,11 +20,15 @@ import { createTauCloudGatewayModelTransport } from '#transport/tau-cloud-gatewa
 import { authoritativeGatewayWireFixtures } from '#transport/gateway-wire.fixture.js';
 import { stampedHistory } from '#transport/prefix-stamp.fixture.js';
 import { testChatId, testMessageId, testModelAttemptId, testToolCallId } from '#test/wire-ids.fixture.js';
+import { storedRunIdSchema } from '#wire/stored-ids.js';
+import { modelRouteIdSchema } from '@taucad/project-core/model-route-id';
+import { exampleId } from '@taucad/ids/testing';
+import { projectIdSchema } from '@taucad/project-core/project-id';
 
 const request = (overrides: Partial<ModelStreamRequest> = {}): ModelStreamRequest => ({
   attemptId: testModelAttemptId('attempt-fixture-1'),
   invocationPurpose: 'generation',
-  modelId: 'fixture-model',
+  modelId: modelRouteIdSchema.parse('fixture-model'),
   // An OpenAI-COMPATIBLE catalog provider: these keep the openai-completions
   // codec. `openai` itself now routes to the Responses wire and is exercised
   // by its own cases below.
@@ -622,7 +626,7 @@ describe('createGatewayModelTransport', () => {
     const createSession = async (runId: string) =>
       createAgentSession({
         chatId: testChatId('chat-signed'),
-        runId,
+        runId: storedRunIdSchema.parse(runId),
         leaderEpoch: `epoch-${runId}`,
         systemPrompt: 'system',
         model: {
@@ -1263,8 +1267,9 @@ describe('createGatewayModelTransport', () => {
      * the chat is per-request (one transport serves every chat in it). Absent,
      * not empty, when unknown — a `tau serve` workspace has no cloud project,
      * and the server would drop an unparseable hint anyway. */
-    const both = await headersFor({ projectId: 'proj_fixture' }, { chatId: testChatId('chat_fixture') });
-    expect(both.get('x-tau-project-id')).toBe('proj_fixture');
+    const projectId = exampleId(projectIdSchema, 'proj_fixture');
+    const both = await headersFor({ projectId }, { chatId: testChatId('chat_fixture') });
+    expect(both.get('x-tau-project-id')).toBe(projectId);
     expect(both.get('x-tau-chat-id')).toBe('chat_fixture');
 
     const neither = await headersFor({});
@@ -1316,7 +1321,7 @@ describe('createGatewayModelTransport', () => {
      * them. The model label is the request's own route id, so a compaction call is labelled as well. */
     const labelled = await headersFor(
       { hostLabels: { kind: 'browser', build: '0123456789ab', kernel: 'replicad' } },
-      { modelId: 'fixture-model' },
+      { modelId: modelRouteIdSchema.parse('fixture-model') },
     );
     expect(labelled.get('x-tau-host-kind')).toBe('browser');
     expect(labelled.get('x-tau-host-build')).toBe('0123456789ab');
@@ -1833,7 +1838,9 @@ describe('createGatewayModelTransport', () => {
       expect(new Set(chats).size).toBeLessThanOrEqual(promptCacheKeyShards);
       expect(new Set(chats).size).toBeGreaterThan(1);
       expect(await keyFor({ chatId: testChatId('chat_0') })).toBe(chats[0]);
-      expect(await keyFor({ chatId: testChatId('chat_0'), modelId: 'other-model' })).not.toBe(chats[0]);
+      expect(await keyFor({ chatId: testChatId('chat_0'), modelId: modelRouteIdSchema.parse('other-model') })).not.toBe(
+        chats[0],
+      );
     });
 
     it.each(['vertexai', 'cerebras', 'together', 'morph', 'moonshot'] as const)(
@@ -1942,7 +1949,7 @@ describe('createGatewayModelTransport', () => {
     const log = await file.open();
     const session = await createAgentSession({
       chatId: testChatId('chat-priced'),
-      runId: 'run-priced',
+      runId: storedRunIdSchema.parse('run-priced'),
       leaderEpoch: 'epoch-priced',
       systemPrompt: 'system',
       model: {
@@ -2894,7 +2901,7 @@ describe('createGatewayModelTransport', () => {
     const log = await file.open();
     const session = await createAgentSession({
       chatId: testChatId('chat-refused'),
-      runId: 'run-refused',
+      runId: storedRunIdSchema.parse('run-refused'),
       leaderEpoch: 'epoch-refused',
       systemPrompt: 'system',
       model: {

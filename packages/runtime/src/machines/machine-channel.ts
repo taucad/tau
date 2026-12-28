@@ -76,6 +76,20 @@ import {
 import { machineCheckSchema } from '#machines/machine-observation.js';
 import { machineCandidateEndpointSchema, machineEndpointSchema, parseMachineProvider } from '#machines/machine.js';
 import type { MachineBindingOutcome, MachineProvider, MachineStill } from '#machines/machine.js';
+import type { MachineId, MachineOperationId } from '#machines/machine-ids.js';
+import {
+  machineCandidateIdSchema,
+  machineCeremonyIdSchema,
+  machineIdSchema,
+  machineJobIdSchema,
+  machineOperationIdSchema,
+  machinePhysicalIdSchema,
+  machinePreparationIdSchema,
+  machineRunIdSchema,
+  machineTransferIdSchema,
+} from '#machines/machine-ids.js';
+import type { HostAuthorityId, HostWorkspaceId } from '#host/host-ids.js';
+import { hostWorkspaceIdSchema } from '#host/host-ids.js';
 
 type EmptyInput = Readonly<Record<string, never>>;
 type Args<Input> = Omit<Input, 'signal'>;
@@ -92,10 +106,10 @@ type ApplyActionInput = Args<MachineApplyActionInput>;
 type ApproveActionInput = Args<MachineApproveActionInput>;
 type StopInput = Args<MachineStopInput>;
 type BeginHoldInput = Args<MachineBeginHoldInput>;
-type HoldInput = Readonly<{ holdId: string }>;
+type HoldInput = Readonly<{ holdId: MachineOperationId }>;
 type ReconcileOperationInput = Args<MachineReconcileOperationInput>;
 type SetTestingInput = Args<MachineSetTestingInput>;
-type GetInput = Readonly<{ machineId: string }>;
+type GetInput = Readonly<{ machineId: MachineId }>;
 type WatchInput = Readonly<{ cursor?: MachineDirectoryCursor }>;
 type HoldBegun = MachineHold | (Readonly<{ status: 'rejected' }> & MachineFailure);
 type HoldRenewed = Readonly<{ status: 'held' | 'ended' }>;
@@ -183,7 +197,7 @@ const textSchema = z
   .refine((value) => value.isWellFormed());
 const timestampSchema = z.iso.datetime({ offset: true });
 const candidateSchema = z.strictObject({
-  id: identitySchema,
+  id: machineCandidateIdSchema,
   name: identitySchema,
   endpoint: machineCandidateEndpointSchema,
   claimedIdentity: z.strictObject({ serial: identitySchema.optional(), model: identitySchema.optional() }),
@@ -193,13 +207,13 @@ const candidateSchema = z.strictObject({
 });
 const discoveryFrameSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.enum(['found', 'updated']), candidate: candidateSchema }),
-  z.strictObject({ type: z.literal('lost'), candidateId: identitySchema, observedAt: timestampSchema }),
+  z.strictObject({ type: z.literal('lost'), candidateId: machineCandidateIdSchema, observedAt: timestampSchema }),
 ]);
 const bindingOutcomeSchema = z.discriminatedUnion('status', [
-  z.strictObject({ status: z.literal('bound'), machineId: identitySchema }),
-  z.strictObject({ status: z.literal('operator-action-required'), ceremonyId: identitySchema }),
+  z.strictObject({ status: z.literal('bound'), machineId: machineIdSchema }),
+  z.strictObject({ status: z.literal('operator-action-required'), ceremonyId: machineCeremonyIdSchema }),
 ]);
-const bindingRemovalSchema = z.strictObject({ status: z.literal('removed'), machineId: identitySchema });
+const bindingRemovalSchema = z.strictObject({ status: z.literal('removed'), machineId: machineIdSchema });
 const isProjectRelativePath = (value: string): boolean => {
   try {
     return value.isWellFormed() && assertRootedPath(value) === value;
@@ -221,13 +235,13 @@ const artifactSchema = z.strictObject({
   selectedMember: identitySchema,
 });
 const preparedJobSchema = z.strictObject({
-  preparedId: identitySchema,
+  preparedId: machinePreparationIdSchema,
   preparedDigest: contentDigestSchema,
   configurationDigest: contentDigestSchema,
   providerDataDigest: contentDigestSchema,
   setupDigest: contentDigestSchema,
-  machineId: identitySchema,
-  physicalMachineId: identitySchema,
+  machineId: machineIdSchema,
+  physicalMachineId: machinePhysicalIdSchema,
   artifact: artifactSchema,
   remoteName: identitySchema.optional(),
   parser: z.strictObject({ id: identitySchema, version: identitySchema }),
@@ -313,8 +327,8 @@ const progressSchema = z.strictObject({
 });
 const jobSchema: z.ZodType<MachineJob> = z.strictObject({
   version: z.literal(1),
-  jobId: identitySchema,
-  machineId: identitySchema,
+  jobId: machineJobIdSchema,
+  machineId: machineIdSchema,
   artifact: artifactSchema,
   configuration: configurationSchema,
   requestedBy: requesterSchema,
@@ -343,15 +357,15 @@ const jobSchema: z.ZodType<MachineJob> = z.strictObject({
     .max(16)
     .optional(),
   attended: z.boolean().optional(),
-  transferOperationId: identitySchema.optional(),
-  startOperationId: identitySchema.optional(),
-  transferId: identitySchema.optional(),
+  transferOperationId: machineOperationIdSchema.optional(),
+  startOperationId: machineOperationIdSchema.optional(),
+  transferId: machineTransferIdSchema.optional(),
   receipt: receiptSchema.optional(),
   failure: z.strictObject({ code: jobFailureCodeSchema, message: textSchema }).optional(),
   resolvedBy: requesterSchema.optional(),
   run: z
     .strictObject({
-      runId: identitySchema,
+      runId: machineRunIdSchema,
       outcome: z.enum(['running', 'completed', 'cancelled', 'failed', 'interrupted', 'unknown']),
       endedAt: timestampSchema.optional(),
       progress: progressSchema.optional(),
@@ -385,11 +399,11 @@ const stillSchema = z.strictObject({
   expiresAt: timestampSchema,
 });
 const jobScopeSchema = z.strictObject({
-  machineId: identitySchema.optional(),
+  machineId: machineIdSchema.optional(),
   projectId: projectIdSchema.optional(),
 });
 const holdBegunSchema = z.union([
-  z.strictObject({ status: z.literal('held'), holdId: identitySchema, lease: z.number().int().positive() }),
+  z.strictObject({ status: z.literal('held'), holdId: machineOperationIdSchema, lease: z.number().int().positive() }),
   z.strictObject({ status: z.literal('rejected'), ...failureShape }),
 ]);
 
@@ -398,7 +412,7 @@ const holdBegunSchema = z.union([
  * a workspace or project, so no machine API names it.
  * @internal
  */
-export const machineAdmissionScope = 'tau:machines';
+export const machineAdmissionScope: HostWorkspaceId = hostWorkspaceIdSchema.parse('tau:machines');
 
 const freeze = <Value>(value: Value): Value => {
   if (value !== null && typeof value === 'object' && !Object.isFrozen(value)) {
@@ -477,19 +491,23 @@ const protocolSchemas: WireProtocolSchemas<MachineChannelProtocol> = {
       args: z.strictObject({ candidate: candidateSchema, name: identitySchema }),
       result: bindingOutcomeSchema,
     },
-    removeBinding: { args: z.strictObject({ machineId: identitySchema }), result: bindingRemovalSchema },
-    captureStill: { args: z.strictObject({ machineId: identitySchema }), result: stillSchema },
+    removeBinding: { args: z.strictObject({ machineId: machineIdSchema }), result: bindingRemovalSchema },
+    captureStill: { args: z.strictObject({ machineId: machineIdSchema }), result: stillSchema },
     list: { args: emptySchema, result: validator(parseMachineDirectorySnapshot) },
-    get: { args: z.strictObject({ machineId: identitySchema }), result: validator(parseMachineDirectoryEntry) },
+    get: { args: z.strictObject({ machineId: machineIdSchema }), result: validator(parseMachineDirectoryEntry) },
     checkJob: {
-      args: z.strictObject({ machineId: identitySchema, artifact: artifactSchema, configuration: configurationSchema }),
+      args: z.strictObject({
+        machineId: machineIdSchema,
+        artifact: artifactSchema,
+        configuration: configurationSchema,
+      }),
       result: typed(jobCheckSchema),
     },
     requestJob: {
       args: typed(
         z.strictObject({
-          jobId: identitySchema,
-          machineId: identitySchema,
+          jobId: machineJobIdSchema,
+          machineId: machineIdSchema,
           artifact: artifactSchema,
           configuration: configurationSchema,
           requestedBy: requesterSchema,
@@ -510,29 +528,29 @@ const protocolSchemas: WireProtocolSchemas<MachineChannelProtocol> = {
     },
     resolveJob: {
       args: z.strictObject({
-        jobId: identitySchema,
+        jobId: machineJobIdSchema,
         decision: z.enum(['approve', 'deny']),
         resolvedBy: requesterSchema,
         attestations: z.array(identitySchema).max(16).optional(),
         attended: z.boolean().optional(),
-        transferOperationId: identitySchema.optional(),
-        startOperationId: identitySchema.optional(),
+        transferOperationId: machineOperationIdSchema.optional(),
+        startOperationId: machineOperationIdSchema.optional(),
       }),
       result: validator(parseMachineJob),
     },
     withdrawJob: {
-      args: z.strictObject({ jobId: identitySchema, resolvedBy: requesterSchema }),
+      args: z.strictObject({ jobId: machineJobIdSchema, resolvedBy: requesterSchema }),
       result: validator(parseMachineJob),
     },
     applyAction: {
       args: z.strictObject({
-        machineId: identitySchema,
+        machineId: machineIdSchema,
         componentId: identitySchema,
         capabilityRevision: identitySchema,
-        operationId: identitySchema,
+        operationId: machineOperationIdSchema,
         action: identitySchema,
         version: z.number().int().min(1).max(1000),
-        expectedRunId: identitySchema.nullable(),
+        expectedRunId: machineRunIdSchema.nullable(),
         parameters: configurationSchema,
         requestedBy: requesterSchema,
         attended: z.boolean().optional(),
@@ -541,13 +559,13 @@ const protocolSchemas: WireProtocolSchemas<MachineChannelProtocol> = {
     },
     approveAction: {
       args: z.strictObject({
-        machineId: identitySchema,
-        operationId: identitySchema,
+        machineId: machineIdSchema,
+        operationId: machineOperationIdSchema,
         intent: z.strictObject({
           componentId: identitySchema,
           action: identitySchema,
           version: z.number().int().min(1).max(1000),
-          expectedRunId: identitySchema.nullable(),
+          expectedRunId: machineRunIdSchema.nullable(),
           parameters: configurationSchema,
         }),
         decision: z.enum(['approve', 'deny']),
@@ -555,16 +573,20 @@ const protocolSchemas: WireProtocolSchemas<MachineChannelProtocol> = {
       }),
       result: typed(
         z.union([
-          z.strictObject({ status: z.literal('approved'), operationId: identitySchema, expiresAt: timestampSchema }),
-          z.strictObject({ status: z.literal('denied'), operationId: identitySchema }),
+          z.strictObject({
+            status: z.literal('approved'),
+            operationId: machineOperationIdSchema,
+            expiresAt: timestampSchema,
+          }),
+          z.strictObject({ status: z.literal('denied'), operationId: machineOperationIdSchema }),
           z.strictObject({ status: z.literal('refused'), ...failureShape }),
         ]),
       ),
     },
     stop: {
       args: z.strictObject({
-        machineId: identitySchema,
-        operationId: identitySchema.optional(),
+        machineId: machineIdSchema,
+        operationId: machineOperationIdSchema.optional(),
         requestedBy: requesterSchema,
       }),
       result: typed(receiptSchema),
@@ -572,10 +594,10 @@ const protocolSchemas: WireProtocolSchemas<MachineChannelProtocol> = {
     beginHold: {
       args: typed(
         z.strictObject({
-          machineId: identitySchema,
+          machineId: machineIdSchema,
           componentId: identitySchema,
           capabilityRevision: identitySchema,
-          operationId: identitySchema,
+          operationId: machineOperationIdSchema,
           hold: z.literal('motion.jog'),
           version: z.literal(1),
           parameters: configurationSchema,
@@ -586,16 +608,16 @@ const protocolSchemas: WireProtocolSchemas<MachineChannelProtocol> = {
       result: typed(holdBegunSchema),
     },
     renewHold: {
-      args: z.strictObject({ holdId: identitySchema }),
+      args: z.strictObject({ holdId: machineOperationIdSchema }),
       result: z.strictObject({ status: z.enum(['held', 'ended']) }),
     },
-    endHold: { args: z.strictObject({ holdId: identitySchema }), result: typed(receiptSchema) },
+    endHold: { args: z.strictObject({ holdId: machineOperationIdSchema }), result: typed(receiptSchema) },
     reconcileOperation: {
-      args: z.strictObject({ machineId: identitySchema, operationId: identitySchema }),
+      args: z.strictObject({ machineId: machineIdSchema, operationId: machineOperationIdSchema }),
       result: validator(parseMachineOperation),
     },
     setTesting: {
-      args: z.strictObject({ machineId: identitySchema, enabled: z.boolean(), requestedBy: requesterSchema }),
+      args: z.strictObject({ machineId: machineIdSchema, enabled: z.boolean(), requestedBy: requesterSchema }),
       result: validator(parseMachineDirectoryEntry),
     },
   },
@@ -685,7 +707,7 @@ export const exposeMachineChannel = (input: {
   readonly port: MachineChannelEndpoint;
   readonly admission: HostAdmissionAuthority;
   readonly session: HostSessionHandle;
-  readonly authorityId: string;
+  readonly authorityId: HostAuthorityId;
   readonly directory: MachineDirectory;
   readonly providers: readonly MachineProvider[];
   readonly operations: MachineChannelHostOperations;

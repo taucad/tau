@@ -2,7 +2,6 @@
 import type { ParameterResolutionOptions } from '@taucad/parameters';
 import { Topic } from '@taucad/events';
 import type { ExportFile, LogEntry } from '@taucad/types';
-import { randomUuid } from '@taucad/utils/id';
 import type { MachineClient } from '#machines/machine-client.js';
 import type {
   CollectTranscodeRoutes,
@@ -51,10 +50,12 @@ import type {
   RuntimeOperationObservation,
 } from '#types/runtime-observation.types.js';
 import { operationTimeoutRecoveryGrace } from '#framework/runtime-framework.constants.js';
+import type { RuntimeOperationId } from '#types/runtime-ids.js';
+import { generateRuntimeOperationId } from '#types/runtime-ids.js';
 
 // oxlint-disable @typescript-eslint/no-explicit-any -- Transport and plugin existential carriers retain concrete tuples at the public overload.
 type AnyTransportPlugin = TransportPlugin<RuntimeDocumentProtocol, any, any, any>;
-type TransportId<T> = T extends TransportPlugin<any, any, infer Id, any> ? Id : string;
+type TransportName<T> = T extends TransportPlugin<any, any, infer Id, any> ? Id : string;
 type ClientKernels<R> = [AnyRuntimeDefinition] extends [R]
   ? readonly KernelPlugin[]
   : RuntimeKernels<R> extends readonly KernelPlugin[]
@@ -141,8 +142,8 @@ export type RuntimeClient<
   machines: RuntimeTransportFacet<MachineClient>;
   jobs: RuntimeTransportFacet<never>;
   transport: {
-    id: TransportId<Transport>;
-    descriptor: TransportDescriptor<TransportId<Transport>>;
+    id: TransportName<Transport>;
+    descriptor: TransportDescriptor<TransportName<Transport>>;
   };
   capabilities:
     | RuntimeCapabilities<ClientKernels<Runtime>, ClientMiddleware<Runtime>, ClientTranscoders<Runtime>>
@@ -289,7 +290,7 @@ export function createRuntimeClient(options: {
   let activeTimeout = options.operationTimeout ?? 0;
   let transcodeTimeout = 60_000;
   const recoveryTimers = new Map<string, ReturnType<typeof setTimeout>>();
-  const clearRecovery = (operationId?: string): void => {
+  const clearRecovery = (operationId?: RuntimeOperationId): void => {
     if (operationId !== undefined) {
       const timer = recoveryTimers.get(operationId);
       if (timer !== undefined) {
@@ -303,7 +304,10 @@ export function createRuntimeClient(options: {
     }
     recoveryTimers.clear();
   };
-  const clearRecoveryWhenSettled = async (promise: Promise<unknown>, operationId: string): Promise<void> => {
+  const clearRecoveryWhenSettled = async (
+    promise: Promise<unknown>,
+    operationId: RuntimeOperationId,
+  ): Promise<void> => {
     try {
       await promise;
     } catch {
@@ -312,7 +316,7 @@ export function createRuntimeClient(options: {
       clearRecovery(operationId);
     }
   };
-  const onTimeout = (operationId: string): void => {
+  const onTimeout = (operationId: RuntimeOperationId): void => {
     const recovery = transport.operationTimeoutRecovery;
     if (recovery.kind !== 'terminable' || recoveryTimers.has(operationId)) {
       return;
@@ -355,7 +359,7 @@ export function createRuntimeClient(options: {
       if (currentLifecycle() === 'terminated') {
         throw terminationFailure();
       }
-      const initializeOperationId = `initialize:${randomUuid()}`;
+      const initializeOperationId = generateRuntimeOperationId('initialize');
       const requestedObservation = observer.initializeMode;
       // Trailing facts follow the reply on the same channel, so the listener is in place before the call.
       channel.onNotify('operationFacts', ({ operationId, facts }) => {
@@ -542,7 +546,7 @@ export function createRuntimeClient(options: {
       }
       const controller = new AbortController();
       const timed = Promise.withResolvers<never>();
-      const operationId = `describe:${randomUuid()}`;
+      const operationId = generateRuntimeOperationId('describe');
       const onAbort = (): void => {
         controller.abort();
       };
@@ -653,7 +657,7 @@ export function createRuntimeClient(options: {
       const { signal, ...request } = input;
       const controller = new AbortController();
       const timed = Promise.withResolvers<never>();
-      const operationId = `transcode:${randomUuid()}`;
+      const operationId = generateRuntimeOperationId('transcode');
       let workerReplied = false;
       const edge = capabilities?.routes.find(
         (route) =>

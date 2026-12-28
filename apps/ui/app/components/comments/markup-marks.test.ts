@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { annotationLimits } from '@taucad/chat/annotations';
+import { annotationLimits, annotationImageIdSchema } from '@taucad/chat/annotations';
 import type { AnnotationMark, MessageAnnotations } from '@taucad/chat/annotations';
 import {
   addPictureComment,
@@ -90,7 +90,13 @@ describe('shiftMark', () => {
 });
 
 describe('the draft record in mark up', () => {
-  const image = { id: 'img-1', width: 1000, height: 500, attachment: 'blob:a', marks: [] };
+  const image = {
+    id: annotationImageIdSchema.parse('img-1'),
+    width: 1000,
+    height: 500,
+    attachment: 'blob:a',
+    marks: [],
+  };
 
   it('should add an image the first time it is marked, then update it in place', () => {
     const first = withImage(undefined, { ...image, marks: [startMark('line', [0, 0])] });
@@ -101,13 +107,13 @@ describe('the draft record in mark up', () => {
 
   it('should pin a comment on the picture, and move it there, but not a model pin', () => {
     const base = withImage(undefined, image);
-    const { annotations, number } = addPictureComment(base, 'img-1', [0.2, 1.4]);
+    const { annotations, number } = addPictureComment(base, annotationImageIdSchema.parse('img-1'), [0.2, 1.4]);
     expect(number).toBe(1);
     expect(annotations.comments).toEqual([{ number: 1, text: '', image: 'img-1', at: [0.2, 1] }]);
     expect(movePictureComment(annotations, 1, [0.6, 0.6]).comments[0]?.at).toEqual([0.6, 0.6]);
     const modelPin: MessageAnnotations = {
       ...annotations,
-      comments: [{ number: 2, text: 'x', image: 'img-1', model: { point: [0, 0, 0] } }],
+      comments: [{ number: 2, text: 'x', image: annotationImageIdSchema.parse('img-1'), model: { point: [0, 0, 0] } }],
     };
     expect(movePictureComment(modelPin, 2, [0.6, 0.6])).toEqual(modelPin);
   });

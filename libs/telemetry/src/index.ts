@@ -22,7 +22,7 @@ export {
   ingestPayloadSchema,
   retiredIngestEntryNames,
   retiredIngestEntrySchema,
-  agentIdSchema,
+  agentLabelSchema,
   agentErrorCodeSchema,
   knownAgentIds,
   agentPlacements,

@@ -45,6 +45,8 @@ A check placed in a view carries `IssueMarkerDetails`: `marker`, the id its view
 
 <auto-type-table path='./props/types.ts' name='ExportOffer' />
 
+Each protocol id has its own kind and schema: `RuntimeDocumentId` (`runtimeDocumentIdSchema`), `RuntimeEvaluationId` (`runtimeEvaluationIdSchema`), `RuntimeSubscriptionId` (`runtimeSubscriptionIdSchema`), `RuntimeRequestId` (`runtimeRequestIdSchema`), `RuntimeOperationId` (`runtimeOperationIdSchema`) and `RuntimeSessionId` (`runtimeSessionIdSchema`).
+
 Document results carry `issues`. Evaluations offer ordered view and export IDs; offers carry export `routes`. A rendering correlates `requestId` and `evaluationId`; its `artifact`, identified by `hash`, carries MIME type, content and units. Exports carry a nonempty file tuple; `sourceRevision` records source provenance.
 
 `DocumentStatus` and `ViewStatus` events and supersession are in [Client API](./client).

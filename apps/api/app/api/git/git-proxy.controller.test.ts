@@ -13,6 +13,8 @@ import { z } from 'zod';
 import { GitProxyController, sealRelayRecord } from '#api/git/git-proxy.controller.js';
 import type { RedisService } from '@taucad/api-redis';
 import { testUserId } from '@taucad/types/testing/user-id.fixture';
+import { userIdSchema } from '@taucad/types/user-id';
+import { exampleId } from '@taucad/ids/testing';
 
 /* Hermetic DNS: every hostname answers one public address unless a test says otherwise. */
 const dns = vi.hoisted(() => ({ lookup: vi.fn() }));
@@ -61,7 +63,7 @@ let relayKey = '';
 /** A Redis holding one sealed relay record (a verify unless told) for `user-1`, aimed at `url`. */
 const verifyRelayRedis = (url: string, method: 'POST' | 'PUT' = 'POST'): RedisService => {
   const { sealed, key } = sealRelayRecord(relayHandle, {
-    userId: 'user-1',
+    userId: exampleId(userIdSchema, 'user-1'),
     oid: 'a'.repeat(64),
     size: 3,
     url,

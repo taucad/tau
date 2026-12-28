@@ -12,6 +12,11 @@ import {
   creditAccount,
   creditTransaction,
 } from '@taucad/api-database/schema';
+import type { StripeAccountId } from '@taucad/billing/stripe-ids';
+import type { Recorded } from '@taucad/billing/recorded-billing-id';
+import { recordedBillingIdOf } from '@taucad/billing/recorded-billing-id';
+import type { BillingSubjectId } from '@taucad/billing/billing-ids';
+import { billingSubjectIdSchema } from '@taucad/billing/billing-ids';
 
 type Checkpoint = typeof billingJournalCheckpoint.$inferSelect;
 type Transaction = Parameters<Parameters<DatabaseService['database']['transaction']>[0]>[0];
@@ -52,7 +57,7 @@ export type JournalReconciliationReport = {
 const atoms = z.string().regex(/^-?(0|[1-9][0-9]*)$/u);
 const count = z.coerce.number().int().min(0);
 const differenceSchema = z.object({
-  accountId: z.string(),
+  accountId: recordedBillingIdOf(billingSubjectIdSchema),
   accountRevision: atoms,
   promoDrift: atoms,
   planDrift: atoms,
@@ -95,7 +100,7 @@ export class BillingJournalReconciliationService {
     private readonly metrics: DriftGauges,
     private readonly config: {
       readonly environment: FinancialEnvironment;
-      readonly stripeAccountId: string;
+      readonly stripeAccountId: Recorded<StripeAccountId>;
       readonly livemode: boolean;
     },
   ) {}
@@ -369,7 +374,7 @@ export class BillingJournalReconciliationService {
 
 type BatchOutcome = {
   readonly checkedAccounts: number;
-  readonly driftedAccountIds: readonly string[];
+  readonly driftedAccountIds: ReadonlyArray<Recorded<BillingSubjectId>>;
   readonly openedCases: number;
   readonly resolvedCases: number;
   readonly maximumDriftAtoms: bigint;
@@ -515,10 +520,10 @@ async function readDifferences(
     join lateral (select count(*) as total from billing.credit_transaction t
       where t.account_id = a.id and not (
         (t.kind = 'operation_resolution' and t.operation_id is not null)
-        or (t.kind = 'purchase_grant' and t.purchase_id is not null)
+        or (t.kind = 'purchase_grant' and num_nonnulls(t.purchase_id, t.apple_purchase_id) = 1)
         or (t.kind = 'period_grant' and t.period_id is not null)
         or (t.kind = 'promotion_grant' and t.promotion_issuance_id is not null)
-        or (t.kind = 'reversal' and t.reversal_case_id is not null)
+        or (t.kind = 'reversal' and num_nonnulls(t.reversal_case_id, t.apple_purchase_id) = 1)
         or (t.kind = 'deferred_grant' and t.reversal_case_id is not null and t.correction_of is not null)
         or (t.kind = 'compensation' and t.correction_of is not null)
         or (t.kind = 'plan_expiry' and t.period_id is not null))) cause on true

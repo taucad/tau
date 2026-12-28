@@ -6,6 +6,7 @@ import { createMockRuntimeDocument } from '@taucad/runtime-testing';
 import type * as FileUtilsModuleType from '@taucad/utils/file';
 import type { FileExtension } from '@taucad/types';
 import type { CadExportActor } from '#components/files/use-export-to-disk.js';
+import { runtimeEvaluationIdSchema } from '@taucad/runtime/types';
 
 const mockDownloadBlob = vi.fn<(blob: Blob, filename: string) => void>();
 vi.mock('@taucad/utils/file', async () => {
@@ -69,7 +70,7 @@ function createCadActor(options: {
   const defaultExport = async (): Promise<ExportResult> => ({
     success: true,
     exportId: 'glb',
-    evaluationId: 'mock-evaluation',
+    evaluationId: runtimeEvaluationIdSchema.parse('mock-evaluation'),
     files: [{ bytes: new Uint8Array([1, 2, 3]), name: 'model.glb', mimeType: 'model/gltf-binary' }],
     issues: [],
   });
@@ -182,7 +183,7 @@ describe('useExportToDisk', () => {
         return {
           success: true,
           exportId: 'glb',
-          evaluationId: 'mock-evaluation',
+          evaluationId: runtimeEvaluationIdSchema.parse('mock-evaluation'),
           files: [{ bytes: new Uint8Array([1]), name: 'model.glb', mimeType: 'model/gltf-binary' }],
           issues: [],
         };

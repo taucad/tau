@@ -2,7 +2,7 @@
 /* oxlint-disable eslint/no-await-in-loop -- Controlled interleavings run sequentially. */
 /* oxlint-disable typescript/no-unnecessary-condition, typescript/prefer-optional-chain -- Mock preconditions may omit their first entry. */
 import { describe, expect, it, vi } from 'vitest';
-import { workbenchRecords } from '@taucad/workbench';
+import { workbenchRecords, workbenchViewIdSchema } from '@taucad/workbench';
 import type { WorkbenchLayout } from '@taucad/workbench';
 import type { CheckedFileWriteResult } from '@taucad/types';
 import { digestBytes } from '@taucad/ui-core/utils/crypto.utils';
@@ -13,7 +13,7 @@ const encoder = new TextEncoder();
 const layout = (): WorkbenchLayout => ({
   version: 1,
   lanes: { chat: true, workbench: true },
-  viewer: { kind: 'group', tabs: [{ kind: 'view', view: 'v-abcd1234' }] },
+  viewer: { kind: 'group', tabs: [{ kind: 'view', view: workbenchViewIdSchema.parse('v-abcd1234') }] },
   workbench: { kind: 'group', tabs: [{ kind: 'pane', pane: 'parameters' }] },
 });
 
@@ -391,13 +391,13 @@ describe('workbench layout checked store', () => {
         const person: WorkbenchLayout = {
           ...layout(),
           lanes: { chat: false, workbench: true },
-          viewer: { kind: 'group', tabs: [{ kind: 'view', view: 'v-1234abcd' }] },
+          viewer: { kind: 'group', tabs: [{ kind: 'view', view: workbenchViewIdSchema.parse('v-1234abcd') }] },
           workbench: { kind: 'group', tabs: [{ kind: 'pane', pane: 'jobs' }] },
         };
         const foreign: WorkbenchLayout = {
           ...layout(),
           lanes: { chat: true, workbench: false },
-          viewer: { kind: 'group', tabs: [{ kind: 'view', view: 'v-5678abcd' }] },
+          viewer: { kind: 'group', tabs: [{ kind: 'view', view: workbenchViewIdSchema.parse('v-5678abcd') }] },
           workbench: { kind: 'group', tabs: [{ kind: 'pane', pane: 'revisions' }] },
         };
         memory.set(foreign);
@@ -443,14 +443,14 @@ describe('workbench layout checked store', () => {
         field: 'viewer',
         person: (base: WorkbenchLayout) => ({
           ...base,
-          viewer: { kind: 'group', tabs: [{ kind: 'view', view: 'v-1234abcd' }] },
+          viewer: { kind: 'group', tabs: [{ kind: 'view', view: workbenchViewIdSchema.parse('v-1234abcd') }] },
         }),
         foreign: (base: WorkbenchLayout) => ({
           ...base,
           workbench: { kind: 'group', tabs: [{ kind: 'pane', pane: 'jobs' }] },
         }),
         check: (value: WorkbenchLayout) => {
-          expect(value.viewer).toMatchObject({ tabs: [{ view: 'v-1234abcd' }] });
+          expect(value.viewer).toMatchObject({ tabs: [{ view: workbenchViewIdSchema.parse('v-1234abcd') }] });
           expect(value.workbench).toMatchObject({ tabs: [{ pane: 'jobs' }] });
         },
       },
@@ -462,11 +462,11 @@ describe('workbench layout checked store', () => {
         }),
         foreign: (base: WorkbenchLayout) => ({
           ...base,
-          viewer: { kind: 'group', tabs: [{ kind: 'view', view: 'v-1234abcd' }] },
+          viewer: { kind: 'group', tabs: [{ kind: 'view', view: workbenchViewIdSchema.parse('v-1234abcd') }] },
         }),
         check: (value: WorkbenchLayout) => {
           expect(value.workbench).toMatchObject({ tabs: [{ pane: 'jobs' }] });
-          expect(value.viewer).toMatchObject({ tabs: [{ view: 'v-1234abcd' }] });
+          expect(value.viewer).toMatchObject({ tabs: [{ view: workbenchViewIdSchema.parse('v-1234abcd') }] });
         },
       },
     ];
@@ -515,7 +515,7 @@ describe('workbench layout checked store', () => {
     const variants = [
       {
         field: 'viewer',
-        a: { kind: 'group', tabs: [{ kind: 'view', view: 'v-1234abcd' }] },
+        a: { kind: 'group', tabs: [{ kind: 'view', view: workbenchViewIdSchema.parse('v-1234abcd') }] },
         b: { kind: 'group', tabs: [{ kind: 'view', view: 'v-5678abcd' }] },
       },
       {
@@ -962,7 +962,7 @@ describe('workbench layout checked store', () => {
       await store.read();
       const viewer: WorkbenchLayout = {
         ...layout(),
-        viewer: { kind: 'group', tabs: [{ kind: 'view', view: 'v-1234abcd' }] },
+        viewer: { kind: 'group', tabs: [{ kind: 'view', view: workbenchViewIdSchema.parse('v-1234abcd') }] },
       };
       const first = store.edit(viewer);
       const second = store.edit({ ...store.intendedLayout()!, lanes: { chat: false, workbench: true } });
@@ -1002,7 +1002,7 @@ describe('workbench layout store on recordSync (G2b)', () => {
       expect(store.snapshot().layout).toEqual(layout());
       const theirs: WorkbenchLayout = {
         ...layout(),
-        viewer: { kind: 'group', tabs: [{ kind: 'view', view: 'v-1234abcd' }] },
+        viewer: { kind: 'group', tabs: [{ kind: 'view', view: workbenchViewIdSchema.parse('v-1234abcd') }] },
       };
       memory.set(theirs);
       const current = store.intendedLayout()!;
@@ -1034,7 +1034,7 @@ describe('workbench layout store on recordSync (G2b)', () => {
       expect(await store.edit(store.intendedLayout()!)).toBe(true);
       const theirs: WorkbenchLayout = {
         ...layout(),
-        viewer: { kind: 'group', tabs: [{ kind: 'view', view: 'v-1234abcd' }] },
+        viewer: { kind: 'group', tabs: [{ kind: 'view', view: workbenchViewIdSchema.parse('v-1234abcd') }] },
       };
       memory.set(theirs);
       const current = store.intendedLayout()!;
@@ -1069,7 +1069,7 @@ describe('workbench layout store on recordSync (G2b)', () => {
       await store.read(true);
       const saved: WorkbenchLayout = {
         ...layout(),
-        viewer: { kind: 'group', tabs: [{ kind: 'view', view: 'v-bbbb1111' }] },
+        viewer: { kind: 'group', tabs: [{ kind: 'view', view: workbenchViewIdSchema.parse('v-bbbb1111') }] },
       };
       const releaseWrite = memory.delayNextWrite();
       const restored = store.restore(saved, store.snapshot().digest, () => true);
@@ -1092,7 +1092,7 @@ describe('workbench layout store on recordSync (G2b)', () => {
       expect(store.intendedLayout()).toEqual(store.snapshot().layout);
       const theirs: WorkbenchLayout = {
         ...layout(),
-        viewer: { kind: 'group', tabs: [{ kind: 'view', view: 'v-cccc2222' }] },
+        viewer: { kind: 'group', tabs: [{ kind: 'view', view: workbenchViewIdSchema.parse('v-cccc2222') }] },
       };
       memory.set(theirs);
       const current = store.intendedLayout()!;
@@ -1118,7 +1118,7 @@ describe('workbench layout store on recordSync (G2b)', () => {
       await store.read(true);
       const saved: WorkbenchLayout = {
         ...layout(),
-        viewer: { kind: 'group', tabs: [{ kind: 'view', view: 'v-bbbb1111' }] },
+        viewer: { kind: 'group', tabs: [{ kind: 'view', view: workbenchViewIdSchema.parse('v-bbbb1111') }] },
       };
       const theirs: WorkbenchLayout = {
         ...layout(),
@@ -1175,7 +1175,7 @@ describe('workbench layout store on recordSync (G2b)', () => {
       await store.read(true);
       const saved: WorkbenchLayout = {
         ...layout(),
-        viewer: { kind: 'group', tabs: [{ kind: 'view', view: 'v-bbbb1111' }] },
+        viewer: { kind: 'group', tabs: [{ kind: 'view', view: workbenchViewIdSchema.parse('v-bbbb1111') }] },
       };
       expect(await store.restore(saved, store.snapshot().digest, () => true)).toBe(false);
       // The host reads the file again after a restore that did not save; it is gone.

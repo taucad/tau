@@ -2,6 +2,21 @@ import { z } from 'zod';
 import type { Stripe } from 'stripe';
 import { financialEnvironmentSchema, financialIdentitySchema } from '@taucad/billing';
 import type { DatabaseService } from '@taucad/api-database';
+import type { StripeAccountId, StripePriceId, StripeProductId } from '@taucad/billing/stripe-ids';
+import { stripeChargeIdSchema } from '@taucad/billing/stripe-ids';
+import {
+  billingPolicyIdSchema,
+  billingSubscriptionIdSchema,
+  cashScanIdSchema,
+  stripeSourceClaimIdSchema,
+} from '@taucad/billing/ledger-ids';
+import {
+  accountClosureIdSchema,
+  billingSubjectIdSchema,
+  financialCaseIdSchema,
+  paymentRequestIdSchema,
+} from '@taucad/billing/billing-ids';
+import type { Recorded } from '@taucad/billing/recorded-billing-id';
 import { BillingPolicyService } from '#billing-policy.service.js';
 import { CreditLedgerService } from '#credit-ledger.service.js';
 import { BillingPaymentsService } from '#billing-payments.service.js';
@@ -36,21 +51,28 @@ const requestSchema = z.discriminatedUnion('operation', [
     .object({
       operation: z.literal('prepare-renewal'),
       environment,
-      accountId: id,
-      subscriptionId: id,
-      policyId: id,
+      accountId: billingSubjectIdSchema,
+      subscriptionId: billingSubscriptionIdSchema,
+      policyId: billingPolicyIdSchema,
       effectivePeriodStart: date,
       disclosedAt: date,
       disclosureEvidence: z.record(z.string(), z.unknown()),
-      requestId: id,
+      requestId: paymentRequestIdSchema,
     })
     .strict(),
-  z.object({ operation: z.literal('requalify-charge'), environment, chargeId: id, maximumRefundPages: limit }).strict(),
+  z
+    .object({
+      operation: z.literal('requalify-charge'),
+      environment,
+      chargeId: id.pipe(stripeChargeIdSchema),
+      maximumRefundPages: limit,
+    })
+    .strict(),
   z
     .object({
       operation: z.literal('resolve-case'),
       environment,
-      caseId: id,
+      caseId: financialCaseIdSchema,
       disposition: z.enum(['resolved', 'rescoped']),
       reviewActorId: id,
       reason: z.string().min(1).max(2000),
@@ -80,7 +102,7 @@ const requestSchema = z.discriminatedUnion('operation', [
     .object({
       operation: z.enum(['requeue-stripe-source', 'dispose-stripe-source']),
       environment,
-      id,
+      id: stripeSourceClaimIdSchema,
       reviewActorId: id,
       reason: z.string().min(1).max(2000),
     })
@@ -95,8 +117,22 @@ const requestSchema = z.discriminatedUnion('operation', [
       lookbackStart: date,
     })
     .strict(),
-  z.object({ operation: z.literal('run-cash-scan'), environment, scanId: id, maximumPagesPerStream: limit }).strict(),
-  z.object({ operation: z.literal('recover-closure'), environment, accountId: id, closureId: id }).strict(),
+  z
+    .object({
+      operation: z.literal('run-cash-scan'),
+      environment,
+      scanId: cashScanIdSchema,
+      maximumPagesPerStream: limit,
+    })
+    .strict(),
+  z
+    .object({
+      operation: z.literal('recover-closure'),
+      environment,
+      accountId: billingSubjectIdSchema,
+      closureId: accountClosureIdSchema,
+    })
+    .strict(),
   z.object({ operation: z.literal('monitor-tax'), environment, asOf: date }).strict(),
   z
     .object({ operation: z.literal('reconcile-supplier-invoice'), environment, invoice: operatorSupplierInvoiceSchema })
@@ -105,7 +141,7 @@ const requestSchema = z.discriminatedUnion('operation', [
     .object({
       operation: z.literal('run-purchase-scan'),
       environment,
-      scanId: id,
+      scanId: cashScanIdSchema,
       maximumObligations: limit,
       maximumGrants: limit,
       maximumSubscriptions: limit,
@@ -123,9 +159,9 @@ export async function runBillingLifecycleCommand(input: {
   sourceStripe: Stripe;
   protectedStripe?: Stripe;
   environment: z.infer<typeof environment>;
-  stripeAccountId: string;
+  stripeAccountId: Recorded<StripeAccountId>;
   livemode: boolean;
-  fixture?: { monthlyPriceId: string; topupProductId: string };
+  fixture?: { monthlyPriceId: Recorded<StripePriceId>; topupProductId: Recorded<StripeProductId> };
   collection?: BillingCollection;
   request: unknown;
 }): Promise<unknown> {

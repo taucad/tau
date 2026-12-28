@@ -23,6 +23,8 @@ import {
   reportingPrepareKernel,
 } from '#telemetry.js';
 import type { NodeHostTelemetry } from '#telemetry.js';
+import { hostActorIdSchema, machineIdSchema } from '@taucad/runtime/machine';
+import { userIdSchema } from '@taucad/project-core/user-id';
 
 type Posted = Readonly<{ entries: ReadonlyArray<{ name: string; detail: Record<string, unknown> }> }>;
 
@@ -71,7 +73,11 @@ const reporterHarness = async (
     configDir: join(await scratch(), 'config'),
     env: options.env ?? {},
     cloudBuild: false,
-    readIdentity: async () => ({ kind: 'signed-in', authorization: 'Bearer test-token', principalId: 'account-1' }),
+    readIdentity: async () => ({
+      kind: 'signed-in',
+      authorization: 'Bearer test-token',
+      principalId: userIdSchema.parse('account-1'),
+    }),
     platform: 'linux',
     fetch: api as typeof globalThis.fetch,
   });
@@ -245,7 +251,7 @@ describe('T19: the shared machine store records one admit entry per refused requ
         throw new Error('MACHINE_ARTIFACT_NOT_FOUND');
       },
       onWarning: () => undefined,
-      actorId: 'person-a',
+      actorId: hostActorIdSchema.parse('person-a'),
       storeRoot: join(await scratch(), 'machines'),
       onAdmissionRefusal,
     });
@@ -258,7 +264,10 @@ describe('T19: the shared machine store records one admit entry per refused requ
 
   /** An agent session the store issued and then revoked: its next admission is refused `SESSION_REVOKED`. */
   const revokedAgent = (shared: SharedMachineHost) => {
-    const session = shared.host.issueSession({ actor: { kind: 'agent', id: 'agent-a' }, grants: machineAgentGrants });
+    const session = shared.host.issueSession({
+      actor: { kind: 'agent', id: hostActorIdSchema.parse('agent-a') },
+      grants: machineAgentGrants,
+    });
     shared.admission.revoke(session);
     return session;
   };
@@ -266,7 +275,7 @@ describe('T19: the shared machine store records one admit entry per refused requ
   it("T19: should record an agent's call outside its grants as admit/refused ROUTE_DENIED, and refuse it as before", async () => {
     const { telemetry, flushed } = await reporterHarness();
     const shared = await openStore(admissionRefusalReporter(telemetry));
-    const facet = agentMachineFacet(shared, 'agent-a');
+    const facet = agentMachineFacet(shared, hostActorIdSchema.parse('agent-a'));
     cleanups.push(() => {
       facet.close();
     });
@@ -274,7 +283,9 @@ describe('T19: the shared machine store records one admit entry per refused requ
       throw new Error('The store was not served.');
     }
 
-    await expect(facet.removeBinding({ machineId: 'machine-a' })).rejects.toThrow(/ROUTE_DENIED/u);
+    await expect(facet.removeBinding({ machineId: machineIdSchema.parse('machine-a') })).rejects.toThrow(
+      /ROUTE_DENIED/u,
+    );
     /* An admitted call records no admission entry. */
     await expect(facet.listProviders({})).resolves.toHaveLength(1);
 

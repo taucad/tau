@@ -165,6 +165,8 @@ enum DemoTeam {
         switch view {
         case "threads-paused":
             guard let id = app.document?.id, let clasp = team.members.first(where: { $0.title == "Clasp" }) else { break }
+            // The wall is measured first, which can take a while on a busy machine.
+            for _ in 0..<200 where team.status(of: clasp) != "Waiting for “Spring”" { try await Task.sleep(for: .milliseconds(50)) }
             await app.pause(id)
             let paused = team.status(of: clasp)
             await app.resume(id)

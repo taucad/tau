@@ -1366,7 +1366,6 @@
     "files": [
       "README.md",
       "main.ts",
-      "tau.json",
       "wordmark.ts"
     ]
   },

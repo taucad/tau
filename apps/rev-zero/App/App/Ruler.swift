@@ -4,7 +4,7 @@ extension View {
     /// Lets CI measure where a part of a conversation was drawn. It does nothing in the app that people get.
     func ruled(_ part: TalkPart, below above: TalkPart?, in column: UUID) -> some View {
         #if DEBUG
-        return onGeometryChange(for: CGRect.self) { $0.frame(in: .scrollView) } action: { Ruler.keep($0, of: part, below: above, in: column) }
+        return onGeometryChange(for: [CGRect].self) { [$0.frame(in: .scrollView), $0.bounds(of: .scrollView) ?? .infinite] } action: { Ruler.keep($0[0], in: $0[1].height, of: part, below: above, in: column) }
             // Out of sight it may be kept without being told where it went.
             .onScrollVisibilityChange(threshold: 0.01) { if !$0 { Ruler.forget(part, in: column) } }
             .onDisappear { Ruler.forget(part, in: column) }
@@ -28,6 +28,8 @@ extension View {
 enum Ruler {
     private struct Drawn {
         var frame: CGRect
+        /// How much of the conversation is in sight, from 0 to this.
+        var height: CGFloat
         var part: TalkPart
         var above: TalkPart?
     }
@@ -35,8 +37,8 @@ enum Ruler {
     private static var columns: [UUID: [TalkPart.ID: Drawn]] = [:]
     static var covered: Set<UUID> = []
 
-    static func keep(_ frame: CGRect, of part: TalkPart, below above: TalkPart?, in column: UUID) {
-        columns[column, default: [:]][part.id] = Drawn(frame: frame, part: part, above: above)
+    static func keep(_ frame: CGRect, in height: CGFloat, of part: TalkPart, below above: TalkPart?, in column: UUID) {
+        columns[column, default: [:]][part.id] = Drawn(frame: frame, height: height, part: part, above: above)
     }
 
     static func forget(_ part: TalkPart, in column: UUID) { columns[column]?[part.id] = nil }
@@ -51,8 +53,9 @@ enum Ruler {
                 if [.sessions, .line].contains(drawn.part.piece), drawn.part.id.place != .note, frame.height < Theme.target - 0.5 {
                     faults.append("\(name) is only \(frame.height) high")
                 }
-                // One that went out at the top keeps the place it last had, so only a neighbour in sight is measured against.
-                if let above = drawn.above, let its = column[above.id]?.frame, its.maxY > 0 {
+                // One that went out at the top or the bottom keeps the place it last had, so only two that meet in sight are
+                // measured against each other.
+                if let above = drawn.above, let its = column[above.id]?.frame, its.maxY > 0, max(its.maxY, frame.minY) < drawn.height {
                     let (space, wanted) = (frame.minY - its.maxY, TalkPart.space(above, drawn.part))
                     if abs(space - wanted) > 0.7 { faults.append("\(name) stands \(space) below \(above.piece), not \(wanted)") }
                     if abs(frame.minX - its.minX) > 0.7, !drawn.part.isPersons, !above.isPersons { faults.append("\(name) does not line up") }

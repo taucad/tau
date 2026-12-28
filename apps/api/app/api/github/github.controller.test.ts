@@ -11,6 +11,7 @@ import { mock, mockDeep } from 'vitest-mock-extended';
 import { GithubController } from '#api/github/github.controller.js';
 import { GithubGistController } from '#api/github/github-gist.controller.js';
 import { GithubGistService } from '#api/github/github-gist.service.js';
+import { GithubSigningKeysService } from '#api/github/github-signing-keys.service.js';
 import { GithubService } from '#api/github/github.service.js';
 import { AuthGuard, SessionResolver } from '@taucad/api-auth';
 import { fakeSessionResolver, testAuthSession, testAuthUser } from '@taucad/api-auth/testing';
@@ -83,6 +84,7 @@ const withApp = async (
       { provide: SessionResolver, useValue: fakeSessionResolver(getSession) },
       { provide: ConfigService, useValue: config },
       { provide: GithubService, useValue: github },
+      { provide: GithubSigningKeysService, useValue: mockDeep<GithubSigningKeysService>() },
       { provide: GithubGistService, useValue: gists },
     ],
   }).compile();

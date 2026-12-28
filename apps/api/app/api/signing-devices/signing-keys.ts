@@ -87,3 +87,28 @@ export const holdsKeys = (userId: UserId, device: AddSigningDevice): boolean => 
     return false;
   }
 };
+
+/**
+ * What a listed device signs with its key of versions to vouch for the key it uses for one GitHub account. It names both
+ * accounts and the exact certificate, so that neither can be exchanged.
+ */
+export const githubSigningKeyStatement = (
+  key: Readonly<{ userId: UserId; githubSubject: number; fingerprint: string; certificate: string }>,
+): string => {
+  const certificate = createHash('sha256').update(key.certificate).digest('hex');
+  return `Tau GitHub signing key 1\naccount ${key.userId}\ngithub ${key.githubSubject}\nkey ${key.fingerprint}\ncertificate ${certificate}\n`;
+};
+
+/** Whether the device with this key of versions signed the statement. */
+export const vouches = (versionKey: string, statement: string, voucher: string): boolean => {
+  try {
+    return verify(
+      'sha256',
+      Buffer.from(statement),
+      { key: publicKey(p256Prefix, Buffer.from(versionKey, 'base64')), dsaEncoding: 'ieee-p1363' },
+      Buffer.from(voucher, 'base64'),
+    );
+  } catch {
+    return false;
+  }
+};

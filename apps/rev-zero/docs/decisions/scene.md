@@ -93,3 +93,19 @@ The step does not need to be told how a build ended. When a mesh cannot be made,
 ## D132: The view of a scene runs no kernel, and a build reads the version that its look read
 
 `SceneView` (`core/src/scene_view.rs`) joins the step to today's engine. Each call answers at most one piece of work, which the owner runs on a thread of its own and hands back. The calls can read files of the store, so they stay off the main thread. By the time a build begins, the surface may read another version. So each look keeps the version it was a look at, and the build of its shapes reads that one.
+
+## D133: The app holds one object for a project's scene, and runs its work elsewhere
+
+`SceneHost` (`core/src/scene_host.rs`) has the log, the engine and what the surfaces show. Every call answers at once, except for the disk, and leaves at most one piece of work to fetch, which runs on a thread of its own. So a change never waits for a build. It decides nothing itself. In random runs of 500 asks, with drags, agents, and closing and opening again, its files, values, Undo and Redo were those of a plain list of versions. Its drawings had the same meshes, colours and warnings as today's engine gives, with places and bounds the same to within rounding.
+
+## D134: A surface is still drawn from one list of parts
+
+The viewer, the room and the pictures all read a `Build`. `core/src/scene_draw.rs` makes one from the shapes that the items draw, each where its item stands. The parts of every item but the first have its name in front, because the app finds a part by its name. Only the first item has handles so far: a handle names a value, and does not say whose.
+
+## D135: What another program did to the plain files comes in as a change
+
+The design lets the log win whenever the plain files differ from it. But a person can go back to an older version of the app, which knows only the plain files, and work there. Their changes would be gone without a word after the next update. So the scene keeps a list of what it last wrote to the plain files. When a project is opened and they differ from that list, the differences land as one change that Undo takes back. While they are being written there is no such list, so half a copy is never taken for somebody's change.
+
+## D136: A change that changes nothing is not recorded
+
+The core records a proposal whose values are there already, which does no harm to the history. But the next press of Undo would then seem to do nothing. `SceneHost` answers that everything is so already, after it has made sure that what an agent read is still so.

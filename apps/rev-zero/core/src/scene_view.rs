@@ -286,6 +286,22 @@ impl SceneView {
         std::mem::take(&mut self.holder.card)
     }
 
+    /// What the surfaces rest on, which stays when the store is tidied.
+    pub fn in_use(&self) -> InUse {
+        in_use(&self.state.surfaces)
+    }
+
+    /// Whether every item of a surface was looked at as it is now, and draws what it wants if that can be had.
+    pub fn is_settled(&self, name: SurfaceName) -> bool {
+        let surface = self.state.surfaces.iter().find(|surface| surface.name == name);
+        let is_stale = |placed: &Placed<Holder>| {
+            placed.watched.is_stale(|register| self.holder.value(&name, register))
+        };
+        surface.is_none_or(|surface| {
+            surface.items.iter().all(|placed| !is_stale(placed) && !placed.lane.needs_build())
+        })
+    }
+
     /// What a surface draws now, item by item.
     pub fn drawings(&self, name: SurfaceName) -> Vec<Drawing> {
         let surface = self.state.surfaces.iter().find(|surface| surface.name == name);

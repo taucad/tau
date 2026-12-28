@@ -471,15 +471,15 @@ impl SceneLog {
         find_view(&self.state.views, view).is_some_and(|shown| !redo_plan(&self.events, shown.newest).is_empty())
     }
 
-    /// What the plain files of the project held when they were last written from the scene, or `None` when that is not
-    /// known or was not finished.
-    pub fn copied(&self) -> Option<Vec<(Register, Value)>> {
+    /// What the plain files of the project held when they were last written from the scene, with the version that they
+    /// were written from, or `None` when that is not known or was not finished.
+    pub fn copied(&self) -> Option<(Version, Vec<(Register, Value)>)> {
         let saved = fs::read(self.folder.join("copy")).ok()?;
         read_all(unframed(&saved)?.0)
     }
 
     /// Say that the plain files are about to be written, with `None`, or that they now hold this.
-    pub fn set_copied(&self, copied: Option<&Vec<(Register, Value)>>) -> Result<(), SceneError> {
+    pub fn set_copied(&self, copied: Option<&(Version, Vec<(Register, Value)>)>) -> Result<(), SceneError> {
         let path = self.folder.join("copy");
         let done = match copied {
             Some(copied) => framed(&bytes_of(copied)).and_then(|frame| put(&path, &frame, true)),

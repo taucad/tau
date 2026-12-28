@@ -238,7 +238,7 @@ An agent's models come from its CLI, so an old CLI hides new models. On the desk
 
 **Why**: Claude Code adds a model only from a given CLI version, and a CLI that Tau starts for a chat does not update itself. A guessed command installs a second copy beside the first.
 
-**Enforced by**: `packages/host/src/acp/installs.test.ts` and `apps/desktop/src/main/external-agent-installs.test.ts`.
+**Enforced by**: `packages/host/src/acp/installs.test.ts`, `apps/desktop/src/main/external-agent-installs.test.ts` and `apps/ui/app/components/settings/external-agent-settings.test.tsx`.
 
 ## Anti-Patterns
 

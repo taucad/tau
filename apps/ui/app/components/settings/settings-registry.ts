@@ -65,12 +65,13 @@ const platformSections: readonly SettingsSectionDefinition[] = isDesktopTarget()
     )
   : cloudSections
       .filter((section) => section.id !== 'machines' && section.id !== 'browser')
-      /* The permission selector governs the desktop shell, which the web build has none of (D1). The web asks for
-       * analytics consent through cookie preferences, so the desktop analytics switch is not offered there. */
+      /* The permission selector governs the desktop shell and external agents are its CLIs, and the web build has
+       * neither (D1). The web asks for analytics consent through cookie preferences, so the desktop analytics switch is not offered there. */
       .map((section) => ({
         ...section,
         entries: section.entries.filter(
-          (entry) => entry.id !== 'default-permissions' && entry.id !== 'desktop-analytics',
+          (entry) =>
+            entry.id !== 'default-permissions' && entry.id !== 'external-agents' && entry.id !== 'desktop-analytics',
         ),
       }));
 

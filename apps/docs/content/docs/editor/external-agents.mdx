@@ -58,6 +58,8 @@ Each agent keeps its own configuration directory — `CODEX_HOME`, `CLAUDE_CONFI
 
 An agent's models come from its CLI, so a new model can need a newer CLI. Tau Desktop checks installed CLIs once a day. When one is behind, the model menu offers **Update**, which runs the CLI's own updater, or `brew upgrade` for a Homebrew copy, in a Terminal tab. The new models then appear without a restart.
 
+**Settings → Agents → External agents** shows each CLI's version and location, checks for updates on request, and lets you pick a copy when several are installed.
+
 Tau never updates a CLI by itself. It does not check a CLI whose own updates you turned off, or any CLI when `TAU_DESKTOP_UPDATES=off`.
 
 ## Permission mode

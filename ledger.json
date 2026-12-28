@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-28T00:25:19.625Z",
+  "updatedAt": "2026-12-28T00:31:47.342Z",
   "ingested": [
     {
       "run": 49176750052,
@@ -17019,6 +17019,19 @@
       "counted": 0,
       "replayed": 0,
       "rejected": 0
+    },
+    {
+      "run": 52194767500,
+      "attempt": 1,
+      "event": "push",
+      "lineage": "push:main",
+      "sha": "6f88b4f5becfc83fe9e94c3ce92c4af8c1e04566",
+      "at": "2026-12-28T00:31:19Z",
+      "conclusion": "success",
+      "artifacts": 1,
+      "counted": 1,
+      "replayed": 0,
+      "rejected": 0
     }
   ],
   "tasks": {
@@ -17365,14 +17378,14 @@
       }
     },
     "apps-runtime-e2e:vitest": {
-      "executions": 886,
-      "tests": 886,
+      "executions": 887,
+      "tests": 887,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:40:19Z",
-      "lastSeen": "2026-12-27T21:11:06Z",
+      "lastSeen": "2026-12-28T00:31:19Z",
       "targets": {
-        "vitest linux-x64 project=suites": 853
+        "vitest linux-x64 project=suites": 854
       }
     },
     "archive-core:test": {
@@ -146371,33 +146384,6 @@
         "at": "2026-12-27T04:57:51Z"
       }
     },
-    "packages/agent-plugin/quarantine.json [\"e2e/viewer-page.hosts.test.ts > the viewer page from a text host > should carry Share, Export and the workbench toggle in the header of a narrow tab, and no host actions in the bar\",null,null,null] #371 2026-12-14": {
-      "path": "packages/agent-plugin/quarantine.json",
-      "id": "agent-plugin › e2e/viewer-page.hosts.test.ts > the viewer page from a text host > should carry Share, Export and the workbench toggle in the header of a narrow tab, and no host actions in the bar",
-      "since": "2026-12-14T09:47:51.701Z",
-      "executions": 191,
-      "failures": 1,
-      "streak": 2,
-      "streakRuns": [
-        {
-          "run": 51906642637,
-          "attempt": 1,
-          "at": "2026-12-26T06:03:28Z",
-          "passes": 1
-        },
-        {
-          "run": 52081457412,
-          "attempt": 1,
-          "at": "2026-12-27T08:28:05Z",
-          "passes": 1
-        }
-      ],
-      "lastFailure": {
-        "run": 50350421504,
-        "attempt": 1,
-        "at": "2026-12-18T17:32:14Z"
-      }
-    },
     "packages/filesystem/quarantine.json [\"src/backend/node/provider.confinement.test.ts > NodeFsProvider confined to one child > should settle a watch whose served folder was deleted even when the kernel already dropped its native watch\",null,\"win32\",null] #355 2026-12-23": {
       "path": "packages/filesystem/quarantine.json",
       "id": "filesystem › src/backend/node/provider.confinement.test.ts > NodeFsProvider confined to one child > should settle a watch whose served folder was deleted even when the kernel already dropped its native watch",
@@ -146471,81 +146457,6 @@
         "run": 51711899508,
         "attempt": 1,
         "at": "2026-12-25T02:47:03Z"
-      }
-    },
-    "packages/host/quarantine.json [\"src/acp/run.integration.test.ts > the external agent run kind > cancels a turn through the run signal and records it, leaving the session up\",null,\"win32\",null] #374 2026-12-14": {
-      "path": "packages/host/quarantine.json",
-      "id": "host › src/acp/run.integration.test.ts > the external agent run kind > cancels a turn through the run signal and records it, leaving the session up",
-      "since": "2026-12-14T22:05:33.570Z",
-      "executions": 180,
-      "failures": 4,
-      "streak": 10,
-      "streakRuns": [
-        {
-          "run": 51888662683,
-          "attempt": 1,
-          "at": "2026-12-26T03:11:49Z",
-          "passes": 1
-        },
-        {
-          "run": 51905798904,
-          "attempt": 1,
-          "at": "2026-12-26T05:55:23Z",
-          "passes": 1
-        },
-        {
-          "run": 51922303354,
-          "attempt": 1,
-          "at": "2026-12-26T08:32:40Z",
-          "passes": 1
-        },
-        {
-          "run": 51927130848,
-          "attempt": 1,
-          "at": "2026-12-26T09:17:55Z",
-          "passes": 1
-        },
-        {
-          "run": 51928381996,
-          "attempt": 1,
-          "at": "2026-12-26T09:29:41Z",
-          "passes": 1
-        },
-        {
-          "run": 51946296727,
-          "attempt": 1,
-          "at": "2026-12-26T12:15:31Z",
-          "passes": 1
-        },
-        {
-          "run": 51947866017,
-          "attempt": 1,
-          "at": "2026-12-26T12:29:33Z",
-          "passes": 1
-        },
-        {
-          "run": 51966037188,
-          "attempt": 1,
-          "at": "2026-12-26T15:09:58Z",
-          "passes": 1
-        },
-        {
-          "run": 52061286509,
-          "attempt": 1,
-          "at": "2026-12-27T05:12:54Z",
-          "passes": 1
-        },
-        {
-          "run": 52085194054,
-          "attempt": 1,
-          "at": "2026-12-27T09:02:27Z",
-          "passes": 1
-        }
-      ],
-      "lastFailure": {
-        "run": 51231590098,
-        "attempt": 1,
-        "at": "2026-12-23T02:48:32Z"
       }
     },
     "packages/host/quarantine.json [\"src/revisions.engine-gate.test.ts > engine gate on a disk host (I8) > should wait out an engine that cannot start, raise one state at the cap and clear it when git starts\",null,\"win32\",null] #359 2026-12-23": {

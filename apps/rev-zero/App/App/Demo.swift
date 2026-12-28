@@ -498,6 +498,9 @@ enum Demo {
 
     /// Taps in the list: to a project that was not open lately, back to one that was, to two of them quickly after each
     /// other, and one that is thought better of. The last flight is photographed on its way.
+    /// When a picture on its way to the viewer became sharp.
+    static var sharpened: ContinuousClock.Instant?
+
     private static func flyFromList(in app: AppModel) async throws {
         await app.pictured()
         let clock = ContinuousClock()
@@ -511,6 +514,7 @@ enum Demo {
         }
         func fly(to project: Project) async throws -> String {
             let start = clock.now
+            sharpened = nil
             app.choose(.project(project), from: .list)
             let flew = app.peek != nil
             var (isEmpty, opened, shown) = (false, Duration.zero, Duration.zero)
@@ -521,9 +525,9 @@ enum Demo {
                 if shown == .zero, app.document?.id == project.id, app.document?.scene != nil { shown = time }
                 try await Task.sleep(for: .milliseconds(4))
             }
-            let times = [opened, shown, clock.now - start].map { "\(Int($0 / .milliseconds(1)))" }
-            print("flight: \(project.name): open after \(times[0]) ms, its model after \(times[1]), over after \(times[2])") // lint: allow read by CI
-            return "\(flew ? "flew" : "did not fly"), \(isEmpty ? "empty in between" : "never empty"), \(shown == opened ? "with its model" : "without its model")"
+            let times = [sharpened.map { $0 - start } ?? .zero, opened, shown, clock.now - start].map { "\(Int($0 / .milliseconds(1)))" }
+            print("flight: \(project.name): sharp after \(times[0]) ms, open after \(times[1]), its model after \(times[2]), over after \(times[3])") // lint: allow read by CI
+            return "\(flew ? "flew" : "did not fly"), \(isEmpty ? "empty in between" : "never empty"), \(shown == opened ? "with its model" : "without its model"), \(sharpened == nil ? "never sharp" : "sharp")"
         }
         let arm = try await row("Robot arm")
         print("flight: new: \(try await fly(to: arm))") // lint: allow read by CI
@@ -564,7 +568,7 @@ enum Demo {
         // Drawing them holds up what they show, so they are no larger than it takes to see it.
         let format = UIGraphicsImageRendererFormat()
         format.scale = 2
-        while clock.now - start < .milliseconds(1_800) {
+        while clock.now - start < .milliseconds(2_500) {
             let time = Int((clock.now - start) / .milliseconds(1))
             pictures.append((time, UIGraphicsImageRenderer(bounds: window.bounds, format: format).image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: false) }))
             try await Task.sleep(for: .milliseconds(80))

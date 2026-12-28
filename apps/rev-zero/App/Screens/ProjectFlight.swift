@@ -240,6 +240,9 @@ private struct Flight: View {
     private func sharpen(with picture: UIImage?) async {
         guard let picture else { return }
         withAnimation(Theme.quick) { sharp = picture }
+        #if DEBUG
+        Demo.sharpened = .now
+        #endif
         // Under the sharp picture the small one would only blur its edges.
         try? await Task.sleep(for: .seconds(0.3))
         (turning, still) = (nil, nil)

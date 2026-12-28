@@ -169,7 +169,7 @@ said() {
     list-tapped)
       grep '^flight: ' "$log" || true
       local line
-      for line in 'back: flew, never empty, with its model' 'turned back: Robot arm is open, in the air: false' \
+      for line in 'back: flew, never empty, with its model, sharp' 'turned back: Robot arm is open, in the air: false' \
         'two taps, on the way: Fluted vase is open, in the air: false' 'two taps, while it opens: Fluted vase is open, in the air: false'; do
         grep -Fxq "flight: $line" "$log" || { echo "flight: not said: $line"; return 1; }
       done

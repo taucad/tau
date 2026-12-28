@@ -162,6 +162,7 @@ enum Demo {
             // One of those in sight without scrolling.
             if view.hasPrefix("examples"), let example = Example.with(id: "gearbox") {
                 await app.showExamples()
+                await watchStills(in: app)
                 try await hold(.example(example), from: .page, in: app)
                 return print("demo ready: \(view)") // lint: allow read by CI
             }
@@ -272,6 +273,7 @@ enum Demo {
                 await app.close()
                 await app.pictured()
                 _ = await app.go(to: .projects)
+                if view == "projects" { await measureTurning("page") }
             case "preview", "preview-landed", "tapped":
                 await app.close()
                 await app.pictured()
@@ -285,7 +287,7 @@ enum Demo {
                 _ = await app.go(to: .projects)
                 // Its own row turns once the model has been left alone.
                 try await Task.sleep(for: .seconds(5))
-                await measureList()
+                await measureTurning("turning")
             case "sidebar-conversation": app.panel = .conversation
             case "models", "models-project", "more-models", "effort", "kernels", "teams", "context":
                 if view != "models-project" { await app.close() }
@@ -455,12 +457,9 @@ enum Demo {
             let start = clock.now
             await app.pictured()
             guard let project = app.projects.first(where: { $0.name == example.name }) else { continue }
-            let time = (clock.now - start) / .milliseconds(1)
-            for file in [app.store.turntable(of: project.id), app.store.tile(of: project.id)] {
-                let pictures = await Turntable.read(file)
-                print("turntable: \(id) \(file.lastPathComponent) \(pictures.count) pictures, \(pictures.reduce(0) { $0 + $1.count } / 1024) KB, both in \(time) ms") // lint: allow read by CI
-                if pictures.count != Turntable.count { throw AppError.noGraphics }
-            }
+            let pictures = await Turntable.read(app.store.turntable(of: project.id))
+            print("turntable: \(id) \(pictures.count) pictures, \(pictures.reduce(0) { $0 + $1.count } / 1024) KB in \((clock.now - start) / .milliseconds(1)) ms") // lint: allow read by CI
+            if pictures.count != Turntable.count { throw AppError.noGraphics }
             if ["robot-arm", "gyroid-ball"].contains(id) { await app.pin(project, true) }
         }
     }
@@ -482,8 +481,16 @@ enum Demo {
         if app.peek == nil { print("demo failed: \(piece.name) was not picked up") } // lint: allow read by CI
     }
 
-    /// What it costs to have every row turning.
-    private static func measureList() async {
+    /// The pictures in sight come in one go, and not one after another.
+    private static func watchStills(in app: AppModel) async {
+        func count(_ isThere: (Piece.ID) -> Bool) -> Int { Example.all.count { isThere(.example($0.id)) } }
+        for _ in 0..<2_000 where count({ app.stills[$0] != nil }) == 0 { try? await Task.sleep(for: .milliseconds(1)) }
+        let first = count { app.stills[$0]?.image != nil }
+        print("stills: \(first) at first, \(count { app.places.spot(of: $0, in: .page) != nil }) in sight") // lint: allow read by CI
+    }
+
+    /// What it costs to have every row turning, or a page of pictures that stand still.
+    private static func measureTurning(_ name: String) async {
         func processorTime() -> Double {
             var usage = rusage()
             getrusage(RUSAGE_SELF, &usage)
@@ -492,7 +499,7 @@ enum Demo {
         try? await Task.sleep(for: .seconds(2))
         let (before, memory) = (processorTime(), Stress.megabytes())
         try? await Task.sleep(for: .seconds(8))
-        print("turning: \(Int((processorTime() - before) / 8 * 100)) % of one core, \(memory) MB, then \(Stress.megabytes()) MB") // lint: allow read by CI
+        print("\(name): \(Int((processorTime() - before) / 8 * 100)) % of one core, \(memory) MB, then \(Stress.megabytes()) MB") // lint: allow read by CI
     }
 
     /// The first room of a run starts RealityKit, which takes a stalled machine a while.

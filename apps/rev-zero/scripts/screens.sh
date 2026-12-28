@@ -150,6 +150,16 @@ said() {
       cp "$files/signing-key.asc" "$files/signed-version" "$out/" || return 1
       grep -q '^signing: version and seal hold' "$log"
       ;;
+    # A page of pictures that stand still costs next to nothing.
+    projects)
+      grep '^page: ' "$log" || true
+      awk '/^page: / { ok = $2 <= 10 } END { exit !ok }' "$log"
+      ;;
+    # They come in one go.
+    examples)
+      grep '^stills: ' "$log" || true
+      awk '/^stills: / { ok = $2 > 0 && $2 >= $5 } END { exit !ok }' "$log"
+      ;;
     # What Rev0 does not make is refused when it is asked for, and when a model writes it.
     refused)
       grep -Fxq 'refused: Rev0 does not make weapons that work, or parts for them.' "$log" \

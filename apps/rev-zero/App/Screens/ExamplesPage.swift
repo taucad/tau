@@ -21,6 +21,6 @@ struct ExamplesPage: View {
             }
         }
         .navigationTitle("Examples")
-        .task { await app.findExampleTiles() }
+        .onAppear { app.stills.expect(Example.all.compactMap { app.still(of: .example($0.id)) }) }
     }
 }

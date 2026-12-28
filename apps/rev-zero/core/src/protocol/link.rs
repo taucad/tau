@@ -1,0 +1,178 @@
+//! A link to one exact version of a project: which text is one, and what of that version may be opened.
+//!
+//! The link is `/s/git~github-<repository>.<version>[.<folder>]`, as Tau writes it on the web. The version is Git's own
+//! hash of it, so whatever arrives is compared with the link itself, and the place it names is only where to ask. Each
+//! version has one spelling. The folder is in base64url, and is missing for the repository's own.
+
+/// The most bytes a folder's path may have, and the most names in it. Tau's limits on the web are the same.
+pub const FOLDER_BYTES: usize = 1024;
+pub const FOLDER_DEPTH: usize = 32;
+/// The most files and folders that are opened from a link.
+pub const LINK_FILES: u32 = 200;
+pub const LINK_FOLDERS: u32 = 800;
+
+/// The parts of a link, as it spells them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LinkParts<'a> {
+    pub repository: &'a [u8],
+    /// In hexadecimal digits.
+    pub version: &'a [u8],
+    /// Still in base64url. Empty for the repository's own folder.
+    pub folder: &'a [u8],
+}
+
+/// How many digits the name of a version on GitHub has.
+pub const GITHUB_DIGITS: usize = 40;
+
+/// Take what stands after `github-` apart. `None` when it does not name a version, whose name has `digits` digits.
+pub fn link_parts(text: &[u8], digits: usize) -> Option<LinkParts<'_>> {
+    let mut dot = 0;
+    while dot < text.len() && text[dot].is_ascii_digit() {
+        dot += 1;
+    }
+    let end = dot + 1 + digits;
+    if !is_repository(&text[..dot]) || text.len() < end || text[dot] != b'.' {
+        return None;
+    }
+    let version = &text[dot + 1..end];
+    if !version.iter().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f')) {
+        return None;
+    }
+    let folder = match text.len() - end {
+        0 => &text[end..],
+        1 => return None,
+        _ if text[end] == b'.' => &text[end + 1..],
+        _ => return None,
+    };
+    Some(LinkParts { repository: &text[..dot], version, folder })
+}
+
+/// Whether digits are a number as GitHub gives one to each repository, no larger than the web can hold exactly.
+fn is_repository(digits: &[u8]) -> bool {
+    const LARGEST: &[u8; 16] = b"9007199254740991";
+    match digits.len() {
+        0 => false,
+        1..=15 => digits[0] != b'0',
+        16 => digits[0] != b'0' && digits <= LARGEST.as_slice(),
+        _ => false,
+    }
+}
+
+/// Up to four letters of base64url as up to three bytes, and how many. `None` for letters that no bytes are written as.
+pub fn folder_bytes(letters: &[u8]) -> Option<([u8; 3], usize)> {
+    let mut bits = 0u32;
+    for at in 0..4 {
+        bits = bits << 6 | if at < letters.len() { letter_value(letters[at])? } else { 0 };
+    }
+    let [_, a, b, c] = bits.to_be_bytes();
+    let count = match letters.len() {
+        // What is left over has to be nothing, or two spellings would mean the same.
+        2 if b == 0 && c == 0 => 1,
+        3 if c == 0 => 2,
+        4 => 3,
+        _ => return None,
+    };
+    Some(([a, b, c], count))
+}
+
+/// Up to three bytes as letters of base64url: one more letter than there are bytes.
+pub fn folder_letters(bytes: &[u8]) -> [u8; 4] {
+    let at = |index: usize| bytes.get(index).copied().unwrap_or(0);
+    let bits = u32::from_be_bytes([0, at(0), at(1), at(2)]);
+    [18, 12, 6, 0].map(|shift| letter(bits >> shift & 63))
+}
+
+fn letter_value(letter: u8) -> Option<u32> {
+    let value = match letter {
+        b'A'..=b'Z' => letter - b'A',
+        b'a'..=b'z' => letter - b'a' + 26,
+        b'0'..=b'9' => letter - b'0' + 52,
+        b'-' => 62,
+        b'_' => 63,
+        _ => return None,
+    };
+    Some(u32::from(value))
+}
+
+fn letter(value: u32) -> u8 {
+    match value as u8 {
+        value @ 0..=25 => b'A' + value,
+        value @ 26..=51 => b'a' + value - 26,
+        value @ 52..=61 => b'0' + value - 52,
+        62 => b'-',
+        _ => b'_',
+    }
+}
+
+/// Whether a path may be used to write a file inside a project's folder: it cannot lead out of it, and every part of
+/// it has a name. Both the folder in a link and each path in what it opens have to pass.
+pub fn stays_inside(path: &[u8]) -> bool {
+    if path.len() > FOLDER_BYTES {
+        return false;
+    }
+    // How long the present name is, and whether it is dots only.
+    let (mut length, mut is_dots, mut depth) = (0usize, true, 1usize);
+    for byte in path {
+        match byte {
+            b'/' => {
+                if length == 0 || is_dots && length <= 2 {
+                    return false;
+                }
+                (length, is_dots, depth) = (0, true, depth + 1);
+            }
+            0..=31 | 127 | b'\\' => return false,
+            byte => (length, is_dots) = (length + 1, is_dots && *byte == b'.'),
+        }
+    }
+    length > 0 && !(is_dots && length <= 2) && depth <= FOLDER_DEPTH
+}
+
+/// How much of a version has been taken so far.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct LinkWalk {
+    pub files: u32,
+    pub folders: u32,
+}
+
+/// What a folder of the version names.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LinkEntry {
+    Folder,
+    File,
+    /// A link to another file, or another repository. What it leads to is not part of this version.
+    Elsewhere,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LinkStep {
+    /// Take it, with what has been taken so far.
+    Take(LinkWalk),
+    /// It is the app's or Tau's own, and not the model's.
+    Skip,
+    /// Nothing of this version is opened.
+    Refuse(LinkRefusal),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LinkRefusal {
+    /// A path that could be written outside the project.
+    Unsafe,
+    Elsewhere,
+    TooMany,
+}
+
+/// Decide about one entry. `is_private` means its path belongs to the app or to Tau.
+pub fn link_step(walk: LinkWalk, entry: LinkEntry, path: &[u8], is_private: bool) -> LinkStep {
+    if !stays_inside(path) {
+        return LinkStep::Refuse(LinkRefusal::Unsafe);
+    }
+    if is_private {
+        return LinkStep::Skip;
+    }
+    match entry {
+        LinkEntry::Elsewhere => LinkStep::Refuse(LinkRefusal::Elsewhere),
+        LinkEntry::File if walk.files < LINK_FILES => LinkStep::Take(LinkWalk { files: walk.files + 1, ..walk }),
+        LinkEntry::Folder if walk.folders < LINK_FOLDERS => LinkStep::Take(LinkWalk { folders: walk.folders + 1, ..walk }),
+        _ => LinkStep::Refuse(LinkRefusal::TooMany),
+    }
+}

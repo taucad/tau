@@ -55,6 +55,7 @@ mod room;
 mod scene;
 mod sign_in;
 mod storage;
+mod style;
 mod talk;
 mod turns;
 

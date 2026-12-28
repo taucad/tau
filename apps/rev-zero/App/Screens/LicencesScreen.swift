@@ -47,11 +47,11 @@ private struct LicenceText: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                if !licence.licence.isEmpty { Text(licence.licence).font(.headline) }
+                if !licence.licence.isEmpty { Text(licence.licence).styled(.heading) }
                 if let address = URL(string: licence.address), address.scheme == "https" {
-                    Link(licence.address, destination: address).font(.footnote) // NATIVE
+                    Link(licence.address, destination: address).styled(.detail) // NATIVE
                 }
-                Text(licence.text).font(.footnote).textSelection(.enabled)
+                Text(licence.text).styled(.detail).textSelection(.enabled)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding()

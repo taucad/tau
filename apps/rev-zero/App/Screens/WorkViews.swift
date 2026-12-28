@@ -231,7 +231,7 @@ private struct TasksList: View {
                         Text(task.title)
                             .strikethrough(task.state == .done)
                             // The colour alone tells the one that goes on, so no line breaks elsewhere when its turn comes.
-                            .foregroundStyle(task.state == .doing ? .primary : .secondary)
+                            .styled(.words, task.state == .doing ? .usual : .back)
                         Spacer(minLength: 0)
                     }
                     .padding(.bottom, place < tasks.count - 1 ? 20 : 0)
@@ -248,7 +248,7 @@ private struct TasksList: View {
                     .accessibilityValue(task.state.words)
                 }
             }
-            .font(.subheadline)
+            .surface(.rows)
             .padding(.horizontal, 20).padding(.vertical, Theme.pad)
             .animation(Theme.quick, value: tasks.map(\.state))
         }

@@ -9,8 +9,8 @@ struct ExamplesPage: View {
                     ForEach(group.examples) { PieceTile(.example($0)) }
                 } header: {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(group.name).font(.headline).accessibilityAddTraits(.isHeader)
-                        Text(group.detail).font(.subheadline).foregroundStyle(.secondary)
+                        Text(group.name).styled(.heading).accessibilityAddTraits(.isHeader)
+                        Text(group.detail).styled(.detail)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 6)

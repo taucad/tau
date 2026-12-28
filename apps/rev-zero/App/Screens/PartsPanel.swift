@@ -61,7 +61,7 @@ struct PartsPanel: View {
             HStack {
                 Text("Parts")
                 Spacer()
-                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).rotationEffect(.degrees(hidesParts ? 0 : 90))
+                Image(systemName: "chevron.right").mark(beside: .name).rotationEffect(.degrees(hidesParts ? 0 : 90))
             }
             .frame(minHeight: Theme.target)
             .contentShape(.rect)
@@ -74,11 +74,11 @@ struct PartsPanel: View {
         let naming = Naming.operation(node)
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: Theme.gap) {
-                Image(systemName: naming.symbol).foregroundStyle(node.kind == .control ? .secondary : Theme.accent).frame(width: symbolWidth)
+                Image(systemName: naming.symbol).styled(.words, node.kind == .control ? .back : .usual).frame(width: symbolWidth)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(naming.title)
                     if opened != index, let digest = digest(of: node) {
-                        Text(digest).font(.caption).foregroundStyle(.secondary).lineLimit(1).monospacedDigit()
+                        Text(digest).monospacedDigit().styled(.detail).lineLimit(1)
                     }
                 }
                 Spacer()
@@ -87,7 +87,7 @@ struct PartsPanel: View {
                         withAnimation(Theme.quick) { folded.formSymmetricDifference([index]) }
                     }
                     .labelStyle(.iconOnly).buttonStyle(.plain)
-                    .font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                    .mark(beside: .name)
                     .rotationEffect(.degrees(folded.contains(index) ? 0 : 90))
                     .frame(width: Theme.target, height: Theme.target)
                     .contentShape(.rect)
@@ -133,7 +133,7 @@ struct PartsPanel: View {
             // The value is one of the sliders, so it is that slider.
             ParameterRow(document: document, parameter: parameter)
         } else {
-            LabeledContent(title, value: "Follows other sizes").font(.subheadline).foregroundStyle(.secondary)
+            LabeledContent(title, value: "Follows other sizes").styled(.words, .back)
         }
     }
 

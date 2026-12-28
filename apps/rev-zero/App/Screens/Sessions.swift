@@ -453,11 +453,12 @@ private struct SessionTitle: View {
     private var face: some View {
         HStack(spacing: 6) {
             SessionSymbol(team: team, session: session)
-            Text(session.title).font(.subheadline.weight(.semibold)).lineLimit(1)
+            Text(session.title).styled(.title).lineLimit(1)
             if !session.tasks.isEmpty {
-                Text("\(session.tasks.count { $0.state == .done })/\(session.tasks.count)").font(.footnote).monospacedDigit().foregroundStyle(.secondary)
+                Text("\(session.tasks.count { $0.state == .done })/\(session.tasks.count)").styled(.count)
             }
         }
+        .surface(.bar)
         .padding(.horizontal, 12)
         .frame(minHeight: Theme.target)
         .contentShape(.capsule)

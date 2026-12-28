@@ -1,0 +1,33 @@
+# Screens that still pick a font or a grey by hand. A file leaves this list when its texts say what they are for
+# (AGENTS.md, "Text and colour"), and never comes onto it. Some are in pull requests that were open when it was made.
+App/DesignSystem/ButtonGroup.swift
+App/DesignSystem/Closing.swift
+App/DesignSystem/Components.swift
+App/DesignSystem/Pieces.swift
+App/Screens/ActivityRow.swift
+App/Screens/AgentBar.swift
+App/Screens/Choosers.swift
+App/Screens/ConversationPanel.swift
+App/Screens/DeviceModelsPage.swift
+App/Screens/GitHubPage.swift
+App/Screens/HomeScreen.swift
+App/Screens/PhotoDrawer.swift
+App/Screens/PictureStrip.swift
+App/Screens/ProjectFlight.swift
+App/Screens/ProjectList.swift
+App/Screens/ProjectPreview.swift
+App/Screens/ProjectScreen.swift
+App/Screens/ProjectSettings.swift
+App/Screens/ProjectsPage.swift
+App/Screens/QuestionCard.swift
+App/Screens/SaidWords.swift
+App/Screens/Sessions.swift
+App/Screens/SettingsPages.swift
+App/Screens/SettingsScreen.swift
+App/Screens/Talk.swift
+App/Screens/TalkParts.swift
+App/Screens/TrafficViews.swift
+App/Screens/WaitingMessage.swift
+App/Screens/WholeModelButton.swift
+App/Screens/WorkViews.swift
+App/Viewer/Turntable.swift

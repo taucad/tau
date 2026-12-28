@@ -48,8 +48,22 @@ Growth is a defect.
 - Every screen but a sheet has `AgentBar`. A new screen joins `AppModel.screenDescription` and, if it has something to change, gives the assistant a tool on the same path as the person's tap.
 - Use the system's control first, marked `// NATIVE:`. Mark ours `// CUSTOM:` and say why.
 - **Actions on a message go in its long-hold menu** (D215). No button, row or caption stands under it, unless the case is exceptional.
-- Colours and spacing are in `Theme`.
+- Colours and spacing are in `Theme`. Text has its own rules, below.
 - Touch targets are at least 44 points. All have an accessibility label and work in light, dark, large text, Reduce Motion.
+
+## Text and colour
+
+Never pick a font, a weight or a grey. Say where a text stands and what it is for, and `core/src/protocol/style.rs` answers (D234). [The design guide](DESIGN.md#choosing-a-text-style) has the whole graph and its reasons.
+
+1. **Where does it stand?** Put `.surface(…)` on the container: `.bar` for a row shared with buttons, `.talk` for a conversation or the card to write in, `.rows` for our own rows and tiles, `.page` for what the system draws (also when nothing is said).
+2. **What is it for?** Put `.styled(…)` on the text: `.figure`, `.title`, `.heading`, `.name`, `.words`, `.action`, `.choice`, `.detail`, `.count` or `.hint`. A symbol beside it takes `.mark(beside:)`.
+3. **How does it stand now?** Add `.back` for what is done, not begun or said to somebody else, `.problem` for what is wrong or waits for the person, `.filled` on a button filled with ink.
+
+- Where the system draws the text (a `Form` row, a navigation title, a menu), leave it alone.
+- If a result looks wrong, the role is wrong, or a rule is. Change the rule for every screen, with its proof. Never the one view.
+- State changes colour and nothing else, so no line breaks elsewhere. Never say something with colour alone.
+- A new role or surface needs a text that none of the others describes, and a line in `Specimen`, which CI photographs (`--demo styles`).
+- `scripts/lint.sh` refuses the rest. `scripts/unstyled.txt` lists the screens not moved yet: take files off it, never add one.
 
 ## Updates
 

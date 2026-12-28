@@ -275,6 +275,9 @@ enum Demo {
                 app.agent.send("And make the cup a little taller")
                 try await Task.sleep(for: .seconds(1))
                 print("waiting: \(app.agent.waiting.map(\.words).joined(separator: " / "))") // lint: allow read by CI
+            case "styles", "styles-more":
+                present(UIHostingController(rootView: Specimen(surfaces: view == "styles" ? [.bar, .rows] : [.talk, .page])))
+                Specimen.measure()
             case "follow": try await followUp(in: app)
             case "quick": try await change(in: app)
             case "away": try await goAway(in: app)

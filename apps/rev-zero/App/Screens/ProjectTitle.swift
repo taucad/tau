@@ -28,17 +28,18 @@ struct ProjectTitle: View {
         } label: {
             HStack(spacing: 6) {
                 if document.failure != nil {
-                    Image(systemName: "exclamationmark.triangle.fill").font(.footnote).foregroundStyle(Theme.warning).accessibilityLabel("Not built")
+                    Image(systemName: "exclamationmark.triangle.fill").styled(.detail, .problem).accessibilityLabel("Not built")
                 } else if visit?.room.holdsSize == true {
-                    Image(systemName: "lock.fill").font(.footnote).accessibilityLabel("Size locked")
+                    Image(systemName: "lock.fill").styled(.choice).accessibilityLabel("Size locked")
                 }
                 Text(title)
-                    .font(.subheadline.weight(.semibold))
                     .monospacedDigit()
+                    .styled(.title)
                     .lineLimit(1)
                     .contentTransition(.numericText())
-                Image(systemName: "chevron.down").font(.caption2.weight(.bold)).foregroundStyle(.secondary).accessibilityHidden(true)
+                Image(systemName: "chevron.down").mark(beside: .detail).accessibilityHidden(true)
             }
+            .surface(.bar)
             .padding(.horizontal, visit == nil ? 0 : 14)
             .frame(minHeight: Theme.target)
             // Over the camera's picture the words need something behind them, like the buttons.

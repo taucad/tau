@@ -33,6 +33,7 @@ mod room;
 pub mod scene;
 mod sign_in;
 mod storage;
+mod style;
 mod talk;
 mod turns;
 
@@ -60,5 +61,6 @@ pub use refusal::*;
 pub use room::*;
 pub use sign_in::*;
 pub use storage::*;
+pub use style::*;
 pub use talk::*;
 pub use turns::*;

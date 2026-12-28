@@ -267,6 +267,18 @@ pub fn writer_step(w: Writer, e: WriterEvent, count: u64, now: u64, deadline: u6
 }
 
 #[must_use]
+pub fn may_carry(size: u64, carried: u64, limit: u64, total: u64) -> bool {
+    let answer = ((size <= limit) && (carried.saturating_add(size) <= total));
+    answer
+}
+
+#[must_use]
+pub fn must_carry(listed: bool, file_stored: bool) -> bool {
+    let answer = (listed && (!file_stored));
+    answer
+}
+
+#[must_use]
 pub fn may_delete(listed: bool, retired: bool, stored_at: u64, retired_at: u64, read_at: u64, grace: u64, retention: u64) -> bool {
     let answer = (((!listed) && (grace < read_at.saturating_sub(stored_at))) && ((!retired) || (retention < read_at.saturating_sub(retired_at))));
     answer

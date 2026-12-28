@@ -136,6 +136,34 @@ fn the_rust_answers_as_the_model_does() {
     }
     answers.push_str(&format!("writer_step 32768 {sum}\n"));
     let mut sum = 0;
+    for n in 0..256_usize {
+        let mut rest = n;
+        let i0 = [0, 1, 2, 5][rest % 4];
+        rest /= 4;
+        let i1 = [0, 1, 2, 5][rest % 4];
+        rest /= 4;
+        let i2 = [0, 1, 2, 5][rest % 4];
+        rest /= 4;
+        let i3 = [0, 1, 2, 5][rest % 4];
+        rest /= 4;
+        assert_eq!(rest, 0);
+        let answer = may_carry(i0, i1, i2, i3);
+        sum = mix(sum, answer as u64);
+    }
+    answers.push_str(&format!("may_carry 256 {sum}\n"));
+    let mut sum = 0;
+    for n in 0..4_usize {
+        let mut rest = n;
+        let i0 = [false, true][rest % 2];
+        rest /= 2;
+        let i1 = [false, true][rest % 2];
+        rest /= 2;
+        assert_eq!(rest, 0);
+        let answer = must_carry(i0, i1);
+        sum = mix(sum, answer as u64);
+    }
+    answers.push_str(&format!("must_carry 4 {sum}\n"));
+    let mut sum = 0;
     for n in 0..4096_usize {
         let mut rest = n;
         let i0 = [false, true][rest % 2];

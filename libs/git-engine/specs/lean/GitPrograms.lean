@@ -403,6 +403,54 @@ def writerStepRule : Rule where
   call := "writer_step(Writer { phase: i0, left: i1, started: i2 }, i3, i4, i5, i6)"
   answers := ["answer.next.phase as u64", "answer.next.left as u64", "answer.next.started as u64", "answer.effect as u64"]
 
+def mayCarryIn (size : Nat) (carried : Nat) (limit : Nat) (total : Nat) : Inputs where
+  bool := fun _ => false
+  nat := fun p => match p with
+      | 0 => size
+      | 1 => carried
+      | 2 => limit
+      | 3 => total
+      | _ => 0
+
+def mayCarry_answer : Code .bool :=
+  (.and (.atMost (.natIn 0) (.natIn 2)) (.atMost (.add (.natIn 1) (.natIn 0)) (.natIn 3)))
+
+theorem mayCarry_answer_right (size : Nat) (carried : Nat) (limit : Nat) (total : Nat) :
+    mayCarry_answer.mean (mayCarryIn size carried limit total) = (mayCarry size carried limit total) := by
+  meaning mayCarry_answer mayCarry mayCarryIn
+
+def mayCarryRule : Rule where
+  signature := "may_carry(size: u64, carried: u64, limit: u64, total: u64) -> bool"
+  inputs := ["size", "carried", "limit", "total"]
+  results := [⟨"answer", .bool, mayCarry_answer⟩]
+  made := "answer"
+  kinds := [.nat, .nat, .nat, .nat]
+  call := "may_carry(i0, i1, i2, i3)"
+  answers := ["answer as u64"]
+
+def mustCarryIn (listed : Bool) (fileStored : Bool) : Inputs where
+  bool := fun p => match p with
+      | 0 => listed
+      | 1 => fileStored
+      | _ => false
+  nat := fun _ => 0
+
+def mustCarry_answer : Code .bool :=
+  (.and (.boolIn 0) (.not (.boolIn 1)))
+
+theorem mustCarry_answer_right (listed : Bool) (fileStored : Bool) :
+    mustCarry_answer.mean (mustCarryIn listed fileStored) = (mustCarry listed fileStored) := by
+  meaning mustCarry_answer mustCarry mustCarryIn
+
+def mustCarryRule : Rule where
+  signature := "must_carry(listed: bool, file_stored: bool) -> bool"
+  inputs := ["listed", "file_stored"]
+  results := [⟨"answer", .bool, mustCarry_answer⟩]
+  made := "answer"
+  kinds := [.bool, .bool]
+  call := "must_carry(i0, i1)"
+  answers := ["answer as u64"]
+
 def mayDeleteIn (listed : Bool) (retired : Bool) (storedAt : Nat) (retiredAt : Nat) (readAt : Nat) (grace : Nat) (retention : Nat) : Inputs where
   bool := fun p => match p with
       | 0 => listed
@@ -766,7 +814,7 @@ def openLinkRule : Rule where
 
 def rustTypes : String := "#[derive(Clone, Copy, Debug, PartialEq, Eq)]\n#[repr(u8)]\npub enum Verdict {\n    Accept,\n    NotPushable,\n    Removal,\n    Stale,\n    NotForward,\n    Missing,\n    Rewritten,\n    ConflictName,\n    Undecided,\n    NumberTaken,\n}\n\n#[derive(Clone, Copy, Debug, PartialEq, Eq)]\n#[repr(u8)]\npub enum SizeVerdict {\n    Fits,\n    FileTooLarge,\n    OverPlan,\n    OverRepository,\n}\n\n#[derive(Clone, Copy, Debug, PartialEq, Eq)]\n#[repr(u8)]\npub enum Phase {\n    Idle,\n    Storing,\n    Writing,\n    Checking,\n}\n\n#[derive(Clone, Copy, Debug, PartialEq, Eq)]\n#[repr(u8)]\npub enum WriterEvent {\n    Admitted,\n    Stored,\n    StoreFailed,\n    Won,\n    Lost,\n    NoAnswer,\n    SawOurs,\n    SawAnother,\n}\n\n#[derive(Clone, Copy, Debug, PartialEq, Eq)]\n#[repr(u8)]\npub enum WriterEffect {\n    Nothing,\n    WriteManifest,\n    ReadManifest,\n    Confirm,\n    TryLater,\n}\n\n#[derive(Clone, Copy, Debug, PartialEq, Eq)]\n#[repr(u8)]\npub enum Net {\n    Idle,\n    Sending,\n    Fetching,\n}\n\n#[derive(Clone, Copy, Debug, PartialEq, Eq)]\n#[repr(u8)]\npub enum Landing {\n    None,\n    Ready,\n    Noted,\n}\n\n#[derive(Clone, Copy, Debug, PartialEq, Eq)]\n#[repr(u8)]\npub enum DeviceEvent {\n    Edited,\n    Saved,\n    BusyBegan,\n    BusyEnded,\n    Recorded,\n    SendStarted,\n    SendDone,\n    SendRefused,\n    SendLost,\n    News,\n    FetchStarted,\n    FetchedNothing,\n    FetchedNewer,\n    FetchFailed,\n    TargetNoted,\n    Landed,\n    LandedMerge,\n    Paused,\n    Resumed,\n}\n\n#[derive(Clone, Copy, Debug, PartialEq, Eq)]\n#[repr(u8)]\npub enum DeviceEffect {\n    Nothing,\n    Record,\n    Send,\n    Fetch,\n    NoteTarget,\n    WriteFiles,\n}\n\n#[derive(Clone, Copy, Debug, PartialEq, Eq)]\n#[repr(u8)]\npub enum Deleted {\n    RemoveHere,\n    KeepAsCopy,\n}\n\n#[derive(Clone, Copy, Debug, PartialEq, Eq)]\n#[repr(u8)]\npub enum Key {\n    Trusted,\n    Removed,\n    Unknown,\n}\n\n#[derive(Clone, Copy, Debug, PartialEq, Eq)]\n#[repr(u8)]\npub enum Form {\n    None,\n    Unread,\n    Invalid,\n    Valid,\n}\n\n#[derive(Clone, Copy, Debug, PartialEq, Eq)]\n#[repr(u8)]\npub enum Covers {\n    No,\n    Same,\n    OtherContent,\n}\n\n#[derive(Clone, Copy, Debug, PartialEq, Eq)]\n#[repr(u8)]\npub enum Shown {\n    Unsigned,\n    Wrong,\n    Signed,\n    Sealed,\n    ByRemovedDevice,\n    ByOther,\n}\n\n#[derive(Clone, Copy, Debug, PartialEq, Eq)]\n#[repr(u8)]\npub enum LinkAnswer {\n    Open,\n    NotAllowed,\n    NotWhatItNames,\n}\n\n#[derive(Clone, Copy, Debug, PartialEq, Eq)]\npub struct RefFacts {\n    pub pushable: bool,\n    pub removes: bool,\n    pub is_new: bool,\n    pub expected: bool,\n    pub forward: bool,\n    pub present: bool,\n    pub log: bool,\n    pub grows: bool,\n    pub conflict_space: bool,\n    pub conflict_name: bool,\n    pub undecided: bool,\n    pub numbered: bool,\n    pub number_free: bool,\n}\n\n#[derive(Clone, Copy, Debug, PartialEq, Eq)]\npub struct SizeFacts {\n    pub largest_file: u64,\n    pub file_limit: u64,\n    pub incoming: u64,\n    pub plan_left: u64,\n    pub repository_left: u64,\n}\n\n#[derive(Clone, Copy, Debug, PartialEq, Eq)]\npub struct Writer {\n    pub phase: Phase,\n    pub left: u64,\n    pub started: u64,\n}\n\n#[derive(Clone, Copy, Debug, PartialEq, Eq)]\npub struct WriterStep {\n    pub next: Writer,\n    pub effect: WriterEffect,\n}\n\n#[derive(Clone, Copy, Debug, PartialEq, Eq)]\npub struct Device {\n    pub live: bool,\n    pub unsaved: bool,\n    pub unrecorded: bool,\n    pub busy: bool,\n    pub ahead: bool,\n    pub sent_newest: bool,\n    pub behind: bool,\n    pub net: Net,\n    pub landing: Landing,\n}\n\n#[derive(Clone, Copy, Debug, PartialEq, Eq)]\npub struct SignatureFacts {\n    pub classical_form: Form,\n    pub classical_key: Key,\n    pub seal_form: Form,\n    pub seal_key: Key,\n    pub covers: Covers,\n}\n"
 
-def allRules : List Rule := [admitRefRule, admitNextRule, admitSizeRule, inTimeRule, writeOrStopRule, writerStepRule, mayDeleteRule, joinPackRule, sendPackRule, decideRule, maySaveRule, deviceStepRule, onDeletedRule, sealDueRule, showSignatureRule, openLinkRule]
+def allRules : List Rule := [admitRefRule, admitNextRule, admitSizeRule, inTimeRule, writeOrStopRule, writerStepRule, mayCarryRule, mustCarryRule, mayDeleteRule, joinPackRule, sendPackRule, decideRule, maySaveRule, deviceStepRule, onDeletedRule, sealDueRule, showSignatureRule, openLinkRule]
 
 end GitRules
 
@@ -797,6 +845,8 @@ end GitRules
 #print axioms GitRules.writerStep_next_left_right
 #print axioms GitRules.writerStep_next_started_right
 #print axioms GitRules.writerStep_effect_right
+#print axioms GitRules.mayCarry_answer_right
+#print axioms GitRules.mustCarry_answer_right
 #print axioms GitRules.mayDelete_answer_right
 #print axioms GitRules.joinPack_answer_right
 #print axioms GitRules.sendPack_answer_right

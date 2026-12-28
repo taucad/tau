@@ -117,6 +117,7 @@ A change is on disk before the scene answers, and that wait does not belong on t
 ## D138: The old engine still reads the controls, measures and exports
 
 `SceneHost` can do all three. But the assistant's checks measure models with values that nobody set, and the controls are read on the main thread while somebody types. Those calls move when the agents' tools do. Until then an open project has both, and only the scene keeps shapes.
+
 ## D139: What a change was worked out from can be the list of the items
 
 Two agents that each looked at a scene with only a dollhouse could put a vase and a candlestick in one spot, because nothing either of them had read was changed by the other. So `Register` has `Items` beside the registers. It can be read and never written, an event keeps it among its reads, and taking an alternative in asks for it as for a register. What was seen of it is said as the registers that put an item in the list, so the answer can name those that differ. `SceneHost::propose` also reads, for everything an agent says about an item, that the item is there.
@@ -128,3 +129,11 @@ Where a candlestick has to stand depends on its own size, which nobody knows bef
 ## D141: A camera that draws nothing takes the boxes in the step that builds the shape
 
 The step let such a camera count as drawing a shape without handing it anything, and the store could throw the shape away in the same step. `Owner::measure` hands it over before the store makes room, and `core/proofs/reach` stops when that comes too late or not at all.
+
+## D142: The assistant says what stands beside what, and never where
+
+The tool `place_beside` takes a name, a side and a gap. The app builds the thing where nobody sees it, finds the place and lets it land with its shape, as one step of Undo (`ModelDocument.place`). A model that writes coordinates has to guess how large both things are, and a thing that shows up in the wrong place and is moved afterwards is what the person would see. When something changed between looking and landing, the app looks again by itself, three times at most. An error in the new file comes back with its line, and nothing lands. All agents of a project propose under one name for now, because the tree of agents already decides which of them may change the model.
+
+## D143: What stands in the room stays where it is
+
+The room put the model down again after each change: on its lowest point, and over its middle when it had grown away from there. With one model nobody noticed. With two things, a candlestick beside the dollhouse would shift the dollhouse, and a thing that hangs lower than the rest would lift it. So the room keeps which point of the scene stands on the floor from when it is set down until somebody presses Place again. The price is that a single model that grows downwards grows into the floor.

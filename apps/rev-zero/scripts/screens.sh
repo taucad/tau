@@ -147,6 +147,17 @@ said() {
       ;;
     # An example that already is what was asked for, opened in place of the assistant's work.
     offer) grep -q '^offer: opened Twisted vase, nothing else goes on$' "$log" ;;
+    # A candlestick next to the dollhouse, in the room: a mistake changes nothing, it lands as one step, and nothing is in
+    # the way of anything.
+    room-beside)
+      grep '^beside: ' "$log" || true
+      grep -Eq '^beside: a mistake: failed, “Candlestick” does not build\. Line [0-9]+' "$log" \
+        && grep -Eq '^beside: next to it: “Candlestick” stands right of “Dollhouse”, 40 mm away\. It is 52 × 51\.[0-9]+ × 112 mm\.$' "$log" \
+        && grep -Fxq 'beside: after one undo: 1 and 1 files' "$log" \
+        && grep -Eq '^beside: another: “Second candlestick” stands left of “Dollhouse”, 20 mm away\.' "$log" \
+        && grep -Eq '^beside: moved: “Second candlestick” stands in front of “Candlestick”, 10 mm away\.' "$log" \
+        && grep -Fxq 'beside: at the end: 3 and 2 files' "$log"
+      ;;
     # A thread is in every place where it can stand.
     threads-*) grep -Fxq 'threads: Waiting on you: Lid; Working: Clasp; Idle: Base; Resolved: Feet; Notes: Wall and floor' "$log" ;;
     # The conversation opens and closes while the assistant works.
@@ -348,12 +359,14 @@ if wants room; then
   grep -q '^room: no floor: hangs' "$out/room-check-light.log" || failed=1
   stands 'restless floor' "$place" 100
   stands 'arm swung out' "$place" 100
+  stands 'candlestick beside' "$place" 100
+  grep -Fxq 'room: 2 things, and the arm moved 0 mm' "$out/room-check-light.log" || { echo 'In the room: the arm moved for the candlestick'; failed=1; }
   stands 'floor found 20 mm lower' "$east $((up - 20)) $south" 100
   stands 'anchor corrected by 10 mm' "$((east + 10)) $((up - 20)) $south" 100
   stands 'pinched with the size locked' "$((east + 10)) $((up - 20)) $south" 100
   stands 'hardly pinched' "$((east + 10)) $((up - 20)) $south" 100
   stands pinched "$((east + 10)) $((up - 20)) $south" 200
-  views light room room-entering room-left room-parameters room-parts room-house room-gliding room-glided
+  views light room room-entering room-left room-parameters room-parts room-house room-beside room-gliding room-glided
   # Stopped first: a simulator that shuts down takes the graphics away while RealityKit draws, then kills the app for
   # not answering and writes that down as a crash.
   xcrun simctl terminate "$device" "$bundle" || true

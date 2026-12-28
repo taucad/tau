@@ -49,8 +49,8 @@ final class Room {
     @ObservationIgnored private var size = SIMD3<Float>(repeating: 0.1)
     /// The middle of the foot, in the model's millimetres.
     @ObservationIgnored private var base = SIMD3<Float>.zero
-    /// The place of the model's plan that stands on `stand`, in the model's millimetres.
-    @ObservationIgnored private var middle: SIMD2<Float>?
+    /// What stands on `stand`, in the model's millimetres: the middle of its foot when it was set down.
+    @ObservationIgnored private var origin: SIMD3<Float>?
     /// Where the foot is going, on the ground.
     @ObservationIgnored private var goal = SIMD3<Float>.zero
     @ObservationIgnored private var sinceLook: TimeInterval = 0
@@ -136,7 +136,9 @@ final class Room {
         size += gliding.growth * shares.offset
         base += gliding.drift * shares.offset
         light?.stretch = [size.x / whole.x, size.z / whole.z]
-        light?.shift = gliding.drift * shares.offset
+        let drift = gliding.drift * shares.offset
+        // Once it is set down the floor does not move.
+        light?.shift = [drift.x, drift.y, isPlaced ? 0 : drift.z]
     }
 
     /// From here on it is the build itself.
@@ -205,15 +207,14 @@ final class Room {
             }
         }
         guard let bounds = scene?.build.bounds, let low = SIMD3<Float>(bounds.min), let high = SIMD3<Float>(bounds.max) else { return }
+        // Centred while it hangs. Once it is set down nothing that changes, comes or goes lifts or shifts the rest (D143).
+        if !isPlaced || origin == nil { origin = Self.foot(low, high) }
         if isChanged || looksAnew {
-            light?.light(shown.compactMap { part in scene?.meshes[part.instance.meshKey].map { (part.instance, $0) } }, low: low, high: high)
+            let parts = shown.compactMap { part in scene?.meshes[part.instance.meshKey].map { (part.instance, $0) } }
+            light?.light(parts, low: low, high: high, floor: origin?.z ?? low.z)
         }
         // While it glides, the next picture says how large it is and where it rests.
         guard isChanged || gliding == nil else { return }
-        // Centred when it is put down. After that a part that grows or swings out must not push the rest aside, so the
-        // same place stays put for as long as the model is still over it.
-        let holds = isPlaced && middle.map { low.x <= $0.x && $0.x <= high.x && low.y <= $0.y && $0.y <= high.y } == true
-        if !holds { middle = [(low.x + high.x) / 2, (low.y + high.y) / 2] }
         measure()
     }
 
@@ -221,15 +222,17 @@ final class Room {
     private func measure() {
         guard let bounds = scene?.build.bounds, let low = SIMD3<Float>(bounds.min), let high = SIMD3<Float>(bounds.max) else { return }
         size = SIMD3(high.x - low.x, high.z - low.z, high.y - low.y) * 0.001
-        base = [(low.x + high.x) / 2, (low.y + high.y) / 2, low.z]
-        rest(on: low.z)
+        base = Self.foot(low, high)
+        model.position = -(model.orientation.act(origin ?? base) * 0.001)
     }
 
-    /// Stand on the lowest point, over the middle, whatever the model's own origin is.
-    private func rest(on low: Float) {
-        guard let middle else { return }
-        model.position = -(model.orientation.act([middle.x, middle.y, low]) * 0.001)
+    /// The middle of the lowest side of a box.
+    private static func foot(_ low: SIMD3<Float>, _ high: SIMD3<Float>) -> SIMD3<Float> {
+        [(low.x + high.x) / 2, (low.y + high.y) / 2, low.z]
     }
+
+    /// The middle of the model as it is now, from `stand`. It is not over the origin once something was put beside it.
+    private var centre: SIMD3<Float> { model.position + model.orientation.act(base) * 0.001 + [0, size.y / 2, 0] }
 
     /// The part a ray through the room meets first, by its exact shape.
     func part(origin: SIMD3<Float>, direction: SIMD3<Float>) -> Instance? {
@@ -477,7 +480,7 @@ final class Room {
     /// Go back to where the viewer shows it, and stay there. `onEnd` runs on arrival.
     func leave(to viewer: @escaping () -> Camera, onEnd: @escaping () -> Void) {
         let rotation = stand.orientation(relativeTo: nil), scale = stand.scale(relativeTo: nil).x
-        let centre = foot + rotation.act([0, size.y / 2 * scale, 0])
+        let centre = foot + rotation.act(self.centre * scale)
         passage = Passage(viewer: viewer, from: Pose(centre: centre, rotation: rotation, scale: scale), onEnd: onEnd)
     }
 
@@ -531,7 +534,7 @@ final class Room {
     private func set(_ pose: Pose) {
         stand.setScale(.init(repeating: pose.scale), relativeTo: nil)
         stand.setOrientation(pose.rotation, relativeTo: nil)
-        stand.setPosition(pose.centre - pose.rotation.act([0, size.y / 2 * pose.scale, 0]), relativeTo: nil)
+        stand.setPosition(pose.centre - pose.rotation.act(centre * pose.scale), relativeTo: nil)
     }
 
     /// Stand on the surface in the middle of the picture, or hang there until one is found.
@@ -549,8 +552,8 @@ final class Room {
         ground.transform = .identity
         // Centre it again: the model may have changed since it was put down.
         if let bounds = scene?.build.bounds, let low = SIMD3<Float>(bounds.min), let high = SIMD3<Float>(bounds.max) {
-            middle = [(low.x + high.x) / 2, (low.y + high.y) / 2]
-            rest(on: low.z)
+            origin = Self.foot(low, high)
+            measure()
         }
         camera.search()
     }
@@ -569,6 +572,11 @@ final class Room {
 
     /// The middle of the model's foot, in the room.
     var foot: SIMD3<Float> { stand.position(relativeTo: nil) }
+
+    #if DEBUG
+    /// Where the zero of the model's own millimetres is, in the room.
+    var zero: SIMD3<Float> { model.position(relativeTo: nil) }
+    #endif
 
     /// A finger takes the model along. It slides on the level it stands on, so that what ARKit makes of the surface
     /// from one moment to the next does not shake it.

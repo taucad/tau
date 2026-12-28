@@ -31,6 +31,7 @@ enum AgentTool: String, CaseIterable {
     case writeExactModel = "write_exact_model"
     case writeAssembly = "write_assembly"
     case editModel = "edit_model"
+    case placeBeside = "place_beside"
     case lookUpLibrary = "look_up_library"
     case setParameters = "set_parameters"
     case readModel = "read_model"
@@ -52,6 +53,7 @@ enum AgentTool: String, CaseIterable {
         case .pinProject: "Arranging your projects"
         case .writeModel, .writeExactModel, .writeFeatures: "Building the model"
         case .writeAssembly: "Putting the parts together"
+        case .placeBeside: "Putting it in its place"
         case .editModel: "Changing the model"
         case .lookUpLibrary: "Looking up how to make it"
         case .setParameters: "Adjusting sizes"
@@ -75,6 +77,7 @@ enum AgentTool: String, CaseIterable {
         case .writeExactModel: "Write the open project's whole model as exact shapes, in TypeScript with Replicad, and build it. It replaces whatever single model the project had. Use edit_model for anything smaller. The result is the same as for write_model."
         case .writeAssembly: "Write the open project as an OpenUSD assembly of several models, each in a file of its own, and build it. It turns a single model into an assembly, and later adds, replaces or removes whole files; anything not named stays as it is. Use edit_model for smaller changes. The result is the same as for write_model."
         case .editModel: "Change part of the open model by exact text replacement, then build it. Every `find` must occur exactly once in the current text of its file. Edits apply in order and all together, or not at all. The result is the same as for write_model."
+        case .placeBeside: "Put another thing beside the open model, or beside anything else in the scene: a candlestick next to the dollhouse. The app builds it, measures both and works out a free place, so you need no coordinates, and the first model's files stay as they are. Give `file` and `text` for a new thing, written around its own origin; leave both out to move a thing that is there. Use write_assembly instead for the parts of one object. The result says where it stands, with a picture."
         case .lookUpLibrary: "Read how to use a module or function of the BOSL2 library, or find the ones that fit a word or two, such as “gear” or “threaded rod”. It works at once and changes nothing."
         case .setParameters: "Set values of the open model's existing parameters, exactly as if the person had moved the sliders. Prefer it whenever a parameter already covers the request."
         case .readModel: "Read the open model's current text, parameter values and build result, or one file of an assembly."
@@ -129,6 +132,16 @@ enum AgentTool: String, CaseIterable {
                 "remove": ["type": "array", "items": ["type": "string"], "description": "Paths of files to delete."],
                 "expect": expect,
             ], required: ["files", "expect"])
+        case .placeBeside:
+            return object([
+                "name": ["type": "string", "description": "What the person would call it, in sentence case. The name of a thing that is there already moves that one."],
+                "file": ["type": "string", "description": "For a new thing: the path of its model, such as candlestick.scad, ending in .scad, .field, .ts or .usda. The file of a thing that is there makes another one like it."],
+                "text": ["type": "string", "description": "The complete text of a new file."],
+                "beside": ["type": "string", "description": "The name of the thing it stands beside. Leave out for the model the project starts with."],
+                "side": ["type": "string", "enum": .array(SceneSide.words.map { .string($0.word) }), "description": "Which side of that thing, as seen from the front, which faces -Y."],
+                "gap": ["type": "number", "description": "Millimetres between the two."],
+                "expecting": ["type": "string", "description": "What a picture of a correct result shows."],
+            ], required: ["name", "side", "gap", "expecting"])
         case .lookUpLibrary:
             return object(["query": ["type": "string", "description": "An exact name, such as screw_hole, for its arguments, or one or two words to search for."]], required: ["query"])
         case .setParameters:
@@ -300,6 +313,7 @@ extension AppModel {
             await document.undo()
             work.expectation = nil
             return await report(on: document, work: &work, withSource: true)
+        case .placeBeside: return await place(input, in: document, work: &work)
         default: break
         }
 
@@ -359,6 +373,64 @@ extension AppModel {
             result.image = seen.image
         }
         return result
+    }
+
+    /// The scene itself makes sure that nothing it goes by has changed, so this needs no newest view of the model.
+    private func place(_ input: JSONValue, in document: ModelDocument, work: inout TurnWork) async -> ToolResult {
+        func thing(_ name: String) -> SceneItem? {
+            document.items.first { document.title(of: $0).localizedCaseInsensitiveCompare(name) == .orderedSame }
+        }
+        func nothing(called name: String) -> ToolResult {
+            .failure("Nothing is called “\(name)”. There is: \(document.items.map(document.title).joined(separator: ", ")). Nothing was changed.")
+        }
+        guard !document.isEmpty, let first = document.items.first else { return .failure("There is nothing to stand beside yet. Make the model first.") }
+        guard let name = input["name"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty,
+              let side = SceneSide.words.first(where: { $0.word == input["side"]?.string }), let gap = input["gap"]?.number
+        else { return .failure("Give a name, a side and a gap.") }
+        var other = first
+        if let beside = input["beside"]?.string, !beside.isEmpty {
+            guard let found = thing(beside) else { return nothing(called: beside) }
+            other = found
+        }
+        let there = thing(name)
+        let placing: ScenePlacing.Thing
+        if let named = input["file"]?.string, !named.isEmpty {
+            guard there == nil else { return .failure("There is a “\(name)” already. Leave out file and text to move it, or give the new one another name.") }
+            guard let path = modelPath(path: named) else { return .failure("\(message(for: AssemblyError.badPath(named))) Nothing was changed.") }
+            let text = input["text"]?.string
+            guard text != nil || document.files[path] != nil else { return .failure("\(document.noFile(at: path)) Give the text of a new one.") }
+            placing = .new(name: name, path: path, text: text)
+        } else {
+            guard let there else { return nothing(called: name) }
+            guard there.item != other.item else { return .failure("“\(name)” cannot stand beside itself.") }
+            placing = .there(item: there.item)
+        }
+        let revision = document.revision
+        let hadSeenAll = work.seen != nil || editIsCurrent(base: work.base, current: revision)
+        let besides = document.title(of: other)
+        func title(_ item: String) -> String { document.items.first { $0.item == item }.map(document.title) ?? name }
+        switch await document.place(ScenePlacing(thing: placing, beside: other.item, side: side.side, gap: gap)) {
+        case .nowhere(.tooNarrow(let item, let lacks)):
+            return .failure("It does not fit there: “\(title(item))” is in the way, and \(Literal.format(lacks)) mm are missing. Nothing was changed. Take another side or a smaller gap, or move that thing first.")
+        case .nowhere(.noBox(let item, let trouble)):
+            return .failure("“\(title(item))” \(trouble.map { "does not build. \($0)" } ?? "has nothing solid in it.")\nNothing was changed.")
+        case .nowhere: return .failure("One of the two is gone. Nothing was changed.")
+        case .taken: return .failure("Another file has this path already. Take another path, or leave out text to use that file. Nothing was changed.")
+        case .held: return .failure("The person or another agent is changing the scene at this moment. Nothing was changed. Try it again.")
+        case .impossible: return .failure("It could not be placed. Nothing was changed.")
+        case .done(let size, let wrong):
+            work.wrote(document, after: revision)
+            var result = await report(on: document, work: &work, withSource: !hadSeenAll)
+            let name = there.map(document.title) ?? name
+            let measures = size.map(Literal.format).joined(separator: " × ")
+            let placed = ["“\(name)” stands \(side.phrase) “\(besides)”, \(Literal.format(max(gap, 0))) mm away. It is \(measures) mm."]
+            result.text = (placed + wrong.map { "PROBLEM with its shape: \($0)" } + [result.text]).joined(separator: "\n")
+            if !result.failed, !work.isBrief, let seen = look(at: document, from: .corner, part: nil, expecting: input["expecting"]?.string ?? "") {
+                result.text += "\n\n" + seen.text
+                result.image = seen.image
+            }
+            return result
+        }
     }
 
     private struct NotWritten: Error { var words: String }
@@ -487,6 +559,10 @@ extension ModelDocument {
         if project.isAssembly {
             lines.append("It is an OpenUSD assembly. It starts in \(project.start) and its other files are \(files.keys.filter { $0 != project.start }.sorted().joined(separator: ", ")). A parameter such as Core.cell is a value of the part Core.")
         }
+        if items.count > 1 {
+            let others = items.dropFirst().map { "“\(title(of: $0))” from \($0.model)" }
+            lines.append("In the scene beside “\(project.name)”: \(others.joined(separator: ", ")). The size above is of all of them together, and what is measured below is of “\(project.name)” alone.")
+        }
         if project.isExact { lines.append("It is an exact model, written in TypeScript with Replicad. It stays in that language.") }
         if !parameters.isEmpty {
             lines.append("Parameters: " + parameters.map { "\($0.name) = \(literal(of: $0))\(isChanged($0) ? " (model text says \($0.literal))" : "")" }
@@ -554,6 +630,14 @@ extension ModelDocument {
         guard Int(selection.upperBound) <= bytes.count else { return nil }
         return String(bytes: bytes[Int(selection.lowerBound)..<Int(selection.upperBound)], encoding: .utf8)
     }
+}
+
+extension SceneSide {
+    /// What the assistant calls each side, and how that is said.
+    static let words: [(side: SceneSide, word: String, phrase: String)] = [
+        (.left, "left", "left of"), (.right, "right", "right of"), (.front, "front", "in front of"), (.behind, "behind", "behind"),
+        (.top, "top", "on top of"),
+    ]
 }
 
 /// Told to the assistant, not to the person.

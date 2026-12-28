@@ -8,6 +8,42 @@ nonisolated enum SceneAsk: Sendable {
     /// The finger comes down on these, moves them, and lifts.
     case hold([SceneThing]), drag(SceneChange), lift
     case undo, redo
+    case propose(SceneProposal)
+}
+
+/// Something that an agent wants to stand beside another thing.
+nonisolated struct ScenePlacing: Sendable {
+    enum Thing: Sendable {
+        /// Without a text the file is in the project already.
+        case new(name: String, path: String, text: String?)
+        case there(item: String)
+    }
+
+    var thing: Thing
+    var beside: String
+    var side: SceneSide
+    /// Between their boxes, in millimetres.
+    var gap: Double
+}
+
+/// A change that was measured and has not landed, with what it was worked out from.
+nonisolated struct SceneProposal: Sendable {
+    fileprivate var camera: UInt32
+    fileprivate var version: String
+    fileprivate var read: [SceneThing]
+    fileprivate var change: SceneChange
+    /// Of the thing that is placed, along the scene's axes in millimetres.
+    var size: [Double]
+    /// What the kernel said is wrong with its shape.
+    var wrong: [String]
+}
+
+nonisolated enum SceneSearch: Sendable {
+    case found(SceneProposal)
+    case nowhere(SceneSpot)
+    /// Another file has this path.
+    case taken
+    case impossible
 }
 
 /// A project's model in words: its files and values.
@@ -16,6 +52,7 @@ nonisolated struct ScenePlain: Sendable {
     var files: [String: String]
     var start: String
     var overrides: [String: String]
+    var items: [SceneItem]
     var canUndo: Bool
     var canRedo: Bool
 }
@@ -52,6 +89,11 @@ actor SceneKeeper {
     private var pictures: [UInt64: GPUPicture] = [:]
     private var texts: [String: String] = [:]
     private var last: ModelScene?
+    /// All that the assistant and its helpers do goes by one name, which the scene gives out.
+    private var agent: String?
+    private var cameras = SceneKeeper.surface
+    /// Those who wait for what a camera reads to be built.
+    private var waiting: [UInt32: CheckedContinuation<Void, Never>] = [:]
     /// How long the jobs of the model that is being made took so far.
     private var worked = Duration.zero
 
@@ -68,7 +110,7 @@ actor SceneKeeper {
             cacheBytes: memoryPlan(available: UInt64(EngineHost.available)).engineCacheBytes, project: project.id.uuidString,
             seed: Data((0..<32).map { _ in UInt8.random(in: .min ... .max, using: &chance) }),
             plainFiles: SceneChange(
-                files: files, start: project.start, values: project.overrides.map { SceneValue(name: $0.key, literal: $0.value) }
+                files: files, start: project.start, values: project.overrides.map { SceneValue(name: $0.key, literal: $0.value) }, items: []
             )
         )
         self.device = device
@@ -90,6 +132,7 @@ actor SceneKeeper {
         case .lift: try host.lift()
         case .undo: try host.undo()
         case .redo: try host.redo()
+        case .propose(let proposal): try land(proposal)
         }
     }
 
@@ -111,8 +154,67 @@ actor SceneKeeper {
         self.texts = texts
         return ScenePlain(
             version: page.version, files: files, start: page.start,
-            overrides: Dictionary(page.values.map { ($0.name, $0.literal) }) { first, _ in first }, canUndo: page.canUndo, canRedo: page.canRedo
+            overrides: Dictionary(page.values.map { ($0.name, $0.literal) }) { first, _ in first }, items: page.items,
+            canUndo: page.canUndo, canRedo: page.canRedo
         )
+    }
+
+    // MARK: - Placing
+
+    /// Build a thing where nobody sees it, and find where it can stand. What is found has to be asked
+    /// for with `SceneAsk.propose`: until then its shape is kept.
+    func find(_ placing: ScenePlacing) async -> SceneSearch {
+        let page = host.page()
+        var change = SceneChange(files: [], start: nil, values: [], items: [])
+        let item: String
+        switch placing.thing {
+        case .there(let there): item = there
+        case .new(let name, let path, let text):
+            item = host.newItem()
+            if let text {
+                let there = plain(page).files[path]
+                guard there == nil || there == text else { return .taken }
+                if there == nil { change.files = [ProjectFile(path: path, bytes: Data(text.utf8))] }
+            }
+            change.items = [
+                SceneItemChange(item: item, change: .there(is: true)), SceneItemChange(item: item, change: .model(path: path)),
+                SceneItemChange(item: item, change: .name(name: name)),
+            ]
+        }
+        cameras += 1
+        let camera = cameras
+        guard host.openCamera(name: camera, version: page.version, laid: change) else { return .impossible }
+        goOn()
+        if host.landmarks(name: camera) == nil { await withCheckedContinuation { waiting[camera] = $0 } }
+        let spot = host.spot(name: camera, item: item, beside: placing.beside, side: placing.side, gap: placing.gap)
+        guard case .here(let rows, let read) = spot else {
+            drop(camera)
+            return .nowhere(spot)
+        }
+        change.items.append(SceneItemChange(item: item, change: .place(rows: rows)))
+        let landmark = host.landmarks(name: camera)?.first { $0.item == item }
+        let size = landmark?.solid.map { zip($0.min, $0.max).map { $1 - $0 } } ?? []
+        return .found(SceneProposal(camera: camera, version: page.version, read: read, change: change, size: size, wrong: landmark?.wrong ?? []))
+    }
+
+    /// Its shape is in the store until this is answered, so the thing is there at once in its place.
+    private func land(_ proposal: SceneProposal) throws -> SceneAnswer {
+        defer { host.closeCamera(name: proposal.camera) }
+        let agent = try agent ?? host.admit()
+        self.agent = agent
+        return try host.propose(
+            agent: agent, request: host.newRequest(), version: proposal.version, read: proposal.read, change: proposal.change
+        )
+    }
+
+    private func drop(_ camera: UInt32) {
+        host.closeCamera(name: camera)
+        goOn()
+    }
+
+    /// Whoever waits for a camera whose shapes are all there.
+    private func wake() {
+        for camera in waiting.keys.filter({ host.landmarks(name: $0) != nil }) { waiting.removeValue(forKey: camera)?.resume() }
     }
 
     // MARK: - Drawing
@@ -127,6 +229,7 @@ actor SceneKeeper {
 
     private func goOn() {
         startJob()
+        wake()
         guard isShown else { return }
         tell()
         // Going back to an older shape, or letting go of one, can begin work.
@@ -214,5 +317,9 @@ actor SceneKeeper {
     nonisolated func stop() { host.stop() }
 
     /// Nobody listens any more.
-    func leave() { teller.finish() }
+    func leave() {
+        teller.finish()
+        for continuation in waiting.values { continuation.resume() }
+        waiting = [:]
+    }
 }

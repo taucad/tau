@@ -51,6 +51,8 @@ final class RoomLight {
     private var parts: [Part] = []
     private var sky = Sky()
     private var middle = SIMD3<Float>.zero
+    /// The height of the floor, in the model's millimetres.
+    private var level: Float = 0
     private var settling: Task<Void, Never>?
 
     /// Where the room's light comes from, in the room, and how much of it comes from there.
@@ -228,9 +230,10 @@ final class RoomLight {
     // MARK: - Light
 
     /// Work out the shade anew for a changed model.
-    func light(_ shown: [(instance: Instance, mesh: GPUMesh)], low: SIMD3<Float>, high: SIMD3<Float>) {
+    func light(_ shown: [(instance: Instance, mesh: GPUMesh)], low: SIMD3<Float>, high: SIMD3<Float>, floor: Float) {
         parts = shown.map { Part(instance: $0.instance, mesh: $0.mesh) }
         middle = (low + high) / 2
+        level = floor
         // The shaders read these in half precision. Everyone uses the rounded ones, so nothing is out of step.
         let half = simd_max((high - low) / 2 * 1.002, .init(repeating: 0.05))
         sky.box = SIMD3(Float(Float16(half.x)), Float(Float16(half.y)), Float(Float16(half.z)))
@@ -342,7 +345,7 @@ final class RoomLight {
     private func castShadow(_ commands: any MTLCommandBuffer, from drawn: any MTLTexture) {
         // A shadow reaches about as far as the model is tall.
         var size = SIMD2(sky.box.x, sky.box.y) + 2 * sky.box.z + 0.1 * simd_length(sky.box)
-        cast = (middle - [0, 0, sky.box.z], 2 * size)
+        cast = ([middle.x, middle.y, level], 2 * size)
         spread()
         let target = shadow.replace(using: commands)
         guard let encoder = commands.makeComputeCommandEncoder() else { return }

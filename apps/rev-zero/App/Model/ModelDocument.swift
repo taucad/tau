@@ -14,6 +14,8 @@ final class ModelDocument: Identifiable {
     private(set) var files: [String: String]
     /// While the newest text cannot be read these are the last that could be, like the geometry on screen.
     private(set) var parameters: [Parameter] = []
+    /// What stands in the scene. The first is the model that the project starts with.
+    private(set) var items: [SceneItem]
     private(set) var outline: [OutlineNode] = []
     private(set) var scene: ModelScene?
     /// Why the newest text did not build. The last good geometry stays on screen.
@@ -40,7 +42,7 @@ final class ModelDocument: Identifiable {
     @ObservationIgnored private var gesture: String?
     /// How often the scene was asked for something, and the last of these, which waits for those before it.
     @ObservationIgnored private var asks = 0
-    @ObservationIgnored private var asking: Task<Void, Never>?
+    @ObservationIgnored private var asking: Task<SceneAnswer?, Never>?
     /// The scene has to be read again when it has answered everything.
     @ObservationIgnored private var hasOtherPage = false
     @ObservationIgnored private var isShown = false
@@ -102,6 +104,7 @@ final class ModelDocument: Identifiable {
         revision = 1
         let now = page.files.merging([page.start: ""]) { text, _ in text }
         self.files = now
+        items = page.items
         (canUndo, canRedo) = (page.canUndo, page.canRedo)
         engine.setFiles(now, start: page.start, insteadOf: texts)
         readSource()
@@ -222,8 +225,42 @@ final class ModelDocument: Identifiable {
 
     private func step(_ step: SceneAsk) async {
         gesture = nil
-        ask(step)
-        await asking?.value
+        _ = await ask(step).value
+    }
+
+    /// Let something new, or something that is there, stand beside another thing. It is seen when it has its place.
+    func place(_ placing: ScenePlacing) async -> Placed {
+        // Something can change while the thing is built. Its shape is kept, so to look again costs nothing.
+        for _ in 0..<3 {
+            // Whatever was asked before is in what it looks at.
+            _ = await asking?.value
+            switch await keeper.find(placing) {
+            case .nowhere(let spot): return .nowhere(spot)
+            case .taken: return .taken
+            case .impossible: return .impossible
+            case .found(let proposal):
+                switch await ask(.propose(proposal)).value {
+                case .done, .unchanged: return .done(size: proposal.size, wrong: proposal.wrong)
+                case .held: return .held
+                case .outOfDate: continue
+                case .refused, nil: return .impossible
+                }
+            }
+        }
+        return .held
+    }
+
+    enum Placed {
+        case done(size: [Double], wrong: [String])
+        case nowhere(SceneSpot)
+        case taken, held, impossible
+    }
+
+    /// What a thing in the scene is called.
+    func title(of item: SceneItem) -> String {
+        if let name = item.name { return name }
+        if item == items.first { return project.name }
+        return Naming.words(URL(filePath: item.model).deletingPathExtension().lastPathComponent)
     }
 
     func rename(_ name: String) {
@@ -291,7 +328,7 @@ final class ModelDocument: Identifiable {
         let change = SceneChange(
             files: things.files.map { ProjectFile(path: $0, bytes: step.files[$0].map { Data($0.utf8) }) },
             start: step.start == project.start ? nil : step.start,
-            values: things.values.map { SceneValue(name: $0, literal: step.overrides[$0]) }
+            values: things.values.map { SceneValue(name: $0, literal: step.overrides[$0]) }, items: []
         )
         if let gesture {
             if gesture != self.gesture {
@@ -308,30 +345,32 @@ final class ModelDocument: Identifiable {
     }
 
     /// Hand something to the scene, which answers in the order it was asked.
-    private func ask(_ ask: SceneAsk) {
+    @discardableResult
+    private func ask(_ ask: SceneAsk) -> Task<SceneAnswer?, Never> {
         asks += 1
         show()
         beginBuilding()
-        asking = Task { [weak self, keeper, before = asking, number = asks] in
-            await before?.value
+        let task = Task { [weak self, keeper, before = asking, number = asks] () -> SceneAnswer? in
+            _ = await before?.value
             var problem: String?
-            var isKept = false
+            var answer: SceneAnswer?
             do {
-                switch try await keeper.ask(ask) {
-                case .done, .unchanged: isKept = true
-                case .outOfDate, .held, .refused: break
-                }
+                answer = try await keeper.ask(ask)
             } catch {
                 problem = message(for: error)
             }
             let page = await keeper.plain()
+            let isKept = answer == .done || answer == .unchanged
             self?.heard(page, after: ask, number: number, isKept: isKept, problem: problem)
+            return answer
         }
+        asking = task
+        return task
     }
 
     private func heard(_ page: ScenePlain, after ask: SceneAsk, number: Int, isKept: Bool, problem: String?) {
         switch ask {
-        case .undo, .redo: hasOtherPage = true
+        case .undo, .redo, .propose: hasOtherPage = true
         default: if !isKept { hasOtherPage = true }
         }
         if let problem { failure = problem }
@@ -339,9 +378,13 @@ final class ModelDocument: Identifiable {
         guard number == asks else { return }
         if hasOtherPage {
             hasOtherPage = false
+            if page.items != items { revision += 1 }
+            // Also when something only moved.
+            isPictured = false
             let step = Snapshot(files: page.files.merging([page.start: ""]) { text, _ in text }, start: page.start, overrides: page.overrides)
             if step.files != files || step.start != project.start || step.overrides != project.overrides { apply(step) }
         }
+        items = page.items
         (canUndo, canRedo) = (page.canUndo, page.canRedo)
     }
 
@@ -436,7 +479,7 @@ final class ModelDocument: Identifiable {
     func saveNow() async {
         saving?.cancel()
         saving = nil
-        await asking?.value
+        _ = await asking?.value
         let before = written
         do {
             let copy = try await keeper.copy()

@@ -172,6 +172,7 @@ enum Demo {
                 guard try await enterRoom(in: app) else { return }
                 return print("demo ready: room-house in the room: \(app.isInRoom)") // lint: allow read by CI
             }
+            if view == "room-beside" { return try await placeBeside(in: app) }
             if ["room-gliding", "room-glided"].contains(view), let example = Example.with(id: "bearing-block") {
                 try await app.open(example)
                 await app.document?.settled()
@@ -490,6 +491,33 @@ enum Demo {
         await document.settled()
     }
 
+    /// What the assistant does when it is asked in the room to put a candlestick next to the dollhouse.
+    private static func placeBeside(in app: AppModel) async throws {
+        try await app.create(named: "Dollhouse")
+        app.document?.write(house)
+        await app.document?.settled()
+        guard try await enterRoom(in: app) else { return }
+        try await Task.sleep(for: .seconds(2))
+        var work = TurnWork(base: app.document?.revision ?? 0)
+        func call(_ what: String, _ input: JSONValue) async {
+            let result = await app.run(ToolCall(id: "demo", name: AgentTool.placeBeside.rawValue, input: input), work: &work, in: app.agent)
+            let lines = result.text.split(separator: "\n")
+            print("beside: \(what): \(result.failed ? "failed, " : "")\(lines.first ?? "")") // lint: allow read by CI
+        }
+        let candlestick = "color(\"#c9a24b\") { cylinder(r=26, h=6); cylinder(r=5, h=110); translate([0, 0, 104]) cylinder(r=14, h=8); }"
+        await call("a mistake", ["name": "Candlestick", "file": "candlestick.scad", "text": "cylinder(r=26", "side": "right", "gap": 40, "expecting": ""])
+        await call("next to it", ["name": "Candlestick", "file": "candlestick.scad", "text": .string(candlestick), "side": "right", "gap": 40, "expecting": ""])
+        await app.document?.undo()
+        print("beside: after one undo: \(app.document?.items.count ?? 0) and \(app.document?.files.count ?? 0) files") // lint: allow read by CI
+        await app.document?.redo()
+        await call("another", ["name": "Second candlestick", "file": "candlestick.scad", "side": "left", "gap": 20, "expecting": ""])
+        await call("moved", ["name": "Second candlestick", "beside": "Candlestick", "side": "front", "gap": 10, "expecting": ""])
+        await app.document?.settled()
+        print("beside: at the end: \(app.document?.items.count ?? 0) and \(app.document?.files.count ?? 0) files") // lint: allow read by CI
+        try await Task.sleep(for: .seconds(1))
+        print("demo ready: room-beside in the room: \(app.isInRoom)") // lint: allow read by CI
+    }
+
     /// Put the arm on the simulator's floor and work it as hands and ARKit would. Its foot has to stay where it is unless
     /// a finger or the floor moves it.
     private static func standInRoom(in app: AppModel) async throws {
@@ -525,6 +553,16 @@ enum Demo {
         show()
         pass(0.5)
         report("arm swung out")
+        let zero = room.zero
+        if let document = app.document, let arm = document.items.first {
+            let candlestick = ScenePlacing.Thing.new(name: "Candlestick", path: "candlestick.scad", text: "translate([0, 0, -30]) cylinder(r=20, h=150);")
+            _ = await document.place(ScenePlacing(thing: candlestick, beside: arm.item, side: .left, gap: 30))
+            await document.settled()
+        }
+        show()
+        pass(1)
+        report("candlestick beside")
+        print("room: \(app.document?.items.count ?? 0) things, and the arm moved \(Int((simd_distance(room.zero, zero) * 1_000).rounded())) mm") // lint: allow read by CI
         camera.floorHeight = floor - 0.02
         pass(2)
         report("floor found 20 mm lower")

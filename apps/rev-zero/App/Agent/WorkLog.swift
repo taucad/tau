@@ -102,6 +102,7 @@ extension AgentTool {
         case .pinProject: "Arranged your projects"
         case .writeModel, .writeExactModel, .writeFeatures: "Built the model"
         case .writeAssembly: "Put the parts together"
+        case .placeBeside: "Put it in its place"
         case .editModel: "Changed the model"
         case .lookUpLibrary: "Looked up how to make it"
         case .setParameters: "Adjusted sizes"
@@ -129,6 +130,7 @@ extension AgentTool {
             input["values"]?.array?.compactMap { value in
                 value["name"]?.string.map { "\($0) = \(value["value"]?.string ?? value["value"]?.number.map { "\($0)" } ?? "")" }
             }.joined(separator: "\n")
+        case .placeBeside: input["name"]?.string
         case .lookUpLibrary: input["query"]?.string
         case .readModel: input["file"]?.string
         case .lookAtModel: input["expecting"]?.string

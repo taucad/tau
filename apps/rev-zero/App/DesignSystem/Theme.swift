@@ -8,7 +8,7 @@ enum Theme {
     /// What is written on the accent. The system would write white, which is lost on a white button.
     static let onAccent = Color("OnAccent")
     /// A switch that is on. Its knob is white, so on dark it is grey where the accent would be white.
-    static let switchOn = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.62, alpha: 1) : .black })
+    static let switchOn = Color(uiColor: UIColor { @Sendable traits in traits.userInterfaceStyle == .dark ? UIColor(white: 0.62, alpha: 1) : .black })
     static let canvas = Color("Canvas")
     static let card = Color("Card")
     /// Behind what the person said: a shade of Tau's teal.
@@ -35,7 +35,9 @@ enum Theme {
     /// How strong each is, `core/src/protocol/style.rs` says.
     private nonisolated static func ink(_ shade: Shade) -> Color {
         let (usual, more) = (shadeStrength(of: shade, hasMoreContrast: false), shadeStrength(of: shade, hasMoreContrast: true))
-        return Color(uiColor: UIColor { UIColor(white: $0.userInterfaceStyle == .dark ? 1 : 0, alpha: $0.accessibilityContrast == .high ? more : usual) })
+        return Color(uiColor: UIColor { @Sendable traits in
+            UIColor(white: traits.userInterfaceStyle == .dark ? 1 : 0, alpha: traits.accessibilityContrast == .high ? more : usual)
+        })
     }
 
     /// Every measure of a conversation and of the card to write in. The core has them, with proofs of what holds between them.

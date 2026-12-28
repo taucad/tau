@@ -100,7 +100,8 @@ enum Styles {
 
     private static func color(_ shades: Shades) -> Color {
         let (light, dark) = (UIColor(shade: shades.light), UIColor(shade: shades.dark))
-        return Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? dark : light })
+        // SwiftUI asks for the colour on its drawing thread, where a closure of the main actor stops the app.
+        return Color(uiColor: UIColor { @Sendable traits in traits.userInterfaceStyle == .dark ? dark : light })
     }
 }
 

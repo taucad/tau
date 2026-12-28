@@ -118,7 +118,7 @@ const directoryHarness = vi.hoisted(() => ({
   outage: undefined as string | undefined,
   refusal: 'offline',
   /** Targets each listing answers, shifted one per call so a retry can differ. */
-  listings: [] as Array<readonly unknown[]>,
+  listings: [] as Array<readonly unknown[] | Promise<readonly unknown[]>>,
   calls: 0,
   /** Whether the last listing lost a source, as the real module records it. */
   incomplete: false,
@@ -593,6 +593,27 @@ describe('useCadAgentConfig', () => {
       });
       unmount();
       expect(shellHarness.listeners.size).toBe(0);
+    });
+
+    it('should keep the newer listing when the older one answers after it', async () => {
+      const older = Promise.withResolvers<readonly unknown[]>();
+      directoryHarness.listings = [older.promise, [host('Model 2')]];
+      const { result } = renderHook(() => useAgentHostPlacements());
+      act(() => {
+        for (const listener of shellHarness.listeners) {
+          listener();
+        }
+      });
+      await waitFor(() => {
+        expect(result.current.targets).toEqual([host('Model 2')]);
+      });
+
+      await act(async () => {
+        older.resolve([host('Model 1')]);
+        await older.promise;
+      });
+
+      expect(result.current.targets).toEqual([host('Model 2')]);
     });
   });
 

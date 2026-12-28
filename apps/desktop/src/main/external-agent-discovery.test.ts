@@ -300,6 +300,49 @@ describe('createExternalAgentDiscovery', () => {
     expect(listed[0]?.models.map(({ id }) => id)).toEqual(['fable', 'fable[1m]']);
   });
 
+  it.each([
+    {
+      case: 'refreshes run nine minutes apart, so three of them span under thirty minutes',
+      refreshes: [
+        { minute: 9, isListed: false },
+        { minute: 18, isListed: false },
+        { minute: 27, isListed: false },
+      ],
+    },
+    {
+      case: 'a refresh between two counted ones lists it again',
+      refreshes: [
+        { minute: 10, isListed: false },
+        { minute: 20, isListed: false },
+        { minute: 21, isListed: true },
+        { minute: 30, isListed: false },
+      ],
+    },
+  ])('should keep a missing model when $case', async ({ refreshes }) => {
+    const harness = createHarness();
+    const full = [
+      { id: 'fable', name: 'Fable' },
+      { id: 'fable[1m]', name: 'Fable (1M context)' },
+    ];
+    const initial = harness.discovery.list();
+    await harness.settle({ agents: [{ ...adapterFor('claude'), models: full }], refused: [] });
+    await initial;
+
+    let elapsed = 0;
+    for (const { minute, isListed } of refreshes) {
+      harness.advance((minute - elapsed) * 60_000);
+      elapsed = minute;
+      // oxlint-disable-next-line no-await-in-loop -- one refresh at a time.
+      await harness.discovery.list();
+      const models = isListed ? full : [full[0]!];
+      // oxlint-disable-next-line no-await-in-loop -- one refresh at a time.
+      await harness.settle({ agents: [{ ...adapterFor('claude'), models }], refused: [] });
+    }
+
+    const listed = await harness.discovery.list();
+    expect(listed[0]?.models.map(({ id }) => id)).toEqual(['fable', 'fable[1m]']);
+  });
+
   it('should refresh on request without waiting for a listing, and say when the answer changed', async () => {
     const harness = createHarness();
     const answer = (name: string): AcpAgentDiscovery => ({

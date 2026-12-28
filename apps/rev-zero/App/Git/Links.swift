@@ -70,7 +70,7 @@ final class Links {
         let place = try await GitHubVersion.find(link.repository, token: token)
         let reader = try await place.read(link.version, folder: link.folder)
         if let finding = reader.tree()?.findings.first { throw LinkError.obstructed(finding) }
-        let start = try reader.start()
+        let start = try reader.start(picked: nil)
         guard let entry = start.entry else { throw LinkError.noModel }
         var project = Project(name: start.name ?? link.folder.split(separator: "/").last.map(String.init) ?? place.address.name)
         project.start = entry

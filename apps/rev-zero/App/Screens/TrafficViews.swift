@@ -67,7 +67,7 @@ private struct ArcLine: View {
             .frame(maxWidth: .infinity, minHeight: Theme.talk.sessionsNear, alignment: isPersons ? .trailing : .leading)
             .background(alignment: isPersons ? .trailing : .leading) {
                 Arc(side: side, isMirrored: isPersons)
-                    .stroke(Color.primary.opacity(0.4), style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
+                    .stroke(Theme.branch, style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
                     .frame(width: Theme.talk.arcEnd)
                     .accessibilityHidden(true)
             }

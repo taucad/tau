@@ -51,7 +51,7 @@ struct PhotoDrawer: View {
             let top = min(max(pulled ?? low, 120), tall)
             // It leaves the edges of the screen on the way up, and meets them there.
             let margin = Self.edge * (1 - min(max((top - low) / (tall - low), 0), 1))
-            let shape = RoundedRectangle(cornerRadius: 40, style: .continuous)
+            let shape = RoundedRectangle(cornerRadius: Theme.screenRadius, style: .continuous)
             let width = max(space.size.width - 2 * margin, 0)
             let height = max(top + space.safeAreaInsets.bottom - margin, 0)
             ZStack {

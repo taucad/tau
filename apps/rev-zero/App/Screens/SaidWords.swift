@@ -144,6 +144,6 @@ private nonisolated struct SessionLabels: TextRenderer {
     }
 
     private func fill(_ label: CGRect, in context: GraphicsContext) {
-        context.fill(Path(roundedRect: label, cornerRadius: label.height / 2), with: .color(.primary.opacity(0.1)))
+        context.fill(Path(roundedRect: label, cornerRadius: label.height / 2), with: .color(Theme.label))
     }
 }

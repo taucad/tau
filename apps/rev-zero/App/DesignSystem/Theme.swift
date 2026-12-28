@@ -20,12 +20,23 @@ enum Theme {
     /// The disc behind that tick.
     static let taskMarkFill = Color("TaskMarkFill")
     /// The project list beside a model: a shade below the canvas.
-    static let side = Color.primary.opacity(0.03)
-    static let warning = Color.orange
+    static let side = ink(.side)
+    /// Something is wrong or waits for the person. The same colour as the words that say so.
+    static let warning = Tone.problem.color(.standard)
     /// Behind a small button on a card.
-    static let fill = Color.primary.opacity(0.06)
+    static let fill = ink(.fill)
     /// The hairline around a card that floats.
-    static let line = Color.primary.opacity(0.12)
+    static let line = ink(.edge)
+    /// Behind a name inside a sentence.
+    static let label = ink(.label)
+    /// A line that says something by itself, such as what came of a message.
+    static let branch = ink(.branch)
+
+    /// How strong each is, `core/src/protocol/style.rs` says.
+    private static func ink(_ shade: Shade) -> Color {
+        let (usual, more) = (shadeStrength(of: shade, hasMoreContrast: false), shadeStrength(of: shade, hasMoreContrast: true))
+        return Color(uiColor: UIColor { UIColor(white: $0.userInterfaceStyle == .dark ? 1 : 0, alpha: $0.accessibilityContrast == .high ? more : usual) })
+    }
 
     /// Every measure of a conversation and of the card to write in. The core has them, with proofs of what holds between them.
     nonisolated static let talk = spacing()
@@ -33,7 +44,11 @@ enum Theme {
     static let pad: CGFloat = 16
     /// Between neighbouring things.
     static let gap: CGFloat = 12
-    static let cardRadius = CGFloat(talk.cardRadius)
+    /// Corners, by what they are the corners of (`Corner` in the core). One inside another is the outer less the distance.
+    static let screenRadius = CGFloat(corner(of: .screen))
+    static let cardRadius = CGFloat(corner(of: .card))
+    static let rowRadius = CGFloat(corner(of: .row))
+    static let pictureRadius = CGFloat(corner(of: .picture))
     /// The assistant's bar on a wide screen, where the whole width would be a long way to look.
     static let barWidth: CGFloat = 640
     /// The project list beside a model. `columns` in the core counts on it.

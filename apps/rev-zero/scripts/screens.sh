@@ -72,9 +72,9 @@ take() {
   # the transition.
   for _ in $(seq "$patience"); do
     grep -q '^demo ' "$log" 2> /dev/null && break
-    # A page that should be at rest: the calls of each of its threads say what goes on.
-    if grep -q '^page: busy' "$log" 2> /dev/null && [[ ! -e "$log.calls.txt" ]]; then
-      sample "${started##* }" 2 -file "$log.calls.txt" > /dev/null 2>&1 || touch "$log.calls.txt"
+    # A page that should be at rest, or the way to one: the calls of each of its threads say what goes on.
+    if grep -qE '^(page: busy|leaving: once more)' "$log" 2> /dev/null && [[ ! -e "$log.calls.txt" ]]; then
+      sample "${started##* }" 5 -file "$log.calls.txt" > /dev/null 2>&1 || touch "$log.calls.txt"
     fi
     sleep 0.5
   done

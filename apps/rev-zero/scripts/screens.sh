@@ -70,7 +70,14 @@ take() {
   started="$(SIMCTL_CHILD_GITHUB_TOKEN="$token" xcrun simctl launch --terminate-running-process --stdout="$PWD/$log" --stderr="$PWD/$log" "$device" "$bundle" --demo "$view" ${shape:+--shape "$shape"})" || return 2
   # The app says when the view is ready, which takes a stalled machine over half a minute. The wait after it is for
   # the transition.
-  for _ in $(seq "$patience"); do grep -q '^demo ' "$log" 2> /dev/null && break; sleep 0.5; done
+  for _ in $(seq "$patience"); do
+    grep -q '^demo ' "$log" 2> /dev/null && break
+    # A page that should be at rest: the calls of each of its threads say what goes on.
+    if grep -q '^page: busy' "$log" 2> /dev/null && [[ ! -e "$log.calls.txt" ]]; then
+      sample "${started##* }" 2 -file "$log.calls.txt" > /dev/null 2>&1 || touch "$log.calls.txt"
+    fi
+    sleep 0.5
+  done
   ready=$((SECONDS - began))
   sleep 2
   xcrun simctl io "$device" screenshot "$out/$prefix$view-$look.png" > /dev/null || return 2
@@ -162,7 +169,7 @@ said() {
     # A page of pictures that stand still costs next to nothing.
     projects)
       grep '^page: ' "$log" || true
-      awk '/^page: / { ok = $2 <= 10 } END { exit !ok }' "$log"
+      grep -q '^page: at rest' "$log"
       ;;
     # A project flies from its row to the viewer. Nothing is empty in between, one that was left lately has its model at
     # once, and the last tap wins.

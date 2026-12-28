@@ -42,8 +42,8 @@ fragment float2 sky_fragment(SkyOut in [[stage_in]]) { return float2(in.height, 
 /// Some rows of the grid's picture (Sky.h).
 kernel void sky_fill(texture2d<float> atlas [[texture(0)]], texture2d<float, access::write> cells [[texture(1)]],
                      constant Sky &sky [[buffer(0)]], constant SkyGrid &grid [[buffer(1)]], constant uint &first [[buffer(2)]],
-                     uint2 thread [[thread_position_in_grid]]) {
-    uint2 at = thread + uint2(0, first);
+                     uint2 slot [[thread_position_in_grid]]) {
+    uint2 at = slot + uint2(0, first);
     float4 point = sky_cell(at, grid);
     if (point.w > 0) cells.write(sky_missing(atlas, sky, point.xyz), at);
 }
@@ -51,8 +51,8 @@ kernel void sky_fill(texture2d<float> atlas [[texture(0)]], texture2d<float, acc
 /// Some rows of the shadow on the floor, from 0 for none to 1. `size` is half the picture's, in millimetres.
 kernel void sky_shadow(texture2d<float> atlas [[texture(0)]], texture2d<float, access::write> shadow [[texture(1)]],
                        constant Sky &sky [[buffer(0)]], constant float2 &size [[buffer(1)]], constant uint &first [[buffer(2)]],
-                       uint2 thread [[thread_position_in_grid]]) {
-    uint2 at = thread + uint2(0, first);
+                       uint2 slot [[thread_position_in_grid]]) {
+    uint2 at = slot + uint2(0, first);
     float2 place = (float2(at) + 0.5) / float2(shadow.get_width(), shadow.get_height()) * 2 - 1;
     // Fades out before the picture ends.
     float2 edge = 1 - smoothstep(0.6, 1.0, abs(place));

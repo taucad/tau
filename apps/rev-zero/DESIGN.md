@@ -173,7 +173,7 @@ The system's own secondary grey is not used: measured on a phone it had 2.9 to 3
 
 - Motion answers a touch and shows where something came from or went. Use `Theme.quick`.
 - Nothing moves on its own except signs of real work, such as the voice bars, the progress line and the model changing, and the models in the project list and the parts of an assembly in their panel, which turn slowly so that every side can be seen. They rest after a minute, and stand still with Reduce Motion and in Low Power Mode.
-- On the pages of projects and examples every model stands still. One turns while a finger or a pointer is on it, and on the card that a hold makes of it, and goes back to its first side when it is let go. With Reduce Motion it does not turn.
+- On the pages of projects and examples every model stands still. The one that was touched last turns, also after the finger has gone, until another is touched or the page is left or covered. One that a pointer is on turns meanwhile. With Reduce Motion it does not turn.
 - A value under a finger follows it with no animation at all. A whole screen under a finger keeps the finger's speed when it is let go, comes to rest with `Theme.slide`, and can be caught again on its way.
 - A model glides from one build to the next and never jumps. What has no counterpart fades.
 - With Reduce Motion, things fade instead of travelling.
@@ -332,8 +332,8 @@ What passes between sessions has one of three forms (`passed_place`), also when 
 
 Names on one arc belong together, so 8 points lie between them (`SESSIONS_BETWEEN`), and the line beside them is one line without marks where the rows meet. Each name can be tapped over the whole width, 28 points high, which is the least that Apple allows.
 
-- The page of all sessions lies between the project and one session, on every way there. The way back leads from a session to the page, and from the page to where the person was. On a wide screen it stands beside the model, and at the left while a session is open.
-- It has a heading for each mark, and a session is under the one of its most unresolved part. A dot says that there is something new. What is resolved is folded.
+- The page of all sessions lies between the project and one session, on every way there. The way back leads from a session to the page, and from the page to where the person was. On a wide screen it stands beside the model, and at the left while a session is open. A jump past some of these pages, such as from the conversation to a worker of a thread, is one slide, and the way back still leads through each of them.
+- It has a heading for each mark, and a session is under the one of its most unresolved part. A dot says that there is something new. What is resolved is folded, and so is what the project remembers, because the sessions need it more often than the person does.
 - No screen shows what a tool was given. Each tool has its words in `words(for:)`, or the app does not build, and a tap leads to the session or unfolds what was said.
 
 ### Questions

@@ -201,13 +201,14 @@ said() {
       grep '^page: ' "$log" || true
       grep -q '^page: at rest' "$log"
       ;;
-    # One model turns under a finger, and nothing is drawn once it is let go. A picture
+    # The model that was touched last turns, and nothing is drawn once the page is covered. A picture
     # may take the main thread no longer than a screen shows it, at 120 a second.
     turning)
       grep '^spin: ' "$log" || true
       awk '/^spin: seen after/ { ok = $4 < 5000 && $6 > 10 && $13 <= 8000 } END { exit !ok }' "$log" \
         && grep -Eq '^spin: the next one after [0-9]+ ms, first gone: true$' "$log" \
-        && grep -Fxq 'spin: at rest: true, 0 pictures drawn' "$log"
+        && grep -Fxq 'spin: goes on: true' "$log" \
+        && grep -Fxq 'spin: covered, at rest: true, 0 pictures drawn' "$log"
       ;;
     # A project from the list. The screen is never empty and never comes back with the old model, and the last tap wins.
     list-tapped)
@@ -247,6 +248,8 @@ said() {
     threads-silent) grep '^threads: ' "$log" || true; grep -Eq '^threads: answers: ([2-9]), by the app: \1, blank: 0$' "$log" ;;
     threads-gathered | threads-marks | threads-search | threads-failed | threads-stopped | threads-unfinished | threads-news) grep '^threads: ' "$log" || true; grep -Fxq 'threads: messages that went by title: 3' "$log" ;;
     threads-lost | threads-steps) grep '^threads: ' "$log" || true; grep -Fxq 'threads: lost: 1, step: A message did not arrive' "$log" ;;
+    # From the conversation to a worker of a thread: one slide, and the way back leads through both pages between.
+    threads-hop) grep '^hop: ' "$log" || true; grep -Fxq 'hop: screens 1, 4, slides 1, back to Clasp, all, the project' "$log" ;;
     # A thread is in every place where it can stand.
     threads-*) grep -Fxq 'threads: Waiting on you: Lid; Working: Clasp; Idle: Base; Resolved: Feet; Memory: Wall and floor' "$log" ;;
     # What was read in an answer: its bubbles, and in each the blocks with their depth and mark.
@@ -368,7 +371,7 @@ said() {
 if wants phone; then
   views light welcome projects preview sidebar examples examples-held examples-tapped model plain composer photos models effort kernels teams selection quick command away paused offer reply reply-parameters reply-conversation talk talk-working working working-parameters working-conversation working-typing working-waiting follow parameters parts conversation settings settings-usage settings-assistant settings-models settings-account settings-privacy settings-about settings-signatures project-general project-setup project-usage permission credit no-credit refused licences threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved threads-working threads-paused "${downloads[@]}"
   views light composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft threads-pictures threads-forwarded threads-previous
-  views light threads-started threads-silent threads-gathered threads-lost threads-steps threads-marks threads-search threads-failed threads-stopped threads-unfinished threads-news
+  views light threads-hop threads-started threads-silent threads-gathered threads-lost threads-steps threads-marks threads-search threads-failed threads-stopped threads-unfinished threads-news
   views light questions-open questions-answered questions-opened questions-agent questions-forwarded questions-passed questions-own
   views light working-list
 fi

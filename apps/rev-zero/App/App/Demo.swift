@@ -591,7 +591,8 @@ enum Demo {
         if app.peek == nil { print("demo failed: \(piece.name) was not picked up") } // lint: allow read by CI
     }
 
-    /// One tile is touched and let go, and another is touched while the first goes back. Then nothing may be drawn.
+    /// One tile is touched, then another, which goes on turning, also after a pointer was on the first. Once something covers
+    /// the page nothing may be drawn.
     private static func turnTile(in app: AppModel) async throws {
         let spinner = app.spinner
         guard let surface = spinner.surface, app.projects.count > 1 else { throw AppError.noGraphics }
@@ -609,15 +610,23 @@ enum Demo {
         try await Task.sleep(for: .seconds(2))
         let (pictures, seconds) = (surface.drawn.pictures - before.pictures, surface.drawn.seconds - before.seconds)
         print("spin: seen after \(first) ms, \(pictures) pictures in 2 s, main thread \(Int(seconds / Double(max(pictures, 1)) * 1_000_000)) us each") // lint: allow read by CI
-        spinner.letGo(one)
         spinner.touch(other)
         let second = try await seen(other)
         print("spin: the next one after \(second) ms, first gone: \(!spinner.shows(one))") // lint: allow read by CI
-        spinner.letGo(other)
-        try await Task.sleep(for: .seconds(2))
+        spinner.point(at: one, true)
+        _ = try await seen(one)
+        spinner.point(at: one, false)
+        _ = try await seen(other)
+        let begin = surface.drawn.pictures
+        try await Task.sleep(for: .seconds(3))
+        print("spin: goes on: \(spinner.shows(other) && surface.drawn.pictures - begin > 15)") // lint: allow read by CI
+        app.showsSettings = true
+        try await Task.sleep(for: .seconds(1))
         let rest = surface.drawn.pictures
         try await Task.sleep(for: .seconds(1))
-        print("spin: at rest: \(spinner.shown == nil), \(surface.drawn.pictures - rest) pictures drawn") // lint: allow read by CI
+        print("spin: covered, at rest: \(spinner.shown == nil), \(surface.drawn.pictures - rest) pictures drawn") // lint: allow read by CI
+        app.showsSettings = false
+        try await Task.sleep(for: .seconds(1))
         // For the photograph.
         spinner.touch(one)
         _ = try await seen(one)

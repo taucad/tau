@@ -69,7 +69,8 @@ struct HomeScreen: View {
     }
 
     private var screen: some View {
-        NavigationStack {
+        // Where there is room beside the model, sessions stand there and are no screens.
+        NavigationStack(path: Binding(get: { shares.isPanelBeside ? [] : app.sessionScreens }, set: { if !shares.isPanelBeside { app.sessionScreens = $0 } })) {
             Group {
                 if let document = app.document {
                     ProjectScreen(document: document).id(document.id)
@@ -84,6 +85,7 @@ struct HomeScreen: View {
                     NewProject().id(ObjectIdentifier(app.agent))
                 }
             }
+            .modifier(SessionScreens())
             .toolbar {
                 if !isWide || !showsList {
                     ToolbarItem(placement: .topBarLeading) {

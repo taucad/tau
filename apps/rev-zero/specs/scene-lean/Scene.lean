@@ -15,7 +15,7 @@ Ids are content addresses: `U : Id → Event` is the universe of every event tha
 two events. That is the model's form of the assumption that the hash has no collisions among the events of a
 project. A replica holds a finite set of ids (a list read up to membership).
 
-The theorems of this file are the laws the blueprint cites as H1–H44 (history; the number H37 is not used) and
+The theorems of this file are the laws the blueprint cites as H1–H45 (history; the number H37 is not used) and
 are stated for every universe and every set, so they hold for any number of devices, agents, branches and any
 order of arrival.
 -/
@@ -1099,8 +1099,8 @@ def staleReads (rd : List Id → Key → Val) (S : List Id) (rs : List (Key × V
 /-- The device's answer to a proposal, and to going back or taking an alternative in. -/
 inductive Verdict where
   | lands
-  /-- Allowed, and nothing needed writing: no event is made. Only what the device works out itself can end so
-  (going back, taking in); a proposal that writes nothing is malformed. -/
+  /-- Allowed, and nothing needed writing: no event is made. A proposal ends so when every value it asks for is there
+  already; one that names nothing to write is malformed. -/
   | unchanged
   | malformed
   | notAllowed
@@ -1589,19 +1589,39 @@ theorem wellFormed_iff {S B : List Id} {rs ws : List (Key × Val)} :
   simp only [wellFormed, Bool.and_eq_true, Bool.not_eq_true', List.isEmpty_eq_false_iff, decide_eq_true_eq,
     validB_iff, List.all_eq_true, List.contains_iff_mem, and_assoc]
 
+/-- What a proposal that is granted writes: each register that it gives another value than its author saw there. A
+value that is there already is no change, so no press of Undo finds a step that changed nothing. -/
+def newWrites (rs ws : List (Key × Val)) : List (Key × Val) := ws.filter (fun w => !rs.contains w)
+
 /-- The device's answer to a proposal to a view that is at `S` now, which says it read `rs` and writes `ws`. It
 is decided by what it read alone. The base `B` it names is only checked to be a version of the view: the answer
 says what was touched since then (`touchedSince`), and no value is taken from it. -/
 def decideProposal (allowed closed : Bool) (S B : List Id) (rs ws : List (Key × Val)) : Verdict :=
-  verdict (read U) (wellFormed U S B rs ws) allowed closed S rs
+  match verdict (read U) (wellFormed U S B rs ws) allowed closed S rs with
+  | .lands => if newWrites rs ws = [] then .unchanged else .lands
+  | refused => refused
 
 /-- **H42 Nothing is overwritten unseen.** A proposal lands exactly when it is well formed, its author may write in
-the view now, the view is open, and everything it read still reads as the value it recorded. -/
+the view now, the view is open, everything it read still reads as the value it recorded, and it asks for a value
+that is not there already. -/
 theorem decideProposal_lands {allowed closed : Bool} {S B : List Id} {rs ws : List (Key × Val)} :
     decideProposal U allowed closed S B rs ws = .lands ↔
-      wellFormed U S B rs ws = true ∧ allowed = true ∧ closed = false ∧ ∀ p ∈ rs, read U S p.1 = p.2 := by
+      wellFormed U S B rs ws = true ∧ allowed = true ∧ closed = false ∧ (∀ p ∈ rs, read U S p.1 = p.2) ∧
+        newWrites rs ws ≠ [] := by
   unfold decideProposal
-  exact verdict_lands
+  constructor
+  · intro h
+    split at h
+    · rename_i hv
+      obtain ⟨a, b, c, d⟩ := verdict_lands.mp hv
+      refine ⟨a, b, c, d, ?_⟩
+      intro hn
+      simp [hn] at h
+    · rename_i hv
+      exact absurd h hv
+  · rintro ⟨a, b, c, d, e⟩
+    rw [verdict_lands.mpr ⟨a, b, c, d⟩]
+    simp [e]
 
 /-- **H42** When a proposal lands, every register it writes reads, in the view it lands on, as a value its author
 recorded for it. So a value that somebody changed after the author read it is never replaced: the proposal says
@@ -1609,7 +1629,7 @@ what it saw there, and that is compared like every other read. A proposal that l
 theorem proposal_writes_seen {allowed closed : Bool} {S B : List Id} {rs ws : List (Key × Val)}
     (h : decideProposal U allowed closed S B rs ws = .lands) {w : Key × Val} (hw : w ∈ ws) :
     (w.1, read U S w.1) ∈ rs := by
-  obtain ⟨hf, _, _, hr⟩ := (decideProposal_lands U).mp h
+  obtain ⟨hf, _, _, hr, _⟩ := (decideProposal_lands U).mp h
   obtain ⟨_, _, hin, _, _⟩ := (wellFormed_iff U).mp hf
   obtain ⟨q, hq, hk⟩ := List.mem_map.mp (hin w hw)
   have hv := hr q hq
@@ -1636,8 +1656,84 @@ theorem decideProposal_base {allowed closed : Bool} {S B B' : List Id} {rs ws : 
 and there is at least one. -/
 theorem decideProposal_outOfDate {allowed closed : Bool} {S B : List Id} {rs ws : List (Key × Val)}
     {changed : List Key} (h : decideProposal U allowed closed S B rs ws = .outOfDate changed) :
-    changed ≠ [] ∧ ∀ k, k ∈ changed ↔ ∃ v, (k, v) ∈ rs ∧ read U S k ≠ v :=
-  verdict_outOfDate h
+    changed ≠ [] ∧ ∀ k, k ∈ changed ↔ ∃ v, (k, v) ∈ rs ∧ read U S k ≠ v := by
+  unfold decideProposal at h
+  split at h
+  · split at h <;> cases h
+  · exact verdict_outOfDate h
+
+theorem lookup_newWrites (rs ws : List (Key × Val)) (hn : (ws.map Prod.fst).Nodup) (k : Key) :
+    (newWrites rs ws).lookup k = (ws.lookup k).filter (fun v => !rs.contains (k, v)) := by
+  induction ws with
+  | nil => rfl
+  | cons w ws ih =>
+    obtain ⟨j, v⟩ := w
+    simp only [List.map_cons, List.nodup_cons] at hn
+    have ih := ih hn.2
+    have hcons : newWrites rs ((j, v) :: ws) =
+        if rs.contains (j, v) = true then newWrites rs ws else (j, v) :: newWrites rs ws := by
+      unfold newWrites
+      rw [List.filter_cons]
+      cases rs.contains (j, v) <;> rfl
+    rw [hcons]
+    by_cases hj : k = j
+    · subst hj
+      have hnone : ws.lookup k = none := by
+        cases hl : ws.lookup k with
+        | none => rfl
+        | some x => exact absurd (mem_keys_of_lookup hl) hn.1
+      rw [hnone] at ih
+      cases hc : rs.contains (k, v)
+      · simp only [Bool.false_eq_true, ↓reduceIte, List.lookup_cons, beq_self_eq_true, Option.filter, hc,
+          Bool.not_false]
+      · simp only [↓reduceIte, ih, List.lookup_cons, beq_self_eq_true, Option.filter, hc, Bool.not_true,
+          Bool.false_eq_true]
+    · have hb : (k == j) = false := by simpa using hj
+      cases hc : rs.contains (j, v)
+      · simp only [Bool.false_eq_true, ↓reduceIte, List.lookup_cons, hb, ih]
+      · simp only [↓reduceIte, List.lookup_cons, hb, ih]
+
+/-- **H45 A value that is there already is no change.** When a proposal is granted, one change on top of the view that
+writes only `newWrites` makes every register the proposal names read as it asked, and every other register reads as
+before. So what is left out is missed by nobody. -/
+theorem newWrites_exact {S B : List Id} {rs ws : List (Key × Val)} (hf : wellFormed U S B rs ws = true)
+    (hr : ∀ p ∈ rs, read U S p.1 = p.2) (hC : Closed U S) {c : Id} (hc : c ∉ S)
+    (hd : ∀ i ∈ S, (U i).depth < (U c).depth) (hb : WritesAs U c (newWrites rs ws)) (k : Key) :
+    read U (c :: S) k = (ws.lookup k).getD (read U S k) := by
+  obtain ⟨_, hn, _, _, _⟩ := (wellFormed_iff U).mp hf
+  rw [read_after_change U hC hc hb.1 hd k, hb.2 k, lookup_newWrites rs ws hn k]
+  cases hl : ws.lookup k with
+  | none => rfl
+  | some v =>
+    by_cases hm : (k, v) ∈ rs
+    · simp [Option.filter, hm, hr (k, v) hm]
+    · simp [Option.filter, hm]
+
+/-- **H45** And the answer is "unchanged" exactly when the proposal is granted and everything it asks for is there. -/
+theorem decideProposal_unchanged {allowed closed : Bool} {S B : List Id} {rs ws : List (Key × Val)} :
+    decideProposal U allowed closed S B rs ws = .unchanged ↔
+      wellFormed U S B rs ws = true ∧ allowed = true ∧ closed = false ∧ (∀ p ∈ rs, read U S p.1 = p.2) ∧
+        ∀ w ∈ ws, w ∈ rs := by
+  have he : newWrites rs ws = [] ↔ ∀ w ∈ ws, w ∈ rs := by
+    simp [newWrites, List.filter_eq_nil_iff]
+  unfold decideProposal
+  rw [← he]
+  constructor
+  · intro h
+    split at h
+    · rename_i hv
+      obtain ⟨a, b, c, d⟩ := verdict_lands.mp hv
+      refine ⟨a, b, c, d, ?_⟩
+      apply Classical.byContradiction
+      intro hn
+      simp [hn] at h
+    · exfalso
+      unfold verdict at h
+      repeat' split at h
+      all_goals cases h
+  · rintro ⟨a, b, c, d, e⟩
+    rw [verdict_lands.mpr ⟨a, b, c, d⟩]
+    simp [e]
 
 /-- The answer to taking an alternative in with care. Malformed when the ask could never be right, whoever made
 it: `formed` is false for taking the main view in.
@@ -2378,6 +2474,9 @@ end Scene
 #print axioms Scene.proposal_writes_seen
 #print axioms Scene.decideProposal_base
 #print axioms Scene.decideProposal_outOfDate
+#print axioms Scene.lookup_newWrites
+#print axioms Scene.newWrites_exact
+#print axioms Scene.decideProposal_unchanged
 #print axioms Scene.careVerdict_order
 #print axioms Scene.careVerdict_lands
 #print axioms Scene.careVerdict_unchanged

@@ -404,10 +404,11 @@ enum DemoTeam {
             await app.pause(id)
             print("paused: \(paused), then \(resumed), then \(team.status(of: clasp))") // lint: allow read by CI
             open("Clasp")
-                case "threads-list": app.showSessions()
+        case "threads-list": app.showSessions()
         case "threads-open": open("Lid")
         case "threads-working": open("Clasp")
         case "threads-nested": open("Spring")
+        case "threads-hop": await DemoHop.run(in: app) { open("Spring") }
         case "threads-messages", "threads-message":
             open("Clasp")
             try await Task.sleep(for: .seconds(1))

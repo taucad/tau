@@ -55,7 +55,12 @@ struct Talk<Now: View>: View {
     @ViewBuilder private func view(of part: TalkPart) -> some View {
         switch part.content {
         case .words(let entry): words(entry)
-        case .answer(let words): SaidWords(words: words).bubble(Theme.assistantBubble)
+        case .answer(let words):
+            VStack(alignment: .leading, spacing: Theme.talk.within) {
+                ForEach(Array(SaidGroup.all(in: words.withoutHalfLink).enumerated()), id: \.offset) { _, group in
+                    SaidWords(group: group).bubble(Theme.assistantBubble)
+                }
+            }
         case .pictures(let count):
             Label(count == 1 ? "1 picture" : "\(count) pictures", systemImage: "photo")
                 .font(.footnote).foregroundStyle(.secondary)
@@ -159,22 +164,26 @@ struct FoldedWords: View {
     }
 }
 
-/// A finished answer. A long hold on it says what wrote it, and copies or reports it.
+/// A finished answer, with a bubble for each group of it. A long hold says what wrote it, and copies or reports all of it.
 private struct Answer: View {
     let entry: ChatEntry
     @Environment(AppModel.self) private var app
     @Environment(\.openURL) private var openURL
 
     var body: some View {
-        SaidWords(words: entry.text)
-            .filled(Theme.assistantBubble)
-            .contextMenu { // NATIVE
-                Section(author) {
-                    Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = entry.text.withoutSessionLinks }
-                    Button("Report", systemImage: "flag", action: report)
-                }
+        VStack(alignment: .leading, spacing: Theme.talk.within) {
+            ForEach(Array(SaidGroup.all(in: entry.text).enumerated()), id: \.offset) { _, group in
+                SaidWords(group: group)
+                    .filled(Theme.assistantBubble)
+                    .contextMenu { // NATIVE
+                        Section(author) {
+                            Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = entry.text.withoutSessionLinks }
+                            Button("Report", systemImage: "flag", action: report)
+                        }
+                    }
+                    .placed()
             }
-            .placed()
+        }
     }
 
     /// Tells Tau about an answer that is wrong or offensive, in a mail the person reads and sends. App Review asks for a

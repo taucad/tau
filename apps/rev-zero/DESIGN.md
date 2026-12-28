@@ -231,7 +231,8 @@ In Rev0:
 - What sessions wrote to each other is one grey line that says from whom and to whom, however many messages there were. A tap opens them in a drawer: which way each went, when, and its first lines.
 - Long words show their first lines, the last one fading, with "Show more". Never fold what would only hide a line.
 - The sessions a message went to or came from hang on it by an arc. One is named, several are counted, and a tap opens the session or the list.
-- A session that is named in an answer is a small label, and a tap opens it.
+- A session that is named in an answer is a small label in the assistant's own words, and a tap opens it. A name that belongs to no session stays plain words.
+- An answer with headings has a bubble for each, so that "Done", "Still working" and "Needs you" are seen before they are read. In a list the words stand in line and the marks beside them.
 - What is written in one session and not sent waits there while the person looks at another.
 
 ### Where things stand
@@ -243,6 +244,7 @@ In Rev0:
 | What belongs to one message is closer than anything else | 8 within a message, 16 to the next from the same side, 24 when the side changes                |
 | Sessions are nearest to their own message                | The arc touches it. Nothing comes between the words and the arc                                |
 | An arc grows from the bubble it belongs to               | At the left under an answer, at the right under the person's words. Above for "came from"      |
+| Words of a list stand in line                            | 24 in, with the mark in that room. 8 between its lines, and between the bubbles of one answer  |
 | Bubbles                                                  | 16 from the edge of the screen, words 16 and 12 inside, corners 22                             |
 | Whose words they are is seen at once                     | The person's leave at least 36 free at the left                                                |
 | Everything that can be tapped is at least 44 high        | The line of sessions is 36 beside its message, and 8 more on the side away from it             |

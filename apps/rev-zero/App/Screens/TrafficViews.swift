@@ -210,11 +210,12 @@ extension Team {
 extension View {
     /// A session that is named in what was said opens with a tap.
     func opensSessions(of team: Team?, in app: AppModel) -> some View {
-        environment(\.openURL, OpenURLAction { link in // NATIVE
-            guard link.scheme == nil, let id = link.fragment().flatMap({ UInt32($0) }) else { return .systemAction }
-            if id == 0 || team?.session(numbered: id) != nil { app.open(number: id) }
-            return .handled
-        })
+        environment(\.sessions, team)
+            .environment(\.openURL, OpenURLAction { link in // NATIVE
+                guard let id = link.session else { return .systemAction }
+                if id == 0 || team?.session(numbered: id) != nil { app.open(number: id) }
+                return .handled
+            })
     }
 }
 

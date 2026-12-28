@@ -1,7 +1,7 @@
 name: Git signing
 
-# The signatures of Rev0's versions and seals (`libs/git-engine/signing`): its rules are proved with Kani, and GnuPG,
-# Git and an independent implementation of RFC 9980 have to accept what it makes and refuse what was changed.
+# The signatures of Rev0's versions and seals (`libs/git-engine/signing`): reading packets is proved with Kani, and
+# GnuPG, Git and an independent implementation of RFC 9980 have to accept what it makes and refuse what was changed.
 on:
   pull_request:
     paths: [libs/git-engine/signing/**, .github/workflows/git-signing.yml]
@@ -32,5 +32,5 @@ jobs:
         run: cargo run --locked --release
       - name: Install Kani
         run: cargo install --locked kani-verifier --version 0.69.0 && cargo kani setup
-      - name: Prove the rules and the reading of packets
+      - name: Prove the reading of packets
         run: cargo kani -j --output-format=terse

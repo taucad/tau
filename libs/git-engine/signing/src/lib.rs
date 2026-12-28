@@ -18,7 +18,6 @@ pub mod key;
 mod packet;
 #[cfg(kani)]
 mod proofs;
-pub mod rules;
 pub mod seal;
 pub mod signature;
 

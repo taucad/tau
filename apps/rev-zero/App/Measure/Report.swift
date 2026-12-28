@@ -19,7 +19,7 @@ struct Report {
             sections.append((["Pictures while something moved"] + lines).joined(separator: "\n"))
         }
         if !log.room.isEmpty {
-            sections.append((["Graphics work on a picture of the room, in ms: pictures, usual, slowest in 20, longest"] + rows(log.room)).joined(separator: "\n"))
+            sections.append((["Graphics work on a picture, in ms: pictures, usual, slowest in 20, longest"] + rows(log.room)).joined(separator: "\n"))
         }
         if !log.models.isEmpty {
             let speeds = log.tokensPerSecond.sorted { $0.key < $1.key }.compactMap { name, tally in

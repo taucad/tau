@@ -276,7 +276,7 @@ final class Renderer {
     func draw(
         _ drawing: Drawing, leaving: Drawing? = nil, camera: Camera, palette: Palette, scale: Float, targets: Targets,
         into texture: any MTLTexture, presenting drawable: (any MTLDrawable)? = nil, isOpaque: Bool = true, cut: SIMD4<Float>? = nil,
-        lines: Bool = true, grid: Bool = true, onFinish: (@MainActor @Sendable () -> Void)? = nil
+        lines: Bool = true, grid: Bool = true, onFinish: (@MainActor @Sendable (_ milliseconds: Double) -> Void)? = nil
     ) -> (any MTLCommandBuffer)? {
         let pass = MTLRenderPassDescriptor()
         pass.colorAttachments[0].texture = targets.color
@@ -376,7 +376,12 @@ final class Renderer {
         }
         encoder.endEncoding()
         if let drawable { commands.present(drawable) }
-        if let onFinish { commands.addCompletedHandler { @Sendable _ in Task { @MainActor in onFinish() } } }
+        if let onFinish {
+            commands.addCompletedHandler { @Sendable done in
+                let milliseconds = (done.gpuEndTime - done.gpuStartTime) * 1_000
+                Task { @MainActor in onFinish(milliseconds) }
+            }
+        }
         commands.commit()
         return commands
     }
@@ -449,7 +454,7 @@ final class Renderer {
             await withCheckedContinuation { done in
                 commands = draw(
                     drawing, camera: camera, palette: .light, scale: 1, targets: targets, into: canvas.texture, isOpaque: false, grid: false,
-                    onFinish: { done.resume() }
+                    onFinish: { _ in done.resume() }
                 )
                 if commands == nil { done.resume() }
             }
@@ -492,7 +497,7 @@ final class Renderer {
         await withCheckedContinuation { done in
             commands = draw(
                 drawing, leaving: leaving, camera: camera, palette: .light, scale: Self.portraitScale, targets: targets, into: canvas.texture,
-                isOpaque: isOpaque, cut: cut, onFinish: { done.resume() }
+                isOpaque: isOpaque, cut: cut, onFinish: { _ in done.resume() }
             )
             if commands == nil { done.resume() }
         }

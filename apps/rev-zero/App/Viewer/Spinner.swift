@@ -192,7 +192,7 @@ final class SpinSurface: MTKView, MTKViewDelegate {
         let (run, isBack) = (run, back != nil && turn == 0 && speed == 0)
         let commands = renderer.draw(
             drawing, camera: camera, palette: .light, scale: Renderer.portraitScale, targets: targets, into: drawable.texture, presenting: drawable,
-            isOpaque: false, onFinish: { [weak self] in self?.finished(run, isBack: isBack) }
+            isOpaque: false, onFinish: { [weak self] _ in self?.finished(run, isBack: isBack) }
         )
         isDrawing = commands != nil
         drawn = (drawn.pictures + 1, drawn.seconds + CACurrentMediaTime() - now)

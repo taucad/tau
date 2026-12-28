@@ -112,6 +112,11 @@ final class Measurements {
         lastPicture = (run, time)
     }
 
+    /// The graphics processor finished a picture of the model. One that it gave up has no time.
+    func drew(in milliseconds: Double) {
+        if milliseconds > 0 { log.room["Outside the room", default: Tally()].add(milliseconds) }
+    }
+
     /// The room was drawn again, `gap` seconds after the last time. It follows the camera, which gives 60 pictures a second.
     func showedRoom(after gap: Double) {
         log.pictures[building > 0 ? "Room, while the model is built" : "Room", default: Pictures()].add(after: gap, rate: 60)
@@ -265,7 +270,7 @@ nonisolated struct MeasurementLog: Codable, Sendable {
     /// By kernel and by how much had to be made.
     var builds: [String: Tally] = [:]
     var pictures: [String: Pictures] = [:]
-    /// Work of the graphics processor on the room's pictures.
+    /// Work of the graphics processor on pictures of the model.
     var room: [String: Tally] = [:]
     var models: [String: Tally] = [:]
     var tokensPerSecond: [String: Tally] = [:]

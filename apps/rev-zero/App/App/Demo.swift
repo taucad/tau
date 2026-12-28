@@ -681,15 +681,16 @@ enum Demo {
             let times = [there, back, done].map { $0.map { "\(Int($0 / .milliseconds(1)))" } ?? "never" }
             print("leaving: to \(page), \(isChanged ? "changed" : "as it was"): there after \(times[0]) ms, the list goes after \(times[1]), done after \(times[2]); \(frames.stop())") // lint: allow read by CI
         }
-        // Once more and not timed, for the calls that CI writes down meanwhile.
-        try await app.open(arm)
-        await app.document?.settled()
-        _ = await app.go(to: .projects)
-        try await Task.sleep(for: .seconds(2))
+        // Again and not timed, for the calls that CI writes down meanwhile. That starts a few seconds late.
         print("leaving: once more") // lint: allow read by CI
-        try await Task.sleep(for: .seconds(3))
-        await app.showProjects()
-        try await Task.sleep(for: .seconds(3))
+        for _ in 0..<6 {
+            try await app.open(arm)
+            await app.document?.settled()
+            _ = await app.go(to: .projects)
+            try await Task.sleep(for: .seconds(1))
+            await app.showProjects()
+            try await Task.sleep(for: .seconds(1))
+        }
     }
 
     /// The pictures in sight come in one go, and not one after another.

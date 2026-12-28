@@ -1840,6 +1840,7 @@ dependencies = [
  "rev-zero-replicad",
  "serde_json",
  "sha2",
+ "tau-git-signing",
  "thiserror",
  "uniffi",
 ]
@@ -2001,6 +2002,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "sha1"
+version = "0.10.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a978451301f4db1d02937a4ab3ccce137717b81826e79b7d49ffe3244a13c3b8"
+dependencies = [
+ "cfg-if",
+ "cpufeatures",
+ "digest",
+]
+
+[[package]]
 name = "sha2"
 version = "0.10.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2148,6 +2160,14 @@ name = "target-lexicon"
 version = "0.13.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8c447be3a2abfa84b2d91680c56600bd6b2873866de27b36ec911be705e291da"
+
+[[package]]
+name = "tau-git-signing"
+version = "0.1.0"
+dependencies = [
+ "sha1",
+ "sha2",
+]
 
 [[package]]
 name = "tempfile"

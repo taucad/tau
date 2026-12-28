@@ -12,6 +12,7 @@ use crate::engine::{EngineError, ExportFormat};
 use crate::kernel::{Shape as BuiltShape, ShapeKey};
 use crate::protocol::scene::*;
 use crate::scene_build::{Built, InUse, ItemLook, LookedAt, Mended, Model, Reading, SceneEngine};
+use crate::scene_draw::CardShape;
 
 /// A list of parts, told apart by what can be seen of it.
 #[derive(Clone)]
@@ -53,18 +54,22 @@ impl PartialEq for Export {
 /// What goes on the graphics card and what leaves it, in this order.
 #[derive(Clone)]
 pub enum OnCard {
-    Put(ShapeKey, Arc<BuiltShape>),
+    Put(ShapeKey, Arc<BuiltShape>, Arc<CardShape>),
     TakeOff(ShapeKey),
 }
 
 struct Shown {
     reading: Arc<dyn Reading>,
     items: Vec<Item>,
+    /// What a camera that draws nothing has taken of the shapes.
+    measured: HashMap<ShapeKey, Arc<CardShape>>,
 }
 
 struct Holder {
     engine: Arc<SceneEngine>,
     shown: HashMap<SurfaceName, Shown>,
+    /// What is known of each shape on the graphics card.
+    known: HashMap<ShapeKey, Arc<CardShape>>,
     card: Vec<OnCard>,
 }
 
@@ -122,11 +127,28 @@ impl Owner for Holder {
 
     fn hand_over(&mut self, mesh: &ShapeKey) {
         if let Some(Mended::Shape(shape)) = self.engine.shape(*mesh) {
-            self.card.push(OnCard::Put(*mesh, shape));
+            let known = Arc::new(CardShape::of(&shape));
+            self.known.insert(*mesh, Arc::clone(&known));
+            self.card.push(OnCard::Put(*mesh, shape, known));
+        }
+    }
+
+    fn measure(&mut self, surface: &SurfaceName, mesh: &ShapeKey) {
+        let Some(shown) = self.shown.get_mut(surface) else { return };
+        if shown.measured.contains_key(mesh) {
+            return;
+        }
+        let known = self.known.get(mesh).cloned().or_else(|| match self.engine.shape(*mesh) {
+            Some(Mended::Shape(shape)) => Some(Arc::new(CardShape::of(&shape))),
+            _ => None,
+        });
+        if let Some(known) = known {
+            shown.measured.insert(*mesh, known);
         }
     }
 
     fn take_off(&mut self, mesh: &ShapeKey) {
+        self.known.remove(mesh);
         self.card.push(OnCard::TakeOff(*mesh));
     }
 
@@ -211,7 +233,7 @@ pub struct SceneView {
 
 impl SceneView {
     pub fn new(engine: Arc<SceneEngine>) -> SceneView {
-        SceneView { state: Surfaces::default(), holder: Holder { engine, shown: HashMap::new(), card: Vec::new() } }
+        SceneView { state: Surfaces::default(), holder: Holder { engine, shown: HashMap::new(), known: HashMap::new(), card: Vec::new() } }
     }
 
     fn step(&mut self, happened: Happened<Holder>) -> Option<Work> {
@@ -232,7 +254,7 @@ impl SceneView {
 
     /// A surface is made. It shows `items` of what `reading` reads.
     pub fn make(&mut self, name: SurfaceName, kind: Kind, reading: Arc<dyn Reading>, items: Vec<Item>) -> Option<Work> {
-        self.holder.shown.insert(name, Shown { reading, items });
+        self.holder.shown.insert(name, Shown { reading, items, measured: HashMap::new() });
         self.step(Happened::Made(name, kind))
     }
 
@@ -245,7 +267,7 @@ impl SceneView {
     pub fn read(&mut self, changed: Vec<(SurfaceName, Arc<dyn Reading>, Vec<Item>)>) -> Option<Work> {
         for (name, reading, items) in changed {
             if let Some(shown) = self.holder.shown.get_mut(&name) {
-                *shown = Shown { reading, items };
+                (shown.reading, shown.items) = (reading, items);
             }
         }
         self.step(Happened::Changed)
@@ -278,6 +300,7 @@ impl SceneView {
 
     /// The graphics card had no room for these shapes.
     pub fn did_not_fit(&mut self, shapes: Vec<ShapeKey>) -> Option<Work> {
+        shapes.iter().for_each(|shape| drop(self.holder.known.remove(shape)));
         self.step(Happened::DidNotFit(shapes))
     }
 
@@ -300,6 +323,11 @@ impl SceneView {
         surface.is_none_or(|surface| {
             surface.items.iter().all(|placed| !is_stale(placed) && !placed.lane.needs_build())
         })
+    }
+
+    /// What a camera that draws nothing knows of a shape that it has.
+    pub fn measured(&self, name: SurfaceName, shape: ShapeKey) -> Option<Arc<CardShape>> {
+        self.holder.shown.get(&name)?.measured.get(&shape).cloned()
     }
 
     /// What a surface draws now, item by item.

@@ -187,6 +187,8 @@ final class AppModel {
     let dictation = Dictation()
     let measurements = Measurements()
     @ObservationIgnored private(set) lazy var credit = CreditStore(account: account)
+    @ObservationIgnored private(set) lazy var signingDevices = SigningDevices(account: account)
+    @ObservationIgnored private(set) lazy var gitHub = GitHub(account: account)
     @ObservationIgnored let store = ProjectStore()
     /// `nil` only where Metal is missing, which no supported device is.
     @ObservationIgnored let renderer = MTLCreateSystemDefaultDevice().flatMap { Renderer(device: $0) }
@@ -357,9 +359,12 @@ final class AppModel {
     func open(_ example: Example, inPlaceOfWork stops: Bool = false) async throws {
         guard let folder = example.folder else { throw AppError.noExample }
         let project = Project(name: example.name, entry: example.entry)
+        // Made for the request that this takes the place of, with nothing in it but that.
+        let early = document.flatMap { stops && $0.isEmpty && $0.project.chat.count(where: { $0.role == .person }) == 1 ? $0.project : nil }
         opening = project.id
         defer { opening = nil }
         await stepAway(stops: stops)
+        if let early { await delete(early) }
         if peek?.piece == .example(example.id) { peek?.project = project.id }
         try await store.add(project, from: folder)
         try await open(project)
@@ -643,22 +648,26 @@ final class AppModel {
 
     // MARK: - Turning pictures
 
-    /// Draw a model from every side for the project list. Returns false when that was not possible now.
+    /// Draw a model from every side for the project list and the page of projects. Returns false when that was not possible now.
     private func picture(_ scene: ModelScene, of id: UUID) async -> Bool {
         // The system takes the GPU away from an app that has left the screen.
-        guard let renderer, UIApplication.shared.applicationState != .background, let pictures = await renderer.turntable(of: scene)
-        else { return false }
-        do { try await store.saveTurntable(pictures, of: id) } catch { return false }
-        self.pictures[id, default: 0] += 1
+        for place in [Turntable.Place.row, .tile] {
+            guard let renderer, UIApplication.shared.applicationState != .background,
+                  let pictures = await renderer.turntable(of: scene, for: place)
+            else { return false }
+            do { try await store.saveTurntable(pictures, for: place, of: id) } catch { return false }
+            self.pictures[id, default: 0] += 1
+        }
         return true
     }
 
     /// Wait for the picture of the project that was closed last.
     func pictured() async { await picturing?.value }
 
-    private static let triedKey = "picturesTried"
+    /// Named after the newest kind of pictures, so that projects which have only the older ones are tried again.
+    private static let triedKey = "tilesTried"
 
-    /// Projects from before there were turning pictures get theirs, one at a time, while none is open.
+    /// Projects from before there were these turning pictures get theirs, one at a time, while none is open.
     private func fillIn() {
         // What the assistant does somewhere else needs the memory more.
         guard filling == nil, documents.isEmpty, opening == nil, let renderer else { return }
@@ -814,8 +823,9 @@ final class AppModel {
         lines.append("The assistant's model is \(models.name(of: pick.model))\(models.choice(content.pack, in: document?.project) == nil ? ", which Auto picked for this request" : ""), with \(pick.effort.title.lowercased()) effort.")
         guard isInSight else { return "<screen>\n\(lines.joined(separator: "\n"))\n</screen>" }
         if showsSettings {
-            lines.append("The settings are open on top\(settingsPage.map { ", at “\($0.title)”" } ?? ""). They hold: \(SettingsPage.allCases.map(\.title).joined(separator: ", ")).")
+            lines.append("The settings are open on top\(settingsPage.map { ", at “\($0.title)”" } ?? ""). They hold: \(([.account] + SettingsPage.groups(in: self).joined()).map(\.title).joined(separator: ", ")).")
         }
+        if showsSettings, settingsPage == .github { lines.append("There they connect their GitHub account and see its repositories. Only they can connect it or disconnect it, and no repository can be opened yet.") }
         if let projectInSettings { lines.append("The settings of the project “\(projectInSettings.name)” are open on top: its name, your instructions and context for it, and what it has used.\(flags.contains(.debugging) ? " Under General is a debug zip of it, which only they can save or share." : "")") }
         if showsCredit { lines.append("The page where they buy credit is open on top. Only they can buy; you cannot do it for them.") }
         return "<screen>\n\(lines.joined(separator: "\n"))\n</screen>"

@@ -140,6 +140,14 @@ said() {
         && grep -Fxq 'away: left too often: This stopped while you were away. What was done so far is kept.' "$log" \
         && grep -Fxq 'away: went on: It has a handle now.' "$log"
       ;;
+    # Git and GnuPG accept a version that the device's key signed. The Macs of CI have no GnuPG, and then only the app checks.
+    settings-signatures)
+      grep '^signing: ' "$log" || true
+      local files home
+      files="$(xcrun simctl get_app_container "$device" "$bundle" data)/Documents"
+      cp "$files/signing-key.asc" "$files/signed-version" "$out/" || return 1
+      grep -q '^signing: version and seal hold' "$log"
+      ;;
     # What Rev0 does not make is refused when it is asked for, and when a model writes it.
     refused)
       grep -Fxq 'refused: Rev0 does not make weapons that work, or parts for them.' "$log" \
@@ -148,7 +156,7 @@ said() {
     # An example that already is what was asked for, opened in place of the assistant's work.
     offer) grep -q '^offer: opened Twisted vase, nothing else goes on$' "$log" ;;
     # A thread is in every place where it can stand.
-    threads-*) grep -Fxq 'threads: Waiting on you: Lid; Working: Clasp; Idle: Base; Resolved: Feet; Notes: Wall and floor' "$log" ;;
+    threads-*) grep -Fxq 'threads: Waiting on you: Lid; Working: Clasp; Idle: Base; Resolved: Feet; Memory: Wall and floor' "$log" ;;
     # The conversation opens and closes while the assistant works.
     working) grep -q '^working: true, over the model: nothing$' "$log" && grep -q '^activity: Thinking, said in the conversation: false$' "$log" ;;
     working-conversation) grep -q '^working: true, over the model: conversation$' "$log" && grep -q '^activity: Thinking, said in the conversation: true$' "$log" ;;
@@ -208,6 +216,12 @@ said() {
         grep -Fxq "together: $line" "$log" || { echo "together: not said: $line"; return 1; }
       done
       ;;
+    # The project is there before the assistant has answered, keeps the name it got, and is the only one.
+    named*)
+      grep '^named: ' "$log" || true
+      grep -Fxq 'named: Pencil stand, said 1, still thinking: true' "$log" && grep -Fxq 'named: on the page: true, Thinking' "$log" || return 1
+      [[ "$1" == named-working ]] || { grep -Fxq 'named: Pencil stand, The answer is ready' "$log" && grep -Fxq 'named: has a model: true, said 2' "$log"; }
+      ;;
     projects-working*) grep -Fxq 'together: at work: 2, done: The answer is ready' "$log" && grep -Fxq 'together: pictures: 3' "$log" ;;
     # What was said reaches the assistant once, corrected, and the voice hears how it ended.
     talk)
@@ -220,7 +234,7 @@ said() {
 }
 
 if wants phone; then
-  views light welcome projects preview sidebar examples examples-held examples-tapped model plain composer photos models effort kernels teams selection quick command away offer reply reply-parameters reply-conversation talk talk-working working working-parameters working-conversation working-typing working-waiting follow parameters parts conversation settings settings-usage settings-assistant settings-models settings-account settings-privacy settings-about project-general project-setup project-usage permission credit no-credit refused licences threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved threads-working "${downloads[@]}"
+  views light welcome projects preview sidebar examples examples-held examples-tapped model plain composer photos models effort kernels teams selection quick command away offer reply reply-parameters reply-conversation talk talk-working working working-parameters working-conversation working-typing working-waiting follow parameters parts conversation settings settings-usage settings-assistant settings-models settings-account settings-privacy settings-about settings-signatures project-general project-setup project-usage permission credit no-credit refused licences threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved threads-working "${downloads[@]}"
   views light working-list
 fi
 if wants work; then
@@ -258,7 +272,7 @@ if wants dark; then views dark projects-search projects-pick; fi
 if wants phone; then views light started; fi
 if wants dark; then views dark started; fi
 # Several projects at work at the same time.
-if wants phone; then views light together projects-working projects-working-list; fi
+if wants phone; then views light together projects-working projects-working-list named named-working; fi
 if wants dark; then views dark projects-working projects-working-list; fi
 if wants phone; then
   # A phone on its side, where there is hardly any height.
@@ -272,7 +286,7 @@ if wants text; then
   prefix=large-text-
   views light welcome projects examples model composer models quick command away offer reply-parameters talk-working working-conversation working-typing working-waiting follow parameters parts alone-parts conversation settings settings-usage project-setup permission credit no-credit teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved "${downloads[@]}"
   views light working-list projects-working
-  views light settings-flags project-zip
+  views light settings-flags project-zip settings-github
   prefix=
   prefix=large-text- views light projects-search projects-pick
   xcrun simctl ui "$device" content_size large
@@ -314,8 +328,8 @@ if wants speed; then
   grep -Eq '^speed: ([0-9]+) of \1 timed, 0 failed' "$out/speed-light.log" || failed=1
 fi
 # The flag, the row it adds to a project's settings, and what the zip says about itself.
-if wants phone; then views light settings-flags project-debug project-zip project-before; fi
-if wants dark; then views dark project-zip; fi
+if wants phone; then views light settings-flags project-debug project-zip project-before settings-github settings-github-new; fi
+if wants dark; then views dark project-zip settings-github; fi
 # The second page of the model list, and the list for one project.
 if wants phone; then views light more-models models-project; fi
 if wants hard; then
@@ -354,6 +368,12 @@ if wants work; then
   grep '^team: ' "$out/team-light.log" || failed=1
   grep -Fxq 'team: both parts changed: true, workers left: 0, answer: The stand has thicker feet and taller posts.' "$out/team-light.log" || failed=1
   grep -Fxq 'team: after the answer: The lid is round, as you asked.' "$out/team-light.log" || failed=1
+  # A closed thread and a finished worker go on when they are written to, and no second session appears.
+  grep -Fxq 'team: went on: Lid, Plate, Posts, lid: It is 4 mm thick., plate: The plate is 10 mm thick., answer: Both are thicker.' "$out/team-light.log" || failed=1
+  # What the person stopped stays stopped until they speak again.
+  grep -Fxq 'team: stopped by the person: left alone: true, then: It is 5 mm thick., lids: 1' "$out/team-light.log" || failed=1
+  # The main conversation reads what is written in a session, and speaks only when it moved something.
+  grep -Fxq 'team: copies: quiet: true, moved: The color has a session of its own. / The posts are red.' "$out/team-light.log" || failed=1
   grep -Fxq 'team: sent now: person: Make the lid flat / assistant: I make the lid flat. / person: Blue, please / assistant: The lid is flat and blue.' "$out/team-light.log" || failed=1
 fi
 if wants room; then
@@ -381,7 +401,7 @@ if wants ipad; then
   start iPad Pro
   shown=
   prefix=ipad-
-  views light projects-search projects-pick
+  views light projects-search projects-pick settings-github
   views light welcome projects examples model composer photos models context
   views light kernels reply-parameters parameters parts conversation settings settings-usage settings-assistant settings-models project-setup permission credit "${downloads[@]}" assembly-parts alone-parts room room-parameters sidebar sidebar-conversation teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved threads-working
   views light projects-working

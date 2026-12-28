@@ -21,6 +21,7 @@ mod drafts;
 mod event;
 mod history;
 mod index;
+mod landmarks;
 #[cfg(not(kani))]
 mod list {
     /// A list. The proofs put one of a fixed size in its place, `proofs/src/scene/list.rs`, because a list that
@@ -45,6 +46,7 @@ pub use drafts::*;
 pub use event::*;
 pub use history::*;
 pub use index::*;
+pub use landmarks::*;
 pub use list::List;
 pub use present::*;
 pub use resume::*;

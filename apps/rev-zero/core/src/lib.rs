@@ -52,6 +52,7 @@ mod scene_host;
 mod scene_log;
 pub mod scene_view;
 mod shared;
+mod signing;
 mod source;
 mod spoken;
 mod store;
@@ -77,6 +78,7 @@ pub use scene_build::*;
 pub use scene_host::*;
 pub use scene_log::*;
 pub use shared::*;
+pub use signing::*;
 pub use source::{Parameter, ParameterChoice, ParameterControl, ParameterOverride};
 pub use spoken::*;
 

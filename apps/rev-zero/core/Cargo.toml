@@ -32,6 +32,8 @@ sha2 = "0.10"
 # Circuit boards arrive as Circuit JSON. What a project shares with Tau is JSON too: Tau's order of its fields is kept,
 # and a number reads back as the one that was written.
 serde_json = { version = "1", features = ["float_roundtrip", "preserve_order"] }
+# Signatures on versions and seals. Shared with the Git server.
+tau-git-signing = { path = "../../../libs/git-engine/signing" }
 thiserror = "2"
 uniffi = "0.33"
 rev-zero-replicad = { path = "replicad", optional = true }

@@ -443,6 +443,30 @@ jobs:
           fi
           echo "::notice::${API_APP} Machines changed during the ${FLY_APP} deploy, by ${API_APP} release(s) ${releases} made since ${since}Z; every Machine still runs a ${API_APP} image."
 
+      # Flycast answers every app on the organisation's default network, so the signed grant is what
+      # makes this server the API's alone. Only a Machine on that network can ask, hence an API one:
+      # the server must answer it, and must turn away a request that carries no grant.
+      - name: Verify the Git server answers the API and refuses a request without a grant
+        if: inputs.app == 'git-server' && steps.superseded.outputs.superseded != 'true'
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+          FLY_APP: ${{ steps.targets.outputs.fly_app }}
+          API_APP: ${{ steps.targets.outputs.api_app }}
+        run: |
+          set -uo pipefail
+          url="http://${FLY_APP}.flycast"
+          ask="const ask = async (path, method) => (await fetch(\"${url}\" + path, { method, signal: AbortSignal.timeout(20000) })).status;"
+          ask="$ask (async () => console.log(await ask(\"/health/ready\", \"GET\"), await ask(\"/v1/storage/deploy-check/git-upload-pack\", \"POST\")))()"
+          for attempt in 1 2 3; do
+            machine=$(flyctl machines list --app "$API_APP" --json | jq -r '[.[] | select(.state == "started")][0].id // empty')
+            answers=$(flyctl machine exec "$machine" "node -e '$ask'" --app "$API_APP" --timeout 55 --json | jq -r '.stdout // ""' | tr -d '\r\n')
+            echo "attempt ${attempt}: health and grant-free request answered: ${answers:-nothing}"
+            [ "$answers" = '200 401' ] && exit 0
+            sleep 10
+          done
+          echo "::error::From ${API_APP}, ${FLY_APP} must answer 200 on /health/ready and 401 without a grant."
+          exit 1
+
       # The plan of the next push to `main` diffs the app against this commit.
       - name: Record this staging deploy
         if: inputs.environment == 'staging' && steps.superseded.outputs.superseded != 'true'

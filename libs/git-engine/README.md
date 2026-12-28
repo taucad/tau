@@ -4,6 +4,8 @@ Tau's Git storage, in parts that are used alone:
 
 - `specs/lean`: the rules (`GitRules.lean`) and what they guarantee (`GitProofs.lean`).
 - `rules`: the crate `tau-git-rules`, Rust generated from those rules.
+- `core`: the crate `tau-git-engine`, Git's bytes written by hand: packs, deltas, trees, history, SHA-256 names.
+  [Its own page](core/README.md).
 
 ## The rules
 

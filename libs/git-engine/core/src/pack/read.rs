@@ -1,12 +1,50 @@
 use super::{Base, HEAD, Index, TAIL, count, split_entry};
 use crate::id::sha1;
 use crate::{Error, Kind, Limits, Object, ObjectId, Objects, Result, Sha1, delta, zlib};
+use std::sync::{Arc, Mutex};
+
+/// An offset, and the object there.
+type Known = (u64, Kind, Arc<Vec<u8>>);
+
+/// Objects that others were rebuilt from, by their offset. The next object asked for is often built from the same ones,
+/// since a tree and its earlier versions form one chain. Each place holds one object, and a new one takes it.
+struct Bases {
+    places: Vec<Mutex<Option<Known>>>,
+    longest: usize,
+}
+
+impl Bases {
+    const PLACES: usize = 512;
+
+    fn new(limits: &Limits) -> Self {
+        Self {
+            places: std::iter::repeat_with(Mutex::default).take(Self::PLACES).collect(),
+            longest: limits.kept_bytes / Self::PLACES,
+        }
+    }
+
+    fn place(&self, offset: u64) -> std::sync::MutexGuard<'_, Option<Known>> {
+        let place = (offset.wrapping_mul(0x9e37_79b9_7f4a_7c15) >> 55) as usize;
+        self.places[place].lock().unwrap_or_else(|poison| poison.into_inner())
+    }
+
+    fn get(&self, offset: u64) -> Option<(Kind, Arc<Vec<u8>>)> {
+        self.place(offset).as_ref().filter(|(at, ..)| *at == offset).map(|(_, kind, data)| (*kind, data.clone()))
+    }
+
+    fn put(&self, offset: u64, kind: Kind, data: &Arc<Vec<u8>>) {
+        if data.len() <= self.longest {
+            *self.place(offset) = Some((offset, kind, data.clone()));
+        }
+    }
+}
 
 /// A stored pack and its index.
 pub struct Pack<D> {
     data: D,
     index: Index<D>,
     pub(super) limits: Limits,
+    bases: Bases,
 }
 
 impl<D: AsRef<[u8]>> Pack<D> {
@@ -18,7 +56,7 @@ impl<D: AsRef<[u8]>> Pack<D> {
         if objects != index.len() || bytes[bytes.len() - TAIL..] != index.pack_hash() {
             return Err(Error::Malformed("pack and index do not belong together"));
         }
-        Ok(Self { data, index, limits })
+        Ok(Self { data, index, limits, bases: Bases::new(&limits) })
     }
 
     pub fn index(&self) -> &Index<D> {
@@ -57,32 +95,44 @@ impl<D: AsRef<[u8]>> Pack<D> {
     }
 
     pub(super) fn read_at(&self, mut offset: u64) -> Result<Object> {
-        // The deltas on the way to the whole object, newest first.
-        let mut deltas: Vec<Vec<u8>> = Vec::new();
-        loop {
+        // The deltas on the way to a whole object, newest first, each with the offset of what it makes.
+        let mut deltas: Vec<(u64, Vec<u8>)> = Vec::new();
+        let (kind, whole) = loop {
+            if !deltas.is_empty()
+                && let Some(known) = self.bases.get(offset)
+            {
+                break known;
+            }
             let (base, size, data) = self.entry(offset)?;
             let mut out = Vec::new();
             zlib::inflate(data, size as usize, &mut out)?;
-            match base {
+            let next = match base {
+                Base::None(kind) if deltas.is_empty() => return Ok(Object { kind, data: out }),
                 Base::None(kind) => {
-                    for delta in deltas.iter().rev() {
-                        out = delta::apply(&out, delta, self.limits.object_bytes)?;
-                    }
-                    return Ok(Object { kind, data: out });
+                    let whole = Arc::new(out);
+                    self.bases.put(offset, kind, &whole);
+                    break (kind, whole);
                 }
-                Base::Back(distance) => {
-                    offset = offset.checked_sub(distance).filter(|_| distance > 0).ok_or(BAD_BASE)?;
-                }
-                Base::Named(id) => {
-                    offset = self.index.offset(self.index.find(&id).ok_or(Error::Missing(id))?)?;
-                }
-            }
+                Base::Back(distance) => offset.checked_sub(distance).filter(|_| distance > 0).ok_or(BAD_BASE)?,
+                Base::Named(id) => self.index.offset(self.index.find(&id).ok_or(Error::Missing(id))?)?,
+            };
             // Also ends a loop of named bases.
             if deltas.len() >= self.limits.delta_depth as usize {
                 return Err(Error::TooLarge("delta depth"));
             }
-            deltas.push(out);
+            deltas.push((offset, out));
+            offset = next;
+        };
+        let mut whole = whole;
+        while let Some((at, delta)) = deltas.pop() {
+            let next = delta::apply(&whole, &delta, self.limits.object_bytes)?;
+            if deltas.is_empty() {
+                return Ok(Object { kind, data: next });
+            }
+            whole = Arc::new(next);
+            self.bases.put(at, kind, &whole);
         }
+        Err(BAD_BASE)
     }
 
     /// The object's kind, without inflating more than headers.

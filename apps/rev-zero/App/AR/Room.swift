@@ -132,11 +132,9 @@ final class Room {
         gliding.leaving.forEach { $0.components.set(OpacityComponent(opacity: 1 - motion.arrived)) }
         measure()
         model.position += gliding.lean * shares.offset
-        let whole = simd_max(size, .init(repeating: 0.000_1))
         size += gliding.growth * shares.offset
         base += gliding.drift * shares.offset
-        light?.stretch = [size.x / whole.x, size.z / whole.z]
-        light?.shift = gliding.drift * shares.offset
+        followLight()
     }
 
     /// From here on it is the build itself.
@@ -152,8 +150,6 @@ final class Room {
 
     /// Every part whole and where it belongs.
     private func settle() {
-        light?.stretch = .init(repeating: 1)
-        light?.shift = .zero
         for part in shown {
             part.entity.components.remove(OpacityComponent.self)
             part.entity.transform = Transform(matrix: simd_float4x4(columnMajor: part.instance.transform))
@@ -223,7 +219,10 @@ final class Room {
         size = SIMD3(high.x - low.x, high.z - low.z, high.y - low.y) * 0.001
         base = [(low.x + high.x) / 2, (low.y + high.y) / 2, low.z]
         rest(on: low.z)
+        followLight()
     }
+
+    private func followLight() { light?.follow(extent: [size.x * 1_000, size.z * 1_000], foot: base) }
 
     /// Stand on the lowest point, over the middle, whatever the model's own origin is.
     private func rest(on low: Float) {
@@ -341,9 +340,10 @@ final class Room {
     private func light(with camera: RoomCamera, after time: TimeInterval) {
         guard let light else { return }
         // On the way out the shadow goes as the shade does.
-        let hasFloor = isPlaced && !isFloating && (passage == nil || light.presence > 0)
+        let hasFloor = light.isReady && isPlaced && !isFloating && (passage == nil || light.presence > 0)
         if light.floor.isEnabled != hasFloor { light.floor.isEnabled = hasFloor }
         light.turn(with: model)
+        light.advance()
         sinceGlance += time
         guard sinceGlance >= 0.5 else { return }
         sinceGlance = 0

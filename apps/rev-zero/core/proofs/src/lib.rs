@@ -60,6 +60,7 @@ mod room;
 mod saving;
 #[cfg(feature = "scene")]
 mod scene;
+mod shade;
 mod sign_in;
 mod spacing;
 mod spin;

@@ -214,6 +214,7 @@ fn main() -> Any<()> {
     report.line("packs that Git accepts, and Git's packs", sizes.join("; "));
 
     check_shallow(&folder, &scratch, &packs, newest, &mut report)?;
+    check_tidy(&scratch, &packs, &line, &mut report)?;
     check_damage(&scratch, &packs, newest, &mut report)?;
     Ok(())
 }
@@ -327,6 +328,48 @@ fn check_ancestry(folder: &Path, packs: &Packs<Vec<u8>>, line: &[ObjectId], repo
     })?;
     let (right, yes, edge) = *answers.lock().map_err(|_| "poisoned")?;
     report.line("does one version contain another", format!("{right} pairs, {yes} yes, {edge} beyond the clone"));
+    Ok(())
+}
+
+/// Stores the last versions as a server does, one complete pack for each, then makes one pack of them.
+fn check_tidy(scratch: &Path, packs: &Packs<Vec<u8>>, line: &[ObjectId], report: &mut Report) -> Any<()> {
+    let limits = Limits { kept_bytes: 1 << 30, ..Limits::default() };
+    let mut saves = Vec::new();
+    let mut known = line[0];
+    while saves.len() < 100 {
+        let new = known;
+        let data = packs.need(&new)?.data;
+        // One version after the other, as saves are.
+        let Some(old) = Commit::parse(&data)?.parents().next() else { break };
+        let needed = match history::missing(packs, &[new], &[old], &Shallow::default()) {
+            Err(tau_git_engine::Error::Missing(_)) => break,
+            other => other?,
+        };
+        let bodies: Vec<_> = needed.iter().map(|needed| packs.need(&needed.link.id)).collect::<Result<_, _>>()?;
+        let items: Vec<Item<'_>> = needed
+            .iter()
+            .zip(&bodies)
+            .map(|(needed, object)| Item { id: needed.link.id, kind: object.kind, data: &object.data, like: None })
+            .collect();
+        let built = pack::build(&items, false, Level::Fast)?;
+        saves.push(Pack::open(built.pack, built.index, limits)?);
+        known = old;
+    }
+    let stored: Vec<&Pack<Vec<u8>>> = saves.iter().collect();
+    let mut joined = Vec::new();
+    let (index, _) = pack::join(&stored, &Choice::All, |part| joined.extend_from_slice(part))?;
+    judge(&scratch.join("joined"), &joined, &index)?;
+    let start = Instant::now();
+    let tidy = pack::tidy(packs, &stored, &[line[0]], &[known], Level::Small, &limits)?;
+    let time = start.elapsed().as_secs_f64() * 1000.0;
+    judge(&scratch.join("tidy"), &tidy.pack, &tidy.index)?;
+    let (before, after) = (Index::open(&index)?, Index::open(&tidy.index)?);
+    ensure(before.ids().eq(after.ids()), || "tidying changed which objects there are".into())?;
+    // Without any history to go by, nothing may be lost either.
+    let blind = pack::tidy(packs, &stored, &[], &[], Level::Fast, &limits)?;
+    ensure(before.ids().eq(Index::open(&blind.index)?.ids()), || "tidying lost objects".into())?;
+    let sizes = format!("{} bytes joined, {} tidied in {time:.1} ms", joined.len(), tidy.pack.len());
+    report.line("many packs into one", format!("{} packs, {} objects, {sizes}", saves.len(), after.len()));
     Ok(())
 }
 

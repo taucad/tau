@@ -5,11 +5,13 @@ mod index;
 mod ingest;
 mod read;
 mod similar;
+mod tidy;
 mod write;
 
 pub use index::{Index, Place, find_many};
 pub use ingest::{Ingest, Ingested, Seen};
 pub use read::{Pack, Packs};
+pub use tidy::tidy;
 pub use write::{Built, Choice, Item, build, join};
 
 #[cfg(kani)]

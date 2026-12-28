@@ -187,6 +187,7 @@ final class AppModel {
     let dictation = Dictation()
     let measurements = Measurements()
     @ObservationIgnored private(set) lazy var credit = CreditStore(account: account)
+    @ObservationIgnored private(set) lazy var signingDevices = SigningDevices(account: account)
     @ObservationIgnored private(set) lazy var gitHub = GitHub(account: account)
     @ObservationIgnored let store = ProjectStore()
     /// `nil` only where Metal is missing, which no supported device is.

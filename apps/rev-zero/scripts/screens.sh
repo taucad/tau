@@ -140,6 +140,14 @@ said() {
         && grep -Fxq 'away: left too often: This stopped while you were away. What was done so far is kept.' "$log" \
         && grep -Fxq 'away: went on: It has a handle now.' "$log"
       ;;
+    # Git and GnuPG accept a version that the device's key signed. The Macs of CI have no GnuPG, and then only the app checks.
+    settings-signatures)
+      grep '^signing: ' "$log" || true
+      local files home
+      files="$(xcrun simctl get_app_container "$device" "$bundle" data)/Documents"
+      cp "$files/signing-key.asc" "$files/signed-version" "$out/" || return 1
+      grep -q '^signing: version and seal hold' "$log"
+      ;;
     # What Rev0 does not make is refused when it is asked for, and when a model writes it.
     refused)
       grep -Fxq 'refused: Rev0 does not make weapons that work, or parts for them.' "$log" \
@@ -211,7 +219,7 @@ said() {
 }
 
 if wants phone; then
-  views light welcome projects preview sidebar examples examples-held examples-tapped model plain composer photos models effort kernels teams selection quick command away offer reply reply-parameters reply-conversation talk talk-working working working-parameters working-conversation working-typing working-waiting follow parameters parts conversation settings settings-usage settings-assistant settings-models settings-account settings-privacy settings-about project-general project-setup project-usage permission credit no-credit refused licences threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved threads-working "${downloads[@]}"
+  views light welcome projects preview sidebar examples examples-held examples-tapped model plain composer photos models effort kernels teams selection quick command away offer reply reply-parameters reply-conversation talk talk-working working working-parameters working-conversation working-typing working-waiting follow parameters parts conversation settings settings-usage settings-assistant settings-models settings-account settings-privacy settings-about settings-signatures project-general project-setup project-usage permission credit no-credit refused licences threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved threads-working "${downloads[@]}"
   views light working-list
 fi
 if wants work; then

@@ -66,6 +66,7 @@ enum Demo {
         (app.showsLines, app.showsGrid) = (view != "plain", view != "plain")
         app.instructions = view.hasPrefix("settings") || view.hasPrefix("project-") ? "My printer has a 0.4 mm nozzle. I use M3 screws." : ""
         app.turn(.debugging, on: view == "project-debug")
+        app.turn(.github, on: view.hasPrefix("settings-github"))
         for project in app.projects where project.name == name || DemoTogether.names.contains(project.name) || Example.all.contains(where: { $0.name == project.name }) { await app.delete(project) }
         app.models.allowed = view == "permission" ? [] : ["Anthropic", "OpenAI"]
         // Written straight away, so CI sees it even if the app then stops.
@@ -277,9 +278,9 @@ enum Demo {
             case "quick": try await change(in: app)
             case "away": try await goAway(in: app)
             case "command": try await command(in: app)
-            case "settings", "settings-usage", "settings-assistant", "settings-models", "settings-account", "settings-privacy", "settings-about", "settings-flags":
+            case "settings", "settings-usage", "settings-assistant", "settings-models", "settings-account", "settings-privacy", "settings-about", "settings-flags", "settings-github", "settings-github-new":
                 await app.close()
-                app.settingsPage = SettingsPage(rawValue: String(view.dropFirst("settings-".count)))
+                app.settingsPage = SettingsPage(rawValue: String(view.dropFirst("settings-".count).prefix { $0 != "-" }))
                 app.showsSettings = true
             case "project-general", "project-setup", "project-usage":
                 guard let id = app.document?.id else { break }
@@ -965,6 +966,7 @@ enum Demo {
 
     /// Tau's books in the form Tau sends them, for the pages that show them. Nobody is signed in here.
     static func answer(to path: String, _ query: [String: String]) -> JSONValue? {
+        if view?.hasPrefix("settings-github") == true { return gitHub(path, query) }
         guard view == "settings-usage" || view == "project-usage" else { return nil }
         func model(_ id: String, _ name: String, _ atoms: String) -> JSONValue {
             ["modelId": .string(id), "modelDisplayName": .string(name), "netUsedCreditAtoms": .string(atoms), "eventCount": "9"]
@@ -984,6 +986,30 @@ enum Demo {
                 "planGrantCreditAtoms": "13880000", "purchasedCreditAtoms": "2500000", "promoGrantCreditAtoms": "0", "debtCreditAtoms": "0",
             ]]
         case "v1/billing/entitlements": return ["tier": "pro"]
+        default: return nil
+        }
+    }
+
+    /// A connected account with two owners, one of them an organization, or none yet.
+    private static func gitHub(_ path: String, _ query: [String: String]) -> JSONValue? {
+        func repository(_ id: Int, _ name: String, of owner: String, _ detail: JSONValue, isPrivate: Bool = false, access: String = "write", archived: Bool = false) -> JSONValue {
+            [
+                "id": .number(Double(id)), "name": .string(name), "owner": ["login": .string(owner)], "description": detail,
+                "visibility": .string(isPrivate ? "private" : "public"), "access": .string(access), "archived": .bool(archived), "disabled": false,
+            ]
+        }
+        switch path {
+        case "v1/github/connections": return view == "settings-github-new" ? [] : [["id": "one", "login": "ada"]]
+        case "v1/github/installations":
+            return ["totalCount": 2, "installations": [["id": 1, "suspended": false], ["id": 2, "suspended": false]]]
+        case "v1/github/repositories" where query["installationId"] == "1":
+            return ["totalCount": 3, "repositories": [
+                repository(11, "pencil-pots", of: "ada", "Pots for the desk, one size for each drawer", isPrivate: true),
+                repository(12, "bike-parts", of: "ada", .null),
+                repository(13, "first-prints", of: "ada", "What I made in 2024", archived: true),
+            ]]
+        case "v1/github/repositories":
+            return ["totalCount": 1, "repositories": [repository(21, "bench-fixtures", of: "north-workshop", "Clamps and jigs", access: "read")]]
         default: return nil
         }
     }

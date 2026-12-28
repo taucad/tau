@@ -66,7 +66,7 @@ take() {
   [[ "$look" == "$shown" ]] || xcrun simctl ui "$device" appearance "$look" || return 2
   shown="$look"
   # Only the views that ask GitHub get the job's token, which can only read and ends with the job.
-  [[ "$view" == @(link*|repository|settings-github-models) ]] && token="${GH_TOKEN:-}"
+  case "$view" in link* | repository | settings-github-models) token="${GH_TOKEN:-}" ;; esac
   started="$(SIMCTL_CHILD_GITHUB_TOKEN="$token" xcrun simctl launch --terminate-running-process --stdout="$PWD/$log" --stderr="$PWD/$log" "$device" "$bundle" --demo "$view" ${shape:+--shape "$shape"})" || return 2
   # The app says when the view is ready, which takes a stalled machine over half a minute. The wait after it is for
   # the transition.

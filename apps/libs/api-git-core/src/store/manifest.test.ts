@@ -472,6 +472,11 @@ describe('repository manifest codec', () => {
       expect(restored.artifacts).toStrictEqual([artifact]);
     });
 
+    it('should not outlive a restore from a copy that had none', () => {
+      const restored = succeedManifest(sample({ artifacts }), { ...draft, incarnation: '0'.repeat(32) });
+      expect('artifacts' in restored).toBe(false);
+    });
+
     it('should be gone from a deleted project', () => {
       const tombstone = { tombstonedAt: '2026-12-29T09:00:00.000Z', purgeAfter: '2027-01-29T09:00:00.000Z' };
       expect('artifacts' in succeedManifest(sample({ artifacts }), { ...draft, tombstone })).toBe(false);

@@ -22,6 +22,10 @@ describe('redactUrlCredentials', () => {
     expect(redactUrlCredentials(`https://api.tau.new/v1/artifacts/proj_abc/x/files?key=${key}&path=a.png`)).toBe(
       'https://api.tau.new/v1/artifacts/proj_abc/x/files?key=[redacted]&path=a.png',
     );
+    expect(redactUrlCredentials(`${page}?utm_source=mail#${key}`)).toBe(`${page}?utm_source=mail#[redacted]`);
+    expect(redactUrlCredentials(encodeURIComponent(`${page}?utm_source=mail#${key}`))).toBe(
+      `${encodeURIComponent(`${page}?utm_source=mail#`)}[redacted]`,
+    );
     expect(urlCarriesCredential(page)).toBe(false);
   });
 

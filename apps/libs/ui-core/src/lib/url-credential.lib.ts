@@ -47,7 +47,7 @@ const queryCredentialPattern = new RegExp(
  * query of the files it loads from the API. Whoever reads one sees what was shared.
  */
 const artifactKeyPattern =
-  /((?:\/|%2F)a(?:\/|%2F)[\w-]+(?:\/|%2F)[0-9a-f]{32}(?:#|%23)|(?:[?&]|%3F|%26)key(?:=|%3D))[0-9a-f]{32}\b/giu;
+  /((?:\/|%2F)a(?:\/|%2F)[\w-]+(?:\/|%2F)[0-9a-f]{32}\/?(?:(?:\?|%3F)[^#\s"']*?)?(?:#|%23)|(?:[?&]|%3F|%26)key(?:=|%3D))[0-9a-f]{32}\b/giu;
 
 /**
  * Strip every credential that lives in a URL out of one string.

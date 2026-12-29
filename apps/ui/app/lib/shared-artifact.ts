@@ -27,12 +27,12 @@ export type ArtifactAddress = {
 /** A longer text is offered as a file instead of being laid out. */
 const longestReport = 1024 * 1024;
 
-const pictureTypes: Readonly<Record<string, string>> = {
-  png: 'image/png',
-  jpg: 'image/jpeg',
-  jpeg: 'image/jpeg',
-  webp: 'image/webp',
-};
+const pictureTypes: ReadonlyMap<string, string> = new Map([
+  ['png', 'image/png'],
+  ['jpg', 'image/jpeg'],
+  ['jpeg', 'image/jpeg'],
+  ['webp', 'image/webp'],
+]);
 
 const baseOf = ({ apiUrl, place }: ArtifactAddress): string => new URL(`/v1/artifacts/${place}`, apiUrl).href;
 
@@ -57,7 +57,7 @@ export const sharedFileUrl = (address: ArtifactAddress, path: string): string =>
  * @returns Its media type when it is a picture a page can show.
  */
 export const pictureTypeOf = (path: string): string | undefined =>
-  pictureTypes[path.slice(path.lastIndexOf('.') + 1).toLowerCase()];
+  pictureTypes.get(path.slice(path.lastIndexOf('.') + 1).toLowerCase());
 
 /**
  * The text the page opens with: `report.md`, or else the first Markdown file at the top.
@@ -89,24 +89,22 @@ export const fileOfReference = (files: readonly SharedFile[], reference: string)
 };
 
 /**
- * What a report says under one of its pictures.
+ * What a report says under each of its pictures. One pass over the text, however it is written.
  *
  * @param files - The artifact's files.
  * @param report - The report's text.
- * @param path - The picture.
- * @returns The words, or nothing when the report does not show it.
+ * @returns The words by the picture's path; a picture that the report does not show is not there.
  */
-export const captionOf = (
-  files: readonly SharedFile[],
-  report: string | undefined,
-  path: string,
-): string | undefined => {
-  for (const { groups } of (report ?? '').matchAll(/!\[(?<words>[^\]]*)\]\(<?(?<reference>[^)\s>]+)/gu)) {
-    if (fileOfReference(files, groups?.['reference'] ?? '') === path) {
-      return groups?.['words'] === '' ? path.slice(path.lastIndexOf('/') + 1) : groups?.['words'];
+export const captionsOf = (files: readonly SharedFile[], report: string | undefined): ReadonlyMap<string, string> => {
+  const captions = new Map<string, string>();
+  for (const { groups } of (report ?? '').matchAll(/!\[(?<words>[^[\]]*)\]\(<?(?<reference>[^)\s>]+)/gu)) {
+    const path = fileOfReference(files, groups?.['reference'] ?? '');
+    if (path !== undefined && !captions.has(path)) {
+      const words = groups?.['words'] ?? '';
+      captions.set(path, words === '' ? path.slice(path.lastIndexOf('/') + 1) : words);
     }
   }
-  return undefined;
+  return captions;
 };
 
 /** As much of a page's tree as {@link linkArtifactFiles} reads. */

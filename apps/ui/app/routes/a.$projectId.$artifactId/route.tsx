@@ -11,14 +11,16 @@ import { TauWordmark } from '@taucad/ui-kit/icons/tau-wordmark';
 import { Button } from '@taucad/ui/components/button';
 import { ButtonBase } from '@taucad/ui/components/button-base';
 import { Heading } from '@taucad/ui/components/heading';
-import { formatFileSize } from '#components/geometry/converter/converter-utils.js';
+import { formatBytes } from '@taucad/ui-core/lib/format-bytes';
+import { WaitIndicator } from '@taucad/ui/components/wait-indicator';
 import { PageContent } from '#components/layout/page-content.js';
 import { PageHeader } from '#components/layout/page-header.js';
 import { ImageCarouselDialog } from '#components/ui/image-carousel-dialog.js';
 import { ENV } from '#environment.config.js';
+import { useWaitStart } from '#hooks/use-wait-start.js';
 import {
   ArtifactGoneError,
-  captionOf,
+  captionsOf,
   keyOfHash,
   linkArtifactFiles,
   openSharedArtifact,
@@ -82,7 +84,7 @@ function FileList({
             >
               <File aria-hidden className='size-4 shrink-0 text-muted-foreground' />
               <span className='min-w-0 flex-1 truncate'>{path}</span>
-              <span className='shrink-0 text-muted-foreground tabular-nums'>{formatFileSize(bytes)}</span>
+              <span className='shrink-0 text-muted-foreground tabular-nums'>{formatBytes(bytes)}</span>
               <Download aria-hidden className='size-4 shrink-0 text-muted-foreground' />
             </a>
           </li>
@@ -99,23 +101,24 @@ function ArtifactPage({
 }: Readonly<{ address: ArtifactAddress; artifact: SharedArtifact; report: string | undefined }>): React.JSX.Element {
   const { files } = artifact;
   const [shown, setShown] = useState<number>();
+  const captions = useMemo(() => captionsOf(files, report), [files, report]);
   const pictures = useMemo(
     () =>
       files.flatMap(({ path }) => {
         const mediaType = pictureTypeOf(path);
         const name = nameOf(path);
-        const caption = captionOf(files, report, path) ?? name;
+        const caption = captions.get(path) ?? name;
         const source = sharedFileUrl(address, path);
         return mediaType === undefined
           ? []
           : [{ id: path, src: source, mediaType, alt: caption, label: caption, downloadName: name }];
       }),
-    [address, files, report],
+    [address, captions, files],
   );
   const reportPath = report === undefined ? undefined : reportOf(files)?.path;
   const pdf = files.find(({ path }) => /^[^/]+\.pdf$/iu.test(path));
   /* A picture that the report shows is not shown twice. */
-  const others = pictures.filter(({ id }) => captionOf(files, report, id) === undefined);
+  const others = pictures.filter(({ id }) => !captions.has(id));
   const toSave = files
     .filter(({ path }) => path !== reportPath && pictureTypeOf(path) === undefined)
     .toSorted((one, other) => Number(other === pdf) - Number(one === pdf));
@@ -241,8 +244,10 @@ export default function SharedArtifactRoute(): React.JSX.Element {
   const { hash } = useLocation();
   const key = keyOfHash(hash) ?? '';
   const address = useMemo<ArtifactAddress>(() => ({ apiUrl: ENV.TAU_API_URL, place, key }), [key, place]);
+  const [attempt, setAttempt] = useState(0);
   const { data, error, isPending, refetch } = useQuery({
-    queryKey: ['shared-artifact', place, key],
+    /* Another attempt is another query, so the one that got no answer is let go of and ended. */
+    queryKey: ['shared-artifact', place, key, attempt],
     async queryFn({ signal }) {
       if (key === '') {
         throw new ArtifactGoneError('The link has no key.');
@@ -254,6 +259,7 @@ export default function SharedArtifactRoute(): React.JSX.Element {
     refetchOnWindowFocus: 'always',
     gcTime: 0,
   });
+  const wait = useWaitStart(isPending);
 
   return (
     <PageContent className='max-w-3xl'>
@@ -268,9 +274,18 @@ export default function SharedArtifactRoute(): React.JSX.Element {
         ) : data ? (
           <ArtifactPage address={address} artifact={data} report={data.report} />
         ) : isPending ? (
-          <p className='py-16 text-muted-foreground' role='status'>
-            Opening…
-          </p>
+          <div className='py-16'>
+            <WaitIndicator
+              active
+              label='Opening'
+              slowLabel='Still opening'
+              startedAt={wait.startedAt}
+              onRetry={() => {
+                wait.restart();
+                setAttempt((count) => count + 1);
+              }}
+            />
+          </div>
         ) : (
           <>
             <Notice title='This could not be opened'>Tau did not answer. The link itself may still be good.</Notice>

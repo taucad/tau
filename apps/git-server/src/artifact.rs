@@ -7,7 +7,7 @@
 
 use crate::commit::{Added, Kind as Change, Outcome, commit};
 use crate::contract::{Grant, ReceiptFacts, ReceiptKind};
-use crate::derive::{pointer, walk};
+use crate::derive::pointer;
 use crate::graph;
 use crate::manifest::{Draft, Manifest, random_hex};
 use crate::refusal::Refusal;
@@ -160,19 +160,40 @@ fn shown(open: &Snapshot, commit: ObjectId, path: &str) -> Result<Vec<Shown>, Re
         name = part;
     }
     let mut found = Vec::new();
-    let mut see = |mode: Mode, id: ObjectId, path: &[u8]| {
-        if matches!(mode, Mode::File | Mode::GroupFile | Mode::Program)
-            && let Ok(path) = std::str::from_utf8(path)
-            && path.split('/').all(|part| !part.starts_with('.'))
-        {
-            found.push((path.to_owned(), id));
-        }
-    };
     match at {
-        (Mode::Tree, tree) => walk(open, tree, &mut Vec::new(), &mut see)?,
-        (mode, id) => see(mode, id, name.as_bytes()),
+        (Mode::Tree, tree) => gather(open, tree, "", &mut found)?,
+        (Mode::File | Mode::GroupFile | Mode::Program, id) if !name.starts_with('.') => {
+            found.push((name.to_owned(), id));
+        }
+        _ => {}
     }
     found.into_iter().map(|(path, id)| Ok(Shown { bytes: open.size(&id)?, path, id })).collect()
+}
+
+/// The files below a folder, in Git's order. Does not look into hidden folders, and stops one file past what an artifact
+/// may hold, which is enough to refuse it.
+fn gather(open: &Snapshot, tree: ObjectId, below: &str, found: &mut Vec<(String, ObjectId)>) -> Result<(), Refusal> {
+    if below.len() > 64 << 10 {
+        return Err(tau_git_engine::Error::TooLarge("path").into());
+    }
+    let folder = open.need_kind(&tree, Kind::Tree)?;
+    for entry in entries(&folder) {
+        if found.len() as u64 > limits::ARTIFACT_FILES {
+            break;
+        }
+        let entry = entry?;
+        let Ok(name) = std::str::from_utf8(entry.name) else { continue };
+        if name.starts_with('.') {
+            continue;
+        }
+        let path = if below.is_empty() { name.to_owned() } else { format!("{below}/{name}") };
+        match entry.mode {
+            Mode::Tree => gather(open, entry.id, &path, found)?,
+            Mode::File | Mode::GroupFile | Mode::Program => found.push((path, entry.id)),
+            _ => {}
+        }
+    }
+    Ok(())
 }
 
 /// Whether a branch or tag that nobody can remove leads to it. Only lines of conflicts are ever removed.

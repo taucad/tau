@@ -408,7 +408,8 @@ export type ManifestDraft = {
  * than the moment somebody took one back (`taken_back_stays_back` in `ArtifactProofs.lean`).
  */
 const succeedArtifacts = (base: Manifest | undefined, draft: ManifestDraft): Pick<Manifest, 'artifacts'> => {
-  const artifacts = draft.artifacts ?? base?.artifacts;
+  /* A copy without artifacts brings back none: those of the project it replaces name versions the copy may not have. */
+  const artifacts = draft.incarnation === undefined ? base?.artifacts : draft.artifacts;
   if (artifacts === undefined || (draft.tombstone ?? undefined) !== undefined) {
     return {};
   }

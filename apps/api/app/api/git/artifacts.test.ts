@@ -7,7 +7,7 @@ import { examplePrefixedId } from '@taucad/ids/testing';
 import { idPrefix } from '@taucad/ids';
 import { redactUrlQuery } from '@taucad/api-observability/logger-factory';
 import type { GitExecutor, GrantFacts } from '@taucad/api-git-core/forwarding/git-executor';
-import { artifactIdSchema } from '@taucad/api-git-core/git-ids';
+import { artifactIdSchema, gitCallerIdSchema } from '@taucad/api-git-core/git-ids';
 import type { PublicationRateLimiterService } from '@taucad/api-redis';
 import { projectIdSchema } from '@taucad/project-core/project-id';
 import { testUserId } from '@taucad/types/testing/user-id.fixture';
@@ -33,7 +33,7 @@ const create = ({ role = 'write' }: { role?: GitAccess['role'] } = {}) => {
   const rateLimiter = mock<PublicationRateLimiterService>();
   const config = mock<ConfigService<{ TAU_FRONTEND_URL: string }, true>>();
   config.get.mockReturnValue('https://tau.example');
-  const access = { projectId, role, callerId: userId } as unknown as GitAccess;
+  const access = mock<GitAccess>({ projectId, role, callerId: gitCallerIdSchema.parse(userId) });
   repositories.authorize.mockResolvedValue(access);
   repositories.visitorAccess.mockResolvedValue(access);
   repositories.askArtifacts.mockImplementation(async (_access, _change, ask) => ask(executor, facts));
@@ -137,7 +137,7 @@ describe('a file of an artifact', () => {
   it('should be sent so that a browser runs nothing in it and asks again every time', async () => {
     const { service, executor, reply } = create();
     executor.artifactFile.mockResolvedValue(file);
-    const request = { raw: {}, headers: {} } as unknown as FastifyRequest;
+    const request = mock<FastifyRequest>({ headers: { 'if-none-match': undefined } });
     const controller = new ArtifactVisitsController(service);
     await controller.file(projectId, id, key, "views/it's front.png", ip, request, reply);
     expect(reply.header).toHaveBeenCalledWith('content-security-policy', "default-src 'none'; sandbox");
@@ -150,7 +150,7 @@ describe('a file of an artifact', () => {
   it('should not be sent again to a browser that has it, and only after the link was checked', async () => {
     const { service, executor, reply } = create();
     executor.artifactFile.mockResolvedValue(file);
-    const request = { raw: {}, headers: { 'if-none-match': etag } } as unknown as FastifyRequest;
+    const request = mock<FastifyRequest>({ headers: { 'if-none-match': etag } });
     await new ArtifactsController(service).file(projectId, id, 'a.png', userId, request, reply);
     expect(executor.artifactFile).toHaveBeenCalledOnce();
     expect(reply.status).toHaveBeenCalledWith(304);

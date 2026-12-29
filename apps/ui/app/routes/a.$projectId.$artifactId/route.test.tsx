@@ -33,8 +33,8 @@ const artifact = {
   ],
 };
 
-const openPage = (hash: string, answer: (url: string) => Response): ReturnType<typeof vi.fn> => {
-  const fetched = vi.fn(async (url: string) => answer(url));
+const openPage = (hash: string, answer: (url: string) => Response | Promise<Response>): ReturnType<typeof vi.fn> => {
+  const fetched = vi.fn(async (url: string, _options?: RequestInit) => answer(url));
   vi.stubGlobal('fetch', fetched);
   render(
     <QueryClientProvider client={new QueryClient()}>
@@ -80,5 +80,14 @@ describe('a shared artifact’s page', () => {
   it('should say so when the link was taken back', async () => {
     openPage(`#${key}`, () => new Response('{}', { status: 404 }));
     expect(await screen.findByRole('heading', { name: 'This link shows nothing' })).toBeInTheDocument();
+  });
+
+  it('should let somebody who waits too long ask again', async () => {
+    const answers = [Promise.withResolvers<Response>().promise];
+    const fetched = openPage(`#${key}`, async (url) => answers.pop() ?? shared(url));
+    /* The indicator hides it until the wait is a slow one. */
+    await userEvent.click(screen.getByText('Try again'));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Shelf bracket' })).toBeInTheDocument();
+    expect(fetched.mock.calls[0]?.[1]).toMatchObject({ signal: { aborted: true } });
   });
 });

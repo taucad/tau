@@ -51,5 +51,10 @@ export const gitInstanceIdSchema: IdSchema<GitInstanceId> = idSchema(
  * up, so that asking twice is the same as once. It is no secret: what opens a link is its key.
  */
 export type ArtifactId = Id<'ArtifactId'>;
-/** Validates and brands an artifact id. tau-git holds it to 32 lowercase hexadecimal digits. */
-export const artifactIdSchema: IdSchema<ArtifactId> = idSchema(opaqueIdFormat({ noun: 'artifact id', maxLength: 32 }));
+/** Validates and brands an artifact id: 32 lowercase hexadecimal digits, as tau-git asks for. */
+export const artifactIdSchema: IdSchema<ArtifactId> = idSchema(
+  opaqueIdFormat({ noun: 'artifact id', maxLength: 32 }).regex(
+    /^[0-9a-f]{32}$/u,
+    'An artifact id is 32 lowercase hexadecimal digits.',
+  ),
+);

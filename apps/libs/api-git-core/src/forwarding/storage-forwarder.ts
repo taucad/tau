@@ -72,10 +72,7 @@ const idempotentOperations: ReadonlySet<StorageOperation> = new Set([
   'tombstone',
   'version',
   'version-name',
-  /* Publishing names the number it replaces, and sharing or removing twice is the same as once. */
-  'artifact-publish',
-  'artifact-share',
-  'artifact-remove',
+  /* Not publishing, sharing or removing: somebody may have taken the link back, or published again, in between. */
   'artifact-list',
   'artifact-open',
   'artifact-file',

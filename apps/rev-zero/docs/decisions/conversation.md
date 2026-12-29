@@ -24,7 +24,7 @@ Until it goes in, the message stands pale at the end of the conversation, and ca
 
 The parameters went away while agents worked, and at times came back only when the project was opened again. There were two reasons.
 
-- **The bar.** Its row gave up the button while the assistant worked, and gave up every button while an answer or a problem stood in it. That note stays until somebody dismisses it, or the project is left. Now the button for the parameters stays through both, and that for the conversation through work. The one for the parts does not, because the row has no room for a third on a phone.
+- **The bar.** Its row gave up the button while the assistant worked, and gave up every button while an answer or a problem stood in it. That note stays until somebody dismisses it, or the project is left. Now the button for the parameters stays through both, and that for the conversation through work. The one for the parts did not at first, because the row seemed to have no room for a third on a phone. The owner missed it beside a problem, so it now follows the same rule as the one for the parameters. For that the shortest problem became shorter, and in large text a note shrinks a little before it is cut.
 - **The list.** A TypeScript model or an assembly whose file was half written read as one without parameters, so the list was empty and the values the person had set were dropped. Text that cannot be read now says so (`Engine.controls`), and the last list and the values stay, like the last good shape does.
 
 ## D215: What can be done to a message is under a long hold on it, and a waiting message can be sent now

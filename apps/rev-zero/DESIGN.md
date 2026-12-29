@@ -217,6 +217,7 @@ In Rev0:
 - Touching a part in the model marks its row in the list, and touching the row selects it too. The parts of an assembly each turn beside their name, as the projects do in their list.
 - A tap on a part in the list shows it alone, as large as fits, and "Show whole model" leads back, as does a second tap on the row. While a panel is open that is a small button at its top right. When the panel closes it grows into one with words over the bar, and it shrinks back when a panel opens. The rest fades and nothing jumps. A tap in the model only selects.
 - A part that is there several times is one row with its number at the end, as in "Bolt × 8". A tap shows all of them, and the arrow beside the number lists each. A new list of things that repeat does the same.
+- The weight of the whole stands above the parts, and that of each under its name with its material. What is missing from a sum, or assumed, is said in the line below it and in the number itself: "at least 220 g", "about 220 g" (D338).
 - A model written as steps shows its parts above the steps if it has any of them more than once. The heading hides them, so that the steps are never far.
 
 ### Windows of every shape

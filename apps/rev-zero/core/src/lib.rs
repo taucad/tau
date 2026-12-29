@@ -61,6 +61,7 @@ mod spoken;
 mod store;
 mod usd;
 mod version;
+mod weigh;
 
 pub use adjust::*;
 pub use command::*;
@@ -88,5 +89,6 @@ pub use source::{Parameter, ParameterChoice, ParameterControl, ParameterOverride
 pub use spoken::*;
 pub use repository::*;
 pub use version::*;
+pub use weigh::*;
 
 uniffi::setup_scaffolding!();

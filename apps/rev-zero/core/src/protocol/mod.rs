@@ -54,6 +54,7 @@ mod table;
 mod talk;
 mod turns;
 mod visit;
+mod weight;
 
 pub use adjust::*;
 pub use agents::*;
@@ -100,3 +101,4 @@ pub use table::*;
 pub use talk::*;
 pub use turns::*;
 pub use visit::*;
+pub use weight::*;

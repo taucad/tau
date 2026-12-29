@@ -8,22 +8,35 @@ enum DemoHold {
     static var places: [String: CGRect] = [:]
 
     static func run(on name: String) async throws {
-        guard let place = places[name], let window = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first else {
-            return print("demo failed: \(name) has no row to hold") // lint: allow read by CI
-        }
-        let point = CGPoint(x: place.midX, y: place.midY)
-        var view = window.hitTest(point, with: nil)
-        while let here = view {
-            for case let interaction as UIContextMenuInteraction in here.interactions where present(interaction, at: here.convert(point, from: window)) {
-                try await Task.sleep(for: .seconds(2))
-                let isShown = shows(window) || window.windowScene?.windows.contains(where: shows) == true
-                print("hold: \(name), menu shown: \(isShown)") // lint: allow read by CI
-                if !isShown { print("demo failed: no menu for \(name)") } // lint: allow read by CI
-                return
+        // A busy machine is still placing the rows when the page is there, so it looks again for up to ten seconds.
+        var under = "nothing"
+        for _ in 0..<40 {
+            if let place = places[name], let window = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first {
+                let point = CGPoint(x: place.midX, y: place.midY)
+                var view = window.hitTest(point, with: nil)
+                under = "\(view.map { String(describing: type(of: $0)) } ?? "no view") at \(point)"
+                while let here = view {
+                    for case let interaction as UIContextMenuInteraction in here.interactions where present(interaction, at: here.convert(point, from: window)) {
+                        return try await waitForMenu(of: name, in: window)
+                    }
+                    view = here.superview
+                }
             }
-            view = here.superview
+            try await Task.sleep(for: .milliseconds(250))
         }
-        print("demo failed: \(name) has no menu") // lint: allow read by CI
+        print("demo failed: \(name) has no menu, but \(under)") // lint: allow read by CI
+    }
+
+    private static func waitForMenu(of name: String, in window: UIWindow) async throws {
+        var isShown = false
+        for _ in 0..<40 where !isShown {
+            try await Task.sleep(for: .milliseconds(250))
+            isShown = shows(window) || window.windowScene?.windows.contains(where: shows) == true
+        }
+        // It grows out of the row.
+        try await Task.sleep(for: .seconds(2))
+        print("hold: \(name), menu shown: \(isShown)") // lint: allow read by CI
+        if !isShown { print("demo failed: no menu for \(name)") } // lint: allow read by CI
     }
 
     private static func present(_ interaction: UIContextMenuInteraction, at point: CGPoint) -> Bool {

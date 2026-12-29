@@ -106,6 +106,10 @@ final class Renderer {
         /// Parts on their way, by their place in `uniforms`.
         fileprivate var paths: [(place: Int, path: GlidePath)] = []
         fileprivate var motion: Motion?
+        /// Which part of the scene each of `uniforms` is.
+        fileprivate var parts: [Int] = []
+        /// Where a trial has each part of the scene, instead of where the scene has it.
+        var places: [simd_float4x4]?
         var low = SIMD3<Float>(-50, -50, 0)
         var high = SIMD3<Float>(50, 50, 0)
         /// The height of the grid.
@@ -210,6 +214,7 @@ final class Renderer {
                 for (index, uniforms) in list {
                     if let path = motion?.paths[index] { drawing.paths.append((drawing.uniforms.count, path)) }
                     drawing.uniforms.append(uniforms)
+                    drawing.parts.append(index)
                 }
             }
         }
@@ -231,6 +236,11 @@ final class Renderer {
 
     /// The instances where they are now. A new buffer for each frame that moves one, for the reason above.
     private func placed(_ drawing: Drawing) -> (any MTLBuffer)? {
+        if let places = drawing.places {
+            var uniforms = drawing.uniforms
+            for (place, part) in drawing.parts.enumerated() where places.indices.contains(part) { uniforms[place].transform = places[part] }
+            return buffer(uniforms)
+        }
         guard !drawing.paths.isEmpty, let shares = drawing.motion?.shares else { return drawing.instances }
         var uniforms = drawing.uniforms
         for (place, path) in drawing.paths {

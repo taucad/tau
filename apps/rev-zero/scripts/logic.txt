@@ -41,6 +41,8 @@ App/Model/ProjectParts.swift
 App/Model/ProjectStore.swift
 App/Screens/SaidGroup.swift
 App/Screens/TalkParts.swift
+App/Trial/TrialDesk.swift
+App/Trial/TrialSource.swift
 App/Viewer/Camera.swift
 App/Viewer/Grasp.swift
 # Made-up projects and answers for the photographs. They stay.

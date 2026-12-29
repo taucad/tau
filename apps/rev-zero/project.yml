@@ -113,6 +113,7 @@ targets:
           - Screens/ProjectScreen.swift
           - Screens/ProjectTitle.swift
           - Screens/SettingsScreen.swift
+          - Screens/Slideshow.swift
       - path: Mac
         excludes: ['*.entitlements', Info.plist]
       - path: Icon/AppIcon.icon

@@ -71,6 +71,7 @@ mod traffic;
 mod usd;
 mod version;
 mod wire;
+pub mod world;
 
 pub use adjust::*;
 pub use asking::*;

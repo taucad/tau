@@ -30,6 +30,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             apps/rev-zero
+            libs/git-engine
             .github/actions/rev-zero-core
       - uses: ./.github/actions/rev-zero-core
         with:

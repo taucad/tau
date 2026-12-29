@@ -48,7 +48,7 @@ def Xform "ScissorLift" (
         # A roller turns on its bearing instead of rubbing.
         def Material "Rolls"
         {
-            float physics:density = 7.85e-6
+            custom string tau:material:id = "steel-s235"
             float physics:dynamicFriction = 0
             float physics:restitution = 0
         }

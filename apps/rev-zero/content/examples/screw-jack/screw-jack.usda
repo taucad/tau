@@ -38,7 +38,7 @@ def Xform "ScrewJack" (
         # Painted cast iron.
         def Material "Paint"
         {
-            float physics:density = 7.2e-6
+            custom string tau:material:id = "cast-iron-gjl-250"
             float physics:dynamicFriction = 0.4
             token outputs:surface.connect = <Surface.outputs:surface>
 

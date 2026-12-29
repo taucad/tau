@@ -54,7 +54,7 @@ def Xform "CupLift" (
         # Glazed stoneware.
         def Material "Glaze"
         {
-            float physics:density = 2.3e-6
+            custom string tau:material:id = "stoneware"
             float physics:dynamicFriction = 0.5
             float physics:restitution = 0
             token outputs:surface.connect = <Surface.outputs:surface>
@@ -72,7 +72,7 @@ def Xform "CupLift" (
         # Rubber.
         def Material "Pads"
         {
-            float physics:density = 1.2e-6
+            custom string tau:material:id = "rubber"
             float physics:dynamicFriction = 0.9
             float physics:restitution = 0
             token outputs:surface.connect = <Surface.outputs:surface>

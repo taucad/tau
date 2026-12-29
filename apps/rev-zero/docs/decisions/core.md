@@ -36,3 +36,7 @@ Proved for every state: a key does one thing and never one of the system's; what
 The app composes every request in one form, Anthropic's. `seal_request` puts the conversation right (D242), writes it the way the model's supplier takes it, and says where it goes and with what headers. Nothing else in the core can make a request, so none skips the rules. `ReplyReader` takes the lines that arrive and gives back new words and, at the end, one reply in the one form. The app holds the connection and nothing more, so an app for another system needs only that.
 
 Proved in `wire.rs`: a stream that broke off is never a whole reply, only a finished answer runs its calls, two calls are never put together, and a thought is never shown. What Swift did before was compared with this on 24,000 made-up conversations and streams, and nothing differed.
+
+## D306: The core has the words for a model's names and values
+
+`names.rs` turns a name in a model's text into words, says what a step or an argument is called, and reads and writes the literals that a control changes. The symbol beside a step stays in the app, because it is a name in Apple's library. Compared with the Swift code before it on 20,000 made-up texts, one thing differs: a tiny negative number is written as 0 and not as -0.

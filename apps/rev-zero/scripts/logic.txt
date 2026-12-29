@@ -33,7 +33,6 @@ App/Model/Example.swift
 App/Model/Excerpt.swift
 App/Model/FeatureFlag.swift
 App/Model/JSONValue.swift
-App/Model/Naming.swift
 App/Model/Project.swift
 App/Model/ProjectChoice.swift
 App/Model/ProjectParts.swift

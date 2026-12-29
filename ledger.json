@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-29T07:06:00.720Z",
+  "updatedAt": "2026-12-29T07:07:40.181Z",
   "ingested": [
     {
       "run": 49481847259,
@@ -17129,6 +17129,19 @@
       "rejected": 0
     },
     {
+      "run": 52469373711,
+      "attempt": 1,
+      "event": "merge_group",
+      "lineage": "pr-4284",
+      "sha": "d6440181dace1418406f2a1d22a1639194e20ae0",
+      "at": "2026-12-29T07:06:11Z",
+      "conclusion": "cancelled",
+      "artifacts": 1,
+      "counted": 51,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
       "run": 52469660672,
       "attempt": 1,
       "event": "merge_group",
@@ -17530,14 +17543,14 @@
       }
     },
     "billing-e2e:test": {
-      "executions": 1177,
-      "tests": 60027,
+      "executions": 1178,
+      "tests": 60078,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-29T04:53:14Z",
+      "lastSeen": "2026-12-29T07:06:11Z",
       "targets": {
-        "test linux-x64": 1148
+        "test linux-x64": 1149
       }
     },
     "billing-ui:test": {

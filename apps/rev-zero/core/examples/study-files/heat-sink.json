@@ -1,0 +1,28 @@
+{
+  "study": 1,
+  "name": "Stays cool at 5 W",
+  "of": "heat sink",
+  "kind": "heat",
+  "material": "aluminium-6061-t6",
+  "held": [
+    {
+      "how": "film",
+      "amount": [25, 10]
+    }
+  ],
+  "loads": {
+    "chip": {
+      "what": "warmth",
+      "on": "chip",
+      "amount": 5
+    }
+  },
+  "expect": {
+    "hottest": {
+      "above": 25,
+      "below": 70
+    }
+  },
+  "accuracy": 0.03,
+  "seconds": 600
+}

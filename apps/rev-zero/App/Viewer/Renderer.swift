@@ -555,6 +555,13 @@ final class Renderer {
         return (data, 2 * camera.distance * tan(Camera.fieldOfView / 2), low, high)
     }
 
+    /// A result as it is on the screen, without the marks and the scale, and seen from `camera`.
+    func picture(of scene: ModelScene, in paint: FieldPaint, bending: Float, camera: Camera, cut: SIMD4<Float>?, size: Int) async -> CGImage? {
+        let drawing = drawing(of: scene, selection: nil, palette: .light, paint: paint, bending: bending)
+        guard let pixels = await drawn(drawing, camera: camera, size: size, isOpaque: true, cut: cut) else { return nil }
+        return Self.image(of: pixels, size: size, isOpaque: true)
+    }
+
     private func box(of scene: ModelScene, where isMeant: (Instance) -> Bool) -> (low: SIMD3<Float>, high: SIMD3<Float>)? {
         var corners: [SIMD3<Float>] = []
         for instance in scene.build.instances where isMeant(instance) {

@@ -597,12 +597,8 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         let now = CACurrentMediaTime(), point = spot.place(enlarged: bending)
         // Every triangle is looked at, so while the model turns this is done a few times a second.
         if isResting || spot != markSeen.spot || now - markSeen.at > 0.15 {
-            let origin = shownCamera.position, line = point - origin, box = (drawing.low, drawing.high)
-            let isCutAway = cut.map { dot(point, $0.direction) > $0.w + 1e-3 } ?? false
-            let first = paint.read(origin: origin, direction: normalize(line), on: scene, enlarged: bending, cut: cut)
-            // A little nearer is still the same place on a surface that is made of flat pieces.
-            let isBehind = first.map { length($0.place(enlarged: bending) - origin) < length(line) - 0.01 * length(box.1 - box.0) } ?? false
-            markSeen = (now, spot, isCutAway || isBehind)
+            let isHidden = paint.hides(point, from: shownCamera.position, on: scene, enlarged: bending, cut: cut, size: simd_distance(drawing.low, drawing.high))
+            markSeen = (now, spot, isHidden)
         }
         check.marked(at: place(of: point), isHidden: markSeen.isHidden)
     }

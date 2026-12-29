@@ -29,3 +29,9 @@ A cut shows the values inside, from three sides, and is moved with a slider. The
 Each number of a result has its unit and how far off it can be. The verdict looks at every value within that reach. When all of them keep to the limit it is kept, when none does it is broken, and otherwise the app says "Too close to say". When nobody knows how far off a number is, that is also the answer. `limits.rs` proves the first two for every value within reach. Each verdict has words and a symbol.
 
 The app never says that something is safe. Under the results it says that they are an estimate, and what was assumed is listed.
+
+## D377: The result in pictures, in a row over the numbers
+
+Results opens with a row of pictures: every field on the model first, then cuts, at most eight. `a_row_shows_every_result_it_has_room_for` proves that no field is left out while there is room. A tap opens the app's slideshow, where they can be swiped through, shared and drawn on for the next message.
+
+Each picture can be read alone. It has what was asked, the scale with its unit, how many times larger bending is drawn, and the worst spot with its value. It is taken from the first corner from which that spot can be seen, and a cut goes through it. Pictures are always light, because they are shared and printed. They are drawn when somebody first opens the results, and are gone with the result.

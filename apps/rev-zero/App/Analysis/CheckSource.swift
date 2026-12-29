@@ -29,6 +29,12 @@ nonisolated struct CheckFinding: Sendable {
     /// Where in the scene, in millimetres.
     var at: SIMD3<Float>?
 
+    /// With its unit. What is known as a range is said as one.
+    var amount: String {
+        func number(_ value: Double) -> String { value.formatted(.number.precision(.significantDigits(1...3))) }
+        return "\(range.map { "\(number($0.lowerBound)) to \(number($0.upperBound))" } ?? number(value)) \(unit)"
+    }
+
     var verdict: Met? {
         limit.map { limit in
             guard let range else { return met(value: value, off: off, side: limit.side, limit: limit.value) }
@@ -74,6 +80,8 @@ nonisolated struct CheckField: Sendable {
     var inside: Inside?
     /// Where the scale ends, when single spots are far above everything else.
     var top: Double?
+
+    func amount(_ value: Double) -> String { "\(value.formatted(.number.precision(.significantDigits(1...3)))) \(unit)" }
 }
 
 nonisolated extension GPUMesh {

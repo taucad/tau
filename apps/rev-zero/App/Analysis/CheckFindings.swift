@@ -9,6 +9,11 @@ struct CheckFindings: View {
         NavigationStack {
             Form { // NATIVE
                 if let outcome = desk.outcome {
+                    if !desk.fields.isEmpty {
+                        Section { CheckPicturesRow(desk: desk) }
+                            .listRowInsets(EdgeInsets())
+                            .listRowBackground(Color.clear)
+                    }
                     Section {
                         ForEach(outcome.findings.indices, id: \.self) { FindingRow(finding: outcome.findings[$0]) }
                     } header: {
@@ -36,7 +41,7 @@ private struct FindingRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             LabeledContent { // NATIVE
-                Text("\(amount) \(finding.unit)").styled(.count)
+                Text(finding.amount).styled(.count)
             } label: {
                 Text(finding.name).styled(.words)
             }
@@ -56,8 +61,6 @@ private struct FindingRow: View {
         }
         .accessibilityElement(children: .combine)
     }
-
-    private var amount: String { finding.range.map { "\(number($0.lowerBound)) to \(number($0.upperBound))" } ?? number(finding.value) }
 
     private func words(_ verdict: Met) -> String {
         switch verdict {

@@ -28,8 +28,14 @@ final class Slideshow: QLPreviewController, QLPreviewControllerDataSource, QLPre
     /// The slide itself changes, so that what is shared from it has the marks.
     func previewController(_ controller: QLPreviewController, editingModeFor previewItem: any QLPreviewItem) -> QLPreviewItemEditingMode { .updateContents }
 
-    func previewController(_ controller: QLPreviewController, didUpdateContentsOf previewItem: any QLPreviewItem) {
-        guard let name = previewItem.previewItemURL?.lastPathComponent, let place = files.firstIndex(where: { $0.lastPathComponent == name }) else { return }
+    /// The system says so from a thread of its own.
+    nonisolated func previewController(_ controller: QLPreviewController, didUpdateContentsOf previewItem: any QLPreviewItem) {
+        guard let name = (previewItem as? NSURL)?.lastPathComponent else { return }
+        Task { @MainActor [weak self] in self?.mark(name) }
+    }
+
+    private func mark(_ name: String) {
+        guard let place = files.firstIndex(where: { $0.lastPathComponent == name }) else { return }
         marked.insert(place)
     }
 

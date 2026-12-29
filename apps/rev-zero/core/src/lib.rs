@@ -31,6 +31,7 @@ mod kernel;
 mod libraries;
 mod lines;
 mod listing;
+pub mod materials;
 mod matrix;
 mod measure;
 mod memo;
@@ -60,6 +61,7 @@ mod spoken;
 mod store;
 mod usd;
 mod version;
+pub mod world;
 
 pub use adjust::*;
 pub use command::*;

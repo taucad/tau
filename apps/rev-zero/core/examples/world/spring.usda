@@ -1,0 +1,43 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+# A block on a spring that hangs from the ceiling. 1 N/mm is 1000 of the file's units, kilograms per second squared.
+# It comes to rest its weight over the stiffness below where it was made.
+
+def Xform "World"
+{
+    def Material "Steel" (
+        prepend apiSchemas = ["PhysicsMaterialAPI"]
+    )
+    {
+        float physics:density = 0.00000785
+        float physics:dynamicFriction = 0.4
+        float physics:restitution = 0.5
+    }
+
+    def Cube "Block" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsCollisionAPI", "MaterialBindingAPI"]
+    )
+    {
+        uniform token purpose = "guide"
+        rel material:binding = </World/Steel>
+        double size = 1
+        double3 xformOp:translate = (0, 0, 0)
+        float3 xformOp:scale = (50, 50, 50)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def PhysicsPrismaticJoint "Spring"
+    {
+        rel physics:body1 = </World/Block>
+        uniform token physics:axis = "Z"
+        float physics:lowerLimit = -100
+        float physics:upperLimit = 100
+        float drive:linear:physics:stiffness = 1000
+        float drive:linear:physics:damping = 20
+    }
+}

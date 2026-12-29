@@ -17,6 +17,11 @@ pub use prepare::{Fault, Value, defaults};
 const LIBRARY: &str = include_str!("../native/replicad.js");
 const FONT: &str = include_str!("../native/font.txt");
 const ENDINGS: [&str; 2] = ["ts", "js"];
+/// What a script can import by a bare name besides Replicad. The second is the app's side of a study.
+const MODULES: [(&str, &str); 2] =
+    [("rev0/study", include_str!("../js/study.ts")), ("rev0/ask", include_str!("../js/ask.ts"))];
+/// The module that asks a study's file something. No file of a project has such a name.
+const ASKS: &str = ":ask.ts";
 
 /// Why a model gave nothing.
 #[derive(Debug)]
@@ -79,7 +84,8 @@ impl Program {
             let mut wanted = Vec::new();
             let mut find = |name: &str| {
                 if !name.starts_with('.') {
-                    return if name == "replicad" { Ok(name.to_owned()) } else { Err(format!("“{name}” is not available")) };
+                    let is_known = name == "replicad" || MODULES.iter().any(|(known, _)| *known == name);
+                    return if is_known { Ok(name.to_owned()) } else { Err(format!("“{name}” is not available")) };
                 }
                 let found = locate(&path, name, read).ok_or_else(|| format!("There is no file for “{name}”"))?;
                 wanted.push(found.clone());
@@ -89,7 +95,27 @@ impl Program {
             modules.insert(path, script);
             waiting.extend(wanted.into_iter().filter(|path| !modules.contains_key(path)));
         }
+        let is_study = modules.values().any(|script: &Script| script.code.contains("__import(\"rev0/"));
+        for (name, source) in MODULES.into_iter().filter(|_| is_study) {
+            let script = prepare::prepare(source, "study.ts", &mut |name| Ok(name.to_owned()));
+            modules.insert(name.to_owned(), script.map_err(|fault| Error::Script { path: name.to_owned(), fault })?);
+        }
         Ok(Self { entry: entry.to_owned(), modules })
+    }
+
+    /// The module at `entry` as a study. Its run gives text and no shapes ([`Engine::ask`]).
+    pub fn study(entry: &str, read: &dyn Fn(&str) -> Option<String>) -> Result<Self, Error> {
+        let ask = format!(
+            "import {{ written, measured }} from 'rev0/ask';\nimport study from {:?};\n\
+             export default ({{ asked }}) => (asked ? measured(asked) : written(study));\n",
+            format!("./{entry}")
+        );
+        Self::load(ASKS, &|path| if path == ASKS { Some(ask.clone()) } else { read(path) })
+    }
+
+    /// The files it is made of, by path.
+    pub fn files(&self) -> impl Iterator<Item = &str> {
+        self.modules.keys().map(String::as_str).filter(|path| is_file(path))
     }
 
     /// Says where in the model a failure happened: the innermost call that is the model's own.
@@ -99,7 +125,7 @@ impl Program {
             let (name, at) = call.split_once("module:")?;
             let mut numbers = at.split(':').map(str::parse::<usize>);
             let (module, line) = (numbers.next()?.ok()?, numbers.next()?.ok()?);
-            let (path, script) = self.modules.iter().nth(module)?;
+            let (path, script) = self.modules.iter().nth(module).filter(|(path, _)| is_file(path))?;
             (name.is_empty() || name.ends_with('@')).then_some(())?;
             Some((path.clone(), *script.lines.get(line.checked_sub(1)?)?))
         });
@@ -108,6 +134,11 @@ impl Program {
             None => Error::Failed(reason),
         }
     }
+}
+
+/// Whether a module is a file of the project and not one of ours.
+fn is_file(path: &str) -> bool {
+    path != ASKS && MODULES.iter().all(|(known, _)| *known != path)
 }
 
 /// The file `name` means in the module at `from`: as written, with an ending, or as a folder.
@@ -145,6 +176,21 @@ impl Engine {
         // Every function of Replicad that writes text has the word in its name.
         let writes = program.modules.values().any(|it| it.code.contains("text") || it.code.contains("Text"));
         self.0.run(program, values, if writes { FONT } else { "" }, stop)
+    }
+
+    /// Runs a study ([`Program::study`]). `asked` is JSON: what its measures should look at, or `null` for the study
+    /// itself. Gives the answer as JSON, and what the script printed.
+    pub fn ask(&self, program: &Program, asked: &str, stop: Asked<'_>) -> Result<(String, Vec<String>), Error> {
+        let model = self.run(program, &format!("{{\"asked\":{asked}}}"), stop)?;
+        let (mut answer, mut printed) = (String::new(), Vec::new());
+        for line in model.echoes {
+            match line.split_at_checked(1) {
+                Some(("=", piece)) => answer.push_str(piece),
+                Some((_, line)) => printed.push(line.to_owned()),
+                None => {}
+            }
+        }
+        Ok((answer, printed))
     }
 
     /// The diagonal of the box around all the shapes, in mm.

@@ -10,6 +10,9 @@ pub struct StudyOutcome {
     pub study: u64,
     /// The most telling first.
     pub findings: Vec<StudyFinding>,
+    /// The fields belong to the points of each part's mesh after it was cut until no side is longer than this, in
+    /// millimetres. A flat face has only its corners otherwise, and could not show what happens between them.
+    pub longest: f64,
     pub fields: Vec<StudyField>,
     pub check: StudyCheck,
     /// What was taken for granted, in sentences: a material nobody chose, a load that is spread evenly.
@@ -26,6 +29,9 @@ pub struct StudyFinding {
     pub value: f64,
     pub unit: StudyUnit,
     pub off: StudyOff,
+    /// Between which two numbers it goes to and fro, such as the drag of a stream that never settles. Then the person sees
+    /// both and never `value` alone, and a limit is kept only when all of the range keeps it.
+    pub range: Option<StudyRange>,
     /// Where on the model, in millimetres.
     pub at: Option<StudySpot>,
     pub limit: Option<StudyAgainst>,
@@ -45,6 +51,12 @@ impl StudyOff {
     pub fn whole(self) -> Option<f64> {
         Some(self.solver? + self.grid?)
     }
+}
+
+#[derive(uniffi::Record, Clone, Copy, Debug, PartialEq)]
+pub struct StudyRange {
+    pub lowest: f64,
+    pub highest: f64,
 }
 
 #[derive(uniffi::Record, Clone, Copy, Debug, PartialEq)]
@@ -69,6 +81,8 @@ pub struct StudyField {
     pub name: String,
     pub mix: Option<String>,
     pub unit: StudyUnit,
+    /// Where the scale of colours ends, when a few spots are far above the rest. `None` for the highest value.
+    pub top: Option<f64>,
     /// Moments that follow each other. 1 when nothing changes. Every list below has one after the other.
     pub frames: u32,
     /// For each placed part of the drawing, in its order. Two copies of one mesh have values of their own.
@@ -79,7 +93,7 @@ pub struct StudyField {
 
 #[derive(uniffi::Record, Clone, Debug, PartialEq)]
 pub struct StudyPartField {
-    /// One value for each point of the part's mesh. Empty for a part that the study does not look at.
+    /// One value for each point of the part's mesh, cut as `longest` says. Empty for a part that the study does not look at.
     pub on_surface: Vec<u8>,
     /// How far each point moves, in millimetres of the model: x, y and z. `None` when nothing does.
     pub moves: Option<Vec<u8>>,
@@ -95,8 +109,19 @@ pub struct StudyInside {
     /// The side of a cube, and the low corner of the grid, in millimetres of the model.
     pub side: f64,
     pub origin: StudySpot,
+    /// How the grid's own axes are turned in the model, about `origin`. `None` when they are the model's.
+    pub turn: Option<StudyTurn>,
     /// One for each cube, x first and z last. Not a number where there is nothing.
     pub values: Vec<u8>,
+}
+
+/// A rotation as a quaternion of length 1.
+#[derive(uniffi::Record, Clone, Copy, Debug, PartialEq)]
+pub struct StudyTurn {
+    pub x: f64,
+    pub y: f64,
+    pub z: f64,
+    pub w: f64,
 }
 
 /// What a small, proved check says of an answer, whoever worked it out.

@@ -227,7 +227,7 @@ pub(crate) fn pieces(mesh: &Surface) -> (Vec<Body>, Vec<usize>) {
 }
 
 /// The box around edges that do not close, if any.
-fn open_edges(mesh: &Surface) -> Option<(usize, Point, Point)> {
+pub(crate) fn open_edges(mesh: &Surface) -> Option<(usize, Point, Point)> {
     let mut balance: HashMap<(u32, u32), i32> = HashMap::with_capacity(mesh.tris.len() * 3 / 2);
     for t in &mesh.tris {
         for (a, b) in [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])] {

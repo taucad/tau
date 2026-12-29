@@ -58,6 +58,8 @@ final class ModelDocument: Identifiable, ModelInWords {
     private(set) var items: [SceneItem]
     private(set) var outline: [OutlineNode] = []
     private(set) var scene: ModelScene?
+    /// What its parts weigh, as it last was at rest. `nil` until somebody asks.
+    private(set) var weighing: Weighing?
     /// Whether there is one, for what need not follow each of them.
     private(set) var hasModel = false
     /// Whether some of it is sheet metal, which can be laid flat.
@@ -861,6 +863,16 @@ final class ModelDocument: Identifiable, ModelInWords {
             try? await Task.sleep(for: .milliseconds(50))
         }
         return !isHeld && !isLeaving
+    }
+
+    /// Weigh the model as it is once nothing moves. An answer that nobody waits for any more is thrown away, since the model
+    /// may have changed since.
+    func weigh() async {
+        await atRest()
+        guard !Task.isCancelled else { return }
+        let asked = revision
+        let found = isEmpty || failure != nil ? nil : try? await engine.weigh(source: source, overrides: overrideList)
+        if !Task.isCancelled, revision == asked { weighing = found }
     }
 
     var snapshot: Snapshot { Snapshot(files: files, start: project.start, overrides: project.overrides) }

@@ -23,6 +23,8 @@ mod measure;
 mod protocol;
 #[path = "../../src/reuse.rs"]
 mod reuse;
+#[path = "../../src/solids/rules.rs"]
+mod solids;
 
 mod adjust;
 #[cfg(feature = "agents")]
@@ -68,6 +70,7 @@ mod sessions;
 mod shade;
 mod sharpness;
 mod sign_in;
+mod solids_proofs;
 mod spacing;
 mod spin;
 mod storage;

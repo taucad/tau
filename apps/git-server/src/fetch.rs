@@ -32,12 +32,19 @@ struct Request<'a> {
     no_done: bool,
     thin: bool,
     include_tags: bool,
+    /// The branches it asks for by name, with what they are at. Nothing for one that is not there.
+    named: Vec<(String, Option<ObjectId>)>,
+    /// Whether the client's history ends at a commit that is not here.
+    ends_elsewhere: bool,
     /// After the wants: what the client has.
     rest: Lines<'a>,
 }
 
 /// An answer: what is said first, and then the pack, if this is the time for it.
 pub struct Answer {
+    /// Whether an older manifest is as good for this answer as the newest: it sends what the client names, and versions do
+    /// not change. Not if it refuses, or depends on where a branch is now.
+    pub is_lasting: bool,
     pub head: Bytes,
     pub pack: Option<Sending>,
 }
@@ -61,20 +68,29 @@ enum What {
 fn refuse(message: &str) -> Answer {
     let mut head = BytesMut::new();
     line(&mut head, format!("ERR {message}").as_bytes());
-    Answer { head: head.freeze(), pack: None }
+    Answer { is_lasting: false, head: head.freeze(), pack: None }
 }
 
 /// Finds out what to say to one request. Reads history, so it is not for a thread that serves others.
 pub fn answer(repository: &Snapshot, body: &[u8]) -> Result<Answer> {
     let request = match parse(repository, body)? {
         Ok(Some(request)) => request,
-        Ok(None) => return Ok(Answer { head: Bytes::new(), pack: None }),
+        Ok(None) => return Ok(Answer { is_lasting: true, head: Bytes::new(), pack: None }),
         Err(message) => return Ok(refuse(&message)),
     };
     if let Some(stranger) = first_stranger(repository, &request.wants)? {
         return Ok(refuse(&format!("upload-pack: not our ref {stranger}")));
     }
+    let is_lasting = request.named.is_empty() && request.depth.not.is_empty() && !request.ends_elsewhere;
     let mut head = BytesMut::new();
+    for (name, id) in request.named.iter().filter_map(|(name, id)| Some((name, (*id)?))) {
+        line(&mut head, format!("{id} {name}\n").as_bytes());
+    }
+    if request.wants.is_empty() {
+        // No branch that it asks for is there.
+        head.extend_from_slice(FLUSH);
+        return Ok(Answer { is_lasting, head: head.freeze(), pack: None });
+    }
     let mut shallow = Shallow { new: request.ends_now.clone(), old: request.ends_now.clone() };
     if request.depth.is_set() {
         let found = match graph::boundary(repository, &request.wants, &request.ends_now, &request.depth) {
@@ -92,14 +108,19 @@ pub fn answer(repository: &Snapshot, body: &[u8]) -> Result<Answer> {
         shallow.new.extend(found.ends);
         if request.rest.rest.is_empty() {
             // The client wants to know its new ends before it goes on.
-            return Ok(Answer { head: head.freeze(), pack: None });
+            return Ok(Answer { is_lasting, head: head.freeze(), pack: None });
         }
     }
     let Some(haves) = negotiate(repository, &request, &mut head)? else {
-        return Ok(Answer { head: head.freeze(), pack: None });
+        return Ok(Answer { is_lasting, head: head.freeze(), pack: None });
     };
+    if !request.named.is_empty() && !request.depth.is_set() && request.wants.iter().all(|want| haves.contains(want)) {
+        // It could not know that it has them all.
+        head.extend_from_slice(FLUSH);
+        return Ok(Answer { is_lasting, head: head.freeze(), pack: None });
+    }
     let what = select(repository, &request, &haves, &shallow)?;
-    Ok(Answer { head: head.freeze(), pack: Some(Sending { bands: request.bands, what }) })
+    Ok(Answer { is_lasting, head: head.freeze(), pack: Some(Sending { bands: request.bands, what }) })
 }
 
 type Parsed<'a> = std::result::Result<Option<Request<'a>>, String>;
@@ -108,6 +129,7 @@ fn parse<'a>(repository: &Snapshot, body: &'a [u8]) -> Result<Parsed<'a>> {
     let mut lines = Lines { rest: body };
     let mut request: Option<Request<'a>> = None;
     let mut ends_now = HashSet::new();
+    let mut ends_elsewhere = false;
     let mut depth = Depth::default();
     let mut asked = HashSet::new();
     for next in lines.by_ref() {
@@ -119,17 +141,27 @@ fn parse<'a>(repository: &Snapshot, body: &'a [u8]) -> Result<Parsed<'a>> {
         let (word, value) = text.split_once(' ').unwrap_or((&text, ""));
         let number = || value.parse::<i64>().ok().filter(|number| *number > 0);
         let is_understood = match word {
-            "want" => {
+            "want" | "want-ref" => {
                 let (id, words) = value.split_once(' ').unwrap_or((value, ""));
-                let Some(id) = ObjectId::from_hex(id.as_bytes()) else {
-                    return Ok(Err(format!("upload-pack: protocol error, expected to get object ID, not '{text}'")));
+                // A branch by its name, which saves the client the question where it is. Not Git's: its second protocol
+                // has this line too, and says the same with it.
+                let refs = repository.manifest().map(|manifest| &manifest.refs);
+                let is_named = word == "want-ref" && id.starts_with("refs/heads/");
+                let name = id;
+                let id = match is_named {
+                    true => refs.and_then(|refs| refs.get(name)).map(|held| held.oid),
+                    false => ObjectId::from_hex(id.as_bytes()),
                 };
+                if id.is_none() && !is_named {
+                    return Ok(Err(format!("upload-pack: protocol error, expected to get object ID, not '{text}'")));
+                }
                 let request = request.get_or_insert_with(|| {
                     let words: Vec<&str> = words.split(' ').collect();
                     depth.is_relative = words.contains(&"deepen-relative");
                     Request {
                         wants: Vec::new(),
                         ends_now: HashSet::new(),
+                        ends_elsewhere: false,
                         depth: Depth::default(),
                         acks: if words.contains(&"multi_ack_detailed") {
                             Acks::Detailed
@@ -142,12 +174,14 @@ fn parse<'a>(repository: &Snapshot, body: &'a [u8]) -> Result<Parsed<'a>> {
                         no_done: words.contains(&"no-done"),
                         thin: words.contains(&"thin-pack"),
                         include_tags: words.contains(&"include-tag"),
+                        named: Vec::new(),
                         rest: Lines { rest: &[] },
                     }
                 });
-                if asked.insert(id) {
-                    request.wants.push(id);
+                if is_named {
+                    request.named.push((name.to_owned(), id));
                 }
+                request.wants.extend(id.filter(|id| asked.insert(*id)));
                 true
             }
             "shallow" => match ObjectId::from_hex(value.as_bytes()) {
@@ -155,6 +189,8 @@ fn parse<'a>(repository: &Snapshot, body: &'a [u8]) -> Result<Parsed<'a>> {
                     // One that this side does not know changes nothing here.
                     if repository.has(&Link { kind: tau_git_engine::Kind::Commit, id })? {
                         ends_now.insert(id);
+                    } else {
+                        ends_elsewhere = true;
                     }
                     true
                 }
@@ -187,7 +223,7 @@ fn parse<'a>(repository: &Snapshot, body: &'a [u8]) -> Result<Parsed<'a>> {
     if depth.commits.is_some() && (depth.since.is_some() || !depth.not.is_empty()) {
         return Ok(Err("upload-pack: deepen and deepen-since (or deepen-not) cannot be used together".into()));
     }
-    Ok(Ok(request.map(|request| Request { ends_now, depth, rest: lines, ..request })))
+    Ok(Ok(request.map(|request| Request { ends_now, ends_elsewhere, depth, rest: lines, ..request })))
 }
 
 /// The first wanted object that no branch leads to. What a branch once had and has no more stays private.

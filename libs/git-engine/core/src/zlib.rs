@@ -43,6 +43,27 @@ pub(crate) fn inflate(input: &[u8], size: usize, out: &mut Vec<u8>) -> Result<us
     })
 }
 
+/// The first `size` bytes of a stream, or all of a shorter one.
+pub(crate) fn inflate_start(input: &[u8], size: usize) -> Result<Vec<u8>> {
+    let mut out = Vec::with_capacity(size);
+    INFLATE.with_borrow_mut(|zlib| {
+        zlib.reset(true);
+        loop {
+            let (read, written) = (zlib.total_in(), zlib.total_out());
+            let status = zlib
+                .decompress_vec(&input[read as usize..], &mut out, FlushDecompress::None)
+                .map_err(|_| Error::Malformed("compressed data"))?;
+            if status == Status::StreamEnd || out.len() == out.capacity() {
+                return Ok(());
+            }
+            if (read, written) == (zlib.total_in(), zlib.total_out()) {
+                return Err(Error::Truncated);
+            }
+        }
+    })?;
+    Ok(out)
+}
+
 /// Appends `data`, compressed, to `out`.
 pub(crate) fn deflate(data: &[u8], level: Level, out: &mut Vec<u8>) {
     let run = |zlib: &mut Compress| {

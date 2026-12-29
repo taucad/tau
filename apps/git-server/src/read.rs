@@ -75,7 +75,7 @@ fn list(repository: &Snapshot, name: &str) -> Result<Vec<u8>> {
     for (mode, id, path) in files {
         let (kind, size) = match mode {
             Mode::Submodule => ("commit", "-".into()),
-            _ => ("blob", repository.need(&id)?.data.len().to_string()),
+            _ => ("blob", repository.size(&id)?.to_string()),
         };
         out.extend_from_slice(mode.text());
         out.extend_from_slice(format!(" {kind} {id} {size:>7}\t").as_bytes());

@@ -69,6 +69,12 @@ impl Snapshot {
         }
         Ok(false)
     }
+
+    /// How long an object is, without unpacking it.
+    pub fn size(&self, id: &ObjectId) -> tau_git_engine::Result<u64> {
+        let found = self.packs.iter().find_map(|held| Some((held, held.pack.index().find(id)?)));
+        found.map_or(Err(tau_git_engine::Error::Missing(*id)), |(held, row)| held.pack.size(row))
+    }
 }
 
 impl Drop for Snapshot {
@@ -230,8 +236,10 @@ impl Repositories {
         }
     }
 
-    /// The manifest as this machine last saw it, for a push to start from: if it is no longer the newest, the push cannot
-    /// replace it and starts again. Nothing if the API has seen a newer one.
+    /// The manifest as this machine last saw it. Nothing if the API has seen a newer one.
+    ///
+    /// A push may start from it: if it is no longer the newest, the push cannot replace it and starts again. A fetch may
+    /// be answered from it if everything it names is there: versions do not change, so they are the same in the newest.
     pub fn held(&self, folder: &str, recorded_generation: u64) -> Option<Arc<Known>> {
         lock(&self.manifests).get(folder).filter(|held| {
             let manifest = &held.manifest;

@@ -115,6 +115,34 @@ git -C ../b fetch -q && whole ../b
 same fetch "$(git rev-parse HEAD)" "$(git -C ../b rev-parse origin/main)" && ok fetch
 same tags "$(git -C ../b tag | wc -l)" 2 && ok 'tags that follow'
 
+echo 'A server that does not know the newest version'
+S=$SECOND/project.git
+git clone -q "$S" ../old && git clone -q --depth 1 "$S" ../old-shallow
+echo three >>short.txt && git commit -qam three && git push -q "$P" main
+git -C ../old fetch -q && whole ../old
+same 'a new version' "$(git rev-parse HEAD)" "$(git -C ../old rev-parse origin/main)"
+echo four >>short.txt && git commit -qam four && git push -q "$P" main
+git -C ../old-shallow fetch -q && whole ../old-shallow
+same 'a new version, shallow' "$(git rev-parse HEAD)" "$(git -C ../old-shallow rev-parse origin/main)"
+ok 'finds what another server took in'
+packet() { printf '%04x%s\n' $((${#1} + 5)) "$1"; }
+# by_name <server> <branch> <what the client has>
+by_name() {
+  { packet "want-ref $2 ofs-delta" && printf 0000 && packet "have $3" && packet 'done'; } |
+    curl --silent --fail --header 'content-type: application/x-git-upload-pack-request' --data-binary @- "$1"
+}
+echo five >>short.txt && git commit -qam five && git push -q "$P" main
+by_name "$S/git-upload-pack" refs/heads/main "$(git rev-parse HEAD~1)" >"$WORK/named"
+same 'a branch by its name' "$(head -n 1 "$WORK/named")" "003d$(git rev-parse HEAD) refs/heads/main"
+# What follows the lines for the name and for what both have is the pack.
+grep --text --byte-offset --only-matching --max-count=1 PACK "$WORK/named" | cut -d: -f1 >"$WORK/at"
+tail -c +$(($(cat "$WORK/at") + 1)) "$WORK/named" | git -C ../old unpack-objects -q
+same 'what came with it' "$(git -C ../old rev-parse "$(git rev-parse HEAD)^{tree}")" "$(git rev-parse 'HEAD^{tree}')"
+by_name "$S/git-upload-pack" refs/heads/main "$(git rev-parse HEAD)" >"$WORK/named"
+grep -q --text PACK "$WORK/named" && fail 'a pack for a client that has everything'
+same 'a branch that is not there' "$(by_name "$S/git-upload-pack" refs/heads/none "$(git rev-parse HEAD)")" 0000
+ok 'gives a branch by its name'
+
 echo 'What a push may not do'
 refused GIT_PUSH_REF_DELETION git push "$P" :light
 refused GIT_PUSH_REF_NOT_PUSHABLE git push "$P" main:refs/tau/owners/x

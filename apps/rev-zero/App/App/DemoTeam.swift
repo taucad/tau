@@ -500,6 +500,7 @@ enum DemoTeam {
             print("left: waits to go on: \(app.agent.waitsToGoOn)") // lint: allow read by CI
             // What a tap on the bar does.
             if view != "threads-left" { app.showReply() }
+            if view == "threads-left-chat" { await DemoScroll.rest() }
             if view == "threads-left-open" { app.agent.team?.members.first { $0.title == "Clasp" }.map(app.open) }
         case "threads-list": app.showSessions()
         case "threads-usage", "threads-usage-list":

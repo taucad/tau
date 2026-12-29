@@ -80,6 +80,8 @@ struct Talk<Now: View>: View {
 
     private func go(to part: TalkPart.ID, in list: ScrollViewProxy, isShown: Bool = true) async {
         ends.isTaken = false
+        ends.isSent = true
+        defer { ends.isSent = false }
         withAnimation(isShown ? Theme.quick : nil) { list.scrollTo(part, anchor: .top) }
         // When something new comes in at the same moment, the list stays at its end instead. And how far a part is that was
         // not drawn yet is a guess.
@@ -87,6 +89,7 @@ struct Talk<Now: View>: View {
         // Whoever has taken hold of the list since then is not pulled back.
         if ends.isTaken { return }
         list.scrollTo(part, anchor: .top)
+        try? await Task.sleep(for: .milliseconds(100))
     }
 
     /// The list moved, or its height did. The core says how much of that the person did, whether the end is left, and when the
@@ -96,7 +99,8 @@ struct Talk<Now: View>: View {
         let guide = ends.starts.keys.first { ends.before[$0] != nil }
         let drawn = guide.map { (ends.before[$0] ?? 0) - (ends.starts[$0] ?? 0) } ?? 0
         ends.before = ends.starts
-        ends.moved = movedBy(moved: ends.moved, step: Int32(clamping: Int((stand.place - before.place) * 100)), drawn: Int32(clamping: Int(drawn * 100)))
+        let (step, went) = (Int32(clamping: Int((stand.place - before.place) * 100)), Int32(clamping: Int(drawn * 100)))
+        ends.moved = movedBy(moved: ends.moved, step: step, drawn: went)
         let below = Int(min(max(stand.below, -1_000_000), 1_000_000))
         let isFar = hasLeftEnd(hadLeft: isBehind, behind: UInt32(max(below, 0)))
         // For a moment nothing may be drawn that has a place. That says nothing about what is above.
@@ -112,11 +116,12 @@ struct Talk<Now: View>: View {
         if now != previous { previous = now }
         if isFar != isBehind { isBehind = isFar }
         let isResized = before.height != stand.height || before.room != stand.room || before.top != stand.top
-        ends.isFollowed = followsEnd(followed: ends.isFollowed, below: Int32(below), resized: isResized)
-        // Once for each size, so that a list that will not go there is not sent for ever.
-        let size = [stand.height, stand.room, stand.top]
-        if ends.sent != size, goesToEnd(follows: ends.isFollowed, below: Int32(below), isHeld: ends.isMoving, canGoUp: stand.place > 1 - stand.top) {
-            ends.sent = size
+        let isUp = ends.isSent || goesUp(step: step, drawn: went, isHeld: ends.isMoving, resized: isResized)
+        ends.isFollowed = followsEnd(followed: ends.isFollowed, below: Int32(below), up: isUp)
+        // A few times for each size: how far the end is can be a guess at first, and a list that will not go there is not sent for ever.
+        if isResized { ends.tries = 0 }
+        if ends.tries < 5, goesToEnd(follows: ends.isFollowed, below: Int32(below), isHeld: ends.isMoving, canGoUp: stand.place > 1 - stand.top) {
+            ends.tries += 1
             list.scrollTo(TalkEnd.end, anchor: .bottom)
         }
     }
@@ -244,8 +249,10 @@ private final class Ends {
     var isMoving = false
     /// The person is at the end, and stays there when more is said.
     var isFollowed = true
-    /// The size with which the list was last brought to its end.
-    var sent: [CGFloat] = []
+    /// How often the list was brought to its end since its size last changed.
+    var tries = 0
+    /// The list is on its way to a message, away from its end.
+    var isSent = false
     /// A finger has taken hold of the list since it was last sent somewhere.
     var isTaken = false
 }

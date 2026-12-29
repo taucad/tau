@@ -201,7 +201,12 @@ said() {
         && grep -Fxq 'paused: resumed: The cup has a handle now.' "$log"
       ;;
     # The app was closed while threads were at work. The bar and the end of the conversation offer to go on.
-    threads-left | threads-left-chat | threads-left-open) grep -Fxq 'left: waits to go on: true' "$log" ;;
+    # The conversation opens at that end.
+    threads-left-chat)
+      grep '^scroll: ' "$log" || true
+      grep -Fxq 'left: waits to go on: true' "$log" && grep -q '^scroll: opened: .*, steady: true$' "$log"
+      ;;
+    threads-left | threads-left-open) grep -Fxq 'left: waits to go on: true' "$log" ;;
     # Every session stands still while the project is paused, and goes on from there.
     threads-paused) grep -Fxq 'paused: Paused, then Waiting for “Spring”, then Paused' "$log" ;;
     # Git and GnuPG accept a version that the device's key signed. The Macs of CI have no GnuPG, and then only the app checks.

@@ -146,18 +146,23 @@ fn only_the_person_turns_round() {
 /// end follows it.
 #[kani::proof]
 fn nobody_is_pulled_down() {
-    let (followed, below, resized): (bool, i32, bool) = kani::any();
+    let (followed, below, up): (bool, i32, bool) = kani::any();
+    let (step, drawn): (i32, i32) = kani::any();
     let (next, is_held, can_go_up): (i32, bool, bool) = kani::any();
     kani::assume(below > 1);
     // One step of their own up, and it no longer follows.
-    assert!(!follows_end(followed, below, false));
+    kani::assume(step < 0);
+    assert!(!follows_end(followed, below, goes_up(step, drawn, true, false)));
+    assert!(drawn >= 0 || !follows_end(followed, below, goes_up(step, drawn, false, false)));
     // From then on no new words bring it back, as long as the end is out of sight.
-    let follows = follows_end(false, below, resized);
+    let follows = follows_end(false, below, up);
     assert!(!follows && !goes_to_end(follows, below, is_held, can_go_up));
     // It follows again once they are at the end, and stays there when more is said.
-    assert!(follows_end(false, 0, resized));
+    assert!(follows_end(false, 0, up));
+    // Neither more words nor a list that puts its place right takes them away from it.
     if next > 1 {
-        assert!(goes_to_end(follows_end(true, next, true), next, false, can_go_up));
+        assert!(goes_to_end(follows_end(true, next, goes_up(step, drawn, false, true)), next, false, can_go_up));
+        assert!(drawn < 0 || goes_to_end(follows_end(true, next, goes_up(step, drawn, false, false)), next, false, can_go_up));
     }
 }
 

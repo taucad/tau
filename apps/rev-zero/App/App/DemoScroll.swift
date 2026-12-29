@@ -43,6 +43,15 @@ enum DemoScroll {
         await go(list, to: end(of: list) - 600, by: 12)
     }
 
+    /// Whether a conversation that was just opened came to rest at its end.
+    static func rest() async {
+        await pause(1_500)
+        guard let list = longest() else { return print("demo failed: no list to scroll") } // lint: allow read by CI
+        let below = Int((end(of: list) - list.contentOffset.y).rounded())
+        print("scroll steps: opened: \(Ruler.steps.joined(separator: " "))") // lint: allow read by CI
+        print("scroll: opened: \(below) below, way down \(Ruler.isWayDownOffered), steady: \(abs(below) <= 2 && !Ruler.isWayDownOffered)") // lint: allow read by CI
+    }
+
     /// Opens the conversation, scrolls up a little, and lets something be said while the list is up and while it is at its end.
     private static func listen(in app: AppModel) async throws {
         app.panel = .conversation

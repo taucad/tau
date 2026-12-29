@@ -266,11 +266,17 @@ pub fn moved_by(moved: i32, step: i32, drawn: i32) -> i32 {
 
 /// Whether the conversation stays at its end when more is said. It does for whoever is there, and for nobody else.
 /// `followed` is what this said last. `below` is how far the end is below what is seen, less than zero when there is empty
-/// room under it. When the list is `resized`, by new words or by the keyboard, its end moves away from someone who has not
-/// moved.
+/// room under it. Only going up ends it, which `goes_up` tells: the end also moves away from someone who has not moved.
 #[cfg_attr(not(kani), uniffi::export)]
-pub fn follows_end(followed: bool, below: i32, resized: bool) -> bool {
-    below <= 1 || (followed && resized)
+pub fn follows_end(followed: bool, below: i32, up: bool) -> bool {
+    below <= 1 || (followed && !up)
+}
+
+/// Whether a step of the list was somebody going up: `step` and `drawn` are as in `moved_by`. In a hand its own word is
+/// enough. When it is `resized`, by new words or by the keyboard, it puts its place right by itself.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn goes_up(step: i32, drawn: i32, is_held: bool, resized: bool) -> bool {
+    !resized && step < 0 && (is_held || drawn < 0)
 }
 
 /// Whether the list has to be brought to its end: it moved away from someone who `follows` it, or it got lower than the list

@@ -70,7 +70,7 @@ enum Ruler {
     /// person moved it since they turned round, whether the ways up and down are offered, its room and what the bars cover
     /// of it, and where each part that is drawn begins on the screen.
     static func moved(_ step: @autoclosure () -> String) {
-        if view == "scrolling" { steps.append("\(Int(CACurrentMediaTime() * 1000) % 1_000_000),\(step())") }
+        if view == "scrolling" || view == "threads-left-chat" { steps.append("\(Int(CACurrentMediaTime() * 1000) % 1_000_000),\(step())") }
     }
     private static let view = Demo.view
 

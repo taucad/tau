@@ -1,0 +1,25 @@
+<mujoco model="divided">
+  <!-- One cord from the ceiling, which a pulley divides into two that hold a bar at both ends. -->
+  <worldbody>
+    <site name="top" pos="0 0 1"/>
+    <site name="fork" pos="0 0 0.6"/>
+    <body name="bar" pos="0 0 0.2">
+      <joint type="slide" axis="0 0 1"/>
+      <geom type="box" size="0.1 0.01 0.01" mass="0.5"/>
+      <site name="left" pos="-0.1 0 0"/>
+      <site name="right" pos="0.1 0 0"/>
+    </body>
+  </worldbody>
+  <tendon>
+    <spatial name="cord" width="0.002">
+      <site site="top"/>
+      <site site="fork"/>
+      <pulley divisor="2"/>
+      <site site="fork"/>
+      <site site="left"/>
+      <pulley divisor="2"/>
+      <site site="fork"/>
+      <site site="right"/>
+    </spatial>
+  </tendon>
+</mujoco>

@@ -1,0 +1,387 @@
+//! Puts a streamed reply back together, whichever form it comes in. The app hands over the lines as they arrive.
+
+use std::sync::{Mutex, PoisonError};
+
+use serde_json::{Map, Value, json};
+
+use crate::protocol::*;
+use crate::sealing::{call, kind, said, taken, text};
+
+/// One finished reply.
+#[derive(Clone, Debug, Default, PartialEq, uniffi::Record)]
+pub struct WholeReply {
+    /// What goes back to the model: a list of blocks in the one form that `sealing.rs` takes.
+    pub content: String,
+    pub text: String,
+    pub calls: Vec<CalledTool>,
+    pub stop_reason: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct CalledTool {
+    pub id: String,
+    pub name: String,
+    /// `None` when the reply ended before the input was complete.
+    pub input: Option<String>,
+}
+
+#[derive(uniffi::Error, thiserror::Error, Clone, Debug, PartialEq, Eq)]
+pub enum ReplyFault {
+    /// The supplier broke it off.
+    #[error("{}", reason.as_deref().unwrap_or("The assistant stopped part way. Try again."))]
+    Stopped { reason: Option<String> },
+    #[error("The connection dropped before the assistant finished. Try again.")]
+    Unfinished,
+}
+
+/// What one line brought.
+#[derive(Clone, Debug, Default, PartialEq, uniffi::Record)]
+pub struct Arrived {
+    /// New words to show.
+    pub text: Option<String>,
+    /// Nothing more is coming.
+    pub is_over: bool,
+}
+
+/// What went wrong when Tau does not answer with a stream, from the answer it gave instead.
+#[uniffi::export]
+pub fn gateway_reason(answer: String) -> Option<String> {
+    let answer: Value = serde_json::from_str(&answer).ok()?;
+    answer["error"]["message"].as_str().or(answer["message"].as_str()).map(str::to_owned)
+}
+
+/// The same in words for the person.
+#[uniffi::export]
+pub fn gateway_words(status: u16, reason: Option<String>) -> String {
+    match (status, reason) {
+        (402, _) => "Not enough Tau credit.".into(),
+        (_, Some(reason)) => reason,
+        (429, None) => "Too many requests just now. Wait a moment and try again.".into(),
+        (_, None) => format!("Tau answered with an error ({status}). Try again."),
+    }
+}
+
+/// Why a reply broke off, in words for the person.
+#[uniffi::export]
+pub fn fault_words(fault: ReplyFault) -> String {
+    fault.to_string()
+}
+
+/// Reads one reply. The order of the lines is its only input.
+#[derive(uniffi::Object)]
+pub struct ReplyReader(Mutex<Reading>);
+
+#[uniffi::export]
+impl ReplyReader {
+    #[uniffi::constructor]
+    pub fn new(wire: Wire) -> Self {
+        Self(Mutex::new(Reading { wire, ..Reading::default() }))
+    }
+
+    pub fn take(&self, line: String) -> Result<Arrived, ReplyFault> {
+        let Some(data) = line.strip_prefix("data:").map(str::trim) else { return Ok(Arrived::default()) };
+        // How chat completions end.
+        if data == "[DONE]" {
+            return Ok(Arrived { text: None, is_over: true });
+        }
+        let event: Value = serde_json::from_str(data).map_err(|_| ReplyFault::Stopped { reason: None })?;
+        let mut reading = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let text = match reading.wire {
+            Wire::Messages => reading.messages(event),
+            Wire::Responses => reading.responses(event),
+            Wire::Completions => reading.completions(event),
+        }?;
+        Ok(Arrived { text: text.filter(|text| !text.is_empty()), is_over: reading.is_closed })
+    }
+
+    /// The reply, once nothing more is coming.
+    pub fn end(&self) -> Result<WholeReply, ReplyFault> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).end()
+    }
+}
+
+/// A call of chat completions, which comes in pieces.
+#[derive(Default)]
+struct Pieces {
+    index: u64,
+    id: String,
+    name: String,
+    arguments: String,
+    /// Gemini refuses the next step of a turn without it.
+    signature: Option<String>,
+}
+
+struct Reading {
+    wire: Wire,
+    is_closed: bool,
+    content: Vec<Value>,
+    text: String,
+    calls: Vec<CalledTool>,
+    stop_reason: Option<String>,
+    /// Anthropic: the block that is arriving, and the text of its input.
+    block: Map<String, Value>,
+    input: String,
+    /// OpenAI: whether the model said that it would not answer.
+    declined: bool,
+    /// Chat completions.
+    ended: Option<Ended>,
+    pieces: Vec<Pieces>,
+    /// What an open model thought. It works on from there in the next step.
+    reasoning: String,
+    thinks: Thinks,
+    /// The thought that is arriving in the text.
+    thought: String,
+}
+
+impl Default for Reading {
+    fn default() -> Self {
+        Self {
+            wire: Wire::Messages,
+            is_closed: false,
+            content: vec![],
+            text: String::new(),
+            calls: vec![],
+            stop_reason: None,
+            block: Map::new(),
+            input: String::new(),
+            declined: false,
+            ended: None,
+            pieces: vec![],
+            reasoning: String::new(),
+            thinks: Thinks::No,
+            thought: String::new(),
+        }
+    }
+}
+
+type Words = Result<Option<String>, ReplyFault>;
+
+fn stopped(error: &Value) -> ReplyFault {
+    ReplyFault::Stopped { reason: error["message"].as_str().map(str::to_owned) }
+}
+
+/// The input of a call as it was written. Nothing written means nothing asked for.
+fn input(written: &str) -> Option<String> {
+    if written.is_empty() {
+        return Some("{}".into());
+    }
+    serde_json::from_str::<Value>(written).is_ok().then(|| written.to_owned())
+}
+
+fn reason(stopped: Stopped) -> String {
+    match stopped {
+        Stopped::EndTurn => "end_turn",
+        Stopped::ToolUse => "tool_use",
+        Stopped::MaxTokens => "max_tokens",
+        Stopped::Refusal => "refusal",
+    }
+    .into()
+}
+
+impl Reading {
+    fn end(&mut self) -> Result<WholeReply, ReplyFault> {
+        if !reply_is_whole(self.wire, self.is_closed, self.stop_reason.is_some() || self.ended.is_some()) {
+            return Err(ReplyFault::Unfinished);
+        }
+        if let Some(ended) = self.ended {
+            self.stop_reason = Some(reason(why_stopped(ended, !(self.calls.is_empty() && self.pieces.is_empty()), self.declined)));
+        }
+        if !self.reasoning.is_empty() {
+            self.content.push(json!({ "type": "reasoning_content", "text": std::mem::take(&mut self.reasoning) }));
+        }
+        if self.wire == Wire::Completions && !self.text.is_empty() {
+            self.content.push(said(&self.text));
+        }
+        for made in std::mem::take(&mut self.pieces) {
+            self.content.push(call(&made.id, &made.name, &made.arguments, made.signature.as_deref()));
+            self.calls.push(CalledTool { input: input(&made.arguments), id: made.id, name: made.name });
+        }
+        Ok(WholeReply {
+            content: Value::from(std::mem::take(&mut self.content)).to_string(),
+            text: std::mem::take(&mut self.text),
+            calls: std::mem::take(&mut self.calls),
+            stop_reason: self.stop_reason.clone(),
+        })
+    }
+
+    // Anthropic's Messages.
+
+    fn messages(&mut self, mut event: Value) -> Words {
+        match kind(&event) {
+            "content_block_start" => {
+                self.block = if let Value::Object(block) = taken(&mut event, "content_block") { block } else { Map::new() };
+                self.input.clear();
+            }
+            "content_block_delta" => {
+                let delta = &event["delta"];
+                match kind(delta) {
+                    "text_delta" => {
+                        let words = text(&delta["text"]);
+                        self.grow("text", words);
+                        self.text += words;
+                        return Ok(Some(words.to_owned()));
+                    }
+                    "thinking_delta" => self.grow("thinking", text(&delta["thinking"])),
+                    "signature_delta" => self.grow("signature", text(&delta["signature"])),
+                    "input_json_delta" => self.input += text(&delta["partial_json"]),
+                    _ => {}
+                }
+            }
+            "content_block_stop" => self.finish_block(),
+            "message_delta" => {
+                if let Some(reason) = event["delta"]["stop_reason"].as_str() {
+                    self.stop_reason = Some(reason.to_owned());
+                }
+            }
+            "message_stop" => self.is_closed = true,
+            "error" => return Err(stopped(&event["error"])),
+            _ => {}
+        }
+        Ok(None)
+    }
+
+    fn grow(&mut self, member: &str, words: &str) {
+        match self.block.get_mut(member) {
+            Some(Value::String(known)) => known.push_str(words),
+            _ => _ = self.block.insert(member.to_owned(), words.into()),
+        }
+    }
+
+    fn finish_block(&mut self) {
+        let mut block = std::mem::take(&mut self.block);
+        // Only the fields the gateway accepts back, and nothing of what it may add later.
+        let kept: &[&str] = match block.get("type").map_or("", text) {
+            "tool_use" => {
+                let input = input(&self.input);
+                let read = input.as_deref().and_then(|input| serde_json::from_str(input).ok());
+                block.insert("input".into(), read.unwrap_or_else(|| json!({})));
+                let member = |name| block.get(name).map_or("", text).to_owned();
+                self.calls.push(CalledTool { id: member("id"), name: member("name"), input });
+                &["type", "id", "name", "input"]
+            }
+            // An empty text block is refused when it is sent back.
+            "text" if !block.get("text").map_or("", text).is_empty() => &["type", "text"],
+            "thinking" => &["type", "thinking", "signature"],
+            "redacted_thinking" => &["type", "data"],
+            _ => return,
+        };
+        block.retain(|name, _| kept.contains(&name.as_str()));
+        self.content.push(block.into());
+    }
+
+    // OpenAI's Responses.
+
+    fn responses(&mut self, mut event: Value) -> Words {
+        match kind(&event) {
+            "response.output_text.delta" => {
+                let words = text(&event["delta"]);
+                self.text += words;
+                return Ok(Some(words.to_owned()));
+            }
+            "response.output_item.done" => self.keep(taken(&mut event, "item")),
+            "response.completed" => (self.is_closed, self.ended) = (true, Some(Ended::Done)),
+            "response.incomplete" => {
+                let is_filtered = event["response"]["incomplete_details"]["reason"] == "content_filter";
+                (self.is_closed, self.ended) = (true, Some(if is_filtered { Ended::Filtered } else { Ended::CutOff }));
+            }
+            "response.failed" => return Err(stopped(&event["response"]["error"])),
+            "error" => return Err(stopped(if event["error"]["message"].is_string() { &event["error"] } else { &event })),
+            _ => {}
+        }
+        Ok(None)
+    }
+
+    /// Only the fields the gateway accepts back.
+    fn keep(&mut self, mut item: Value) {
+        match kind(&item) {
+            "reasoning" => {
+                if let Value::Object(members) = &mut item {
+                    members.retain(|name, value| {
+                        matches!(name.as_str(), "type" | "id" | "summary" | "encrypted_content") && !value.is_null()
+                    });
+                }
+                self.content.push(item);
+            }
+            "function_call" => {
+                let (id, name, arguments) = (text(&item["call_id"]), text(&item["name"]), text(&item["arguments"]));
+                self.calls.push(CalledTool { id: id.to_owned(), name: name.to_owned(), input: input(arguments) });
+                self.content.push(call(id, name, arguments, None));
+            }
+            "message" => {
+                let parts = item["content"].as_array().map_or(&[][..], Vec::as_slice);
+                self.declined |= parts.iter().any(|part| kind(part) == "refusal");
+                let words: String = parts.iter().map(|part| part.get("text").map_or("", text)).collect();
+                if !words.is_empty() {
+                    self.content.push(said(&words));
+                }
+            }
+            _ => {}
+        }
+    }
+
+    // Chat completions.
+
+    fn completions(&mut self, event: Value) -> Words {
+        if !event["error"].is_null() {
+            return Err(stopped(&event["error"]));
+        }
+        let choice = &event["choices"][0];
+        match choice["finish_reason"].as_str() {
+            None => {}
+            Some("length") => self.ended = Some(Ended::CutOff),
+            Some("content_filter") => self.ended = Some(Ended::Filtered),
+            Some(_) => self.ended = Some(Ended::Done),
+        }
+        let delta = &choice["delta"];
+        self.reasoning += delta["reasoning_content"].as_str().unwrap_or_else(|| text(&delta["reasoning"]));
+        for piece in delta["tool_calls"].as_array().into_iter().flatten() {
+            self.take_piece(piece);
+        }
+        let words = self.hear(text(&delta["content"]), delta["extra_content"]["google"]["thought"] == true);
+        self.text += &words;
+        Ok(Some(words))
+    }
+
+    /// The pieces of a call share its index, and only the first has to carry its id.
+    fn take_piece(&mut self, piece: &Value) {
+        let (index, id) = (piece["index"].as_u64().unwrap_or(0), text(&piece["id"]));
+        let place = self.pieces.iter().rposition(|call| call.index == index);
+        let differs = place.is_some_and(|place| !id.is_empty() && !self.pieces[place].id.is_empty() && self.pieces[place].id != id);
+        let place = match place {
+            Some(place) if piece_goes_on(true, differs) => place,
+            _ => {
+                self.pieces.push(Pieces { index, ..Pieces::default() });
+                self.pieces.len() - 1
+            }
+        };
+        let call = &mut self.pieces[place];
+        if call.id.is_empty() {
+            call.id = id.to_owned();
+        }
+        if call.name.is_empty() {
+            call.name = text(&piece["function"]["name"]).to_owned();
+        }
+        call.arguments += text(&piece["function"]["arguments"]);
+        if let Some(signature) = piece["extra_content"]["google"]["thought_signature"].as_str() {
+            call.signature = Some(signature.to_owned());
+        }
+    }
+
+    /// What of `piece` is for the person, where a model's thoughts come in one text with what it says.
+    fn hear(&mut self, piece: &str, marked: bool) -> String {
+        const END: &str = "</think>";
+        if self.thinks == Thinks::No {
+            self.thought.clear();
+        }
+        self.thought += piece;
+        let end = self.thought.find(END);
+        let opens = self.text.is_empty() && piece.trim_start().starts_with("<think>");
+        let (thinks, heard) = hears(self.thinks, marked, opens, end.is_some());
+        self.thinks = thinks;
+        match heard {
+            Heard::All => piece.to_owned(),
+            Heard::Nothing => String::new(),
+            Heard::AfterTag => self.thought[end.unwrap_or(0) + END.len()..].trim_start().to_owned(),
+        }
+    }
+}

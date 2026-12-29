@@ -36,7 +36,7 @@ nonisolated struct RealThing: Identifiable, Hashable, Codable, Sendable {
     static func with(id: String) -> RealThing? { all.first { $0.id == id } }
 
     /// All of them in one line, for the assistant.
-    static let brief = all.map { "\($0.id) (\($0.name.lowercased()), \($0.size.map(Literal.format).joined(separator: " × ")) mm)" }.joined(separator: ", ")
+    static let brief = all.map { "\($0.id) (\($0.name.lowercased()), \($0.size.map(writtenNumber).joined(separator: " × ")) mm)" }.joined(separator: ", ")
 
     var picture: URL? {
         let picture = Self.folder?.appending(path: "pictures/\(id).png")

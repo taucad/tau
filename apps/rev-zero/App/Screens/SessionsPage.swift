@@ -53,7 +53,7 @@ struct SessionsList: View {
             } else if !isSide, team.members.count > Self.worthSearching {
                 HStack {
                     Spacer(minLength: 0)
-                    RoundButton("Search \(team.word.many)", symbol: "magnifyingglass") { isSearching = true }
+                    RoundButton("Search \(team.word.many)", symbol: "magnifyingglass", side: Theme.row) { isSearching = true }
                 }
                 .padding(.horizontal, Theme.pad)
                 .bottomRow()
@@ -139,14 +139,20 @@ struct SessionsList: View {
     @ViewBuilder private var remembered: some View {
         ForEach(team.memory.reversed()) { entry in
             VStack(alignment: .leading, spacing: 2) {
-                Text(entry.title).styled(.words)
+                HStack(spacing: 6) {
+                    Text(entry.title).styled(.words)
+                    if entry.isKept == true { Image(systemName: "pin.fill").mark(beside: .detail).accessibilityLabel("Always kept") }
+                }
                 Text(entry.text).styled(.detail)
             }
             .padding(.leading, 8).padding(.vertical, 6)
             .accessibilityElement(children: .combine)
-            .swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { team.forget(entry) } }
+            .swipeActions {
+                Button("Delete", systemImage: "trash", role: .destructive) { team.forget(entry) }
+                Button(entry.isKept == true ? "Unpin" : "Pin", systemImage: entry.isKept == true ? "pin.slash" : "pin") { team.keep(entry, entry.isKept != true) }.tint(.gray)
+            }
         }
-        Text("What the \(team.word.many) of this project remember. Swipe to delete something.").styled(.detail).padding(.leading, 8).padding(.vertical, Theme.gap)
+        Text("What the \(team.word.many) of this project remember, up to \(mostRemembered()) entries. Then the oldest without a pin makes room. Swipe to pin or delete one.").styled(.detail).padding(.leading, 8).padding(.vertical, Theme.gap)
     }
 
     // MARK: - Searching

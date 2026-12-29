@@ -9,9 +9,9 @@ extension View {
     /// Level with the buttons of a navigation bar: they begin at the safe area, and the bar goes on for 10 points.
     func topRow() -> some View { modifier(TopRow()) }
 
-    /// The row above the bottom edge. One button high at rest; the bar to ask in grows upwards from there.
+    /// The row above the bottom edge. At rest it is as high as one line in the card to write in, and its buttons with it; the bar to ask in grows upwards from there.
     func bottomRow() -> some View {
-        frame(minHeight: Theme.target).padding(.top, Theme.gap).padding(.bottom, 8)
+        frame(minHeight: Theme.row).padding(.top, Theme.gap).padding(.bottom, 8)
     }
 }
 
@@ -24,6 +24,28 @@ private struct TopRow: ViewModifier {
             .padding(.bottom, 10)
             // The system keeps its bar this far from the very top of a phone on its side.
             .padding(.top, isAtTop ? 24 : 0)
+    }
+}
+
+/// The title of a page in the top row: the project, a session, or all of them. It is a pill as high as the buttons beside it,
+/// and looks the same on every one of these pages (D252).
+extension View {
+    /// `answers` is for one that is a button, and gives under the finger as the others do.
+    func titlePill(answers: Bool = false) -> some View {
+        surface(.bar)
+            .padding(.horizontal, 12)
+            .frame(minHeight: Theme.target)
+            .contentShape(.capsule)
+            .glassEffect(.regular.interactive(answers), in: .capsule) // NATIVE: Liquid Glass
+    }
+}
+
+/// The pill of a page that has nothing to say but its name.
+struct PageTitle: View {
+    let words: String
+
+    var body: some View {
+        Text(words).styled(.title).lineLimit(1).titlePill().accessibilityAddTraits(.isHeader)
     }
 }
 

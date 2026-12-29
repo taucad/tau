@@ -1,4 +1,3 @@
-import PhotosUI
 import RevZeroCore
 import SwiftUI
 
@@ -139,35 +138,27 @@ struct SessionPage: View {
     let session: TeamMember
     @Environment(AppModel.self) private var app
     @Environment(\.isPanelBeside) private var isPanelBeside
-    @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.dynamicTypeSize) private var typeSize
-    @State private var photos: [PhotosPickerItem] = []
-    @Environment(\.isLow) private var isLow
-    @FocusState private var isTyping: Bool
 
     var body: some View {
         SessionTalk(team: team, session: session)
             .background(Theme.canvas)
             .safeAreaBar(edge: .bottom) { // NATIVE: blurs the messages that scroll beneath
-                VStack(spacing: 8) {
-                    // Beside the model the assistant's own bar says it.
-                    if !isPanelBeside, let problem = app.agent.problem {
-                        AgentNote(content: .init(text: problem, isProblem: true), dismiss: app.agent.dismiss)
-                            .background(Theme.card, in: .rect(cornerRadius: Theme.target / 2))
+                VStack(spacing: 0) {
+                    // Beside the model the assistant's own bar says it. That it stands still leaves the card free to write in.
+                    if !isPanelBeside, let problem = app.agent.problem, app.agent.wasLeftOpen || !hasComposer {
+                        AgentNote(content: app.agent.wasLeftOpen ? .init(text: "Paused", isProblem: false, whole: problem) : .init(text: problem, isProblem: true), dismiss: app.agent.dismiss)
+                            .background(Theme.card, in: .rect(cornerRadius: Theme.cardRadius))
+                            .padding(.horizontal, Theme.pad).padding(.top, Theme.gap)
                     }
-                    if app.agent.isPaused {
-                        PausedRow()
-                            .background(Theme.card, in: .capsule)
-                            .overlay { Capsule().strokeBorder(Theme.line) }
-                    } else if session.role == .thread {
-                        if team.state(of: session) == .resolved { closed }
-                        composer
+                    if session.role == .thread, !app.agent.isPaused, team.state(of: session) == .resolved { closed.padding(.horizontal, Theme.pad).padding(.top, Theme.gap) }
+                    // The same card as everywhere. While the project is paused it says so, also to a worker.
+                    if hasComposer {
+                        AgentBar(placeholder: "Reply in \(session.title)", recipient: .init(team: team, session: session))
                     } else {
-                        worker
+                        worker.padding(.horizontal, Theme.pad).bottomRow()
                     }
                 }
-                .padding(.horizontal, 8)
-                .bottomRow()
                 .frame(maxWidth: Theme.barWidth)
             }
             .modifier(SessionDrawers(isInFront: app.session === session))
@@ -205,6 +196,8 @@ struct SessionPage: View {
         .background(Theme.assistantBubble, in: .rect(cornerRadius: Theme.rowRadius))
     }
 
+    private var hasComposer: Bool { session.role == .thread || app.agent.isPaused }
+
     private var worker: some View {
         HStack(spacing: Theme.gap) {
             Text(team.isAtWork(session.id) ? "\(starter) gives this \(team.word.one) its work. Write there to change it." : "This \(team.word.one) has finished. Write in \(starter) to go on from here.")
@@ -219,71 +212,6 @@ struct SessionPage: View {
         .padding(.leading, Theme.pad).padding(.trailing, 4).padding(.vertical, 4)
         .frame(minHeight: Theme.target)
         .background(Theme.assistantBubble, in: .rect(cornerRadius: Theme.cardRadius))
-    }
-
-    private var composer: some View {
-        let shape = RoundedRectangle(cornerRadius: Theme.cardRadius)
-        return VStack(alignment: .leading, spacing: 0) {
-            if !session.draft.pictures.isEmpty, !isLow { PictureStrip(pictures: Bindable(session).draft.pictures) }
-            HStack(alignment: .bottom, spacing: 0) {
-                PhotosPicker(selection: $photos, maxSelectionCount: max(1, room), selectionBehavior: .ordered, matching: .images) { Chip(symbol: "plus") } // NATIVE
-                    .buttonStyle(.plain)
-                    .disabled(room == 0)
-                    .accessibilityLabel("Add pictures")
-                if !session.draft.pictures.isEmpty, isLow { SmallPictureStrip(pictures: Bindable(session).draft.pictures) }
-                TextField("Reply in \(session.title)", text: Bindable(session).draft.words, prompt: Text("Reply in \(session.title)").foregroundStyle(Tone.quiet.color(contrast)), axis: .vertical)
-                    .lineLimit(1...(isLow ? 2 : 5))
-                    .styled(.words)
-                    .surface(.talk)
-                    .focused($isTyping)
-                    .padding(.leading, 8).padding(.vertical, 12)
-                if team.isAtWork(session.id), !isReady {
-                    Button { team.stop(session.id) } label: { Chip(symbol: "stop.fill", isMain: true) }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Stop this \(team.word.one)")
-                } else {
-                    Button(action: send) { Chip(symbol: "arrow.up", isMain: true).opacity(isReady ? 1 : 0.3) }
-                        .buttonStyle(.plain)
-                        .disabled(!isReady)
-                        .accessibilityLabel("Send")
-                }
-            }
-            .padding(4)
-        }
-        .contentShape(.rect)
-        .onTapGesture { isTyping = true }
-        // CUSTOM: paper and a hairline, as the assistant's own bar.
-        .background(Theme.card, in: shape)
-        .overlay { shape.strokeBorder(Theme.line) }
-        .shadow(color: .black.opacity(0.06), radius: 12, y: 4)
-        .animation(Theme.quick, value: session.draft.pictures)
-        .onChange(of: photos) { addPhotos() }
-    }
-
-    private var isReady: Bool { !session.draft.pictures.isEmpty || !session.draft.words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-    private var room: Int { max(0, Attachment.limit - session.draft.pictures.count) }
-
-    private func addPhotos() {
-        let chosen = photos
-        guard !chosen.isEmpty else { return }
-        // The next time it opens with nothing chosen.
-        photos = []
-        Task {
-            for item in chosen {
-                var picture: Attachment?
-                if let data = try? await item.loadTransferable(type: Data.self) { picture = await Attachment.make(from: data) }
-                if let picture { if room > 0 { session.draft.pictures.append(picture) } } else { app.problem = "That picture could not be read." }
-            }
-            isTyping = true
-        }
-    }
-
-    private func send() {
-        guard isReady else { return }
-        let words = session.draft.words.trimmingCharacters(in: .whitespacesAndNewlines)
-        team.say(words.isEmpty ? "Use this picture." : words, pictures: session.draft.pictures, to: session.id)
-        session.draft = Draft()
-        isTyping = false
     }
 }
 
@@ -330,6 +258,7 @@ struct SessionTalk: View {
     /// Who said that it is done with.
     private var resolver: String? {
         guard session.role == .thread, let aside = session.aside, aside.isResolved else { return nil }
+        if aside.isByTime == true { return "Nobody used this \(team.word.one) for a week, so it was resolved" }
         return aside.isByPerson == true ? "You resolved this \(team.word.one)" : "\(team.starter(of: session, in: app)) resolved this \(team.word.one)"
     }
 }
@@ -365,11 +294,7 @@ private struct SessionTitle: View {
                 Text("\(session.tasks.count { $0.state == .done })/\(session.tasks.count)").styled(.count)
             }
         }
-        .surface(.bar)
-        .padding(.horizontal, 12)
-        .frame(minHeight: Theme.target)
-        .contentShape(.capsule)
-        .glassEffect(.regular.interactive(!session.tasks.isEmpty), in: .capsule) // NATIVE
+        .titlePill(answers: !session.tasks.isEmpty)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
     }
@@ -405,7 +330,7 @@ struct SessionsSide: View {
     var body: some View {
         SessionsList(team: team, isSide: true)
             .safeAreaBar(edge: .top) { // NATIVE: blurs the rows that scroll beneath
-                PanelHeader(team.word.titles, close: app.closeSessions) {}.topRow()
+                PanelHeader(close: app.closeSessions) { PageTitle(words: team.word.titles) } actions: {}.topRow()
             }
     }
 }
@@ -414,34 +339,41 @@ struct SessionsSide: View {
 struct SessionsColumn: View {
     let team: Team
     @Environment(AppModel.self) private var app
+    /// The keyboard of a phone on its side leaves room for the card to write in and not for the title too.
+    @State private var isTitled = true
 
     var body: some View {
         VStack(spacing: 0) {
-            PanelHeader(close: app.closeSessions) {
-                if let session = app.session {
-                    RoundButton(app.path.count > 1 ? "Back" : "All \(team.word.many)", symbol: "chevron.left") {
-                        app.path.removeLast()
+            if isTitled {
+                PanelHeader(close: app.closeSessions) {
+                    if let session = app.session {
+                        RoundButton(app.path.count > 1 ? "Back" : "All \(team.word.many)", symbol: "chevron.left") {
+                            app.path.removeLast()
+                        }
+                        SessionTitle(team: team, session: session)
+                    } else {
+                        PageTitle(words: team.word.titles)
                     }
-                    SessionTitle(team: team, session: session)
-                } else {
-                    PanelTitle(words: team.word.titles)
+                } actions: {
+                    if let session = app.session {
+                        SessionMenu(team: team, session: session)
+                            .labelStyle(.iconOnly)
+                            .foregroundStyle(.primary)
+                            .frame(width: Theme.target, height: Theme.target)
+                            .glassEffect(.regular.interactive(), in: .circle) // NATIVE: Liquid Glass
+                    }
                 }
-            } actions: {
-                if let session = app.session {
-                    SessionMenu(team: team, session: session)
-                        .labelStyle(.iconOnly)
-                        .foregroundStyle(.primary)
-                        .frame(width: Theme.target, height: Theme.target)
-                        .glassEffect(.regular.interactive(), in: .circle) // NATIVE: Liquid Glass
-                }
+                .padding(.top, 8).padding(.bottom, Theme.gap)
             }
-            .padding(.top, 8).padding(.bottom, Theme.gap)
             if let session = app.session {
                 SessionPage(team: team, session: session).id(ObjectIdentifier(session))
             } else {
                 SessionsList(team: team)
             }
         }
+        // As high as the room it is given, whatever is in it.
+        .frame(minHeight: 0, maxHeight: .infinity)
+        .onGeometryChange(for: Bool.self) { $0.size.height >= Theme.talk.titled } action: { isTitled = $0 }
     }
 }
 
@@ -482,21 +414,24 @@ private struct SessionScreen: View {
         ZStack {
             if let session {
                 SessionPage(team: team, session: session)
-                    .navigationTitle(session.title)
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        ToolbarItem(placement: .principal) { SessionTitle(team: team, session: session).environment(app) }
-                        ToolbarItem(placement: .topBarTrailing) { SessionMenu(team: team, session: session).environment(app) }
-                    }
                     .id(ObjectIdentifier(session))
                     .transition(isStill ? .opacity : .asymmetric(insertion: .move(edge: .trailing), removal: .opacity))
                     .zIndex(1)
             } else {
                 SessionsList(team: team)
                     .background(Theme.canvas)
-                    .navigationTitle(team.word.titles)
-                    .navigationBarTitleDisplayMode(.large)
                     .transition(.opacity)
+            }
+        }
+        .navigationTitle(session?.title ?? team.word.titles)
+        .navigationBarTitleDisplayMode(.inline)
+        // Here and not on the two pages: while one takes the other's place both are there, and the bar has one title.
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                Group { if let session { SessionTitle(team: team, session: session) } else { PageTitle(words: team.word.titles) } }.environment(app)
+            }
+            if let session {
+                ToolbarItem(placement: .topBarTrailing) { SessionMenu(team: team, session: session).environment(app) }
             }
         }
         .onChange(of: app.path.map(ObjectIdentifier.init)) {

@@ -33,9 +33,10 @@ pub const PERSON_FREE: u32 = 36;
 /// the rest is room for the finger at the side away from it.
 pub const SESSIONS_NEAR: u32 = 36;
 pub const SESSIONS_FAR: u32 = 8;
-/// One line of such a name is this high. Several names on one arc belong together like the parts of one message.
+/// One line of such a name is this high. Several names on one arc are read as one list, so they stand closer than the parts
+/// of a message.
 pub const SESSIONS_WORDS: u32 = 20;
-pub const SESSIONS_BETWEEN: u32 = WITHIN;
+pub const SESSIONS_BETWEEN: u32 = WITHIN / 2;
 /// A quiet line is as high as a finger needs, and its small words leave this much of it empty above and below them.
 pub const LINE_AIR: u32 = 12;
 /// The arc at the bubble to those words, from the side of the bubble: an even quarter of a round, a little wider than high.
@@ -46,9 +47,25 @@ pub const ARC_WORDS: u32 = 32;
 pub const ARC_FREE: u32 = 5;
 /// It ends at the middle of the words.
 pub const ARC_HEIGHT: u32 = SESSIONS_NEAR / 2 - ARC_FREE;
+/// The same for each further name on it.
+pub const ARM_HEIGHT: u32 = 12;
 
 /// The card to write in, and a card of the conversation.
 pub const CARD_RADIUS: u32 = 26;
+/// One line in the card to write in is this high at rest, and so are the buttons beside it. The same corners then make its
+/// ends round, and they stay as they are when it opens.
+pub const ROW: u32 = CARD_RADIUS * 2;
+/// A button in it has the same room on three sides.
+pub const ROW_INSET: u32 = (ROW - TARGET) / 2;
+/// The gap between the buttons and the card, which is narrower than the edge of the screen.
+pub const ROW_GAP: u32 = WITHIN;
+/// What is above and below a row at the bottom or the top of a column beside the model.
+pub const ROW_AIR: u32 = 12 + WITHIN;
+/// The card open in a low window: one line of words, with 12 around it, over the row of its buttons.
+pub const ROW_OPEN: u32 = 38 + TARGET + ROW_INSET;
+/// A column beside the model that is lower than this leaves out its title. With the keyboard up on a phone on its side,
+/// there is room for the card to write in and not for both.
+pub const TITLED: u32 = ROW_AIR + TARGET + ROW_AIR + ROW_OPEN + TARGET;
 /// From the edge of a card of the conversation to its words.
 pub const CARD_SIDE: u32 = 20;
 /// An answer that can be tapped lies this far inside its card, and its corners follow those of the card.
@@ -93,16 +110,23 @@ const _: () = assert!(ARC_FREE >= 4 && ARC_FREE < SESSIONS_NEAR / 2);
 // It is wider than high, and by so little that it looks round.
 const _: () = assert!(ARC_HEIGHT <= ARC_END - ARC_START && ARC_END - ARC_START <= ARC_HEIGHT + 2);
 const _: () = assert!(SESSIONS_NEAR + SESSIONS_FAR >= TARGET);
-// Names on one arc stand closer than a finger likes, but no closer than the 28 that Apple allows, and as wide as the
+// Names on one arc stand closer than a finger likes, but no closer than the 24 that WCAG 2.2 asks for, and as wide as the
 // conversation. The first one still stands further from the bubble than from the next name, or as far.
-const _: () = assert!(SESSIONS_WORDS + SESSIONS_BETWEEN >= 28 && SESSIONS_BETWEEN % 2 == 0);
+const _: () = assert!(SESSIONS_WORDS + SESSIONS_BETWEEN >= 24 && SESSIONS_BETWEEN % 2 == 0);
 const _: () = assert!((SESSIONS_NEAR - SESSIONS_WORDS) % 2 == 0 && (SESSIONS_NEAR - SESSIONS_WORDS) / 2 >= SESSIONS_BETWEEN);
-// The round part of an arm begins below the name before it.
-const _: () = assert!(ARC_HEIGHT <= (SESSIONS_WORDS + SESSIONS_BETWEEN) / 2);
+// The round part of the next arm begins where its row does, or lower, and it looks as round as the first one.
+const _: () = assert!(ARM_HEIGHT <= (SESSIONS_WORDS + SESSIONS_BETWEEN) / 2);
+const _: () = assert!(ARM_HEIGHT <= ARC_END - ARC_START && ARC_END - ARC_START <= ARM_HEIGHT + 2);
 // One line of footnote is 18 high.
 const _: () = assert!(LINE_AIR * 2 + 18 <= TARGET);
 // A message of one line has round ends, and no larger corners than it is high.
 const _: () = assert!(BUBBLE_TOP * 2 + 20 >= BUBBLE_RADIUS * 2);
+// Three buttons leave the card more room than they take, on a phone 393 wide, and a button in the card has room around it.
+const _: () = assert!(ROW > TARGET && ROW_INSET * 2 + TARGET == ROW);
+const _: () = assert!(3 * ROW < 393 - 2 * MARGIN - ROW_GAP - 3 * ROW);
+// Above the keyboard, which leaves 116 below the bar of a phone on its side, the open card fits. Without the keyboard the
+// title is there, also on the lowest phone that has a column: 375, less the bar and the edge below.
+const _: () = assert!(ROW_AIR + ROW_OPEN <= 116 && TITLED > 116 && TITLED <= 375 - 62 - 21);
 // The words of a card start no further out than its corners allow.
 const _: () = assert!(PICTURE_INSET < CARD_RADIUS);
 // The words of an answer to tap stand below those of the question, and one of a single line has round ends.
@@ -246,7 +270,13 @@ pub struct Spacing {
     pub arc_end: f64,
     pub arc_words: f64,
     pub arc_free: f64,
+    pub arc_height: f64,
+    pub arm_height: f64,
     pub card_radius: f64,
+    pub row: f64,
+    pub row_inset: f64,
+    pub row_gap: f64,
+    pub titled: f64,
     pub card_side: f64,
     pub option_inset: f64,
     pub option_radius: f64,
@@ -286,7 +316,13 @@ pub fn spacing() -> Spacing {
         arc_end: ARC_END.into(),
         arc_words: ARC_WORDS.into(),
         arc_free: ARC_FREE.into(),
+        arc_height: ARC_HEIGHT.into(),
+        arm_height: ARM_HEIGHT.into(),
         card_radius: CARD_RADIUS.into(),
+        row: ROW.into(),
+        row_inset: ROW_INSET.into(),
+        row_gap: ROW_GAP.into(),
+        titled: TITLED.into(),
         card_side: CARD_SIDE.into(),
         option_inset: OPTION_INSET.into(),
         option_radius: OPTION_RADIUS.into(),

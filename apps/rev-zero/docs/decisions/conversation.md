@@ -140,6 +140,8 @@ The owner asked for the state of the most unresolved task beside a thread's name
 
 **Started threads stand over the answer.** It tells what they are for, so they come first, as in the Claude app. They keep that place while the answer is still to come.
 
+**Names on one arc stand 4 points apart** (29 Dec 2026), where it was 8. The owner found the rows too loose. Each is 24 points high for the finger, which is the least that WCAG 2.2 asks for and below the 28 that was kept before. Closer than that, a tap would often open the name beside.
+
 **A message that does not arrive says so.** The assistant wrote to a thread by a number that no longer led anywhere, and the screen said "Wrote to the one that started it". A finished thread by now keeps its old numbers and goes on when it is written to. Now a title is understood too, the assistant is told whom it can write to so that it sends the words again, and the person reads "1 message did not arrive" unless they did arrive on the next try.
 
 ## D250: A long hold on a thread shows its conversation before anybody goes there
@@ -169,6 +171,7 @@ The owner saw "Sent 4 messages to 4 threads" under an answer that had just said 
 **What changed**
 
 - The line of messages has the name of the session, or how many there are. One that did not arrive keeps its sign of warning, and when it went to nobody the messages are counted, "2 messages", so that the sign does not stand at the name of a session that got its own. Which way each message went is in the drawer, and VoiceOver still hears the whole sentence.
+- That line hangs on an arc under the answer (29 Dec 2026), because the owner wants it to be the other way round of the arc over an answer: what it rests on comes in from above, what it sent goes out below. This takes back a part of D239. Threads that were started cannot be mistaken for it, because they stand over the answer. Where something came in, or no message stands right above, it stays a line.
 - The line of what goes on is the wheel and the time.
 - "The assistant was still at work here when you left…" did not fit into the bar and was cut off. It is "Paused", with Go on beside it, and a tap shows the sentence.
 
@@ -180,3 +183,17 @@ The owner saw "Sent 4 messages to 4 threads" under an answer that had just said 
 - A real problem is said in words, because the person has to do something about it.
 - "Forwarded from" under the person's own message, which the owner asked for (D232).
 - A session, and an assistant that works alone, keep their lines in words: nothing else there says what was done.
+
+## D251: There is one composer, and a thread has the same
+
+The owner sent a project's composer beside that of a thread, and asked for the more detailed one everywhere, with a hint that fits each place. The thread had a card of its own with a plus and Send, so every addition to the real one was missing there: the microphone, the camera and files, the model and the kernel.
+
+A thread is now a recipient of the one view, `AgentBar`. The draft, Stop, the hint and problems are those of the thread.
+
+- **The model in a thread is that thread's.** It starts as what the one that started it named, or the project's (D237). What the person picks comes before both, from the thread's next turn on. "As in the project" takes it back. Models on this device and companies that were not allowed are not offered, because a thread cannot use them.
+- **The kernel is the same choice as everywhere**, for new models.
+- **The microphone** writes for one card at a time. When the page is left, what was said waits in that thread's draft.
+- **On a phone on its side** the title of the thread makes way while the keyboard is up. There is room for it or for the open card, and not for both (`TITLED`).
+- **No spoken conversation in a thread.** It is with the project's assistant, and in a thread the button would talk to somebody else than the page shows. Send has its place.
+
+The owner also asked for the height that the thread's card had, 52 points, for the bar at rest, and for the buttons at its left to match. The box to write in gets narrower by that, which is meant. The corners are the same at rest and open now, because half of 52 is the radius of the card.

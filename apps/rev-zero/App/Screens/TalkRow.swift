@@ -33,6 +33,7 @@ struct TalkRow: View {
                     .accessibilityLabel("Stop")
             }
         }
+        .padding(.leading, Theme.rowInset)
         .surface(.bar)
         .animation(Theme.quick, value: app.agent.activity)
         .animation(Theme.quick, value: app.isActivityInSight)

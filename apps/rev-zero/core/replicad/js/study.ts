@@ -157,7 +157,7 @@ export type Values = {
   on(place: Place): Values;
 };
 /** A field by its name, such as `bend` or `stress`. */
-export type Result = { readonly bend: Values; readonly stress: Values; readonly [name: string]: Values };
+export type Result = { readonly [name: string]: Values; readonly bend: Values; readonly stress: Values };
 
 const each = (list: readonly number[], name: string, better: (a: number, b: number) => boolean): number => {
   let best = list.at(0);

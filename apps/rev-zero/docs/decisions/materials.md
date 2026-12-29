@@ -26,3 +26,13 @@ Each part of the assembly examples now names its material. An exported assembly 
 ## D322: What the table promises is proved
 
 `core/proofs/src/materials_proofs.rs` includes the shipped table and shows with Kani that a name leads to the one row that has it, or to none, for any name at all. It shows too that no row has a weight or a stiffness of 0 or less, that none grows when it is squeezed or breaks before it gives way, and that each old name in the library for assemblies still stands for a row. The checks of D320 run on every build and stop a bad row at once. The proofs cover the lookup as well, which those checks cannot.
+
+## D323: Heat, electricity, fatigue and fluids stand in the same place
+
+A simulation of heat, flow or wear asks what a part is made of, as weight does, so its values belong to the same row and not to a table of its own.
+
+- **What a row leaves out is unknown.** Each row ends in `..UNKNOWN`. Whoever needs a value that is `None` says so and stops, and does not take that of a similar material.
+- **`more_source` says where these values come from and how warm it was.** The compiler refuses a row that has such a value and no source for it. Values do not change with the temperature yet.
+- **Wood and prints have a second value** across the grain or the layers, in `across`. Heat is the other way round: `conductivity` is the value across, because that is how it is measured, and `conductivity_along` is there where it is known.
+- **Fatigue is a list of points**, each a load and a number of cycles. A strength without its number of cycles is left out.
+- **Fluids have a table of their own**, `fluids()`, one row for each temperature. Every value of a fluid is known, because a flow cannot be worked out without them.

@@ -129,17 +129,27 @@ actor FieldRunner {
         while first > 0 {
             let count = try await next(progress)
             guard count > 0 else { break }
-            var time = 0.0
-            for commands in try await hand(count) {
-                if let error = commands.error { throw FieldError.stopped(error.localizedDescription) }
-                time += commands.gpuEndTime - commands.gpuStartTime
-            }
+            let start = ContinuousClock.now
+            let time = try Self.time(of: try await hand(count), since: start)
             let now = tally.contents().load(as: FieldTally.self)
             progress = FieldProgress(
                 steps: Int(now.steps), missing: (Double(now.missing) / first).squareRoot(), time: time, count: count
             )
         }
         return Data(bytes: answer.contents(), count: right.count)
+    }
+
+    /// What finished work took on the graphics processor, in seconds. The simulator does not know, so there it is the time
+    /// since `start`.
+    static func time(of pieces: [any MTLCommandBuffer], since start: ContinuousClock.Instant) throws -> Double {
+        for commands in pieces {
+            if let error = commands.error { throw FieldError.stopped(error.localizedDescription) }
+        }
+        #if targetEnvironment(simulator)
+        return (ContinuousClock.now - start) / .seconds(1)
+        #else
+        return pieces.reduce(0) { $0 + $1.gpuEndTime - $1.gpuStartTime }
+        #endif
     }
 
     /// Hands over so many steps, in as many pieces as the plan has breaks, and comes back when the last is done.

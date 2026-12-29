@@ -20,8 +20,8 @@ nonisolated enum FlowSpeed {
             encoder.dispatchThreads(MTLSize(width: side, height: side, depth: side), threadsPerThreadgroup: MTLSize(width: 32, height: 4, depth: 1))
         }
         encoder.endEncoding()
+        let start = ContinuousClock.now
         await commands.run()
-        if let error = commands.error { throw FieldError.stopped(error.localizedDescription) }
-        return Double(side * side * side * steps) / (commands.gpuEndTime - commands.gpuStartTime) / 1e6
+        return try Double(side * side * side * steps) / FieldRunner.time(of: [commands], since: start) / 1e6
     }
 }

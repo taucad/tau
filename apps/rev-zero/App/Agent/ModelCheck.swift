@@ -5,7 +5,7 @@ import RevZeroCore
 struct TurnWork {
     /// The revision of the model it last saw. A change prepared against an older one is refused.
     var base: UInt64
-    /// What the scene calls that version. Empty as long as it has been shown none.
+    /// What the scene calls the version of which it was shown everything. Empty as long as it has been shown none.
     var version = ""
     /// What it said a correct model would measure, and the revision that was said about.
     var expectation: Expectation?
@@ -34,6 +34,21 @@ struct TurnWork {
 
     /// It is shown the model as it is now.
     mutating func saw(_ document: ModelDocument?) { (base, version) = (document?.revision ?? 0, document?.version ?? "") }
+
+    /// It is shown what is recorded. Anything that is on the screen otherwise was not shown to it, so it cannot change that.
+    mutating func saw(_ plain: ScenePlain?, of document: ModelDocument, whole isWhole: Bool) {
+        let hidden = plain.map(document.unrecorded) ?? []
+        base = hidden.isEmpty ? document.revision : 0
+        if isWhole {
+            version = plain?.version ?? document.version
+            if seen != nil { seen = document.versions.filter { !hidden.contains($0.key) } }
+        }
+    }
+
+    /// Its own change landed at a version of which it had seen everything, and nobody else had changed anything.
+    mutating func landed(_ answer: SceneAnswer?, on shown: String) {
+        if case .landed(_, let next, let touched) = answer, touched.isEmpty, version == shown { version = next }
+    }
 
     /// A size only holds for the values it was given for. The number of bodies outlives a slider, but not a change by
     /// another agent.

@@ -832,7 +832,7 @@ enum Demo {
     /// viewers; Quick Look itself shows only a file's name in the simulator.
     private static func showShared(in app: AppModel) async throws {
         guard let document = app.document else { return }
-        let data = try await document.engine.export(source: document.source, overrides: document.overrideList, format: .usdz)
+        let data = try await document.export(.usdz)
         try data.write(to: .documentsDirectory.appending(path: "shared.usdz"))
         let file = try ExportedFile(data: data, name: document.project.name, format: .usdz)
         let model = try await Entity(contentsOf: file.url)
@@ -1123,7 +1123,7 @@ enum Demo {
             let problems = [document.failure].compactMap(\.self) + (build?.degradations ?? []) + (build?.warnings ?? [])
             if build == nil || !problems.isEmpty { broken.append(example.id) }
             if document.project.isExact {
-                let file = try await document.engine.export(source: document.source, overrides: document.overrideList, format: .step)
+                let file = try await document.export(.step)
                 if !file.starts(with: Data("ISO-10303-21;".utf8)) { broken.append("\(example.id) as STEP") }
             }
             let used = Int(Stress.megabytes())

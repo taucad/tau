@@ -22,6 +22,15 @@ nonisolated enum SceneAsk: Sendable {
     /// An idea is an alternative to what it is started from. The screen stays where it is.
     case fork(name: String, at: String?, by: SceneAuthor?)
     case show, close(by: SceneAuthor?), adopt(regardless: Bool, by: SceneAuthor?)
+
+    /// Whether an agent asks. What the person holds then stays in their hand.
+    var isAgents: Bool {
+        switch self {
+        case .write, .takeBack: true
+        case .propose(_, let author), .fork(_, _, let author), .close(let author), .adopt(_, let author): author != nil
+        case .change, .hold, .drag, .lift, .undo, .redo, .restore, .look, .show: false
+        }
+    }
 }
 
 /// An agent that changes the scene, by the name people know it by, and the message of the person it does it for.
@@ -54,13 +63,15 @@ nonisolated struct ScenePlacing: Sendable {
 /// A change that was measured and has not landed, with what it was worked out from.
 nonisolated struct SceneProposal: Sendable {
     fileprivate var camera: UInt32
-    fileprivate var version: String
+    fileprivate(set) var version: String
     fileprivate var read: [SceneThing]
     fileprivate var change: SceneChange
     /// Of the thing that is placed, along the scene's axes in millimetres.
     var size: [Double]
     /// What the kernel said is wrong with its shape.
     var wrong: [String]
+    /// The things that have no shape now, so nobody can say whether it stands in their way.
+    var unseen: [String]
 }
 
 nonisolated enum SceneSearch: Sendable {
@@ -146,6 +157,9 @@ actor SceneKeeper {
     private var stills: Set<UInt32> = []
     /// Those who wait for what a camera reads to be built.
     private var waiting: [UInt32: CheckedContinuation<Void, Never>] = [:]
+    /// Those who wait for a file. They look again after each job.
+    private var exporting: [CheckedContinuation<Void, Never>] = []
+    private var hasLeft = false
     /// How long the jobs of the model that is being made took so far.
     private var worked = Duration.zero
 
@@ -159,7 +173,7 @@ actor SceneKeeper {
         var chance = SystemRandomNumberGenerator()
         host = try SceneHost.open(
             folder: folder.path(percentEncoded: false), geometry: EngineHost.folder()?.path(percentEncoded: false),
-            cacheBytes: memoryPlan(available: UInt64(EngineHost.available)).engineCacheBytes, project: project.id.uuidString,
+            cacheBytes: EngineHost.cacheBytes(besideScene: false), project: project.id.uuidString,
             seed: Data((0..<32).map { _ in UInt8.random(in: .min ... .max, using: &chance) }),
             plainFiles: SceneChange(
                 files: files, start: project.start, values: project.overrides.map { SceneValue(name: $0.key, literal: $0.value) }, items: []
@@ -212,6 +226,9 @@ actor SceneKeeper {
 
     /// The model as it is on the screen.
     func plain() -> ScenePlain { plain(host.page()) }
+
+    /// A view as it is recorded, without what the person's hand holds. That is what agents are shown.
+    func recorded(_ view: String) -> ScenePlain? { host.pageIn(view: view).map(plain) }
 
     /// The main one as it is recorded, whatever is on the screen.
     func main() -> ScenePlain? { host.views().first { $0.view == $0.from }.flatMap { host.pageIn(view: $0.view) }.map(plain) }
@@ -287,14 +304,16 @@ actor SceneKeeper {
         goOn()
         if host.landmarks(name: camera) == nil { await withCheckedContinuation { waiting[camera] = $0 } }
         let spot = host.spot(name: camera, item: item, beside: placing.beside, side: placing.side, gap: placing.gap)
-        guard case .here(let rows, let read) = spot else {
+        guard case .here(let rows, let read, let unseen) = spot else {
             drop(camera)
             return .nowhere(spot)
         }
         change.items.append(SceneItemChange(item: item, change: .place(rows: rows)))
         let landmark = host.landmarks(name: camera)?.first { $0.item == item }
         let size = landmark?.solid.map { zip($0.min, $0.max).map { $1 - $0 } } ?? []
-        return .found(SceneProposal(camera: camera, version: page.version, read: read, change: change, size: size, wrong: landmark?.wrong ?? []))
+        return .found(
+            SceneProposal(camera: camera, version: page.version, read: read, change: change, size: size, wrong: landmark?.wrong ?? [], unseen: unseen)
+        )
     }
 
     /// Its shape is in the store until this is answered, so the thing is there at once in its place.
@@ -317,6 +336,8 @@ actor SceneKeeper {
     /// Whoever waits for a camera whose shapes are all there.
     private func wake() {
         for camera in waiting.keys.filter(isReady) { waiting.removeValue(forKey: camera)?.resume() }
+        for continuation in exporting { continuation.resume() }
+        exporting = []
     }
 
     private func isReady(_ camera: UInt32) -> Bool {
@@ -340,6 +361,17 @@ actor SceneKeeper {
             ModelScene(build: build, meshes: meshes.filter { drawing.keys.contains($0.key) }, pictures: finishes(of: build))
         }
         return SceneStill(scene: scene, missing: drawing.now.troubles)
+    }
+
+    /// Everything on the screen as one file. It is an error when any of it would be missing.
+    func export(_ format: ExportFormat) async throws -> Data {
+        let name = host.export(format: format)
+        goOn()
+        while !hasLeft {
+            if let file = try host.takeExport(name: name) { return file }
+            await withCheckedContinuation { exporting.append($0) }
+        }
+        throw CancellationError()
     }
 
     // MARK: - Drawing
@@ -386,6 +418,9 @@ actor SceneKeeper {
                 next.handover = Handover(last.map { Arrival(of: next, after: $0, device: device) })
                 last = next
             }
+        } else if let shown = last, !shown.build.instances.isEmpty {
+            // The last thing that had a shape was taken away.
+            last = ModelScene(build: .nothing, meshes: [:], pictures: [:])
         }
         // A picture holds what it draws by itself, so an older one never misses a mesh that goes.
         host.shows(name: Self.surface, turn: now.turn)
@@ -451,8 +486,17 @@ actor SceneKeeper {
 
     /// Nobody listens any more.
     func leave() {
+        hasLeft = true
         teller.finish()
         for continuation in waiting.values { continuation.resume() }
-        waiting = [:]
+        for continuation in exporting { continuation.resume() }
+        (waiting, exporting) = ([:], [])
     }
+}
+
+private extension Build {
+    nonisolated static let nothing = Build(
+        instances: [], parts: [], handles: [], pictures: [], bounds: nil, triangleCount: 0, warnings: [], degradations: [], echoes: [],
+        rebuiltParts: 0, reusedParts: 0, plannedFiles: 0, readFiles: [], milliseconds: 0
+    )
 }

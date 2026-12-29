@@ -23,7 +23,7 @@ use crate::protocol::scene::*;
 use crate::reads::surface;
 use crate::scene_build::{Mended, Model, Reading, SceneEngine};
 use crate::scene_draw::{CardShape, compose, picture_content};
-use crate::scene_log::{Contents, Copied, SceneError, SceneLog, address_of};
+use crate::scene_log::{Contents, Copied, Reply, SceneError, SceneLog, address_of};
 use crate::scene_view::{Done, Export, OnCard, SceneView, SurfaceName, Trouble, Work};
 use crate::source::{Parameter, ParameterOverride, is_same};
 
@@ -129,10 +129,12 @@ pub enum ScenePart {
 /// What came of an ask.
 #[derive(uniffi::Enum, Clone, Debug, PartialEq, Eq)]
 pub enum SceneAnswer {
-    /// It was recorded, and made this version of the view.
+    /// It was recorded, and made this version of the view. `touched` is what others changed since the version that was
+    /// asked at, so whoever was shown all of that one knows all of this one where it is empty.
     Landed {
         view: String,
         version: String,
+        touched: Vec<SceneThing>,
     },
     /// Granted, and everything was so already.
     Unchanged {
@@ -255,6 +257,8 @@ pub struct SceneItem {
     pub model: String,
     /// The finish that it was given.
     pub finish: Option<SceneFinish>,
+    /// Where it was set down, as three rows of four numbers in millimetres.
+    pub place: Option<Vec<f64>>,
 }
 
 /// What a surface draws.
@@ -473,11 +477,11 @@ fn value_register(name: &str) -> Register {
     Register::Parameter { item: Item::FIRST, name: name.to_owned() }
 }
 
-fn answer(answer: Answer<Register>) -> SceneAnswer {
+fn answer(reply: Reply) -> SceneAnswer {
     let things = |registers: Vec<Register>| registers.iter().map(thing_of).collect();
-    match answer {
+    match reply.answer {
         Answer::Landed { view, version, .. } => {
-            SceneAnswer::Landed { view: view_text(view), version: version_text(version) }
+            SceneAnswer::Landed { view: view_text(view), version: version_text(version), touched: things(reply.touched) }
         }
         Answer::Unchanged { view, version } => {
             SceneAnswer::Unchanged { view: view_text(view), version: version_text(version) }
@@ -633,7 +637,7 @@ impl Owner {
         }
         // Also after an error: the page is then the one that was there.
         self.turn_page();
-        Ok(answer(reply?.answer))
+        Ok(answer(reply?))
     }
 
     /// Records what the person's hand did, in the view it is on.
@@ -802,7 +806,11 @@ impl Owner {
                 _ => None,
             };
             let (name, model) = (property(Property::Name), model.unwrap_or_default());
-            SceneItem { item: item_text(item), name, model, finish }
+            let place = match page.value(&Register::Property { item, property: Property::Place }) {
+                Some(Value::Place(rows)) => Some(rows.map(Number::get).to_vec()),
+                _ => None,
+            };
+            SceneItem { item: item_text(item), name, model, finish, place }
         });
         // Nothing is undone in a version that is looked at, nor where the work has ended.
         let goes_on = look.is_none() && find_view(&self.log.state().views, view).is_some_and(|shown| shown.end.is_none());

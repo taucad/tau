@@ -274,6 +274,11 @@ final class Team {
         member.changedAt = .now
         member.arrived.append(["type": "text", "text": .string(words)])
         member.arrived += pictures.map(\.block)
+        if let document = session.document, document.id == project {
+            // As with a request to the assistant: what they hold is let go, and it is about a model that can be changed.
+            document.endGesture()
+            if document.isFixed { Task { await document.goOn() } }
+        }
         resume(passing)
         step(.said(to: member.id))
     }
@@ -884,14 +889,15 @@ final class Team {
         }
         say(tool.progress, for: member)
         note(for: member) { $0.begin(tool.progress, tool.detail(of: call.input), isCode: tool.showsCode, call: call.id) }
+        let isPutDown: @MainActor () -> Bool = { [weak self] in
+            guard let self else { return true }
+            return !treeAllows(topology: topology, tree: tree, agent: seat, ticket: ticket, needs: permissionBit(permission: tool.needs))
+        }
         let task = member.running[call.id] ?? Task {
             var work = member.work
             work.author = author(for: member)
             work.isLeading = roleLeads(topology: topology, role: member.role.rawValue)
-            work.isPutDown = { [weak self] in
-                guard let self else { return true }
-                return !treeAllows(topology: topology, tree: tree, agent: seat, ticket: ticket, needs: permissionBit(permission: tool.needs))
-            }
+            work.isPutDown = isPutDown
             let result = await app.run(call, work: &work, in: session)
             member.work = work
             var picture: UUID?

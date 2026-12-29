@@ -1090,6 +1090,8 @@ final class AppModel {
         if let touched, touched.picture == picture { return touched.scene }
         let project: Project, files: [ProjectFile]?
         switch self.piece(piece) {
+        // Its files alone would show less than its picture.
+        case .project(let found) where found.isMoreThanFiles == true: return nil
         case .project(let found): (project, files) = (found, try? await store.files(of: found))
         case .example(let example): (project, files) = (Project(name: example.name, entry: example.entry), await example.files())
         case nil: return nil
@@ -1112,7 +1114,7 @@ final class AppModel {
     }
 
     private func fill(on device: any MTLDevice) async {
-        for project in projects where !store.isPictured(project) {
+        for project in projects where !store.isPictured(project) && project.isMoreThanFiles != true {
             // Noted before it is built, so a model that is too much for the phone cannot close the app at every start.
             let tried = UserDefaults.standard.stringArray(forKey: Self.triedKey) ?? []
             guard !Task.isCancelled else { return }

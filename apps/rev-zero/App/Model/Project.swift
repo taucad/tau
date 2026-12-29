@@ -35,6 +35,8 @@ nonisolated struct Project: Codable, Identifiable, Hashable, Sendable {
     var effort: String?
     /// Where it came from on GitHub, and where its changes go.
     var source: GitHubSource?
+    /// Whether its scene has more than its files say: something beside the model, or a place or finish of its own. Missing means no.
+    var isMoreThanFiles: Bool?
 
     init(name: String, entry: String? = nil) {
         id = UUID()

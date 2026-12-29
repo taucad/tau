@@ -248,7 +248,7 @@ struct ProjectScreen: View {
         Task {
             defer { isExporting = false }
             do {
-                let data = try await document.engine.export(source: document.source, overrides: document.overrideList, format: format)
+                let data = try await document.export(format)
                 exported = try ExportedFile(data: data, name: document.project.name, format: format)
             } catch {
                 app.problem = message(for: error)

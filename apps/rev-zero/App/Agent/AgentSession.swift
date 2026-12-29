@@ -631,6 +631,7 @@ final class AgentSession {
             // A request made on the project list belongs to the project it ends up in.
             if !request.isSaid { unsaid = [entry] }
             if place != nil { sayUnsaid() }
+            self.document?.endGesture()
             await self.document?.goOn()
             let end = ContinuousClock.now + Self.patience
             let isGoingOn = request.team != .new

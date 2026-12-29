@@ -233,7 +233,8 @@ extension SceneAnswer? {
         case .landed, .unchanged, .started, .done: nil
         case .held: "The person is changing the same thing at this moment. Nothing was changed. Try it again."
         case .outOfDate: "The model was changed at this moment. Nothing was changed. Read it and try again."
-        case .closed, .conflict, .refused, nil: "That could not be done, and nothing was changed."
+        case .closed: "What is open now was used or put away, so nothing can be changed in it. Nothing was changed. Go to another idea or to Main first."
+        case .conflict, .refused, nil: "That could not be done, and nothing was changed."
         }
     }
 }
@@ -398,12 +399,15 @@ extension AppModel {
             return await refused("the person changed the model while you were working")
         }
         let before = document.scene?.build.instances
-        let (revision, earlier) = (document.revision, work)
+        let (revision, earlier, shown) = (document.revision, work, document.version)
         /// What the scene says to it. A change that did not land was not made.
         func refusal(_ answer: Task<SceneAnswer?, Never>?) async -> ToolResult? {
             guard let answer else { return nil }
             let came = await answer.value
-            guard let why = came.refusal else { return nil }
+            guard let why = came.refusal else {
+                work.landed(came, on: shown)
+                return nil
+            }
             work = earlier
             if case .outOfDate = came { return await refused("the model was changed at this moment") }
             return .failure(why)
@@ -495,6 +499,8 @@ extension AppModel {
             guard idea != nil else { return .failure("No idea is called “\(name)”.\n\(list())") }
         }
 
+        /// Where all was so already there is no step, and Undo would take back the one before.
+        func undoes(_ answer: SceneAnswer?) -> String { if case .unchanged = answer { " Nothing had to be changed for it." } else { " Undo takes this back." } }
         guard deed == .list || !work.isStopped else { return .failure(AgentTool.stopped) }
         let answer: SceneAnswer?
         var done: String
@@ -508,8 +514,14 @@ extension AppModel {
                 result.failed = true
                 return result
             }
+            guard !work.version.isEmpty || work.seen == nil else {
+                var result = await report(on: document, work: &work, withSource: true)
+                result.text = "Nothing was done, because you have not seen the model yet, and going back takes away what came after that step. This is the model now.\n" + result.text
+                result.failed = true
+                return result
+            }
             answer = if let author = work.author { await document.goBack(to: version, from: work.seenVersion(of: document), by: author) } else { await document.goBack(to: version) }
-            done = "The model is what it was at that step. Undo takes this back."
+            done = "The model is what it was at that step.\(undoes(answer))"
         case .startIdea:
             guard let name = input["name"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else { return .failure("Give it a name.") }
             guard !past.views.contains(where: { title($0).localizedCaseInsensitiveCompare(name) == .orderedSame }) else {
@@ -527,7 +539,7 @@ extension AppModel {
             guard let idea, idea.name != nil else { return .failure("Say which idea. Main itself can be neither used nor put away.\n\(list())") }
             if deed == .useIdea {
                 answer = await document.use(idea.view, by: work.author)
-                done = "“\(title(idea))” was used. Undo takes this back."
+                done = "“\(title(idea))” was used.\(undoes(answer))"
             } else {
                 guard idea.end == nil else { return .failure("“\(title(idea))” is not open any more.") }
                 answer = await document.putAway(idea.view, by: work.author)
@@ -541,7 +553,11 @@ extension AppModel {
         case .conflict(let things):
             return .failure("Nothing was done: \(document.words(for: things)) changed in the idea and in what it was started from. Ask the person which one to keep. They can choose the idea's in the history, with “Use this idea”.")
         case .held: return .failure("The person is changing the model at this moment. Nothing was done. Try it again.")
-        case .outOfDate: return .failure("The model changed at this moment. Nothing was done. Read it and try again.")
+        case .outOfDate:
+            var result = await report(on: document, work: &work, withSource: true)
+            result.text = "Nothing was done, because the model changed since you read it. This is the model now.\n" + result.text
+            result.failed = true
+            return result
         case .closed, .refused, nil: return .failure("That could not be done, and nothing was changed.")
         }
         work.expectation = nil
@@ -588,13 +604,17 @@ extension AppModel {
         case .taken: return .failure("Another file has this path already. Take another path, or leave out text to use that file. Nothing was changed.")
         case .held: return .failure("The person or another agent is changing the scene at this moment. Nothing was changed. Try it again.")
         case .impossible: return .failure("It could not be placed. Nothing was changed.")
-        case .done(let size, let wrong):
+        case .done(let proposal, let answer):
             work.wrote(document, after: revision)
+            work.landed(answer, on: proposal.version)
             var result = await report(on: document, work: &work, withSource: !hadSeenAll)
             let name = there.map(document.title) ?? name
-            let measures = size.map(Literal.format).joined(separator: " × ")
+            let measures = proposal.size.map(Literal.format).joined(separator: " × ")
             let placed = ["“\(name)” stands \(side.phrase) “\(besides)”, \(Literal.format(max(gap, 0))) mm away. It is \(measures) mm."]
-            result.text = (placed + wrong.map { "PROBLEM with its shape: \($0)" } + [result.text]).joined(separator: "\n")
+            let unseen = proposal.unseen.isEmpty ? [] : [
+                "NOT CHECKED against \(proposal.unseen.map { "“\($0)”" }.joined(separator: ", ")): it has no shape now, so nobody can say where it stands."
+            ]
+            result.text = (placed + unseen + proposal.wrong.map { "PROBLEM with its shape: \($0)" } + [result.text]).joined(separator: "\n")
             if !result.failed, !work.isBrief, let seen = await look(at: document, from: .corner, part: nil, expecting: input["expecting"]?.string ?? "") {
                 result.text += "\n\n" + seen.text
                 (result.image, result.sight) = (seen.image, seen.sight)
@@ -647,11 +667,18 @@ extension AppModel {
         await document.caughtUp()
         guard !work.isStopped else { return .failure(AgentTool.stopped) }
         let seen = work.seenVersion(of: document)
-        switch await document.change(item, traits, by: work.author.map { ($0, seen) }) {
-        case .landed: work.wrote(document, after: revision)
+        let answer = await document.change(item, traits, by: work.author.map { ($0, seen) })
+        switch answer {
+        case .landed:
+            work.wrote(document, after: revision)
+            work.landed(answer, on: seen)
         case .unchanged: done = ["“\(title)” was like that already."]
         case .held: return .failure("The person or another agent is changing it at this moment. Nothing was changed. Try it again.")
-        case .outOfDate: return .failure("The scene changed at this moment. Nothing was changed. Try it again.")
+        case .outOfDate:
+            var result = await report(on: document, work: &work, withSource: true)
+            result.text = "Not applied: somebody changed “\(title)” since you read it. This is the scene now.\n" + result.text
+            result.failed = true
+            return result
         case .done, .started, .closed, .conflict, .refused, nil: return .failure("That could not be done, and nothing was changed.")
         }
         var result = await report(on: document, work: &work, withSource: !hadSeenAll)
@@ -708,12 +735,14 @@ extension AppModel {
         }
     }
 
-    /// Wait for the build, measure it and describe it.
+    /// Wait for the build, measure it and describe it. It is told what is recorded, never what a hand still holds.
     func report(on document: ModelDocument, work: inout TurnWork, withSource: Bool) async -> ToolResult {
         await document.settled()
-        work.saw(document)
-        if withSource, work.seen != nil { work.seen = document.versions }
-        var result = ToolResult(text: document.summary(withSource: withSource && !work.isBrief && !work.isLeading), failed: document.failure != nil)
+        let recorded = await document.recorded()
+        let isWhole = withSource && !work.isBrief && !work.isLeading
+        // One that never gets the text goes by the names, values, places and finishes, which are in every report.
+        work.saw(recorded, of: document, whole: withSource || work.isBrief || work.isLeading)
+        var result = ToolResult(text: document.summary(isWhole ? .source : .values, of: recorded), failed: document.failure != nil)
         guard !result.failed, !document.isEmpty, !work.isLeading else { return result }
         do {
             let expected = work.expected(at: document.revision)
@@ -768,11 +797,14 @@ private extension InspectedPart {
 extension ModelDocument {
     func summary(withSource: Bool) -> String { summary(withSource ? .source : .values) }
 
-    /// The model as the assistant reads it.
-    func summary(_ detail: ModelDetail) -> String {
+    /// The model as the assistant reads it: as it is recorded, or else as it is on the screen.
+    func summary(_ detail: ModelDetail, of recorded: ScenePlain? = nil) -> String {
         var lines: [String] = []
+        let files = recorded?.files ?? self.files, items = recorded?.items ?? self.items
+        let start = recorded?.start ?? project.start, overrides = recorded?.overrides ?? project.overrides
+        let source = files[start] ?? ""
         if let failure {
-            lines.append("It does not build. \(failure)\nThe person still sees the last version that did.")
+            lines.append("It does not build. \(failure)" + (scene == nil ? "" : "\nThe person still sees the last version that did."))
         } else if let build = scene?.build, let bounds = build.bounds {
             let size = zip(bounds.min, bounds.max).map { Literal.format($1 - $0) }.joined(separator: " × ")
             let low = bounds.min.map(Literal.format).joined(separator: ", ")
@@ -788,31 +820,49 @@ extension ModelDocument {
             lines.append("The model is empty.")
         }
         if project.isAssembly {
-            lines.append("It is an OpenUSD assembly. It starts in \(project.start) and its other files are \(files.keys.filter { $0 != project.start }.sorted().joined(separator: ", ")). A parameter such as Core.cell is a value of the part Core.")
+            lines.append("It is an OpenUSD assembly. It starts in \(start) and its other files are \(files.keys.filter { $0 != start }.sorted().joined(separator: ", ")). A parameter such as Core.cell is a value of the part Core.")
         }
         if items.count > 1 {
-            let others = items.dropFirst().map { "“\(title(of: $0))” from \($0.model)" }
+            let others = items.dropFirst().map { "“\(title(of: $0))” from \($0.model)\(Self.traits(of: $0))" }
             lines.append("In the scene beside “\(project.name)”: \(others.joined(separator: ", ")). The size above is of all of them together, and what is measured below is of “\(project.name)” alone.")
+        }
+        if let first = items.first {
+            let traits = Self.traits(of: first)
+            if !traits.isEmpty { lines.append("“\(project.name)” itself is\(traits.dropFirst()).") }
         }
         if project.isExact { lines.append("It is an exact model, written in TypeScript with Replicad. It stays in that language.") }
         if !parameters.isEmpty {
-            lines.append("Parameters: " + parameters.map { "\($0.name) = \(literal(of: $0))\(isChanged($0) ? " (model text says \($0.literal))" : "")" }
+            lines.append("Parameters: " + parameters.map { "\($0.name) = \(overrides[$0.name] ?? $0.literal)\(overrides[$0.name] == nil ? "" : " (model text says \($0.literal))")" }
                 .joined(separator: "; "))
         }
         if detail == .features, let list = featuresOf(source: source) {
             lines.append("<features>\n\(list)\n</features>")
         } else if detail != .values, project.isAssembly {
-            lines += texts()
+            lines += Self.texts(files, startingIn: start)
         } else if detail != .values {
             lines.append("<model>\n\(source)\n</model>")
         }
         return lines.joined(separator: "\n")
     }
 
+    /// What was given to a thing as a whole, which no file says.
+    private static func traits(of item: SceneItem) -> String {
+        var said = ""
+        if let finish = item.finish {
+            let colour = finish.colour.reduce(0) { $0 << 8 | Int(($1 * 255).rounded()) }
+            said += ", in #\(String(format: "%06lx", colour)) with metalness \(Literal.format(finish.metalness)) and roughness \(Literal.format(finish.roughness))"
+        }
+        if let place = item.place, place.count == 12 {
+            said += ", with its own origin at (\([place[3], place[7], place[11]].map(Literal.format).joined(separator: ", ")))"
+            if [place[0], place[5], place[10]].contains(where: { abs($0 - 1) > 1e-9 }) { said += " and turned" }
+        }
+        return said
+    }
+
     /// Every file of an assembly, the one it starts in first, up to what is sensible to send with each request.
-    private func texts() -> [String] {
+    private static func texts(_ files: [String: String], startingIn start: String) -> [String] {
         var room = 60_000
-        let paths = [project.start] + files.keys.filter { $0 != project.start }.sorted()
+        let paths = [start] + files.keys.filter { $0 != start }.sorted()
         return paths.map { path in
             let text = files[path] ?? ""
             guard text.utf8.count <= room else { return "\(path) is long and not shown here. Read it with read_model." }

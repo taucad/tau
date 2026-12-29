@@ -78,6 +78,8 @@ final class ModelDocument: Identifiable {
 
     /// What the disk holds, so that only what changed is written.
     @ObservationIgnored private var written: (files: [String: String], others: [String: String], project: Project)
+    /// What a save that failed may have written or removed. Nobody knows what the disk holds there.
+    @ObservationIgnored private var unsure: Set<String> = []
     /// Whether some of the history could not be read when the project was opened.
     let hasLost: Bool
 
@@ -90,7 +92,8 @@ final class ModelDocument: Identifiable {
     var id: UUID { project.id }
     /// The text of the file the model starts in.
     var source: String { files[project.start] ?? "" }
-    var isEmpty: Bool { source.allSatisfy(\.isWhitespace) }
+    /// Something can stand beside a model that has no text yet.
+    var isEmpty: Bool { items.count < 2 && source.allSatisfy(\.isWhitespace) }
     private(set) var canUndo = false
     private(set) var canRedo = false
 
@@ -352,7 +355,7 @@ final class ModelDocument: Identifiable {
     /// but text that cannot be read says nothing about which exist.
     @discardableResult
     func write(_ files: [String: String], start: String, by author: SceneAuthor? = nil) -> Task<SceneAnswer?, Never>? {
-        guard !isFixed else { return nil }
+        guard !isFixed else { return closed }
         // An assembly's parameters depend on its other files, so the engine needs those first.
         engine.setFiles(files, start: start, insteadOf: self.files)
         let names = engine.controls(source: files[start] ?? "").map { Set($0.map(\.name)) }
@@ -368,8 +371,12 @@ final class ModelDocument: Identifiable {
 
     @discardableResult
     private func step(_ step: SceneAsk, in view: String? = nil) async -> SceneAnswer? {
-        if gesture != nil { save() }
-        (gesture, sight) = (nil, nil)
+        sight = nil
+        // What the person holds stays in their hand when an agent asks, and lifts when they ask for something else.
+        if !step.isAgents, gesture != nil {
+            save()
+            gesture = nil
+        }
         return await ask(step, in: view).value
     }
 
@@ -462,8 +469,9 @@ final class ModelDocument: Identifiable {
                     await stage.drop(proposal)
                     return .notWanted
                 }
-                switch await ask(.propose(proposal, by: author), in: view).value {
-                case .landed, .unchanged: return .done(size: proposal.size, wrong: proposal.wrong)
+                let answer = await ask(.propose(proposal, by: author), in: view).value
+                switch answer {
+                case .landed, .unchanged: return .done(proposal, answer)
                 case .held: return .held
                 case .outOfDate: continue
                 case .done, .started, .closed, .conflict, .refused, nil: return .impossible
@@ -474,7 +482,7 @@ final class ModelDocument: Identifiable {
     }
 
     enum Placed {
-        case done(size: [Double], wrong: [String])
+        case done(SceneProposal, SceneAnswer?)
         case nowhere(SceneSpot)
         case taken, held, impossible, notWanted
     }
@@ -608,12 +616,15 @@ final class ModelDocument: Identifiable {
         }
     }
 
+    /// The answer where nothing can be changed. It is not the same as a change that changes nothing.
+    private var closed: Task<SceneAnswer?, Never> { Task { .closed } }
+
     /// What is left out stays as it is. An agent has seen the version that is shown, which [`caughtUp`] makes sure of.
     @discardableResult
     private func change(
         files: [String: String]? = nil, start: String? = nil, overrides: [String: String]? = nil, gesture: String? = nil, by author: SceneAuthor? = nil
     ) -> Task<SceneAnswer?, Never>? {
-        guard !isFixed else { return nil }
+        guard !isFixed else { return closed }
         let step = Snapshot(files: files ?? self.files, start: start ?? project.start, overrides: overrides ?? project.overrides)
         guard step.files != self.files || step.start != project.start || step.overrides != project.overrides else { return nil }
         let things = Self.differences(step, snapshot)
@@ -763,6 +774,24 @@ final class ModelDocument: Identifiable {
         rest()
     }
 
+    /// The view in front as it is recorded, which is what an agent is told. What the person holds is not in it.
+    func recorded() async -> ScenePlain? {
+        _ = await asking?.value
+        return isLook ? nil : await stage.recorded(view)
+    }
+
+    /// The files and values that are on the screen otherwise than recorded, by the names they have in `versions`.
+    func unrecorded(in plain: ScenePlain) -> [String] {
+        let things = Self.differences(snapshot, Snapshot(files: plain.files.merging([plain.start: ""]) { text, _ in text }, start: plain.start, overrides: plain.overrides))
+        return things.files + things.values.map { "=\($0)" }
+    }
+
+    /// Everything in the scene as one file, once it is built.
+    func export(_ format: ExportFormat) async throws -> Data {
+        await settled()
+        return try await stage.export(format)
+    }
+
     // MARK: - Saving
 
     /// Writes half a second after the last change, so a drag is one write.
@@ -802,25 +831,36 @@ final class ModelDocument: Identifiable {
         let edit = await keeper.willSave()
         _ = await asking?.value
         var before: (files: [String: String], others: [String: String], project: Project)?
+        var paths: Set<String> = []
         var isSaved = false
         do {
             let copy = try await stage.copy()
-            var project = project
+            let first = copy.items.first
+            let isMore = copy.items.count > 1 || first?.finish != nil || first?.place != nil
+            if (self.project.isMoreThanFiles == true) != isMore { self.project.isMoreThanFiles = isMore ? true : nil }
+            var project = self.project
             (project.start, project.overrides) = (copy.start, copy.overrides)
             let last = written
             before = last
             // Set before the wait, so that a save which starts meanwhile goes on from this one.
             written = (copy.files, copy.others, project)
-            var writing = copy.files.filter { last.files[$0.key] != $0.value }.mapValues { Data($0.utf8) }
+            let unsure = unsure
+            var writing = copy.files.filter { last.files[$0.key] != $0.value || unsure.contains($0.key) }.mapValues { Data($0.utf8) }
             // Undo can bring an earlier picture back.
-            for (path, content) in copy.others where last.others[path] != content { writing[path] = await stage.content(content) }
+            for (path, content) in copy.others where last.others[path] != content || unsure.contains(path) { writing[path] = await stage.content(content) }
             // The folder may have the only copy of what the scene cannot read.
-            let gone = last.files.keys.filter { copy.files[$0] == nil && !copy.unread.contains($0) } + last.others.keys.filter { copy.others[$0] == nil }
-            try await store.save(project, writing: writing, removing: gone)
+            let gone = Set(last.files.keys).union(last.others.keys).union(unsure)
+                .filter { copy.files[$0] == nil && copy.others[$0] == nil && !copy.unread.contains($0) }
+            paths = gone.union(writing.keys)
+            try await store.save(project, writing: writing, removing: Array(gone))
             isSaved = true
+            self.unsure.subtract(paths)
             try await stage.copied(copy.version)
         } catch {
-            if !isSaved, let before { written = before }
+            if !isSaved, let before {
+                written = before
+                unsure.formUnion(paths)
+            }
             failure = "This project could not be saved: \(error.localizedDescription)"
         }
         keeper.didSave(edit, isSaved)

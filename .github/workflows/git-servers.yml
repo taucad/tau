@@ -51,8 +51,8 @@ jobs:
         run: |
           set -uo pipefail
           case "$COMMAND" in
-            # Every repository: the command alone stops after 200.
-            compare) COMMAND='compare --limit 10000' ;;
+            # Every repository: the command alone stops after 200, and leaves out those above 100 MB.
+            compare) COMMAND='compare --limit 10000 --max-bytes 1100000000' ;;
             try | settle | 'settle --dry-run') ;;
             *) echo "::error::Unknown command."; exit 1 ;;
           esac

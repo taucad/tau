@@ -7,6 +7,7 @@
 //! The compiler checks every row ([`is_sound`]): a table that breaks a rule does not build.
 
 mod table;
+pub(crate) mod usd;
 
 /// A material as it can be bought, in the condition its name states.
 #[derive(Clone, Copy, Debug, PartialEq)]

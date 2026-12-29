@@ -1,7 +1,7 @@
 import RevZeroCore
 import SwiftUI
 
-/// Two devices changed the same thing, so only one of them is shown. The card has a picture of each, and a tap on one is
+/// Two devices, or this one and somebody on GitHub, changed the same thing, so only one of them is shown. The card has a picture of each, and a tap on one is
 /// the answer. Nothing waits for it.
 struct OtherVersionCard: View {
     let document: ModelDocument
@@ -14,7 +14,7 @@ struct OtherVersionCard: View {
         if !isAway {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 0) {
-                    Text("This was also changed on another device.")
+                    Text("This was also changed somewhere else.")
                         .styled(.words)
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityAddTraits(.isHeader)
@@ -41,7 +41,7 @@ struct OtherVersionCard: View {
             .padding(.bottom, 8)
             .transition(.opacity)
             .task(id: question.version) { pictures = await app.pictures(of: question, in: document) }
-            .onAppear { AccessibilityNotification.Announcement("This was also changed on another device.").post() }
+            .onAppear { AccessibilityNotification.Announcement("This was also changed somewhere else.").post() }
         }
     }
 

@@ -61,6 +61,11 @@ mod spoken;
 mod store;
 mod usd;
 mod version;
+pub mod world;
+
+/// How things move, fall and bend (D324).
+#[cfg(feature = "physics")]
+pub use rev_zero_physics as physics;
 
 pub use adjust::*;
 pub use command::*;

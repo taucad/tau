@@ -17,6 +17,8 @@
 mod cubes;
 #[path = "../../src/lines.rs"]
 mod lines;
+#[path = "../../src/materials/mod.rs"]
+mod materials;
 #[path = "../../src/measure.rs"]
 mod measure;
 #[path = "../../src/protocol/mod.rs"]
@@ -47,8 +49,10 @@ mod glow;
 mod install;
 mod kernel;
 mod link;
+mod linkage;
 mod send;
 mod lines_proofs;
+mod materials_proofs;
 mod measure_proofs;
 mod memory;
 mod merging;

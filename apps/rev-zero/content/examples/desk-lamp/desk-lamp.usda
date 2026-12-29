@@ -24,6 +24,18 @@ def Xform "DeskLamp" (
         )
         {
         }
+
+        def Material "Glass" (
+            prepend references = @./surfaces/materials.usda@</Materials/Glass>
+        )
+        {
+        }
+
+        def Material "PLA" (
+            prepend references = @./surfaces/materials.usda@</Materials/PLA>
+        )
+        {
+        }
     }
 
     def Xform "Stand" (
@@ -36,9 +48,11 @@ def Xform "DeskLamp" (
     }
 
     def Xform "Shade" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
         prepend payload = @./shade.field@
     )
     {
+        rel material:binding:physics = </DeskLamp/Looks/PLA>
         double tau:part:params:cell = 14
         double tau:part:params:twist = 60
         color3f[] primvars:displayColor = [(0.93, 0.88, 0.76)]
@@ -47,9 +61,11 @@ def Xform "DeskLamp" (
     }
 
     def Xform "Bulb" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
         prepend payload = @./bulb.scad@
     )
     {
+        rel material:binding:physics = </DeskLamp/Looks/Glass>
         double3 xformOp:translate = (110, 0, 260)
         uniform token[] xformOpOrder = ["xformOp:translate"]
     }

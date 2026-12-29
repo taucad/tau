@@ -355,7 +355,8 @@ jobs:
     needs: plan
     if: github.event_name == 'pull_request' && needs.plan.outputs.app == 'true' && needs.plan.outputs.parts != '[]'
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    # The App job may wait hours for a Mac, and that is no fault. Its own limit counts from when it has one, and this ends when it ends.
+    timeout-minutes: 360
     steps:
       - name: Wait until the app is being built
         working-directory: .
@@ -367,19 +368,59 @@ jobs:
             state="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" --jq '.jobs[]
               | select(.name == "App")
               | if .conclusion then .conclusion
+                elif .status == "queued" then "queued"
                 elif any(.steps[]?; .name == "Fetch the kept packages" and .status != "queued" and .status != "pending") then "building"
                 else "waiting" end')" || state=unknown
             case "$state" in
               building | success) exit 0 ;;
               failure | cancelled | timed_out | skipped) echo "::error::The app's build ended with: $state"; exit 1 ;;
+              # Asked less often while there is no Mac: all runs share one allowance of questions.
+              queued) sleep 30 ;;
+              *) sleep 10 ;;
             esac
-            sleep 10
+          done
+
+  # Macs go to whoever asked first, and a full set asks for 21 of the 50. So the sets wait here, one behind the other,
+  # and one goes on when hardly anything waits for a Mac: then the queue, an upload and the next change to be built
+  # never stand behind the photographs of many others.
+  turn:
+    name: Turn for the Macs
+    needs: building
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    # A draft's one Mac waits for nobody. The other name also keeps a run that skips this job out of the line.
+    concurrency:
+      group: rev-zero-photographs-${{ github.event_name == 'pull_request' && !github.event.pull_request.draft && 'all' || github.run_id }}
+      queue: max
+    steps:
+      - name: Wait until few jobs wait for a Mac
+        if: ${{ !github.event.pull_request.draft }}
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Until the photographs of the change before are in the line too, and so are counted.
+          sleep 30
+          # After an hour it goes on in any case, so that a fault here cannot hold everyone.
+          while ((SECONDS < 3600)); do
+            waiting=0
+            runs="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/rev-zero.yml/runs?per_page=100" \
+              --jq '.workflow_runs[] | select(.status != "completed") | .id')" || waiting=unknown
+            for run in $runs; do
+              here="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?per_page=100" \
+                --jq '[.jobs[] | select(.status == "queued" and any(.labels[]; . == "xcode-27"))] | length')" || { waiting=unknown; break; }
+              waiting=$((waiting + here))
+              ((waiting <= 5)) || break
+            done
+            echo "$(date -u +%T) waiting for a Mac: $waiting"
+            if [[ $waiting != unknown ]] && ((waiting <= 5)); then exit 0; fi
+            sleep 30
           done
 
   # Each part on a Mac of its own. It fetches the app when that is built (scripts/bring-app.sh).
   screens:
     name: Screens (${{ matrix.part }})
-    needs: [plan, building]
+    needs: [plan, turn]
     runs-on: xcode-27
     timeout-minutes: 30
     strategy:
@@ -476,7 +517,7 @@ jobs:
   checks:
     # A draft answers under another name, so that the trunk goes on waiting for the run with every photograph.
     name: Rev0 checks${{ github.event.pull_request.draft && ' of a draft' || '' }}
-    needs: [plan, proofs, specs, judges, features, looks, app, building, screens, phone]
+    needs: [plan, proofs, specs, judges, features, looks, app, building, turn, screens, phone]
     # A run that a newer push replaced says nothing, rather than that something failed.
     if: ${{ github.event_name == 'merge_group' && always() || github.event_name == 'pull_request' && !cancelled() }}
     runs-on: ubuntu-latest

@@ -22,6 +22,8 @@ The trunk takes a change only through GitHub's merge queue. A pull request is ph
 
 A draft cannot land, so it takes only the photographs its description names ([README](../../README.md#drafts)). Marking it ready starts the full run. A draft's answer has another name than the one the ruleset waits for. On 28 December 2026 three tenths of all Mac time went into full sets that a newer push replaced.
 
+Macs go to whoever asked first, so on 29 December 2026 the merge queue stood behind the photographs of a dozen changes: nothing landed for hours, and one change was dropped because its run had no Mac within the queue's 60 minutes. Now the full sets wait in a line of their own (job "Turn for the Macs"), and the next goes on when at most five jobs wait for a Mac. A draft's one Mac waits for nobody.
+
 Every picture has a start of the app of its own. Turning the running app dark for a second picture was tried: it saved 3 % of the Macs' time, and on a slow Mac two of 51 dark pictures were taken before the screen had turned.
 
 The ruleset requires one answer, `Rev0 checks`, together with Tau's own `Validate workspace` and `Run affected tasks`. Two changes to the same lines still conflict, and the later one has to be brought up to date by hand.

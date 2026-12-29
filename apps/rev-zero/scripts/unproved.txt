@@ -74,6 +74,7 @@ study/script.rs
 study/words.rs
 traffic.rs
 trial_host.rs
+usd/coil.rs
 usd/controls.rs
 usd/export.rs
 usd/joints.rs

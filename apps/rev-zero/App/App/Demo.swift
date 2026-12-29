@@ -200,6 +200,7 @@ enum Demo {
             if view == "project-before" { return try await DemoBefore.run(in: app) }
             if view == "project-versions" { return try await DemoVersions.run(in: app) }
             if view == "project-question" { return try await DemoVersions.ask(in: app) }
+            if view == "project-brought" { return try await DemoVersions.bring(in: app) }
             if view == "library" { return try await showLibrary(in: app) }
             if view.hasPrefix("arm") || view.hasPrefix("box"),
                let example = Example.with(id: view.hasPrefix("arm") ? "robot-arm" : "keepsake-box") {

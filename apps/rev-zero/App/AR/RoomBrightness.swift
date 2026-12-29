@@ -11,13 +11,13 @@ struct RoomBrightness: View {
             Slider(value: $app.roomBrightness, in: -2...2, step: 0.1) { // NATIVE
                 Text("Brightness of the model")
             } minimumValueLabel: {
-                Image(systemName: "sun.min").mark(beside: .detail).accessibilityHidden(true)
+                Image(systemName: "sun.min").mark(beside: .action).accessibilityHidden(true)
             } maximumValueLabel: {
-                Image(systemName: "sun.max").mark(beside: .detail).accessibilityHidden(true)
+                Image(systemName: "sun.max").mark(beside: .action).accessibilityHidden(true)
             }
             .accessibilityValue(value)
             Button { app.roomBrightness = 0 } label: {
-                Text(value).monospacedDigit().styled(.detail)
+                Text(value).monospacedDigit().styled(.action)
                     .frame(minWidth: Theme.target, minHeight: Theme.target)
                     .contentShape(.rect)
             }

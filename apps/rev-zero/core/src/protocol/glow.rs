@@ -25,10 +25,10 @@ pub enum GlowEvent {
 
 /// The light in the picture of an ordinary room: about a third of white.
 pub const GLOW_ORDINARY: i32 = -1_500;
-/// What an ordinary room lights the model with, and the least and the most that any room does.
-pub const GLOW_USUAL: i32 = 0;
-pub const GLOW_LEAST: i32 = -500;
-pub const GLOW_MOST: i32 = 250;
+/// Picked by eye from pictures: white keeps its shape, and an orange looks like one. What an ordinary room lights the model with, and the least and the most that any room does.
+pub const GLOW_USUAL: i32 = 400;
+pub const GLOW_LEAST: i32 = GLOW_USUAL - 500;
+pub const GLOW_MOST: i32 = GLOW_USUAL + 250;
 /// Of a difference between two rooms the model shows this part.
 pub const GLOW_SHARE: i32 = 4;
 /// A smaller change than this is ARKit thinking again, not another light.

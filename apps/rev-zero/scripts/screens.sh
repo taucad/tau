@@ -541,7 +541,7 @@ if wants room; then
   # A room whose picture is almost black lights the model nearly as well, and one lamp does not take all of the light.
   shoot room-dim light || failed=1
   grep '^room-camera: arm colour' "$out/room-dim-light.log" || failed=1
-  awk '/^room-camera: arm colour/ { ok = $4 > 130 } END { exit !ok }' "$out/room-dim-light.log" ||
+  awk '/^room-camera: arm colour/ { ok = $4 > 160 } END { exit !ok }' "$out/room-dim-light.log" ||
     { echo 'A dim room leaves the model dark'; failed=1; }
   grep -q '^Last picture turned: ' "$out/room-camera-light.log" || { echo 'The room shows nothing between two camera pictures'; failed=1; }
   # Parts that look alike are drawn together, and nobody can tell: the pictures are the same as of parts drawn one by one.

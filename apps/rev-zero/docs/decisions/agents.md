@@ -212,6 +212,8 @@ In a team nobody could undo, because the newest change may be somebody else's. N
 
 Several threads used to change the one model together, which is right when each makes a part of it and wrong when each tries another answer to the same question. So `start_agent` takes `own_variant` for a thread. Its work lands in an idea of its own (D260), named after the thread, and the main model stays as it is until one is chosen. Two or more work like this at the same time.
 
+Variants start with the person: they asked for several versions, or said yes to an offer. Each is a whole thread's work, and weighing them takes the person's time, so the assistant never starts them on its own.
+
 The idea is started with the first change, from the version that the thread has read, so a thread that only answers leaves nothing behind. Until then the scene gives it no right to change anything. Once its idea was used or put away it is told so, and its next change starts a new idea from where it is then. Nothing it does ever lands in the main model by itself. A thread that is set aside, stopped or resolved keeps its idea, for the person to look at.
 
 `choose_variant` takes the idea of a thread that has finished into the model of the one that started it, with care: where both changed the same thing the person is asked, as D149 says. The others stay open, because only the person puts away what they may not have seen. When the person asked for variants to pick from, the choice is theirs, and the assistant shows them side by side (D265). To compare them itself it can measure and look at the variant of any thread, with the thread's number.

@@ -263,7 +263,7 @@ nonisolated enum TeamTool: String, CaseIterable, Sendable {
                 "effort": ["type": "string", "enum": .array(Effort.allCases.map { .string($0.rawValue) }), "description": "How hard it thinks: more for a part where shape or fit is hard to get right. Leave out for the project's usual. Beside threads, the others you start yourself always take the least."],
             ]
             if roles.contains(.thread) {
-                properties["own_variant"] = ["type": "boolean", "description": "Only for a thread. True to let it try its own version of the whole model, beside the one the person sees, which stays as it is until one is chosen. For two or more ways to solve the same thing, start a thread for each. Leave out when the threads each make a part of one model."]
+                properties["own_variant"] = ["type": "boolean", "description": "Only for a thread. True to let it try its own version of the whole model, beside the one the person sees, which stays as it is until one is chosen. Only when the person asked for several versions, or said yes when you offered them with ask_person: then start a thread for each. Leave out when the threads each make a part of one model."]
             }
             if !models.isEmpty {
                 let uses = models.map { "\($0.model) for \($0.suits) work" }.joined(separator: ", ")

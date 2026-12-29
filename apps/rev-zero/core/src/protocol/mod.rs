@@ -52,6 +52,7 @@ mod storage;
 mod style;
 mod table;
 mod talk;
+mod tap;
 mod turns;
 mod visit;
 
@@ -98,5 +99,6 @@ pub use storage::*;
 pub use style::*;
 pub use table::*;
 pub use talk::*;
+pub use tap::*;
 pub use turns::*;
 pub use visit::*;

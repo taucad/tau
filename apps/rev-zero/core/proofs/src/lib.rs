@@ -74,6 +74,7 @@ mod storage;
 mod style;
 mod table;
 mod talk;
+mod tap;
 mod turns;
 mod visit;
 

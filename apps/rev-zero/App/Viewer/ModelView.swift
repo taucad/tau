@@ -26,7 +26,7 @@ struct ModelView: UIViewRepresentable {
             renderer: renderer,
             onShow: { [measurements = document.measurements] in measurements.showed(at: $0, run: $1, rate: $2) },
             onDrawn: { [measurements = document.measurements] in measurements.drew(in: $0) },
-            onSelect: { [document] in document.select($0) },
+            onSelect: { [document] in document.selectForNow($0) },
             onWork: { [document] control, position in
                 guard let parameter = document.parameters.first(where: { $0.name == control }) else { return }
                 document.set(parameter, to: Literal.format(position), gesture: "hand on \(control)")
@@ -88,7 +88,8 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     private let onShow: @MainActor @Sendable (Double, UUID, Int) -> Void
     /// How many milliseconds the graphics processor took for a picture.
     private let onDrawn: @MainActor @Sendable (Double) -> Void
-    private let onSelect: (Instance?) -> Void
+    /// Selects, and says how to take that back.
+    private let onSelect: (Instance?) -> () -> Void
     private let onWork: (String, Double) -> Void
     private let onLetGo: () -> Void
     /// Called once, when the first picture with a model on it is drawn.
@@ -139,6 +140,10 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     }
     private var spin = SIMD2<Float>.zero
     private var isTouched = false
+    private var taps = TapStage.rest
+    /// Undoes what the last tap selected.
+    private var takeBack: (() -> Void)?
+    private let tick = UISelectionFeedbackGenerator()
     /// The hand on a part that a joint moves.
     private var grasp: Grasp?
     private var hasFramed = false
@@ -181,7 +186,7 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
 
     init(
         renderer: Renderer, onShow: @escaping @MainActor @Sendable (Double, UUID, Int) -> Void, onDrawn: @escaping @MainActor @Sendable (Double) -> Void,
-        onSelect: @escaping (Instance?) -> Void, onWork: @escaping (String, Double) -> Void, onLetGo: @escaping () -> Void
+        onSelect: @escaping (Instance?) -> () -> Void, onWork: @escaping (String, Double) -> Void, onLetGo: @escaping () -> Void
     ) {
         self.renderer = renderer
         self.onShow = onShow
@@ -214,14 +219,12 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         let pan = UIPanGestureRecognizer(target: self, action: #selector(pan(_:)))
         pan.minimumNumberOfTouches = 2
         let pinch = UIPinchGestureRecognizer(target: self, action: #selector(pinch(_:)))
-        let fit = UITapGestureRecognizer(target: self, action: #selector(fit(_:)))
-        fit.numberOfTapsRequired = 2
-        let select = UITapGestureRecognizer(target: self, action: #selector(pick(_:)))
-        select.require(toFail: fit)
+        // One for both taps. A second recognizer would hold every tap back until no other can follow it.
+        let tap = UITapGestureRecognizer(target: self, action: #selector(tap(_:)))
         // NATIVE: hold, then drag, as the system does wherever a plain drag already means something else.
         let work = UILongPressGestureRecognizer(target: self, action: #selector(work(_:)))
         work.minimumPressDuration = 0.2
-        for recognizer in [orbit, pan, pinch, fit, select, work] {
+        for recognizer in [orbit, pan, pinch, tap, work] {
             recognizer.delegate = self
             addGestureRecognizer(recognizer)
         }
@@ -433,11 +436,13 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
 
     // MARK: - Gestures
 
-    /// The keyboard goes, and the composer closes, as the finger lands. A tap is known as one only after the time a second
-    /// tap could take, and then looks through the triangles for a part.
+    /// The keyboard goes, and the composer closes, as the finger lands.
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         super.touchesBegan(touches, with: event)
         window?.endEditing(true)
+        // NATIVE: the system knows which touches follow each other closely enough for a double tap.
+        taps = tapStep(stage: taps, event: .landed(count: UInt32(clamping: touches.first?.tapCount ?? 1))).stage
+        tick.prepare()
     }
 
     func gestureRecognizer(_ one: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
@@ -481,8 +486,19 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         recognizer.scale = 1
     }
 
-    @objc private func fit(_ recognizer: UITapGestureRecognizer) {
-        if !drawing.isEmpty { frameModel(animated: true) }
+    /// The first tap selects at once. When a second follows, it takes that back and shows the whole model.
+    @objc private func tap(_ recognizer: UITapGestureRecognizer) {
+        let step = tapStep(stage: taps, event: .tapped)
+        taps = step.stage
+        let undo = takeBack
+        takeBack = nil
+        switch step.effect {
+        case .nothing: break
+        case .select: pick(at: recognizer.location(in: self))
+        case .showAll:
+            undo?()
+            if !drawing.isEmpty { frameModel(animated: true) }
+        }
     }
 
     /// The camera as drawn, with the model centred above the floating controls.
@@ -499,13 +515,13 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         camera.ray(through: SIMD2(Float(point.x / bounds.width * 2 - 1), Float(1 - point.y / bounds.height * 2)), aspect: aspect)
     }
 
-    @objc private func pick(_ recognizer: UITapGestureRecognizer) {
+    private func pick(at point: CGPoint) {
         // A tap would meet the half that is not drawn.
         guard sight?.cut == nil else { return }
-        let ray = ray(at: recognizer.location(in: self))
+        let ray = ray(at: point)
         let hit = scene?.nearest(origin: ray.origin, direction: ray.direction)?.instance
-        if hit != nil { UISelectionFeedbackGenerator().selectionChanged() }
-        onSelect(hit)
+        if hit != nil { tick.selectionChanged() }
+        takeBack = onSelect(hit)
     }
 
     // MARK: - Joints
@@ -561,19 +577,25 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
 }
 
 nonisolated extension ModelScene {
-    /// The part a ray meets first, and how far along.
+    /// The part a ray meets first, and how far along. It goes through the parts from the nearest box on, and stops at the
+    /// first box that begins behind what was met: on a large model few triangles are looked at.
     func nearest(origin: SIMD3<Float>, direction: SIMD3<Float>) -> (instance: Instance, distance: Float)? {
-        var nearest: (instance: Instance, distance: Float)?
-        for instance in build.instances where instance.mode != .background {
-            guard let mesh = meshes[instance.meshKey] else { continue }
+        typealias Met = (instance: Instance, mesh: GPUMesh, from: SIMD3<Float>, along: SIMD3<Float>, begins: Float)
+        let met = build.instances.compactMap { instance -> Met? in
+            guard instance.mode != .background, let mesh = meshes[instance.meshKey] else { return nil }
             let inverse = simd_float4x4(columnMajor: instance.transform).inverse
             let localOrigin = inverse * SIMD4(origin, 1)
             // Not normalised, so distances of differently scaled parts compare.
             let localDirection = inverse * SIMD4(direction, 0)
             let from = SIMD3(localOrigin.x, localOrigin.y, localOrigin.z)
             let along = SIMD3(localDirection.x, localDirection.y, localDirection.z)
-            if let distance = mesh.hit(origin: from, direction: along), distance < nearest?.distance ?? .infinity {
-                nearest = (instance, distance)
+            return mesh.meets(origin: from, direction: along).map { (instance, mesh, from, along, $0) }
+        }
+        var nearest: (instance: Instance, distance: Float)?
+        for one in met.sorted(by: { $0.begins < $1.begins }) {
+            if let nearest, one.begins > nearest.distance { break }
+            if let distance = one.mesh.hit(origin: one.from, direction: one.along), distance < nearest?.distance ?? .infinity {
+                nearest = (one.instance, distance)
             }
         }
         return nearest

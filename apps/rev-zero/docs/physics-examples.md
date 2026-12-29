@@ -71,3 +71,20 @@ Lengths and angles that a formula needs come from the file or from the shapes. G
 **M4** also holds the cup's height to 5 mm and its lean to 2°, because the fingers hold it by friction alone.
 
 **M5** is measured with a plain plate for the housing, because the housing is drawn with a kernel that this check does not build. It only holds the wheels.
+
+## Tendons and muscles
+
+The sources are named in [the decisions](decisions/tendons.md). The bones do not touch each other in T6.
+
+| #   | Example | What is measured                                                        | Formula or source                                                          | Band |
+| --- | ------- | ----------------------------------------------------------------------- | -------------------------------------------------------------------------- | ---- |
+| T6  | `hand`  | How far each tendon runs when one joint turns, 91 times                 | Its published lever arm times the angle                                    | 10%  |
+|     |         | Which joints each of the 36 tendons moves when it is pulled alone       | Anatomy: each by at least 1° its way, and no joint of another finger by 1° |      |
+| T7  | `elbow` | The greatest force of each of the 7 muscles, over angles from 0 to 140° | Holzbaur and others 2005, table 1                                          | 10%  |
+|     |         | The length of its fibres where it has that force                        | The same                                                                   | 10%  |
+|     |         | Its mean lever arm                                                      | The same                                                                   | 10%  |
+|     |         | Which way a loose arm goes when one muscle pulls                        | Up for those that bend it, down for the triceps                            |      |
+
+- **T6** holds the other joints with springs and takes away gravity, so that nothing sags. A finger that is pulled aside takes its neighbour with it when bones touch, which says nothing about the tendon.
+- **T7** holds the arm at 15 angles, 10° apart. What a muscle pulls with only because it is stretched does not count.
+- **A limit:** the lever arms that no open source gives are chosen, and not measured here. They are most of the thumb's.

@@ -311,6 +311,7 @@ impl<'a> Board<'a> {
             color: Some([r, g, b, 1.0]),
             finish: if [r, g, b] == GOLD { POLISHED } else { Finish::PLAIN },
             mode: DisplayMode::Solid,
+            made_of: None,
             span: None,
         });
     }

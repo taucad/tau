@@ -20,8 +20,8 @@ enum ExampleOffer {
 
     static func example(for words: String, measurements: Measurements) async -> Example? {
         guard QuickChange.isPossible else { return nil }
-        let examples = Example.all.filter { $0.folder != nil && !unlearned.contains($0.id) }
-        let options = examples.map { Option($0.id, "\($0.name): \($0.meaning).") } + [Option("nothing", nothing)]
+        let examples = Example.all.filter { $0.folder != nil && $0.meaning != nil && !unlearned.contains($0.id) }
+        let options = examples.map { Option($0.id, "\($0.name): \($0.meaning ?? "").") } + [Option("nothing", nothing)]
         let clock = ContinuousClock()
         let start = clock.now
         do {

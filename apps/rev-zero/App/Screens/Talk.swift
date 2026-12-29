@@ -133,6 +133,7 @@ struct Talk<Now: View>: View {
         case .started(let passed, let sources, let side): if let team { StartedRows(team: team, passed: passed, sources: sources, side: side, isPersons: part.isPersons) }
         case .forwarded(let origin): if let team { ForwardedRow(team: team, origin: origin) }
         case .messages(let passed): if let team { MessagesLine(team: team, passed: passed, form: lineForm(line: .messages, isLed: isLed)) }
+        case .sent(let passed): if let team { SentRow(team: team, passed: passed, isPersons: part.isPersons) }
         case .work(let log): WorkLine(log: log)
         case .tasks(let tasks, let isMoving): TasksCard(tasks: tasks, isMoving: isMoving)
         case .note(let words): Text(words).quietLine()

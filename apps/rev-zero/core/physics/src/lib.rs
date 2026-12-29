@@ -5,6 +5,7 @@
 
 mod check;
 mod ffi;
+mod rules;
 
 pub use ffi::Simulation;
 
@@ -132,6 +133,7 @@ pub struct Soft {
 #[derive(Clone, Debug, PartialEq)]
 pub struct State {
     values: Vec<f64>,
+    held: Vec<bool>,
     owed: f64,
     exact: bool,
 }

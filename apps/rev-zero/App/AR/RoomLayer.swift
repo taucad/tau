@@ -6,6 +6,7 @@ import SwiftUI
 struct RoomLayer: View {
     let visit: RoomVisit
     let document: ModelDocument
+    @Environment(AppModel.self) private var app
     /// Points covered by the bar or a panel's sheet.
     var bottomInset: CGFloat = 0
     /// From the finger to the model's foot on the picture, while it is dragged.
@@ -21,6 +22,7 @@ struct RoomLayer: View {
             Color.black
             if let camera = visit.camera {
                 picture(camera).onChange(of: bottomInset, initial: true) { camera.bottomInset = bottomInset }
+                    .onChange(of: brightness, initial: true) { camera.brighten(by: brightness) }
             }
         }
         .ignoresSafeArea()
@@ -31,6 +33,9 @@ struct RoomLayer: View {
         .sensoryFeedback(.impact, trigger: room.phase) { $1 == .standing && $0 != .held }
         .sensoryFeedback(.selection, trigger: room.percent == 100) { $1 && !room.holdsSize }
     }
+
+    /// Without the flag nobody could take it back.
+    private var brightness: Double { app.flags.contains(.debugging) ? app.roomBrightness : 0 }
 
     private func show() { visit.show(document.shown, selection: document.marked.selection, parts: document.marked.parts) }
 

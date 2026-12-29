@@ -254,8 +254,12 @@ said() {
     threads-silent) grep '^threads: ' "$log" || true; grep -Eq '^threads: answers: ([2-9]), by the app: \1, blank: 0$' "$log" ;;
     threads-gathered | threads-marks | threads-search | threads-failed | threads-stopped | threads-unfinished | threads-news) grep '^threads: ' "$log" || true; grep -Fxq 'threads: messages that went by title: 3' "$log" && grep -Fxq 'threads: their line: 2 threads' "$log" ;;
     threads-lost | threads-steps) grep '^threads: ' "$log" || true; grep -Fxq 'threads: lost: 1, step: A message did not arrive' "$log" ;;
-    # From the conversation to a worker of a thread: one slide, and the way back leads through both pages between.
-    threads-hop) grep '^hop: ' "$log" || true; grep -Fxq 'hop: screens 1, 4, slides 1, back to Clasp, all, the project' "$log" ;;
+    # From the conversation to a worker of a thread: one slide, and the way back leads through the thread. From the page of all
+    # threads to one: one slide, and the way back leads to the project and not to the page.
+    threads-hop)
+      grep '^hop: ' "$log" || true
+      grep -Fxq 'hop: screens 1, 3, slides 1, back to Clasp, the project' "$log" && grep -Eq '^hop: screens 2(, [0-9]+)*, slides 1, back to the project$' "$log"
+      ;;
     # A long hold on a row of the page shows the system's menu, with the conversation above it.
     threads-held | threads-held-main) grep '^hold: ' "$log" || true; grep -Eq '^hold: (Clasp|Box), menu shown: true$' "$log" ;;
     # A thread is in every place where it can stand.
@@ -576,6 +580,11 @@ if wants room; then
     { echo "The room changes the camera's colours"; failed=1; }
   awk '/^room-camera: arm colour/ { ok = $4 > 90 && $4 > $6 + 40 } END { exit !ok }' "$out/room-camera-light.log" ||
     { echo 'The model has no light in the room'; failed=1; }
+  # A room whose picture is almost black lights the model nearly as well, and one lamp does not take all of the light.
+  shoot room-dim light || failed=1
+  grep '^room-camera: arm colour' "$out/room-dim-light.log" || failed=1
+  awk '/^room-camera: arm colour/ { ok = $4 > 160 } END { exit !ok }' "$out/room-dim-light.log" ||
+    { echo 'A dim room leaves the model dark'; failed=1; }
   grep -q '^Last picture turned: ' "$out/room-camera-light.log" || { echo 'The room shows nothing between two camera pictures'; failed=1; }
   # Parts that look alike are drawn together, and nobody can tell: the pictures are the same as of parts drawn one by one.
   for view in room-many room-alike; do
@@ -604,7 +613,7 @@ if wants room; then
   stands 'pinched with the size locked' "$((east + 10)) $((up - 20)) $south" 100
   stands 'hardly pinched' "$((east + 10)) $((up - 20)) $south" 100
   stands pinched "$((east + 10)) $((up - 20)) $south" 200
-  views light room room-entering room-left room-parameters room-parts room-house room-beside room-gliding room-glided
+  views light room room-bright room-entering room-left room-parameters room-parts room-house room-beside room-gliding room-glided
   # Stopped first: a simulator that shuts down takes the graphics away while RealityKit draws, then kills the app for
   # not answering and writes that down as a crash.
   xcrun simctl terminate "$device" "$bundle" || true

@@ -75,9 +75,10 @@ docker run --detach --name tau-git-check --publish 127.0.0.1:9100:9000 --env MIN
 wait_for "$TAU_S3_ENDPOINT/minio/health/ready"
 server 3100 first
 MAIN_SERVER=$LATEST
+# Only the second server answers fetches from memory.
 # As in the cloud, the second server finds the bucket by a host name of its own. No resolver needs to know that name,
 # because MinIO is also given as the proxy.
-TAU_S3_FORCE_PATH_STYLE=false TAU_S3_ENDPOINT=http://localhost:9100 \
+TAU_GIT_FETCH_FROM_MEMORY=true TAU_S3_FORCE_PATH_STYLE=false TAU_S3_ENDPOINT=http://localhost:9100 \
   HTTP_PROXY=http://127.0.0.1:9100 http_proxy=http://127.0.0.1:9100 server 3101 second
 cd "$ROOT"
 node --import tsx apps/git-server/scripts/gateway.ts >"$WORK/gateway.log" 2>&1 &

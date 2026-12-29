@@ -20,6 +20,8 @@ pub struct Config {
     pub slow_body_seconds: u64,
     pub member: Option<String>,
     pub members_dns: Option<String>,
+    /// Whether a fetch may be answered from the manifest in memory. Otherwise every fetch reads it from the bucket.
+    pub fetches_from_memory: bool,
 }
 
 pub struct StorageConfig {
@@ -88,6 +90,7 @@ impl Config {
             slow_body_seconds: number("TAU_STORAGE_SLOW_BODY_WINDOW_SECONDS", 30)?.max(1),
             member: text("FLY_MACHINE_ID"),
             members_dns: text("TAU_STORAGE_MEMBERS_DNS"),
+            fetches_from_memory: text("TAU_GIT_FETCH_FROM_MEMORY").as_deref() == Some("true"),
         })
     }
 }

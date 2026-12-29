@@ -81,7 +81,7 @@ async fn run(config: Config) -> Result<(), String> {
         repository::Repositories::new(storage, metrics.clone(), TaskTracker::new(), memory_bytes(), disk_bytes);
     let keys = Arc::new(config.keys);
     let receipts = receipts::Receipts::new(keys.clone(), config.receipt_url)?;
-    let service = Arc::new(service::Service::new(repositories, receipts));
+    let service = Arc::new(service::Service::new(repositories, receipts, config.fetches_from_memory));
     let server = Arc::new(server::Server {
         service: service.clone(),
         keys,

@@ -221,8 +221,9 @@ enum DemoTeam {
         }
         app.agent.send("Show me two ways to make the foot")
         try await become { names.allSatisfy { height(session($0)?.variant?.view) != "none" } }
-        let atWork = names.filter { name in session(name)?.variant?.view.map { app.agent.workers(in: $0) == [name] } == true }
-        print("variants: at once: \(await ideas()), at work: \(atWork.joined(separator: ", ")), problem: \(app.agent.problem ?? "none")") // lint: allow read by CI
+        func atWork() -> [String] { names.filter { name in session(name)?.variant?.view.map { app.agent.workers(in: $0) == [name] } == true } }
+        try await become { atWork() == names }
+        print("variants: at once: \(await ideas()), at work: \(atWork().joined(separator: ", ")), problem: \(app.agent.problem ?? "none")") // lint: allow read by CI
         if view != "variants-at-work" {
             gates = [:]
             try await become { !app.agent.isWorking && app.agent.team?.isIdle == true }

@@ -1021,6 +1021,8 @@ final class Team {
         let assistant = SceneAuthor(name: SceneAuthor.assistant, request: request)
         guard let view = await document.fork(work.view, named: name, from: work.version.isEmpty ? nil : work.version, by: assistant) else { return nil }
         member.variant?.view = view
+        // From now on it is at work there, and not first when its change has been built.
+        set(view, of: member)
         change()
         guard let page = await document.page(in: view) else { return nil }
         work.goesOn(in: await page.read())

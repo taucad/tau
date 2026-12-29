@@ -92,7 +92,7 @@ pub use briefs::*;
 pub use command::*;
 pub use engine::*;
 pub use features::*;
-pub use fine::fine_mesh;
+pub use fine::{fine_mesh, moves_in_part};
 pub use git::*;
 pub use inspect::*;
 pub use kernel::ShapeKey;

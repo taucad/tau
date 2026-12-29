@@ -60,7 +60,7 @@ struct CheckBar: View {
                     case .shown:
                         if desk.fields.count > 1, !textSize.isAccessibilitySize { fields }
                         // Without its cut there would be nothing to see of what goes on around the model.
-                        if !desk.needsCut { CheckButton(title: "Cut", isOn: desk.isCut, action: desk.toggleCut).disabled(desk.paint == nil) }
+                        if !desk.look.needsCut { CheckButton(title: "Cut", isOn: desk.isCut, action: desk.toggleCut).disabled(desk.paint == nil) }
                         CheckButton(title: "Results") { desk.showsFindings = true }
                         CheckButton(title: "Done", action: desk.close)
                     }
@@ -147,8 +147,8 @@ private struct CheckScale: View {
 
     /// Bending is drawn larger than it is, and this says so. A tap shows it as it is.
     private func bending(_ paint: FieldPaint) -> some View {
-        Button { desk.isEnlarged.toggle() } label: {
-            Text(desk.isCut || !desk.isEnlarged ? "Bending at real size" : "Bending drawn \(Int(paint.enlarged), format: .number)×")
+        Button { desk.enlarge() } label: {
+            Text(desk.isCut || !desk.look.isEnlarged ? "Bending at real size" : "Bending drawn \(Int(paint.enlarged), format: .number)×")
                 .styled(.choice)
                 .frame(minHeight: Theme.target)
                 .contentShape(.rect)
@@ -161,7 +161,7 @@ private struct CheckScale: View {
 
     private var cut: some View {
         HStack(spacing: Theme.gap) {
-            Slider(value: Binding(get: { desk.cut?.share ?? 0.5 }, set: { desk.moveCut(to: $0) }), in: 0...1) { Text("Where it is cut") } // NATIVE
+            Slider(value: Binding(get: { desk.look.cut?.share ?? 0.5 }, set: { desk.moveCut(to: $0) }), in: 0...1) { Text("Where it is cut") } // NATIVE
             Button(action: desk.turnCut) {
                 Image(systemName: "rotate.3d").symbol(in: Theme.chip).frame(width: Theme.target, height: Theme.target).contentShape(.rect)
             }

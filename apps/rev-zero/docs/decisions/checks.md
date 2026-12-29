@@ -1,6 +1,6 @@
 # Decisions: seeing what an analysis found
 
-A check asks how a model does under load, heat or flow, and shows the answer on the model. The app's half is `App/Analysis/`, its drawing is in `App/Viewer/`, and its rules are `check.rs`, `legend.rs`, `limits.rs` and `fine.rs` in `core/src/protocol/`, with their proofs. The engines are not in the app yet. Until one is, `CheckDesk.makeSource` is empty and nobody is offered a check. The views for CI show three results of the engine that was tried for the charter.
+A check asks how a model does under load, heat or flow, and shows the answer on the model. The app's half is `App/Analysis/`, its drawing is in `App/Viewer/`, and its rules are `check.rs`, `check_look.rs`, `check_row.rs`, `legend.rs`, `limits.rs` and `fine.rs` in `core/src/protocol/`, with their proofs. The engines are not in the app yet. Until one is, `CheckDesk.makeSource` is empty and nobody is offered a check. The views for CI show three results of the engine that was tried for the charter.
 
 ## D373: "Check it" stands beside "Try it", and a result belongs to one drawing
 
@@ -22,7 +22,7 @@ A flat face has only its corners, and colours between two far corners would be w
 
 Most parts bend by less than anybody can see. The app draws it 1, 2, 5, 10, 20, 50 and so on times as far: the most with which nothing moves by more than a tenth of the model's size. The scale says "Bending drawn 200×", and a tap there shows it as it is.
 
-A cut shows the values inside, from three sides, and is moved with a slider. The model is not bent there, because the face of a cut would not bend with it. What flows round a model can only be seen in a cut, so one is there from the start.
+A cut shows the values inside, from three sides, and is moved with a slider. The model is not bent there, because the face of a cut would not bend with it. What flows round a model can only be seen in a cut, so one is there from the start. `check_look.rs` proves that it stays, that a cut never leaves the model, and that a model that is cut open is not drawn bent.
 
 ## D376: A limit is kept, broken, or too close to say
 

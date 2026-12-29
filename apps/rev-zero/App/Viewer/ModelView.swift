@@ -46,7 +46,7 @@ struct ModelView: UIViewRepresentable {
         canvas.isPictured = isPictured && !isCalm
         canvas.accessibilityLabel = "Model of \(document.about.name)"
         canvas.accessibilityValue = document.check.field.map { "Coloured by \($0.name)" } ?? document.isolatedTitle.map { "\($0) shown alone" } ?? document.selectedTitle.map { "\($0) selected" }
-        canvas.color(document.check.paint, bending: document.check.bending, cut: document.check.plane, from: document.check.cut?.side, around: document.check.surroundings)
+        canvas.color(document.check.paint, bending: document.check.bending, cut: document.check.plane, from: document.check.look.cut.map { ViewDirection($0.side) }, around: document.check.surroundings)
         canvas.show(document.shown, selection: document.marked.selection, parts: document.marked.parts, look: document.look, sight: document.sight, palette: colorScheme == .dark ? .dark : .light, lines: lines, grid: grid)
         canvas.bottomInset = bottomInset
     }

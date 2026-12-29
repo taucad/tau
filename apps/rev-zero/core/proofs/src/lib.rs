@@ -45,6 +45,7 @@ mod behind;
 mod books;
 mod builds;
 mod check;
+mod check_look;
 mod check_row;
 mod choice;
 mod closing;

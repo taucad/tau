@@ -98,3 +98,52 @@ nonisolated protocol CheckSource: Sendable {
     /// It throws a sentence for people when the model cannot be checked, and stops soon when its task is cancelled.
     func check(_ scene: ModelScene) async throws -> CheckOutcome
 }
+
+// MARK: - The core's answer to a study, as the view shows it
+
+nonisolated extension CheckOutcome {
+    /// `scene` is the model that was looked at. Takes a moment for a large one, so not on the main thread.
+    init(_ outcome: StudyOutcome, name: String, of scene: ModelScene) {
+        let instances = scene.build.instances
+        self.name = name
+        assumed = outcome.assumed
+        findings = outcome.findings.map(CheckFinding.init)
+        fields = outcome.fields.map { CheckField($0, instances: instances) }
+        for key in Set(instances.map(\.meshKey)) { meshes[key] = scene.meshes[key]?.finer(longest: outcome.longest) }
+    }
+}
+
+nonisolated private extension CheckFinding {
+    init(_ finding: StudyFinding) {
+        name = studyTitle(word: finding.name, mix: finding.mix)
+        value = finding.value
+        unit = studyUnitSign(unit: finding.unit)
+        off = offInAll(solver: finding.off.solver, grid: finding.off.grid)
+        range = finding.range.flatMap { $0.lowest <= $0.highest ? $0.lowest...$0.highest : nil }
+        limit = finding.limit.map { ($0.bound == .above ? .above : .below, $0.value) }
+        at = finding.at.map(SIMD3<Float>.init)
+    }
+}
+
+nonisolated private extension CheckField {
+    init(_ field: StudyField, instances: [Instance]) {
+        name = studyTitle(word: field.name, mix: field.mix)
+        unit = studyUnitSign(unit: field.unit)
+        top = field.top
+        func last(_ data: Data) -> Data { Data(data.suffix(Int(lastMoment(bytes: UInt32(clamping: data.count), moments: field.frames)))) }
+        parts = zip(field.parts, instances).map { part, instance in
+            Part(onSurface: last(part.onSurface), moves: part.moves.map { movesInPart(moves: last($0), place: instance.transform) })
+        }
+        inside = field.inside.map { inside in
+            let turn = inside.turn.map { simd_quatf(ix: Float($0.x), iy: Float($0.y), iz: Float($0.z), r: Float($0.w)) }
+            return Inside(
+                cells: SIMD3(Int(inside.across), Int(inside.deep), Int(inside.high)), side: Float(inside.side), origin: SIMD3(inside.origin),
+                values: last(inside.values).withUnsafeBytes { Array($0.bindMemory(to: Float.self)) }, turn: turn ?? simd_quatf(ix: 0, iy: 0, iz: 0, r: 1)
+            )
+        }
+    }
+}
+
+nonisolated private extension SIMD3<Float> {
+    init(_ spot: StudySpot) { self.init(Float(spot.x), Float(spot.y), Float(spot.z)) }
+}

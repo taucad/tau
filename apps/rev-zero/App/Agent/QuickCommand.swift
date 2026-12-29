@@ -79,7 +79,8 @@ extension AppModel {
     }
 
     /// Do what was asked, through the same code as a tap. Returns what to say, or `nil` when it could not be done.
-    func obey(_ settled: SettledCommand) async -> String? {
+    /// `version` is the one that was shown when it was said.
+    func obey(_ settled: SettledCommand, at version: String?) async -> String? {
         switch settled.command {
         case .parameters: return await go(to: .parameters) ? "Here are the parameters." : nil
         case .parts: return await go(to: .parts) ? "Here are the parts." : nil
@@ -112,19 +113,18 @@ extension AppModel {
             return "Opened \(project.name)."
         default:
             guard let document, !document.isEmpty else { return nil }
-            return await obey(settled, on: document)
+            return await obey(settled, on: document, at: version)
         }
     }
 
-    private func obey(_ settled: SettledCommand, on document: ModelDocument) async -> String? {
+    private func obey(_ settled: SettledCommand, on document: ModelDocument, at version: String?) async -> String? {
         switch settled.command {
         case .undo:
-            guard document.canUndo else { return nil }
-            document.undo()
+            // When something else has changed since it was said, the assistant sorts it out.
+            guard document.canUndo, case .landed = await document.undo(at: version) else { return nil }
             return "Took back the last change."
         case .redo:
-            guard document.canRedo else { return nil }
-            document.redo()
+            guard document.canRedo, case .landed = await document.redo(at: version) else { return nil }
             return "Made the change again."
         case .rename:
             rename(document, to: settled.name ?? "")

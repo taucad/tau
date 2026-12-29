@@ -69,9 +69,9 @@ struct LiveWork<Now: View>: View {
                 let shown = steps.suffix(Self.most)
                 ForEach(shown) { StepRow(step: $0) }
                 // In a place of its own, so that it stays where the person moved it while steps are added.
-                if !log.pictures.isEmpty {
+                if !log.looks.isEmpty {
                     Marked { Color.clear } words: {
-                        PictureCarousel(names: log.pictures, all: log.pictures, edge: Self.inset + Theme.talk.markWords, startsAtNewest: true).layoutPriority(1)
+                        PictureCarousel(looks: log.looks, all: log.looks, edge: Self.inset + Theme.talk.markWords, startsAtNewest: true).layoutPriority(1)
                     }
                 }
                 now()
@@ -91,9 +91,9 @@ struct LiveWork<Now: View>: View {
 /// exactly was said, saved or written, which nobody has to read past to see the next step.
 private struct StepRow: View {
     let step: WorkStep
-    var pictures: [UUID] = []
+    var looks: [WorkStep] = []
     /// Everything that was seen in the same work.
-    var all: [UUID] = []
+    var all: [WorkStep] = []
     var leadsOn = false
     @Environment(AppModel.self) private var app
     @State private var isOpen = false
@@ -119,7 +119,7 @@ private struct StepRow: View {
                     title(nil)
                 }
                 if isOpen, let more { detail(more, session) }
-                if !pictures.isEmpty { PictureCarousel(names: pictures, all: all, edge: Theme.pad + Theme.talk.markWords) }
+                if !looks.isEmpty { PictureCarousel(looks: looks, all: all, edge: Theme.pad + Theme.talk.markWords) }
             }
             .layoutPriority(1)
         }
@@ -243,7 +243,7 @@ private struct DrawerContent: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 16) {
                 ForEach(Array(log.steps.enumerated()), id: \.element.id) { place, step in
-                    StepRow(step: step, pictures: log.pictures(under: place), all: log.pictures, leadsOn: true)
+                    StepRow(step: step, looks: log.looks(under: place), all: log.looks, leadsOn: true)
                 }
             }
             .padding(Theme.pad)

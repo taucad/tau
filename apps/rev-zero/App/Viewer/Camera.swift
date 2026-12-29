@@ -1,7 +1,7 @@
 import simd
 
 /// Where to look from, in words the assistant can use too.
-nonisolated enum ViewDirection: String, CaseIterable, Sendable {
+nonisolated enum ViewDirection: String, CaseIterable, Codable, Sendable {
     case corner, front, back, left, right, top, bottom
     /// Cut through the middle, with the near half taken away.
     case insideFromFront = "inside_from_front"
@@ -46,6 +46,19 @@ nonisolated enum ViewDirection: String, CaseIterable, Sendable {
         case .insideFromTop: "cut open at its middle along Z, seen from above: +X runs right, +Y up. Cut material is orange"
         }
     }
+}
+
+/// Where a picture was taken from, and of what: enough to show the same thing again in the viewer.
+nonisolated struct Vantage: Codable, Hashable, Sendable {
+    /// Of the scene.
+    var version: String
+    var direction: ViewDirection
+    /// The box that filled the picture.
+    var low: SIMD3<Float>
+    var high: SIMD3<Float>
+
+    /// Normal and offset of the plane whose far side is not drawn.
+    var cut: SIMD4<Float>? { direction.cut.map { SIMD4($0, dot($0, (low + high) / 2)) } }
 }
 
 /// A turntable around a point, Z up, as OpenSCAD models are.
@@ -100,6 +113,13 @@ nonisolated struct Camera: Equatable, Sendable {
     func facing(_ direction: ViewDirection) -> Camera {
         var camera = self
         (camera.yaw, camera.pitch) = direction.angles
+        return camera
+    }
+
+    /// The same side of the model, by the shorter way round from another camera.
+    func nearest(to other: Camera) -> Camera {
+        var camera = self
+        camera.yaw += ((other.yaw - yaw) / (2 * .pi)).rounded() * 2 * .pi
         return camera
     }
 

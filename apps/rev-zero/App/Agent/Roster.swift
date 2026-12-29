@@ -12,6 +12,8 @@ extension Team {
 
     /// Whether there are threads, which the assistant can write to also when it starts nobody.
     var hasThreads: Bool { members.contains { $0.role == .thread } }
+    /// Whether the assistant is not the only one that works on the project.
+    var hasOthers: Bool { hasThreads || members.contains { $0.id != 0 && isAtWork($0.id) } }
 
     /// Whom an agent may write to besides the one that started it: those it started and, for a thread, the threads beside it.
     /// A worker that has finished is started again for that, so it is not among them where its starter works alone.

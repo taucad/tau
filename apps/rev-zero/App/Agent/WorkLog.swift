@@ -14,6 +14,8 @@ nonisolated struct WorkStep: Codable, Hashable, Identifiable, Sendable {
     var failed: Bool?
     /// What it saw: see `ProjectStore.picture(_:of:)`.
     var picture: UUID?
+    /// Where the picture was taken from. Missing in what is older than the scene.
+    var sight: Vantage?
     /// The call of the tool, until it has ended.
     var call: String?
     /// The session it is about, which a tap opens.
@@ -76,9 +78,10 @@ nonisolated struct WorkLog: Codable, Hashable, Sendable {
         steps.removeFirst(max(0, steps.count - Self.limit))
     }
 
-    mutating func finish(call: String, as words: String, failed: Bool, picture: UUID? = nil, session: UInt32? = nil) {
+    mutating func finish(call: String, as words: String, failed: Bool, picture: UUID? = nil, sight: Vantage? = nil, session: UInt32? = nil) {
         guard let place = steps.lastIndex(where: { $0.call == call }) else { return }
         (steps[place].words, steps[place].end, steps[place].picture, steps[place].call) = (words, .now, picture, nil)
+        steps[place].sight = picture == nil ? nil : sight
         if failed { steps[place].failed = true }
         if let session { steps[place].session = session }
     }
@@ -99,13 +102,13 @@ nonisolated struct WorkLog: Codable, Hashable, Sendable {
         passed = (passed ?? []).filter { !(isArrival && $0.kind == .lost && $0.text == new.text) } + [new]
     }
 
-    /// Everything that was seen.
-    var pictures: [UUID] { steps.compactMap(\.picture) }
+    /// The steps in which something was seen.
+    var looks: [WorkStep] { steps.filter { $0.picture != nil } }
 
     /// What was seen in steps that follow one another stands in one row, under the last of them. Empty for every other step.
-    func pictures(under place: Int) -> [UUID] {
+    func looks(under place: Int) -> [WorkStep] {
         guard steps[place].picture != nil, place + 1 == steps.count || steps[place + 1].picture == nil else { return [] }
-        return steps[...place].reversed().prefix { $0.picture != nil }.reversed().compactMap(\.picture)
+        return steps[...place].reversed().prefix { $0.picture != nil }.reversed()
     }
 
     /// This and what was done after it, as one.
@@ -149,12 +152,15 @@ extension AgentTool {
         case .pinProject: "Arranged your projects"
         case .writeModel, .writeExactModel, .writeFeatures: "Built the model"
         case .writeAssembly: "Put the parts together"
+        case .placeBeside: "Put it in its place"
+        case .changeThing: "Changed something in the scene"
         case .editModel: "Changed the model"
         case .lookUpLibrary: "Looked up how to make it"
         case .setParameters: "Adjusted sizes"
         case .readModel: "Read the model"
         case .measureModel: "Measured the model"
         case .lookAtModel: "Looked at the model"
+        case .history: "Went through the history"
         case .undo: "Took back a change"
         case .show: "Moved to another view"
         case .setAppearance: "Changed the appearance"
@@ -167,7 +173,7 @@ extension AgentTool {
     var showsCode: Bool {
         switch self {
         case .writeModel, .writeExactModel, .editModel, .setParameters: true
-        case .writeAssembly, .writeFeatures, .lookUpLibrary, .readModel, .measureModel, .lookAtModel, .createProject, .openProject, .renameProject, .pinProject, .undo, .show, .setAppearance, .setChoices, .setInstructions: false
+        case .writeAssembly, .writeFeatures, .placeBeside, .changeThing, .history, .undo, .lookUpLibrary, .readModel, .measureModel, .lookAtModel, .createProject, .openProject, .renameProject, .pinProject, .show, .setAppearance, .setChoices, .setInstructions: false
         }
     }
 
@@ -185,6 +191,8 @@ extension AgentTool {
             input["values"]?.array?.compactMap { value in
                 value["name"]?.string.map { "\($0) = \(value["value"]?.string ?? value["value"]?.number.map { "\($0)" } ?? "")" }
             }.joined(separator: "\n")
+        case .placeBeside, .changeThing: input["name"]?.string
+        case .history: input["idea"]?.string ?? input["name"]?.string
         case .lookUpLibrary: input["query"]?.string
         case .readModel: input["file"]?.string
         case .measureModel: input["part"]?.string

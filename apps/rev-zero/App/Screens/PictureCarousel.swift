@@ -4,29 +4,37 @@ import SwiftUI
 /// of the same work are a swipe away.
 // CUSTOM: the system has no row of pictures that goes on. How it moves is the system's.
 struct PictureCarousel: View {
-    let names: [UUID]
+    /// The steps in which they were seen.
+    let looks: [WorkStep]
     /// Everything that was seen in the same work, for the slideshow.
-    let all: [UUID]
+    let all: [WorkStep]
     /// From here to the edge of what it stands in. The row goes on that far, so that it is seen to go on.
     let edge: CGFloat
     /// While the work goes on the last picture is the one that matters.
     var startsAtNewest = false
     @Environment(AppModel.self) private var app
     /// Those that are still there. Missing until that is known.
-    @State private var there: [UUID]?
+    @State private var there: Set<UUID>?
 
     private static let side: CGFloat = 220
 
     var body: some View {
         // Room for it, so that nothing jumps when it comes.
-        let shown = there ?? names
+        let shown = looks.filter { look in look.picture.map { there?.contains($0) ?? true } ?? false }
         Group {
             if !shown.isEmpty {
                 ScrollView(.horizontal) { // NATIVE
                     LazyHStack(spacing: Theme.talk.sentGap) {
-                        ForEach(Array(shown.enumerated()), id: \.element) { place, name in
-                            Button { open(name) } label: { SeenPicture(name: name, side: Self.side) }
+                        ForEach(Array(shown.enumerated()), id: \.element.id) { place, look in
+                            Button { open(look) } label: { SeenPicture(name: look.picture, side: Self.side) }
                                 .buttonStyle(.plain)
+                                .contentShape(.contextMenuPreview, .rect(cornerRadius: Theme.pictureRadius))
+                                .contextMenu { // NATIVE
+                                    // While the assistant works the screen stays with what it works on.
+                                    if let sight = look.sight, !app.agent.isAtWork {
+                                        Button("Show the model as it was", systemImage: Panel.history.symbol) { app.look(like: sight) }
+                                    }
+                                }
                                 .accessibilityLabel(shown.count == 1 ? "What it saw" : "What it saw, picture \(place + 1) of \(shown.count)")
                                 .accessibilityHint("Shows it larger")
                         }
@@ -44,22 +52,24 @@ struct PictureCarousel: View {
                 .padding(.trailing, -edge)
             }
         }
-        .task(id: names) {
+        .task(id: looks.map(\.picture)) {
             guard let project = app.document?.id else { return }
-            let left = Set(await app.store.there(names.map { app.store.seenPicture($0, of: project) }))
-            there = names.filter { left.contains(app.store.seenPicture($0, of: project)) }
+            let left = Set(await app.store.there(files(of: looks, in: project)))
+            there = Set(looks.compactMap(\.picture).filter { left.contains(app.store.seenPicture($0, of: project)) })
         }
     }
 
-    private func open(_ name: UUID) {
-        guard let project = app.document?.id else { return }
-        Task { await app.show(all.map { app.store.seenPicture($0, of: project) }, from: app.store.seenPicture(name, of: project)) }
+    private func files(of looks: [WorkStep], in project: UUID) -> [URL] { looks.compactMap(\.picture).map { app.store.seenPicture($0, of: project) } }
+
+    private func open(_ look: WorkStep) {
+        guard let project = app.document?.id, let picture = look.picture else { return }
+        Task { await app.show(files(of: all, in: project), from: app.store.seenPicture(picture, of: project)) }
     }
 }
 
 /// One of them.
 private struct SeenPicture: View {
-    let name: UUID
+    let name: UUID?
     let side: CGFloat
     @Environment(AppModel.self) private var app
     @State private var picture: UIImage?
@@ -76,7 +86,7 @@ private struct SeenPicture: View {
         .overlay { shape.strokeBorder(Theme.line) }
         .contentShape(shape)
         .task(id: name) {
-            guard let project = app.document?.id else { return }
+            guard let project = app.document?.id, let name else { return }
             picture = await app.store.picture(name, of: project).flatMap(UIImage.init(data:))
         }
     }

@@ -3,6 +3,7 @@ import type { ParameterGroup } from '@taucad/types';
 import type { UnitDiagnostic } from '@taucad/units/unit';
 import type { ParameterBinding, ParameterManifest } from '#manifest.js';
 import { resolveParameterBinding } from '#manifest.js';
+import type { ParameterFieldAuthoring } from '#authoring.js';
 import { resolveEffectiveParameterBinding, resolveEffectiveParameterProvenance } from '#values.js';
 
 /** Presentation request for one admitted manifest field. @public */
@@ -25,6 +26,8 @@ export type ParameterFieldProjection = Readonly<{
   reference?: string;
   displayUnit?: string;
   adornment?: string;
+  /** What the model says about it: its step, group, and what it changes. */
+  authoring?: ParameterFieldAuthoring;
   unitOrigin?: 'declared' | 'project' | 'inferred' | 'derived';
   inferredFields?: ReadonlyArray<'unit' | 'quantityKind' | 'space' | 'reference'>;
   guessed: boolean;
@@ -135,7 +138,10 @@ export const projectParameterField = (
       guessed: inferredFields.length > 0,
     };
   }
-  const displayUnit = display.unit ?? binding.unit;
+  const authoring = manifest.authoring?.fields?.[instancePointer];
+  // A person's choice first, then the unit the model was written in.
+  const shown = binding.unit === nativeBinding.unit ? authoring?.displayUnit : undefined;
+  const displayUnit = display.unit ?? shown ?? binding.unit;
   const quantity = createQuantity({
     value: 0,
     representation: 'binary64',
@@ -164,6 +170,7 @@ export const projectParameterField = (
       declaredSymbol(binding, displayUnit, display.locale) ??
       (binding.unit === '1' ? undefined : (symbols.get(displayUnit) ?? displayUnit)),
     unitOrigin,
+    ...(authoring && { authoring }),
     ...(inferredFields.length === 0 ? {} : { inferredFields }),
     guessed: inferredFields.length > 0,
   };

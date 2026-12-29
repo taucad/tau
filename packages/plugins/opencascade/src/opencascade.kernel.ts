@@ -22,10 +22,10 @@ import {
   toVmEntryPath,
   convertRawIssuesToKernelIssues,
   createKernelError,
-  createKernelSuccess,
-  createKernelParameterDeclaration,
+  describeModuleParameters,
   nonemptyExportFiles,
   registerKernelModule,
+  registerParamsModule,
   createRealmGroup,
 } from '@taucad/runtime/kernel';
 import type { RealmHold, RuntimeLogger } from '@taucad/runtime/kernel';
@@ -698,6 +698,7 @@ export const opencascadeKernel = defineKernel({
         oc = wrapOcForExceptions(occt.value);
       }
 
+      registerParamsModule(runtime);
       registerKernelModule(runtime, { name: 'libcascade', exports: oc, version: '3.0.0' });
       logger.debug('OpenCascade kernel initialized');
 
@@ -738,12 +739,15 @@ export const opencascadeKernel = defineKernel({
       const defaultParameters = extractDefaultParameters(executeResult.value);
       const jsonSchema = await jsonSchemaFromJson(defaultParameters);
 
-      return createKernelSuccess({
-        parameters: createKernelParameterDeclaration(defaultParameters, jsonSchema, {
-          id: 'urn:taucad:opencascade:parameters',
-          name: 'OpenCascadeParameters',
-        }),
-      });
+      return await describeModuleParameters(
+        {
+          entryPath,
+          defaults: defaultParameters,
+          schema: jsonSchema,
+          identity: { id: 'urn:taucad:opencascade:parameters', name: 'OpenCascadeParameters' },
+        },
+        runtime,
+      );
     } catch (error) {
       const issue = formatOcRuntimeError(error, context.oc, {
         bundleSourceMap,

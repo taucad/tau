@@ -42,6 +42,7 @@ export type {
   ParameterSource,
 } from '#manifest.js';
 export type { JsonSchema, JsonSchemaDialect } from '#schema-admission.js';
+export type { ParameterAuthoring, ParameterFact, ParameterFieldAuthoring } from '#authoring.js';
 
 export { resolveParameterSnapshot } from '#snapshot.js';
 export type { ParameterSnapshot } from '#snapshot.js';

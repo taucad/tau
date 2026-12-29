@@ -17,8 +17,7 @@ import {
   createFrameClassifier,
   createKernelError,
   createKernelLibraryTracer,
-  createKernelParameterDeclaration,
-  createKernelSuccess,
+  describeModuleParameters,
   defineKernel,
   defineLibraryTracePolicy,
   deriveLocationFromFrames,
@@ -29,6 +28,7 @@ import {
   nonemptyExportFiles,
   parseStackTrace,
   registerKernelModule,
+  registerParamsModule,
   resolveSourcePath,
   toVmEntryPath,
 } from '@taucad/runtime/kernel';
@@ -154,6 +154,7 @@ const smlibLibraryTracePolicy = defineLibraryTracePolicy({
 const createLibraryFacade = (module: SmlibLibrary): SmlibLibrary => ({ ...module });
 
 function registerSmlibModule(runtime: KernelServices, library: SmlibLibrary): void {
+  registerParamsModule(runtime);
   registerKernelModule(runtime, {
     name: smlibModuleName,
     exports: library,
@@ -326,12 +327,15 @@ export const smlibKernel = defineKernel({
 
       const defaultParameters = extractDefaultParameters(executeResult.value);
       const jsonSchema = await jsonSchemaFromJson(defaultParameters);
-      return createKernelSuccess({
-        parameters: createKernelParameterDeclaration(defaultParameters, jsonSchema, {
-          id: 'urn:taucad:smlib:parameters',
-          name: 'SmlibParameters',
-        }),
-      });
+      return await describeModuleParameters(
+        {
+          entryPath,
+          defaults: defaultParameters,
+          schema: jsonSchema,
+          identity: { id: 'urn:taucad:smlib:parameters', name: 'SmlibParameters' },
+        },
+        runtime,
+      );
     } catch (error) {
       return createKernelError([formatSmlibError(error, errorContext)]);
     }

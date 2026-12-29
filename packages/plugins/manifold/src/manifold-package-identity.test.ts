@@ -30,6 +30,8 @@ describe('manifold package identity', () => {
     expect(registerModule.mock.calls.map(([name, entry]) => [name, entry.package])).toEqual([
       ['manifold-3d', { name: 'manifold-3d', spec: installed.version }],
       ['manifold-3d/manifoldCAD', { name: 'manifold-3d', spec: installed.version }],
+      // The module of units and ranges is Tau's own, for every JavaScript kernel.
+      ['@taucad/params', undefined],
     ]);
   });
 });

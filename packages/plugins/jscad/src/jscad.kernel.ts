@@ -13,8 +13,7 @@ import {
   bindKernelModuleCode,
   createFrameClassifier,
   createKernelError,
-  createKernelParameterDeclaration,
-  createKernelSuccess,
+  describeModuleParameters,
   defineKernel,
   deriveLocationFromFrames,
   enrichIssueLocation,
@@ -24,6 +23,7 @@ import {
   parseStackTrace,
   portableKernelModuleCode,
   registerKernelModule,
+  registerParamsModule,
   resolveSourcePath,
   toVmEntryPath,
 } from '@taucad/runtime/kernel';
@@ -211,6 +211,7 @@ export const jscadDetectPattern =
 // =============================================================================
 
 function registerJscadModules(runtime: KernelServices, modeling: JscadModeling): void {
+  registerParamsModule(runtime);
   registerKernelModule(runtime, {
     name: '@jscad/modeling',
     exports: modeling,
@@ -434,12 +435,15 @@ export const jscadKernel = defineKernel({
         jsonSchema = await jsonSchemaFromJson(defaultParameters);
       }
 
-      return createKernelSuccess({
-        parameters: createKernelParameterDeclaration(defaultParameters, jsonSchema, {
-          id: 'urn:taucad:jscad:parameters',
-          name: 'JscadParameters',
-        }),
-      });
+      return await describeModuleParameters(
+        {
+          entryPath,
+          defaults: defaultParameters,
+          schema: jsonSchema,
+          identity: { id: 'urn:taucad:jscad:parameters', name: 'JscadParameters' },
+        },
+        runtime,
+      );
     } catch (error) {
       return createKernelError([
         {

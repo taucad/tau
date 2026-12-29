@@ -1,0 +1,7 @@
+[
+  {
+    "name": "params, every entry",
+    "path": "dist/**/*.mjs",
+    "limit": "18 kB"
+  }
+]

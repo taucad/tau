@@ -6,6 +6,7 @@ import { admitUnit } from '@taucad/units/unit';
 import { quantityKinds, quantityReferences } from '@taucad/units/quantity';
 import { assertBoundedJson } from '#bounded-json.js';
 import { jsonSchemaBudget } from '#json-schema-budget.js';
+import { wordFault } from '#authoring.js';
 
 /** JSON Schema data (Draft-07 or 2020-12) admitted by the configuration and parameter boundaries. @public */
 export type JsonSchema = Readonly<Record<string, unknown>>;
@@ -81,7 +82,21 @@ const commonKeywords = [
   'x-ogc-definition',
   'x-ogc-unit',
   'x-ogc-unitLang',
+  'x-tau-changes',
+  'x-tau-display-unit',
+  'x-tau-facts',
+  'x-tau-group',
+  'x-tau-step',
+  'x-tau-target',
 ];
+const authoringWords = new Set([
+  'x-tau-changes',
+  'x-tau-display-unit',
+  'x-tau-facts',
+  'x-tau-group',
+  'x-tau-step',
+  'x-tau-target',
+]);
 const semanticClaims = [
   'x-ogc-definition',
   'x-tau-quantity-kind',
@@ -309,6 +324,27 @@ const assertKeywordValue = (
   }
   if (key === 'x-tau-reference' && (typeof value !== 'string' || !references.has(value))) {
     fail('INVALID_QUANTITY', pointer, 'reference is outside the supported profile');
+  }
+  if (authoringWords.has(key)) {
+    const fault = wordFault(key, value);
+    if (fault !== undefined) {
+      fail('INVALID_ANNOTATION', pointer, fault);
+    }
+    if (key === 'x-tau-facts' && pointer !== '/x-tau-facts') {
+      fail('INVALID_ANNOTATION', pointer, 'facts belong at the root of a document');
+    }
+  }
+  if (key === 'x-tau-display-unit') {
+    const [shown, own] = [value, schema['x-ogc-unit'] ?? schema['x-tau-unit']].map((unit) =>
+      typeof unit === 'string' ? admitUnit(unit) : undefined,
+    );
+    const isAlike =
+      shown?.status === 'success' &&
+      own?.status === 'success' &&
+      JSON.stringify(shown.value.dimension) === JSON.stringify(own.value.dimension);
+    if (!isAlike) {
+      fail('INVALID_QUANTITY', pointer, 'display unit must be admitted UCUM of the same dimension as the unit');
+    }
   }
   if (key === 'x-tau-symbol' && (typeof value !== 'string' || value.length === 0)) {
     fail('INVALID_QUANTITY', pointer, 'symbol must be a non-empty string');

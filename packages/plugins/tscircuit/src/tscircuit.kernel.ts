@@ -66,8 +66,7 @@ import { createExportFile } from '@taucad/runtime/types';
 import {
   createFrameClassifier,
   createKernelError,
-  createKernelParameterDeclaration,
-  createKernelSuccess,
+  describeModuleParameters,
   defineKernel,
   deriveLocationFromFrames,
   enrichIssueLocation,
@@ -77,6 +76,7 @@ import {
   jsonSchemaFromJson,
   parseStackTrace,
   registerKernelModule,
+  registerParamsModule,
   resolveSourcePath,
   sha256Bytes,
   sha256String,
@@ -1683,6 +1683,7 @@ export const tscircuitKernel = defineKernel({
     const { jsxRuntime } = jsxRuntimeModule;
     const tscircuitCore: Record<string, unknown> = { ...core };
     // `React` as a global lets the bundler's classic JSX transform resolve without an import.
+    registerParamsModule(runtime);
     registerKernelModule(runtime, {
       name: 'react',
       exports: { ...react },
@@ -1819,12 +1820,15 @@ export const tscircuitKernel = defineKernel({
       }
       const defaultParameters = extractDefaultParameters(executeResult.value);
       const jsonSchema = await jsonSchemaFromJson(defaultParameters);
-      return createKernelSuccess({
-        parameters: createKernelParameterDeclaration(defaultParameters, jsonSchema, {
-          id: 'urn:taucad:tscircuit:parameters',
-          name: 'TscircuitParameters',
-        }),
-      });
+      return await describeModuleParameters(
+        {
+          entryPath,
+          defaults: defaultParameters,
+          schema: jsonSchema,
+          identity: { id: 'urn:taucad:tscircuit:parameters', name: 'TscircuitParameters' },
+        },
+        runtime,
+      );
     } catch (error) {
       return createKernelError([
         {

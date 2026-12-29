@@ -22,14 +22,14 @@ import {
   isRecordObject,
   extractDefaultParameters,
   registerKernelModule,
+  registerParamsModule,
   toVmEntryPath,
   convertRawIssuesToKernelIssues,
   loadBinaryFile,
   createKernelLibraryTracer,
   defineLibraryTracePolicy,
   createKernelError,
-  createKernelSuccess,
-  createKernelParameterDeclaration,
+  describeModuleParameters,
   nonemptyExportFiles,
   applyLibrarySourceMaps,
   createRealmGroup,
@@ -437,6 +437,7 @@ async function loadTextFile(url: string): Promise<string | undefined> {
 // =============================================================================
 
 function registerReplicadModule(runtime: KernelServices, replicadLibrary: ReplicadLibrary): void {
+  registerParamsModule(runtime);
   registerKernelModule(runtime, {
     name: 'replicad',
     exports: replicadLibrary,
@@ -790,12 +791,15 @@ export const replicadKernel = defineKernel({
       const defaultParameters = extractDefaultParameters(executeResult.value);
       const jsonSchema = await jsonSchemaFromJson(defaultParameters);
 
-      return createKernelSuccess({
-        parameters: createKernelParameterDeclaration(defaultParameters, jsonSchema, {
-          id: 'urn:taucad:replicad:parameters',
-          name: 'ReplicadParameters',
-        }),
-      });
+      return await describeModuleParameters(
+        {
+          entryPath,
+          defaults: defaultParameters,
+          schema: jsonSchema,
+          identity: { id: 'urn:taucad:replicad:parameters', name: 'ReplicadParameters' },
+        },
+        runtime,
+      );
     } catch (error) {
       const issue = formatOcRuntimeError(
         error,

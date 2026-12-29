@@ -91,6 +91,7 @@
     "@json-structure/sdk": "catalog:",
     "@taucad/cache-core": "workspace:*",
     "@taucad/kinematics": "workspace:*",
+    "@taucad/params": "workspace:*",
     "@taucad/project-core": "workspace:*",
     "@taucad/units": "workspace:*",
     "@types/json-schema": "catalog:",

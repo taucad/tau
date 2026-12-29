@@ -84,6 +84,12 @@ export {
   registerKernelModule,
   toVmEntryPath,
 } from '#kernels/kernel-module-helpers.js';
+export {
+  declareAuthoredParameters,
+  describeModuleParameters,
+  registerParamsModule,
+} from '#kernels/authored-parameters.js';
+export type { DeclareAuthoredParametersInput, DescribeModuleParametersInput } from '#kernels/authored-parameters.js';
 export type { RuntimeModuleExports } from '#kernels/kernel-module-helpers.js';
 export { checkAbort } from '#framework/cooperative-abort.js';
 export { isRenderAbortedError } from '#framework/runtime-operation-errors.js';

@@ -1,0 +1,8 @@
+import { mm, cm, inch, deg, count, percent, grams, kg, oneOf, solve, type Made } from '@taucad/params';
+export const defaultParams = {
+  lean: deg(30, [0, 45]),
+  arm: mm(100),
+};
+export const facts = (p = defaultParams, made: Made) => ({
+  rise: p.arm * Math.sin(p.lean),
+});

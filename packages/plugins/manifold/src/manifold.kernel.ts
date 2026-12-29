@@ -19,8 +19,7 @@ import {
   createFrameClassifier,
   createKernelError,
   createKernelLibraryTracer,
-  createKernelParameterDeclaration,
-  createKernelSuccess,
+  describeModuleParameters,
   defineKernel,
   defineLibraryTracePolicy,
   deriveLocationFromFrames,
@@ -31,6 +30,7 @@ import {
   parseStackTrace,
   portableKernelModuleCode,
   registerKernelModule,
+  registerParamsModule,
   resolveSourcePath,
   toVmEntryPath,
 } from '@taucad/runtime/kernel';
@@ -243,6 +243,7 @@ async function registerManifoldModules(
     only: recordDebugView(manifoldCad.only),
   };
 
+  registerParamsModule(services);
   registerKernelModule(services, {
     name: 'manifold-3d',
     exports: manifoldRoot,
@@ -799,12 +800,15 @@ export const manifoldKernel = defineKernel({
         const defaultParameters = extractDefaultParameters(module);
         const jsonSchema = await jsonSchemaFromJson(defaultParameters);
 
-        return createKernelSuccess({
-          parameters: createKernelParameterDeclaration(defaultParameters, jsonSchema, {
-            id: 'urn:taucad:manifold:parameters',
-            name: 'ManifoldParameters',
-          }),
-        });
+        return await describeModuleParameters(
+          {
+            entryPath,
+            defaults: defaultParameters,
+            schema: jsonSchema,
+            identity: { id: 'urn:taucad:manifold:parameters', name: 'ManifoldParameters' },
+          },
+          services,
+        );
       } catch (error) {
         return createKernelError([
           {

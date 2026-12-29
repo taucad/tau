@@ -10,6 +10,8 @@
  * - Full engine (for geometry computation and export, requires WebSocket)
  */
 
+import { createParameterDocument } from '@taucad/params/document';
+import { readKclParameters } from '#kcl-parameters.js';
 import { createExportFile } from '@taucad/runtime/types';
 import type { KernelErrorResult, KernelIssue, RuntimeSpanTracer } from '@taucad/runtime/types';
 import type { CompilationIssue as CompilationError } from '@taucad/kcl-wasm-lib/bindings/CompilationIssue';
@@ -21,6 +23,7 @@ import {
   createKernelError,
   createKernelSuccess,
   createKernelParameterDeclaration,
+  declareAuthoredParameters,
 } from '@taucad/runtime/kernel';
 import type { KernelFileSystem, RuntimeLogger } from '@taucad/runtime/kernel';
 
@@ -325,12 +328,14 @@ export const zooKernel = defineKernel({
         return createKernelError(mapCompilationErrorsToKernelIssues(criticalExecutionErrors, code, relativeFilePath));
       }
 
+      const identity = { id: 'urn:taucad:zoo:parameters', name: 'ZooParameters' };
+      const { reading, isAuthored } = readKclParameters(parseResult.program, code);
+      if (isAuthored) {
+        return declareAuthoredParameters(createParameterDocument(reading), { entryPath, identity });
+      }
       const { defaultParameters, jsonSchema } = KclUtilities.convertKclVariablesToJsonSchema(executionResult.variables);
       return createKernelSuccess({
-        parameters: createKernelParameterDeclaration(defaultParameters, jsonSchema, {
-          id: 'urn:taucad:zoo:parameters',
-          name: 'ZooParameters',
-        }),
+        parameters: createKernelParameterDeclaration(defaultParameters, jsonSchema, identity),
       });
     } catch (error) {
       const kclErrorResult = handleError(error, code, relativeFilePath);

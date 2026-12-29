@@ -69,3 +69,5 @@ Proved in `wire.rs`: a stream that broke off is never a whole reply, only a fini
 The first pieces moved from Swift were compared with it on thousands of made-up inputs. That shows that nothing changed, and not that it was right. So the rules in them move into `core/src/protocol/` one after another, and what stays around them only reads and writes.
 
 Usage is the first (`usage.rs`). Proved: a line of the books adds exactly the numbers Tau knows, and is told apart as unknown when it was charged and one is missing. Use goes to the main conversation or to a session that leads, never to a helper, also when a damaged file has helpers in a circle (three agents; each more repeats the step). Each session has a row or is among the others, once and never both (eight sessions, the same). Two sums that could have begun again at nothing now stop at the largest number.
+
+Speech is the second (`said.rs`). Proved: what the person says is always kept and never in a line of the voice, the newest words begin after the last whole line that they answered (six lines, each more repeats the step), and a caption has the words of one speaker, for any times.

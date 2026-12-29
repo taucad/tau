@@ -71,8 +71,6 @@ study/names.rs
 study/outcome.rs
 study/script.rs
 study/words.rs
-talked.rs
-token_use.rs
 traffic.rs
 trial_host.rs
 usd/controls.rs

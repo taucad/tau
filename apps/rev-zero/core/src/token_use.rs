@@ -1,4 +1,6 @@
 //! What one project has used since it began, added up from Tau's record of each request, and who used it.
+//!
+//! Nothing here decides: what a line adds, and whose it is, is in `protocol/usage.rs`, and this reads the lines.
 
 use std::collections::BTreeMap;
 use std::sync::{Mutex, PoisonError};

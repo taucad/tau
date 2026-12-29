@@ -231,8 +231,7 @@ nonisolated final class FieldPaint: Sendable {
     /// Of the cube that a point is in.
     private func value(at point: SIMD3<Float>) -> Float? {
         guard let inside = field.inside, inside.side > 0 else { return nil }
-        let place = (point - inside.origin) / inside.side
-        let cells = SIMD3<Float>(Float(inside.cells.x), Float(inside.cells.y), Float(inside.cells.z))
+        let cells = inside.size / inside.side, place = inside.share(of: point) * cells
         guard all(place .>= 0), all(place .< cells) else { return nil }
         let cell = Int(place.x) + inside.cells.x * (Int(place.y) + inside.cells.y * Int(place.z))
         guard inside.values.indices.contains(cell), inside.values[cell].isFinite else { return nil }

@@ -292,8 +292,7 @@ fragment float4 painted_fragment(Painted in [[stage_in]], constant Frame &frame 
 // Laid out like `SliceUniforms` in Renderer.swift: a flat piece through a grid of values.
 struct Slice {
     float4 corners[4];
-    float4 low;        // xyz of the grid's box
-    float4 high;
+    float4 places[4];  // where each is in the grid, from 0 to 1
 };
 
 struct Sliced {
@@ -307,7 +306,7 @@ vertex Sliced slice_vertex(uint vertexID [[vertex_id]], constant Slice &slice [[
     out.position = frame.viewProjection * float4(world, 1);
     // On the surface where the two meet, not behind it. Depth is reversed.
     out.position.z *= 1.0005;
-    out.place = (world - slice.low.xyz) / (slice.high.xyz - slice.low.xyz);
+    out.place = slice.places[vertexID].xyz;
     return out;
 }
 

@@ -100,8 +100,7 @@ final class CheckDesk {
               var low = SIMD3<Float>(bounds.min), var high = SIMD3<Float>(bounds.max) else { return nil }
         // What flows round a model reaches farther than the model.
         if needsCut, let inside = field?.inside {
-            low = simd_min(low, inside.origin)
-            high = simd_max(high, inside.origin + SIMD3<Float>(Float(inside.cells.x), Float(inside.cells.y), Float(inside.cells.z)) * inside.side)
+            for corner in inside.corners { (low, high) = (simd_min(low, corner), simd_max(high, corner)) }
         }
         let ends = [dot(low, normal), dot(high, normal)]
         // Not quite to either end, where there would be nothing left or nothing cut.

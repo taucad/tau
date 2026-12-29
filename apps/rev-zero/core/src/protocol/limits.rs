@@ -29,6 +29,7 @@ pub fn met(value: f64, off: Option<f64>, side: LimitSide, limit: f64) -> Met {
 
 /// The answer when the true value is anywhere from `least` to `most`. What is no number is above and below nothing, so it
 /// ends as too close.
+#[cfg_attr(not(kani), uniffi::export)]
 pub fn within(least: f64, most: f64, side: LimitSide, limit: f64) -> Met {
     match side {
         LimitSide::Below if most <= limit => Met::Yes,

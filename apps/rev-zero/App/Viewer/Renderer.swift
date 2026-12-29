@@ -71,18 +71,18 @@ nonisolated struct ScaleUniforms {
 /// Laid out like `Slice` in Shaders.metal.
 nonisolated struct SliceUniforms {
     var corners: (SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>)
-    var low: SIMD4<Float>
-    var high: SIMD4<Float>
+    /// Where each is in the grid, as shares of it.
+    var places: (SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>)
 
     /// The face of a cut through a grid of values, large enough for all of the grid.
     init(_ cut: SIMD4<Float>, through inside: CheckField.Inside) {
-        let from = inside.origin, size = SIMD3<Float>(Float(inside.cells.x), Float(inside.cells.y), Float(inside.cells.z)) * inside.side
-        let normal = cut.direction, middle = from + size / 2
+        let normal = cut.direction, middle = inside.point(at: SIMD3(repeating: 0.5))
         let across = normalize(cross(normal, abs(normal.z) < 0.9 ? [0, 0, 1] : [0, 1, 0])), up = cross(normal, across)
-        let foot = middle + normal * (cut.w - dot(middle, normal)), reach = length(size) / 2
-        func corner(_ x: Float, _ y: Float) -> SIMD4<Float> { SIMD4(foot + across * (x * reach) + up * (y * reach), 1) }
-        corners = (corner(-1, -1), corner(1, -1), corner(-1, 1), corner(1, 1))
-        (low, high) = (SIMD4(from, 1), SIMD4(from + size, 1))
+        let foot = middle + normal * (cut.w - dot(middle, normal)), reach = length(inside.size) / 2
+        func corner(_ x: Float, _ y: Float) -> SIMD3<Float> { foot + across * (x * reach) + up * (y * reach) }
+        let (a, b, c, d) = (corner(-1, -1), corner(1, -1), corner(-1, 1), corner(1, 1))
+        corners = (SIMD4(a, 1), SIMD4(b, 1), SIMD4(c, 1), SIMD4(d, 1))
+        places = (SIMD4(inside.share(of: a), 0), SIMD4(inside.share(of: b), 0), SIMD4(inside.share(of: c), 0), SIMD4(inside.share(of: d), 0))
     }
 }
 

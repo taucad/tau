@@ -2,10 +2,10 @@ import PhotosUI
 import RevZeroCore
 import SwiftUI
 
-/// The assistant, at the bottom of every screen: tap and talk, or type.
+/// The one place to write in, at the bottom of every screen: tap and talk, or type.
 ///
-/// It is one view everywhere, so asking works the same on the project list, over the parameters and in the room. At
-/// rest it is one short row, which it can share with the screen's own buttons. A tap opens it to a card over the whole
+/// It is one view everywhere, so asking works the same on the project list, over the parameters, in the room and in a
+/// thread, which is a `recipient` (D251). Whatever is added to the card is there in all of them. At rest it is one short row, which it can share with the screen's own buttons. A tap opens it to a card over the whole
 /// width, with the words on top and one row below them: add pictures or pick the kernel, the model, talk and send.
 struct AgentBar: View {
     /// A button of the screen's own, on the same row while the bar is at rest.
@@ -42,6 +42,13 @@ struct AgentBar: View {
         }
     }
 
+    /// Whom the words are for, when it is not the project's own assistant.
+    struct Recipient {
+        let team: Team
+        let session: TeamMember
+        var id: ObjectIdentifier { ObjectIdentifier(session) }
+    }
+
     enum Source {
         case camera, photos, files
         /// All of the system's photos, with its search and its albums.
@@ -52,6 +59,8 @@ struct AgentBar: View {
 
     var placeholder = "Ask for a change"
     var actions: [Action] = []
+    /// `nil` for the project's assistant.
+    var recipient: Recipient?
     @Environment(AppModel.self) private var app
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.dynamicTypeSize) private var textSize
@@ -60,6 +69,7 @@ struct AgentBar: View {
     @Environment(\.window) private var window
     /// The sheet has no height for the photos as well.
     @Environment(\.isInPanelSheet) private var isInSheet
+    @Environment(\.isPanelBeside) private var isPanelBeside
     /// Put away by the person. The title still says that the model is not built.
     @State private var seenFailure: String?
     @State private var photos: [PhotosPickerItem] = []
@@ -73,13 +83,22 @@ struct AgentBar: View {
 
     /// What is written and not sent.
     private var draft: String {
-        get { app.agent.draft.words }
-        nonmutating set { app.agent.draft.words = newValue }
+        get { recipient?.session.draft.words ?? app.agent.draft.words }
+        nonmutating set { if let recipient { recipient.session.draft.words = newValue } else { app.agent.draft.words = newValue } }
     }
     private var pictures: [Attachment] {
-        get { app.agent.draft.pictures }
-        nonmutating set { app.agent.draft.pictures = newValue }
+        get { recipient?.session.draft.pictures ?? app.agent.draft.pictures }
+        nonmutating set { if let recipient { recipient.session.draft.pictures = newValue } else { app.agent.draft.pictures = newValue } }
     }
+    private var strip: Binding<[Attachment]> { Binding(get: { pictures }, set: { pictures = $0 }) }
+
+    /// Whether the one the words are for is at work.
+    private var isWorking: Bool { recipient.map { $0.team.isAtWork($0.session.id) } ?? app.agent.isWorking }
+    /// The microphone hears for one card at a time, and two can be in sight beside each other.
+    private var dictation: Dictation.Phase { app.dictation.phase(for: recipient?.id) }
+    /// A spoken conversation is with the project's assistant alone.
+    private var isTalking: Bool { recipient == nil && app.conversation.isOn }
+    private var isMain: Bool { recipient == nil }
 
     var body: some View {
         #if DEBUG
@@ -102,30 +121,35 @@ struct AgentBar: View {
             }
             .onChange(of: app.document?.failure) { if $1 == nil { seenFailure = nil } }
             // A request that began with a tap elsewhere, such as on a starter: the keyboard would hide what is being done.
-            .onChange(of: app.agent.isWorking) { if $1, !isReady { isTyping = false } }
+            .onChange(of: app.agent.isWorking) { if $1, isMain, !isReady { isTyping = false } }
             // Something that was sent came back, to be changed or sent again.
-            .onChange(of: app.agent.returns) { if !app.agent.needsPermission { isTyping = true } }
+            .onChange(of: app.agent.returns) { if isMain, !app.agent.needsPermission { isTyping = true } }
             // The closed card has Stop while the assistant works, and no room for this.
-            .onChange(of: app.dictation.problem) { if $1 != nil, app.agent.isWorking { isTyping = true } }
+            .onChange(of: app.dictation.problem(for: recipient?.id)) { if $1 != nil, isWorking { isTyping = true } }
             .onChange(of: app.isDrawerOpen) { if $1 { isTyping = false } }
             // Something else wants the screen.
-            .onChange(of: app.isDrawerOpen || app.isAtSessions || isBusy || chooser != nil) { if $1 { closeDrawer() } }
+            .onChange(of: app.isDrawerOpen || isMain && app.isAtSessions || isBusy || chooser != nil) { if $1 { closeDrawer() } }
             .onChange(of: app.wantsPhotos, initial: true) {
-                guard app.wantsPhotos, !isInSheet else { return }
+                guard isMain, app.wantsPhotos, !isInSheet else { return }
                 app.wantsPhotos = false
                 openPhotos()
             }
             .onChange(of: app.wantsRequest, initial: true) {
-                guard app.wantsRequest, app.document == nil else { return }
+                guard isMain, app.wantsRequest, app.document == nil else { return }
                 app.wantsRequest = false
                 // The field is not there while a note has its place.
                 if note != nil { dismissNote() }
                 isTyping = true
             }
+            .onDisappear {
+                // The page of this thread is gone. What was said so far waits in its draft.
+                guard !isMain else { return }
+                if dictation == .listening { app.dictation.stop() } else if dictation == .preparing { app.dictation.cancel() }
+            }
             #if DEBUG
             .task {
                 // For the photographs: the open card over a model, and the two lists.
-                guard ["composer", "composer-pictures", "photos", "working-typing", "models-project"].contains(Demo.view) == (app.document != nil), let wanted = await Demo.composer() else { return }
+                guard Demo.writes(toSession: !isMain, hasProject: app.document != nil), let wanted = await Demo.composer() else { return }
                 chooser = wanted.chooser
                 draft = wanted.draft
                 for picture in wanted.pictures { keep(await Attachment.make(from: picture)) }
@@ -136,10 +160,10 @@ struct AgentBar: View {
     }
 
     private var row: some View {
-        HStack(alignment: isOpen ? .bottom : .center, spacing: 8) {
+        HStack(alignment: isOpen ? .bottom : .center, spacing: Theme.talk.rowGap) {
             if !buttons.isEmpty {
                 ButtonGroup {
-                    ForEach(buttons) { GroupButton($0.title, symbol: $0.symbol, isOn: $0.isOn, action: $0.run) }
+                    ForEach(buttons) { GroupButton($0.title, symbol: $0.symbol, side: Theme.row, isOn: $0.isOn, action: $0.run) }
                         .transition(.scale(scale: 0.6).combined(with: .opacity))
                 }
                 .transition(.scale(scale: 0.6).combined(with: .opacity))
@@ -153,16 +177,16 @@ struct AgentBar: View {
         .animation(Theme.quick, value: pictures)
         .animation(Theme.quick, value: arriving)
         .animation(Theme.quick, value: source)
-        .animation(Theme.quick, value: app.dictation.phase)
-        .animation(Theme.quick, value: app.agent.isWorking)
+        .animation(Theme.quick, value: dictation)
+        .animation(Theme.quick, value: isWorking)
         .animation(Theme.quick, value: app.agent.isPaused)
         .animation(Theme.quick, value: isSaidAbove)
         .animation(Theme.quick, value: app.agent.example?.id)
         .animation(Theme.quick, value: app.conversation.isOn)
         .animation(Theme.quick, value: note?.text)
-        .sensoryFeedback(.start, trigger: app.conversation.isLive) { $1 }
-        .sensoryFeedback(.start, trigger: app.dictation.phase) { $1 == .listening }
-        .sensoryFeedback(.success, trigger: app.agent.isWorking) { $0 && !$1 && app.agent.problem == nil }
+        .sensoryFeedback(.start, trigger: app.conversation.isLive) { isMain && $1 }
+        .sensoryFeedback(.start, trigger: dictation) { $1 == .listening }
+        .sensoryFeedback(.success, trigger: app.agent.isWorking) { isMain && $0 && !$1 && app.agent.problem == nil }
     }
 
     /// With the photos: in a drawer under the words, or on a wide or low screen, which has no room for one, alone.
@@ -196,7 +220,7 @@ struct AgentBar: View {
     /// With everything that can open over it.
     private var presenting: some View {
         picking
-            .sheet(isPresented: isShowing(.model), onDismiss: { isTyping = true }) { ModelChooser(project: app.document?.id, done: closeChooser).environment(app) } // NATIVE
+            .sheet(isPresented: isShowing(.model), onDismiss: { isTyping = true }) { ModelChooser(project: app.document?.id, recipient: recipient, done: closeChooser).environment(app) } // NATIVE
             .sheet(isPresented: isShowing(.context), onDismiss: openNext) { // NATIVE
                 ContextSheet(canAdd: room > 0, pick: { next = $0; chooser = nil }, done: closeChooser)
                     .environment(app)
@@ -210,7 +234,7 @@ struct AgentBar: View {
                 .ignoresSafeArea()
             }
             // All of the question has to be read, and two lines would cut it.
-            .alert(PermissionError.question, isPresented: Binding(get: { app.agent.needsPermission }, set: { _ in })) { // NATIVE
+            .alert(PermissionError.question, isPresented: Binding(get: { isMain && app.agent.needsPermission }, set: { _ in })) { // NATIVE
                 Button("Not now", role: .cancel) { app.agent.dismiss() }
                 if let model = app.agent.standIn {
                     Button("Ask \(app.models.name(of: model)) on this \(ThisDevice.name)") { app.agent.askHere() }
@@ -230,7 +254,7 @@ struct AgentBar: View {
 
     /// The screen's own buttons that the row has room for now.
     private var buttons: [Action] {
-        if app.conversation.isOn || (app.agent.isWorking && app.dictation.phase == .idle && !isOpen) { return actions.filter { $0.stays != .atRest } }
+        if isTalking || (isWorking && dictation == .idle && !isOpen) { return actions.filter { $0.stays != .atRest } }
         if isOpen || isBusy { return [] }
         // What is open can always be closed.
         return note == nil ? actions : actions.filter { $0.isOn || $0.stays == .always }
@@ -238,11 +262,12 @@ struct AgentBar: View {
 
     /// The conversation says what is being done, so the bar only invites to add to it.
     private var isSaidAbove: Bool {
-        app.isActivityInSight && app.agent.isWorking && app.dictation.phase == .idle && !app.conversation.isOn
+        // The page of a thread always ends with what it does.
+        (!isMain || app.isActivityInSight) && isWorking && dictation == .idle && !isTalking
     }
 
     /// The assistant's work does not close the card: more can be said while it goes on.
-    private var isBusy: Bool { app.dictation.phase != .idle || app.conversation.isOn }
+    private var isBusy: Bool { dictation != .idle || isTalking }
     /// A list or a picker takes the keyboard away and must not close the card beneath it.
     private var isOpen: Bool { !isBusy && !app.agent.isPaused && (isTyping || source != nil || next != nil || chooser != nil || !pictures.isEmpty || arriving > 0) }
 
@@ -250,10 +275,14 @@ struct AgentBar: View {
     private var note: AgentNote.Content? {
         // The question has the screen to itself.
         if app.agent.needsPermission { return nil }
+        if !isMain {
+            // Beside the model the assistant's own bar says what stopped them all.
+            return (app.dictation.problem(for: recipient?.id) ?? (isPanelBeside ? nil : app.agent.problem)).map { .init(text: $0, isProblem: true) }
+        }
         if let objection = app.agent.objection { return .init(text: objection, isProblem: true) }
         // Only what is in the conversation can be found there.
         let open: (() -> Void)? = app.document == nil ? nil : { [app] in app.showReply() }
-        if let problem = app.dictation.problem ?? app.conversation.problem { return .init(text: problem, isProblem: true) }
+        if let problem = app.dictation.problem(for: nil) ?? app.conversation.problem { return .init(text: problem, isProblem: true) }
         // The rest is about a request that is over.
         guard !app.agent.isWorking else { return nil }
         if let problem = app.agent.problem { return .init(text: problem, isProblem: true, open: open) }
@@ -263,6 +292,10 @@ struct AgentBar: View {
     }
 
     private func dismissNote() {
+        guard isMain else {
+            if app.dictation.problem(for: recipient?.id) == nil { app.agent.dismiss() } else { app.dictation.problem = nil }
+            return
+        }
         app.agent.dismissObjection()
         if !app.agent.isWorking {
             seenFailure = app.document?.failure
@@ -273,11 +306,13 @@ struct AgentBar: View {
     }
 
     private var card: some View {
-        let shape = RoundedRectangle(cornerRadius: isOpen ? Theme.cardRadius : Theme.target / 2)
+        let shape = RoundedRectangle(cornerRadius: Theme.cardRadius)
         return Group {
-            if app.agent.isPaused { PausedRow() } else if app.conversation.isOn { TalkRow() } else if app.dictation.phase != .idle { listening } else if let note, !isOpen, !app.agent.isWorking { AgentNote(content: note, dismiss: dismissNote) } else { composer }
+            if app.agent.isPaused { PausedRow() } else if isTalking { TalkRow() } else if dictation != .idle { listening } else if let note, !isOpen, !isMain || !isWorking { AgentNote(content: note, dismiss: dismissNote) } else { composer }
         }
-        .frame(maxWidth: .infinity, minHeight: Theme.target)
+        // At rest a disc stands as far from the end of the card as from its top. Open, the row of controls sees to it.
+        .padding(.trailing, isOpen ? 0 : Theme.rowInset)
+        .frame(maxWidth: .infinity, minHeight: Theme.row)
         // CUSTOM: paper and a hairline, not glass, because it holds words to read and write.
         .background(Theme.card, in: shape)
         .overlay { shape.strokeBorder(Theme.line) }
@@ -290,7 +325,7 @@ struct AgentBar: View {
         VStack(alignment: .leading, spacing: 0) {
             // Over the words that are being written only a problem is worth the room.
             if isOpen, let note, note.isProblem { AgentNote(content: note, dismiss: dismissNote) }
-            if !pictures.isEmpty || arriving > 0, !isLow { PictureStrip(pictures: Bindable(app.agent).draft.pictures, arriving: arriving) }
+            if !pictures.isEmpty || arriving > 0, !isLow { PictureStrip(pictures: strip, arriving: arriving) }
             HStack(spacing: 0) {
                 if isWorkShown {
                     ProgressView().padding(.leading, 14)
@@ -315,13 +350,13 @@ struct AgentBar: View {
                     .padding(.bottom, isOpen ? isLow ? 2 : 13 : 12)
                     // Longer words scroll, and there the same drag goes back to their start.
                     .simultaneousGesture(pullDown, isEnabled: isTyping && draft.count < 150)
-                if !isOpen, app.agent.isWorking {
+                if !isOpen, isWorking {
                     exampleButton
                     stopButton
                 } else if !isOpen {
                     if isReady { sendButton } else { talk }
                     // Where the row is the screen's only one, it has the room.
-                    if !isReady, actions.isEmpty, app.conversation.isAvailable { converse }
+                    if !isReady, actions.isEmpty, offersTalking { converse }
                 }
             }
             if isOpen { controls.simultaneousGesture(pullDown, isEnabled: isTyping) }
@@ -343,12 +378,14 @@ struct AgentBar: View {
         Text(draft.isEmpty ? hint : draft)
             .styled(draft.isEmpty ? .hint : .words)
             .lineLimit(1)
+            // Beside three buttons on a narrow phone.
+            .minimumScaleFactor(0.85)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
     }
 
     /// The closed card says what is being done, where the conversation does not.
-    private var isWorkShown: Bool { app.agent.isWorking && !isOpen && !isSaidAbove }
+    private var isWorkShown: Bool { isWorking && !isOpen && !isSaidAbove }
 
     /// What the assistant is doing, over the field. A tap on it is a tap on the field.
     @ViewBuilder private var activity: some View {
@@ -377,31 +414,34 @@ struct AgentBar: View {
     }
 
     private var hint: String {
-        if app.agent.isWorking { return textSize.isAccessibilitySize && !isOpen ? "Add" : "Add to this" }
-        return textSize.isAccessibilitySize && !isOpen ? "Ask" : placeholder
+        if isMain, isWorking { return textSize.isAccessibilitySize && !isOpen ? "Add" : "Add to this" }
+        return textSize.isAccessibilitySize && !isOpen ? isMain ? "Ask" : "Reply" : placeholder
     }
 
     private var controls: some View {
         HStack(spacing: 0) {
             addButton
-            pill(app.models.choice(app.content.pack, in: app.document?.about).map(app.models.name(of:)) ?? "Auto", label: "Model", opens: .model)
-                .layoutPriority(2)
-            // Automatic goes without saying.
-            if app.kernel != .auto {
-                pill(app.kernel.title, symbol: app.kernel.symbol, label: "Kernel", opens: .kernel).layoutPriority(1)
-            }
             // Over the words there is no room for them, and beside them both would be too small.
-            if !pictures.isEmpty || arriving > 0, isLow { SmallPictureStrip(pictures: Bindable(app.agent).draft.pictures, arriving: arriving) }
-            Spacer(minLength: 0)
+            if !pictures.isEmpty || arriving > 0, isLow { SmallPictureStrip(pictures: strip, arriving: arriving) }
+            // They scroll where long names leave no room, so that one more never pushes the buttons at the end away.
+            ScrollView(.horizontal) {
+                HStack(spacing: 0) {
+                    pill(ModelScope(app: app, project: app.document?.id, recipient: recipient).title, label: "Model", opens: .model)
+                    // Automatic goes without saying.
+                    if app.kernel != .auto { pill(app.kernel.title, label: "Kernel", opens: .kernel) }
+                }
+            }
+            .scrollIndicators(.hidden)
+            .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
             talk
             // With nothing written there is nothing to send, and its place offers to stop or to speak instead.
-            if app.agent.isWorking {
+            if isWorking {
                 stopButton
                 if isReady { sendButton }
-            } else if app.conversation.isAvailable, !isReady { converse } else { sendButton }
+            } else if offersTalking, !isReady { converse } else { sendButton }
         }
-        .padding(.horizontal, 4)
-        .padding(.bottom, 4)
+        .padding(.horizontal, Theme.rowInset)
+        .padding(.bottom, Theme.rowInset)
         // The row has one height. Larger text is held down for a moment to be read.
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     }
@@ -473,20 +513,17 @@ struct AgentBar: View {
         .accessibilityShowsLargeContentViewer { Label("Add", systemImage: "plus") }
     }
 
-    private func pill(_ title: String, symbol: String? = nil, label: String, opens: Chooser) -> some View {
+    private func pill(_ title: String, label: String, opens: Chooser) -> some View {
         Button { chooser = opens } label: {
-            // Where a long name leaves no room, the symbol stands for the words.
-            ViewThatFits(in: .horizontal) {
-                Text(title).lineLimit(1).fixedSize()
-                if let symbol { Image(systemName: symbol) } else { Text(title).lineLimit(1) }
-            }
-            .styled(.choice)
-            .padding(.horizontal, 12)
-            .frame(height: Theme.chip)
-            .background(Theme.fill, in: .capsule)
-            .padding(.horizontal, 4)
-            .frame(height: Theme.target)
-            .contentShape(.rect)
+            Text(title)
+                .lineLimit(1)
+                .styled(.choice)
+                .padding(.horizontal, 12)
+                .frame(height: Theme.chip)
+                .background(Theme.fill, in: .capsule)
+                .padding(.horizontal, 4)
+                .frame(height: Theme.target)
+                .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)
@@ -497,9 +534,14 @@ struct AgentBar: View {
     private var talk: some View {
         Button(action: listen) { Chip(symbol: "mic", isQuiet: !isOpen) }
             .buttonStyle(.plain)
+            // It hears somewhere else already.
+            .disabled(app.dictation.phase != .idle || app.conversation.isOn)
             .accessibilityLabel("Talk")
             .accessibilityShowsLargeContentViewer { Label("Talk", systemImage: "mic") }
     }
+
+    /// Not in a thread: what is said there would reach the project's assistant and not the thread.
+    private var offersTalking: Bool { isMain && app.conversation.isAvailable }
 
     private var converse: some View {
         Button {
@@ -521,9 +563,11 @@ struct AgentBar: View {
 
     /// It gives the black to Send while there is something to send. Two filled buttons would say two things.
     private var stopButton: some View {
-        Button { app.agent.stop() } label: { Chip(symbol: "stop.fill", isMain: !isOpen || !isReady) }
+        Button {
+            if let recipient { recipient.team.stop(recipient.session.id) } else { app.agent.stop() }
+        } label: { Chip(symbol: "stop.fill", isMain: !isOpen || !isReady) }
             .buttonStyle(.plain)
-            .accessibilityLabel("Stop")
+            .accessibilityLabel(recipient.map { "Stop this \($0.team.word.one)" } ?? "Stop")
             .accessibilityShowsLargeContentViewer { Label("Stop", systemImage: "stop.fill") }
     }
 
@@ -541,15 +585,15 @@ struct AgentBar: View {
 
     /// Whatever will be decided on the device about the words is decided sooner this way.
     private func prepare() {
-        Router.prepare(measurements: app.measurements)
+        if isMain { Router.prepare(measurements: app.measurements) }
     }
 
     private func listen() {
         prepare()
-        if !app.agent.isWorking { app.agent.dismiss() }
-        app.dictation.start { [app] words, sends in
+        if isMain, !app.agent.isWorking { app.agent.dismiss() }
+        app.dictation.start(for: recipient?.id) { words, sends in
             // Words said on top of a written request join it. Alone they are the request, once the person has said to send.
-            if sends, !isReady, arriving == 0, app.agent.send(words) { return }
+            if sends, !isReady, arriving == 0, say(words) { return }
             draft = draft.isEmpty ? words : "\(draft) \(words)"
             isTyping = true
         }
@@ -558,11 +602,19 @@ struct AgentBar: View {
     private func send() {
         guard canSend else { return }
         // Not taken, the words stay to be changed, and the card says why.
-        guard app.agent.send(draft, pictures: pictures) else { return }
+        guard say(draft, with: pictures) else { return }
         draft = ""
         pictures = []
         isTyping = false
         closeDrawer()
+    }
+
+    /// Whether the words were taken.
+    private func say(_ words: String, with pictures: [Attachment] = []) -> Bool {
+        guard let recipient else { return app.agent.send(words, pictures: pictures) }
+        let words = words.trimmingCharacters(in: .whitespacesAndNewlines)
+        recipient.team.say(words.isEmpty ? "Use this picture." : words, pictures: pictures, to: recipient.session.id)
+        return true
     }
 
     // MARK: - Pictures
@@ -653,14 +705,14 @@ struct AgentBar: View {
             Button { app.dictation.cancel() } label: { Chip(symbol: "xmark", isQuiet: true) }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Cancel")
-            Text(app.dictation.transcript.isEmpty ? (app.dictation.phase == .listening ? "Listening. Say “send it” when done" : "One moment") : app.dictation.transcript)
+            Text(app.dictation.transcript.isEmpty ? (dictation == .listening ? "Listening. Say “send it” when done" : "One moment") : app.dictation.transcript)
                 .styled(app.dictation.transcript.isEmpty ? .hint : .words)
                 .surface(.bar)
                 .lineLimit(2)
                 .truncationMode(.head)
                 .padding(.vertical, 4)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            if app.dictation.phase == .finishing {
+            if dictation == .finishing {
                 // The last words are still being written down, and then it goes by itself.
                 ProgressView()
                     .frame(width: Theme.target, height: Theme.target)
@@ -672,6 +724,7 @@ struct AgentBar: View {
                     .accessibilityLabel("Send")
             }
         }
+        .padding(.leading, Theme.rowInset)
     }
 
     /// Something finished that already is what was asked for.
@@ -730,7 +783,7 @@ struct PausedRow: View {
             .buttonBorderShape(.capsule)
             .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         }
-        .padding(.leading, Theme.pad).padding(.trailing, 8)
+        .padding(.leading, Theme.pad).padding(.trailing, 8 - Theme.rowInset)
     }
 }
 

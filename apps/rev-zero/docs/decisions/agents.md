@@ -208,6 +208,12 @@ In Solo the assistant starts nobody, and for that it also had no tool to write t
 
 In a team nobody could undo, because the newest change may be somebody else's. Now `undo` there takes back the newest change of the agent that asks, also one from an earlier turn, because “take that back” begins a new one, and only while nobody has changed the same file or value since (the scene decides that, and it can no longer change between the check and the step). It puts back what that change wrote and leaves the rest, as a change of its own that the person can undo. When nobody else is at work and the agent has no change of its own left, the newest change of all is meant, as when a person asks for it.
 
+## D249: The way back from a thread leads to the conversation, not to the page of all threads
+
+D239 put the page of all threads beneath every thread, also when a name in the conversation was tapped. The person then had to go back twice, through a page they had not opened. The owner asked for the conversation, the thread, and straight back.
+
+On a phone the page is still there to choose from, but a thread that is opened on it takes its place (`AppModel.sessionScreens`), so back leads to the project from there too. The system's stack would show it without any motion, so `SessionScreen` slides it in. A worker still lies on top of the thread that started it, because that thread is what its work belongs to. Beside the model on a wide screen nothing is stacked: "All threads" there says where it leads, and the cross closes the thread. CI walks both ways and reads where back leads (`threads-hop`).
+
 ## D266: A thread can make its own variant, and the assistant or the person chooses one
 
 Several threads used to change the one model together, which is right when each makes a part of it and wrong when each tries another answer to the same question. So `start_agent` takes `own_variant` for a thread. Its work lands in an idea of its own (D260), named after the thread, and the main model stays as it is until one is chosen. Two or more work like this at the same time.

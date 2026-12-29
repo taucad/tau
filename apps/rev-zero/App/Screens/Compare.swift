@@ -25,24 +25,21 @@ struct ComparePage: View {
             GeometryReader { room in
                 let size = room.size
                 let tiles = compareTiles(count: UInt32(open.count), width: UInt32(max(size.width, 0)), height: UInt32(max(size.height, 0)))
-                let columns = Int(tiles.columns)
-                // Large words take more of a tile, and the model keeps its part.
-                let height = max(CGFloat(tiles.height), textSize.isAccessibilitySize ? 340 : 0)
+                // Large words need the whole width of a phone. The models are one above the other then, and two are in sight.
+                let isOneColumn = isLarge && size.width < 360 * CGFloat(tiles.columns)
+                let columns = isOneColumn ? 1 : Int(tiles.columns)
+                let height = isLarge ? max(isOneColumn ? size.height / 2 : CGFloat(tiles.height), 320) : CGFloat(tiles.height)
                 let rows = (open.count + columns - 1) / columns
                 ScrollView { // NATIVE
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: columns), spacing: 0) {
                         ForEach(open, id: \.view) { tile($0).frame(height: height) }
                     }
+                    // So large, it would take the models' room.
+                    if isLarge { hint }
                 }
-                .scrollDisabled(height * CGFloat(rows) <= size.height)
+                .scrollDisabled(!isLarge && height * CGFloat(rows) <= size.height)
             }
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                Text(isBusy ? "\(workers.formatted(.list(type: .and))) \(workers.count == 1 ? "is" : "are") at work here. You can keep one when that is done, or when you stop it." : "Keep one to go on with it. The others are put away, and stay in the history.")
-                    .styled(.detail)
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: .infinity)
-                    .padding(.horizontal, Theme.pad).padding(.vertical, 8)
-            }
+            .safeAreaInset(edge: .bottom, spacing: 0) { if !isLarge { hint.background(Theme.canvas) } }
             .background(Theme.canvas)
             .navigationTitle("Compare")
             .navigationBarTitleDisplayMode(.inline)
@@ -58,6 +55,15 @@ struct ComparePage: View {
         .problemAlert()
     }
 
+    private var hint: some View {
+        Text(isBusy ? "\(workers.formatted(.list(type: .and))) \(workers.count == 1 ? "is" : "are") at work here. You can keep one when that is done, or when you stop it." : "Keep one to go on with it. The others are put away, and stay in the history.")
+            .styled(.detail)
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, Theme.pad).padding(.vertical, 8)
+    }
+
+    private var isLarge: Bool { textSize.isAccessibilitySize }
     /// Those who change one of these now.
     private var workers: [String] { open.flatMap { app.agent.workers(in: $0.view) } }
     private var isBusy: Bool { !workers.isEmpty }
@@ -109,10 +115,14 @@ struct ComparePage: View {
                     Spacer(minLength: 0)
                     keepButton(view)
                 }
-                HStack(spacing: 8) {
-                    words(for: view, still)
-                    Spacer(minLength: 0)
-                    keepButton(view)
+                // In a narrow tile the size has a line to itself.
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(spacing: 8) {
+                        name(of: view)
+                        Spacer(minLength: 0)
+                        keepButton(view)
+                    }
+                    detail(of: view, still)
                 }
             }
             .surface(.rows)
@@ -125,12 +135,18 @@ struct ComparePage: View {
 
     private func words(for view: SceneViewed, _ still: SceneStill?) -> some View {
         VStack(alignment: .leading, spacing: 1) {
-            Text(title(of: view)).styled(.name).lineLimit(textSize.isAccessibilitySize ? 2 : 1)
-            if let trouble = still?.missing.first ?? (lost.contains(view.newest) ? "It cannot be shown now." : nil) {
-                Text(trouble).styled(.detail, .problem).lineLimit(2)
-            } else {
-                Text(details(of: view, still)).styled(.detail).lineLimit(1)
-            }
+            name(of: view)
+            detail(of: view, still)
+        }
+    }
+
+    private func name(of view: SceneViewed) -> some View { Text(title(of: view)).styled(.name).lineLimit(2) }
+
+    @ViewBuilder private func detail(of view: SceneViewed, _ still: SceneStill?) -> some View {
+        if let trouble = still?.missing.first ?? (lost.contains(view.newest) ? "It cannot be shown now." : nil) {
+            Text(trouble).styled(.detail, .problem).lineLimit(2)
+        } else {
+            Text(details(of: view, still)).styled(.detail).lineLimit(isLarge ? 2 : 1)
         }
     }
 

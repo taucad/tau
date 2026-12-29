@@ -89,8 +89,6 @@ final class RoomLight {
     private let directions: any MTLBuffer
     private let glances: any MTLBuffer
     private var isGlancing = false
-    /// How much brighter the room lights things than its picture says, in powers of two.
-    private(set) var exposure: Float = 0
 
     private struct Light {
         var toward = SIMD3<Float>(0, 0, 1)
@@ -558,14 +556,12 @@ final class RoomLight {
     private func weigh() {
         isGlancing = false
         let seen = glances.contents().assumingMemoryBound(to: Float.self)
-        var amount: Float = 0, lean = SIMD3<Float>.zero, above: Float = 0, aboveWeight: Float = 0, below: Float = 0, belowCount: Float = 0
+        var amount: Float = 0, lean = SIMD3<Float>.zero
         for index in 0..<Self.glanceCount {
             let light = seen[index], direction = Self.direction(index)
             guard light.isFinite else { return }
             amount += light
             lean += light * direction
-            if direction.y > 0 { above += light * direction.y; aboveWeight += direction.y }
-            if direction.y < -0.7 { below += light; belowCount += 1 }
         }
         guard amount > 0.01 * Float(Self.glanceCount) else { return }
         // A lamp or a window is far brighter than the picture can say, so the light leans more than it seems to. It
@@ -575,9 +571,5 @@ final class RoomLight {
         toward.y = max(toward.y, 0.4)
         source = simd_normalize(simd_mix(source, simd_normalize(toward), .init(repeating: 0.3)))
         share += (seenShare - share) * 0.3
-        // The floor is as bright as the light on it allows. A middling floor throws back half; if it looks brighter than
-        // that, more light falls on it than the picture shows, and on the model too.
-        let missing = below / max(belowCount, 1) / max(0.5 * above / aboveWeight, 0.01)
-        exposure += (log2(min(max(missing, 1), 2.8)) - exposure) * 0.3
     }
 }

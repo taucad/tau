@@ -133,7 +133,8 @@ enum Demo {
         // Kept between runs, so set for each.
         (app.showsLines, app.showsGrid) = (view != "plain", view != "plain")
         app.instructions = view.hasPrefix("settings") || view.hasPrefix("project-") ? "My printer has a 0.4 mm nozzle. I use M3 screws." : ""
-        app.turn(.debugging, on: view == "project-debug")
+        app.turn(.debugging, on: ["project-debug", "room-bright"].contains(view))
+        app.roomBrightness = view == "room-bright" ? 1 : 0
         app.turn(.github, on: view.hasPrefix("settings-github") || view == "link-private")
         app.turn(.signatures, on: view == "settings-signatures" || view.hasPrefix("settings-github"))
         app.gitHubKeys.show(["one": .on])
@@ -244,7 +245,7 @@ enum Demo {
             if view.hasPrefix("threads-") { return try await DemoTeam.show(view, in: app) }
             if ["projects", "sidebar", "preview", "tapped", "list-tapped", "turning", "leaving"].contains(where: view.hasPrefix) { try await fillList(in: app) }
             if view == "room-check" { return try await standInRoom(in: app) }
-            if ["room", "room-entering", "room-left"].contains(view), let example = Example.with(id: "robot-arm") {
+            if ["room", "room-bright", "room-entering", "room-left"].contains(view), let example = Example.with(id: "robot-arm") {
                 try await app.open(example)
                 await app.document?.settled()
                 guard try await enterRoom(in: app) else { return }
@@ -254,14 +255,14 @@ enum Demo {
                 }
                 return print("demo ready: \(view)") // lint: allow read by CI
             }
-            if view == "room-camera", let example = Example.with(id: "robot-arm") {
+            if ["room-camera", "room-dim"].contains(view), let example = Example.with(id: "robot-arm") {
                 try await app.open(example)
                 await app.document?.settled()
                 guard try await enterRoom(in: app) else { return }
                 // A slow Mac takes its time until the model stands. Before that it goes along with the phone.
                 for _ in 0..<60 where app.measurements.log.room["Last picture turned"] == nil { try await Task.sleep(for: .milliseconds(500)) }
                 try await lookAtCamera(in: app)
-                return print("demo ready: room-camera in the room: \(app.isInRoom)") // lint: allow read by CI
+                return print("demo ready: \(view) in the room: \(app.isInRoom)") // lint: allow read by CI
             }
             // Many parts, and two that wear the same picture.
             if ["room-many", "room-alike"].contains(view), let example = Example.with(id: view == "room-many" ? "v8-engine" : "keepsake-box") {
@@ -442,6 +443,7 @@ enum Demo {
                         print("device \(cut): \(words.replacing("\n", with: " "))") // lint: allow read by CI
                     }
                 }
+                if view == "project-usage" { await tellUse(of: id, in: app) }
                 app.projectInSettings = app.project(id)
                 try await Task.sleep(for: .seconds(1))
             case "project-github":
@@ -1016,7 +1018,8 @@ enum Demo {
                 try await Task.sleep(for: .milliseconds(30))
                 guard let place = app.wayBack.place else { continue }
                 places.append("\(Int(place.frame.midX)),\(Int(place.frame.midY)) \(Int(place.frame.width)) wide \(Int(place.share * 100)) %")
-                guard number.isMultiple(of: 2) else { continue }
+                // A picture holds the app up, so the first one waits until the button has been seen at three places.
+                guard number > 1, number.isMultiple(of: 2) else { continue }
                 let picture = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: false) }
                 try picture.jpegData(compressionQuality: 0.8)?.write(to: .documentsDirectory.appending(path: "way-back-\(what)-\(number).jpg"))
             }
@@ -1597,16 +1600,13 @@ enum Demo {
     /// Tau's books in the form Tau sends them, for the pages that show them. Nobody is signed in here.
     static func answer(to path: String, _ query: [String: String]) -> JSONValue? {
         if view?.hasPrefix("settings-github") == true || view == "repository" || view == "link-private" { return gitHub(path, query) }
-        guard view == "settings-usage" || view == "project-usage" else { return nil }
+        guard ["settings-usage", "project-usage", "threads-usage", "threads-usage-list"].contains(view) else { return nil }
         func model(_ id: String, _ name: String, _ atoms: String) -> JSONValue {
             ["modelId": .string(id), "modelDisplayName": .string(name), "netUsedCreditAtoms": .string(atoms), "eventCount": "9"]
         }
         switch path {
         case "v1/billing/usage":
-            if query["projects"] != nil {
-                let one = model("openai-gpt-6.2-sol", "GPT-6.2 Sol", "384000")
-                return ["totals": ["netUsedCreditAtoms": "384000", "eventCount": "14"], "models": ["items": [one]]]
-            }
+            if let project = query["projects"] { return use(of: project, isMore: query["cursor"] != nil) }
             let most = model("openai-gpt-6.2-sol", "GPT-6.2 Sol", "4210000")
             let some = model("anthropic-claude-opus-5.5", "Claude Opus 5.5", "1905000")
             let few = model("openai-gpt-6.2-luna", "GPT-6.2 Luna", "5000")
@@ -1618,6 +1618,40 @@ enum Demo {
         case "v1/billing/entitlements": return ["tier": "pro"]
         default: return nil
         }
+    }
+
+    /// Tau's record of a project's requests, on two pages. In the project with threads, the fifth and the sixth agent are
+    /// helpers of the fourth, the ninth is long gone, and some requests are from before Rev0 said who asked.
+    private static func use(of project: String, isMore: Bool) -> JSONValue {
+        func row(_ agent: Int?, _ input: Int, _ output: Int, _ written: Int, _ read: Int) -> JSONValue {
+            [
+                "kind": "base", "customerState": "settled",
+                "activity": ["chatHint": agent.map { .string("\(project)_\($0)") } ?? .null],
+                "tokens": ["uncachedInput": .string("\(input)"), "output": .string("\(output)"), "cacheWrite": .string("\(written)"), "cacheRead": .string("\(read)")],
+            ]
+        }
+        let hasThreads = view != "project-usage"
+        let first = hasThreads
+            ? [row(4, 4_100_000, 610_000, 1_900_000, 21_400_000), row(5, 90_000, 12_000, 60_000, 700_000), row(3, 820_000, 140_000, 390_000, 5_200_000), ["kind": "correction", "activity": ["chatHint": .null]]]
+            : [row(0, 212_000, 31_400, 148_000, 1_120_000)]
+        let second = hasThreads
+            ? [row(6, 45_000, 9_000, 30_000, 310_000), row(2, 300_000, 52_000, 170_000, 1_900_000), row(1, 110_000, 21_000, 80_000, 640_000), row(0, 41_000, 8_400, 38_000, 160_000), row(9, 20_000, 3_000, 9_000, 88_000), row(nil, 60_000, 9_000, 41_000, 500_000)]
+            : [row(0, 18_000, 2_600, 9_000, 96_000)]
+        return [
+            "totals": ["netUsedCreditAtoms": hasThreads ? "26160000" : "384000", "eventCount": "14"],
+            "rows": ["items": .array(isMore ? second : first), "nextCursor": isMore ? .null : "v1_more"],
+        ]
+    }
+
+    /// What the page of a project's use shows, for CI to read.
+    static func tellUse(of project: UUID, in app: AppModel) async {
+        let reader = UsageReader()
+        await reader.read(of: project, in: app)
+        guard let use = reader.project, let sessions = reader.sessions else { return print("demo failed: no use, \(reader.problem ?? "signed out")") } // lint: allow read by CI
+        let rows = sessions.rows.map { row in
+            if case .session(_, let title) = row.who { "\(title) \(row.tokens)" } else { "\(row.who) \(row.tokens)" }
+        }
+        print("use: \(sessions.count) sessions, \(use.tokens.total) tokens, rows \(sessions.rows.reduce(0) { $0 + $1.tokens }): \(rows.joined(separator: ", "))") // lint: allow read by CI
     }
 
     /// The keys as CryptoKit has them, signing and checking. The files are for CI, which asks GnuPG and Git about them.

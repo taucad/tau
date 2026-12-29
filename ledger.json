@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-29T17:58:08.513Z",
+  "updatedAt": "2026-12-29T18:03:06.249Z",
   "ingested": [
     {
       "run": 49600665701,
@@ -17291,6 +17291,19 @@
       "counted": 0,
       "replayed": 0,
       "rejected": 0
+    },
+    {
+      "run": 52580178945,
+      "attempt": 1,
+      "event": "merge_group",
+      "lineage": "pr-4333",
+      "sha": "7816f2010e98e2fa56de5ff161887bb8ddedd33f",
+      "at": "2026-12-29T18:02:47Z",
+      "conclusion": "success",
+      "artifacts": 2,
+      "counted": 31,
+      "replayed": 0,
+      "rejected": 0
     }
   ],
   "tasks": {
@@ -17461,25 +17474,25 @@
       }
     },
     "api-e2e:test:git": {
-      "executions": 657,
-      "tests": 15768,
+      "executions": 658,
+      "tests": 15792,
       "failures": 1,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-29T16:44:02Z",
+      "lastSeen": "2026-12-29T18:02:47Z",
       "targets": {
-        "test:git linux-x64": 638
+        "test:git linux-x64": 639
       }
     },
     "api-e2e:test:server-modes": {
-      "executions": 682,
-      "tests": 1364,
+      "executions": 683,
+      "tests": 1366,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-29T16:44:02Z",
+      "lastSeen": "2026-12-29T18:02:47Z",
       "targets": {
-        "test:server-modes linux-x64": 662
+        "test:server-modes linux-x64": 663
       }
     },
     "api-email:test": {
@@ -17626,14 +17639,14 @@
       }
     },
     "api:test:models": {
-      "executions": 669,
-      "tests": 3380,
+      "executions": 670,
+      "tests": 3385,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-29T16:44:02Z",
+      "lastSeen": "2026-12-29T18:02:47Z",
       "targets": {
-        "test:models linux-x64": 650
+        "test:models linux-x64": 651
       }
     },
     "apps-runtime-e2e:vitest": {
@@ -20758,18 +20771,18 @@
       "targetKey": "test:git",
       "file": "src/git/tau-publish.spec.ts",
       "firstSeen": "2026-11-25T23:08:01Z",
-      "lastSeen": "2026-12-29T16:44:02Z",
+      "lastSeen": "2026-12-29T18:02:47Z",
       "lastFailure": "2026-11-25T23:08:01Z",
-      "executions": 646,
+      "executions": 647,
       "failures": 1,
       "retriedPasses": 0,
-      "passStreak": 645,
+      "passStreak": 646,
       "variants": {
         "linux-x64": {
-          "executions": 646,
+          "executions": 647,
           "failures": 1,
           "events": 0,
-          "lastSeen": "2026-12-29T16:44:02Z"
+          "lastSeen": "2026-12-29T18:02:47Z"
         }
       },
       "events": [],
@@ -151355,7 +151368,6 @@
     }
   },
   "shadowTimedRuns": [
-    51260949943,
     51277031688,
     51277035557,
     51277038951,
@@ -151754,7 +151766,8 @@
     52573267301,
     52575587477,
     52577267975,
-    52577839900
+    52577839900,
+    52580178945
   ],
   "quarantineTracks": {
     "apps/cli-e2e/quarantine.json [\"src/commands/mcp.integration.test.ts > tau mcp with one thread per project > should stop every thread within the shutdown grace, even one running a model that never returns\",null,null,null] #346 2026-12-25": {

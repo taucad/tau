@@ -28,6 +28,9 @@ numbers; it never predicts topology.
   that holds only at the base (a finder clause, an over-determined vertex, a tangency, an arc end on a box extreme)
   marks them `structural`, and so does a script guard the lift cannot compile. Angle guards hold the margin as arc
   length at their radius, and a folded `0 · x` never hides a non-finite `x` from the fallback.
+- **A free-form side is written by its poles.** A Bézier side that is extruded, or turned about an axis, moves with the
+  poles the script gave it, where the kernel's face has the same poles. Where it meets other faces is not known, so its
+  parameters are `at-base` at best. A shell or a fillet of such a side has no rule.
 - **Every vertex at its own crossing.** Two arcs cross twice, and so do a line and an arc. A vertex on a corner of a
   profile is computed from that corner, so it is right however far a drag goes. Any other root is refused when it is
   not the crossing the base has.

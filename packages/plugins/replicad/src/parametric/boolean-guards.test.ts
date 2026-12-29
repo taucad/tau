@@ -174,6 +174,11 @@ const moved: Record<string, string> = {
   'line-mirror.ts': `((half) => half.fuse(half.mirror([0, 1], [0, 0], 'plane')))(draw([0, 0]).hLine(p.x + 10).vLine(5)
     .hLineTo(0).close()).sketchOnPlane().extrude(4)`,
   'drawn-hole.ts': `drawRectangle(40, 40).cut(drawCircle(p.x + 5)).sketchOnPlane().extrude(8)`,
+  // Turned about another axis, a side drawn by its poles, and the two together.
+  'turned-about-x.ts': `draw([0, 5]).hLine(p.x + 20).lineTo([p.x + 26, 9]).vLine(4).hLineTo(0).close().sketchOnPlane('XY')
+    .revolve([1, 0, 0])`,
+  'poles.ts': `draw().movePointerTo([0, 0]).hLine(20).cubicBezierCurveTo([0, 12], [p.x + 24, 9], [6, 20]).close()
+    .sketchOnPlane().extrude(5)`,
   // Solids made whole, turned, mirrored, and side by side in one shape.
   'ball.ts': `makeSphere(p.x + 8)`,
   'box.ts': `makeBox([0, 3, 0], [p.x + 10, -20, 30])`,
@@ -444,6 +449,7 @@ describe('boolean guards', () => {
     ['three-points.ts', 'an arc through a point grows past a quarter point', 4],
     ['dome.ts', 'the lift has no rule for the ends of a ball', 1],
     ['ball.ts', 'the lift has no rule for the ends of a ball', 1],
+    ['poles.ts', 'nothing says where the edges of a free-form side go', 1],
     ['turning-tool.ts', 'no guard says what a tool that turns meets', 1],
   ])('should leave %s to the kernel: %s', async (path, _, x) => {
     expect(planPreview(await artifactOf(path), { '/x': x }).lane).not.toBe('program');
@@ -486,6 +492,8 @@ describe('boolean guards', () => {
     ['three-points.ts', -2],
     ['tangent-to.ts', 5],
     ['scaled.ts', 1.5],
+    ['turned-about-x.ts', 9],
+    ['turned-about-x.ts', -9],
     ['line-mirror.ts', 7],
     ['box.ts', 9],
     ['turned-hole.ts', -20],

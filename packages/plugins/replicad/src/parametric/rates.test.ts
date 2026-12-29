@@ -1,5 +1,5 @@
 // @vitest-environment node
-/* oxlint-disable eslint/no-await-in-loop -- one kernel builds one model at a time. */
+/* oxlint-disable eslint/no-await-in-loop, eslint/new-cap -- one kernel builds one model at a time, and OpenCascade names its methods in capitals. */
 /**
  * The rates of `@taucad/brep-table-core/rates` against the kernel (charter "Differentiable and provable kernels", G2).
  *
@@ -70,12 +70,18 @@ const measured = (value: unknown): MassRate => {
   ) as Shape3D[];
   let volume = 0;
   const moment = [0, 0, 0];
+  const oc = library.getOC();
   for (const shape of shapes) {
-    const properties = library.measureShapeVolumeProperties(shape);
-    volume += properties.volume;
-    for (const [axis, at] of properties.centerOfMass.entries()) {
-      moment[axis]! += at * properties.volume;
+    // The library asks for a share of 1e-5, which on a free-form face is too coarse for the balance.
+    const properties = new oc.GProp_GProps();
+    oc.BRepGProp.VolumeProperties(shape.wrapped, properties, 1e-12, false, false);
+    const held = properties.Mass();
+    const centre = properties.CentreOfMass();
+    volume += held;
+    for (const [axis, at] of [centre.X(), centre.Y(), centre.Z()].entries()) {
+      moment[axis]! += at * held;
     }
+    centre.delete();
     properties.delete();
   }
   return { volume, mass: volume, centre: moment.map((item) => item / volume) as [number, number, number] };
@@ -144,7 +150,10 @@ const compare = async (files: Files): Promise<{ rows: Row[]; volume: number }> =
     const size = Math.cbrt(answer.mass!.volume);
     const against = ({ volume: speed, centre }: MassRate, turn: (of: (at: MassRate) => number) => number) => ({
       volume: Math.abs(turn((item) => item.volume) - speed) / Math.max(Math.abs(speed), size ** 2 * 1e-3),
-      centre: Math.max(...centre.map((item, axis) => Math.abs(turn((built) => built.centre[axis]!) - item))),
+      // In mm a unit, and as a share of a balance that moves faster than that.
+      centre:
+        Math.max(...centre.map((item, axis) => Math.abs(turn((built) => built.centre[axis]!) - item))) /
+        Math.max(1, ...centre.map((item) => Math.abs(item))),
     });
     if (kind === 'smooth') {
       const { rate, below, above } = parameter;
@@ -198,6 +207,7 @@ const quick = [
   'led-matrix',
   'lego',
   'pot-plant',
+  'rao-nozzle',
   'six-axis-arm',
   'staircase',
   't-slot-rail',
@@ -217,6 +227,24 @@ describe('rates against two builds', () => {
       }
     }
   });
+});
+
+it('should follow a free-form side that is extruded, turned, moved and cut', async () => {
+  const model = `import { draw, drawCircle } from 'replicad';
+export const defaultParams = { width: 24, bulge: 9, height: 15, hole: 4, angle: 20, place: 6 };
+export default (p: typeof defaultParams) =>
+  draw().hLine(p.width).cubicBezierCurveTo([0, 12], [p.width + 4, p.bulge], [6, 20]).close().sketchOnPlane()
+    .extrude(p.height).cut(drawCircle(p.hole / 2).sketchOnPlane().extrude(60).translate([8, 6, -5]))
+    .rotate(p.angle, [0, 0, 0], [1, 0, 0]).translate([p.place, 0, 0])
+    .fuse(draw([5, 40]).hLine(p.width).quadraticBezierCurveTo([5, 60], [p.bulge, 48]).close()
+      .sketchOnPlane('YZ').revolve([0, 1, 0]).translate([0, 0, 200]));
+`;
+  const { rows } = await compare({ [entry]: model });
+  expect(rows).toHaveLength(6);
+  for (const { pointer, volume, centre } of rows) {
+    expect(volume, `${pointer}: volume`).toBeLessThan(1e-4);
+    expect(centre, `${pointer}: balance`).toBeLessThan(1e-4);
+  }
 });
 
 /** A 10 by 20 plate as high as an expression of `p` says. */

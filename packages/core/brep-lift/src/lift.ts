@@ -14,13 +14,14 @@ import {
 import type { ScalarGuard, ScalarGuardSource, ScalarReason, ScalarSlot } from '@taucad/scalar-core';
 
 import { evaluateRecord as evaluateRecordPoint, implicitOf, readBase } from '#base.js';
-import type { BaseCurve, BaseFace, BaseRecord } from '#base.js';
+import type { BaseCurve, BaseFace, BasePart, BaseRecord } from '#base.js';
+import { faceKind } from '@taucad/brep-table-core';
 import { createLowering, pointersOf, Unliftable } from '#expression.js';
 import type { SlotResolver } from '#expression.js';
-import { arithmetic, createTape, hiddenOf, valuesOf } from '#tape.js';
+import { arithmetic, createTape, hiddenOf, isNear, valuesOf } from '#tape.js';
 import type { Term, Vec, Vec3 } from '#tape.js';
 import { solveVertices } from '#vertices.js';
-import type { LiftControls, LiftMark } from '#rules/interpret.js';
+import type { LiftControls, LiftMark, Net } from '#rules/interpret.js';
 import { equations, newtonIterations } from '#solve.js';
 import { createRecorder, mayOverlap, plainRecord, recordWords } from '#surfaces.js';
 import type { FramedRecord, RuleSurface, ScalarRecord } from '#surfaces.js';
@@ -364,6 +365,48 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
   const doubled = new Set<RuleSurface['offer']>();
   const notLiftedFaces: Array<{ part: number; face: number }> = [];
 
+  const nets = interpretation.solids.flatMap((solid) => solid.nets ?? []);
+  /** The numbers of a free-form face, where one side by rule has a pole at each of its own and no other. */
+  const polesOf = (face: BaseFace, part: BasePart): ReadonlyArray<{ word: number; values: Term[] }> | undefined => {
+    const [degreeU, degreeV, , count] = part.words.surfaces.subarray(face.offset + 12, face.offset + 16) as unknown as [
+      number,
+      number,
+      number,
+      number,
+    ];
+    const inPatch = (degreeU + 1) * (degreeV + 1);
+    const own = Array.from({ length: count * inPatch }, (_, index) => {
+      const word = face.offset + 16 + Math.floor(index / inPatch) * (4 + 4 * inPatch) + 4 + 4 * (index % inPatch);
+      const [x, y, z, weight] = part.shadows.surfaces.subarray(word, word + 4) as unknown as [
+        number,
+        number,
+        number,
+        number,
+      ];
+      return { word, weight, at: [x / weight, y / weight, z / weight] as const };
+    });
+    const found = nets.flatMap((net) => {
+      const used = new Set<Net['poles'][number]>();
+      const values = own.flatMap(({ word, weight, at }) => {
+        const poles = net.poles.filter(
+          (pole) => Math.abs(pole.weight - weight) < 1e-9 && isNear(valuesOf(pole.at), at, liftMatchTolerance * weight),
+        );
+        const [first] = poles;
+        // Poles that are one at the base must be one for every slot value.
+        if (!first || poles.some((pole) => pole.at.some((value, k) => !identical(sub(value, first.at[k]!))))) {
+          return [];
+        }
+        for (const pole of poles) {
+          used.add(pole);
+        }
+        return [{ word, values: first.at.map((value) => mul(value, weight)) }];
+      });
+      return values.length === own.length && used.size === net.poles.length ? [values] : [];
+    });
+    // One face on two sides by rule: nothing says which it follows.
+    return found.length === 1 ? found[0] : undefined;
+  };
+
   for (const part of base) {
     const nameOf = (face: BaseFace): string => `part ${String(part.index)} face ${String(face.index)}`;
     /** Write words of the part, one after another; `isAngle` says which are angles. */
@@ -388,6 +431,17 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
       yield;
       statistics.faces += 1;
       const kernel = face.record;
+      const poles = face.kind === faceKind.bezierSet ? polesOf(face, part) : undefined;
+      if (poles) {
+        // Only its poles are written: where its edges go has no rule.
+        statistics.facesMatched += 1;
+        records.push(undefined);
+        plain.push(undefined);
+        for (const { word, values } of poles) {
+          put('surfaces', word, values, () => false);
+        }
+        continue;
+      }
       if (!kernel || (mapped?.[face.index] ?? 0) !== 0) {
         records.push(undefined);
         plain.push(undefined);

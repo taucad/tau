@@ -78,6 +78,8 @@ export const replicadLiftRules: ReadonlyMap<string, LiftRuleName> = new Map<stri
   ['Pen.tangentArcTo', 'pen.tangentArcTo'],
   ['Pen.threePointsArcTo', 'pen.threePointsArcTo'],
   ['Pen.sagittaArc', 'pen.sagittaArc'],
+  ['Pen.movePointerTo', 'pen.moveTo'],
+  ['Pen.bezierCurveTo', 'pen.bezierTo'],
   ['Pen.close', 'pen.close'],
   ['Pen.closeWithMirror', 'pen.closeWithMirror'],
   ['Drawing.mirror', 'drawing.mirror'],
@@ -328,8 +330,18 @@ const mapOperation = (operation: TracedOperation): Step | undefined => {
       return isValue(args[0]) && trailing(args, 1) ? keep(receiver) : undefined;
     }
     case 'Sketch.revolve': {
-      const axis = args[0] === undefined || args[0] === 'Z' || isConstant(args[0], [0, 0, 1]);
-      return axis && trailing(args, 1) ? { inputs: [receiver], writes: [{ op, args: [] }] } : undefined;
+      const [axis = 'Z'] = args;
+      const name = ['X', 'Y', 'Z'].find(
+        (item, at) =>
+          axis === item ||
+          isConstant(
+            axis,
+            [0, 1, 2].map((index) => Number(index === at)),
+          ),
+      );
+      return name !== undefined && trailing(args, 1)
+        ? { inputs: [receiver], writes: [{ op, args: name === 'Z' ? [] : [name] }] }
+        : undefined;
     }
     case 'Shape.shell': {
       return isValue(args[0]) && typeof args[1] === 'function' && trailing(args, 2)
@@ -445,6 +457,16 @@ const mapPen = ({ op, args }: TracedOperation): LiftOperation | undefined => {
     }
     case 'Pen.lineTo': {
       return isPoint(args[0], 2) && trailing(args, 1) ? { op, args } : undefined;
+    }
+    case 'Pen.movePointerTo': {
+      return isPoint(args[0], 2) && trailing(args, 1) ? { op, args } : undefined;
+    }
+    case 'Pen.quadraticBezierCurveTo':
+    case 'Pen.cubicBezierCurveTo': {
+      const size = op === 'Pen.cubicBezierCurveTo' ? 3 : 2;
+      return trailing(args, size) && Array.from({ length: size }, (_, at) => args[at]).every((item) => isPoint(item, 2))
+        ? { op: 'Pen.bezierCurveTo', args }
+        : undefined;
     }
     case 'Pen.tangentArcTo': {
       return isPoint(args[0], 2) && trailing(args, 1) ? { op, args } : undefined;

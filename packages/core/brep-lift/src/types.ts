@@ -68,6 +68,10 @@ export type LiftRuleName =
   | 'pen.threePointsArcTo'
   /** An arc by its run along x and y and how far its middle stands off to the left of the chord. */
   | 'pen.sagittaArc'
+  /** The first point of an outline, before anything is drawn. */
+  | 'pen.moveTo'
+  /** A Bézier curve to a point, and then its poles between, first to last. */
+  | 'pen.bezierTo'
   | 'pen.close'
   | 'pen.closeWithMirror'
   | 'drawing.mirror'

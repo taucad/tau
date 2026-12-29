@@ -192,6 +192,7 @@ const integrate = (
           faces: table.words(part, 'faces'),
           loops: table.words(part, 'loops'),
           curves: table.words(part, 'curves'),
+          surfaces: table.words(part, 'surfaces'),
           faceWords: sections.faces,
           surfaceWords: sections.surfaces,
           curveWords: sections.curves,

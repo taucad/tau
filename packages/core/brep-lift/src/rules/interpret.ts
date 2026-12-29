@@ -7,7 +7,7 @@
 import { createLowering, isLiftExpression, pointersOf, Unliftable } from '#expression.js';
 import type { SlotResolver } from '#expression.js';
 import type { BaseRecord } from '#base.js';
-import { add3, arithmetic, cross3, dot3, scale3, sub3, valuesOf } from '#tape.js';
+import { add3, arithmetic, cross3, dot3, isNear, scale3, sub3, valuesOf } from '#tape.js';
 import type { Term, Vec, Vec2, Vec3, Tape } from '#tape.js';
 import { axisOf, meridianIn, offsetSurface, revolvesAbout } from '#surfaces.js';
 import type { Axis, RuleShape, RuleSurface } from '#surfaces.js';
@@ -47,6 +47,8 @@ export const liftRuleFamilies: Readonly<
       'pen.tangentArcTo',
       'pen.threePointsArcTo',
       'pen.sagittaArc',
+      'pen.moveTo',
+      'pen.bezierTo',
       'pen.close',
       'pen.closeWithMirror',
       'drawing.mirror',
@@ -105,8 +107,12 @@ export type Segment =
   | Readonly<{ kind: 'arc'; c: P2; r: Term; a: P2; b: P2; turn: number }>;
 /** One closed outline; `simple` when its own guards keep it from touching itself (a circle, a rectangle). */
 export type Outline = Readonly<{ segments: readonly Segment[]; simple: boolean }>;
+/** A Bézier curve by its poles, from its start to its end. */
+type Spline = readonly P2[];
 type Drawing = Readonly<{
   segments: readonly Segment[];
+  /** Its free-form sides, which no outline holds: nothing says where such an outline touches itself. */
+  splines?: readonly Spline[];
   construction: ReadonlyArray<readonly [P2, P2]>;
   /** The outlines a 2D fuse joined; one for a drawing as the pen left it. */
   outlines: readonly Outline[];
@@ -145,9 +151,16 @@ export type Corner = Readonly<{
   turn: () => Term;
 }>;
 
+/**
+ * A free-form side: the poles of all its patches, each as often as patches share it, with the weight each has. It has
+ * no implicit form, so where another surface crosses it is not known and nothing beside its poles is written.
+ */
+export type Net = Readonly<{ label: string; poles: ReadonlyArray<Readonly<{ at: Vec; weight: number }>> }>;
+
 /** A solid as the rules know it: the surfaces its faces can lie on. */
 export type RuleSolid = Readonly<{
   surfaces: readonly RuleSurface[];
+  nets?: readonly Net[];
   aux: readonly RuleSurface[];
   /** The corners of its profiles: a vertex on one is that corner, and no other crossing of the same surfaces. */
   corners: readonly Corner[];
@@ -254,17 +267,22 @@ export function planeNormal(name: unknown): Vec3 | undefined {
   return others.length === 0 && normal.some(Boolean) ? normal : undefined;
 }
 
+const netNumbers = ({ poles }: Net): Term[] => poles.flatMap(({ at }) => at);
+
 /**
  * Every number a solid's candidate surfaces are written with: the values that move its faces.
  * @param solid - The solid.
  * @returns The numbers (constants included).
  */
 export function numbersOf(solid: RuleSolid): Term[] {
-  return [...solid.surfaces, ...solid.aux].flatMap((surface) =>
-    Object.values(surface.shape).flatMap((value: unknown) =>
-      Array.isArray(value) ? (value as Term[]) : typeof value === 'object' && value !== null ? [value as Term] : [],
+  return [
+    ...[...solid.surfaces, ...solid.aux].flatMap((surface) =>
+      Object.values(surface.shape).flatMap((value: unknown) =>
+        Array.isArray(value) ? (value as Term[]) : typeof value === 'object' && value !== null ? [value as Term] : [],
+      ),
     ),
-  );
+    ...(solid.nets ?? []).flatMap((net) => netNumbers(net)),
+  ];
 }
 
 const segmentNumbers = (segment: Segment): Term[] => [
@@ -274,6 +292,7 @@ const segmentNumbers = (segment: Segment): Term[] => [
 ];
 const drawingNumbers = (drawing: Drawing): Term[] => [
   ...drawing.segments.flatMap((segment) => segmentNumbers(segment)),
+  ...(drawing.splines ?? []).flat().flat(),
   ...drawing.construction.flat().flat(),
   ...(drawing.cuts ?? []).flatMap((cut) => drawingNumbers(cut)),
 ];
@@ -385,7 +404,7 @@ export function* interpret(
   };
 
   // ---- pen
-  type Pen = { start: P2; current: P2; direction: P2; segments: Segment[] };
+  type Pen = { start: P2; current: P2; direction: P2; segments: Segment[]; splines: Spline[] };
   let pen: Pen | undefined;
   const needPen = (): Pen => {
     if (!pen) {
@@ -447,6 +466,9 @@ export function* interpret(
   });
   /** A drawing with every segment mapped; `back` when the map turns outlines round, so that they still go one way. */
   const mapDrawing = (drawing: Drawing, f: (segment: Segment) => Segment, back = false): Drawing => {
+    if (drawing.splines) {
+      throw new NoRule('a mapped free-form side has no rule');
+    }
     const image = new Map(drawing.outlines.flatMap(({ segments }) => segments).map((item) => [item, f(item)]));
     const mapped = (segments: readonly Segment[]): Segment[] => {
       const out = segments.map((segment) => image.get(segment)!);
@@ -499,12 +521,22 @@ export function* interpret(
   const outlineOf = (sketch: Sketch): Pick<RuleSolid, 'corners' | 'profiles'> => ({
     corners: cornersOf(sketch),
     profiles: sketch.drawing.outlines
-      .filter(({ simple }) => !simple)
+      .filter(({ simple }) => !simple && !sketch.drawing.splines)
       .map((outline) => ({ outline, plane: sketch.plane, depth: term(0), moves: [], loose: true })),
   });
   const noOutline = { corners: [], profiles: [] };
 
   // ---- solids
+  /** Mark what a free-form side moves with: right at the base, and nothing says how far. */
+  const markNets = (nets: readonly Net[], others: readonly Term[]): void => {
+    marks.push({
+      values: [...nets.flatMap((net) => netNumbers(net)), ...others],
+      pointers: [],
+      reason: 'no-guard',
+      detail: 'a free-form side',
+      isLocal: true,
+    });
+  };
   const extrude = (sketch: Sketch, depth: Term): RuleSolid => {
     guard('extrude: depth keeps its sign', held(depth));
     const { plane } = sketch;
@@ -540,6 +572,7 @@ export function* interpret(
         ? [[segment.a[0].v, segment.a[1].v] as const]
         : [-segment.r.v, segment.r.v].map((by) => [segment.c[0].v + by, segment.c[1].v + by] as const),
     );
+    reached.push(...(sketch.drawing.splines ?? []).flat().map(([u, v]) => [u.v, v.v] as const));
     const [us, vs] = [0, 1].map((at) => {
       const values = reached.map((q) => q[at]!);
       return [Math.min(...values), Math.max(...values)];
@@ -557,6 +590,16 @@ export function* interpret(
         xdirs: [plane.x, plane.y],
         bounds: extent.map((q) => add3(valuesOf(origin), q)),
       });
+    }
+    const nets = (sketch.drawing.splines ?? []).map((spline, index): Net => {
+      const row = spline.map((q) => lift2(plane, q));
+      return {
+        label: `extrude free-form side ${String(index)}`,
+        poles: [...row, ...row.map((q) => vadd(q, step))].map((at) => ({ at, weight: 1 })),
+      };
+    });
+    if (nets.length > 0) {
+      markNets(nets, [depth]);
     }
     const aux = sketch.drawing.construction.map(([a, b], index) =>
       side(`extrude construction ${String(index)}`, lift2(plane, a), lift2(plane, b)),
@@ -581,33 +624,32 @@ export function* interpret(
       surfaces,
       aux,
       ...outlineOf(sketch),
-      region,
+      ...(nets.length > 0 ? { nets } : {}),
+      // The separation guards describe outlines of lines and arcs.
+      region: nets.length > 0 ? undefined : region,
       joined: sketch.drawing.outlines.length > 1 ? 'drawing.fuse' : undefined,
     };
   };
 
-  const revolve = (sketch: Sketch): RuleSolid => {
+  const revolve = (sketch: Sketch, name: 'X' | 'Y' | 'Z'): RuleSolid => {
     const { plane } = sketch;
     const axisPoint = kv([0, 0, 0]);
-    const z: Vec3 = [0, 0, 1];
-    const origin = valuesOf(plane.origin);
-    const normal = valuesOf(plane.n);
-    if (
-      Math.abs(normal[2]) > 1e-12 ||
-      Math.hypot(origin[0], origin[1]) > 1e-12 ||
-      tape.live(plane.origin[0]) ||
-      tape.live(plane.origin[1])
-    ) {
-      throw new NoRule('revolve in a plane beside the Z axis has no rule');
+    const z = axisNamed(name);
+    const isOff = plane.origin.some((value, at) => z[at] === 0 && (tape.live(value) || Math.abs(value.v) > 1e-12));
+    if (Math.abs(dot3(valuesOf(plane.n), z)) > 1e-12 || isOff) {
+      throw new NoRule(`revolve in a plane beside the ${name} axis has no rule`);
     }
     // The in-plane direction perpendicular to the axis is the radial direction of the half-plane.
-    const xValues = valuesOf(plane.x);
-    const radial = Math.abs(xValues[2]) < 1e-12 ? plane.x : plane.y;
+    const radial = Math.abs(dot3(valuesOf(plane.x), z)) < 1e-12 ? plane.x : plane.y;
     const meridian = (q: P2): P2 => {
       const p = lift2(plane, q);
       return [math.vdot(p, radial), math.vdot(p, kv(z))];
     };
-    const points = sketch.drawing.segments.flatMap((segment) => [meridian(segment.a), meridian(segment.b)]);
+    const splines = (sketch.drawing.splines ?? []).map((spline) => spline.map((q) => meridian(q)));
+    const points = [
+      ...sketch.drawing.segments.flatMap((segment) => [meridian(segment.a), meridian(segment.b)]),
+      ...splines.flat(),
+    ];
     const side = Math.sign(points.reduce((sum, q) => sum + q[0].v, 0)) || 1;
     const rho = (q: P2): Term => mul(q[0], side);
     const zAxis = kv(z);
@@ -661,7 +703,27 @@ export function* interpret(
       const whole = { surfaces, aux: [], ...noOutline };
       booleans.push({ operation: 'drawing.fuse', cut: false, operands: [whole, whole] });
     }
-    return { surfaces, aux: [], ...outlineOf(sketch) };
+    // A whole turn is four rational quarters: each pole goes round a square, with the corners' weights below 1.
+    const out = xdirs[0]!;
+    const over = math.vcross(zAxis, out);
+    const nets = splines.map((spline, index): Net => {
+      const poles = spline.flatMap((q) =>
+        Array.from({ length: 8 }, (_, eighth) => {
+          const isCorner = eighth % 2 === 1;
+          const [c, s] = quarterTurns.get(Math.floor(eighth / 2) * 90)!.toReversed() as [number, number];
+          const [along, across] = isCorner ? [c - s, s + c] : [c, s];
+          return {
+            at: vadd(at(q[1]), vadd(vmul(out, mul(rho(q), along)), vmul(over, mul(rho(q), across)))),
+            weight: isCorner ? Math.SQRT1_2 : 1,
+          };
+        }),
+      );
+      return { label: `revolve free-form side ${String(index)}`, poles };
+    });
+    if (nets.length > 0) {
+      markNets(nets, []);
+    }
+    return { surfaces, aux: [], ...outlineOf(sketch), ...(nets.length > 0 ? { nets } : {}) };
   };
 
   const shell = (operand: RuleSolid, thickness: Term): RuleSolid => {
@@ -854,6 +916,7 @@ export function* interpret(
   /** The surfaces of two solids as those of one. */
   const both = (operation: string, first: RuleSolid, second: RuleSolid): RuleSolid => ({
     surfaces: [...first.surfaces, ...second.surfaces],
+    ...((first.nets ?? second.nets) ? { nets: [...(first.nets ?? []), ...(second.nets ?? [])] } : {}),
     aux: [...first.aux, ...second.aux],
     corners: [...first.corners, ...second.corners],
     profiles: [],
@@ -869,6 +932,14 @@ export function* interpret(
   ): RuleSolid => {
     const how = { cut: kind === 'cut', ...(kind === 'common' ? { common: true } : {}) };
     booleans.push({ operation, ...how, operands: [receiver, operand] });
+    for (const f of receiver.nets ?? []) {
+      for (const g of operand.nets ?? []) {
+        // Two free-form sides that are one at the base: where they part, one comes out of the other.
+        if (f.poles.every(({ at }) => g.poles.some((pole) => isNear(valuesOf(at), valuesOf(pole.at), 1e-7)))) {
+          mark([...netNumbers(f), ...netNumbers(g)], 'equality', `${operation}: two free-form sides are one`);
+        }
+      }
+    }
     return {
       ...both(operation, receiver, operand),
       region: receiver.region && operand.region ? { ...how, parts: [receiver.region, operand.region] } : undefined,
@@ -918,6 +989,14 @@ export function* interpret(
     return {
       ...operand,
       surfaces: [...surfaces.values()],
+      ...(operand.nets
+        ? {
+            nets: operand.nets.map((net) => ({
+              ...net,
+              poles: net.poles.map((pole) => ({ ...pole, at: at(pole.at) })),
+            })),
+          }
+        : {}),
       aux: operand.aux.map((surface) => move(surface)),
       corners: operand.corners.map((corner) => ({ ...corner, p: at(corner.p), d: turned(corner.d) })),
       capsOf: ({ caps }) => caps && [surfaces.get(caps[0])!, surfaces.get(caps[1])!],
@@ -999,7 +1078,13 @@ export function* interpret(
     ...stacks.drawings.flatMap((drawing) => drawingNumbers(drawing)),
     ...stacks.sketches.flatMap((sketch) => [...drawingNumbers(sketch.drawing), ...Object.values(sketch.plane).flat()]),
     ...(pen
-      ? [...pen.segments.flatMap((segment) => segmentNumbers(segment)), ...pen.current, ...pen.start, ...pen.direction]
+      ? [
+          ...pen.segments.flatMap((segment) => segmentNumbers(segment)),
+          ...pen.splines.flat().flat(),
+          ...pen.current,
+          ...pen.start,
+          ...pen.direction,
+        ]
       : []),
   ];
 
@@ -1046,8 +1131,26 @@ export function* interpret(
             current: [term(0), term(0)],
             direction: [term(1), term(0)],
             segments: [],
+            splines: [],
           };
           pen.current = pen.start;
+          break;
+        }
+        case 'pen.moveTo': {
+          const p = needPen();
+          if (p.segments.length + p.splines.length > 0) {
+            throw new NoRule('a pen that moves after it has drawn has no rule');
+          }
+          p.start = point2(args[0]);
+          p.current = p.start;
+          break;
+        }
+        case 'pen.bezierTo': {
+          const p = needPen();
+          const [end, ...controls] = args.map((item) => point2(item));
+          p.splines.push([p.current, ...controls, end!]);
+          p.direction = sub2(end!, controls.at(-1) ?? p.current);
+          p.current = end!;
           break;
         }
         case 'pen.lineTo': {
@@ -1098,11 +1201,18 @@ export function* interpret(
         }
         case 'pen.close': {
           lineTo(needPen().start);
-          finish(needPen().segments, false);
+          const { segments, splines } = needPen();
+          finish(segments, false);
+          if (splines.length > 0) {
+            drawings.push({ ...take(drawings), splines });
+          }
           break;
         }
         case 'pen.closeWithMirror': {
           const p = needPen();
+          if (p.splines.length > 0) {
+            throw new NoRule('a mirrored free-form side has no rule');
+          }
           const [a, b] = [p.start, p.current];
           // Back from the end to the start, so that the outline goes round once.
           const mirrored = p.segments.toReversed().map((segment) => {
@@ -1160,6 +1270,7 @@ export function* interpret(
           }
           drawings.push({
             segments: [...a.segments, ...b.segments],
+            ...((a.splines ?? b.splines) ? { splines: [...(a.splines ?? []), ...(b.splines ?? [])] } : {}),
             construction: [...a.construction, ...b.construction],
             outlines: [...a.outlines, ...b.outlines],
           });
@@ -1251,13 +1362,14 @@ export function* interpret(
         }
         case 'solid.revolve': {
           const sketch = take(sketches);
-          if (args.length > 0 && !(args.length === 1 && isLiftExpression(args[0]) && lower(args[0]).v === 360)) {
-            throw new NoRule('revolve with an angle or axis has no rule');
+          const [name = 'Z'] = args;
+          if (args.length > 1 || (name !== 'X' && name !== 'Y' && name !== 'Z')) {
+            throw new NoRule('revolve with an angle or about another axis has no rule');
           }
           if (sketch.drawing.cuts) {
             throw new NoRule('revolve of a drawing with cuts has no rule');
           }
-          solids.push(revolve(sketch));
+          solids.push(revolve(sketch, name));
           break;
         }
         case 'solid.shell':

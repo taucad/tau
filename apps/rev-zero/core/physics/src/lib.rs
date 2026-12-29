@@ -1,0 +1,145 @@
+//! Works out how a world moves, with MuJoCo. It takes MJCF, the format MuJoCo documents, and knows nothing of Rev0.
+//!
+//! Metres, kilograms, seconds, newtons and radians throughout. MuJoCo would end the app on a mistake; here a mistake
+//! is a sentence, whatever the text says (`cpp/solver.cpp`, `check.rs`).
+
+mod check;
+mod ffi;
+
+pub use ffi::Simulation;
+
+/// A world as text, and the meshes and pictures it names.
+#[derive(Clone, Debug, Default)]
+pub struct Mjcf {
+    pub text: String,
+    /// The name as the text has it, and the bytes. Nothing is read from the disk.
+    pub files: Vec<(String, Vec<u8>)>,
+    /// Which equality constraints, counted as the text has them, hold together as one tie: a hinge that closes a loop
+    /// takes two. Without any, each is a tie of its own.
+    pub ties: Vec<Vec<usize>>,
+}
+
+/// Why a world cannot be run.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Refusal(pub String);
+
+impl std::fmt::Display for Refusal {
+    fn fmt(&self, to: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        to.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for Refusal {}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Health {
+    Fine,
+    /// The run cannot go on from here. [`Simulation::restore`] an earlier state to try again.
+    Diverged {
+        what: String,
+        /// In seconds from the start.
+        when: f64,
+    },
+}
+
+/// What a hand has hold of.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Grip {
+    /// A point of a body, in the body's own frame.
+    Body { body: usize, at: [f64; 3] },
+    /// A point of a soft body, counted from its first.
+    Soft { soft: usize, point: usize },
+}
+
+/// A spring from what is held to where the finger is. It pulls no harder than `most`, and is made softer for
+/// a thing so light that it would shake.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Hand {
+    pub grip: Grip,
+    pub to: [f64; 3],
+    /// Newtons for each metre.
+    pub stiffness: f64,
+    /// Newtons.
+    pub most: f64,
+}
+
+/// Where a body is: its frame's origin, and its turn as w, x, y, z.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[repr(C)]
+pub struct Place {
+    pub at: [f64; 3],
+    pub turn: [f64; 4],
+}
+
+/// How hard a tie is pulled, for whoever decides that it breaks.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Strain {
+    /// Newtons. For joints that move together it is the torque or force between them.
+    pub force: f64,
+    /// Newton metres, about the middle of the tie. Only a tie that also holds a turn has one.
+    pub torque: f64,
+}
+
+/// A tendon, cord or cable.
+#[derive(Clone, Debug, Default, PartialEq)]
+#[repr(C)]
+pub struct Tendon {
+    /// Metres along its path.
+    pub length: f64,
+    /// Newtons, where it begins. Behind a bend with friction it can be less.
+    pub tension: f64,
+    first: usize,
+    points: usize,
+}
+
+/// One moment of a run. Keep one and fill it again: it then takes no new memory.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Frame {
+    pub time: f64,
+    /// For how many seconds nothing has moved. A thing at the top of its flight stands for a moment, so ask for some.
+    pub still: f64,
+    /// In the order of [`Simulation::bodies`]. The first is the ground everything stands on.
+    pub bodies: Vec<Place>,
+    /// Of all soft bodies, one after the other. [`Soft::points`] says which are whose.
+    pub points: Vec<[f64; 3]>,
+    /// What each pull gives, in newtons or newton metres.
+    pub pulls: Vec<f64>,
+    pub ties: Vec<Strain>,
+    pub tendons: Vec<Tendon>,
+    /// The points all tendons go through, round what they bend about. [`Frame::path`] has one tendon's.
+    pub paths: Vec<[f64; 3]>,
+    /// How hard the hand pulls, in newtons.
+    pub hand: f64,
+    strains: Vec<ffi::RawStrain>,
+}
+
+impl Frame {
+    /// The points a tendon goes through now, in order.
+    pub fn path(&self, tendon: usize) -> &[[f64; 3]] {
+        self.tendons.get(tendon).and_then(|at| self.paths.get(at.first..at.first + at.points)).unwrap_or_default()
+    }
+}
+
+/// A soft body.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Soft {
+    pub name: String,
+    pub points: std::ops::Range<usize>,
+}
+
+/// All that a run goes on from, permanent deformation included. Only for the simulation it came from, or one of the
+/// same world on the same kind of processor.
+#[derive(Clone, Debug, PartialEq)]
+pub struct State {
+    values: Vec<f64>,
+    owed: f64,
+    exact: bool,
+}
+
+impl State {
+    /// Whether a run from here goes exactly as the one it was saved from. It does not when a soft body asks for
+    /// MuJoCo's `ipc` contact, which remembers more than can be saved. Such a run is better begun again.
+    pub fn exact(&self) -> bool {
+        self.exact
+    }
+}

@@ -65,9 +65,14 @@ mod study;
 mod usd;
 mod version;
 mod weigh;
+pub mod world;
 
 /// What happens inside a part at rest: strength, heat, charge (D360).
 pub use rev_zero_analysis as analysis;
+
+/// How things move, fall and bend (D324).
+#[cfg(feature = "physics")]
+pub use rev_zero_physics as physics;
 
 pub use adjust::*;
 pub use command::*;

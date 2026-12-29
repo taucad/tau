@@ -33,6 +33,7 @@ mod fine;
 mod legend;
 mod limits;
 mod link;
+pub(crate) mod linkage;
 mod send;
 mod memory;
 mod merging;

@@ -63,7 +63,7 @@ fn main() -> Result<(), Error> {
     };
     let author = ChangeAuthor { name: "Ada".into(), mail: "ada@example.com".into(), time: 1_800_000_000, zone: 60 };
     let name = own_branch(project.name.clone(), branches.others.into_iter().map(|branch| branch.name).collect());
-    let Some(change) = maker.make(project, author, "Change it\n".into())? else {
+    let Some(change) = maker.make(project, None, None, author, "Change it\n".into())? else {
         println!("nothing changed");
         return Ok(());
     };

@@ -169,6 +169,11 @@ jobs:
         working-directory: apps/rev-zero/core
         run: cargo run --release --example studies -- examples/study-files
 
+      # What physics works with has to be as close to the part as it says.
+      - name: Make the shapes for physics
+        working-directory: apps/rev-zero/core
+        run: cargo run --release --example solids
+
   # For the eye, and quick to fail: what needs a Mac but no build.
   looks:
     name: Icon and phone code

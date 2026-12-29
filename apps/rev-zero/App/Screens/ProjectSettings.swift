@@ -75,7 +75,7 @@ private struct EndOfUsage: ViewModifier {
                 guard Demo.view == "threads-usage-list", let last = sessions?.rows.last else { return }
                 // The rows are there only after they are laid out.
                 try? await Task.sleep(for: .milliseconds(500))
-                page.scrollTo(last.id, anchor: .top)
+                page.scrollTo(last.who, anchor: .top)
             }
         }
     }

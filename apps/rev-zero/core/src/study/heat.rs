@@ -3,14 +3,14 @@
 
 use std::cell::OnceCell;
 use std::ops::Range;
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use super::{
     Study, StudyAnswer, StudyBody, StudyCheck, StudyFault, StudyField, StudyFinding, StudyHold, StudyKeep, StudyModel, StudyOff,
     StudyOn, StudyOutcome, StudyPart, StudyPoints, StudyPartField, StudyPlace, StudySolve, StudySolved, StudySolver, StudyStuff, StudyUnit, study_against,
     study_bytes, study_inside, study_plan, study_plan_whole, study_refused, study_shares, study_spot,
 };
-use crate::analysis::{Answer, Film, Load, Mesh, Physics, Problem, Refusal, Runner, Stop, Values};
+use crate::analysis::{Answer, Fill, Film, Grid, Load, Mesh, Physics, Problem, Refusal, Runner, Stop, Values};
 use crate::heat::{self, Bound, Keeps, Melts, Radiating, Work};
 use crate::materials::{Family, material};
 
@@ -172,6 +172,11 @@ impl StudyHeat {
 
     /// Answers a study that [`super::study_problems`] finds nothing wrong with.
     pub fn answer(&mut self, study: &Study, model: &StudyModel, runner: &dyn Runner, stop: &Stop) -> Result<StudyOutcome, StudyFault> {
+        self.answered(study, model, runner, stop).map(|(outcome, _)| outcome)
+    }
+
+    /// The same with how warm it is inside for each mix, for a study of what that warmth does.
+    pub fn answered(&mut self, study: &Study, model: &StudyModel, runner: &dyn Runner, stop: &Stop) -> Result<(StudyOutcome, StudyWarmth), StudyFault> {
         let takes = |how| matches!(how, StudyHold::Temperature | StudyHold::Film | StudyHold::Radiates);
         if study.seconds.is_none() && !study.held.iter().any(|held| takes(held.how)) {
             return Err(StudyFault::one(
@@ -231,13 +236,37 @@ impl StudyHeat {
                 return Err(StudyFault::one("One of the parts is too thin to be seen on the finest grid. Look at it alone, with “of”."));
             }
             let name = planned(study, &StudyPart { grid: study.grid.unwrap_or(0.0), ..part }).name();
-            return Ok(solver.outcome(name, last.ok_or_else(|| StudyFault::one("There is no answer."))?, moved, assumed));
+            let last = last.ok_or_else(|| StudyFault::one("There is no answer."))?;
+            let degrees = last.2.iter().map(|found| found.warm.last().iter().map(|v| v + room).collect()).collect();
+            let warmth = StudyWarmth { ready: Arc::clone(&last.0), degrees };
+            return Ok((solver.outcome(name, last, moved, assumed), warmth));
         }
         Err(StudyFault::one("The part is too thin for the finest grid."))
     }
 }
 
-type Shared = std::sync::Arc<Ready>;
+type Shared = Arc<Ready>;
+
+/// How warm a part is inside, on the finest grid that a study used. [`crate::analysis::near`] reads it at any place.
+pub struct StudyWarmth {
+    ready: Shared,
+    /// In °C, for each mix and then for each of [`StudyWarmth::nodes`]. After `seconds`, where the study has them.
+    pub degrees: Vec<Vec<f64>>,
+}
+
+impl StudyWarmth {
+    pub fn grid(&self) -> &Grid {
+        &self.ready.problem.grid
+    }
+
+    pub fn fill(&self) -> &Fill {
+        &self.ready.problem.fill
+    }
+
+    pub fn nodes(&self) -> &[u32] {
+        &self.ready.nodes
+    }
+}
 
 /// All that came out on one grid.
 type OneGrid = (Shared, Vec<Drawn>, Vec<Found>);

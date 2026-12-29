@@ -343,7 +343,7 @@ said() {
 }
 
 if wants phone; then
-  views light welcome projects preview sidebar examples examples-held examples-tapped model plain composer photos models effort kernels teams selection quick command away paused offer reply reply-parameters reply-conversation talk talk-working working working-parameters working-conversation working-typing working-waiting follow parameters parts conversation settings settings-usage settings-assistant settings-models settings-account settings-privacy settings-about settings-signatures project-general project-setup project-usage permission credit no-credit refused licences threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved threads-working threads-paused "${downloads[@]}"
+  views light welcome projects preview sidebar examples examples-held examples-tapped model plain composer photos models effort designs kernels teams selection quick command away paused offer reply reply-parameters reply-conversation talk talk-working working working-parameters working-conversation working-typing working-waiting follow parameters parts conversation settings settings-usage settings-assistant settings-models settings-account settings-privacy settings-about settings-signatures project-general project-setup project-usage permission credit no-credit refused licences threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved threads-working threads-paused "${downloads[@]}"
   views light composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft threads-writing threads-model threads-pictures threads-forwarded threads-previous
   views light threads-hop threads-started threads-silent threads-gathered threads-lost threads-steps threads-marks threads-search threads-failed threads-stopped threads-unfinished threads-news
   views light questions-open questions-answered questions-opened questions-agent questions-forwarded questions-passed questions-own
@@ -376,7 +376,7 @@ if wants work; then
   usdchecker --arkit "$out/shared.usdz" 2>&1 | tee "$out/shared-check.txt" || true
 fi
 if wants dark; then
-  views dark welcome projects preview sidebar examples examples-held model composer photos models effort kernels quick command away paused offer reply talk parameters parts assembly-parts alone conversation settings settings-usage project-setup permission credit no-credit teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved "${downloads[@]}"
+  views dark welcome projects preview sidebar examples examples-held model composer photos models effort designs kernels quick command away paused offer reply talk parameters parts assembly-parts alone conversation settings settings-usage project-setup permission credit no-credit teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved "${downloads[@]}"
   views dark composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft threads-writing threads-model threads-pictures threads-forwarded threads-previous
   views dark threads-started threads-silent threads-gathered threads-lost threads-steps threads-marks threads-search threads-failed threads-stopped threads-unfinished threads-news
   views dark questions-open questions-answered questions-own
@@ -432,7 +432,7 @@ if wants text; then
   xcrun simctl spawn "$device" defaults write com.apple.Accessibility ButtonShapesEnabled -bool true
   prefix=button-shapes-
   views light projects-search projects-pick
-  views light projects model composer photos kernels reply parameters parts settings
+  views light projects model composer photos designs kernels reply parameters parts settings
   views light composer-pictures threads-status
   grep -h '^button shapes:' "$out/button-shapes-model-light.log" 2> /dev/null || true
   prefix=
@@ -576,7 +576,7 @@ if wants ipad; then
   prefix=ipad-
   views light projects-search projects-pick settings-github
   views light welcome projects examples model composer photos models context
-  views light kernels reply-parameters parameters parts conversation settings settings-usage settings-assistant settings-models project-setup permission credit "${downloads[@]}" assembly-parts alone-parts room room-parameters sidebar sidebar-conversation teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved threads-working threads-paused
+  views light designs kernels reply-parameters parameters parts conversation settings settings-usage settings-assistant settings-models project-setup permission credit "${downloads[@]}" assembly-parts alone-parts room room-parameters sidebar sidebar-conversation teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved threads-working threads-paused
   views light composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft threads-writing threads-model threads-pictures threads-forwarded threads-previous
   views light threads-started threads-silent threads-gathered threads-lost threads-steps threads-marks threads-search threads-failed threads-stopped threads-unfinished threads-news
   views light questions-open questions-answered questions-own

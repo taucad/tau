@@ -1,0 +1,21 @@
+#usda 1.0
+(
+    defaultPrim = "Phone"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Phone" (
+    kind = "component"
+    prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI"]
+)
+{
+    # Weighed as a whole, in kilograms.
+    float physics:mass = 0.177
+
+    def Xform "Shape" (
+        prepend payload = @./phone-6-3.scad@
+    )
+    {
+    }
+}

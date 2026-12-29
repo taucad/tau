@@ -1,0 +1,28 @@
+#usda 1.0
+(
+    defaultPrim = "Card"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Card" (
+    kind = "component"
+    prepend apiSchemas = ["PhysicsRigidBodyAPI"]
+)
+{
+    def Material "Substance" (
+        prepend apiSchemas = ["PhysicsMaterialAPI"]
+    )
+    {
+        # Rigid PVC, 1400 kg/m³, in kilograms for a cubic millimetre.
+        float physics:density = 1.4e-6
+    }
+
+    def Xform "Shape" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+        prepend payload = @./card.scad@
+    )
+    {
+        rel material:binding:physics = </Card/Substance>
+    }
+}

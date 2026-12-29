@@ -1,0 +1,21 @@
+#usda 1.0
+(
+    defaultPrim = "Pencil"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Pencil" (
+    kind = "component"
+    prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI"]
+)
+{
+    # Weighed as a whole, in kilograms.
+    float physics:mass = 0.005
+
+    def Xform "Shape" (
+        prepend payload = @./pencil.scad@
+    )
+    {
+    }
+}

@@ -153,6 +153,10 @@ jobs:
       - name: Refuse the broken ones
         working-directory: apps/rev-zero/core
         run: cargo run --release --example features -- --refused ../content/features/refused.jsonl
+      # Each has to be as large and as heavy as its source says.
+      - name: Measure the real things
+        working-directory: apps/rev-zero/core
+        run: cargo run --release --example things -- ../content/things
 
   # For the eye, and quick to fail: what needs a Mac but no build.
   looks:

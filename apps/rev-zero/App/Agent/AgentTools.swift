@@ -85,7 +85,7 @@ enum AgentTool: String, CaseIterable {
         case .writeExactModel: "Write the open project's whole model as exact shapes, in TypeScript with Replicad, and build it. It replaces whatever single model the project had. Use edit_model for anything smaller. The result is the same as for write_model."
         case .writeAssembly: "Write the open project as an OpenUSD assembly of several models, each in a file of its own, and build it. It turns a single model into an assembly, and later adds, replaces or removes whole files; anything not named stays as it is. Use edit_model for smaller changes. The result is the same as for write_model."
         case .editModel: "Change part of the open model by exact text replacement, then build it. Every `find` must occur exactly once in the current text of its file. Edits apply in order and all together, or not at all. The result is the same as for write_model."
-        case .placeBeside: "Put another thing beside the open model, or beside anything else in the scene: a candlestick next to the dollhouse. The app builds it, measures both and works out a free place, so you need no coordinates, and the first model's files stay as they are. Give `file` and `text` for a new thing, written around its own origin; leave both out to move a thing that is there. Use write_assembly instead for the parts of one object. The result says where it stands, with a picture."
+        case .placeBeside: "Put another thing beside the open model, or beside anything else in the scene: a candlestick next to the dollhouse. The app builds it, measures both and works out a free place, so you need no coordinates, and the first model's files stay as they are. Give `file` and `text` for a new thing, written around its own origin; give `real_thing` instead for one the app has at its real size and weight, such as a phone to try in its case or on its stand; leave all three out to move a thing that is there. Use write_assembly instead for the parts of one object. The result says where it stands, with a picture."
         case .changeThing: "Give a whole thing in the scene one colour or finish, another name, or take it away: the candlestick in brass. Its file is not changed. To colour only a part of a thing, change its text with edit_model."
         case .lookUpLibrary: "Read how to use a module or function of the BOSL2 library, or find the ones that fit a word or two, such as “gear” or “threaded rod”. It works at once and changes nothing."
         case .setParameters: "Set values of the open model's existing parameters, exactly as if the person had moved the sliders. Prefer it whenever a parameter already covers the request."
@@ -148,6 +148,7 @@ enum AgentTool: String, CaseIterable {
                 "name": ["type": "string", "description": "What the person would call it, in sentence case. The name of a thing that is there already moves that one."],
                 "file": ["type": "string", "description": "For a new thing: the path of its model, such as candlestick.scad, ending in .scad, .field, .ts or .usda. The file of a thing that is there makes another one like it."],
                 "text": ["type": "string", "description": "The complete text of a new file."],
+                "real_thing": ["type": "string", "enum": .array(RealThing.all.map { .string($0.id) }), "description": .string("A real thing the app has, instead of a file and a text. Take it rather than draw one: \(RealThing.brief).")],
                 "beside": ["type": "string", "description": "The name of the thing it stands beside. Leave out for the model the project starts with."],
                 "side": ["type": "string", "enum": .array(SceneSide.words.map { .string($0.word) }), "description": "Which side of that thing, as seen from the front, which faces -Y."],
                 "gap": ["type": "number", "description": "Millimetres between the two."],
@@ -634,14 +635,19 @@ extension AppModel {
         }
         let there = document.thing(called: name)
         let placing: ScenePlacing.Thing
-        var files: [String] = []
-        if let named = input["file"]?.string, !named.isEmpty {
+        var files: [ProjectFile] = []
+        if let wanted = input["real_thing"]?.string, !wanted.isEmpty {
+            guard there == nil else { return .failure("There is a “\(name)” already. Leave out real_thing to move it, or give the new one another name.") }
+            guard let thing = RealThing.with(id: wanted), let own = await thing.files() else { return .failure("There is no real thing “\(wanted)”. Nothing was changed.") }
+            files = own
+            placing = .new(name: name, path: thing.path, files: files, traits: [])
+        } else if let named = input["file"]?.string, !named.isEmpty {
             guard there == nil else { return .failure("There is a “\(name)” already. Leave out file and text to move it, or give the new one another name.") }
             guard let path = modelPath(path: named) else { return .failure("\(message(for: AssemblyError.badPath(named))) Nothing was changed.") }
             let text = input["text"]?.string
             guard text != nil || document.files[path] != nil else { return .failure("\(document.noFile(at: path)) Give the text of a new one.") }
-            placing = .new(name: name, path: path, text: text)
-            files = text == nil ? [] : [path]
+            files = text.map { [ProjectFile(path: path, bytes: Data($0.utf8))] } ?? []
+            placing = .new(name: name, path: path, files: files, traits: [])
         } else {
             guard let there else { return .failure(document.nothing(called: name)) }
             guard there.item != other.item else { return .failure("“\(name)” cannot stand beside itself.") }
@@ -661,7 +667,7 @@ extension AppModel {
         case .held: return .failure("The person or another agent is changing the scene at this moment. Nothing was changed. Try it again.")
         case .impossible: return .failure("It could not be placed. Nothing was changed.")
         case .done(let proposal, let answer):
-            work.wrote(document, after: revision, answer, on: proposal.version, files: files)
+            work.wrote(document, after: revision, answer, on: proposal.version, files: files.map(\.path))
             work.landed(answer, on: proposal.version, of: document, undoneBy: .of(proposal.item, proposal.former))
             var result = await report(on: document, work: &work, withSource: !work.hasSeenAll(of: document))
             let name = there.map(document.title) ?? name

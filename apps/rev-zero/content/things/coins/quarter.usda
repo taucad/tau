@@ -1,0 +1,37 @@
+#usda 1.0
+(
+    defaultPrim = "Coin"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Coin" (
+    kind = "component"
+    prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI"]
+)
+{
+    # Weighed as a whole, in kilograms.
+    float physics:mass = 0.00567
+
+    def Material "CopperNickel"
+    {
+        token outputs:surface.connect = </Coin/CopperNickel/Surface.outputs:surface>
+
+        def Shader "Surface"
+        {
+            uniform token info:id = "UsdPreviewSurface"
+            color3f inputs:diffuseColor = (0.6, 0.6, 0.6)
+            float inputs:metallic = 1
+            float inputs:roughness = 0.35
+            token outputs:surface
+        }
+    }
+
+    def Xform "Shape" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+        prepend payload = @./quarter.scad@
+    )
+    {
+        rel material:binding = </Coin/CopperNickel>
+    }
+}

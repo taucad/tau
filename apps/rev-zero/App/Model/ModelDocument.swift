@@ -576,6 +576,34 @@ final class ModelDocument: Identifiable {
         return Naming.words(URL(filePath: item.model).deletingPathExtension().lastPathComponent)
     }
 
+    /// A real thing at its own size. Its files are copied into the project, once for however many of it stand there.
+    func add(_ thing: RealThing) async -> String? {
+        guard let files = await thing.files() else { return "“\(thing.name)” could not be read." }
+        return await add(named: thing.name, path: thing.path, files: files, traits: [])
+    }
+
+    private static let taken = "Files with these names are here already."
+
+    /// It stands right of the last thing, or behind it when there is no room. Returns why it does not.
+    private func add(named name: String, path: String, files: [ProjectFile], traits: [SceneTrait]) async -> String? {
+        guard !isFixed, let last = items.last else { return "There is nothing here yet. Say what you want to make." }
+        endGesture()
+        let names = Set(items.map { title(of: $0).lowercased() })
+        let own = ([name] + (2..<100).map { "\(name) \($0)" }).first { !names.contains($0.lowercased()) } ?? name
+        for side in [SceneSide.right, .behind, .left, .front] {
+            switch await place(ScenePlacing(thing: .new(name: own, path: path, files: files, traits: traits), beside: last.item, side: side, gap: 20)) {
+            case .done:
+                save()
+                return nil
+            case .nowhere(.tooNarrow): continue
+            case .nowhere(.noBox(_, let trouble)): return trouble ?? "There is nothing solid in it."
+            case .taken: return Self.taken
+            case .nowhere, .held, .impossible, .notWanted: return "It could not be added. Try again."
+            }
+        }
+        return "There is no room beside “\(title(of: last))”."
+    }
+
     func rename(_ name: String) {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { return }

@@ -30,9 +30,12 @@ open RevZero.xcodeproj
 | List the licences                 | `scripts/licences.sh`, which `build-core.sh` runs                                |
 | Prepare OpenCascade, Replicad     | `scripts/build-replicad.sh linux`, or `device` or `simulator`                    |
 | Measure the quick decisions (Mac) | See [docs/decider.md](docs/decider.md)                                           |
+| Measure the real things           | `cd core && cargo run --release --example things -- ../content/things`           |
 | Run Replicad models               | `cd core && cargo run --release -p rev-zero-replicad --example run -- <main.ts>` |
 
 Each folder in `content/examples` holds a `thumbnail.png`, the picture on the page of examples. After changing an example or how models are drawn, take the new one from `samples/sample-<name>.png` in the `screens-use` artifact of the pull request's run. That part of CI fails when an example has none.
+
+`content/things` holds the real things that can be put beside a model. [things.json](content/things/things.json) lists them with their published size, weight and where those are from, and `pictures/<id>.png` is what the page shows. The example `things` builds each and compares.
 
 The icon and the wordmark come from the `rev0-logo` example in `libs/tau-examples` on `main`. Change the drawing there and write them again with its `generate-logo.ts --app <folder>`: the three `icon` pictures go to `AppIcon.appiconset`, the two `wordmark` files to `Wordmark.imageset`, and `layers/` to `Icon/AppIcon.icon/Assets`. `Icon/AppIcon.icon` is an Icon Composer document, which Xcode uses in place of the pictures, so that the Home Screen can draw the letters in front of their sides. The app is black and white: its one accent is `AccentColor`, and what is written on it is `OnAccent`.
 

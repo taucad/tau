@@ -146,6 +146,14 @@ said() {
         grep -Fxq "$line" "$log" || { echo "things: not said: $line"; return 1; }
       done
       ;;
+    real-things)
+      local line
+      for line in 'real: phone, there' 'real: “Bank card” stands in front of “Phone stand”, 20 mm away.' \
+        'real: failed, There is no real thing “teapot”. Nothing was changed.' \
+        'real: Phone stand, Another phone, Bank card, Phone, 6.1 inch, 6 files' 'real: 15 things, broken: '; do
+        grep -Fq "$line" "$log" || { echo "real things: not said: $line"; return 1; }
+      done
+      ;;
     history) grep -Fxq 'history: 1 views, in main, look: false, steps: you taken back, Assistant, you, you' "$log" ;;
     history-look) grep -Fxq 'history: 1 views, in main, look: true, steps: you taken back, Assistant, you, you' "$log" ;;
     history-picture) grep -Fxq 'history: a look like the picture: true, true, 110' "$log" ;;
@@ -418,8 +426,8 @@ fi
 if wants phone; then views light preview-list preview-landed tapped list-tapped turning leaving; fi
 if wants dark; then views dark preview-list preview-landed list-tapped turning; fi
 # The steps of a model and its ideas.
-if wants phone; then views light history history-look history-picture history-ideas things; fi
-if wants dark; then views dark history-look things; fi
+if wants phone; then views light history history-look history-picture history-ideas things real-things real-things-page; fi
+if wants dark; then views dark history-look things real-things-page; fi
 # The search, the filter and the picking of several on the page of projects.
 if wants phone; then views light projects-search projects-nothing projects-filter projects-pick; fi
 if wants dark; then views dark projects-search projects-pick; fi
@@ -454,7 +462,7 @@ if wants text; then
   views light styles
   views light formatting formatting-lists formatting-wide
   views light welcome projects examples model composer models quick command away offer reply-parameters talk-working working-conversation working-typing working-waiting follow parameters parts alone-parts conversation settings settings-usage project-setup permission credit no-credit teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved "${downloads[@]}"
-  views light things history-look history-ideas
+  views light things real-things-page history-look history-ideas
   views light composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft threads-pictures threads-forwarded threads-previous
   views light threads-started threads-silent threads-gathered threads-lost threads-steps threads-marks threads-search threads-failed threads-stopped threads-unfinished threads-news
   views light questions-open questions-answered questions-own
@@ -624,7 +632,7 @@ if wants ipad; then
   views light threads-started threads-silent threads-gathered threads-lost threads-steps threads-marks threads-search threads-failed threads-stopped threads-unfinished threads-news
   views light questions-open questions-answered questions-own
   views light projects-working list-tapped formatting formatting-wide
-  views light things history-ideas
+  views light things real-things real-things-page history-ideas
   views dark projects sidebar
   # Beside another app: with room for one column, and as narrow as a phone.
   shape=678x900 prefix=ipad-678-

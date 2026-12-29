@@ -9,6 +9,8 @@ enum DemoHop {
         guard let root = scene?.keyWindow?.rootViewController, let stack = find(in: root) else {
             return print("demo failed: no stack") // lint: allow read by CI
         }
+        // On a busy Mac the slide that led here may still be going on, and it is not one of the jump's.
+        for _ in 0..<500 where stack.transitionCoordinator != nil { try? await Task.sleep(for: .milliseconds(20)) }
         var (depths, slides, isSliding) = ([stack.viewControllers.count], 0, false)
         var lefts: [CGFloat] = []
         jump()

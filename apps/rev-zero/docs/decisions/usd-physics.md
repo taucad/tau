@@ -14,7 +14,9 @@ A joint that can break is always a tie: the solver can let go of a tie, and not 
 - **What stays** is a collider that is no rigid body, which is USD's own rule. So a table or a ramp has `PhysicsCollisionAPI` and nothing else.
 - **A floor** is put under the lowest point when something can fall and the file has no plane of its own. What stands on it slides and bounces as if the floor were of the same material.
 - **Mass** comes from the real volume of the part and the density of its material, with the inertia of the real shape and not of its hull. A body that states a mass keeps the shape's balance. A body with no shape and a mass is taken for a ball of water.
+- **A material** that names a row of the table with `tau:material:id` has that row's values, but for those that the file states itself.
 - **A part without a material** is taken for printed PLA, and `MaterialValues::name` is then empty, so that whoever shows a result can say that it rests on that.
+- **A part drawn into another** without a joint, as a pin or a screw, is held by the heaviest body that it is in, with a warning. That is so when a twentieth of it or more is inside, by the solids themselves. What stands on something or lies in it stays loose.
 - **A shape collides as its convex hull** for now: a cup is filled up. Real shapes come later. A collider that the author wrote takes the place of ours for the whole body.
 - **Forces of a drive** are in the units of the file, as USD says. In a file in millimetres and kilograms, 1000 is one newton, and 1,000,000 is one newton metre.
 
@@ -24,6 +26,24 @@ MuJoCo has no coefficient of restitution. A contact is a spring and a damper tha
 
 Steps are half a millisecond long, unless the file states `mjc:option:timestep`. Longer ones let things sink in deeper: now 1.7 mm at 1 m/s.
 
+A contact gives way by half at its very surface, and grows firm over a millimetre (`solimp`). Firm all the way, a box that can bounce rocked from corner to corner for ever at up to 0.9 rad/s, where it now lies still. The height of a bounce stays the same. Friction gives way as much as the contact does, so it is set a hundred times as firm (`impratio`): a block on a slope that holds it creeps by 0.3 mm in ten seconds.
+
+What moves freely has its origin at its centre of mass. Around an origin far from there a body gained spin out of nothing: a loose hinge of 4 g, drawn 45 mm from its own origin, flew hundreds of kilometres.
+
+## D330: Tendons, pulls and shared files say more than USD does, and each choice is written here
+
+**Names.** Tendons and pulls are MuJoCo's own, `MjcTendon` and `MjcActuator`. `tau:` is only for what neither USD nor MuJoCo has a name for: a yield point and stickiness.
+
+**Units.** What is named `mjc:` has its forces in newtons, or newton metres on a joint that turns, as in MuJoCo, and its lengths in the unit of the file. Everything else is in the units of the file throughout.
+
+**Tendons.**
+
+- Without a length at rest, a tendon rests at the length it has as drawn.
+- MuJoCo has friction round a bend only for a tendon that pulls by itself. Any other loses it, with a warning.
+- A pull has the same number in the MuJoCo file as in the world.
+
+**Sharing.** `mjcf_file` puts everything in one file that needs no other. In a USDZ, both ends of a joint are written, and turned along when the model is stood up, because other programs do not fill in what is missing.
+
 ## How it is checked
 
-`scripts/world.py` reads each file of `core/examples/world`, runs it in MuJoCo 4.2 and compares what it does with a formula: a pendulum, a spring at rest, a slope, a string, gears, four bars in a loop and others. It fails on a wrong value and on any warning.
+`scripts/world.py` reads each file of `core/examples/world`, runs it in MuJoCo 4.2 and compares what it does with a formula: a pendulum, a spring at rest, a slope, a string, gears, four bars in a loop, a pulley, a bollard, a muscle and others. It also looks at the two files that are shared. It fails on a wrong value and on any warning.

@@ -5,7 +5,10 @@ use std::fmt::Write as _;
 use std::sync::Arc;
 
 use super::pose::{Pose, Vector, add, cross, length, less, times};
-use super::{Body, Drive, Form, Hold, Joint, Kind, Motion, Pair, Shape, Surface, World};
+use super::{
+    Body, BodyPoint, Drive, Form, Hold, Joint, Kind, Motion, Muscle, Pair, Pull, PullOn, Route, Shape, Guide, GuideKind, Surface, Tendon,
+    World,
+};
 
 /// A world as text, and the meshes it names.
 #[derive(Clone, Debug, Default)]
@@ -23,12 +26,17 @@ pub struct Mjcf {
 const SWING: f64 = 0.3;
 /// How much of what a contact is off by the solver puts right, at a millimetre and more.
 const HARD: f64 = 0.99;
+/// The same where two things only just touch. Were that as hard, a box that bounces would rock from corner to corner for ever.
+const YIELDING: f64 = 0.5;
 /// How many steps the solver takes to put right what a limit or a tie is off by. Two is the least it can.
 const STEPS_TO_SETTLE: f64 = 4.0;
 /// Half the distance between the two points that make a hinge of a tie, in metres.
 const HINGE: f64 = 0.02;
 /// How far from its centre the lean of a ball joint is measured, in metres.
 const LEAN: f64 = 0.1;
+/// How far what sticks is stretched before it lets go, in metres. Without this a contact ends where it stops pushing, and
+/// cannot pull.
+const LETS_GO: f64 = 1e-4;
 /// Square metres. MuJoCo refuses a mesh with a smaller triangle.
 const SMALLEST_TRIANGLE: f64 = 1e-13;
 
@@ -83,13 +91,17 @@ fn contact(bounce: f64, step: f64) -> (f64, f64) {
     (time, step / (HARD * time * SWING))
 }
 
-/// MuJoCo's binary mesh: how many points, normals, places on a picture and triangles, and then all of them.
-fn binary(surface: &Surface) -> Vec<u8> {
-    let is_seen = |triangle: &&[u32; 3]| {
+/// The triangles that MuJoCo takes.
+fn seen(surface: &Surface) -> impl Iterator<Item = &[u32; 3]> {
+    surface.triangles.iter().filter(|triangle| {
         let [a, b, c] = triangle.map(|i| surface.points[i as usize]);
         length(cross(less(b, a), less(c, a))) / 2.0 > SMALLEST_TRIANGLE
-    };
-    let triangles: Vec<&[u32; 3]> = surface.triangles.iter().filter(is_seen).collect();
+    })
+}
+
+/// MuJoCo's binary mesh: how many points, normals, places on a picture and triangles, and then all of them.
+fn binary(surface: &Surface) -> Vec<u8> {
+    let triangles: Vec<&[u32; 3]> = seen(surface).collect();
     let mut bytes = Vec::with_capacity(16 + 12 * (surface.points.len() + triangles.len()));
     for count in [surface.points.len(), 0, 0, triangles.len()] {
         bytes.extend_from_slice(&(count as i32).to_le_bytes());
@@ -103,6 +115,20 @@ fn binary(surface: &Surface) -> Vec<u8> {
     bytes
 }
 
+/// The same mesh as text.
+fn written(surface: &Surface) -> String {
+    let mut text = String::from("vertex=\"");
+    for value in surface.points.as_flattened() {
+        let _ = write!(text, "{} ", *value as f32 + 0.0);
+    }
+    text.push_str("\" face=\"");
+    for index in seen(surface).flatten() {
+        let _ = write!(text, "{index} ");
+    }
+    text.push('"');
+    text
+}
+
 struct Writer<'a> {
     world: &'a World,
     /// The joint each body hangs on.
@@ -110,20 +136,35 @@ struct Writer<'a> {
     carried: Vec<Vec<usize>>,
     /// Points on bodies, by the body, with their names. The ground's come last.
     sites: Vec<Vec<(String, Vector)>>,
+    /// The same of what tendons run over.
+    rounds: Vec<Vec<(String, Form, Pose)>>,
     settle: f64,
+    /// Whether the text holds its meshes and names no other file.
+    is_alone: bool,
     meshes: HashMap<*const Surface, usize>,
     out: Mjcf,
 }
 
 /// The world as MuJoCo reads it.
 pub fn mjcf(world: &World) -> Mjcf {
+    write(world, false)
+}
+
+/// The world as one file for other people, which opens in MuJoCo by itself.
+pub fn mjcf_file(world: &World) -> String {
+    write(world, true).text
+}
+
+fn write(world: &World, is_alone: bool) -> Mjcf {
     let count = world.bodies.len();
     let mut writer = Writer {
         world,
         hangs: vec![None; count],
         carried: vec![Vec::new(); count],
         sites: vec![Vec::new(); count + 1],
+        rounds: vec![Vec::new(); count + 1],
         settle: STEPS_TO_SETTLE * world.step,
+        is_alone,
         meshes: HashMap::new(),
         out: Mjcf::default(),
     };
@@ -154,7 +195,7 @@ impl Writer<'_> {
             1,
             &format!(
                 "<option timestep=\"{step}\" gravity=\"{gravity}\" integrator=\"implicitfast\" cone=\"elliptic\" \
-                 impratio=\"10\" fricmix=\"geometric\">"
+                 impratio=\"100\" fricmix=\"geometric\">"
             ),
         );
         // Bodies on a joint do collide where the author wants it. The others are left out one by one below.
@@ -162,12 +203,16 @@ impl Writer<'_> {
         self.line(1, "</option>");
         let settle = self.settle;
         self.line(1, "<default>");
-        self.line(2, &format!("<geom solimp=\"0.95 {HARD} 0.001\"/>"));
-        self.line(2, &format!("<joint solreflimit=\"{settle} 1\"/>"));
+        self.line(2, &format!("<geom solimp=\"{YIELDING} {HARD} 0.001\"/>"));
+        // Dry friction holds as hard as a contact. By its own values a joint at rest would creep.
+        let grip = format!("solreffriction=\"{settle} 1\" solimpfriction=\"{HARD} {HARD} 0.001\"");
+        self.line(2, &format!("<joint solreflimit=\"{settle} 1\" {grip}/>"));
         self.line(2, &format!("<equality solref=\"{settle} 1\"/>"));
-        self.line(2, &format!("<tendon solreflimit=\"{settle} 1\"/>"));
+        self.line(2, &format!("<tendon solreflimit=\"{settle} 1\" {grip}/>"));
         // What stands on it says how it slides and bounces, as if the floor were of the same material.
         self.line(2, "<default class=\"floor\"><geom type=\"plane\" size=\"0 0 1\" priority=\"-1\"/></default>");
+        // Tendons run over it, and nothing touches it.
+        self.line(2, "<default class=\"round\"><geom contype=\"0\" conaffinity=\"0\" group=\"4\" mass=\"0\"/></default>");
         self.line(1, "</default>");
 
         self.assets();
@@ -186,7 +231,9 @@ impl Writer<'_> {
         self.section("tendon", &tendons);
         let ties = self.ties();
         self.section("equality", &ties);
-        let motors = self.motors();
+        // The pulls come first, so that a pull has the same number here as in the world.
+        let mut motors: Vec<String> = world.pulls.iter().map(|pull| self.pull(pull)).collect();
+        motors.extend(self.motors());
         self.section("actuator", &motors);
         self.line(0, "</mujoco>");
     }
@@ -208,6 +255,10 @@ impl Writer<'_> {
             let Form::Mesh(surface) = &shape.form else { continue };
             let next = self.meshes.len();
             if *self.meshes.entry(Arc::as_ptr(surface)).or_insert(next) == next {
+                if self.is_alone {
+                    lines.push(format!("<mesh name=\"shape-{next}\" inertia=\"convex\" {}/>", written(surface)));
+                    continue;
+                }
                 let file = format!("shape-{next}.msh");
                 lines.push(format!("<mesh name=\"shape-{next}\" file=\"{file}\" inertia=\"convex\"/>"));
                 self.out.files.push((file, binary(surface)));
@@ -219,6 +270,11 @@ impl Writer<'_> {
     fn points(&mut self, body: usize, depth: usize) {
         for (name, at) in std::mem::take(&mut self.sites[body]) {
             self.line(depth, &format!("<site name=\"{}\" pos=\"{}\"/>", escaped(&name), list(&at)));
+        }
+        for (name, form, Pose { at, turn }) in std::mem::take(&mut self.rounds[body]) {
+            let (kind, size) = self.form(&form);
+            let (name, at, turn) = (escaped(&name), list(&at), list(&turn));
+            self.line(depth, &format!("<geom class=\"round\" name=\"{name}\" type=\"{kind}\" {size} pos=\"{at}\" quat=\"{turn}\"/>"));
         }
     }
 
@@ -279,8 +335,9 @@ impl Writer<'_> {
         self.line(depth, &(line + "/>"));
     }
 
-    fn shape(&self, shape: &Shape) -> String {
-        let (kind, size) = match &shape.form {
+    /// The kind of a shape, and what says how large it is.
+    fn form(&self, form: &Form) -> (&'static str, String) {
+        let (kind, size) = match form {
             Form::Box(half) => ("box", list(half)),
             Form::Ellipsoid([x, y, z]) if x == y && y == z => ("sphere", list(&[*x])),
             Form::Ellipsoid(radii) => ("ellipsoid", list(radii)),
@@ -290,6 +347,11 @@ impl Writer<'_> {
             Form::Mesh(surface) => ("mesh", self.meshes.get(&Arc::as_ptr(surface)).map_or(0, |index| *index).to_string()),
         };
         let size = if kind == "mesh" { format!("mesh=\"shape-{size}\"") } else { format!("size=\"{size}\"") };
+        (kind, size)
+    }
+
+    fn shape(&self, shape: &Shape) -> String {
+        let (kind, size) = self.form(&shape.form);
         let (at, turn) = (list(&shape.place.at), list(&shape.place.turn));
         let material = &shape.material;
         // MuJoCo's own values for the two that nobody stated. It looks at them only when asked to.
@@ -299,8 +361,9 @@ impl Writer<'_> {
             (Some(_), None) => " condim=\"4\"",
             (None, None) => "",
         };
+        let sticks = if shape.sticks > 0.0 { format!(" adhesion=\"{}\" gap=\"{LETS_GO}\"", shape.sticks) } else { String::new() };
         let (settle, damping) = contact(material.bounce, self.world.step);
-        format!("<geom type=\"{kind}\" {size} pos=\"{at}\" quat=\"{turn}\" friction=\"{friction}\"{ways} solref=\"{settle} {damping}\"/>")
+        format!("<geom type=\"{kind}\" {size} pos=\"{at}\" quat=\"{turn}\" friction=\"{friction}\"{ways}{sticks} solref=\"{settle} {damping}\"/>")
     }
 
     fn contacts(&mut self) {
@@ -316,18 +379,86 @@ impl Writer<'_> {
         body.map_or(at, |body| self.world.bodies[body].place.inverse().apply(at))
     }
 
+    /// Puts a point on a body.
+    fn site(&mut self, name: String, BodyPoint { body, at }: BodyPoint) {
+        let own = self.on(body, at);
+        self.sites[body.unwrap_or(self.world.bodies.len())].push((name, own));
+    }
+
     /// A string between two points that keeps its length within a range.
     fn string(&mut self, name: &str, bodies: Pair, points: [Vector; 2], range: [f64; 2]) -> String {
         for (side, (body, at)) in bodies.into_iter().zip(points).enumerate() {
-            let own = self.on(body, at);
-            self.sites[body.unwrap_or(self.world.bodies.len())].push((format!("{name}.{side}"), own));
+            self.site(format!("{name}.{side}"), BodyPoint { body, at });
         }
         let (name, range) = (escaped(name), list(&range));
         format!("<spatial name=\"{name}\" range=\"{range}\"><site site=\"{name}.0\"/><site site=\"{name}.1\"/></spatial>")
     }
 
+    fn guide(&mut self, name: &str, guide: &Guide) -> String {
+        let grip = if guide.friction > 0.0 { format!(" capstan=\"{}\"", guide.friction) } else { String::new() };
+        let text = escaped(name);
+        match &guide.kind {
+            GuideKind::Point(at) => {
+                self.site(name.to_owned(), BodyPoint { body: guide.body, at: *at });
+                format!("<site site=\"{text}\"{grip}/>")
+            }
+            GuideKind::Round { form, place, side } => {
+                let own = guide.body.map_or(*place, |body| self.world.bodies[body].place.inverse().after(place));
+                self.rounds[guide.body.unwrap_or(self.world.bodies.len())].push((name.to_owned(), form.clone(), own));
+                let Some(side) = side else { return format!("<geom geom=\"{text}\"{grip}/>") };
+                self.site(format!("{name}.side"), *side);
+                format!("<geom geom=\"{text}\" sidesite=\"{text}.side\"{grip}/>")
+            }
+        }
+    }
+
+    fn tendon(&mut self, tendon: &Tendon) -> Vec<String> {
+        let mut line = format!("name=\"{}\"", escaped(&tendon.name));
+        if let Some(limits) = tendon.limits {
+            let _ = write!(line, " range=\"{}\"", list(&limits));
+        }
+        if let Some(rest) = tendon.rest {
+            let _ = write!(line, " springlength=\"{}\"", list(&rest));
+        }
+        if let Some(yields) = tendon.yields {
+            let _ = write!(line, " springyield=\"{yields}\"");
+        }
+        for (name, value) in [("stiffness", tendon.stiffness), ("damping", tendon.damping), ("frictionloss", tendon.friction)] {
+            if value > 0.0 {
+                let _ = write!(line, " {name}=\"{value}\"");
+            }
+        }
+        let (kind, mut steps) = match &tendon.route {
+            Route::Winds(joints) => ("fixed", {
+                let name = |joint: usize| escaped(&self.world.joints[joint].name);
+                joints.iter().map(|(joint, by)| format!("  <joint joint=\"{}\" coef=\"{by}\"/>", name(*joint))).collect()
+            }),
+            Route::Through(strands) => ("spatial", {
+                // Only for looking at it in MuJoCo.
+                if let Some(area) = tendon.area {
+                    let _ = write!(line, " width=\"{}\"", (area / std::f64::consts::PI).sqrt());
+                }
+                let mut steps = Vec::new();
+                for strand in strands {
+                    if strands.len() > 1 || strand.divisor != 1.0 {
+                        steps.push(format!("  <pulley divisor=\"{}\"/>", strand.divisor));
+                    }
+                    for guide in &strand.guides {
+                        let name = format!("{}.{}", tendon.name, steps.len());
+                        steps.push(format!("  {}", self.guide(&name, guide)));
+                    }
+                }
+                steps
+            }),
+        };
+        steps.insert(0, format!("<{kind} {line}>"));
+        steps.push(format!("</{kind}>"));
+        steps
+    }
+
     fn tendons(&mut self) -> Vec<String> {
-        let mut lines = Vec::new();
+        let world = self.world;
+        let mut lines: Vec<String> = world.tendons.iter().flat_map(|tendon| self.tendon(tendon)).collect();
         for joint in &self.world.joints {
             // MuJoCo limits a ball by how far it turns in any way, twisting too. A string between two points of the axis
             // limits only how far it leans.
@@ -393,6 +524,30 @@ impl Writer<'_> {
         }
         self.out.ties = ties;
         lines
+    }
+
+    fn pull(&self, pull: &Pull) -> String {
+        let (kind, on) = match pull.on {
+            PullOn::Tendon(tendon) => ("tendon", &self.world.tendons[tendon].name),
+            PullOn::Joint(joint) => ("joint", &self.world.joints[joint].name),
+        };
+        let mut line = format!("<general name=\"{}\" {kind}=\"{}\" gear=\"{}\"", escaped(&pull.name), escaped(on), pull.gain);
+        for (name, range) in [("ctrlrange", pull.range), ("forcerange", pull.most)] {
+            if let Some(range) = range {
+                let _ = write!(line, " {name}=\"{}\"", list(&range));
+            }
+        }
+        if let Some(Muscle { timing, curve, lengths }) = &pull.muscle {
+            let (timing, curve) = (list(timing), list(curve));
+            let _ = write!(
+                line,
+                " dyntype=\"muscle\" gaintype=\"muscle\" biastype=\"muscle\" dynprm=\"{timing}\" gainprm=\"{curve}\" biasprm=\"{curve}\""
+            );
+            if let Some(lengths) = lengths {
+                let _ = write!(line, " lengthrange=\"{}\"", list(lengths));
+            }
+        }
+        line + "/>"
     }
 
     /// The drives that a joint's own spring cannot be: those with a greatest force or a speed.

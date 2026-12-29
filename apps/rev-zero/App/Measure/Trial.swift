@@ -73,11 +73,11 @@ nonisolated struct Trial: Sendable {
 
     /// The smallest change a slider can make.
     private static func nudge(_ parameter: Parameter) -> ParameterOverride? {
-        guard case .slider(let min, let max, let grid) = parameter.control, let value = Literal.number(parameter.literal) else { return nil }
+        guard case .slider(let min, let max, let grid) = parameter.control, let value = literalNumber(literal: parameter.literal) else { return nil }
         let step = grid ?? (max - min) / 100
         guard step > 0 else { return nil }
         let next = value + step <= max ? value + step : value - step
-        return next >= min ? ParameterOverride(name: parameter.name, literal: Literal.format(next)) : nil
+        return next >= min ? ParameterOverride(name: parameter.name, literal: writtenNumber(number: next)) : nil
     }
 }
 

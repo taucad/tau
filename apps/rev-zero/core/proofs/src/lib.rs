@@ -89,6 +89,7 @@ mod study;
 mod style;
 mod table;
 mod talk;
+mod tap;
 mod trial;
 mod turns;
 mod visit;

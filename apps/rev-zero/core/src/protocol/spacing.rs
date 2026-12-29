@@ -52,6 +52,20 @@ pub const ARM_HEIGHT: u32 = 12;
 
 /// The card to write in, and a card of the conversation.
 pub const CARD_RADIUS: u32 = 26;
+/// One line in the card to write in is this high at rest, and so are the buttons beside it. The same corners then make its
+/// ends round, and they stay as they are when it opens.
+pub const ROW: u32 = CARD_RADIUS * 2;
+/// A button in it has the same room on three sides.
+pub const ROW_INSET: u32 = (ROW - TARGET) / 2;
+/// The gap between the buttons and the card, which is narrower than the edge of the screen.
+pub const ROW_GAP: u32 = WITHIN;
+/// What is above and below a row at the bottom or the top of a column beside the model.
+pub const ROW_AIR: u32 = 12 + WITHIN;
+/// The card open in a low window: one line of words, with 12 around it, over the row of its buttons.
+pub const ROW_OPEN: u32 = 38 + TARGET + ROW_INSET;
+/// A column beside the model that is lower than this leaves out its title. With the keyboard up on a phone on its side,
+/// there is room for the card to write in and not for both.
+pub const TITLED: u32 = ROW_AIR + TARGET + ROW_AIR + ROW_OPEN + TARGET;
 /// From the edge of a card of the conversation to its words.
 pub const CARD_SIDE: u32 = 20;
 /// An answer that can be tapped lies this far inside its card, and its corners follow those of the card.
@@ -107,6 +121,12 @@ const _: () = assert!(ARM_HEIGHT <= ARC_END - ARC_START && ARC_END - ARC_START <
 const _: () = assert!(LINE_AIR * 2 + 18 <= TARGET);
 // A message of one line has round ends, and no larger corners than it is high.
 const _: () = assert!(BUBBLE_TOP * 2 + 20 >= BUBBLE_RADIUS * 2);
+// Three buttons leave the card more room than they take, on a phone 393 wide, and a button in the card has room around it.
+const _: () = assert!(ROW > TARGET && ROW_INSET * 2 + TARGET == ROW);
+const _: () = assert!(3 * ROW < 393 - 2 * MARGIN - ROW_GAP - 3 * ROW);
+// Above the keyboard, which leaves 116 below the bar of a phone on its side, the open card fits. Without the keyboard the
+// title is there, also on the lowest phone that has a column: 375, less the bar and the edge below.
+const _: () = assert!(ROW_AIR + ROW_OPEN <= 116 && TITLED > 116 && TITLED <= 375 - 62 - 21);
 // The words of a card start no further out than its corners allow.
 const _: () = assert!(PICTURE_INSET < CARD_RADIUS);
 // The words of an answer to tap stand below those of the question, and one of a single line has round ends.
@@ -253,6 +273,10 @@ pub struct Spacing {
     pub arc_height: f64,
     pub arm_height: f64,
     pub card_radius: f64,
+    pub row: f64,
+    pub row_inset: f64,
+    pub row_gap: f64,
+    pub titled: f64,
     pub card_side: f64,
     pub option_inset: f64,
     pub option_radius: f64,
@@ -295,6 +319,10 @@ pub fn spacing() -> Spacing {
         arc_height: ARC_HEIGHT.into(),
         arm_height: ARM_HEIGHT.into(),
         card_radius: CARD_RADIUS.into(),
+        row: ROW.into(),
+        row_inset: ROW_INSET.into(),
+        row_gap: ROW_GAP.into(),
+        titled: TITLED.into(),
         card_side: CARD_SIDE.into(),
         option_inset: OPTION_INSET.into(),
         option_radius: OPTION_RADIUS.into(),

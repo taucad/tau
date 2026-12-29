@@ -62,7 +62,7 @@ private struct FindingRow: View {
         .accessibilityElement(children: .combine)
     }
 
-    private func words(_ verdict: Met) -> String {
+    private func words(_ verdict: StudyMet) -> String {
         switch verdict {
         case .yes: "Keeps to the limit of"
         case .no: "Breaks the limit of"

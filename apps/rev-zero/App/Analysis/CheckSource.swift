@@ -35,7 +35,7 @@ nonisolated struct CheckFinding: Sendable {
         return "\(range.map { "\(number($0.lowerBound)) to \(number($0.upperBound))" } ?? number(value)) \(unit)"
     }
 
-    var verdict: Met? {
+    var verdict: StudyMet? {
         limit.map { limit in
             guard let range else { return met(value: value, off: off, side: limit.side, limit: limit.value) }
             return within(least: range.lowerBound, most: range.upperBound, side: limit.side, limit: limit.value)

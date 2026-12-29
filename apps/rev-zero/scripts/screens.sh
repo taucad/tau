@@ -59,17 +59,14 @@ downloads=(device-models device-models-arriving device-models-waiting device-mod
 # Goes before the names of the files.
 prefix=
 # Views whose light picture is followed by a dark one of the same start of the app, which turns dark as it stands there.
-# What moves by itself, and one screen of each kind, starts in the dark instead (`views dark`, below).
+# Not a conversation: one that was read to its end stands higher after the turn. It starts in the dark instead (`views
+# dark`, below), as do what moves by itself and one screen of each other kind.
 turned=(
   preview sidebar examples examples-held composer photos models effort kernels quick command away paused offer reply
   talk parameters parts assembly-parts alone settings-usage project-setup threads-usage permission credit no-credit
-  teams threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved
-  "${downloads[@]}" composer-pictures threads-asked threads-status threads-behind threads-messages threads-message
-  threads-draft threads-pictures threads-forwarded threads-previous threads-started threads-silent threads-gathered
-  threads-lost threads-steps threads-marks threads-search threads-failed threads-stopped threads-unfinished
-  threads-news questions-open questions-answered questions-own working-conversation working-list working-typing
-  working-waiting history-look things projects-search projects-pick started projects-working projects-working-list
-  formatting formatting-lists formatting-wide styles styles-more project-zip project-question settings-github
+  teams threads-list "${downloads[@]}" composer-pictures threads-draft working-list working-typing working-waiting
+  history-look things projects-search projects-pick started projects-working projects-working-list styles
+  styles-more project-zip project-question settings-github
 )
 # The shape to stand in, when it is not the device's own: `sideways`, or on an iPad, which does not turn, a window such as 507x900.
 shape=
@@ -443,8 +440,15 @@ if wants work; then
   cp "$(xcrun simctl get_app_container "$device" "$bundle" data)/Documents/shared.usdz" "$out/" || failed=1
   usdchecker --arkit "$out/shared.usdz" 2>&1 | tee "$out/shared-check.txt" || true
 fi
-# Started in the dark: one screen of each kind, and what moves by itself.
-if wants phone; then views dark welcome projects model conversation settings threads-conversation preview-list preview-landed list-tapped turning; fi
+# Started in the dark: conversations, what moves by itself and one screen of each other kind.
+if wants phone; then
+  views dark welcome projects model conversation settings threads-conversation preview-list preview-landed list-tapped turning
+  views dark threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved threads-asked
+  views dark threads-status threads-behind threads-messages threads-message threads-pictures threads-forwarded threads-previous
+  views dark threads-started threads-silent threads-gathered threads-lost threads-steps threads-marks threads-search
+  views dark threads-failed threads-stopped threads-unfinished threads-news questions-open questions-answered questions-own
+  views dark working-conversation formatting formatting-lists formatting-wide
+fi
 # A project picked up from the list, and its picture where the viewer takes over.
 if wants phone; then views light preview-list preview-landed tapped list-tapped turning leaving; fi
 # The steps of a model and its ideas.
@@ -663,11 +667,11 @@ fi
 if [[ "$part" == named ]]; then
   read -ra named <<< "${VIEWS:-}"
   known=" $(grep -E '^ *(if wants [a-z]+; then )?(prefix=[a-z-]+ )?(views|shoot) |^downloads=' "$0" | tr -c 'a-z0-9-' ' ') "
-  turned=("${named[@]}")
   for view in "${named[@]}"; do
     [[ "$known" == *" $view "* ]] || { echo "There is no view called $view"; exit 1; }
   done
   views light "${named[@]}"
+  for view in "${named[@]}"; do [[ " ${turned[*]} " == *" $view "* ]] || views dark "$view"; done
   xcrun simctl ui "$device" content_size accessibility-extra-large
   prefix=large-text-
   views light "${named[@]}"

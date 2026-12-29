@@ -22,6 +22,6 @@ The trunk takes a change only through GitHub's merge queue. A pull request is ph
 
 A draft cannot land, so it takes only the photographs its description names ([README](../../README.md#drafts)). Marking it ready starts the full run. A draft's answer has another name than the one the ruleset waits for. On 28 December 2026 three tenths of all Mac time went into full sets that a newer push replaced.
 
-A dark picture is taken right after the light one, of the same start of the app, which turns dark as it stands there. One screen of each kind, and what moves by itself, still starts in the dark.
+A dark picture is taken right after the light one, of the same start of the app, which turns dark as it stands there. Conversations, what moves by itself and one screen of each other kind still start in the dark: a conversation that was read to its end stands higher after the turn.
 
 The ruleset requires one answer, `Rev0 checks`, together with Tau's own `Validate workspace` and `Run affected tasks`. Two changes to the same lines still conflict, and the later one has to be brought up to date by hand.

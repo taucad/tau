@@ -16,7 +16,7 @@ A run that goes out of reach stops there and names the body. MuJoCo would start 
 
 What the crate decides itself is in `physics/src/rules.rs`, and `proofs/src/physics.rs` proves it. After a run went wrong it shows nothing until a saved state is reached. Letting go of a tie frees all of it and nothing of another. Only a saved state in which it held brings it back. No two ties share a constraint: a world that asks for that is refused. What MuJoCo works out is not proved. It is compared with known values.
 
-`examples/worlds.rs` runs in CI. It compares four worlds with known values and hands the solver thousands of broken ones, on a thread as small as those Apple gives an app.
+`examples/worlds.rs` runs in CI. It compares five worlds with known values and hands the solver thousands of broken ones, on a thread as small as those Apple gives an app.
 
 ## D326: A hand is a spring that never pulls harder than it may, and is softer for light things
 

@@ -1,4 +1,4 @@
-//! Runs four worlds and says what it measures and how long a step takes. It fails when a value is outside its band.
+//! Runs five worlds and says what it measures and how long a step takes. It fails when a value is outside its band.
 //! With a number behind it, it also hands the solver that many broken worlds, and none may end the program.
 //!
 //! Given files, it runs each for 0.4 seconds, while its first pull grows to the number behind the name, and says how
@@ -14,6 +14,7 @@ use rev_zero_physics::{Frame, Grip, Hand, Health, Mjcf, Refusal, Simulation};
 const FINGER: &str = include_str!("../worlds/finger.xml");
 const CLAY: &str = include_str!("../worlds/clay.xml");
 const HOOK: &str = include_str!("../worlds/hook.xml");
+const DIVIDED: &str = include_str!("../worlds/divided.xml");
 const CASE: &str = include_str!("../worlds/case.xml");
 
 type Outcome = Result<(), Box<dyn std::error::Error>>;
@@ -25,6 +26,7 @@ fn main() -> ExitCode {
         told(finger())?;
         told(clay())?;
         told(hook())?;
+        told(divided())?;
         told(case())?;
         told(refused())?;
         let mut numbers = std::env::args().skip(1).filter_map(|word| word.parse::<u64>().ok());
@@ -85,7 +87,7 @@ fn finger() -> Outcome {
         println!("  {:.1} µs a step", clock.elapsed().as_secs_f64() * 1e6 / 3000.0);
         finger.frame(&mut frame);
         near("tension of the tendon, N", frame.tendons[0].tension, pull, 0.001)?;
-        let path = frame.path(0);
+        let path = frame.branches(0).next().ok_or("the tendon has no path")?;
         let along: f64 = path.windows(2).map(|ends| (0..3).map(|i| (ends[1][i] - ends[0][i]).powi(2)).sum::<f64>().sqrt()).sum();
         near("length of the tendon, mm", along * 1000.0, frame.tendons[0].length * 1000.0, 0.001)?;
         let mut before = 0.0;
@@ -137,6 +139,19 @@ fn clay() -> Outcome {
     }
     println!("  {:.0} µs a step", clock.elapsed().as_secs_f64() * 1e6 / f64::from(steps));
     near("height afterwards, mm", tall(&clay, &mut frame), 38.35, 0.05)
+}
+
+fn divided() -> Outcome {
+    println!("A cord that a pulley divides");
+    let mut frame = Frame::default();
+    world(DIVIDED)?.frame(&mut frame);
+    let branches: Vec<_> = frame.branches(0).collect();
+    let (top, fork, left, right) = ([0.0, 0.0, 1.0], [0.0, 0.0, 0.6], [-0.1, 0.0, 0.2], [0.1, 0.0, 0.2]);
+    if branches != [[top, fork], [fork, left], [fork, right]] {
+        return Err(format!("its branches are {branches:?}").into());
+    }
+    // Each branch behind the pulley counts for half.
+    near("length of the cord, m", frame.tendons[0].length, 0.4 + 0.17_f64.sqrt(), 1e-9)
 }
 
 fn hook() -> Outcome {

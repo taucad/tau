@@ -1,0 +1,3213 @@
+#usda 1.0
+(
+    defaultPrim = "Hand"
+    metersPerUnit = 1
+    kilogramsPerUnit = 1
+    upAxis = "Z"
+)
+
+# The tendons. Each goes from the muscle to the bone that it pulls, through the points on its path. Where it
+# runs over the back of a joint it lies on a roller, on the side that the side point is on.
+# Written by scripts/limbs.py in the app's repository, which names the source of each size.
+
+over "Hand"
+{
+    over "Stand"
+    {
+        def Scope "Guides"
+        {
+            uniform token purpose = "guide"
+
+            def Sphere "Index_deep_flexor_1" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.00864, -0.0117, 0.0135)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Index_deep_flexor_2" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.0054, -0.0132143, 0.11325)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Index_surface_flexor_1" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.010272, -0.0135, 0.0135)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Index_surface_flexor_2" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.00642, -0.0152481, 0.111)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Index_extensor_1" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.00864, 0.0144, 0.0135)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Index_extensor_2" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.0054, 0.014725, 0.116)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Cylinder "Index_extensor_3_over"
+            {
+                uniform token axis = "X"
+                double height = 0.0148
+                double radius = 0.014825
+                double3 xformOp:translate = (0, 0, 0.128)
+                quatf xformOp:orient = (1, 0, 0, 0)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+            }
+            def Sphere "Index_extensor_3_side" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.0054, 0.02965, 0.128)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Middle_deep_flexor_1" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.00288, -0.0117, 0.0135)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Middle_deep_flexor_2" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.0018, -0.0132143, 0.11325)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Middle_surface_flexor_1" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.00460863, -0.0135, 0.0135)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Middle_surface_flexor_2" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.00288039, -0.0152481, 0.111)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Middle_extensor_1" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.00288, 0.0135, 0.0135)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Middle_extensor_2" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.0018, 0.0136999, 0.116)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Cylinder "Middle_extensor_3_over"
+            {
+                uniform token axis = "X"
+                double height = 0.0076
+                double radius = 0.0137999
+                double3 xformOp:translate = (0, 0, 0.128)
+                quatf xformOp:orient = (1, 0, 0, 0)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+            }
+            def Sphere "Middle_extensor_3_side" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.0018, 0.0275997, 0.128)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Ring_deep_flexor_1" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (-0.00288, -0.0117, 0.0135)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Ring_deep_flexor_2" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (-0.0018, -0.0132143, 0.11325)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Ring_surface_flexor_1" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (-0.0012157, -0.0135, 0.0135)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Ring_surface_flexor_2" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (-0.000759815, -0.0152481, 0.111)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Ring_extensor_1" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (-0.00288, 0.0126, 0.0135)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Ring_extensor_2" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (-0.0018, 0.0126748, 0.116)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Cylinder "Ring_extensor_3_over"
+            {
+                uniform token axis = "X"
+                double height = 0.0076
+                double radius = 0.0127748
+                double3 xformOp:translate = (0, 0, 0.128)
+                quatf xformOp:orient = (1, 0, 0, 0)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+            }
+            def Sphere "Ring_extensor_3_side" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (-0.0018, 0.0255495, 0.128)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Little_deep_flexor_1" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (-0.00864, -0.0108, 0.0135)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Little_deep_flexor_2" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (-0.0054, -0.0122029, 0.1145)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Little_surface_flexor_1" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (-0.00715944, -0.0144, 0.0135)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Little_surface_flexor_2" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (-0.00447465, -0.0162705, 0.11)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Little_extensor_1" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (-0.00864, 0.0099, 0.0135)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Little_extensor_2" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (-0.0054, 0.00959941, 0.116)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Cylinder "Little_extensor_3_over"
+            {
+                uniform token axis = "X"
+                double height = 0.0148
+                double radius = 0.00969941
+                double3 xformOp:translate = (0, 0, 0.128)
+                quatf xformOp:orient = (1, 0, 0, 0)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+            }
+            def Sphere "Little_extensor_3_side" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (-0.0054, 0.0193988, 0.128)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Thumb_flexor_1" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.014, -0.0135, 0.0135)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Thumb_flexor_2" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.0085, -0.0147479, 0.11175)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Thumb_extensor_long_1" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.01, 0.009, 0.0135)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Thumb_extensor_long_2" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.011, 0.00754917, 0.116)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Cylinder "Thumb_extensor_long_3_over"
+            {
+                uniform token axis = "X"
+                double height = 0.026
+                double radius = 0.00764917
+                double3 xformOp:translate = (0, 0, 0.128)
+                quatf xformOp:orient = (1, 0, 0, 0)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+            }
+            def Sphere "Thumb_extensor_long_3_side" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.011, 0.0152983, 0.128)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Thumb_extensor_short_1" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.021, 0.001, 0.0135)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Thumb_extensor_short_2" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.0225, 0, 0.116)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Thumb_abductor_long_1" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.021, -0.0062, 0.0135)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Thumb_abductor_long_2" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.0236, -0.0072, 0.118)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Wrist_flexor_thumbward_1" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.00918, -0.01098, 0.0135)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Wrist_flexor_thumbward_2" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.0102, -0.0124052, 0.11425)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Wrist_flexor_littleward_1" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (-0.01053, -0.01017, 0.0135)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Wrist_flexor_littleward_2" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (-0.0117, -0.0114894, 0.11525)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Wrist_extensor_long_1" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.01548, 0.00594, 0.0135)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Wrist_extensor_long_2" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.0172, 0.0050889, 0.116)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Cylinder "Wrist_extensor_long_3_over"
+            {
+                uniform token axis = "X"
+                double height = 0.0384
+                double radius = 0.0051889
+                double3 xformOp:translate = (0, 0, 0.128)
+                quatf xformOp:orient = (1, 0, 0, 0)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+            }
+            def Sphere "Wrist_extensor_long_3_side" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.0172, 0.0103778, 0.128)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Wrist_extensor_short_1" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.009, 0.00972, 0.0135)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Wrist_extensor_short_2" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.01, 0.00939438, 0.116)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Cylinder "Wrist_extensor_short_3_over"
+            {
+                uniform token axis = "X"
+                double height = 0.024
+                double radius = 0.00949438
+                double3 xformOp:translate = (0, 0, 0.128)
+                quatf xformOp:orient = (1, 0, 0, 0)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+            }
+            def Sphere "Wrist_extensor_short_3_side" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.01, 0.0189888, 0.128)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Wrist_extensor_littleward_1" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (-0.02133, 0.0036, 0.0135)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Wrist_extensor_littleward_2" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (-0.0237, 0.0024236, 0.116)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Cylinder "Wrist_extensor_littleward_3_over"
+            {
+                uniform token axis = "X"
+                double height = 0.0514
+                double radius = 0.0025236
+                double3 xformOp:translate = (0, 0, 0.128)
+                quatf xformOp:orient = (1, 0, 0, 0)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+            }
+            def Sphere "Wrist_extensor_littleward_3_side" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (-0.0237, 0.0050472, 0.128)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+        }
+    }
+
+    over "Palm"
+    {
+        def Scope "Guides"
+        {
+            uniform token purpose = "guide"
+
+            def Sphere "Index_deep_flexor_3" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.0054, -0.0132143, 0.01475)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Index_deep_flexor_4" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.0231403, -0.00884578, 0.0887996)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Index_surface_flexor_3" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.00642, -0.0152481, 0.017)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Index_surface_flexor_4" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.0247191, -0.00931262, 0.0878198)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Index_extensor_4" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.0054, 0.014725, 0.012)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Index_extensor_5" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.0232449, 0.0066, 0.0895423)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Cylinder "Index_extensor_6_over"
+            {
+                uniform token axis = "X"
+                double height = 0.004
+                double radius = 0.0067
+                double3 xformOp:translate = (0.0245, 0, 0.0984543)
+                quatf xformOp:orient = (0.997554, 0, 0.0699009, 0)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+            }
+            def Sphere "Index_extensor_6_side" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.0245, 0.0134, 0.0984543)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Index_lumbrical_1" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.0204766, -0.006, 0.045363)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Index_lumbrical_2" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.0295865, -0.00167531, 0.0936985)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Index_thumbward_interosseous_1" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.0203578, -0.001, 0.0453797)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Index_thumbward_interosseous_2" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.029249, -0.00448218, 0.0927361)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Index_littleward_interosseous_1" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.0135252, -0.001, 0.046342)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Index_littleward_interosseous_2" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.0180008, -0.00234174, 0.0953302)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Middle_deep_flexor_3" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.0018, -0.0132143, 0.01475)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Middle_deep_flexor_4" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.00526127, -0.00803921, 0.087304)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Middle_surface_flexor_3" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.00288039, -0.0152481, 0.017)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Middle_surface_flexor_4" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.00705016, -0.00866708, 0.0867768)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Middle_extensor_4" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.0018, 0.0136999, 0.012)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Middle_extensor_5" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.00528731, 0.00828588, 0.0884251)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Cylinder "Middle_extensor_6_over"
+            {
+                uniform token axis = "X"
+                double height = 0.004
+                double radius = 0.00709669
+                double3 xformOp:translate = (0.0055, 0.0015, 0.0975826)
+                quatf xformOp:orient = (0.999865, -0.0116068, 0.0116099, 0.000134772)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+            }
+            def Sphere "Middle_extensor_6_side" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.00549235, 0.0156896, 0.0972532)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Middle_lumbrical_1" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.00795506, -0.00566807, 0.0472769)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Middle_lumbrical_2" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.011444, -0.000464947, 0.093488)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Middle_thumbward_interosseous_1" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.0078253, -0.000669415, 0.0471638)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Middle_thumbward_interosseous_2" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.0112048, -0.00338722, 0.0923108)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Middle_littleward_interosseous_1" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.000518735, -0.000669415, 0.0473335)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Middle_littleward_interosseous_2" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (-0.000944996, -0.00117065, 0.0937921)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Ring_deep_flexor_3" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (-0.0018, -0.0132143, 0.01475)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Ring_deep_flexor_4" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (-0.0119736, -0.00858306, 0.07882)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Ring_surface_flexor_3" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (-0.000759815, -0.0152481, 0.017)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Ring_surface_flexor_4" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (-0.0101721, -0.00907174, 0.0782575)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Ring_extensor_4" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (-0.0018, 0.0126748, 0.012)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Ring_extensor_5" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (-0.012063, 0.00715475, 0.0796797)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Cylinder "Ring_extensor_6_over"
+            {
+                uniform token axis = "X"
+                double height = 0.004
+                double radius = 0.00683259
+                double3 xformOp:translate = (-0.013, 0.0005, 0.0886888)
+                quatf xformOp:orient = (0.998649, -0.00430444, -0.0517932, -0.000223242)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+            }
+            def Sphere "Ring_extensor_6_side" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (-0.0129878, 0.0141647, 0.0885717)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Ring_lumbrical_1" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (-0.00485656, -0.00588976, 0.0441055)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Ring_lumbrical_2" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (-0.00680616, -0.00127567, 0.0853267)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Ring_thumbward_interosseous_1" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (-0.00497382, -0.000889948, 0.0440499)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Ring_thumbward_interosseous_2" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (-0.00688219, -0.0040534, 0.0840861)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Ring_littleward_interosseous_1" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (-0.0119726, -0.000889948, 0.043322)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Ring_littleward_interosseous_2" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (-0.0186743, -0.00195526, 0.0840982)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Little_deep_flexor_3" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (-0.0054, -0.0122029, 0.0135)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Little_deep_flexor_4" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (-0.026068, -0.0104464, 0.071321)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Little_surface_flexor_3" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (-0.00447465, -0.0162705, 0.018)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Little_surface_flexor_4" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (-0.0244504, -0.010916, 0.0711211)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Little_extensor_4" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (-0.0054, 0.00959941, 0.012)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Little_extensor_5" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (-0.0262273, 0.00347109, 0.0720822)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Cylinder "Little_extensor_6_over"
+            {
+                uniform token axis = "X"
+                double height = 0.004
+                double radius = 0.00607829
+                double3 xformOp:translate = (-0.028, -0.003, 0.0805511)
+                quatf xformOp:orient = (0.994295, 0.0277571, -0.102947, 0.00287392)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+            }
+            def Sphere "Little_extensor_6_side" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (-0.028139, 0.00913766, 0.0812149)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Little_lumbrical_1" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (-0.0163279, -0.0066543, 0.0399331)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Little_lumbrical_2" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (-0.0221047, -0.00414083, 0.0776269)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Little_thumbward_interosseous_1" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (-0.0164917, -0.00166209, 0.0401838)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Little_thumbward_interosseous_2" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (-0.022149, -0.00682379, 0.0769528)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Little_littleward_interosseous_1" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (-0.0226186, -0.00166209, 0.0389013)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Little_littleward_interosseous_2" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (-0.032487, -0.00474448, 0.0754192)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Thumb_flexor_3" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.0085, -0.0147479, 0.01625)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Thumb_flexor_4" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.00589911, -0.00745584, 0.0156258)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Thumb_extensor_long_4" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.011, 0.00754917, 0.012)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Thumb_extensor_long_5" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.023402, 0.00171226, 0.0106583)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Cylinder "Thumb_extensor_long_6_over"
+            {
+                uniform token axis = "X"
+                double height = 0.016
+                double radius = 0.00865023
+                double3 xformOp:translate = (0.021, -0.009, 0.019)
+                quatf xformOp:orient = (0.684759, -0.0450125, 0.366271, -0.628431)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+            }
+            def Sphere "Thumb_extensor_long_6_side" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.0356681, -7.26913e-05, 0.0126395)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Thumb_extensor_short_3" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.0235, 0, 0.006)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Thumb_extensor_short_4" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.02341, -0.00443972, 0.00728122)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Cylinder "Thumb_extensor_short_5_over"
+            {
+                uniform token axis = "X"
+                double height = 0.006
+                double radius = 0.00915176
+                double3 xformOp:translate = (0.021, -0.009, 0.019)
+                quatf xformOp:orient = (0.684759, -0.0450125, 0.366271, -0.628431)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+            }
+            def Sphere "Thumb_extensor_short_5_side" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.0360912, -0.00612131, 0.00900058)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Thumb_abductor_long_3" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.0236, -0.0072, 0.006)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Thumb_abductor_short_1" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.01, -0.021, 0.01)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Thumb_opposer_1" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.006, -0.019, 0.015)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Thumb_adductor_1" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.0055, -0.0065, 0.068)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Wrist_flexor_thumbward_3" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.0102, -0.0124052, 0.01375)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Wrist_flexor_thumbward_4" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.00969, -0.006, 0.034)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Wrist_flexor_littleward_3" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (-0.0117, -0.0114894, 0.01275)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Wrist_flexor_littleward_4" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (-0.011115, -0.006, 0.034)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Wrist_extensor_long_4" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.0172, 0.0050889, 0.012)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Wrist_extensor_long_5" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.01634, 0.006, 0.034)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Wrist_extensor_short_4" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.01, 0.00939438, 0.012)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Wrist_extensor_short_5" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.0095, 0.006, 0.034)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Wrist_extensor_littleward_4" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (-0.0237, 0.0024236, 0.012)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Wrist_extensor_littleward_5" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (-0.022515, 0.006, 0.034)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+        }
+    }
+
+    over "Index_proximal"
+    {
+        def Scope "Guides"
+        {
+            uniform token purpose = "guide"
+
+            def Sphere "Index_deep_flexor_5" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0, -0.00884578, 0.00975)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Index_deep_flexor_6" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0, -0.00546099, 0.03178)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Index_surface_flexor_5" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.0017, -0.00931262, 0.0105)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Index_surface_flexor_6" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.0017, -0.00429763, 0.03353)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Index_extensor_7" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0, 0.0066, 0.009)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Index_extensor_8" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0, 0.0027, 0.03378)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Cylinder "Index_extensor_9_over"
+            {
+                uniform token axis = "X"
+                double height = 0.004
+                double radius = 0.0028
+                double3 xformOp:translate = (0, 0, 0.03978)
+                quatf xformOp:orient = (1, 0, 0, 0)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+            }
+            def Sphere "Index_extensor_9_side" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0, 0.0056, 0.03978)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Index_lumbrical_3" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.0057, -0.00167531, 0.004)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Index_lumbrical_4" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.002565, 0.0018, 0.03378)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Cylinder "Index_lumbrical_5_over"
+            {
+                uniform token axis = "X"
+                double height = 0.00913
+                double radius = 0.0019
+                double3 xformOp:translate = (0, 0, 0.03978)
+                quatf xformOp:orient = (1, 0, 0, 0)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+            }
+            def Sphere "Index_lumbrical_5_side" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.002565, 0.0038, 0.03978)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Index_thumbward_interosseous_3" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.0055, -0.00448218, 0.005)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Index_littleward_interosseous_3" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (-0.006, -0.00234174, 0.004)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+        }
+    }
+
+    over "Index_middle"
+    {
+        def Scope "Guides"
+        {
+            uniform token purpose = "guide"
+
+            def Sphere "Index_deep_flexor_7" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0, -0.00546099, 0.008)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Index_deep_flexor_8" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0, -0.00334627, 0.01838)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Index_surface_flexor_7" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.0017, -0.00429763, 0.00625)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Index_surface_flexor_8" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.0017, -0.0026495, 0.010071)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Index_extensor_10" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0, 0.0027, 0.006)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Index_extensor_11" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0, 0.002, 0.01838)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Cylinder "Index_extensor_12_over"
+            {
+                uniform token axis = "X"
+                double height = 0.004
+                double radius = 0.0021
+                double3 xformOp:translate = (0, 0, 0.02238)
+                quatf xformOp:orient = (1, 0, 0, 0)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+            }
+            def Sphere "Index_extensor_12_side" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0, 0.0042, 0.02238)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Index_lumbrical_6" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.002565, 0.0018, 0.006)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Index_lumbrical_7" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0, 0.0009, 0.01838)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Cylinder "Index_lumbrical_8_over"
+            {
+                uniform token axis = "X"
+                double height = 0.004
+                double radius = 0.001
+                double3 xformOp:translate = (0, 0, 0.02238)
+                quatf xformOp:orient = (1, 0, 0, 0)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+            }
+            def Sphere "Index_lumbrical_8_side" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0, 0.002, 0.02238)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+        }
+    }
+
+    over "Index_distal"
+    {
+        def Scope "Guides"
+        {
+            uniform token purpose = "guide"
+
+            def Sphere "Index_deep_flexor_9" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0, -0.00334627, 0.004)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Index_deep_flexor_10" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0, -0.001953, 0.007119)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Index_extensor_13" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0, 0.002, 0.004)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Index_extensor_14" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0, 0.001953, 0.007119)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Index_lumbrical_9" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0, 0.0009, 0.004)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Index_lumbrical_10" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0, 0.001953, 0.007119)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+        }
+    }
+
+    over "Middle_proximal"
+    {
+        def Scope "Guides"
+        {
+            uniform token purpose = "guide"
+
+            def Sphere "Middle_deep_flexor_5" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0, -0.00929797, 0.0105)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Middle_deep_flexor_6" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0, -0.00577341, 0.03613)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Middle_surface_flexor_5" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.00180065, -0.0099144, 0.011)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Middle_surface_flexor_6" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.00180065, -0.00449826, 0.03788)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Middle_extensor_7" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0, 0.00699669, 0.009)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Middle_extensor_8" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0, 0.00286578, 0.03863)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Cylinder "Middle_extensor_9_over"
+            {
+                uniform token axis = "X"
+                double height = 0.004
+                double radius = 0.00296578
+                double3 xformOp:translate = (0, 0, 0.04463)
+                quatf xformOp:orient = (1, 0, 0, 0)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+            }
+            def Sphere "Middle_extensor_9_side" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0, 0.00593156, 0.04463)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Middle_lumbrical_3" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.00603748, -0.0018726, 0.004)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Middle_lumbrical_4" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.00271687, 0.00191249, 0.03863)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Cylinder "Middle_lumbrical_5_over"
+            {
+                uniform token axis = "X"
+                double height = 0.00943373
+                double radius = 0.00201249
+                double3 xformOp:translate = (0, 0, 0.04463)
+                quatf xformOp:orient = (1, 0, 0, 0)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+            }
+            def Sphere "Middle_lumbrical_5_side" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.00271687, 0.00402499, 0.04463)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Middle_thumbward_interosseous_3" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.00582564, -0.00476663, 0.00525)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Middle_littleward_interosseous_3" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (-0.00635525, -0.00257849, 0.004)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+        }
+    }
+
+    over "Middle_middle"
+    {
+        def Scope "Guides"
+        {
+            uniform token purpose = "guide"
+
+            def Sphere "Middle_deep_flexor_7" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0, -0.00577341, 0.0085)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Middle_deep_flexor_8" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0, -0.0035969, 0.02233)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Middle_surface_flexor_7" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.00180065, -0.00449826, 0.00675)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Middle_surface_flexor_8" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.00180065, -0.00280637, 0.0118485)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Middle_extensor_10" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0, 0.00286578, 0.006)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Middle_extensor_11" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0, 0.00212434, 0.02233)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Cylinder "Middle_extensor_12_over"
+            {
+                uniform token axis = "X"
+                double height = 0.004
+                double radius = 0.00222434
+                double3 xformOp:translate = (0, 0, 0.02633)
+                quatf xformOp:orient = (1, 0, 0, 0)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+            }
+            def Sphere "Middle_extensor_12_side" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0, 0.00444867, 0.02633)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Middle_lumbrical_6" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.00271687, 0.00191249, 0.006)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Middle_lumbrical_7" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0, 0.000959208, 0.02233)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Cylinder "Middle_lumbrical_8_over"
+            {
+                uniform token axis = "X"
+                double height = 0.004
+                double radius = 0.00105921
+                double3 xformOp:translate = (0, 0, 0.02633)
+                quatf xformOp:orient = (1, 0, 0, 0)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+            }
+            def Sphere "Middle_lumbrical_8_side" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0, 0.00211842, 0.02633)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+        }
+    }
+
+    over "Middle_distal"
+    {
+        def Scope "Guides"
+        {
+            uniform token purpose = "guide"
+
+            def Sphere "Middle_deep_flexor_9" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0, -0.0035969, 0.004)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Middle_deep_flexor_10" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0, -0.00206863, 0.00783)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Middle_extensor_13" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0, 0.00212434, 0.004)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Middle_extensor_14" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0, 0.00206863, 0.00783)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Middle_lumbrical_9" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0, 0.000959208, 0.004)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Middle_lumbrical_10" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0, 0.00206863, 0.00783)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+        }
+    }
+
+    over "Ring_proximal"
+    {
+        def Scope "Guides"
+        {
+            uniform token purpose = "guide"
+
+            def Sphere "Ring_deep_flexor_5" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0, -0.00899719, 0.01)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Ring_deep_flexor_6" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0, -0.00553108, 0.03312)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Ring_surface_flexor_5" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.00173364, -0.00947943, 0.01075)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Ring_surface_flexor_6" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.00173364, -0.00433036, 0.03487)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Ring_extensor_7" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0, 0.00673259, 0.009)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Ring_extensor_8" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0, 0.00275541, 0.03537)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Cylinder "Ring_extensor_9_over"
+            {
+                uniform token axis = "X"
+                double height = 0.004
+                double radius = 0.00285541
+                double3 xformOp:translate = (0, 0, 0.04137)
+                quatf xformOp:orient = (1, 0, 0, 0)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+            }
+            def Sphere "Ring_extensor_9_side" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0, 0.00571082, 0.04137)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Ring_lumbrical_3" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.0058128, -0.00174125, 0.004)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Ring_lumbrical_4" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.00261576, 0.0018376, 0.03537)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Cylinder "Ring_lumbrical_5_over"
+            {
+                uniform token axis = "X"
+                double height = 0.00923152
+                double radius = 0.0019376
+                double3 xformOp:translate = (0, 0, 0.04137)
+                quatf xformOp:orient = (1, 0, 0, 0)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+            }
+            def Sphere "Ring_lumbrical_5_side" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.00261576, 0.0038752, 0.04137)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Ring_thumbward_interosseous_3" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.00560884, -0.00450831, 0.00525)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Ring_littleward_interosseous_3" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (-0.00611873, -0.00242087, 0.004)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+        }
+    }
+
+    over "Ring_middle"
+    {
+        def Scope "Guides"
+        {
+            uniform token purpose = "guide"
+
+            def Sphere "Ring_deep_flexor_7" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0, -0.00553108, 0.00825)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Ring_deep_flexor_8" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0, -0.00343004, 0.02165)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Ring_surface_flexor_7" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.00173364, -0.00433036, 0.0065)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Ring_surface_flexor_8" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.00173364, -0.00270193, 0.0115425)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Ring_extensor_10" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0, 0.00275541, 0.006)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Ring_extensor_11" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0, 0.00204156, 0.02165)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Cylinder "Ring_extensor_12_over"
+            {
+                uniform token axis = "X"
+                double height = 0.004
+                double radius = 0.00214156
+                double3 xformOp:translate = (0, 0, 0.02565)
+                quatf xformOp:orient = (1, 0, 0, 0)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+            }
+            def Sphere "Ring_extensor_12_side" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0, 0.00428311, 0.02565)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Ring_lumbrical_6" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.00261576, 0.0018376, 0.006)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Ring_lumbrical_7" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0, 0.000919789, 0.02165)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Cylinder "Ring_lumbrical_8_over"
+            {
+                uniform token axis = "X"
+                double height = 0.004
+                double radius = 0.00101979
+                double3 xformOp:translate = (0, 0, 0.02565)
+                quatf xformOp:orient = (1, 0, 0, 0)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+            }
+            def Sphere "Ring_lumbrical_8_side" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0, 0.00203958, 0.02565)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+        }
+    }
+
+    over "Ring_distal"
+    {
+        def Scope "Guides"
+        {
+            uniform token purpose = "guide"
+
+            def Sphere "Ring_deep_flexor_9" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0, -0.00343004, 0.004)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Ring_deep_flexor_10" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0, -0.00199165, 0.007785)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Ring_extensor_13" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0, 0.00204156, 0.004)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Ring_extensor_14" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0, 0.00199165, 0.007785)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Ring_lumbrical_9" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0, 0.000919789, 0.004)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Ring_lumbrical_10" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0, 0.00199165, 0.007785)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+        }
+    }
+
+    over "Little_proximal"
+    {
+        def Scope "Guides"
+        {
+            uniform token purpose = "guide"
+
+            def Sphere "Little_deep_flexor_5" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0, -0.00796087, 0.009)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Little_deep_flexor_6" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0, -0.00495743, 0.02549)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Little_surface_flexor_5" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.00154225, -0.00845913, 0.0095)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Little_surface_flexor_6" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.00154225, -0.00376218, 0.02674)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Little_extensor_7" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0, 0.00597829, 0.009)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Little_extensor_8" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0, 0.00244018, 0.02674)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Cylinder "Little_extensor_9_over"
+            {
+                uniform token axis = "X"
+                double height = 0.004
+                double radius = 0.00254018
+                double3 xformOp:translate = (0, 0, 0.03274)
+                quatf xformOp:orient = (1, 0, 0, 0)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+            }
+            def Sphere "Little_extensor_9_side" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0, 0.00508037, 0.03274)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Little_lumbrical_3" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.00517109, -0.00136611, 0.004)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Little_lumbrical_4" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.00232699, 0.0016237, 0.02674)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Cylinder "Little_lumbrical_5_over"
+            {
+                uniform token axis = "X"
+                double height = 0.00865398
+                double radius = 0.0017237
+                double3 xformOp:translate = (0, 0, 0.03274)
+                quatf xformOp:orient = (1, 0, 0, 0)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+            }
+            def Sphere "Little_lumbrical_5_side" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.00232699, 0.00344739, 0.03274)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Little_thumbward_interosseous_3" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.00498964, -0.0040812, 0.0045)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Little_littleward_interosseous_3" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (-0.00544325, -0.0019707, 0.004)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+        }
+    }
+
+    over "Little_middle"
+    {
+        def Scope "Guides"
+        {
+            uniform token purpose = "guide"
+
+            def Sphere "Little_deep_flexor_7" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0, -0.00495743, 0.00725)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Little_deep_flexor_8" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0, -0.00295348, 0.01411)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Little_surface_flexor_7" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.00154225, -0.00376218, 0.006)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Little_surface_flexor_8" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.00154225, -0.00240365, 0.0081495)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Little_extensor_10" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0, 0.00244018, 0.006)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Little_extensor_11" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0, 0.00180514, 0.01411)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Cylinder "Little_extensor_12_over"
+            {
+                uniform token axis = "X"
+                double height = 0.004
+                double radius = 0.00190514
+                double3 xformOp:translate = (0, 0, 0.01811)
+                quatf xformOp:orient = (1, 0, 0, 0)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+            }
+            def Sphere "Little_extensor_12_side" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0, 0.00381027, 0.01811)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Little_lumbrical_6" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.00232699, 0.0016237, 0.006)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Little_lumbrical_7" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0, 0.000807208, 0.01411)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Cylinder "Little_lumbrical_8_over"
+            {
+                uniform token axis = "X"
+                double height = 0.004
+                double radius = 0.000907208
+                double3 xformOp:translate = (0, 0, 0.01811)
+                quatf xformOp:orient = (1, 0, 0, 0)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+            }
+            def Sphere "Little_lumbrical_8_side" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0, 0.00181442, 0.01811)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+        }
+    }
+
+    over "Little_distal"
+    {
+        def Scope "Guides"
+        {
+            uniform token purpose = "guide"
+
+            def Sphere "Little_deep_flexor_9" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0, -0.00295348, 0.004)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Little_deep_flexor_10" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0, -0.00177178, 0.007182)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Little_extensor_13" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0, 0.00180514, 0.004)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Little_extensor_14" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0, 0.00177178, 0.007182)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Little_lumbrical_9" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0, 0.000807208, 0.004)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Little_lumbrical_10" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0, 0.00177178, 0.007182)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+        }
+    }
+
+    over "Thumb_metacarpal"
+    {
+        def Scope "Guides"
+        {
+            uniform token purpose = "guide"
+
+            def Sphere "Thumb_flexor_5" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.001, -0.010419, 0.0115)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Thumb_flexor_6" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0, -0.0109595, 0.03397)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Thumb_extensor_long_7" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (-0.006, 0.00855023, 0.009)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Thumb_extensor_long_8" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0, 0.0074, 0.03722)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Cylinder "Thumb_extensor_long_9_over"
+            {
+                uniform token axis = "X"
+                double height = 0.004
+                double radius = 0.0075
+                double3 xformOp:translate = (0, 0, 0.04622)
+                quatf xformOp:orient = (1, 0, 0, 0)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+            }
+            def Sphere "Thumb_extensor_long_9_side" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0, 0.015, 0.04622)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Thumb_extensor_short_6" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.001, 0.00905176, 0.009)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Thumb_extensor_short_7" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.002, 0.0074, 0.03722)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Cylinder "Thumb_extensor_short_8_over"
+            {
+                uniform token axis = "X"
+                double height = 0.008
+                double radius = 0.0075
+                double3 xformOp:translate = (0, 0, 0.04622)
+                quatf xformOp:orient = (1, 0, 0, 0)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+            }
+            def Sphere "Thumb_extensor_short_8_side" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.002, 0.015, 0.04622)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Thumb_abductor_long_4" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.0065, 0.0055, 0.011)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Thumb_abductor_short_2" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.011, -0.003, 0.03)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Thumb_opposer_2" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.0075, -0.003, 0.028)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+        }
+    }
+
+    over "Thumb_proximal"
+    {
+        def Scope "Guides"
+        {
+            uniform token purpose = "guide"
+
+            def Sphere "Thumb_flexor_7" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0, -0.0109595, 0.01225)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Thumb_flexor_8" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0, -0.00695413, 0.02382)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Thumb_extensor_long_10" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0, 0.0074, 0.009)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Thumb_extensor_long_11" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0, 0.0051, 0.02557)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Cylinder "Thumb_extensor_long_12_over"
+            {
+                uniform token axis = "X"
+                double height = 0.004
+                double radius = 0.0052
+                double3 xformOp:translate = (0, 0, 0.03157)
+                quatf xformOp:orient = (1, 0, 0, 0)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+            }
+            def Sphere "Thumb_extensor_long_12_side" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0, 0.0104, 0.03157)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Thumb_extensor_short_9" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.002, 0.0074, 0.009)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Thumb_abductor_short_3" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.007, -0.004, 0.009)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Thumb_adductor_2" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (-0.007, -0.004, 0.009)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+        }
+    }
+
+    over "Thumb_distal"
+    {
+        def Scope "Guides"
+        {
+            uniform token purpose = "guide"
+
+            def Sphere "Thumb_flexor_9" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0, -0.00695413, 0.00775)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Thumb_flexor_10" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0, -0.003, 0.011)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Thumb_extensor_long_13" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0, 0.0051, 0.006)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Thumb_extensor_long_14" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0, 0.0025, 0.011)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+        }
+    }
+
+    def Scope "Tendons"
+    {
+        def MjcTendon "Index_deep_flexor" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            uniform token mjc:type = "spatial"
+            rel mjc:path = [</Hand/Stand/Guides/Index_deep_flexor_1>, </Hand/Stand/Guides/Index_deep_flexor_2>, </Hand/Palm/Guides/Index_deep_flexor_3>, </Hand/Palm/Guides/Index_deep_flexor_4>, </Hand/Index_proximal/Guides/Index_deep_flexor_5>, </Hand/Index_proximal/Guides/Index_deep_flexor_6>, </Hand/Index_middle/Guides/Index_deep_flexor_7>, </Hand/Index_middle/Guides/Index_deep_flexor_8>, </Hand/Index_distal/Guides/Index_deep_flexor_9>, </Hand/Index_distal/Guides/Index_deep_flexor_10>]
+            float tau:tendon:area = 1.06e-05
+            rel material:binding = </Hand/Materials/Tendon>
+        }
+        def MjcTendon "Index_surface_flexor" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            uniform token mjc:type = "spatial"
+            rel mjc:path = [</Hand/Stand/Guides/Index_surface_flexor_1>, </Hand/Stand/Guides/Index_surface_flexor_2>, </Hand/Palm/Guides/Index_surface_flexor_3>, </Hand/Palm/Guides/Index_surface_flexor_4>, </Hand/Index_proximal/Guides/Index_surface_flexor_5>, </Hand/Index_proximal/Guides/Index_surface_flexor_6>, </Hand/Index_middle/Guides/Index_surface_flexor_7>, </Hand/Index_middle/Guides/Index_surface_flexor_8>]
+            float tau:tendon:area = 8e-06
+            rel material:binding = </Hand/Materials/Tendon>
+        }
+        def MjcTendon "Index_extensor" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            uniform token mjc:type = "spatial"
+            rel mjc:path = [</Hand/Stand/Guides/Index_extensor_1>, </Hand/Stand/Guides/Index_extensor_2>, </Hand/Stand/Guides/Index_extensor_3_over>, </Hand/Palm/Guides/Index_extensor_4>, </Hand/Palm/Guides/Index_extensor_5>, </Hand/Palm/Guides/Index_extensor_6_over>, </Hand/Index_proximal/Guides/Index_extensor_7>, </Hand/Index_proximal/Guides/Index_extensor_8>, </Hand/Index_proximal/Guides/Index_extensor_9_over>, </Hand/Index_middle/Guides/Index_extensor_10>, </Hand/Index_middle/Guides/Index_extensor_11>, </Hand/Index_middle/Guides/Index_extensor_12_over>, </Hand/Index_distal/Guides/Index_extensor_13>, </Hand/Index_distal/Guides/Index_extensor_14>]
+            rel mjc:sideSites = [</Hand/Stand/Guides/Index_extensor_3_side>, </Hand/Palm/Guides/Index_extensor_6_side>, </Hand/Index_proximal/Guides/Index_extensor_9_side>, </Hand/Index_middle/Guides/Index_extensor_12_side>]
+            int[] mjc:sideSites:indices = [-1, -1, 0, -1, -1, 1, -1, -1, 2, -1, -1, 3, -1, -1]
+            float tau:tendon:area = 4e-06
+            rel material:binding = </Hand/Materials/Tendon>
+        }
+        def MjcTendon "Index_lumbrical" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            uniform token mjc:type = "spatial"
+            rel mjc:path = [</Hand/Palm/Guides/Index_lumbrical_1>, </Hand/Palm/Guides/Index_lumbrical_2>, </Hand/Index_proximal/Guides/Index_lumbrical_3>, </Hand/Index_proximal/Guides/Index_lumbrical_4>, </Hand/Index_proximal/Guides/Index_lumbrical_5_over>, </Hand/Index_middle/Guides/Index_lumbrical_6>, </Hand/Index_middle/Guides/Index_lumbrical_7>, </Hand/Index_middle/Guides/Index_lumbrical_8_over>, </Hand/Index_distal/Guides/Index_lumbrical_9>, </Hand/Index_distal/Guides/Index_lumbrical_10>]
+            rel mjc:sideSites = [</Hand/Index_proximal/Guides/Index_lumbrical_5_side>, </Hand/Index_middle/Guides/Index_lumbrical_8_side>]
+            int[] mjc:sideSites:indices = [-1, -1, -1, -1, 0, -1, -1, 1, -1, -1]
+            float tau:tendon:area = 3e-06
+            float tau:muscle:volume = 7e-07
+            float tau:muscle:tendonLength = 0.068
+            rel material:binding = </Hand/Materials/Muscle>
+        }
+        def MjcTendon "Index_thumbward_interosseous" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            uniform token mjc:type = "spatial"
+            rel mjc:path = [</Hand/Palm/Guides/Index_thumbward_interosseous_1>, </Hand/Palm/Guides/Index_thumbward_interosseous_2>, </Hand/Index_proximal/Guides/Index_thumbward_interosseous_3>]
+            float tau:tendon:area = 4e-06
+            float tau:muscle:volume = 1.3e-06
+            float tau:muscle:tendonLength = 0.017
+            rel material:binding = </Hand/Materials/Muscle>
+        }
+        def MjcTendon "Index_littleward_interosseous" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            uniform token mjc:type = "spatial"
+            rel mjc:path = [</Hand/Palm/Guides/Index_littleward_interosseous_1>, </Hand/Palm/Guides/Index_littleward_interosseous_2>, </Hand/Index_proximal/Guides/Index_littleward_interosseous_3>]
+            float tau:tendon:area = 4e-06
+            float tau:muscle:volume = 1.1e-06
+            float tau:muscle:tendonLength = 0.017
+            rel material:binding = </Hand/Materials/Muscle>
+        }
+        def MjcTendon "Middle_deep_flexor" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            uniform token mjc:type = "spatial"
+            rel mjc:path = [</Hand/Stand/Guides/Middle_deep_flexor_1>, </Hand/Stand/Guides/Middle_deep_flexor_2>, </Hand/Palm/Guides/Middle_deep_flexor_3>, </Hand/Palm/Guides/Middle_deep_flexor_4>, </Hand/Middle_proximal/Guides/Middle_deep_flexor_5>, </Hand/Middle_proximal/Guides/Middle_deep_flexor_6>, </Hand/Middle_middle/Guides/Middle_deep_flexor_7>, </Hand/Middle_middle/Guides/Middle_deep_flexor_8>, </Hand/Middle_distal/Guides/Middle_deep_flexor_9>, </Hand/Middle_distal/Guides/Middle_deep_flexor_10>]
+            float tau:tendon:area = 1.189e-05
+            rel material:binding = </Hand/Materials/Tendon>
+        }
+        def MjcTendon "Middle_surface_flexor" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            uniform token mjc:type = "spatial"
+            rel mjc:path = [</Hand/Stand/Guides/Middle_surface_flexor_1>, </Hand/Stand/Guides/Middle_surface_flexor_2>, </Hand/Palm/Guides/Middle_surface_flexor_3>, </Hand/Palm/Guides/Middle_surface_flexor_4>, </Hand/Middle_proximal/Guides/Middle_surface_flexor_5>, </Hand/Middle_proximal/Guides/Middle_surface_flexor_6>, </Hand/Middle_middle/Guides/Middle_surface_flexor_7>, </Hand/Middle_middle/Guides/Middle_surface_flexor_8>]
+            float tau:tendon:area = 8.975e-06
+            rel material:binding = </Hand/Materials/Tendon>
+        }
+        def MjcTendon "Middle_extensor" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            uniform token mjc:type = "spatial"
+            rel mjc:path = [</Hand/Stand/Guides/Middle_extensor_1>, </Hand/Stand/Guides/Middle_extensor_2>, </Hand/Stand/Guides/Middle_extensor_3_over>, </Hand/Palm/Guides/Middle_extensor_4>, </Hand/Palm/Guides/Middle_extensor_5>, </Hand/Palm/Guides/Middle_extensor_6_over>, </Hand/Middle_proximal/Guides/Middle_extensor_7>, </Hand/Middle_proximal/Guides/Middle_extensor_8>, </Hand/Middle_proximal/Guides/Middle_extensor_9_over>, </Hand/Middle_middle/Guides/Middle_extensor_10>, </Hand/Middle_middle/Guides/Middle_extensor_11>, </Hand/Middle_middle/Guides/Middle_extensor_12_over>, </Hand/Middle_distal/Guides/Middle_extensor_13>, </Hand/Middle_distal/Guides/Middle_extensor_14>]
+            rel mjc:sideSites = [</Hand/Stand/Guides/Middle_extensor_3_side>, </Hand/Palm/Guides/Middle_extensor_6_side>, </Hand/Middle_proximal/Guides/Middle_extensor_9_side>, </Hand/Middle_middle/Guides/Middle_extensor_12_side>]
+            int[] mjc:sideSites:indices = [-1, -1, 0, -1, -1, 1, -1, -1, 2, -1, -1, 3, -1, -1]
+            float tau:tendon:area = 4.488e-06
+            rel material:binding = </Hand/Materials/Tendon>
+        }
+        def MjcTendon "Middle_lumbrical" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            uniform token mjc:type = "spatial"
+            rel mjc:path = [</Hand/Palm/Guides/Middle_lumbrical_1>, </Hand/Palm/Guides/Middle_lumbrical_2>, </Hand/Middle_proximal/Guides/Middle_lumbrical_3>, </Hand/Middle_proximal/Guides/Middle_lumbrical_4>, </Hand/Middle_proximal/Guides/Middle_lumbrical_5_over>, </Hand/Middle_middle/Guides/Middle_lumbrical_6>, </Hand/Middle_middle/Guides/Middle_lumbrical_7>, </Hand/Middle_middle/Guides/Middle_lumbrical_8_over>, </Hand/Middle_distal/Guides/Middle_lumbrical_9>, </Hand/Middle_distal/Guides/Middle_lumbrical_10>]
+            rel mjc:sideSites = [</Hand/Middle_proximal/Guides/Middle_lumbrical_5_side>, </Hand/Middle_middle/Guides/Middle_lumbrical_8_side>]
+            int[] mjc:sideSites:indices = [-1, -1, -1, -1, 0, -1, -1, 1, -1, -1]
+            float tau:tendon:area = 3.366e-06
+            float tau:muscle:volume = 7.85344e-07
+            float tau:muscle:tendonLength = 0.0720261
+            rel material:binding = </Hand/Materials/Muscle>
+        }
+        def MjcTendon "Middle_thumbward_interosseous" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            uniform token mjc:type = "spatial"
+            rel mjc:path = [</Hand/Palm/Guides/Middle_thumbward_interosseous_1>, </Hand/Palm/Guides/Middle_thumbward_interosseous_2>, </Hand/Middle_proximal/Guides/Middle_thumbward_interosseous_3>]
+            float tau:tendon:area = 4.488e-06
+            float tau:muscle:volume = 1.4585e-06
+            float tau:muscle:tendonLength = 0.0180065
+            rel material:binding = </Hand/Materials/Muscle>
+        }
+        def MjcTendon "Middle_littleward_interosseous" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            uniform token mjc:type = "spatial"
+            rel mjc:path = [</Hand/Palm/Guides/Middle_littleward_interosseous_1>, </Hand/Palm/Guides/Middle_littleward_interosseous_2>, </Hand/Middle_proximal/Guides/Middle_littleward_interosseous_3>]
+            float tau:tendon:area = 4.488e-06
+            float tau:muscle:volume = 1.23411e-06
+            float tau:muscle:tendonLength = 0.0180065
+            rel material:binding = </Hand/Materials/Muscle>
+        }
+        def MjcTendon "Ring_deep_flexor" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            uniform token mjc:type = "spatial"
+            rel mjc:path = [</Hand/Stand/Guides/Ring_deep_flexor_1>, </Hand/Stand/Guides/Ring_deep_flexor_2>, </Hand/Palm/Guides/Ring_deep_flexor_3>, </Hand/Palm/Guides/Ring_deep_flexor_4>, </Hand/Ring_proximal/Guides/Ring_deep_flexor_5>, </Hand/Ring_proximal/Guides/Ring_deep_flexor_6>, </Hand/Ring_middle/Guides/Ring_deep_flexor_7>, </Hand/Ring_middle/Guides/Ring_deep_flexor_8>, </Hand/Ring_distal/Guides/Ring_deep_flexor_9>, </Hand/Ring_distal/Guides/Ring_deep_flexor_10>]
+            float tau:tendon:area = 1.102e-05
+            rel material:binding = </Hand/Materials/Tendon>
+        }
+        def MjcTendon "Ring_surface_flexor" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            uniform token mjc:type = "spatial"
+            rel mjc:path = [</Hand/Stand/Guides/Ring_surface_flexor_1>, </Hand/Stand/Guides/Ring_surface_flexor_2>, </Hand/Palm/Guides/Ring_surface_flexor_3>, </Hand/Palm/Guides/Ring_surface_flexor_4>, </Hand/Ring_proximal/Guides/Ring_surface_flexor_5>, </Hand/Ring_proximal/Guides/Ring_surface_flexor_6>, </Hand/Ring_middle/Guides/Ring_surface_flexor_7>, </Hand/Ring_middle/Guides/Ring_surface_flexor_8>]
+            float tau:tendon:area = 8.32e-06
+            rel material:binding = </Hand/Materials/Tendon>
+        }
+        def MjcTendon "Ring_extensor" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            uniform token mjc:type = "spatial"
+            rel mjc:path = [</Hand/Stand/Guides/Ring_extensor_1>, </Hand/Stand/Guides/Ring_extensor_2>, </Hand/Stand/Guides/Ring_extensor_3_over>, </Hand/Palm/Guides/Ring_extensor_4>, </Hand/Palm/Guides/Ring_extensor_5>, </Hand/Palm/Guides/Ring_extensor_6_over>, </Hand/Ring_proximal/Guides/Ring_extensor_7>, </Hand/Ring_proximal/Guides/Ring_extensor_8>, </Hand/Ring_proximal/Guides/Ring_extensor_9_over>, </Hand/Ring_middle/Guides/Ring_extensor_10>, </Hand/Ring_middle/Guides/Ring_extensor_11>, </Hand/Ring_middle/Guides/Ring_extensor_12_over>, </Hand/Ring_distal/Guides/Ring_extensor_13>, </Hand/Ring_distal/Guides/Ring_extensor_14>]
+            rel mjc:sideSites = [</Hand/Stand/Guides/Ring_extensor_3_side>, </Hand/Palm/Guides/Ring_extensor_6_side>, </Hand/Ring_proximal/Guides/Ring_extensor_9_side>, </Hand/Ring_middle/Guides/Ring_extensor_12_side>]
+            int[] mjc:sideSites:indices = [-1, -1, 0, -1, -1, 1, -1, -1, 2, -1, -1, 3, -1, -1]
+            float tau:tendon:area = 4.16e-06
+            rel material:binding = </Hand/Materials/Tendon>
+        }
+        def MjcTendon "Ring_lumbrical" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            uniform token mjc:type = "spatial"
+            rel mjc:path = [</Hand/Palm/Guides/Ring_lumbrical_1>, </Hand/Palm/Guides/Ring_lumbrical_2>, </Hand/Ring_proximal/Guides/Ring_lumbrical_3>, </Hand/Ring_proximal/Guides/Ring_lumbrical_4>, </Hand/Ring_proximal/Guides/Ring_lumbrical_5_over>, </Hand/Ring_middle/Guides/Ring_lumbrical_6>, </Hand/Ring_middle/Guides/Ring_lumbrical_7>, </Hand/Ring_middle/Guides/Ring_lumbrical_8_over>, </Hand/Ring_distal/Guides/Ring_lumbrical_9>, </Hand/Ring_distal/Guides/Ring_lumbrical_10>]
+            rel mjc:sideSites = [</Hand/Ring_proximal/Guides/Ring_lumbrical_5_side>, </Hand/Ring_middle/Guides/Ring_lumbrical_8_side>]
+            int[] mjc:sideSites:indices = [-1, -1, -1, -1, 0, -1, -1, 1, -1, -1]
+            float tau:tendon:area = 3.12e-06
+            float tau:muscle:volume = 7.27979e-07
+            float tau:muscle:tendonLength = 0.0693457
+            rel material:binding = </Hand/Materials/Muscle>
+        }
+        def MjcTendon "Ring_thumbward_interosseous" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            uniform token mjc:type = "spatial"
+            rel mjc:path = [</Hand/Palm/Guides/Ring_thumbward_interosseous_1>, </Hand/Palm/Guides/Ring_thumbward_interosseous_2>, </Hand/Ring_proximal/Guides/Ring_thumbward_interosseous_3>]
+            float tau:tendon:area = 4.16e-06
+            float tau:muscle:volume = 1.35196e-06
+            float tau:muscle:tendonLength = 0.0173364
+            rel material:binding = </Hand/Materials/Muscle>
+        }
+        def MjcTendon "Ring_littleward_interosseous" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            uniform token mjc:type = "spatial"
+            rel mjc:path = [</Hand/Palm/Guides/Ring_littleward_interosseous_1>, </Hand/Palm/Guides/Ring_littleward_interosseous_2>, </Hand/Ring_proximal/Guides/Ring_littleward_interosseous_3>]
+            float tau:tendon:area = 4.16e-06
+            float tau:muscle:volume = 1.14397e-06
+            float tau:muscle:tendonLength = 0.0173364
+            rel material:binding = </Hand/Materials/Muscle>
+        }
+        def MjcTendon "Little_deep_flexor" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            uniform token mjc:type = "spatial"
+            rel mjc:path = [</Hand/Stand/Guides/Little_deep_flexor_1>, </Hand/Stand/Guides/Little_deep_flexor_2>, </Hand/Palm/Guides/Little_deep_flexor_3>, </Hand/Palm/Guides/Little_deep_flexor_4>, </Hand/Little_proximal/Guides/Little_deep_flexor_5>, </Hand/Little_proximal/Guides/Little_deep_flexor_6>, </Hand/Little_middle/Guides/Little_deep_flexor_7>, </Hand/Little_middle/Guides/Little_deep_flexor_8>, </Hand/Little_distal/Guides/Little_deep_flexor_9>, </Hand/Little_distal/Guides/Little_deep_flexor_10>]
+            float tau:tendon:area = 8.724e-06
+            rel material:binding = </Hand/Materials/Tendon>
+        }
+        def MjcTendon "Little_surface_flexor" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            uniform token mjc:type = "spatial"
+            rel mjc:path = [</Hand/Stand/Guides/Little_surface_flexor_1>, </Hand/Stand/Guides/Little_surface_flexor_2>, </Hand/Palm/Guides/Little_surface_flexor_3>, </Hand/Palm/Guides/Little_surface_flexor_4>, </Hand/Little_proximal/Guides/Little_surface_flexor_5>, </Hand/Little_proximal/Guides/Little_surface_flexor_6>, </Hand/Little_middle/Guides/Little_surface_flexor_7>, </Hand/Little_middle/Guides/Little_surface_flexor_8>]
+            float tau:tendon:area = 6.584e-06
+            rel material:binding = </Hand/Materials/Tendon>
+        }
+        def MjcTendon "Little_extensor" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            uniform token mjc:type = "spatial"
+            rel mjc:path = [</Hand/Stand/Guides/Little_extensor_1>, </Hand/Stand/Guides/Little_extensor_2>, </Hand/Stand/Guides/Little_extensor_3_over>, </Hand/Palm/Guides/Little_extensor_4>, </Hand/Palm/Guides/Little_extensor_5>, </Hand/Palm/Guides/Little_extensor_6_over>, </Hand/Little_proximal/Guides/Little_extensor_7>, </Hand/Little_proximal/Guides/Little_extensor_8>, </Hand/Little_proximal/Guides/Little_extensor_9_over>, </Hand/Little_middle/Guides/Little_extensor_10>, </Hand/Little_middle/Guides/Little_extensor_11>, </Hand/Little_middle/Guides/Little_extensor_12_over>, </Hand/Little_distal/Guides/Little_extensor_13>, </Hand/Little_distal/Guides/Little_extensor_14>]
+            rel mjc:sideSites = [</Hand/Stand/Guides/Little_extensor_3_side>, </Hand/Palm/Guides/Little_extensor_6_side>, </Hand/Little_proximal/Guides/Little_extensor_9_side>, </Hand/Little_middle/Guides/Little_extensor_12_side>]
+            int[] mjc:sideSites:indices = [-1, -1, 0, -1, -1, 1, -1, -1, 2, -1, -1, 3, -1, -1]
+            float tau:tendon:area = 3.292e-06
+            rel material:binding = </Hand/Materials/Tendon>
+        }
+        def MjcTendon "Little_lumbrical" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            uniform token mjc:type = "spatial"
+            rel mjc:path = [</Hand/Palm/Guides/Little_lumbrical_1>, </Hand/Palm/Guides/Little_lumbrical_2>, </Hand/Little_proximal/Guides/Little_lumbrical_3>, </Hand/Little_proximal/Guides/Little_lumbrical_4>, </Hand/Little_proximal/Guides/Little_lumbrical_5_over>, </Hand/Little_middle/Guides/Little_lumbrical_6>, </Hand/Little_middle/Guides/Little_lumbrical_7>, </Hand/Little_middle/Guides/Little_lumbrical_8_over>, </Hand/Little_distal/Guides/Little_lumbrical_9>, </Hand/Little_distal/Guides/Little_lumbrical_10>]
+            rel mjc:sideSites = [</Hand/Little_proximal/Guides/Little_lumbrical_5_side>, </Hand/Little_middle/Guides/Little_lumbrical_8_side>]
+            int[] mjc:sideSites:indices = [-1, -1, -1, -1, 0, -1, -1, 1, -1, -1]
+            float tau:tendon:area = 2.469e-06
+            float tau:muscle:volume = 5.76119e-07
+            float tau:muscle:tendonLength = 0.0616902
+            rel material:binding = </Hand/Materials/Muscle>
+        }
+        def MjcTendon "Little_thumbward_interosseous" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            uniform token mjc:type = "spatial"
+            rel mjc:path = [</Hand/Palm/Guides/Little_thumbward_interosseous_1>, </Hand/Palm/Guides/Little_thumbward_interosseous_2>, </Hand/Little_proximal/Guides/Little_thumbward_interosseous_3>]
+            float tau:tendon:area = 3.292e-06
+            float tau:muscle:volume = 1.06993e-06
+            float tau:muscle:tendonLength = 0.0154225
+            rel material:binding = </Hand/Materials/Muscle>
+        }
+        def MjcTendon "Little_littleward_interosseous" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            uniform token mjc:type = "spatial"
+            rel mjc:path = [</Hand/Palm/Guides/Little_littleward_interosseous_1>, </Hand/Palm/Guides/Little_littleward_interosseous_2>, </Hand/Little_proximal/Guides/Little_littleward_interosseous_3>]
+            float tau:tendon:area = 3.292e-06
+            float tau:muscle:volume = 9.05329e-07
+            float tau:muscle:tendonLength = 0.0154225
+            rel material:binding = </Hand/Materials/Muscle>
+        }
+        def MjcTendon "Thumb_flexor" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            uniform token mjc:type = "spatial"
+            rel mjc:path = [</Hand/Stand/Guides/Thumb_flexor_1>, </Hand/Stand/Guides/Thumb_flexor_2>, </Hand/Palm/Guides/Thumb_flexor_3>, </Hand/Palm/Guides/Thumb_flexor_4>, </Hand/Thumb_metacarpal/Guides/Thumb_flexor_5>, </Hand/Thumb_metacarpal/Guides/Thumb_flexor_6>, </Hand/Thumb_proximal/Guides/Thumb_flexor_7>, </Hand/Thumb_proximal/Guides/Thumb_flexor_8>, </Hand/Thumb_distal/Guides/Thumb_flexor_9>, </Hand/Thumb_distal/Guides/Thumb_flexor_10>]
+            float tau:tendon:area = 7e-06
+            rel material:binding = </Hand/Materials/Tendon>
+        }
+        def MjcTendon "Thumb_extensor_long" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            uniform token mjc:type = "spatial"
+            rel mjc:path = [</Hand/Stand/Guides/Thumb_extensor_long_1>, </Hand/Stand/Guides/Thumb_extensor_long_2>, </Hand/Stand/Guides/Thumb_extensor_long_3_over>, </Hand/Palm/Guides/Thumb_extensor_long_4>, </Hand/Palm/Guides/Thumb_extensor_long_5>, </Hand/Palm/Guides/Thumb_extensor_long_6_over>, </Hand/Thumb_metacarpal/Guides/Thumb_extensor_long_7>, </Hand/Thumb_metacarpal/Guides/Thumb_extensor_long_8>, </Hand/Thumb_metacarpal/Guides/Thumb_extensor_long_9_over>, </Hand/Thumb_proximal/Guides/Thumb_extensor_long_10>, </Hand/Thumb_proximal/Guides/Thumb_extensor_long_11>, </Hand/Thumb_proximal/Guides/Thumb_extensor_long_12_over>, </Hand/Thumb_distal/Guides/Thumb_extensor_long_13>, </Hand/Thumb_distal/Guides/Thumb_extensor_long_14>]
+            rel mjc:sideSites = [</Hand/Stand/Guides/Thumb_extensor_long_3_side>, </Hand/Palm/Guides/Thumb_extensor_long_6_side>, </Hand/Thumb_metacarpal/Guides/Thumb_extensor_long_9_side>, </Hand/Thumb_proximal/Guides/Thumb_extensor_long_12_side>]
+            int[] mjc:sideSites:indices = [-1, -1, 0, -1, -1, 1, -1, -1, 2, -1, -1, 3, -1, -1]
+            float tau:tendon:area = 4.9e-06
+            rel material:binding = </Hand/Materials/Tendon>
+        }
+        def MjcTendon "Thumb_extensor_short" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            uniform token mjc:type = "spatial"
+            rel mjc:path = [</Hand/Stand/Guides/Thumb_extensor_short_1>, </Hand/Stand/Guides/Thumb_extensor_short_2>, </Hand/Palm/Guides/Thumb_extensor_short_3>, </Hand/Palm/Guides/Thumb_extensor_short_4>, </Hand/Palm/Guides/Thumb_extensor_short_5_over>, </Hand/Thumb_metacarpal/Guides/Thumb_extensor_short_6>, </Hand/Thumb_metacarpal/Guides/Thumb_extensor_short_7>, </Hand/Thumb_metacarpal/Guides/Thumb_extensor_short_8_over>, </Hand/Thumb_proximal/Guides/Thumb_extensor_short_9>]
+            rel mjc:sideSites = [</Hand/Palm/Guides/Thumb_extensor_short_5_side>, </Hand/Thumb_metacarpal/Guides/Thumb_extensor_short_8_side>]
+            int[] mjc:sideSites:indices = [-1, -1, -1, -1, 0, -1, -1, 1, -1]
+            float tau:tendon:area = 3.5e-06
+            rel material:binding = </Hand/Materials/Tendon>
+        }
+        def MjcTendon "Thumb_abductor_long" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            uniform token mjc:type = "spatial"
+            rel mjc:path = [</Hand/Stand/Guides/Thumb_abductor_long_1>, </Hand/Stand/Guides/Thumb_abductor_long_2>, </Hand/Palm/Guides/Thumb_abductor_long_3>, </Hand/Thumb_metacarpal/Guides/Thumb_abductor_long_4>]
+            float tau:tendon:area = 7e-06
+            rel material:binding = </Hand/Materials/Tendon>
+        }
+        def MjcTendon "Thumb_abductor_short" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            uniform token mjc:type = "spatial"
+            rel mjc:path = [</Hand/Palm/Guides/Thumb_abductor_short_1>, </Hand/Thumb_metacarpal/Guides/Thumb_abductor_short_2>, </Hand/Thumb_proximal/Guides/Thumb_abductor_short_3>]
+            float tau:tendon:area = 4.2e-06
+            float tau:muscle:volume = 2.2e-06
+            float tau:muscle:tendonLength = 0.012
+            rel material:binding = </Hand/Materials/Muscle>
+        }
+        def MjcTendon "Thumb_opposer" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            uniform token mjc:type = "spatial"
+            rel mjc:path = [</Hand/Palm/Guides/Thumb_opposer_1>, </Hand/Thumb_metacarpal/Guides/Thumb_opposer_2>]
+            float tau:tendon:area = 4.2e-06
+            float tau:muscle:volume = 2.4e-06
+            float tau:muscle:tendonLength = 0.005
+            rel material:binding = </Hand/Materials/Muscle>
+        }
+        def MjcTendon "Thumb_adductor" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            uniform token mjc:type = "spatial"
+            rel mjc:path = [</Hand/Palm/Guides/Thumb_adductor_1>, </Hand/Thumb_proximal/Guides/Thumb_adductor_2>]
+            float tau:tendon:area = 5.6e-06
+            float tau:muscle:volume = 2.6e-06
+            float tau:muscle:tendonLength = 0.008
+            rel material:binding = </Hand/Materials/Muscle>
+        }
+        def MjcTendon "Wrist_flexor_thumbward" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            uniform token mjc:type = "spatial"
+            rel mjc:path = [</Hand/Stand/Guides/Wrist_flexor_thumbward_1>, </Hand/Stand/Guides/Wrist_flexor_thumbward_2>, </Hand/Palm/Guides/Wrist_flexor_thumbward_3>, </Hand/Palm/Guides/Wrist_flexor_thumbward_4>]
+            float tau:tendon:area = 1.53e-05
+            rel material:binding = </Hand/Materials/Tendon>
+        }
+        def MjcTendon "Wrist_flexor_littleward" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            uniform token mjc:type = "spatial"
+            rel mjc:path = [</Hand/Stand/Guides/Wrist_flexor_littleward_1>, </Hand/Stand/Guides/Wrist_flexor_littleward_2>, </Hand/Palm/Guides/Wrist_flexor_littleward_3>, </Hand/Palm/Guides/Wrist_flexor_littleward_4>]
+            float tau:tendon:area = 1.53e-05
+            rel material:binding = </Hand/Materials/Tendon>
+        }
+        def MjcTendon "Wrist_extensor_long" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            uniform token mjc:type = "spatial"
+            rel mjc:path = [</Hand/Stand/Guides/Wrist_extensor_long_1>, </Hand/Stand/Guides/Wrist_extensor_long_2>, </Hand/Stand/Guides/Wrist_extensor_long_3_over>, </Hand/Palm/Guides/Wrist_extensor_long_4>, </Hand/Palm/Guides/Wrist_extensor_long_5>]
+            rel mjc:sideSites = [</Hand/Stand/Guides/Wrist_extensor_long_3_side>]
+            int[] mjc:sideSites:indices = [-1, -1, 0, -1, -1]
+            float tau:tendon:area = 1.53e-05
+            rel material:binding = </Hand/Materials/Tendon>
+        }
+        def MjcTendon "Wrist_extensor_short" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            uniform token mjc:type = "spatial"
+            rel mjc:path = [</Hand/Stand/Guides/Wrist_extensor_short_1>, </Hand/Stand/Guides/Wrist_extensor_short_2>, </Hand/Stand/Guides/Wrist_extensor_short_3_over>, </Hand/Palm/Guides/Wrist_extensor_short_4>, </Hand/Palm/Guides/Wrist_extensor_short_5>]
+            rel mjc:sideSites = [</Hand/Stand/Guides/Wrist_extensor_short_3_side>]
+            int[] mjc:sideSites:indices = [-1, -1, 0, -1, -1]
+            float tau:tendon:area = 1.53e-05
+            rel material:binding = </Hand/Materials/Tendon>
+        }
+        def MjcTendon "Wrist_extensor_littleward" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            uniform token mjc:type = "spatial"
+            rel mjc:path = [</Hand/Stand/Guides/Wrist_extensor_littleward_1>, </Hand/Stand/Guides/Wrist_extensor_littleward_2>, </Hand/Stand/Guides/Wrist_extensor_littleward_3_over>, </Hand/Palm/Guides/Wrist_extensor_littleward_4>, </Hand/Palm/Guides/Wrist_extensor_littleward_5>]
+            rel mjc:sideSites = [</Hand/Stand/Guides/Wrist_extensor_littleward_3_side>]
+            int[] mjc:sideSites:indices = [-1, -1, 0, -1, -1]
+            float tau:tendon:area = 1.53e-05
+            rel material:binding = </Hand/Materials/Tendon>
+        }
+    }
+
+    # Each pulls on its tendon with a force in newtons.
+    def Scope "Pulls"
+    {
+        def MjcActuator "Index_deep_flexor"
+        {
+            rel mjc:target = </Hand/Tendons/Index_deep_flexor>
+            uniform double[] mjc:gear = [-1, 0, 0, 0, 0, 0]
+            uniform token mjc:ctrlLimited = "true"
+            uniform double mjc:ctrlRange:min = 0
+            uniform double mjc:ctrlRange:max = 68.3
+        }
+        def MjcActuator "Index_surface_flexor"
+        {
+            rel mjc:target = </Hand/Tendons/Index_surface_flexor>
+            uniform double[] mjc:gear = [-1, 0, 0, 0, 0, 0]
+            uniform token mjc:ctrlLimited = "true"
+            uniform double mjc:ctrlRange:min = 0
+            uniform double mjc:ctrlRange:max = 61.2
+        }
+        def MjcActuator "Index_extensor"
+        {
+            rel mjc:target = </Hand/Tendons/Index_extensor>
+            uniform double[] mjc:gear = [-1, 0, 0, 0, 0, 0]
+            uniform token mjc:ctrlLimited = "true"
+            uniform double mjc:ctrlRange:min = 0
+            uniform double mjc:ctrlRange:max = 18.3
+        }
+        def MjcActuator "Index_lumbrical"
+        {
+            rel mjc:target = </Hand/Tendons/Index_lumbrical>
+            uniform double[] mjc:gear = [-1, 0, 0, 0, 0, 0]
+            uniform token mjc:ctrlLimited = "true"
+            uniform double mjc:ctrlRange:min = 0
+            uniform double mjc:ctrlRange:max = 6
+        }
+        def MjcActuator "Index_thumbward_interosseous"
+        {
+            rel mjc:target = </Hand/Tendons/Index_thumbward_interosseous>
+            uniform double[] mjc:gear = [-1, 0, 0, 0, 0, 0]
+            uniform token mjc:ctrlLimited = "true"
+            uniform double mjc:ctrlRange:min = 0
+            uniform double mjc:ctrlRange:max = 25
+        }
+        def MjcActuator "Index_littleward_interosseous"
+        {
+            rel mjc:target = </Hand/Tendons/Index_littleward_interosseous>
+            uniform double[] mjc:gear = [-1, 0, 0, 0, 0, 0]
+            uniform token mjc:ctrlLimited = "true"
+            uniform double mjc:ctrlRange:min = 0
+            uniform double mjc:ctrlRange:max = 20
+        }
+        def MjcActuator "Middle_deep_flexor"
+        {
+            rel mjc:target = </Hand/Tendons/Middle_deep_flexor>
+            uniform double[] mjc:gear = [-1, 0, 0, 0, 0, 0]
+            uniform token mjc:ctrlLimited = "true"
+            uniform double mjc:ctrlRange:min = 0
+            uniform double mjc:ctrlRange:max = 81.7
+        }
+        def MjcActuator "Middle_surface_flexor"
+        {
+            rel mjc:target = </Hand/Tendons/Middle_surface_flexor>
+            uniform double[] mjc:gear = [-1, 0, 0, 0, 0, 0]
+            uniform token mjc:ctrlLimited = "true"
+            uniform double mjc:ctrlRange:min = 0
+            uniform double mjc:ctrlRange:max = 91
+        }
+        def MjcActuator "Middle_extensor"
+        {
+            rel mjc:target = </Hand/Tendons/Middle_extensor>
+            uniform double[] mjc:gear = [-1, 0, 0, 0, 0, 0]
+            uniform token mjc:ctrlLimited = "true"
+            uniform double mjc:ctrlRange:min = 0
+            uniform double mjc:ctrlRange:max = 35.3
+        }
+        def MjcActuator "Middle_lumbrical"
+        {
+            rel mjc:target = </Hand/Tendons/Middle_lumbrical>
+            uniform double[] mjc:gear = [-1, 0, 0, 0, 0, 0]
+            uniform token mjc:ctrlLimited = "true"
+            uniform double mjc:ctrlRange:min = 0
+            uniform double mjc:ctrlRange:max = 6.35525
+        }
+        def MjcActuator "Middle_thumbward_interosseous"
+        {
+            rel mjc:target = </Hand/Tendons/Middle_thumbward_interosseous>
+            uniform double[] mjc:gear = [-1, 0, 0, 0, 0, 0]
+            uniform token mjc:ctrlLimited = "true"
+            uniform double mjc:ctrlRange:min = 0
+            uniform double mjc:ctrlRange:max = 26.4802
+        }
+        def MjcActuator "Middle_littleward_interosseous"
+        {
+            rel mjc:target = </Hand/Tendons/Middle_littleward_interosseous>
+            uniform double[] mjc:gear = [-1, 0, 0, 0, 0, 0]
+            uniform token mjc:ctrlLimited = "true"
+            uniform double mjc:ctrlRange:min = 0
+            uniform double mjc:ctrlRange:max = 21.1842
+        }
+        def MjcActuator "Ring_deep_flexor"
+        {
+            rel mjc:target = </Hand/Tendons/Ring_deep_flexor>
+            uniform double[] mjc:gear = [-1, 0, 0, 0, 0, 0]
+            uniform token mjc:ctrlLimited = "true"
+            uniform double mjc:ctrlRange:min = 0
+            uniform double mjc:ctrlRange:max = 64.1
+        }
+        def MjcActuator "Ring_surface_flexor"
+        {
+            rel mjc:target = </Hand/Tendons/Ring_surface_flexor>
+            uniform double[] mjc:gear = [-1, 0, 0, 0, 0, 0]
+            uniform token mjc:ctrlLimited = "true"
+            uniform double mjc:ctrlRange:min = 0
+            uniform double mjc:ctrlRange:max = 57.9
+        }
+        def MjcActuator "Ring_extensor"
+        {
+            rel mjc:target = </Hand/Tendons/Ring_extensor>
+            uniform double[] mjc:gear = [-1, 0, 0, 0, 0, 0]
+            uniform token mjc:ctrlLimited = "true"
+            uniform double mjc:ctrlRange:min = 0
+            uniform double mjc:ctrlRange:max = 34
+        }
+        def MjcActuator "Ring_lumbrical"
+        {
+            rel mjc:target = </Hand/Tendons/Ring_lumbrical>
+            uniform double[] mjc:gear = [-1, 0, 0, 0, 0, 0]
+            uniform token mjc:ctrlLimited = "true"
+            uniform double mjc:ctrlRange:min = 0
+            uniform double mjc:ctrlRange:max = 6.11873
+        }
+        def MjcActuator "Ring_thumbward_interosseous"
+        {
+            rel mjc:target = </Hand/Tendons/Ring_thumbward_interosseous>
+            uniform double[] mjc:gear = [-1, 0, 0, 0, 0, 0]
+            uniform token mjc:ctrlLimited = "true"
+            uniform double mjc:ctrlRange:min = 0
+            uniform double mjc:ctrlRange:max = 25.4947
+        }
+        def MjcActuator "Ring_littleward_interosseous"
+        {
+            rel mjc:target = </Hand/Tendons/Ring_littleward_interosseous>
+            uniform double[] mjc:gear = [-1, 0, 0, 0, 0, 0]
+            uniform token mjc:ctrlLimited = "true"
+            uniform double mjc:ctrlRange:min = 0
+            uniform double mjc:ctrlRange:max = 20.3958
+        }
+        def MjcActuator "Little_deep_flexor"
+        {
+            rel mjc:target = </Hand/Tendons/Little_deep_flexor>
+            uniform double[] mjc:gear = [-1, 0, 0, 0, 0, 0]
+            uniform token mjc:ctrlLimited = "true"
+            uniform double mjc:ctrlRange:min = 0
+            uniform double mjc:ctrlRange:max = 79.7
+        }
+        def MjcActuator "Little_surface_flexor"
+        {
+            rel mjc:target = </Hand/Tendons/Little_surface_flexor>
+            uniform double[] mjc:gear = [-1, 0, 0, 0, 0, 0]
+            uniform token mjc:ctrlLimited = "true"
+            uniform double mjc:ctrlRange:min = 0
+            uniform double mjc:ctrlRange:max = 16.5
+        }
+        def MjcActuator "Little_extensor"
+        {
+            rel mjc:target = </Hand/Tendons/Little_extensor>
+            uniform double[] mjc:gear = [-1, 0, 0, 0, 0, 0]
+            uniform token mjc:ctrlLimited = "true"
+            uniform double mjc:ctrlRange:min = 0
+            uniform double mjc:ctrlRange:max = 13.1
+        }
+        def MjcActuator "Little_lumbrical"
+        {
+            rel mjc:target = </Hand/Tendons/Little_lumbrical>
+            uniform double[] mjc:gear = [-1, 0, 0, 0, 0, 0]
+            uniform token mjc:ctrlLimited = "true"
+            uniform double mjc:ctrlRange:min = 0
+            uniform double mjc:ctrlRange:max = 5.44325
+        }
+        def MjcActuator "Little_thumbward_interosseous"
+        {
+            rel mjc:target = </Hand/Tendons/Little_thumbward_interosseous>
+            uniform double[] mjc:gear = [-1, 0, 0, 0, 0, 0]
+            uniform token mjc:ctrlLimited = "true"
+            uniform double mjc:ctrlRange:min = 0
+            uniform double mjc:ctrlRange:max = 22.6802
+        }
+        def MjcActuator "Little_littleward_interosseous"
+        {
+            rel mjc:target = </Hand/Tendons/Little_littleward_interosseous>
+            uniform double[] mjc:gear = [-1, 0, 0, 0, 0, 0]
+            uniform token mjc:ctrlLimited = "true"
+            uniform double mjc:ctrlRange:min = 0
+            uniform double mjc:ctrlRange:max = 18.1442
+        }
+        def MjcActuator "Thumb_flexor"
+        {
+            rel mjc:target = </Hand/Tendons/Thumb_flexor>
+            uniform double[] mjc:gear = [-1, 0, 0, 0, 0, 0]
+            uniform token mjc:ctrlLimited = "true"
+            uniform double mjc:ctrlRange:min = 0
+            uniform double mjc:ctrlRange:max = 77.2
+        }
+        def MjcActuator "Thumb_extensor_long"
+        {
+            rel mjc:target = </Hand/Tendons/Thumb_extensor_long>
+            uniform double[] mjc:gear = [-1, 0, 0, 0, 0, 0]
+            uniform token mjc:ctrlLimited = "true"
+            uniform double mjc:ctrlRange:min = 0
+            uniform double mjc:ctrlRange:max = 39.5
+        }
+        def MjcActuator "Thumb_extensor_short"
+        {
+            rel mjc:target = </Hand/Tendons/Thumb_extensor_short>
+            uniform double[] mjc:gear = [-1, 0, 0, 0, 0, 0]
+            uniform token mjc:ctrlLimited = "true"
+            uniform double mjc:ctrlRange:min = 0
+            uniform double mjc:ctrlRange:max = 14.2
+        }
+        def MjcActuator "Thumb_abductor_long"
+        {
+            rel mjc:target = </Hand/Tendons/Thumb_abductor_long>
+            uniform double[] mjc:gear = [-1, 0, 0, 0, 0, 0]
+            uniform token mjc:ctrlLimited = "true"
+            uniform double mjc:ctrlRange:min = 0
+            uniform double mjc:ctrlRange:max = 59.5
+        }
+        def MjcActuator "Thumb_abductor_short"
+        {
+            rel mjc:target = </Hand/Tendons/Thumb_abductor_short>
+            uniform double[] mjc:gear = [-1, 0, 0, 0, 0, 0]
+            uniform token mjc:ctrlLimited = "true"
+            uniform double mjc:ctrlRange:min = 0
+            uniform double mjc:ctrlRange:max = 25
+        }
+        def MjcActuator "Thumb_opposer"
+        {
+            rel mjc:target = </Hand/Tendons/Thumb_opposer>
+            uniform double[] mjc:gear = [-1, 0, 0, 0, 0, 0]
+            uniform token mjc:ctrlLimited = "true"
+            uniform double mjc:ctrlRange:min = 0
+            uniform double mjc:ctrlRange:max = 35
+        }
+        def MjcActuator "Thumb_adductor"
+        {
+            rel mjc:target = </Hand/Tendons/Thumb_adductor>
+            uniform double[] mjc:gear = [-1, 0, 0, 0, 0, 0]
+            uniform token mjc:ctrlLimited = "true"
+            uniform double mjc:ctrlRange:min = 0
+            uniform double mjc:ctrlRange:max = 45
+        }
+        def MjcActuator "Wrist_flexor_thumbward"
+        {
+            rel mjc:target = </Hand/Tendons/Wrist_flexor_thumbward>
+            uniform double[] mjc:gear = [-1, 0, 0, 0, 0, 0]
+            uniform token mjc:ctrlLimited = "true"
+            uniform double mjc:ctrlRange:min = 0
+            uniform double mjc:ctrlRange:max = 74
+        }
+        def MjcActuator "Wrist_flexor_littleward"
+        {
+            rel mjc:target = </Hand/Tendons/Wrist_flexor_littleward>
+            uniform double[] mjc:gear = [-1, 0, 0, 0, 0, 0]
+            uniform token mjc:ctrlLimited = "true"
+            uniform double mjc:ctrlRange:min = 0
+            uniform double mjc:ctrlRange:max = 128.9
+        }
+        def MjcActuator "Wrist_extensor_long"
+        {
+            rel mjc:target = </Hand/Tendons/Wrist_extensor_long>
+            uniform double[] mjc:gear = [-1, 0, 0, 0, 0, 0]
+            uniform token mjc:ctrlLimited = "true"
+            uniform double mjc:ctrlRange:min = 0
+            uniform double mjc:ctrlRange:max = 304.9
+        }
+        def MjcActuator "Wrist_extensor_short"
+        {
+            rel mjc:target = </Hand/Tendons/Wrist_extensor_short>
+            uniform double[] mjc:gear = [-1, 0, 0, 0, 0, 0]
+            uniform token mjc:ctrlLimited = "true"
+            uniform double mjc:ctrlRange:min = 0
+            uniform double mjc:ctrlRange:max = 100.5
+        }
+        def MjcActuator "Wrist_extensor_littleward"
+        {
+            rel mjc:target = </Hand/Tendons/Wrist_extensor_littleward>
+            uniform double[] mjc:gear = [-1, 0, 0, 0, 0, 0]
+            uniform token mjc:ctrlLimited = "true"
+            uniform double mjc:ctrlRange:min = 0
+            uniform double mjc:ctrlRange:max = 93.2
+        }
+    }
+}

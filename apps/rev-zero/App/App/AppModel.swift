@@ -245,6 +245,7 @@ final class AppModel {
     @ObservationIgnored private var touched: (picture: Stills.Want, scene: ModelScene)?
     /// Time in the background, for all of them together.
     @ObservationIgnored let away = AwayWork()
+    @ObservationIgnored private(set) lazy var notices = Notices { [weak self] project, session in Task { await self?.open(fromNotice: project, session: session) } }
     @ObservationIgnored private(set) lazy var providers = Providers(
         hosted: HostedProvider(account: account), apple: AppleProvider(), downloaded: DownloadedProvider(library: deviceModels, host: language)
     )
@@ -255,7 +256,10 @@ final class AppModel {
     @ObservationIgnored private var filling: Task<Void, Never>?
     @ObservationIgnored private var fillingEngine: EngineHost?
 
-    init() { models.join(providers, content) }
+    init() {
+        models.join(providers, content)
+        _ = notices
+    }
 
     // MARK: - Life cycle
 
@@ -636,6 +640,23 @@ final class AppModel {
         TauPlace(project: TauPlace.id(of: project), name: project.name, cloud: TauCloud(account: account))
     }
 
+    /// Bring what others changed on GitHub into a project, open or not. Returns whether the person is asked about something.
+    func bring(_ news: Elsewhere, into id: UUID) async throws -> Bool {
+        await saved(id)
+        if let document = session(of: id)?.document {
+            let asks = try await document.keeper.bring(news)
+            await document.saveNow()
+            return asks
+        }
+        let keeper = VersionKeeper(of: id, in: store)
+        (keeper.author, keeper.signer) = ({ [account] in VersionAuthor(account) }, { [weak self] in self?.signer() ?? VersionSigner() })
+        keeper.works = { [weak self] project, files in await self?.tryOut(project, files) != nil }
+        defer { keeper.stop() }
+        let asks = try await keeper.bring(news)
+        await reload()
+        return asks
+    }
+
     /// Somebody signed in or out, or changed their mind about it.
     func syncAll() async {
         // Versions have the account's name in them, which older versions of the app did not keep.
@@ -953,6 +974,7 @@ final class AppModel {
 
     /// An assistant has nothing more to do. If the person is elsewhere, its project is put away and keeps only its answer.
     func cameToRest(_ session: AgentSession) {
+        tellOfRest(session)
         // What it did is one version, which does not wait for the next change.
         if let document = session.document {
             Task {
@@ -971,6 +993,8 @@ final class AppModel {
                 await document.settled()
                 await keep(document)
                 setAside(document)
+                // First, because from then on the list says how the project is.
+                relist(document.filed)
                 session.letGo(ofPlace: false)
                 await reload()
                 session.closing = nil
@@ -1280,7 +1304,8 @@ final class AppModel {
     /// Open the conversation at what the assistant just said. The card over the bar has then done its work, unless it
     /// holds something to act on.
     func showReply() {
-        messageToShow = agent.isWorking ? nil : document?.project.chat.last { $0.role != .person }?.id
+        // Work that stands still is at the end, with the button that lets it go on.
+        messageToShow = agent.isWorking || agent.wasLeftOpen ? nil : document?.project.chat.last { $0.role != .person }?.id
         panel = .conversation
         if !agent.isWorking, agent.problem == nil { agent.dismiss() }
     }

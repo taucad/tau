@@ -13,7 +13,6 @@ App/Agent/Permission.swift
 App/Agent/PlannedRequest.swift
 App/Agent/Providers.swift
 App/Agent/Questions.swift
-App/Agent/RoleBrief.swift
 App/Agent/Roster.swift
 App/Agent/Team.swift
 App/Agent/TeamMember.swift

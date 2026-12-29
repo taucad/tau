@@ -44,3 +44,7 @@ Proved in `wire.rs`: a stream that broke off is never a whole reply, only a fini
 ## D307: The core keeps what was said aloud
 
 `TalkedWords` takes the pieces of a conversation by voice and says what is being said now, what the person's newest words are, and what of it all becomes the request. The app holds the sound and the connection. Proved in `said.rs`: no word is lost or written down as somebody else's, and an empty piece never cuts in two what the other one says. On 20,000 made-up conversations it gave the same as the Swift code before it.
+
+## D308: The core tells an agent who does what
+
+`role_brief` writes it from the topology, which also decides which tools each role has. It gave the same words as the Swift code before it for every role in 960 topologies, the three that ship among them.

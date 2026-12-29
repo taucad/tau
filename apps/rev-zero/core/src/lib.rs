@@ -18,6 +18,7 @@
 
 mod adjust;
 mod books;
+mod briefs;
 mod bulk;
 mod circuit;
 mod codec;
@@ -68,6 +69,7 @@ mod version;
 mod wire;
 
 pub use adjust::*;
+pub use briefs::*;
 pub use command::*;
 pub use engine::*;
 pub use features::*;

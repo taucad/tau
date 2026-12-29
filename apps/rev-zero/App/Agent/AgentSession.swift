@@ -1330,7 +1330,7 @@ final class AgentSession {
             ) { [weak self] text in self?.write(text) }
         }
         return try await send(
-            Self.with(added, messages), to: pick, as: system(pack, pack.instructions + [AgentRole.coordinator.brief(in: AgentTopology.solo.rules)]),
+            Self.with(added, messages), to: pick, as: system(pack, pack.instructions + [roleBrief(topology: AgentTopology.solo.rules, role: AgentRole.coordinator.rawValue)]),
             with: .array(tools.map(\.definition) + TeamTool.alone)
         ) { [weak self] text in self?.write(text) }
     }
@@ -1409,7 +1409,7 @@ final class AgentSession {
         let named = isLead ? "lead" : role == .thread ? "workingThread" : role.name
         let own = pack.roles?[named] ?? pack.roles?[role.name]
         var words = (own?.blocks ?? []).filter(pack.instructions.indices.contains).map { pack.instructions[$0] }
-        words.append(role.brief(in: topology))
+        words.append(roleBrief(topology: topology, role: role.rawValue))
         words += own?.words ?? []
         if role != .coordinator { return words + [pack.teams?["tasks"]].compactMap(\.self) }
         let team = AgentTopology.allCases.first { $0.rules == topology }

@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# Runs a debug build in the simulator and photographs each screen in light and dark.
+# Runs a debug build in the simulator and photographs each screen in light, dark and large text.
 #
 # Usage: scripts/screens.sh <RevZero.app> <output directory> [part]
 #
-# A part is one of phone, dark, text (large text), room, use, speed, hard (hard use), work and ipad. CI takes them side
-# by side, each on its own Mac, where BRING_APP names a command that brings the app. A part that is mostly a list of
-# views can be shared out: phone-2-of-3 is every third view of phone, from the second. A new view needs only a place in
-# a list. `store` is not in `all`: it takes the App Store's pictures, in the two sizes that Apple asks for.
+# A part is one of phone, dark, text (large text), room, use, speed, hard (hard use), long (those three), work and ipad. CI
+# takes them side by side (scripts/parts.sh), each on its own Mac, where BRING_APP names a command that brings the app. A
+# part that is mostly a list of views can be shared out: phone-2-of-3 is every third view of phone, from the second. A new
+# view needs only a place in a list. Two parts are not in `all`: `store` takes the App Store's pictures, in the two sizes
+# that Apple asks for, and `named` the views in VIEWS.
 set -euo pipefail
 
 app="$1"
@@ -16,8 +17,8 @@ share=1 shares=1
 if [[ "$part" =~ ^(phone|dark|text|ipad)-([1-9])-of-([1-9])$ ]] && ((BASH_REMATCH[2] <= BASH_REMATCH[3])); then
   part="${BASH_REMATCH[1]}" share="${BASH_REMATCH[2]}" shares="${BASH_REMATCH[3]}"
 fi
-[[ "$part" =~ ^(all|phone|dark|text|room|use|speed|hard|work|ipad|store)$ ]] || { echo "There is no part called $part" >&2; exit 2; }
-wants() { [[ "$part" == all || "$part" == "$1" ]]; }
+[[ "$part" =~ ^(all|phone|dark|text|room|use|speed|hard|long|work|ipad|store|named)$ ]] || { echo "There is no part called $part" >&2; exit 2; }
+wants() { [[ "$part" == all || "$part" == "$1" || "$part" == long && "$1" =~ ^(use|speed|hard)$ ]]; }
 bundle=com.taucad.revzero
 mkdir -p "$out"
 
@@ -686,6 +687,20 @@ if wants ipad; then
   shape=507x900 prefix=ipad-507-
   views light composer parameters
   xcrun simctl terminate "$device" "$bundle" || true
+fi
+# What a draft pull request asks for. A name that is in no list would be photographed as the model, so it is a mistake.
+if [[ "$part" == named ]]; then
+  read -ra named <<< "${VIEWS:-}"
+  known=" $(grep -E '^ *(if wants [a-z]+; then )?(prefix=[a-z-]+ )?(views|shoot) |^downloads=' "$0" | tr -c 'a-z0-9-' ' ') "
+  for view in "${named[@]}"; do
+    [[ "$known" == *" $view "* ]] || { echo "There is no view called $view"; exit 1; }
+  done
+  views light "${named[@]}"
+  views dark "${named[@]}"
+  xcrun simctl ui "$device" content_size accessibility-extra-large
+  prefix=large-text-
+  views light "${named[@]}"
+  prefix=
 fi
 if [[ "$part" == store ]]; then
   # A few more than the App Store page needs. A new iPad starts slowly, so the list stays short.

@@ -12,13 +12,15 @@ enum ExampleOffer {
     private nonisolated static let nothing = "None of these: something else has to be made."
     /// Nothing waits for it, and later than this it would come as a surprise.
     private static let patience = Duration.seconds(5)
+    /// The decision model has not learned these yet, so it is not asked about them.
+    private static let unlearned: Set = ["drawer-box", "soft-lid", "ball-head", "cup-lift", "scissor-lift", "screw-jack", "breakaway-clip"]
     /// Its name in the speed report.
     private static let model = "Example offer"
     private static let log = Logger(subsystem: "com.taucad.revzero", category: "example")
 
     static func example(for words: String, measurements: Measurements) async -> Example? {
         guard QuickChange.isPossible else { return nil }
-        let examples = Example.all.filter { $0.folder != nil }
+        let examples = Example.all.filter { $0.folder != nil && !unlearned.contains($0.id) }
         let options = examples.map { Option($0.id, "\($0.name): \($0.meaning).") } + [Option("nothing", nothing)]
         let clock = ContinuousClock()
         let start = clock.now

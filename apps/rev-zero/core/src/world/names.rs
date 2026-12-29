@@ -62,6 +62,8 @@ pub const POSITION: &str = "tau:joint:position";
 pub const FOLLOWS: &str = "tau:joint:follows";
 /// How far this joint goes for each step of the one it follows.
 pub const RATIO: &str = "tau:joint:ratio";
+/// It follows only because a loop of joints makes it so. The sliders need to know, and the solver finds it out by itself.
+pub const BY_LOOP: &str = "tau:joint:byLoop";
 
 /// The drives of a joint that turns and of one that slides.
 pub const ANGULAR: Drive = Drive {

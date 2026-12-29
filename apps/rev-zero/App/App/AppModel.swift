@@ -161,6 +161,10 @@ final class AppModel {
     var showsGrid = UserDefaults.standard.object(forKey: "grid") as? Bool ?? true {
         didSet { UserDefaults.standard.set(showsGrid, forKey: "grid") }
     }
+    /// What the person adds to the light on a model in the room, in powers of two. It counts only while Debugging is on.
+    var roomBrightness = UserDefaults.standard.double(forKey: "roomBrightness") {
+        didSet { UserDefaults.standard.set(roomBrightness, forKey: "roomBrightness") }
+    }
     private(set) var flags = FeatureFlag.kept {
         didSet { FeatureFlag.kept = flags }
     }
@@ -1321,7 +1325,7 @@ final class AppModel {
             if let session = self.session { lines.append("The \((agent.team?.word ?? .session).one) “\(session.title)” is open beside it.") }
             if isElsewhere { lines.append("They look at “\(document.idea ?? "Main")” at this moment. You work in “\(now?.idea ?? "Main")”, and what follows is about that one.") }
             if let idea = now == nil ? document.idea : now?.idea { lines.append("This is an idea of theirs, “\(idea)”, beside the main model. What you change is changed in the idea alone.") }
-            if isInRoom { lines.append("The model stands in their room, seen through the camera.") }
+            if isInRoom { lines.append("The model stands in their room, seen through the camera.\(flags.contains(.debugging) ? " A slider over the picture sets how bright it is lit, which only they can move." : "")") }
             if !showsLines { lines.append("They have turned the lines on its edges off.") }
             if !showsGrid { lines.append("They have turned the grid under it off.") }
             lines.append(model?.summary(withSource: !isLeading) ?? "")

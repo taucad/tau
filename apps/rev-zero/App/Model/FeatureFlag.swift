@@ -16,7 +16,7 @@ enum FeatureFlag: String, CaseIterable, Identifiable {
 
     var detail: String {
         switch self {
-        case .debugging: "Adds a zip of the whole project to each project’s settings. With it, whoever looks into a fault can open the same model."
+        case .debugging: "Adds a zip of the whole project to each project’s settings. With it, whoever looks into a fault can open the same model. In the room it adds a slider for the light on the model."
         case .github: "Adds a page to these settings where you connect GitHub and open models from your repositories. You send changes back from the project’s settings."
         case .signatures: "Signs what you make with a key that only this device has, and adds a page with it to the settings."
         case .syncing: "Keeps your projects the same on every device you are signed in on, with Tau Cloud. Conversations stay on this device."

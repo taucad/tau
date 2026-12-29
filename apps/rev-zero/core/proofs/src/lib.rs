@@ -44,6 +44,7 @@ mod follow;
 mod gather;
 mod github;
 mod glide;
+mod glow;
 mod install;
 mod kernel;
 mod link;

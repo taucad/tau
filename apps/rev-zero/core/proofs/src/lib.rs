@@ -13,6 +13,8 @@
 #![cfg(kani)]
 #![allow(dead_code)]
 
+#[path = "../../src/claims/bounds.rs"]
+mod claims_bounds;
 #[path = "../../analysis/src/rules.rs"]
 mod analysis;
 #[path = "../../src/cubes.rs"]
@@ -45,6 +47,7 @@ mod behind;
 mod books;
 mod builds;
 mod choice;
+mod claims;
 mod closing;
 mod columns;
 mod command;

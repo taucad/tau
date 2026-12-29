@@ -13,6 +13,8 @@ use openrscad_syntax::{
 };
 
 use super::Grid;
+use crate::claims::form::{self, Form, Step};
+use crate::claims::promise::Model;
 use crate::engine::EngineError;
 use crate::kernel::{Input, Stop};
 use crate::reads::{Files as _, folder, resolve};
@@ -73,12 +75,23 @@ pub(super) enum Two {
 pub(super) enum Node {
     /// The bits of a number.
     Number(u64),
-    /// x, y or z of the point.
+    /// x, y or z of the point, and after them the sliders that a claim leaves open.
     Axis(u8),
     One(One, Id),
     Two(Two, Id, Id),
     /// The second when the first is true, else the third.
     Either(Id, Id, Id),
+}
+
+impl Node {
+    fn arguments(&self) -> [Option<Id>; 3] {
+        match *self {
+            Self::Number(_) | Self::Axis(_) => [None; 3],
+            Self::One(_, a) => [Some(a), None, None],
+            Self::Two(_, a, b) => [Some(a), Some(b), None],
+            Self::Either(c, a, b) => [Some(c), Some(a), Some(b)],
+        }
+    }
 }
 
 fn truth(value: bool) -> f64 {
@@ -578,13 +591,7 @@ impl Compiler {
         needed[answer as usize] = true;
         for id in (0..self.nodes.len()).rev().filter(|id| *id <= answer as usize) {
             if needed[id] {
-                let arguments: &[Id] = match &self.nodes[id] {
-                    Node::Number(_) | Node::Axis(_) => &[],
-                    Node::One(_, a) => &[*a],
-                    Node::Two(_, a, b) => &[*a, *b],
-                    Node::Either(c, a, b) => &[*c, *a, *b],
-                };
-                arguments.iter().for_each(|id| needed[*id as usize] = true);
+                self.nodes[id].arguments().into_iter().flatten().for_each(|id| needed[id as usize] = true);
             }
         }
         let mut renamed = vec![0; self.nodes.len()];
@@ -673,55 +680,204 @@ impl Declared {
     }
 }
 
-pub(super) fn compile(input: &Input<'_>) -> Result<(Program, Vec<String>), EngineError> {
-    let text = input.text()?;
-    let mut program = openrscad_syntax::parse(&text)
-        .map_err(|e| EngineError::Source { line: source::line_of(&text, e.span.start), reason: e.message })?;
-    let mut warnings = source::apply_overrides(&mut program, input.overrides);
-    let mut declared = Declared::default();
-    declared.gather(program, input.path, Some(&text), true, input, 0)?;
-    warnings.append(&mut declared.warnings);
+/// What the text of a model declares, with its values and functions written out. Sliders named in `free` stay open: each
+/// is an axis of its own, after x, y and z.
+struct Written {
+    compiler: Compiler,
+    /// The line that says what the field is.
+    line: Option<u32>,
+    warnings: Vec<String>,
+}
 
-    let at = |line: Option<u32>, reason: String| match line {
+fn at(line: Option<u32>, reason: String) -> EngineError {
+    match line {
         Some(line) => EngineError::Source { line, reason },
         None => EngineError::Geometry { reason },
-    };
-    let mut compiler = Compiler {
-        functions: declared.functions.iter().map(|(name, (f, _))| (name.clone(), Rc::clone(f))).collect(),
-        ..Compiler::default()
-    };
-    for (name, expr, line) in &declared.values {
-        // `$fn` and its like mean something to OpenSCAD only.
-        if name.starts_with('$') {
-            continue;
+    }
+}
+
+fn missing(what: &str) -> EngineError {
+    EngineError::Geometry { reason: format!("The formula needs {what}") }
+}
+
+impl Written {
+    fn read(input: &Input<'_>, free: &[String]) -> Result<Self, EngineError> {
+        let text = input.text()?;
+        let mut program = openrscad_syntax::parse(&text)
+            .map_err(|e| EngineError::Source { line: source::line_of(&text, e.span.start), reason: e.message })?;
+        let mut warnings = source::apply_overrides(&mut program, input.overrides);
+        let mut declared = Declared::default();
+        declared.gather(program, input.path, Some(&text), true, input, 0)?;
+        warnings.append(&mut declared.warnings);
+
+        let mut compiler = Compiler {
+            functions: declared.functions.iter().map(|(name, (f, _))| (name.clone(), Rc::clone(f))).collect(),
+            ..Compiler::default()
+        };
+        for (name, expr, line) in &declared.values {
+            // `$fn` and its like mean something to OpenSCAD only.
+            if name.starts_with('$') {
+                continue;
+            }
+            let value = match free.iter().position(|free| free == name) {
+                Some(place) => compiler.push(Node::Axis(3 + place as u8)).map(Held::Number),
+                None => compiler.value(expr, &mut Scope::new()),
+            };
+            let value = value.map_err(|reason| at(*line, reason))?;
+            compiler.globals.insert(name.clone(), value);
         }
-        let value = compiler.value(expr, &mut Scope::new()).map_err(|reason| at(*line, reason))?;
-        compiler.globals.insert(name.clone(), value);
+        let (_, line) = declared.functions.get("field").ok_or_else(|| missing("a function “field(p)”"))?;
+        Ok(Self { compiler, line: *line, warnings })
     }
 
-    let missing = |what: &str| EngineError::Geometry { reason: format!("The formula needs {what}") };
-    let bounds = match compiler.globals.get("bounds") {
-        Some(Held::Vector(corners)) => match &corners[..] {
-            [low, high] => compiler.point(low).zip(compiler.point(high)),
+    fn corners(&self) -> Result<[&Held; 2], EngineError> {
+        match self.compiler.globals.get("bounds") {
+            Some(Held::Vector(corners)) => match &corners[..] {
+                [low, high] => Some([low, high]),
+                _ => None,
+            },
             _ => None,
-        },
-        _ => None,
-    };
+        }
+        .ok_or_else(|| missing("“bounds”, two corners of the space it fills"))
+    }
+
+    fn field(&mut self) -> Result<Id, EngineError> {
+        (0..3)
+            .map(|axis| self.compiler.push(Node::Axis(axis)).map(Held::Number))
+            .collect::<Result<_, _>>()
+            .and_then(|point| self.compiler.call("field", vec![(None, Held::Vector(point))]))
+            .and_then(|answer| match answer {
+                Held::Number(id) => Ok(id),
+                _ => Err("“field” must answer with a number".to_owned()),
+            })
+            .map_err(|reason| at(self.line, reason))
+    }
+}
+
+pub(super) fn compile(input: &Input<'_>) -> Result<(Program, Vec<String>), EngineError> {
+    let mut written = Written::read(input, &[])?;
+    let [low, high] = written.corners()?;
+    let bounds = written.compiler.point(low).zip(written.compiler.point(high));
     let (low, high) = bounds.ok_or_else(|| missing("“bounds”, two corners of the space it fills"))?;
-    let step = match compiler.globals.get("step") {
-        Some(step) => Some(compiler.plain(step).ok_or_else(|| missing("“step” to be a number"))?),
+    let step = match written.compiler.globals.get("step") {
+        Some(step) => Some(written.compiler.plain(step).ok_or_else(|| missing("“step” to be a number"))?),
         None => None,
     };
+    let answer = written.field()?;
+    Ok((Program { nodes: written.compiler.finish(answer), bounds: [low, high], step }, written.warnings))
+}
 
-    let (_, line) = declared.functions.get("field").ok_or_else(|| missing("a function “field(p)”"))?;
-    let answer = (0..3)
-        .map(|axis| compiler.push(Node::Axis(axis)).map(Held::Number))
-        .collect::<Result<_, _>>()
-        .and_then(|point| compiler.call("field", vec![(None, Held::Vector(point))]))
-        .and_then(|answer| match answer {
-            Held::Number(id) => Ok(id),
-            _ => Err("“field” must answer with a number".to_owned()),
+/// A model as claims are made about it.
+pub(super) struct Claimed {
+    pub form: Form,
+    pub model: Model,
+    /// The numbers that were asked for, each `None` when it cannot be read as one.
+    pub numbers: Vec<Option<form::Id>>,
+}
+
+/// The formula in the steps that `specs/geometry` knows, with the sliders in `free` left open, and what each of
+/// `numbers` comes to: a number, or anything the model's text could say with the names it declares.
+pub(super) fn claimed(input: &Input<'_>, free: &[String], numbers: &[String]) -> Result<Claimed, EngineError> {
+    let mut written = Written::read(input, free)?;
+    let corners = written.corners()?.map(Clone::clone);
+    let answer = written.field()?;
+    let mut form = Form::default();
+    let mut known = HashMap::new();
+    let compiler = &mut written.compiler;
+    let mut held = |compiler: &Compiler, held: &Held| match held {
+        Held::Number(id) => Some(lower(&compiler.nodes, *id, &mut form, &mut known)),
+        _ => None,
+    };
+    let mut sides = [[0; 2]; 3];
+    for (end, corner) in corners.iter().enumerate() {
+        let Held::Vector(items) = corner else { return Err(missing("“bounds”, two corners of the space it fills")) };
+        for (axis, side) in sides.iter_mut().enumerate() {
+            let number = items.get(axis).and_then(|item| held(compiler, item));
+            side[end] = number.ok_or_else(|| missing("“bounds” to be six numbers"))?;
+        }
+    }
+    let field = held(compiler, &Held::Number(answer)).ok_or_else(|| missing("a number"))?;
+    let numbers = numbers
+        .iter()
+        .map(|text| {
+            let program = openrscad_syntax::parse(&format!("number = {text};")).ok()?;
+            let [statement] = &program[..] else { return None };
+            let Stmt::Assign { value, .. } = &statement.node else { return None };
+            let value = compiler.value(value, &mut Scope::new()).ok()?;
+            held(compiler, &value)
         })
-        .map_err(|reason| at(*line, reason))?;
-    Ok((Program { nodes: compiler.finish(answer), bounds: [low, high], step }, warnings))
+        .collect();
+    Ok(Claimed { form, model: Model { field, bounds: sides }, numbers })
+}
+
+/// Write a step, and all that it needs, in the steps that a claim is checked with.
+fn lower(nodes: &[Node], id: Id, form: &mut Form, known: &mut HashMap<Id, form::Id>) -> form::Id {
+    // Arguments are earlier steps, so those that are needed can be written from the first to the last.
+    let mut needed = vec![id];
+    let mut order = Vec::new();
+    while let Some(id) = needed.pop() {
+        if known.contains_key(&id) {
+            continue;
+        }
+        order.push(id);
+        nodes[id as usize].arguments().into_iter().flatten().for_each(|id| needed.push(id));
+    }
+    order.sort_unstable();
+    order.dedup();
+    for id in order {
+        let of = |id: Id| known[&id];
+        let step = match nodes[id as usize] {
+            Node::Number(bits) => form.number(f64::from_bits(bits)),
+            Node::Axis(axis) => form.put(Step::Axis(axis.into())),
+            Node::Either(t, a, b) => form.either(of(t), of(a), of(b)),
+            Node::One(one, a) => {
+                let a = of(a);
+                match one {
+                    One::Not => {
+                        let zero = form.number(0.0);
+                        form.same(a, zero)
+                    }
+                    One::Abs => form.abs(a),
+                    One::Sign => form.sign(a),
+                    One::Sin => form.put(Step::Sin(a)),
+                    One::Cos => form.cos(a),
+                    One::Tan => form.tan(a),
+                    One::Asin => form.asin(a),
+                    One::Acos => form.acos(a),
+                    One::Atan => form.atan(a),
+                    One::Sqrt => form.put(Step::Sqrt(a)),
+                    One::Exp => form.put(Step::Exp(a)),
+                    One::Ln => form.put(Step::Ln(a)),
+                    One::Log => form.log(a),
+                    One::Floor => form.put(Step::Floor(a)),
+                    One::Ceil => form.up(a),
+                    One::Round => form.round(a),
+                }
+            }
+            Node::Two(two, a, b) => {
+                let (a, b) = (of(a), of(b));
+                match two {
+                    Two::Add => form.more(a, b),
+                    Two::Sub => form.less(a, b),
+                    Two::Mul => form.put(Step::Mul(a, b)),
+                    Two::Div => form.put(Step::Div(a, b)),
+                    Two::Mod => form.rest(a, b),
+                    Two::Pow => form.pow(a, b),
+                    Two::Min => form.put(Step::Min(a, b)),
+                    Two::Max => form.put(Step::Max(a, b)),
+                    Two::Atan2 => form.put(Step::Angle(a, b)),
+                    Two::Eq => form.same(a, b),
+                    Two::Ne => form.differ(a, b),
+                    Two::Lt => form.under(a, b),
+                    Two::Le => form.put(Step::AtMost(a, b)),
+                    Two::Gt => form.under(b, a),
+                    Two::Ge => form.put(Step::AtMost(b, a)),
+                    Two::And => form.both(a, b),
+                    Two::Or => form.one_of(a, b),
+                }
+            }
+        };
+        known.insert(id, step);
+    }
+    known[&id]
 }

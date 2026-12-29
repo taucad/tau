@@ -41,12 +41,39 @@ A proof is worth as much as the definitions it speaks of. These are the ones to 
 
 Two laws look right and are false. Lean has the counterexamples. Meshes that are good for two parts are not always good for the two joined, because a gap between them can close (`join_not_enough`). And surfaces that lie near one another do not make two solids alike: one can have a hollow where the other is full (`skins_not_enough`).
 
+## Claims about a model of the app
+
+A `.field` file can say more than `E`: products, quotients, sines, powers, choices. These are the files behind the app's own check of a claim, `core/src/claims/`. The decisions: [claims](../../docs/decisions/claims.md).
+
+| Definition               | Says                                                                                                                                      |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `Curves`                 | What is assumed of sines, angles, powers of e, logarithms and whole parts, beside `Number`                                                |
+| `F.eval`, `F.ok`         | What a formula of a `.field` file is worth at a point, and whether it is worth anything there: nothing is divided by zero                 |
+| `Region.form`            | Where a claim is about: a box, a rod, a tube or a ball, below zero inside. Their sizes may follow the sliders                             |
+| `Model.full`, `.deep`    | The material of a model with its skin, and without                                                                                        |
+| `Kind.means`             | What is claimed: no material in the region, nothing but material in it, or no material outside it. At every point and every slider position |
+
+| Theorem          | In plain words                                                                                             |
+| ---------------- | ---------------------------------------------------------------------------------------------------------- |
+| `F.range_holds`  | The bounds of a formula over a box hold its value at every point of the box, and it has a value there      |
+| `taken_eval`     | Taking a sum apart, so that equal parts cancel, never changes what it comes to                             |
+| `covers_holds`   | A box that was cut into pieces is settled when every piece is, however it was cut                          |
+| `promise_kept`   | What passes is true, everywhere                                                                            |
+| `promise_broken` | What is called broken is false, and here is where                                                          |
+| `something`      | A model that breaks a claim of being free of material is not nothing                                       |
+
+The steps of a `.field` file that `F` has no word for are written with those it has, in `Steps.lean`, with what each comes to.
+
+`PromisesOracle.lean` answers the questions in `corpus/` with these definitions. `core/examples/promises.rs` asks the shipped checker the same and fails when one answer differs.
+
 `Cases.lean` holds a true claim of each kind that is accepted, beside a false one that differs by little and is proved false.
 
 ## What is assumed or not proved
 
 - **A proof about a formula is about the formula.** Nothing here says yet that a mesh stands for its formula. `Represents` says what that means, and a check of real meshes has to show it.
-- **Nothing ties these files to the app's code yet.** The check that ships is Rust. It has to follow `check` here and run the same cases.
+- **The check that ships is Rust, and it is compared, not proved.** It follows `Kind.check`, and both answer the same made-up questions alike. Kani proves that its numbers are wide enough.
+- **`check` for `E` has no counterpart in the app.** The app checks claims with `Kind.check`.
+- **That sines, powers of e and the rest are as `Curves` says** has to be shown with Mathlib too.
 - **That the real numbers are such numbers** is shown with Mathlib, in a project of its own.
 - **Whoever reads a model and writes it down as a formula is trusted.** No reader is here.
-- Lengths are whole ticks of 0.0001 mm. A formula knows sums, the least, the greatest and roots of two squares, so no sines, no products and no divisions.
+- Lengths are whole ticks of 0.0001 mm. `E` knows sums, the least, the greatest and roots of two squares, so no sines, no products and no divisions. `F` has them, and its bounds are whole parts of 2⁻³².

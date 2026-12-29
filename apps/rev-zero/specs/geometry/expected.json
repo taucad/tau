@@ -1,7 +1,20 @@
 {
   "lean": {
-    "modules": ["Geo", "Space", "Claims", "Rules", "Carry", "Cases"],
+    "modules": [
+      "Geo",
+      "Space",
+      "Claims",
+      "Rules",
+      "Carry",
+      "Cases",
+      "Curves",
+      "Bounds",
+      "Waves",
+      "Fields",
+      "Steps",
+      "Promises"
+    ],
     "axioms": ["propext", "Quot.sound", "Classical.choice"],
-    "oracle": ""
+    "oracle": "PromisesOracle.lean"
   }
 }

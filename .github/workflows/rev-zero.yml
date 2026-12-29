@@ -166,6 +166,14 @@ jobs:
       - name: Measure the real things
         working-directory: apps/rev-zero/core
         run: cargo run --release --example things -- ../content/things
+      # Lean answered these questions with what it proved, so the checker that ships has to answer them the same.
+      - name: Compare the check of claims with Lean
+        working-directory: apps/rev-zero/core
+        run: cargo run --release --example promises
+      # A true and a false claim with every step a formula can have. No false one may pass.
+      - name: Refuse false claims
+        working-directory: apps/rev-zero/core
+        run: cargo run --release --example claims
       # Counts the solves that each change to a study takes, and compares what was put together with what is solved afresh.
       - name: Spare the solves that nothing asks for
         working-directory: apps/rev-zero/core

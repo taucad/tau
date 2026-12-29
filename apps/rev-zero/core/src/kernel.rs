@@ -17,6 +17,7 @@ use openrscad_geom::Mesh;
 use sha2::{Digest, Sha256};
 
 use crate::bulk::Bulk;
+use crate::claims::{CheckedClaim, Claim, Slider};
 use crate::engine::{EngineError, ExportFormat, Finish, Handle, Picture};
 use crate::inspect::Measured;
 use crate::matrix::Matrix;
@@ -173,6 +174,19 @@ pub(crate) trait Kernel: Send + Sync {
     /// The model as [`Kernel::export`] would write it, with the parts it came from. A kernel that
     /// finds more than `most` triangles in the parts leaves the fused surface out.
     fn measure(&self, input: &Input<'_>, most: usize, stop: &Stop) -> Result<Measured, EngineError>;
+
+    /// Prove or refuse claims about the model, for every position of `sliders`, looking at no more than `most` pieces of
+    /// space for each.
+    fn check(
+        &self,
+        _input: &Input<'_>,
+        _claims: &[Claim],
+        _sliders: &[Slider],
+        _most: usize,
+        _stop: &Stop,
+    ) -> Result<Vec<CheckedClaim>, EngineError> {
+        Err(EngineError::Geometry { reason: "Claims can only be checked for a model that is a formula".to_owned() })
+    }
 
     // What a kernel keeps between builds to speed up the next one is its own affair, within
     // the budget it is given.

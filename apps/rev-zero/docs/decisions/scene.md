@@ -40,9 +40,9 @@ A log that holds no event yet begins with the plain files, and the draft comes a
 
 They take four minutes where the app's others take seconds (`scripts/scene.sh`), so the build runs them when a file they read has changed. A list that grows costs the prover more than the rules do, so in the proofs a list has room for four and a name is one byte. Of 32 mistakes put into the code on purpose, they caught all.
 
-## D119: A project opens on a full disk, with the drag it could not record still in the hand
+## D119: A project opens on a full disk, and what it could not record is written first when there is room
 
-The next thing that anybody asks records it first, an agent and the finger on another control included, because no hand is there to lift again. The same holds for the first change of a project, for what another program did and for contents that the disk had no room for: they are kept in memory and written before the next record. Refusing to open would keep a person from looking at a project, or exporting it, until they had made room.
+The drag that the app was stopped in, the first change of a project, what another program did and contents that the disk had no room for are kept in memory and written before the next record. Until then the drag stays on the disk as it was saved, so a second stop does not lose it. A drag that finds the disk full while the project is open is recorded first by the next thing that anybody asks, an agent and the finger on another control included, because no hand is there to lift again. Only the table of rights does not wait for it: an agent can be stopped on a full disk. Refusing to open would keep a person from looking at a project, or exporting it, until they had made room.
 
 ## D120: The core refuses a value of the wrong kind, and any word about whether the first item is there
 

@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use sha2::{Digest as _, Sha256};
 
-use crate::engine::{EngineError, panicked};
+use crate::engine::{EngineError, on_deep_stack, panicked};
 use crate::kernel::{Input, Kernel, Plan, Stop};
 use crate::protocol::names_model_file;
 use crate::reuse;
@@ -191,6 +191,22 @@ struct Memo {
     planned: u32,
 }
 
+/// A plan can be as deep as the model's program went, and it is let go as deep.
+fn let_go(plans: Vec<Kept>) {
+    if !plans.is_empty() {
+        let _ = on_deep_stack(|| {
+            drop(plans);
+            Ok(())
+        });
+    }
+}
+
+impl Drop for Memo {
+    fn drop(&mut self) {
+        let_go(std::mem::take(&mut self.kept));
+    }
+}
+
 /// Every kernel, found by the file endings it reads.
 #[derive(Clone)]
 pub(crate) struct Kernels(Arc<[Box<dyn Kernel>]>);
@@ -299,12 +315,16 @@ impl Planner {
         let build = memo.build;
         memo.kept.sort_by_key(|kept| std::cmp::Reverse(kept.last_used));
         let mut older = 0;
-        memo.kept.retain(|kept| {
+        let end = memo.kept.iter().position(|kept| {
             older += usize::from(kept.last_used < build);
-            older <= RECENT_PLANS
+            older > RECENT_PLANS
         });
+        let gone = end.map(|end| memo.kept.split_off(end)).unwrap_or_default();
         memo.build += 1;
-        std::mem::take(&mut memo.planned)
+        let planned = std::mem::take(&mut memo.planned);
+        drop(memo);
+        let_go(gone);
+        planned
     }
 
     /// Hold what each kernel keeps of its own to `bytes`.
@@ -315,7 +335,7 @@ impl Planner {
     }
 
     pub fn clear(&self) {
-        *lock(&self.memo) = Memo::default();
+        drop(std::mem::take(&mut *lock(&self.memo)));
         for kernel in self.kernels.iter() {
             kernel.clear();
         }

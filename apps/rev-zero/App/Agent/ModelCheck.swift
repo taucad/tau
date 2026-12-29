@@ -109,6 +109,11 @@ struct TurnWork {
         for file in files { seen?[file] = document.versions[file] }
     }
 
+    /// What it changed since then.
+    func own(since began: TurnWork) -> [ModelDocument.OwnChange] {
+        own.filter { change in !began.own.contains { $0.version == change.version } }
+    }
+
     /// The newest of its own changes is taken back.
     mutating func tookBack(in document: ModelDocument) {
         guard let last = own.popLast() else { return }

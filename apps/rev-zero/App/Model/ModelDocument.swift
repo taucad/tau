@@ -117,7 +117,7 @@ final class ModelDocument: Identifiable {
         private weak var document: ModelDocument?
         let view: String
         /// The version it landed as. It is taken back while everything it wrote is as it was there.
-        fileprivate let version: String
+        let version: String
         fileprivate let inverse: SceneChange
 
         init(of document: ModelDocument, at version: String, undoneBy inverse: SceneChange) {

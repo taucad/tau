@@ -412,9 +412,13 @@ final class AgentSession {
         let last = canTakeBack ? quick?.values ?? [] : []
         quick = nil
         guard !request.isForAssistant, request.pictures.isEmpty, let document = self.document, !document.isEmpty else { return false }
+        await document.caughtUp()
         let base = document.revision
         let values = await QuickChange.reading(of: request.words, in: document, last: last, within: patience)
         // Stopped, or the project was closed: there is nothing left to answer.
+        guard !Task.isCancelled, self.document === document else { return true }
+        // An Undo that was pressed meanwhile has changed the values that the words were read against.
+        await document.caughtUp()
         guard !Task.isCancelled, self.document === document else { return true }
         var step = quickStep(phase: .reading, event: .read(understood: values != nil, base: base, current: document.revision))
         guard step.effect == .change, let values else { return false }

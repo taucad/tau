@@ -423,11 +423,10 @@ impl SceneLog {
         let view = draft.view;
         self.state.draft = Some(draft);
         self.texts.extend(texts.into_iter().map(|bytes| (address_of(&bytes), bytes)));
-        match self.ask(who, Ask::Lift { view }, Vec::new(), None, Fresh { draft: fresh, step: fresh, view: View::MAIN }) {
-            // The project opens on a full disk as well. The draft stays, and whatever is asked next records it first.
-            Err(SceneError::NotRecorded(_)) => Ok(()),
-            done => done.map(|_| ()),
-        }
+        // The project opens on a full disk as well. Then the change is written before the next record, and until it is the
+        // draft stays on the disk as it was saved.
+        let fresh = Fresh { draft: fresh, step: fresh, view: View::MAIN };
+        self.answer(who, Ask::Lift { view }, Vec::new(), None, fresh, true).map(|_| ())
     }
 
     /// Whether the history had more in it than could be read. What the project's plain files have of it is not lost.
@@ -600,7 +599,11 @@ impl SceneLog {
         if let Some(draft) = self.state.draft.as_ref().filter(|_| self.lifted && !is_lift) {
             // No hand is on it any more. So nobody waits for it, and it is not in the way of the next one.
             let (view, who) = (draft.view, Who { actor: Actor::PERSON, request: draft.request, task: None });
-            self.answer(who, Ask::Lift { view }, Vec::new(), None, fresh, false)?;
+            let done = self.answer(who, Ask::Lift { view }, Vec::new(), None, fresh, false);
+            // An agent can be stopped on a full disk as well: the table of rights is not on it.
+            if !matches!(ask, Ask::Allow(_) | Ask::End(_)) {
+                done?;
+            }
         }
         self.answer(who, ask, contents, name, fresh, false)
     }
@@ -686,7 +689,8 @@ impl SceneLog {
         let moved = state.front != self.state.front || state.draft != self.state.draft;
         self.state = state;
         self.lifted &= self.state.draft.is_some();
-        if moved {
+        // While a change waits for room the draft that it was may be all that the disk has of it.
+        if moved && self.owed.frames.is_empty() {
             self.save_sitting();
         }
         Ok(Reply { answer, touched })
@@ -770,7 +774,11 @@ impl SceneLog {
         if written.is_ok() {
             self.end += frames.len() as u64;
             self.torn = false;
-            self.owed = Owed { copied: self.owed.copied.take(), ..Owed::default() };
+            let owed = std::mem::take(&mut self.owed);
+            self.owed.copied = owed.copied;
+            if !owed.frames.is_empty() {
+                self.save_sitting();
+            }
         } else {
             // When this fails too, the next record tries it again before anything else.
             let _ = self.mend();
@@ -779,10 +787,14 @@ impl SceneLog {
     }
 
     /// Saved while a finger moves, so it does not wait for the disk. When it cannot be written, an app that is stopped
-    /// in the middle of a drag loses that drag, and nothing else.
+    /// in the middle of a drag loses that drag, and nothing else. An older one goes then, or a later start would take up a
+    /// draft that was recorded or given up long ago.
     fn save_sitting(&self) {
         let (front, draft) = (self.state.front, self.state.draft.clone());
         let sitting = Sitting { front, draft, texts: self.texts.values().cloned().collect() };
-        let _ = framed(&bytes_of(&sitting)).and_then(|frame| put(&self.folder.join("sitting"), &frame, false));
+        let path = self.folder.join("sitting");
+        if framed(&bytes_of(&sitting)).and_then(|frame| put(&path, &frame, false)).is_err() {
+            let _ = fs::remove_file(path);
+        }
     }
 }

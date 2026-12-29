@@ -222,6 +222,8 @@ pub struct SceneStep {
     pub counts: bool,
     /// The change that opened the project, which Undo does not reach.
     pub is_opening: bool,
+    /// Whether the version that the person looks at is one of its changes. A picture can be of one in the middle of a step.
+    pub is_shown: bool,
 }
 
 /// A file as it is now. Two with one `content` have the same bytes.
@@ -1067,9 +1069,16 @@ impl SceneHost {
                 things: written.iter().map(thing_of).collect(),
                 counts: run.counts,
                 is_opening: run.before.is_none(),
+                is_shown: owner.look.is_some_and(|look| run.changes.contains(&look)),
             })
         });
         rows.collect()
+    }
+
+    /// Whether the person looks at a version that the view in front has passed through, so that it can go back to it.
+    pub fn can_go_back(&self) -> bool {
+        let owner = self.owner();
+        owner.look.is_some_and(|look| owner.log.has(owner.log.state().front, look))
     }
 
     /// Turns the person's screen to a view, at its newest version.
@@ -1630,16 +1639,18 @@ impl Owner {
         if recorded.is_some() {
             self.log.sit_down(left)?;
         }
+        let mut has_landed = true;
         if !writes.is_empty() {
             let base = self.newest(View::MAIN);
             let reads = self.seen(base, writes.iter().map(|(register, _)| register.clone()));
             let (who, fresh) = (self.person(), self.fresh());
-            self.log.take_in(
+            let came = self.log.take_in(
                 who,
                 Ask::Propose { view: View::MAIN, base, reads, listed: None, writes },
                 contents,
                 fresh,
             )?;
+            has_landed = matches!(came.answer, Answer::Landed { .. } | Answer::Unchanged { .. });
         }
         if recorded.is_none() {
             self.log.sit_down(left)?;
@@ -1648,7 +1659,7 @@ impl Owner {
         // again. Without room for it now it is written before the next record is.
         let found = plain(found.into_iter().filter_map(|(register, value)| Some((register, value?))));
         let version = self.newest(View::MAIN);
-        if version.is_some() && self.log.copied().is_none_or(|Copied { done, begun }| {
+        if has_landed && version.is_some() && self.log.copied().is_none_or(|Copied { done, begun }| {
             !begun.is_empty() || done.is_none_or(|(_, held)| held != found)
         }) {
             self.log.owe_copied(Copied { done: Some((version, found)), begun: Vec::new() });

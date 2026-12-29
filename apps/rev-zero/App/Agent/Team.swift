@@ -905,12 +905,14 @@ final class Team {
             return !treeAllows(topology: topology, tree: tree, agent: seat, ticket: ticket, needs: toolNeeds(tool: tool.kind))
         }
         let task = member.running[call.id] ?? Task {
-            var work = member.work
+            let began = member.work
+            var work = began
             work.author = author(for: member)
             work.isPutDown = isPutDown
             work.isAlone = !members.contains { $0.id != member.id && isAtWork($0.id) }
             let result = await app.run(call, work: &work, in: session)
-            member.work = work
+            // An agent that was stopped and asked something new meanwhile was shown the model anew. This saw another one.
+            if member.running[call.id] != nil { member.work = work } else { member.work.own += work.own(since: began) }
             var picture: UUID?
             if let image = result.image { picture = await app.store.keep(picture: image, of: project) }
             note(for: member) { $0.finish(call: call.id, as: result.failed ? "\(tool.progress) did not work" : tool.done, failed: result.failed, picture: picture, sight: result.sight) }

@@ -130,7 +130,7 @@ pub(crate) fn compose(
         }
         for part in &model.parts {
             let Some(shape) = card.get(&part.shape) else { continue };
-            if told.insert(part.shape) {
+            if told.insert((drawing.item, part.shape)) {
                 build.warnings.extend_from_slice(&shape.warnings);
                 build.degradations.extend(shape.errors.iter().map(owned));
             }

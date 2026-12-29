@@ -113,6 +113,8 @@ nonisolated struct ScenePast: Sendable {
     var views: [SceneViewed] = []
     /// Of the view in front, the newest first.
     var steps: [SceneStep] = []
+    /// Whether the version that the person looks at is one that this view has passed through.
+    var canGoBack = false
 }
 
 /// One version of a model, to take a picture of.
@@ -231,7 +233,7 @@ actor SceneKeeper {
     /// Its first thing goes by the project's name.
     func call(_ name: String) { host.setTitle(title: name) }
 
-    func past() -> ScenePast { ScenePast(views: host.views(), steps: host.steps(view: host.page().view)) }
+    func past() -> ScenePast { ScenePast(views: host.views(), steps: host.steps(view: host.page().view), canGoBack: host.canGoBack()) }
 
     /// The model as it is on the screen.
     func plain() -> ScenePlain { plain(host.page()) }

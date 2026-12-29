@@ -1227,7 +1227,8 @@ impl Version<'_> {
             // A variant can bring controls of its own, so the file is asked again with what was chosen. A choice is only
             // ever added, and the file has so many, so this ends.
             if chosen.len() == before {
-                break values;
+                // A file that answers nothing with its choices made is run with them, and the run says what is wrong.
+                break if names.is_empty() { chosen } else { values };
             }
         };
         let run = ask(&Key::Run(file.clone(), values.clone()));

@@ -98,8 +98,8 @@ struct HistoryPanel: View {
     }
 
     @ViewBuilder private var choices: some View {
-        if document.isLook, let here = past.steps.first(where: { $0.version == document.version }), current?.end == nil {
-            Button("Go back to this") { turn { await document.goBack(to: here.version) } }.buttonStyle(.borderedProminent).tint(Theme.accent).foregroundStyle(Theme.canvas)
+        if document.isLook, past.canGoBack, current?.end == nil {
+            Button("Go back to this") { turn { await document.goBack(to: document.version) } }.buttonStyle(.borderedProminent).tint(Theme.accent).foregroundStyle(Theme.canvas)
         }
         Button("Start an idea") { askName() }.buttonStyle(.bordered).disabled(isBusy)
         Button("Newest") { turn { await document.goOn() } }.buttonStyle(.bordered)
@@ -172,7 +172,7 @@ struct HistoryPanel: View {
     // MARK: - Steps
 
     private func step(_ step: SceneStep) -> some View {
-        let isHere = step.version == document.version
+        let isHere = step.isShown || step.version == document.version
         let asked = document.request(of: step)
         let changed = step.isOpening ? "How it began" : document.words(for: step.things)
         return Button { turn { await document.look(at: step.version) } } label: {

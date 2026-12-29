@@ -541,7 +541,8 @@ final class AppModel {
         guard session.document?.id != project.id else { return }
         if wayToOpen(held: held(project.id), isPerson: false) == .wait { await saved(project.id) }
         guard wayToOpen(held: held(project.id), isPerson: false) == .load else { throw AppError.atWork }
-        let project = try await downloaded(project)
+        // As it was saved, and not as it was before it closed.
+        let project = try await downloaded(projects.first { $0.id == project.id } ?? project)
         let files = try await store.files(of: project)
         // What another one said there last is in the project's conversation.
         behind.removeAll { $0 !== session && $0.project == project.id && $0.document == nil }
@@ -904,7 +905,7 @@ final class AppModel {
         guard left === agent else { return nil }
         if way == .goOn {
             closeViews()
-            if let document = left.document { relist(document.project) }
+            if let document = left.document { relist(document.filed) }
             behind.append(left)
             front = AgentSession(app: self)
             if let document = left.document {
@@ -1128,7 +1129,7 @@ final class AppModel {
     /// The model of a project or an example that nobody has open, to turn on its page. What was built before comes from the
     /// disk in a moment.
     private func model(of piece: Piece.ID) async -> ModelScene? {
-        if case .project(let id) = piece, let scene = session(of: id)?.document?.scene { return scene }
+        if case .project(let id) = piece, let document = session(of: id)?.document, document.isMain, let scene = document.scene { return scene }
         guard let picture = still(of: piece), let device = renderer?.device else { return nil }
         if let touched, touched.picture == picture { return touched.scene }
         let project: Project, files: [ProjectFile]?

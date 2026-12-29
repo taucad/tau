@@ -739,7 +739,7 @@ extension AppModel {
         case .held: return .failure("The person or another agent is changing it at this moment. Nothing was changed. Try it again.")
         case .outOfDate:
             var result = await report(on: document, work: &work, withSource: true)
-            result.text = "Not applied: somebody changed “\(title)” since you read it. This is the scene now.\n" + result.text
+            result.text = "Not applied: “\(title)” was changed since you last saw the whole scene, by somebody else or by yourself. This is the scene now.\n" + result.text
             result.failed = true
             return result
         case .done, .started, .closed, .conflict, .refused, nil: return .failure("That could not be done, and nothing was changed.")

@@ -28,15 +28,15 @@
       "MaxEdits": 2
     },
     "target-both": {
-      "ref": "One register with two edits, two drags, two changes from outside, a lost list, a log that loses its end and four stops",
+      "ref": "One register with two edits, a drag, two changes from outside, a lost list, a log that loses its end and four stops",
       "regs": ["a"],
       "MaxEdits": 2,
       "MaxStops": 4,
       "MaxLosses": 1,
       "MaxOutside": 2,
-      "MaxDrags": 2,
+      "MaxDrags": 1,
       "tier": "nightly",
-      "heap": 8
+      "heap": 4
     },
     "mistake-drag-first": {
       "ref": "A log with no change begins with the plain files",

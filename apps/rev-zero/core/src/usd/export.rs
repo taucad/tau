@@ -487,7 +487,7 @@ impl Writer<'_> {
                     if let Some(problem) = shape.errors.into_iter().next() {
                         return Err(EngineError::Geometry { reason: format!("“{source}”: {problem}") });
                     }
-                    let regions = Arc::new(shape.regions);
+                    let regions: Arc<Vec<_>> = Arc::new(shape.regions.into_iter().filter(is_solid).collect());
                     self.built.insert(key, Arc::clone(&regions));
                     regions
                 }
@@ -808,6 +808,11 @@ impl Writer<'_> {
     }
 }
 
+/// Whether a region is of the model. A faint one only shows what is around it, also inside a cut body.
+fn is_solid(region: &Region) -> bool {
+    region.mode != DisplayMode::Background
+}
+
 /// The surfaces of the parts, each shape built once.
 #[derive(Default)]
 struct Placed(HashMap<ShapeKey, (Vec<Mesh>, Vec<String>)>);
@@ -820,7 +825,8 @@ impl Placed {
             Entry::Vacant(place) => {
                 stop.check()?;
                 let shape = part.recipe.build(stop)?;
-                place.insert((shape.regions.iter().map(|region| solid(&region.mesh)).collect(), shape.errors))
+                let regions = shape.regions.iter().filter(|region| is_solid(region));
+                place.insert((regions.map(|region| solid(&region.mesh)).collect(), shape.errors))
             }
         };
         let mirrored = part.transform.determinant() < 0.0;

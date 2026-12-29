@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use super::*;
 use crate::matrix::Matrix;
+use crate::parts::DisplayMode;
 use crate::scene_draw::stands;
 use crate::scene_view::Drawing;
 
@@ -105,7 +106,10 @@ impl Owner {
             let mut told = BTreeSet::new();
             for part in model.iter().flat_map(|model| &model.parts) {
                 if let Some(shape) = self.view.measured(name, part.shape) {
-                    shape.grow(&mut solid, &at.then_inside(&part.place));
+                    // A faint one only shows what is around the model.
+                    if part.mode != DisplayMode::Background {
+                        shape.grow(&mut solid, &at.then_inside(&part.place));
+                    }
                     if told.insert(part.shape) {
                         wrong.extend_from_slice(shape.errors());
                     }

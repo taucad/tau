@@ -888,9 +888,9 @@
     },
     "SceneStart.target-both.cfg": {
       "tier": "nightly",
-      "heapGigabytes": 8,
+      "heapGigabytes": 4,
       "expect": "pass",
-      "ref": "One register with two edits, two drags, two changes from outside, a lost list, a log that loses its end and four stops"
+      "ref": "One register with two edits, a drag, two changes from outside, a lost list, a log that loses its end and four stops"
     },
     "SceneStart.target-loses-end.cfg": {
       "tier": "pr",

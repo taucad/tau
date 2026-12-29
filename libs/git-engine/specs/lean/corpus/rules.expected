@@ -224,6 +224,14 @@ pub struct WriterStep {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FetchFacts {
+    pub all_there: bool,
+    pub by_name: bool,
+    pub up_to_branch: bool,
+    pub ends_elsewhere: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Device {
     pub live: bool,
     pub unsaved: bool,
@@ -328,6 +336,12 @@ pub fn join_pack(newer: u64, size: u64) -> bool {
 #[must_use]
 pub fn send_pack(listed: bool, client_has: bool) -> bool {
     let answer = (listed && (!client_has));
+    answer
+}
+
+#[must_use]
+pub fn may_answer_held(f: FetchFacts) -> bool {
+    let answer = (((f.all_there && (!f.by_name)) && (!f.up_to_branch)) && (!f.ends_elsewhere));
     answer
 }
 

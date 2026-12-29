@@ -13,6 +13,7 @@ use tau_git_engine::history::{self, Needed, Shallow};
 use tau_git_engine::object::Link;
 use tau_git_engine::pack::{self, Choice};
 use tau_git_engine::{Error, ObjectId, Objects, Result};
+use tau_git_rules::{FetchFacts, may_answer_held};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Acks {
@@ -42,8 +43,8 @@ struct Request<'a> {
 
 /// An answer: what is said first, and then the pack, if this is the time for it.
 pub struct Answer {
-    /// Whether an older manifest is as good for this answer as the newest: it sends what the client names, and versions do
-    /// not change. Not if it refuses, or depends on where a branch is now.
+    /// Whether this answer stands even if the manifest it was made from is old. The rule is `mayAnswerHeld` in
+    /// `GitRules.lean`, and `held_answer_is_whole` proves what it promises.
     pub is_lasting: bool,
     pub head: Bytes,
     pub pack: Option<Sending>,
@@ -81,7 +82,12 @@ pub fn answer(repository: &Snapshot, body: &[u8]) -> Result<Answer> {
     if let Some(stranger) = first_stranger(repository, &request.wants)? {
         return Ok(refuse(&format!("upload-pack: not our ref {stranger}")));
     }
-    let is_lasting = request.named.is_empty() && request.depth.not.is_empty() && !request.ends_elsewhere;
+    let is_lasting = may_answer_held(FetchFacts {
+        all_there: true,
+        by_name: !request.named.is_empty(),
+        up_to_branch: !request.depth.not.is_empty(),
+        ends_elsewhere: request.ends_elsewhere,
+    });
     let mut head = BytesMut::new();
     for (name, id) in request.named.iter().filter_map(|(name, id)| Some((name, (*id)?))) {
         line(&mut head, format!("{id} {name}\n").as_bytes());

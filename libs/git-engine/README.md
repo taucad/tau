@@ -14,6 +14,11 @@ does this device do now. The caller finds the facts and does what is decided. `G
 number of servers and with crashes, lost answers and sweeps in between, that a version a client was told is saved
 stays saved with all it refers to (`saved_stays`), and that a device with nothing left to do has every edit in the cloud (`quiet_means_saved`).
 
+A fetch may be answered from a manifest in memory when `mayAnswerHeld` allows it. `held_answer_is_whole` proves that the
+client then has all it asked for, even if other servers have replaced that manifest many times. It takes as given that the
+walk over history finds what it should, which is the same code for a fresh manifest. `recorded_removal_is_seen` proves that a
+removed branch cannot be fetched any more once the API has recorded the removal.
+
 `GitLinks.lean` proves that a link opens the version it names: any two who open it get the same files, whoever
 answered them (`link_opens_one_version`), and what else is sent changes nothing (`link_opens_from_enough`). The walk it is
 about is written by hand in `apps/libs/share` for the web and in Rev0's core.

@@ -388,15 +388,6 @@ if wants dark; then views dark preview-list preview-landed list-tapped turning; 
 # The search, the filter and the picking of several on the page of projects.
 if wants phone; then views light projects-search projects-nothing projects-filter projects-pick; fi
 if wants dark; then views dark projects-search projects-pick; fi
-# With Button Shapes the system draws under words that are buttons, and the title has a shape already.
-if wants phone; then
-  shapes() { xcrun simctl spawn "$device" defaults write com.apple.Accessibility ButtonShapesEnabled -bool "$1" || failed=1; }
-  shapes true
-  prefix=shapes-
-  views light model conversation threads-list threads-open
-  prefix=
-  shapes false
-fi
 # A project the assistant has just made, while it goes on.
 if wants phone; then views light started; fi
 if wants dark; then views dark started; fi
@@ -442,7 +433,7 @@ if wants text; then
   prefix=button-shapes-
   views light projects-search projects-pick
   views light projects model composer photos kernels reply parameters parts settings
-  views light composer-pictures threads-status
+  views light composer-pictures threads-status conversation threads-list threads-open
   grep -h '^button shapes:' "$out/button-shapes-model-light.log" 2> /dev/null || true
   prefix=
   xcrun simctl spawn "$device" defaults delete com.apple.Accessibility ButtonShapesEnabled || true

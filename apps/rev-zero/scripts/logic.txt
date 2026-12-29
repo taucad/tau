@@ -41,7 +41,6 @@ App/Screens/SaidGroup.swift
 App/Screens/TalkParts.swift
 App/Viewer/Camera.swift
 App/Viewer/Grasp.swift
-App/Voice/Spoken.swift
 # Made-up projects and answers for the photographs. They stay.
 App/App/DemoBefore.swift
 App/App/DemoTeam.swift

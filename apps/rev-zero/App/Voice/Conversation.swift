@@ -28,16 +28,7 @@ final class Conversation {
     var isLive: Bool { state.phase == .live }
 
     /// Said since the last request, and not yet in the project's conversation.
-    @ObservationIgnored private var spoken = Spoken()
-    private var lines: [Spoken.Line] {
-        get { spoken.lines }
-        set { spoken.lines = newValue }
-    }
-    @ObservationIgnored private var speaker: ChatEntry.Role?
-    /// Milliseconds into the conversation.
-    @ObservationIgnored private var spokenUntil = 0.0
-    /// The voice is saying what the project's conversation has already.
-    @ObservationIgnored private var isRepeating = false
+    @ObservationIgnored private let talked = TalkedWords()
     /// The request being worked on, and the voice's name for it.
     @ObservationIgnored private var request = ""
     @ObservationIgnored private var errand: String?
@@ -120,14 +111,14 @@ final class Conversation {
         case .report: report()
         }
         // What was only talked about belongs to the conversation too.
-        if !isOn, !state.working { keep(lines) }
+        if !isOn, !state.working { keep(talked.takeRest()) }
     }
 
     private func open(_ epoch: UInt64) {
         app.agent.dismiss()
         problem = nil
         caption = ""
-        (speaker, spokenUntil) = (nil, 0)
+        talked.begin()
         UIApplication.shared.isIdleTimerDisabled = true
         let earlier = call
         call = Task {
@@ -198,32 +189,23 @@ final class Conversation {
 
     /// One event from Tau.
     private func take(_ event: JSONValue, _ epoch: UInt64) throws {
-        let words = event["text"]?.string ?? ""
-        let start = event["from"]?.number ?? 0
         switch event["type"]?.string {
         case "ready": step(.opened(epoch: epoch))
         case "heard":
-            guard spoken.isNow(words, from: .person, at: start) else { break }
-            isRepeating = false
-            hear(words, from: .person, event)
+            guard hear(event, from: .person) else { break }
             Task { [audio] in await audio?.giveWay() }
-        case "said":
-            guard spoken.isNow(words, from: .assistant, at: start) else { break }
-            hear(words, from: .assistant, event)
+        case "said": _ = hear(event, from: .assistant)
         case "task": consider(event["task"]?.string, epoch)
         case "ended": throw TalkError(event["reason"]?.string)
         default: break
         }
     }
 
-    private func hear(_ words: String, from role: ChatEntry.Role, _ event: JSONValue) {
-        // A second of quiet ends what was being said. The next words stand by themselves, with a space before them.
-        let isNew = speaker != role || (event["from"]?.number ?? 0) - spokenUntil > 1_000
-        spokenUntil = event["to"]?.number ?? spokenUntil
-        caption = isNew ? words : caption + words
-        speaker = role
-        guard role == .person || !isRepeating else { return }
-        spoken.add(words, from: role, at: event["from"]?.number ?? 0, isNew: isNew)
+    /// Whether it is being said now.
+    private func hear(_ event: JSONValue, from speaker: Speaker) -> Bool {
+        let now = talked.hear(words: event["text"]?.string ?? "", speaker: speaker, from: event["from"]?.number, to: event["to"]?.number)
+        if let now { caption = now }
+        return now != nil
     }
 
     private func listen() {
@@ -272,14 +254,12 @@ final class Conversation {
         }
         offered = (task, Task {
             // The last words are written down a moment after the voice has understood them.
-            for wait in 0..<8 where wait == 0 || (!state.working && !lines.contains { $0.role == .person }) {
+            for wait in 0..<8 where wait == 0 || (!state.working && !talked.newest().hasPerson) {
                 try? await Task.sleep(for: .milliseconds(300))
             }
             guard !Task.isCancelled else { return }
-            let start = newest
-            let words = lines[start...].filter { $0.role == .person }.map(\.text.trimmed).joined(separator: " ")
-            let last = lines[..<start].last?.text.trimmed
-            let elsewhere = await Heard.elsewhere(words, after: last, project: app.document?.project.name, measurements: app.measurements)
+            let newest = talked.newest()
+            let elsewhere = await Heard.elsewhere(newest.words, after: newest.before, project: app.document?.project.name, measurements: app.measurements)
             guard !Task.isCancelled else { return }
             settle(elsewhere: elsewhere)
         })
@@ -296,17 +276,9 @@ final class Conversation {
             step(.asked(epoch: state.epoch))
         } else {
             passedOver = true
-            lines.removeSubrange(newest...)
-            // What the voice says to this is not part of the project's conversation.
-            isRepeating = true
+            talked.passOver()
             tell(task, "That was said to somebody else, so nothing was done. If you said that you would do it, say in a few words that you leave it. Otherwise stay quiet and go on listening.")
         }
-    }
-
-    /// Where the person's newest words begin.
-    private var newest: Int {
-        let end = lines.lastIndex { $0.role == .person } ?? lines.endIndex
-        return lines[..<end].lastIndex { $0.role == .assistant && $0.isWhole }.map { $0 + 1 } ?? 0
     }
 
     private static let replaced = "Replaced by what they asked after it."
@@ -328,7 +300,7 @@ final class Conversation {
             // A request that was typed comes first.
             await wait(for: agent)
             request = [before, takeRequest()].filter { !$0.isEmpty }.joined(separator: " ")
-            isRepeating = true
+            talked.repeats()
             if !Task.isCancelled, !request.isEmpty {
                 isSent = true
                 agent.send(request)
@@ -352,22 +324,15 @@ final class Conversation {
     /// The person's newest words. What was said before them goes into the project's conversation, where the assistant
     /// reads it.
     private func takeRequest() -> String {
-        var said: [Spoken.Line] = []
-        for next in lines where next.isWhole {
-            if next.role == .person, said.last?.role == .person { said[said.count - 1].text += " " + next.text } else { said.append(next) }
-        }
-        lines = []
-        // Without a project there is nowhere to keep it.
-        if app.document == nil { return said.filter { $0.role == .person }.map(\.text).joined(separator: " ").trimmed }
-        guard let last = said.lastIndex(where: { $0.role == .person }) else { return "" }
-        keep(Array(said[..<last]))
-        return said[last].text.trimmed
+        let asked = talked.takeRequest(hasProject: app.document != nil)
+        keep(asked.before)
+        return asked.words
     }
 
-    private func keep(_ said: [Spoken.Line]) {
-        lines = []
-        for line in said where !line.text.trimmed.isEmpty {
-            app.document?.say(ChatEntry(role: line.role, text: line.text.trimmed, author: line.role == .assistant ? ChatEntry.voice : nil))
+    private func keep(_ said: [SaidLine]) {
+        for line in said {
+            let isVoice = line.speaker == .assistant
+            app.document?.say(ChatEntry(role: isVoice ? .assistant : .person, text: line.text, author: isVoice ? ChatEntry.voice : nil))
         }
     }
 
@@ -383,7 +348,7 @@ final class Conversation {
     }
 
     private func report() {
-        isRepeating = true
+        talked.repeats()
         let result = app.agent.problem.map { "It did not work out: \($0)" } ?? app.agent.reply.withoutSessionLinks
         let words = request.isEmpty ? "The request was not heard. Ask them to say it again."
             : result.isEmpty ? "It was stopped before it was finished." : result
@@ -436,10 +401,6 @@ final class Conversation {
         for event in events { try? take(event, state.epoch) }
     }
     #endif
-}
-
-private nonisolated extension String {
-    var trimmed: String { trimmingCharacters(in: .whitespacesAndNewlines) }
 }
 
 /// Why a conversation ended by itself.

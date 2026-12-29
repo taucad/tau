@@ -64,6 +64,7 @@ mod refusal;
 mod replay;
 mod reuse_proofs;
 mod room;
+mod said;
 mod saving;
 #[cfg(feature = "scene")]
 mod scene;

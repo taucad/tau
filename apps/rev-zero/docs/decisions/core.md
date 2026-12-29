@@ -40,3 +40,7 @@ Proved in `wire.rs`: a stream that broke off is never a whole reply, only a fini
 ## D306: The core has the words for a model's names and values
 
 `names.rs` turns a name in a model's text into words, says what a step or an argument is called, and reads and writes the literals that a control changes. The symbol beside a step stays in the app, because it is a name in Apple's library. Compared with the Swift code before it on 20,000 made-up texts, one thing differs: a tiny negative number is written as 0 and not as -0.
+
+## D307: The core keeps what was said aloud
+
+`TalkedWords` takes the pieces of a conversation by voice and says what is being said now, what the person's newest words are, and what of it all becomes the request. The app holds the sound and the connection. Proved in `said.rs`: no word is lost or written down as somebody else's, and an empty piece never cuts in two what the other one says. On 20,000 made-up conversations it gave the same as the Swift code before it.

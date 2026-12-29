@@ -62,6 +62,7 @@ mod signing;
 mod source;
 mod spoken;
 mod store;
+mod talked;
 mod usd;
 mod version;
 mod wire;
@@ -94,6 +95,7 @@ pub use signing::*;
 pub use source::{Parameter, ParameterChoice, ParameterControl, ParameterOverride};
 pub use spoken::*;
 pub use repository::*;
+pub use talked::*;
 pub use version::*;
 pub use wire::*;
 

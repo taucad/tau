@@ -644,3 +644,53 @@ jobs:
           APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
           APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
         run: scripts/testflight.sh upload "$GITHUB_RUN_NUMBER"
+
+  # The Mac's app under the same number. It is built here, because a pull request checks a debug build of it, and the
+  # core and the packages are kept. It holds up nobody's phone build.
+  testflight-mac:
+    name: TestFlight for Mac
+    needs: proofs
+    if: github.event_name == 'push'
+    runs-on: xcode-27
+    timeout-minutes: 90
+    concurrency:
+      group: rev-zero-testflight-mac-${{ github.event_name == 'push' && 'trunk' || github.run_id }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    # Holds the App Store Connect key and admits only the `rev-zero` branch.
+    environment: rev-zero
+    env:
+      RUSTUP_TOOLCHAIN: '1.98'
+    steps:
+      # Only the app's own folder: all of Tau takes four times as long.
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        timeout-minutes: 5
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            apps/rev-zero
+            libs/git-engine
+            .github/actions/rev-zero-core
+      - name: Build the core, or fetch it
+        uses: ./.github/actions/rev-zero-core
+        with:
+          target: mac
+          token: ${{ github.token }}
+      - name: Fetch the kept packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/kept.sh fetch packages mac
+      - name: Archive
+        run: |
+          xcodegen generate
+          scripts/testflight.sh archive mac
+      - name: Sign and upload
+        env:
+          APP_STORE_CONNECT_KEY_P8_BASE64: ${{ secrets.APP_STORE_CONNECT_KEY_P8_BASE64 }}
+          APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+        run: scripts/testflight.sh upload "$GITHUB_RUN_NUMBER" mac

@@ -85,6 +85,11 @@ upload() {
 # Apple has to allow the app the extra memory and the links. Without that a build still goes out: large models say they
 # do not fit, and links open in the browser.
 if ! upload > build/upload.log 2>&1; then
+  # Until the owner has added macOS to the app in App Store Connect, Apple has no place for this build.
+  if [[ "$scheme" == RevZeroMac ]] && grep -qi 'no suitable application record' build/upload.log; then
+    echo "::warning::The app in App Store Connect has no macOS platform yet, so the Mac build $build was not uploaded."
+    exit 0
+  fi
   if ! grep -qi 'increased-memory-limit\|increased memory\|associated.domains' build/upload.log; then
     grep -E "error:|ERROR" build/upload.log | sort -u | head -40 || true
     tail -20 build/upload.log

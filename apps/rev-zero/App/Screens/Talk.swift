@@ -23,23 +23,7 @@ struct Talk<Now: View>: View {
     var body: some View {
         ScrollViewReader { list in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(Array(parts.enumerated()), id: \.element.id) { place, part in
-                        view(of: part)
-                            .ruled(part, in: column)
-                            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { ends.starts[part.id] = $0 }
-                            .onDisappear { ends.starts[part.id] = nil }
-                            .padding(.top, place == 0 ? 0 : TalkPart.space(parts[place - 1], part))
-                    }
-                }
-                .styled(.words)
-                .surface(.talk)
-                .padding(Theme.talk.margin)
-                // A line of words stays short enough to read on an iPad.
-                .frame(maxWidth: Theme.barWidth)
-                .frame(maxWidth: .infinity)
-                .id(TalkEnd.end)
-                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { ends.said = $0; look() }
+                lines
             }
             .defaultScrollAnchor(.bottom)
             .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y } action: { before, now in turn(by: now - before) }
@@ -50,21 +34,9 @@ struct Talk<Now: View>: View {
                     .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { ends.top = $0 }
             }
             // The start of a long message is far away once its end has been read.
-            .overlay(alignment: .top) {
-                if let previous {
-                    PreviousButton { Task { await go(to: previous, in: list) } }
-                        .padding(.top, Theme.talk.within)
-                        .transition(.scale(scale: 0.6).combined(with: .opacity))
-                }
-            }
+            .overlay(alignment: .top) { wayUp(in: list) }
             // What is new never pulls anyone away from what they read. This is the way down instead.
-            .overlay(alignment: .bottom) {
-                if isBehind {
-                    RoundButton("To the end", symbol: "arrow.down") { withAnimation(Theme.quick) { list.scrollTo(TalkEnd.end, anchor: .bottom) } }
-                        .padding(.bottom, Theme.talk.within)
-                        .transition(.scale(scale: 0.6).combined(with: .opacity))
-                }
-            }
+            .overlay(alignment: .bottom) { wayDown(in: list) }
             .animation(Theme.quick, value: isBehind)
             .animation(Theme.quick, value: previous == nil)
             .ruled(column: column, of: parts)
@@ -73,6 +45,42 @@ struct Talk<Now: View>: View {
                 if let part = parts.first(where: { $0.id.message == wanted }) { await go(to: part.id, in: list, isShown: false) }
                 message.wrappedValue = nil
             }
+        }
+    }
+
+    private var lines: some View {
+        LazyVStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(parts.enumerated()), id: \.element.id) { place, part in
+                view(of: part)
+                    .ruled(part, in: column)
+                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { ends.starts[part.id] = $0 }
+                    .onDisappear { ends.starts[part.id] = nil }
+                    .padding(.top, place == 0 ? 0 : TalkPart.space(parts[place - 1], part))
+            }
+        }
+        .styled(.words)
+        .surface(.talk)
+        .padding(Theme.talk.margin)
+        // A line of words stays short enough to read on an iPad.
+        .frame(maxWidth: Theme.barWidth)
+        .frame(maxWidth: .infinity)
+        .id(TalkEnd.end)
+        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { ends.said = $0; look() }
+    }
+
+    @ViewBuilder private func wayUp(in list: ScrollViewProxy) -> some View {
+        if let previous {
+            PreviousButton { Task { await go(to: previous, in: list) } }
+                .padding(.top, Theme.talk.within)
+                .transition(.scale(scale: 0.6).combined(with: .opacity))
+        }
+    }
+
+    @ViewBuilder private func wayDown(in list: ScrollViewProxy) -> some View {
+        if isBehind {
+            RoundButton("To the end", symbol: "arrow.down") { withAnimation(Theme.quick) { list.scrollTo(TalkEnd.end, anchor: .bottom) } }
+                .padding(.bottom, Theme.talk.within)
+                .transition(.scale(scale: 0.6).combined(with: .opacity))
         }
     }
 

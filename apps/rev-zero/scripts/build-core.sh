@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Compiles core/ for iPhone and the simulator, and writes the Swift package the app links
-# and the list of licences it shows. The first time it also builds OpenCascade, which takes a while.
+# and the list of licences it shows. The first time it also builds MuJoCo and OpenCascade, which takes a while.
 #
 # KERNELS= (empty) leaves Replicad and OpenCascade out (charter D24).
 #
@@ -39,9 +39,10 @@ settle() {
 rustup target add "${targets[@]}"
 for target in "${targets[@]}"; do
   [[ -z "$kernels" ]] || { scripts/build-replicad.sh "$(place "$target")" && settle; }
+  scripts/build-physics.sh "$(place "$target")"
   # Optimising across all crates at once takes minutes after every change. Only a phone needs it.
   if [[ "$target" == *-sim ]]; then export CARGO_PROFILE_RELEASE_LTO=off CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16; fi
-  cargo build --locked --release --lib --manifest-path core/Cargo.toml --target "$target" --features "$kernels"
+  cargo build --locked --release --lib --manifest-path core/Cargo.toml --target "$target" --features "physics,$kernels"
 done
 
 [[ -z "$kernels" ]] || kernel_files | tr '\n' '\0' | xargs -0 shasum -a 256 > "$sums"
@@ -60,13 +61,12 @@ mv "$generated/rev_zero_core.swift" "$package/Sources/RevZeroCore/"
 arguments=()
 for target in "${targets[@]}"; do
   library="core/target/$target/release/librev_zero_core.a"
-  if [[ -n "$kernels" ]]; then
-    # One file for Xcode. The linker leaves out whatever nothing calls.
-    mkdir -p "$generated/$target"
-    xcrun libtool -static -no_warning_for_no_symbols -o "$generated/$target/librev_zero_core.a" \
-      "$library" "core/replicad/native/$(place "$target")"/lib/*.a
-    library="$generated/$target/librev_zero_core.a"
-  fi
+  native=("core/physics/native/$(place "$target")"/lib/*.a)
+  [[ -z "$kernels" ]] || native+=("core/replicad/native/$(place "$target")"/lib/*.a)
+  # One file for Xcode. The linker leaves out whatever nothing calls.
+  mkdir -p "$generated/$target"
+  xcrun libtool -static -no_warning_for_no_symbols -o "$generated/$target/librev_zero_core.a" "$library" "${native[@]}"
+  library="$generated/$target/librev_zero_core.a"
   arguments+=(-library "$library" -headers "$generated/headers")
 done
 rm -rf "$package/RevZeroCoreFFI.xcframework"

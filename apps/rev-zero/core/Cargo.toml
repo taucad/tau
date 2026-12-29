@@ -56,6 +56,10 @@ rev-zero-physics = { path = "physics", optional = true }
 name = "scripts"
 required-features = ["replicad"]
 
+[[example]]
+name = "trial"
+required-features = ["physics"]
+
 [features]
 # Replicad in TypeScript. Off until the owner has tried it (charter D24).
 replicad = ["dep:rev-zero-replicad"]

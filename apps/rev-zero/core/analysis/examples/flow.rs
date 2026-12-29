@@ -4,7 +4,7 @@
 
 use rev_zero_analysis::{
     Mesh, Refusal, Stop,
-    flow::{AIR, Flow, Fluid, Setup, Side, Stream, Streamed, heat::{Heat, Warmth}},
+    flow::{AIR, Duct, Flow, Fluid, Opening, Setup, Side, Stream, Streamed, heat::{Heat, Warmth}},
 };
 use std::{f64::consts::PI, time::Instant};
 
@@ -189,6 +189,53 @@ fn slow_ball(table: &mut Table) -> Result<(), Refusal> {
     Ok(())
 }
 
+/// A tube of triangles, 12 mm outside and 10 inside, along x.
+fn tube(long: f64) -> Mesh {
+    let many = 64u32;
+    let mut points = vec![];
+    for x in [0.0, long] {
+        for radius in [0.006, 0.005] {
+            for j in 0..many {
+                let turn = 2.0 * PI * f64::from(j) / f64::from(many);
+                points.push([x, radius * turn.cos(), radius * turn.sin()]);
+            }
+        }
+    }
+    let at = |ring: u32, j: u32| ring * many + j % many;
+    let mut triangles = vec![];
+    for j in 0..many {
+        // Rings: 0 outside and 1 inside at the start, 2 and 3 at the end. The solid is between them.
+        for [a, b] in [[0, 2], [3, 1], [1, 0], [2, 3]] {
+            triangles.extend([[at(a, j), at(a, j + 1), at(b, j + 1)], [at(a, j), at(b, j + 1), at(b, j)]]);
+        }
+    }
+    // Seen from outside every triangle has to run anticlockwise.
+    let triangles = triangles.into_iter().map(|[a, b, c]| [a, c, b]).collect();
+    Mesh { points, triangles }
+}
+
+/// Oil through a tube of 30 mm (Hagen and Poiseuille). The straight pieces before it let the flow take its shape.
+fn duct(table: &mut Table) -> Result<(), Refusal> {
+    let oil = Fluid { density: 900.0, viscosity: 1e-4, sound: 1450.0 };
+    let part = tube(0.03);
+    let pushed = 1e-5;
+    let ends = [
+        Opening { at: [0.0, 0.0, 0.0], pushed: Some(pushed) },
+        Opening { at: [0.03, 0.0, 0.0], pushed: None },
+    ];
+    let d = Duct { part: &part, fluid: oil, openings: &ends, cubes: 1_000_000 }.run(&Stop::default())?;
+    println!("  the tube: Reynolds number {:.1}, {} cubes across, {} steps, settled {}", d.reynolds, d.across, d.steps, d.settled);
+    let known = 8.0 * 900.0 * 1e-4 * 0.03 * pushed / (PI * 0.005f64.powi(4));
+    table.row("oil through a tube: pressure it costs, Pa", d.pressure[0], known, 0.05);
+    table.row("    what comes out of what goes in", -d.through[1] / d.through[0], 1.0, 0.005);
+    table.row("    what goes in, cubic cm a second", d.through[0] * 1e6, pushed * 1e6, 0.01);
+    let shut = Duct { part: &part, fluid: oil, openings: &[ends[0], Opening { at: [0.015, 0.006, 0.0], pushed: None }], cubes: 1_000_000 };
+    let refused = matches!(shut.run(&Stop::default()), Err(Refusal::Blocked | Refusal::Leaks(_)));
+    table.missed += usize::from(!refused);
+    println!("  an opening where there is none is {}", if refused { "refused" } else { "NOT REFUSED" });
+    Ok(())
+}
+
 /// Does the steps outside of the stream, as a graphics processor does, and hands back only what the links felt.
 fn led(stream: &Stream) -> Result<Streamed, Refusal> {
     let mut run = stream.begin()?;
@@ -248,7 +295,7 @@ fn main() -> Result<(), Refusal> {
     let mut table = Table { missed: 0 };
     println!("{:<58} {:>9} {:>9} {:>8}", "", "got", "known", "off");
     type Case = fn(&mut Table) -> Result<(), Refusal>;
-    let cases: [(&str, Case); 7] = [
+    let cases: [(&str, Case); 8] = [
         ("pipe", |t| {
             pipe(t);
             Ok(())
@@ -265,6 +312,7 @@ fn main() -> Result<(), Refusal> {
             room(t);
             Ok(())
         }),
+        ("duct", duct),
         ("ball", slow_ball),
         ("box", fast_cube),
         ("refused", |t| {

@@ -32,6 +32,8 @@ The two fast rows rest on one shape each. A box in the wind came out 3 to 12% be
 - Faster than three tenths of the speed of sound is refused.
 - A perfectly even stream can go round a part alike on all sides for ever, with a fifth too little drag. So a stream fast enough for whirls begins slightly uneven.
 
+**Through a part** (`Duct`): a place in each opening is named, and how much is pushed in at some of them. The channel is found by following the free cubes from there. If it gets out where no opening was named, the answer says where the part leaks. Openings have to lie flat on the box round the part. A straight piece before and behind lets the flow take its shape, and is not counted. How far off a fast flow through a duct is has not been measured, so it is refused.
+
 ## D394: Warm air is a second, smaller lattice
 
 Seven numbers in a cube carry the warmth, the flow takes them along, and they lift the flow. A wall or a part is kept at a temperature, gives a number of watts, or lets nothing through. For now it works for a box with walls; a lamp with vents comes next.
@@ -44,8 +46,8 @@ Seven numbers in a cube carry the warmth, the flow takes them along, and they li
 | A collision loses no mass, no momentum and no stress, in whole numbers. The solver runs the same code in single precision | The same |
 | No grid is larger than allowed or finer than needed, nothing near the speed of sound gets an answer, nothing that is no number counts as settled, and what an answer rests on was worked out in single precision | The same |
 | What pushed on the part is what the air lost | Every answer counts the air by itself and says what is unaccounted for: 0.2 to 0.3% of the drag so far |
-| A pipe, a post, whirls behind it, a ball, a box in the wind, a warm room | `core/analysis/examples/flow.rs`, which CI runs. Each has a band |
+| A pipe, oil through a tube, a post, whirls behind it, a ball, a box in the wind, a warm room | `core/analysis/examples/flow.rs`, which CI runs. Each has a band |
 
 How near a flow on a grid is to the true one is not proved, and no text may say so.
 
-**Not there yet:** the graphics processor, flow through a duct from a model's own openings, the ground under a car, a finer grid only near the part, water with a surface, propellers.
+**Not there yet:** the graphics processor, fast flow through a duct, the ground under a car, a finer grid only near the part, water with a surface, propellers.

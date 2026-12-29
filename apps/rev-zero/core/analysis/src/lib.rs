@@ -49,6 +49,11 @@ pub enum Refusal {
     /// Nearly as fast as sound, or faster: air is squeezed then.
     #[error("the flow is too fast")]
     TooFast,
+    #[error("the channel is closed between its openings")]
+    Blocked,
+    /// The flow gets out of the part here, where no opening was named.
+    #[error("the channel is open at {0:?}")]
+    Leaks([f64; 3]),
     #[error("stopped")]
     Stopped,
     #[error("the runner failed: {0}")]

@@ -1,6 +1,6 @@
 {
   "lean": {
-    "modules": ["Analysis", "Cube", "Elastic", "Flow", "Check"],
+    "modules": ["Analysis", "Forms", "Elastic", "Cube", "Flow", "Check"],
     "axioms": ["propext", "Quot.sound", "Classical.choice"],
     "oracle": "CheckOracle.lean"
   }

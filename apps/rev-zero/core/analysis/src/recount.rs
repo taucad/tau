@@ -4,8 +4,8 @@
 use std::fmt::Write;
 
 use crate::{
-    Answer, Physics, Problem, Refusal,
-    check::{Shares, Whole, count, lay_out},
+    Answer, Physics, Problem, Refusal, Values,
+    check::{Shares, Whole, accepts, count, lay_out, many, weighed},
 };
 
 /// What a check of this answer would count.
@@ -42,6 +42,11 @@ pub fn read(text: &str) -> Option<String> {
     for line in text.lines() {
         if line == "E" {
             let first: &&str = lines.first()?;
+            if first.starts_with('T') {
+                out.push_str(&tables(&lines)?);
+                lines.clear();
+                continue;
+            }
             out.push_str(&match first.split(' ').nth(1)? {
                 "3" => counted::<3>(&lines)?,
                 "1" => counted::<1>(&lines)?,
@@ -53,6 +58,39 @@ pub fn read(text: &str) -> Option<String> {
         }
     }
     lines.is_empty().then_some(out)
+}
+
+/// A material in whole numbers, and what pays for its tables, each as a whole number times a power of two. `more` is
+/// what that is multiplied with.
+pub fn write_tables(material: &Values, more: f64) -> Option<String> {
+    let (axes, entries): (_, Vec<f64>) = match material {
+        Values::Solid(m) => (3, m.iter().flatten().copied().collect()),
+        Values::Flux(m) => (1, m.iter().flatten().copied().collect()),
+    };
+    let entries = entries.iter().map(|v| format!("{v:.0}")).collect::<Vec<_>>().join(" ");
+    let pays = weighed(material)?.1.into_iter().map(|v| {
+        let v = v * more;
+        // Down to its last digit.
+        let power = if v == 0.0 { 0 } else { 52 - v.abs().log2().floor() as i32 };
+        format!("{:.0} {power}", v * 2f64.powi(power))
+    });
+    Some(format!("T {axes} {entries}\nP {}\nE\n", pays.collect::<Vec<_>>().join(" ")))
+}
+
+/// The tables in steps of `2^-20`, and whether the second line pays for them.
+fn tables(lines: &[&str]) -> Option<String> {
+    let [first, second] = lines else { return None };
+    let all = |line: &str| line.split(' ').skip(1).map(|v| v.parse::<i64>().ok()).collect::<Option<Vec<_>>>();
+    let (entries, pays) = (all(first)?, all(second)?);
+    let (axes, entries) = entries.split_first()?;
+    let material = match (axes, entries.len()) {
+        (3, 36) => Values::Solid(std::array::from_fn(|i| std::array::from_fn(|j| entries[6 * i + j] as f64))),
+        (1, 9) => Values::Flux(std::array::from_fn(|i| std::array::from_fn(|j| entries[3 * i + j] as f64))),
+        _ => return None,
+    };
+    let pays: Vec<f64> = pays.chunks_exact(2).map(|v| v[0] as f64 * 2f64.powi(-(v[1] as i32))).collect();
+    let steps = weighed(&material)?.0.iter().map(|k| format!("{}", (k * 2f64.powi(20)).round() as i64)).collect::<Vec<_>>().join(" ");
+    Some(format!("K {steps}\nP {}\n", if accepts(&material, &pays)? { "enough" } else { "too little" }))
 }
 
 fn numbers<const N: usize>(all: &mut impl Iterator<Item = i64>) -> Option<[i64; N]> {
@@ -96,7 +134,7 @@ fn counted<const D: usize>(lines: &[&str]) -> Option<String> {
     let Some(count) = count(&whole, Some(&shares), materials) else { return Some("none\n".into()) };
     let mut out = format!("W {}\nF {} {}\nR {}\n", count.work, count.films[0], count.films[1], count.rest);
     for (m, sums) in count.sums.iter().enumerate() {
-        let all = sums.energy.iter().chain(&sums.cost).map(|v| v.to_string()).collect::<Vec<_>>().join(" ");
+        let all = sums.energy[..many::<D>()].iter().chain(&sums.cost[..many::<D>()]).map(|v| v.to_string()).collect::<Vec<_>>().join(" ");
         let _ = writeln!(out, "M {m} {all}");
     }
     Some(out)

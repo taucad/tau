@@ -26,6 +26,44 @@ fn part(cells: [u32; 3], side: f64, physics: Physics, material: Values, inside: 
     Problem { grid, fill, region: vec![], physics, material: vec![material], held: vec![], loads: vec![], film: vec![] }
 }
 
+/// Three stiffnesses and three shears (yz, zx, xy), with a little of each pull felt across.
+fn wood(young: [f64; 3], shear: [f64; 3]) -> Values {
+    let across = 0.25 * young[1].min(young[2]);
+    Values::Solid(std::array::from_fn(|i| {
+        std::array::from_fn(|j| match (i == j, i < 3 && j < 3) {
+            (true, true) => young[i],
+            (true, false) => shear[i - 3],
+            (false, true) => across,
+            (false, false) => 0.0,
+        })
+    }))
+}
+
+fn layers(along: f64, across: f64) -> Values {
+    wood([along, along, across], [0.3 * across, 0.3 * across, 0.38 * along])
+}
+
+/// The same material turned about y.
+fn turned(material: &Values, by: f64) -> Values {
+    let Values::Solid(m) = material else { return *material };
+    let (s, c) = by.sin_cos();
+    // Strains in the material's own directions, from those along the grid.
+    let r = [
+        [c * c, 0.0, s * s, 0.0, -c * s, 0.0],
+        [0.0, 1.0, 0.0, 0.0, 0.0, 0.0],
+        [s * s, 0.0, c * c, 0.0, c * s, 0.0],
+        [0.0, 0.0, 0.0, c, 0.0, s],
+        [2.0 * c * s, 0.0, -2.0 * c * s, 0.0, c * c - s * s, 0.0],
+        [0.0, 0.0, 0.0, -s, 0.0, c],
+    ];
+    Values::Solid(std::array::from_fn(|i| {
+        std::array::from_fn(|j| {
+            let part = |i: usize, j: usize| (0..6).flat_map(|a| (0..6).map(move |b| r[a][i] * m[a][b] * r[b][j])).sum::<f64>();
+            0.5 * (part(i, j) + part(j, i))
+        })
+    }))
+}
+
 /// The nodes of a part whose place, counted in cubes, fits.
 fn nodes(p: &Problem, fits: impl Fn([u32; 3]) -> bool) -> Vec<u32> {
     p.nodes().into_iter().filter(|n| fits(p.grid.node_place(*n))).collect()
@@ -151,11 +189,28 @@ fn parts(report: &mut Report) -> Result<(), Refusal> {
     }
     report.part("heat between two temperatures", &wall, 2e-3)?;
 
-    let mut layered = bar;
-    let Values::Solid(m) = &mut layered.material[0] else { return Err(Refusal::Empty) };
-    m[2][2] *= 0.7;
-    let answer = solve(&layered, None, 1e-3, &Cpu, &Stop::default())?;
-    report.must("a material that differs by direction is not covered, and is refused", check(&layered, &answer).is_err());
+    // Printed flat and stood up askew: a third less stiff across its layers, which lie along no face of a cube.
+    let mut printed = bar;
+    printed.material = vec![turned(&layers(3.5e9, 2.3e9), 0.4)];
+    report.part("a printed bar with its layers askew", &printed, 1e-3)?;
+
+    // Pine: along the grain it is twenty times as stiff as across.
+    let mut pine = bracket;
+    pine.material = vec![wood([10e9, 0.8e9, 0.5e9], [0.03e9, 0.6e9, 0.7e9])];
+    report.part("the bracket in pine", &pine, 2e-2)?;
+
+    // Carbon in a plate: heat runs along it, and hardly through it.
+    let (c, s) = (0.5f64.cos(), 0.5f64.sin());
+    let mut carbon = wall;
+    carbon.material = vec![Values::Flux([[40.0 * c * c + s * s, 39.0 * c * s, 0.0], [39.0 * c * s, 40.0 * s * s + c * c, 0.0], [0.0, 0.0, 5.0]])];
+    report.part("heat along the fibres of a plate", &carbon, 2e-2)?;
+
+    // What gives energy from nothing has no bounds, and never gets as far as a check.
+    let mut unsound = pine.clone();
+    let Values::Solid(m) = &mut unsound.material[0] else { return Err(Refusal::Empty) };
+    (m[0][1], m[1][0]) = (9e9, 9e9);
+    let answer = Answer { nodes: unsound.nodes(), field: vec![0.0; unsound.nodes().len() * 3], steps: 0, residual: 1.0 };
+    report.must("a material that gives energy from nothing is refused", check(&unsound, &answer).is_err());
     Ok(())
 }
 
@@ -202,7 +257,31 @@ fn write(folder: &Path) -> Result<(), Box<dyn std::error::Error>> {
         lines.join("\n") + "\n"
     };
     let wrong = [spoil(&solids[1], 'C', 1, 2), spoil(&solids[1], 'S', 5, 1), spoil(&solids[1], 'S', 1, 1), spoil(&warms[1], 'C', 3, -1), spoil(&warms[1], 'S', 5, -1)];
+    // Materials of every kind in whole numbers: alike in all directions, layered, askew, with nothing left at zero.
+    let rounded = |v: &Values, by: f64| match v {
+        Values::Solid(m) => Values::Solid(m.map(|row| row.map(|v| (v * by).round()))),
+        Values::Flux(m) => Values::Flux(m.map(|row| row.map(|v| (v * by).round()))),
+    };
+    let mut every = [[0.0; 6]; 6];
+    for i in 0..6 {
+        for j in 0..=i {
+            (every[i][j], every[j][i]) = (60.0 * dice(), 60.0 * dice());
+            every[j][i] = every[i][j];
+        }
+        every[i][i] += 300.0;
+    }
+    let materials = [
+        rounded(&Values::stiff(210.0, 0.3), 1.0),
+        rounded(&layers(3500.0, 2300.0), 1.0),
+        rounded(&turned(&layers(3500.0, 2300.0), 0.4), 1.0),
+        rounded(&wood([10e3, 800.0, 500.0], [30.0, 600.0, 700.0]), 1.0),
+        rounded(&Values::Solid(every), 1.0),
+        Values::conducting(167.0),
+        Values::Flux([[31.0, -11.0, 5.0], [-11.0, 12.0, 2.0], [5.0, 2.0, 7.0]]),
+    ];
+    let tables: Option<Vec<String>> = materials.iter().flat_map(|m| [recount::write_tables(m, 1.0), recount::write_tables(m, 1.0 - 1e-9)]).collect();
     fs::create_dir_all(folder)?;
+    fs::write(folder.join("tables.trace"), tables.ok_or("a material has no tables")?.concat())?;
     fs::write(folder.join("solid.trace"), solids.concat())?;
     fs::write(folder.join("flux.trace"), warms.concat())?;
     fs::write(folder.join("wrong.trace"), wrong.concat())?;
@@ -211,12 +290,17 @@ fn write(folder: &Path) -> Result<(), Box<dyn std::error::Error>> {
 
 fn compare(report: &mut Report, folder: &Path) -> Result<(), Box<dyn std::error::Error>> {
     let mut many = 0;
-    for name in ["solid", "flux", "wrong"] {
+    for name in ["solid", "flux", "wrong", "tables"] {
         let ours = recount::read(&fs::read_to_string(folder.join(name).with_extension("trace"))?).ok_or("a problem in the corpus cannot be read")?;
         let proved = fs::read_to_string(folder.join(name).with_extension("expected"))?;
         report.must(&format!("{name}: Lean counts something else"), ours == proved);
         let refused = ours.lines().filter(|l| *l == "none").count();
         report.must(&format!("{name}: refused {refused}"), refused == if name == "wrong" { 5 } else { 0 });
+        if name == "tables" {
+            let [enough, little] = ["P enough", "P too little"].map(|what| ours.lines().filter(|l| *l == what).count());
+            println!("  the tables of {enough} materials are those that Lean finds, and what pays for them is enough");
+            report.must("a price that is too low passes", enough == little && enough > 0);
+        }
         many += ours.lines().filter(|l| l.starts_with('W')).count() + refused;
     }
     println!("  {many} problems counted as Lean counts them");

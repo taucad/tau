@@ -6,7 +6,8 @@
 //! finds them. What matters is [`count`], which counts everything once more in whole numbers, without rounding, and
 //! [`Between`], which rounds the last few steps outwards.
 //!
-//! Why the true value lies between them is proved in `specs/analysis`: `below`, `above`, `Elastic.paid`, `Cube.paid`.
+//! Why the true value lies between them is proved in `specs/analysis`: `least_holds`, `most_holds`, `solid_fair`,
+//! `flux_fair`.
 
 use rayon::prelude::*;
 
@@ -101,52 +102,187 @@ impl Between {
     }
 }
 
-/// The four stiffnesses of a cube (`Elastic.Stiff`), or the one of a cube that conducts, and one over each.
+/// The most numbers that a cube's tables work on, and the most products of two in one table.
+const MODES: usize = 18;
+const PRODUCTS: usize = 45;
+
+/// How large the tables of a cube are (`Elastic.size`, `Cube.size`): what the corners do falls apart into groups that
+/// do not see each other.
+fn sizes<const D: usize>() -> &'static [usize] {
+    if D == 3 { &[6, 3, 3, 3, 3] } else { &[3, 3, 1] }
+}
+
+/// Every product of two numbers of one table, once.
+fn products<const D: usize>() -> impl Iterator<Item = (usize, usize)> {
+    let mut first = 0;
+    sizes::<D>().iter().flat_map(move |size| {
+        let from = first;
+        first += size;
+        (0..*size).flat_map(move |i| (i..*size).map(move |j| (from + i, from + j)))
+    })
+}
+
+type Table<const N: usize> = [[Between; N]; N];
+
+/// Takes away the square that value `n` is in (`Table.less`). `None` when the number in front of it may not be above zero.
+fn less<const N: usize>(table: &mut Table<N>, n: usize) -> Option<()> {
+    let over = table[n][n].one_over()?;
+    let row = table[n];
+    for i in 0..n {
+        for j in 0..n {
+            table[i][j] = table[i][j].minus(row[i].times(row[j]).times(over));
+        }
+    }
+    Some(())
+}
+
+/// The tables of a cube of one material, and what pays for forces on them (`Kind.Fair`), in the order of [`products`].
 #[derive(Debug, Clone, Copy)]
-struct Stiff {
-    k: [Between; 4],
-    over: [Between; 4],
+pub(crate) struct Stiff {
+    k: [Between; PRODUCTS],
+    pays: [Between; PRODUCTS],
 }
 
 impl Stiff {
-    /// `None` for what is not alike in all directions: the closed form does not cover it.
+    /// `None` for what gives energy from nothing, or so nearly that rounding hides it.
     fn of(material: &Values) -> Option<Self> {
-        let near = |a: f64, b: f64, size: f64| (a - b).abs() <= 1e-12 * size;
-        let k = match material {
-            Values::Solid(m) => {
-                let (l, s) = (m[0][1], m[3][3]);
-                let alike = |i: usize, j: usize| match (i == j, i < 3 && j < 3) {
-                    (true, true) => l + 2.0 * s,
-                    (true, false) => s,
-                    (false, true) => l,
-                    (false, false) => 0.0,
-                };
-                if !(0..36).all(|n| near(m[n / 6][n % 6], alike(n / 6, n % 6), m[0][0])) {
-                    return None;
-                }
-                let (l, s) = (Between::exactly(l), Between::exactly(s));
-                let some = |n: f64| Between::exactly(n);
-                let bulk = some(3.0).times(l).plus(some(2.0).times(s));
-                [
-                    bulk.times(some(3.0).one_over()?),
-                    s,
-                    s.times(bulk).times(l.plus(some(2.0).times(s)).one_over()?),
-                    l.plus(some(4.0).times(s)),
-                ]
-            }
-            Values::Flux(m) => {
-                if !(0..9).all(|n| near(m[n / 3][n % 3], if n / 3 == n % 3 { m[0][0] } else { 0.0 }, m[0][0])) {
-                    return None;
-                }
-                [Between::exactly(m[0][0]); 4]
-            }
-        };
-        let mut over = k;
-        for (over, k) in over.iter_mut().zip(k) {
-            *over = k.one_over()?;
+        match material {
+            Values::Solid(m) => Self::with::<3>(&solid_tables(m)?),
+            Values::Flux(m) => Self::with::<1>(&flux_tables(m)?),
         }
-        Some(Self { k, over })
     }
+
+    fn with<const D: usize>(tables: &[Table<6>]) -> Option<Self> {
+        let nothing = [Between::exactly(0.0); PRODUCTS];
+        let mut out = Self { k: nothing, pays: nothing };
+        let mut at = 0;
+        for (table, size) in tables.iter().zip(sizes::<D>()) {
+            let pays = paying(table, *size)?;
+            for i in 0..*size {
+                for j in i..*size {
+                    (out.k[at], out.pays[at]) = (table[i][j], Between::exactly(pays[i][j]));
+                    at += 1;
+                }
+            }
+        }
+        Some(out)
+    }
+}
+
+/// A material between its two mirror images, which rounding may have moved apart.
+fn material<const N: usize>(m: &[[f64; N]; N]) -> Table<N> {
+    std::array::from_fn(|i| std::array::from_fn(|j| Between { low: m[i][j].min(m[j][i]), high: m[i][j].max(m[j][i]) }))
+}
+
+/// One over a small whole number.
+fn one_in(n: f64) -> Option<Between> {
+    Between::exactly(n).one_over()
+}
+
+/// `Elastic.tables`.
+fn solid_tables(m: &[[f64; 6]; 6]) -> Option<Vec<Table<6>>> {
+    const ORDER: [[usize; 6]; 3] = [[1, 2, 3, 0, 4, 5], [0, 2, 4, 1, 3, 5], [0, 1, 5, 2, 3, 4]];
+    const TWIST: [[usize; 3]; 3] = [[0, 5, 4], [5, 1, 3], [4, 3, 2]];
+    let c = material(m);
+    let [even, line, hour] = [one_in(16.0)?, one_in(48.0)?, one_in(144.0)?];
+    let mut tables = vec![c.map(|row| row.map(|v| v.times(even)))];
+    for order in ORDER {
+        let mut table: Table<6> = std::array::from_fn(|i| std::array::from_fn(|j| c[order[i]][order[j]]));
+        for n in [5, 4, 3] {
+            less(&mut table, n)?;
+        }
+        tables.push(table.map(|row| row.map(|v| v.times(line))));
+    }
+    let mut last = [[Between::exactly(0.0); 6]; 6];
+    for (i, row) in last.iter_mut().enumerate().take(3) {
+        for (j, v) in row.iter_mut().enumerate().take(3) {
+            let [a, b, c] = TWIST.map(|twist| c[twist[i]][twist[j]]);
+            *v = a.plus(b).plus(c).times(hour);
+        }
+    }
+    tables.push(last);
+    Some(tables)
+}
+
+/// `Cube.tables`.
+fn flux_tables(m: &[[f64; 3]; 3]) -> Option<Vec<Table<6>>> {
+    let c = material(m);
+    let [even, line, hour] = [one_in(16.0)?, one_in(48.0)?, one_in(144.0)?];
+    let mut tables = vec![[[Between::exactly(0.0); 6]; 6]; 3];
+    let pairs = [[c[0][0].plus(c[1][1]), c[0][2], c[1][2]], [c[0][2], c[1][1].plus(c[2][2]), c[0][1]], [c[1][2], c[0][1], c[0][0].plus(c[2][2])]];
+    for i in 0..3 {
+        for j in 0..3 {
+            tables[0][i][j] = c[i][j].times(even);
+            tables[1][i][j] = pairs[i][j].times(line);
+        }
+    }
+    tables[2][0][0] = c[0][0].plus(c[1][1]).plus(c[2][2]).times(hour);
+    Some(tables)
+}
+
+/// A table that pays for whatever forces do on `table` (`Pays`): its inverse, and a hair more. How it was found does
+/// not matter, because the squares are then taken away from the two in one (`firm_pays`).
+fn paying(table: &Table<6>, size: usize) -> Option<[[f64; 6]; 6]> {
+    let mut left = [[0.0; 12]; 6];
+    for i in 0..size {
+        for j in 0..size {
+            left[i][j] = 0.5 * (table[i][j].low + table[i][j].high);
+        }
+        left[i][6 + i] = 1.0;
+    }
+    for n in 0..size {
+        let pivot = left[n].map(|v| v / left[n][n]);
+        for (i, row) in left.iter_mut().enumerate().take(size) {
+            let by = row[n];
+            for (v, p) in row.iter_mut().zip(pivot) {
+                *v = if i == n { p } else { *v - by * p };
+            }
+        }
+    }
+    std::iter::successors(Some(1e-15), |more| Some(more * 4.0)).take(22).find_map(|more| {
+        let pays: [[f64; 6]; 6] = std::array::from_fn(|i| std::array::from_fn(|j| 0.5 * (left[i][6 + j] + left[j][6 + i]) * (1.0 + more)));
+        pays_for(table, size, &pays).then_some(pays)
+    })
+}
+
+/// Whether every square can be taken away from the two tables in one (`tied`, `Firm`).
+fn pays_for(table: &Table<6>, size: usize, pays: &[[f64; 6]; 6]) -> bool {
+    let mut tied: Table<12> = std::array::from_fn(|i| {
+        std::array::from_fn(|j| match (i < size, j < size) {
+            (true, true) => table[i][j],
+            (false, false) if i < 2 * size && j < 2 * size => Between::exactly(pays[i - size][j - size]),
+            _ => Between::exactly(if i.abs_diff(j) == size { -1.0 } else { 0.0 }),
+        })
+    });
+    (0..2 * size).rev().all(|n| less(&mut tied, n).is_some())
+}
+
+/// For the comparison with Lean: the tables of a material and what pays for them, table by table.
+pub(crate) fn weighed(material: &Values) -> Option<(Vec<f64>, Vec<f64>)> {
+    let stiff = Stiff::of(material)?;
+    let many = if matches!(material, Values::Solid(_)) { many::<3>() } else { many::<1>() };
+    Some((stiff.k[..many].iter().map(|k| 0.5 * (k.low + k.high)).collect(), stiff.pays[..many].iter().map(|k| k.low).collect()))
+}
+
+/// For the same: whether `pays`, in the order of [`products`], pays for every table.
+pub(crate) fn accepts(material: &Values, pays: &[f64]) -> Option<bool> {
+    let (tables, sizes) = match material {
+        Values::Solid(m) => (solid_tables(m)?, sizes::<3>()),
+        Values::Flux(m) => (flux_tables(m)?, sizes::<1>()),
+    };
+    let mut rest = pays.iter();
+    let mut all = true;
+    for (table, size) in tables.iter().zip(sizes) {
+        let mut one = [[0.0; 6]; 6];
+        for i in 0..*size {
+            for j in i..*size {
+                one[i][j] = *rest.next()?;
+                one[j][i] = one[i][j];
+            }
+        }
+        all &= pays_for(table, *size, &one);
+    }
+    Some(all)
 }
 
 /// One whole number at each corner of a cube, for each direction.
@@ -173,18 +309,35 @@ pub(crate) struct Shares<const D: usize> {
     pub(crate) films: Vec<[i64; D]>,
 }
 
-/// Everything that is added up, for one material: four sums of squares for the energy, times 144, and four for the
-/// cost of the shares, times 144 as well.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+/// Everything that is added up, for one material: each product of two numbers of one table, in the order of [`products`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Sums {
-    pub(crate) energy: [i128; 4],
-    pub(crate) cost: [i128; 4],
+    pub(crate) energy: [i128; PRODUCTS],
+    pub(crate) cost: [i128; PRODUCTS],
+}
+
+/// How many of the sums a problem has.
+pub(crate) fn many<const D: usize>() -> usize {
+    products::<D>().count()
 }
 
 impl Sums {
+    const NONE: Self = Self { energy: [0; PRODUCTS], cost: [0; PRODUCTS] };
+
+    /// Adds one cube: the products of what its corners do and of what its share asks for, so many times each.
+    fn add<const D: usize>(&mut self, modes: &[i128; MODES], full: i128, loads: Option<(&[i128; MODES], i128)>) -> Option<()> {
+        for (at, (i, j)) in products::<D>().enumerate() {
+            self.energy[at] = self.energy[at].checked_add(modes[i].checked_mul(modes[j])?.checked_mul(full)?)?;
+            if let Some((loads, over)) = loads {
+                self.cost[at] = self.cost[at].checked_add(loads[i].checked_mul(loads[j])?.checked_mul(over)?)?;
+            }
+        }
+        Some(())
+    }
+
     fn plus(self, other: Self) -> Option<Self> {
         let mut sum = self;
-        for n in 0..4 {
+        for n in 0..PRODUCTS {
             sum.energy[n] = sum.energy[n].checked_add(other.energy[n])?;
             sum.cost[n] = sum.cost[n].checked_add(other.cost[n])?;
         }
@@ -192,9 +345,11 @@ impl Sums {
     }
 }
 
+/// Along which axes each pattern turns from minus to plus, as the bits of a corner's number.
+const TURNS: [usize; 8] = [0, 1, 2, 4, 3, 6, 5, 7];
+
 /// The eight patterns over a cube's corners (`Elastic.m0` to `Elastic.mxyz`): even, x, y, z, xy, yz, zx, xyz.
 fn patterns(v: [i64; 8]) -> [i128; 8] {
-    const TURNS: [usize; 8] = [0, 1, 2, 4, 3, 6, 5, 7];
     TURNS.map(|turn| {
         (0..8).map(|c: usize| if (c & turn).count_ones() % 2 == turn.count_ones() % 2 { i128::from(v[c]) } else { -i128::from(v[c]) }).sum()
     })
@@ -204,58 +359,79 @@ fn along<const D: usize>(v: &Corners<D>, axis: usize) -> [i64; 8] {
     v.map(|c| c[axis])
 }
 
-fn squares<const N: usize>(terms: [i128; N]) -> Option<i128> {
-    terms.into_iter().try_fold(0i128, |sum, t| sum.checked_add(t.checked_mul(t)?))
+/// Which patterns each number of the tables adds up (`Elastic.modes`, `Cube.modes`): the axis, and the pattern.
+const SOLID: [&[(usize, usize)]; MODES] = [
+    &[(0, 1)],
+    &[(1, 2)],
+    &[(2, 3)],
+    &[(2, 2), (1, 3)],
+    &[(0, 3), (2, 1)],
+    &[(1, 1), (0, 2)],
+    &[(1, 4)],
+    &[(2, 6)],
+    &[(2, 4), (1, 6)],
+    &[(0, 4)],
+    &[(2, 5)],
+    &[(0, 5), (2, 4)],
+    &[(0, 6)],
+    &[(1, 5)],
+    &[(1, 6), (0, 5)],
+    &[(0, 7)],
+    &[(1, 7)],
+    &[(2, 7)],
+];
+const FLUX: [&[(usize, usize)]; 7] = [&[(0, 1)], &[(0, 2)], &[(0, 3)], &[(0, 4)], &[(0, 5)], &[(0, 6)], &[(0, 7)]];
+
+fn shown<const D: usize>() -> &'static [&'static [(usize, usize)]] {
+    if D == 3 { &SOLID } else { &FLUX }
 }
 
-/// `Elastic.energy` or `Cube.energy` for the values of one cube, 144 times, by the stiffness each part goes with.
-fn energy<const D: usize>(u: &Corners<D>) -> Option<[i128; 4]> {
-    if D == 1 {
-        let [_, x, y, z, xy, yz, zx, xyz] = patterns(along(u, 0));
-        return Some([squares([x, y, z])?.checked_mul(9)?.checked_add(squares([xy, yz, zx])?.checked_mul(6)?)?.checked_add(squares([xyz])?.checked_mul(3)?)?, 0, 0, 0]);
+fn modes<const D: usize>(u: &Corners<D>) -> [i128; MODES] {
+    let p: [[i128; 8]; D] = std::array::from_fn(|axis| patterns(along(u, axis)));
+    let mut out = [0; MODES];
+    for (v, of) in out.iter_mut().zip(shown::<D>()) {
+        *v = of.iter().map(|(axis, pattern)| p[*axis][*pattern]).sum();
     }
-    let [a, b, c] = [0, 1, 2].map(|axis| patterns(along(u, axis)));
-    let ([_, ax, ay, az, axy, ayz, azx, axyz], [_, bx, by, bz, bxy, byz, bzx, bxyz], [_, cx, cy, cz, cxy, cyz, czx, cxyz]) = (a, b, c);
-    let shape = [
-        squares([ax - by, by - cz, cz - ax])?.checked_mul(6)?,
-        squares([cy + bz, az + cx, bx + ay])?.checked_mul(9)?,
-        squares([bxy - czx, cyz - axy, azx - byz])?.checked_mul(3)?,
-        squares([bzx + cxy, cxy + ayz, ayz + bzx])?.checked_mul(3)?,
-    ];
-    Some([
-        squares([ax + by + cz])?.checked_mul(9)?,
-        shape.into_iter().try_fold(0i128, i128::checked_add)?,
-        squares([bxy + czx, cyz + axy, azx + byz])?.checked_mul(3)?,
-        squares([axyz, bxyz, cxyz])?,
-    ])
+    out
 }
 
-/// `Elastic.cost` or `Cube.cost` for the forces on one cube, 144 times. `None` when they push it away or turn it: then
-/// there is no bound on what they can do.
-fn cost<const D: usize>(f: &Corners<D>) -> Option<[i128; 4]> {
-    if D == 1 {
-        let [even, x, y, z, xy, yz, zx, xyz] = patterns(along(f, 0));
-        if even != 0 {
-            return None;
-        }
-        return Some([squares([x, y, z])?.checked_mul(36)?.checked_add(squares([xy, yz, zx])?.checked_mul(54)?)?.checked_add(squares([xyz])?.checked_mul(108)?)?, 0, 0, 0]);
-    }
-    let [a, b, c] = [0, 1, 2].map(|axis| patterns(along(f, axis)));
-    let ([a0, ax, ay, az, axy, ayz, azx, axyz], [b0, bx, by, bz, bxy, byz, bzx, bxyz], [c0, cx, cy, cz, cxy, cyz, czx, cxyz]) = (a, b, c);
-    if a0 != 0 || b0 != 0 || c0 != 0 || cy != bz || az != cx || bx != ay {
+/// `Elastic.loads` or `Cube.loads`: what the forces on one cube put on each number. `None` when they push it away or
+/// turn it: then there is no bound on what they can do.
+fn loads<const D: usize>(f: &Corners<D>) -> Option<[i128; MODES]> {
+    let p: [[i128; 8]; D] = std::array::from_fn(|axis| patterns(along(f, axis)));
+    if p.iter().any(|p| p[0] != 0) {
         return None;
     }
-    let shape = [
-        squares([ax - by, by - cz, cz - ax])?.checked_mul(6)?,
-        squares([cy, az, bx])?.checked_mul(36)?,
-        squares([bxy - czx, cyz - axy, azx - byz])?.checked_mul(27)?,
-        squares([bzx + cxy - ayz, cxy + ayz - bzx, ayz + bzx - cxy])?.checked_mul(27)?,
-    ];
+    let mut out = [0; MODES];
+    if D == 1 {
+        for (v, p) in out.iter_mut().zip(&p[0][1..]) {
+            *v = 2 * p;
+        }
+        return Some(out);
+    }
+    let ([_, ax, ay, az, axy, ayz, azx, axyz], [_, bx, by, bz, bxy, byz, bzx, bxyz], [_, cx, cy, cz, cxy, cyz, czx, cxyz]) = (p[0], p[1], p[2]);
+    if cy != bz || az != cx || bx != ay {
+        return None;
+    }
     Some([
-        squares([ax + by + cz])?.checked_mul(4)?,
-        shape.into_iter().try_fold(0i128, i128::checked_add)?,
-        squares([bxy + czx, cyz + axy, azx + byz])?.checked_mul(27)?,
-        squares([axyz, bxyz, cxyz])?.checked_mul(324)?,
+        2 * ax,
+        2 * by,
+        2 * cz,
+        2 * cy,
+        2 * az,
+        2 * bx,
+        2 * bxy,
+        2 * czx,
+        cxy + bzx - ayz,
+        2 * axy,
+        2 * cyz,
+        ayz + cxy - bzx,
+        2 * azx,
+        2 * byz,
+        bzx + ayz - cxy,
+        2 * axyz,
+        2 * bxyz,
+        2 * cxyz,
     ])
 }
 
@@ -278,27 +454,22 @@ pub(crate) fn count<const D: usize>(whole: &Whole<D>, shares: Option<&Shares<D>>
         .into_par_iter()
         .with_min_len(1024)
         .try_fold(
-            || vec![Sums::default(); materials],
+            || vec![Sums::NONE; materials],
             |mut sums, e| {
-                let mut one = Sums::default();
                 let full = i128::from(whole.full[e]);
-                for (sum, part) in one.energy.iter_mut().zip(energy(&whole.corners[e].map(|n| whole.field[n as usize]))?) {
-                    *sum = part.checked_mul(full)?;
-                }
-                if let Some(shares) = shares {
-                    // One over how full it is, rounded up.
-                    let over = ((1i128 << (2 * PARTS)) + full - 1) / full;
-                    for (sum, part) in one.cost.iter_mut().zip(cost(&shares.cubes[e])?) {
-                        *sum = part.checked_mul(over)?;
-                    }
-                }
+                // One over how full it is, rounded up.
+                let over = ((1i128 << (2 * PARTS)) + full - 1) / full;
+                let loads = match shares {
+                    Some(shares) => Some(loads(&shares.cubes[e])?),
+                    None => None,
+                };
                 let region = whole.region.get(e).map_or(0, |r| usize::from(*r));
-                sums[region] = sums[region].plus(one)?;
+                sums[region].add::<D>(&modes(&whole.corners[e].map(|n| whole.field[n as usize])), full, loads.as_ref().map(|l| (l, over)))?;
                 Some(sums)
             },
         )
         .collect::<Option<_>>()?;
-    let mut sums = vec![Sums::default(); materials];
+    let mut sums = vec![Sums::NONE; materials];
     for part in parts {
         for (sum, part) in sums.iter_mut().zip(part) {
             *sum = sum.plus(part)?;
@@ -378,7 +549,7 @@ pub(crate) fn lay_out<const D: usize>(problem: &Problem, answer: &Answer) -> Res
     if answer.nodes != nodes || answer.field.len() != nodes.len() * D || !answer.field.iter().all(|v| v.is_finite()) {
         return Err(Refusal::Unusable("the answer"));
     }
-    let stiff = problem.material.iter().map(Stiff::of).collect::<Option<Vec<_>>>().ok_or(Refusal::Unusable("a material that is not alike in all directions"))?;
+    let stiff = problem.material.iter().map(Stiff::of).collect::<Option<Vec<_>>>().ok_or(Refusal::Unusable("a material that gives energy from nothing"))?;
     let given = problem.held_on(&nodes)?;
     let (pull, push) = problem.films_on(&nodes)?;
     let load: Vec<f64> = problem.loads_on(&nodes)?.iter().zip(&push).map(|(l, p)| l + p).collect();
@@ -405,7 +576,7 @@ pub(crate) fn lay_out<const D: usize>(problem: &Problem, answer: &Answer) -> Res
         field: by_node(&field),
     };
 
-    // What each cube answers with, as the closed form has it.
+    // What each cube answers with, by its tables.
     let own: Vec<[[f64; D]; 8]> = (0..whole.corners.len())
         .into_par_iter()
         .map(|e| {
@@ -452,23 +623,29 @@ fn check_for<const D: usize>(problem: &Problem, answer: &Answer) -> Result<Check
 
     // From here on, rounded outwards. The steps are powers of two, and a half to a power is exact.
     let part = Between::exactly(f64::from(1u32 << PARTS)).one_over().ok_or(Refusal::TooLarge)?;
-    let [per, side] = [Between::exactly(144.0), Between::exactly(problem.grid.side)].map(|v| v.one_over().map(|over| (v, over)));
-    let ((_, over_144), (side, over_side)) = (per.ok_or(Refusal::TooLarge)?, side.ok_or(Refusal::TooLarge)?);
+    let side = Between::exactly(problem.grid.side);
+    let over_side = side.one_over().ok_or(Refusal::TooLarge)?;
     let value_step = Between::exactly(value_step);
     let force_step = Between::exactly(force_step);
     let pull_step = Between::exactly(pull_step);
-    let add = |pick: &dyn Fn(&Sums) -> [i128; 4], by: &dyn Fn(&Stiff) -> [Between; 4]| {
+    let two = Between::exactly(2.0);
+    let add = |pick: &dyn Fn(&Sums) -> [i128; PRODUCTS], by: &dyn Fn(&Stiff) -> [Between; PRODUCTS]| {
         count.sums.iter().zip(&stiff).fold(Between::exactly(0.0), |sum, (sums, stiff)| {
-            pick(sums).into_iter().zip(by(stiff)).fold(sum, |sum, (n, k)| sum.plus(Between::whole(n).times(k)))
+            let (sums, by) = (pick(sums), by(stiff));
+            // A table is symmetric, so a product of two different numbers is there twice.
+            products::<D>().enumerate().fold(sum, |sum, (at, (i, j))| {
+                let one = Between::whole(sums[at]).times(by[at]);
+                sum.plus(if i == j { one } else { one.times(two) })
+            })
         })
     };
-    let bent = add(&|s| s.energy, &|k| k.k).times(over_144).times(part).times(side);
+    let bent = add(&|s| s.energy, &|k| k.k).times(part).times(side);
     let energy = bent.plus(Between::whole(count.films[0]).times(pull_step)).times(value_step).times(value_step);
     let work = Between::whole(count.work).times(force_step).times(value_step);
-    let two = Between::exactly(2.0);
     let least = two.times(work).minus(energy).low;
     let most = if with_most {
-        let stored = add(&|s| s.cost, &|k| k.over).times(over_144).times(part).times(over_side);
+        // `Kind.paid`: the loads are sixteen times what each number is given.
+        let stored = add(&|s| s.cost, &|k| k.pays).times(one_in(256.0).ok_or(Refusal::TooLarge)?).times(part).times(over_side);
         let films = Between::whole(count.films[1]).times(part).times(part).times(pull_step.one_over().ok_or(Refusal::TooLarge)?);
         let cost = stored.plus(films).times(force_step).times(force_step);
         Some(cost.minus(two.times(Between::whole(count.rest)).times(force_step).times(value_step)).high)
@@ -481,25 +658,26 @@ fn check_for<const D: usize>(problem: &Problem, answer: &Answer) -> Result<Check
     Ok(Check { least, most, energy: energy.low, unanswered: unanswered.unwrap_or(1.0), rounded })
 }
 
-/// `Elastic.pull`: the forces that a cube answers with. Rounded, because nothing rests on it.
-fn pull_of<const D: usize>(k: &[f64; 4], u: &[[f64; D]; 8]) -> [[f64; D]; 8] {
-    const TURNS: [usize; 8] = [0, 1, 2, 4, 3, 6, 5, 7];
+/// The forces that a cube answers with. Rounded, because nothing rests on it.
+fn pull_of<const D: usize>(k: &[f64; PRODUCTS], u: &[[f64; D]; 8]) -> [[f64; D]; 8] {
     let sign = |c: usize, turn: usize| if (c & turn).count_ones() % 2 == turn.count_ones() % 2 { 1.0 } else { -1.0 };
     let p: [[f64; 8]; D] = std::array::from_fn(|axis| TURNS.map(|turn| (0..8).map(|c| sign(c, turn) * u[c][axis]).sum()));
-    let mut g = [[0.0; 8]; D];
-    if D == 1 {
-        for (n, by) in [0.0, 16.0, 16.0, 16.0, 24.0, 24.0, 24.0, 48.0].into_iter().enumerate().skip(1) {
-            g[0][n] = k[0] * p[0][n] / by;
+    let mut modes = [0.0; MODES];
+    for (v, of) in modes.iter_mut().zip(shown::<D>()) {
+        *v = of.iter().map(|(axis, pattern)| p[*axis][*pattern]).sum();
+    }
+    let mut answers = [0.0; MODES];
+    for (k, (i, j)) in k.iter().zip(products::<D>()) {
+        answers[i] += k * modes[j];
+        if i != j {
+            answers[j] += k * modes[i];
         }
-    } else {
-        let [size, shape, plate, hour] = *k;
-        let (a, b, c) = (p[0], p[1], p[2]);
-        let all = 3.0 * size * (a[1] + b[2] + c[3]);
-        let [xy, yz, zx] = [b[1] + a[2], c[2] + b[3], a[3] + c[1]].map(|v| shape * v / 16.0);
-        let pair = |own: f64, other: f64| (plate * (own + other) + shape * (own - other)) / 48.0;
-        g[0] = [0.0, (all + 2.0 * shape * (2.0 * a[1] - b[2] - c[3])) / 48.0, xy, zx, pair(a[4], c[5]), shape * (2.0 * a[5] + c[4] + b[6]) / 48.0, pair(a[6], b[5]), hour * a[7] / 144.0];
-        g[1] = [0.0, xy, (all + 2.0 * shape * (2.0 * b[2] - c[3] - a[1])) / 48.0, yz, pair(b[4], c[6]), pair(b[5], a[6]), shape * (2.0 * b[6] + c[4] + a[5]) / 48.0, hour * b[7] / 144.0];
-        g[2] = [0.0, zx, yz, (all + 2.0 * shape * (2.0 * c[3] - a[1] - b[2])) / 48.0, shape * (2.0 * c[4] + b[6] + a[5]) / 48.0, pair(c[5], a[4]), pair(c[6], b[4]), hour * c[7] / 144.0];
+    }
+    let mut g = [[0.0; 8]; D];
+    for (v, of) in answers.iter().zip(shown::<D>()) {
+        for (axis, pattern) in *of {
+            g[*axis][*pattern] += v;
+        }
     }
     std::array::from_fn(|c| std::array::from_fn(|axis| (0..8).map(|n| sign(c, TURNS[n]) * g[axis][n]).sum()))
 }

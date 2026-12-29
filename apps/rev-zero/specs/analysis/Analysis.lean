@@ -88,7 +88,7 @@ theorem below {Free : V → Prop} {load : V → Rat} {u x : V} (h : Solves E Fre
 
 /-- The load handed on through the pieces of a part. `share y` is the work of all those forces on `y`. On whatever is free they
 add up to the load; where a value is given they may leave a rest, whose work on the true answer, `rest`, is known because that
-value is. `paid` is what each kind of piece proves for itself (`Elastic.paid`, `Cube.paid`), added up over the pieces. -/
+value is. `paid` is what each kind of piece proves for itself (`Kind.paid`, `Cube.film_paid`), added up over the pieces. -/
 structure Handed (load : V → Rat) (u : V) where
   share : V → Rat
   cost : Rat

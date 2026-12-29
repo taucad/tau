@@ -4,7 +4,6 @@
 //! reads it, so one assembly can hold a printed core from one kernel and a machined housing from
 //! another. [`mapper`] is what lets a USD reference name a model file directly.
 
-mod coil;
 mod controls;
 mod export;
 mod joints;

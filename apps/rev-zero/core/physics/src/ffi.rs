@@ -68,7 +68,6 @@ unsafe extern "C" {
     fn solver_soft(solver: *const RawSolver, soft: i32, first: *mut i32, count: *mut i32);
     fn solver_step(solver: *mut RawSolver, steps: i32, hand: *const RawHand) -> RawHealth;
     fn solver_pull(solver: *mut RawSolver, pull: i32, amount: f64);
-    fn solver_fall(solver: *mut RawSolver, gravity: *const f64);
     fn solver_held(solver: *const RawSolver, constraint: i32) -> bool;
     fn solver_hold(solver: *mut RawSolver, constraint: i32, held: bool);
     fn solver_frame(
@@ -230,15 +229,6 @@ impl Simulation {
         if pull < self.pulls.len() && amount.is_finite() {
             // SAFETY: the index is in range.
             unsafe { solver_pull(self.raw.as_ptr(), pull as i32, amount) }
-        }
-    }
-
-    /// Lets things fall this way from now on, in m/s². It is how the ground leans: the world stays as it is, and down is
-    /// somewhere else.
-    pub fn fall(&mut self, gravity: [f64; 3]) {
-        if gravity.iter().all(|part| part.is_finite()) {
-            // SAFETY: the solver is ours alone, and it reads three numbers.
-            unsafe { solver_fall(self.raw.as_ptr(), gravity.as_ptr()) }
         }
     }
 

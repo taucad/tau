@@ -27,16 +27,3 @@ The friction of two things is the geometric mean of their own, and gravity is 9.
 | C4  | `ramp`  | The slope at which nylon, oak and rubber slide on oak | atan(µ)           | 1°   |
 
 **C4** counts a block as sliding at 5 mm/s over the board. Friction in the solver gives way very slowly under a load that stays, so rubber creeps by a fraction of a millimetre long before it slides.
-
-## Springs, cables and pulleys
-
-| #   | Example                | What is measured                                                            | Formula or source                                                   | Band |
-| --- | ---------------------- | --------------------------------------------------------------------------- | ------------------------------------------------------------------- | ---- |
-| T1  | `kitchen-scale`        | Way of the pan under 1 kg, and what the needle shows                        | Weight over stiffness                                               | 2%   |
-| T1b | `clothes-peg`          | How far it opens for a torque                                               | Torque over stiffness, less the 20° by which its spring is wound up | 2%   |
-| T2  | `overstretched-spring` | What stays after it was pulled by 30, 60 and 100 mm                         | How far it was pulled, less the 40 mm that it can take              | 5%   |
-| T3  | `block-and-tackle`     | The pull that lifts the load, and the way of the hand over that of the load | A quarter of the load, and 4                                        | 5%   |
-| T4  | `rope-on-a-bollard`    | The pull at which one turn of rope slips, over the hold                     | e^(µθ), at a friction of 0.3                                        | 5%   |
-| T5  | `catapult`             | The greatest speed of the ball                                              | Energy that the cord loses, less what lifts the arm and the ball    | 10%  |
-
-**T2** may be off by half a millimetre where nothing should stay. **T4** counts the rope as slipping once the hand has given way by 2 mm. Before that it creeps by about one, as in C4.

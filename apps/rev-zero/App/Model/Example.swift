@@ -82,14 +82,6 @@ nonisolated struct Example: Identifiable, Hashable, Sendable {
             Example("hand", "Hand", "hand.raised.fingers.spread", "Bones, and the 36 tendons that move them", is: "the bones and tendons of a human hand", entry: "hand.usda"),
             Example("elbow", "Elbow", "figure.strengthtraining.traditional", "Seven muscles that swell as they shorten", is: "the bones and muscles of a human arm at the elbow", entry: "elbow.usda"),
         ]),
-        Group(name: "Springs and cables", detail: "Press, pull and let go.", examples: [
-            Example("kitchen-scale", "Kitchen scale", "scalemass", "A spring under a pan, and a needle that follows", is: "a scale to weigh food", entry: "kitchen-scale.usda"),
-            Example("clothes-peg", "Clothes peg", "paperclip", "Two jaws that a wound spring shuts", is: "a peg for a washing line", entry: "clothes-peg.usda"),
-            Example("overstretched-spring", "Overstretched spring", "ruler", "Pulled too far, it stays longer", is: "a coil spring beside a ruler", entry: "overstretched-spring.usda"),
-            Example("block-and-tackle", "Block and tackle", "arrow.up.and.down", "Four strands share the load", is: "pulleys and a rope that lift a weight", entry: "block-and-tackle.usda"),
-            Example("rope-on-a-bollard", "Rope on a bollard", "sailboat", "One turn holds a boat with a light hand", is: "a boat tied to a mooring post", entry: "rope-on-a-bollard.usda"),
-            Example("catapult", "Catapult", "arrow.up.right", "A stretched cord throws a ball", is: "a catapult that throws a ball", entry: "catapult.usda"),
-        ]),
         Group(name: "Mechanisms", detail: "Hinges, motors, screws and linkages, with their real weights and forces.", examples: [
             Example("drawer-box", "Box with a drawer", "archivebox", "A lid that stops when it is open, and a drawer that does not fall out", is: "a wooden box with a lid and a drawer", entry: "drawer-box.usda"),
             Example("soft-lid", "Soft-closing chest", "shippingbox", "A damper lets the lid down slowly", is: "a chest whose lid closes softly", entry: "soft-lid.usda"),

@@ -46,13 +46,7 @@ SAID={
 "breakaway-clip":"breakaway clip|safety clip for a lanyard|lanyard clip|quick release clip for a lanyard|clip that lets go|breakaway buckle",
 "robot-arm":"robot arm|robotic arm|robot arm with a gripper|mechanical arm|articulated robot arm|robotic gripper arm|desktop robot arm",
 "hand":"human hand|hand skeleton|skeleton hand|anatomical hand|bones of a hand|hand with tendons|hand with all its tendons|anatomy model of a hand",
-"elbow":"human elbow|elbow joint|anatomical elbow|elbow with biceps and triceps|bones and muscles of an arm|anatomy model of an elbow|arm muscles",
-"kitchen-scale":"kitchen scale|kitchen scales|weighing scale|spring scale|scale to weigh food|scale with a dial|baking scale",
-"clothes-peg":"clothes peg|clothespin|clothes pin|washing line peg|wooden peg|laundry peg|peg for laundry",
-"overstretched-spring":"overstretched spring|stretched spring|spring that is pulled too far|coil spring beside a ruler|spring tester|worn-out spring",
-"block-and-tackle":"block and tackle|pulley system|pulleys and a rope|hoist with pulleys|rope hoist|pulley hoist|set of pulleys",
-"rope-on-a-bollard":"rope on a bollard|bollard with a rope|mooring post|boat tied to a bollard|mooring bollard|boat at a quay",
-"catapult":"catapult|toy catapult|small catapult|catapult that throws a ball|ball launcher|onager|desktop catapult"}
+"elbow":"human elbow|elbow joint|anatomical elbow|elbow with biceps and triceps|bones and muscles of an arm|anatomy model of an elbow|arm muscles"}
 SAID={k:v.split("|") for k,v in SAID.items()}
 # What could be two of them. Only one of the two is among the options then.
 PLAIN={"vase":["twisted-vase","fluted-vase"],"flower vase":["twisted-vase","fluted-vase"],"circuit board":["led-board","two-sided-board"],"PCB":["led-board","two-sided-board"],"lamp":["desk-lamp","copper-lamp"],"light":["desk-lamp","copper-lamp","lantern"],"box with a lid":["keepsake-box"],"gear":["helical-gear","gears-and-screws"],"shelf bracket":["light-bracket"],"box":["storage-box","keepsake-box"],"handle":["grab-handle"],"engine":["v8-engine"],"tube":["lattice-tube"]}

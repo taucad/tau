@@ -160,7 +160,6 @@ extension AgentTool {
         case .readModel: "Read the model"
         case .measureModel: "Measured the model"
         case .lookAtModel: "Looked at the model"
-        case .tryModel: "Tried the model"
         case .history: "Went through the history"
         case .undo: "Took back a change"
         case .show: "Moved to another view"
@@ -174,7 +173,7 @@ extension AgentTool {
     var showsCode: Bool {
         switch self {
         case .writeModel, .writeExactModel, .editModel, .setParameters: true
-        case .writeAssembly, .writeFeatures, .placeBeside, .changeThing, .history, .undo, .lookUpLibrary, .readModel, .measureModel, .lookAtModel, .tryModel, .createProject, .openProject, .renameProject, .pinProject, .show, .setAppearance, .setChoices, .setInstructions: false
+        case .writeAssembly, .writeFeatures, .placeBeside, .changeThing, .history, .undo, .lookUpLibrary, .readModel, .measureModel, .lookAtModel, .createProject, .openProject, .renameProject, .pinProject, .show, .setAppearance, .setChoices, .setInstructions: false
         }
     }
 
@@ -197,7 +196,7 @@ extension AgentTool {
         case .lookUpLibrary: input["query"]?.string
         case .readModel: input["file"]?.string
         case .measureModel: input["part"]?.string
-        case .lookAtModel, .tryModel: input["expecting"]?.string
+        case .lookAtModel: input["expecting"]?.string
         // What they did says it all.
         case .createProject, .openProject, .renameProject, .pinProject, .writeFeatures, .undo, .show, .setAppearance, .setChoices, .setInstructions: nil
         }

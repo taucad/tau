@@ -80,9 +80,9 @@ struct Params {
   double mainJournalLen = 28.0;
   double crankpinDia = 52.0;
   double crankpinLen = 30.0;
-  double crankThrow = 45.0;
+  // The crankpin sits half a stroke from the crankshaft's axis.
+  double crankThrow = stroke / 2.0;
   double webThickness = 22.0;
-  double webHubMainDia = 68.0;
   double webHubPinDia = 60.0;
   double counterweightDia = 150.0;
   double counterweightOffset = 30.0;
@@ -94,7 +94,6 @@ struct Params {
   double flangeBoltDia = 11.0;
   double flangeBoltCircle = 90.0;
   double oilGalleryDia = 6.0;
-  double endChamfer = 2.0;
 
   double crownDia = 93.6;
   double domeRise = 3.5;
@@ -111,14 +110,10 @@ struct Params {
   double rodSmallEndDia = 30.0;
   double rodSmallEndBoreDia = 22.0;
   double rodLength = 155.0;
-  double rodBeamWidth = 18.0;
   double rodBeamThk = 10.0;
 
   int bores = 4;
   double borePitch = 102.0;
-  double blockDeckThk = 12.0;
-  double blockWallThk = 7.0;
-  double mainWebThk = 18.0;
 
   double headThk = 110.0;
   double valveCoverHeight = 55.0;

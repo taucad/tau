@@ -2,8 +2,11 @@
  * Benchmark Torture Test Geometry
  * ================================
  * A parametric model designed to stress-test OpenCascade kernel operations.
- * Exercises: boolean ops (fuse/cut), filleting, shelling, lofting, sweeping,
+ * Exercises: boolean ops (fuse/cut), filleting, lofting, sweeping,
  * and high feature count geometry.
+ *
+ * A step that cannot be built fails the model. Nothing is skipped quietly, so
+ * every parameter shows in the result.
  *
  * Use the `complexity` parameter (1-5) to scale the workload.
  * Higher complexity = more holes, ribs, fillets, and features.
@@ -21,6 +24,7 @@ import {
   makeSphere,
   makePlane,
   sketchCircle,
+  sketchHelix,
   sketchRectangle,
   sketchRoundedRectangle,
 } from 'replicad';
@@ -59,15 +63,14 @@ export const defaultParams = {
   loftTopRadius: 6, // Mm
   loftHeight: 18, // Mm
 
-  // Swept channel
+  // Swept channel, inside the base block
   channelRadius: 2.5, // Mm - radius of swept channel
-  helixPitch: 20, // Mm
+  helixPitch: 20, // Mm - rise of the channel in one turn
   helixRadius: 30, // Mm - radius of helix path
 
   // Finishing
-  filletRadius: 1.5, // Mm - global small fillet
-  largeFilletRadius: 4, // Mm - large transition fillets
-  wallThickness: 2, // Mm - shell wall thickness
+  filletRadius: 1.5, // Mm - small fillet on every edge of the underside
+  largeFilletRadius: 4, // Mm - large transition fillet between boss and base
 };
 
 type Parameters_ = typeof defaultParams;
@@ -139,11 +142,23 @@ export default function main(p: Parameters_ = defaultParams): Shape3D {
   );
   block = block.fuse(boss);
 
+  // Large transition fillet between boss and base. It comes before the ribs,
+  // which would cut its edge into short arcs that cannot be filleted.
+  block = block.fillet(p.largeFilletRadius, (edgeFinder) =>
+    edgeFinder
+      .inBox(
+        [-p.bossRadius - 1, -p.bossRadius - 1, p.baseHeight - 1],
+        [p.bossRadius + 1, p.bossRadius + 1, p.baseHeight + 1],
+      )
+      .ofCurveType('CIRCLE'),
+  );
+
   // =========================================================================
   // 3. REINFORCEMENT RIBS - Cross pattern of thin walls
   //    Number of ribs scales with complexity
   // =========================================================================
   const ribCount = complexity + 1; // 2 to 6 ribs per axis
+  let ribs: Shape3D | undefined;
   for (let index = 0; index < ribCount; index++) {
     const offset =
       ((index - (ribCount - 1) / 2) * (p.baseLength - 2 * p.baseCornerRadius)) /
@@ -154,14 +169,23 @@ export default function main(p: Parameters_ = defaultParams): Shape3D {
       plane: 'XY',
       origin: [offset, 0, p.baseHeight] as [number, number, number],
     }).extrude(p.ribHeight);
-    block = block.fuse(ribX);
+    ribs = ribs === undefined ? ribX : ribs.fuse(ribX);
 
     // Y-aligned rib
     const ribY = sketchRectangle(p.ribThickness, p.baseLength * 0.7, {
       plane: 'XY',
       origin: [-offset * 0.7, 0, p.baseHeight] as [number, number, number],
     }).extrude(p.ribHeight);
-    block = block.fuse(ribY);
+    ribs = ribs.fuse(ribY);
+  }
+
+  // The top edges are chamfered while the ribs stand alone. Where a rib meets
+  // the boss, its edge ends in a corner that cannot be chamfered.
+  if (ribs !== undefined) {
+    ribs = ribs.chamfer(0.8, (edgeFinder) =>
+      edgeFinder.inPlane('XY', p.baseHeight + p.ribHeight),
+    );
+    block = block.fuse(ribs);
   }
 
   // =========================================================================
@@ -308,81 +332,29 @@ export default function main(p: Parameters_ = defaultParams): Shape3D {
   }
 
   // =========================================================================
-  // 9. SWEPT HELICAL CHANNEL - Helix path sweep
-  //    This is one of the most expensive single operations
+  // 9. SMALL EDGE FILLETS - Every edge of the underside, holes included
+  //    The solver must evaluate many edges; great multi-thread target
+  // =========================================================================
+  block = block.fillet(p.filletRadius, (edgeFinder) =>
+    edgeFinder.inPlane('XY', 0),
+  );
+
+  // =========================================================================
+  // 10. SWEPT HELICAL CHANNEL - Helix path sweep
+  //     This is one of the most expensive single operations
   // =========================================================================
   if (complexity >= 3) {
-    try {
-      // Create a circular cross-section at the start of the helix
-      const sweepPlane = makePlane();
-      sweepPlane.pivot(90, 'Y');
-      sweepPlane.translateTo([p.helixRadius, 0, 5]);
-      const channelProfile = sketchCircle(p.channelRadius, {
-        plane: sweepPlane,
-      });
-
-      const channel = channelProfile.sweepSketch(
-        (plane) => {
-          return sketchCircle(p.channelRadius, { plane });
-        },
-        { frenet: true },
-      );
-
-      // Use genericSweep instead if sweepSketch doesn't work
-      block = block.cut(channel);
-    } catch {
-      // Sweep can fail on some configurations; skip gracefully
-      console.warn('Helical sweep skipped due to geometry error');
-    }
-  }
-
-  // =========================================================================
-  // 10. LARGE TRANSITION FILLETS - Between boss and base
-  //     Expensive edge-finding + fillet computation
-  // =========================================================================
-  try {
-    block = block.fillet(p.largeFilletRadius, (edgeFinder) =>
-      edgeFinder
-        .inBox(
-          [-p.bossRadius - 2, -p.bossRadius - 2, p.baseHeight - 1],
-          [p.bossRadius + 2, p.bossRadius + 2, p.baseHeight + 1],
-        )
-        .ofCurveType('CIRCLE'),
-    );
-  } catch {
-    // Fillet can fail on complex intersections
-  }
-
-  // =========================================================================
-  // 11. SMALL EDGE FILLETS - Applied to many edges
-  //     The solver must evaluate many edges; great multi-thread target
-  // =========================================================================
-  try {
-    block = block.fillet(p.filletRadius, (edgeFinder) =>
-      edgeFinder
-        .inBox(
-          [-p.baseLength / 2 - 1, -p.baseWidth / 2 - 1, -1],
-          [p.baseLength / 2 + 1, p.baseWidth / 2 + 1, p.baseHeight + 1],
-        )
-        .ofCurveType('LINE'),
-    );
-  } catch {
-    // Some fillets may fail on complex geometry
-  }
-
-  // =========================================================================
-  // 12. CHAMFERS on top edges of ribs
-  // =========================================================================
-  try {
-    const ribTopZ = p.baseHeight + p.ribHeight;
-    block = block.chamfer(0.8, (edgeFinder) =>
-      edgeFinder.inBox(
-        [-p.baseLength / 2, -p.baseWidth / 2, ribTopZ - 0.5],
-        [p.baseLength / 2, p.baseWidth / 2, ribTopZ + 0.5],
-      ),
-    );
-  } catch {
-    // Chamfer can fail on thin features
+    // It stays inside the block, clear of the underside and the pockets.
+    const start = p.filletRadius + 2 * p.channelRadius;
+    const end = p.baseHeight - p.pocketDepth - 2 * p.channelRadius;
+    const channel = sketchHelix(p.helixPitch, end - start, p.helixRadius, [
+      0,
+      0,
+      start,
+    ]).sweepSketch((plane) => sketchCircle(p.channelRadius, { plane }), {
+      frenet: true,
+    });
+    block = block.cut(channel);
   }
 
   return block;

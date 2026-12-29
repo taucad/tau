@@ -8,7 +8,7 @@ The owner asked for one core with everything that is decided, proved by machine,
 
 - **No new Swift file of decisions.** A file that imports neither an interface framework nor a service of the system draws nothing and carries nothing out, so all it can do is decide. Those that were there before are in `scripts/logic.txt`. The list only gets shorter: CI compares it with the commit before.
 - **No rule without a proof.** Its proofs are in a file of the same name, or its first lines name the place.
-- **No new file of the core that no proof reads** (D428). It is read by `core/proofs`, or its first lines say “Nothing here decides” and why. Those from before are in `scripts/unproved.txt`, which only gets shorter.
+- **No new file of the core that no proof reads** (D428). It is read by `core/proofs`, or its first lines say “Nothing here decides” and why. Those from before are in `core/proofs/unproved.txt`, which only gets shorter.
 
 A search cannot see a decision inside a view. Whoever reads a change looks for that: an `if` over the state of the work, rather than over what is drawn, belongs in the core.
 

@@ -7,6 +7,14 @@ bulk.rs
 circuit.rs
 codec.rs
 command.rs
+electric/board.rs
+electric/charge.rs
+electric/circuit.rs
+electric/current.rs
+electric/magnet.rs
+electric/mod.rs
+electric/space.rs
+electric/terminals.rs
 engine.rs
 features.rs
 field/mod.rs
@@ -40,6 +48,7 @@ reads.rs
 refusal.rs
 replicad.rs
 reply.rs
+reports.rs
 repository.rs
 saved.rs
 scene_build.rs
@@ -83,8 +92,10 @@ usd/mapper.rs
 usd/mod.rs
 usd/polygons.rs
 usd/scene.rs
+usd/stuff.rs
 usd/tendons.rs
 version.rs
+weigh.rs
 wire.rs
 world/mass.rs
 world/mjcf.rs

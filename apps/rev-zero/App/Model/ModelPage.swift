@@ -18,8 +18,9 @@ protocol ModelInWords {
 
 extension ModelInWords {
     var source: String { files[project.start] ?? "" }
-    /// Something can stand beside a model that has no text yet.
-    var isEmpty: Bool { items.count < 2 && source.allSatisfy(\.isWhitespace) }
+    /// Something can stand beside a model that has no text yet. The text is asked first, because every step of a slider changes
+    /// the items.
+    var isEmpty: Bool { source.allSatisfy(\.isWhitespace) && items.count < 2 }
     /// The names of the values that choose a variant.
     var variants: [String] { parameters.filter(\.isVariant).map(\.name) }
 

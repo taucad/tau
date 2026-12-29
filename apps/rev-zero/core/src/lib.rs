@@ -62,6 +62,7 @@ mod store;
 mod usd;
 mod version;
 mod weigh;
+pub mod world;
 
 pub use adjust::*;
 pub use command::*;

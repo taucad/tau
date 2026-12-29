@@ -107,10 +107,14 @@ struct ComparePage: View {
                     Spacer(minLength: 0)
                     keepButton(view)
                 }
-                HStack(spacing: 8) {
-                    words(for: view, still)
-                    Spacer(minLength: 0)
-                    keepButton(view)
+                // In a narrow tile the size has a line to itself.
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(spacing: 8) {
+                        name(of: view)
+                        Spacer(minLength: 0)
+                        keepButton(view)
+                    }
+                    detail(of: view, still)
                 }
             }
             .surface(.rows)
@@ -123,12 +127,18 @@ struct ComparePage: View {
 
     private func words(for view: SceneViewed, _ still: SceneStill?) -> some View {
         VStack(alignment: .leading, spacing: 1) {
-            Text(title(of: view)).styled(.name).lineLimit(textSize.isAccessibilitySize ? 2 : 1)
-            if let trouble = still?.missing.first ?? (lost.contains(view.newest) ? "It cannot be shown now." : nil) {
-                Text(trouble).styled(.detail, .problem).lineLimit(2)
-            } else {
-                Text(details(of: view, still)).styled(.detail).lineLimit(1)
-            }
+            name(of: view)
+            detail(of: view, still)
+        }
+    }
+
+    private func name(of view: SceneViewed) -> some View { Text(title(of: view)).styled(.name).lineLimit(2) }
+
+    @ViewBuilder private func detail(of view: SceneViewed, _ still: SceneStill?) -> some View {
+        if let trouble = still?.missing.first ?? (lost.contains(view.newest) ? "It cannot be shown now." : nil) {
+            Text(trouble).styled(.detail, .problem).lineLimit(2)
+        } else {
+            Text(details(of: view, still)).styled(.detail).lineLimit(textSize.isAccessibilitySize ? 2 : 1)
         }
     }
 

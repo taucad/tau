@@ -305,7 +305,7 @@ final class ModelCanvas: MTKView, MTKViewDelegate {
             // The next scene is on its way here. To go back in this one would be a jump on the way to it.
             guard trial?.isNewest(scene.id) != false else { return }
             (places, held) = (nil, nil)
-            motion = UIAccessibility.isReduceMotionEnabled ? nil : Motion(backTo: scene, from: last, palette: palette)
+            motion = Host.isCalm ? nil : Motion(backTo: scene, from: last, palette: palette)
             leaving = nil
             compose()
             isStale = true

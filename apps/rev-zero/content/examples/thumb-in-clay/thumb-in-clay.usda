@@ -8,7 +8,7 @@
 
 # A round tip pressed into modelling clay. The slider pushes it with up to 40 N, and a spring lifts it again.
 # Most of the dent stays. Only the elastic part comes back.
-# The tip sinks in about as deep as it should. Of the dent, less stays than in real clay: about a fifth to a third too little.
+# The dent here is about 40% shallower than in real clay, because the clay is divided into coarse pieces.
 # Lengths are millimetres and masses kilograms, so a density is in kg/mm³, and a modulus or a strength in kilopascals.
 
 def Xform "ThumbInClay" (

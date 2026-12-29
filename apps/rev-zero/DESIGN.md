@@ -323,14 +323,14 @@ One mark stands beside a session's name wherever that is. Each has a shape of it
 
 What passes between sessions has one of three forms (`passed_place`), also when one answer has all of them.
 
-| What passed                                  | Where it stands                                                      |
-| -------------------------------------------- | -------------------------------------------------------------------- |
-| A session was started                        | Its full name over the answer that tells of it                       |
-| A report or message came from one it started | Over the answer, counted when there are several                      |
-| Everything else                              | One quiet line, in the form of the table below. A tap shows them all |
-| A message that did not arrive                | In that line, with a sign of warning                                 |
-| A message of the person's, passed on         | Their bubble, with "Forwarded from"                                  |
-| A question                                   | A card                                                               |
+| What passed                                  | Where it stands                                                            |
+| -------------------------------------------- | -------------------------------------------------------------------------- |
+| A session was started                        | Its full name over the answer that tells of it                             |
+| A report or message came from one it started | Over the answer, counted when there are several                            |
+| Everything else                              | One quiet line, in the form of the table below. A tap shows them all       |
+| A message that did not arrive                | In that line, with a sign of warning. One for nobody makes it "2 messages" |
+| A message of the person's, passed on         | Their bubble, with "Forwarded from"                                        |
+| A question                                   | A card                                                                     |
 
 The app's own lines between messages have a form that depends on whose conversation it is (`line_form`). A new kind of line does not build until it has a place in this table.
 

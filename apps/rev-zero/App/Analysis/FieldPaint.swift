@@ -97,10 +97,12 @@ nonisolated final class FieldPaint: Sendable {
         func units(_ millimetres: Float) -> UInt32 { UInt32(clamping: Int(min(Double(millimetres) * 1e5, 4e9))) }
         enlarged = bendEnlarged(moves: units(farthest), size: units(size))
         inside = field.inside.flatMap { Self.texture($0, legend: legend, device) }
-        worst = finding.flatMap { finding in
-            guard let at = finding.at else { return nil }
-            return Self.nearest(to: at, on: scene, parts: parts).map { Spot(value: finding.value, point: $0.point, move: $0.move) } ?? Spot(value: finding.value, point: at)
+        guard let finding, let at = finding.at else {
+            worst = nil
+            return
         }
+        let near = Self.nearest(to: at, on: scene, parts: parts)
+        worst = Spot(value: finding.value, point: near?.point ?? at, move: near?.move ?? .zero)
     }
 
     @concurrent static func make(
@@ -231,8 +233,7 @@ nonisolated final class FieldPaint: Sendable {
     /// Of the cube that a point is in.
     private func value(at point: SIMD3<Float>) -> Float? {
         guard let inside = field.inside, inside.side > 0 else { return nil }
-        let place = (point - inside.origin) / inside.side
-        let cells = SIMD3<Float>(Float(inside.cells.x), Float(inside.cells.y), Float(inside.cells.z))
+        let cells = inside.size / inside.side, place = inside.share(of: point) * cells
         guard all(place .>= 0), all(place .< cells) else { return nil }
         let cell = Int(place.x) + inside.cells.x * (Int(place.y) + inside.cells.y * Int(place.z))
         guard inside.values.indices.contains(cell), inside.values[cell].isFinite else { return nil }

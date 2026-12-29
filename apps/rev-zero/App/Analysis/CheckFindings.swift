@@ -36,7 +36,7 @@ private struct FindingRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             LabeledContent { // NATIVE
-                Text("\(number(finding.value)) \(finding.unit)").styled(.count)
+                Text("\(amount) \(finding.unit)").styled(.count)
             } label: {
                 Text(finding.name).styled(.words)
             }
@@ -52,10 +52,12 @@ private struct FindingRow: View {
                     }
                 }
             }
-            Text(finding.off.map { "Can be off by \($0.formatted(.percent.precision(.fractionLength(0))))" } ?? "Nobody knows how far off it is").styled(.detail)
+            if finding.range == nil { Text(finding.off.map { "Can be off by \($0.formatted(.percent.precision(.fractionLength(0))))" } ?? "Nobody knows how far off it is").styled(.detail) }
         }
         .accessibilityElement(children: .combine)
     }
+
+    private var amount: String { finding.range.map { "\(number($0.lowerBound)) to \(number($0.upperBound))" } ?? number(finding.value) }
 
     private func words(_ verdict: Met) -> String {
         switch verdict {

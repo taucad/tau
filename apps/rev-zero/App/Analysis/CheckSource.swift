@@ -23,11 +23,18 @@ nonisolated struct CheckFinding: Sendable {
     var unit: String
     /// How far it can be from the true value, as a share of it. `nil` when nobody knows.
     var off: Double?
+    /// The least and the most it can be, where the two sides differ. Then the value in the middle is not shown.
+    var range: ClosedRange<Double>?
     var limit: (side: LimitSide, value: Double)?
     /// Where in the scene, in millimetres.
     var at: SIMD3<Float>?
 
-    var verdict: Met? { limit.map { met(value: value, off: off, side: $0.side, limit: $0.value) } }
+    var verdict: Met? {
+        limit.map { limit in
+            guard let range else { return met(value: value, off: off, side: limit.side, limit: limit.value) }
+            return within(least: range.lowerBound, most: range.upperBound, side: limit.side, limit: limit.value)
+        }
+    }
 }
 
 /// One quantity all over the model. The finding with the same name is its worst spot.
@@ -44,8 +51,20 @@ nonisolated struct CheckField: Sendable {
     struct Inside: Sendable {
         var cells: SIMD3<Int>
         var side: Float
+        /// The low corner of the grid.
         var origin: SIMD3<Float>
         var values: [Float]
+        /// From the grid's axes to the scene's, about `origin`. The grid of a flow lies along the wind.
+        var turn = simd_quatf(ix: 0, iy: 0, iz: 0, r: 1)
+
+        var size: SIMD3<Float> { SIMD3(Float(cells.x), Float(cells.y), Float(cells.z)) * side }
+        /// The grid's box in the scene.
+        var corners: [SIMD3<Float>] {
+            (0..<8).map { corner in point(at: SIMD3(corner & 1 == 0 ? 0 : 1, corner & 2 == 0 ? 0 : 1, corner & 4 == 0 ? 0 : 1)) }
+        }
+        /// From shares of the grid, 0 to 1 along each axis, to the scene and back.
+        func point(at share: SIMD3<Float>) -> SIMD3<Float> { origin + turn.act(share * size) }
+        func share(of point: SIMD3<Float>) -> SIMD3<Float> { turn.inverse.act(point - origin) / size }
     }
 
     var name: String

@@ -3,10 +3,10 @@ name: Rev0 Mac trial
 # On this branch alone, and never merged: compiles the Mac app after every push.
 on:
   push:
-    branches: [claude/rev0-mac-app]
+    branches: [claude/rev0-mac-trial]
 
 concurrency:
-  group: rev-zero-mac-trial
+  group: rev-zero-mac-trial-hosted
   cancel-in-progress: true
 
 permissions:
@@ -19,7 +19,7 @@ defaults:
 
 jobs:
   compile:
-    runs-on: xcode-27
+    runs-on: macos-26
     timeout-minutes: 60
     env:
       RUSTUP_TOOLCHAIN: '1.98'
@@ -37,9 +37,10 @@ jobs:
             apps/rev-zero/core/target
             apps/rev-zero/build/packages
             apps/rev-zero/build/compiled
-          key: mac-trial-${{ github.run_id }}
-          restore-keys: mac-trial-
+          key: mac-hosted-${{ github.run_id }}
+          restore-keys: mac-hosted-
       - run: |
+          ls -d /Applications/Xcode*; sudo xcode-select -s "$(ls -d /Applications/Xcode_2*.app | sort -V | tail -1)"; xcodebuild -version
           command -v xcodegen || brew install xcodegen
           rustup toolchain install 1.98 --profile minimal
           scripts/build-core.sh mac

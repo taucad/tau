@@ -43,6 +43,9 @@ targets:
       - path: content/examples
         type: folder
         buildPhase: resources
+      - path: content/things
+        type: folder
+        buildPhase: resources
     dependencies:
       - package: RevZeroCore
       - package: Decider
@@ -121,6 +124,9 @@ targets:
       - path: content/pack.json
         buildPhase: resources
       - path: content/examples
+        type: folder
+        buildPhase: resources
+      - path: content/things
         type: folder
         buildPhase: resources
     dependencies:

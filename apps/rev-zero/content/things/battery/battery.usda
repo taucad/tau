@@ -1,0 +1,21 @@
+#usda 1.0
+(
+    defaultPrim = "Battery"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Battery" (
+    kind = "component"
+    prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI"]
+)
+{
+    # Weighed as a whole, in kilograms.
+    float physics:mass = 0.023
+
+    def Xform "Shape" (
+        prepend payload = @./battery.scad@
+    )
+    {
+    }
+}

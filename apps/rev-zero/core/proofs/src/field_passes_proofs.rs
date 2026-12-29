@@ -5,9 +5,9 @@ use crate::field_passes::*;
 /// `last` says for each grid in which buffer its last move is, if it has one. `left` says whether what is missing there
 /// has that move taken out already. Both are what the kernels in Field.metal do.
 struct Buffers {
-    last: [Option<bool>; 4],
-    left: [bool; 4],
-    answers: [bool; 4],
+    last: [Option<bool>; GRIDS as usize],
+    left: [bool; GRIDS as usize],
+    answers: [bool; GRIDS as usize],
     sums: u8,
 }
 
@@ -58,16 +58,40 @@ impl Buffers {
     }
 }
 
-/// For up to four grids and up to four moves on each side: every pass reads only what an earlier one wrote, each move is
-/// taken out of what is missing exactly once, and a step leaves the buffers as the next one needs them.
+/// For every plan that may run: every pass reads only what an earlier one wrote, each move is taken out of what is
+/// missing exactly once, and a step leaves the buffers as the next one needs them.
+fn finds_what_it_reads(from: u8, to: u8) {
+    for levels in from..=to {
+        let mut buffers = Buffers { last: [None; GRIDS as usize], left: [false; GRIDS as usize], answers: [false; GRIDS as usize], sums: 0 };
+        buffers.left[0] = true;
+        passes(levels, SIDE, BOTTOM, |pass| buffers.take(pass, levels, BOTTOM, SIDE));
+        assert!(buffers.sums == 3 && buffers.left[0]);
+    }
+}
+
 #[kani::proof]
-#[kani::unwind(6)]
-fn every_pass_finds_what_it_reads() {
+#[kani::unwind(42)]
+fn every_pass_finds_what_it_reads_on_few_grids() {
+    finds_what_it_reads(1, 5);
+}
+
+#[kani::proof]
+#[kani::unwind(42)]
+fn every_pass_finds_what_it_reads_on_many_grids() {
+    finds_what_it_reads(9, GRIDS);
+}
+
+#[kani::proof]
+#[kani::unwind(42)]
+fn every_pass_finds_what_it_reads_on_more_grids() {
+    finds_what_it_reads(6, 8);
+}
+
+/// Nothing runs that the three above have not gone through.
+#[kani::proof]
+fn only_such_plans_run() {
     let (levels, smooth, coarsest): (u8, u8, u8) = (kani::any(), kani::any(), kani::any());
-    kani::assume(levels >= 1 && levels <= 4 && smooth >= 1 && smooth <= 4 && coarsest >= 1 && coarsest <= 4);
-    let mut buffers = Buffers { last: [None; 4], left: [true, false, false, false], answers: [false; 4], sums: 0 };
-    passes(levels, smooth, coarsest, |pass| buffers.take(pass, levels, coarsest, smooth));
-    assert!(buffers.sums == 3 && buffers.left[0]);
+    assert!(is_proved(levels, smooth, coarsest) == (((1..=5).contains(&levels) || (6..=8).contains(&levels) || (9..=GRIDS).contains(&levels)) && smooth == SIDE && coarsest == BOTTOM));
 }
 
 /// A list that passes holds no place outside, whatever is in it.

@@ -7,7 +7,7 @@ use rev_zero_analysis::{
     Answer, Cpu, Grid, Held, Level, Load, Mesh, NONE, Physics, Plan, Prepared, Problem, Refusal, Runner, Solve, Step, Stop, Values, fill, spread,
 };
 
-use crate::field_passes::{Kernel, all_within, passes};
+use crate::field_passes::{Kernel, all_within, is_proved, passes};
 
 /// One grid, each list as the bytes that Field.metal reads.
 #[derive(uniffi::Record)]
@@ -195,8 +195,8 @@ fn lists(plan: &Plan) -> Result<FieldLists, FieldProblem> {
     else {
         return Err(refused("too many grids"));
     };
-    if count == 0 || smooth == 0 || coarsest == 0 {
-        return Err(refused("there is nothing to do"));
+    if !is_proved(count, smooth, coarsest) {
+        return Err(refused("no order of the passes is proved for these grids"));
     }
     let mut all = vec![];
     passes(count, smooth, coarsest, |pass| {

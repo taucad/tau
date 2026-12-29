@@ -39,6 +39,15 @@ impl Pass {
     }
 }
 
+/// The most grids, and how often the engine smooths on a side and on the coarsest grid, for which the order is proved. Nothing else is run.
+pub const GRIDS: u8 = 10;
+pub const SIDE: u8 = 3;
+pub const BOTTOM: u8 = 40;
+
+pub fn is_proved(levels: u8, smooth: u8, coarsest: u8) -> bool {
+    levels >= 1 && levels <= GRIDS && smooth == SIDE && coarsest == BOTTOM
+}
+
 /// One step: down to the coarsest grid and back, smoothing `smooth` times on each side and `coarsest` times there, then
 /// as far along the new direction as is best. Hands each pass to `out`.
 pub fn passes(levels: u8, smooth: u8, coarsest: u8, mut out: impl FnMut(Pass)) {

@@ -13,7 +13,7 @@ import StoreKit
 final class CreditStore {
     struct Pack: Identifiable {
         var id: String
-        var credits: Decimal
+        var credits: Int64
         /// In the person's own money, as Apple writes it.
         var price: String
         /// Missing only in a demonstration.
@@ -22,14 +22,14 @@ final class CreditStore {
 
     private(set) var packs: [Pack] = []
     /// What can be spent now. `nil` until Tau has said.
-    private(set) var left: Decimal?
+    private(set) var left: Int64?
     /// What a refund took back after it was spent. The next credit settles it.
-    private(set) var owed: Decimal = 0
+    private(set) var owed: Int64 = 0
     private(set) var isLoaded = false
     /// The pack that is being bought.
     private(set) var buying: Pack.ID?
     /// Credit that came in since this was last forgotten.
-    private(set) var added: Decimal?
+    private(set) var added: Int64?
     /// Something to know that is no failure.
     private(set) var notice: String?
     private(set) var problem: String?
@@ -64,7 +64,7 @@ final class CreditStore {
     func load() async {
         #if DEBUG
         if Demo.view == "credit" {
-            (packs, left, isLoaded) = (Demo.packs, 120, true)
+            (packs, left, isLoaded) = (Demo.packs, 1_200_000, true)
             return
         }
         #endif
@@ -114,20 +114,15 @@ final class CreditStore {
     // MARK: - Tau
 
     /// What Tau sells through Apple, and whom a purchase is for.
-    private func offers() async throws -> (owner: UUID?, credits: [String: Decimal]) {
-        let answer = try await account.answer(to: "v1/billing/apple/products")
-        var credits: [String: Decimal] = [:]
-        for product in answer["products"]?.array ?? [] {
-            if let id = product["productId"]?.string { credits[id] = Usage.credits(product["creditAtoms"]) }
-        }
-        return (answer["accountToken"]?.string.flatMap { UUID(uuidString: $0) }, credits)
+    private func offers() async throws -> (owner: UUID?, credits: [String: Int64]) {
+        let offers = readCreditOffers(answer: try await account.text(at: "v1/billing/apple/products"))
+        return (offers.owner.flatMap { UUID(uuidString: $0) }, Dictionary(offers.packs.map { ($0.product, $0.atoms) }) { _, last in last })
     }
 
     private func readBalance() async {
         do {
-            let balance = try await account.answer(to: "v1/billing/credits", ["pageSize": "1"])["balance"]
-            left = Usage.credits(balance?["eligibleAvailableCreditAtoms"])
-            owed = Usage.credits(balance?["debtCreditAtoms"]) ?? 0
+            let standing = readCreditStanding(answer: try await account.text(at: "v1/billing/credits", ["pageSize": "1"]))
+            (left, owed) = (standing.left, standing.owed)
         } catch {
             log.notice("Balance not read: \(error, privacy: .public)")
         }
@@ -137,10 +132,10 @@ final class CreditStore {
         // Tau checks Apple's signature itself, and nothing is given here, so the app's own check would add nothing.
         let transaction = result.unsafePayloadValue
         guard account.isSignedIn, step(transaction.id, .offered) == .send else { return }
-        var credits: Decimal?
+        var credits: Int64?
         do {
-            let answer = try await account.answer(to: "v1/billing/apple/transactions", sending: ["signedTransaction": .string(result.jwsRepresentation)])
-            credits = Usage.credits(answer["netCreditAtoms"])
+            let answer = try await account.text(at: "v1/billing/apple/transactions", sending: ["signedTransaction": .string(result.jwsRepresentation)])
+            credits = readCreditAdded(answer: answer)
         } catch {
             log.error("Purchase \(transaction.id) not added: \(error, privacy: .public)")
         }

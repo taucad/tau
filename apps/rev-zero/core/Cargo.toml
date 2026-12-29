@@ -36,8 +36,6 @@ serde_json = { version = "1", features = ["float_roundtrip", "preserve_order"] }
 # Shared with the Git server.
 tau-git-engine = { path = "../../../libs/git-engine/core" }
 tau-git-rules = { path = "../../../libs/git-engine/rules" }
-# Tells the disk to finish writing. Rust's own way makes Apple's drives empty all they hold, for every single file.
-rustix = { version = "1", features = ["fs"] }
 # Finds the lines that differ between two texts, for merging them.
 similar = { version = "3", default-features = false, features = ["std"] }
 # Signatures on versions and seals. Shared with the Git server.
@@ -51,6 +49,10 @@ rev-zero-replicad = { path = "replicad", optional = true }
 rev-zero-analysis = { path = "analysis" }
 # MuJoCo, which works out how things move, fall and bend (D324).
 rev-zero-physics = { path = "physics", optional = true }
+
+# Tells the disk to finish writing. Rust's own way makes Apple's drives empty all they hold, for every single file.
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1", features = ["fs"] }
 
 [[example]]
 name = "trial"

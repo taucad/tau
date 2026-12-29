@@ -51,7 +51,9 @@ jobs:
         run: |
           set -uo pipefail
           case "$COMMAND" in
-            compare | try | settle | 'settle --dry-run') ;;
+            # Every repository: the command alone stops after 200.
+            compare) COMMAND='compare --limit 10000' ;;
+            try | settle | 'settle --dry-run') ;;
             *) echo "::error::Unknown command."; exit 1 ;;
           esac
           machine=$(flyctl machines list --app "$API_APP" --json | jq -r '[.[] | select(.state == "started" and .config.metadata.fly_process_group == "workers")][0].id // empty')

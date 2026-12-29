@@ -121,6 +121,7 @@ private struct ProjectGeneral: View {
 
     var body: some View {
         if let source = project.source { GitHubSection(project: project, source: source) }
+        if project.source == nil, project.cloudAccount != nil { LinkSection(project: project) }
         Section("Name") {
             TextField("Name", text: $name)
                 .focused($isNaming)
@@ -169,6 +170,36 @@ private struct ProjectGeneral: View {
         guard !wanted.isEmpty else { return name = project.name }
         guard wanted != project.name else { return }
         Task { await app.note(project.id) { $0.name = wanted } }
+    }
+}
+
+/// A link to a project that Tau Cloud keeps, as it is when the page is opened.
+private struct LinkSection: View {
+    let project: Project
+    @Environment(AppModel.self) private var app
+    @State private var link: URL?
+    @State private var isLooking = true
+
+    var body: some View {
+        Section {
+            if let link {
+                ShareLink("Share a link", item: link) // NATIVE
+            } else {
+                LabeledContent("Share a link") {
+                    if isLooking { ProgressView().accessibilityLabel("Making a link") } else { Text("Not yet") }
+                }
+            }
+        } header: {
+            Text("Tau Cloud")
+        } footer: {
+            Text(link == nil && !isLooking ? "There is a link once Tau Cloud has everything you changed." : "A link opens the project as it is now, as a copy. It works for you on every device, and for people the project is shared with in Tau.")
+        }
+        .task(id: project.updatedAt) {
+            isLooking = true
+            let found = await app.link(to: project)
+            guard !Task.isCancelled else { return }
+            (link, isLooking) = (found, false)
+        }
     }
 }
 

@@ -149,7 +149,7 @@ enum DemoTeam {
     }
 
     private static func ask(_ question: String, _ kind: QuestionKind, why: String? = nil, _ choices: [JSONValue] = []) -> ToolCall {
-        var input: [String: JSONValue] = ["question": .string(question), "kind": .string(kind.name)]
+        var input: [String: JSONValue] = ["question": .string(question), "kind": .string("\(kind)")]
         if let why { input["why"] = .string(why) }
         if !choices.isEmpty { input["choices"] = .array(choices) }
         return ToolCall(id: "ask_\(question)", name: "ask_person", input: .object(input))
@@ -500,6 +500,7 @@ enum DemoTeam {
             print("left: waits to go on: \(app.agent.waitsToGoOn)") // lint: allow read by CI
             // What a tap on the bar does.
             if view != "threads-left" { app.showReply() }
+            if view == "threads-left-chat" { await DemoScroll.rest(in: app) }
             if view == "threads-left-open" { app.agent.team?.members.first { $0.title == "Clasp" }.map(app.open) }
         case "threads-list": app.showSessions()
         case "threads-held", "threads-held-main":

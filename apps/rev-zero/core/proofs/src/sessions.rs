@@ -98,3 +98,43 @@ fn work_and_messages_never_go_unseen() {
     assert!(line_form(TalkLine::Now, is_led) != LineForm::Nothing);
     assert!(line_form(TalkLine::Messages, is_led) != LineForm::Nothing);
 }
+
+/// A session waits for the person exactly when it asked them, nobody else has the question and it is not done with. It
+/// never looks at rest while it has work.
+#[kani::proof]
+fn a_session_waits_only_for_the_person() {
+    let (is_thread, seat, has_other): (bool, SessionSeat, bool) = kani::any();
+    let state = thread_state(is_thread, seat, has_other);
+    let asked = match seat {
+        SessionSeat::Unknown => false,
+        SessionSeat::Taken { phase, outcome } => phase == Phase::Resting && outcome == Outcome::Asked,
+        SessionSeat::Left { outcome, is_resolved } => is_thread && !is_resolved && outcome == Outcome::Asked,
+    };
+    assert!((state == ThreadState::WaitingOnYou) == (asked && !has_other));
+    if let SessionSeat::Taken { phase, .. } = seat {
+        assert!((state == ThreadState::Working) == (phase != Phase::Resting));
+    }
+}
+
+/// The mark and the words of a session never say different things, and work that went wrong is seen, also a worker's.
+#[kani::proof]
+fn how_it_stands_is_what_is_said_of_it() {
+    let (is_thread, seat, has_other): (bool, SessionSeat, bool) = kani::any();
+    let state = thread_state(is_thread, seat, has_other);
+    let stands = session_stands(is_thread, seat, has_other);
+    assert!((stands == SessionStands::Asks) == (state == ThreadState::WaitingOnYou));
+    assert!((stands == SessionStands::AtWork) == (state == ThreadState::Working));
+    assert!((stands == SessionStands::Resolved) == (state == ThreadState::Resolved && is_thread));
+    if let SessionSeat::Left { outcome: Outcome::Failed, is_resolved: false } = seat {
+        assert!(stands == SessionStands::Failed);
+    }
+}
+
+/// Of several, none is more unresolved than the one that is found.
+#[kani::proof]
+#[kani::unwind(4)]
+fn nothing_unresolved_is_passed_over() {
+    let marks: [SessionMark; 3] = kani::any();
+    let most = most_unresolved(&marks).unwrap();
+    assert!(marks.contains(&most) && marks.iter().all(|&mark| mark <= most));
+}

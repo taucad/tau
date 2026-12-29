@@ -3,8 +3,9 @@ title: 'Testing Policy'
 description: 'Writing high-quality tests across the Tau monorepo. Assert observable behavior, error assertions, resource cleanup, mock factories, and async patterns. Covers Vitest, kernel tests, and API tests.'
 status: active
 created: '2026-03-09'
-updated: '2026-12-22'
+updated: '2026-12-29'
 related:
+  - docs/policy/formal-verification-policy.md
   - docs/policy/react-testing-policy.md
   - docs/policy/revisions-policy.md
   - docs/research/cloud-backup-admission-blueprint.md
@@ -23,6 +24,8 @@ related:
 Internal reference for writing high-quality tests across the Tau monorepo. Distilled from patterns observed in `packages/runtime`, `apps/ui`, and `apps/api`.
 
 **See also:** [React Testing Policy](react-testing-policy.md) for hook and component testing patterns specific to `apps/ui`.
+
+**Proofs come first.** New or changed logic is formally verified, not unit tested: the [formal verification policy](formal-verification-policy.md#what-is-proved) says which tool fits and which checks remain tests. This policy governs those, and the tests that already exist.
 
 ## Rationale
 

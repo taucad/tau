@@ -1260,6 +1260,13 @@ final class Team {
         change()
     }
 
+    /// The person picks the model of one session, or how hard it thinks. It counts from its next turn, and before what its
+    /// starter named. `nil` for both is what the project has.
+    func choose(_ asked: TeamRecord.Asked, for member: TeamMember) {
+        member.asked = asked
+        change()
+    }
+
     // MARK: - Seats
 
     /// Workers that have finished stay to be looked at, but not for ever.
@@ -1368,7 +1375,7 @@ final class Team {
         return new
     }
 
-    private func pick(for member: TeamMember) -> ModelPick {
+    func pick(for member: TeamMember) -> ModelPick {
         pick(for: member.role, member.asked, startedBy: self.member(member.starter)?.role ?? .coordinator)
     }
 

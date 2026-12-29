@@ -405,7 +405,7 @@ export function massRates(artifact: ParametricArtifact, options: MassRatesOption
     const [below, above] = rates.map((rate, side): RateSide => {
       const reach = reaches?.[side];
       const isEdge = reach !== undefined && Math.abs(reach.to - value) <= edgeShare * Math.max(1, Math.abs(value));
-      const stop = reach ? (isEdge ? reach.stop : undefined) : branchPast(index, side === 0 ? -1 : 1);
+      const stop = (isEdge ? reach.stop : undefined) ?? branchPast(index, side === 0 ? -1 : 1);
       if (stop !== undefined) {
         // The value stands on the edge of what the formulas hold for.
         return { kind: 'none', reason: 'equality', detail: nameOfStop(guards, stop) };

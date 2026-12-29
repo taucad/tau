@@ -130,7 +130,7 @@ extension AppModel {
         (end.id, end.build.instances, end.build.bounds) = (UUID(), answer.instances, answer.bounds)
         guard let picture = await renderer?.closeUp(of: end, from: .corner, part: nil, size: 768) else { return result }
         result.image = picture.data
-        result.text += "\nThe picture shows how it ended, \(ViewDirection.corner.caption). It is \(Literal.format(Double(picture.width.rounded()))) mm wide at its middle."
+        result.text += "\nThe picture shows how it ended, \(ViewDirection.corner.caption). It is \(writtenNumber(number: Double(picture.width.rounded()))) mm wide at its middle."
         return result
     }
 }

@@ -159,6 +159,7 @@ struct ProjectScreen: View {
 
     private var bar: some View {
         VStack(spacing: 0) {
+            if isRoomOpen, !isTalking, app.flags.contains(.debugging) { RoomBrightness() }
             // The conversation covers the model.
             if wayBack == .bar || document.isolated.isEmpty, !isTalking { WholeModelButton(document: document) }
             if !isTalking, !app.isInRoom, let question = document.keeper.question {

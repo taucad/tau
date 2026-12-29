@@ -140,7 +140,8 @@ enum Demo {
         // Kept between runs, so set for each.
         (app.showsLines, app.showsGrid) = (view != "plain", view != "plain")
         app.instructions = view.hasPrefix("settings") || view.hasPrefix("project-") ? "My printer has a 0.4 mm nozzle. I use M3 screws." : ""
-        app.turn(.debugging, on: view == "project-debug")
+        app.turn(.debugging, on: ["project-debug", "room-bright"].contains(view))
+        app.roomBrightness = view == "room-bright" ? 1 : 0
         app.turn(.github, on: view.hasPrefix("settings-github") || view == "link-private")
         app.turn(.signatures, on: view == "settings-signatures" || view.hasPrefix("settings-github"))
         app.gitHubKeys.show(["one": .on])
@@ -249,7 +250,7 @@ enum Demo {
             if view.hasPrefix("threads-") { return try await DemoTeam.show(view, in: app) }
             if ["projects", "sidebar", "preview", "tapped", "list-tapped", "turning", "leaving"].contains(where: view.hasPrefix) { try await fillList(in: app) }
             if view == "room-check" { return try await standInRoom(in: app) }
-            if ["room", "room-entering", "room-left"].contains(view), let example = Example.with(id: "robot-arm") {
+            if ["room", "room-bright", "room-entering", "room-left"].contains(view), let example = Example.with(id: "robot-arm") {
                 try await app.open(example)
                 await app.document?.settled()
                 guard try await enterRoom(in: app) else { return }
@@ -259,14 +260,14 @@ enum Demo {
                 }
                 return print("demo ready: \(view)") // lint: allow read by CI
             }
-            if view == "room-camera", let example = Example.with(id: "robot-arm") {
+            if ["room-camera", "room-dim"].contains(view), let example = Example.with(id: "robot-arm") {
                 try await app.open(example)
                 await app.document?.settled()
                 guard try await enterRoom(in: app) else { return }
                 // A slow Mac takes its time until the model stands. Before that it goes along with the phone.
                 for _ in 0..<60 where app.measurements.log.room["Last picture turned"] == nil { try await Task.sleep(for: .milliseconds(500)) }
                 try await lookAtCamera(in: app)
-                return print("demo ready: room-camera in the room: \(app.isInRoom)") // lint: allow read by CI
+                return print("demo ready: \(view) in the room: \(app.isInRoom)") // lint: allow read by CI
             }
             // Many parts, and two that wear the same picture.
             if ["room-many", "room-alike"].contains(view), let example = Example.with(id: view == "room-many" ? "v8-engine" : "keepsake-box") {

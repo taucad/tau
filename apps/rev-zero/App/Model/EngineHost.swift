@@ -17,6 +17,9 @@ nonisolated struct ModelScene: Sendable {
 
 /// Runs the native engine off the main thread, one call at a time, and owns the GPU copies.
 ///
+/// An open project is drawn from its scene (`SceneKeeper`). This one reads its controls and measures it, and builds the
+/// models that nobody has open.
+///
 /// The engine hands each mesh over once and keeps none, so a model's triangles exist once in memory.
 actor EngineHost {
     /// Engine calls block for as long as a boolean takes. They get a thread of their own, because
@@ -38,9 +41,10 @@ actor EngineHost {
 
     /// `folder` is where finished geometry is kept, if not with that of every other project. The meshes of `scene` are on
     /// the GPU already, so the first build brings only what it lacks.
-    init(device: any MTLDevice, project: Project, files: [ProjectFile], folder: URL? = nil, scene: ModelScene? = nil) {
+    /// `besideScene` is for the project that is open, whose scene has most of the memory for geometry.
+    init(device: any MTLDevice, project: Project, files: [ProjectFile], folder: URL? = nil, besideScene: Bool = false, scene: ModelScene? = nil) {
         let plan = memoryPlan(available: UInt64(Self.available))
-        engine = Engine(cacheBytes: plan.engineCacheBytes, folder: (folder ?? Self.folder())?.path(percentEncoded: false))
+        engine = Engine(cacheBytes: besideScene ? Self.cacheBytes(besideScene: true) : plan.engineCacheBytes, folder: (folder ?? Self.folder())?.path(percentEncoded: false))
         engine.setEntry(path: project.start)
         engine.setFiles(files: files)
         gpuBudget = Int(plan.gpuBytes)
@@ -50,9 +54,15 @@ actor EngineHost {
         recent = meshes.mapValues { _ in 0 }
     }
 
-    /// The same, off the main thread.
+    /// An open project has two engines, and together they keep to the share that is proved for one.
+    nonisolated static func cacheBytes(besideScene: Bool) -> UInt64 {
+        let share = memoryPlan(available: UInt64(available)).engineCacheBytes
+        return besideScene ? share / 4 : share - share / 4
+    }
+
+    /// The same for the project that is opened, off the main thread.
     @concurrent nonisolated static func start(_ project: Project, files: [ProjectFile], showing scene: ModelScene?, on device: any MTLDevice) async -> EngineHost {
-        EngineHost(device: device, project: project, files: files, scene: scene)
+        EngineHost(device: device, project: project, files: files, besideScene: true, scene: scene)
     }
 
     /// Bytes the app may still use. The simulator has no limit and says 0, which would leave no room for caches,
@@ -114,7 +124,8 @@ actor EngineHost {
 
     /// What the person can change. It reads text and makes no geometry, and does not wait for a build.
     /// `nil` when the text cannot be read, which is not the same as a model that offers nothing.
-    nonisolated func controls(source: String) -> [Parameter]? { engine.controls(source: source) }
+    /// Of the values only those count that choose a variant, which can bring something to change.
+    nonisolated func controls(source: String, overrides: [ParameterOverride] = []) -> [Parameter]? { engine.controls(source: source, overrides: overrides) }
 
     /// Measure the model. Meshes stay in the engine, so nothing on screen changes.
     func inspect(source: String, overrides: [ParameterOverride], expected: Expectation?) throws -> Inspection {
@@ -124,14 +135,10 @@ actor EngineHost {
     /// End the running build and refuse later ones. It does not wait its turn behind that build.
     nonisolated func stop() { engine.stop() }
 
-    func export(source: String, overrides: [ParameterOverride], format: ExportFormat) throws -> Data {
-        try engine.export(source: source, overrides: overrides, format: format)
-    }
-
     /// Finished geometry, shared by every project. It is kept outside Caches, which the system empties
     /// while the app is away, because opening a large model at once depends on it. It stays out of
     /// backups, because it can always be built again.
-    private static func folder() -> URL? {
+    nonisolated static func folder() -> URL? {
         var folder = URL.applicationSupportDirectory.appending(path: "Geometry", directoryHint: .isDirectory)
         var values = URLResourceValues()
         values.isExcludedFromBackup = true
@@ -153,10 +160,14 @@ actor EngineHost {
 
     /// Delete the geometry used longest ago once there is more than the disk can spare.
     func tidy() {
+        guard let free = Self.free else { return }
+        engine.tidy(free: free)
+    }
+
+    /// What the disk can spare, or `nil` when that is not known, which is no reason to delete anything.
+    nonisolated static var free: UInt64? {
         let values = try? URL.applicationSupportDirectory.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
-        // Not knowing how much is free is no reason to delete anything.
-        guard let free = values?.volumeAvailableCapacityForImportantUsage else { return }
-        engine.tidy(free: UInt64(max(0, free)))
+        return values?.volumeAvailableCapacityForImportantUsage.map { UInt64(max(0, $0)) }
     }
 
     /// Whether nobody sees the model now. Then it keeps no older geometry.

@@ -22,7 +22,8 @@ struct AgentBar: View {
 
     /// What there is to open about a model.
     static func panels(of app: AppModel) -> [Action] {
-        Panel.allCases.map { panel in
+        // One in the place of another, or the box to write in would have no room.
+        Panel.allCases.filter { $0 != (app.panel == .history ? .parts : .history) }.map { panel in
             // The parameters and the parts are for the hands, whatever the assistant is doing. An answer is a way into the
             // conversation by itself.
             Action(title: panel.title, symbol: panel.symbol, isOn: app.panel == panel, staysBesideNote: panel != .conversation) { app.toggle(panel) }
@@ -745,6 +746,8 @@ struct AgentNote: View {
             if content.isProblem {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .warningSign(beside: .detail).padding(.trailing, 8)
+                    // In large text it would take the room of the words.
+                    .dynamicTypeSize(...DynamicTypeSize.xxLarge)
                     .accessibilityLabel("Problem")
             }
             Text(LocalizedStringKey(content.text.replacing(/\s*\n\s*/, with: " ")))
@@ -766,6 +769,8 @@ struct AgentNote: View {
                 .buttonBorderShape(.capsule)
                 .padding(.leading, 8)
                 .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+                // On one line, unless larger text beside it needs the room.
+                .layoutPriority(textSize <= .large ? 1 : 0)
             Button(action: dismiss) { Chip(symbol: "xmark", isQuiet: true) }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Dismiss")
@@ -804,7 +809,7 @@ struct AgentNote: View {
         } else if app.agent.canTakeBack, !content.isProblem {
             // For a change made without the assistant, which can have read the words wrongly.
             Menu("Undo") {
-                Button("Undo", systemImage: "arrow.uturn.backward") { app.agent.takeBack() }
+                Button("Undo", systemImage: "arrow.uturn.backward") { Task { await app.agent.takeBack() } }
                 Button("Ask the assistant instead", systemImage: "text.bubble") { app.agent.askInstead() }
             }
         } else if app.agent.canAskInstead, !app.agent.isWorking, !content.isProblem {

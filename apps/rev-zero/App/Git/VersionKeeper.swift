@@ -208,8 +208,8 @@ final class VersionKeeper {
         case .noteTarget, .writeFiles:
             var isWhole = false
             if let (project, files) = try await store.together(in: versions, by: author()) { isWhole = await !works(project, files) }
-            // It goes on once that save is there.
-            guard saves == 0 else { return false }
+            // It goes on once that save is there, and a project that was closed meanwhile is left alone.
+            guard saves == 0, !isClosed else { return false }
             let bringing = Task {
                 defer { self.bringing = nil }
                 guard let landed = try await store.bring(in: versions, by: author(), signing: signer(), whole: isWhole) else {
@@ -440,7 +440,7 @@ extension ProjectStore {
         let copy = files.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
         try files.createDirectory(at: copy, withIntermediateDirectories: true)
         defer { try? files.removeItem(at: copy) }
-        for item in try files.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) where item.lastPathComponent != ".git" {
+        for item in try files.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) where ![".git", ProjectStore.scene].contains(item.lastPathComponent) {
             try files.copyItem(at: item, to: copy.appending(path: item.lastPathComponent))
         }
         try put(others, in: copy)
@@ -465,9 +465,9 @@ extension ProjectStore {
     }
 
     /// The project and its files as they are on the disk.
-    func again(_ id: UUID) throws -> (Project, [String: String]) {
+    func again(_ id: UUID) throws -> (Project, [ProjectFile]) {
         let project = try ProjectParts.read(folder(id))
-        return (project, ModelDocument.texts(of: try files(of: project), in: project))
+        return (project, try files(of: project))
     }
 
     /// Whether a project of this device is there, readable or not.

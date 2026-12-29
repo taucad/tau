@@ -43,6 +43,8 @@ pub struct Export {
     pub reading: Arc<dyn Reading>,
     pub items: Vec<Item>,
     pub format: ExportFormat,
+    /// What the project is called, and so its first item.
+    pub title: String,
 }
 
 impl PartialEq for Export {
@@ -71,6 +73,10 @@ struct Holder {
     /// What is known of each shape on the graphics card.
     known: HashMap<ShapeKey, Arc<CardShape>>,
     card: Vec<OnCard>,
+    /// Whether kernels ran since the store was brought within its budget.
+    worked: bool,
+    /// The free space of the disk, when somebody asked for the store to be tidied.
+    tidies: Option<u64>,
 }
 
 impl Names for Holder {
@@ -153,21 +159,38 @@ impl Owner for Holder {
     }
 
     fn make_room(&mut self, surfaces: &Vec<Surface<Self>>) {
-        self.engine.make_room(&in_use(surfaces));
+        let in_use = self.in_use(surfaces);
+        self.engine.make_room(&in_use, std::mem::take(&mut self.worked));
+        if let Some(free) = self.tidies.take() {
+            self.engine.tidy(free, &in_use);
+        }
     }
 }
 
-/// What the lanes rest on: what each item wants, and what it draws meanwhile.
-fn in_use(surfaces: &[Surface<Holder>]) -> InUse {
-    let mut in_use = InUse::default();
-    for lane in surfaces.iter().flat_map(|surface| &surface.items).map(|placed| &placed.lane) {
-        let drawn = lane.draws.iter().chain(&lane.seen).map(|drawn| &drawn.named);
-        for named in lane.wanted().into_iter().chain(drawn) {
-            in_use.facts.extend(&named.beside.looked.facts);
-            in_use.shapes.extend(named.shape.0.shapes());
+impl Holder {
+    /// What the lanes rest on: what the last look at each item came to, and what is drawn meanwhile.
+    fn in_use(&self, surfaces: &[Surface<Holder>]) -> InUse {
+        let mut in_use = InUse::default();
+        for (surface, placed) in surfaces.iter().flat_map(|surface| surface.items.iter().map(move |item| (surface, item))) {
+            let lane = &placed.lane;
+            let named = match &lane.want {
+                Want::Shape(named) | Want::Lost(named) | Want::GaveUp(named) | Want::Refused(named) => Some(named),
+                Want::Unknown => None,
+                Want::Nothing => {
+                    // The store has the mistake, and says it for as long as it is there.
+                    let shown = self.shown.get(&surface.name);
+                    let looked = shown.and_then(|shown| self.engine.check(&shown.reading, placed.watched.item));
+                    in_use.facts.extend(looked.into_iter().flat_map(|looked| looked.facts));
+                    None
+                }
+            };
+            for named in named.into_iter().chain(lane.draws.iter().chain(&lane.seen).map(|drawn| &drawn.named)) {
+                in_use.facts.extend(&named.beside.looked.facts);
+                in_use.shapes.extend(named.shape.0.shapes());
+            }
         }
+        in_use
     }
-    in_use
 }
 
 /// What the worker does next.
@@ -179,7 +202,7 @@ pub enum Work {
 
 /// What came of it.
 pub enum Done {
-    Look { reading: Arc<dyn Reading>, looked: Box<LookedAt> },
+    Look { reading: Arc<dyn Reading>, item: Item, looked: Box<LookedAt> },
     Build(Built),
     Export(u64, Result<Vec<u8>, EngineError>),
 }
@@ -190,13 +213,13 @@ impl Work {
         match self {
             Work::Look { reading, item } => {
                 let looked = Box::new(engine.look(&reading, item));
-                Done::Look { reading, looked }
+                Done::Look { reading, item, looked }
             }
             Work::Build { reading, look, lacks } => {
                 Done::Build(engine.build(&reading, &look, &|shape| !lacks.contains(&shape)))
             }
             Work::Export(export) => {
-                Done::Export(export.name, engine.export(&export.reading, &export.items, export.format))
+                Done::Export(export.name, engine.export(&export.reading, &export.items, export.format, &export.title))
             }
         }
     }
@@ -233,7 +256,9 @@ pub struct SceneView {
 
 impl SceneView {
     pub fn new(engine: Arc<SceneEngine>) -> SceneView {
-        SceneView { state: Surfaces::default(), holder: Holder { engine, shown: HashMap::new(), known: HashMap::new(), card: Vec::new() } }
+        let (shown, known) = (HashMap::new(), HashMap::new());
+        let holder = Holder { engine, shown, known, card: Vec::new(), worked: false, tidies: None };
+        SceneView { state: Surfaces::default(), holder }
     }
 
     fn step(&mut self, happened: Happened<Holder>) -> Option<Work> {
@@ -279,8 +304,9 @@ impl SceneView {
 
     /// The work that was given out last is done. An export is for the caller, who has the file already.
     pub fn done(&mut self, done: Done) -> Option<Work> {
+        self.holder.worked = true;
         let happened = match done {
-            Done::Look { reading, looked } => {
+            Done::Look { reading, looked, .. } => {
                 self.holder.engine.keep_look(&looked);
                 Happened::LookEnded(answer(&reading, *looked))
             }
@@ -298,6 +324,15 @@ impl SceneView {
         self.step(Happened::LeftPicture(surface, item, Parts(parts)))
     }
 
+    /// The earlier shapes that the lanes of a surface take to be in its picture still.
+    pub fn seen(&self, name: SurfaceName) -> Vec<(Item, Arc<Model>)> {
+        let surface = self.state.surfaces.iter().find(|surface| surface.name == name);
+        let items = surface.into_iter().flat_map(|surface| &surface.items);
+        items
+            .flat_map(|placed| placed.lane.seen.iter().map(|drawn| (placed.watched.item, Arc::clone(&drawn.named.shape.0))))
+            .collect()
+    }
+
     /// The graphics card had no room for these shapes.
     pub fn did_not_fit(&mut self, shapes: Vec<ShapeKey>) -> Option<Work> {
         shapes.iter().for_each(|shape| drop(self.holder.known.remove(shape)));
@@ -309,9 +344,10 @@ impl SceneView {
         std::mem::take(&mut self.holder.card)
     }
 
-    /// What the surfaces rest on, which stays when the store is tidied.
-    pub fn in_use(&self) -> InUse {
-        in_use(&self.state.surfaces)
+    /// Deletes stored geometry that no surface rests on, as soon as no job runs: a build leaves out what the store had.
+    pub fn tidy(&mut self, free: u64) -> Option<Work> {
+        self.holder.tidies = Some(free);
+        self.step(Happened::Changed)
     }
 
     /// Whether every item of a surface was looked at as it is now, and draws what it wants if that can be had.

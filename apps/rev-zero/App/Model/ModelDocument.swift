@@ -73,6 +73,8 @@ final class ModelDocument: Identifiable, ModelInWords {
     @ObservationIgnored private var pages: [String: ModelPage] = [:]
     /// Counts what has landed in any view, for whatever shows more than the one in front.
     private(set) var landings = 0
+    /// Versions that messages name and that the scene does not have.
+    private var missing: Set<String> = []
     @ObservationIgnored private var isShown = false
     /// The project is being closed, and then it is. Its scene may be open again by then, so nothing asks for a change here.
     @ObservationIgnored private var isLeaving = false
@@ -158,6 +160,7 @@ final class ModelDocument: Identifiable, ModelInWords {
         keeper.onLanded = { [weak self] in await self?.takeLanded() }
         // It is of the main one, as the project's files say it.
         if let scene, isMain, now == texts, page.start == project.start, page.overrides == project.overrides { take(scene) }
+        Task { await find(project.chat) }
         Task { [weak self, news = stage.news] in
             for await news in news { self?.hear(news) }
         }
@@ -418,6 +421,23 @@ final class ModelDocument: Identifiable, ModelInWords {
         await step(.look(version))
     }
 
+    /// Show the model as it was at a message. The screen turns to the idea that it was said in, so that the person can go back
+    /// to it there.
+    func look(like entry: ChatEntry) async {
+        guard let version = entry.version else { return }
+        if let place = entry.view, place != view, await past(of: place).views.contains(where: { $0.view == place && $0.end == nil }) { await show(place) }
+        await look(at: version)
+    }
+
+    /// Look which versions that messages name are not in this scene. A conversation can come without its history.
+    func find(_ entries: [ChatEntry]) async {
+        let versions = Set(entries.compactMap(\.version))
+        if !versions.isEmpty { missing.formUnion(await stage.missing(versions)) }
+    }
+
+    /// Whether the model can be shown as it was at a message.
+    func canLook(like entry: ChatEntry) -> Bool { entry.version.map { !missing.contains($0) } ?? false }
+
     /// Show again what a picture showed: the version it was taken of, from the same side and cut open in the same place.
     func look(like sight: Vantage) async {
         guard case .done = await step(.look(sight.version)) else { return }
@@ -590,16 +610,24 @@ final class ModelDocument: Identifiable, ModelInWords {
     /// An answer that is word for word the one just above it is not said twice. What was done for it goes to that one.
     /// - Parameter view: The one it was at work in, where that need not be the one in front.
     func say(_ entry: ChatEntry, in view: String? = nil) {
-        var entry = entry
-        if entry.role == .assistant { entry.version = openPage(in: view)?.now.version ?? version }
+        let entry = placed(entry, in: view)
         if entry.role == .assistant, entry.question == nil, entry.asks == nil, let last = project.chat.last,
            last.role == .assistant, last.question == nil, last.asks == nil, last.text == entry.text {
-            project.chat[project.chat.count - 1].version = entry.version
+            (project.chat[project.chat.count - 1].version, project.chat[project.chat.count - 1].view) = (entry.version, entry.view)
             if let work = entry.work { project.chat[project.chat.count - 1].work = last.work?.joined(with: work) ?? work }
         } else {
             project.chat.append(entry)
         }
         save()
+    }
+
+    /// A message with the version and the view that it is about: those on the screen, unless it is said of another view.
+    func placed(_ entry: ChatEntry, in view: String? = nil) -> ChatEntry {
+        guard entry.role != .problem else { return entry }
+        var entry = entry
+        let page = openPage(in: view)
+        (entry.version, entry.view) = (page?.version ?? version, page?.view ?? self.view)
+        return entry
     }
 
     /// The person's last message, which what is done now is done for.

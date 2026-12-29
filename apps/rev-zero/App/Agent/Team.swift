@@ -104,6 +104,7 @@ final class Team {
         }
         members.removeAll { $0.aside == nil && treeSeat(tree: tree, id: $0.id) == nil }
         if session.view == nil { session.view = member(0)?.view }
+        Task { [members] in await document.find(members.flatMap(\.chat)) }
         bringToPerson()
         // What the person was told is over, unless somebody was at work.
         if tree.phase == .idle { resume([.suspended]) }
@@ -135,6 +136,12 @@ final class Team {
 
     /// The view of the scene that an agent works in.
     private func view(of member: TeamMember) -> String { (member.id == 0 ? session.view ?? session.document?.view : member.view) ?? SceneKeeper.mainView }
+
+    /// What is said in a thread is about the view that it works in.
+    private func placed(_ entry: ChatEntry, by member: TeamMember) -> ChatEntry {
+        guard let document = session.document, document.id == project else { return entry }
+        return document.placed(entry, in: view(of: member))
+    }
 
     private func set(_ view: String, of member: TeamMember) {
         // The project may be another one by now, or closed.
@@ -297,7 +304,7 @@ final class Team {
         spoke(to: member.id, isWritten ? entry.text : "")
         session.sent.keep(pictures, of: entry.id)
         session.savePictures(of: entry, in: project)
-        member.chat.append(entry)
+        member.chat.append(placed(entry, by: member))
         member.cause = entry.id
         member.changedAt = .now
         member.arrived.append(["type": "text", "text": .string(words)])
@@ -557,7 +564,7 @@ final class Team {
         if old.id != 0 {
             var work = member.log?.closed
             if !member.said.isEmpty {
-                member.chat.append(ChatEntry(role: .assistant, text: member.said, author: member.pick.model, work: work))
+                member.chat.append(placed(ChatEntry(role: .assistant, text: member.said, author: member.pick.model, work: work), by: member))
                 work = nil
             }
             if let asking, let place = member.chat.lastIndex(where: { $0.question?.isOpen == true && $0.text == asking.text }) {

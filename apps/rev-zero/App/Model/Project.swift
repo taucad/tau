@@ -92,8 +92,11 @@ nonisolated struct ChatEntry: Codable, Identifiable, Hashable, Sendable {
     var author: String?
     /// What was done before this was said.
     var work: WorkLog?
-    /// The version of the scene that an answer was about. Missing in what is older than the scene.
+    /// The version of the scene that an answer was about, and for what the person said the one before anything was done
+    /// about it. Missing in what is older than the scene.
     var version: String?
+    /// The view of the scene that this was in.
+    var view: String?
     /// Answers to a question that the person can tap.
     var choices: [Choice]?
     /// Set when this is a question to be answered, and what became of it.

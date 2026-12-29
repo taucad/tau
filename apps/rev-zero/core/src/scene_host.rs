@@ -1087,6 +1087,14 @@ impl SceneHost {
         owner.look.is_some_and(|look| owner.log.has(owner.log.state().front, look))
     }
 
+    /// Which of these versions the log does not have, so that nobody can look at them. A conversation can come without the
+    /// history it was held over.
+    pub fn missing(&self, versions: Vec<String>) -> Vec<String> {
+        let owner = self.owner();
+        let is_held = |version: &String| unhex(version).is_some_and(|version| owner.log.event(version).is_some());
+        versions.into_iter().filter(|version| !is_held(version)).collect()
+    }
+
     /// Turns the person's screen to a view, at its newest version.
     pub fn show(&self, view: String) -> Result<SceneAnswer, SceneFault> {
         let Some(view) = view_of(&view) else { return Ok(SceneAnswer::Refused) };

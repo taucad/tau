@@ -1231,9 +1231,11 @@ final class AppModel {
     }
 
     /// Show the model as it was, beside its history, which has the way back.
-    func look(at version: String) {
+    func look(like entry: ChatEntry) {
+        if isAtSessions { closeSessions() }
+        drawer = nil
         panel = .history
-        Task { await document?.look(at: version) }
+        Task { await document?.look(like: entry) }
     }
 
     /// Show what an agent saw. The conversation of a session makes room for it.

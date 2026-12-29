@@ -203,3 +203,7 @@ The panel of the history says who is at work in which idea. It no longer locks a
 The person can use an idea or put it away while an agent works in it. The work then goes on in the idea that took it in, or else in the one it was started from, and further up while that one has ended too. `goes_on_in` finds it, and `work_goes_on_in_a_view_that_is_open` proves that it is always one that is open. The agent has seen nothing of it, so its next change is refused and it reads the model first. A change is never carried over by itself.
 
 An agent whose change meets the person's hand waits for up to 20 seconds until the hand lifts, and then asks again with the same change. Only after that is it told of it.
+
+## D262: A message keeps the version and the idea it was about
+
+An answer keeps the version after its work, and what the person says keeps the one before it. Both keep their idea. "Show the model as it was" is in the long hold of either, also in a thread, and turns the screen to that idea first while it is open, so that the person can go back or start from there. It is not offered when the scene does not have the version: a conversation can come from another device, or from a copy, without the history it was held over (`SceneHost::missing`).

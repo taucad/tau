@@ -151,7 +151,8 @@ said() {
     history-picture) grep -Fxq 'history: a look like the picture: true, true, 110' "$log" ;;
     ideas-at-work)
       grep '^ideas: ' "$log" || true
-      grep -Fxq 'ideas: thick: 10, thin: 3, on the screen: Main with 6, at work: Heavy foot, Light foot, problem: none' "$log"
+      grep -Fxq 'ideas: thick: 10, thin: 3, on the screen: Main with 6, at work: Heavy foot, Light foot, problem: none' "$log" \
+        && grep -Fxq 'ideas: at that message: Thick with 6, a look: true' "$log"
       ;;
     history-ideas)
       local line

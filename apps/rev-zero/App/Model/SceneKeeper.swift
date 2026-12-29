@@ -266,6 +266,9 @@ actor SceneKeeper {
     /// The view in which the work of this one goes on: itself while it is open, and otherwise the nearest that is.
     func goesOn(in view: String) -> String { host.goesOnIn(view: view) }
 
+    /// Those of these versions that it does not have.
+    func missing(_ versions: Set<String>) -> [String] { host.missing(versions: Array(versions)) }
+
     /// The model as it is on the screen.
     func plain() -> ScenePlain { plain(host.page()) }
 

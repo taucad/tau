@@ -40,7 +40,7 @@ struct ParameterRow: View {
 
     var body: some View {
         ValueControl(
-            title: Naming.parameter(parameter.name), detail: parameter.summary, unit: parameter.unit, control: parameter.control,
+            title: parameterTitle(name: parameter.name), detail: parameter.summary, unit: parameter.unit, control: parameter.control,
             literal: document.literal(of: parameter), original: parameter.literal,
             set: { document.set(parameter, to: $0, gesture: "parameter \(parameter.name)") }, end: document.endGesture
         )
@@ -90,7 +90,7 @@ struct ValueControl: View {
             }
         case .text:
             LabeledContent(title) {
-                TextField(title, text: Binding(get: { Literal.text(literal) ?? literal }, set: { set(Literal.quoted($0)) }))
+                TextField(title, text: Binding(get: { literalText(literal: literal) ?? literal }, set: { set(writtenText(text: $0)) }))
                     .multilineTextAlignment(.trailing)
                     .focused($isTyping)
                     .onSubmit(end)
@@ -105,9 +105,9 @@ struct ValueControl: View {
             }
         case .slider(let min, let max, let step):
             NumberRow(
-                title: title, value: Literal.number(literal) ?? min, unit: unit,
+                title: title, value: literalNumber(literal: literal) ?? min, unit: unit,
                 scale: valueScaleBetween(least: min, most: Swift.max(max, min + 0.001), step: step, unit: unit), step: step,
-                set: { set(Literal.format($0)) }, end: end
+                set: { set(writtenNumber(number: $0)) }, end: end
             )
         case .number: number(title: title, literal: literal, original: original) { set($0) }
         case .vector: vector
@@ -115,17 +115,17 @@ struct ValueControl: View {
     }
 
     @ViewBuilder private var vector: some View {
-        if let values = Literal.vector(literal), let originals = Literal.vector(original), values.count == originals.count {
+        if let values = literalNumbers(literal: literal), let originals = literalNumbers(literal: original), values.count == originals.count {
             VStack(alignment: .leading, spacing: 8) {
                 Text(title)
                 ForEach(values.indices, id: \.self) { index in
                     number(
                         title: values.count <= 3 ? ["Width", "Depth", "Height"][index] : "\(index + 1)",
-                        literal: Literal.format(values[index]), original: Literal.format(originals[index])
+                        literal: writtenNumber(number: values[index]), original: writtenNumber(number: originals[index])
                     ) { changed in
                         var next = values
-                        next[index] = Literal.number(changed) ?? values[index]
-                        set(Literal.format(next))
+                        next[index] = literalNumber(literal: changed) ?? values[index]
+                        set(writtenNumbers(numbers: next))
                     }
                 }
             }
@@ -135,10 +135,10 @@ struct ValueControl: View {
     }
 
     @ViewBuilder private func number(title: String, literal: String, original: String, set: @escaping (String) -> Void) -> some View {
-        if let value = Literal.number(literal) {
+        if let value = literalNumber(literal: literal) {
             NumberRow(
-                title: title, value: value, unit: unit, scale: valueScale(written: Literal.number(original) ?? value, now: value, unit: unit), step: nil,
-                set: { set(Literal.format($0)) }, end: end
+                title: title, value: value, unit: unit, scale: valueScale(written: literalNumber(literal: original) ?? value, now: value, unit: unit), step: nil,
+                set: { set(writtenNumber(number: $0)) }, end: end
             )
         } else {
             LabeledContent(title, value: "Set by the model")

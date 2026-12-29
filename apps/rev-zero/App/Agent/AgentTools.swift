@@ -254,6 +254,12 @@ enum HistoryDeed: String, CaseIterable {
     case putAway = "put_away"
 }
 
+/// What Rev0 does not make, in what a model is about to write (D178). A model can be long, so away from the main actor.
+@concurrent private nonisolated func unmade(in input: JSONValue) async -> Refusal? {
+    guard let text = try? JSONEncoder().encode(input) else { return nil }
+    return refusalOfInput(input: String(decoding: text, as: UTF8.self))
+}
+
 /// Searches a few megabytes of text, so away from the main actor.
 @concurrent private nonisolated func reference(for query: String) async -> String {
     libraryReference(query: query)
@@ -264,7 +270,7 @@ extension AppModel {
     func run(_ call: ToolCall, work: inout TurnWork, in session: AgentSession) async -> ToolResult {
         guard let tool = AgentTool(rawValue: call.name) else { return .failure("There is no tool named \(call.name).") }
         guard let input = call.input else { return .failure("The input was cut off. Send it again, shorter.") }
-        if let refusal = await Refusals.reason(forInput: input) { return .failure(refusal.brief) }
+        if let refusal = await unmade(in: input) { return .failure(refusalBrief(refusal: refusal)) }
 
         switch tool {
         case .createProject:
@@ -391,8 +397,8 @@ extension AppModel {
             }
             var result = await report(on: document, work: &work, withSource: false)
             if let part {
-                let size = zip(part.min, part.max).map { Literal.format($1 - $0) }.joined(separator: " × ")
-                let words = "\nThe part \(part.name) is \(size) mm, with its lowest corner at (\(part.min.map(Literal.format).joined(separator: ", ")))."
+                let size = zip(part.min, part.max).map { writtenNumber(number: $1 - $0) }.joined(separator: " × ")
+                let words = "\nThe part \(part.name) is \(size) mm, with its lowest corner at (\(part.min.map(writtenNumber).joined(separator: ", ")))."
                 result.text += words
                 result.measured?.text += words
             }
@@ -438,7 +444,7 @@ extension AppModel {
         if tool == .setParameters {
             var values: [String: String] = [:]
             for value in input["values"]?.array ?? [] {
-                guard let name = value["name"]?.string, let given = value["value"]?.string ?? value["value"]?.number.map(Literal.format) else { continue }
+                guard let name = value["name"]?.string, let given = value["value"]?.string ?? value["value"]?.number.map(writtenNumber) else { continue }
                 values[name] = given
                 guard let parameter = document.parameters.first(where: { $0.name == name }) else { continue }
                 switch valueTold(parameter: parameter, text: given) {
@@ -550,7 +556,7 @@ extension AppModel {
         }
         var version: String?
         if let step = input["step"]?.number {
-            guard let place = Int(exactly: step), steps.indices.contains(place - 1) else { return .failure("There is no step \(Literal.format(step)).\n\(list())") }
+            guard let place = Int(exactly: step), steps.indices.contains(place - 1) else { return .failure("There is no step \(writtenNumber(number: step)).\n\(list())") }
             version = steps[place - 1].version
         }
         var idea: SceneViewed?
@@ -673,7 +679,7 @@ extension AppModel {
         switch await document.place(ScenePlacing(thing: placing, beside: other.item, side: side.side, gap: gap), by: work.author, while: { [work] in !work.isStopped }) {
         case .notWanted: return .failure(AgentTool.stopped)
         case .nowhere(.tooNarrow(let item, let lacks)):
-            return .failure("It does not fit there: “\(title(item))” is in the way, and \(Literal.format(lacks)) mm are missing. Nothing was changed. Take another side or a smaller gap, or move that thing first.")
+            return .failure("It does not fit there: “\(title(item))” is in the way, and \(writtenNumber(number: lacks)) mm are missing. Nothing was changed. Take another side or a smaller gap, or move that thing first.")
         case .nowhere(.noBox(let item, let trouble)):
             return .failure("“\(title(item))” \(trouble.map { "does not build. \($0)" } ?? "has nothing solid in it.")\nNothing was changed.")
         case .nowhere: return .failure("One of the two is gone. Nothing was changed.")
@@ -686,8 +692,8 @@ extension AppModel {
             if input["real_thing"] != nil { await document.showAll() }
             var result = await report(on: document, work: &work, withSource: !work.hasSeenAll(of: document))
             let name = there.map(document.title) ?? name
-            let measures = proposal.size.map(Literal.format).joined(separator: " × ")
-            let placed = ["“\(name)” stands \(side.phrase) “\(besides)”, \(Literal.format(max(gap, 0))) mm away. It is \(measures) mm."]
+            let measures = proposal.size.map(writtenNumber).joined(separator: " × ")
+            let placed = ["“\(name)” stands \(side.phrase) “\(besides)”, \(writtenNumber(number: max(gap, 0))) mm away. It is \(measures) mm."]
             let unseen = proposal.unseen.isEmpty ? [] : [
                 "NOT CHECKED against \(proposal.unseen.map { "“\($0)”" }.joined(separator: ", ")): it, or a part of it, has no shape now, so nobody can say where it stands."
             ]
@@ -869,7 +875,7 @@ extension AppModel {
         }
         guard let picture = await renderer?.closeUp(of: scene, from: direction, part: part, size: 768) else { return nil }
         let subject = part.map { "\($0.name), with the rest faded," } ?? "The whole model"
-        var text = "\(subject) \(direction.caption). The picture is \(Literal.format(Double(picture.width.rounded()))) mm wide at its middle."
+        var text = "\(subject) \(direction.caption). The picture is \(writtenNumber(number: Double(picture.width.rounded()))) mm wide at its middle."
         if !expecting.isEmpty { text += " You expected: \(expecting)" }
         if !missing.isEmpty { text += "\n" + missing }
         for problem in scene.build.degradations { text += "\nPROBLEM, a shape in the picture is wrong: \(problem)" }
@@ -904,11 +910,11 @@ extension ModelDocument {
         if let failure {
             lines.append("It does not build. \(failure)" + (scene == nil ? "" : "\nThe person still sees the last version that did."))
         } else if let build = scene?.build, let bounds = build.bounds {
-            let size = zip(bounds.min, bounds.max).map { Literal.format($1 - $0) }.joined(separator: " × ")
-            let low = bounds.min.map(Literal.format).joined(separator: ", ")
+            let size = zip(bounds.min, bounds.max).map { writtenNumber(number: $1 - $0) }.joined(separator: " × ")
+            let low = bounds.min.map(writtenNumber).joined(separator: ", ")
             lines.append("Built: \(size) mm, lowest corner at (\(low)), drawn in \(build.instances.count) pieces.")
             if !build.parts.isEmpty {
-                let parts = build.parts.prefix(60).map { $0.names.count == 1 ? Naming.words($0.title) : "\(Naming.words($0.title)) × \($0.names.count)" }
+                let parts = build.parts.prefix(60).map { $0.names.count == 1 ? nameWords(name: $0.title) : "\(nameWords(name: $0.title)) × \($0.names.count)" }
                 lines.append("Parts: \(parts.joined(separator: ", "))\(build.parts.count > 60 ? " and \(build.parts.count - 60) more kinds" : "").")
             }
             // A wrong boolean must never pass for a good one.
@@ -964,10 +970,10 @@ extension ModelDocument {
         var said = ""
         if let finish = item.finish {
             let colour = finish.colour.reduce(0) { $0 << 8 | Int(($1 * 255).rounded()) }
-            said += ", in #\(String(format: "%06lx", colour)) with metalness \(Literal.format(finish.metalness)) and roughness \(Literal.format(finish.roughness))"
+            said += ", in #\(String(format: "%06lx", colour)) with metalness \(writtenNumber(number: finish.metalness)) and roughness \(writtenNumber(number: finish.roughness))"
         }
         if let place = item.place, place.count == 12 {
-            said += ", with its own origin at (\([place[3], place[7], place[11]].map(Literal.format).joined(separator: ", ")))"
+            said += ", with its own origin at (\([place[3], place[7], place[11]].map(writtenNumber).joined(separator: ", ")))"
             if [place[0], place[5], place[10]].contains(where: { abs($0 - 1) > 1e-9 }) { said += " and turned" }
         }
         return said

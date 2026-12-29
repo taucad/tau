@@ -44,8 +44,6 @@ extension View {
     func keyboardType(_ keys: Keys) -> some View { self }
     /// A plain list has no space between its sections here.
     func listSectionSpacing(_ spacing: CGFloat) -> some View { self }
-    /// A Mac says what a button is in a tooltip, where a phone shows it large under a finger that rests.
-    func accessibilityShowsLargeContentViewer(@ViewBuilder _ large: () -> some View) -> some View { self }
 }
 
 extension ToolbarItemPlacement {

@@ -3,7 +3,7 @@ import SwiftUI
 
 @main
 struct RevZeroMacApp: App {
-    @NSApplicationDelegateAdaptor(Leaving.self) private var leaving
+    @NSApplicationDelegateAdaptor(Quitting.self) private var leaving
     @State private var app = AppModel()
     @Environment(\.scenePhase) private var phase
 
@@ -52,7 +52,7 @@ struct RevZeroMacApp: App {
 }
 
 /// Writes everything down before the app is quit.
-final class Leaving: NSObject, NSApplicationDelegate {
+final class Quitting: NSObject, NSApplicationDelegate {
     weak var app: AppModel?
     private var isDone = false
 

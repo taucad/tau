@@ -24,7 +24,7 @@ final class AppleProvider: AssistantProvider {
 
     func capacity(of id: String) -> Capacity {
         Capacity(window: SystemLanguageModel.default.contextSize) { text in
-            if #available(iOS 26.4, *), let count = try? await SystemLanguageModel.default.tokenCount(for: Prompt(text)) { return count }
+            if #available(iOS 26.4, macOS 26.4, *), let count = try? await SystemLanguageModel.default.tokenCount(for: Prompt(text)) { return count }
             return Capacity.estimate(text)
         }
     }
@@ -87,7 +87,7 @@ final class AppleProvider: AssistantProvider {
 
     /// A reason the loop knows, or an error in words. iOS 27 has new names for the same errors.
     private static func stopReason(for error: any Error) throws -> String {
-        if #available(iOS 27, *) {
+        if #available(iOS 27, macOS 27, *) {
             switch error {
             case let error as LanguageModelError:
                 switch error {

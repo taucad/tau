@@ -9,6 +9,8 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { createParameterDocument } from '#document.js';
 import type { ParameterDocument } from '#document.js';
+import { valueOf } from '#facts.js';
+import type { Term } from '#facts.js';
 import { readOpenScad } from '#openscad.js';
 import { readTypeScript } from '#typescript.js';
 
@@ -41,6 +43,14 @@ describe('one document', () => {
     const { schema, defaults, targets, problems } = documentOf('tray.scad');
     expect(problems).toEqual([]);
     expect({ schema, defaults, targets }).toEqual(JSON.parse(readFileSync(`${directory}tray.json`, 'utf8')));
+  });
+
+  it.each(['rise.ts.txt', 'rise.scad'])('should work the rise out as 50.8 mm in %s', (file) => {
+    const { schema, defaults, problems } = documentOf(file);
+    expect(problems).toEqual([]);
+    const [rise] = schema['x-tau-facts'] as ReadonlyArray<{ readonly value: Term; readonly unit: string }>;
+    const value = valueOf(rise!.value, (name) => defaults[name]);
+    expect(Number(value) * (rise!.unit === '[in_i]' ? 25.4 : 1)).toBeCloseTo(50.8, 9);
   });
 
   it('should answer each mistake with one message', () => {

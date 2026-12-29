@@ -1,0 +1,15 @@
+import { deg, inch } from '@taucad/params';
+import { drawRoundedRectangle } from 'replicad';
+
+export const defaultParams = {
+  /** Outer width */
+  width: inch(4, [2, 8]),
+  /** How far it leans back */
+  lean: deg(30, [0, 45]),
+};
+
+export const facts = (p = defaultParams) => ({
+  rise: p.width * Math.sin((p.lean * Math.PI) / 180),
+});
+
+export default (p = defaultParams) => drawRoundedRectangle(p.width, p.width).sketchOnPlane().extrude(facts(p).rise);

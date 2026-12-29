@@ -13,6 +13,7 @@ A term is written operator first: `n <q>` plain number, `g <q> <dim>` number wit
 - `UNIT <term>` prints `U is <dim> loose|firm`, `U unknown`, `U ask` or `U clash`.
 - `ALIKE <term> <term>` prints the same for two things that have to be alike.
 - `LIMITS <i> <rule>` prints `L <true|false> <max|min>:<q> …`: whether the rule holds, and the ends for parameter `i`.
+- `ROOM <i> <low> <high> <step> <rule>` prints `R <low> <high>`: where the slider of parameter `i` ends; `-` for none.
 - `ORDER <t>:<w>,<w> …` prints `O ok <t> …` or `O stuck <t> …`.
 -/
 open Params
@@ -94,6 +95,11 @@ def runLine (st : St) (line : String) : St × List String :=
     let u := (rule r).1
     let ends := (u.limits i.toNat! p).map fun l => s!"{if l.isMost then "max" else "min"}:{numberText l.at'}"
     (st, [words ("L" :: toString (u.holds p) :: ends)])
+  | "ROOM" :: i :: low :: high :: step :: r =>
+    let maybe := fun s : String => if s == "-" then none else some (number s)
+    let room := (rule r).1.room i.toNat! p (maybe step) ⟨maybe low, maybe high⟩
+    let text := fun q : Option Rat => (q.map numberText).getD "-"
+    (st, [words ["R", text room.low, text room.high]])
   | "ORDER" :: r =>
     let all := r.map fun s => match s.splitOn ":" with
       | [t, w] => (t.toNat!, if w == "" then [] else (w.splitOn ",").map String.toNat!)

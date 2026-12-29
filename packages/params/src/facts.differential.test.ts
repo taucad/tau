@@ -3,7 +3,7 @@
  * Differential test of the decisions about a model's formulas against the Lean model `specs/lean/Params.lean` (FM-R10).
  *
  * The corpus is regenerated from its seed and byte-compared with the committed trace; `measuredIn`, `alike`, `valueOf`,
- * `limitsOf` and `orderOf` then answer every question, and their lines must equal the Lean goldens. `FORMAL_UPDATE=1`
+ * `limitsOf`, `roomOf` and `orderOf` then answer every question, and their lines must equal the Lean goldens. `FORMAL_UPDATE=1`
  * rewrites the trace; the oracle's header is the line format. Parameter `i` is `p<i>` here. A limit is a fraction in
  * Lean and the nearest float here, so the golden is divided out before it is compared. Parameters 0 to 3 are the only
  * divisors and hold powers of two, so every other number is exact in both.
@@ -11,7 +11,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { alike, limitsOf, measuredIn, orderOf, valueOf } from '#facts.js';
+import { alike, limitsOf, measuredIn, orderOf, roomOf, valueOf } from '#facts.js';
 import type { Dimension, Measured, Reading, Term } from '#facts.js';
 import { units } from '#units.js';
 import type { UnitName } from '#units.js';
@@ -40,6 +40,7 @@ type Case = {
   readonly pair: readonly [Term, Term];
   readonly parameter: number;
   readonly rule: Term;
+  readonly field: Readonly<{ min?: number; max?: number; step?: number }>;
   readonly targets: ReadonlyArray<readonly [target: number, waits: readonly number[]]>;
 };
 
@@ -98,7 +99,15 @@ const generate = (seed: number, count: number): Case[] => {
     }
     return [pick(['<=', '<=', '>=', '<', '>', '=='] as const), term(2), term(2)];
   };
+  const fields = randomOf(seed + 1);
   return Array.from({ length: count }, (): Case => {
+    const [low, span, step, ends] = [fields(), fields(), fields(), fields()];
+    const min = Math.floor(low * 20) - 12;
+    const field = {
+      ...(ends < 0.8 && { min }),
+      ...(ends > 0.2 && { max: min + Math.floor(span * 24) }),
+      ...(step < 0.75 && { step: [1, 0.5, 0.25][Math.floor(step * 4)]! }),
+    };
     const parameters = Array.from({ length: 6 }, (_, index) => ({
       dimension: pick(kinds),
       value: index < 4 ? pick([1, 2, 4, 8]) : below(20) - 5,
@@ -110,6 +119,7 @@ const generate = (seed: number, count: number): Case[] => {
       pair: [term(2), term(2)],
       parameter: below(6),
       rule: rule(2),
+      field,
       targets: Array.from(
         { length: size },
         (_, target) => [target, Array.from({ length: below(3) }, () => below(size + 1))] as const,
@@ -156,12 +166,15 @@ const termText = (term: Term): string => {
   }
 };
 
+const stepText = (step: number | undefined): string => (step === undefined ? '-' : `1/${1 / step}`);
+
 const traceLines = (name: string, entry: Case): string[] => [
   `T ${name}`,
   ...entry.parameters.map(({ dimension, value }, index) => `PAR ${index} ${dimension?.join(',') ?? '-'} ${value}`),
   `UNIT ${termText(entry.term)}`,
   `ALIKE ${termText(entry.pair[0])} ${termText(entry.pair[1])}`,
   `LIMITS ${entry.parameter} ${termText(entry.rule)}`,
+  `ROOM ${entry.parameter} ${entry.field.min ?? '-'} ${entry.field.max ?? '-'} ${stepText(entry.field.step)} ${termText(entry.rule)}`,
   ['ORDER', ...entry.targets.map(([target, waits]) => `${target}:${waits.join(',')}`)].join(' '),
 ];
 
@@ -175,6 +188,7 @@ const typescriptLines = (name: string, entry: Case): string[] => {
   const reading: Reading = { dimensionOf: (parameter) => of(parameter).dimension, trigonometry: 'radians' };
   const settings = (parameter: string): number => of(parameter).value;
   const side = (term: Term) => ({ term, is: measuredIn(term, reading) });
+  const room = roomOf([{ name: 'rule', value: entry.rule }], `p${entry.parameter}`, settings, entry.field);
   const order = orderOf(new Map(entry.targets.map(([target, waits]) => [String(target), waits.map(String)])));
   return [
     `T ${name}`,
@@ -185,12 +199,15 @@ const typescriptLines = (name: string, entry: Case): string[] => {
       valueOf(entry.rule, settings),
       ...limitsOf(entry.rule, `p${entry.parameter}`, settings).map(({ side: end, at }) => `${end}:${at + 0}`),
     ].join(' '),
+    `R ${room.min === undefined ? '-' : room.min + 0} ${room.max === undefined ? '-' : room.max + 0}`,
     ['O', order.status, ...(order.status === 'ok' ? order.order : order.stuck)].join(' '),
   ];
 };
 
 const dividedOut = (line: string): string =>
-  line.replaceAll(/:(-?\d+)\/(\d+)/gu, (_, top: string, bottom: string) => `:${Number(top) / Number(bottom)}`);
+  line.replaceAll(/(?<=[ :])(-?\d+)\/(\d+)/gu, (_, top: string, bottom: string) =>
+    String(Number(top) / Number(bottom)),
+  );
 
 const corpora = [{ name: 'base', seed: 20_261_229, count: 1500 }] as const;
 

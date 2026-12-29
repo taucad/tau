@@ -39,6 +39,7 @@ App/Model/Project.swift
 App/Model/ProjectChoice.swift
 App/Model/ProjectParts.swift
 App/Model/ProjectStore.swift
+App/Model/RealThing.swift
 App/Screens/SaidGroup.swift
 App/Screens/TalkParts.swift
 App/Trial/TrialDesk.swift

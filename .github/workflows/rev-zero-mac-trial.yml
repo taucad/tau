@@ -49,5 +49,5 @@ jobs:
           xcodebuild build -project RevZero.xcodeproj -scheme RevZeroMac -configuration Debug \
             -destination 'generic/platform=macOS' -derivedDataPath build/derived \
             ARCHS=arm64 CODE_SIGNING_ALLOWED=NO -clonedSourcePackagesDirPath build/packages \
-            COMPILATION_CACHE_ENABLE_CACHING=YES COMPILATION_CACHE_CAS_PATH="$PWD/build/compiled" OTHER_SWIFT_FLAGS='-continue-building-after-errors' > build.log 2>&1 \
-            || { grep -E "(error|warning):" build.log | sed "s#$PWD/##" | sort -u | head -200; tail -20 build.log; exit 1; }
+            COMPILATION_CACHE_ENABLE_CACHING=YES COMPILATION_CACHE_CAS_PATH="$PWD/build/compiled" OTHER_SWIFT_FLAGS='-continue-building-after-errors -Xfrontend -disable-region-based-isolation-with-strict-concurrency' > build.log 2>&1 \
+            || { grep -E "error:" build.log | sed "s#$PWD/##" | sort -u | head -200; tail -20 build.log; exit 1; }

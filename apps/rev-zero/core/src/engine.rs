@@ -166,6 +166,8 @@ pub enum ExportFormat {
     Obj,
     /// Exact surfaces for other CAD programs. Only for a model whose kernel has them.
     Step,
+    /// The flat patterns of sheet metal, for a laser cutter and a press brake.
+    Dxf,
     /// Apple's viewers, AR and any OpenUSD program. Keeps parts, names, materials and physics.
     Usdz,
 }

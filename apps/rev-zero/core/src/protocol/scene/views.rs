@@ -1,4 +1,6 @@
 //! Views: the main scene and its alternatives.
+//!
+//! Proved in `proofs/src/scene/step.rs`.
 
 use super::history::*;
 use super::list::List;

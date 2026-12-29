@@ -51,6 +51,8 @@ jobs:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
+          # The rules of the house compare a list with the commit before.
+          fetch-depth: 2
       # The queue cannot see what the trunk's runs keep there, and nothing else could see what it kept.
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: kani
@@ -176,6 +178,14 @@ jobs:
       - name: Check that every example compiles
         working-directory: apps/rev-zero/core
         run: cargo check --locked --release --examples
+      # The core is for every system. Without Replicad, whose script engine is another one on each.
+      - name: Check the core for a Mac, Android and Windows
+        working-directory: apps/rev-zero/core
+        run: |
+          for target in aarch64-apple-darwin aarch64-linux-android x86_64-pc-windows-msvc; do
+            rustup target add --toolchain 1.98 "$target"
+            cargo check --locked --lib --target "$target"
+          done
 
   # For the eye, and quick to fail: what needs a Mac but no build.
   looks:
@@ -250,6 +260,7 @@ jobs:
       seen: ${{ steps.seen.outputs.seen }}
       parts: ${{ steps.parts.outputs.parts }}
       views: ${{ steps.parts.outputs.views }}
+      change: ${{ steps.touched.outputs.change }}
     steps:
       # In a pull request and in the queue the commit before is what the change lands on.
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
@@ -266,15 +277,17 @@ jobs:
         run: |
           app=true
           # What is only read or proved needs no Mac.
-          if git diff --quiet HEAD^1 HEAD -- \
-            apps/rev-zero libs/git-engine .github/workflows/rev-zero.yml .github/actions/rev-zero-core \
-            ':!apps/rev-zero/docs' ':!apps/rev-zero/specs' ':!apps/rev-zero/core/proofs' \
-            ':!apps/rev-zero/README.md' ':!apps/rev-zero/AGENTS.md'; then app=false; fi
+          paths=(apps/rev-zero libs/git-engine .github/workflows/rev-zero.yml .github/actions/rev-zero-core
+            ':!apps/rev-zero/docs' ':!apps/rev-zero/specs' ':!apps/rev-zero/core/proofs'
+            ':!apps/rev-zero/README.md' ':!apps/rev-zero/AGENTS.md')
+          if git diff --quiet HEAD^1 HEAD -- "${paths[@]}"; then app=false; fi
+          # What the change itself does to the app, with the lines around it, wherever in a file the trunk has moved it.
+          change="$(git diff --binary --full-index HEAD^1 HEAD -- "${paths[@]}" | sed -E '/^(index|@@) /d' | sha256sum | cut -c1-32)"
           specs=true
           if git diff --quiet HEAD^1 HEAD -- \
             apps/rev-zero/specs 'apps/rev-zero/*.tla' 'apps/rev-zero/*.lean' apps/rev-zero/scripts/specs.sh \
             tools/formal; then specs=false; fi
-          printf '%s\n' "app=$app" "specs=$specs" | tee -a "$GITHUB_OUTPUT"
+          printf '%s\n' "app=$app" "specs=$specs" "change=$change" | tee -a "$GITHUB_OUTPUT"
       - id: seen
         if: github.event_name == 'merge_group' && steps.touched.outputs.app == 'true'
         env:
@@ -288,6 +301,7 @@ jobs:
           NUMBER: ${{ github.event.pull_request.number }}
           DRAFT: ${{ github.event.pull_request.draft }}
           TITLE: ${{ github.event.pull_request.title }}
+          CHANGE: ${{ steps.touched.outputs.change }}
         run: |
           gh api "repos/$GITHUB_REPOSITORY/pulls/$NUMBER" --jq '.body // ""' > "$RUNNER_TEMP/description"
           scripts/parts.sh "$DRAFT" "$TITLE" < "$RUNNER_TEMP/description"
@@ -371,7 +385,8 @@ jobs:
     needs: plan
     if: github.event_name == 'pull_request' && needs.plan.outputs.app == 'true' && needs.plan.outputs.parts != '[]'
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    # The App job may wait hours for a Mac, and that is no fault. Its own limit counts from when it has one, and this ends when it ends.
+    timeout-minutes: 360
     steps:
       - name: Wait until the app is being built
         working-directory: .
@@ -383,19 +398,59 @@ jobs:
             state="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" --jq '.jobs[]
               | select(.name == "App")
               | if .conclusion then .conclusion
+                elif .status == "queued" then "queued"
                 elif any(.steps[]?; .name == "Fetch the kept packages" and .status != "queued" and .status != "pending") then "building"
                 else "waiting" end')" || state=unknown
             case "$state" in
               building | success) exit 0 ;;
               failure | cancelled | timed_out | skipped) echo "::error::The app's build ended with: $state"; exit 1 ;;
+              # Asked less often while there is no Mac: all runs share one allowance of questions.
+              queued) sleep 30 ;;
+              *) sleep 10 ;;
             esac
-            sleep 10
+          done
+
+  # Macs go to whoever asked first, and a full set asks for 21 of the 50. So the sets wait here, one behind the other,
+  # and one goes on when hardly anything waits for a Mac: then the queue, an upload and the next change to be built
+  # never stand behind the photographs of many others.
+  turn:
+    name: Turn for the Macs
+    needs: building
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    # A draft's one Mac waits for nobody. The other name also keeps a run that skips this job out of the line.
+    concurrency:
+      group: rev-zero-photographs-${{ github.event_name == 'pull_request' && !github.event.pull_request.draft && 'all' || github.run_id }}
+      queue: max
+    steps:
+      - name: Wait until few jobs wait for a Mac
+        if: ${{ !github.event.pull_request.draft }}
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Until the photographs of the change before are in the line too, and so are counted.
+          sleep 30
+          # After an hour it goes on in any case, so that a fault here cannot hold everyone.
+          while ((SECONDS < 3600)); do
+            waiting=0
+            runs="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/rev-zero.yml/runs?per_page=100" \
+              --jq '.workflow_runs[] | select(.status != "completed") | .id')" || waiting=unknown
+            for run in $runs; do
+              here="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?per_page=100" \
+                --jq '[.jobs[] | select(.status == "queued" and any(.labels[]; . == "xcode-27"))] | length')" || { waiting=unknown; break; }
+              waiting=$((waiting + here))
+              ((waiting <= 5)) || break
+            done
+            echo "$(date -u +%T) waiting for a Mac: $waiting"
+            if [[ $waiting != unknown ]] && ((waiting <= 5)); then exit 0; fi
+            sleep 30
           done
 
   # Each part on a Mac of its own. It fetches the app when that is built (scripts/bring-app.sh).
   screens:
     name: Screens (${{ matrix.part }})
-    needs: [plan, building]
+    needs: [plan, turn]
     runs-on: xcode-27
     timeout-minutes: 30
     strategy:
@@ -492,12 +547,24 @@ jobs:
   checks:
     # A draft answers under another name, so that the trunk goes on waiting for the run with every photograph.
     name: Rev0 checks${{ github.event.pull_request.draft && ' of a draft' || '' }}
-    needs: [plan, proofs, specs, judges, features, looks, app, building, screens, phone]
+    needs: [plan, proofs, specs, judges, features, looks, app, building, turn, screens, phone]
     # A run that a newer push replaced says nothing, rather than that something failed.
     if: ${{ github.event_name == 'merge_group' && always() || github.event_name == 'pull_request' && !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      # For a later push that does the same to the app (scripts/parts.sh).
+      - name: Note that this change has its photographs
+        if: ${{ needs.screens.result == 'success' && !github.event.pull_request.draft }}
+        working-directory: .
+        run: echo "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" > photographed.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ needs.screens.result == 'success' && !github.event.pull_request.draft }}
+        with:
+          name: photographed-${{ needs.plan.outputs.change }}
+          path: photographed.txt
+          retention-days: 14
+          overwrite: true
       - name: Require every job
         working-directory: .
         env:

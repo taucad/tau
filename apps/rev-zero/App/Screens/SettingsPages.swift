@@ -60,6 +60,11 @@ struct AssistantPage: View {
                 Text("\(app.kernel.detail). A project keeps the kernel it is made with.")
             }
             Section {
+                Picker("Design for", selection: $app.usualDesign) { ForEach(DesignGoal.allCases) { Text($0.title).tag($0) } }
+            } footer: {
+                Text("\(app.usualDesign.detail). A project can have its own.")
+            }
+            Section {
                 NavigationLink {
                     TeamPage(choice: $app.usualTeam) {}
                 } label: {

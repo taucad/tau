@@ -210,7 +210,8 @@ impl Usd {
             name: Some(Arc::clone(&name)),
             transform: at.then_inside(&part.transform),
             color: look.color.or(part.color),
-            finish: look.finish,
+            // What the assembly says about it wins, and what it leaves open is the part's own.
+            finish: if look.color.is_some() { look.finish } else { part.finish },
             made_of: made_of.clone().or_else(|| part.made_of.clone()),
             // Spans are of the entry file, and this part's statement is in another.
             span: None,

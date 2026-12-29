@@ -1,0 +1,351 @@
+#usda 1.0
+(
+    defaultPrim = "Hand"
+    metersPerUnit = 1
+    kilogramsPerUnit = 1
+    subLayers = [
+        @./skeleton.usda@,
+        @./tendons.usda@
+    ]
+    upAxis = "Z"
+)
+
+# A right hand on a stand, moved by its tendons as a real one is. The muscles are not there: their tendons
+# run down the forearm, and a pull on one bends the joints that it passes.
+# Every bone is written where it is with the hand straight and all joints at 0. Each joint is a slider.
+# Written by scripts/limbs.py in the app's repository, which names the source of each size.
+
+def Xform "Hand" (
+    kind = "assembly"
+)
+{
+    def PhysicsFixedJoint "On_the_table"
+    {
+        rel physics:body1 = </Hand/Stand>
+    }
+
+    def PhysicsRevoluteJoint "Wrist_bend" (
+        prepend apiSchemas = ["PhysicsDriveAPI:angular"]
+    )
+    {
+        rel physics:body0 = </Hand/Stand>
+        rel physics:body1 = </Hand/Wrist>
+        uniform token physics:axis = "X"
+        float physics:lowerLimit = -65
+        float physics:upperLimit = 75
+        float drive:angular:physics:stiffness = 0.01047
+        float drive:angular:physics:damping = 0.0003491
+        float drive:angular:physics:targetPosition = 0
+    }
+
+    def PhysicsRevoluteJoint "Wrist_tilt" (
+        prepend apiSchemas = ["PhysicsDriveAPI:angular"]
+    )
+    {
+        rel physics:body0 = </Hand/Wrist>
+        rel physics:body1 = </Hand/Palm>
+        uniform token physics:axis = "Y"
+        float physics:lowerLimit = -35
+        float physics:upperLimit = 20
+        float drive:angular:physics:stiffness = 0.01047
+        float drive:angular:physics:damping = 0.0003491
+        float drive:angular:physics:targetPosition = 0
+    }
+
+    def PhysicsRevoluteJoint "Index_knuckle" (
+        prepend apiSchemas = ["PhysicsDriveAPI:angular"]
+    )
+    {
+        rel physics:body0 = </Hand/Palm>
+        rel physics:body1 = </Hand/Index_hinge>
+        uniform token physics:axis = "X"
+        float physics:lowerLimit = -25
+        float physics:upperLimit = 90
+        float drive:angular:physics:stiffness = 0.0008727
+        float drive:angular:physics:damping = 2.618e-05
+        float drive:angular:physics:targetPosition = 18
+        double tau:joint:position = 18
+    }
+
+    def PhysicsRevoluteJoint "Index_spread" (
+        prepend apiSchemas = ["PhysicsDriveAPI:angular"]
+    )
+    {
+        rel physics:body0 = </Hand/Index_hinge>
+        rel physics:body1 = </Hand/Index_proximal>
+        uniform token physics:axis = "Y"
+        float physics:lowerLimit = -20
+        float physics:upperLimit = 20
+        float drive:angular:physics:stiffness = 0.001396
+        float drive:angular:physics:damping = 2.618e-05
+        float drive:angular:physics:targetPosition = -3
+        double tau:joint:position = -3
+    }
+
+    def PhysicsRevoluteJoint "Index_bend" (
+        prepend apiSchemas = ["PhysicsDriveAPI:angular"]
+    )
+    {
+        rel physics:body0 = </Hand/Index_proximal>
+        rel physics:body1 = </Hand/Index_middle>
+        uniform token physics:axis = "X"
+        float physics:lowerLimit = 0
+        float physics:upperLimit = 105
+        float drive:angular:physics:stiffness = 0.0005236
+        float drive:angular:physics:damping = 1.047e-05
+        float drive:angular:physics:targetPosition = 26
+        double tau:joint:position = 26
+    }
+
+    def PhysicsRevoluteJoint "Index_tip" (
+        prepend apiSchemas = ["PhysicsDriveAPI:angular"]
+    )
+    {
+        rel physics:body0 = </Hand/Index_middle>
+        rel physics:body1 = </Hand/Index_distal>
+        uniform token physics:axis = "X"
+        float physics:lowerLimit = -5
+        float physics:upperLimit = 75
+        float drive:angular:physics:stiffness = 0.0002618
+        float drive:angular:physics:damping = 3.491e-06
+        float drive:angular:physics:targetPosition = 14
+        double tau:joint:position = 14
+    }
+
+    def PhysicsRevoluteJoint "Middle_knuckle" (
+        prepend apiSchemas = ["PhysicsDriveAPI:angular"]
+    )
+    {
+        rel physics:body0 = </Hand/Palm>
+        rel physics:body1 = </Hand/Middle_hinge>
+        uniform token physics:axis = "X"
+        float physics:lowerLimit = -25
+        float physics:upperLimit = 90
+        float drive:angular:physics:stiffness = 0.0008727
+        float drive:angular:physics:damping = 2.618e-05
+        float drive:angular:physics:targetPosition = 22
+        double tau:joint:position = 22
+    }
+
+    def PhysicsRevoluteJoint "Middle_spread" (
+        prepend apiSchemas = ["PhysicsDriveAPI:angular"]
+    )
+    {
+        rel physics:body0 = </Hand/Middle_hinge>
+        rel physics:body1 = </Hand/Middle_proximal>
+        uniform token physics:axis = "Y"
+        float physics:lowerLimit = -20
+        float physics:upperLimit = 20
+        float drive:angular:physics:stiffness = 0.001396
+        float drive:angular:physics:damping = 2.618e-05
+        float drive:angular:physics:targetPosition = 0
+    }
+
+    def PhysicsRevoluteJoint "Middle_bend" (
+        prepend apiSchemas = ["PhysicsDriveAPI:angular"]
+    )
+    {
+        rel physics:body0 = </Hand/Middle_proximal>
+        rel physics:body1 = </Hand/Middle_middle>
+        uniform token physics:axis = "X"
+        float physics:lowerLimit = 0
+        float physics:upperLimit = 105
+        float drive:angular:physics:stiffness = 0.0005236
+        float drive:angular:physics:damping = 1.047e-05
+        float drive:angular:physics:targetPosition = 30
+        double tau:joint:position = 30
+    }
+
+    def PhysicsRevoluteJoint "Middle_tip" (
+        prepend apiSchemas = ["PhysicsDriveAPI:angular"]
+    )
+    {
+        rel physics:body0 = </Hand/Middle_middle>
+        rel physics:body1 = </Hand/Middle_distal>
+        uniform token physics:axis = "X"
+        float physics:lowerLimit = -5
+        float physics:upperLimit = 75
+        float drive:angular:physics:stiffness = 0.0002618
+        float drive:angular:physics:damping = 3.491e-06
+        float drive:angular:physics:targetPosition = 16
+        double tau:joint:position = 16
+    }
+
+    def PhysicsRevoluteJoint "Ring_knuckle" (
+        prepend apiSchemas = ["PhysicsDriveAPI:angular"]
+    )
+    {
+        rel physics:body0 = </Hand/Palm>
+        rel physics:body1 = </Hand/Ring_hinge>
+        uniform token physics:axis = "X"
+        float physics:lowerLimit = -25
+        float physics:upperLimit = 90
+        float drive:angular:physics:stiffness = 0.0008727
+        float drive:angular:physics:damping = 2.618e-05
+        float drive:angular:physics:targetPosition = 26
+        double tau:joint:position = 26
+    }
+
+    def PhysicsRevoluteJoint "Ring_spread" (
+        prepend apiSchemas = ["PhysicsDriveAPI:angular"]
+    )
+    {
+        rel physics:body0 = </Hand/Ring_hinge>
+        rel physics:body1 = </Hand/Ring_proximal>
+        uniform token physics:axis = "Y"
+        float physics:lowerLimit = -20
+        float physics:upperLimit = 20
+        float drive:angular:physics:stiffness = 0.001396
+        float drive:angular:physics:damping = 2.618e-05
+        float drive:angular:physics:targetPosition = 2
+        double tau:joint:position = 2
+    }
+
+    def PhysicsRevoluteJoint "Ring_bend" (
+        prepend apiSchemas = ["PhysicsDriveAPI:angular"]
+    )
+    {
+        rel physics:body0 = </Hand/Ring_proximal>
+        rel physics:body1 = </Hand/Ring_middle>
+        uniform token physics:axis = "X"
+        float physics:lowerLimit = 0
+        float physics:upperLimit = 105
+        float drive:angular:physics:stiffness = 0.0005236
+        float drive:angular:physics:damping = 1.047e-05
+        float drive:angular:physics:targetPosition = 34
+        double tau:joint:position = 34
+    }
+
+    def PhysicsRevoluteJoint "Ring_tip" (
+        prepend apiSchemas = ["PhysicsDriveAPI:angular"]
+    )
+    {
+        rel physics:body0 = </Hand/Ring_middle>
+        rel physics:body1 = </Hand/Ring_distal>
+        uniform token physics:axis = "X"
+        float physics:lowerLimit = -5
+        float physics:upperLimit = 75
+        float drive:angular:physics:stiffness = 0.0002618
+        float drive:angular:physics:damping = 3.491e-06
+        float drive:angular:physics:targetPosition = 18
+        double tau:joint:position = 18
+    }
+
+    def PhysicsRevoluteJoint "Little_knuckle" (
+        prepend apiSchemas = ["PhysicsDriveAPI:angular"]
+    )
+    {
+        rel physics:body0 = </Hand/Palm>
+        rel physics:body1 = </Hand/Little_hinge>
+        uniform token physics:axis = "X"
+        float physics:lowerLimit = -25
+        float physics:upperLimit = 90
+        float drive:angular:physics:stiffness = 0.0008727
+        float drive:angular:physics:damping = 2.618e-05
+        float drive:angular:physics:targetPosition = 30
+        double tau:joint:position = 30
+    }
+
+    def PhysicsRevoluteJoint "Little_spread" (
+        prepend apiSchemas = ["PhysicsDriveAPI:angular"]
+    )
+    {
+        rel physics:body0 = </Hand/Little_hinge>
+        rel physics:body1 = </Hand/Little_proximal>
+        uniform token physics:axis = "Y"
+        float physics:lowerLimit = -20
+        float physics:upperLimit = 20
+        float drive:angular:physics:stiffness = 0.001396
+        float drive:angular:physics:damping = 2.618e-05
+        float drive:angular:physics:targetPosition = 5
+        double tau:joint:position = 5
+    }
+
+    def PhysicsRevoluteJoint "Little_bend" (
+        prepend apiSchemas = ["PhysicsDriveAPI:angular"]
+    )
+    {
+        rel physics:body0 = </Hand/Little_proximal>
+        rel physics:body1 = </Hand/Little_middle>
+        uniform token physics:axis = "X"
+        float physics:lowerLimit = 0
+        float physics:upperLimit = 105
+        float drive:angular:physics:stiffness = 0.0005236
+        float drive:angular:physics:damping = 1.047e-05
+        float drive:angular:physics:targetPosition = 38
+        double tau:joint:position = 38
+    }
+
+    def PhysicsRevoluteJoint "Little_tip" (
+        prepend apiSchemas = ["PhysicsDriveAPI:angular"]
+    )
+    {
+        rel physics:body0 = </Hand/Little_middle>
+        rel physics:body1 = </Hand/Little_distal>
+        uniform token physics:axis = "X"
+        float physics:lowerLimit = -5
+        float physics:upperLimit = 75
+        float drive:angular:physics:stiffness = 0.0002618
+        float drive:angular:physics:damping = 3.491e-06
+        float drive:angular:physics:targetPosition = 20
+        double tau:joint:position = 20
+    }
+
+    def PhysicsRevoluteJoint "Thumb_base_bend" (
+        prepend apiSchemas = ["PhysicsDriveAPI:angular"]
+    )
+    {
+        rel physics:body0 = </Hand/Palm>
+        rel physics:body1 = </Hand/Thumb_saddle>
+        uniform token physics:axis = "X"
+        float physics:lowerLimit = -25
+        float physics:upperLimit = 40
+        float drive:angular:physics:stiffness = 0.001396
+        float drive:angular:physics:damping = 2.618e-05
+        float drive:angular:physics:targetPosition = 0
+    }
+
+    def PhysicsRevoluteJoint "Thumb_base_spread" (
+        prepend apiSchemas = ["PhysicsDriveAPI:angular"]
+    )
+    {
+        rel physics:body0 = </Hand/Thumb_saddle>
+        rel physics:body1 = </Hand/Thumb_metacarpal>
+        uniform token physics:axis = "Y"
+        float physics:lowerLimit = -25
+        float physics:upperLimit = 30
+        float drive:angular:physics:stiffness = 0.001396
+        float drive:angular:physics:damping = 2.618e-05
+        float drive:angular:physics:targetPosition = 0
+    }
+
+    def PhysicsRevoluteJoint "Thumb_knuckle" (
+        prepend apiSchemas = ["PhysicsDriveAPI:angular"]
+    )
+    {
+        rel physics:body0 = </Hand/Thumb_metacarpal>
+        rel physics:body1 = </Hand/Thumb_proximal>
+        uniform token physics:axis = "X"
+        float physics:lowerLimit = -5
+        float physics:upperLimit = 60
+        float drive:angular:physics:stiffness = 0.0008727
+        float drive:angular:physics:damping = 2.618e-05
+        float drive:angular:physics:targetPosition = 12
+        double tau:joint:position = 12
+    }
+
+    def PhysicsRevoluteJoint "Thumb_tip" (
+        prepend apiSchemas = ["PhysicsDriveAPI:angular"]
+    )
+    {
+        rel physics:body0 = </Hand/Thumb_proximal>
+        rel physics:body1 = </Hand/Thumb_distal>
+        uniform token physics:axis = "X"
+        float physics:lowerLimit = -15
+        float physics:upperLimit = 80
+        float drive:angular:physics:stiffness = 0.0005236
+        float drive:angular:physics:damping = 1.047e-05
+        float drive:angular:physics:targetPosition = 16
+        double tau:joint:position = 16
+    }
+}

@@ -138,12 +138,12 @@ struct SearchBar: View {
                     .autocorrectionDisabled()
             }
             .padding(.horizontal, 14)
-            .frame(minHeight: Theme.target)
+            .frame(minHeight: Theme.row)
             .background(Theme.card, in: .capsule)
             .overlay { Capsule().strokeBorder(Theme.line) }
             .contentShape(.capsule)
             .onTapGesture { isTyping.wrappedValue = true }
-            RoundButton("Close search", symbol: "xmark", action: close) // lint: allow it ends the row at the bottom
+            RoundButton("Close search", symbol: "xmark", side: Theme.row, action: close) // lint: allow it ends the row at the bottom
         }
         .padding(.horizontal, Theme.pad)
         .bottomRow()
@@ -166,8 +166,8 @@ private struct PickedBar: View {
     var body: some View {
         HStack(spacing: 8) {
             ButtonGroup {
-                GroupButton(pins ? "Pin" : "Unpin", symbol: pins ? "pin" : "pin.slash", action: pin)
-                GroupButton("Delete", symbol: "trash") { isAsking = true }
+                GroupButton(pins ? "Pin" : "Unpin", symbol: pins ? "pin" : "pin.slash", side: Theme.row, action: pin)
+                GroupButton("Delete", symbol: "trash", side: Theme.row) { isAsking = true }
                     .confirmationDialog(projects.count == 1 ? "Delete 1 project?" : "Delete \(projects.count) projects?", isPresented: $isAsking, titleVisibility: .visible) { // NATIVE
                         Button(projects.count == 1 ? "Delete project" : "Delete projects", role: .destructive, action: delete)
                         Button("Cancel", role: .cancel) {}
@@ -183,7 +183,7 @@ private struct PickedBar: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
                 .frame(maxWidth: .infinity)
-            RoundButton("Done", symbol: "xmark", action: done) // lint: allow it ends the row at the bottom
+            RoundButton("Done", symbol: "xmark", side: Theme.row, action: done) // lint: allow it ends the row at the bottom
         }
         .padding(.horizontal, Theme.pad)
         .bottomRow()

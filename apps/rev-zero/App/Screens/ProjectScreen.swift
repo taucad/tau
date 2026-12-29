@@ -176,7 +176,7 @@ struct ProjectScreen: View {
                 OtherVersionCard(document: document, question: question).id(question.version)
             }
             if offersTrial { TrialBar(desk: document.trial) }
-            AgentBar(actions: AgentBar.panels(of: app))
+            AgentBar(placeholder: document.isEmpty ? "Describe it" : "Ask for a change", actions: AgentBar.panels(of: app))
         }
     }
 
@@ -360,7 +360,7 @@ struct PanelSheet: View {
                 }
                 .closes { dismiss() }
                 .safeAreaBar(edge: .bottom) { // NATIVE: blurs what scrolls beneath
-                    AgentBar(actions: AgentBar.panels(of: app))
+                    AgentBar(placeholder: document.isEmpty ? "Describe it" : "Ask for a change", actions: AgentBar.panels(of: app))
                 }
         }
         .background {

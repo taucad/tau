@@ -30,10 +30,17 @@ enum Demo {
         var pictures: [Data] = []
         var showsPhotos = false
     }
-    private static var prepared: Composer?
+    static var prepared: Composer?
+
+    /// Whether the bar of a session, or of the project or a page, is the one that this view writes in.
+    static func writes(toSession isSession: Bool, hasProject: Bool) -> Bool {
+        guard let view else { return false }
+        if view.hasPrefix("threads-") { return isSession }
+        return !isSession && ["composer", "composer-pictures", "photos", "working-typing", "models-project"].contains(view) == hasProject
+    }
 
     static func composer() async -> Composer? {
-        guard let view, ["composer", "composer-pictures", "photos", "working-typing", "models", "models-project", "more-models", "effort", "kernels", "teams", "context"].contains(view) else { return nil }
+        guard let view, ["composer", "composer-pictures", "photos", "working-typing", "models", "models-project", "more-models", "effort", "kernels", "teams", "context", "threads-writing", "threads-model"].contains(view) else { return nil }
         while prepared == nil {
             do { try await Task.sleep(for: .milliseconds(200)) } catch { return nil }
         }
@@ -458,7 +465,7 @@ enum Demo {
             case "away": try await goAway(in: app)
             case "paused": try await pause(in: app)
             case "command": try await command(in: app)
-            case "settings", "settings-usage", "settings-assistant", "settings-models", "settings-account", "settings-privacy", "settings-about", "settings-flags", "settings-signatures", "settings-github", "settings-github-new", "settings-github-models":
+            case "settings", "settings-usage", "settings-assistant", "settings-models", "settings-account", "settings-privacy", "settings-about", "settings-notifications", "settings-flags", "settings-signatures", "settings-github", "settings-github-new", "settings-github-models":
                 await app.close()
                 if view == "settings-signatures" { try await sign(in: app) }
                 app.settingsPage = SettingsPage(rawValue: String(view.dropFirst("settings-".count).prefix { $0 != "-" }))
@@ -589,7 +596,8 @@ enum Demo {
             await document.settled()
             guard let sight = result.sight else { return print("demo failed: \(result.text)") } // lint: allow read by CI
             app.look(like: sight)
-            try await Task.sleep(for: .seconds(1))
+            // The camera follows the version, which takes a busy Mac longer than a second.
+            for _ in 0..<120 where document.sight != sight { try await Task.sleep(for: .milliseconds(250)) }
             await document.settled()
             print("history: a look like the picture: \(document.isLook), \(document.sight == sight), \(document.parameters.first { $0.name == "cup_height" }.map(document.literal) ?? "none")") // lint: allow read by CI
             return
@@ -1408,7 +1416,12 @@ enum Demo {
         func ready(_ text: String) -> [Reply] { [Reply(content: [["type": "text", "text": .string(text)]], text: text, stopReason: "end_turn")] }
         // Each request is first taken for one the app could answer by itself.
         (picks, script, breaks) = (["None of these", "None of these"], ready("It has a lid now."), 1)
+        app.notices.left()
         try await play("Put a lid on the cup", in: app)
+        func told() -> String { app.notices.shown.values.map { "\($0.state.shown.map { "\($0)" } ?? "nothing"): \($0.words.text)" }.joined(separator: " / ") }
+        let done = told()
+        app.notices.returned()
+        print("notices: \(done), back: \(told().isEmpty)") // lint: allow read by CI
         print("away: left once: \(app.agent.reply)") // lint: allow read by CI
         (picks, script, breaks) = (["None of these", "None of these"], ready("It has a handle now."), 4)
         try await play("Put a handle on the cup", in: app)

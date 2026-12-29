@@ -37,7 +37,7 @@ Use stable local IDs rather than fragile line numbers. Include only elements the
 | ------------------------------- | ----------------------------------------------------------------------------------------------------- |
 | Intent and scope                | Problem, outcome, non-goals, success criteria and assumptions                                         |
 | Current system and alternatives | Real owners/callers, source evidence, trade-offs and contrary results                                 |
-| Decisions and invariants        | Stable `D#` / `I#` IDs, ruling, authority, evidence and affected work                                 |
+| Decisions and invariants        | Stable `D#` / `I#` IDs, ruling, authority, evidence, affected work and each invariant's proof tool    |
 | Eigenquestions                  | The few unresolved choices that determine many downstream obligations                                 |
 | Work packages                   | Stable `W#` IDs, coherent outcome, prerequisites, affected owners/paths and semantic acceptance       |
 | Sub-blueprints                  | Links to detailed designs when one package needs its own research owner; no duplicate rulings         |

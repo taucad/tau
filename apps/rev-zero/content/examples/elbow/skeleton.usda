@@ -1,0 +1,123 @@
+#usda 1.0
+(
+    defaultPrim = "Elbow"
+    metersPerUnit = 1
+    kilogramsPerUnit = 1
+    upAxis = "Z"
+)
+
+# The bones, and what they are made of.
+# Written by scripts/limbs.py in the app's repository, which names the source of each size.
+
+over "Elbow"
+{
+    def Scope "Materials"
+    {
+        def Material "Bone" (
+            prepend apiSchemas = ["PhysicsMaterialAPI"]
+        )
+        {
+            float physics:density = 1900
+            token outputs:surface.connect = <Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.78, 0.71, 0.56)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.5
+                token outputs:surface
+            }
+        }
+
+        def Material "Muscle" (
+            prepend apiSchemas = ["PhysicsMaterialAPI"]
+        )
+        {
+            float physics:density = 1120
+            float physics:youngsModulus = 6.6e+08
+            float tau:material:tensileStrength = 6.47e+07
+            float tau:material:stretchAtBreak = 0.14
+            token outputs:surface.connect = <Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.5, 0.09, 0.07)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.4
+                token outputs:surface
+            }
+        }
+
+        def Material "Slate" (
+            prepend apiSchemas = ["PhysicsMaterialAPI"]
+        )
+        {
+            float physics:density = 2700
+            token outputs:surface.connect = <Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.035, 0.04, 0.05)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.5
+                token outputs:surface
+            }
+        }
+    }
+
+    def Xform "Stand" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI"]
+    )
+    {
+        double3 xformOp:translate = (0, 0, 0)
+        quatf xformOp:orient = (1, 0, 0, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+
+        def Xform "Post" (
+            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+            prepend payload = @./post.scad@
+        )
+        {
+            rel material:binding = </Elbow/Materials/Slate>
+        }
+
+        def Xform "Humerus" (
+            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+            prepend payload = @./humerus.scad@
+        )
+        {
+            rel material:binding = </Elbow/Materials/Bone>
+            double3 xformOp:translate = (0, 0, 0.31)
+            quatf xformOp:orient = (0, 0, 1, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+        }
+    }
+
+    def Xform "Forearm" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI"]
+    )
+    {
+        double3 xformOp:translate = (0, 0, 0.31)
+        quatf xformOp:orient = (0, 0, 1, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+
+        def Xform "Ulna" (
+            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+            prepend payload = @./ulna.scad@
+        )
+        {
+            rel material:binding = </Elbow/Materials/Bone>
+        }
+
+        def Xform "Radius" (
+            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+            prepend payload = @./radius.scad@
+        )
+        {
+            rel material:binding = </Elbow/Materials/Bone>
+        }
+    }
+}

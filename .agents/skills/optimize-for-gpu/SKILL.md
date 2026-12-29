@@ -157,7 +157,7 @@ An ordinary design-only invocation ends at the proposal and must not mutate prod
 
 When the user grants that authorization:
 
-- write failing tests before production changes;
+- state the properties first and prove them per the [formal verification policy](../../../docs/policy/formal-verification-policy.md); differential runs against the CPU path cover what the GPU computes;
 - keep the existing CPU/native path as the oracle and fallback;
 - implement one bounded first workload, not a generic GPU framework;
 - ship only static, checked-in WGSL;

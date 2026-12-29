@@ -162,6 +162,8 @@ The owner saw "Sent 4 messages to 4 threads" under an answer that had just said 
 - The line of what goes on is the wheel and the time.
 - "The assistant was still at work here when you left…" did not fit into the bar and was cut off. It is "Paused", with Go on beside it, and a tap shows the sentence.
 
+**In a session the sender is named by what it is.** "From Land Rover" read as if the project had written. The owner asked for "From coordinator (Land Rover)" when the parent sends the message. That is the project's own assistant. A thread that started a worker is still named by its title, which already says who it is, and so is what a session sends back: "Sent to Land Rover".
+
 **What stays**
 
 - Words in a bubble are somebody's, also when the app has to close a turn that would end blank (D239).

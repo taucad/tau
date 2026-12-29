@@ -271,7 +271,8 @@ extension [Passed] {
     /// 2 threads, sent to Lid". `main` is what the project's own conversation is called.
     @MainActor fileprivate func summary(in team: Team, main: String?) -> String {
         func name(_ item: Passed) -> String {
-            item.other == 0 ? main ?? "the main conversation" : team.session(numbered: item.other)?.title ?? (item.title.isEmpty ? "another \(team.word.one)" : item.title)
+            // What comes from there was sent by the one that leads, so it is named by what it is, with the project beside it.
+            item.other == 0 ? item.isSent ? main ?? "the main conversation" : main.map { "coordinator (\($0))" } ?? "the coordinator" : team.session(numbered: item.other)?.title ?? (item.title.isEmpty ? "another \(team.word.one)" : item.title)
         }
         /// `act` is said before the names, and `counted` before them when there are several messages.
         func say(_ act: String, _ counted: ((Int) -> String)?, _ holds: (Passed) -> Bool) -> String? {

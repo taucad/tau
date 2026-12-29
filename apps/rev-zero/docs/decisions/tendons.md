@@ -27,6 +27,10 @@ Measured: each muscle's greatest active force and the length at which it has it 
 
 USD has no shape for a tendon, only its path (`mjc:path`). `core/src/usd/tendons.rs` makes a cord along it, wherever the joints have put its points: straight between two, soft where it bends, and round on a roller. `tau:tendon:area` is its cross-section, in the file's unit of length. A tendon without one is not drawn, and the model says so. `tau:muscle:volume` and `tau:muscle:tendonLength` make its beginning a muscle, which swells as it shortens.
 
+Which points its triangles join is decided in `core/src/usd/skin.rs` and proved in `core/proofs`: each corner is a point of the cord.
+
 A pull is a force, and the whole of it reaches the bone. The stretch of the tendon, which is force times length over stiffness times cross-section, changes how it looks and not where the finger ends up. At the greatest pull of a finger's flexor it is about 1%. A tendon as a spring of its own would need far smaller steps in time for the same end.
+
+Bones are touched as their hulls, and the post of the elbow is not touched at all: its hull would hold the arm.
 
 Muscles lie on the bone, as soft things do, and their simple shape runs a little into it. The assistant's check of parts that run into each other names these places as doubtful.

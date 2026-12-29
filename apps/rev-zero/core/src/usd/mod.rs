@@ -11,6 +11,7 @@ mod look;
 mod mapper;
 mod polygons;
 mod scene;
+mod skin;
 mod tendons;
 
 use std::collections::hash_map::Entry;

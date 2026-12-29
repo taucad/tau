@@ -23,6 +23,8 @@ mod materials;
 mod measure;
 #[path = "../../src/protocol/mod.rs"]
 mod protocol;
+#[path = "../../src/usd/skin.rs"]
+mod skin;
 #[path = "../../src/reuse.rs"]
 mod reuse;
 
@@ -75,6 +77,7 @@ mod sessions;
 mod shade;
 mod sharpness;
 mod sign_in;
+mod skin_proofs;
 mod spacing;
 mod spin;
 mod storage;

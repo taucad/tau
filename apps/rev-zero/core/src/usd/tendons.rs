@@ -15,13 +15,14 @@ use openusd::usd::{Prim, Stage};
 use openusd::vt::Value;
 use openusd_schemas::geom::XformCache;
 
+use super::skin::{self, SIDES};
 use super::{Space, failed, matrix};
 use crate::engine::EngineError;
 use crate::kernel::{Identity, KeyHasher, Recipe, Region, Shape, ShapeKey, Stop};
 use crate::matrix::Matrix;
 use crate::parts::DisplayMode;
 
-const IDENTITY: Identity = Identity { id: "tendon", version: "1" };
+const IDENTITY: Identity = Identity { id: "tendon", version: "2" };
 
 /// The cross-section of the cord, in the assembly's unit of length, squared.
 const AREA: &str = "tau:tendon:area";
@@ -30,8 +31,6 @@ const VOLUME: &str = "tau:muscle:volume";
 /// How much of the path, from its far end, is tendon and not muscle.
 const CORD: &str = "tau:muscle:tendonLength";
 
-/// Corners round the cord. Neighbours meet at less than the angle that shows as an edge.
-const SIDES: usize = 16;
 /// How far the cord turns between two of its rings, in radians.
 const TURN: f64 = 0.3;
 /// Rings along a muscle.
@@ -60,6 +59,12 @@ fn length(a: V3) -> f64 {
 fn way(from: V3, to: V3) -> V3 {
     let apart = along(to, from, -1.0);
     apart.map(|c| c / length(apart).max(1e-12))
+}
+
+/// Whether two lines in a plane cross between their ends.
+fn meet([a, b]: [[f64; 2]; 2], [c, d]: [[f64; 2]; 2]) -> bool {
+    let turn = |p: [f64; 2], q: [f64; 2], r: [f64; 2]| (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
+    turn(a, b, c) * turn(a, b, d) < 0.0 && turn(c, d, a) * turn(c, d, b) < 0.0
 }
 
 /// Something round that a cord runs over, in millimetres.
@@ -108,7 +113,15 @@ impl Roller {
                     let middle = start + turn * sweep / 2.0;
                     middle.cos() * side[0] + middle.sin() * side[1]
                 };
-                if towards(left, 1.0) >= towards(right, -1.0) { 1.0 } else { -1.0 }
+                // Under a wheel whose two strands go up, both ways round pass below it. In one of them the strands cross.
+                let on = |turn: f64| [self.radius * turn.cos(), self.radius * turn.sin()];
+                let crosses = |(start, sweep): (f64, f64), turn: f64| meet([a, on(start)], [on(start + turn * sweep), b]);
+                match (crosses(left, 1.0), crosses(right, -1.0)) {
+                    (false, true) => 1.0,
+                    (true, false) => -1.0,
+                    _ if towards(left, 1.0) >= towards(right, -1.0) => 1.0,
+                    _ => -1.0,
+                }
             }
             None if left.1 <= right.1 => 1.0,
             None => -1.0,
@@ -249,19 +262,8 @@ struct Shaped {
 
 /// A skin over rings, with a lid at each end.
 fn closed(rings: &[[V3; SIDES]]) -> Mesh {
-    let corner = |ring: usize, side: usize| (ring * SIDES + side % SIDES) as u32;
-    let mut tris = Vec::with_capacity(rings.len() * SIDES * 2);
-    for ring in 1..rings.len() {
-        for side in 0..SIDES {
-            let (a, b, c, d) = (corner(ring - 1, side), corner(ring - 1, side + 1), corner(ring, side), corner(ring, side + 1));
-            tris.extend([[a, b, d], [a, d, c]]);
-        }
-    }
-    let last = rings.len() - 1;
-    for side in 1..SIDES - 1 {
-        tris.push([corner(0, 0), corner(0, side + 1), corner(0, side)]);
-        tris.push([corner(last, 0), corner(last, side), corner(last, side + 1)]);
-    }
+    let rings = &rings[..rings.len().min(skin::MOST_RINGS)];
+    let tris = (0..skin::triangles(rings.len())).map(|index| skin::triangle(rings.len(), index)).collect();
     Mesh { verts: rings.concat(), tris }
 }
 

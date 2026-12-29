@@ -249,6 +249,7 @@ final class AppModel {
     @ObservationIgnored private var touched: (picture: Stills.Want, scene: ModelScene)?
     /// Time in the background, for all of them together.
     @ObservationIgnored let away = AwayWork()
+    @ObservationIgnored private(set) lazy var notices = Notices { [weak self] project, session in Task { await self?.open(fromNotice: project, session: session) } }
     @ObservationIgnored private(set) lazy var providers = Providers(
         hosted: HostedProvider(account: account), apple: AppleProvider(), downloaded: DownloadedProvider(library: deviceModels, host: language)
     )
@@ -259,7 +260,10 @@ final class AppModel {
     @ObservationIgnored private var filling: Task<Void, Never>?
     @ObservationIgnored private var fillingEngine: EngineHost?
 
-    init() { models.join(providers, content) }
+    init() {
+        models.join(providers, content)
+        _ = notices
+    }
 
     // MARK: - Life cycle
 
@@ -974,6 +978,7 @@ final class AppModel {
 
     /// An assistant has nothing more to do. If the person is elsewhere, its project is put away and keeps only its answer.
     func cameToRest(_ session: AgentSession) {
+        tellOfRest(session)
         // What it did is one version, which does not wait for the next change.
         if let document = session.document {
             Task {

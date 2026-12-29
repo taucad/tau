@@ -61,11 +61,15 @@ extension Team {
 
     /// The one mark that stands beside its name everywhere: the most unresolved of itself and its tasks. The core decides.
     func mark(of member: TeamMember) -> SessionMark {
-        let stands = sessionStands(isThread: member.role == .thread, seat: seat(of: member), hasOther: isWithOther(member))
-        return sessionMark(
-            stands: stands, isMoving: isMoving,
+        sessionMark(
+            stands: stands(of: member), isMoving: isMoving,
             open: UInt32(member.tasks.count { $0.state == .open }), doing: UInt32(member.tasks.count { $0.state == .doing })
         )
+    }
+
+    /// How it stands by itself, whatever its tasks say.
+    func stands(of member: TeamMember) -> SessionStands {
+        sessionStands(isThread: member.role == .thread, seat: seat(of: member), hasOther: isWithOther(member))
     }
 
     /// Under which heading it stands, with everything it started.

@@ -56,6 +56,14 @@ final class Quitting: NSObject, NSApplicationDelegate {
     weak var app: AppModel?
     private var isDone = false
 
+    /// On a Mac a person is away as soon as another app is in front.
+    func applicationDidResignActive(_ notification: Notification) { app?.notices.left() }
+
+    func applicationDidBecomeActive(_ notification: Notification) {
+        app?.notices.returned()
+        app?.agent.team?.resolveUnused()
+    }
+
     func applicationShouldTerminateAfterLastWindowClosed(_ application: NSApplication) -> Bool { true }
 
     func applicationShouldTerminate(_ application: NSApplication) -> NSApplication.TerminateReply {

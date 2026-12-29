@@ -87,6 +87,15 @@ enum Host {
     private static var waking: (any NSObjectProtocol)?
     #endif
 
+    /// Where the system lets a person choose how notifications are shown.
+    static var notificationSettings: String {
+        #if os(iOS)
+        UIApplication.openNotificationSettingsURLString
+        #else
+        "x-apple.systempreferences:com.apple.Notifications-Settings.extension"
+        #endif
+    }
+
     static func copy(_ words: String) {
         #if os(iOS)
         UIPasteboard.general.string = words

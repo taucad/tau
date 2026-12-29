@@ -3,10 +3,10 @@ import SwiftUI
 /// The parts of the settings. To add one, name it here, put it in a group and give it a page in `content`. The list,
 /// the two columns of an iPad and the assistant's knowledge of what is there all follow from it.
 enum SettingsPage: String, CaseIterable, Identifiable {
-    case account, usage, credit, assistant, models, appearance, github, privacy, signatures, speed, flags, about
+    case account, usage, credit, assistant, models, appearance, notifications, github, privacy, signatures, speed, flags, about
 
     /// Parts that belong together stand together. The account has the row at the top.
-    static let groups: [[SettingsPage]] = [[.usage, .credit], [.assistant, .models, .appearance, .github], [.privacy, .signatures, .speed, .flags, .about]]
+    static let groups: [[SettingsPage]] = [[.usage, .credit], [.assistant, .models, .appearance, .notifications, .github], [.privacy, .signatures, .speed, .flags, .about]]
 
     /// Without those that are behind a switch which is off.
     static func groups(in app: AppModel) -> [[SettingsPage]] {
@@ -31,6 +31,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .assistant: "sparkles"
         case .models: "cpu"
         case .appearance: "circle.lefthalf.filled"
+        case .notifications: "bell"
         case .github: "arrow.triangle.branch"
         case .privacy: "hand.raised"
         case .signatures: "signature"
@@ -57,6 +58,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .assistant: AssistantPage()
         case .models: DeviceModelsPage()
         case .appearance: AppearancePage()
+        case .notifications: NotificationsPage()
         case .github: GitHubPage()
         case .privacy: PrivacyPage()
         case .signatures: SignaturesPage()

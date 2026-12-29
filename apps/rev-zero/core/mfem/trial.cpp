@@ -6,6 +6,7 @@
 #include <mfem.hpp>
 
 #include <chrono>
+#include <complex>
 #include <cstdio>
 #include <sys/resource.h>
 
@@ -274,6 +275,114 @@ void bracket(int order, int fine, double tolerance)
    if (order == 1 && fine == 1) { near("work of the load against our plain cubes, N mm", work, 4.523990, 0.001); }
 }
 
+// ---------------------------------------------------------------------------------------------------------- direct
+
+/// Solves a symmetric matrix outright. MFEM brings no such solver of its own, and without one neither a thin strip nor
+/// an antenna settles. This one keeps a band round the diagonal, so it is only for a few thousand unknowns.
+template <class Number>
+class Band
+{
+public:
+   /// `at(row, place)` is the number at a place of `shape`'s row.
+   template <class At>
+   Band(const SparseMatrix &shape, At at) : n(shape.Height()), order(n), turn(n)
+   {
+      // Neighbours get numbers that are close (Cuthill and McKee), from both ends.
+      const int *I = shape.GetI(), *J = shape.GetJ();
+      std::vector<char> seen(n, 0);
+      const auto walk = [&](int from)
+      {
+         std::fill(seen.begin(), seen.end(), 0);
+         int done = 0, put = 0;
+         const auto add = [&](int v) { seen[v] = 1; order[put++] = v; };
+         add(from);
+         for (int next = 0; put < n || done < put; )
+         {
+            if (done == put)
+            {
+               while (seen[next]) { next++; }
+               add(next);
+            }
+            const int v = order[done++], first = put;
+            for (int p = I[v]; p < I[v + 1]; p++) { if (!seen[J[p]]) { add(J[p]); } }
+            std::sort(order.begin() + first, order.begin() + put, [&](int a, int b) { return I[a + 1] - I[a] < I[b + 1] - I[b]; });
+         }
+      };
+      walk(0);
+      walk(order[n - 1]);
+      for (int i = 0; i < n; i++) { turn[order[i]] = i; }
+      for (int r = 0; r < n; r++)
+         for (int p = I[r]; p < I[r + 1]; p++) { width = std::max(width, turn[r] - turn[J[p]]); }
+      line = width + 1;
+      band.assign(std::size_t(n) * line, Number(0));
+      for (int r = 0; r < n; r++)
+         for (int p = I[r]; p < I[r + 1]; p++)
+         {
+            const int i = turn[r], j = turn[J[p]];
+            if (j >= i) { row(i)[j - i] += at(r, p); }
+         }
+      for (int i = 0; i < n; i++)
+      {
+         Number *top = row(i);
+         MFEM_VERIFY(std::abs(top[0]) > 0, "a matrix that cannot be solved");
+         const int reach = std::min(width, n - 1 - i);
+         for (int a = 1; a <= reach; a++)
+         {
+            if (top[a] == Number(0)) { continue; }
+            const Number share = top[a] / top[0];
+            Number *below = row(i + a) - a;
+            for (int b = a; b <= reach; b++) { below[b] -= share * top[b]; }
+         }
+      }
+   }
+
+   void solve(std::vector<Number> &x) const
+   {
+      std::vector<Number> y(n);
+      for (int i = 0; i < n; i++) { y[i] = x[order[i]]; }
+      for (int i = 0; i < n; i++)
+      {
+         const Number share = y[i] / row(i)[0];
+         for (int a = 1; a <= std::min(width, n - 1 - i); a++) { y[i + a] -= share * row(i)[a]; }
+      }
+      for (int i = n - 1; i >= 0; i--)
+      {
+         for (int a = 1; a <= std::min(width, n - 1 - i); a++) { y[i] -= row(i)[a] * y[i + a]; }
+         y[i] /= row(i)[0];
+      }
+      for (int i = 0; i < n; i++) { x[order[i]] = y[i]; }
+   }
+
+private:
+   Number *row(int i) { return band.data() + std::size_t(i) * line; }
+   const Number *row(int i) const { return band.data() + std::size_t(i) * line; }
+   int n, width = 0, line = 1;
+   std::vector<int> order, turn;
+   std::vector<Number> band;
+};
+
+/// The same, where MFEM asks for one of its solvers.
+class Direct : public Solver
+{
+public:
+   void SetOperator(const Operator &to) override
+   {
+      const auto &matrix = dynamic_cast<const SparseMatrix &>(to);
+      height = width = matrix.Height();
+      const real_t *values = matrix.GetData();
+      band = std::make_unique<Band<double>>(matrix, [=](int, int p) { return values[p]; });
+   }
+   void Mult(const Vector &b, Vector &x) const override
+   {
+      std::vector<double> at(b.begin(), b.end());
+      band->solve(at);
+      std::copy(at.begin(), at.end(), x.begin());
+   }
+
+private:
+   std::unique_ptr<Band<double>> band;
+};
+
 // ----------------------------------------------------------------------------------------------------------- rubber
 
 /// Newton's method, the load in steps. Millimetres, megapascals.
@@ -302,24 +411,16 @@ void bend(double load, double known_down, double known_in)
    b.AddBoundaryIntegrator(new VectorBoundaryLFIntegrator(traction));
    b.Assemble();
 
-   GSSmoother smooth;
-   MINRESSolver inner;
-   inner.SetRelTol(1e-8);
-   inner.SetMaxIter(20000);
-   CGSolver cg;
-   cg.SetRelTol(1e-8);
-   cg.SetMaxIter(20000);
-   cg.SetPreconditioner(smooth);
+   Direct direct;
    NewtonSolver newton;
    newton.SetOperator(form);
-   newton.SetSolver(cg);
+   newton.SetSolver(direct);
    newton.SetRelTol(1e-8);
    newton.SetAbsTol(1e-10);
    newton.SetMaxIter(30);
    newton.iterative_mode = true;
 
    GridFunction x(&space), x0(&space);
-   mesh.GetNodes(x0);
    VectorFunctionCoefficient same(3, [](const Vector &p, Vector &q) { q = p; });
    x0.ProjectCoefficient(same);
    x = x0;
@@ -383,14 +484,10 @@ void stretch(double times)
    dofs.Sort();
    dofs.Unique();
    form.SetEssentialTrueDofs(dofs);
-   GSSmoother smooth;
-   CGSolver cg;
-   cg.SetRelTol(1e-10);
-   cg.SetMaxIter(20000);
-   cg.SetPreconditioner(smooth);
+   Direct direct;
    NewtonSolver newton;
    newton.SetOperator(form);
-   newton.SetSolver(cg);
+   newton.SetSolver(direct);
    newton.SetRelTol(1e-9);
    newton.SetAbsTol(1e-9);
    newton.SetMaxIter(40);
@@ -424,10 +521,10 @@ void stretch(double times)
 // ------------------------------------------------------------------------------------------------------------- loop
 
 /// A round wire loop with the same current everywhere, in a box of air that lets waves out.
-/// Lengths in wavelengths. The known value is the exact integral for a thin loop.
+/// Lengths in wavelengths.
 void loop(double radius, int n, int order)
 {
-   const double pi = M_PI, k = 2 * pi, eta = 376.730313668, box = 1.0, wire = 0.05;
+   const double pi = M_PI, k = 2 * pi, eta = 376.730313668, box = 1.0, wire = 0.04;
    Mesh mesh = Mesh::MakeCartesian3D(n, n, n, Element::HEXAHEDRON, box, box, box);
    ND_FECollection kind(order, 3);
    FiniteElementSpace space(&mesh, &kind);
@@ -441,61 +538,50 @@ void loop(double radius, int n, int order)
       j(2) = 0;
    });
    const auto start = Clock::now();
-   // curl curl E - k2 E = -i k eta J, and n x curl E = i k E outwards: (K - k2 M) + i k S.
-   ConstantCoefficient one(1.0), minus(-k * k), plus(k * k), edge(k), drive(-k * eta);
-   SesquilinearForm form(&space, ComplexOperator::BLOCK_SYMMETRIC);
-   form.AddDomainIntegrator(new CurlCurlIntegrator(one), nullptr);
-   form.AddDomainIntegrator(new VectorFEMassIntegrator(minus), nullptr);
-   form.AddBoundaryIntegrator(nullptr, new VectorFEMassIntegrator(edge));
-   form.Assemble();
-   ComplexLinearForm b(&space, ComplexOperator::BLOCK_SYMMETRIC);
-   ScalarVectorProductCoefficient driven(drive, current);
-   b.AddDomainIntegrator(nullptr, new VectorFEDomainLFIntegrator(driven));
-   b.Assemble();
-   ComplexGridFunction e(&space);
-   e = 0.0;
-   Array<int> none;
-   OperatorHandle A;
-   Vector X, B;
-   form.FormLinearSystem(none, e, b, A, X, B);
-   // MFEM's good preconditioner for this comes from hypre, which needs MPI. Here: K + k2 M + k S, smoothed.
-   BilinearForm helper(&space);
-   helper.AddDomainIntegrator(new CurlCurlIntegrator(one));
-   helper.AddDomainIntegrator(new VectorFEMassIntegrator(plus));
-   helper.AddBoundaryIntegrator(new VectorFEMassIntegrator(edge));
-   helper.Assemble();
-   helper.Finalize();
-   GSSmoother real(helper.SpMat());
-   ScaledOperator imaginary(&real, -1.0);
-   Array<int> offsets({0, space.GetTrueVSize(), 2 * space.GetTrueVSize()});
-   BlockDiagonalPreconditioner both(offsets);
-   both.SetDiagonalBlock(0, &real);
-   both.SetDiagonalBlock(1, &imaginary);
-   GMRESSolver solve;
-   solve.SetKDim(200);
-   solve.SetRelTol(1e-5);
-   solve.SetMaxIter(6000);
-   solve.SetOperator(*A);
-   solve.SetPreconditioner(both);
-   solve.Mult(B, X);
-   MFEM_VERIFY(solve.GetConverged(), "the antenna did not settle");
-   form.RecoverFEMSolution(X, b, e);
-   // Power that the current gives: -1/2 Re of E . J. For 1 A at its peak the resistance is twice that.
+   // curl curl E - k2 E = -i k eta J, and the sides take a wave that meets them head on: (K - k2 M + i k S) E = b.
+   ConstantCoefficient one(1.0), minus(-k * k), zero(0.0), edge(k);
+   BilinearForm air(&space), sides(&space);
+   air.AddDomainIntegrator(new CurlCurlIntegrator(one));
+   air.AddDomainIntegrator(new VectorFEMassIntegrator(minus));
+   air.AddBoundaryIntegrator(new VectorFEMassIntegrator(zero));
+   sides.AddDomainIntegrator(new VectorFEMassIntegrator(zero));
+   sides.AddBoundaryIntegrator(new VectorFEMassIntegrator(edge));
+   for (auto *form : {&air, &sides}) { form->Assemble(0); form->Finalize(0); }
    LinearForm j(&space);
-   j.AddDomainIntegrator(new VectorFEDomainLFIntegrator(current));
+   auto *pushed = new VectorFEDomainLFIntegrator(current);
+   pushed->SetIntRule(&IntRules.Get(Geometry::CUBE, 16)); // The ring is thinner than a cube.
+   j.AddDomainIntegrator(pushed);
    j.Assemble();
-   const double ohms = -(j * e.real());
-   // R = eta pi/2 ... (ka) times the integral of J2 from 0 to 2ka, by Simpson's rule.
-   const double ka = k * radius;
-   double sum = 0;
-   const int cuts = 200;
-   for (int i = 0; i <= cuts; i++)
+
+   using Number = std::complex<double>;
+   const SparseMatrix &real = air.SpMat(), &imaginary = sides.SpMat();
+   Band<Number> matrix(real, [&](int r, int p) { return Number(real.GetData()[p], imaginary(r, real.GetJ()[p])); });
+   std::vector<Number> field(space.GetTrueVSize());
+   for (int i = 0; i < j.Size(); i++) { field[i] = Number(0, -k * eta * j[i]); }
+   matrix.solve(field);
+   double ohms = 0; // The power that 1 A gives away, twice, because 1 A is its peak.
+   for (int i = 0; i < j.Size(); i++) { ohms -= j[i] * field[i].real(); }
+
+   // Known: what this very ring sends far away, from its formula. The sums are over its radius, height and direction.
+   double known = 0;
+   const int turns = 60, cuts = 80;
+   for (int t = 0; t < turns; t++)
    {
-      sum += jn(2, 2 * ka * i / cuts) * (i == 0 || i == cuts ? 1 : i % 2 ? 4 : 2) * (2 * ka / cuts) / 3;
+      const double angle = (t + 0.5) * pi / turns;
+      double sent = 0;
+      for (int a = 0; a < cuts; a++)
+         for (int c = 0; c < cuts; c++)
+         {
+            const double reach = 4 * wire, s = 2 * reach / cuts, r = radius - reach + (a + 0.5) * s, z = -reach + (c + 0.5) * s;
+            if (r <= 0) { continue; }
+            const double q = ((r - radius) * (r - radius) + z * z) / (wire * wire);
+            sent += 2 * pi * std::exp(-q) / (pi * wire * wire) * r * jn(1, k * r * std::sin(angle)) * std::cos(k * z * std::cos(angle)) * s * s;
+         }
+      known += eta * k * k / (16 * pi * pi) * sent * sent * 2 * pi * std::sin(angle) * pi / turns;
    }
-   std::printf("Loop antenna, %g wavelengths round, %d^3 cubes of order %d: %d unknowns, %d steps in %.1f s, %.0f MB\n",
-               2 * pi * radius, n, order, 2 * space.GetTrueVSize(), solve.GetNumIterations(), since(start), megabytes());
-   near("radiation resistance, ohm", ohms, eta * pi / 2 * ka * sum, 10.0);
+   std::printf("Loop antenna, %g wavelengths round, %d^3 cubes of order %d: %d complex unknowns, %.1f s, %.0f MB\n",
+               2 * pi * radius, n, order, space.GetTrueVSize(), since(start), megabytes());
+   near("radiation resistance, ohm", ohms, known, 10.0);
 }
 
 // ---------------------------------------------------------------------------------------------------------- refused
@@ -534,7 +620,7 @@ int main(int count, char **words)
       }
       if (what.empty()) { bracket(1, 1, 1e-6); bracket(2, 1, 1e-6); }
       if (what.empty() || what == "rubber") { bend(2, 0.49346, 0.16064); bend(10, 0.81061, 0.55500); stretch(2); }
-      if (what.empty() || what == "loop") { loop(count > 2 ? atof(words[2]) : 0.1, count > 3 ? atoi(words[3]) : 8, 2); }
+      if (what.empty() || what == "loop") { loop(count > 2 ? atof(words[2]) : 0.1, count > 3 ? atoi(words[3]) : 5, 2); }
       if (what.empty() || what == "refused") { refused(); }
    }
    catch (const std::exception &error)

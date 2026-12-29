@@ -11,6 +11,10 @@ defaults:
   run:
     working-directory: apps/rev-zero
 
+concurrency:
+  group: mfem-probe
+  cancel-in-progress: true
+
 jobs:
   apple:
     name: MFEM (simulator and iPhone)
@@ -54,5 +58,14 @@ jobs:
             xcrun simctl spawn "$device" "$PWD/core/mfem/native/simulator/trial" $words || true
           done
           xcrun simctl shutdown "$device"
+      - name: The same, made small
+        run: |
+          mv core/mfem/native/device core/mfem/native/fast
+          time OPTIMISE=-Os scripts/build-mfem.sh device
+          cd core/mfem
+          xcrun --sdk iphoneos clang++ -target arm64-apple-ios26.0 -std=c++17 -Os -DNDEBUG -isystem native/device/include trial.cpp \
+            native/device/lib/libmfem.a -Wl,-dead_strip -o native/device/trial
+          xcrun strip -x native/device/trial
+          ls -l native/device/lib/libmfem.a native/device/trial
       - if: failure()
         run: tail -n 60 core/mfem/native/*.log || true

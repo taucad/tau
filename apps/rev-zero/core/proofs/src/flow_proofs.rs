@@ -1,6 +1,7 @@
 use crate::any_below;
-use crate::flow::exchange::{Number, Sums, arrives, leaves};
+use crate::flow::exchange::{Number, Sums, arrives, leaves, trade};
 use crate::flow::plan::{self, Ask, Choice, Kind, Next, Refused, Warm};
+use crate::flow::water::{Holds, Turn, becomes, turn};
 use crate::flow::rules::{Side, Source, WAYS, mirrored, opposite, source};
 
 /// Every way has one opposite and one image in each mirror, and both lead back.
@@ -196,4 +197,59 @@ fn a_warm_grid_keeps_its_promises() {
         Err(Refused::Squeezed) => assert!(ask.mach > plan::SQUEEZED),
         Err(Refused::TooLarge) => assert!(ask.mach <= plan::SQUEEZED),
     }
+}
+
+/// Water pours on a grid that fits and shows its thinnest wall, and that could not be finer.
+#[kani::proof]
+#[kani::unwind(16)]
+fn a_wet_grid_keeps_its_promises() {
+    let (gap, block): (u32, u32) = (kani::any(), kani::any());
+    if let Some(across) = plan::wet(gap, block) {
+        assert!(across >= 32 && across <= 128 && plan::fits(across, block));
+        assert!(u64::from(across) * u64::from(gap) >= 3000);
+        assert!(across == 128 || !plan::fits(across + 8, block));
+    }
+}
+
+fn any_holds() -> Holds {
+    match any_below(4) {
+        0 => Holds::Air,
+        1 => Holds::Skin,
+        2 => Holds::Water,
+        _ => Holds::Solid,
+    }
+}
+
+/// Water never touches air. For any two cubes side by side that kept to it, whatever else is beside them, they keep to it.
+#[kani::proof]
+fn a_skin_stays_between_water_and_air() {
+    let holds = [any_holds(), any_holds()];
+    let touch = |h: [Holds; 2]| matches!(h, [Holds::Water, Holds::Air] | [Holds::Air, Holds::Water]);
+    kani::assume(!touch(holds));
+    let turns = holds.map(|h| {
+        let (full, air, water): (f32, bool, bool) = (kani::any(), kani::any(), kani::any());
+        if h == Holds::Skin { turn(full, air, water) } else { Turn::Stays }
+    });
+    let fills = turns.map(|t| t == Turn::Fills);
+    // Each also has other neighbours, and hears of those.
+    let others: [bool; 2] = kani::any();
+    let fills_beside = [fills[1] || others[0], fills[0] || others[1]];
+    let dries = [0, 1].map(|i| turns[i] == Turn::Dries && !fills_beside[i]);
+    let more: [bool; 2] = kani::any();
+    let dries_beside = [dries[1] || more[0], dries[0] || more[1]];
+    let next = [0, 1].map(|i| becomes(holds[i], turns[i], fills_beside[i], dries_beside[i]));
+    assert!(!touch(next));
+    for i in 0..2 {
+        assert!((next[i] == Holds::Solid) == (holds[i] == Holds::Solid));
+        assert!(next[i] != Holds::Air || holds[i] == Holds::Air || dries[i]);
+    }
+}
+
+/// What one cube gains from another is what the other loses. Shown for all numbers from -2 to 2 in steps of a 64th, which
+/// single precision holds without rounding.
+#[kani::proof]
+fn a_trade_makes_no_water() {
+    let part = || f32::from(kani::any::<i8>()) / 64.0;
+    let (a, b, came, went) = (part(), part(), part(), part());
+    assert!(trade([a, b], came, went) == -trade([b, a], went, came));
 }

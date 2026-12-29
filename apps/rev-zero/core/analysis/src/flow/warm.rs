@@ -88,7 +88,7 @@ struct Turned {
     area: f64,
 }
 
-fn bounds<'a>(parts: impl Iterator<Item = &'a Mesh>) -> ([f64; 3], [f64; 3]) {
+pub(super) fn bounds<'a>(parts: impl Iterator<Item = &'a Mesh>) -> ([f64; 3], [f64; 3]) {
     parts.flat_map(|m| &m.points).fold(([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]), |(l, h), p| {
         (std::array::from_fn(|a| l[a].min(p[a])), std::array::from_fn(|a| h[a].max(p[a])))
     })
@@ -105,7 +105,7 @@ fn surface(m: &Mesh) -> f64 {
 }
 
 /// Whether some of a part would be lost, because it is thinner than a cube: a hundredth of it lies where no cube is solid.
-fn thin(part: &Fill, grid: &Grid) -> bool {
+pub(super) fn thin(part: &Fill, grid: &Grid) -> bool {
     let n = grid.cells.map(|n| n as usize);
     let every = part.everywhere(grid);
     let solid = |p: [usize; 3]| every[p[0] + n[0] * (p[1] + n[1] * p[2])] >= 0.5;

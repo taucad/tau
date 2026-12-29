@@ -20,6 +20,7 @@ mod flow {
     pub mod exchange;
     pub mod plan;
     pub mod rules;
+    pub mod water;
 }
 #[path = "../../src/cubes.rs"]
 mod cubes;

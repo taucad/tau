@@ -45,6 +45,13 @@ Seven numbers in a cube carry the warmth, the flow takes them along, and they li
 - **Left out: heat that parts radiate, and heat that goes through a shade.** Both cool a lamp. What it radiates may be as much as half of its heat, by a rough sum. So the answer is too hot, which is the careful side, and has to say so where it is shown.
 - Air is taken as it is at 20 °C. No lamp with vents has been compared with a measured one.
 
+**Water with a surface** (`Pour`): a cube holds air, water or the skin between them, and only cubes with a skin keep a count of their water (Körner and others, 2005). Air only presses. Water lies in a part up to a level, the part is tipped, and the answer is a row of pictures and how much has left.
+
+- A swing of a tenth of the width of a box came out 1.3% slow. The front of a breaking dam comes 3 to 9% too early at three to four widths, on 16 to 64 cubes. The times of the experiment were taken from papers that quote it.
+- No grid shows all of a splash, so the grid is the finest that fits, with 3 cubes across the thinnest wall.
+- **Left out: surface tension, and that the part itself swings round.** So drops, thin films and a cup that is jerked are not right. A wave lower than about 3 cubes is lost in the steps of the grid.
+- Water in and water out agree to a millionth. Walls are stepped, not cut, so a vessel holds about 1% more or less than it should.
+
 ## D395: What is proved, and what is compared
 
 | What                                                                                                                                                                                                                                                            | How                                                                                                    |
@@ -52,9 +59,10 @@ Seven numbers in a cube carry the warmth, the flow takes them along, and they li
 | What a cube sends off arrives exactly once, for every size of box and whatever stands at its sides                                                                                                                                                              | Kani, `core/proofs/src/flow_proofs.rs`, on the source that ships                                       |
 | A collision loses no mass, no momentum and no stress, in whole numbers. The solver runs the same code in single precision                                                                                                                                       | The same                                                                                               |
 | No grid is larger than allowed or finer than needed, warm layers and vents get the cubes they need, nothing near the speed of sound gets an answer, nothing that is no number counts as settled, and what an answer rests on was worked out in single precision | The same                                                                                               |
+| Water never touches air without a skin between them, and what one cube gains the other loses                                                                                                                                                                    | The same                                                                                               |
 | What pushed on the part is what the air lost                                                                                                                                                                                                                    | Every answer counts the air by itself and says what is unaccounted for: 0.2 to 0.3% of the drag so far |
 | A pipe, oil through a tube, a post, whirls behind it, a ball, a box in the wind, a warm room, a warm ball                                                                                                                                                       | `core/analysis/examples/flow.rs`, which CI runs. Each has a band                                       |
 
 How near a flow on a grid is to the true one is not proved, and no text may say so.
 
-**Not there yet:** the graphics processor, radiated heat, fast flow through a duct, the ground under a car, a finer grid only near the part, water with a surface, propellers.
+**Not there yet:** the graphics processor, radiated heat, fast flow through a duct, the ground under a car, a finer grid only near the part, surface tension, propellers.

@@ -4,7 +4,7 @@
 
 use rev_zero_analysis::{
     Mesh, Refusal, Stop,
-    flow::{Gives, Rising, STILL_AIR, AIR, Duct, Flow, Fluid, Opening, Setup, Side, Stream, Streamed, heat::{Heat, Warmth}},
+    flow::{Filled, Pour, WATER, Wet, Gives, Rising, STILL_AIR, AIR, Duct, Flow, Fluid, Opening, Setup, Side, Stream, Streamed, heat::{Heat, Warmth}},
 };
 use std::{f64::consts::PI, time::Instant};
 
@@ -314,6 +314,110 @@ fn lamp(_: &mut Table) -> Result<(), Refusal> {
     Ok(())
 }
 
+/// Water with a surface in a box that is one cube deep, under a pull of `gravity`. `top` is where the surface is.
+fn tank(size: [usize; 2], viscosity: f64, gravity: f64, whirls: f32, top: &(dyn Fn(usize) -> f64 + Sync)) -> Wet {
+    let setup = Setup {
+        size: [size[0], size[1], 1],
+        sides: [[Side::Mirror; 2], [Side::Mirror; 2], AROUND],
+        fill: None,
+        part: None,
+        wall: &|_, _, _| [0.0; 3],
+        tau: (3.0 * viscosity + 0.5) as f32,
+        push: [0.0, -gravity as f32, 0.0],
+        whirls,
+        start: &|_| [0.0; 3],
+    };
+    Wet::new(&setup, &|p| {
+        let deep = top(p[0]) - p[1] as f64;
+        (deep.clamp(0.0, 1.0) as f32, (3.0 * gravity * (deep - 0.5).max(0.0)) as f32)
+    })
+}
+
+/// Water that swings from side to side in a box as deep as half its width (Airy). It swings a tenth of the width, which makes
+/// it 1.2% slower than a swing without height (Stokes, for deep water).
+fn wave(table: &mut Table) {
+    let (wide, deep, swing) = (64usize, 32.0f64, 6.4f64);
+    let gravity = 0.05 * 0.05 / deep;
+    let k = PI / wide as f64;
+    let mut wet = tank([wide, wide], 0.002, gravity, 0.0, &|x| deep + swing * (k * (x as f64 + 0.5)).cos());
+    let known = 2.0 * PI / (gravity * k * (k * deep).tanh()).sqrt() * (1.0 + (k * swing).powi(2) / 8.0);
+    let high = |wet: &Wet, x: usize| (0..wide).map(|y| f64::from(wet.full([x, y, 0]))).sum::<f64>();
+    let (start, mut last, mut level) = (wet.water(), swing, vec![]);
+    for step in 1..=(2.4 * known) as u32 {
+        wet.step();
+        let now = high(&wet, 0) - high(&wet, wide - 1);
+        if last * now < 0.0 {
+            level.push(f64::from(step) - 1.0 + last / (last - now));
+        }
+        last = now;
+    }
+    let period = 2.0 * (level[level.len() - 1] - level[0]) / (level.len() - 1) as f64;
+    table.row("water swinging in a box: steps for a swing", period, known, 0.05);
+    table.row("    water that is still there", wet.water() / start, 1.0, 1e-5);
+}
+
+/// A column of water twice as high as wide falls over and runs along the floor (measured by Martin and Moyce, 1952). Its time
+/// is counted in units of the root of width over twice gravity. They call the start uncertain, so it is compared later on.
+fn dam(table: &mut Table) {
+    let wide = 32usize;
+    let high = 2 * wide;
+    let gravity = 0.05 * 0.05 / high as f64;
+    // Water, and a column 57 mm wide.
+    let viscosity = (gravity * (wide as f64).powi(3) / 1.83e9).sqrt();
+    let mut wet = tank([6 * wide, high + 8], viscosity, gravity, 0.1, &|x| if x < wide { high as f64 } else { 0.0 });
+    let unit = (wide as f64 / (2.0 * gravity)).sqrt();
+    for (at, known) in [(3.0, 2.51), (3.89, 3.11)] {
+        let front = |wet: &Wet| (0..6 * wide).take_while(|x| wet.full([*x, 0, 0]) > 0.5).count() as f64 / wide as f64;
+        while front(&wet) < at && (wet.flow.steps as f64) < 6.0 * unit {
+            wet.step();
+        }
+        table.row(&format!("a dam breaks: when the water is {at} widths out"), wet.flow.steps as f64 / unit, known, 0.10);
+    }
+}
+
+/// A jug with walls of 6 mm, open at the top, with 0.2 litres in it. In a second it is tipped by 100 degrees.
+fn jug(table: &mut Table) -> Result<(), Refusal> {
+    let ([x, y, z], wall) = ([0.08, 0.06, 0.1], 0.006);
+    let mut points = vec![];
+    for (inset, bottom) in [(0.0, 0.0), (wall, wall)] {
+        for high in [bottom, z] {
+            points.extend([[0, 0], [1, 0], [1, 1], [0, 1]].map(|[i, j]| [[inset, x - inset][i], [inset, y - inset][j], high]));
+        }
+    }
+    let mut triangles = vec![];
+    let mut four = |[a, b, c, d]: [u32; 4]| triangles.extend([[a, b, c], [a, c, d]]);
+    four([3, 2, 1, 0]);
+    four([8, 9, 10, 11]);
+    for i in 0..4 {
+        let j = (i + 1) % 4;
+        four([i, j, 4 + j, 4 + i]);
+        four([8 + j, 8 + i, 12 + i, 12 + j]);
+        four([4 + i, 4 + j, 12 + j, 12 + i]);
+    }
+    let tipped = |seconds: f64| {
+        let turn = seconds.min(1.0) * 100f64.to_radians();
+        [-turn.sin(), 0.0, turn.cos()]
+    };
+    let poured = Pour {
+        part: &Mesh { points, triangles },
+        fluid: WATER,
+        up: [0.0, 0.0, 1.0],
+        water: &[Filled { at: [0.5 * x, 0.5 * y, 0.02], level: 0.07 }],
+        tipped: &tipped,
+        seconds: 1.5,
+        pictures: 5.0,
+        gap: wall,
+        cubes: 600_000,
+    }
+    .run(&Stop::default())?;
+    for p in &poured.pictures {
+        println!("  after {:.1} s {:.0} ml have left", p.seconds, p.gone * 1e6);
+    }
+    table.row("a jug: water in it, ml", poured.water * 1e6, (x - 2.0 * wall) * (y - 2.0 * wall) * 0.064 * 1e6, 0.03);
+    table.row("    water that is accounted for", 1.0 + poured.unaccounted, 1.0, 1e-5);
+    Ok(())
+}
+
 /// What it must not answer.
 fn refused(table: &mut Table) {
     let part = cube(0.1);
@@ -341,7 +445,7 @@ fn main() -> Result<(), Refusal> {
     let mut table = Table { missed: 0 };
     println!("{:<58} {:>9} {:>9} {:>8}", "", "got", "known", "off");
     type Case = fn(&mut Table) -> Result<(), Refusal>;
-    let cases: [(&str, Case); 9] = [
+    let cases: [(&str, Case); 11] = [
         ("pipe", |t| {
             pipe(t);
             Ok(())
@@ -356,6 +460,14 @@ fn main() -> Result<(), Refusal> {
         }),
         ("room", |t| {
             room(t);
+            Ok(())
+        }),
+        ("wave", |t| {
+            wave(t);
+            Ok(())
+        }),
+        ("dam", |t| {
+            dam(t);
             Ok(())
         }),
         ("duct", duct),
@@ -374,9 +486,11 @@ fn main() -> Result<(), Refusal> {
             println!("  {:.1} s", start.elapsed().as_secs_f64());
         }
     }
-    // Half a minute, and nothing to compare it with, so only when asked for.
-    if names.iter().any(|n| n == "lamp") {
-        lamp(&mut table)?;
+    // Up to a minute each, and nothing measured to compare them with, so only when asked for.
+    for (name, case) in [("lamp", lamp as Case), ("jug", jug)] {
+        if names.iter().any(|n| n == name) {
+            case(&mut table)?;
+        }
     }
     if table.missed > 0 {
         eprintln!("{} outside their band", table.missed);

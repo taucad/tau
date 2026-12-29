@@ -12,8 +12,11 @@ mod duct;
 mod ends;
 pub mod exchange;
 pub mod heat;
+mod pour;
 mod surface;
 mod warm;
+pub mod water;
+mod wet;
 
 use collide::{Lanes, collide};
 pub use ends::End;
@@ -21,6 +24,9 @@ use heat::Heat;
 use rayon::prelude::*;
 pub use duct::{Duct, Ducted, Opening};
 pub use rules::Side;
+pub use pour::{Filled, Picture, Pour, Poured};
+pub use water::Holds;
+pub use wet::Wet;
 pub use warm::{Carrier, Gives, Risen, Rising, STILL_AIR, Warmed};
 pub use stream::{AIR, Batch, Fluid, Stream, Streamed, Streaming, WATER};
 use rules::{SHARE, Source, WAYS, opposite, source};
@@ -284,13 +290,20 @@ impl Flow {
 
     /// A step in which warm air rises.
     pub fn step_with(&mut self, heat: Option<&Heat>) {
-        if self.whirls > 0.0 { self.advance::<true>(heat) } else { self.advance::<false>(heat) }
+        if self.whirls > 0.0 { self.advance::<true>(heat, &[]) } else { self.advance::<false>(heat, &[]) }
         self.open_ends();
         std::mem::swap(&mut self.now, &mut self.next);
         self.steps += 1;
     }
 
-    fn advance<const WHIRLS: bool>(&mut self, heat: Option<&Heat>) {
+    /// A step in which for each row some of what comes in is given.
+    fn step_wet(&mut self, given: &[Vec<wet::Patch>]) {
+        if self.whirls > 0.0 { self.advance::<true>(None, given) } else { self.advance::<false>(None, given) }
+        std::mem::swap(&mut self.now, &mut self.next);
+        self.steps += 1;
+    }
+
+    fn advance<const WHIRLS: bool>(&mut self, heat: Option<&Heat>, given: &[Vec<wet::Patch>]) {
         let [nx, ny, nz] = self.size;
         let (now, free, links, rows) = (&self.now, &self.free, &self.links, &self.rows);
         let (tau, push, whirls, parts) = (self.tau, self.push, self.whirls, self.force.len());
@@ -303,6 +316,10 @@ impl Flow {
                 || (vec![0.0f32; 19 * nx], vec![[0.0f64; 4]; parts]),
                 |(mut came, mut force), (row, out)| {
                     let (j, k) = (row % ny, row / ny);
+                    if free[row * nx..][..nx].iter().all(|f| *f == 0.0) {
+                        out.fill(0.0);
+                        return (came, force);
+                    }
                     for q in 0..19 {
                         let [cx, cy, cz] = WAYS[q];
                         let from = (j as i32 - cy).rem_euclid(ny as i32) as usize
@@ -333,6 +350,9 @@ impl Flow {
                             }
                             force[l.part as usize][3] += (v - gone) as f64;
                         }
+                    }
+                    for g in given.get(row).into_iter().flatten() {
+                        came[g.way as usize * nx + g.at as usize] = g.value;
                     }
                     let free = &free[row * nx..][..nx];
                     let mut i = 0;

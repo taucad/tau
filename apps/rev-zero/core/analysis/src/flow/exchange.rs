@@ -79,3 +79,9 @@ pub fn leaves<T: Number>(sums: &Sums<T>, flux: &[[T; 3]; 3]) -> [T; 19] {
     }
     v
 }
+
+/// Water that a cube gains from one beside it. `full` says how full the two are, `came` and `went` what they sent each other.
+#[inline(always)]
+pub fn trade(full: [f32; 2], came: f32, went: f32) -> f32 {
+    0.5 * (full[0] + full[1]) * (came - went)
+}

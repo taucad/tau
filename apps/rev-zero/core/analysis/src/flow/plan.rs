@@ -170,3 +170,17 @@ pub fn warm(ask: Warm) -> Result<u32, Refused> {
     }
     if across <= MOST && fits(across, ask.block) { Ok(across) } else { Err(Refused::TooLarge) }
 }
+
+/// How many cubes go along the longest side of a part that water pours from: the finest grid that fits, up to 128, because no
+/// grid shows all of a splash. None where fewer than 32 fit, or fewer than 3 across the thinnest wall or gap, which is given
+/// in thousandths of the longest side.
+pub fn wet(gap: u32, block: u32) -> Option<u32> {
+    let mut across = 128;
+    while across >= 32 {
+        if fits(across, block) {
+            return (u64::from(across) * u64::from(gap) >= 3000).then_some(across);
+        }
+        across -= 8;
+    }
+    None
+}

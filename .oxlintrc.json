@@ -7,6 +7,7 @@
     "repos/**",
     // Models that Rev0 opens. Replicad is inside that app and not a package here, so nothing gives them types.
     "apps/rev-zero/content/**",
+    "apps/rev-zero/core/workshop/**",
     "**/.claude/skills/**",
     "**/.next/**",
     "**/.next-*/**",

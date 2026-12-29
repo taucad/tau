@@ -301,6 +301,62 @@ private extension Demand {
     }
 }
 
+/// What a project's models are designed for.
+nonisolated enum DesignGoal: String, CaseIterable, Codable, Identifiable, Sendable {
+    case realistic
+    case printing = "3d-printing"
+    case sheetMetal = "sheet-metal"
+
+    /// A project may come from a newer app that knows more of them.
+    init(from decoder: any Decoder) throws {
+        self = Self(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .realistic
+    }
+
+    var id: String { rawValue }
+
+    /// As the core's rules know it.
+    var rule: Design {
+        switch self {
+        case .realistic: .realistic
+        case .printing: .printing
+        case .sheetMetal: .sheetMetal
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .realistic: "Realistic"
+        case .printing: "3D printing"
+        case .sheetMetal: "Sheet metal"
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .realistic: "Like the real product, in its real materials"
+        case .printing: "Prints well at home: walls, overhangs and fits"
+        case .sheetMetal: "Cut from one sheet and bent, with its flat pattern"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .realistic: "camera.aperture"
+        case .printing: "square.3.layers.3d"
+        case .sheetMetal: "angle"
+        }
+    }
+
+    /// For the assistant, beside what the person sees.
+    var brief: String {
+        switch self {
+        case .realistic: "Models here are designed to be realistic: like the real product, made as that is made."
+        case .printing: "Models here are designed for 3D printing."
+        case .sheetMetal: "Models here are designed for sheet metal: cut from flat sheet and bent."
+        }
+    }
+}
+
 /// How new models are made. A model that exists keeps the kernel it is written in.
 nonisolated enum Kernel: String, CaseIterable, Identifiable, Sendable {
     case auto, openscad, replicad

@@ -57,8 +57,16 @@ extension Team {
 
     /// The one mark that stands beside its name everywhere: the most unresolved of itself and its tasks. The core decides.
     func mark(of member: TeamMember) -> SessionMark {
+        sessionMark(
+            stands: stands(of: member), isMoving: isMoving,
+            open: UInt32(member.tasks.count { $0.state == .open }), doing: UInt32(member.tasks.count { $0.state == .doing })
+        )
+    }
+
+    /// How it stands by itself, whatever its tasks say.
+    func stands(of member: TeamMember) -> SessionStands {
         let state = state(of: member)
-        let stands: SessionStands = switch member.aside?.outcome ?? agent(member.id)?.outcome {
+        return switch member.aside?.outcome ?? agent(member.id)?.outcome {
         case _ where state == .waitingOnYou: .asks
         case _ where state == .working: .atWork
         // A worker that has finished is done, and nobody has to say so.
@@ -67,10 +75,6 @@ extension Team {
         case .stopped: .stopped
         case .done, .flawed, .asked, nil: .atRest
         }
-        return sessionMark(
-            stands: stands, isMoving: isMoving,
-            open: UInt32(member.tasks.count { $0.state == .open }), doing: UInt32(member.tasks.count { $0.state == .doing })
-        )
     }
 
     /// Under which heading it stands, with everything it started.

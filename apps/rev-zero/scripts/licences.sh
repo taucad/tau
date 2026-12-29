@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Lists the licence of everything compiled into the app, for the Licences screen in the settings.
 # A crate that ships no licence file needs its text in core/licences, named after the crate or the first
-# word of its name. Every other file there is listed as it is. With `replicad`, core/replicad/licences counts too.
+# word of its name. Every other file there is listed as it is, and so is core/physics/licences. With `replicad`,
+# core/replicad/licences counts too.
 # Fails when a crate has no text at all, so nothing is left out unnoticed.
 #
 # Usage: scripts/licences.sh [replicad]
@@ -9,7 +10,7 @@
 set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/../core"
-folders=(licences)
+folders=(licences physics/licences)
 features=()
 if [[ "${1:-}" == replicad ]]; then
   folders+=(replicad/licences)

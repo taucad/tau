@@ -141,6 +141,39 @@ struct AppearancePage: View {
     }
 }
 
+/// Whether the app tells the person of its work while they are elsewhere, and how far the system lets it.
+struct NotificationsPage: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.scenePhase) private var phase
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        @Bindable var notices = app.notices
+        Form { // NATIVE
+            Section {
+                Toggle("Tell me while I am away", isOn: $notices.isOn).tint(Theme.switchOn)
+            } footer: {
+                Text("When the work in a project is done, when it stands still, and when a question waits for you. They are made on this \(ThisDevice.name) and go nowhere else.")
+            }
+            if notices.isOn {
+                switch notices.reach {
+                case .full: EmptyView()
+                case .quiet, .unknown:
+                    Section { Button("Show them on the Lock Screen") { Task { await notices.askForMore() } } } footer: {
+                        Text("Now they come without a sound and wait in Notification Center.")
+                    }
+                case .none:
+                    Section { Button("Open Settings") { if let settings = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(settings) } } } footer: {
+                        Text("Notifications from Rev0 are off in the settings of this \(ThisDevice.name).")
+                    }
+                }
+            }
+        }
+        // They may come back from the system's settings.
+        .task(id: phase) { if phase == .active { await notices.look() } }
+    }
+}
+
 struct PrivacyPage: View {
     @Environment(AppModel.self) private var app
 

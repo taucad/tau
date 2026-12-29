@@ -632,7 +632,7 @@ final class ModelDocument: Identifiable, ModelInWords {
         var change = SceneChange.of(item.item, traits)
         if item.item == items.first?.item, traits.contains(.there(is: false)) {
             await answered()
-            guard let others = await stage.withoutFirst(version) else { return nil }
+            guard let others = await stage.withoutFirst(version, of: items) else { return nil }
             change = others
         }
         // The files and values stay as they are here, and what stands in the scene is read from its page.

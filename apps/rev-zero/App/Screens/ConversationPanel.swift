@@ -12,7 +12,9 @@ struct ConversationPanel: View {
 
     var body: some View {
         Talk(parts: parts, team: team, isLed: isLed, message: Bindable(app).messageToShow) {
-            if let activity = app.activity(in: document.id) { LiveWork(log: isLed ? nil : app.agent.log) { ActivityRow(activity: activity, form: lineForm(line: .now, isLed: isLed)) } }
+            if let activity = app.activity(in: document.id) { LiveWork(log: isLed ? nil : app.agent.log) { ActivityRow(activity: activity, form: lineForm(line: .now, isLed: isLed)) } } else if app.agent.waitsToGoOn {
+                StandstillRow(form: lineForm(line: .now, isLed: isLed))
+            }
         }
         // CUSTOM: a veil of the canvas, not glass, which would blur the model away. It leaves the words a contrast of at
         // least 4.5 to 1 over a black part in light and over a white one in dark.
@@ -37,10 +39,11 @@ struct ConversationPanel: View {
         parts.add(
             (answer.isEmpty ? team?.traffic(passed, of: 0) : team?.traffic(passed, of: 0, saying: answer, after: heard[TalkPart.live] ?? [])) ?? Traffic(),
             answer: answer,
-            isWorking: app.activity(in: document.id) != nil
+            isWorking: app.activity(in: document.id) != nil || agent.waitsToGoOn
         )
         parts += agent.waiting.map { TalkPart(id: .init(message: $0.id, place: .words), content: .waiting($0), isPersons: true) }
-        return parts.shown(isLed: isLed).joined
+        let shown = parts.shown(isLed: isLed).joined
+        return isLed ? shown.withArcs : shown
     }
 
     /// Sessions share the work. Then only signs of them stand between the messages (`line_form`), and what the assistant did

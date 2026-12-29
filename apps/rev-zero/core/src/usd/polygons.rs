@@ -14,7 +14,7 @@ const IDENTITY: Identity = Identity { id: "usd-mesh", version: "1" };
 
 pub(super) struct Polygons {
     key: ShapeKey,
-    mesh: Mesh,
+    pub mesh: Mesh,
 }
 
 /// The mesh of a prim. `None` when it is not one, or does not hold together.

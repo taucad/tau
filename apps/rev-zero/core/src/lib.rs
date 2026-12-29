@@ -31,6 +31,7 @@ mod kernel;
 mod libraries;
 mod lines;
 mod listing;
+pub mod materials;
 mod matrix;
 mod measure;
 mod memo;
@@ -58,8 +59,14 @@ mod signing;
 mod source;
 mod spoken;
 mod store;
+mod study;
 mod usd;
 mod version;
+pub mod world;
+
+/// How things move, fall and bend (D324).
+#[cfg(feature = "physics")]
+pub use rev_zero_physics as physics;
 
 pub use adjust::*;
 pub use command::*;
@@ -85,6 +92,7 @@ pub use shared::*;
 pub use signing::*;
 pub use source::{Parameter, ParameterChoice, ParameterControl, ParameterOverride};
 pub use spoken::*;
+pub use study::*;
 pub use repository::*;
 pub use version::*;
 

@@ -38,6 +38,81 @@ fn a_shared_branch_never_gets_another_name() {
     assert!((step == SendStep::Gone) == !branch.is_there);
 }
 
+/// A branch that others changed is brought in wherever it is known what they changed, and only then.
+#[kani::proof]
+fn what_others_changed_is_brought_in() {
+    let branch = any_branch();
+    let is_changed = branch.is_there && branch.is_known && !branch.is_unmoved && !branch.is_attempt;
+    assert_eq!(send_step(branch) == SendStep::Bring, is_changed);
+    if send_step(branch) == SendStep::Changed {
+        assert!(branch.is_shared && !branch.is_known);
+    }
+}
+
+/// Once it is brought in, and nobody changed it again, the changes can go.
+#[kani::proof]
+fn after_bringing_it_can_be_sent() {
+    let mut branch = any_branch();
+    kani::assume(send_step(branch) == SendStep::Bring);
+    branch.is_unmoved = true;
+    assert!(send_step(branch) == SendStep::Move);
+}
+
+/// A version is the set of the pieces of work in its history, so a version contains another when its set does.
+type Version = u8;
+
+/// The version is the last known one of a branch, and holds that of the other too, unless `also` is just that.
+fn is_sound(ground: WorkGround<Version>, stands: [Version; 2]) -> bool {
+    stands.contains(&ground.version) && stands.iter().all(|stand| stand & !ground.version == 0 || ground.also == Some(*stand))
+}
+
+/// Whatever is opened, brought in and sent in any order, a branch only moves to a version that contains the last known one of
+/// it. So it goes forward and drops nobody's work, unless somebody took work out of a branch.
+#[kani::proof]
+fn no_branch_ever_goes_back() {
+    let opened: Version = kani::any();
+    assert!(is_sound(WorkGround { version: opened, also: None }, [opened, opened]));
+
+    let ground = WorkGround { version: kani::any(), also: kani::any() };
+    let mut stands: [Version; 2] = kani::any();
+    kani::assume(is_sound(ground, stands));
+    let at: usize = kani::any();
+    kani::assume(at < 2);
+    let next = if kani::any() {
+        // Others only added to it.
+        let news = stands[at] | kani::any::<Version>();
+        let next = after_bringing(ground, &stands[at], news);
+        stands[at] = news;
+        next
+    } else if kani::any() || ground.also == Some(stands[at]) {
+        // The change names both.
+        let change = ground.version | ground.also.unwrap_or(0) | kani::any::<Version>();
+        assert!(stands[at] & !change == 0);
+        stands[at] = change;
+        WorkGround { version: change, also: None }
+    } else {
+        // Nothing was changed, and the branch moves on to what is in the other one.
+        assert!(stands[at] & !ground.version == 0);
+        stands[at] = ground.version;
+        ground
+    };
+    assert!(is_sound(next, stands));
+}
+
+/// Work that a branch took in from the project's own is never asked about, and what others did besides is never passed over.
+#[kani::proof]
+fn work_taken_in_is_not_news() {
+    let (before, sent, now, mine): (u8, u8, u8, u8) = kani::any();
+    let base = common(before, sent, now);
+    let settled = settle(now != base, mine != base, now == mine);
+    if now == sent {
+        assert!(settled != Settled::Clash);
+        assert!(mine == now || settled == Settled::Mine);
+    } else if now != before {
+        assert!(settled == Settled::Cloud || settled == Settled::Clash);
+    }
+}
+
 /// After a lost answer nothing is sent twice.
 #[kani::proof]
 fn what_arrived_is_not_sent_again() {

@@ -48,7 +48,7 @@ nonisolated final class GPUMesh: Sendable {
 
     /// Distance along a ray to the nearest triangle, both in the mesh's own space.
     func hit(origin: SIMD3<Float>, direction: SIMD3<Float>) -> Float? {
-        guard hitsBox(origin: origin, direction: direction) else { return nil }
+        guard meets(origin: origin, direction: direction) != nil else { return nil }
         let points = vertices.contents()
         let index = indices.contents().bindMemory(to: UInt32.self, capacity: indexCount)
         func point(_ i: UInt32) -> SIMD3<Float> {
@@ -75,12 +75,14 @@ nonisolated final class GPUMesh: Sendable {
         return nearest
     }
 
-    private func hitsBox(origin: SIMD3<Float>, direction: SIMD3<Float>) -> Bool {
+    /// How far along a ray the box around the mesh begins, 0 from inside it, or `nil` when the ray misses it.
+    func meets(origin: SIMD3<Float>, direction: SIMD3<Float>) -> Float? {
         let a = (low - origin) / direction
         let b = (high - origin) / direction
         let near = simd_min(a, b).max()
         let far = simd_max(a, b).min()
         // A ray parallel to a flat part gives NaN; let the triangles decide.
-        return !(near > far) && !(far < 0)
+        guard !(near > far), !(far < 0) else { return nil }
+        return near > 0 ? near : 0
     }
 }

@@ -16,13 +16,15 @@ struct ButtonGroup<Buttons: View>: View {
 struct GroupButton: View {
     let title: String
     let symbol: String
+    let side: CGFloat
     var isOn = false
     let action: () -> Void
     @Environment(\.isEnabled) private var isEnabled
 
-    init(_ title: String, symbol: String, isOn: Bool = false, action: @escaping () -> Void) {
+    init(_ title: String, symbol: String, side: CGFloat = Theme.target, isOn: Bool = false, action: @escaping () -> Void) {
         self.title = title
         self.symbol = symbol
+        self.side = side
         self.isOn = isOn
         self.action = action
     }
@@ -30,9 +32,9 @@ struct GroupButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .symbol(in: Theme.target, isOn ? .filled : .usual)
+                .symbol(in: side, isOn ? .filled : .usual)
                 .opacity(isEnabled ? 1 : 0.4)
-                .frame(width: Theme.target, height: Theme.target)
+                .frame(width: side, height: side)
                 // On is the button turned inside out, a little smaller than the capsule around it.
                 .background { if isOn { Circle().fill(Theme.accent).padding(4).transition(.scale(scale: 0.6).combined(with: .opacity)) } }
                 .contentShape(.rect)

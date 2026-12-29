@@ -19,6 +19,11 @@ enum Theme {
     static let taskMark = Color("TaskMark")
     /// The disc behind that tick.
     static let taskMarkFill = Color("TaskMarkFill")
+    /// The four kinds of tokens. Each stands beside its name.
+    static let tokensInput = Color("TokensInput")
+    static let tokensOutput = Color("TokensOutput")
+    static let tokensWritten = Color("TokensWritten")
+    static let tokensRead = Color("TokensRead")
     /// The project list beside a model: a shade below the canvas.
     static let side = ink(.side)
     /// A dot or a symbol where something is wrong or waits for the person. Words that say so are darker: `.styled(…, .problem)`.
@@ -61,6 +66,10 @@ enum Theme {
     static let tile: CGFloat = 156
     /// Every round button, and the smallest thing a finger is asked to hit.
     static let target = CGFloat(talk.target)
+    /// The card to write in at rest, and every button beside it.
+    static let row = CGFloat(talk.row)
+    /// From the edge of that card to the target of a button in it.
+    static let rowInset = CGFloat(talk.rowInset)
     /// What is seen of a small button inside a card. Its target is still the full size.
     static let chip: CGFloat = 36
 

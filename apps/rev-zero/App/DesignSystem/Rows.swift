@@ -9,9 +9,9 @@ extension View {
     /// Level with the buttons of a navigation bar: they begin at the safe area, and the bar goes on for 10 points.
     func topRow() -> some View { modifier(TopRow()) }
 
-    /// The row above the bottom edge. One button high at rest; the bar to ask in grows upwards from there.
+    /// The row above the bottom edge. At rest it is as high as one line in the card to write in, and its buttons with it; the bar to ask in grows upwards from there.
     func bottomRow() -> some View {
-        frame(minHeight: Theme.target).padding(.top, Theme.gap).padding(.bottom, 8)
+        frame(minHeight: Theme.row).padding(.top, Theme.gap).padding(.bottom, 8)
     }
 }
 

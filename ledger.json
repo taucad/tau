@@ -1,19 +1,7 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-29T03:34:59.894Z",
+  "updatedAt": "2026-12-29T03:42:07.703Z",
   "ingested": [
-    {
-      "run": 49448261748,
-      "attempt": 1,
-      "event": "workflow_run",
-      "sha": "87edffd039bf6b6976f1b3a8d873f48e6e74ca59",
-      "at": "2026-12-15T03:40:56Z",
-      "conclusion": "cancelled",
-      "artifacts": 3,
-      "counted": 238,
-      "replayed": 0,
-      "rejected": 0
-    },
     {
       "run": 49452910892,
       "attempt": 1,
@@ -17152,6 +17140,19 @@
       "counted": 1895,
       "replayed": 0,
       "rejected": 0
+    },
+    {
+      "run": 52442057353,
+      "attempt": 1,
+      "event": "push",
+      "lineage": "push:main",
+      "sha": "c7dc8e06fb7d0d7426d962b592ee2843810ff0b1",
+      "at": "2026-12-29T03:41:51Z",
+      "conclusion": "success",
+      "artifacts": 1,
+      "counted": 1,
+      "replayed": 0,
+      "rejected": 0
     }
   ],
   "tasks": {
@@ -17498,14 +17499,14 @@
       }
     },
     "apps-runtime-e2e:vitest": {
-      "executions": 917,
-      "tests": 917,
+      "executions": 918,
+      "tests": 918,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:40:19Z",
-      "lastSeen": "2026-12-29T02:47:30Z",
+      "lastSeen": "2026-12-29T03:41:51Z",
       "targets": {
-        "vitest linux-x64 project=suites": 884
+        "vitest linux-x64 project=suites": 885
       }
     },
     "archive-core:test": {
@@ -20694,19 +20695,7 @@
         }
       },
       "events": [],
-      "openFailures": [
-        {
-          "run": 49448261748,
-          "attempt": 1,
-          "at": "2026-12-15T03:40:56Z",
-          "hash": "15405561361708833296",
-          "variant": "darwin-x64",
-          "sha": "87edffd039bf6b6976f1b3a8d873f48e6e74ca59",
-          "execution": 1,
-          "variantExecution": 1,
-          "error": "TestTimeoutError: Test timed out in 180000ms."
-        }
-      ],
+      "openFailures": [],
       "passHashes": [
         "linux-arm64 17110749734437608901",
         "darwin-arm64 9499989400857405446",

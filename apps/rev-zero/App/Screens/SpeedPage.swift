@@ -46,8 +46,8 @@ struct SpeedPage: View {
         }
         .onAppear { measurements.noteHeat() }
         // A long run, and nobody touches the screen meanwhile.
-        .onChange(of: measurements.trial != nil, initial: true) { UIApplication.shared.isIdleTimerDisabled = $1 }
-        .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
+        .onChange(of: measurements.trial != nil, initial: true) { Host.isKeptAwake = $1 }
+        .onDisappear { Host.isKeptAwake = false }
     }
 
     /// `nil` before anything moved.

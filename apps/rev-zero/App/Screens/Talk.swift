@@ -147,7 +147,7 @@ struct Talk<Now: View>: View {
             FoldedWords(lines: Int(Theme.talk.foldPerson)) { Text(entry.text) }
                 .filled(Theme.personBubble)
                 .contextMenu { // NATIVE
-                    Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = entry.text }
+                    Button("Copy", systemImage: "doc.on.doc") { Host.copy(entry.text) }
                     if let work = entry.work, !work.steps.isEmpty { Button("Show steps", systemImage: "list.bullet") { app.drawer = .work(work) } }
                 }
                 .placed(isPersons: true)
@@ -287,7 +287,7 @@ private struct Answer: View {
                     .filled(Theme.assistantBubble)
                     .contextMenu { // NATIVE
                         Section(author) {
-                            Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = entry.text.withoutSessionLinks }
+                            Button("Copy", systemImage: "doc.on.doc") { Host.copy(entry.text.withoutSessionLinks) }
                             if let version = entry.version, app.agent.document?.about.chat.contains(where: { $0.id == entry.id }) == true {
                                 Button("Show the model as it was", systemImage: Panel.history.symbol) { app.look(at: version) }.disabled(app.agent.isAtWork)
                             }

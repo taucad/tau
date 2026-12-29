@@ -3,7 +3,6 @@ import Observation
 import os
 import RevZeroCore
 import Speech
-import UIKit
 
 /// Turns speech into text on this device until the person ends it, with a tap or a spoken command. A pause never does.
 ///
@@ -37,7 +36,7 @@ final class Dictation {
         transcript = ""
         problem = nil
         // A person who thinks for a while does not touch the screen.
-        UIApplication.shared.isIdleTimerDisabled = true
+        Host.isKeptAwake = true
         session = Task {
             var sends = false
             do {
@@ -49,7 +48,7 @@ final class Dictation {
                 problem = message(for: error)
                 transcript = ""
             }
-            UIApplication.shared.isIdleTimerDisabled = false
+            Host.isKeptAwake = false
             phase = .idle
             level = 0
             let words = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -93,10 +92,12 @@ final class Dictation {
             throw DictationError.unavailable
         }
 
+        #if os(iOS)
         let audio = AVAudioSession.sharedInstance()
         try audio.setCategory(.playAndRecord, mode: .measurement, options: [.duckOthers, .defaultToSpeaker])
         try audio.setActive(true)
         defer { try? audio.setActive(false, options: .notifyOthersOnDeactivation) }
+        #endif
 
         let (updates, update) = AsyncStream.makeStream(of: Update.self)
         let (input, feed) = AsyncStream.makeStream(of: AnalyzerInput.self)

@@ -89,6 +89,7 @@ struct AgentBar: View {
                 send()
             }
             .onChange(of: app.document?.failure) { if $1 == nil { seenFailure = nil } }
+            .onChange(of: app.asked, initial: true) { if let act = app.asked, answer(act) { app.asked = nil } }
             // A request that began with a tap elsewhere, such as on a starter: the keyboard would hide what is being done.
             .onChange(of: app.agent.isWorking) { if $1, !isReady { isTyping = false } }
             // Something that was sent came back, to be changed or sent again.
@@ -190,6 +191,7 @@ struct AgentBar: View {
                     .environment(app)
             }
             .fileImporter(isPresented: isShowing(.files), allowedContentTypes: [.image], allowsMultipleSelection: true, onCompletion: openFiles) // NATIVE
+            #if os(iOS)
             .fullScreenCover(isPresented: isShowing(.camera)) {
                 CameraPicker { photo in
                     source = nil
@@ -197,6 +199,7 @@ struct AgentBar: View {
                 }
                 .ignoresSafeArea()
             }
+            #endif
             // All of the question has to be read, and two lines would cut it.
             .alert(PermissionError.question, isPresented: Binding(get: { app.agent.needsPermission }, set: { _ in })) { // NATIVE
                 Button("Not now", role: .cancel) { app.agent.dismiss() }
@@ -396,6 +399,21 @@ struct AgentBar: View {
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     }
 
+    /// What a menu or a key asks of the bar. False when it is for something else on the screen.
+    private func answer(_ act: Act) -> Bool {
+        switch act {
+        case .write: isTyping = true
+        case .photos: openPhotos()
+        case .files: source = .files
+        case .dictate: listen()
+        case .model: chooser = .model
+        case .kernel: chooser = .kernel
+        case .team: chooser = .team
+        default: return false
+        }
+        return true
+    }
+
     /// Back to the words, with the card still open.
     private func closeChooser() {
         chooser = nil
@@ -418,7 +436,7 @@ struct AgentBar: View {
     }
 
     @ViewBuilder private var addButton: some View {
-        if width == .regular {
+        if width == .regular, !Host.hasPointer {
             Button { chooser = .context } label: { Chip(symbol: "plus") }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Add context")
@@ -560,7 +578,7 @@ struct AgentBar: View {
     private var room: Int { max(0, Attachment.limit - pictures.count - arriving) }
 
     private func openPhotos() {
-        if width == .regular || isLow {
+        if width == .regular || isLow || Host.hasPointer {
             source = .album
         } else if isInSheet {
             // The words are the same in the bar beneath, which takes over.

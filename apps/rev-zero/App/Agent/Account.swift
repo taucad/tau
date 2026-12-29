@@ -4,7 +4,9 @@ import Foundation
 import Observation
 import os
 import RevZeroCore
+#if os(iOS)
 import UIKit
+#endif
 
 nonisolated struct Tokens: Codable, Sendable {
     var access: String
@@ -174,7 +176,12 @@ final class Account {
 
     /// Show a page that ends by coming back to this app, and hand over the address it came back with.
     func browse(to page: URL) async throws -> URL {
-        guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first, let window = scene.keyWindow else {
+        #if os(iOS)
+        let window = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first?.keyWindow
+        #else
+        let window = NSApp.keyWindow ?? NSApp.mainWindow
+        #endif
+        guard let window else {
             throw AccountError.refused("The sign-in page could not be shown.")
         }
         let presenter = PresentationWindow(window)
@@ -282,8 +289,8 @@ nonisolated extension Data {
 }
 
 private final class PresentationWindow: NSObject, ASWebAuthenticationPresentationContextProviding {
-    private let window: UIWindow
-    init(_ window: UIWindow) { self.window = window }
+    private let window: ASPresentationAnchor
+    init(_ window: ASPresentationAnchor) { self.window = window }
     func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor { window }
 }
 

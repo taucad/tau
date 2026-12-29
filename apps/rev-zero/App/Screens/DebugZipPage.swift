@@ -21,7 +21,7 @@ struct DebugZipPage: View {
                 Section {
                     Button("Save or share zip", systemImage: "square.and.arrow.up") { isSharing = true }
                         // NATIVE: the system's own sheet, which can also save it to Files.
-                        .sheet(isPresented: $isSharing) { ShareSheet(file: zip.url) }
+                        .sheet(isPresented: $isSharing) { ShareSheet(file: zip.url).environment(app) }
                 } footer: {
                     Text("\(Int64(zip.bytes).formatted(.byteCount(style: .file))). It leaves this device only when you share it.")
                 }

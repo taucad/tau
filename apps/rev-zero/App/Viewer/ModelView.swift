@@ -2,9 +2,15 @@ import MetalKit
 import RevZeroCore
 import SwiftUI
 
+#if os(iOS)
+typealias ViewOfSystem = UIViewRepresentable
+#else
+typealias ViewOfSystem = NSViewRepresentable
+#endif
+
 /// The model, full screen, turned and zoomed by hand.
 // CUSTOM: SceneKit is deprecated and RealityKit has no crisp feature edges or on-demand drawing.
-struct ModelView: UIViewRepresentable {
+struct ModelView: ViewOfSystem {
     let document: ModelDocument
     let renderer: Renderer
     var lines = true
@@ -21,7 +27,17 @@ struct ModelView: UIViewRepresentable {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var isCalm
 
-    func makeUIView(context: Context) -> ModelCanvas {
+    #if os(iOS)
+    func makeUIView(context: Context) -> ModelCanvas { make() }
+    private func update(_ canvas: ModelCanvas) { update(canvas) }
+    static func dismantleUIView(_ canvas: ModelCanvas, coordinator: ()) { canvas.stop() }
+    #else
+    func makeNSView(context: Context) -> ModelCanvas { make() }
+    func updateNSView(_ canvas: ModelCanvas, context: Context) { update(canvas) }
+    static func dismantleNSView(_ canvas: ModelCanvas, coordinator: ()) { canvas.stop() }
+    #endif
+
+    private func make() -> ModelCanvas {
         let canvas = ModelCanvas(
             renderer: renderer,
             onShow: { [measurements = document.measurements] in measurements.showed(at: $0, run: $1, rate: $2) },
@@ -42,13 +58,10 @@ struct ModelView: UIViewRepresentable {
         canvas.isAway = isAway
         guard !isAway else { return }
         canvas.isPictured = isPictured && !isCalm
-        canvas.accessibilityLabel = "Model of \(document.about.name)"
-        canvas.accessibilityValue = document.isolatedTitle.map { "\($0) shown alone" } ?? document.selectedTitle.map { "\($0) selected" }
+        canvas.say(name: "Model of \(document.about.name)", state: document.isolatedTitle.map { "\($0) shown alone" } ?? document.selectedTitle.map { "\($0) selected" })
         canvas.show(document.shown, selection: document.marked.selection, parts: document.marked.parts, look: document.look, sight: document.sight, palette: colorScheme == .dark ? .dark : .light, lines: lines, grid: grid)
         canvas.bottomInset = bottomInset
     }
-
-    static func dismantleUIView(_ canvas: ModelCanvas, coordinator: ()) { canvas.stop() }
 
     /// What the bar covers at rest.
     static let restInset: CGFloat = 60
@@ -77,12 +90,15 @@ final class Viewpoint {
     /// The viewer sees as much at once as it was last asked to, and shows the newest build itself.
     var isSettled: Bool { canvas.map { $0.isWidened && !$0.isGliding } ?? true }
 
+    /// All of the model at once, in the middle.
+    func fit() { canvas?.fitModel() }
+
     /// See as much at once as another camera, or as usual again. The model keeps its size, and only its depth changes.
     func widen(to rise: Float?) { canvas?.wide = rise }
 }
 
 /// Draws only when something changed: a still model uses no GPU and no battery.
-final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
+final class ModelCanvas: MTKView, MTKViewDelegate {
     private let renderer: Renderer
     /// A picture reached the screen: when, in which movement, and how many the screen can show in a second.
     private let onShow: @MainActor @Sendable (Double, UUID, Int) -> Void
@@ -194,55 +210,11 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         colorPixelFormat = Renderer.pixelFormat
         isPaused = true
         enableSetNeedsDisplay = false
-        isAccessibilityElement = true
-        accessibilityHint = "Double-tap to turn it with a finger, or choose an action"
-        accessibilityTraits = .allowsDirectInteraction
-        // It fills the screen. Without this a flick to the next button would turn the model, and nobody could leave it.
-        accessibilityDirectTouchOptions = .requiresActivation
-        accessibilityCustomActions = [
-            turn("Turn left", by: [-.pi / 4, 0]), turn("Turn right", by: [.pi / 4, 0]),
-            turn("See more from above", by: [0, .pi / 6]), turn("See more from below", by: [0, -.pi / 6]),
-            UIAccessibilityCustomAction(name: "See all of it") { [weak self] _ in
-                guard let self, !drawing.isEmpty else { return false }
-                frameModel(animated: true)
-                return true
-            },
-        ]
-
-        let orbit = UIPanGestureRecognizer(target: self, action: #selector(orbit(_:)))
-        orbit.maximumNumberOfTouches = 1
-        let pan = UIPanGestureRecognizer(target: self, action: #selector(pan(_:)))
-        pan.minimumNumberOfTouches = 2
-        let pinch = UIPinchGestureRecognizer(target: self, action: #selector(pinch(_:)))
-        let fit = UITapGestureRecognizer(target: self, action: #selector(fit(_:)))
-        fit.numberOfTapsRequired = 2
-        let select = UITapGestureRecognizer(target: self, action: #selector(pick(_:)))
-        select.require(toFail: fit)
-        // NATIVE: hold, then drag, as the system does wherever a plain drag already means something else.
-        let work = UILongPressGestureRecognizer(target: self, action: #selector(work(_:)))
-        work.minimumPressDuration = 0.2
-        for recognizer in [orbit, pan, pinch, fit, select, work] {
-            recognizer.delegate = self
-            addGestureRecognizer(recognizer)
-        }
-    }
-
-    private func turn(_ name: String, by angle: SIMD2<Float>) -> UIAccessibilityCustomAction {
-        UIAccessibilityCustomAction(name: name) { [weak self] _ in
-            guard let self else { return false }
-            goal.orbit(by: angle)
-            wake()
-            return true
-        }
+        listen()
     }
 
     @available(*, unavailable)
     required init(coder: NSCoder) { fatalError("Never loaded from a nib") } // lint: allow required by UIKit, unavailable to call
-
-    override func didMoveToWindow() {
-        super.didMoveToWindow()
-        if let screen = window?.windowScene?.screen { preferredFramesPerSecond = screen.maximumFramesPerSecond }
-    }
 
     func stop() {
         isPaused = true
@@ -292,7 +264,7 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
             let arrival = arrival.from == old.id ? arrival : Arrival(scene, instead: old)
             motion = Motion(
                 to: scene, from: old, arrival: arrival, last: motion, gap: now - lastScene,
-                fadesOnly: UIAccessibility.isReduceMotionEnabled, palette: palette, device: renderer.device
+                fadesOnly: Host.isCalm, palette: palette, device: renderer.device
             )
         } else {
             motion = nil
@@ -325,7 +297,7 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
 
     /// How much of the height a part shown alone may have: what the row of buttons at the top and a panel leave.
     private func fit(over inset: CGFloat) -> Float {
-        let height = max(bounds.height, 1), top = (window?.safeAreaInsets.top ?? 0) + Theme.target + 10 + Theme.gap
+        let height = max(bounds.height, 1), top = above + Theme.target + 10 + Theme.gap
         return min(shape, max(Float((height - inset - 2 * top) / height), 0.2))
     }
 
@@ -415,7 +387,7 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         }
         drawable.whenShown { [onShow, run, rate = preferredFramesPerSecond] in onShow($0, run, rate) }
         let commands = renderer.draw(
-            drawing, leaving: leaving, camera: camera, palette: palette, scale: Float(contentScaleFactor), targets: targets,
+            drawing, leaving: leaving, camera: camera, palette: palette, scale: Float(density), targets: targets,
             into: drawable.texture, presenting: drawable, cut: sight?.cut, lines: lines, grid: grid,
             onFinish: { [weak self, onDrawn, hasModel = !drawing.isEmpty] in
                 self?.underway -= 1
@@ -433,50 +405,43 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
 
     // MARK: - Gestures
 
-    func gestureRecognizer(_ one: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
-        one is UIPinchGestureRecognizer || other is UIPinchGestureRecognizer
+    /// Something took hold of the view, with a finger or a pointer.
+    private func take() {
+        endWriting()
+        isTouched = true
+        spin = .zero
+        wake()
     }
 
-    private func track(_ recognizer: UIGestureRecognizer) {
-        switch recognizer.state {
-        case .began:
-            window?.endEditing(true)
-            isTouched = true
-            spin = .zero
-            wake()
-        case .ended, .cancelled, .failed: isTouched = false
-        default: break
-        }
+    private static let perPoint = Float.pi / 360
+
+    /// It goes on turning for a moment, as fast as it was let go.
+    private func coast(at velocity: CGPoint) {
+        guard !Host.isCalm else { return }
+        spin = SIMD2(Float(velocity.x), Float(velocity.y)) * Self.perPoint * 0.6
+        wake()
     }
 
-    @objc private func orbit(_ recognizer: UIPanGestureRecognizer) {
-        track(recognizer)
-        let perPoint = Float.pi / 360
-        let moved = recognizer.translation(in: self)
-        recognizer.setTranslation(.zero, in: self)
-        goal.orbit(by: SIMD2(Float(moved.x), Float(moved.y)) * perPoint)
-        if recognizer.state == .ended, !UIAccessibility.isReduceMotionEnabled {
-            let velocity = recognizer.velocity(in: self)
-            spin = SIMD2(Float(velocity.x), Float(velocity.y)) * perPoint * 0.6
-            wake()
-        }
-    }
-
-    @objc private func pan(_ recognizer: UIPanGestureRecognizer) {
-        track(recognizer)
-        let moved = recognizer.translation(in: self)
-        recognizer.setTranslation(.zero, in: self)
-        goal.pan(by: SIMD2(Float(moved.x), Float(moved.y)), height: Float(bounds.height))
-    }
-
-    @objc private func pinch(_ recognizer: UIPinchGestureRecognizer) {
-        track(recognizer)
-        goal.zoom(by: Float(recognizer.scale))
-        recognizer.scale = 1
-    }
-
-    @objc private func fit(_ recognizer: UITapGestureRecognizer) {
+    func fitModel() {
         if !drawing.isEmpty { frameModel(animated: true) }
+    }
+
+    private func pick(at point: CGPoint) {
+        endWriting()
+        // A tap would meet the half that is not drawn.
+        guard sight?.cut == nil else { return }
+        let ray = ray(at: point)
+        let hit = scene?.nearest(origin: ray.origin, direction: ray.direction)?.instance
+        if hit != nil { Host.feel(.picked) }
+        onSelect(hit)
+    }
+
+    /// The hand has the part from here on.
+    private func beginWork() {
+        spin = .zero
+        Host.feel(.held)
+        compose()
+        redraw()
     }
 
     /// The camera as drawn, with the model centred above the floating controls.
@@ -493,23 +458,7 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         camera.ray(through: SIMD2(Float(point.x / bounds.width * 2 - 1), Float(1 - point.y / bounds.height * 2)), aspect: aspect)
     }
 
-    @objc private func pick(_ recognizer: UITapGestureRecognizer) {
-        window?.endEditing(true)
-        // A tap would meet the half that is not drawn.
-        guard sight?.cut == nil else { return }
-        let ray = ray(at: recognizer.location(in: self))
-        let hit = scene?.nearest(origin: ray.origin, direction: ray.direction)?.instance
-        if hit != nil { UISelectionFeedbackGenerator().selectionChanged() }
-        onSelect(hit)
-    }
-
     // MARK: - Joints
-
-    /// A hold begins only on something that moves. Anywhere else the finger turns the model as ever.
-    override func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
-        guard recognizer is UILongPressGestureRecognizer else { return super.gestureRecognizerShouldBegin(recognizer) }
-        return takeHold(at: recognizer.location(in: self))
-    }
 
     /// The parameter that the hand works.
     var control: String? { grasp?.handle.control }
@@ -529,7 +478,7 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         let wasAtLimit = grasp.isAtLimit
         grasp.follow(SIMD2(Float(point.x), Float(point.y)), camera: camera, size: SIMD2(Float(bounds.width), Float(bounds.height)))
         self.grasp = grasp
-        if grasp.isAtLimit, !wasAtLimit { UIImpactFeedbackGenerator(style: .rigid).impactOccurred() }
+        if grasp.isAtLimit, !wasAtLimit { Host.feel(.limit) }
         onWork(grasp.handle.control, grasp.rounded)
     }
 
@@ -541,19 +490,262 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         redraw()
     }
 
-    @objc private func work(_ recognizer: UILongPressGestureRecognizer) {
+    // MARK: - The system
+
+    #if os(iOS)
+    private var above: CGFloat { window?.safeAreaInsets.top ?? 0 }
+    private var density: CGFloat { contentScaleFactor }
+    private func endWriting() { window?.endEditing(true) }
+
+    func say(name: String, state: String?) { (accessibilityLabel, accessibilityValue) = (name, state) }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if let screen = window?.windowScene?.screen { preferredFramesPerSecond = screen.maximumFramesPerSecond }
+    }
+
+    private func listen() {
+        isAccessibilityElement = true
+        accessibilityHint = "Double-tap to turn it with a finger, or choose an action"
+        accessibilityTraits = .allowsDirectInteraction
+        // It fills the screen. Without this a flick to the next button would turn the model, and nobody could leave it.
+        accessibilityDirectTouchOptions = .requiresActivation
+        accessibilityCustomActions = [
+            turn("Turn left", by: [-.pi / 4, 0]), turn("Turn right", by: [.pi / 4, 0]),
+            turn("See more from above", by: [0, .pi / 6]), turn("See more from below", by: [0, -.pi / 6]),
+            UIAccessibilityCustomAction(name: "See all of it") { [weak self] _ in
+                guard let self, !drawing.isEmpty else { return false }
+                frameModel(animated: true)
+                return true
+            },
+        ]
+
+        let orbit = UIPanGestureRecognizer(target: self, action: #selector(orbit(_:)))
+        orbit.maximumNumberOfTouches = 1
+        let pan = UIPanGestureRecognizer(target: self, action: #selector(pan(_:)))
+        pan.minimumNumberOfTouches = 2
+        let pinch = UIPinchGestureRecognizer(target: self, action: #selector(pinch(_:)))
+        let fit = UITapGestureRecognizer(target: self, action: #selector(fit(_:)))
+        fit.numberOfTapsRequired = 2
+        let select = UITapGestureRecognizer(target: self, action: #selector(pick(_:)))
+        select.require(toFail: fit)
+        // NATIVE: hold, then drag, as the system does wherever a plain drag already means something else.
+        let work = UILongPressGestureRecognizer(target: self, action: #selector(work(_:)))
+        work.minimumPressDuration = 0.2
+        for recognizer in [orbit, pan, pinch, fit, select, work] {
+            recognizer.delegate = self
+            addGestureRecognizer(recognizer)
+        }
+    }
+
+    private func turn(_ name: String, by angle: SIMD2<Float>) -> UIAccessibilityCustomAction {
+        UIAccessibilityCustomAction(name: name) { [weak self] _ in
+            guard let self else { return false }
+            goal.orbit(by: angle)
+            wake()
+            return true
+        }
+    }
+
+    private func track(_ recognizer: UIGestureRecognizer) {
         switch recognizer.state {
         case .began:
-            spin = .zero
-            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-            compose()
-            redraw()
+            take()
+        case .ended, .cancelled, .failed: isTouched = false
+        default: break
+        }
+    }
+
+    @objc private func orbit(_ recognizer: UIPanGestureRecognizer) {
+        track(recognizer)
+        let moved = recognizer.translation(in: self)
+        recognizer.setTranslation(.zero, in: self)
+        goal.orbit(by: SIMD2(Float(moved.x), Float(moved.y)) * Self.perPoint)
+        if recognizer.state == .ended { coast(at: recognizer.velocity(in: self)) }
+    }
+
+    @objc private func pan(_ recognizer: UIPanGestureRecognizer) {
+        track(recognizer)
+        let moved = recognizer.translation(in: self)
+        recognizer.setTranslation(.zero, in: self)
+        goal.pan(by: SIMD2(Float(moved.x), Float(moved.y)), height: Float(bounds.height))
+    }
+
+    @objc private func pinch(_ recognizer: UIPinchGestureRecognizer) {
+        track(recognizer)
+        goal.zoom(by: Float(recognizer.scale))
+        recognizer.scale = 1
+    }
+
+    @objc private func fit(_ recognizer: UITapGestureRecognizer) {
+        fitModel()
+    }
+
+    @objc private func pick(_ recognizer: UITapGestureRecognizer) { pick(at: recognizer.location(in: self)) }
+
+    /// A hold begins only on something that moves. Anywhere else the finger turns the model as ever.
+    override func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
+        guard recognizer is UILongPressGestureRecognizer else { return super.gestureRecognizerShouldBegin(recognizer) }
+        return takeHold(at: recognizer.location(in: self))
+    }
+
+    @objc private func work(_ recognizer: UILongPressGestureRecognizer) {
+        switch recognizer.state {
+        case .began: beginWork()
         case .changed: drag(to: recognizer.location(in: self))
         case .ended, .cancelled, .failed: letGo()
         default: break
         }
     }
+    #else
+    /// What the pointer does since its button went down. The rule is in the core (`pointer_drag`).
+    private var held: (act: PointerAct, last: CGPoint, moved: CGFloat, speed: CGPoint, time: TimeInterval)?
+    /// Turns a press on a joint into a hold, when the pointer rests there for a moment.
+    private var holding: Task<Void, Never>?
+
+    private var above: CGFloat { safeAreaInsets.top }
+    private var density: CGFloat { window?.backingScaleFactor ?? 2 }
+    private func endWriting() { window?.makeFirstResponder(self) }
+
+    /// From the top, as everything else that draws and measures here counts.
+    override var isFlipped: Bool { true }
+    override var acceptsFirstResponder: Bool { true }
+    /// A click that brings the window to the front already turns the model.
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    func say(name: String, state: String?) {
+        setAccessibilityLabel(name)
+        setAccessibilityValue(state)
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if let screen = window?.screen { preferredFramesPerSecond = screen.maximumFramesPerSecond }
+    }
+
+    private func listen() {
+        setAccessibilityElement(true)
+        setAccessibilityRole(.image)
+        setAccessibilityHelp("Drag to turn it, scroll to move, pinch to zoom")
+        setAccessibilityCustomActions([
+            turn("Turn left", by: [-.pi / 4, 0]), turn("Turn right", by: [.pi / 4, 0]),
+            turn("See more from above", by: [0, .pi / 6]), turn("See more from below", by: [0, -.pi / 6]),
+            NSAccessibilityCustomAction(name: "See all of it") { [weak self] in
+                self?.fitModel()
+                return self != nil
+            },
+        ])
+    }
+
+    private func turn(_ name: String, by angle: SIMD2<Float>) -> NSAccessibilityCustomAction {
+        NSAccessibilityCustomAction(name: name) { [weak self] in
+            guard let self else { return false }
+            goal.orbit(by: angle)
+            wake()
+            return true
+        }
+    }
+
+    private func place(of event: NSEvent) -> CGPoint { convert(event.locationInWindow, from: nil) }
+
+    private func keys(of event: NSEvent) -> PointerKeys {
+        PointerKeys(shift: event.modifierFlags.contains(.shift), command: event.modifierFlags.contains(.command))
+    }
+
+    private func press(_ button: PointerButton, _ event: NSEvent) {
+        take()
+        let point = place(of: event)
+        held = (pointerDrag(button: button, keys: keys(of: event), onJoint: false), point, 0, .zero, event.timestamp)
+        guard button == .main else { return }
+        let keys = keys(of: event)
+        holding = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(0.2)) } catch { return }
+            guard let self, let held, held.moved < 3, takeHold(at: point) else { return }
+            self.held?.act = pointerDrag(button: button, keys: keys, onJoint: true)
+            if self.held?.act == .work { beginWork() } else { letGo() }
+        }
+    }
+
+    private func move(_ event: NSEvent) {
+        guard var held else { return }
+        let point = place(of: event)
+        let by = CGPoint(x: point.x - held.last.x, y: point.y - held.last.y)
+        let seconds = max(event.timestamp - held.time, 0.001)
+        held.speed = CGPoint(x: by.x / seconds, y: by.y / seconds)
+        held.moved += hypot(by.x, by.y)
+        (held.last, held.time) = (point, event.timestamp)
+        self.held = held
+        follow(held.act, by: by, to: point)
+    }
+
+    private func follow(_ act: PointerAct, by: CGPoint, to point: CGPoint) {
+        switch act {
+        case .orbit: goal.orbit(by: SIMD2(Float(by.x), Float(by.y)) * Self.perPoint)
+        case .pan: goal.pan(by: SIMD2(Float(by.x), Float(by.y)), height: Float(bounds.height))
+        case .zoom: goal.zoom(by: pointerZoom(distance: Float(-by.y), isSmooth: true))
+        case .work: drag(to: point)
+        }
+        wake()
+    }
+
+    private func release(_ event: NSEvent) {
+        holding?.cancel()
+        (holding, isTouched) = (nil, false)
+        guard let held else { return }
+        self.held = nil
+        if held.act == .work { return letGo() }
+        // At rest before it was let go, it stays where it is.
+        if held.act == .orbit, held.moved > 3, event.timestamp - held.time < 0.05 { coast(at: held.speed) }
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        if event.clickCount == 2 { return fitModel() }
+        press(.main, event)
+    }
+    override func mouseDragged(with event: NSEvent) { move(event) }
+    override func mouseUp(with event: NSEvent) {
+        if let held, held.moved < 3, held.act != .work, event.clickCount == 1 { pick(at: place(of: event)) }
+        release(event)
+    }
+    override func rightMouseDown(with event: NSEvent) { press(.second, event) }
+    override func rightMouseDragged(with event: NSEvent) { move(event) }
+    override func rightMouseUp(with event: NSEvent) { release(event) }
+    override func otherMouseDown(with event: NSEvent) { press(.middle, event) }
+    override func otherMouseDragged(with event: NSEvent) { move(event) }
+    override func otherMouseUp(with event: NSEvent) { release(event) }
+
+    override func scrollWheel(with event: NSEvent) {
+        let by = CGPoint(x: event.scrollingDeltaX, y: event.scrollingDeltaY)
+        guard by != .zero else { return }
+        spin = .zero
+        let act = pointerScroll(isSmooth: event.hasPreciseScrollingDeltas, keys: keys(of: event))
+        if act == .zoom {
+            goal.zoom(by: pointerZoom(distance: Float(by.y), isSmooth: event.hasPreciseScrollingDeltas))
+            wake()
+        } else {
+            // A step of a wheel is a few points.
+            let step: CGFloat = event.hasPreciseScrollingDeltas ? 1 : 10
+            follow(act, by: CGPoint(x: by.x * step, y: by.y * step), to: place(of: event))
+        }
+    }
+
+    override func magnify(with event: NSEvent) {
+        spin = .zero
+        goal.zoom(by: Float(1 + event.magnification))
+        wake()
+    }
+
+    override func smartMagnify(with event: NSEvent) { fitModel() }
+    #endif
 }
+
+#if os(iOS)
+extension ModelCanvas: UIGestureRecognizerDelegate {
+    func gestureRecognizer(_ one: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+        one is UIPinchGestureRecognizer || other is UIPinchGestureRecognizer
+    }
+}
+#endif
 
 nonisolated extension ModelScene {
     /// The part a ray meets first, and how far along.

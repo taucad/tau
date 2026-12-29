@@ -1,0 +1,153 @@
+import SwiftUI
+#if os(iOS)
+import UIKit
+#else
+import AppKit
+#endif
+
+/// What the app asks of the system it runs on, where a phone and a Mac have different words for it. Everything else calls
+/// this, so no screen has to know which of the two it is on.
+enum Host {
+    /// The app may use the graphics processor and is seen.
+    static var isActive: Bool {
+        #if os(iOS)
+        UIApplication.shared.applicationState == .active
+        #else
+        true
+        #endif
+    }
+
+    /// iOS ends an app that uses the graphics processor from here. A Mac lets it go on.
+    static var isInBackground: Bool {
+        #if os(iOS)
+        UIApplication.shared.applicationState == .background
+        #else
+        false
+        #endif
+    }
+
+    /// The person asked for less motion.
+    static var isCalm: Bool {
+        #if os(iOS)
+        UIAccessibility.isReduceMotionEnabled
+        #else
+        NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        #endif
+    }
+
+    /// A pointer is what the person has, always and not by chance.
+    static var hasPointer: Bool {
+        #if os(iOS)
+        ProcessInfo.processInfo.isiOSAppOnMac
+        #else
+        true
+        #endif
+    }
+
+    /// Whether a picture travels from its place in a list to the viewer. A Mac opens things where they open.
+    static var picturesTravel: Bool {
+        #if os(iOS)
+        !isCalm
+        #else
+        false
+        #endif
+    }
+
+    /// Whatever is being written in, anywhere in the app, is no longer.
+    static func endTyping() {
+        #if os(iOS)
+        _ = UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        #else
+        NSApp.keyWindow?.makeFirstResponder(nil)
+        #endif
+    }
+
+    /// The screen stays on while somebody talks or a trial runs, though nobody touches anything.
+    static var isKeptAwake = false {
+        didSet {
+            guard isKeptAwake != oldValue else { return }
+            #if os(iOS)
+            UIApplication.shared.isIdleTimerDisabled = isKeptAwake
+            #else
+            if let waking { ProcessInfo.processInfo.endActivity(waking) }
+            waking = isKeptAwake ? ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .idleDisplaySleepDisabled], reason: "Listening") : nil
+            #endif
+        }
+    }
+    #if os(macOS)
+    private static var waking: (any NSObjectProtocol)?
+    #endif
+
+    static func copy(_ words: String) {
+        #if os(iOS)
+        UIPasteboard.general.string = words
+        #else
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(words, forType: .string)
+        #endif
+    }
+
+    /// Asks for the time to write things down while the app is being left.
+    static func finishing(_ work: () async -> Void) async {
+        #if os(iOS)
+        let task = UIApplication.shared.beginBackgroundTask()
+        await work()
+        UIApplication.shared.endBackgroundTask(task)
+        #else
+        await work()
+        #endif
+    }
+
+    /// The name and version of the system, for a report.
+    static var system: String {
+        #if os(iOS)
+        "\(UIDevice.current.systemName) \(UIDevice.current.systemVersion)"
+        #else
+        "macOS \(ProcessInfo.processInfo.operatingSystemVersionString)"
+        #endif
+    }
+
+    /// What is felt under the finger.
+    enum Touch { case picked, held, limit }
+    static func feel(_ touch: Touch) {
+        #if os(iOS)
+        switch touch {
+        case .picked: UISelectionFeedbackGenerator().selectionChanged()
+        case .held: UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        case .limit: UIImpactFeedbackGenerator(style: .rigid).impactOccurred()
+        }
+        #else
+        if touch == .limit { NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .default) }
+        #endif
+    }
+}
+
+extension Color {
+    /// A colour by its parts, each from 0 to 1.
+    nonisolated struct Ink: Sendable {
+        let red, green, blue, alpha: CGFloat
+
+        init(red: CGFloat, green: CGFloat, blue: CGFloat, alpha: CGFloat = 1) { (self.red, self.green, self.blue, self.alpha) = (red, green, blue, alpha) }
+        init(white: CGFloat, alpha: CGFloat = 1) { self.init(red: white, green: white, blue: white, alpha: alpha) }
+        /// From `0xRRGGBB`.
+        init(shade: UInt32) { self.init(red: CGFloat(shade >> 16 & 0xFF) / 255, green: CGFloat(shade >> 8 & 0xFF) / 255, blue: CGFloat(shade & 0xFF) / 255) }
+    }
+
+    /// One that depends on light and dark, and on whether the person asked for more contrast.
+    ///
+    /// SwiftUI asks for the colour on its drawing thread, where a closure of the main actor stops the app.
+    nonisolated static func varying(_ pick: @escaping @Sendable (_ isDark: Bool, _ hasMoreContrast: Bool) -> Ink) -> Color {
+        #if os(iOS)
+        Color(uiColor: UIColor { @Sendable traits in
+            let ink = pick(traits.userInterfaceStyle == .dark, traits.accessibilityContrast == .high)
+            return UIColor(red: ink.red, green: ink.green, blue: ink.blue, alpha: ink.alpha)
+        })
+        #else
+        Color(nsColor: NSColor(name: nil) { @Sendable appearance in
+            let name = appearance.bestMatch(from: [.aqua, .darkAqua, .accessibilityHighContrastAqua, .accessibilityHighContrastDarkAqua])
+            let ink = pick(name == .darkAqua || name == .accessibilityHighContrastDarkAqua, name == .accessibilityHighContrastAqua || name == .accessibilityHighContrastDarkAqua)
+            return NSColor(srgbRed: ink.red, green: ink.green, blue: ink.blue, alpha: ink.alpha)
+        })
+        #endif
+    }
+}

@@ -1,0 +1,81 @@
+import RevZeroCore
+import SwiftUI
+
+/// The window: the projects at the left, what is open in the middle, and at the right what there is to know about it. All
+/// three are the system's own, with its sidebar, its toolbar and its inspector.
+struct MacHome: View {
+    @Environment(AppModel.self) private var app
+    @State private var room = CGSize.zero
+
+    var body: some View {
+        @Bindable var app = app
+        NavigationSplitView(columnVisibility: Binding(get: { app.showsProjects ? .all : .detailOnly }, set: { app.showsProjects = $0 != .detailOnly })) { // NATIVE
+            MacSidebar()
+                .navigationSplitViewColumnWidth(min: 200, ideal: 250, max: 360)
+        } detail: {
+            NavigationStack { screen } // NATIVE
+        }
+        .environment(\.window, room)
+        .environment(\.isPanelBeside, true)
+        .overlay { if app.links.isReading { ReadingLink().transition(.opacity) } }
+        .animation(Theme.quick, value: app.links.isReading)
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { room = $0 }
+        .onChange(of: app.showsProjects, initial: true) { app.isListShown = $1 }
+        .onChange(of: app.account.isSignedIn) { if !$1 { app.gitHub.forget(); app.gitHubProjects.forget(); app.gitHubKeys.forget() } }
+        .modifier(SaysAnswers())
+        .modifier(OpensSettings())
+        .sheet(item: $app.projectInSettings) { ProjectSettings(id: $0.id).environment(app).frame(minWidth: 520, minHeight: 560) }
+        .problemAlert(isOn: app.projectInSettings == nil)
+    }
+
+    @ViewBuilder private var screen: some View {
+        if let document = app.document {
+            MacProject(document: document).id(document.id)
+        } else if app.opening != nil || !app.isLoaded {
+            Theme.canvas.ignoresSafeArea()
+        } else if app.isAtProjects {
+            ProjectsPage(isBesideList: true)
+        } else if app.isAtExamples {
+            ExamplesPage()
+        } else {
+            NewProject().id(ObjectIdentifier(app.agent))
+        }
+    }
+}
+
+/// The app asks for its settings by a flag, and here they are a window of the system's.
+private struct OpensSettings: ViewModifier {
+    @Environment(AppModel.self) private var app
+    @Environment(\.openSettings) private var openSettings
+
+    func body(content: Content) -> some View {
+        content.onChange(of: app.showsSettings) {
+            guard app.showsSettings else { return }
+            app.showsSettings = false
+            openSettings()
+        }
+    }
+}
+
+/// The settings in their own window: the parts at the left, as in the system's.
+struct MacSettings: View {
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        @Bindable var app = app
+        NavigationSplitView { // NATIVE
+            List(selection: Binding(get: { app.settingsPage ?? .account }, set: { app.settingsPage = $0 })) {
+                Label("Account", systemImage: SettingsPage.account.symbol).tag(SettingsPage.account)
+                ForEach(SettingsPage.groups(in: app), id: \.self) { group in
+                    Section { ForEach(group) { Label($0.title, systemImage: $0.symbol).tag($0) } }
+                }
+            }
+            .navigationSplitViewColumnWidth(220)
+        } detail: {
+            let open = app.settingsPage ?? .account
+            NavigationStack { open.content.page(open.title) }.id(open)
+        }
+        .frame(minWidth: 720, idealWidth: 820, minHeight: 480, idealHeight: 600)
+        .problemAlert()
+    }
+}

@@ -2,7 +2,6 @@ import AVFoundation
 import Observation
 import os
 import RevZeroCore
-import UIKit
 
 /// A spoken conversation with the assistant, both ways at once.
 ///
@@ -128,7 +127,7 @@ final class Conversation {
         problem = nil
         caption = ""
         (speaker, spokenUntil) = (nil, 0)
-        UIApplication.shared.isIdleTimerDisabled = true
+        Host.isKeptAwake = true
         let earlier = call
         call = Task {
             await earlier?.value
@@ -153,7 +152,7 @@ final class Conversation {
     }
 
     private func close() {
-        UIApplication.shared.isIdleTimerDisabled = false
+        Host.isKeptAwake = false
         listening?.cancel()
         call?.cancel()
         caption = ""
@@ -239,9 +238,11 @@ final class Conversation {
                 }
             }
             let calls = Task {
+                #if os(iOS)
                 for await _ in NotificationCenter.default.notifications(named: AVAudioSession.interruptionNotification).map({ _ in true }) {
                     step(.lost(epoch: epoch))
                 }
+                #endif
             }
             defer {
                 levels.cancel()

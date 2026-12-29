@@ -1,7 +1,6 @@
 import Foundation
 import FoundationModels
 import os
-import UIKit
 
 /// The model Apple builds into the device. Private Cloud Compute is never asked, so nothing leaves the device.
 final class AppleProvider: AssistantProvider {
@@ -16,7 +15,7 @@ final class AppleProvider: AssistantProvider {
         switch SystemLanguageModel.default.availability {
         case .available: nil
         case .unavailable(.deviceNotEligible):
-            "Apple's model does not run on \(Self.device). It needs \(Self.isPad ? "a newer iPad" : "an iPhone 15 Pro or newer")."
+            "Apple's model does not run on \(Self.device). It needs \(ThisDevice.name == "iPhone" ? "an iPhone 15 Pro or newer" : "a newer \(ThisDevice.name)")."
         case .unavailable(.appleIntelligenceNotEnabled): "Turn on Apple Intelligence in the Settings app to use Apple's model."
         case .unavailable(.modelNotReady): Self.notReady
         case .unavailable: Self.unusable
@@ -79,7 +78,6 @@ final class AppleProvider: AssistantProvider {
 
     // MARK: - What went wrong
 
-    private static var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
     private static var device: String { "this \(ThisDevice.name)" }
     private static var unusable: String { "Apple's model cannot be used on \(device) right now." }
     private static var notReady: String { "Apple's model is still getting ready on \(device). Try again later." }

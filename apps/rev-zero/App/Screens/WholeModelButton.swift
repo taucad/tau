@@ -58,6 +58,7 @@ private struct WholeModelWords: View {
     var body: some View { Text(WholeModelButton.title).styled(.action).surface(.bar) }
 }
 
+#if os(iOS)
 /// Turns the button in one place into the one in the other when a panel comes or goes.
 // CUSTOM: a sheet is a presentation of its own, and neither `matchedGeometryEffect` nor `glassEffectID` reaches from one
 // into another. So a drawn copy goes from place to place above both, and the two buttons are hidden for that moment.
@@ -286,3 +287,16 @@ struct Departure: UIViewControllerRepresentable {
         }
     }
 }
+#else
+/// Beside a panel that stands still nothing has to travel.
+final class WayBack {
+    let bar = (), panel = ()
+    let isFlying = false
+    func land() {}
+}
+
+private struct SpotMark: View {
+    let spot: Void
+    var body: some View { Color.clear }
+}
+#endif

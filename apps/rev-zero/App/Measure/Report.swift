@@ -1,6 +1,5 @@
 import Foundation
 import RevZeroCore
-import UIKit
 
 /// What was measured, as text to share. It is for whoever works on the app, so it names the kernels.
 struct Report {
@@ -39,14 +38,13 @@ struct Report {
     }
 
     private var heading: String {
-        let device = UIDevice.current
         let process = ProcessInfo.processInfo
         let heat = ["cool", "warm", "hot", "too hot"].compactMap { state in
             log.heat[state].map { "\(state) \(Self.one($0 / 60)) min" }
         }
         return """
         Rev0 speed report
-        \(Self.model), \(device.systemName) \(device.systemVersion), \(process.activeProcessorCount) cores, \
+        \(Self.model), \(Host.system), \(process.activeProcessorCount) cores, \
         \(Self.whole(Double(process.physicalMemory) / 1_073_741_824)) GB, low power mode \(process.isLowPowerModeEnabled ? "on" : "off")
         Rev0 \(log.version), since \(log.since.formatted(.iso8601))
         Started \(log.starts) times, ended while in use \(log.endings) times

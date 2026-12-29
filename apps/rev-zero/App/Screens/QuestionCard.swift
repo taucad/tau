@@ -235,7 +235,7 @@ struct QuestionCard: View {
                 withAnimation(Theme.quick) { (isOpen, isChanging) = (true, true) }
             }
         }
-        Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = shown.text }
+        Button("Copy", systemImage: "doc.on.doc") { Host.copy(shown.text) }
     }
 
     private func answer(_ shown: ChatEntry, _ session: TeamMember?, with choice: String) {

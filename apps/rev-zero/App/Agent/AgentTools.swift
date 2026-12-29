@@ -1,6 +1,5 @@
 import Foundation
 import RevZeroCore
-import UIKit
 
 /// What a tool gives back to the model.
 struct ToolResult {
@@ -841,7 +840,7 @@ extension AppModel {
         let missing = still.missing.map { "NOT IN THE PICTURE, because it does not build: \($0)" }.joined(separator: "\n")
         guard let scene = still.scene else { return still.missing.isEmpty ? nil : ToolResult.failure("There is no picture.\n" + missing) }
         // The system takes the GPU away from an app that has left the screen.
-        guard UIApplication.shared.applicationState != .background else {
+        guard !Host.isInBackground else {
             return ToolResult(text: "There is no picture, because the person is in another app and the model cannot be drawn until they are back. Go by the measurements.")
         }
         guard let picture = await renderer?.closeUp(of: scene, from: direction, part: part, size: 768) else { return nil }

@@ -155,6 +155,7 @@ struct PhotoDrawer: View {
     }
 }
 
+#if os(iOS)
 /// Takes hold of the drawer.
 // CUSTOM: the photos are another process, and a touch goes through to them wherever nothing is drawn above. So this draws
 // the drawer's own colour over all of its area, too thin to see.
@@ -197,3 +198,4 @@ private struct Grip: UIViewRepresentable {
         @objc func tap() { action(.tapped) }
     }
 }
+#endif

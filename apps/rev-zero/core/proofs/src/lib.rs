@@ -59,6 +59,7 @@ mod partners;
 mod question;
 mod model_memory;
 mod placing;
+mod pointer;
 mod refusal;
 mod replay;
 mod reuse_proofs;

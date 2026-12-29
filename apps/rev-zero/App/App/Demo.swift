@@ -247,6 +247,10 @@ enum Demo {
                 try await app.open(example)
                 await app.document?.settled()
                 guard try await enterRoom(in: app) else { return }
+                if view == "room-bright" {
+                    Room.newest?.showsBrightness = true
+                    try await Task.sleep(for: .seconds(1))
+                }
                 if view == "room-left" {
                     _ = await app.go(to: .model)
                     try await Task.sleep(for: .seconds(2))

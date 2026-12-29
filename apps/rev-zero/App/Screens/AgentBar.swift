@@ -334,7 +334,7 @@ struct AgentBar: View {
                 }
                 TextField(hint, text: Binding { draft } set: { draft = $0 }, prompt: isOpen ? Text(hint).foregroundStyle(Tone.quiet.color(contrast)) : Text(verbatim: " "), axis: .vertical)
                     .foregroundStyle(isOpen ? Color.primary : .clear)
-                    .lineLimit(1...(isOpen ? isLow ? 2 : 6 : 1))
+                    .lineLimit(1...(isOpen ? isLow ? isMain ? 2 : 1 : 6 : 1))
                     // CUSTOM: a field of several lines sets its words almost 2 points too high for the buttons beside it.
                     .overlay(alignment: .leading) { if isWorkShown { activity } else if !isOpen { restingWords } }
                     .styled(.words)

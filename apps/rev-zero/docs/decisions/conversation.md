@@ -159,6 +159,7 @@ A thread is now a recipient of the one view, `AgentBar`. The draft, Stop, the hi
 - **The model in a thread is that thread's.** It starts as what the one that started it named, or the project's (D237). What the person picks comes before both, from the thread's next turn on. "As in the project" takes it back. Models on this device and companies that were not allowed are not offered, because a thread cannot use them.
 - **The kernel is the same choice as everywhere**, for new models.
 - **The microphone** writes for one card at a time. When the page is left, what was said waits in that thread's draft.
+- **On a phone on its side** the title of the thread makes way while the keyboard is up. There is room for it or for the open card, and not for both (`TITLED`).
 - **No spoken conversation in a thread.** It is with the project's assistant, and in a thread the button would talk to somebody else than the page shows. Send has its place.
 
 The owner also asked for the height that the thread's card had, 52 points, for the bar at rest, and for the buttons at its left to match. The box to write in gets narrower by that, which is meant. The corners are the same at rest and open now, because half of 52 is the radius of the card.

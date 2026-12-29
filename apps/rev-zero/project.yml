@@ -86,8 +86,6 @@ targets:
         TARGETED_DEVICE_FAMILY: '1,2'
         CODE_SIGN_ENTITLEMENTS: App/RevZero.entitlements
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-        # Results of analyses that only the views for CI show.
-        EXCLUDED_SOURCE_FILE_NAMES[config=Release]: DemoCheck.bin
         # What the system draws for the app outside it, such as the photo picker, with white on it. The app has Theme.accent.
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: SystemAccent
 

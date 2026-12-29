@@ -128,7 +128,6 @@ extension AppModel {
         for file in marked { if let picture = await Slideshow.attachment(of: file) { new.append(picture) } }
         // The card to write in lies under it.
         drawer = nil
-        document?.check.showsFindings = false
         let room: Int
         // A worker is not written to, so its pictures go to the assistant.
         if let session, session.role == .thread {
@@ -144,11 +143,6 @@ extension AppModel {
             problem = "A message holds \(Attachment.limit) pictures, so not all that you drew on were added."
         }
     }
-
-    #if DEBUG
-    /// The one that is open, for the demos.
-    static var slideshow: Slideshow? { front as? Slideshow }
-    #endif
 
     /// What lies over everything else.
     private static var front: UIViewController? {

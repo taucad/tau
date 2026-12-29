@@ -5,7 +5,7 @@ using namespace metal;
 // Laid out like `FrameUniforms` and `InstanceUniforms` in Renderer.swift.
 struct Frame {
     float4x4 viewProjection;
-    float4 eye;        // xyz, and w: 1 when a cut has the colour of cut material, 0 when colours stand for values
+    float4 eye;        // xyz
     float4 background;
     float4 ink;        // edge and grid colour
     float4 accent;
@@ -134,8 +134,12 @@ static float room(float3 direction, float roughness) {
     return light + (left * 0.9 + right * 0.6) * (1 - 0.6 * roughness);
 }
 
-static SurfaceOut placed(uint vertexID, uint instanceID, const device PackedVertex *vertices, const device Instance *instances,
-                         constant Frame &frame, const device Bend *bends, constant Move &move) {
+vertex SurfaceOut surface_vertex(uint vertexID [[vertex_id]], uint instanceID [[instance_id]],
+                              const device PackedVertex *vertices [[buffer(0)]],
+                              const device Instance *instances [[buffer(1)]],
+                              constant Frame &frame [[buffer(2)]],
+                              const device Bend *bends [[buffer(3)]],
+                              constant Move &move [[buffer(4)]]) {
     Instance instance = instances[instanceID];
     PackedVertex in = vertices[vertexID];
     if (move.isBent) {
@@ -160,20 +164,11 @@ static SurfaceOut placed(uint vertexID, uint instanceID, const device PackedVert
     return out;
 }
 
-vertex SurfaceOut surface_vertex(uint vertexID [[vertex_id]], uint instanceID [[instance_id]],
-                              const device PackedVertex *vertices [[buffer(0)]],
-                              const device Instance *instances [[buffer(1)]],
-                              constant Frame &frame [[buffer(2)]],
-                              const device Bend *bends [[buffer(3)]],
-                              constant Move &move [[buffer(4)]]) {
-    return placed(vertexID, instanceID, vertices, instances, frame, bends, move);
-}
-
 static float4 shaded(Surface in, constant Frame &frame, texture2d<float> image) {
     float3 view = normalize(frame.eye.xyz - in.world);
     float3 normal = normalize(in.normal);
     // In a model cut open, the inside of a surface is where the cut went through material.
-    if (any(frame.cut.xyz != 0) && dot(normal, view) < -0.02 && in.color.a == 1) return float4(linear(mix(float3(0.62), float3(0.95, 0.52, 0.20), frame.eye.w)), 1);
+    if (any(frame.cut.xyz != 0) && dot(normal, view) < -0.02 && in.color.a == 1) return float4(linear(float3(0.95, 0.52, 0.20)), 1);
     // Both sides are lit: flat shapes have only one.
     if (dot(normal, view) < 0) normal = -normal;
     float3 key = normalize(view + float3(0, 0, 0.9));
@@ -220,103 +215,6 @@ fragment Faded fading_fragment(Surface in [[stage_in]], constant Frame &frame [[
     if (out.samples == 0) discard_fragment();
     out.color = shaded(in, frame, image);
     return out;
-}
-
-// Laid out like `ScaleUniforms` in Renderer.swift. The lines of the scale, and the colour between two of them.
-struct Scale {
-    float first, step;
-    float bands;
-    float unused;
-    float4 colors[10];
-};
-
-struct PaintedOut {
-    float4 position [[position]];
-    float kept [[clip_distance]] [1];
-    float3 world;
-    float3 normal;
-    float value;
-    float3 plain [[flat]];
-};
-
-struct Painted {
-    float4 position [[position]];
-    float3 world;
-    float3 normal;
-    float value;
-    float3 plain [[flat]];
-};
-
-// A surface with a value at each point: what an analysis found there.
-vertex PaintedOut painted_vertex(uint vertexID [[vertex_id]], uint instanceID [[instance_id]],
-                              const device PackedVertex *vertices [[buffer(0)]],
-                              const device Instance *instances [[buffer(1)]],
-                              constant Frame &frame [[buffer(2)]],
-                              const device Bend *bends [[buffer(3)]],
-                              constant Move &move [[buffer(4)]],
-                              const device float *values [[buffer(6)]]) {
-    SurfaceOut surface = placed(vertexID, instanceID, vertices, instances, frame, bends, move);
-    PaintedOut out;
-    out.position = surface.position;
-    out.kept[0] = surface.kept[0];
-    out.world = surface.world;
-    out.normal = surface.normal;
-    out.value = values[vertexID];
-    out.plain = surface.color.rgb;
-    return out;
-}
-
-// One colour from line to line, and a thin dark line at each, so that lines can be counted where colours cannot be told
-// apart. `place` counts in steps from the first line.
-static float3 banded(float place, constant Scale &scale) {
-    float3 color = scale.colors[uint(clamp(place, 0.0, scale.bands - 1))].rgb;
-    float width = max(fwidth(place), 1e-6);
-    float line = round(place);
-    // The ends of the scale are no lines on the model. Lines closer than a few pixels fade out.
-    float seen = line > 0.5 && line < scale.bands - 0.5 ? saturate(1.1 - abs(place - line) / width) * saturate(1.5 - width * 4) : 0;
-    return mix(linear(color), float3(0.02), seen * 0.75);
-}
-
-fragment float4 painted_fragment(Painted in [[stage_in]], constant Frame &frame [[buffer(2)]], constant Scale &scale [[buffer(6)]]) {
-    float3 view = normalize(frame.eye.xyz - in.world);
-    float3 normal = normalize(in.normal);
-    if (dot(normal, view) < 0) normal = -normal;
-    // Less light and shade than usual, and no shine, because a colour has to mean the same everywhere.
-    float light = 0.80 + 0.20 * saturate(dot(normal, normalize(view + float3(0, 0, 0.9))));
-    // Whatever has no value is plain.
-    float place = (in.value - scale.first) / scale.step;
-    float3 color = isfinite(in.value) ? banded(isfinite(place) ? place : 0, scale) : linear(in.plain);
-    return float4(color * light, 1);
-}
-
-// Laid out like `SliceUniforms` in Renderer.swift: a flat piece through a grid of values.
-struct Slice {
-    float4 corners[4];
-    float4 places[4];  // where each is in the grid, from 0 to 1
-};
-
-struct Sliced {
-    float4 position [[position]];
-    float3 place;
-};
-
-vertex Sliced slice_vertex(uint vertexID [[vertex_id]], constant Slice &slice [[buffer(0)]], constant Frame &frame [[buffer(2)]]) {
-    float3 world = slice.corners[vertexID].xyz;
-    Sliced out;
-    out.position = frame.viewProjection * float4(world, 1);
-    // On the surface where the two meet, not behind it. Depth is reversed.
-    out.position.z *= 1.0005;
-    out.place = slice.places[vertexID].xyz;
-    return out;
-}
-
-fragment float4 slice_fragment(Sliced in [[stage_in]], constant Scale &scale [[buffer(6)]], texture3d<float> values [[texture(1)]]) {
-    constexpr sampler between(address::clamp_to_edge, filter::linear);
-    float2 value = values.sample(between, in.place).rg;
-    float place = value.r / max(value.g, 1e-3) * scale.bands;
-    float3 color = banded(place, scale);
-    if (any(in.place < 0) || any(in.place > 1) || value.g < 0.5) discard_fragment();
-    return float4(color, 1);
 }
 
 struct LineOut {

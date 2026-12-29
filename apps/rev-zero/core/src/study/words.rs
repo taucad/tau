@@ -242,16 +242,6 @@ pub fn study_unit_sign(unit: StudyUnit) -> String {
     unit.sign().to_owned()
 }
 
-/// What a word such as `lowest_tone` is called on the screen. A finding and its field get the same name, which is how the
-/// worst spot finds its field.
-#[uniffi::export]
-pub fn study_title(word: &str, mix: Option<String>) -> String {
-    let words = if word == "bend" { "bending".to_owned() } else { word.replace('_', " ") };
-    let mut letters = words.chars();
-    let title: String = letters.next().into_iter().flat_map(char::to_uppercase).chain(letters).collect();
-    mix.map_or(title.clone(), |mix| format!("{title}, {mix}"))
-}
-
 const fn measure(word: &'static str, unit: StudyUnit, about: &'static str) -> Measure {
     Measure { word, unit, about }
 }

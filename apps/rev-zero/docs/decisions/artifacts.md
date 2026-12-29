@@ -20,6 +20,8 @@ The key is thrown away, and sharing again makes another. Taking back needs neith
 
 What somebody has already seen or saved cannot be taken back.
 
+The other rules of a report are in `core/src/protocol/report.rs`. Proved: a file that is let in stays in its folder and never takes the place of the words or the PDF, what is kept has every picture that its words show, the name of a folder needs no change in an address, a new report never takes the folder of another, and there is a link only for what Tau Cloud has.
+
 ## The app draws the PDF itself, and the core decides where pages end (D463)
 
 A line of words, a row of a table and a picture are blocks that are never cut. `core/src/protocol/pages.rs` places them one after the other, and Kani proves for any blocks: none is cut, none is lost or out of order, a heading stays with its words and a picture with its caption, and a page ends only where the next thing does not fit. The first draft cut a block when the heights came near the largest number there is, which the proof found.

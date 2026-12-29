@@ -4,6 +4,8 @@
 //! order. That order is a rule too, so it is a function with proofs of its own. `specs/scene/SceneJobs.tla` and
 //! `SceneParts.tla` check the same order.
 //!
+//! Proved in `proofs/reach`: lists in lists are more than Kani gets through.
+//!
 //! One graphics card serves every surface, and one worker makes every look, build and export. What the store of facts
 //! has leaves it only inside a step, and not while a job runs. A mesh can come at any time, because other projects write
 //! into the same folder. It is noticed when a job would be begun for it.

@@ -84,8 +84,7 @@ extension AppModel {
 
     /// As the name of a file that every device and address can write.
     private static func plain(_ name: String) -> String {
-        let plain = ReportDraft(title: name, words: "").plainName
-        return plain == "report" ? "model" : plain
+        plainName(title: ReportDraft.latin(name)) ?? "model"
     }
 }
 

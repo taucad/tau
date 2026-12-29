@@ -60,3 +60,21 @@ nonisolated extension JSONValue: ExpressibleByStringLiteral, ExpressibleByBoolea
         self = .object(Dictionary(elements, uniquingKeysWith: { _, last in last }))
     }
 }
+
+nonisolated extension JSONValue {
+    /// A message for a model that cannot see. It is told where a picture was, so that it does not claim to have looked.
+    var withoutPictures: JSONValue {
+        replacingPictures(with: "(A picture was here. You cannot see pictures. Say so if it matters to the person.)")
+    }
+
+    func replacingPictures(with words: String) -> JSONValue {
+        switch self {
+        case .object(let members) where members["type"]?.string == "image":
+            ["type": "text", "text": .string(words)]
+        case .object(let members):
+            .object(members.merging(members["content"].map { ["content": $0.replacingPictures(with: words)] } ?? [:]) { _, new in new })
+        case .array(let items): .array(items.map { $0.replacingPictures(with: words) })
+        default: self
+        }
+    }
+}

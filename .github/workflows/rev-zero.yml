@@ -51,6 +51,8 @@ jobs:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
+          # The rules of the house compare a list with the commit before.
+          fetch-depth: 2
       # The queue cannot see what the trunk's runs keep there, and nothing else could see what it kept.
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: kani
@@ -168,6 +170,14 @@ jobs:
       - name: Spare the solves that nothing asks for
         working-directory: apps/rev-zero/core
         run: cargo run --release --example studies -- examples/study-files
+      # The core is for every system. Without Replicad, whose script engine is another one on each.
+      - name: Check the core for a Mac, Android and Windows
+        working-directory: apps/rev-zero/core
+        run: |
+          for target in aarch64-apple-darwin aarch64-linux-android x86_64-pc-windows-msvc; do
+            rustup target add --toolchain 1.98 "$target"
+            cargo check --locked --lib --target "$target"
+          done
 
   # For the eye, and quick to fail: what needs a Mac but no build.
   looks:

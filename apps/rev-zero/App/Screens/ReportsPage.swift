@@ -227,7 +227,7 @@ private struct ReportLinkSection: View {
     /// The link still shows what the report said before it was written again.
     private var isOlder: Bool { shown.map { report.written > $0.published } ?? false }
 
-    private func hint(_ way: AppModel.LinkWay) -> String {
+    private func hint(_ way: ReportLink) -> String {
         switch way {
         case .ready where shown?.link == nil: "Only you, and people the project is shared with in Tau, can see this report."
         case .ready where isOlder: "The link shows an earlier version of this report."

@@ -34,13 +34,16 @@ mod reuse;
 #[path = "../../src/solids/rules.rs"]
 mod solids;
 
+mod action;
 mod adjust;
 #[cfg(feature = "agents")]
 mod agents;
 mod analysis_proofs;
 mod away;
+mod attempt;
 mod beat;
 mod behind;
+mod books;
 mod builds;
 mod choice;
 mod closing;
@@ -69,6 +72,7 @@ mod memory;
 mod merging;
 mod notice;
 mod offer;
+mod opens;
 mod pages;
 mod partners;
 mod physics;
@@ -77,10 +81,12 @@ mod model_memory;
 mod placing;
 mod recall;
 mod refusal;
+mod report;
 mod remember;
 mod replay;
 mod reuse_proofs;
 mod room;
+mod said;
 mod saving;
 #[cfg(feature = "scene")]
 mod scene;
@@ -102,6 +108,7 @@ mod trial;
 mod turns;
 mod verdict_proofs;
 mod visit;
+mod wire;
 
 fn any_below(limit: usize) -> usize {
     let value = kani::any();

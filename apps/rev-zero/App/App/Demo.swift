@@ -337,6 +337,7 @@ enum Demo {
                 guard try await enterRoom(in: app) else { return }
                 return print("demo ready: room-house in the room: \(app.isInRoom)") // lint: allow read by CI
             }
+            if view.hasPrefix("room-tried") { return try await DemoTrial.inRoom(view, in: app) }
             if view == "room-beside" { return try await placeBeside(in: app) }
             if ["room-gliding", "room-glided"].contains(view), let example = Example.with(id: "bearing-block") {
                 try await app.open(example)
@@ -886,7 +887,7 @@ enum Demo {
     private static func list(_ numbers: [Int]) -> String { numbers.map(String.init).joined(separator: " ") }
 
     /// The first room of a run starts RealityKit, which takes a stalled machine a while.
-    private static func enterRoom(in app: AppModel) async throws -> Bool {
+    static func enterRoom(in app: AppModel) async throws -> Bool {
         _ = await app.go(to: .room)
         for _ in 0..<120 where app.roomPicture == nil { try await Task.sleep(for: .milliseconds(500)) }
         guard app.roomPicture != nil else {
@@ -1724,7 +1725,7 @@ enum Demo {
         let rows = sessions.rows.map { row in
             if case .session(_, let title) = row.who { "\(title) \(row.tokens)" } else { "\(row.who) \(row.tokens)" }
         }
-        print("use: \(sessions.count) sessions, \(use.tokens.total) tokens, rows \(sessions.rows.reduce(0) { $0 + $1.tokens }): \(rows.joined(separator: ", "))") // lint: allow read by CI
+        print("use: \(sessions.count) sessions, \(tokensTotal(tokens: use.tokens)) tokens, rows \(sessions.rows.reduce(0) { $0 + $1.tokens }): \(rows.joined(separator: ", "))") // lint: allow read by CI
     }
 
     /// The keys as CryptoKit has them, signing and checking. The files are for CI, which asks GnuPG and Git about them.
@@ -1768,8 +1769,8 @@ enum Demo {
 
     /// What the App Store would offer. The simulator has no products.
     static let packs = [
-        CreditStore.Pack(id: "500", credits: 500, price: "$5.99"), CreditStore.Pack(id: "1000", credits: 1000, price: "$10.99"),
-        CreditStore.Pack(id: "2500", credits: 2500, price: "$27.99"),
+        CreditStore.Pack(id: "500", credits: 5_000_000, price: "$5.99"), CreditStore.Pack(id: "1000", credits: 10_000_000, price: "$10.99"),
+        CreditStore.Pack(id: "2500", credits: 25_000_000, price: "$27.99"),
     ]
 
     /// The next scripted reply. Prints what the assistant was sent and keeps the pictures for CI.

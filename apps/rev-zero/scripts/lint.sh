@@ -31,7 +31,7 @@ forbid '(^|[^A-Za-z])print\(|NSLog' 'Use Logger.' "${swift[@]}"
 forbid 'import (XCTest|Testing)' 'No unit tests: prove the rule in core/proofs (AGENTS.md).' "${swift[@]}"
 forbid '#\[(cfg\(test\)|test)\]' 'No unit tests: prove the rule in core/proofs (AGENTS.md).' "${rust[@]}" core/proofs/src
 forbid '\.unwrap\(\)|\.expect\(|panic!|todo!' 'The core returns errors; it does not panic.' "${rust[@]}"
-forbid 'v1/llm|SealedRequest\(' 'Every conversation goes out through Gateway.reply, which puts it right first (App/Agent/SealedRequest.swift).' "${swift[@]}" --exclude=Gateway.swift --exclude=SealedRequest.swift
+forbid 'v1/llm|sealRequest\(' 'Every conversation goes out through Gateway.reply, where the core puts it right first (core/src/sealing.rs).' "${swift[@]}" --exclude=Gateway.swift
 forbid 'content": \.array\((answer|reply)\.content' 'An answer goes into the conversation as Reply.message, which says what it was made under.' "${swift[@]}"
 forbid 'import (WebKit|JavaScriptCore)' 'Native only: no web view and no JavaScript.' "${swift[@]}"
 forbid '[^A-Za-z]Button\(.*systemImage: "xmark"|RoundButton\(.*symbol: "xmark"|placement: \.(confirmationAction|cancellationAction)' 'The way out of a sheet or panel is at its top left: use .closes or PanelHeader (App/DesignSystem/Closing.swift).' "${swift[@]}"
@@ -60,6 +60,39 @@ for pair in Canvas:Canvas Card:Card Person:PersonBubble Assistant:AssistantBubbl
     failed=1
   fi
 done
+
+# Every decision is made in the core (D300). A file that draws nothing and speaks to no service of the system can only
+# decide something, so there is no new one. scripts/logic.txt names those from before; it only gets shorter.
+shell='^import (struct |class |enum |func )?(SwiftUI|UIKit|AppKit|QuartzCore|Metal|MetalKit|RealityKit|ARKit|AVFoundation|Speech|PhotosUI|QuickLook|PDFKit|ImageIO|CoreGraphics|CoreVideo|CryptoKit|Security|AuthenticationServices|StoreKit|BackgroundTasks|UserNotifications|Network|FoundationModels|MLX[A-Za-z]*|Decider|DeviceModels|Darwin|UniformTypeIdentifiers|Combine|WidgetKit|ActivityKit|AppIntents)'
+now="$(grep -rLE "$shell" --include=*.swift App | sort)"
+known="$(grep -v '^#' scripts/logic.txt | sort)"
+new="$(comm -23 <(echo "$now") <(echo "$known"))"
+gone="$(comm -13 <(echo "$now") <(echo "$known"))"
+if [[ -n "$new" ]]; then
+  printf 'A decision belongs in core/src/protocol, with its proof (AGENTS.md). These files hold nothing but decisions:\n%s\n\n' "$new"
+  failed=1
+fi
+if [[ -n "$gone" ]]; then
+  printf 'These hold no decisions any more, so take them out of scripts/logic.txt:\n%s\n\n' "$gone"
+  failed=1
+fi
+# CI has the commit before, and with it the list as it was.
+if before="$(git show HEAD^1:./scripts/logic.txt 2> /dev/null)"; then
+  added="$(comm -13 <(grep -v '^#' <<< "$before" | sort) <(echo "$known"))"
+  if [[ -n "$added" ]]; then
+    printf 'scripts/logic.txt only gets shorter. These are new in it:\n%s\n\n' "$added"
+    failed=1
+  fi
+fi
+
+# A rule without a proof is an opinion. Its proofs are in a file of the same name, or its own first lines say where.
+while IFS= read -r file; do
+  grep -qs 'kani::proof' "core/proofs/src/$file" && continue
+  place="$(sed -n '/^\/\/!/!q;p' "core/src/protocol/$file" | grep -oE 'Proved in `[^`]+`' | cut -d'`' -f2 || true)"
+  [[ -n "$place" && -e "core/$place" ]] && continue
+  printf 'core/src/protocol/%s has no proofs in core/proofs/src/%s.\n\n' "$file" "$file"
+  failed=1
+done < <(cd core/src/protocol && find . -name '*.rs' ! -name mod.rs | sed 's|^\./||' | sort)
 
 # The proofs of the tree of agents run again only when it or the rules of a turn changed
 # (.github/workflows/rev-zero-agents.yml), so it reads nothing else.

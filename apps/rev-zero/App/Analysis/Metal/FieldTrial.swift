@@ -14,17 +14,21 @@ nonisolated enum FieldTrial {
         for side in [1.0, 0.5] {
             let bench = try fieldBench(millimetres: side)
             let start = ContinuousClock.now
-            let runner = try FieldRunner(FieldPlan(bench.plan()), device: device, library: library)
+            let runner = try FieldRunner(FieldPlan(bench.lists()), device: device, library: library)
             let ready = ContinuousClock.now - start
             for good in [1e-3, 1e-6] {
                 let one = try await solve(bench, to: good, on: runner)
-                await add("Bracket, \(Report.one(side)) mm cubes, \(bench.unknowns()) unknowns, to \(good): \(one.text), sinks \(bench.sinks()) mm")
+                await add("Bracket, \(Report.one(side)) mm cubes, \(bench.unknowns()) unknowns, to \(good): \(one.text), sinks \(bench.gives().map { "\($0)" } ?? "?") mm")
             }
-            await add("  ready after \(ms(ready)), \(await runner.size / 1_048_576) MB for the graphics processor, \(Footprint.read().map { Report.whole($0.now) } ?? "-") MB in all")
+            await add("  ready after \(ms(ready)), \(runner.size / 1_048_576) MB for the graphics processor, \(Footprint.read().map { Report.whole($0.now) } ?? "-") MB in all")
             if side == 1 {
+                let found = bench.gives()
                 let start = ContinuousClock.now
-                let sinks = bench.sinksOnProcessor(good: 1e-6)
-                await add("  on the processor alone: \(ms(ContinuousClock.now - start)), sinks \(sinks) mm")
+                try bench.solveHere(good: 1e-6)
+                let took = ContinuousClock.now - start
+                // Both have less than a millionth of the load unanswered. More than this between them is a fault in one.
+                guard let found, let own = bench.gives(), abs(found - own) <= 1e-5 * abs(own) else { throw FieldError.disagrees }
+                await add("  on the processor alone: \(ms(took)), and the same answer")
                 try await add(rest(bench, on: runner))
             }
         }
@@ -44,14 +48,16 @@ nonisolated enum FieldTrial {
     }
 
     /// The core works out what is missing, the graphics processor a correction, until it is good enough.
-    private static func solve(_ bench: FieldBench, to good: Double, on runner: FieldRunner) async throws -> One {
+    private static func solve(_ bench: FieldWork, to good: Double, on runner: FieldRunner) async throws -> One {
         let watch = await FieldWatch()
         defer { Task { @MainActor in watch.stopListening() } }
         var one = One()
         let start = ContinuousClock.now
-        bench.begin(good: good)
-        while let round = try bench.right() {
-            bench.take(correction: try await watch.correct(round.right, to: round.share, on: runner))
+        try bench.begin(good: good)
+        while let round = try bench.round() {
+            let before = await watch.steps
+            let found = try await watch.correct(round.right, isFresh: round.isFresh, to: round.share, on: runner)
+            try bench.take(correction: found, steps: UInt32(await watch.steps - before))
             one.rounds += 1
         }
         one.all = ContinuousClock.now - start
@@ -59,7 +65,7 @@ nonisolated enum FieldTrial {
         return one
     }
 
-    private static func rest(_ bench: FieldBench, on runner: FieldRunner) async throws -> String {
+    private static func rest(_ bench: FieldWork, on runner: FieldRunner) async throws -> String {
         let start = ContinuousClock.now
         var times: [Duration] = []
         while ContinuousClock.now - start < long {
@@ -71,4 +77,21 @@ nonisolated enum FieldTrial {
     }
 
     private static func ms(_ time: Duration) -> String { "\(Report.one(time / .milliseconds(1))) ms" }
+}
+
+nonisolated extension FieldPlan {
+    init(_ lists: FieldLists) {
+        self.init(
+            unknowns: Int(lists.unknowns),
+            levels: lists.levels.map { level in
+                Level(
+                    points: Int(level.points), cubes: level.cubes, around: level.around, inverse: level.inverse, film: level.film,
+                    parents: level.parents, children: level.children, matrices: level.matrices
+                )
+            },
+            passes: lists.passes.compactMap { pass in
+                Kernel(rawValue: pass.kernel).map { Pass(kernel: $0, level: Int(pass.level), a: pass.a, b: pass.b, isSwapped: pass.isSwapped) }
+            }
+        )
+    }
 }

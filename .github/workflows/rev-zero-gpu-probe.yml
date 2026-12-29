@@ -20,20 +20,21 @@ jobs:
     timeout-minutes: 15
     defaults:
       run:
-        working-directory: apps/rev-zero/gpu-probe/gpu
+        working-directory: apps/rev-zero/gpu-probe
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
-          sparse-checkout: apps/rev-zero/gpu-probe
+          sparse-checkout: apps/rev-zero
       - name: Build
         run: |
           system_profiler SPDisplaysDataType SPHardwareDataType | grep -vE 'Serial|UUID|UDID' | head -40
           # Built when it starts, so that no separate tools are needed.
-          { cat Field.h; grep -hv '#include "Field.h"' Field.metal Flow.metal; } | grep -v '#pragma once' > all.metal
-          xcrun swiftc -O -swift-version 6 -target arm64-apple-macos26.0 swift/*.swift -o host
+          m=../App/Analysis/Metal
+          { cat $m/Field.h; grep -hv '#include "Field.h"' $m/Field.metal $m/FlowSpeed.metal; } | grep -v '#pragma once' > all.metal
+          xcrun swiftc -O -swift-version 6 -target arm64-apple-macos26.0 main.swift $m/FieldRunner.swift $m/FlowSpeed.swift -o host
           cargo build --release
       - name: Measure
         run: |
+          target/release/gpu-check ./host all.metal
           ./host all.metal flow
-          HOST_APP=$PWD/host METALLIB=$PWD/all.metal target/release/gpu

@@ -36,11 +36,11 @@ final class FieldWatch {
     }
 
     /// A correction that leaves at most `share` of `right` missing, or a little more when the core sees that no more can be had.
-    func correct(_ right: Data, to share: Double, on runner: FieldRunner) async throws -> Data {
+    func correct(_ right: Data, isFresh: Bool, to share: Double, on runner: FieldRunner) async throws -> Data {
         let goal = UInt32((share * 1_000_000).rounded(.up))
         return try await withTaskCancellationHandler {
             do {
-                return try await runner.correct(right) { try await self.next(after: $0, goal: goal) }
+                return try await runner.correct(right, isFresh: isFresh) { try await self.next(after: $0, goal: goal) }
             } catch FieldError.stopped(let reason) {
                 // Its batch is gone, so there is nothing left to wait for.
                 take(.failed)

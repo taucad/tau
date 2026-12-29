@@ -102,15 +102,13 @@ static void gather(float2 mine, threadgroup float2* all, device float2* sums, ui
     sums[group] = sum;
 }
 
-/// How well the correction `z` fits what is missing, now and before the last step.
+/// What the last direction and the correction `z` have in common.
 template <typename Kept, typename Value>
 [[kernel]] void weigh(
-    device const Kept* missing [[buffer(3)]],
     device const Kept* z [[buffer(5)]], device const Kept* pushes [[buffer(7)]], device float2* sums [[buffer(8)]], threadgroup float2* all [[threadgroup(0)]],
     uint n [[thread_position_in_grid]], uint slot [[thread_position_in_threadgroup]], uint group [[threadgroup_position_in_grid]],
     uint size [[threads_per_threadgroup]]) {
-    Value step = Value(z[n]);
-    gather(float2(inner(step, Value(missing[n])), inner(step, Value(pushes[n]))), all, sums, slot, group, size);
+    gather(float2(inner(Value(z[n]), Value(pushes[n])), 0), all, sums, slot, group, size);
 }
 
 /// The next direction.
@@ -124,7 +122,7 @@ template <typename Kept, typename Value>
 /// What going that way pushes back.
 template <typename Kept, typename Value, typename Matrix>
 [[kernel]] void across(
-    device const Kept* inverse [[buffer(4)]],
+    device const Kept* missing [[buffer(3)]], device const Kept* inverse [[buffer(4)]],
     device const Kept* way [[buffer(6)]], device Kept* pushes [[buffer(7)]], device float2* sums [[buffer(8)]], constant Matrix* matrices [[buffer(9)]],
     device const Kept* film [[buffer(10)]], device const uint* around [[buffer(0)]], device const Cube* cubes [[buffer(1)]], threadgroup float2* all [[threadgroup(0)]],
     uint n [[thread_position_in_grid]], uint slot [[thread_position_in_threadgroup]], uint group [[threadgroup_position_in_grid]],
@@ -132,7 +130,7 @@ template <typename Kept, typename Value, typename Matrix>
     Value mine = Value(way[n]);
     Value push = select(Value(0), pushed<Kept, Value>(way, around, cubes, matrices, n) + held(film, n) * mine, Value(inverse[n]) != 0);
     pushes[n] = Kept(push);
-    gather(float2(inner(mine, push), 0), all, sums, slot, group, size);
+    gather(float2(inner(mine, push), inner(mine, Value(missing[n]))), all, sums, slot, group, size);
 }
 
 /// Goes as far as is best, and hands what is still missing to the next cycle.
@@ -155,11 +153,12 @@ template <typename Kept, typename Value>
     float2 sum = 0;
     for (uint i = 0; i < groups; i++) sum += sums[i];
     if (t.a == 0) {
-        tally.keep = tally.fit > 0 ? -tally.far * sum.y / tally.fit : 0;
-        tally.fit = sum.x;
+        // The new way undoes nothing that the last one did, also when that was in the correction before.
+        tally.keep = tally.work > 0 ? -sum.x / tally.work : 0;
     } else if (t.a == 1) {
-        // Below 0 or no number: something broke. Then nothing moves, and the core sees no progress.
-        tally.far = sum.x > 0 ? tally.fit / sum.x : 0;
+        // No work, or no number: something broke. Then nothing moves, and the core sees no progress.
+        tally.work = sum.x;
+        tally.far = sum.x > 0 ? sum.y / sum.x : 0;
     } else {
         tally.missing = sum.x;
         tally.steps += 1;

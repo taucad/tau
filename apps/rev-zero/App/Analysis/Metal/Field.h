@@ -7,4 +7,4 @@
 struct Cube { unsigned int corners[8]; float full; unsigned int region; };
 struct Turn { float a, b; };
 /// How the solve stands. `missing` is the square of what is still missing.
-struct Tally { float fit, keep, far, missing; unsigned int steps; };
+struct Tally { float work, keep, far, missing; unsigned int steps; };

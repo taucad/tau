@@ -12,6 +12,7 @@ nonisolated struct FieldPlan: Sendable {
         var film: Data
         var parents: Data
         var children: Data
+        var matrices: Data
     }
 
     /// In the core's order.
@@ -28,12 +29,11 @@ nonisolated struct FieldPlan: Sendable {
     /// At each point: three for how a solid moves, one for heat, charge and the like.
     var unknowns: Int
     var levels: [Level]
-    var matrices: Data
     /// One step of the solve.
     var passes: [Pass]
 }
 
-nonisolated enum FieldError: Error { case noGraphics, noMemory, stuck, stopped(String) }
+nonisolated enum FieldError: Error { case noGraphics, noMemory, stuck, disagrees, stopped(String) }
 
 /// How a correction stands after some steps.
 nonisolated struct FieldProgress: Sendable {
@@ -52,7 +52,7 @@ nonisolated struct FieldProgress: Sendable {
 actor FieldRunner {
     private struct Grid {
         let points: Int
-        let cubes, around, inverse, film, parents, children: any MTLBuffer
+        let cubes, around, inverse, film, parents, children, matrices: any MTLBuffer
         let answer, missing, step, next: any MTLBuffer
     }
 
@@ -60,7 +60,7 @@ actor FieldRunner {
     private let queue: any MTLCommandQueue
     private let pipelines: [any MTLComputePipelineState]
     private let grids: [Grid]
-    private let matrices, sums, tally: any MTLBuffer
+    private let sums, tally: any MTLBuffer
     private let answer, missing, way, pushes: any MTLBuffer
     /// Points whose shares of a sum are added up together.
     private static let group = 128
@@ -95,13 +95,12 @@ actor FieldRunner {
             let length = level.points * stride
             return Grid(
                 points: level.points, cubes: try filled(level.cubes), around: try filled(level.around), inverse: try filled(level.inverse),
-                film: try filled(level.film), parents: try filled(level.parents), children: try filled(level.children),
+                film: try filled(level.film), parents: try filled(level.parents), children: try filled(level.children), matrices: try filled(level.matrices),
                 answer: try room(length), missing: try room(length), step: try room(length), next: try room(length)
             )
         }
         let length = finest.points * stride
         (answer, missing, way, pushes) = (try room(length), try room(length), try room(length), try room(length))
-        matrices = try filled(plan.matrices)
         sums = try room((finest.points / Self.group + 1) * MemoryLayout<SIMD2<Float>>.stride)
         tally = try room(MemoryLayout<Tally>.stride)
         self.size = size
@@ -112,16 +111,18 @@ actor FieldRunner {
     /// A correction for `right`, which has a value for each unknown of the finest grid.
     ///
     /// Before each batch of steps it asks `next` how many to do, and it ends when that says none.
-    func correct(_ right: Data, next: @Sendable (FieldProgress) async throws -> Int) async throws -> Data {
+    /// `isFresh` says that a new solve begins; without it the search goes on from the way it was on.
+    func correct(_ right: Data, isFresh: Bool, next: @Sendable (FieldProgress) async throws -> Int) async throws -> Data {
         guard let finest = grids.first, right.count <= missing.length else { throw FieldError.noMemory }
-        for buffer in [answer, way, pushes] { memset(buffer.contents(), 0, buffer.length) }
+        for buffer in isFresh ? [answer, way, pushes] : [answer] { memset(buffer.contents(), 0, buffer.length) }
         let first = right.withUnsafeBytes { bytes in
             for buffer in [missing, finest.missing] {
                 if let start = bytes.baseAddress { buffer.contents().copyMemory(from: start, byteCount: bytes.count) }
             }
             return bytes.bindMemory(to: Float.self).reduce(0.0) { $0 + Double($1) * Double($1) }
         }
-        tally.contents().storeBytes(of: Tally(), as: Tally.self)
+        let last = tally.contents().load(as: Tally.self)
+        tally.contents().storeBytes(of: Tally(work: isFresh ? 0 : last.work), as: Tally.self)
         var progress = FieldProgress()
         while first > 0 {
             let count = try await next(progress)
@@ -147,7 +148,7 @@ actor FieldRunner {
         // What most of them take. The numbers are those in Field.metal.
         var taken: [(any MTLBuffer)?] = [
             grid.around, grid.cubes, nil, grid.missing, grid.inverse, grid.answer,
-            pass.isSwapped ? grid.next : grid.step, pass.isSwapped ? grid.step : grid.next, sums, matrices, grid.film,
+            pass.isSwapped ? grid.next : grid.step, pass.isSwapped ? grid.step : grid.next, sums, grid.matrices, grid.film,
         ]
         switch pass.kernel {
         case .first, .turn, .rest: break
@@ -185,7 +186,8 @@ private nonisolated struct Turn {
 }
 
 private nonisolated struct Tally {
-    var fit: Float = 0
+    /// What the last direction took. The next correction of the same solve goes on from it.
+    var work: Float = 0
     var keep: Float = 0
     var far: Float = 0
     var missing: Float = 0

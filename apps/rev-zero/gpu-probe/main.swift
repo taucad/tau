@@ -1,4 +1,4 @@
-// Lends this Mac's graphics processor to `cargo run --example gpu`: a plan comes in on standard input, then one problem after
+// Lends this Mac's graphics processor to `the probe`: a plan comes in on standard input, then one problem after
 // the other; each correction goes out on standard output.
 import Foundation
 import Metal
@@ -22,20 +22,20 @@ if CommandLine.arguments.contains("flow") {
     exit(0)
 }
 while true {
-    let unknowns = number(), matrices = data()
-    let levels = (0..<number()).map { _ in FieldPlan.Level(points: number(), cubes: data(), around: data(), inverse: data(), film: data(), parents: data(), children: data()) }
+    let unknowns = number()
+    let levels = (0..<number()).map { _ in FieldPlan.Level(points: number(), cubes: data(), around: data(), inverse: data(), film: data(), parents: data(), children: data(), matrices: data()) }
     let passes = (0..<number()).compactMap { _ in
         let kernel = FieldPlan.Kernel(rawValue: UInt8(number())), level = number(), a = real(), b = real(), swapped = number() == 1
         return kernel.map { FieldPlan.Pass(kernel: $0, level: level, a: a, b: b, isSwapped: swapped) }
     }
-    let runner = try FieldRunner(FieldPlan(unknowns: unknowns, levels: levels, matrices: matrices, passes: passes), device: device, library: library)
+    let runner = try FieldRunner(FieldPlan(unknowns: unknowns, levels: levels, passes: passes), device: device, library: library)
     FileHandle.standardError.write(Data("  \(device.name), \(runner.size / 1_048_576) MB\n".utf8))
     while true {
         let share = Double(real())
         if share == 0 { break }
-        let right = data(), clock = ContinuousClock(), start = clock.now
+        let isFresh = number() == 1, right = data(), clock = ContinuousClock(), start = clock.now
         let seen = Seen()
-        let answer = try await runner.correct(right) { progress in
+        let answer = try await runner.correct(right, isFresh: isFresh) { progress in
             await seen.take(progress)
             return progress.missing <= share || progress.steps >= 400 ? 0 : batch
         }

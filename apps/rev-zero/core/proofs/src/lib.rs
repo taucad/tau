@@ -17,6 +17,8 @@
 mod analysis;
 #[path = "../../src/cubes.rs"]
 mod cubes;
+#[path = "../../src/field_passes.rs"]
+mod field_passes;
 #[path = "../../src/lines.rs"]
 mod lines;
 #[path = "../../src/measure.rs"]
@@ -42,6 +44,7 @@ mod context;
 mod credit;
 mod cubes_proofs;
 mod dictate;
+mod field_passes_proofs;
 mod field_run;
 mod follow;
 mod gather;

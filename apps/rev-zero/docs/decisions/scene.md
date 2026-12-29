@@ -28,7 +28,7 @@ An event takes a few hundred bytes. The design reads older ones from the disk, w
 
 ## D116: What a start cannot use is kept beside the log, and a log it does not understand is left alone
 
-A record has its length and a digest in front. What is behind the last whole record is most often half a record from when the app was stopped. It is cut off, because nothing may follow half a record, and saved in a file of its own, in case it was more. No such file is ever written over. When the disk has no room for it, nothing is cut, and it is saved before the next record is written. When whole records stood behind the damage, or the plain files were written from a version that the log no longer has, more was lost than an unfinished record, and the app says so. The first eight bytes are read the same way: only a mark that a later version of the app could have written closes the project. A record that is whole and still cannot be taken in comes from another version of the app, so the project does not open and nothing is changed.
+A record has its length and a digest in front. What is behind the last whole record is most often half a record from when the app was stopped. It is cut off, because nothing may follow half a record, and saved in a file of its own, in case it was more. No such file is ever written over. When the disk has no room for it, nothing is cut, and it is saved before the next record is written. When whole records stood behind the damage, or the plain files were written from a version that the log no longer has, more was lost than an unfinished record, and the app says so. The first eight bytes are read the same way: only a mark that a later version of the app could have written closes the project, and not when the first record behind it is whole and in this one's form. A record that is whole and still cannot be taken in comes from another version of the app, so the project does not open and nothing is changed.
 
 ## D117: The drag that the app was stopped in is recorded once, when the project is opened again
 
@@ -40,7 +40,7 @@ They take four minutes where the app's others take seconds (`scripts/scene.sh`),
 
 ## D119: A project opens on a full disk, with the drag it could not record still in the hand
 
-The next thing the person does records it. The same holds for the first change of a project, for what another program did and for contents that the disk had no room for: they are kept in memory and written before the next record. Refusing to open would keep a person from looking at a project, or exporting it, until they had made room.
+The next thing that anybody asks records it first, an agent and the finger on another control included, because no hand is there to lift again. The same holds for the first change of a project, for what another program did and for contents that the disk had no room for: they are kept in memory and written before the next record. Refusing to open would keep a person from looking at a project, or exporting it, until they had made room.
 
 ## D120: The core refuses a value of the wrong kind, and any word about whether the first item is there
 
@@ -68,7 +68,7 @@ A panic, a stop, a file that could not be read and a lack of memory say nothing 
 
 ## D126: An export of several items is whole, or it is an error that names the item
 
-A file for a printer must not lack a part without a word. STL, 3MF and OBJ join the parts of all items. USDZ holds each item in its place, with only what stands under the default prim of its file. STEP needs a single exact model that nobody has moved. A single item that is as its file has it gives the file that the model alone would.
+A file for a printer must not lack a part without a word. STL, 3MF and OBJ join the parts of all items. USDZ holds each item in its place, with what stands under the default prim of its file. When the file draws anything beside that prim, the export is an error that names it. STEP needs a single exact model that nobody has moved. A single item that is as its file has it gives the file that the model alone would.
 
 ## D127: Two things of the design are still to come for building
 
@@ -108,9 +108,9 @@ A thing can be given a finish of its own (`SceneTrait::Finish`): a colour, how m
 
 ## D135: What another program did to the plain files comes in as a change
 
-The design lets the log win whenever the plain files differ from it. But a person can go back to an older version of the app, which knows only the plain files, and work there. Their changes would be gone without a word after the next update. So the scene keeps a list of what it last wrote to the plain files. When a project is opened and they differ from that list, the differences land as one change that Undo takes back. While they are being written there is a note in its place that names the version and lists nothing, so half a copy is never taken for somebody's change.
+The design lets the log win whenever the plain files differ from it. But a person can go back to an older version of the app, which knows only the plain files, and work there. Their changes would be gone without a word after the next update. So the scene keeps a list of what it last wrote to the plain files. When a project is opened and they differ from that list, the differences land as one change that Undo takes back. Before they are written again, the version that is about to be written is added to the list, and when all are written the list is made anew. So a save that was stopped leaves both, and a value that is in neither came from outside: half a copy is never taken for somebody's change, and somebody's change never for half a copy. A save that failed leaves the app without knowledge of what the folder holds, so the next one hands over everything the failed one touched.
 
-The list also names the version it was written from. When the log does not hold that version, or the one in the note, it has lost its end, to damage or to an older backup, and the plain files know more than it does. Then everything in which they differ from the scene comes in as that one change.
+The list also names the version it was written from. When the log does not hold that version, or one that was begun, it has lost its end, to damage or to an older backup, and the plain files know more than it does. Then everything in which they differ from the scene comes in as that one change.
 
 A file of the scene whose content cannot be read is not a file that is gone. A copy never removes or replaces the plain file then, and when the plain file still has the bytes that the scene names, they become the content again.
 
@@ -122,9 +122,9 @@ A step that changed nothing would make the next press of Undo seem to do nothing
 
 A change is on disk before the scene answers, and that wait does not belong on the main thread. So `ModelDocument` takes a change at once and hands it to the scene's owner (`App/Model/SceneKeeper.swift`), which does everything in the order it was asked. What the scene says wins. After an Undo, and after a change it could not keep, the document reads the scene's page. Undo is the only call that waits, because nobody but the scene knows what was there before.
 
-## D138: The old engine still reads the controls, measures and exports
+## D138: The old engine still reads the controls and measures
 
-`SceneHost` can do all three. But the assistant's checks measure models with values that nobody set, and the controls are read on the main thread while somebody types. Those calls move when the agents' tools do. Until then an open project has both, and only the scene keeps shapes.
+`SceneHost` can do both. But the assistant's checks measure models with values that nobody set, and the controls are read on the main thread while somebody types. Those calls move when the agents' tools do. Until then an open project has both, and they share the memory that is proved for one: a quarter of it for the old one. A file is made by the scene, because the old engine knows the first item alone.
 
 ## D139: What a change was worked out from can be the list of the items
 

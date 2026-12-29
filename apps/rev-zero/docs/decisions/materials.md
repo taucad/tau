@@ -11,3 +11,28 @@ Rev0 had two lists of materials, and both held only looks. Weight, physics and s
 - **Printed plastics have the values of printed pieces**, not of the raw plastic, for a load along the layers.
 
 The compiler checks the table and not a test: `is_sound` runs over every row while the core is built. It catches a density in g/cm³, a strength in the wrong unit, a material that breaks before it yields, a missing source and two rows with one name. A table that breaks one of these rules does not build. It cannot tell whether a number was copied correctly, so the source stands beside it.
+
+## D321: The library for assemblies is written from the table
+
+`surfaces/materials.usda` was a file with ten looks, kept by hand. The core now writes it from the table while the app runs, one USD material for each row, and a project reads it at the same path as before.
+
+- **A material says which row it is**, as `tau:material:id`, and gives no density. USD wants a density in the units of the file that uses it, and one library cannot know them: 2700 is right in metres and a billion times too much in millimetres. The core looks up the row and converts.
+- **A density written in the project wins** over the row, because its author may know better.
+- **The old names still work.** `Aluminium` and `BlackOxide` point at a row, so that no saved project loses its look.
+- **A part can look like one thing and be another.** `material:binding:physics` says what a painted case is made of and leaves its colour alone.
+
+Each part of the assembly examples now names its material. An exported assembly with a rigid body gets its weight from the table.
+
+## D322: What the table promises is proved
+
+`core/proofs/src/materials_proofs.rs` includes the shipped table and shows with Kani that a name leads to the one row that has it, or to none, for any name at all. It shows too that no row has a weight or a stiffness of 0 or less, that none grows when it is squeezed or breaks before it gives way, and that each old name in the library for assemblies still stands for a row. The checks of D320 run on every build and stop a bad row at once. The proofs cover the lookup as well, which those checks cannot.
+
+## D323: Heat, electricity, fatigue and fluids stand in the same place
+
+A simulation of heat, flow or wear asks what a part is made of, as weight does, so its values belong to the same row and not to a table of its own.
+
+- **What a row leaves out is unknown.** Each row ends in `..UNKNOWN`. Whoever needs a value that is `None` says so and stops, and does not take that of a similar material.
+- **`more_source` says where these values come from and how warm it was.** The compiler refuses a row that has such a value and no source for it. Values do not change with the temperature yet.
+- **Wood and prints have a second value** across the grain or the layers, in `across`. Heat is the other way round: `conductivity` is the value across, because that is how it is measured, and `conductivity_along` is there where it is known.
+- **Fatigue is a list of points**, each a load and a number of cycles. A strength without its number of cycles is left out.
+- **Fluids have a table of their own**, `fluids()`, one row for each temperature. Every value of a fluid is known, because a flow cannot be worked out without them.

@@ -364,7 +364,7 @@ describe('clean-room WebGPU optimization skill', () => {
     for (const requirement of [
       'must not mutate production code',
       'authorizes implementation after reviewing the proposal',
-      'failing tests before production changes',
+      'state the properties first and prove them',
       'bounded first workload',
       'not a generic GPU framework',
       'measured acceptance gates',

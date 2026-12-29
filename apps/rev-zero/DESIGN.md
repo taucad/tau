@@ -186,20 +186,23 @@ The system's own secondary grey is not used: measured on a phone it had 2.9 to 3
 
 The [open composer](#2-quiet-until-touched) in the Claude app measures as follows on a phone 393 points wide. These are sizes to feel at home with, not a drawing to trace.
 
-| Part                | Measured                                                                    |
-| ------------------- | --------------------------------------------------------------------------- |
-| Card                | 8 points from the sides of the screen and from the keyboard                 |
-| Row below the words | Discs of 36 points, about 9 apart and about 9 from the card's edge          |
-| Words to the row    | 23 points from the foot of the letters to the discs                         |
-| Model's name        | 13 points, two sizes smaller than the words                                 |
-| Order               | Plus, model, then a gap, then conversation, dictation and send              |
-| Colour              | Pale grey behind each control, near-black behind send alone                 |
-| Pictures            | 80 points, 4 apart, 8 from the card's edge, each with its own remove button |
-| Plus menu           | Rows about 52 points high, a symbol and one word, opening over the card     |
+| Part                | Measured                                                                                                                                      |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| Card                | 8 points from the sides of the screen and from the keyboard                                                                                   |
+| Row below the words | Discs of 36 points, about 9 apart and about 9 from the card's edge                                                                            |
+| Words to the row    | 23 points from the foot of the letters to the discs                                                                                           |
+| Model's name        | 13 points, two sizes smaller than the words                                                                                                   |
+| Order               | Plus, model, then a gap, then conversation, dictation and send                                                                                |
+| Colour              | Pale grey behind each control, near-black behind send alone                                                                                   |
+| Pictures            | 80 points, 4 apart, 8 from the card's edge, each with its own remove button, whose target is 32 so that a tap on the middle shows the picture |
+| Plus menu           | Rows about 52 points high, a symbol and one word, opening over the card                                                                       |
 
 In Rev0:
 
-- **At rest** it is one row: the screen's own buttons, then a short box with a hint and the microphone. The hint is an invitation: "Ask for a change".
+- **There is one composer** (D251), `AgentBar`, for the projects page, a project, its panels, the room and a thread. A screen gives it a hint and, for a thread, a recipient. Nothing else to write to the assistant in is drawn anywhere, and what is added to its controls is there everywhere.
+- **The hint says what to write there**: "What do you want to make?" on the projects page, "Describe it" in an empty project, "Ask for a change" over a model, "Reply in" with its name in a thread.
+- **At rest** it is one row, 52 points high (`ROW`): the screen's own buttons, as high as the box beside them, then the box with its hint and the microphone. What stands in that place instead, such as a search, is as high.
+- The model and the kernel stand in a row that scrolls, so a long name or one more choice never pushes the microphone and Send away.
 - **Tapped**, it opens to the full width with the words on top and one row of controls below. It closes to the same row, and keeps an unsent draft.
 - A 36-point disc still has a 44-point target.
 - Send appears filled only when there is something to send.
@@ -215,7 +218,9 @@ In Rev0:
 - What closes a sheet or a panel is a cross at its top left, everywhere (D233). A sheet gets it from `.closes`, and a panel beside the model from `PanelHeader`. `scripts/lint.sh` refuses one drawn by hand. A row at the bottom, such as the search, still ends with its way out.
 - What acts on everything in a panel is a button at its top right, such as "Reset all" for the parameters. It is pale while there is nothing to do, and asks first if something would be lost.
 - Touching a part in the model marks its row in the list, and touching the row selects it too. The parts of an assembly each turn beside their name, as the projects do in their list.
+- "Try it" stands over the bar and turns gravity on. Then Again, Stop and Keep take its place, one finger on a part pulls it with the force beside the finger, and one finger anywhere else turns the model. It gives way to "Show whole model", to a question and to an open panel (D335).
 - A tap on a part in the list shows it alone, as large as fits, and "Show whole model" leads back, as does a second tap on the row. While a panel is open that is a small button at its top right. When the panel closes it grows into one with words over the bar, and it shrinks back when a panel opens. The rest fades and nothing jumps. A tap in the model only selects.
+- A tap in the model selects as the finger leaves, and never waits to see if a second one follows. Two taps show the whole model and leave what was selected before.
 - A part that is there several times is one row with its number at the end, as in "Bolt × 8". A tap shows all of them, and the arrow beside the number lists each. A new list of things that repeat does the same.
 - A model written as steps shows its parts above the steps if it has any of them more than once. The heading hides them, so that the steps are never far.
 
@@ -234,6 +239,7 @@ In Rev0:
 - Buttons that belong together share one capsule. In a navigation bar the system draws it around a `ToolbarItemGroup`; in a row of our own it is a `ButtonGroup` of `GroupButton`s, such as those at the left of the bar over a model. What is on is a filled disc inside the capsule. A button that stands alone, such as the way out, is a `RoundButton`.
 - Between the two rows there is only the model. Nothing is stacked below the top row or above the bottom one: no hint, no second row of buttons, no card. The one exception is the way back from a part shown alone (`WholeModelButton`), because without it the rest of the model would seem lost.
 - What a row holds follows what is going on. Over the drawn model the top row has the name and what was done, in the room the size and "Place again". Over a conversation, which covers the model, it has the name and one button for all sessions, with a dot when one waits for the person. Undo, redo and the room come back with the model. The bottom row has the composer, and in its place what is heard, what is being done, what the assistant answered or what went wrong.
+- The title of a page in a project is a pill in the middle of the top row (`titlePill`), as high as the buttons: the project's name over the model, over the conversation and in the room, a session's name, and "Threads" (D252). No page writes its title large over its content. A sheet and a panel are not pages, and have plain words.
 - What does not fit goes into the title's menu (`ProjectTitle`). The buttons that stay are those that are pressed often, and the way out.
 - Words in a row are two lines at most, and a tap shows all of them.
 
@@ -277,7 +283,9 @@ In Rev0:
 - Every row does something or says something true. A part with nothing in it is not listed.
 - Changes count at once. There is nothing to save, so closing never loses anything.
 - What most people never need is behind a switch in Feature flags, off at first, and adds nothing anywhere until it is on (D224).
+- Outside the app a project has one notice at most: done, stopped, or a question. It comes only while the person is away and goes when they are back (D286).
 - What belongs to one project is in that project's settings, under its picture and name: General, Setup and Usage.
+- A project's usage is its totals, one bar of its tokens by kind, and its sessions, the largest first (D256). The four colours of the bar are used nowhere else, and each stands beside its name.
 - All work in a project is stopped by pausing it there, not by a button over the conversation (D227). While it is paused, one row with Resume takes the place of the composer.
 
 ### Conversation
@@ -290,7 +298,7 @@ In Rev0:
 - Everything that can be done to a message is under a long hold on it (D215), which lifts the bubble as it is. What the person sent offers Copy. A message that waits offers Send now, Edit and Copy, and its paleness alone says that it waits. There are no buttons, rows or explanations under messages, except where the work cannot go on without the person.
 - A new reply does not pull someone away from what they are reading. A round button with an arrow takes them down.
 - In the project's own conversation, once sessions share the work, only the person and the assistant speak. Everything the app adds is a sign: a mark, a name, a count or a clock, never a sentence (`line_form`, D247). A tap or VoiceOver says the rest.
-- What sessions wrote to each other is one grey line, however many messages there were. In a session it says from whom and to whom, and what the project's own assistant sent is "From coordinator (Desk tidy)", with the project's name. In the project's own conversation it is only the name of the one, or the count: "4 threads". A tap opens them in a drawer: which way each went, when, and its first lines.
+- What sessions wrote to each other is one grey line, however many messages there were. In a session it says from whom and to whom, and what the project's own assistant sent is "From coordinator (Desk tidy)", with the project's name. In the project's own conversation it is only the name of the one, or the count: "4 threads", on an arc down from the message that sent them, the other way round than the arc over an answer. A tap opens them in a drawer: which way each went, when, and its first lines.
 - Long words show their first lines, the last one fading, with "Show more". Never fold what would only hide a line.
 - The agents beside the assistant are threads when the team is Threads, and sessions when it is Workers. `TeamWord` has the word, and no screen writes it by itself. This guide says session for both.
 - No turn ends without words for the person (`closing.rs`). A model that says nothing is asked once more, and then the app says what was done.
@@ -301,7 +309,9 @@ In Rev0:
 - [A question](#questions) is a card of its own, in the session that asks and in the main conversation.
 - A session that is named in an answer is a small teal label in the assistant's own words, with a speech bubble before it, and a tap anywhere on it opens the session (D246). A link to somewhere else has the same teal, and a line under it instead of a label. A name that belongs to no session stays plain words.
 - An answer with headings has a bubble for each, so that "Done", "Still working" and "Needs you" are seen before they are read. In a list the words stand in line and the marks beside them.
-- Pictures that were sent stand over the words of their message, large when there are few. A tap shows one as large as the screen.
+- Pictures that were sent stand over the words of their message, large when there are few.
+- What the assistant saw stands in one row that moves under a finger: under the last of the steps that follow one another, and while it works under all of them, with the newest in sight. The next picture is always cut at the edge.
+- A tap on any picture shows it as large as the screen, with the others of its message or work a swipe away (`Slideshow`). This also goes for a message that is still being written, where a picture that was drawn on is changed in its place. The system's viewer zooms, shares and draws on it. What was drawn on goes into the message that is written next, and the original stays as it was. A long hold on what the assistant saw shows the model as it was then.
 - On the way up "Previous message" leads to the start of the message above. On the way down it is gone.
 - Answers are read as Markdown by the system, and `SaidWords` draws all that a model commonly writes: tables, lists in lists, numbers, boxes to tick, quotes, code, lines across, links and words that are struck out. No sign of it is ever seen, also while the answer is still coming in (D235).
 - [A table](#where-things-stand) keeps its short columns whole and breaks the lines of the long ones. One that is still too wide moves under a finger, to the edge of its bubble. VoiceOver hears a row at a time, each value with the name of its column.
@@ -336,17 +346,18 @@ The app's own lines between messages have a form that depends on whose conversat
 
 | Line                   | The project's own, with sessions at work | A session, or an assistant that works alone |
 | ---------------------- | ---------------------------------------- | ------------------------------------------- |
-| What sessions wrote    | "Lid" or "4 threads"                     | "3 messages from 2 threads, sent to Lid"    |
+| What sessions wrote    | "Lid" or "4 threads", on an arc          | "3 messages from 2 threads, sent to Lid"    |
 | What goes on now       | The system's wheel and the time          | The same, with "Rounding the edges"         |
 | What was done          | Not there. Under Show steps              | "Worked for 8s, 3 steps"                    |
 | Where a session stands | Not there                                | "Desk tidy › Lid"                           |
 
-Work that was left open when the app was closed is "Paused" in the bar, with Go on beside it. A tap says why.
+Work that was left open when the app was closed is "Paused" in the bar, with Go on beside it. A tap opens the conversation at its end, where the pause mark and Go on stand in the place of what goes on now, and the bar is free to write in. No message covers the screen for it.
 
-Names on one arc belong together, so 8 points lie between them (`SESSIONS_BETWEEN`), and the line beside them is one line without marks where the rows meet. Each name can be tapped over the whole width, 28 points high, which is the least that Apple allows.
+Names on one arc belong together, so 4 points lie between them (`SESSIONS_BETWEEN`), and the line beside them is one line without marks where the rows meet. Each name can be tapped over the whole width, 24 points high, which is the least that WCAG 2.2 asks for.
 
-- The page of all sessions lies between the project and one session, on every way there. The way back leads from a session to the page, and from the page to where the person was. On a wide screen it stands beside the model, and at the left while a session is open. A jump past some of these pages, such as from the conversation to a worker of a thread, is one slide, and the way back still leads through each of them.
+- The way back from a session leads straight to the project's conversation, or to where else the person was, and never to the page of all sessions (D249). The page is a place to choose from: a session opened there takes its place. A session that another one started lies on top of that one. A jump past it, such as from the conversation to a worker of a thread, is one slide, and the way back still leads through the thread. On a wide screen the page stands beside the model, and at the left while a session is open.
 - It has a heading for each mark, and a session is under the one of its most unresolved part. A dot says that there is something new. What is resolved is folded, and so is what the project remembers, because the sessions need it more often than the person does.
+- A long hold on a row of that page shows the end of its conversation, with its mark and where it stands, over what can be done to it: open it, mark it as seen, rename it, resolve or reopen it, stop it (D250). It is the same conversation as on its page, without the place to write, and what is new there stays new. The project's own conversation has the same.
 - No screen shows what a tool was given. Each tool has its words in `words(for:)`, or the app does not build, and a tap leads to the session or unfolds what was said.
 
 ### Questions

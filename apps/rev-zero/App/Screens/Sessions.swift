@@ -1,4 +1,3 @@
-import PhotosUI
 import RevZeroCore
 import SwiftUI
 
@@ -28,6 +27,7 @@ struct SessionBranches: View {
                     Button { app.open(row.session) } label: { label(row) }
                         .buttonStyle(.plain)
                         .accessibilityHint("Opens the \(team.word.one)")
+                        .previews(row.session, of: team)
                     if row.inside > 0 { fold(row) }
                 }
                 .background(alignment: .leading) { lines(row) }
@@ -138,85 +138,40 @@ struct SessionPage: View {
     let session: TeamMember
     @Environment(AppModel.self) private var app
     @Environment(\.isPanelBeside) private var isPanelBeside
-    @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.dynamicTypeSize) private var typeSize
-    @State private var photos: [PhotosPickerItem] = []
-    @Environment(\.isLow) private var isLow
-    @FocusState private var isTyping: Bool
 
     var body: some View {
-        Talk(parts: parts, team: team) {
-            LiveWork(log: session.log) {
-                Marked {
-                    SessionSymbol(team: team, session: session)
-                } words: {
-                    Text(team.status(of: session)).styled(.words, .back).contentTransition(.opacity)
-                    if let start = session.log?.start, team.isMoving(session) {
-                        Text(start, style: .timer).monospacedDigit().styled(.words, .back)
+        SessionTalk(team: team, session: session)
+            .background(Theme.canvas)
+            .safeAreaBar(edge: .bottom) { // NATIVE: blurs the messages that scroll beneath
+                VStack(spacing: 0) {
+                    // Beside the model the assistant's own bar says it. That it stands still leaves the card free to write in.
+                    if !isPanelBeside, let problem = app.agent.problem, app.agent.wasLeftOpen || !hasComposer {
+                        AgentNote(content: app.agent.wasLeftOpen ? .init(text: "Paused", isProblem: false, whole: problem) : .init(text: problem, isProblem: true), dismiss: app.agent.dismiss)
+                            .background(Theme.card, in: .rect(cornerRadius: Theme.cardRadius))
+                            .padding(.horizontal, Theme.pad).padding(.top, Theme.gap)
+                    }
+                    if session.role == .thread, !app.agent.isPaused, team.state(of: session) == .resolved { closed.padding(.horizontal, Theme.pad).padding(.top, Theme.gap) }
+                    // The same card as everywhere. While the project is paused it says so, also to a worker.
+                    if hasComposer {
+                        AgentBar(placeholder: "Reply in \(session.title)", recipient: .init(team: team, session: session))
+                    } else {
+                        worker.padding(.horizontal, Theme.pad).bottomRow()
                     }
                 }
-                .accessibilityElement(children: .combine)
+                .frame(maxWidth: Theme.barWidth)
             }
-        }
-        .background(Theme.canvas)
-        .safeAreaBar(edge: .bottom) { // NATIVE: blurs the messages that scroll beneath
-            VStack(spacing: 8) {
-                // Beside the model the assistant's own bar says it.
-                if !isPanelBeside, let problem = app.agent.problem {
-                    AgentNote(content: .init(text: problem, isProblem: true), dismiss: app.agent.dismiss)
-                        .background(Theme.card, in: .rect(cornerRadius: Theme.target / 2))
-                }
-                if app.agent.isPaused {
-                    PausedRow()
-                        .background(Theme.card, in: .capsule)
-                        .overlay { Capsule().strokeBorder(Theme.line) }
-                } else if session.role == .thread {
-                    if team.state(of: session) == .resolved { closed }
-                    composer
-                } else {
-                    worker
-                }
+            .modifier(SessionDrawers(isInFront: app.session === session))
+            .onAppear { team.saw(session) }
+            .onDisappear { team.saw(session) }
+            .onChange(of: session.chat.count) { if app.session === session { team.saw(session) } }
+            .onChange(of: app.agent.needsPermission) {
+                // The question is asked on the screen beneath.
+                if $1, !isPanelBeside { app.closeSessions() }
             }
-            .padding(.horizontal, 8)
-            .bottomRow()
-            .frame(maxWidth: Theme.barWidth)
-        }
-        .opensSessions(of: team, in: app)
-        .modifier(SessionDrawers(isInFront: app.session === session))
-        .onAppear { team.saw(session) }
-        .onDisappear { team.saw(session) }
-        .onChange(of: session.chat.count) { if app.session === session { team.saw(session) } }
-        .onChange(of: app.agent.needsPermission) {
-            // The question is asked on the screen beneath.
-            if $1, !isPanelBeside { app.closeSessions() }
-        }
     }
 
-    private var parts: [TalkPart] {
-        let unnamed = team.unnamed(in: session.chat, and: session.log, of: session.id)
-        let heard = team.heard(in: session.chat)
-        var parts: [TalkPart] = []
-        if session.starter != 0 {
-            let path = [app.document?.about.name ?? ""] + team.path(to: session).map(\.title)
-            parts.append(TalkPart(id: .init(message: TalkPart.start, place: .note), content: .note(path.joined(separator: " › "))))
-        }
-        parts += session.chat.flatMap { [TalkPart].message($0, in: team, place: session.id, unnamed: unnamed[$0.id], heard: heard[$0.id], tasks: $0.id == session.tasksPlace ? session.tasks : []) }
-        if let resolver { parts.append(TalkPart(id: .init(message: TalkPart.end, place: .note), content: .note(resolver))) }
-        if team.isAtWork(session.id) {
-            // The list of tasks moves down here with the first change in this turn.
-            parts.add(team.traffic(session.log?.passed, of: session.id), answer: "", isWorking: true, tasks: session.tasksPlace == nil ? session.tasks : [], isMoving: team.isMoving(session))
-        }
-        return parts.joined
-    }
-
-    /// Who said that it is done with.
-    private var resolver: String? {
-        guard session.role == .thread, let aside = session.aside, aside.isResolved else { return nil }
-        return aside.isByPerson == true ? "You resolved this \(team.word.one)" : "\(starter) resolved this \(team.word.one)"
-    }
-
-    /// The name of the one that started it.
-    private var starter: String { session.starter == 0 ? app.document?.about.name ?? "the main conversation" : team.title(of: session.starter) }
+    private var starter: String { team.starter(of: session, in: app) }
 
     private var closed: some View {
         // Beside large words the button would break its own.
@@ -241,6 +196,8 @@ struct SessionPage: View {
         .background(Theme.assistantBubble, in: .rect(cornerRadius: Theme.rowRadius))
     }
 
+    private var hasComposer: Bool { session.role == .thread || app.agent.isPaused }
+
     private var worker: some View {
         HStack(spacing: Theme.gap) {
             Text(team.isAtWork(session.id) ? "\(starter) gives this \(team.word.one) its work. Write there to change it." : "This \(team.word.one) has finished. Write in \(starter) to go on from here.")
@@ -256,70 +213,60 @@ struct SessionPage: View {
         .frame(minHeight: Theme.target)
         .background(Theme.assistantBubble, in: .rect(cornerRadius: Theme.cardRadius))
     }
+}
 
-    private var composer: some View {
-        let shape = RoundedRectangle(cornerRadius: Theme.cardRadius)
-        return VStack(alignment: .leading, spacing: 0) {
-            if !session.draft.pictures.isEmpty, !isLow { PictureStrip(pictures: Bindable(session).draft.pictures) }
-            HStack(alignment: .bottom, spacing: 0) {
-                PhotosPicker(selection: $photos, maxSelectionCount: max(1, room), selectionBehavior: .ordered, matching: .images) { Chip(symbol: "plus") } // NATIVE
-                    .buttonStyle(.plain)
-                    .disabled(room == 0)
-                    .accessibilityLabel("Add pictures")
-                if !session.draft.pictures.isEmpty, isLow { SmallPictureStrip(pictures: Bindable(session).draft.pictures) }
-                TextField("Reply in \(session.title)", text: Bindable(session).draft.words, prompt: Text("Reply in \(session.title)").foregroundStyle(Tone.quiet.color(contrast)), axis: .vertical)
-                    .lineLimit(1...(isLow ? 2 : 5))
-                    .styled(.words)
-                    .surface(.talk)
-                    .focused($isTyping)
-                    .padding(.leading, 8).padding(.vertical, 12)
-                if team.isAtWork(session.id), !isReady {
-                    Button { team.stop(session.id) } label: { Chip(symbol: "stop.fill", isMain: true) }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Stop this \(team.word.one)")
-                } else {
-                    Button(action: send) { Chip(symbol: "arrow.up", isMain: true).opacity(isReady ? 1 : 0.3) }
-                        .buttonStyle(.plain)
-                        .disabled(!isReady)
-                        .accessibilityLabel("Send")
+/// What was said and done in a session. Its page has it with a place to write below, and a long hold on its name shows it alone.
+struct SessionTalk: View {
+    let team: Team
+    let session: TeamMember
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        Talk(parts: parts, team: team) {
+            LiveWork(log: session.log) {
+                Marked {
+                    SessionSymbol(team: team, session: session)
+                } words: {
+                    Text(team.status(of: session)).styled(.words, .back).contentTransition(.opacity)
+                    if let start = session.log?.start, team.isMoving(session) {
+                        Text(start, style: .timer).monospacedDigit().styled(.words, .back)
+                    }
                 }
+                .accessibilityElement(children: .combine)
             }
-            .padding(4)
         }
-        .contentShape(.rect)
-        .onTapGesture { isTyping = true }
-        // CUSTOM: paper and a hairline, as the assistant's own bar.
-        .background(Theme.card, in: shape)
-        .overlay { shape.strokeBorder(Theme.line) }
-        .shadow(color: .black.opacity(0.06), radius: 12, y: 4)
-        .animation(Theme.quick, value: session.draft.pictures)
-        .onChange(of: photos) { addPhotos() }
+        .opensSessions(of: team, in: app)
     }
 
-    private var isReady: Bool { !session.draft.pictures.isEmpty || !session.draft.words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-    private var room: Int { max(0, Attachment.limit - session.draft.pictures.count) }
-
-    private func addPhotos() {
-        let chosen = photos
-        guard !chosen.isEmpty else { return }
-        // The next time it opens with nothing chosen.
-        photos = []
-        Task {
-            for item in chosen {
-                var picture: Attachment?
-                if let data = try? await item.loadTransferable(type: Data.self) { picture = await Attachment.make(from: data) }
-                if let picture { if room > 0 { session.draft.pictures.append(picture) } } else { app.problem = "That picture could not be read." }
-            }
-            isTyping = true
+    private var parts: [TalkPart] {
+        let unnamed = team.unnamed(in: session.chat, and: session.log, of: session.id)
+        let heard = team.heard(in: session.chat)
+        var parts: [TalkPart] = []
+        if session.starter != 0 {
+            let path = [app.document?.about.name ?? ""] + team.path(to: session).map(\.title)
+            parts.append(TalkPart(id: .init(message: TalkPart.start, place: .note), content: .note(path.joined(separator: " › "))))
         }
+        parts += session.chat.flatMap { [TalkPart].message($0, in: team, place: session.id, unnamed: unnamed[$0.id], heard: heard[$0.id], tasks: $0.id == session.tasksPlace ? session.tasks : []) }
+        if let resolver { parts.append(TalkPart(id: .init(message: TalkPart.end, place: .note), content: .note(resolver))) }
+        if team.isAtWork(session.id) {
+            // The list of tasks moves down here with the first change in this turn.
+            parts.add(team.traffic(session.log?.passed, of: session.id), answer: "", isWorking: true, tasks: session.tasksPlace == nil ? session.tasks : [], isMoving: team.isMoving(session))
+        }
+        return parts.joined
     }
 
-    private func send() {
-        guard isReady else { return }
-        let words = session.draft.words.trimmingCharacters(in: .whitespacesAndNewlines)
-        team.say(words.isEmpty ? "Use this picture." : words, pictures: session.draft.pictures, to: session.id)
-        session.draft = Draft()
-        isTyping = false
+    /// Who said that it is done with.
+    private var resolver: String? {
+        guard session.role == .thread, let aside = session.aside, aside.isResolved else { return nil }
+        if aside.isByTime == true { return "Nobody used this \(team.word.one) for a week, so it was resolved" }
+        return aside.isByPerson == true ? "You resolved this \(team.word.one)" : "\(team.starter(of: session, in: app)) resolved this \(team.word.one)"
+    }
+}
+
+private extension Team {
+    /// The name of the one that started it.
+    func starter(of session: TeamMember, in app: AppModel) -> String {
+        session.starter == 0 ? app.document?.about.name ?? "the main conversation" : title(of: session.starter)
     }
 }
 
@@ -347,11 +294,7 @@ private struct SessionTitle: View {
                 Text("\(session.tasks.count { $0.state == .done })/\(session.tasks.count)").styled(.count)
             }
         }
-        .surface(.bar)
-        .padding(.horizontal, 12)
-        .frame(minHeight: Theme.target)
-        .contentShape(.capsule)
-        .glassEffect(.regular.interactive(!session.tasks.isEmpty), in: .capsule) // NATIVE
+        .titlePill(answers: !session.tasks.isEmpty)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
     }
@@ -362,11 +305,8 @@ private struct SessionMenu: View {
     let team: Team
     let session: TeamMember
     @Environment(AppModel.self) private var app
-    @State private var isRenaming = false
-    @State private var name = ""
 
     var body: some View {
-        let state = team.state(of: session)
         Menu("More", systemImage: "ellipsis") { // NATIVE
             Section(session.title) {
                 if !session.tasks.isEmpty {
@@ -377,23 +317,7 @@ private struct SessionMenu: View {
                 }
                 Button("All \(team.word.many)", systemImage: "checklist") { app.showSessions() }
             }
-            Section {
-                Button("Rename", systemImage: "pencil") {
-                    name = session.title
-                    isRenaming = true
-                }
-                if session.role == .thread, state == .idle || state == .waitingOnYou {
-                    Button("Mark as resolved", systemImage: "checkmark") { team.resolve(session.id) }
-                }
-            }
-            if team.isAtWork(session.id) {
-                Button("Stop", systemImage: "stop", role: .destructive) { team.stop(session.id) }
-            }
-        }
-        .alert("Rename \(team.word.one)", isPresented: $isRenaming) {
-            TextField("Name", text: $name)
-            Button("Cancel", role: .cancel) {}
-            Button("Rename") { team.rename(session, to: name) }
+            SessionActions(team: team, session: session)
         }
     }
 }
@@ -406,7 +330,7 @@ struct SessionsSide: View {
     var body: some View {
         SessionsList(team: team, isSide: true)
             .safeAreaBar(edge: .top) { // NATIVE: blurs the rows that scroll beneath
-                PanelHeader(team.word.titles, close: app.closeSessions) {}.topRow()
+                PanelHeader(close: app.closeSessions) { PageTitle(words: team.word.titles) } actions: {}.topRow()
             }
     }
 }
@@ -415,39 +339,47 @@ struct SessionsSide: View {
 struct SessionsColumn: View {
     let team: Team
     @Environment(AppModel.self) private var app
+    /// The keyboard of a phone on its side leaves room for the card to write in and not for the title too.
+    @State private var isTitled = true
 
     var body: some View {
         VStack(spacing: 0) {
-            PanelHeader(close: app.closeSessions) {
-                if let session = app.session {
-                    RoundButton(app.path.count > 1 ? "Back" : "All \(team.word.many)", symbol: "chevron.left") {
-                        app.path.removeLast()
+            if isTitled {
+                PanelHeader(close: app.closeSessions) {
+                    if let session = app.session {
+                        RoundButton(app.path.count > 1 ? "Back" : "All \(team.word.many)", symbol: "chevron.left") {
+                            app.path.removeLast()
+                        }
+                        SessionTitle(team: team, session: session)
+                    } else {
+                        PageTitle(words: team.word.titles)
                     }
-                    SessionTitle(team: team, session: session)
-                } else {
-                    PanelTitle(words: team.word.titles)
+                } actions: {
+                    if let session = app.session {
+                        SessionMenu(team: team, session: session)
+                            .labelStyle(.iconOnly)
+                            .foregroundStyle(.primary)
+                            .frame(width: Theme.target, height: Theme.target)
+                            .glassEffect(.regular.interactive(), in: .circle) // NATIVE: Liquid Glass
+                    }
                 }
-            } actions: {
-                if let session = app.session {
-                    SessionMenu(team: team, session: session)
-                        .labelStyle(.iconOnly)
-                        .foregroundStyle(.primary)
-                        .frame(width: Theme.target, height: Theme.target)
-                        .glassEffect(.regular.interactive(), in: .circle) // NATIVE: Liquid Glass
-                }
+                .padding(.top, 8).padding(.bottom, Theme.gap)
             }
-            .padding(.top, 8).padding(.bottom, Theme.gap)
             if let session = app.session {
                 SessionPage(team: team, session: session).id(ObjectIdentifier(session))
             } else {
                 SessionsList(team: team)
             }
         }
+        // As high as the room it is given, whatever is in it.
+        .frame(minHeight: 0, maxHeight: .infinity)
+        .onGeometryChange(for: Bool.self) { $0.size.height >= Theme.talk.titled } action: { isTitled = $0 }
     }
 }
 
 /// The same as screens of their own, where there is no room beside the model: the page of all sessions on top of the project,
-/// and a session on top of the page. One that another session started lies on top of that one, so the way back leads up.
+/// or a session in its place, so the way back from a session leads to the project (D249). One that another session started lies
+/// on top of that one, so the way back leads up.
 ///
 /// The stack is told of all of them at once (`AppModel.sessionScreens`). So a jump past some of them is one slide, and they still
 /// lie beneath.
@@ -457,41 +389,77 @@ struct SessionScreens: ViewModifier {
     func body(content: Content) -> some View {
         content.navigationDestination(for: SessionPlace.self) { place in // NATIVE
             if let team = app.agent.team {
-                if let session = place.session {
-                    SessionPage(team: team, session: session)
-                        .navigationTitle(session.title)
-                        .navigationBarTitleDisplayMode(.inline)
-                        .toolbar {
-                            ToolbarItem(placement: .principal) { SessionTitle(team: team, session: session).environment(app) }
-                            ToolbarItem(placement: .topBarTrailing) { SessionMenu(team: team, session: session).environment(app) }
-                        }
-                } else {
-                    SessionsList(team: team)
-                        .background(Theme.canvas)
-                        .navigationTitle(team.word.titles)
-                        .navigationBarTitleDisplayMode(.large)
-                }
+                SessionScreen(team: team, depth: place.depth, session: app.path.indices.contains(place.depth) ? app.path[place.depth] : nil)
             }
         }
     }
 }
 
-/// A screen on top of the project: one session, or the page of all of them.
-nonisolated struct SessionPlace: Hashable {
-    var session: TeamMember?
+/// One of those screens: a session, or the page of all of them.
+private struct SessionScreen: View {
+    let team: Team
+    let depth: Int
+    /// What is shown. It stays while the screen slides away, when the app has already forgotten it.
+    @State private var session: TeamMember?
+    @Environment(AppModel.self) private var app
+    @Environment(\.accessibilityReduceMotion) private var isStill
 
-    static func == (one: Self, other: Self) -> Bool { one.session === other.session }
-    func hash(into hasher: inout Hasher) { hasher.combine(session.map(ObjectIdentifier.init)) }
+    init(team: Team, depth: Int, session: TeamMember?) {
+        (self.team, self.depth) = (team, depth)
+        _session = State(initialValue: session)
+    }
+
+    var body: some View {
+        // CUSTOM: the stack slides only what lies on top of a screen, and shows what takes its place without any motion.
+        ZStack {
+            if let session {
+                SessionPage(team: team, session: session)
+                    .id(ObjectIdentifier(session))
+                    .transition(isStill ? .opacity : .asymmetric(insertion: .move(edge: .trailing), removal: .opacity))
+                    .zIndex(1)
+            } else {
+                SessionsList(team: team)
+                    .background(Theme.canvas)
+                    .transition(.opacity)
+            }
+        }
+        .navigationTitle(session?.title ?? team.word.titles)
+        .navigationBarTitleDisplayMode(.inline)
+        // Here and not on the two pages: while one takes the other's place both are there, and the bar has one title.
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                Group { if let session { SessionTitle(team: team, session: session) } else { PageTitle(words: team.word.titles) } }.environment(app)
+            }
+            if let session {
+                ToolbarItem(placement: .topBarTrailing) { SessionMenu(team: team, session: session).environment(app) }
+            }
+        }
+        .onChange(of: app.path.map(ObjectIdentifier.init)) {
+            // The person went back from it.
+            guard app.sessionScreens.indices.contains(depth) else { return }
+            // Beneath another screen nobody sees it change.
+            withAnimation(depth == app.sessionScreens.count - 1 ? Theme.slide : nil) { session = app.path.isEmpty ? nil : app.path[depth] }
+        }
+    }
+}
+
+/// A screen on top of the project, by how many lie beneath it. What it shows is in `AppModel.path`.
+nonisolated struct SessionPlace: Hashable {
+    let depth: Int
 }
 
 extension AppModel {
     /// The screens on top of the project, the last one in front.
     var sessionScreens: [SessionPlace] {
-        get { document == nil || agent.team == nil || !isAtSessions ? [] : [SessionPlace()] + path.map { SessionPlace(session: $0) } }
+        get {
+            guard document != nil, agent.team != nil, isAtSessions else { return [] }
+            // The page of all sessions is never beneath one of them.
+            return (0..<max(path.count, 1)).map { SessionPlace(depth: $0) }
+        }
         set {
             // The person went back.
             guard newValue != sessionScreens else { return }
-            if newValue.isEmpty { closeSessions() } else { path = newValue.compactMap(\.session) }
+            if newValue.isEmpty { closeSessions() } else { path = Array(path.prefix(newValue.count)) }
         }
     }
 }

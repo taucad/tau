@@ -11,7 +11,7 @@ use std::io::Cursor;
 use std::sync::Arc;
 
 use openrscad_geom::{Kernel as _, Mesh};
-use openusd::gf::{Mat4d, Vec2f, Vec3d, Vec3f, vec2f, vec3f};
+use openusd::gf::{Mat4d, Quatd, Quatf, Vec2f, Vec3d, Vec3f, quatd, vec2f, vec3f};
 use openusd::sdf::{self, ChildrenKey, Data, LayerOffset, ListOp, Path, Reference, SpecType, Specifier};
 use openusd::tf::Token;
 use openusd::usd::{PrimPredicate, Stage};
@@ -25,12 +25,14 @@ use super::{Space, failed, joints, look, open_set};
 use crate::engine::{EngineError, ExportFormat};
 use crate::inspect::{Clash, Measured, MeasuredPart, Place, Point, Surface};
 use crate::kernel::{Part, Plan, Region, ShapeKey, Stop, no_exact_surfaces};
+use crate::materials;
 use crate::matrix::Matrix;
 use crate::memo::{Memo, Steps};
 use crate::mesh::PartMesh;
 use crate::parts::DisplayMode;
 use crate::reads::{Digest, Files, Planner, Recorder};
 use crate::source::ParameterOverride;
+use crate::world::names;
 
 /// The assembly written around a model that is not one.
 const WRAPPER: &str = "#export.usda";
@@ -598,9 +600,17 @@ impl Writer<'_> {
                 let binding = path.append_property(name).ok()?;
                 if let Some(Value::PathListOp(targets)) = self.data.spec(&binding).and_then(|spec| spec.get("targetPaths")) {
                     let material = targets.explicit_items().first().or(targets.prepended_items().first())?;
-                    let density = material.append_property("physics:density").ok()?;
-                    return match self.data.spec(&density)?.get("default")? {
-                        Value::Float(density) if *density > 0.0 => Some(f64::from(*density)),
+                    let value = |name: &str| {
+                        let path = material.append_property(name).ok()?;
+                        self.data.spec(&path)?.get("default").cloned()
+                    };
+                    return match (value("physics:density"), value(materials::usd::ID)) {
+                        (Some(Value::Float(density)), _) if density > 0.0 => Some(f64::from(density)),
+                        // The table has it for a cubic metre.
+                        (_, Some(Value::String(id))) => {
+                            let cubic_millimetre = self.spaces.from_ours(prim).determinant().abs();
+                            materials::material(&id).map(|known| known.density * 1e-9 / cubic_millimetre)
+                        }
                         _ => None,
                     };
                 }
@@ -783,6 +793,40 @@ impl Writer<'_> {
                 spec.add("default", Value::Vec3f(vec3f(x, z, -y)));
             }
         }
+        self.turn_ground()
+    }
+
+    /// A joint between a part and the ground says where it is in the world, which now has another way up.
+    fn turn_ground(&mut self) -> Result<(), EngineError> {
+        let kind = |name: &Token| name.starts_with("Physics") && name.ends_with("Joint");
+        let joints = self.data.iter().filter(|(_, spec)| matches!(spec.get("typeName"), Some(Value::Token(name)) if kind(name)));
+        let joints: Vec<Path> = joints.map(|(path, _)| path.clone()).collect();
+        for joint in joints {
+            for side in names::SIDES {
+                let known = |name: &str| self.data.spec(&joint.append_property(name).ok()?);
+                let is_on_ground = match known(side.body).and_then(|spec| spec.get("targetPaths")) {
+                    Some(Value::PathListOp(targets)) => {
+                        targets.explicit_items().is_empty() && targets.prepended_items().is_empty()
+                    }
+                    _ => true,
+                };
+                if !is_on_ground {
+                    continue;
+                }
+                let [x, y, z] = match known(side.at).and_then(|spec| spec.get("default")) {
+                    Some(Value::Vec3f(at)) => <[f32; 3]>::from(*at),
+                    _ => [0.0; 3],
+                };
+                let turn = match known(side.turn).and_then(|spec| spec.get("default")) {
+                    Some(Value::Quatf(turn)) => *turn,
+                    _ => Quatf::IDENTITY,
+                };
+                let half = std::f64::consts::FRAC_1_SQRT_2;
+                let turn = (quatd(half, -half, 0.0, 0.0) * Quatd::from(turn)).to_f32();
+                self.attribute(&joint, side.at, "point3f", Value::Vec3f(vec3f(x, z, -y)))?;
+                self.attribute(&joint, side.turn, "quatf", Value::Quatf(turn))?;
+            }
+        }
         Ok(())
     }
 
@@ -811,6 +855,14 @@ impl Writer<'_> {
 /// Whether a region is of the model. A faint one only shows what is around it, also inside a cut body.
 fn is_solid(region: &Region) -> bool {
     region.mode != DisplayMode::Background
+}
+
+/// All of a shape that is of the model, as one surface.
+pub(super) fn whole(regions: &[Region]) -> Mesh {
+    regions.iter().filter(|region| is_solid(region)).fold(Mesh::new(), |mut all, region| {
+        append(&mut all, solid(&region.mesh));
+        all
+    })
 }
 
 /// The surfaces of the parts, each shape built once.

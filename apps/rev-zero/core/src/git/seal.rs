@@ -53,6 +53,14 @@ impl Versions {
         Ok(Some(Unsealed { version: head.0.to_vec(), covers: covers.0.to_vec(), before: before.map(|id| id.0.to_vec()) }))
     }
 
+    /// What a link calls the newest version: its name in SHA-256. `None` until the cloud has it, because nobody could open
+    /// the link before.
+    pub fn link_name(&self) -> Result<Option<String>, HistoryError> {
+        let Some(head) = self.repository.head()?.filter(|head| self.repository.cloud().is_ok_and(|cloud| cloud == Some(*head))) else { return Ok(None) };
+        let name = self.names.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).name(&self.repository, head)?;
+        Ok(Some(name.to_string()))
+    }
+
     /// Keep a signed seal as the device's newest.
     pub fn seal(&self, device: &str, seal: &[u8]) -> Result<(), HistoryError> {
         let place = place(device)?;
@@ -87,6 +95,20 @@ impl Versions {
     pub fn seal_sent(&self, device: &str, seal: &str) -> Result<(), HistoryError> {
         place(device)?;
         self.repository.set(&format!("{THERE}{device}"), super::wire::id(seal)?)
+    }
+
+    /// Learn from the cloud's list of branches (`info/refs?service=git-upload-pack`) which of this device's seals it has.
+    /// It may have taken one whose answer was lost, and then refuses the next until that one names it. Returns whether
+    /// this device knew of another one, or none.
+    pub fn seal_found(&self, device: &str, answer: &[u8]) -> Result<bool, HistoryError> {
+        let there = format!("{THERE}{device}");
+        let Some(seal) = super::wire::listed(answer, &place(device)?)? else { return Ok(false) };
+        // Only one that was made here has the next ones after it.
+        if self.repository.reference(&there)? == Some(seal) || self.repository.read(&seal)?.is_none() {
+            return Ok(false);
+        }
+        self.repository.set(&there, seal)?;
+        Ok(true)
     }
 }
 

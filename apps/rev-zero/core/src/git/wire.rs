@@ -49,15 +49,12 @@ impl Versions {
 
     /// A request for the cloud's newest version and what this device lacks of it, for `git-upload-pack`. `newest` is from
     /// `read_newest`.
-    pub fn ask(&self, newest: &str) -> Result<Vec<u8>, HistoryError> {
-        let mut body = line(&format!("want {} thin-pack side-band-64k no-progress ofs-delta agent=rev0", id(newest)?));
-        body.extend_from_slice(FLUSH.as_bytes());
-        for have in self.repository.cloud()?.into_iter().chain(self.repository.head()?) {
-            body.extend(line(&format!("have {have}")));
-        }
-        body.extend(line("done"));
-        Ok(body)
-    }
+    pub fn ask(&self, newest: &str) -> Result<Vec<u8>, HistoryError> { self.asking(&format!("want {}", id(newest)?)) }
+
+    /// The same without knowing which version is the newest, which saves the question. The answer is for `read_newest` and
+    /// `take_in`. Only Tau's own server knows this request. Another one answers with an error, and the cloud is asked in
+    /// Git's way.
+    pub fn ask_newest(&self) -> Result<Vec<u8>, HistoryError> { self.asking(&format!("want-ref {BRANCH}")) }
 
     /// Check and keep what came, and remember it as the cloud's newest version. Nothing is kept of an answer that is not whole.
     pub fn take_in(&self, newest: &str, answer: &[u8]) -> Result<(), HistoryError> {
@@ -93,6 +90,16 @@ impl Versions {
 }
 
 impl Versions {
+    fn asking(&self, what: &str) -> Result<Vec<u8>, HistoryError> {
+        let mut body = line(&format!("{what} thin-pack side-band-64k no-progress ofs-delta agent=rev0"));
+        body.extend_from_slice(FLUSH.as_bytes());
+        for have in self.repository.cloud()?.into_iter().chain(self.repository.head()?) {
+            body.extend(line(&format!("have {have}")));
+        }
+        body.extend(line("done"));
+        Ok(body)
+    }
+
     /// A push of `new` in place of `old`, to a server that has all of `there` too.
     pub(super) fn request(&self, new: ObjectId, old: Option<ObjectId>, there: &[ObjectId], branch: &str) -> Result<Sending, HistoryError> {
         let haves: Vec<ObjectId> = old.iter().chain(there).copied().collect();
@@ -117,6 +124,11 @@ impl Versions {
 /// The cloud's newest version, from its list of branches (`info/refs?service=git-upload-pack`). `None` when there is none yet.
 #[uniffi::export]
 pub fn read_newest(answer: &[u8]) -> Result<Option<String>, HistoryError> {
+    Ok(listed(answer, BRANCH)?.map(|version| version.to_string()))
+}
+
+/// Where a list of branches has this one.
+pub(super) fn listed(answer: &[u8], wanted: &str) -> Result<Option<ObjectId>, HistoryError> {
     for line in lines(answer) {
         let line = text(line?)?;
         if let Some(words) = line.strip_prefix("ERR ") {
@@ -124,9 +136,9 @@ pub fn read_newest(answer: &[u8]) -> Result<Option<String>, HistoryError> {
         }
         // What the server can do is after the first branch.
         if let Some((name, branch)) = line.split('\0').next().and_then(|line| line.split_once(' '))
-            && branch == BRANCH
+            && branch == wanted
         {
-            return Ok(Some(id(name)?.to_string()));
+            return Ok(Some(id(name)?));
         }
     }
     Ok(None)
@@ -187,6 +199,8 @@ fn pack_in(answer: &[u8]) -> Result<Vec<u8>, HistoryError> {
             // Before the pack: which version both have, if any.
             _ => match text(line)? {
                 words if words == "NAK" || words.starts_with("ACK ") => {}
+                // The branch that was asked for by its name.
+                words if words.split_once(' ').is_some_and(|(_, branch)| branch == BRANCH) => {}
                 words => return Err(HistoryError::Damaged(words.to_owned())),
             },
         }

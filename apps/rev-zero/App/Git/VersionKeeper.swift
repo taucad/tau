@@ -48,6 +48,8 @@ final class VersionKeeper {
     /// Kept because it knows which files it has read.
     @ObservationIgnored private var versions: Versions?
     @ObservationIgnored private var place: (any VersionPlace)?
+    /// The cloud took no version of this device, most likely because it has a newer one.
+    @ObservationIgnored private var wasRefused = false
     /// The project is not open any more. What it has is still sent, but its files are left alone: it may be open again.
     @ObservationIgnored private var isClosed = false
     @ObservationIgnored private var edits = 0
@@ -149,6 +151,29 @@ final class VersionKeeper {
         await run(sends: true)
     }
 
+    /// What a link calls the project as it is now, once every change is sent. `nil` when some are not.
+    func linkName() async -> String? {
+        await record()
+        await run(sends: true)
+        guard edits == saved, let versions else { return nil }
+        return try? await store.linkName(versions)
+    }
+
+    /// Bring in what others changed in a repository elsewhere. Every device of the person hears of it like of any version.
+    /// Returns whether both had changed the same, so that the person is asked.
+    func bring(_ news: Elsewhere) async throws -> Bool {
+        await record()
+        let before = running
+        let next = Task {
+            await before?.value
+            return try await take(news)
+        }
+        running = Task { _ = await next.result }
+        let asks = try await next.value
+        if place != nil { Task { await run(sends: true) } }
+        return asks
+    }
+
     /// The project is closed.
     func stop() {
         isClosed = true
@@ -235,6 +260,29 @@ final class VersionKeeper {
         }
     }
 
+    private func take(_ news: Elsewhere) async throws -> Bool {
+        try await open()
+        // What an earlier stop left is finished first, and what somebody is in the middle of is left alone.
+        while try await step(sends: false) {}
+        guard let versions, !isClosed, !isBusy(), saves == 0, edits == saved else { throw GitHubProjectError.busy }
+        var isWhole = false
+        if let (project, files) = try await store.together(news, in: versions, by: author()) { isWhole = await !works(project, files) }
+        guard !isClosed, !isBusy(), saves == 0, edits == saved else { throw GitHubProjectError.busy }
+        let bringing = Task {
+            defer { self.bringing = nil }
+            let clashes = try await store.bring(news, in: versions, by: author(), signing: signer(), whole: isWhole)
+            await onLanded()
+            return clashes
+        }
+        self.bringing = Task { _ = try await bringing.value }
+        let clashes = try await bringing.value
+        // What comes next follows from what is on the disk now, as when the project was opened.
+        work = nil
+        try await open()
+        recorded()
+        return clashes > 0 && question != nil
+    }
+
     private func exchange(with place: any VersionPlace, _ versions: Versions, _ work: Work) async -> Bool {
         let isSending = work.now() == .send
         _ = work.after(event: isSending ? .sendStarted : .fetchStarted)
@@ -269,12 +317,15 @@ final class VersionKeeper {
             return .sendDone
         case .refused(let words):
             log.notice("Not taken: \(words, privacy: .public)")
+            wasRefused = true
             return .sendRefused
         }
     }
 
     private func fetch(from place: any VersionPlace, _ versions: Versions) async throws -> WorkEvent {
-        guard try await versions.fetch(from: place) else { return .fetchedNothing }
+        let hasNews = wasRefused
+        wasRefused = false
+        guard try await versions.fetch(from: place, hasNews: hasNews) else { return .fetchedNothing }
         return try await Self.work { try versions.isBehind() } ? .fetchedNewer : .fetchedNothing
     }
 
@@ -347,6 +398,10 @@ final class VersionKeeper {
             switch try readSent(answer: answer) {
             case .done: try versions.sealSent(device: device, seal: sending.version)
             case .refused(let words):
+                // It may have taken an earlier seal whose answer was lost. This one then goes after that.
+                if let branches = try await place.ask(.upload, nil), try await Self.work({ try versions.sealFound(device: device, answer: branches) }) {
+                    return await sendNewestSeal()
+                }
                 log.notice("No seals there: \(words, privacy: .public)")
                 seals = nil
             }
@@ -397,8 +452,18 @@ extension VersionAuthor {
 }
 
 nonisolated extension Versions {
+    /// Get the cloud's newest version and what it needs with one request, which only Tau's own server knows.
+    @concurrent private func fetchAtOnce(from place: any VersionPlace) async throws -> Bool {
+        guard let answer = try await place.ask(.upload, askNewest()), let newest = try readNewest(answer: answer) else { return false }
+        if try !has(version: newest) { try takeIn(newest: newest, answer: answer) }
+        return true
+    }
+
     /// Get the cloud's newest version and what it needs. Returns whether there is one.
-    @concurrent func fetch(from place: any VersionPlace) async throws -> Bool {
+    /// `hasNews` says that it is probably not here yet: it then comes with the first answer.
+    @concurrent func fetch(from place: any VersionPlace, hasNews: Bool = false) async throws -> Bool {
+        // A server that does not know this request answers with an error. It is asked in Git's way, as after any other failure.
+        if hasNews, (try? await fetchAtOnce(from: place)) == true { return true }
         guard let answer = try await place.ask(.upload, nil), let newest = try readNewest(answer: answer) else { return false }
         if try !has(version: newest) {
             guard let pack = try await place.ask(.upload, ask(newest: newest)) else { return false }
@@ -439,9 +504,20 @@ extension ProjectStore {
         return try versions.land()
     }
 
+    /// The same with what others changed in a repository elsewhere. Returns how many changes of this device are asked about.
+    func bring(_ news: Elsewhere, in versions: Versions, by author: VersionAuthor, signing signer: VersionSigner, whole: Bool) throws -> Int {
+        guard try !versions.isLanding(), try versions.prepare(author: author, now: Self.now, answers: nil) == nil else { throw GitHubProjectError.busy }
+        guard case .merge(let content, let clashes) = try versions.meetElsewhere(news: news, whole: whole, author: author, now: Self.now) else { return 0 }
+        try versions.note(merge: signer.sign(content))
+        _ = try versions.land()
+        return clashes.count
+    }
+
     /// The project as `bring` would make it, if that is something no device has seen yet.
-    func together(in versions: Versions, by author: VersionAuthor) throws -> (Project, [ProjectFile])? {
-        guard try !versions.isLanding(), case .merge(let content, _) = try versions.meet(whole: false, author: author, now: Self.now) else { return nil }
+    func together(_ news: Elsewhere? = nil, in versions: Versions, by author: VersionAuthor) throws -> (Project, [ProjectFile])? {
+        guard try !versions.isLanding() else { return nil }
+        let meeting = try news.map { try versions.meetElsewhere(news: $0, whole: false, author: author, now: Self.now) } ?? versions.meet(whole: false, author: author, now: Self.now)
+        guard case .merge(let content, _) = meeting else { return nil }
         return try with(versions.wouldChange(content: content), in: URL(filePath: versions.folder(), directoryHint: .isDirectory))
     }
 
@@ -478,6 +554,12 @@ extension ProjectStore {
         do { _ = try Versions(folder: folder).land() } catch { log.error("Not finished: \(error, privacy: .public)") }
     }
 
+    /// What a link calls a project that is not open.
+    func linkName(of id: UUID) throws -> String? { has(id) ? try linkName(versions(of: id)) : nil }
+
+    /// `nil` as well while something is in the files that no version has.
+    func linkName(_ versions: Versions) throws -> String? { try hasChanges(versions) ? nil : versions.linkName() }
+
     /// The project and its files as they are on the disk.
     func again(_ id: UUID) throws -> (Project, [ProjectFile]) {
         let project = try ProjectParts.read(folder(id))
@@ -501,7 +583,7 @@ extension ProjectStore {
     nonisolated func download(_ project: CloudProject, from place: any VersionPlace, of account: String) async throws -> Project {
         guard await !has(project.here) else { return try await again(project.here).0 }
         let versions = try await versions(of: project.here)
-        guard try await versions.fetch(from: place) else { throw DownloadError.empty }
+        guard try await versions.fetch(from: place, hasNews: true) else { throw DownloadError.empty }
         return try await arrive(project, versions, of: account)
     }
 

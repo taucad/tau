@@ -17,12 +17,20 @@
 mod cubes;
 #[path = "../../src/lines.rs"]
 mod lines;
+#[path = "../../src/materials/mod.rs"]
+mod materials;
 #[path = "../../src/measure.rs"]
 mod measure;
+#[path = "../../physics/src/rules.rs"]
+mod physics_rules;
 #[path = "../../src/protocol/mod.rs"]
 mod protocol;
+#[path = "../../examples/physics/verdict.rs"]
+mod verdict;
 #[path = "../../src/reuse.rs"]
 mod reuse;
+#[path = "../../src/solids/rules.rs"]
+mod solids;
 
 mod adjust;
 #[cfg(feature = "agents")]
@@ -47,17 +55,24 @@ mod glow;
 mod install;
 mod kernel;
 mod link;
+mod linkage;
+mod listing;
 mod send;
 mod lines_proofs;
+mod materials_proofs;
 mod measure_proofs;
 mod memory;
 mod merging;
+mod notice;
 mod offer;
 mod partners;
+mod physics;
 mod question;
 mod model_memory;
 mod placing;
+mod recall;
 mod refusal;
+mod remember;
 mod replay;
 mod reuse_proofs;
 mod room;
@@ -68,13 +83,19 @@ mod sessions;
 mod shade;
 mod sharpness;
 mod sign_in;
+mod solids_proofs;
 mod spacing;
 mod spin;
 mod storage;
+mod study;
 mod style;
 mod table;
 mod talk;
+mod tap;
+mod tendons;
+mod trial;
 mod turns;
+mod verdict_proofs;
 mod visit;
 
 fn any_below(limit: usize) -> usize {

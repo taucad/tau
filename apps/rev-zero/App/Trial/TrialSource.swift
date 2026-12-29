@@ -1,0 +1,41 @@
+import Foundation
+import RevZeroCore
+import simd
+
+/// Where everything is at one moment of a trial.
+nonisolated struct TrialFrame: Sendable {
+    /// For each part of the drawing, in its order, where it stands: from its own millimetres to those of the scene.
+    var places: [simd_float4x4]
+    /// How hard the finger pulls, in newtons.
+    var force: Double?
+    /// Nothing moves any more.
+    var isStill = false
+}
+
+/// A finger on a part.
+nonisolated struct TrialHand: Sendable {
+    /// Its place in the drawing's list of parts.
+    var part: Int
+    /// Where it took hold, in the part's own millimetres.
+    var point: SIMD3<Float>
+    /// Where the finger wants that point, in those of the scene.
+    var target: SIMD3<Float>
+}
+
+/// What the parts can do, known before the first frame.
+nonisolated struct TrialReading: Sendable {
+    /// For each part, whether a finger can move it.
+    var isLoose: [Bool]
+}
+
+/// What makes the frames, off the main thread. Each run has its own, which goes when the run ends.
+nonisolated protocol TrialSource: Sendable {
+    /// Read the model. It throws a sentence for people when it cannot be tried.
+    func read(_ scene: ModelScene) async throws -> TrialReading
+    /// Go on by one frame, `TRIAL_FRAME` in the core. It throws when it has lost its way.
+    func next() async throws -> TrialFrame
+    /// Pull with this hand from now on, or let go.
+    func hold(_ hand: TrialHand?) async
+    /// What the scene has to be told to look like this frame.
+    func kept(in frame: TrialFrame) async -> TrialKept
+}

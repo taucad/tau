@@ -131,24 +131,26 @@ final class GitHubProjects {
         do {
             if app.document?.id == id { await app.document?.saveNow() }
             for session in app.behind where session.document?.id == id { await session.document?.saveNow() }
-            guard let project = app.filed(id) else { return }
-            let changed = ChangedProject(
-                name: project.name, files: try await app.store.files(of: project), entry: project.start,
-                isEntryNew: project.start != source.entry, overrides: project.overrides
-            )
-            outcomes[id] = try await send(changed, to: &source) { source in await app.note(id) { $0.source = source } }
+            outcomes[id] = try await send(id, to: &source, in: app)
         } catch {
             log.notice("Changes were not sent: \(error, privacy: .public)")
             outcomes[id] = Self.words(for: error)
         }
     }
 
-    /// Returns what to say about it. `keep` writes down where things stand before and after each try.
-    private func send(_ project: ChangedProject, to source: inout GitHubSource, keep: (GitHubSource) async -> Void) async throws -> String {
+    /// Returns what to say about it. Where things stand is written down before and after each try.
+    private func send(_ id: UUID, to source: inout GitHubSource, in app: AppModel) async throws -> String {
+        let keep = { (source: GitHubSource) in
+            await app.note(id) {
+                $0.source = source
+                // The person may have chosen another branch for the next time.
+                $0.source?.sendsToMain = app.project(id)?.source?.sendsToMain
+            }
+        }
         let token: GitHubVersion.Token = { [source] in try await self.token(for: source.repository, by: source.connection, operation: "write") }
         // By its number, because it may have another name by now.
         let place = try await GitHubVersion.find("\(source.repository)", token: token)
-        var hasArrived = false
+        var hasArrived = false, hasBrought = false
         let connection = source.connection
         async let mark = signer(connection)
         for _ in 0..<4 {
@@ -157,7 +159,7 @@ final class GitHubProjects {
             let names = branches.others.map(\.name)
             let attempt = source.attempt.flatMap { ($0.name == source.main.name) == isShared ? $0 : nil }
             let known = isShared ? source.main : source.own
-            let name = known?.name ?? attempt?.name ?? ownBranch(project: project.name, taken: names)
+            let name = known?.name ?? attempt?.name ?? ownBranch(project: app.filed(id)?.name ?? "", taken: names)
             let tip = branches.others.first { $0.name == name }?.version
             let step = sendStep(branch: BranchFacts(
                 isThere: tip != nil, isShared: isShared, isKnown: known != nil,
@@ -165,31 +167,50 @@ final class GitHubProjects {
             ))
             switch step {
             case .changed: throw GitHubProjectError.changed(name)
+            case .bring:
+                guard let tip, let stand = known?.version else { throw GitHubProjectError.changed(name) }
+                let news = try await Self.news(on: name, from: stand, to: tip, for: source, at: place)
+                let asks = try await app.bring(news, into: id)
+                // Only now: whatever stops before is done again.
+                source.bring(name, at: tip, startingIn: news.now.start)
+                await keep(source)
+                hasBrought = true
+                guard !asks else { return "Somebody else changed the same things on \(name). The project shows theirs now and asks which to keep. Nothing was sent yet." }
+                continue
             case .gone: throw GitHubProjectError.gone(name)
             case .rename:
                 (source.own, source.attempt) = (nil, nil)
                 continue
             case .arrived:
-                source.settle(name, at: tip ?? source.version)
+                source.settle(name, at: tip ?? source.version, isNew: tip != source.version)
                 await keep(source)
                 hasArrived = true
                 continue
             case .create, .move: break
             }
 
-            let change = try await Self.make(project, from: source, at: place, signer: await mark)
+            // As it is now, with what was brought in.
+            guard let project = app.filed(id) else { throw GitHubProjectError.unsettled }
+            let changed = ChangedProject(
+                name: project.name, files: try await app.store.files(of: project), entry: project.start,
+                isEntryNew: project.start != source.entry, overrides: project.overrides
+            )
+            let change = try await Self.make(changed, from: source, onto: tip, at: place, signer: await mark)
             let version = change?.version ?? source.version
             // The branch may still lack what went to the other one before.
-            guard change != nil || (tip != nil && tip != version) else { return hasArrived ? source.sentWords(name) : "The repository has all of it already." }
+            guard change != nil || (tip != nil && tip != version) else {
+                if hasBrought { return "The project has what changed on \(name) now. There was nothing of yours to send." }
+                return hasArrived ? source.sentWords(name) : "The repository has all of it already."
+            }
             source.attempt = GitHubSource.Stand(name: name, version: version)
             await keep(source)
             let request = try pushRequest(branch: name, from: tip, to: version, change: change?.pack)
             switch try readPush(answer: try await place.answer(to: request, from: "git-receive-pack")) {
             case .moved:
-                source.settle(name, at: version)
-                source.entry = project.entry
+                source.settle(name, at: version, isNew: change != nil)
+                source.entry = changed.entry
                 await keep(source)
-                return source.sentWords(name)
+                return hasBrought ? "\(source.sentWords(name)) What others changed there is in the project now." : source.sentWords(name)
             // Look again at what is there now.
             case .late: continue
             case .refused(let reason): throw GitHubProjectError.refused(reason)
@@ -198,7 +219,21 @@ final class GitHubProjects {
         throw GitHubProjectError.unsettled
     }
 
-    @concurrent private nonisolated static func make(_ project: ChangedProject, from source: GitHubSource, at place: GitHubVersion, signer: GitHubKeys.Signer?) async throws -> PreparedChange? {
+    /// What others changed on a branch since the version that the project's work contains.
+    @concurrent private nonisolated static func news(on name: String, from stand: String, to tip: String, for source: GitHubSource, at place: GitHubVersion) async throws -> Elsewhere {
+        let found = { @Sendable (version: String) async throws -> Found in
+            let reader = try await place.read(version, folder: source.folder)
+            if let finding = reader.tree()?.findings.first { throw GitHubProjectError.obstructed(finding) }
+            guard let start = try reader.start(picked: source.picked).entry else { throw GitHubProjectError.lost(name) }
+            return Found(files: try reader.files(), start: start)
+        }
+        async let before = found(stand)
+        async let now = found(tip)
+        async let sent = source.version == stand ? nil : found(source.version)
+        return try await Elsewhere(before: before, now: now, sent: sent)
+    }
+
+    @concurrent private nonisolated static func make(_ project: ChangedProject, from source: GitHubSource, onto tip: String?, at place: GitHubVersion, signer: GitHubKeys.Signer?) async throws -> PreparedChange? {
         let maker = try ChangeMaker(version: source.version, folder: source.folder)
         while let request = maker.request() {
             try maker.receive(answer: try await place.answer(to: request))
@@ -206,7 +241,7 @@ final class GitHubProjects {
         let author = ChangeAuthor(
             name: signer?.name ?? source.login, mail: signer?.mail ?? source.mail, time: UInt64(max(0, Date.now.timeIntervalSince1970)), zone: Int16(clamping: TimeZone.current.secondsFromGMT() / 60)
         )
-        guard let change = try maker.make(project: project, author: author, message: "Change \(project.name)\n\nSent from Rev0.\n") else { return nil }
+        guard let change = try maker.make(project: project, also: source.also, at: tip, author: author, message: "Change \(project.name)\n\nSent from Rev0.\n") else { return nil }
         let content = change.content()
         // Sending never waits on the signature: without one GitHub only shows no mark.
         return try change.finish(content: (try? signer?.sign(content)) ?? content)
@@ -290,8 +325,10 @@ nonisolated struct GitHubSource: Codable, Hashable, Sendable {
     var picked: String?
     /// The file the model starts in, as the repository has it.
     var entry: String
-    /// What the next change is made from: the version that was opened, or the last one that was sent.
+    /// What the next change is made from: the version that was opened, brought in or sent last.
     var version: String
+    /// Another version that the project's work contains and `version` may not. The next change names both.
+    var also: String?
     var main: Stand
     /// Rev0's own branch, once there is one.
     var own: Stand?
@@ -313,12 +350,27 @@ nonisolated struct GitHubSource: Codable, Hashable, Sendable {
     /// Opens the version that was opened or sent last, for whoever may see the repository. Nothing where the person had
     /// to pick the model, because a link names a folder and not a file in it.
     var link: URL? {
-        guard picked == nil, let path = versionLinkPath(link: VersionLink(repository: "\(repository)", version: version, folder: folder)) else { return nil }
+        guard picked == nil, let path = versionLinkPath(link: VersionLink(host: .gitHub, repository: "\(repository)", version: version, folder: folder)) else { return nil }
         return URL(string: path, relativeTo: Configuration.web)?.absoluteURL
     }
 
-    mutating func settle(_ branch: String, at version: String) {
+    /// The branch is at that version, which the project sent. `isNew` when it was made for this, and so names `also`.
+    mutating func settle(_ branch: String, at version: String, isNew: Bool) {
         self.version = version
+        if isNew { also = nil }
+        stand(on: branch, at: version)
+    }
+
+    /// The project has what others changed on a branch up to that version.
+    mutating func bring(_ branch: String, at version: String, startingIn entry: String) {
+        let known = branch == main.name ? main.version : own?.version ?? self.version
+        let ground = groundAfterBringing(ground: ChangeGround(version: self.version, also: also), stand: known, news: version)
+        (self.version, also) = (ground.version, ground.also)
+        self.entry = entry
+        stand(on: branch, at: version)
+    }
+
+    private mutating func stand(on branch: String, at version: String) {
         attempt = nil
         if branch == main.name { main.version = version } else { own = Stand(name: branch, version: version) }
     }
@@ -334,13 +386,15 @@ nonisolated extension RepositoryModel {
 }
 
 nonisolated enum GitHubProjectError: LocalizedError {
-    case empty, noModels, obstructed(VersionFinding), changed(String), gone(String), refused(String), unsettled
+    case empty, noModels, obstructed(VersionFinding), changed(String), gone(String), lost(String), busy, refused(String), unsettled
 
     var errorDescription: String? {
         switch self {
         case .empty: "There is nothing in this repository yet."
         case .noModels: "Rev0 found no model here that it can open."
         case .changed(let branch): "Somebody else changed \(branch) meanwhile, so nothing was sent. You can send to a branch of the project’s own instead."
+        case .lost(let branch): "The file this model starts in is not on \(branch) any more, so nothing was brought in or sent."
+        case .busy: "Somebody else changed the branch, and Rev0 can bring that in once nothing is changing the model. Send again then."
         case .gone(let branch): "The branch \(branch) is not there any more, so nothing was sent."
         case .refused(let reason): "GitHub did not take the changes: \(reason)"
         case .unsettled: "The repository kept changing while this was sent. Try again."

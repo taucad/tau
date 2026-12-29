@@ -1,0 +1,328 @@
+//! A model as physics sees it: bodies, what joins them and what pulls them.
+//!
+//! [`read`] takes it from a USD stage, [`mjcf`] writes it for a solver. In between there is no name of either. Everything
+//! is in metres, kilograms, seconds and radians with Z up, and the reader is the only place that converts.
+//!
+//! The bodies stand as the model is posed: a joint that is set to 20° starts there.
+
+mod mass;
+mod mjcf;
+pub(crate) mod names;
+mod pose;
+mod read;
+
+use std::sync::Arc;
+
+pub use mass::Mass;
+pub use mjcf::{Mjcf, mjcf, mjcf_file};
+pub use pose::Pose;
+pub(crate) use read::{floor, loose, read};
+
+use crate::engine::{EngineError, ProjectFile, on_deep_stack, planner};
+use crate::kernel::Stop;
+use crate::reads::{Files, ProjectFiles};
+use crate::source::ParameterOverride;
+use crate::usd;
+
+/// Metres to a millimetre, which is what the kernels measure in.
+pub(crate) const MILLIMETRE: f64 = 1e-3;
+/// Seconds to a step, unless the file says otherwise. A contact has to take several steps and still be over before things
+/// sink into each other, so small things need short ones.
+const STEP: f64 = 5e-4;
+
+#[derive(Clone, Debug, Default)]
+pub struct World {
+    pub bodies: Vec<Body>,
+    /// Never a loop: every body is moved by one joint at most, and what closes a loop is among the ties.
+    pub joints: Vec<Joint>,
+    pub tendons: Vec<Tendon>,
+    /// What a person or an assistant can pull, in the order of the file.
+    pub pulls: Vec<Pull>,
+    pub ties: Vec<Tie>,
+    /// Pairs of bodies that pass through each other.
+    pub apart: Vec<[usize; 2]>,
+    pub gravity: [f64; 3],
+    /// The height of the floor under the model. `None` where nothing can fall, or the file has a ground of its own.
+    pub floor: Option<f64>,
+    /// Seconds to a step.
+    pub step: f64,
+}
+
+/// What moves as one.
+#[derive(Clone, Debug)]
+pub struct Body {
+    /// The path of its prim.
+    pub name: String,
+    /// Which of the parts that were given are in it.
+    pub parts: Vec<usize>,
+    /// Where it is at the start. What moves freely has its origin at its centre of mass, and not where its prim has it.
+    pub place: Pose,
+    pub mass: Mass,
+    pub kind: Kind,
+    /// What it collides with, in its own coordinates.
+    pub shapes: Vec<Shape>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    /// It goes where forces and its joint let it.
+    Free,
+    Fixed,
+}
+
+#[derive(Clone, Debug)]
+pub struct Shape {
+    pub name: String,
+    pub form: Form,
+    pub place: Pose,
+    pub material: MaterialValues,
+    /// How hard each place where it touches something can be pulled before it lets go, in newtons.
+    pub sticks: f64,
+}
+
+#[derive(Clone, Debug)]
+pub enum Form {
+    /// Half of each side.
+    Box([f64; 3]),
+    /// The three radii.
+    Ellipsoid([f64; 3]),
+    /// Along Z: the radius and half the length.
+    Cylinder(f64, f64),
+    /// Along Z: the radius and half the length without its caps.
+    Capsule(f64, f64),
+    /// Z is up from it, and it never ends.
+    Plane,
+    /// It collides as its convex hull.
+    Mesh(Arc<Surface>),
+}
+
+/// Triangles in metres.
+#[derive(Debug, Default)]
+pub struct Surface {
+    pub points: Vec<[f64; 3]>,
+    pub triangles: Vec<[u32; 3]>,
+}
+
+/// What a shape is made of.
+#[derive(Clone, Debug, PartialEq)]
+pub struct MaterialValues {
+    /// The path of the material in the file. `None` when nobody said what it is made of, and all values are assumed.
+    pub name: Option<String>,
+    /// kg/m³.
+    pub density: f64,
+    /// Sliding, against itself.
+    pub friction: f64,
+    /// Against turning on the spot and against rolling, in metres. `None` when nobody said so.
+    pub spin: Option<f64>,
+    pub roll: Option<f64>,
+    /// Share of the speed that is kept in a bounce.
+    pub bounce: f64,
+}
+
+/// Lets one body move against another in one way.
+#[derive(Clone, Debug)]
+pub struct Joint {
+    pub name: String,
+    /// The body that carries it. `None` is the ground.
+    pub carrier: Option<usize>,
+    pub body: usize,
+    pub motion: Motion,
+    /// A point it goes through and its direction, in the world at the start.
+    pub at: [f64; 3],
+    pub axis: [f64; 3],
+    /// Where it is at the start.
+    pub position: f64,
+    pub drive: Option<Drive>,
+    /// Dry friction: N, or N·m where it turns.
+    pub friction: f64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Motion {
+    Turn { limits: Option<[f64; 2]> },
+    Slide { limits: Option<[f64; 2]> },
+    /// How far its axis can lean.
+    Ball { cone: Option<f64> },
+    Hold,
+}
+
+/// A spring, a damper or a motor. What it pushes with is `stiffness · (target − position) + damping · (speed − its speed)`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Drive {
+    /// N/m, or N·m to a radian.
+    pub stiffness: f64,
+    pub damping: f64,
+    pub target: f64,
+    pub speed: f64,
+    /// The most it can push with. `None` has no limit.
+    pub most: Option<f64>,
+    /// How far from its target it goes before it stays bent.
+    pub yields: Option<f64>,
+}
+
+/// A string that pulls on what it runs past. It has a length and nothing else: no weight, and it touches nothing but what
+/// it runs over.
+#[derive(Clone, Debug)]
+pub struct Tendon {
+    pub name: String,
+    pub route: Route,
+    /// The shortest and the longest it can be, in metres.
+    pub limits: Option<[f64; 2]>,
+    /// N/m.
+    pub stiffness: f64,
+    /// N·s/m.
+    pub damping: f64,
+    /// The lengths between which its spring does nothing. `None` is its length with every joint where its own spring rests.
+    pub rest: Option<[f64; 2]>,
+    /// How far it is stretched before it stays longer.
+    pub yields: Option<f64>,
+    /// Dry friction along all of it, in newtons.
+    pub friction: f64,
+    /// The area of its cross-section, in m². It says how thick the tendon is and how far a force stretches it, and the solver
+    /// knows neither.
+    pub area: Option<f64>,
+}
+
+#[derive(Clone, Debug)]
+pub enum Route {
+    Through(Vec<Strand>),
+    /// Joints that wind it up, and by how many metres to a radian, or to a metre where they slide.
+    Winds(Vec<(usize, f64)>),
+}
+
+/// One piece of a tendon that pulleys divide.
+#[derive(Clone, Debug)]
+pub struct Strand {
+    /// What its length is divided by.
+    pub divisor: f64,
+    pub guides: Vec<Guide>,
+}
+
+#[derive(Clone, Debug)]
+pub struct Guide {
+    /// `None` is the ground.
+    pub body: Option<usize>,
+    pub kind: GuideKind,
+    /// The friction of the bend it makes here.
+    pub friction: f64,
+}
+
+/// Places are in the world at the start.
+#[derive(Clone, Debug)]
+pub enum GuideKind {
+    /// It goes through this point.
+    Point([f64; 3]),
+    /// It goes round this where it is in the way: a sphere, or a cylinder without an end.
+    Round { form: Form, place: Pose, side: Option<BodyPoint> },
+}
+
+/// A point of a body, or of the ground, in the world at the start.
+#[derive(Clone, Copy, Debug)]
+pub struct BodyPoint {
+    pub body: Option<usize>,
+    pub at: [f64; 3],
+}
+
+/// Something that pulls by as much as it is told to.
+#[derive(Clone, Debug)]
+pub struct Pull {
+    pub name: String,
+    pub on: PullOn,
+    /// Newtons, or newton metres on a joint that turns, to one of the slider. A negative one shortens a tendon.
+    pub gain: f64,
+    /// The ends of the slider.
+    pub range: Option<[f64; 2]>,
+    /// The least and the most it pushes with, whatever the slider says.
+    pub most: Option<[f64; 2]>,
+    pub muscle: Option<Muscle>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PullOn {
+    Tendon(usize),
+    Joint(usize),
+}
+
+/// A muscle pulls harder at its best length and less the faster it shortens. Its slider is how far it is told to work, from 0
+/// to 1.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Muscle {
+    /// Seconds to start and to let go, and how softly it goes from one to the other.
+    pub timing: [f64; 3],
+    /// The nine numbers of MuJoCo's muscle: the shortest and the longest it gets in measures of its best length, its force
+    /// in newtons, a scale for when that is not known, and five that shape its curves.
+    pub curve: [f64; 9],
+    /// The shortest and the longest that what it pulls on gets, in metres. The solver finds out by itself if nobody says so.
+    pub lengths: Option<[f64; 2]>,
+}
+
+/// What holds between bodies beyond the joints that move them.
+#[derive(Clone, Debug)]
+pub struct Tie {
+    pub name: String,
+    pub hold: Hold,
+    /// It lets go past this. Whoever runs the world looks, because the solver does not.
+    pub breaks: Option<Breaks>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Hold {
+    /// A joint goes `ratio` as far as another, both from where they start.
+    Follow { joint: usize, leader: usize, ratio: f64 },
+    /// Two bodies meet in a point, and turn on it as they like. Points are in the world at the start.
+    Meet { bodies: Pair, at: [f64; 3] },
+    /// They turn against each other about one axis.
+    Hinge { bodies: Pair, at: [f64; 3], axis: [f64; 3] },
+    /// They stay as they are to each other.
+    Weld { bodies: Pair, at: [f64; 3] },
+    /// A point on each stays within reach of the other.
+    Reach { bodies: Pair, points: [[f64; 3]; 2], least: f64, most: Option<f64> },
+}
+
+impl Hold {
+    /// The bodies it is between, unless it is between joints.
+    pub(crate) fn bodies(&self) -> Option<Pair> {
+        match self {
+            Self::Meet { bodies, .. } | Self::Hinge { bodies, .. } | Self::Weld { bodies, .. } | Self::Reach { bodies, .. } => {
+                Some(*bodies)
+            }
+            Self::Follow { .. } => None,
+        }
+    }
+}
+
+/// Two bodies. `None` is the ground.
+pub type Pair = [Option<usize>; 2];
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Breaks {
+    /// N. Infinite when no force breaks it.
+    pub force: f64,
+    /// N·m.
+    pub torque: f64,
+}
+
+/// A part as it is drawn. Its name is the path of its prim.
+pub(crate) struct TrialPart {
+    pub name: Arc<str>,
+    /// Millimetres, in the part's own coordinates.
+    pub mesh: Arc<openrscad_geom::Mesh>,
+    /// To the drawing's millimetres, with Z up.
+    pub place: crate::matrix::Matrix,
+}
+
+/// The world of a project that is not open anywhere, and what is wrong with its physics.
+pub fn world(
+    files: Vec<ProjectFile>,
+    entry: &str,
+    overrides: &[ParameterOverride],
+) -> Result<(World, Vec<String>), EngineError> {
+    let mut project = ProjectFiles::default();
+    for file in files {
+        if let Some(bytes) = &file.bytes {
+            project.set(&file.path, bytes);
+        }
+    }
+    let files: Arc<dyn Files> = Arc::new(project);
+    on_deep_stack(|| usd::world(&planner(), &files, entry, overrides, &Stop::default()))
+}

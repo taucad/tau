@@ -1,0 +1,1050 @@
+//! Reads the physics of a USD stage.
+//!
+//! What moves as one is a body: a prim with USD's rigid body on it, or one that a joint names. The nearest of these owns
+//! all that is below it. A part that none of them owns is still a real thing, so all such parts together are one more body.
+//! One that has a collider of its own is what USD calls static, and stays where it is.
+
+mod drawn_in;
+mod pulls;
+
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::fmt::Display;
+use std::sync::Arc;
+
+use openrscad_geom::Mesh;
+use openusd::gf::{Quatd, Vec3d};
+use openusd::sdf::Path;
+use openusd::usd::{Prim, PrimPredicate, Stage};
+use openusd::vt::Value;
+use openusd_schemas::geom::XformCache;
+use openusd_schemas::shade::MaterialBindingAPI;
+
+use super::mass::Mass;
+use super::pose::{Pose, Vector, add, cross, dot, length, less, times, unit};
+use super::{
+    Body, Breaks, Drive, Form, Hold, Joint, Kind, MILLIMETRE, MaterialValues, Motion, Pair, STEP, Shape, Surface, Tie, TrialPart, World,
+    names,
+};
+use crate::engine::EngineError;
+use crate::materials;
+use crate::matrix::Matrix;
+use crate::protocol::linkage::{self, GROUND, Link};
+use crate::usd;
+
+/// m/s².
+const GRAVITY: f64 = 9.81;
+/// Printed PLA, which is what a part is taken for when nobody says what it is made of. The values are those of its row in
+/// `materials`.
+const ASSUMED: MaterialValues =
+    MaterialValues { name: None, density: 1_240.0, friction: 0.35, spin: None, roll: None, bounce: 0.5 };
+/// What a body weighs when nothing says so, in kilograms. The solver takes no body without a weight.
+const ALMOST_NOTHING: f64 = 1e-6;
+/// How far apart the two sides of a joint may be written, in metres.
+const TOGETHER: f64 = 5e-5;
+/// Stands for no limit at the open end of a range. No joint gets there.
+const FAR: f64 = 1e6;
+/// The joint that a fixed body hangs on the ground by.
+const HELD: usize = usize::MAX;
+
+fn failed(error: impl Display) -> EngineError {
+    EngineError::Geometry { reason: format!("The physics of the assembly cannot be read: {error}") }
+}
+
+fn value(prim: &Prim, name: &str) -> Result<Option<Value>, EngineError> {
+    prim.attribute(name).get::<Value>().map_err(failed)
+}
+
+/// A number that is written in the file. USD writes “no limit” as infinity, which counts as not written.
+fn number(prim: &Prim, name: &str) -> Result<Option<f64>, EngineError> {
+    Ok(match value(prim, name)? {
+        Some(Value::Float(value)) => Some(f64::from(value)),
+        Some(Value::Double(value)) => Some(value),
+        Some(Value::Int(value)) => Some(f64::from(value)),
+        _ => None,
+    }
+    .filter(|value| value.is_finite()))
+}
+
+fn positive(prim: &Prim, name: &str) -> Result<Option<f64>, EngineError> {
+    Ok(number(prim, name)?.filter(|value| *value > 0.0))
+}
+
+fn vector(prim: &Prim, name: &str) -> Result<Option<Vector>, EngineError> {
+    Ok(match value(prim, name)? {
+        Some(Value::Vec3f(value)) => Some(<[f32; 3]>::from(value).map(f64::from)),
+        Some(Value::Vec3d(value)) => Some(value.into()),
+        _ => None,
+    }
+    .filter(|value: &Vector| value.iter().all(|c| c.is_finite())))
+}
+
+fn quaternion(prim: &Prim, name: &str) -> Result<Option<Quatd>, EngineError> {
+    Ok(match value(prim, name)? {
+        Some(Value::Quatf(value)) => Some(Quatd::from(value)),
+        Some(Value::Quatd(value)) => Some(value),
+        _ => None,
+    }
+    .filter(|value| value.length().is_normal())
+    .map(Quatd::normalize))
+}
+
+fn flag(prim: &Prim, name: &str, otherwise: bool) -> Result<bool, EngineError> {
+    Ok(if let Some(Value::Bool(value)) = value(prim, name)? { value } else { otherwise })
+}
+
+fn targets(prim: &Prim, name: &str) -> Result<Vec<Path>, EngineError> {
+    prim.relationship(name).targets().map_err(failed)
+}
+
+/// X, Y or Z. A joint lies along X unless it says otherwise, and a cylinder along Z.
+fn axis(prim: &Prim, name: &str, otherwise: usize) -> Result<usize, EngineError> {
+    Ok(match value(prim, name)? {
+        Some(Value::Token(axis)) => match axis.as_str() {
+            "X" => 0,
+            "Y" => 1,
+            "Z" => 2,
+            _ => otherwise,
+        },
+        _ => otherwise,
+    })
+}
+
+fn along(axis: usize) -> Vector {
+    std::array::from_fn(|i| if i == axis { 1.0 } else { 0.0 })
+}
+
+/// How the file measures, in SI units.
+struct Units {
+    metre: f64,
+    kilogram: f64,
+}
+
+impl Units {
+    fn density(&self) -> f64 {
+        self.kilogram / self.metre.powi(3)
+    }
+}
+
+/// A joint as it is written, with its bodies found.
+struct Written {
+    prim: Prim,
+    kind: WrittenKind,
+    from: Option<usize>,
+    to: Option<usize>,
+    /// Where each side is, and which way it points.
+    sides: [Side; 2],
+    /// The side that says where the joint is.
+    ours: usize,
+    /// For a ball, how far it leans. For a distance, the least and the most.
+    limits: Option<[f64; 2]>,
+    drive: Option<Drive>,
+    friction: f64,
+    breaks: Option<Breaks>,
+    follows: Option<Path>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum WrittenKind {
+    Turns,
+    Slides,
+    Ball,
+    Holds,
+    Distance,
+}
+
+#[derive(Clone, Copy)]
+struct Side {
+    at: Vector,
+    axis: Vector,
+    /// Square to the axis, to see how far it is turned.
+    across: Vector,
+    has_place: bool,
+    has_turn: bool,
+}
+
+struct Reader<'a> {
+    stage: &'a Stage,
+    to_ours: &'a Matrix,
+    units: Units,
+    places: XformCache,
+    prims: Vec<Prim>,
+    /// The bodies that the file names.
+    named: BTreeMap<Path, usize>,
+    /// The joints of the world by the path of their prim.
+    joints: HashMap<Path, usize>,
+    warnings: Vec<String>,
+    world: World,
+}
+
+/// The world of a stage with its joints posed. `to_ours` takes the stage's space to millimetres with Z up.
+pub(crate) fn read(stage: &Stage, to_ours: &Matrix, parts: &[TrialPart]) -> Result<(World, Vec<String>), EngineError> {
+    let top = stage.prim("/").map_err(failed)?;
+    let every = PrimPredicate::DEFAULT.with_instance_proxies(true);
+    let prims = top.filtered_descendants(every).map_err(failed)?.collect::<Result<Vec<_>, _>>().map_err(failed)?;
+    let kilogram = top.metadata::<f64>("kilogramsPerUnit").map_err(failed)?.filter(|unit| *unit > 0.0).unwrap_or(1.0);
+    let metre = to_ours.determinant().abs().cbrt() * MILLIMETRE;
+    let mut reader = Reader {
+        stage,
+        to_ours,
+        units: Units { metre, kilogram },
+        places: XformCache::default(),
+        prims,
+        named: BTreeMap::new(),
+        joints: HashMap::new(),
+        warnings: Vec::new(),
+        world: World::default(),
+    };
+    reader.scene()?;
+    let joints = reader.bodies()?;
+    reader.shapes(parts)?;
+    reader.join(joints)?;
+    reader.tendons()?;
+    reader.pulls()?;
+    reader.filters()?;
+    reader.drawn_in();
+    reader.ground();
+    center(&mut reader.world);
+    Ok((reader.world, reader.warnings))
+}
+
+/// The world of a model that says nothing of physics: one thing.
+pub(crate) fn loose(name: &str, parts: &[TrialPart]) -> World {
+    let mut world = World { gravity: [0.0, 0.0, -GRAVITY], step: STEP, ..World::default() };
+    let mut body = Body {
+        name: name.to_owned(),
+        parts: (0..parts.len()).collect(),
+        place: Pose::HERE,
+        mass: Mass::default(),
+        kind: Kind::Free,
+        shapes: Vec::new(),
+    };
+    let mut surfaces = Surfaces::default();
+    for part in parts {
+        let Some((shape, solid)) = surfaces.shape(part, &body.place, ASSUMED) else { continue };
+        body.mass = body.mass.with(&solid.scaled(ASSUMED.density));
+        body.shapes.push(shape);
+    }
+    if body.mass.kilograms > 0.0 {
+        world.floor = lowest(&body);
+        world.bodies.push(body);
+    }
+    center(&mut world);
+    world
+}
+
+/// Puts the origin of what moves freely where its mass is. A solver counts the speed of a body at its origin, and one that
+/// spins far from it gains speed out of nothing until it flies away.
+fn center(world: &mut World) {
+    for (index, body) in world.bodies.iter_mut().enumerate() {
+        if body.kind == Kind::Fixed || world.joints.iter().any(|joint| joint.body == index) {
+            continue;
+        }
+        let by = body.mass.center;
+        body.place.at = body.place.apply(by);
+        body.mass.center = [0.0; 3];
+        for shape in &mut body.shapes {
+            shape.place.at = less(shape.place.at, by);
+        }
+    }
+}
+
+impl Reader<'_> {
+    fn warn(&mut self, prim: impl Display, problem: impl Display) {
+        self.warnings.push(format!("{prim}: {problem}"));
+    }
+
+    /// From a prim's own space to millimetres with Z up.
+    fn placed(&mut self, prim: &Prim) -> Result<Matrix, EngineError> {
+        let own = self.places.local_to_world_transform(prim).map_err(failed)?;
+        Ok(self.to_ours.then_inside(&usd::matrix(own)))
+    }
+
+    fn scene(&mut self) -> Result<(), EngineError> {
+        let mut scene = None;
+        for prim in &self.prims {
+            if prim.type_name().map_err(failed)?.is_some_and(|name| name == names::SCENE) {
+                scene = Some(prim.clone());
+                break;
+            }
+        }
+        let (mut direction, mut magnitude, mut step) = (None, None, None);
+        if let Some(scene) = scene {
+            direction = vector(&scene, names::GRAVITY_DIRECTION)?.and_then(unit);
+            magnitude = number(&scene, names::GRAVITY_MAGNITUDE)?.filter(|value| *value >= 0.0);
+            // The solver takes no other.
+            step = positive(&scene, names::TIME_STEP)?.map(|step| step.clamp(1e-5, 0.1));
+        }
+        let origin = self.to_ours.apply([0.0; 3]);
+        let down = direction.and_then(|way| unit(less(self.to_ours.apply(way), origin))).unwrap_or([0.0, 0.0, -1.0]);
+        self.world.gravity = times(down, magnitude.map_or(GRAVITY, |value| value * self.units.metre));
+        self.world.step = step.unwrap_or(STEP);
+        Ok(())
+    }
+
+    /// The nearest body a prim is part of.
+    fn owner(&self, path: &Path) -> Option<usize> {
+        path.ancestors().find_map(|path| self.named.get(&path).copied())
+    }
+
+    /// Finds every body and every joint between them.
+    fn bodies(&mut self) -> Result<Vec<Written>, EngineError> {
+        let (mut rigid, mut joints) = (BTreeSet::new(), Vec::new());
+        for prim in &self.prims {
+            if applies(prim, names::RIGID_BODY)? {
+                rigid.insert(prim.path().clone());
+            }
+            let kind = match prim.type_name().map_err(failed)?.as_ref().map(|name| name.as_str()) {
+                Some(names::TURNS) => Some(WrittenKind::Turns),
+                Some(names::SLIDES) => Some(WrittenKind::Slides),
+                Some(names::BALL) => Some(WrittenKind::Ball),
+                Some(names::HOLDS) => Some(WrittenKind::Holds),
+                Some(names::DISTANCE) => Some(WrittenKind::Distance),
+                Some(names::OTHER_JOINT) => None,
+                _ => continue,
+            };
+            if flag(prim, names::JOINT_ENABLED, true)? {
+                joints.push((prim.clone(), kind));
+            }
+        }
+        // What a joint names is a body, unless it is a piece of one.
+        let mut found = rigid.clone();
+        let mut whole = Vec::new();
+        for (prim, kind) in joints {
+            let Some(kind) = kind else {
+                self.warn(prim.path(), "a joint of no kind is passed over; use one that turns, slides, meets or holds");
+                continue;
+            };
+            let sides = names::SIDES.map(|side| targets(&prim, side.body).map(|targets| targets.into_iter().next()));
+            let [Ok(first), Ok(second)] = sides else { return Err(failed("a joint names no body")) };
+            let mut is_whole = first.is_some() || second.is_some();
+            for path in [&first, &second].into_iter().flatten() {
+                if !self.stage.prim(path.clone()).map_err(failed)?.is_valid().map_err(failed)? {
+                    is_whole = false;
+                } else if !path.ancestors().any(|path| rigid.contains(&path)) {
+                    found.insert(path.clone());
+                }
+            }
+            if is_whole {
+                whole.push((prim, kind, [first, second]));
+            } else {
+                self.warn(prim.path(), "it names a part that is not there");
+            }
+        }
+        for prim in self.prims.clone() {
+            if !found.contains(prim.path()) {
+                continue;
+            }
+            // One that a joint names without saying that it moves is static in USD if it is a collider. Without one it is
+            // a part like any other.
+            let is_static = !rigid.contains(prim.path()) && applies(&prim, names::COLLISION)?;
+            let is_off = !flag(&prim, names::BODY_ENABLED, true)? || flag(&prim, names::KINEMATIC, false)?;
+            let (place, _) = Pose::of(&self.placed(&prim)?);
+            self.named.insert(prim.path().clone(), self.world.bodies.len());
+            self.world.bodies.push(Body {
+                name: prim.path().to_string(),
+                parts: Vec::new(),
+                place,
+                mass: Mass::default(),
+                kind: if is_static || is_off { Kind::Fixed } else { Kind::Free },
+                shapes: Vec::new(),
+            });
+        }
+        let mut written = Vec::new();
+        for (prim, kind, sides) in whole {
+            if let Some(joint) = self.joint(prim, kind, sides)? {
+                written.push(joint);
+            }
+        }
+        Ok(written)
+    }
+
+    fn joint(&mut self, prim: Prim, kind: WrittenKind, bodies: [Option<Path>; 2]) -> Result<Option<Written>, EngineError> {
+        let own = axis(&prim, names::AXIS, 0)?;
+        let mut sides = Vec::with_capacity(2);
+        for (names, body) in names::SIDES.iter().zip(&bodies) {
+            let place = match body {
+                Some(body) => self.placed(&self.stage.prim(body.clone()).map_err(failed)?)?,
+                None => *self.to_ours,
+            };
+            let (at, turn) = (vector(&prim, names.at)?, quaternion(&prim, names.turn)?);
+            let origin = place.apply([0.0; 3]);
+            let way = |v: Vector| -> Option<Vector> {
+                let v = turn.map_or(v, |turn| turn.transform(Vec3d::from(v)).into());
+                unit(less(place.apply(v), origin))
+            };
+            let (Some(axis), Some(across)) = (way(along(own)), way(along((own + 1) % 3))) else {
+                self.warn(prim.path(), "it is on a part that is flattened to nothing");
+                return Ok(None);
+            };
+            let at_metres = times(place.apply(at.unwrap_or([0.0; 3])), MILLIMETRE);
+            sides.push(Side { at: at_metres, axis, across, has_place: at.is_some(), has_turn: turn.is_some() });
+        }
+        let Ok(sides) = <[Side; 2]>::try_from(sides) else { return Ok(None) };
+        // The moving part's own side, unless only the other one is given, as where joints are posed.
+        let ours = usize::from(bodies[1].is_some() && (sides[1].has_place || !sides[0].has_place));
+        let to = bodies[1].as_ref().and_then(|path| self.owner(path));
+        // Without a carrier it is carried by what the moving part is in.
+        let from = match &bodies[0] {
+            Some(path) => self.owner(path),
+            None => bodies[1].as_ref().and_then(Path::parent).and_then(|path| self.owner(&path)).filter(|body| Some(*body) != to),
+        };
+        if from == to {
+            self.warn(prim.path(), "both its sides are on the same part");
+            return Ok(None);
+        }
+        let apart = length(less(sides[0].at, sides[1].at));
+        if kind == WrittenKind::Ball && sides[0].has_place && sides[1].has_place && apart > TOGETHER {
+            self.warn(prim.path(), format!("its two sides are {:.2} mm apart", apart / MILLIMETRE));
+        }
+        let Units { metre, kilogram } = self.units;
+        let (force, torque) = (kilogram * metre, kilogram * metre * metre);
+        let (unit, push, drive) = match kind {
+            WrittenKind::Slides => (metre, force, &names::LINEAR),
+            _ => (1_f64.to_radians(), torque, &names::ANGULAR),
+        };
+        let limits = match kind {
+            WrittenKind::Turns | WrittenKind::Slides => {
+                let limits = [number(&prim, names::LOWER_LIMIT)?, number(&prim, names::UPPER_LIMIT)?];
+                let [lower, upper] = limits.map(|limit| limit.map(|limit| limit * unit));
+                let range = [lower.unwrap_or(-FAR), upper.unwrap_or(FAR)];
+                (limits != [None, None]).then_some(range).filter(|[lower, upper]| lower < upper)
+            }
+            WrittenKind::Ball => {
+                let cones = [positive(&prim, names::CONES[0])?, positive(&prim, names::CONES[1])?];
+                if let [Some(one), Some(other)] = cones
+                    && one != other
+                {
+                    self.warn(prim.path(), "it leans as far to every side, by the smaller of its two angles");
+                }
+                cones.into_iter().flatten().reduce(f64::min).map(|cone| [0.0, cone.min(180.0).to_radians()])
+            }
+            WrittenKind::Distance => {
+                let [least, most] = [number(&prim, names::LEAST_DISTANCE)?, number(&prim, names::MOST_DISTANCE)?]
+                    .map(|limit| limit.filter(|limit| *limit >= 0.0).map(|limit| limit * metre));
+                Some([least.unwrap_or(0.0), most.unwrap_or(FAR)])
+            }
+            WrittenKind::Holds => None,
+        };
+        let moves = matches!(kind, WrittenKind::Turns | WrittenKind::Slides);
+        let drive = if moves { self.drive(&prim, drive, unit, push)? } else { None };
+        let friction = if moves { positive(&prim, names::JOINT_FRICTION)?.unwrap_or(0.0) } else { 0.0 };
+        let breaks = [positive(&prim, names::BREAK_FORCE)?, positive(&prim, names::BREAK_TORQUE)?];
+        let breaks = (breaks != [None, None]).then(|| Breaks {
+            force: breaks[0].map_or(f64::INFINITY, |most| most * force),
+            torque: breaks[1].map_or(f64::INFINITY, |most| most * torque),
+        });
+        if applies(&prim, names::JOINT_EQUALITY)? {
+            self.warn(prim.path(), format!("{} is not read; use {}", names::JOINT_EQUALITY, names::FOLLOWS));
+        }
+        let follows = if moves { targets(&prim, names::FOLLOWS)?.into_iter().next() } else { None };
+        Ok(Some(Written { prim, kind, from, to, sides, ours, limits, drive, friction, breaks, follows }))
+    }
+
+    fn drive(&mut self, prim: &Prim, names: &names::Drive, unit: f64, push: f64) -> Result<Option<Drive>, EngineError> {
+        let [stiffness, damping] = [positive(prim, names.stiffness)?, positive(prim, names.damping)?]
+            .map(|value| value.unwrap_or(0.0) * push / unit);
+        if stiffness == 0.0 && damping == 0.0 {
+            return Ok(None);
+        }
+        if matches!(value(prim, names.kind)?, Some(Value::Token(kind)) if kind == "acceleration") {
+            self.warn(prim.path(), "its drive is taken as a force, not as an acceleration");
+        }
+        Ok(Some(Drive {
+            stiffness,
+            damping,
+            target: number(prim, names.target)?.unwrap_or(0.0) * unit,
+            speed: number(prim, names.speed)?.unwrap_or(0.0) * unit,
+            most: number(prim, names.most)?.filter(|most| *most >= 0.0).map(|most| most * push),
+            yields: positive(prim, names::DRIVE_YIELD)?.map(|most| most * unit),
+        }))
+    }
+
+    /// Gives every body its shapes and its mass.
+    fn shapes(&mut self, parts: &[TrialPart]) -> Result<(), EngineError> {
+        let (mut colliders, mut passable) = (BTreeSet::new(), BTreeSet::new());
+        let mut round = Vec::new();
+        for prim in self.prims.clone() {
+            if !applies(&prim, names::COLLISION)? {
+                continue;
+            }
+            if !flag(&prim, names::COLLISION_ENABLED, true)? {
+                passable.insert(prim.path().clone());
+                continue;
+            }
+            colliders.insert(prim.path().clone());
+            if let Some(shape) = self.primitive(&prim, parts)? {
+                round.push((prim, shape));
+            }
+        }
+        let surrounding = |set: &BTreeSet<Path>, path: &Path| path.ancestors().find(|path| set.contains(path));
+
+        let mut surfaces = Surfaces::default();
+        let mut loose = None;
+        // The bodies whose author said what they collide with.
+        let mut exact: BTreeSet<usize> = BTreeSet::new();
+        for path in &colliders {
+            let body = match self.owner(path) {
+                Some(body) => body,
+                None => self.fixed(path),
+            };
+            exact.insert(body);
+        }
+        for (index, part) in parts.iter().enumerate() {
+            let path = Path::new(&part.name).map_err(failed)?;
+            // A tendon is drawn so that it can be seen. The solver has its own, which weighs nothing and touches nothing.
+            if usd::is_tendon(&self.stage.prim(path.clone()).map_err(failed)?)? {
+                continue;
+            }
+            let body = match (self.owner(&path), loose) {
+                (Some(body), _) | (None, Some(body)) => body,
+                (None, None) => {
+                    let body = self.world.bodies.len();
+                    // The assembly itself, for want of a body of its own.
+                    let top = path.ancestors().filter(|path| path.parent().is_some()).last().unwrap_or(path.clone());
+                    self.world.bodies.push(Body {
+                        name: top.to_string(),
+                        parts: Vec::new(),
+                        place: Pose::HERE,
+                        mass: Mass::default(),
+                        kind: Kind::Free,
+                        shapes: Vec::new(),
+                    });
+                    loose = Some(body);
+                    body
+                }
+            };
+            self.world.bodies[body].parts.push(index);
+            let prim = self.stage.prim(path.clone()).map_err(failed)?;
+            let material = self.material(&prim)?;
+            let density = material.density;
+            let place = self.world.bodies[body].place;
+            let Some((shape, solid)) = surfaces.shape(part, &place, material) else {
+                self.warn(&part.name, "it is too thin to weigh anything or to be touched");
+                continue;
+            };
+            let own = self.weighed(&prim, body, solid, density)?;
+            let collides = surrounding(&passable, &path).is_none()
+                && (!exact.contains(&body) || surrounding(&colliders, &path).is_some());
+            let body = &mut self.world.bodies[body];
+            body.mass = body.mass.with(&own);
+            if collides {
+                body.shapes.push(shape);
+            }
+        }
+        for (prim, (form, place)) in round {
+            let Some(body) = self.owner(prim.path()) else { continue };
+            let material = self.material(&prim)?;
+            let place = self.world.bodies[body].place.inverse().after(&place);
+            if self.world.bodies[body].parts.is_empty()
+                && let Some(solid) = solid(&form)
+            {
+                let own = self.weighed(&prim, body, solid.placed(&place), material.density)?;
+                let body = &mut self.world.bodies[body];
+                body.mass = body.mass.with(&own);
+            }
+            if matches!(form, Form::Plane) && self.world.bodies[body].kind == Kind::Free {
+                self.warn(prim.path(), "a plane without an end cannot move, so it is left out");
+                continue;
+            }
+            let name = prim.path().to_string();
+            self.world.bodies[body].shapes.push(Shape { name, form, place, material, sticks: 0.0 });
+        }
+        self.weigh()
+    }
+
+    /// A static collider is a body that stays.
+    fn fixed(&mut self, path: &Path) -> usize {
+        let body = self.world.bodies.len();
+        self.named.insert(path.clone(), body);
+        self.world.bodies.push(Body {
+            name: path.to_string(),
+            parts: Vec::new(),
+            place: Pose::HERE,
+            mass: Mass::default(),
+            kind: Kind::Fixed,
+            shapes: Vec::new(),
+        });
+        body
+    }
+
+    /// A collider that is a shape of its own and not a part, and where it is.
+    fn primitive(&mut self, prim: &Prim, parts: &[TrialPart]) -> Result<Option<(Form, Pose)>, EngineError> {
+        let Some(kind) = prim.type_name().map_err(failed)? else { return Ok(None) };
+        let (place, size) = Pose::of(&self.placed(prim)?);
+        let size = size.map(|c| c.abs() * MILLIMETRE);
+        let read = |name: &str, otherwise: f64| number(prim, name).map(|value| value.unwrap_or(otherwise).abs());
+        let axis = axis(prim, "axis", 2)?;
+        // The shape's own Z along the axis it is written along.
+        let (around, turn) = match axis {
+            0 => (1, [0.5, 0.5, 0.5, 0.5]),
+            1 => (2, [0.5, -0.5, -0.5, -0.5]),
+            _ => (0, [1.0, 0.0, 0.0, 0.0]),
+        };
+        let upright = place.after(&Pose { at: [0.0; 3], turn });
+        let across = (size[around] + size[(around + 1) % 3]) / 2.0;
+        Ok(Some(match kind.as_str() {
+            "Cube" => {
+                let half = read("size", 2.0)? / 2.0;
+                (Form::Box(size.map(|c| c * half)), place)
+            }
+            "Sphere" => {
+                let radius = read("radius", 1.0)?;
+                (Form::Ellipsoid(size.map(|c| c * radius)), place)
+            }
+            "Cylinder" => (Form::Cylinder(read("radius", 1.0)? * across, read("height", 2.0)? / 2.0 * size[axis]), upright),
+            "Capsule" => (Form::Capsule(read("radius", 0.5)? * across, read("height", 1.0)? / 2.0 * size[axis]), upright),
+            "Plane" => (Form::Plane, upright),
+            // One that is drawn is a part already.
+            "Mesh" if !parts.iter().any(|part| *part.name == *prim.path().as_str()) => {
+                let Some(mesh) = usd::mesh(prim)? else { return Ok(None) };
+                let part = TrialPart { name: prim.path().as_str().into(), mesh: Arc::new(mesh), place: self.placed(prim)? };
+                let Some((shape, _)) = Surfaces::default().shape(&part, &Pose::HERE, ASSUMED) else { return Ok(None) };
+                (shape.form, shape.place)
+            }
+            "Cone" => {
+                self.warn(prim.path(), "a cone cannot be touched yet; use a mesh");
+                return Ok(None);
+            }
+            _ => return Ok(None),
+        }))
+    }
+
+    /// What one piece of a body weighs. What the piece says itself wins, then what the body says, then its material.
+    fn weighed(&self, prim: &Prim, body: usize, solid: Mass, density: f64) -> Result<Mass, EngineError> {
+        let owner = &self.world.bodies[body].name;
+        let is_piece = prim.path().as_str() != owner;
+        if is_piece && let Some(mass) = positive(prim, names::MASS)? {
+            return Ok(solid.scaled(mass * self.units.kilogram / solid.kilograms));
+        }
+        let mut stated = if is_piece { positive(prim, names::DENSITY)? } else { None };
+        if stated.is_none() {
+            let owner = self.stage.prim(Path::new(owner).map_err(failed)?).map_err(failed)?;
+            stated = positive(&owner, names::DENSITY)?;
+        }
+        Ok(solid.scaled(stated.map_or(density, |density| density * self.units.density())))
+    }
+
+    /// What each body says of its own mass.
+    fn weigh(&mut self) -> Result<(), EngineError> {
+        for (path, index) in self.named.clone() {
+            let prim = self.stage.prim(path.clone()).map_err(failed)?;
+            let kilogram = self.units.kilogram;
+            let mut mass = self.world.bodies[index].mass;
+            if let Some(stated) = positive(&prim, names::MASS)? {
+                let stated = stated * kilogram;
+                mass = if mass.kilograms > 0.0 { mass.scaled(stated / mass.kilograms) } else { Mass::ball(stated) };
+            }
+            // USD measures both along the body's own axes, with its size.
+            let (_, size) = Pose::of(&self.placed(&prim)?);
+            if let Some(center) = vector(&prim, names::CENTER)? {
+                mass.center = std::array::from_fn(|i| center[i] * size[i] * MILLIMETRE);
+            }
+            if let Some(diagonal) = vector(&prim, names::INERTIA)?.filter(|own| own.iter().all(|value| *value > 0.0)) {
+                let turn = quaternion(&prim, names::INERTIA_AXES)?.map_or([1.0, 0.0, 0.0, 0.0], <[f64; 4]>::from);
+                let own = times(diagonal, kilogram * self.units.metre.powi(2));
+                mass = Mass::along(mass.kilograms, mass.center, own, &Pose { at: [0.0; 3], turn });
+            }
+            if mass.kilograms <= 0.0 {
+                if self.world.bodies[index].kind == Kind::Free {
+                    self.warn(&path, "nothing says what it weighs: give it a part or physics:mass");
+                }
+                mass = Mass::ball(ALMOST_NOTHING);
+            }
+            self.world.bodies[index].mass = mass;
+            let sticks = positive(&prim, names::STICKINESS)?.unwrap_or(0.0) * kilogram * self.units.metre;
+            self.world.bodies[index].shapes.iter_mut().for_each(|shape| shape.sticks = sticks);
+        }
+        Ok(())
+    }
+
+    /// What the material that is bound to a prim says. One that only says how it looks says nothing here.
+    fn material(&self, prim: &Prim) -> Result<MaterialValues, EngineError> {
+        let bound = MaterialBindingAPI::from_prim_unchecked(prim.clone()).bound_material("physics", true).map_err(failed)?;
+        let Some(bound) = bound else { return Ok(ASSUMED) };
+        let material = self.stage.prim(bound.path().clone()).map_err(failed)?;
+        // The row of the table that it names, for what the file does not state itself.
+        let row = match value(&material, names::MATERIAL)? {
+            Some(Value::Token(id)) => materials::material(id.as_str()),
+            Some(Value::String(id)) => materials::material(id.as_str()),
+            _ => None,
+        };
+        let read = |name: &str| number(&material, name).map(|value| value.filter(|value| *value >= 0.0));
+        let density = read(names::DENSITY)?.filter(|density| *density > 0.0).map(|density| density * self.units.density());
+        let friction = read(names::FRICTION)?.or(read(names::STATIC_FRICTION)?);
+        let bounce = read(names::BOUNCE)?;
+        let says = row.is_some() || density.or(friction).or(bounce).is_some();
+        Ok(MaterialValues {
+            name: says.then(|| material.path().to_string()),
+            density: density.or(row.map(|row| row.density)).unwrap_or(ASSUMED.density),
+            friction: friction.or(row.map(|row| row.friction)).unwrap_or(ASSUMED.friction),
+            spin: read(names::SPIN_FRICTION)?.map(|length| length * self.units.metre),
+            roll: read(names::ROLL_FRICTION)?.map(|length| length * self.units.metre),
+            bounce: bounce.or(row.map(|row| row.bounce)).unwrap_or(ASSUMED.bounce).min(1.0),
+        })
+    }
+
+    /// Hangs the bodies on each other by their joints. What closes a loop, or can break, becomes a tie.
+    fn join(&mut self, written: Vec<Written>) -> Result<(), EngineError> {
+        let mut tree: Vec<Option<Link>> = vec![None; self.world.bodies.len() + 1];
+        for (index, body) in self.world.bodies.iter().enumerate() {
+            if body.kind == Kind::Fixed {
+                linkage::link(&mut tree, GROUND, index + 1, HELD);
+            }
+        }
+        let node = |body: Option<usize>| body.map_or(GROUND, |body| body + 1);
+        let leaders: BTreeSet<&Path> = written.iter().filter_map(|joint| joint.follows.as_ref()).collect();
+        // A loop is closed by the joint that loses least by it. One that slides cannot close it, and one that is driven,
+        // limited or coupled would lose that.
+        let mut order = Vec::new();
+        for (index, joint) in written.iter().enumerate() {
+            let has_more = joint.limits.is_some()
+                || joint.drive.is_some()
+                || joint.friction > 0.0
+                || joint.follows.is_some()
+                || leaders.contains(joint.prim.path());
+            let closes = flag(&joint.prim, names::CLOSES_LOOP, false)?;
+            order.push((joint.kind != WrittenKind::Slides, closes, !has_more, index));
+        }
+        order.sort_unstable();
+        let mut ties = Vec::new();
+        for (.., index) in order {
+            let joint = &written[index];
+            let is_tie = match joint.kind {
+                WrittenKind::Distance => true,
+                WrittenKind::Slides => false,
+                _ => joint.breaks.is_some(),
+            };
+            if is_tie || !linkage::link(&mut tree, node(joint.from), node(joint.to), index) {
+                ties.push(index);
+            }
+        }
+        for body in 0..self.world.bodies.len() {
+            let Some(link) = tree[body + 1].filter(|link| link.joint != HELD) else { continue };
+            let joint = &written[link.joint];
+            let side = joint.sides[joint.ours];
+            let motion = match joint.kind {
+                WrittenKind::Turns => Motion::Turn { limits: joint.limits },
+                WrittenKind::Slides => Motion::Slide { limits: joint.limits },
+                WrittenKind::Ball => Motion::Ball { cone: joint.limits.map(|[_, most]| most) },
+                WrittenKind::Holds | WrittenKind::Distance => Motion::Hold,
+            };
+            self.joints.insert(joint.prim.path().clone(), self.world.joints.len());
+            let position = self.position(&written, link.joint, 0)?;
+            if joint.kind == WrittenKind::Slides && joint.breaks.is_some() {
+                self.warn(joint.prim.path(), "a joint that slides cannot break");
+            }
+            self.world.joints.push(Joint {
+                name: joint.prim.path().to_string(),
+                carrier: link.from.checked_sub(1),
+                body,
+                motion,
+                at: side.at,
+                // Seen from the other side, the same way round is the other way round.
+                axis: if link.is_reversed { times(side.axis, -1.0) } else { side.axis },
+                position,
+                drive: joint.drive,
+                friction: joint.friction,
+            });
+        }
+        ties.sort_unstable();
+        for index in ties {
+            self.tie(&written[index]);
+        }
+        for joint in &written {
+            let Some(leader) = &joint.follows else { continue };
+            let path = joint.prim.path();
+            let (Some(own), Some(leader)) = (self.joints.get(path).copied(), self.joints.get(leader).copied()) else {
+                self.warn(path, "it cannot follow a joint that is not there or closes a loop");
+                continue;
+            };
+            if flag(&joint.prim, names::BY_LOOP, false)? {
+                if !self.is_kept(own) {
+                    self.warn(path, "it says that a loop moves it, but no joint closes one, so nothing holds it");
+                }
+                continue;
+            }
+            let unit = |joint: usize| match self.world.joints[joint].motion {
+                Motion::Slide { .. } => self.units.metre,
+                _ => 1_f64.to_radians(),
+            };
+            let ratio = number(&joint.prim, names::RATIO)?.unwrap_or(1.0) * unit(own) / unit(leader);
+            self.world.ties.push(Tie {
+                name: format!("{path}.follows"),
+                hold: Hold::Follow { joint: own, leader, ratio },
+                breaks: None,
+            });
+        }
+        self.pass(&written)
+    }
+
+    /// Whether something other than the joint itself can hold what it moves: a joint that closes a loop round it, or
+    /// something to rest on.
+    fn is_kept(&self, joint: usize) -> bool {
+        let mut beyond = vec![false; self.world.bodies.len()];
+        beyond[self.world.joints[joint].body] = true;
+        for _ in 0..self.world.joints.len() {
+            for joint in &self.world.joints {
+                beyond[joint.body] |= joint.carrier.is_some_and(|carrier| beyond[carrier]);
+            }
+        }
+        let is_beyond = |body: Option<usize>| body.is_some_and(|body| beyond[body]);
+        let closes = |tie: &Tie| match tie.hold {
+            Hold::Meet { bodies: [one, other], .. }
+            | Hold::Hinge { bodies: [one, other], .. }
+            | Hold::Weld { bodies: [one, other], .. }
+            | Hold::Reach { bodies: [one, other], .. } => is_beyond(one) != is_beyond(other),
+            Hold::Follow { .. } => false,
+        };
+        let rests = |(body, is_beyond): (&Body, &bool)| *is_beyond && !body.shapes.is_empty();
+        self.world.ties.iter().any(closes) || self.world.bodies.iter().zip(&beyond).any(rests)
+    }
+
+    /// Where a joint is, as the parts stand now.
+    fn position(&self, written: &[Written], index: usize, depth: usize) -> Result<f64, EngineError> {
+        let joint = &written[index];
+        let unit = match joint.kind {
+            WrittenKind::Turns => 1_f64.to_radians(),
+            WrittenKind::Slides => self.units.metre,
+            _ => return Ok(0.0),
+        };
+        let mut set = number(&joint.prim, names::POSITION)?.unwrap_or(0.0) * unit;
+        if let Some(leader) = joint.follows.as_ref().and_then(|path| written.iter().position(|other| other.prim.path() == path))
+            && depth < written.len()
+        {
+            let from = if written[leader].kind == WrittenKind::Slides { self.units.metre } else { 1_f64.to_radians() };
+            let ratio = number(&joint.prim, names::RATIO)?.unwrap_or(1.0) * unit / from;
+            set += ratio * self.position(written, leader, depth + 1)?;
+        }
+        // A file that gives both sides says by itself how far apart they are.
+        let [one, other] = &joint.sides;
+        Ok(match joint.kind {
+            WrittenKind::Turns if one.has_turn && other.has_turn => {
+                let turned = dot(other.axis, cross(one.across, other.across)).atan2(dot(one.across, other.across));
+                turned + ((set - turned) / std::f64::consts::TAU).round() * std::f64::consts::TAU
+            }
+            WrittenKind::Slides if one.has_place && other.has_place => dot(less(other.at, one.at), other.axis),
+            _ => set,
+        })
+    }
+
+    /// A joint that closes a loop, can break or is only a reach.
+    fn tie(&mut self, joint: &Written) {
+        let path = joint.prim.path();
+        let bodies = [joint.from, joint.to];
+        let is_fixed = |body: Option<usize>| body.is_none_or(|body| self.world.bodies[body].kind == Kind::Fixed);
+        if bodies.into_iter().all(is_fixed) {
+            return;
+        }
+        let Side { at, axis, .. } = joint.sides[joint.ours];
+        let hold = match joint.kind {
+            WrittenKind::Turns => Hold::Hinge { bodies, at, axis },
+            WrittenKind::Ball => Hold::Meet { bodies, at },
+            WrittenKind::Holds => Hold::Weld { bodies, at },
+            WrittenKind::Distance => {
+                let [least, most] = joint.limits.unwrap_or([0.0, FAR]);
+                let points = joint.sides.map(|side| side.at);
+                Hold::Reach { bodies, points, least, most: (most < FAR).then_some(most) }
+            }
+            WrittenKind::Slides => {
+                self.warn(path, "a loop cannot be closed by a joint that slides, so it is left out");
+                return;
+            }
+        };
+        let loses = joint.kind != WrittenKind::Distance && (joint.limits.is_some() || joint.drive.is_some() || joint.friction > 0.0);
+        if loses {
+            self.warn(path, "it closes a loop or can break, so its limits, drive and friction do nothing");
+        }
+        if joint.kind == WrittenKind::Distance && joint.breaks.is_some() {
+            self.warn(path, "a joint that only keeps a distance cannot break");
+        }
+        let breaks = joint.breaks.filter(|_| joint.kind != WrittenKind::Distance);
+        self.world.ties.push(Tie { name: path.to_string(), hold, breaks });
+    }
+
+    /// Lets the two bodies of a joint pass through each other, with what is fast to them, and those of coupled joints too:
+    /// the teeth of two gears are inside each other's hulls.
+    fn pass(&mut self, written: &[Written]) -> Result<(), EngineError> {
+        let mut group: Vec<usize> = (0..self.world.bodies.len()).collect();
+        for joint in self.world.joints.iter().filter(|joint| joint.motion == Motion::Hold) {
+            let Some(carrier) = joint.carrier else { continue };
+            let (from, to) = (group[joint.body], group[carrier]);
+            group.iter_mut().filter(|own| **own == from).for_each(|own| *own = to);
+        }
+        let mut pairs = Vec::new();
+        for joint in written {
+            if joint.kind != WrittenKind::Distance
+                && !flag(&joint.prim, names::JOINED_COLLIDE, false)?
+                && let (Some(from), Some(to)) = (joint.from, joint.to)
+            {
+                pairs.push([from, to]);
+            }
+        }
+        for tie in &self.world.ties {
+            if let Hold::Follow { joint, leader, .. } = tie.hold {
+                pairs.push([joint, leader].map(|joint| self.world.joints[joint].body));
+            }
+        }
+        let mut every = Vec::new();
+        for [one, other] in pairs {
+            let fast = |body: usize| (0..group.len()).filter(|other| group[*other] == group[body]).collect::<Vec<_>>();
+            for one in fast(one) {
+                every.extend(fast(other).into_iter().map(|other| [one, other]));
+            }
+        }
+        self.part(every);
+        Ok(())
+    }
+
+    fn part(&mut self, pairs: impl IntoIterator<Item = [usize; 2]>) {
+        let mut all: BTreeSet<[usize; 2]> = self.world.apart.iter().copied().collect();
+        all.extend(pairs.into_iter().filter(|[one, other]| one != other).map(|[one, other]| [one.min(other), one.max(other)]));
+        self.world.apart = all.into_iter().collect();
+    }
+
+    /// What the author keeps from touching.
+    fn filters(&mut self) -> Result<(), EngineError> {
+        let mut pairs = Vec::new();
+        let mut groups = Vec::new();
+        for prim in &self.prims {
+            for target in targets(prim, names::FILTERED_PAIRS)? {
+                pairs.push((self.within(prim.path()), self.within(&target)));
+            }
+            if prim.type_name().map_err(failed)?.is_some_and(|name| name == names::COLLISION_GROUP) {
+                let members: Vec<usize> =
+                    targets(prim, names::GROUP_MEMBERS)?.iter().flat_map(|path| self.within(path)).collect();
+                let is_inverted = flag(prim, names::INVERTED_GROUPS, false)?;
+                groups.push((prim.path().clone(), members, targets(prim, names::FILTERED_GROUPS)?, is_inverted));
+            }
+        }
+        for (_, members, filtered, is_inverted) in &groups {
+            for (path, others, ..) in &groups {
+                if filtered.contains(path) != *is_inverted {
+                    pairs.push((members.clone(), others.clone()));
+                }
+            }
+        }
+        for (some, others) in pairs {
+            self.part(some.into_iter().flat_map(|one| others.iter().map(move |other| [one, *other])).collect::<Vec<_>>());
+        }
+        Ok(())
+    }
+
+    /// The bodies at a path: all below it, or else the one it is in.
+    fn within(&self, path: &Path) -> Vec<usize> {
+        let below: Vec<usize> = self.named.iter().filter(|(body, _)| body.has_prefix(path)).map(|(_, body)| *body).collect();
+        if below.is_empty() { self.owner(path).into_iter().collect() } else { below }
+    }
+
+    /// Puts a floor under a model that would fall.
+    fn ground(&mut self) {
+        let mut stands: Vec<bool> = self.world.bodies.iter().map(|body| body.kind == Kind::Fixed).collect();
+        let mut held: Vec<Pair> = self.world.joints.iter().map(|joint| [joint.carrier, Some(joint.body)]).collect();
+        held.extend(self.world.ties.iter().filter_map(|tie| tie.hold.bodies()));
+        for _ in 0..held.len() {
+            for pair in &held {
+                let is_held = pair.iter().any(|body| body.is_none_or(|body| stands[body]));
+                pair.iter().flatten().for_each(|body| stands[*body] |= is_held);
+            }
+        }
+        let is_plane = |shape: &Shape| matches!(shape.form, Form::Plane);
+        let has_ground = self.world.bodies.iter().any(|body| body.shapes.iter().any(is_plane));
+        if !has_ground && stands.contains(&false) {
+            self.world.floor = floor(&self.world);
+        }
+    }
+}
+
+fn applies(prim: &Prim, schema: &str) -> Result<bool, EngineError> {
+    Ok(prim.authored_api_schemas().map_err(failed)?.iter().any(|name| name == schema))
+}
+
+/// The height that the lowest of the bodies reaches down to.
+pub(crate) fn floor(world: &World) -> Option<f64> {
+    world.bodies.iter().filter_map(lowest).reduce(f64::min)
+}
+
+/// How deep a body reaches.
+fn lowest(body: &Body) -> Option<f64> {
+    let of = |shape: &Shape| -> f64 {
+        let place = body.place.after(&shape.place);
+        // How far down each of the shape's own axes points.
+        let down = [0, 1, 2].map(|axis| place.turned(along(axis))[2]);
+        let deep = match &shape.form {
+            Form::Box(half) => (0..3).map(|i| (down[i] * half[i]).abs()).sum(),
+            Form::Ellipsoid(radii) => length(std::array::from_fn(|i| down[i] * radii[i])),
+            Form::Cylinder(radius, half) => radius * down[0].hypot(down[1]) + half * down[2].abs(),
+            Form::Capsule(radius, half) => radius + half * down[2].abs(),
+            Form::Plane => 0.0,
+            Form::Mesh(surface) => {
+                return surface.points.iter().map(|point| place.apply(*point)[2]).fold(f64::INFINITY, f64::min);
+            }
+        };
+        place.at[2] - deep
+    };
+    body.shapes.iter().map(of).reduce(f64::min).filter(|height| height.is_finite())
+}
+
+/// A shape of density one.
+fn solid(form: &Form) -> Option<Mass> {
+    use std::f64::consts::PI;
+    Some(match *form {
+        Form::Box([x, y, z]) => Mass::round(8.0 * x * y * z, [x * x / 3.0, y * y / 3.0, z * z / 3.0]),
+        Form::Ellipsoid([x, y, z]) => Mass::round(4.0 / 3.0 * PI * x * y * z, [x * x / 5.0, y * y / 5.0, z * z / 5.0]),
+        Form::Cylinder(r, h) => Mass::round(2.0 * PI * r * r * h, [r * r / 4.0, r * r / 4.0, h * h / 3.0]),
+        Form::Capsule(r, h) => {
+            let bar = 2.0 * PI * r * r * h;
+            let caps = 4.0 / 3.0 * PI * r * r * r;
+            let across = (bar * r * r / 4.0 + caps * r * r / 5.0) / (bar + caps);
+            let along = (bar * h * h / 3.0 + caps * (h * h + 0.75 * h * r + r * r / 5.0)) / (bar + caps);
+            Mass::round(bar + caps, [across, across, along])
+        }
+        Form::Plane => return None,
+        Form::Mesh(ref surface) => return Mass::solid(surface),
+    })
+    .filter(|solid| solid.kilograms.is_normal())
+}
+
+/// The meshes of the parts in metres, each once however often it is placed.
+#[derive(Default)]
+struct Surfaces(HashMap<(*const Mesh, [u64; 3]), Option<(Arc<Surface>, Mass)>>);
+
+impl Surfaces {
+    /// A part as a body has it, and the same as a solid of density one. `None` when there is nothing in it.
+    fn shape(&mut self, part: &TrialPart, body: &Pose, material: MaterialValues) -> Option<(Shape, Mass)> {
+        let (place, size) = Pose::of(&part.place);
+        let mut straight = Matrix::scale(size);
+        let origin = place.at;
+        // A turn and a size say all, unless the part is sheared.
+        let is_plain = (0..3).all(|axis| {
+            let there = times(part.place.apply(along(axis)), MILLIMETRE);
+            let ours = add(place.turned(times(along(axis), size[axis] * MILLIMETRE)), origin);
+            length(less(there, ours)) <= 1e-6 * size[axis].abs() * MILLIMETRE
+        });
+        let made = if is_plain {
+            let key = (Arc::as_ptr(&part.mesh), size.map(f64::to_bits));
+            self.0.entry(key).or_insert_with(|| surface(&part.mesh, &straight)).clone()
+        } else {
+            let back = place.inverse();
+            for axis in 0..3 {
+                let own = back.turned(less(times(part.place.apply(along(axis)), MILLIMETRE), origin));
+                for (row, cell) in own.into_iter().enumerate() {
+                    straight.0[row][axis] = cell / MILLIMETRE;
+                }
+            }
+            surface(&part.mesh, &straight)
+        };
+        let (surface, solid) = made?;
+        let place = body.inverse().after(&place);
+        let shape = Shape { name: part.name.to_string(), form: Form::Mesh(surface), place, material, sticks: 0.0 };
+        Some((shape, solid.placed(&place)))
+    }
+}
+
+fn surface(mesh: &Mesh, by: &Matrix) -> Option<(Arc<Surface>, Mass)> {
+    let points: Vec<Vector> = mesh.verts.iter().map(|point| times(by.apply(*point), MILLIMETRE)).collect();
+    let is_mirrored = by.determinant() < 0.0;
+    let triangles = mesh.tris.iter().map(|[a, b, c]| if is_mirrored { [*a, *c, *b] } else { [*a, *b, *c] }).collect();
+    let surface = Surface { points, triangles };
+    let solid = Mass::solid(&surface)?;
+    Some((Arc::new(surface), solid))
+}

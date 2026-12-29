@@ -30,10 +30,17 @@ enum Demo {
         var pictures: [Data] = []
         var showsPhotos = false
     }
-    private static var prepared: Composer?
+    static var prepared: Composer?
+
+    /// Whether the bar of a session, or of the project or a page, is the one that this view writes in.
+    static func writes(toSession isSession: Bool, hasProject: Bool) -> Bool {
+        guard let view else { return false }
+        if view.hasPrefix("threads-") { return isSession }
+        return !isSession && ["composer", "composer-pictures", "photos", "working-typing", "models-project"].contains(view) == hasProject
+    }
 
     static func composer() async -> Composer? {
-        guard let view, ["composer", "composer-pictures", "photos", "working-typing", "models", "models-project", "more-models", "effort", "kernels", "teams", "context"].contains(view) else { return nil }
+        guard let view, ["composer", "composer-pictures", "photos", "working-typing", "models", "models-project", "more-models", "effort", "kernels", "teams", "context", "threads-writing", "threads-model"].contains(view) else { return nil }
         while prepared == nil {
             do { try await Task.sleep(for: .milliseconds(200)) } catch { return nil }
         }
@@ -59,6 +66,49 @@ enum Demo {
     private static func closeUp(in app: AppModel, from direction: ViewDirection) async -> Data? {
         guard let scene = app.document?.scene else { return nil }
         return await app.renderer?.closeUp(of: scene, from: direction, part: nil, size: 512)?.data
+    }
+
+    /// What was seen in some work: three pictures in one row, and one more after a change.
+    static func looks(in app: AppModel, isOver: Bool) async -> WorkLog? {
+        guard let project = app.document?.id else { return nil }
+        var log = WorkLog(start: .now.addingTimeInterval(-997))
+        func add(_ words: String, _ direction: ViewDirection? = nil) async {
+            var picture: UUID?
+            if let direction, let data = await closeUp(in: app, from: direction) { picture = await app.store.keep(picture: data, of: project) }
+            log.begin(words, call: words)
+            log.finish(call: words, as: words, failed: false, picture: picture)
+        }
+        await add(AgentTool.readModel.done)
+        for direction in [ViewDirection.front, .corner, .top] { await add(AgentTool.lookAtModel.done, direction) }
+        await add(AgentTool.setParameters.done)
+        await add(AgentTool.lookAtModel.done, .right)
+        return isOver ? log.closed : log
+    }
+
+    /// The pictures of the work in their rows, then as large as the screen, and one that was drawn on in the next message.
+    private static func lookThrough(in app: AppModel) async throws {
+        guard let log = await looks(in: app, isOver: true), let project = app.document?.id else { return }
+        app.panel = .conversation
+        try await Task.sleep(for: .seconds(1))
+        app.drawer = .work(log)
+        try await Task.sleep(for: .seconds(2))
+        let files = log.looks.compactMap(\.picture).map { app.store.seenPicture($0, of: project) }
+        print("pictures: rows of \(log.steps.indices.map { log.looks(under: $0).count }.filter { $0 > 0 }), kept \(await app.store.there(files).count)") // lint: allow read by CI
+        guard view != "pictures" else { return }
+        await app.show(files, from: files[1])
+        try await Task.sleep(for: .seconds(3))
+        var front = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow?.rootViewController }.first
+        while let next = front?.presentedViewController { front = next }
+        guard let show = front as? Slideshow else { return print("pictures: no slideshow") } // lint: allow read by CI
+        print("pictures: shown \(show.currentPreviewItemIndex + 1) of \(show.numberOfPreviewItems(in: show))") // lint: allow read by CI
+        guard view == "pictures-marked", let item = show.currentPreviewItem else { return }
+        // As the system does it once somebody has drawn on a slide. That it was closed the system says by itself.
+        show.previewController(show, didUpdateContentsOf: item)
+        show.dismiss(animated: true)
+        for _ in 0..<40 where app.agent.draft.pictures.isEmpty { try await Task.sleep(for: .milliseconds(500)) }
+        // Time for a second one, which there must not be.
+        try await Task.sleep(for: .seconds(2))
+        print("pictures: in the message \(app.agent.draft.pictures.count), over it: \(app.drawer == nil ? "nothing" : "the drawer")") // lint: allow read by CI
     }
 
     /// Turn the screen, or make the window as small as beside another app. The system tells an app nothing else then.
@@ -93,7 +143,7 @@ enum Demo {
         let first = view == "link-private" ? "nobody" : token
         app.links.token = { first }
         let digits = "dea74ba02d354316ddeba0755db052ac29cd0a1", folder = "libs/tau-examples/src/kernels/openscad/fluted-vase"
-        let link = VersionLink(repository: "911881422", version: digits + (view == "link-refused" ? "5" : "4"), folder: folder)
+        let link = VersionLink(host: .gitHub, repository: "911881422", version: digits + (view == "link-refused" ? "5" : "4"), folder: folder)
         guard let path = versionLinkPath(link: link), let address = URL(string: path, relativeTo: Configuration.web), app.links.open(address.absoluteURL, in: app) else {
             return print("demo failed: not a link") // lint: allow read by CI
         }
@@ -138,7 +188,7 @@ enum Demo {
         app.turn(.github, on: view.hasPrefix("settings-github") || view == "link-private")
         app.turn(.signatures, on: view == "settings-signatures" || view.hasPrefix("settings-github"))
         app.gitHubKeys.show(["one": .on])
-        for project in app.projects where project.name == name || DemoTogether.names.contains(project.name) || Example.all.contains(where: { $0.name == project.name }) { await app.delete(project) }
+        for project in app.projects where project.name == name || project.name == phoneStand || DemoTogether.names.contains(project.name) || Example.all.contains(where: { $0.name == project.name }) { await app.delete(project) }
         app.models.allowed = view == "permission" ? [] : ["Anthropic", "OpenAI"]
         // Written straight away, so CI sees it even if the app then stops.
         setvbuf(stdout, nil, _IONBF, 0)
@@ -201,6 +251,7 @@ enum Demo {
             if view == "project-before" { return try await DemoBefore.run(in: app) }
             if view == "project-versions" { return try await DemoVersions.run(in: app) }
             if view == "project-question" { return try await DemoVersions.ask(in: app) }
+            if view == "project-brought" { return try await DemoVersions.bring(in: app) }
             if view == "library" { return try await showLibrary(in: app) }
             if view.hasPrefix("arm") || view.hasPrefix("box"),
                let example = Example.with(id: view.hasPrefix("arm") ? "robot-arm" : "keepsake-box") {
@@ -214,6 +265,7 @@ enum Demo {
                 if view == "arm-broken" { try await breakOff(in: app) }
                 return print("demo ready: \(view) \(app.document?.summary(withSource: false) ?? "")") // lint: allow read by CI
             }
+            if view.hasPrefix("trial") { return try await DemoTrial.run(view, in: app) }
             if view.hasPrefix("device-models") { return try await showDeviceModels(in: app) }
             if view == "check" { return try await check(in: app) }
             if view == "offer" {
@@ -247,6 +299,10 @@ enum Demo {
                 try await app.open(example)
                 await app.document?.settled()
                 guard try await enterRoom(in: app) else { return }
+                if view == "room-bright" {
+                    Room.newest?.showsBrightness = true
+                    try await Task.sleep(for: .seconds(1))
+                }
                 if view == "room-left" {
                     _ = await app.go(to: .model)
                     try await Task.sleep(for: .seconds(2))
@@ -375,6 +431,7 @@ enum Demo {
                 app.agent.send("Which sliders are there?")
                 app.showReply()
                 try await Task.sleep(for: .seconds(2))
+            case "pictures", "pictures-shown", "pictures-marked": try await lookThrough(in: app)
             case "talk", "talk-working": try await talk(in: app)
             case "working", "working-conversation", "working-list", "working-parameters":
                 app.agent.send("Round every edge that a hand touches")
@@ -407,7 +464,7 @@ enum Demo {
             case "away": try await goAway(in: app)
             case "paused": try await pause(in: app)
             case "command": try await command(in: app)
-            case "settings", "settings-usage", "settings-assistant", "settings-models", "settings-account", "settings-privacy", "settings-about", "settings-flags", "settings-signatures", "settings-github", "settings-github-new", "settings-github-models":
+            case "settings", "settings-usage", "settings-assistant", "settings-models", "settings-account", "settings-privacy", "settings-about", "settings-notifications", "settings-flags", "settings-signatures", "settings-github", "settings-github-new", "settings-github-models":
                 await app.close()
                 if view == "settings-signatures" { try await sign(in: app) }
                 app.settingsPage = SettingsPage(rawValue: String(view.dropFirst("settings-".count).prefix { $0 != "-" }))
@@ -441,6 +498,7 @@ enum Demo {
                         print("device \(cut): \(words.replacing("\n", with: " "))") // lint: allow read by CI
                     }
                 }
+                if view == "project-usage" { await tellUse(of: id, in: app) }
                 app.projectInSettings = app.project(id)
                 try await Task.sleep(for: .seconds(1))
             case "project-github":
@@ -453,6 +511,15 @@ enum Demo {
                 }
                 app.projectInSettings = app.project(id)
                 try await Task.sleep(for: .seconds(1))
+            case "project-linked":
+                guard let document = app.document else { break }
+                await app.note(document.id) { $0.cloudAccount = "one" }
+                document.keeper.use(DemoVersions.Taker())
+                let link = await app.link(to: document.project)
+                let named = link.flatMap { readVersionLink(path: $0.path(percentEncoded: false)) }
+                print("link: \(named?.host == .tau && named?.repository == TauPlace.id(of: document.project) ? "names the project" : "none")") // lint: allow read by CI
+                app.projectInSettings = app.project(document.id)
+                try await Task.sleep(for: .seconds(2))
             case "project-debug":
                 app.projectInSettings = app.document?.project
                 try await Task.sleep(for: .seconds(1))
@@ -483,6 +550,7 @@ enum Demo {
                 await app.close()
                 present(UIHostingController(rootView: NavigationStack { LicencesScreen() }.environment(app)))
             case "things": try await showThings(in: app)
+            case "real-things", "real-things-page": try await bringThings(in: app)
             case "history", "history-look", "history-ideas", "history-picture": try await showHistory(view, in: app)
             case "selection":
                 app.document?.selection = app.document?.scene?.build.instances.first.flatMap { part in
@@ -537,7 +605,8 @@ enum Demo {
             await document.settled()
             guard let sight = result.sight else { return print("demo failed: \(result.text)") } // lint: allow read by CI
             app.look(like: sight)
-            try await Task.sleep(for: .seconds(1))
+            // The camera follows the version, which takes a busy Mac longer than a second.
+            for _ in 0..<120 where document.sight != sight { try await Task.sleep(for: .milliseconds(250)) }
             await document.settled()
             print("history: a look like the picture: \(document.isLook), \(document.sight == sight), \(document.parameters.first { $0.name == "cup_height" }.map(document.literal) ?? "none")") // lint: allow read by CI
             return
@@ -959,7 +1028,8 @@ enum Demo {
     private static func followWayBack(in app: AppModel) async throws {
         let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
         guard let window = scene?.keyWindow else { return }
-        func follow(_ what: String) async throws {
+        /// Whether it was seen between its two ends. A slow Mac can miss all of the way there.
+        func follow(_ what: String) async throws -> Bool {
             var places: [String] = []
             for number in 0..<12 {
                 try await Task.sleep(for: .milliseconds(30))
@@ -973,14 +1043,21 @@ enum Demo {
             let turned = Set(places).count > 2
             print("way back: \(what): \(turned ? "moved" : "did not move"), \(app.wayBack.isFlying ? "still going" : "landed")") // lint: allow read by CI
             print("way back: \(what): \(places.joined(separator: "; "))") // lint: allow read by CI
+            return turned
         }
-        app.panel = nil
-        try await follow("closed")
-        app.panel = .parts
-        try await follow("opened")
+        /// What was missed is done again. What jumps is missed every time.
+        func watch(_ what: String, from panel: Panel?, move: () -> Void) async throws {
+            for _ in 0..<3 {
+                app.panel = panel
+                try await Task.sleep(for: .seconds(1.5))
+                move()
+                if try await follow(what) { return }
+            }
+        }
+        try await watch("closed", from: .parts) { app.panel = nil }
+        try await watch("opened", from: nil) { app.panel = .parts }
         // As by a finger that pulls the sheet down: the system closes it, and the app hears of it afterwards.
-        window.rootViewController?.presentedViewController?.dismiss(animated: true)
-        try await follow("pulled")
+        try await watch("pulled", from: .parts) { window.rootViewController?.presentedViewController?.dismiss(animated: true) }
         app.panel = .parts
         try await Task.sleep(for: .seconds(1))
     }
@@ -1052,6 +1129,45 @@ enum Demo {
 
     private static let candlestick = "color(\"#c9a24b\") { cylinder(r=26, h=6); cylinder(r=5, h=110); translate([0, 0, 104]) cylinder(r=14, h=8); }"
 
+    private static let phoneStand = "Phone stand"
+
+    /// A stand, and a phone put beside it as a tap on the page of real things does it. Then the assistant puts a card on the
+    /// table and a second phone beside the first.
+    private static func bringThings(in app: AppModel) async throws {
+        try await app.create(named: phoneStand)
+        guard let document = app.document else { return }
+        document.write("color(\"#2f6fb5\") rotate([90, 0, 90]) linear_extrude(70, center=true)\n  polygon([[-45, 0], [45, 0], [45, 6], [12, 6], [38, 80], [31, 82], [2, 6], [-30, 6], [-30, 16], [-36, 16], [-36, 6], [-45, 6]]);")
+        await document.settled()
+        if let phone = RealThing.with(id: "phone-6-1") { print("real: phone, \(await document.add(phone) ?? "there")") } // lint: allow read by CI
+        await document.settled()
+        var work = TurnWork(base: document.revision)
+        func call(_ input: JSONValue) async {
+            let result = await app.run(ToolCall(id: "demo", name: AgentTool.placeBeside.rawValue, input: input), work: &work, in: app.agent)
+            print("real: \(result.failed ? "failed, " : "")\(result.text.split(separator: "\n").first ?? "")") // lint: allow read by CI
+        }
+        await call(["name": "Bank card", "real_thing": "card", "side": "front", "gap": 20, "expecting": ""])
+        await call(["name": "Another phone", "real_thing": "phone-6-1", "beside": "Phone, 6.1 inch", "side": "right", "gap": 10, "expecting": ""])
+        await call(["name": "Teapot", "real_thing": "teapot", "side": "left", "gap": 10, "expecting": ""])
+        await document.settled()
+        print("real: \(document.items.map(document.title).joined(separator: ", ")), \(document.files.count) files") // lint: allow read by CI
+        // Every one of them has its picture, its files and where its measures are from.
+        var broken: [String] = []
+        // What the project has already is not copied again, and beside another version's files it gets a folder of its own.
+        if let phone = RealThing.with(id: "phone-6-1") {
+            let again = await phone.copies(for: document.files), beside = await phone.copies(for: ["things/phone/phone.scad": "// older"])
+            print("real: again \(again?.files.count ?? -1), beside \(beside?.path ?? "nothing")") // lint: allow read by CI
+        }
+        for thing in RealThing.all where thing.sources.isEmpty || thing.picture == nil { broken.append(thing.id) }
+        for thing in RealThing.all { if await thing.copies(for: [:])?.files.count != thing.files.count + 1 { broken.append(thing.id) } }
+        print("real: \(RealThing.all.count) things, broken: \(broken.joined(separator: ", "))") // lint: allow read by CI
+        if view == "real-things-page" {
+            _ = await app.go(to: .parts)
+            app.showsThings = true
+        }
+        try await Task.sleep(for: .seconds(1))
+        print("demo ready: \(view ?? "")") // lint: allow read by CI
+    }
+
     /// Two things beside the dollhouse, which the assistant and then the person give other colours and names.
     private static func showThings(in app: AppModel) async throws {
         try await app.create(named: "Dollhouse")
@@ -1114,7 +1230,7 @@ enum Demo {
         report("arm swung out")
         let zero = room.zero
         if let document = app.document, let arm = document.items.first {
-            let candlestick = ScenePlacing.Thing.new(name: "Candlestick", path: "candlestick.scad", text: "translate([0, 0, -30]) cylinder(r=20, h=150);")
+            let candlestick = ScenePlacing.Thing.new(name: "Candlestick", path: "candlestick.scad", files: [ProjectFile(path: "candlestick.scad", bytes: Data("translate([0, 0, -30]) cylinder(r=20, h=150);".utf8))], traits: [])
             _ = await document.place(ScenePlacing(thing: candlestick, beside: arm.item, side: .left, gap: 30))
             await document.settled()
         }
@@ -1356,7 +1472,12 @@ enum Demo {
         func ready(_ text: String) -> [Reply] { [Reply(content: [["type": "text", "text": .string(text)]], text: text, stopReason: "end_turn")] }
         // Each request is first taken for one the app could answer by itself.
         (picks, script, breaks) = (["None of these", "None of these"], ready("It has a lid now."), 1)
+        app.notices.left()
         try await play("Put a lid on the cup", in: app)
+        func told() -> String { app.notices.shown.values.map { "\($0.state.shown.map { "\($0)" } ?? "nothing"): \($0.words.text)" }.joined(separator: " / ") }
+        let done = told()
+        app.notices.returned()
+        print("notices: \(done), back: \(told().isEmpty)") // lint: allow read by CI
         print("away: left once: \(app.agent.reply)") // lint: allow read by CI
         (picks, script, breaks) = (["None of these", "None of these"], ready("It has a handle now."), 4)
         try await play("Put a handle on the cup", in: app)
@@ -1546,16 +1667,13 @@ enum Demo {
     /// Tau's books in the form Tau sends them, for the pages that show them. Nobody is signed in here.
     static func answer(to path: String, _ query: [String: String]) -> JSONValue? {
         if view?.hasPrefix("settings-github") == true || view == "repository" || view == "link-private" { return gitHub(path, query) }
-        guard view == "settings-usage" || view == "project-usage" else { return nil }
+        guard ["settings-usage", "project-usage", "threads-usage", "threads-usage-list"].contains(view) else { return nil }
         func model(_ id: String, _ name: String, _ atoms: String) -> JSONValue {
             ["modelId": .string(id), "modelDisplayName": .string(name), "netUsedCreditAtoms": .string(atoms), "eventCount": "9"]
         }
         switch path {
         case "v1/billing/usage":
-            if query["projects"] != nil {
-                let one = model("openai-gpt-6.2-sol", "GPT-6.2 Sol", "384000")
-                return ["totals": ["netUsedCreditAtoms": "384000", "eventCount": "14"], "models": ["items": [one]]]
-            }
+            if let project = query["projects"] { return use(of: project, isMore: query["cursor"] != nil) }
             let most = model("openai-gpt-6.2-sol", "GPT-6.2 Sol", "4210000")
             let some = model("anthropic-claude-opus-5.5", "Claude Opus 5.5", "1905000")
             let few = model("openai-gpt-6.2-luna", "GPT-6.2 Luna", "5000")
@@ -1567,6 +1685,40 @@ enum Demo {
         case "v1/billing/entitlements": return ["tier": "pro"]
         default: return nil
         }
+    }
+
+    /// Tau's record of a project's requests, on two pages. In the project with threads, the fifth and the sixth agent are
+    /// helpers of the fourth, the ninth is long gone, and some requests are from before Rev0 said who asked.
+    private static func use(of project: String, isMore: Bool) -> JSONValue {
+        func row(_ agent: Int?, _ input: Int, _ output: Int, _ written: Int, _ read: Int) -> JSONValue {
+            [
+                "kind": "base", "customerState": "settled",
+                "activity": ["chatHint": agent.map { .string("\(project)_\($0)") } ?? .null],
+                "tokens": ["uncachedInput": .string("\(input)"), "output": .string("\(output)"), "cacheWrite": .string("\(written)"), "cacheRead": .string("\(read)")],
+            ]
+        }
+        let hasThreads = view != "project-usage"
+        let first = hasThreads
+            ? [row(4, 4_100_000, 610_000, 1_900_000, 21_400_000), row(5, 90_000, 12_000, 60_000, 700_000), row(3, 820_000, 140_000, 390_000, 5_200_000), ["kind": "correction", "activity": ["chatHint": .null]]]
+            : [row(0, 212_000, 31_400, 148_000, 1_120_000)]
+        let second = hasThreads
+            ? [row(6, 45_000, 9_000, 30_000, 310_000), row(2, 300_000, 52_000, 170_000, 1_900_000), row(1, 110_000, 21_000, 80_000, 640_000), row(0, 41_000, 8_400, 38_000, 160_000), row(9, 20_000, 3_000, 9_000, 88_000), row(nil, 60_000, 9_000, 41_000, 500_000)]
+            : [row(0, 18_000, 2_600, 9_000, 96_000)]
+        return [
+            "totals": ["netUsedCreditAtoms": hasThreads ? "26160000" : "384000", "eventCount": "14"],
+            "rows": ["items": .array(isMore ? second : first), "nextCursor": isMore ? .null : "v1_more"],
+        ]
+    }
+
+    /// What the page of a project's use shows, for CI to read.
+    static func tellUse(of project: UUID, in app: AppModel) async {
+        let reader = UsageReader()
+        await reader.read(of: project, in: app)
+        guard let use = reader.project, let sessions = reader.sessions else { return print("demo failed: no use, \(reader.problem ?? "signed out")") } // lint: allow read by CI
+        let rows = sessions.rows.map { row in
+            if case .session(_, let title) = row.who { "\(title) \(row.tokens)" } else { "\(row.who) \(row.tokens)" }
+        }
+        print("use: \(sessions.count) sessions, \(use.tokens.total) tokens, rows \(sessions.rows.reduce(0) { $0 + $1.tokens }): \(rows.joined(separator: ", "))") // lint: allow read by CI
     }
 
     /// The keys as CryptoKit has them, signing and checking. The files are for CI, which asks GnuPG and Git about them.

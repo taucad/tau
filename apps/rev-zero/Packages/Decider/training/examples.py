@@ -35,7 +35,16 @@ SAID={
 "wave-shade":"lampshade|lamp shade|wavy lampshade|lampshade with waves|wavy lamp shade|rippled lampshade|light shade with waves",
 "led-board":"LED board|circuit board with LEDs|LED circuit|PCB with LEDs|small LED PCB|LED circuit board|blinking light circuit board",
 "two-sided-board":"two-sided circuit board|double-sided PCB|double sided board|PCB with parts on both sides|two sided PCB|circuit board with components on both sides",
-"robot-arm":"robot arm|robotic arm|robot arm with a gripper|mechanical arm|articulated robot arm|robotic gripper arm|desktop robot arm"}
+"drawer-box":"box with a drawer|wooden box with a drawer|small chest with a drawer|box with a lid and a drawer|desk box with a drawer",
+"soft-lid":"chest with a soft-closing lid|soft close chest|toy chest|blanket chest|chest with a lid that closes slowly|storage chest with a damped lid",
+"ball-head":"ball head|tripod ball head|camera on a ball head|ball mount for a camera|ball joint camera mount|camera with a ball head",
+"cup-lift":"arm that lifts a cup|robot arm holding a cup|arm that picks up a cup|gripper with a cup|robot that lifts a mug",
+"scissor-lift":"scissor lift|lifting platform|scissor jack platform|lift table|scissor lift table|platform on crossed arms",
+"screw-jack":"screw jack|jack with a screw|bottle jack|lifting screw|jack that lifts by turning|small screw jack",
+"breakaway-clip":"breakaway clip|safety clip for a lanyard|lanyard clip|quick release clip for a lanyard|clip that lets go|breakaway buckle",
+"robot-arm":"robot arm|robotic arm|robot arm with a gripper|mechanical arm|articulated robot arm|robotic gripper arm|desktop robot arm",
+"hand":"human hand|hand skeleton|skeleton hand|anatomical hand|bones of a hand|hand with tendons|hand with all its tendons|anatomy model of a hand",
+"elbow":"human elbow|elbow joint|anatomical elbow|elbow with biceps and triceps|bones and muscles of an arm|anatomy model of an elbow|arm muscles"}
 SAID={k:v.split("|") for k,v in SAID.items()}
 # What could be two of them. Only one of the two is among the options then.
 PLAIN={"vase":["twisted-vase","fluted-vase"],"flower vase":["twisted-vase","fluted-vase"],"circuit board":["led-board","two-sided-board"],"PCB":["led-board","two-sided-board"],"lamp":["desk-lamp","copper-lamp"],"light":["desk-lamp","copper-lamp","lantern"],"box with a lid":["keepsake-box"],"gear":["helical-gear","gears-and-screws"],"shelf bracket":["light-bracket"],"box":["storage-box","keepsake-box"],"handle":["grab-handle"],"engine":["v8-engine"],"tube":["lattice-tube"]}

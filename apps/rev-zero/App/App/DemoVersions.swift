@@ -77,6 +77,42 @@ enum DemoVersions {
         print("demo ready: project-question") // lint: allow read by CI
     }
 
+    /// A place that takes everything.
+    struct Taker: VersionPlace {
+        func ask(_ service: GitService, _ body: Data?) async throws -> Data? {
+            service == .receive ? Data("000eunpack ok\n0017ok refs/heads/main\n0000".utf8) : nil
+        }
+    }
+
+    /// Others changed the repository that a project came from: first something else, and then the same as here.
+    static func bring(in app: AppModel) async throws {
+        let name = "Brought in"
+        for project in app.projects where project.name == name { await app.delete(project) }
+        try await app.create(named: name)
+        guard let document = app.document else { throw AppError.noExample }
+        func model(_ width: Int, _ height: Int, _ hole: Int) -> String {
+            "width = \(width);\nheight = \(height);\nhole = \(hole);\ndifference() {\n  cube([width, 40, height]);\n  translate([width / 2, 20, -1]) cylinder(d = hole, h = height + 2);\n}\n"
+        }
+        func found(_ text: String) -> Found { Found(files: [ProjectFile(path: document.project.start, bytes: Data(text.utf8))], start: document.project.start) }
+        // Here it is wider, and there it is higher.
+        document.write(model(90, 20, 10))
+        let first = Elsewhere(before: found(model(60, 20, 10)), now: found(model(60, 35, 10)), sent: nil)
+        await document.saveNow()
+        let isAsked = try await app.bring(first, into: document.id)
+        say("brought in \(document.source == model(90, 35, 10)), asked \(isAsked)")
+        // Now both changed the hole, and what is on the disk is what is on the screen.
+        document.write(model(90, 35, 16))
+        await document.saveNow()
+        let asks = try await app.bring(Elsewhere(before: found(model(60, 35, 10)), now: found(model(60, 35, 30)), sent: nil), into: document.id)
+        let files = try await app.store.files(of: document.project)
+        let isSaved = files.contains { $0.bytes == Data(model(90, 35, 30).utf8) }
+        say("brought in again \(document.source == model(90, 35, 30)), saved \(isSaved), asked \(asks)")
+        await document.settled()
+        // The pictures take a moment.
+        try await Task.sleep(for: .seconds(6))
+        print("demo ready: project-brought") // lint: allow read by CI
+    }
+
     /// A place that has one version and takes no other.
     private struct Told: VersionPlace {
         let newest: String

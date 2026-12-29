@@ -13,7 +13,7 @@ struct ProjectSettings: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     #if DEBUG
-    @State private var tab = Demo.view.flatMap { Tab(rawValue: String($0.dropFirst("project-".count))) } ?? .general
+    @State private var tab = Demo.view.flatMap { Tab(rawValue: String($0.dropFirst("project-".count).prefix { $0 != "-" })) } ?? .general
     #else
     @State private var tab = Tab.general
     #endif
@@ -49,16 +49,37 @@ struct ProjectSettings: View {
                     }
                 }
                 .scrollDismissesKeyboard(.interactively)
+                #if DEBUG
+                .modifier(EndOfUsage(sessions: reader.sessions))
+                #endif
                 .page("Project settings")
                 .closes { dismiss() }
             }
         }
         .task(id: Reading(isWanted: tab == .usage, isSignedIn: app.account.isSignedIn)) {
-            if tab == .usage { await reader.read(of: id, for: app.account) }
+            if tab == .usage { await reader.read(of: id, in: app) }
         }
         .problemAlert()
     }
 }
+
+#if DEBUG
+/// Shows the end of the usage page for its photograph. A form does not stay at its end while rows arrive.
+private struct EndOfUsage: ViewModifier {
+    let sessions: UseBySession?
+
+    func body(content: Content) -> some View {
+        ScrollViewReader { page in
+            content.task(id: sessions) {
+                guard Demo.view == "threads-usage-list", let last = sessions?.rows.last else { return }
+                // The rows are there only after they are laid out.
+                try? await Task.sleep(for: .milliseconds(500))
+                page.scrollTo(last.id, anchor: .top)
+            }
+        }
+    }
+}
+#endif
 
 private struct ProjectPicture: View {
     let project: Project
@@ -99,6 +120,7 @@ private struct ProjectGeneral: View {
 
     var body: some View {
         if let source = project.source { GitHubSection(project: project, source: source) }
+        if project.source == nil, project.cloudAccount != nil { LinkSection(project: project) }
         Section("Name") {
             TextField("Name", text: $name)
                 .focused($isNaming)
@@ -147,6 +169,36 @@ private struct ProjectGeneral: View {
         guard !wanted.isEmpty else { return name = project.name }
         guard wanted != project.name else { return }
         Task { await app.note(project.id) { $0.name = wanted } }
+    }
+}
+
+/// A link to a project that Tau Cloud keeps, as it is when the page is opened.
+private struct LinkSection: View {
+    let project: Project
+    @Environment(AppModel.self) private var app
+    @State private var link: URL?
+    @State private var isLooking = true
+
+    var body: some View {
+        Section {
+            if let link {
+                ShareLink("Share a link", item: link) // NATIVE
+            } else {
+                LabeledContent("Share a link") {
+                    if isLooking { ProgressView().accessibilityLabel("Making a link") } else { Text("Not yet") }
+                }
+            }
+        } header: {
+            Text("Tau Cloud")
+        } footer: {
+            Text(link == nil && !isLooking ? "There is a link once Tau Cloud has everything you changed." : "A link opens the project as it is now, as a copy. It works for you on every device, and for people the project is shared with in Tau.")
+        }
+        .task(id: project.updatedAt) {
+            isLooking = true
+            let found = await app.link(to: project)
+            guard !Task.isCancelled else { return }
+            (link, isLooking) = (found, false)
+        }
     }
 }
 

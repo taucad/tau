@@ -8,7 +8,7 @@ publish = false
 description = "Rev0's CAD core: OpenRSCAD compiled natively, with per-part incremental rebuilds"
 
 [workspace]
-members = ["replicad"]
+members = ["replicad", "physics"]
 
 [lib]
 crate-type = ["lib", "staticlib"]
@@ -43,12 +43,26 @@ similar = { version = "3", default-features = false, features = ["std"] }
 # Signatures on versions and seals. Shared with the Git server.
 tau-git-signing = { path = "../../../libs/git-engine/signing" }
 thiserror = "2"
+# Exact fractions. The same version that manifold-rust brings.
+dashu-ratio = { version = "0.5", default-features = false, features = ["std"] }
 uniffi = "0.33"
 rev-zero-replicad = { path = "replicad", optional = true }
+# MuJoCo, which works out how things move, fall and bend (D324).
+rev-zero-physics = { path = "physics", optional = true }
+
+[[example]]
+name = "scripts"
+required-features = ["replicad"]
 
 [features]
 # Replicad in TypeScript. Off until the owner has tried it (charter D24).
 replicad = ["dep:rev-zero-replicad"]
+# Physics. It needs `scripts/build-physics.sh` first.
+physics = ["dep:rev-zero-physics"]
+
+[[example]]
+name = "physics"
+required-features = ["physics"]
 
 [profile.release]
 opt-level = 3

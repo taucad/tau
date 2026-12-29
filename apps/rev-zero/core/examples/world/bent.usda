@@ -1,0 +1,116 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+# Three springs that are pulled further than they can take, one that slides, one that turns and a stretched string. What stays
+# is how far each was pulled, less how far it can go. The limits are how far it can be pulled.
+
+def Xform "World"
+{
+    def Xform "Block" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI"]
+    )
+    {
+        float physics:mass = 0.1
+        double3 xformOp:translate = (0, 0, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def PhysicsPrismaticJoint "Slides"
+    {
+        rel physics:body1 = </World/Block>
+        uniform token physics:axis = "X"
+        float physics:lowerLimit = -12
+        float physics:upperLimit = 12
+        float drive:linear:physics:stiffness = 1000
+        float drive:linear:physics:damping = 20
+        float tau:drive:yield = 4
+    }
+
+    def MjcActuator "PullsBlock"
+    {
+        rel mjc:target = </World/Slides>
+        uniform double mjc:ctrlRange:min = 0
+        uniform double mjc:ctrlRange:max = 20
+    }
+
+    def Xform "Flap" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI"]
+    )
+    {
+        float physics:mass = 0.1
+        double3 xformOp:translate = (100, 0, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def PhysicsRevoluteJoint "Turns"
+    {
+        rel physics:body1 = </World/Flap>
+        uniform token physics:axis = "Z"
+        float physics:lowerLimit = -30
+        float physics:upperLimit = 30
+        float drive:angular:physics:stiffness = 20000
+        float drive:angular:physics:damping = 200
+        float tau:drive:yield = 10
+    }
+
+    def MjcActuator "PullsFlap"
+    {
+        rel mjc:target = </World/Turns>
+        uniform double mjc:ctrlRange:min = 0
+        uniform double mjc:ctrlRange:max = 2
+    }
+
+    def Xform "Weight" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI"]
+    )
+    {
+        float physics:mass = 0.1
+        double3 xformOp:translate = (200, 0, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        def Xform "Hook" (
+            prepend apiSchemas = ["MjcSiteAPI"]
+        )
+        {
+            double3 xformOp:translate = (0, 0, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+    }
+
+    def PhysicsPrismaticJoint "Falls"
+    {
+        rel physics:body1 = </World/Weight>
+        uniform token physics:axis = "Z"
+        float physics:lowerLimit = -12
+        float physics:upperLimit = 12
+    }
+
+    def Xform "Ceiling" (
+        prepend apiSchemas = ["MjcSiteAPI"]
+    )
+    {
+        double3 xformOp:translate = (200, 0, 100)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def MjcTendon "Cord"
+    {
+        uniform token mjc:type = "spatial"
+        rel mjc:path = [</World/Ceiling>, </World/Weight/Hook>]
+        uniform double[] mjc:springlength = [0, 100]
+        uniform double mjc:stiffness = 1000
+        uniform double mjc:damping = 50
+        float tau:tendon:yield = 5
+    }
+
+    def MjcActuator "PullsWeight"
+    {
+        rel mjc:target = </World/Falls>
+        uniform double mjc:ctrlRange:min = -20
+        uniform double mjc:ctrlRange:max = 0
+    }
+}

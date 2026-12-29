@@ -45,6 +45,11 @@ enum Appearance: String, CaseIterable, Identifiable {
 @Observable
 final class AppModel {
     private(set) var projects: [Project] = []
+    /// The last change that the app made to each project on the list, while a reading of the disk may be older.
+    @ObservationIgnored private var listed: [UUID: ListedChange] = [:]
+    /// How much has happened to the list, and the count at which the newest reading that it shows began.
+    @ObservationIgnored private var counted: UInt64 = 0
+    @ObservationIgnored private var lastRead: UInt64 = 0
     /// Those of `projects` that other devices made and this one has not downloaded.
     private(set) var elsewhere: [UUID: CloudProject] = [:]
     /// The account's projects in Tau Cloud, as it listed them last.
@@ -75,12 +80,14 @@ final class AppModel {
     /// The button that leads back from parts shown alone, on its way between the bar and the panel.
     let wayBack = WayBack()
     /// The page of the project's sessions is open: beside the model, or as a screen of its own where there is no room for
-    /// that. An open session lies on top of it.
+    /// that. An open session has its place.
     var showsSessions = false
     /// The session that is open, after those it was started by.
     var path: [TeamMember] = []
     var session: TeamMember? { path.last }
     var isAtSessions: Bool { showsSessions || !path.isEmpty }
+    /// The person is asked for its new name.
+    var sessionToRename: TeamMember?
     /// A part of a session that is looked at for a moment.
     var drawer: SessionDrawer?
     /// The message the conversation goes to next.
@@ -111,6 +118,8 @@ final class AppModel {
     /// Projects that have left the screen and are being saved for the last time.
     @ObservationIgnored private var farewells: [UUID: Task<Void, Never>] = [:]
     var showsCredit = false
+    /// The page of real things to put beside the model.
+    var showsThings = false
     var problem: String?
     var appearance = Appearance(rawValue: UserDefaults.standard.string(forKey: "appearance") ?? "") ?? .system {
         didSet { UserDefaults.standard.set(appearance.rawValue, forKey: "appearance") }
@@ -245,6 +254,7 @@ final class AppModel {
     @ObservationIgnored private var touched: (picture: Stills.Want, scene: ModelScene)?
     /// Time in the background, for all of them together.
     @ObservationIgnored let away = AwayWork()
+    @ObservationIgnored private(set) lazy var notices = Notices { [weak self] project, session in Task { await self?.open(fromNotice: project, session: session) } }
     @ObservationIgnored private(set) lazy var providers = Providers(
         hosted: HostedProvider(account: account), apple: AppleProvider(), downloaded: DownloadedProvider(library: deviceModels, host: language)
     )
@@ -255,7 +265,10 @@ final class AppModel {
     @ObservationIgnored private var filling: Task<Void, Never>?
     @ObservationIgnored private var fillingEngine: EngineHost?
 
-    init() { models.join(providers, content) }
+    init() {
+        models.join(providers, content)
+        _ = notices
+    }
 
     // MARK: - Life cycle
 
@@ -302,10 +315,17 @@ final class AppModel {
     // MARK: - Projects
 
     func reload() async {
+        let began = count()
         let all = await store.all()
-        let here = all.filter { $0.isTaus != true }
         let names = await store.names().union(all.compactMap(\.cloudProject))
-        let others = cloudOwner == nil ? [] : cloud.filter { $0.isOpen && !names.contains($0.id) && !gone.contains($0.id) }
+        var others = cloudOwner == nil ? [] : cloud.filter { $0.isOpen && !names.contains($0.id) && !gone.contains($0.id) }
+        // Another reading that began later was here first.
+        guard began > lastRead else { return }
+        lastRead = began
+        let here = newest(all.filter { $0.isTaus != true }, asOf: began)
+        // One that was downloaded meanwhile is here already.
+        let ids = Set(here.map(\.id))
+        others.removeAll { ids.contains($0.here) }
         elsewhere = Dictionary(others.map { ($0.here, $0) }) { first, _ in first }
         let new = others.isEmpty ? here : (here + others.map { Project($0, of: cloudOwner) }).sorted { $0.updatedAt > $1.updatedAt }
         // Nothing on the screen is laid out again for a list that is the same.
@@ -315,6 +335,34 @@ final class AppModel {
         let first = projects.filter(\.isPinned) + projects.filter { !$0.isPinned }
         await stills.load(first.prefix(12).compactMap { still(of: .project($0.id)) })
         isLoaded = true
+    }
+
+    /// Counts up with everything that happens to the list, so that a change and a reading can be told apart by age.
+    private func count() -> UInt64 {
+        counted += 1
+        return counted
+    }
+
+    /// What was read from the disk, but as the list has it where that is newer. `readingIsNewest` in the core decides.
+    private func newest(_ all: [Project], asOf began: UInt64) -> [Project] {
+        let own = listed.filter { !readingIsNewest(change: $0.value, began: began) }
+        listed = own
+        guard !own.isEmpty else { return all }
+        // One that is not on the list any more was deleted while the disk was read.
+        return (all.filter { own[$0.id] == nil } + projects.filter { own[$0.id] != nil }).sorted { $0.updatedAt > $1.updatedAt }
+    }
+
+    /// The list has this project before the disk does, until `noteWritten` says otherwise. The result is for that.
+    private func noteAhead(_ id: UUID) -> UInt64 {
+        let now = count()
+        listed[id] = ListedChange(at: now, isWritten: false)
+        return now
+    }
+
+    /// What the list had at `change` was saved. If that failed the disk has the last word all the same.
+    private func noteWritten(_ id: UUID, since change: UInt64) {
+        guard let last = listed[id] else { return }
+        listed[id] = listedAfterSave(change: last, saved: change, now: count())
     }
 
     /// Where the picture of a project or an example is, and how often it was written.
@@ -636,6 +684,23 @@ final class AppModel {
         TauPlace(project: TauPlace.id(of: project), name: project.name, cloud: TauCloud(account: account))
     }
 
+    /// Bring what others changed on GitHub into a project, open or not. Returns whether the person is asked about something.
+    func bring(_ news: Elsewhere, into id: UUID) async throws -> Bool {
+        await saved(id)
+        if let document = session(of: id)?.document {
+            let asks = try await document.keeper.bring(news)
+            await document.saveNow()
+            return asks
+        }
+        let keeper = VersionKeeper(of: id, in: store)
+        (keeper.author, keeper.signer) = ({ [account] in VersionAuthor(account) }, { [weak self] in self?.signer() ?? VersionSigner() })
+        keeper.works = { [weak self] project, files in await self?.tryOut(project, files) != nil }
+        defer { keeper.stop() }
+        let asks = try await keeper.bring(news)
+        await reload()
+        return asks
+    }
+
     /// Somebody signed in or out, or changed their mind about it.
     func syncAll() async {
         // Versions have the account's name in them, which older versions of the app did not keep.
@@ -766,7 +831,18 @@ final class AppModel {
         let project = try await store.download(there, from: place(of: project), of: owner)
         elsewhere[project.id] = nil
         if let index = projects.firstIndex(where: { $0.id == project.id }) { projects[index] = project }
+        noteWritten(project.id, since: noteAhead(project.id))
         return project
+    }
+
+    /// Opens the project as it is now, for whoever may open it in Tau. `nil` while Tau does not have all of it.
+    func link(to project: Project) async -> URL? {
+        let document = session(of: project.id)?.document
+        // A change waits a moment before it is saved, and a version has only what is saved.
+        await document?.saveNow()
+        let name: String? = if let document { await document.keeper.linkName() } else { try? await store.linkName(of: project.id) }
+        guard let name, let path = versionLinkPath(link: VersionLink(host: .tau, repository: TauPlace.id(of: project), version: name, folder: "")) else { return nil }
+        return URL(string: path, relativeTo: Configuration.web)?.absoluteURL
     }
 
     /// Why an open project is not sent to other devices, if the person can do something about it.
@@ -806,11 +882,13 @@ final class AppModel {
     private func sayFarewell(to document: ModelDocument) {
         let id = document.id
         // The list has it as it is now, before the disk does.
+        let change = noteAhead(id)
         relist(document.filed)
         farewells[id] = Task { [weak self] in
             await self?.keep(document)
             // What was on its way when it was left is in it now, before anybody can open it again.
             self?.relist(document.filed)
+            self?.noteWritten(id, since: change)
             self?.farewells[id] = nil
             self?.setAside(document)
             await self?.reload()
@@ -953,6 +1031,7 @@ final class AppModel {
 
     /// An assistant has nothing more to do. If the person is elsewhere, its project is put away and keeps only its answer.
     func cameToRest(_ session: AgentSession) {
+        tellOfRest(session)
         // What it did is one version, which does not wait for the next change.
         if let document = session.document {
             Task {
@@ -971,6 +1050,10 @@ final class AppModel {
                 await document.settled()
                 await keep(document)
                 setAside(document)
+                // First, because from then on the list says how the project is.
+                relist(document.filed)
+                // A reading that began before it was saved does not count for it.
+                noteWritten(document.id, since: noteAhead(document.id))
                 session.letGo(ofPlace: false)
                 await reload()
                 session.closing = nil
@@ -1026,8 +1109,10 @@ final class AppModel {
         do { project = try await downloaded(project) } catch { return problem = message(for: error) }
         change(&project)
         // First, so that the next change starts from this one.
+        let ahead = noteAhead(id)
         list(project)
         do { try await store.save(project, writing: [:], removing: []) } catch { problem = message(for: error) }
+        noteWritten(id, since: ahead)
     }
 
     /// Give the assistant something to have with every request about a project.
@@ -1108,7 +1193,14 @@ final class AppModel {
         }
         if peek?.piece == .project(project.id) { peek = nil }
         ready.forget(project.id)
-        if elsewhere[project.id] == nil { do { try await store.delete(project.id) } catch { problem = message(for: error) } }
+        if elsewhere[project.id] == nil {
+            do {
+                try await store.delete(project.id)
+                // A reading that began before that would bring it back.
+                projects.removeAll { $0.id == project.id }
+                noteWritten(project.id, since: noteAhead(project.id))
+            } catch { problem = message(for: error) }
+        }
         await reload()
     }
 
@@ -1259,7 +1351,7 @@ final class AppModel {
     /// Open a session on top of those it was started by, so that the way back leads up through them.
     func open(_ session: TeamMember) {
         path = agent.team?.path(to: session) ?? [session]
-        // The page of all of them lies beneath, so that the way back leads to the others.
+        // Beside the model "All threads" leads to the page of them. As screens the page is not beneath (`sessionScreens`).
         showsSessions = true
         drawer = nil
     }
@@ -1280,7 +1372,8 @@ final class AppModel {
     /// Open the conversation at what the assistant just said. The card over the bar has then done its work, unless it
     /// holds something to act on.
     func showReply() {
-        messageToShow = agent.isWorking ? nil : document?.project.chat.last { $0.role != .person }?.id
+        // Work that stands still is at the end, with the button that lets it go on.
+        messageToShow = agent.isWorking || agent.wasLeftOpen ? nil : document?.project.chat.last { $0.role != .person }?.id
         panel = .conversation
         if !agent.isWorking, agent.problem == nil { agent.dismiss() }
     }
@@ -1310,7 +1403,7 @@ final class AppModel {
             lines.append("The person has the project “\(document.project.name)” open and sees \(view).")
             if let session = self.session { lines.append("The \((agent.team?.word ?? .session).one) “\(session.title)” is open beside it.") }
             if let idea = document.idea { lines.append("This is an idea of theirs, “\(idea)”, beside the main model. What you change is changed in the idea alone.") }
-            if isInRoom { lines.append("The model stands in their room, seen through the camera.\(flags.contains(.debugging) ? " A slider over the picture sets how bright it is lit, which only they can move." : "")") }
+            if isInRoom { lines.append("The model stands in their room, seen through the camera.\(flags.contains(.debugging) ? " “Adjust brightness” in the menu at the top opens a slider for the light on it, which only they can move." : "")") }
             if !showsLines { lines.append("They have turned the lines on its edges off.") }
             if !showsGrid { lines.append("They have turned the grid under it off.") }
             lines.append(document.summary(withSource: !isLeading))
@@ -1342,6 +1435,7 @@ final class AppModel {
         }
         if showsSettings, settingsPage == .github { lines.append("There they connect their GitHub account and see its repositories. A tap on a repository opens the model in it as a project. Only they can connect it, disconnect it or open one.") }
         if let projectInSettings { lines.append("The settings of the project “\(projectInSettings.name)” are open on top: its name, your instructions and context for it, and what it has used.\(flags.contains(.debugging) ? " Under General is a debug zip of it, which only they can save or share." : "")\(projectInSettings.source == nil ? "" : " It came from GitHub, and under General they send their changes back and share a link to it. Only they can do that.")") }
+        if showsThings, document != nil { lines.append("The page of real things is open on top: phones, coins, tools and more at their real size, of which a tap puts one beside the model. You can do the same with place_beside.") }
         if showsCredit { lines.append("The page where they buy credit is open on top. Only they can buy; you cannot do it for them.") }
         return "<screen>\n\(lines.joined(separator: "\n"))\n</screen>"
     }

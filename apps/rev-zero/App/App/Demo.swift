@@ -482,7 +482,7 @@ enum Demo {
             case "licences":
                 await app.close()
                 present(UIHostingController(rootView: NavigationStack { LicencesScreen() }.environment(app)))
-            case "things": try await showThings(in: app)
+            case "things", "things-open": try await showThings(view, in: app)
             case "history", "history-look", "history-ideas", "history-picture": try await showHistory(view, in: app)
             case "selection":
                 app.document?.selection = app.document?.scene?.build.instances.first.flatMap { part in
@@ -1061,8 +1061,36 @@ enum Demo {
 
     private static let candlestick = "color(\"#c9a24b\") { cylinder(r=26, h=6); cylinder(r=5, h=110); translate([0, 0, 104]) cylinder(r=14, h=8); }"
 
+    /// The thing whose sizes are shown when the panel opens.
+    static var openedThing: String?
+
+    /// A vase that stands there twice, once wider than its file says, and a box whose file has a mistake by now.
+    private static func showSizes(of document: ModelDocument) async throws {
+        func add(_ name: String, _ text: String, beside other: SceneItem) async {
+            let path = "\(name.lowercased()).scad"
+            let thing = ScenePlacing.Thing.new(name: name, path: path, files: [ProjectFile(path: path, bytes: Data(text.utf8))], traits: [])
+            _ = await document.place(ScenePlacing(thing: thing, beside: other.item, side: .right, gap: 20))
+        }
+        for item in document.items.dropFirst() { await document.change(item, [.there(is: false)]) }
+        guard let house = document.items.first else { return }
+        await add("Vase", "radius = 20; // [10:60]\nheight = 90; // [40:200]\ncolor(\"#2f6fb5\") cylinder(r1=radius, r2=radius * 1.4, h=height);", beside: house)
+        guard let vase = document.items.last else { return }
+        await add("Box", "color(\"#c8372d\") cube([50, 50, 40]);", beside: vase)
+        let problem = await document.add(another: vase)
+        guard let second = document.items.last, let radius = await document.controls(of: second).first(where: { $0.name == "radius" }) else { return }
+        document.set(radius, to: "40", of: second)
+        var files = document.files
+        files["box.scad"] = "color(\"#c8372d\") cube([50, 50, 40);"
+        _ = document.write(files, start: document.project.start)
+        await document.settled()
+        openedThing = second.item
+        let values = document.items.map { "\(document.title(of: $0)) \($0.values.map(\.literal).joined(separator: " "))" }.joined(separator: ", ")
+        let older = document.items.filter { document.older.contains($0.item) }.map(document.title).joined(separator: ", ")
+        print("things: values: \(values), older: \(older), problem: \(problem ?? "none")") // lint: allow read by CI
+    }
+
     /// Two things beside the dollhouse, which the assistant and then the person give other colours and names.
-    private static func showThings(in app: AppModel) async throws {
+    private static func showThings(_ view: String, in app: AppModel) async throws {
         try await app.create(named: "Dollhouse")
         guard let document = app.document else { return }
         document.write(house)
@@ -1075,13 +1103,17 @@ enum Demo {
         await call(.placeBeside, ["name": "Candlestick", "file": "candlestick.scad", "text": .string(candlestick), "side": "right", "gap": 40, "expecting": ""])
         await call(.placeBeside, ["name": "Second candlestick", "file": "candlestick.scad", "side": "left", "gap": 40, "expecting": ""])
         await call(.changeThing, ["name": "candlestick", "colour": "#2f6fb5", "new_name": "Blue candlestick"])
+        // The next one takes the place of the first, and Undo gives it back.
         await call(.changeThing, ["name": "Dollhouse", "take_away": true])
+        print("things: without the first: \(document.items.map(document.title).joined(separator: ", ")), starts with \(document.project.start)") // lint: allow read by CI
+        await call(.undo, [:])
         await call(.changeThing, ["name": "Second candlestick", "take_away": true])
         print("things: \(document.items.map(document.title).joined(separator: ", "))") // lint: allow read by CI
         await document.undo()
         if let second = document.items.last { await document.change(second, [.finish(finish: SceneFinish(colour: 0xB4B8BD, metalness: 1, roughness: 0.35))]) }
         await document.settled()
         print("things: \(document.items.map(document.title).joined(separator: ", "))") // lint: allow read by CI
+        if view == "things-open" { try await showSizes(of: document) }
         _ = await app.go(to: .parts)
         try await Task.sleep(for: .seconds(1))
     }
@@ -1123,7 +1155,7 @@ enum Demo {
         report("arm swung out")
         let zero = room.zero
         if let document = app.document, let arm = document.items.first {
-            let candlestick = ScenePlacing.Thing.new(name: "Candlestick", path: "candlestick.scad", text: "translate([0, 0, -30]) cylinder(r=20, h=150);")
+            let candlestick = ScenePlacing.Thing.new(name: "Candlestick", path: "candlestick.scad", files: [ProjectFile(path: "candlestick.scad", bytes: Data("translate([0, 0, -30]) cylinder(r=20, h=150);".utf8))], traits: [])
             _ = await document.place(ScenePlacing(thing: candlestick, beside: arm.item, side: .left, gap: 30))
             await document.settled()
         }

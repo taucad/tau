@@ -73,6 +73,8 @@ final class ModelDocument: Identifiable, ModelInWords {
     @ObservationIgnored private var pages: [String: ModelPage] = [:]
     /// Counts what has landed in any view, for whatever shows more than the one in front.
     private(set) var landings = 0
+    /// The things that show an older shape than their file has, or none.
+    private(set) var older: Set<String> = []
     /// Versions that messages name and that the scene does not have.
     private var missing: Set<String> = []
     @ObservationIgnored private var isShown = false
@@ -355,6 +357,39 @@ final class ModelDocument: Identifiable, ModelInWords {
         return (unknown, change(overrides: overrides, by: author, reads: variants.map { .value(name: $0) }))
     }
 
+    // MARK: Of one thing in the scene
+
+    /// What can be changed in one thing, when it is not the first.
+    func controls(of item: SceneItem) async -> [Parameter] {
+        await answered()
+        return await stage.controls(item: item.item)
+    }
+
+    func literal(of parameter: Parameter, in item: SceneItem) -> String { item.values.first { $0.name == parameter.name }?.literal ?? parameter.literal }
+
+    /// As `set(_:to:gesture:)`, for one thing alone, though others may show the same file.
+    func set(_ parameter: Parameter, to literal: String, of item: SceneItem, gesture: String? = nil) {
+        guard !isFixed, let place = items.firstIndex(where: { $0.item == item.item }), literal != self.literal(of: parameter, in: items[place]) else { return }
+        let own = literal == parameter.literal ? nil : literal
+        let change = SceneChange.of(item.item, [.value(value: SceneValue(name: parameter.name, literal: own))])
+        if let gesture {
+            if gesture != self.gesture {
+                if self.gesture != nil { ask(.lift) }
+                ask(.hold([.item(item: item.item, part: .value(name: parameter.name))]))
+            }
+            ask(.drag(change))
+        } else {
+            endGesture()
+            ask(.change(change))
+        }
+        self.gesture = gesture
+        items[place].values.removeAll { $0.name == parameter.name }
+        if let own { items[place].values.append(ParameterOverride(name: parameter.name, literal: own)) }
+        settle(\.canUndo, at: true)
+        settle(\.canRedo, at: false)
+        if gesture == nil { save() }
+    }
+
     func reset(_ parameter: Parameter) { set(parameter, to: parameter.literal) }
 
     var hasChangedParameters: Bool { parameters.contains(where: isChanged) }
@@ -589,9 +624,68 @@ final class ModelDocument: Identifiable, ModelInWords {
     func change(_ item: SceneItem, _ traits: [SceneTrait]) async -> SceneAnswer? {
         guard !isFixed, !traits.isEmpty else { return nil }
         endGesture()
+        var change = SceneChange.of(item.item, traits)
+        if item.item == items.first?.item, traits.contains(.there(is: false)) {
+            await answered()
+            guard let others = await stage.withoutFirst(version) else { return nil }
+            change = others
+        }
         // The files and values stay as they are here, and what stands in the scene is read from its page.
         hasOtherPage = true
-        return await ask(.change(.of(item.item, traits))).value
+        return await ask(.change(change)).value
+    }
+
+    /// Another thing like one that is there, with the same values and finish.
+    func add(another item: SceneItem) async -> String? {
+        let traits: [SceneTrait] = item.values.map { .value(value: SceneValue(name: $0.name, literal: $0.literal)) } + (item.finish.map { [.finish(finish: $0)] } ?? [])
+        return await add(named: title(of: item), path: item.model, files: [], traits: traits)
+    }
+
+    /// A model file of this project that nothing in the scene shows yet.
+    func add(file path: String) async -> String? {
+        await add(named: Naming.words(URL(filePath: path).deletingPathExtension().lastPathComponent), path: path, files: [], traits: [])
+    }
+
+    /// The model that another project starts with. Its files are copied into this one, so neither changes with the other.
+    func add(_ other: Project) async -> String? {
+        do {
+            let files = try await store.files(of: other).filter { !$0.path.hasPrefix(".") && $0.path != ProjectParts.manifest }
+            let values: [SceneTrait] = other.overrides.sorted { $0.key < $1.key }.map { .value(value: SceneValue(name: $0.key, literal: $0.value)) }
+            let words = other.name.lowercased().map { $0.isASCII && ($0.isLetter || $0.isNumber) ? $0 : "-" }
+            let slug = String(words).split(separator: "-").joined(separator: "-").prefix(40)
+            for number in 1..<10 {
+                let folder = (slug.isEmpty ? "thing" : String(slug)) + (number == 1 ? "" : "-\(number)")
+                // One file goes by the name itself. More stay together, because they name each other.
+                let isOne = files.count == 1
+                func path(_ path: String) -> String { isOne ? "\(folder).\(URL(filePath: path).pathExtension)" : "\(folder)/\(path)" }
+                let copies = files.map { ProjectFile(path: path($0.path), bytes: $0.bytes) }
+                guard let answer = await add(named: other.name, path: path(other.start), files: copies, traits: values) else { return nil }
+                if answer != Self.taken { return answer }
+            }
+            return Self.taken
+        } catch { return message(for: error) }
+    }
+
+    private static let taken = "Files with these names are here already."
+
+    /// It stands right of the last thing, or behind it when there is no room. Returns why it does not.
+    private func add(named name: String, path: String, files: [ProjectFile], traits: [SceneTrait]) async -> String? {
+        guard !isFixed, let last = items.last else { return "There is nothing here yet. Say what you want to make." }
+        endGesture()
+        let names = Set(items.map { title(of: $0).lowercased() })
+        let own = ([name] + (2..<100).map { "\(name) \($0)" }).first { !names.contains($0.lowercased()) } ?? name
+        for side in [SceneSide.right, .behind, .left, .front] {
+            switch await place(ScenePlacing(thing: .new(name: own, path: path, files: files, traits: traits), beside: last.item, side: side, gap: 20)) {
+            case .done:
+                save()
+                return nil
+            case .nowhere(.tooNarrow): continue
+            case .nowhere(.noBox(_, let trouble)): return trouble ?? "There is nothing solid in it."
+            case .taken: return Self.taken
+            case .nowhere, .held, .impossible, .notWanted: return "It could not be added. Try again."
+            }
+        }
+        return "There is no room beside “\(title(of: last))”."
     }
 
     func rename(_ name: String) {
@@ -897,6 +991,7 @@ final class ModelDocument: Identifiable, ModelInWords {
     private func hear(_ news: SceneNews) {
         if let scene = news.scene, scene.id != self.scene?.id { take(scene) }
         settle(\.failure, at: news.failure)
+        settle(\.older, at: news.older)
         guard news.isSettled, news.asks == asks, isBuilding else { return }
         isBuilding = false
         let result: Result<ModelScene, any Error> =

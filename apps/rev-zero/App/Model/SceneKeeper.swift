@@ -51,8 +51,8 @@ nonisolated struct SceneAuthor: Sendable {
 /// Something that an agent wants to stand beside another thing.
 nonisolated struct ScenePlacing: Sendable {
     enum Thing: Sendable {
-        /// Without a text the file is in the project already.
-        case new(name: String, path: String, text: String?)
+        /// Without files its model is in the project already. `traits` is what else is said of it.
+        case new(name: String, path: String, files: [ProjectFile], traits: [SceneTrait])
         case there(item: String)
     }
 
@@ -134,6 +134,8 @@ nonisolated struct SceneNews: Sendable {
     var scene: ModelScene?
     /// Why the model is not drawn as it is now.
     var failure: String?
+    /// The things that show an older shape, or none, because the newest cannot be made.
+    var older: Set<String>
     /// Nothing more is coming until somebody asks for something.
     var isSettled: Bool
 }
@@ -269,6 +271,12 @@ actor SceneKeeper {
     /// Those of these versions that it does not have.
     func missing(_ versions: Set<String>) -> [String] { host.missing(versions: Array(versions)) }
 
+    /// What can be changed in one thing of a version, or of what is on the screen.
+    func controls(of version: String? = nil, item: String) -> [Parameter] { host.controlsOfItem(item: item, version: version) ?? [] }
+
+    /// What takes the first thing out of a version, so that the project starts with the next one.
+    func withoutFirst(_ version: String) -> SceneChange? { host.withoutFirst(version: version) }
+
     /// The model as it is on the screen.
     func plain() -> ScenePlain { plain(host.page()) }
 
@@ -346,18 +354,19 @@ actor SceneKeeper {
         case .there(let there):
             item = there
             former = [.place(rows: page.items.first { $0.item == there }?.place)]
-        case .new(let name, let path, let text):
+        case .new(let name, let path, let files, let traits):
             item = host.newItem()
             former = [.there(is: false)]
-            if let text {
-                let there = plain(page).files[path]
-                guard there == nil || there == text else { return .taken }
-                if there == nil { change.files = [ProjectFile(path: path, bytes: Data(text.utf8))] }
+            let (texts, others) = (plain(page).files, Set(page.files.map(\.path)))
+            for file in files {
+                if let there = texts[file.path], let bytes = file.bytes, there == String(data: bytes, encoding: .utf8) { continue }
+                guard !others.contains(file.path) else { return .taken }
+                change.files.append(file)
             }
             change.items = [
                 SceneItemChange(item: item, change: .there(is: true)), SceneItemChange(item: item, change: .model(path: path)),
                 SceneItemChange(item: item, change: .name(name: name)),
-            ]
+            ] + traits.map { SceneItemChange(item: item, change: $0) }
         }
         cameras += 1
         let camera = cameras
@@ -496,7 +505,7 @@ actor SceneKeeper {
         // A picture holds what it draws by itself, so an older one never misses a mesh that goes.
         host.shows(name: Self.surface, turn: now.turn)
         if now.settled { worked = .zero }
-        teller.yield(SceneNews(asks: asks, scene: last, failure: now.troubles.first, isSettled: now.settled))
+        teller.yield(SceneNews(asks: asks, scene: last, failure: now.troubles.first, older: Set(now.older), isSettled: now.settled))
     }
 
     /// A picture that cannot be read leaves the part in its plain colour.

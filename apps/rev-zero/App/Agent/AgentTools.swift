@@ -160,6 +160,7 @@ enum AgentTool: String, CaseIterable {
                 "new_name": ["type": "string"],
                 "colour": ["type": "string", "description": "As #rrggbb, or “own” to go back to the colours in its file."],
                 "metalness": share, "roughness": share,
+                "values": ["type": "array", "items": object(["name": ["type": "string"], "value": ["type": "string"]], required: ["name", "value"]), "description": "Parameters of this thing alone, as set_parameters takes them. Others that show the same file keep theirs."],
                 "take_away": ["type": "boolean", "description": "Take it out of the scene. Its file stays in the project."],
             ], required: [])
         case .lookUpLibrary:
@@ -678,8 +679,8 @@ extension AppModel {
             guard let path = modelPath(path: named) else { return .failure("\(message(for: AssemblyError.badPath(named))) Nothing was changed.") }
             let text = input["text"]?.string
             guard text != nil || now.files[path] != nil else { return .failure("\(now.noFile(at: path)) Give the text of a new one.") }
-            placing = .new(name: name, path: path, text: text)
             brought.files = text.map { [ProjectFile(path: path, bytes: Data($0.utf8))] } ?? []
+            placing = .new(name: name, path: path, files: brought.files, traits: [])
         } else {
             guard let there else { return .failure(now.nothing(called: name)) }
             guard there.item != other.item else { return .failure("“\(name)” cannot stand beside itself.") }
@@ -725,9 +726,13 @@ extension AppModel {
         }
         let title = now.title(of: item)
         var traits: [SceneTrait] = [], done: [String] = []
+        var whole: SceneChange?
         if input["take_away"]?.bool == true {
-            guard item != first else { return .failure("The project starts with “\(title)”, so it cannot be taken away. Nothing was changed.") }
-            (traits, done) = ([.there(is: false)], ["“\(title)” is taken away. Its file \(item.model) is still in the project."])
+            if item == first {
+                guard let others = await page.withoutFirst(now) else { return .failure("“\(title)” is all there is, so it cannot be taken away. Nothing was changed.") }
+                whole = others
+            }
+            (traits, done) = ([.there(is: false)], ["“\(title)” is taken away. Its file \(item.model) is still in the project.\(whole?.start.map { " The project starts with \($0) now." } ?? "")"])
         } else {
             let share = (metalness: input["metalness"]?.number, roughness: input["roughness"]?.number)
             let colour = input["colour"]?.string.flatMap { $0.isEmpty ? nil : $0 }
@@ -745,7 +750,7 @@ extension AppModel {
                 done.append("“\(title)” has the new finish.")
             }
             if let name = input["new_name"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty {
-                guard item != first else { return .failure("“\(title)” goes by the project's name. Use rename_project. Nothing was changed.") }
+                guard item != first || first.name != nil else { return .failure("“\(title)” goes by the project's name. Use rename_project. Nothing was changed.") }
                 guard now.thing(called: name).map({ $0.item == item.item }) ?? true else {
                     return .failure("Something is called “\(name)” already. Nothing was changed.")
                 }
@@ -753,21 +758,31 @@ extension AppModel {
                 done.append("“\(title)” is called “\(name)” now.")
             }
         }
-        guard !traits.isEmpty else { return .failure("Say what to change: a colour, a finish, a new name, or take_away.") }
+        let values = (input["values"]?.array ?? []).compactMap { value -> SceneValue? in
+            guard let name = value["name"]?.string, let literal = value["value"]?.string ?? value["value"]?.number.map(Literal.format) else { return nil }
+            return SceneValue(name: name, literal: literal)
+        }
+        if !values.isEmpty, whole == nil, input["take_away"]?.bool != true {
+            guard item != first else { return .failure("Use set_parameters for “\(title)”. Nothing was changed.") }
+            let known = Set(await page.controls(of: item, in: now).map(\.name))
+            let unknown = values.map(\.name).filter { !known.contains($0) }
+            guard unknown.isEmpty else {
+                return .failure("“\(title)” has no parameter \(unknown.joined(separator: ", ")). It has: \(known.sorted().joined(separator: ", ")). Nothing was changed.")
+            }
+            traits += values.map { .value(value: $0) }
+            done.append("“\(title)” has the new values.")
+        }
+        guard !traits.isEmpty else { return .failure("Say what to change: a colour, a finish, values, a new name, or take_away.") }
         guard !work.isStopped else { return .failure(AgentTool.stopped) }
-        let (seen, change) = (work.seenVersion(of: now), SceneChange.of(item.item, traits))
-        let answer = await page.write(change, at: seen, by: work.author, while: { [work] in !work.isStopped })
+        let (seen, change) = (work.seenVersion(of: now), whole ?? .of(item.item, traits))
+        // The next thing takes the place of the first, so all of it counts, and that nothing else came before it.
+        let reads: [SceneThing] = whole == nil ? [] : [.items, .start] + change.items.flatMap { said in
+            [ScenePart.there, .model, .name, .place, .material].map { .item(item: said.item, part: $0) }
+        }
+        let answer = await page.write(change, at: seen, reads: reads, by: work.author, while: { [work] in !work.isStopped })
         switch answer {
         case .landed:
-            let former: [SceneTrait] = traits.compactMap { trait in
-                switch trait {
-                case .there: .there(is: true)
-                case .name: .name(name: item.name)
-                case .finish: .finish(finish: item.finish)
-                case .model, .place, .value: nil
-                }
-            }
-            work.landed(answer, change, on: seen, of: page, undoneBy: .of(item.item, former))
+            work.landed(answer, change, on: seen, of: page, undoneBy: now.inverse(of: change))
         case .unchanged: done = ["“\(title)” was like that already."]
         case .held: return .failure("The person or another agent is changing it at this moment. Nothing was changed. Try it again.")
         case .outOfDate:
@@ -930,11 +945,14 @@ extension ModelInWords {
         }
         if items.count > 1 {
             let others = items.dropFirst().map { "“\(title(of: $0))” from \($0.model)\(Self.traits(of: $0))" }
-            lines.append("In the scene beside “\(project.name)”: \(others.joined(separator: ", ")). The size above is of all of them together, and what is measured below is of “\(project.name)” alone.")
+            let first = items.first.map(title) ?? project.name
+            lines.append("In the scene beside “\(first)”: \(others.joined(separator: ", ")). The size above is of all of them together, and what is measured below is of “\(first)” alone.")
         }
-        if let first = items.first {
+        if var first = items.first {
+            // Its values are among the parameters.
+            first.values = []
             let traits = Self.traits(of: first)
-            if !traits.isEmpty { lines.append("“\(project.name)” itself is\(traits.dropFirst()).") }
+            if !traits.isEmpty { lines.append("“\(title(of: first))” itself is\(traits.dropFirst()).") }
         }
         if project.isExact { lines.append("It is an exact model, written in TypeScript with Replicad. It stays in that language.") }
         if !parameters.isEmpty {
@@ -977,6 +995,7 @@ extension ModelInWords {
             said += ", with its own origin at (\([place[3], place[7], place[11]].map(Literal.format).joined(separator: ", ")))"
             if [place[0], place[5], place[10]].contains(where: { abs($0 - 1) > 1e-9 }) { said += " and turned" }
         }
+        if !item.values.isEmpty { said += ", with \(item.values.map { "\($0.name) = \($0.literal)" }.joined(separator: "; "))" }
         return said
     }
 

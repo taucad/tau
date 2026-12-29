@@ -148,7 +148,7 @@ A picture has a camera of its own as well (`SceneHost::open_picture`). It reads 
 
 The tool `place_beside` takes a name, a side and a gap. The app builds the thing where nobody sees it, finds the place and lets it land with its shape, as one step of Undo (`ModelDocument.place`). A model that writes coordinates has to guess how large both things are, and a thing that shows up in the wrong place and is moved afterwards is what the person would see. When something changed between looking and landing, the app looks again by itself, three times at most. An error in the new file comes back with its line, and nothing lands. Each agent proposes under its own name (D260).
 
-The tool `change_thing` gives a whole thing a colour, a finish or a name, or takes it away, and the person does the same in the parts panel, where the things are listed once there are two. It writes to the scene and to no file, so a file that two things share stays as it is. A thing that is taken away leaves its file behind, because another thing may show it. The first thing is the project's own model and cannot be taken away.
+The tool `change_thing` gives a whole thing a colour, a finish or a name, or takes it away, and the person does the same in the parts panel, where the things are listed once there are two. It writes to the scene and to no file, so a file that two things share stays as it is. A thing that is taken away leaves its file behind, because another thing may show it. The first thing can be taken away since D263.
 
 ## D143: What stands in the room stays where it is
 
@@ -207,3 +207,15 @@ An agent whose change meets the person's hand waits for up to 20 seconds until t
 ## D262: A message keeps the version and the idea it was about
 
 An answer keeps the version after its work, and what the person says keeps the one before it. Both keep their idea. "Show the model as it was" is in the long hold of either, also in a thread, and turns the screen to that idea first while it is open, so that the person can go back or start from there. It is not offered when the scene does not have the version: a conversation can come from another device, or from a copy, without the history it was held over (`SceneHost::missing`).
+
+## D263: When the first thing is taken away, the next one takes its place
+
+A project starts with a file, and the first thing shows that file. So taking it away is one change: the project starts with the next thing's file, that thing's name, place, finish and values become those of the first, and its own entry goes. Nothing moves and nothing is built again, because shapes are named by what they are made from. `SceneHost::without_first` works the change out and `moves_up` says where each part of it goes, which is proved to give each a place of its own. The last thing cannot be taken away. After that the first thing goes by a name of its own, and no longer by the project's.
+
+## D264: Each thing has its own sizes, and the person adds things by hand
+
+A thing's values belong to it and not to its file, so two vases from one file can have two sizes. The list of the things opens each to its sliders, and `change_thing` sets the same for the assistant.
+
+"Add" in the parts panel puts in another one like a thing that is there, a file of the project, or the model that another project starts with. The files of another project are copied: one file under the project's name, and several into a folder of that name, because they name each other by path. Other things that stand in that project's scene do not come along. The new thing stands right of the last one, and on another side when there is no room.
+
+A thing whose file has a mistake keeps its last shape. Beside others it is drawn nearly grey and its row says that it shows an older shape, because the words about the mistake alone do not show which one is meant. One thing alone keeps its colours: the card over the bar already speaks of it.

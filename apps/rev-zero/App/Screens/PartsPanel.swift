@@ -26,6 +26,9 @@ struct PartsPanel: View {
                 } else {
                     steps
                 }
+                if document.items.count == 1, !document.isEmpty {
+                    AddThing(document: document, title: "Add another thing").styled(.action).frame(minHeight: Theme.target).listRowBackground(Color.clear)
+                }
             }
             .listStyle(.plain)
             .finds(partsOf: document, shown: $shown, in: reader)

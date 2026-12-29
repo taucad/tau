@@ -13,6 +13,8 @@
 #![cfg(kani)]
 #![allow(dead_code)]
 
+#[path = "../../analysis/src/rules.rs"]
+mod analysis;
 #[path = "../../src/cubes.rs"]
 mod cubes;
 #[path = "../../src/lines.rs"]
@@ -35,6 +37,7 @@ mod solids;
 mod adjust;
 #[cfg(feature = "agents")]
 mod agents;
+mod analysis_proofs;
 mod away;
 mod beat;
 mod behind;
@@ -46,6 +49,7 @@ mod command;
 mod context;
 mod credit;
 mod cubes_proofs;
+mod design;
 mod dictate;
 mod follow;
 mod gather;

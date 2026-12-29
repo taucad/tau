@@ -264,11 +264,20 @@ pub fn moved_by(moved: i32, step: i32, drawn: i32) -> i32 {
     }
 }
 
-/// Whether a list has to be brought back to its end. It got lower than it had guessed, and nobody who holds it would let it
-/// spring back. `below` is how far its end is below what is seen, less than zero when there is empty room under it.
+/// Whether the conversation stays at its end when more is said. It does for whoever is there, and for nobody else.
+/// `followed` is what this said last. `below` is how far the end is below what is seen, less than zero when there is empty
+/// room under it. When the list is `resized`, by new words or by the keyboard, its end moves away from someone who has not
+/// moved.
 #[cfg_attr(not(kani), uniffi::export)]
-pub fn is_past_end(below: i32, is_held: bool, can_go_up: bool) -> bool {
-    below < -1 && !is_held && can_go_up
+pub fn follows_end(followed: bool, below: i32, resized: bool) -> bool {
+    below <= 1 || (followed && resized)
+}
+
+/// Whether the list has to be brought to its end: it moved away from someone who `follows` it, or it got lower than the list
+/// had guessed and left empty room. Never out of a hand.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn goes_to_end(follows: bool, below: i32, is_held: bool, can_go_up: bool) -> bool {
+    !is_held && ((follows && below > 1) || (below < -1 && can_go_up))
 }
 
 /// Whether the way to the start of the message before is offered. `moved` is from `moved_by` and `has_left` from

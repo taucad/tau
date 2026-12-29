@@ -10,8 +10,7 @@ enum DemoScroll {
             // Every second one is long enough to be folded.
             try await Demo.play(Array(repeating: "Which sliders are there, and how do I print it?", count: turn.isMultiple(of: 2) ? 1 : 9).joined(separator: " "), in: app)
         }
-        for way in TalkHold.Way.allCases { try await compare(way, in: app) }
-        TalkHold.wanted = .whole
+        try await listen(in: app)
         app.panel = nil
         try await Task.sleep(for: .seconds(1))
         app.showReply()
@@ -44,14 +43,11 @@ enum DemoScroll {
         await go(list, to: end(of: list) - 600, by: 12)
     }
 
-    /// Opens the conversation anew, scrolls up a little, and lets something be said while the list is up and while it is at its end.
-    private static func compare(_ way: TalkHold.Way, in app: AppModel) async throws {
-        app.panel = nil
-        try await Task.sleep(for: .seconds(1))
-        TalkHold.wanted = way
+    /// Opens the conversation, scrolls up a little, and lets something be said while the list is up and while it is at its end.
+    private static func listen(in app: AppModel) async throws {
         app.panel = .conversation
         try await Task.sleep(for: .seconds(1))
-        guard let list = longest() else { return print("demo failed: no list to compare") } // lint: allow read by CI
+        guard let list = longest() else { return print("demo failed: no list to scroll") } // lint: allow read by CI
         func below() -> Int { Int((end(of: list) - list.contentOffset.y).rounded()) }
         func say(_ words: String) async throws {
             Demo.script = [Reply(content: [["type": "text", "text": .string(words)]], text: words, stopReason: "end_turn")]
@@ -59,19 +55,24 @@ enum DemoScroll {
             await settle()
         }
         let start = below()
-        Ruler.steps = []
-        // Fewer steps than it takes to get there would mean that the list was pulled back.
-        for _ in 0..<50 { list.contentOffset.y -= 8; await pause(8) }
+        // So many steps and no more: a list that is pulled back does not get there.
+        for _ in 0..<50 {
+            list.contentOffset.y -= 8
+            await pause(8)
+        }
         await settle()
-        let (up, place, steps) = (below(), list.contentOffset.y, Ruler.steps)
+        let (up, place) = (below(), list.contentOffset.y)
         try await say("It is lighter now.")
-        let (moved, later) = (Int(list.contentOffset.y - place), below())
+        let pulled = Int(list.contentOffset.y - place)
+        print("scroll: new words further up: began \(start), went 400 up to \(up), then pulled \(pulled), steady: \(abs(start) <= 2 && abs(up - 400) <= 4 && abs(pulled) <= 2)") // lint: allow read by CI
         await go(list, to: end(of: list), by: 40)
         await settle()
-        let back = below()
-        try await say("It is a little taller now, and it stands on four feet.")
-        print("hold steps: \(way.rawValue): \(steps.joined(separator: " "))") // lint: allow read by CI
-        print("hold: \(way.rawValue): begins \(start), 400 up is \(up), while up it moved \(moved) and is \(later), at the end \(back), and after more \(below())") // lint: allow read by CI
+        var rests: [Int] = []
+        for words in ["It is a little taller now, and it stands on four feet.", DemoWords.answer(for: "formatting-lists"), "It is done."] {
+            try await say(words)
+            rests.append(below())
+        }
+        print("scroll: new words at the end: \(rests) below, steady: \(rests.allSatisfy { abs($0) <= 2 })") // lint: allow read by CI
     }
 
     private static func measure(_ way: String, _ scroll: () async -> Void) async {

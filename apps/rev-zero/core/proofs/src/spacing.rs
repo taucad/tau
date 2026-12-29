@@ -142,11 +142,30 @@ fn only_the_person_turns_round() {
     }
 }
 
-/// A list is only brought back when there is empty room under it, and never out of a hand.
+/// Whoever has scrolled up is never pulled down, whatever is said meanwhile and however often. Only a list they left at its
+/// end follows it.
 #[kani::proof]
-fn a_list_is_left_alone_before_its_end() {
-    let (below, is_held, can_go_up): (i32, bool, bool) = kani::any();
-    let is_past = is_past_end(below, is_held, can_go_up);
-    assert!(!is_past || (below < 0 && !is_held && can_go_up));
-    assert!(is_past || below >= -1 || is_held || !can_go_up);
+fn nobody_is_pulled_down() {
+    let (followed, below, resized): (bool, i32, bool) = kani::any();
+    let (next, is_held, can_go_up): (i32, bool, bool) = kani::any();
+    kani::assume(below > 1);
+    // One step of their own up, and it no longer follows.
+    assert!(!follows_end(followed, below, false));
+    // From then on no new words bring it back, as long as the end is out of sight.
+    let follows = follows_end(false, below, resized);
+    assert!(!follows && !goes_to_end(follows, below, is_held, can_go_up));
+    // It follows again once they are at the end, and stays there when more is said.
+    assert!(follows_end(false, 0, resized));
+    if next > 1 {
+        assert!(goes_to_end(follows_end(true, next, true), next, false, can_go_up));
+    }
+}
+
+/// A list in a hand is left alone, and one that stands at its end has nowhere to go, so bringing it there comes to rest.
+#[kani::proof]
+fn the_way_to_the_end_comes_to_rest() {
+    let (follows, below, is_held, can_go_up): (bool, i32, bool, bool) = kani::any();
+    let goes = goes_to_end(follows, below, is_held, can_go_up);
+    assert!(!goes || !is_held);
+    assert!(!goes || !(-1..=1).contains(&below));
 }

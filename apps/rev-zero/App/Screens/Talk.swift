@@ -18,8 +18,6 @@ struct Talk<Now: View>: View {
     /// The message whose start is the nearest one above what is in sight, while the person is on the way up.
     @State private var previous: TalkPart.ID?
     @State private var column = UUID()
-    // Which way to hold the end is best is being measured.
-    @State private var hold = TalkHold.wanted
     @State private var position = ScrollPosition(edge: .bottom)
     @Environment(AppModel.self) private var app
 
@@ -43,7 +41,9 @@ struct Talk<Now: View>: View {
                 .frame(maxWidth: .infinity)
                 .id(TalkEnd.end)
             }
-            .modifier(TalkHold(way: hold, list: list, position: $position))
+            // It begins at the end. `defaultScrollAnchor` does too, but goes there again with every change, away from what somebody
+            // reads further up. So it does not follow the end by itself: `turn` does.
+            .scrollPosition($position)
             .onScrollGeometryChange(for: Stand.self) { Stand($0) } action: { turn(from: $0, to: $1, in: list) }
             .onScrollPhaseChange {
                 ends.isMoving = $1 != .idle
@@ -111,10 +111,12 @@ struct Talk<Now: View>: View {
         #endif
         if now != previous { previous = now }
         if isFar != isBehind { isBehind = isFar }
-        if hold.staysByItself, before.below <= 1, stand.height > before.height, !ends.isMoving { list.scrollTo(TalkEnd.end, anchor: .bottom) }
-        // Once for each height, so that a list that will not go there is not sent for ever.
-        if ends.righted != stand.height, isPastEnd(below: Int32(below), isHeld: ends.isMoving, canGoUp: stand.place > 1 - stand.top) {
-            ends.righted = stand.height
+        let isResized = before.height != stand.height || before.room != stand.room || before.top != stand.top
+        ends.isFollowed = followsEnd(followed: ends.isFollowed, below: Int32(below), resized: isResized)
+        // Once for each size, so that a list that will not go there is not sent for ever.
+        let size = [stand.height, stand.room, stand.top]
+        if ends.sent != size, goesToEnd(follows: ends.isFollowed, below: Int32(below), isHeld: ends.isMoving, canGoUp: stand.place > 1 - stand.top) {
+            ends.sent = size
             list.scrollTo(TalkEnd.end, anchor: .bottom)
         }
     }
@@ -194,30 +196,6 @@ private nonisolated struct Stand: Equatable {
     var below: CGFloat { height - room - top - place }
 }
 
-/// How a list begins at its end and stays there.
-struct TalkHold: ViewModifier {
-    enum Way: String, CaseIterable { case whole, start, sizes, position, own, startOwn }
-    static var wanted = Way.whole
-
-    let way: Way
-    let list: ScrollViewProxy
-    @Binding var position: ScrollPosition
-
-    func body(content: Content) -> some View {
-        switch way {
-        case .whole: content.defaultScrollAnchor(.bottom)
-        case .start, .startOwn: content.defaultScrollAnchor(.bottom, for: .initialOffset)
-        case .sizes: content.defaultScrollAnchor(.bottom, for: .sizeChanges).onAppear { list.scrollTo(TalkEnd.end, anchor: .bottom) }
-        case .position: content.scrollPosition($position)
-        case .own: content.onAppear { list.scrollTo(TalkEnd.end, anchor: .bottom) }
-        }
-    }
-}
-
-private extension TalkHold.Way {
-    var staysByItself: Bool { self == .own || self == .startOwn }
-}
-
 /// A button over the conversation that comes and goes. Only it moves then: an animation on the list as well would let the
 /// messages slide to their places while a finger scrolls them.
 private struct Way<Content: View>: View {
@@ -264,8 +242,10 @@ private final class Ends {
     var moved: Int32 = 0
     /// The list is held, or still on its way.
     var isMoving = false
-    /// The height with which the list was last brought back to its end.
-    var righted: CGFloat?
+    /// The person is at the end, and stays there when more is said.
+    var isFollowed = true
+    /// The size with which the list was last brought to its end.
+    var sent: [CGFloat] = []
     /// A finger has taken hold of the list since it was last sent somewhere.
     var isTaken = false
 }

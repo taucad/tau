@@ -1,4 +1,3 @@
-import PhotosUI
 import RevZeroCore
 import SwiftUI
 
@@ -138,11 +137,7 @@ struct SessionPage: View {
     let session: TeamMember
     @Environment(AppModel.self) private var app
     @Environment(\.isPanelBeside) private var isPanelBeside
-    @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.dynamicTypeSize) private var typeSize
-    @State private var photos: [PhotosPickerItem] = []
-    @Environment(\.isLow) private var isLow
-    @FocusState private var isTyping: Bool
 
     var body: some View {
         Talk(parts: parts, team: team) {
@@ -160,25 +155,24 @@ struct SessionPage: View {
         }
         .background(Theme.canvas)
         .safeAreaBar(edge: .bottom) { // NATIVE: blurs the messages that scroll beneath
-            VStack(spacing: 8) {
-                // Beside the model the assistant's own bar says it.
-                if !isPanelBeside, let problem = app.agent.problem {
-                    AgentNote(content: .init(text: problem, isProblem: true), dismiss: app.agent.dismiss)
-                        .background(Theme.card, in: .rect(cornerRadius: Theme.target / 2))
-                }
-                if app.agent.isPaused {
-                    PausedRow()
-                        .background(Theme.card, in: .capsule)
-                        .overlay { Capsule().strokeBorder(Theme.line) }
-                } else if session.role == .thread {
-                    if team.state(of: session) == .resolved { closed }
-                    composer
+            VStack(spacing: 0) {
+                if session.role == .thread, !app.agent.isPaused, team.state(of: session) == .resolved { closed.padding(.horizontal, 8).padding(.top, Theme.gap) }
+                // The same card as everywhere. While the project is paused it says so, also to a worker.
+                if session.role == .thread || app.agent.isPaused {
+                    AgentBar(placeholder: "Reply in \(session.title)", recipient: .init(team: team, session: session))
                 } else {
-                    worker
+                    VStack(spacing: 8) {
+                        // Beside the model the assistant's own bar says it.
+                        if !isPanelBeside, let problem = app.agent.problem {
+                            AgentNote(content: .init(text: problem, isProblem: true), dismiss: app.agent.dismiss)
+                                .background(Theme.card, in: .rect(cornerRadius: Theme.cardRadius))
+                        }
+                        worker
+                    }
+                    .padding(.horizontal, 8)
+                    .bottomRow()
                 }
             }
-            .padding(.horizontal, 8)
-            .bottomRow()
             .frame(maxWidth: Theme.barWidth)
         }
         .opensSessions(of: team, in: app)
@@ -255,71 +249,6 @@ struct SessionPage: View {
         .padding(.leading, Theme.pad).padding(.trailing, 4).padding(.vertical, 4)
         .frame(minHeight: Theme.target)
         .background(Theme.assistantBubble, in: .rect(cornerRadius: Theme.cardRadius))
-    }
-
-    private var composer: some View {
-        let shape = RoundedRectangle(cornerRadius: Theme.cardRadius)
-        return VStack(alignment: .leading, spacing: 0) {
-            if !session.draft.pictures.isEmpty, !isLow { PictureStrip(pictures: Bindable(session).draft.pictures) }
-            HStack(alignment: .bottom, spacing: 0) {
-                PhotosPicker(selection: $photos, maxSelectionCount: max(1, room), selectionBehavior: .ordered, matching: .images) { Chip(symbol: "plus") } // NATIVE
-                    .buttonStyle(.plain)
-                    .disabled(room == 0)
-                    .accessibilityLabel("Add pictures")
-                if !session.draft.pictures.isEmpty, isLow { SmallPictureStrip(pictures: Bindable(session).draft.pictures) }
-                TextField("Reply in \(session.title)", text: Bindable(session).draft.words, prompt: Text("Reply in \(session.title)").foregroundStyle(Tone.quiet.color(contrast)), axis: .vertical)
-                    .lineLimit(1...(isLow ? 2 : 5))
-                    .styled(.words)
-                    .surface(.talk)
-                    .focused($isTyping)
-                    .padding(.leading, 8).padding(.vertical, 12)
-                if team.isAtWork(session.id), !isReady {
-                    Button { team.stop(session.id) } label: { Chip(symbol: "stop.fill", isMain: true) }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Stop this \(team.word.one)")
-                } else {
-                    Button(action: send) { Chip(symbol: "arrow.up", isMain: true).opacity(isReady ? 1 : 0.3) }
-                        .buttonStyle(.plain)
-                        .disabled(!isReady)
-                        .accessibilityLabel("Send")
-                }
-            }
-            .padding(4)
-        }
-        .contentShape(.rect)
-        .onTapGesture { isTyping = true }
-        // CUSTOM: paper and a hairline, as the assistant's own bar.
-        .background(Theme.card, in: shape)
-        .overlay { shape.strokeBorder(Theme.line) }
-        .shadow(color: .black.opacity(0.06), radius: 12, y: 4)
-        .animation(Theme.quick, value: session.draft.pictures)
-        .onChange(of: photos) { addPhotos() }
-    }
-
-    private var isReady: Bool { !session.draft.pictures.isEmpty || !session.draft.words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-    private var room: Int { max(0, Attachment.limit - session.draft.pictures.count) }
-
-    private func addPhotos() {
-        let chosen = photos
-        guard !chosen.isEmpty else { return }
-        // The next time it opens with nothing chosen.
-        photos = []
-        Task {
-            for item in chosen {
-                var picture: Attachment?
-                if let data = try? await item.loadTransferable(type: Data.self) { picture = await Attachment.make(from: data) }
-                if let picture { if room > 0 { session.draft.pictures.append(picture) } } else { app.problem = "That picture could not be read." }
-            }
-            isTyping = true
-        }
-    }
-
-    private func send() {
-        guard isReady else { return }
-        let words = session.draft.words.trimmingCharacters(in: .whitespacesAndNewlines)
-        team.say(words.isEmpty ? "Use this picture." : words, pictures: session.draft.pictures, to: session.id)
-        session.draft = Draft()
-        isTyping = false
     }
 }
 

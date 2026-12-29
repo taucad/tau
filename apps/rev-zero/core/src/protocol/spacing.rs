@@ -49,6 +49,13 @@ pub const ARC_HEIGHT: u32 = SESSIONS_NEAR / 2 - ARC_FREE;
 
 /// The card to write in, and a card of the conversation.
 pub const CARD_RADIUS: u32 = 26;
+/// One line in the card to write in is this high at rest, and so are the buttons beside it. The same corners then make its
+/// ends round, and they stay as they are when it opens.
+pub const ROW: u32 = CARD_RADIUS * 2;
+/// A button in it has the same room on three sides.
+pub const ROW_INSET: u32 = (ROW - TARGET) / 2;
+/// The gap between the buttons and the card, which is narrower than the edge of the screen.
+pub const ROW_GAP: u32 = WITHIN;
 /// From the edge of a card of the conversation to its words.
 pub const CARD_SIDE: u32 = 20;
 /// An answer that can be tapped lies this far inside its card, and its corners follow those of the card.
@@ -103,6 +110,9 @@ const _: () = assert!(ARC_HEIGHT <= (SESSIONS_WORDS + SESSIONS_BETWEEN) / 2);
 const _: () = assert!(LINE_AIR * 2 + 18 <= TARGET);
 // A message of one line has round ends, and no larger corners than it is high.
 const _: () = assert!(BUBBLE_TOP * 2 + 20 >= BUBBLE_RADIUS * 2);
+// Three buttons leave the card more room than they take, on a phone 393 wide, and a button in the card has room around it.
+const _: () = assert!(ROW > TARGET && ROW_INSET * 2 + TARGET == ROW);
+const _: () = assert!(3 * ROW < 393 - 2 * MARGIN - ROW_GAP - 3 * ROW);
 // The words of a card start no further out than its corners allow.
 const _: () = assert!(PICTURE_INSET < CARD_RADIUS);
 // The words of an answer to tap stand below those of the question, and one of a single line has round ends.
@@ -247,6 +257,9 @@ pub struct Spacing {
     pub arc_words: f64,
     pub arc_free: f64,
     pub card_radius: f64,
+    pub row: f64,
+    pub row_inset: f64,
+    pub row_gap: f64,
     pub card_side: f64,
     pub option_inset: f64,
     pub option_radius: f64,
@@ -287,6 +300,9 @@ pub fn spacing() -> Spacing {
         arc_words: ARC_WORDS.into(),
         arc_free: ARC_FREE.into(),
         card_radius: CARD_RADIUS.into(),
+        row: ROW.into(),
+        row_inset: ROW_INSET.into(),
+        row_gap: ROW_GAP.into(),
         card_side: CARD_SIDE.into(),
         option_inset: OPTION_INSET.into(),
         option_radius: OPTION_RADIUS.into(),

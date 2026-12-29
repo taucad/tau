@@ -198,7 +198,10 @@ The [open composer](#2-quiet-until-touched) in the Claude app measures as follow
 
 In Rev0:
 
-- **At rest** it is one row: the screen's own buttons, then a short box with a hint and the microphone. The hint is an invitation: "Ask for a change".
+- **There is one composer** (D251), `AgentBar`, for the projects page, a project, its panels, the room and a thread. A screen gives it a hint and, for a thread, a recipient. Nothing else to write to the assistant in is drawn anywhere, and what is added to its controls is there everywhere.
+- **The hint says what to write there**: "What do you want to make?" on the projects page, "Describe it" in an empty project, "Ask for a change" over a model, "Reply in" with its name in a thread.
+- **At rest** it is one row, 52 points high (`ROW`): the screen's own buttons, as high as the box beside them, then the box with its hint and the microphone. What stands in that place instead, such as a search, is as high.
+- The model and the kernel stand in a row that scrolls, so a long name or one more choice never pushes the microphone and Send away.
 - **Tapped**, it opens to the full width with the words on top and one row of controls below. It closes to the same row, and keeps an unsent draft.
 - A 36-point disc still has a 44-point target.
 - Send appears filled only when there is something to send.

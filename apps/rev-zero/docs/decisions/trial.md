@@ -20,7 +20,9 @@ When everything lies still the solver waits and nothing is drawn, until a finger
 
 A tendon is drawn again in every frame, along the bodies as they are then (D344). Its triangles stay: `Supple` in `core/src/mesh.rs` gives new places and normals to the vertices that the graphics card already has indices for. `cargo run --release --features physics --example trial` holds what it drew last against what the files draw with the joints as they were kept. For the hand and the elbow no point is further off than 0.11 mm.
 
-Hollow things are hollow to the solver: `world::fit` cuts them into convex pieces (D331) when the trial begins, and the pieces are kept for the next one. As filled things they threw out what stood in them, and the phone of our own example flew off its stand. What stands inside something else is pushed out, sometimes at the speed of a rocket. A trial ends with a sentence when a part is a kilometre away.
+Something soft is a coarse grid to the solver and a fine surface in the drawing. `core/src/trial_host/bends.rs` ties each point of the surface to the piece of the grid that it is in or next to, and from then on it goes along. A kernel draws a straight cable with triangles as long as the cable, which could not bend, so a trial cuts the surface finer than the grid first. A finger holds the point of the grid that is nearest to it.
+
+Hollow things are hollow to the solver: `world::fit` cuts them into convex pieces (D331) when the trial begins, and the pieces are kept for the next one. That takes up to a few seconds the first time, and "Put back" ends it. As filled things they threw out what stood in them, and the phone of our own example flew off its stand. What stands inside something else is pushed out, sometimes at the speed of a rocket. A trial ends with a sentence when a part is a kilometre away.
 
 ## D335: "Turn on gravity" is in the menu under the name, and has a row only while it is on
 

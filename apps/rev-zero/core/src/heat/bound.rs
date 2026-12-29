@@ -44,7 +44,7 @@ pub fn bound(problem: &Problem, work: Work) -> Result<Option<Bound>, Refusal> {
     let (prepared, plan) = Prepared::new(problem)?;
     let mut runner = work.runner.ready(plan)?;
     // It need not be good: whatever it gives off is worked out below.
-    let high = absorbs(&prepared, runner.as_mut(), vec![1.0; nodes.len()], work)?;
+    let high = absorbs(&prepared, runner.as_mut(), vec![1.0; nodes.len()], 1e-3, work)?;
     let gives = surely(&prepared, &high, &size);
     let is_sound = high.iter().all(|v| *v > 0.0) && gives.iter().all(|v| *v > 0.0);
     Ok(is_sound.then_some(Bound { prepared, runner, high, gives, size }))
@@ -73,7 +73,7 @@ impl Bound {
         if !owes.iter().all(|o| o.is_finite()) {
             return Ok(vec![f64::INFINITY; owes.len()]);
         }
-        let mut guess = absorbs(&self.prepared, self.runner.as_mut(), owes.clone(), work)?;
+        let mut guess = absorbs(&self.prepared, self.runner.as_mut(), owes.clone(), 0.05, work)?;
         guess.iter_mut().for_each(|g| *g = g.max(0.0));
         let gives = surely(&self.prepared, &guess, &self.size);
         let mut lacks = 0.0_f64;
@@ -84,9 +84,9 @@ impl Bound {
     }
 }
 
-fn absorbs(prepared: &Arc<Prepared>, runner: &mut dyn Ready, acts: Vec<f64>, work: Work) -> Result<Vec<f64>, Refusal> {
+fn absorbs(prepared: &Arc<Prepared>, runner: &mut dyn Ready, acts: Vec<f64>, good: f64, work: Work) -> Result<Vec<f64>, Refusal> {
     let given = vec![0.0; acts.len()];
-    Ok(prepared.begin_case(Case { acts, given }, None, 1e-3, work.stop)?.run(runner)?.field)
+    Ok(prepared.begin_case(Case { acts, given }, None, good, work.stop)?.run(runner)?.field)
 }
 
 /// What these temperatures give off at each node, or a little less.

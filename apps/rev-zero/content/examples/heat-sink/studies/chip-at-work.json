@@ -1,0 +1,26 @@
+{
+  "study": 1,
+  "name": "The chip at 8 W",
+  "kind": "heat",
+  "held": [
+    {
+      "how": "film",
+      "amount": [
+        25,
+        20
+      ]
+    }
+  ],
+  "loads": {
+    "chip": {
+      "what": "warmth",
+      "on": "Chip",
+      "amount": 8
+    }
+  },
+  "expect": {
+    "hottest": {
+      "below": 105
+    }
+  }
+}

@@ -6,8 +6,8 @@ use std::sync::{Mutex, PoisonError};
 
 use super::{
     Study, StudyAnswer, StudyBody, StudyCheck, StudyFault, StudyField, StudyFinding, StudyHold, StudyKeep, StudyModel, StudyOff,
-    StudyOn, StudyOutcome, StudyPart, StudyPartField, StudyPlace, StudySolve, StudySolved, StudySolver, StudyStuff, StudyUnit, study_against,
-    study_bytes, study_inside, study_on_points, study_plan, study_refused, study_shares, study_spot,
+    StudyOn, StudyOutcome, StudyPart, StudyPoints, StudyPartField, StudyPlace, StudySolve, StudySolved, StudySolver, StudyStuff, StudyUnit, study_against,
+    study_bytes, study_inside, study_plan, study_refused, study_shares, study_spot,
 };
 use crate::analysis::{Answer, Film, Load, Mesh, Physics, Problem, Refusal, Runner, Stop, Values};
 use crate::heat::{self, Bound, Radiating, Work};
@@ -17,10 +17,14 @@ use crate::materials::{Family, material};
 const USUAL: &str = "pla";
 /// J/(kg·K), for a plastic whose source does not give it. Common plastics lie between 1,000 and 2,000.
 const PLASTIC_HOLDS: f64 = 1_500.0;
+/// A liquid that is warmer in one place than in another stirs itself, and passes heat on about this many times better than
+/// it does at rest. Exactly how well hardly matters: it is nearly equally warm everywhere.
+const STIRS: f64 = 100.0;
 /// Pictures of a study over time, besides the one at the start.
 const MOMENTS: usize = 12;
-/// Steps in time on the coarsest grid. Each finer one takes twice as many.
-const STEPS: usize = 8;
+/// Steps in time on each grid, and as many again twice as short. What they are off by falls with the square of their
+/// number, so on half the cubes they need not double.
+const STEPS: [usize; LEVELS] = [8, 12, 16, 24];
 /// Grids, each with cubes half as large as the one before.
 const LEVELS: usize = 4;
 
@@ -111,6 +115,24 @@ struct OnGrid<'a> {
     stop: &'a Stop,
 }
 
+/// A part as the picture shows it, with points close enough for the grid.
+struct Drawn {
+    /// Its place in [`StudyModel::bodies`].
+    body: usize,
+    points: Vec<[f64; 3]>,
+    from: StudyPoints,
+    /// Points on a surface that is kept at something. The nodes next to them are not on it.
+    kept: Vec<(usize, f64)>,
+}
+
+impl Drawn {
+    fn values(&self, of: &[f64]) -> Vec<f64> {
+        let mut values: Vec<f64> = self.from.values(of).collect();
+        self.kept.iter().for_each(|(point, value)| values[*point] = *value);
+        values
+    }
+}
+
 /// What came out on one grid, for one mix.
 struct Found {
     mix: Option<String>,
@@ -160,14 +182,14 @@ impl StudyHeat {
         };
         let temperatures = study.held.iter().filter_map(|held| held.amount.first().copied());
         let room = temperatures.fold(f64::INFINITY, f64::min);
-        let mut last: Option<(Shared, Vec<Found>)> = None;
+        let mut last: Option<OneGrid> = None;
         for (level, side) in sides.iter().enumerate() {
             let is_last = level + 1 == sides.len();
             let mut plan = study_plan(study, &StudyPart { grid: side * 1e3, ..part.clone() });
             // Half of the accuracy is for the grid.
             plan.be_within(study.accuracy / 4.0);
             let size = if plan.asked.divides { part.stuff[0].size } else { 1.0 };
-            let solver = OnGrid { study, model, stuff: &stuff, size, side: *side, steps: STEPS << level, room, runner, stop };
+            let solver = OnGrid { study, model, stuff: &stuff, size, side: *side, steps: STEPS[level], room, runner, stop };
             let keep = &mut self.keeps[level];
             let answers = match keep.answers(&plan, &solver) {
                 Ok(answers) => answers,
@@ -176,12 +198,13 @@ impl StudyHeat {
                 Err(failed) => return Err(failed.into()),
             };
             let ready = keep.prepared(&plan, &solver)?;
-            let found: Vec<Found> = answers.into_iter().map(|answer| solver.found(&ready, answer)).collect::<Result<_, Failed>>()?;
+            let drawn = solver.drawn(&ready);
+            let found: Vec<Found> = answers.into_iter().map(|answer| solver.found(&ready, &drawn, answer)).collect::<Result<_, Failed>>()?;
             let is_here = |part: usize| ready.problem.region.iter().any(|kind| ready.made_of[usize::from(*kind)].iter().any(|(it, _)| *it == part));
             let is_whole = (0..model.looked.len()).all(is_here);
-            let before = last.replace((ready, found));
-            let (_, now) = last.as_ref().ok_or_else(|| StudyFault::one("There is no answer."))?;
-            let moved = before.as_ref().map(|(_, before)| moved(before, now));
+            let before = last.replace((ready, drawn, found));
+            let (.., now) = last.as_ref().ok_or_else(|| StudyFault::one("There is no answer."))?;
+            let moved = before.as_ref().map(|(.., before)| moved(before, now));
             let is_enough = is_whole && moved.as_ref().is_some_and(|moved| moved.iter().all(|m| m.share <= study.accuracy / 2.0));
             if !is_enough && !is_last {
                 continue;
@@ -197,6 +220,9 @@ impl StudyHeat {
 }
 
 type Shared = std::sync::Arc<Ready>;
+
+/// All that came out on one grid.
+type OneGrid = (Shared, Vec<Drawn>, Vec<Found>);
 
 /// How far the numbers of a mix moved from one grid to the next.
 #[derive(Clone, Copy)]
@@ -235,6 +261,12 @@ impl Warm {
 /// What each part is made of, and a sentence for whatever nobody has said.
 fn stuff(study: &Study, model: &StudyModel, assumed: &mut Vec<String>) -> Result<Vec<Stuff>, StudyFault> {
     let of = |body: &StudyBody| -> Result<Stuff, StudyFault> {
+        if let Some(fluid) = body.fluid {
+            assumed.push(format!("{} stirs itself, so it was taken to be nearly equally warm everywhere inside.", body.called()));
+            let conducts = STIRS * fluid.conductivity;
+            let conducts = std::array::from_fn(|i| std::array::from_fn(|j| if i == j { conducts } else { 0.0 }));
+            return Ok(Stuff { conducts, stores: if study.seconds.is_some() { fluid.density * fluid.specific_heat } else { 0.0 } });
+        }
         let made_of = match &study.material {
             Some(id) => material(id).ok_or_else(|| StudyFault::one(format!("There is no material “{id}” in the table.")))?,
             None => match body.material {
@@ -423,7 +455,7 @@ impl OnGrid<'_> {
     /// Follows it twice, the second time with steps half as long. What that changes is about what is still missing, so it is
     /// added once more. One run needs many more steps for the same.
     fn over_time(&self, ready: &Ready, problem: &Problem, start: Vec<f64>, seconds: f64, good: f64) -> Result<Warm, Failed> {
-        let mut ask = good * 0.01;
+        let mut ask = good * 1e-3;
         loop {
             let once = self.follow(ready, problem, &start, seconds, self.steps, ask)?;
             let twice = self.follow(ready, problem, &start, seconds, 2 * self.steps, ask)?;
@@ -463,7 +495,7 @@ impl OnGrid<'_> {
         Ok(warm)
     }
 
-    fn found(&self, ready: &Ready, answer: StudyAnswer<Warm>) -> Result<Found, Failed> {
+    fn found(&self, ready: &Ready, drawn: &[Drawn], answer: StudyAnswer<Warm>) -> Result<Found, Failed> {
         let StudyAnswer { mix, answer: warm, off: share_off } = answer;
         let problem = &ready.problem;
         let last = warm.last();
@@ -476,9 +508,8 @@ impl OnGrid<'_> {
                 }
             }
         }
-        for (_, shape) in self.drawn(&self.model.looked) {
-            let values = self.on_points(ready, &shape, last);
-            spots.extend(shape.surface.points.into_iter().zip(values).filter(|(_, v)| v.is_finite()));
+        for part in drawn {
+            spots.extend(part.points.iter().copied().zip(part.values(last)).filter(|(_, v)| v.is_finite()));
         }
         let pick = |is_better: fn(f64, f64) -> bool| spots.iter().copied().reduce(|best, spot| if is_better(spot.1, best.1) { spot } else { best });
         let none = || StudyFault::one("The part is too thin for this grid.");
@@ -497,9 +528,18 @@ impl OnGrid<'_> {
         Ok(Found { mix, share_off, hottest, coldest, gives, imbalance: if through > 0.0 { (left / through).abs() } else { 0.0 }, warm })
     }
 
-    /// The parts as the picture shows them, with points close enough for the grid.
-    fn drawn<'b>(&'b self, which: &'b [usize]) -> impl Iterator<Item = (usize, super::StudyShape)> + 'b {
-        which.iter().map(|i| (*i, self.model.bodies[*i].drawn(self.longest())))
+    fn drawn(&self, ready: &Ready) -> Vec<Drawn> {
+        let problem = &ready.problem;
+        let one = |body: &usize| {
+            let shape = self.model.bodies[*body].drawn(self.longest());
+            let mut kept = vec![];
+            for (place, degrees) in &ready.kept {
+                let points = shape.surface.points.iter().zip(&shape.facing).enumerate();
+                kept.extend(points.filter(|(_, (at, facing))| place.has(**at, **facing)).map(|(i, _)| (i, degrees - self.room)));
+            }
+            Drawn { body: *body, from: StudyPoints::new(&shape, &problem.grid, &problem.fill, &ready.nodes), kept, points: shape.surface.points }
+        };
+        self.model.looked.iter().map(one).collect()
     }
 
     /// Millimetres.
@@ -507,24 +547,10 @@ impl OnGrid<'_> {
         2e3 * self.side
     }
 
-    fn on_points(&self, ready: &Ready, shape: &super::StudyShape, values: &[f64]) -> Vec<f64> {
-        let mut all = study_on_points(shape, &ready.problem.grid, &ready.problem.fill, &ready.nodes, values);
-        // The nodes next to a surface that is kept at something are not on it, but its points are.
-        for (place, degrees) in &ready.kept {
-            for ((value, at), facing) in all.iter_mut().zip(&shape.surface.points).zip(&shape.facing) {
-                if place.has(*at, *facing) {
-                    *value = degrees - self.room;
-                }
-            }
-        }
-        all
-    }
-
-    fn outcome(&self, study: u64, (ready, found): (Shared, Vec<Found>), moved: Option<Vec<Moved>>, assumed: Vec<String>) -> StudyOutcome {
+    fn outcome(&self, study: u64, (ready, drawn, found): OneGrid, moved: Option<Vec<Moved>>, assumed: Vec<String>) -> StudyOutcome {
         // A surface that radiates, or a law that differs by direction, has no proved bound.
         let is_proved = found.iter().all(|found| found.warm.is_proved);
         let (mut findings, mut fields) = (vec![], vec![]);
-        let shapes: Vec<_> = self.drawn(&self.model.looked).collect();
         for (i, found) in found.iter().enumerate() {
             let moved = moved.as_ref().map(|moved| moved[i]);
             let kelvin = is_proved.then_some(found.warm.off);
@@ -548,7 +574,7 @@ impl OnGrid<'_> {
             findings.extend(row("coldest", found.coldest.1 + self.room, StudyUnit::Celsius, kelvin, moved.map(|m| m.coldest), Some(found.coldest.0)));
             // No bound is proved for a flow.
             findings.extend(row("gives_off", found.gives, StudyUnit::Watt, None, moved.map(|m| m.gives), None));
-            fields.push(self.field(&ready, found, &shapes));
+            fields.push(self.field(&ready, found, &drawn));
         }
         let most = |of: &dyn Fn(&Found) -> f64| found.iter().map(of).fold(0.0, f64::max);
         let check = StudyCheck {
@@ -560,12 +586,12 @@ impl OnGrid<'_> {
         StudyOutcome { study, findings, fields, longest: self.longest(), check, assumed }
     }
 
-    fn field(&self, ready: &Ready, found: &Found, shapes: &[(usize, super::StudyShape)]) -> StudyField {
+    fn field(&self, ready: &Ready, found: &Found, drawn: &[Drawn]) -> StudyField {
         let mut parts: Vec<StudyPartField> = self.model.bodies.iter().map(|_| StudyPartField { on_surface: vec![], moves: None }).collect();
         let mut inside: Option<super::StudyInside> = None;
         for frame in &found.warm.frames {
-            for (i, shape) in shapes {
-                parts[*i].on_surface.extend(study_bytes(self.on_points(ready, shape, frame).into_iter().map(|v| v + self.room)));
+            for part in drawn {
+                parts[part.body].on_surface.extend(study_bytes(part.values(frame).into_iter().map(|v| v + self.room)));
             }
             let degrees: Vec<f64> = frame.iter().map(|v| v + self.room).collect();
             let now = study_inside(&ready.problem.grid, &ready.problem.fill, &ready.nodes, &degrees);

@@ -70,6 +70,8 @@ pub struct Instance {
     pub color: Option<Vec<f32>>,
     pub finish: Finish,
     pub mode: DisplayMode,
+    /// What it is made of, as an id of the materials table. `None` when nobody has said, or for one that is not in it.
+    pub material: Option<String>,
     /// Whether it is of a thing that stands beside the project's own model.
     pub is_beside: bool,
     /// Byte range of the statement that made the part.
@@ -402,6 +404,7 @@ impl State {
                     color: color.map(Vec::from),
                     finish: part.finish,
                     mode,
+                    material: part.made_of.as_ref().and_then(|made_of| made_of.id).map(str::to_owned),
                     is_beside: false,
                     source_start: part.span.map(|s| s.0),
                     source_end: part.span.map(|s| s.1),

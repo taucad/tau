@@ -325,14 +325,33 @@ impl StudyOn {
     }
 }
 
+/// Which nodes each point of the drawing takes its value from, to be found once and used for one field after another.
+pub struct StudyPoints(Vec<Option<[(usize, f64); 8]>>);
+
+impl StudyPoints {
+    /// `nodes` are those of the grid that have a value, in order.
+    pub fn new(shape: &StudyShape, grid: &Grid, fill: &Fill, nodes: &[u32]) -> Self {
+        let of = |(at, facing): (&[f64; 3], &[f64; 3])| -> Option<[(usize, f64); 8]> {
+            let mut shares = [(0, 0.0); 8];
+            for (slot, (node, share)) in shares.iter_mut().zip(near(grid, fill, *at, *facing)?) {
+                *slot = (nodes.binary_search(&node).ok()?, share);
+            }
+            Some(shares)
+        };
+        Self(shape.surface.points.iter().zip(&shape.facing).map(of).collect())
+    }
+
+    /// One value for each point, from one for each node.
+    pub fn values<'a>(&'a self, of: &'a [f64]) -> impl Iterator<Item = f64> + 'a {
+        let sum = |shares: &[(usize, f64); 8]| shares.iter().map(|(node, share)| Some(share * of.get(*node)?)).sum::<Option<f64>>();
+        self.0.iter().map(move |shares| shares.as_ref().and_then(sum).unwrap_or(f64::NAN))
+    }
+}
+
 /// One value for each point of the drawing, from one for each of the grid's `nodes`, which are in order. [`study_bytes`]
 /// makes of them what a [`super::StudyPartField`] holds.
 pub fn study_on_points(shape: &StudyShape, grid: &Grid, fill: &Fill, nodes: &[u32], values: &[f64]) -> Vec<f64> {
-    let of = |(at, facing): (&[f64; 3], &[f64; 3])| -> Option<f64> {
-        let shares = near(grid, fill, *at, *facing)?;
-        shares.iter().map(|(node, share)| Some(share * values.get(nodes.binary_search(node).ok()?)?)).sum()
-    };
-    shape.surface.points.iter().zip(&shape.facing).map(|point| of(point).unwrap_or(f64::NAN)).collect()
+    StudyPoints::new(shape, grid, fill, nodes).values(values).collect()
 }
 
 pub fn study_bytes(values: impl IntoIterator<Item = f64>) -> Vec<u8> {

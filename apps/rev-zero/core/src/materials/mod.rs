@@ -138,6 +138,11 @@ pub struct Grain {
     pub tint: [f32; 3],
 }
 
+/// The id as the tables have it, of a material or of a fluid.
+pub(crate) fn known_id(id: &str) -> Option<&'static str> {
+    material(id).map(|row| row.id).or_else(|| fluid(id).map(|row| row.id))
+}
+
 pub fn material(id: &str) -> Option<&'static Material> {
     table::MATERIALS.iter().find(|material| material.id == id)
 }

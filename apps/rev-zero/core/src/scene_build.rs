@@ -97,6 +97,8 @@ pub struct ModelPart {
     pub color: Option<[f32; 4]>,
     pub finish: PartFinish,
     pub mode: DisplayMode,
+    /// What it is made of, as an id of the materials table.
+    pub material: Option<&'static str>,
     /// Where it is in an assembly.
     pub name: Option<Arc<str>>,
     /// The bytes of the statement that made it, in the model's own file.
@@ -145,6 +147,7 @@ impl Model {
             color: part.color,
             finish: part.finish,
             mode: part.mode,
+            material: part.made_of.as_ref().and_then(|made_of| made_of.id),
             name: part.name.clone(),
             span: part.span,
         });
@@ -166,6 +169,7 @@ impl Model {
             w.option(&part.color, |w, color| color.iter().for_each(|value| w.f32(*value)));
             finish_out(w, &part.finish);
             mode_out(w, part.mode);
+            w.option(&part.material, |w, id| w.bytes(id.as_bytes()));
             w.option(&part.name, |w, name| w.bytes(name.as_bytes()));
             w.option(&part.span, |w, (start, end)| {
                 w.u32(*start);
@@ -189,6 +193,7 @@ impl Model {
                     color: r.option(color_in)?,
                     finish: finish_in(r)?,
                     mode: mode_in(r)?,
+                    material: r.option(Reader::text)?.and_then(|id| crate::materials::known_id(&id)),
                     name: r.option(Reader::text)?.map(Arc::from),
                     span: r.option(|r| Some((r.u32()?, r.u32()?)))?,
                 })
@@ -832,7 +837,7 @@ impl SceneEngine {
 
     /// Names the facts about a key: one project's, made by this build of the app.
     fn key_of(&self, key: &Key) -> ShapeKey {
-        let mut hasher = KeyHasher::new(Identity { id: "scene fact", version: "1" });
+        let mut hasher = KeyHasher::new(Identity { id: "scene fact", version: "2" });
         for kernel in self.planner.kernels.iter() {
             let identity = kernel.identity();
             (identity.id, identity.version).hash(&mut hasher);

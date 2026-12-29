@@ -6,7 +6,7 @@ use super::keep::Namer;
 use super::on_grid::{bounds, empty_places, places_on};
 use super::{Study, StudyAgainst, StudyBound, StudyFault, StudyLimit, StudyName, StudyNamed, StudyPlace, StudyShape};
 use crate::analysis::{Fill, Grid, Mesh, Physics, Refusal, fill, join, within};
-use crate::materials::{Material, material};
+use crate::materials::{Fluid, Material, fluid, material};
 use crate::protocol::{LimitSide, Met, StudyMet, met};
 use crate::{PartMesh, fine_mesh};
 
@@ -19,6 +19,8 @@ pub struct StudyBody {
     pub key: StudyName,
     /// What it is made of. `None` when nobody has said.
     pub material: Option<&'static Material>,
+    /// What it is when it is no solid part, such as the tea in a mug.
+    pub fluid: Option<&'static Fluid>,
     mesh: PartMesh,
     transform: Vec<f32>,
 }
@@ -27,7 +29,7 @@ impl StudyBody {
     pub fn new(name: Option<String>, mesh: PartMesh, transform: Vec<f32>, made_of: Option<&str>) -> Self {
         let placed: Vec<f64> = transform.iter().map(|v| f64::from(*v)).collect();
         let key = Namer::new("body").bytes(&mesh.vertices).bytes(&mesh.indices).numbers(&placed).done();
-        Self { name, shape: StudyShape::new(&mesh, &transform), key, material: made_of.and_then(material), mesh, transform }
+        Self { name, shape: StudyShape::new(&mesh, &transform), key, material: made_of.and_then(material), fluid: made_of.and_then(fluid), mesh, transform }
     }
 
     /// The points that a field has values for, with no side of a triangle longer than `longest` millimetres.

@@ -190,6 +190,8 @@ struct NumberRow: View {
                 held = isEditing ? self.range : nil
                 if !isEditing { end() }
             }
+            // A Mac writes it beside the slider, where the row has it already.
+            .labelsHidden()
             // The system would say how far along it is, in percent.
             .accessibilityValue(value.formatted(.number.precision(.fractionLength(0...3))))
         }

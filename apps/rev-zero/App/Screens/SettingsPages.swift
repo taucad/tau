@@ -220,7 +220,7 @@ struct AboutPage: View {
                         Link("Report an answer", destination: report)
                     }
                 } footer: {
-                    Text("Both write to \(Self.address). Hold an answer in the conversation to report it with its words filled in.")
+                    Text("Both write to \(Self.address). \(ThisDevice.hold) an answer in the conversation to report it with its words filled in.")
                 }
             }
             Section { NavigationLink("Licences") { LicencesScreen() } }

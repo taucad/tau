@@ -10,6 +10,7 @@ struct RevZeroMacApp: App {
     var body: some Scene {
         Window("Rev0", id: "main") {
             MacHome()
+                .looksRight()
                 .environment(app)
                 .tint(Theme.accent)
                 .preferredColorScheme(app.appearance.scheme)
@@ -47,11 +48,18 @@ struct RevZeroMacApp: App {
 
         Settings {
             MacSettings()
+                .looksRight()
                 .environment(app)
                 .tint(Theme.accent)
                 .preferredColorScheme(app.appearance.scheme)
         }
+        .windowToolbarStyle(.unified)
     }
+}
+
+private extension View {
+    /// What iOS does by itself: rows of a form in groups, and a field to write in without a frame, because the app draws its own.
+    func looksRight() -> some View { formStyle(.grouped).textFieldStyle(.plain) }
 }
 
 /// Writes everything down before the app is quit.

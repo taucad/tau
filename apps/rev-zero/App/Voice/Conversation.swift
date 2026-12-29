@@ -423,10 +423,10 @@ nonisolated enum TalkError: LocalizedError {
         switch self {
         case .limit: "That was all the talking time for today. You can still dictate or type."
         case .credit: "There is not enough credit left to talk. You can still dictate."
-        case .quiet: "Nobody spoke for two minutes, so the conversation ended. Tap to talk again."
-        case .expired: "The conversation reached its longest time. Tap to go on."
+        case .quiet: "Nobody spoke for two minutes, so the conversation ended. \(ThisDevice.tap) to talk again."
+        case .expired: "The conversation reached its longest time. \(ThisDevice.tap) to go on."
         case .refused: "The voice could not go on with this. You can type instead."
-        case .failed: "The conversation was cut off. Your model is safe. Tap to talk again, or type."
+        case .failed: "The conversation was cut off. Your model is safe. \(ThisDevice.tap) to talk again, or type."
         }
     }
 }

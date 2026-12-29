@@ -6,6 +6,8 @@ import RevZeroCore
 /// rest, and draws each window itself too, because a Mac may not let a script see its screen.
 enum Tour {
     static func go(through app: AppModel) async {
+        NSApp.activate(ignoringOtherApps: true)
+        if let screen = NSScreen.main { NSApp.windows.first?.setFrame(screen.visibleFrame, display: true) }
         await rest(4)
         await show("start")
         app.perform(.examples)
@@ -22,7 +24,7 @@ enum Tour {
         for act in [Act.parameters, .parts, .conversation, .history] {
             app.perform(act)
             await rest(2)
-            await show(act.title.lowercased())
+            await show(act.title.lowercased().replacing(" ", with: "-"))
         }
         app.perform(.history)
         app.perform(.projects)

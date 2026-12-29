@@ -19,7 +19,8 @@ struct MacProject: View {
                     document: document, renderer: renderer, lines: app.showsLines, grid: app.showsGrid, viewpoint: viewpoint,
                     onSight: { [document] in document.isInSight = true }, bottomInset: ModelView.restInset
                 )
-                .ignoresSafeArea()
+                // Not under the inspector, or the model would not stand in the middle of what is seen.
+                .ignoresSafeArea(edges: .vertical)
                 .onDisappear { document.isInSight = false }
             }
             if document.isEmpty, !app.agent.isWorking {

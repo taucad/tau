@@ -71,6 +71,7 @@ struct MacSettings: View {
                 }
             }
             .navigationSplitViewColumnWidth(220)
+            .toolbar(removing: .sidebarToggle)
         } detail: {
             let open = app.settingsPage ?? .account
             NavigationStack { open.content.page(open.title) }.id(open)

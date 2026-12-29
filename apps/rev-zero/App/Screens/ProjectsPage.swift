@@ -92,7 +92,7 @@ struct ProjectsPage: View {
             if !wanted.isEmpty {
                 Text("No project is called that.")
             } else {
-                Text(app.projectKind == .pinned ? "Nothing is pinned. Hold a project to pin it." : "None of this kind.")
+                Text(app.projectKind == .pinned ? "Nothing is pinned. \(ThisDevice.hold) a project to pin it." : "None of this kind.")
                 Button("Show all projects") { app.projectKind = .all }.styled(.action).frame(minHeight: Theme.target)
             }
         }

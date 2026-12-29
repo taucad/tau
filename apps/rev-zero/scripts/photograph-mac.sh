@@ -28,7 +28,7 @@ for look in light dark; do
       tail -80 "$(ls -t ~/Library/Logs/DiagnosticReports/Rev0* 2> /dev/null | head -1)" 2> /dev/null | cut -c1-2000 || true
       exit 1
     fi
-    names="$(sed -n 's/^tour //p' "$log")"
+    names="$(sed -n 's/^tour //p' "$log" | tr ' ' -)"
     while [[ $shown -lt $(grep -c . <<< "$names" || true) ]]; do
       shown=$((shown + 1))
       screencapture -x "$folder/$look-$(sed -n "${shown}p" <<< "$names").png" || echo "This Mac does not let the script see its screen."

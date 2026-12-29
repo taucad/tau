@@ -9,10 +9,13 @@
 //!
 //! SI units throughout: metres, newtons, pascals, watts, kelvin.
 //!
+//! What flows round a part, or through it, is in [`flow`], on the same grid.
+//!
 //! An answer is an estimate. How far it is from the truth on this grid is for a check to say that trusts neither
 //! this crate nor a runner.
 
 pub mod cube;
+pub mod flow;
 mod grid;
 mod levels;
 mod problem;
@@ -43,6 +46,9 @@ pub enum Refusal {
     Loose([f64; 3]),
     #[error("the sum did not settle: {0:e} of the load is left")]
     NotSettled(f64),
+    /// Nearly as fast as sound, or faster: air is squeezed then.
+    #[error("the flow is too fast")]
+    TooFast,
     #[error("stopped")]
     Stopped,
     #[error("the runner failed: {0}")]

@@ -1,0 +1,50 @@
+# Decisions: flow
+
+How air and water go round a part, what pushes on it, and how warm air rises. Part of [analyses](analyses.md); the code is `core/analysis/src/flow/`.
+
+## D391: Air is nineteen numbers in a cube, and only three things of them are kept
+
+Lattice Boltzmann on the grid of cubes that every analysis uses: a cube holds one number for each way out, a step moves each to the next cube and lets what arrives collide. It needs no equation over the whole box, so it suits a graphics processor.
+
+The trial let two kinds of these numbers settle at two speeds. In thin air on a coarse grid that ran away: a ball eight cubes across ended in no number at all. Now only mass, momentum and stress are kept of what arrives, and what leaves is made from those ("recursive regularised", Malaspinas 2015). The trial's cases came out as exact as before or better, and nothing here has run away since, up to a Reynolds number of 100,000.
+
+**Where the surface cuts a cube is read from how full the cube and its neighbours are.** So flow needs no more of a shape than strength does. A ball ten cubes across came out 10% too high with it and 18% without.
+
+## D392: Pressure waves leave through the open sides
+
+A box with ends that hold the speed and the pressure throws every wave back, and the trial's ball swung between 0.85 and 1.97 without end. Now the last layer takes what comes from inside in full and lets what is outside pull only slightly. The drag of the same ball settles smoothly.
+
+## D393: The coarsest grid that will do, and a range where none will
+
+`plan.rs` chooses. Halving a cube costs sixteen times as much, so it takes the coarsest grid that shows the thin layer at the surface: two cubes across for each unit of the root of the Reynolds number, and at least 16. If that does not fit, the flow is **fast**: whirls smaller than a cube are a model (Smagorinsky), and the answer is a range and not a number.
+
+| Flow | Range |
+| --- | --- |
+| Fine | 5% to each side |
+| Fast, a part with sharp edges | 20% to each side |
+| Fast, a round part | from half to 20% more |
+
+The two fast rows rest on one shape each. A box in the wind came out 3 to 12% below the measured 1.05. A ball at a Reynolds number of 10,000 came out at 0.63, where about 0.4 is measured: the air stays on a round part longer than a coarse grid can show. More shapes have to follow before a range may be narrower.
+
+- A run ends when the drag has stopped changing. One whose time runs out says so.
+- Where a part is its own mirror image and the stream is slow, half or a quarter of the box is worked out.
+- Faster than three tenths of the speed of sound is refused.
+- A perfectly even stream can go round a part alike on all sides for ever, with a fifth too little drag. So a stream fast enough for whirls begins slightly uneven.
+
+## D394: Warm air is a second, smaller lattice
+
+Seven numbers in a cube carry the warmth, the flow takes them along, and they lift the flow. A wall or a part is kept at a temperature, gives a number of watts, or lets nothing through. For now it works for a box with walls; a lamp with vents comes next.
+
+## D395: What is proved, and what is compared
+
+| What | How |
+| --- | --- |
+| What a cube sends off arrives exactly once, for every size of box and whatever stands at its sides | Kani, `core/proofs/src/flow_proofs.rs`, on the source that ships |
+| A collision loses no mass, no momentum and no stress, in whole numbers. The solver runs the same code in single precision | The same |
+| No grid is larger than allowed or finer than needed, nothing near the speed of sound gets an answer, and nothing that is no number counts as settled | The same |
+| What pushed on the part is what the air lost | Every answer counts the air by itself and says what is unaccounted for: 0.2 to 0.3% of the drag so far |
+| A pipe, a post, whirls behind it, a ball, a box in the wind, a warm room | `core/analysis/examples/flow.rs`, which CI runs. Each has a band |
+
+How near a flow on a grid is to the true one is not proved, and no text may say so.
+
+**Not there yet:** the graphics processor, flow through a duct from a model's own openings, the ground under a car, a finer grid only near the part, water with a surface, propellers.

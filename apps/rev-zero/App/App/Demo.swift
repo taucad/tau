@@ -595,7 +595,8 @@ enum Demo {
             await document.settled()
             guard let sight = result.sight else { return print("demo failed: \(result.text)") } // lint: allow read by CI
             app.look(like: sight)
-            try await Task.sleep(for: .seconds(1))
+            // The camera follows the version, which takes a busy Mac longer than a second.
+            for _ in 0..<120 where document.sight != sight { try await Task.sleep(for: .milliseconds(250)) }
             await document.settled()
             print("history: a look like the picture: \(document.isLook), \(document.sight == sight), \(document.parameters.first { $0.name == "cup_height" }.map(document.literal) ?? "none")") // lint: allow read by CI
             return

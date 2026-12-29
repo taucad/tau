@@ -45,3 +45,11 @@ A project can have sent to its own branch and then bring in the main one. The ne
 ## D299: A repository without `tau.json` counts as one that says what the project says
 
 Rev0 describes every project in that file, and many repositories have none. The app fills in the project's own name and the file that version starts in, so that a missing file is no change. If somebody adds one later, its name is taken.
+
+## D315: Where something new is likely, a project's newest version comes with the first answer
+
+Getting it took two requests: what the newest version is, and then that version. Tau's server also takes the branch by its name (`want-ref refs/heads/main`) and answers with the version and what this device lacks in one. Rev0 asks so in two cases: when a project of another device is opened for the first time, and after the cloud refused a version, which means that it has a newer one.
+
+Everywhere else it still asks for the newest version first. Most of the time there is nothing new, and `tau-api` answers that question by itself, without waking the Git server.
+
+A server that does not know the request, or any other failure, leads back to the two requests. Nothing is kept of an answer that is not whole, as before.

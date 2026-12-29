@@ -1,0 +1,368 @@
+//! The words of a study: which kinds there are, what may hold a part, what may pull at it and what can be measured, each
+//! with its unit. A lane that works out something new adds its rows here, and the JSON, the schema and the USD follow.
+
+/// What is worked out. One word for each question a person has, not one for each row of the charter: pressure and
+/// spinning are loads of `Strength`, and a printed part is a material.
+#[derive(uniffi::Enum, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum StudyKind {
+    /// How far it bends, how hard it is stressed, and whether it holds.
+    Strength,
+    /// At how many times the load a slender part gives way sideways.
+    Buckling,
+    /// The tones it rings at.
+    Tones,
+    /// The tones of the air inside it.
+    Sound,
+    /// How hot it gets.
+    Heat,
+    /// Air or water that flows through or round it.
+    Flow,
+    /// Water that seeps through sand, foam or a filter.
+    Seepage,
+    /// Charge and voltage between conductors.
+    Charge,
+    /// Current through a solid, and what is lost of it.
+    Current,
+    /// Magnets and coils at rest.
+    Magnetism,
+    /// The least material that still holds.
+    Lightest,
+    /// The warping that printing leaves.
+    Printing,
+    /// Balance, floating and tipping.
+    Balance,
+}
+
+/// A kind, and what may stand in a study of it.
+pub(crate) struct KindRow {
+    pub kind: StudyKind,
+    pub word: &'static str,
+    pub about: &'static str,
+    /// Whether the app can work it out. The schema names no other, so that the assistant does not promise one.
+    pub is_ready: bool,
+    /// Whether twice the load gives twice the answer. Then loads are solved one by one and added up.
+    pub is_linear: bool,
+    pub holds: &'static [StudyHold],
+    pub causes: &'static [StudyCause],
+    pub measures: &'static [&'static str],
+}
+
+/// How a part is held where something touches it.
+#[derive(uniffi::Enum, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum StudyHold {
+    /// It cannot move at all, as if it were glued.
+    Fixed,
+    /// It cannot move into or away from the surface, but along it.
+    Slides,
+    /// It is kept at a temperature.
+    Temperature,
+    /// Air or water passes it.
+    Film,
+    /// It is kept at a voltage.
+    Voltage,
+    /// Fluid can leave or enter, at no pressure.
+    Open,
+}
+
+/// What pulls, warms or pushes.
+#[derive(uniffi::Enum, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum StudyCause {
+    Push,
+    Pressure,
+    Twist,
+    Gravity,
+    Spin,
+    Warmth,
+    Amperes,
+    Stream,
+}
+
+/// How many numbers something takes, and what they are.
+pub(crate) struct Row<T> {
+    pub is: T,
+    pub word: &'static str,
+    pub about: &'static str,
+    pub units: &'static [&'static str],
+    /// Whether they are the three parts of one direction.
+    pub is_direction: bool,
+}
+
+const fn row<T>(is: T, word: &'static str, units: &'static [&'static str], about: &'static str) -> Row<T> {
+    Row { is, word, about, units, is_direction: false }
+}
+
+const fn towards<T>(is: T, word: &'static str, units: &'static [&'static str], about: &'static str) -> Row<T> {
+    Row { is, word, about, units, is_direction: true }
+}
+
+pub(crate) const HOLDS: &[Row<StudyHold>] = &[
+    row(StudyHold::Fixed, "fixed", &[], "cannot move at all"),
+    row(StudyHold::Slides, "slides", &[], "can move along the surface, not into it or away from it"),
+    row(StudyHold::Temperature, "temperature", &["°C"], "is kept at this temperature"),
+    row(StudyHold::Film, "film", &["°C", "W/(m²·K)"], "air or water of this temperature passes it and takes away this much heat"),
+    row(StudyHold::Voltage, "voltage", &["V"], "is kept at this voltage"),
+    row(StudyHold::Open, "open", &[], "fluid can leave or enter here"),
+];
+
+pub(crate) const CAUSES: &[Row<StudyCause>] = &[
+    towards(StudyCause::Push, "push", &["N", "N", "N"], "a force along x, y and z, spread over the place"),
+    row(StudyCause::Pressure, "pressure", &["MPa"], "presses on the surface everywhere at a right angle; 0.1 is 1 bar"),
+    towards(StudyCause::Twist, "twist", &["N·mm", "N·mm", "N·mm"], "a torque about x, y and z through the middle of the place"),
+    towards(StudyCause::Gravity, "gravity", &["m/s²", "m/s²", "m/s²"], "the pull on all of the part; [0, 0, -9.81] on the ground"),
+    towards(
+        StudyCause::Spin,
+        "spin",
+        &["1/min", "1/min", "1/min"],
+        "turns this fast about x, y and z, through the middle of the place or, without one, of the part",
+    ),
+    row(StudyCause::Warmth, "warmth", &["W"], "heat that goes in here"),
+    row(StudyCause::Amperes, "current", &["A"], "current that goes in here"),
+    towards(StudyCause::Stream, "stream", &["m/s", "m/s", "m/s"], "fluid that comes in here, or at the part from far away"),
+];
+
+/// Something a study can put a limit on.
+pub(crate) struct Measure {
+    pub word: &'static str,
+    pub unit: StudyUnit,
+    pub about: &'static str,
+}
+
+/// What a number is in. A result shows it beside every number.
+#[derive(uniffi::Enum, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum StudyUnit {
+    /// How many times something else, or a share of it.
+    Times,
+    Millimetre,
+    Newton,
+    NewtonMillimetre,
+    Megapascal,
+    Pascal,
+    Celsius,
+    Kelvin,
+    Watt,
+    WattPerKelvin,
+    WattPerSquareMetre,
+    Hertz,
+    Second,
+    MetrePerSecond,
+    Gram,
+    Degree,
+    Volt,
+    VoltPerMillimetre,
+    Ampere,
+    AmperePerSquareMillimetre,
+    Ohm,
+    Picofarad,
+    Tesla,
+}
+
+impl StudyUnit {
+    pub(crate) const fn sign(self) -> &'static str {
+        match self {
+            Self::Times => "×",
+            Self::Millimetre => "mm",
+            Self::Newton => "N",
+            Self::NewtonMillimetre => "N·mm",
+            Self::Megapascal => "MPa",
+            Self::Pascal => "Pa",
+            Self::Celsius => "°C",
+            Self::Kelvin => "K",
+            Self::Watt => "W",
+            Self::WattPerKelvin => "W/K",
+            Self::WattPerSquareMetre => "W/m²",
+            Self::Hertz => "Hz",
+            Self::Second => "s",
+            Self::MetrePerSecond => "m/s",
+            Self::Gram => "g",
+            Self::Degree => "°",
+            Self::Volt => "V",
+            Self::VoltPerMillimetre => "V/mm",
+            Self::Ampere => "A",
+            Self::AmperePerSquareMillimetre => "A/mm²",
+            Self::Ohm => "Ω",
+            Self::Picofarad => "pF",
+            Self::Tesla => "T",
+        }
+    }
+}
+
+/// How a unit is written beside a number.
+#[uniffi::export]
+pub fn study_unit_sign(unit: StudyUnit) -> String {
+    unit.sign().to_owned()
+}
+
+const fn measure(word: &'static str, unit: StudyUnit, about: &'static str) -> Measure {
+    Measure { word, unit, about }
+}
+
+pub(crate) const MEASURES: &[Measure] = &[
+    measure("safety", StudyUnit::Times, "how many times the load it could take before it gives way"),
+    measure("bend", StudyUnit::Millimetre, "how far any point of it moves"),
+    measure("stress", StudyUnit::Megapascal, "the highest stress in it"),
+    measure("mass", StudyUnit::Gram, "what it weighs"),
+    measure("buckles", StudyUnit::Times, "at how many times the load it gives way sideways"),
+    measure("lowest_tone", StudyUnit::Hertz, "the lowest tone it rings at"),
+    measure("hottest", StudyUnit::Celsius, "the highest temperature in it"),
+    measure("coldest", StudyUnit::Celsius, "the lowest temperature in it"),
+    measure("drag", StudyUnit::Newton, "the push of the stream along its own way"),
+    measure("lift", StudyUnit::Newton, "the push of the stream across its way"),
+    measure("pressure_loss", StudyUnit::Pascal, "the pressure that the way through costs"),
+    measure("fastest", StudyUnit::MetrePerSecond, "the highest speed of the fluid"),
+    measure("capacity", StudyUnit::Picofarad, "the charge it holds for each volt"),
+    measure("field", StudyUnit::VoltPerMillimetre, "the strongest electric field"),
+    measure("resistance", StudyUnit::Ohm, "its resistance"),
+    measure("loss", StudyUnit::Watt, "the heat that the current makes"),
+    measure("flux", StudyUnit::Tesla, "the strongest magnetic field"),
+    measure("warp", StudyUnit::Millimetre, "how far it bends when it cools"),
+    measure("tips_at", StudyUnit::Degree, "the slope at which it falls over"),
+];
+
+const SOLID: &[StudyHold] = &[StudyHold::Fixed, StudyHold::Slides];
+const PULLS: &[StudyCause] = &[StudyCause::Push, StudyCause::Pressure, StudyCause::Twist, StudyCause::Gravity, StudyCause::Spin];
+
+const fn kind(
+    kind: StudyKind,
+    word: &'static str,
+    is_linear: bool,
+    holds: &'static [StudyHold],
+    causes: &'static [StudyCause],
+    measures: &'static [&'static str],
+    about: &'static str,
+) -> KindRow {
+    KindRow { kind, word, about, is_ready: false, is_linear, holds, causes, measures }
+}
+
+/// In the order a person should see them.
+pub(crate) const KINDS: &[KindRow] = &[
+    kind(
+        StudyKind::Strength,
+        "strength",
+        true,
+        SOLID,
+        PULLS,
+        &["safety", "bend", "stress", "mass"],
+        "how far it bends, how hard it is stressed, and whether it holds",
+    ),
+    kind(StudyKind::Buckling, "buckling", false, SOLID, PULLS, &["buckles"], "when a slender part gives way sideways"),
+    kind(StudyKind::Tones, "tones", false, SOLID, &[], &["lowest_tone"], "the tones it rings at"),
+    kind(StudyKind::Sound, "sound", false, &[StudyHold::Open], &[], &["lowest_tone"], "the tones of the air inside it"),
+    kind(
+        StudyKind::Heat,
+        "heat",
+        true,
+        &[StudyHold::Temperature, StudyHold::Film],
+        &[StudyCause::Warmth],
+        &["hottest", "coldest"],
+        "how hot it gets",
+    ),
+    kind(
+        StudyKind::Flow,
+        "flow",
+        false,
+        &[StudyHold::Open],
+        &[StudyCause::Stream],
+        &["drag", "lift", "pressure_loss", "fastest"],
+        "air or water that flows through or round it",
+    ),
+    kind(
+        StudyKind::Seepage,
+        "seepage",
+        true,
+        &[StudyHold::Open],
+        &[StudyCause::Stream],
+        &["pressure_loss"],
+        "water that seeps through sand, foam or a filter",
+    ),
+    kind(
+        StudyKind::Charge,
+        "charge",
+        true,
+        &[StudyHold::Voltage],
+        &[],
+        &["capacity", "field"],
+        "charge and voltage between conductors",
+    ),
+    kind(
+        StudyKind::Current,
+        "current",
+        true,
+        &[StudyHold::Voltage],
+        &[StudyCause::Amperes],
+        &["resistance", "loss"],
+        "current through a solid, and what is lost of it",
+    ),
+    kind(StudyKind::Magnetism, "magnetism", false, &[], &[], &["flux"], "magnets and coils at rest"),
+    kind(
+        StudyKind::Lightest,
+        "lightest",
+        false,
+        SOLID,
+        PULLS,
+        &["safety", "bend", "mass"],
+        "the least material that still holds",
+    ),
+    kind(StudyKind::Printing, "printing", false, &[], &[], &["warp"], "the warping that printing leaves"),
+    kind(StudyKind::Balance, "balance", false, &[], &[], &["tips_at", "mass"], "balance, floating and tipping"),
+];
+
+pub(crate) fn kind_row(kind: StudyKind) -> &'static KindRow {
+    // The compiler checks below that each has a row, in this order.
+    &KINDS[kind as usize]
+}
+
+pub(crate) fn hold_row(hold: StudyHold) -> &'static Row<StudyHold> {
+    &HOLDS[hold as usize]
+}
+
+pub(crate) fn cause_row(cause: StudyCause) -> &'static Row<StudyCause> {
+    &CAUSES[cause as usize]
+}
+
+/// What a word such as `bend` is measured in. `None` for one that no study knows.
+#[uniffi::export]
+pub fn study_measure_unit(word: String) -> Option<StudyUnit> {
+    MEASURES.iter().find(|row| row.word == word).map(|row| row.unit)
+}
+
+/// The tables hold together: each row stands where its value says, and a kind measures only what there is.
+const _: () = {
+    const fn is_same(one: &str, other: &str) -> bool {
+        let (one, other) = (one.as_bytes(), other.as_bytes());
+        let mut at = 0;
+        while at < one.len() && at < other.len() && one[at] == other[at] {
+            at += 1;
+        }
+        at == one.len() && at == other.len()
+    }
+    let mut at = 0;
+    while at < KINDS.len() {
+        assert!(KINDS[at].kind as usize == at, "a kind of study is not in its place");
+        let mut each = 0;
+        while each < KINDS[at].measures.len() {
+            let mut row = 0;
+            while !is_same(MEASURES[row].word, KINDS[at].measures[each]) {
+                row += 1;
+                assert!(row < MEASURES.len(), "a kind of study measures something that has no row");
+            }
+            each += 1;
+        }
+        at += 1;
+    }
+    at = 0;
+    while at < HOLDS.len() {
+        assert!(HOLDS[at].is as usize == at && HOLDS[at].units.len() <= 3, "a way to hold is not in its place");
+        at += 1;
+    }
+    at = 0;
+    while at < CAUSES.len() {
+        assert!(CAUSES[at].is as usize == at, "a load is not in its place");
+        assert!(!CAUSES[at].is_direction || CAUSES[at].units.len() == 3, "a direction has three parts");
+        assert!(!CAUSES[at].units.is_empty() && CAUSES[at].units.len() <= 3, "a load has a size");
+        at += 1;
+    }
+    // A name that is one more than the last row would read past the table.
+    assert!(StudyKind::Balance as usize + 1 == KINDS.len());
+    assert!(StudyHold::Open as usize + 1 == HOLDS.len());
+    assert!(StudyCause::Stream as usize + 1 == CAUSES.len());
+};

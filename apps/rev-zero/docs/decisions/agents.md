@@ -213,3 +213,27 @@ In a team nobody could undo, because the newest change may be somebody else's. N
 D239 put the page of all threads beneath every thread, also when a name in the conversation was tapped. The person then had to go back twice, through a page they had not opened. The owner asked for the conversation, the thread, and straight back.
 
 On a phone the page is still there to choose from, but a thread that is opened on it takes its place (`AppModel.sessionScreens`), so back leads to the project from there too. The system's stack would show it without any motion, so `SessionScreen` slides it in. A worker still lies on top of the thread that started it, because that thread is what its work belongs to. Beside the model on a wide screen nothing is stacked: "All threads" there says where it leads, and the cross closes the thread. CI walks both ways and reads where back leads (`threads-hop`).
+
+## D285: A thread keeps what it measured last and what it changed, and is told whether that still holds
+
+This adds to D89. A turn still begins with plain words and the model as it is now. Beside them an agent now gets the files and values it changed in earlier turns, up to 24, and its last measurement. A thread that models by itself used to begin by finding out again what it had done.
+
+Somebody else may have changed the model since, so nothing is told without saying whether it still holds. Each file is kept with a stamp of its text as the agent left it, and a measurement with a stamp of the whole model taken just before and just after it. The core compares them with the model as it is now (`left_since`, `still_measures`). It is proved that "as you left it" and "the model is the same now" are never said of anything else. Where it is not certain, the agent hears that it has changed. A model that was changed and changed back is the same model, so its measurement holds again.
+
+What is recalled never counts as having read the model. Whether a change may land goes by what the agent read in this turn, as before. It is kept in the file of the team, so it is still there after the app was closed.
+
+## D286: The person is told outside the app when work ends, stands still or waits for an answer
+
+A request goes on while the person is in another app, and until now they had to come back to see how it went. Each project has at most one notice. It is shown only while they are away, it goes when they come back or the work goes on, and one that says "done" never covers a question. The core decides that (`notice_step`), with proofs. Threads that report to the main conversation bring no notice of their own, but a question of theirs does as soon as it is the person's. A tap opens the project, at the thread or the answer.
+
+The notices are made on the device and pass no server. That also means that there are none for work the system does not let go on in the background.
+
+iOS lets an app show quiet notices without asking first, so nothing interrupts the first request. The settings have a switch, and a button to have them on the Lock Screen too, which is when the system asks.
+
+## D287: The project memory says what it drops, and an entry can be pinned
+
+This adds to D199. When the memory was full, its oldest entry went without a word, and that is often the choice everything else stands on. Now the agent that writes is told which entry made room and what it said, so that it can save it again, and the person sees it among the steps. An entry can be pinned, by the person on the page of threads or by an agent for what the whole project goes by. The oldest entry without a pin makes room, and when all 32 are pinned a new one is refused with words that say what to do (`memory_room`, proved). Only the person takes a pin away, but an agent can still take a whole entry out, because it has to be able to correct what is wrong.
+
+## D288: A thread that nobody used for a week is resolved
+
+The list of threads only grew, until somebody tidied it. Now one that nobody wrote to, that said nothing and that was not looked at for seven days goes to those that are resolved, and its page says why. It is not done while the thread, or one it started, works or waits for the person, nor while it has something they have not seen. So somebody who was away for two weeks finds everything where it was. Nothing is lost by it: a message opens the thread again. The app looks when a project is opened and when the person comes back to it. The rule is `resolves_by_itself`, with a proof.

@@ -1,0 +1,18 @@
+<!-- A plate pressed into a soft block that yields at 1% strain. The dent stays. -->
+<mujoco model="clay">
+  <option timestep="0.001" integrator="discrete" solver="CG" iterations="100"/>
+  <default><geom solref="0.004 1"/></default>
+  <worldbody>
+    <geom type="plane" size="1 1 .1"/>
+    <body name="plate" pos="0 0 .0472">
+      <joint name="down" type="slide" axis="0 0 1"/>
+      <geom type="box" size=".06 .06 .005" mass="0.5"/>
+    </body>
+    <flexcomp name="clay" type="grid" count="5 5 5" cellcount="2 2 2" spacing=".01 .01 .01" pos="0 0 .0205" dim="3" radius=".0005" mass=".08" dof="quadratic">
+      <contact selfcollide="none" condim="3" solref="0.004 1"/>
+      <edge equality="false"/>
+      <elasticity young="2e6" poisson=".4" damping=".005" yield="0.01"/>
+    </flexcomp>
+  </worldbody>
+  <actuator><position name="press" joint="down" kp="200000" kv="2000"/></actuator>
+</mujoco>

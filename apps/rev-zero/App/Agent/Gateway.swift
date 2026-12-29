@@ -24,7 +24,7 @@ nonisolated enum GatewayError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .status(402, _): "Not enough Tau credit left."
+        case .status(402, _): "Not enough Tau credit."
         case .status(429, let reason): reason ?? "Too many requests just now. Wait a moment and try again."
         case .status(let code, let reason): reason ?? "Tau answered with an error (\(code)). Try again."
         case .stream(let reason): reason ?? "The assistant stopped part way. Try again."
@@ -107,8 +107,11 @@ nonisolated enum Gateway {
     /// A project's name in Tau's books, which hold nothing else about it.
     static func label(of project: UUID) -> String { "rz_\(project.uuidString.lowercased())" }
 
+    /// One of its agents there. Its title stays on the device.
+    static func label(of agent: UInt32, in project: UUID) -> String { "\(label(of: project))_\(agent)" }
+
     static func reply(
-        to body: JSONValue, token: String, project: UUID?, kernel: String, onText: @MainActor @Sendable (String) -> Void
+        to body: JSONValue, token: String, for work: RequestOrigin, onText: @MainActor @Sendable (String) -> Void
     ) async throws -> Reply {
         let sealed = SealedRequest(body)
         let wire = sealed.wire
@@ -123,8 +126,11 @@ nonisolated enum Gateway {
             request.setValue(Wire.thinkingControls, forHTTPHeaderField: "anthropic-beta")
         }
         request.setValue(UUID().uuidString, forHTTPHeaderField: "x-tau-attempt-id")
-        request.setValue(kernel, forHTTPHeaderField: "x-tau-kernel")
-        if let project { request.setValue(label(of: project), forHTTPHeaderField: "x-tau-project-id") }
+        request.setValue(work.kernel, forHTTPHeaderField: "x-tau-kernel")
+        if let project = work.project {
+            request.setValue(label(of: project), forHTTPHeaderField: "x-tau-project-id")
+            request.setValue(label(of: work.agent, in: project), forHTTPHeaderField: "x-tau-chat-id")
+        }
         // Sorted, so that what was sent before is sent the same way again and the provider's cache holds.
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys

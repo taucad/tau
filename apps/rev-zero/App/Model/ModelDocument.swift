@@ -69,7 +69,7 @@ final class ModelDocument: Identifiable, ModelInWords {
     @ObservationIgnored private let stage: SceneKeeper
     @ObservationIgnored private var gesture: String?
     /// How often the scene was asked for something, and the last of these, which waits for those before it.
-    @ObservationIgnored private var asks = 0
+    @ObservationIgnored private(set) var asks = 0
     @ObservationIgnored private var asking: Task<SceneAnswer?, Never>?
     /// The scene has to be read again when it has answered everything.
     @ObservationIgnored private var hasOtherPage = false

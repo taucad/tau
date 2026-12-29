@@ -54,7 +54,7 @@ struct ModelView: UIViewRepresentable {
     static func dismantleUIView(_ canvas: ModelCanvas, coordinator: ()) { canvas.stop() }
 
     /// What the bar covers at rest.
-    static let restInset: CGFloat = 60
+    static let restInset: CGFloat = Theme.row + 16
 
     /// How much of the height a model may have: as much as the view is wide, and in a low view no more than the rows of
     /// buttons above and below leave.

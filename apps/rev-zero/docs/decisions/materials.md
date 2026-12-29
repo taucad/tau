@@ -34,5 +34,6 @@ A simulation of heat, flow or wear asks what a part is made of, as weight does, 
 - **What a row leaves out is unknown.** Each row ends in `..UNKNOWN`. Whoever needs a value that is `None` says so and stops, and does not take that of a similar material.
 - **`more_source` says where these values come from and how warm it was.** The compiler refuses a row that has such a value and no source for it. Values do not change with the temperature yet.
 - **Wood and prints have a second value** across the grain or the layers, in `across`. Heat is the other way round: `conductivity` is the value across, because that is how it is measured, and `conductivity_along` is there where it is known.
+- **Iron and steel have a `saturation`**, the most they add to a magnetic field, because a plate behind a magnet stops helping there. Their `permeability` is the highest they reach, and it is far less certain.
 - **Fatigue is a list of points**, each a load and a number of cycles. A strength without its number of cycles is left out.
 - **Fluids have a table of their own**, `fluids()`, one row for each temperature. Every value of a fluid is known, because a flow cannot be worked out without them.

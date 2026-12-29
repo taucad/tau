@@ -83,10 +83,12 @@ pub struct Electric {
     pub permittivity: Option<f64>,
     /// The field that breaks through it, in V/m.
     pub breakdown: Option<f64>,
-    /// Against that of empty space. For a magnet, along its line of return.
+    /// Against that of empty space. For iron and steel, the most it reaches. For a magnet, along its line of return.
     pub permeability: Option<f64>,
     /// What a magnet keeps when nothing magnetises it, in T.
     pub remanence: Option<f64>,
+    /// The most that iron or steel adds to a field by itself, in T.
+    pub saturation: Option<f64>,
 }
 
 /// A load swung evenly to both sides, and after about how many cycles it breaks the material.
@@ -109,6 +111,7 @@ pub enum Family {
     Foam,
     Fabric,
     Tissue,
+    Food,
 }
 
 /// A value that is ours, and not from a source.
@@ -192,6 +195,7 @@ const fn is_sound(material: &Material) -> bool {
         && is_positive(material.electric.permeability)
         // More than iron itself can hold is a value in gauss.
         && match material.electric.remanence { Some(field) => field > 0.0 && field < 2.2, None => true }
+        && match material.electric.saturation { Some(field) => field > 0.0 && field < 2.5, None => true }
         && wears_out(material)
         // What is known has a source.
         && (!material.more_source.is_empty() || knows_no_more(material))
@@ -234,7 +238,7 @@ const fn knows_no_more(material: &Material) -> bool {
         )
         && matches!(
             electric,
-            Electric { resistivity: None, permittivity: None, breakdown: None, permeability: None, remanence: None }
+            Electric { resistivity: None, permittivity: None, breakdown: None, permeability: None, remanence: None, saturation: None }
         )
 }
 

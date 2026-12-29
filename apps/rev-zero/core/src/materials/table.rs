@@ -21,7 +21,7 @@ const fn wood(color: [f32; 3], roughness: f32, tint: [f32; 3]) -> Look {
 const NO_ACROSS: Across = Across { young: None, tensile_strength: None };
 const NO_HEAT: Heat = Heat { conductivity: None, conductivity_along: None, specific_heat: None, expansion: None };
 const NO_ELECTRIC: Electric =
-    Electric { resistivity: None, permittivity: None, breakdown: None, permeability: None, remanence: None };
+    Electric { resistivity: None, permittivity: None, breakdown: None, permeability: None, remanence: None, saturation: None };
 
 /// What a row leaves out is not known. A row without a density, a name or a source does not build.
 const UNKNOWN: Material = Material {
@@ -88,8 +88,8 @@ pub(super) const MATERIALS: &[Material] = &[
         look: metal([0.55, 0.55, 0.56], 0.35),
         source: "Ovako, data sheet for S235JR after EN 10025-2, under 16 mm, 2025-01-31: steelnavigator.ovako.com/steel-grades/s235. Friction: engineeringtoolbox.com/friction-coefficients-d_778.html",
         heat: Heat { conductivity: Some(42.5), specific_heat: Some(470.0), expansion: Some(12e-6), ..NO_HEAT },
-        electric: Electric { resistivity: Some(2.25e-7), ..NO_ELECTRIC },
-        more_source: "The same data sheet, the middle of its ranges: conductivity 40 to 45 and resistivity at room temperature, specific heat at 50 to 100 °C, expansion from 20 to 300 °C",
+        electric: Electric { resistivity: Some(2.25e-7), permeability: Some(1700.0), saturation: Some(2.05), ..NO_ELECTRIC },
+        more_source: "The same data sheet, the middle of its ranges: conductivity 40 to 45 and resistivity at room temperature, specific heat at 50 to 100 °C, expansion from 20 to 300 °C. Permeability: the peak at 0.6 T measured on S235JR for the OPERA magnet, figure 5 of arxiv.org/pdf/physics/0409137; it starts near 500, and other batches peak from 1150 to 2000. Saturation: worked out from the end of the S235JRG2 curve in figure 4 of arxiv.org/pdf/1405.0957, B less B over the permeability",
         ..UNKNOWN
     },
     // Friction is that of plain steel.
@@ -521,9 +521,9 @@ pub(super) const MATERIALS: &[Material] = &[
         look: plain([0.8, 0.8, 0.78], 0.5),
         source: "Prusa Polymers, technical data sheet of Prusament PLA 1.1, 2022-07-27, printed pieces after ISO 527-1",
         heat: Heat { conductivity: Some(0.182), ..NO_HEAT },
-        across: Across { tensile_strength: Some(17.0 * MPA), ..NO_ACROSS },
+        across: Across { young: Some(1.85 * GPA), tensile_strength: Some(17.0 * MPA) },
         fatigue: &[Fatigue { stress: 10.0 * MPA, cycles: 5e4 }, Fatigue { stress: 5.0 * MPA, cycles: 1.5e6 }],
-        more_source: "Conductivity: Tychanicz-Kwiecien and others 2025, printed solid, through the layers at 22 °C: PMC12428860. Strength across the layers: the first data sheet, interlayer adhesion. Fatigue: Azadi and Dadashi 2022, printed at 210 °C, fully reversed in bending, PMC8800022; at 5 MPa three of four pieces had not broken when the test stopped, and one broke early",
+        more_source: "Conductivity: Tychanicz-Kwiecien and others 2025, printed solid, through the layers at 22 °C: PMC12428860. Strength across the layers: the first data sheet, interlayer adhesion. Stiffness across them: 0.81 of that along them, as in the data sheet of Bambu PLA Basic, 2160 to 2680 MPa. Fatigue: Azadi and Dadashi 2022, printed at 210 °C, fully reversed in bending, PMC8800022; at 5 MPa three of four pieces had not broken when the test stopped, and one broke early",
         ..UNKNOWN
     },
     Material {
@@ -542,9 +542,10 @@ pub(super) const MATERIALS: &[Material] = &[
         estimated: &[Friction, Bounce, Damping],
         look: plain([0.75, 0.78, 0.8], 0.35),
         source: "Prusa Polymers, technical data sheet of Prusament PETG 1.1, 2022-02-16, printed pieces after ISO 527-1",
-        heat: Heat { conductivity: Some(0.198), ..NO_HEAT },
-        across: Across { tensile_strength: Some(18.0 * MPA), ..NO_ACROSS },
-        more_source: "Conductivity: Tychanicz-Kwiecien and others 2025, printed solid, through the layers at 22 °C: PMC12428860. Strength across the layers: the first data sheet, interlayer adhesion",
+        heat: Heat { conductivity: Some(0.198), specific_heat: Some(1300.0), expansion: Some(51e-6), ..NO_HEAT },
+        electric: Electric { resistivity: Some(1e13), permittivity: Some(2.4), breakdown: Some(16e6), ..NO_ELECTRIC },
+        across: Across { young: Some(1.28 * GPA), tensile_strength: Some(18.0 * MPA) },
+        more_source: "Conductivity: Tychanicz-Kwiecien and others 2025, printed solid, through the layers at 22 °C: PMC12428860. Strength across the layers: the first data sheet, interlayer adhesion. Stiffness across them: 0.85 of that along them, as in the data sheet of Bambu PETG HF, 1540 to 1810 MPa. The rest: Eastman, Eastar 6763, moulded, MBS-80, specific heat at 60 °C, expansion from -30 to 140 °C, permittivity at 1 MHz, breakdown of 3.2 mm",
         ..UNKNOWN
     },
     Material {
@@ -1353,6 +1354,25 @@ pub(super) const MATERIALS: &[Material] = &[
         estimated: &[Friction, Bounce, Damping],
         look: plain([0.78, 0.68, 0.6], 0.4),
         source: "Stiffness: Maganaris and Paul 1999, a human tendon at its greatest load, PMC2269645. Density: Ker 1981, as cited in PMC3459684",
+        ..UNKNOWN
+    },
+    // The sources for its strength are ten times apart, from 0.5 to 5 MPa.
+    Material {
+        id: "chocolate",
+        name: "Milk chocolate",
+        family: Family::Food,
+        density: 1300.0,
+        young: Some(450.0 * MPA),
+        poisson: Some(0.49),
+        yield_strength: None,
+        tensile_strength: Some(2.5 * MPA),
+        stretch_at_break: None,
+        friction: 0.4,
+        bounce: 0.3,
+        damping: 0.05,
+        estimated: &[Friction, Bounce, Damping],
+        look: plain([0.1, 0.035, 0.013], 0.45),
+        source: "Stiffness and Poisson's ratio at 20 °C, without air: Bikos and others 2021, doi.org/10.1039/d1fo00045d, notched bars in bending. Strength: Zhao, Li and James 2018, 2.5 to 3 MPa with more fat, as cited in arxiv.org/pdf/2610.37124. Density at 25 °C: iifiir.org/en/fridoc/experimental-determination-of-the-specific-heat-and-true-density-of-113130",
         ..UNKNOWN
     },
 ];

@@ -66,6 +66,10 @@ enum Theme {
     static let tile: CGFloat = 156
     /// Every round button, and the smallest thing a finger is asked to hit.
     static let target = CGFloat(talk.target)
+    /// The card to write in at rest, and every button beside it.
+    static let row = CGFloat(talk.row)
+    /// From the edge of that card to the target of a button in it.
+    static let rowInset = CGFloat(talk.rowInset)
     /// What is seen of a small button inside a card. Its target is still the full size.
     static let chip: CGFloat = 36
 

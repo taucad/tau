@@ -865,6 +865,14 @@ final class ModelDocument: Identifiable, ModelInWords {
         return !isHeld && !isLeaving
     }
 
+    /// Wait until what is recorded has been tried, so that what is on the screen is measured and no value under a finger.
+    func atRest() async {
+        repeat {
+            while isHeld, !isLeaving, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(50)) }
+            await settled()
+        } while isHeld && !isLeaving && !Task.isCancelled
+    }
+
     /// Weigh the model as it is once nothing moves. An answer that nobody waits for any more is thrown away, since the model
     /// may have changed since.
     func weigh() async {

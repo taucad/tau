@@ -6,12 +6,12 @@ These rules win over the repository's here.
 
 ## How work is checked
 
-- **No unit tests, of any kind.** Do not add XCTest, Swift Testing, `#[test]`, snapshot suites or a test target.
+- **No unit tests, of any kind.** Add no XCTest, Swift Testing, `#[test]`, snapshot suites or a test target.
 - **Whatever needs testing is formally verified.** Write the rule as a pure function from a state and an event to a new state and an effect in `core/src/protocol/`, one file per family. The app runs it. Prove it with Kani in `core/proofs`, which includes the same files.
 - Prove invariants by induction: they hold at the start, and every step from a state that satisfies them keeps them. Never narrow an assumption to make a proof pass, or delete one that fails.
-- TLA+ or Lean in `specs/` is for rules across processes or devices, or unbounded sets.
+- TLA+ or Lean in `specs/` is for rules across processes, devices or unbounded sets.
 - **The owner checks the app by hand before any production push or publication.** Nothing goes to the App Store, or beyond internal TestFlight, without their word for that build.
-- CI proves the rules, builds the app, photographs every screen and runs `App/App/Stress.swift`, which fails if memory keeps growing. Look at them before calling it done.
+- CI proves the rules, builds the app, photographs every screen and runs `App/App/Stress.swift`, which fails if memory grows. Look before calling it done.
 
 ## Branches
 
@@ -30,8 +30,8 @@ Growth is a defect.
 
 ## Small models first
 
-- Where a decision is enough (which of these, which way, is it true), `Decider` makes it on the device (D60, D165). A language model designs, writes and explains.
-- The small model only decides; code reads the numbers and proved rules check the result. When unsure, ask the assistant. Show each change and let one tap undo it.
+- Where a decision is enough (which one, which way, is it true), `Decider` makes it on the device (D60, D165). A language model designs, writes and explains.
+- The small model only decides; code reads the numbers and proved rules check the result. When unsure, ask the assistant. Show each change; one tap undoes it.
 
 ## Code
 
@@ -46,11 +46,11 @@ Growth is a defect.
 - The name is **Rev0**.
 - No file viewer, code or OpenSCAD words, except in the kernel list. `Naming` holds the plain ones.
 - Every screen but a sheet has `AgentBar`. A new screen joins `AppModel.screenDescription` and, if it has something to change, gives the assistant a tool on the same path as the person's tap.
-- Use the system's control first, marked `// NATIVE:`. Mark ours `// CUSTOM: why`.
-- **Actions on a message go in its long-hold menu** (D215). No button, row or caption stands under it, unless the case is exceptional.
-- **Where sessions share the work, the project's conversation has no sentences of the app's own** (D247), only marks, names, counts and clocks that can be tapped. `line_form` in the core decides, and a new line joins its table.
+- Use the system's control first (`// NATIVE:`). Mark ours `// CUSTOM: why`.
+- **Actions on a message go in its long-hold menu** (D215). Nothing stands under it, barring exceptions.
+- The app adds signs, not prose, where sessions share the work (D247).
 - [Never pick text styles](App/AGENTS.md). Spacing: `Theme`.
-- Touch targets are at least 44 points, with an accessibility label, and work in light, dark, large text, Reduce Motion.
+- Touch targets are 44 points or more, with an accessibility label, and work in light, dark, large text, Reduce Motion.
 
 ## Updates
 

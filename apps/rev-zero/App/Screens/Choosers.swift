@@ -2,7 +2,7 @@ import RevZeroCore
 import SwiftUI
 
 /// Something the composer can open a list of.
-enum Chooser { case model, kernel, team, context }
+enum Chooser { case model, kernel, team }
 
 /// Whom a model is chosen for: every project, one project, or one thread in it.
 struct ModelScope {
@@ -96,9 +96,9 @@ struct ModelChooser: View {
                 if !others.isEmpty {
                     Section { NavigationLink("More models", value: Page.more) }
                 }
-                if recipient == nil { DeviceModelGroup(project: project, done: done) { path.append(.device($0)) } }
+                if recipient == nil { DeviceModelGroup(project: project, done: done, open: showDevice) }
             }
-            .choices(recipient.map { "Model in this \($0.team.word.one)" } ?? (project == nil ? "Select model" : "Model in this project"))
+            .choices(recipient.map { "Model in this \($0.team.word.one)" } ?? (project == nil ? "Select model" : "Model in this project"), isFirst: true)
             .closes(done)
             .navigationDestination(for: Page.self) { page in
                 switch page {
@@ -112,6 +112,21 @@ struct ModelChooser: View {
             await app.models.refresh()
             await app.deviceModels.refresh()
         }
+        #if os(macOS)
+        .frame(minWidth: 380, minHeight: 420)
+        #endif
+    }
+
+    /// About a model on this device.
+    private func showDevice(_ id: String) {
+        #if os(macOS)
+        // Its page is in the window of the settings already.
+        done()
+        app.settingsPage = .models
+        app.showsSettings = true
+        #else
+        path.append(.device(id))
+        #endif
     }
 
     private var scope: ModelScope { ModelScope(app: app, project: project, recipient: recipient) }
@@ -217,61 +232,36 @@ private struct Badge: View {
 }
 
 private extension View {
-    /// A page of choices in a sheet.
-    func choices(_ title: String) -> some View {
+    /// A page of choices in a sheet or a card. `isFirst` is whether there is none before it.
+    func choices(_ title: String, isFirst: Bool = false) -> some View {
         scrollContentBackground(.hidden)
             .background(Theme.canvas)
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
+            #if os(macOS)
+            .safeAreaInset(edge: .top, spacing: 0) { CardTitle(title: title, isFirst: isFirst) }
+            #endif
     }
 }
 
-/// What can go with a request, on an iPad. A phone has it in a menu.
-struct ContextSheet: View {
-    let canAdd: Bool
-    let pick: (AgentBar.Source) -> Void
-    let done: () -> Void
-    @Environment(AppModel.self) private var app
+#if os(macOS)
+/// A card on a Mac has no bar of the system's, and so no way back.
+private struct CardTitle: View {
+    let title: String
+    let isFirst: Bool
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        NavigationStack {
-            List { // NATIVE
-                Section {
-                    // In the room the camera is already at work, and what it sees is the picture.
-                    if app.roomPicture != nil {
-                        row("What you see now", "camera.viewfinder", .room)
-                    } else if CameraPicker.isAvailable, !app.isInRoom {
-                        row("Camera", "camera", .camera)
-                    }
-                    row("Photos", "photo", .photos)
-                    row("Add files", "doc.badge.plus", .files)
-                }
-                .disabled(!canAdd)
-                Section {
-                    NavigationLink {
-                        List { KernelRows(done: done) }.choices("Kernel for new models")
-                    } label: {
-                        LabeledContent { Text(app.kernel.title) } label: { Label("Kernel", systemImage: app.kernel.symbol) }
-                    }
-                    NavigationLink {
-                        TeamPage(choice: Binding(get: { app.team }, set: { app.team = $0 }), done: done)
-                    } label: {
-                        LabeledContent { Text(app.team.title) } label: { Label { Text("Team") } icon: { Image(app.team.picture) } }
-                    }
-                }
-            }
-            .choices("Add context")
-            .closes(done)
+        HStack(spacing: 8) {
+            if !isFirst { Button("Back", systemImage: "chevron.left") { dismiss() }.labelStyle(.iconOnly).keyboardShortcut("[") }
+            Text(title).styled(.heading)
+            Spacer()
         }
-    }
-
-    private func row(_ title: String, _ symbol: String, _ source: AgentBar.Source) -> some View {
-        Button { pick(source) } label: {
-            Label(title, systemImage: symbol).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
-        }
-        .buttonStyle(.plain)
+        .padding(.horizontal, Theme.pad).padding(.vertical, 10)
+        .background(Theme.canvas)
     }
 }
+#endif
 
 /// How new models are made.
 struct KernelChooser: View {
@@ -329,7 +319,7 @@ struct TeamPage: View {
         List { // NATIVE
             Section { TeamRows(choice: $choice, done: done) } footer: { TeamNote() }
         }
-        .choices("Team")
+        .page("Team")
     }
 }
 

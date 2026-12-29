@@ -29,6 +29,7 @@ struct RoundButton: View {
         .accessibilityLabel(title)
         .accessibilityAddTraits(isOn ? .isSelected : [])
         .accessibilityShowsLargeContentViewer { Label(title, systemImage: symbol) }
+        .help(title)
     }
 }
 

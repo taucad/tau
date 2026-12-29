@@ -10,7 +10,9 @@ fn choices_open_at_the_button() {
     }
     // And a card with pages is never put where it does not fit.
     if what == Opens::Pages && opened == OpensAs::Popover {
-        assert!(width >= PAGES + 2 * EDGE && height >= CHOICES_HIGH + 2 * EDGE);
+        let card = pages_card(height);
+        assert!(width >= card.width + 2 * EDGE && height >= card.height + 2 * EDGE);
+        assert!(card.height >= CHOICES_HIGH);
     }
 }
 

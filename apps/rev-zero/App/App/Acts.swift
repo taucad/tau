@@ -33,7 +33,12 @@ extension AppModel {
         case .newProject: Task { await startNew() }
         case .projects: Task { await showProjects() }
         case .examples: Task { await showExamples() }
+        #if os(iOS)
+        // On a narrow screen it is a drawer.
+        case .list: asked = act
+        #else
         case .list: showsProjects.toggle()
+        #endif
         case .settings: showsSettings = true
         case .undo: Task { await document?.undo() }
         case .redo: Task { await document?.redo() }
@@ -48,6 +53,11 @@ extension AppModel {
         case .projectSettings: projectInSettings = document?.about
         case .talk: conversation.press()
         case .stop: agent.stop()
+        #if os(iOS)
+        case .findProject:
+            asked = act
+            Task { await showProjects() }
+        #endif
         // The screen that has the words, the pictures or the view takes these.
         case .findProject, .fit, .rename, .share, .resetParameters, .write, .photos, .files, .dictate, .model, .kernel, .team: asked = act
         }
@@ -58,7 +68,7 @@ extension AppModel {
         switch act {
         case .lines: showsLines
         case .grid: showsGrid
-        case .list: showsProjects
+        case .list: isListShown
         case .parameters: panel == .parameters
         case .parts: panel == .parts
         case .conversation: panel == .conversation
@@ -111,4 +121,11 @@ struct ActItems: View {
     var body: some View {
         ForEach(acts().filter { actMenu(act: $0) == menu && !without.contains($0) }, id: \.self) { ActItem(act: $0, app: app) }
     }
+}
+
+/// What a tooltip says: the name and the key.
+func tip(_ act: Act) -> String {
+    guard let shortcut = actShortcut(act: act) else { return act.title }
+    let key = Character(UnicodeScalar(shortcut.key)).uppercased()
+    return "\(act.title) (\(shortcut.option ? "⌥" : "")\(shortcut.shift ? "⇧" : "")⌘\(key))"
 }

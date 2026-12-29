@@ -48,6 +48,11 @@ struct HomeScreen: View {
         .environment(\.window, room)
         .environment(\.isAtTop, isAtTop)
         .environment(\.isPanelBeside, shares.isPanelBeside)
+        .onChange(of: app.asked) {
+            guard app.asked == .list else { return }
+            app.asked = nil
+            if app.isDrawerOpen { app.isDrawerOpen = false } else if showsList { app.showsProjects = false } else { showList() }
+        }
         // Never with a fade: the photos would take no touch.
         .overlay { if let tray = app.photoTray { PhotoDrawer(tray: tray).transition(.move(edge: .bottom)) } }
         .overlay { ProjectFlight(side: isWide && showsList ? Theme.sideWidth + 1 : 0) }

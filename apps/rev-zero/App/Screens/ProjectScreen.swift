@@ -55,6 +55,7 @@ struct ProjectScreen: View {
         .animation(Theme.quick, value: document.keeper.question)
         // Only the history shows how to come back from a look.
         .onChange(of: app.panel) { old, _ in if old == .history { Task { await document.look(at: nil) } } }
+        .onChange(of: app.asked, initial: true) { if let act = app.asked, answer(act) { app.asked = nil } }
         .navigationTitle(document.about.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
@@ -220,10 +221,7 @@ struct ProjectScreen: View {
         ToolbarItem(placement: .principal) {
             ProjectTitle(
                 document: document, visit: isRoomOpen && !isTalking ? visit : nil, isBusy: isExporting, width: titleWidth,
-                rename: {
-                    name = document.about.name
-                    isRenaming = true
-                },
+                rename: rename,
                 showSettings: {
                     // On a phone the panel is a sheet too, and there is room for one.
                     if isCovered { app.panel = nil }
@@ -265,6 +263,24 @@ struct ProjectScreen: View {
     }
 
     private var team: Team? { app.agent.team.flatMap { $0.project == document.id && !document.about.chat.isEmpty ? $0 : nil } }
+
+    private func rename() {
+        name = document.about.name
+        isRenaming = true
+    }
+
+    /// What a menu or a key asks of this screen. False when it is for something else on it.
+    private func answer(_ act: Act) -> Bool {
+        switch act {
+        case .fit: viewpoint.fit()
+        case .rename: rename()
+        case .share: export(.threeMf)
+        // As everything about the parameters it is taken back by one step of undo.
+        case .resetParameters: document.resetParameters()
+        default: return false
+        }
+        return true
+    }
 
     private func export(_ format: ExportFormat) {
         isExporting = true

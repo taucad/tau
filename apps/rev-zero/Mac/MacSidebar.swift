@@ -82,10 +82,3 @@ struct MacSidebar: View {
         }
     }
 }
-
-/// What a tooltip says: the name and the key.
-func tip(_ act: Act) -> String {
-    guard let shortcut = actShortcut(act: act) else { return act.title }
-    let key = Character(UnicodeScalar(shortcut.key)).uppercased()
-    return "\(act.title) (\(shortcut.option ? "⌥" : "")\(shortcut.shift ? "⇧" : "")⌘\(key))"
-}

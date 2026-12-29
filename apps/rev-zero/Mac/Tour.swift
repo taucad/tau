@@ -27,6 +27,16 @@ enum Tour {
             await show(act.title.lowercased().replacing(" ", with: "-"))
         }
         app.perform(.history)
+        for act in [Act.model, .kernel, .team] {
+            app.perform(act)
+            await rest(2)
+            await show(act.title.lowercased())
+        }
+        app.perform(.projectSettings)
+        await rest(2)
+        await show("project-settings")
+        app.projectInSettings = nil
+        await rest(1)
         app.perform(.projects)
         await rest(3)
         await show("projects")

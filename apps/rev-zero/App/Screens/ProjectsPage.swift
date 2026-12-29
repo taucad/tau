@@ -48,6 +48,14 @@ struct ProjectsPage: View {
             }
         }
         .onChange(of: app.isDrawerOpen) { if $1 { isTyping = false } }
+        #if os(iOS)
+        // A Mac searches in its sidebar.
+        .onChange(of: app.asked, initial: true) {
+            guard app.asked == .findProject else { return }
+            app.asked = nil
+            if !isSearching { search() }
+        }
+        #endif
         #if DEBUG
         .task { await Demo.arrange(search: { isSearching = true; words = $0 }, pick: { picked = Set(projects.prefix($0).map(\.id)) }) }
         #endif

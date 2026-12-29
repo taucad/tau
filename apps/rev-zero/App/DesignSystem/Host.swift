@@ -87,6 +87,23 @@ enum Host {
     private static var waking: (any NSObjectProtocol)?
     #endif
 
+    /// Undoes or redoes in the words that are being written. False when none are.
+    static func stepsInWords(isRedo: Bool) -> Bool {
+        #if os(iOS)
+        writer = nil
+        UIApplication.shared.sendAction(#selector(UIResponder.isAsked), to: nil, from: nil, for: nil)
+        guard let writer, writer is any UITextInput else { return false }
+        if isRedo { writer.undoManager?.redo() } else { writer.undoManager?.undo() }
+        return true
+        #else
+        guard NSApp.keyWindow?.firstResponder is NSTextView else { return false }
+        return NSApp.sendAction(Selector(isRedo ? "redo:" : "undo:"), to: nil, from: nil)
+        #endif
+    }
+    #if os(iOS)
+    fileprivate static weak var writer: UIResponder?
+    #endif
+
     /// Where the system lets a person choose how notifications are shown.
     static var notificationSettings: String {
         #if os(iOS)
@@ -168,3 +185,10 @@ extension Color {
         #endif
     }
 }
+
+#if os(iOS)
+private extension UIResponder {
+    /// The system sends this to whoever has the keyboard.
+    @objc func isAsked() { Host.writer = self }
+}
+#endif

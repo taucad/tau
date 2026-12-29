@@ -44,7 +44,7 @@ struct RevZeroMacApp: App {
         }
         .defaultSize(width: 1_280, height: 820)
         .windowToolbarStyle(.unified)
-        .commands { MacCommands(app: app) }
+        .commands { AppMenus(app: app) }
 
         Settings {
             MacSettings()
@@ -85,33 +85,5 @@ final class Quitting: NSObject, NSApplicationDelegate {
             application.reply(toApplicationShouldTerminate: true)
         }
         return .terminateLater
-    }
-}
-
-/// The menu bar. Every entry, its key and whether it is offered come from the core.
-struct MacCommands: Commands {
-    let app: AppModel
-
-    var body: some Commands {
-        CommandGroup(replacing: .newItem) { ActItems(menu: .file, app: app) }
-        CommandGroup(replacing: .undoRedo) {
-            step(.undo, "undo:")
-            step(.redo, "redo:")
-        }
-        CommandGroup(after: .textEditing) { ActItems(menu: .edit, without: [.undo, .redo], app: app) }
-        CommandGroup(replacing: .sidebar) { ActItems(menu: .view, app: app) }
-        CommandMenu("Assistant") { ActItems(menu: .assistant, app: app) }
-    }
-
-    /// While words are being written, undo is about the words.
-    private func step(_ act: Act, _ selector: String) -> some View {
-        Button(act.title) {
-            if NSApp.keyWindow?.firstResponder is NSTextView {
-                NSApp.sendAction(Selector(selector), to: nil, from: nil)
-            } else {
-                app.perform(act)
-            }
-        }
-        .keyboardShortcut(act.keys)
     }
 }

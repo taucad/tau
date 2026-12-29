@@ -19,6 +19,7 @@ struct MacProject: View {
                     document: document, renderer: renderer, lines: app.showsLines, grid: app.showsGrid, viewpoint: viewpoint,
                     onSight: { [document] in document.isInSight = true }, bottomInset: ModelView.restInset
                 )
+                .overlay { TrialForce(desk: document.trial).allowsHitTesting(false) }
                 // Not under the inspector, or the model would not stand in the middle of what is seen.
                 .ignoresSafeArea(edges: .vertical)
                 .onDisappear { document.isInSight = false }
@@ -31,6 +32,7 @@ struct MacProject: View {
             VStack(spacing: 0) {
                 WholeModelButton(document: document)
                 if let question = document.keeper.question { OtherVersionCard(document: document, question: question).id(question.version) }
+                if offersTrial { TrialBar(desk: document.trial) }
                 AgentBar()
             }
         }
@@ -42,6 +44,11 @@ struct MacProject: View {
         .toolbar { toolbar }
         .onChange(of: app.panel) { old, _ in if old == .history { Task { await document.look(at: nil) } } }
         .onChange(of: app.asked, initial: true) { if let act = app.asked, answer(act) { app.asked = nil } }
+        .onChange(of: document.trial.problem) {
+            guard let problem = document.trial.problem else { return }
+            app.problem = problem
+            document.trial.problem = nil
+        }
         .alert("Rename project", isPresented: $isRenaming) {
             TextField("Name", text: $name)
             Button("Cancel", role: .cancel) {}
@@ -52,6 +59,12 @@ struct MacProject: View {
         } message: {
             Text("Every value goes back to what the model was made with.")
         }
+    }
+
+    /// Over the bar there is one thing at a time, and the way back to the whole model and a question come first.
+    private var offersTrial: Bool {
+        TrialDesk.makeSource != nil && document.hasModel && document.isolated.isEmpty && document.keeper.question == nil
+            && (document.trial.isOn || !document.isFixed)
     }
 
     // MARK: - Beside the model

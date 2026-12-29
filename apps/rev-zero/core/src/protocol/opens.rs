@@ -10,6 +10,7 @@ pub const CHOICES: u32 = 304;
 pub const CHOICES_HIGH: u32 = 420;
 /// The same for a list with sections and pages of its own, such as the models.
 pub const PAGES: u32 = 380;
+pub const PAGES_HIGH: u32 = 560;
 /// What stays free around a card.
 pub const EDGE: u32 = 16;
 
@@ -50,6 +51,19 @@ pub fn opens_as(what: Opens, width: u32, height: u32, has_windows: bool) -> Open
         Opens::Place if has_windows => OpensAs::Window,
         Opens::Place => OpensAs::Sheet,
     }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Record))]
+pub struct CardSize {
+    pub width: u32,
+    pub height: u32,
+}
+
+/// How large a card with pages is in a window of that height.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn pages_card(height: u32) -> CardSize {
+    CardSize { width: PAGES, height: height.saturating_sub(2 * EDGE).min(PAGES_HIGH) }
 }
 
 const _: () = assert!(PAGES + 2 * EDGE <= PANEL + MODEL);

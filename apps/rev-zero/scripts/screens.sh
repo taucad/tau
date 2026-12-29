@@ -159,6 +159,10 @@ said() {
       done
       ;;
     history-picture) grep -Fxq 'history: a look like the picture: true, true, 110' "$log" ;;
+    ideas-at-work)
+      grep '^ideas: ' "$log" || true
+      grep -Fxq 'ideas: thick: 10, thin: 3, on the screen: Main with 6, at work: Heavy foot, Light foot, problem: none' "$log"
+      ;;
     history-ideas)
       local line
       for line in 'history tool: The idea “Tall” is open now, and what you do next lands in it.' \
@@ -262,7 +266,7 @@ said() {
     # The model said nothing at first, and in the second one never.
     threads-started) grep '^threads: ' "$log" || true; grep -Eq '^threads: answers: [2-9], by the app: 0, blank: 0$' "$log" ;;
     threads-silent) grep '^threads: ' "$log" || true; grep -Eq '^threads: answers: ([2-9]), by the app: \1, blank: 0$' "$log" ;;
-    threads-gathered | threads-marks | threads-search | threads-failed | threads-stopped | threads-unfinished | threads-news) grep '^threads: ' "$log" || true; grep -Fxq 'threads: messages that went by title: 3' "$log" ;;
+    threads-gathered | threads-marks | threads-search | threads-failed | threads-stopped | threads-unfinished | threads-news) grep '^threads: ' "$log" || true; grep -Fxq 'threads: messages that went by title: 3' "$log" && grep -Fxq 'threads: their line: 2 threads' "$log" ;;
     threads-lost | threads-steps) grep '^threads: ' "$log" || true; grep -Fxq 'threads: lost: 1, step: A message did not arrive' "$log" ;;
     # From the conversation to a worker of a thread: one slide, and the way back leads through both pages between.
     threads-hop) grep '^hop: ' "$log" || true; grep -Fxq 'hop: screens 1, 4, slides 1, back to Clasp, all, the project' "$log" ;;
@@ -428,7 +432,7 @@ fi
 if wants phone; then views light preview-list preview-landed tapped list-tapped turning leaving; fi
 if wants dark; then views dark preview-list preview-landed list-tapped turning; fi
 # The steps of a model and its ideas.
-if wants phone; then views light history history-look history-picture history-ideas compare compare-two compare-kept things; fi
+if wants phone; then views light history history-look history-picture history-ideas ideas-at-work compare compare-two compare-kept things; fi
 if wants dark; then views dark history-look compare things; fi
 # The search, the filter and the picking of several on the page of projects.
 if wants phone; then views light projects-search projects-nothing projects-filter projects-pick; fi

@@ -1298,13 +1298,16 @@ final class AppModel {
 
     /// What the person is looking at, for the assistant. One that leads others gets the model's sizes, parts and parameters,
     /// and not its text.
-    func screenDescription(for pick: ModelPick, in session: AgentSession, isLeading: Bool = false) -> String {
+    func screenDescription(for pick: ModelPick, in session: AgentSession, on now: ModelPage.Reading?, isLeading: Bool = false) -> String {
         let isInSight = session === agent
         let document = session.document
+        // What it is told of is the model it works on, which need not be the one on the screen.
+        let model: (any ModelInWords)? = now ?? document
+        let isElsewhere = document.map { $0.view != now?.view ?? $0.view } ?? false
         var lines: [String] = []
         if let document, !isInSight {
             lines.append("You work on the project “\(document.project.name)”. The person has gone to another part of the app meanwhile and does not see it now.")
-            lines.append(document.summary(withSource: !isLeading))
+            lines.append(model?.summary(withSource: !isLeading) ?? "")
         } else if !isInSight {
             lines.append("The person has gone to another part of the app meanwhile. You have no project open. To make something new, create a project first.")
         } else if let document {
@@ -1317,18 +1320,19 @@ final class AppModel {
             }
             lines.append("The person has the project “\(document.project.name)” open and sees \(view).")
             if let session = self.session { lines.append("The \((agent.team?.word ?? .session).one) “\(session.title)” is open beside it.") }
-            if let idea = document.idea { lines.append("This is an idea of theirs, “\(idea)”, beside the main model. What you change is changed in the idea alone.") }
+            if isElsewhere { lines.append("They look at “\(document.idea ?? "Main")” at this moment. You work in “\(now?.idea ?? "Main")”, and what follows is about that one.") }
+            if let idea = now == nil ? document.idea : now?.idea { lines.append("This is an idea of theirs, “\(idea)”, beside the main model. What you change is changed in the idea alone.") }
             if isComparing { lines.append("The main model and its open ideas stand side by side, and they can keep one of them.") }
             if isInRoom { lines.append("The model stands in their room, seen through the camera.") }
             if !showsLines { lines.append("They have turned the lines on its edges off.") }
             if !showsGrid { lines.append("They have turned the grid under it off.") }
-            lines.append(document.summary(withSource: !isLeading))
-            if let title = document.isolatedTitle { lines.append("Only the part “\(title)” is shown, without the rest of the model, which is all still there.") }
-            if !document.parts.isEmpty, let title = document.selectedTitle {
+            lines.append(model?.summary(withSource: !isLeading) ?? "")
+            if !isElsewhere, let title = document.isolatedTitle { lines.append("Only the part “\(title)” is shown, without the rest of the model, which is all still there.") }
+            if !isElsewhere, !document.parts.isEmpty, let title = document.selectedTitle {
                 let names = document.parts.sorted().prefix(20).joined(separator: ", ")
                 lines.append("They have selected the part “\(title)” (\(names)), and “this” or “it” most likely means it.")
             }
-            if let selected = document.selectedText {
+            if !isElsewhere, let selected = document.selectedText {
                 lines.append("They have selected the part made by this statement, and “this” or “it” most likely means it:\n\(selected)")
             }
         } else if isAtProjects {

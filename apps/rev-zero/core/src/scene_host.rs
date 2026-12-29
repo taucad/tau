@@ -1049,6 +1049,12 @@ impl SceneHost {
         views.collect()
     }
 
+    /// The view in which the work of this one goes on: itself while it is open, and otherwise the nearest that is.
+    pub fn goes_on_in(&self, view: String) -> String {
+        let owner = self.owner();
+        view_text(view_of(&view).map_or(View::MAIN, |view| goes_on_in(&owner.log.state().views, view)))
+    }
+
     /// The history of a view, the newest step first. How the project began is the last one.
     pub fn steps(&self, view: String) -> Vec<SceneStep> {
         let Some(view) = view_of(&view) else { return Vec::new() };
@@ -1431,6 +1437,26 @@ impl SceneHost {
     pub fn inspect_on(&self, name: u32, expected: Option<Expectation>) -> Result<Option<Inspection>, EngineError> {
         let Some(page) = self.owner().page_on(name).cloned() else { return Ok(None) };
         self.engine.inspect(&(page as Arc<dyn Reading>), Item::FIRST, expected.as_ref()).map(Some)
+    }
+
+    /// The same for the first item of `version` with other values laid over it, which are recorded nowhere. What the person
+    /// does meanwhile is not in it. `None` when there is no such version.
+    pub fn inspect_at(
+        &self,
+        version: String,
+        values: Vec<SceneValue>,
+        expected: Option<Expectation>,
+    ) -> Result<Option<Inspection>, EngineError> {
+        let laid = SceneChange { files: Vec::new(), start: None, values, items: Vec::new() };
+        let Some(page) = self.owner().laid_over(&version, laid).map(Arc::new) else { return Ok(None) };
+        self.engine.inspect(&(page as Arc<dyn Reading>), Item::FIRST, expected.as_ref()).map(Some)
+    }
+
+    /// What can be changed in the first item of `version`. `None` when its text cannot be read or there is no such version.
+    pub fn controls_at(&self, version: String) -> Option<Vec<Parameter>> {
+        let nothing = SceneChange { files: Vec::new(), start: None, values: Vec::new(), items: Vec::new() };
+        let page = self.owner().laid_over(&version, nothing).map(Arc::new);
+        self.controls_of(page?)
     }
 
     /// Asks for all items as one file. It is a job like the others; [`SceneHost::take_export`] has the file after it.

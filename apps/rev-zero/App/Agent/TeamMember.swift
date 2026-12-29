@@ -39,6 +39,9 @@ final class TeamMember: Identifiable {
     var request: ChatEntry.ID?
     /// The message its work goes on for, when that is a later one. The history of the scene says so.
     var cause: ChatEntry.ID?
+    /// The view of the scene that it works in. The coordinator's is `AgentSession.view`, and an older app did not write it
+    /// down: then it is the main one.
+    var view: String?
     /// What the person has written to it and not sent. It waits here while they look at another session.
     var draft = Draft()
     /// When it was last started, spoken to or done.
@@ -106,6 +109,7 @@ nonisolated struct TeamRecord: Codable, Sendable {
         var former: [UInt32]?
         var asked: Asked?
         var halt: Halt?
+        var view: String?
     }
 
     /// The person stopped a session. Other agents leave it alone.
@@ -159,7 +163,7 @@ extension TeamMember {
         TeamRecord.Member(
             id: id, role: role, starter: starter, title: title, model: pick.model, effort: pick.effort.rawValue, chat: chat, tasksPlace: tasksPlace,
             messages: messages, arrived: arrived, calls: answer?.calls ?? [], results: results.mapValues(\.kept), aside: aside,
-            request: request, changedAt: changedAt, seenAt: seenAt, log: log, tasks: tasks, former: former, asked: asked, halt: halt
+            request: request, changedAt: changedAt, seenAt: seenAt, log: log, tasks: tasks, former: former, asked: asked, halt: halt, view: view
         )
     }
 
@@ -181,7 +185,7 @@ extension TeamMember {
         tasksPlace = record.tasksPlace ?? (record.log == nil ? record.chat.last?.id : nil)
         former = record.former ?? []
         asked = record.asked ?? .init()
-        halt = record.halt
+        (halt, view) = (record.halt, record.view)
         guard !record.calls.isEmpty else { return }
         answer = Reply(calls: record.calls)
         // What was running when the app ended may have changed the model or not. The agent has to look.

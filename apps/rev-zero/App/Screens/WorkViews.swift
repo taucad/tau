@@ -60,10 +60,13 @@ struct LiveWork<Now: View>: View {
                             }
                         }
                         .styled(.detail)
-                        .frame(minHeight: 28)
-                        .contentShape(.rect)
+                        // Room for the finger, without moving the rows apart: 44 with the line of 20.
+                        .contentShape(Rectangle().inset(by: -12))
                     }
                     .buttonStyle(.plain)
+                    // Small words are nearer to the edge and to the steps they belong to than one step is to the next.
+                    .padding(.top, -4)
+                    .padding(.bottom, -6)
                 }
                 let shown = steps.suffix(Self.most)
                 let seen = shown.last { $0.picture != nil }?.id
@@ -165,8 +168,7 @@ private struct StepPicture: View {
         Group {
             if let picture {
                 let image = Image(uiImage: picture).resizable().scaledToFit().clipShape(.rect(cornerRadius: Theme.pictureRadius))
-                // While the assistant works the screen stays with what it works on.
-                if let sight, !app.agent.isAtWork {
+                if let sight {
                     Button { app.look(like: sight) } label: { image }.buttonStyle(.plain).accessibilityHint("Shows the model as it was, from the same side")
                 } else {
                     image

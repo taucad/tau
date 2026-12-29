@@ -1,0 +1,85 @@
+#usda 1.0
+(
+    defaultPrim = "CableClip"
+    metersPerUnit = 0.001
+    kilogramsPerUnit = 1
+    upAxis = "Z"
+)
+
+# A charging cable held in a clip. It leaves the clip level and bends down under its own weight.
+# It is bent most where it leaves the clip.
+# Lengths are millimetres and masses kilograms, so a density is in kg/mm³, and a modulus or a strength in kilopascals.
+
+def Xform "CableClip" (
+    kind = "assembly"
+)
+{
+    def Scope "Materials"
+    {
+        def Material "Cable" (
+            prepend apiSchemas = ["PhysicsMaterialAPI"]
+        )
+        {
+            # Copper strands and jacket together, for bending. An estimate.
+            float physics:density = 2.5e-06
+            float physics:youngsModulus = 5000
+            float physics:poissonsRatio = 0.4
+            float physics:dynamicFriction = 0.4
+            token outputs:surface.connect = <Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.93, 0.93, 0.92)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.5
+                token outputs:surface
+            }
+        }
+
+        def Material "Clip" (
+            prepend apiSchemas = ["PhysicsMaterialAPI"]
+        )
+        {
+            string tau:material:id = "pla"
+            float physics:density = 1.24e-06
+            token outputs:surface.connect = <Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.2, 0.21, 0.23)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.6
+                token outputs:surface
+            }
+        }
+    }
+
+    def Xform "Clip" (
+        prepend apiSchemas = ["MaterialBindingAPI", "PhysicsRigidBodyAPI"]
+        prepend payload = @./clip.scad@
+    )
+    {
+        rel material:binding = </CableClip/Materials/Clip>
+        bool physics:kinematicEnabled = true
+    }
+
+    def Xform "Cable" (
+        prepend apiSchemas = ["MaterialBindingAPI", "PhysicsDeformableBodyAPI"]
+        prepend payload = @./cable.scad@
+    )
+    {
+        rel material:binding = </CableClip/Materials/Cable>
+        token tau:soft:form = "wire"
+        float[] physics:thicknesses = [3.5]
+        double3 xformOp:translate = (0, 0, 200)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def PhysicsFixedJoint "Held"
+    {
+        rel physics:body0 = </CableClip/Clip>
+        rel physics:body1 = </CableClip/Cable>
+    }
+}

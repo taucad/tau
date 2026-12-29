@@ -1,0 +1,76 @@
+#usda 1.0
+(
+    defaultPrim = "PressedSponge"
+    metersPerUnit = 0.001
+    kilogramsPerUnit = 1
+    upAxis = "Z"
+)
+
+# A sponge under a steel plate of 1.5 kg. It is 30 mm thick and loses about 5% of that.
+# A real sponge gives way more quickly once it is squeezed by a tenth or so. This one does not.
+# Lengths are millimetres and masses kilograms, so a density is in kg/mm³, and a modulus or a strength in kilopascals.
+
+def Xform "PressedSponge" (
+    kind = "assembly"
+)
+{
+    def Scope "Materials"
+    {
+        def Material "Foam" (
+            prepend apiSchemas = ["PhysicsMaterialAPI"]
+        )
+        {
+            float physics:density = 3e-08
+            float physics:youngsModulus = 50
+            float physics:poissonsRatio = 0.05
+            float physics:dynamicFriction = 0.6
+            token outputs:surface.connect = <Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.93, 0.76, 0.24)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.95
+                token outputs:surface
+            }
+        }
+
+        def Material "Steel" (
+            prepend apiSchemas = ["PhysicsMaterialAPI"]
+        )
+        {
+            string tau:material:id = "steel-s235"
+            float physics:density = 7.85e-06
+            token outputs:surface.connect = <Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.56, 0.57, 0.58)
+                float inputs:metallic = 1
+                float inputs:roughness = 0.35
+                token outputs:surface
+            }
+        }
+    }
+
+    def Xform "Sponge" (
+        prepend apiSchemas = ["MaterialBindingAPI", "PhysicsDeformableBodyAPI"]
+        prepend payload = @./sponge.scad@
+    )
+    {
+        rel material:binding = </PressedSponge/Materials/Foam>
+        token tau:soft:form = "solid"
+    }
+
+    def Xform "Plate" (
+        prepend apiSchemas = ["MaterialBindingAPI", "PhysicsRigidBodyAPI"]
+        prepend payload = @./plate.scad@
+    )
+    {
+        rel material:binding = </PressedSponge/Materials/Steel>
+        double3 xformOp:translate = (0, 0, 30.5)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+}

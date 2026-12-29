@@ -1,0 +1,128 @@
+#usda 1.0
+(
+    defaultPrim = "CrushedCan"
+    metersPerUnit = 0.001
+    kilogramsPerUnit = 1
+    upAxis = "Z"
+)
+
+# An empty drink can under a press. The wall is 0.1 mm of aluminium, so it folds and stays folded.
+# The force a real can takes depends on dents too small to see. The force shown here is not to be relied on; the shape is.
+# Lengths are millimetres and masses kilograms, so a density is in kg/mm³, and a modulus or a strength in kilopascals.
+
+def Xform "CrushedCan" (
+    kind = "assembly"
+)
+{
+    def Scope "Materials"
+    {
+        def Material "Can" (
+            prepend apiSchemas = ["PhysicsMaterialAPI"]
+        )
+        {
+            # Aluminium 3004-H19, the usual metal of a can.
+            float physics:density = 2.72e-06
+            float physics:youngsModulus = 6.9e+07
+            float physics:poissonsRatio = 0.33
+            float physics:dynamicFriction = 0.3
+            float tau:material:yieldStrength = 285000
+            float tau:material:tensileStrength = 295000
+            token outputs:surface.connect = <Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.8, 0.81, 0.83)
+                float inputs:metallic = 1
+                float inputs:roughness = 0.3
+                token outputs:surface
+            }
+        }
+
+        def Material "Steel" (
+            prepend apiSchemas = ["PhysicsMaterialAPI"]
+        )
+        {
+            string tau:material:id = "steel-s235"
+            float physics:density = 7.85e-06
+            token outputs:surface.connect = <Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.56, 0.57, 0.58)
+                float inputs:metallic = 1
+                float inputs:roughness = 0.35
+                token outputs:surface
+            }
+        }
+
+        def Material "Base" (
+            prepend apiSchemas = ["PhysicsMaterialAPI"]
+        )
+        {
+            string tau:material:id = "pla"
+            float physics:density = 1.24e-06
+            token outputs:surface.connect = <Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.2, 0.21, 0.23)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.6
+                token outputs:surface
+            }
+        }
+    }
+
+    def Xform "Frame" (
+        prepend apiSchemas = ["MaterialBindingAPI", "PhysicsRigidBodyAPI"]
+        prepend payload = @./frame.scad@
+    )
+    {
+        rel material:binding = </CrushedCan/Materials/Base>
+        bool physics:kinematicEnabled = true
+    }
+
+    def Xform "Can" (
+        prepend apiSchemas = ["MaterialBindingAPI", "PhysicsDeformableBodyAPI"]
+        prepend payload = @./can.scad@
+    )
+    {
+        rel material:binding = </CrushedCan/Materials/Can>
+        token tau:soft:form = "sheet"
+        float[] physics:thicknesses = [0.1]
+        double3 xformOp:translate = (0, 0, 12)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Xform "Plate" (
+        prepend apiSchemas = ["MaterialBindingAPI", "PhysicsRigidBodyAPI"]
+        prepend payload = @./plate.scad@
+    )
+    {
+        rel material:binding = </CrushedCan/Materials/Steel>
+        double3 xformOp:translate = (0, 0, 135)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def PhysicsPrismaticJoint "Press_joint"
+    {
+        rel physics:body0 = </CrushedCan/Frame>
+        rel physics:body1 = </CrushedCan/Plate>
+        uniform token physics:axis = "Z"
+        point3f physics:localPos0 = (0, 0, 135)
+        point3f physics:localPos1 = (0, 0, 0)
+        float physics:lowerLimit = -60
+        float physics:upperLimit = 0
+    }
+
+    def MjcActuator "Press"
+    {
+        rel mjc:target = </CrushedCan/Press_joint>
+        double[] mjc:gear = [-1, 0, 0, 0, 0, 0]
+        double mjc:ctrlRange:min = 0
+        double mjc:ctrlRange:max = 3000
+    }
+}

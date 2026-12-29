@@ -63,7 +63,7 @@ struct MacProject: View {
 
     /// Over the bar there is one thing at a time, and the way back to the whole model and a question come first.
     private var offersTrial: Bool {
-        TrialDesk.makeSource != nil && document.hasModel && document.isolated.isEmpty && document.keeper.question == nil
+        document.hasModel && document.isolated.isEmpty && document.keeper.question == nil
             && (document.trial.isOn || !document.isFixed)
     }
 

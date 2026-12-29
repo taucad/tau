@@ -74,6 +74,21 @@ impl Mesh {
         !gone.is_empty()
     }
 
+    /// The edges of the outline, in the direction of their triangle.
+    pub fn rim(&self) -> Vec<(u32, u32)> {
+        let edges = self.edges();
+        self.triangles.iter().flat_map(sides).filter(|(a, b)| edges[&key(*a, *b)].len() == 1).collect()
+    }
+
+    /// Across the surface at each point.
+    pub fn normals(&self) -> Vec<P> {
+        let mut sums = vec![[0.0; 3]; self.points.len()];
+        for t in &self.triangles {
+            t.iter().for_each(|v| sums[*v as usize] = add(sums[*v as usize], self.cross(t)));
+        }
+        sums.into_iter().map(unit).collect()
+    }
+
     /// How many surfaces there are that hang together by edges.
     pub fn count(&self) -> usize {
         self.groups(|_, _| true).iter().max().map_or(0, |last| last + 1)

@@ -93,7 +93,6 @@ fn neighbours_split_their_face_the_same_way() {
 /// inside exactly: with every crossing half-way, their volumes add up to that of the part.
 #[kani::proof]
 #[kani::unwind(5)]
-#[kani::solver(cadical)]
 fn pieces_fill_what_is_inside() {
     // Which number a corner has decides how faces are split, so every order of the four is tried.
     let mut ids = [0u32, 1, 2, 3];
@@ -102,9 +101,9 @@ fn pieces_fill_what_is_inside() {
     }
     let corners = ids.map(|id| (id, any_side()));
     let side = |id: u32| corners[ids.iter().position(|other| *other == id).unwrap()].1;
-    // Twice the corners of the simplest tetrahedron, so that half-way is whole.
-    let spot = |id: u32| -> [i32; 3] { std::array::from_fn(|axis| if id as usize == axis + 1 { 2 } else { 0 }) };
-    let place = |corner: Corner| -> [i32; 3] {
+    // Twice the corners of the simplest tetrahedron, so that half-way is whole. Small numbers, because the prover multiplies.
+    let spot = |id: u32| -> [i8; 3] { std::array::from_fn(|axis| if id as usize == axis + 1 { 2 } else { 0 }) };
+    let place = |corner: Corner| -> [i8; 3] {
         match corner {
             Corner::Old(id) => {
                 assert!(side(id) != Side::Outside);
@@ -116,10 +115,10 @@ fn pieces_fill_what_is_inside() {
             }
         }
     };
-    let mut volume = 0;
+    let mut volume = 0i8;
     for tetrahedron in inside(corners).into_iter().flatten() {
         let [a, b, c, d] = tetrahedron.map(place);
-        let way = |p: [i32; 3]| -> [i32; 3] { std::array::from_fn(|axis| p[axis] - a[axis]) };
+        let way = |p: [i8; 3]| -> [i8; 3] { std::array::from_fn(|axis| p[axis] - a[axis]) };
         let (u, v, w) = (way(b), way(c), way(d));
         let six = u[0] * (v[1] * w[2] - v[2] * w[1]) - u[1] * (v[0] * w[2] - v[2] * w[0]) + u[2] * (v[0] * w[1] - v[1] * w[0]);
         assert!(six != 0);

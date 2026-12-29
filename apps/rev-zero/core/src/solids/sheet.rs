@@ -1,11 +1,11 @@
 //! Finds the middle of a thin part: a cloth, a can, a folded bracket.
 
 use std::cmp::Reverse;
-use std::collections::BinaryHeap;
+use std::collections::{BinaryHeap, HashMap};
 
 use super::even::{Mesh, even};
 use super::regular::{axes, regular};
-use super::space::{P, add, cross, dot, length, mix, scale, unit};
+use super::space::{P, add, cross, dot, length, mix, scale, sub, unit};
 use super::surface::Surface;
 use super::{Shape, Unfit};
 use crate::kernel::Stop;
@@ -17,7 +17,7 @@ pub struct Sheet {
     pub triangles: Vec<[u32; 3]>,
     /// The mean, in millimetres.
     pub thickness: f64,
-    /// The area of the middle, in square millimetres.
+    /// The area of the middle without ledges, in square millimetres.
     pub area: f64,
     /// The share of the points inside the outline that have six neighbours, from 0 to 1. The solver bends a sheet rightly
     /// where they do. Flat, folded and rolled sheets are regular nearly everywhere; a dome cannot be.
@@ -70,6 +70,7 @@ pub fn sheet(shape: &Shape, spacing: f64, stop: &Stop) -> Result<Sheet, Unfit> {
     let along = axes(&whole);
     let finish = |made: Mesh| {
         let (area, regularity) = (made.area(), made.regularity());
+        let made = with_ledges(made, &whole, thickness);
         Sheet { points: made.points, triangles: made.triangles, thickness, area, regularity }
     };
     let mut step = spacing;
@@ -89,6 +90,68 @@ pub fn sheet(shape: &Shape, spacing: f64, stop: &Stop) -> Result<Sheet, Unfit> {
     }
     let made = middle(&even(&side, spacing, stop)?, &other, thickness);
     Ok(finish(made))
+}
+
+/// The grid with a row of triangles for every ledge at its rim, such as the clips of a phone case. The surface half-way
+/// between the sides has none of it, though it is what holds the phone. A ledge that reaches further than three times the
+/// thickness is more than that, and is left out.
+fn with_ledges(mut mesh: Mesh, whole: &Surface, thickness: f64) -> Mesh {
+    let mut rim: Vec<(u32, u32)> = mesh.rim();
+    rim.sort_unstable();
+    // At each point of the rim: the way out of the sheet, and the way across it.
+    let mut ways: HashMap<u32, (P, P)> = HashMap::new();
+    let normals = mesh.normals();
+    for &(a, b) in &rim {
+        let along = sub(mesh.points[b as usize], mesh.points[a as usize]);
+        for v in [a, b] {
+            let normal = normals[v as usize];
+            let way = ways.entry(v).or_insert(([0.0; 3], normal));
+            way.0 = add(way.0, unit(cross(along, normal)));
+        }
+    }
+    for side in [1.0, -1.0] {
+        let mut places: HashMap<u32, Option<u32>> = HashMap::new();
+        let mut place = |mesh: &mut Mesh, v: u32| {
+            *places.entry(v).or_insert_with(|| {
+                let (out, across) = ways[&v];
+                let at = ledge(mesh.points[v as usize], unit(out), scale(across, side), whole, thickness)?;
+                mesh.points.push(at);
+                Some(mesh.points.len() as u32 - 1)
+            })
+        };
+        for &(a, b) in &rim {
+            if let (Some(c), Some(d)) = (place(&mut mesh, a), place(&mut mesh, b)) {
+                mesh.triangles.extend([[b, a, c], [b, c, d]]);
+            }
+        }
+    }
+    mesh.tidied()
+}
+
+/// Where the edge of the grid goes for a ledge that stands out from the sheet at this place of the rim: the middle of
+/// its height, and half a thickness back from its face, because the solver adds that again.
+fn ledge(rim: P, out: P, across: P, whole: &Surface, thickness: f64) -> Option<P> {
+    // From twice the thickness beyond the rim, for what sits on top of it, to three times inside.
+    const STEPS: usize = 50;
+    let deep = |step: usize| ((step as f64 + 0.5) * 5.0 / STEPS as f64 - 2.0) * thickness;
+    let reach = |step: usize| {
+        let from = sub(rim, scale(out, deep(step)));
+        let mut reach = f64::INFINITY;
+        whole.crossings(from, across, |far, _, leaves| if leaves { reach = reach.min(far) });
+        if whole.holds(from) { reach } else { 0.0 }
+    };
+    let is_ledge = |reach: &f64| *reach > 0.75 * thickness;
+    let reaches: Vec<f64> = (0..STEPS).map(reach).collect();
+    let first = reaches.iter().position(is_ledge)?;
+    // It starts near the rim and ends again: another wall that meets the sheet there goes on.
+    let count = reaches[first..].iter().take_while(|reach| is_ledge(reach)).count();
+    let far = reaches[first..first + count].iter().copied().fold(0.0, f64::max);
+    if deep(first) > thickness || first + count == STEPS || far > 3.0 * thickness {
+        return None;
+    }
+    let face: Vec<f64> = (first..first + count).filter(|step| reaches[*step] > far - 0.1 * thickness).map(deep).collect();
+    let middle = (face[0] + face[face.len() - 1]) / 2.0;
+    Some(add(sub(rim, scale(out, middle)), scale(across, far - 0.5 * thickness)))
 }
 
 /// The surface half-way to the other side.

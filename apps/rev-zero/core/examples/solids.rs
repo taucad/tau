@@ -283,6 +283,17 @@ fn main() -> Result<(), Error> {
         write(to, &format!("{name} sheet"), json!({ "points": made.points, "elements": made.triangles, "thickness": made.thickness }))?;
     }
 
+    let part = model(CASE)?;
+    let (made, time) = timed(|| solids.sheet(part.key, &part.shape, 3.0));
+    let made = made?;
+    println!("phone case as a sheet: {} points, {} triangles in {time:.0} ms", made.points.len(), made.triangles.len());
+    checks.near("thickness", made.thickness, 1.5, 1.0);
+    // The lip is from 8.2 to 9.4 mm high and leaves 145.4 mm open, and half of the thickness is added by the solver.
+    let lip: Vec<&P> = made.points.iter().filter(|p| (8.6..9.0).contains(&p[2]) && p[1].abs() < 25.0 && p[0].abs() < 74.0).collect();
+    let far = lip.iter().map(|p| (p[0].abs() - 73.45).abs()).fold(0.0, f64::max);
+    checks.say("has its lip, which holds the phone", lip.len() > 25 && far < 0.05, format!("{} points along both ends, {far:.3} mm off", lip.len()));
+    write(to, "phone case sheet", json!({ "points": made.points, "elements": made.triangles, "thickness": made.thickness }))?;
+
     for (name, source, spacing, radius, length, band) in [
         ("rod", "rotate([30, 50, 0]) cylinder(d=3, h=120, $fn=48);", 5.0, 1.5, 120.0, 0.5),
         ("cable", CABLE, 5.0, 2.0, 2.0 * ((2.0 * pi * 30.0).powi(2) + 144.0).sqrt() + 4.0, 1.5),

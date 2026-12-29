@@ -317,6 +317,21 @@ final class Motion {
         }
     }
 
+    /// Back to the scene from where a trial had its parts. `nil` when nothing was moved.
+    init?(backTo scene: ModelScene, from places: [simd_float4x4], palette: Renderer.Palette) {
+        // As long as after a single change.
+        glide = glideStart(gap: .max)
+        shares = glideShares(glide: glide)
+        guard places.count == scene.build.instances.count else { return nil }
+        for (index, instance) in scene.build.instances.enumerated() {
+            let end = simd_float4x4(columnMajor: instance.transform)
+            guard places[index] != end else { continue }
+            let color = Renderer.color(of: instance, palette: palette)
+            paths[index] = GlidePath(from: places[index], before: places[index], seconds: 1, to: end, color: color, endColor: color)
+        }
+        guard !paths.isEmpty else { return nil }
+    }
+
     /// False once the picture is the scene itself.
     func advance(by seconds: Double) -> Bool {
         guard let next = glideTick(glide: glide, by: UInt32(min(max(seconds, 0), 1) * 1_000_000)) else { return false }

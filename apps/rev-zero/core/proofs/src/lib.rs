@@ -77,6 +77,7 @@ mod storage;
 mod style;
 mod table;
 mod talk;
+mod trial;
 mod turns;
 mod visit;
 mod weight;

@@ -41,7 +41,11 @@ final class ModelDocument: Identifiable {
     /// What a picture showed, while the viewer shows it again.
     private(set) var sight: Vantage?
     /// What the viewer and the room show: `scene`, or the parts of it that are shown alone.
-    private(set) var shown: ModelScene?
+    private(set) var shown: ModelScene? {
+        didSet { if shown?.id != oldValue?.id { trial.drew(shown) } }
+    }
+    /// The model with gravity on. The scene knows nothing of it until it is kept.
+    let trial = TrialDesk()
     /// The names of those parts. Empty while the whole model is shown.
     private(set) var isolated: Set<String> = []
     /// Why the newest text did not build. The last good geometry stays on screen.
@@ -190,6 +194,7 @@ final class ModelDocument: Identifiable {
         Task { [weak self, news = stage.news] in
             for await news in news { self?.hear(news) }
         }
+        trial.document = self
     }
 
     /// Anything else in the folder is for the engine to read, and stays as it is.
@@ -569,6 +574,18 @@ final class ModelDocument: Identifiable {
         let items = traits.map { SceneItemChange(item: item.item, change: $0) }
         let change = SceneChange(files: [], start: nil, values: [], items: items)
         return await ask(work.map { .write(change, at: $0.seen, by: $0.author) } ?? .change(change)).value
+    }
+
+    /// Take over where a trial left things, as one step.
+    func keep(_ changes: [SceneItemChange]) async -> Bool {
+        guard !isFixed else { return false }
+        guard !changes.isEmpty else { return true }
+        endGesture()
+        hasOtherPage = true
+        return switch await ask(.change(SceneChange(files: [], start: nil, values: [], items: changes))).value {
+        case .landed, .unchanged: true
+        case .done, .started, .closed, .conflict, .outOfDate, .held, .refused, nil: false
+        }
     }
 
     /// What a thing in the scene is called.
@@ -1086,6 +1103,7 @@ final class ModelDocument: Identifiable {
     /// The project is going away: a build still running is of no use to anyone.
     func stop() {
         resting?.cancel()
+        trial.stop()
         isLeaving = true
         keeper.stop()
         engine.stop()

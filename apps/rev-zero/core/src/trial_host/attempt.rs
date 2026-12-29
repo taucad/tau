@@ -472,8 +472,10 @@ impl Work {
         let start = bodies().map(|body| corners(body, &body.place)).fold(None, around).unwrap_or_default();
         let size = start[1].iter().zip(start[0]).map(|(high, low)| (high - low).powi(2)).sum::<f64>().sqrt();
         let is_near = |[low, high]: &[[f64; 3]; 2]| (0..3).all(|i| low[i] >= start[0][i] - NEARBY * size && high[i] <= start[1][i] + NEARBY * size);
-        let ends = bodies().zip(self.poses()).map(|(body, at)| corners(body, &at).filter(is_near));
-        let [low, high] = ends.fold(None, around).unwrap_or(start).map(|corner| corner.map(|part| part / MILLIMETRE));
+        let ends: Vec<_> = bodies().zip(self.poses()).map(|(body, at)| corners(body, &at)).collect();
+        let near = ends.iter().map(|end| end.filter(is_near)).fold(None, around);
+        // Where all have slid away together, the picture goes after them.
+        let [low, high] = near.or_else(|| ends.iter().copied().fold(None, around)).unwrap_or(start).map(|corner| corner.map(|part| part / MILLIMETRE));
         (instances, Bounds { min: low.to_vec(), max: high.to_vec() })
     }
 

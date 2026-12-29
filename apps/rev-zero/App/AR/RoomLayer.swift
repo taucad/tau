@@ -64,7 +64,8 @@ struct RoomLayer: View {
                 .accessibilityLabel("Model in your room")
                 .accessibilityHint(gestureHint)
                 .accessibilityAction { if !room.isPlaced { room.setDown(with: camera) } }
-            TrialForce(desk: document.trial).allowsHitTesting(false)
+            // Over a camera's picture all controls are dark.
+            TrialForce(desk: document.trial).environment(\.colorScheme, .dark).allowsHitTesting(false)
         }
         .ignoresSafeArea()
     }

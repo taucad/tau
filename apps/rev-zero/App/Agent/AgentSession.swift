@@ -884,7 +884,8 @@ final class AgentSession {
             team.stop()
             return false
         }
-        return topology != .solo || !team.isIdle
+        // The assistant alone can write to the threads there are, whether they are at work or not.
+        return topology != .solo || !team.isIdle || team.hasThreads
     }
 
     /// Whether other agents may have a part of a request. None may where nothing leaves the device.
@@ -892,7 +893,7 @@ final class AgentSession {
         request.standIn == nil && !app.models.isPrivate(app.content.pack, in: own) && hasRoles
     }
 
-    /// Whether the assistant leads others in a request, and so has no tool for the model itself, also before there is a project.
+    /// Whether the assistant leads others in a request, and so leaves the change of the model to them, also before there is a project.
     private func isLeading(_ topology: AgentTopology, _ request: Request) -> Bool { topology.isLed && mayShare(request) }
 
     private var hasRoles: Bool { AgentRole.allCases.allSatisfy { app.content.pack.roles?[$0.name] != nil } }
@@ -1059,7 +1060,7 @@ final class AgentSession {
         // Another model may have heard some of it already, and not have answered.
         messages.append(["role": "user", "content": .array([words] + memory + request.pictures.map(\.block) + heard.flatMap(\.blocks))])
         let isBrief = ModelCatalog.isOnDevice(pick.model) && pack.profile(for: pick.model)?.pictures == false
-        var work = TurnWork(base: self.document?.revision ?? 0, isBrief: isBrief, isLeading: team != nil)
+        var work = TurnWork(base: self.document?.revision ?? 0, isBrief: isBrief)
         var state = turnInitial()
         var check = ModelCheck.sound
         var added = await context(of: self.document?.project)
@@ -1292,17 +1293,17 @@ final class AgentSession {
             )
             return try await app.reply(to: ask, from: pick, pack, in: self) { [weak self] text in self?.write(text) }
         }
+        let canSee = app.models.canSee(pick.model)
+        let tools = AgentTool.offered(to: .coordinator, in: team ?? AgentTopology.solo.rules, sees: canSee)
         if let team {
-            let tools = AgentTool.offered(to: .coordinator, in: team)
             return try await send(
                 Self.with(added, messages), to: pick, as: system(pack, words(for: .coordinator, in: team, pack), for: tools),
                 with: .array(tools.map(\.definition) + TeamTool.alone)
             ) { [weak self] text in self?.write(text) }
         }
-        let canSee = app.models.canSee(pick.model)
         return try await send(
             Self.with(added, messages), to: pick, as: system(pack, pack.instructions + [AgentRole.coordinator.brief(in: AgentTopology.solo.rules)]),
-            with: .array(((canSee ? AgentTool.definitions : AgentTool.definitionsWithoutPictures).array ?? []) + TeamTool.alone)
+            with: .array(tools.map(\.definition) + TeamTool.alone)
         ) { [weak self] text in self?.write(text) }
     }
 
@@ -1335,12 +1336,11 @@ final class AgentSession {
         let isLeading = team.map { roleLeads(topology: $0.topology, role: member.role.rawValue) } ?? false
         let screen: String? = switch member.role {
         case .coordinator: app.screenDescription(for: member.pick, in: self, isLeading: isLeading)
-        case .thread, .builder, .reader: self.document.map { document in
-            let brief = member.role == .builder ? app.kernelBrief(in: self).map { "\n\($0)" } ?? "" : ""
-            return "<model_now>\n\(document.summary(withSource: !isLeading))\(brief)\n</model_now>"
+        case .thread, .worker, .helper: self.document.map { document in
+            // A helper writes no model.
+            let brief = member.role != .helper ? app.kernelBrief(in: self).map { "\n\($0)" } ?? "" : ""
+            return "<model_now>\n\(document.summary(withSource: true))\(brief)\n</model_now>"
         }
-        // It goes by what it sees.
-        case .inspector: nil
         }
         var blocks: [JSONValue] = screen.map { [["type": "text", "text": .string($0)]] } ?? []
         if let titles = team?.memoryTitles { blocks.append(titles) }
@@ -1362,13 +1362,12 @@ final class AgentSession {
         }
         #endif
         let pack = app.content.pack
-        var tools = AgentTool.offered(to: member.role, in: topology)
-        if !app.models.canSee(member.pick.model) { tools.removeAll { $0 == .lookAtModel } }
-        if member.added == nil { member.added = member.role == .inspector ? [] : await context(of: self.document?.project).blocks }
+        let tools = AgentTool.offered(to: member.role, in: topology, sees: app.models.canSee(member.pick.model))
+        if member.added == nil { member.added = await context(of: self.document?.project).blocks }
         let words = words(for: member.role, in: topology, pack)
         return try await send(
             Self.with(member.added ?? [], member.messages), to: member.pick, as: system(pack, words, for: tools),
-            with: .array(tools.map(\.definition) + TeamTool.definitions(of: member.role, in: topology, naming: app.models.offers(pack, in: own))), onText: onText
+            with: .array(tools.map(\.definition) + TeamTool.definitions(of: member.role, in: topology, others: team?.hasThreads == true, naming: app.models.offers(pack, in: own))), onText: onText
         )
     }
 
@@ -1376,7 +1375,9 @@ final class AgentSession {
     /// person chose the team for.
     private func words(for role: AgentRole, in topology: Topology, _ pack: ContentPack) -> [String] {
         let isLead = role == .coordinator && roleLeads(topology: topology, role: role.rawValue)
-        let own = isLead ? pack.roles?["lead"] ?? pack.roles?[role.name] : pack.roles?[role.name]
+        // An app from before D243 has threads that only lead, and still reads their words under the name of the role.
+        let named = isLead ? "lead" : role == .thread ? "workingThread" : role.name
+        let own = pack.roles?[named] ?? pack.roles?[role.name]
         var words = (own?.blocks ?? []).filter(pack.instructions.indices.contains).map { pack.instructions[$0] }
         words.append(role.brief(in: topology))
         words += own?.words ?? []

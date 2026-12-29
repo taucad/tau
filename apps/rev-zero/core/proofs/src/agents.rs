@@ -236,18 +236,6 @@ fn both_peers(rules: &Rules, one: u8, other: u8) -> bool {
     says(one) && says(other)
 }
 
-/// How many places are taken by agents that start others: those at work, and a coordinator that does, always.
-fn leaders(rules: &Rules, tree: &Board) -> u8 {
-    let starts = |role: u8| usize::from(role) < rules.count && usize::from(role) < MAXIMUM_ROLES && rules.roles[usize::from(role)].starts != 0;
-    let mut count = u8::from(starts(0));
-    let mut slot = 1;
-    while slot < MAXIMUM_AGENTS {
-        count += u8::from(at_work(tree.agents[slot].phase) && starts(tree.agents[slot].role));
-        slot += 1;
-    }
-    count
-}
-
 /// Whether the agent in this seat asks the model on the device.
 fn asks_device(tree: &Board, slot: usize) -> bool {
     tree.agents[slot].phase == Phase::Calling && tree.agents[slot].local
@@ -508,65 +496,217 @@ fn the_shipped_topologies_are_sound() {
     assert!(topology_is_sound(&solo) && topology_is_sound(&flat) && topology_is_sound(&threaded), "the shipped topologies are sound");
     assert!(topology_is_sound(&topology_four_layers()), "a topology of four layers is a value, and sound");
     assert!(solo.roles.len() == flat.roles.len() && flat.roles.len() == threaded.roles.len());
-    let index = usize::from(below(5));
+    let index = usize::from(below(4));
     let (one, two, three) = (solo.roles[index], flat.roles[index], threaded.roles[index]);
     let same = one.layer == two.layer && one.durable == two.durable && one.grants == two.grants;
     assert!(same && two.layer == three.layer && two.durable == three.durable && two.grants == three.grants, "the shipped topologies share their roles");
-    // One role only looks, one reads, one changes the model, one has full access.
-    let (looks, reads, changes, all) = (threaded.roles[4].grants, threaded.roles[3].grants, threaded.roles[2].grants, threaded.roles[0].grants);
-    assert!(looks == MAY_LOOK && !permits(reads, MAY_CHANGE) && permits(changes, MAY_CHANGE) && all == MAY_EVERYTHING, "the shipped roles are the four kinds of access");
+    // A helper may do all that a worker may, but change the model.
+    let (explores, works, all) = (threaded.roles[3].grants, threaded.roles[2].grants, threaded.roles[0].grants);
+    assert!(works == explores | MAY_CHANGE && !permits(explores, MAY_CHANGE) && all == MAY_EVERYTHING, "a helper lacks the change of the model and nothing else that a worker has");
+    // How deep a tree goes, by who starts whom: the assistant, the ones it starts, and the helpers of a thread.
+    let (starter, started) = (1 + below(3), below(4));
+    for topology in [&solo, &flat, &threaded] {
+        let starts = |role: u8| topology.roles[usize::from(role)].starts;
+        assert!(starts(starter) >> started & 1 == 0 || (starter == 1 && started == 3 && starts(started) == 0), "below the coordinator only a thread starts anybody, and only helpers, which start nobody");
+        assert!(starts(0) >> 4 == 0 && starts(0) & 1 == 0, "the coordinator starts only roles that there are");
+    }
+    assert!(solo.roles[0].starts == 0 && flat.roles[0].starts == 0b1100 && threaded.roles[0].starts == 0b1010, "alone it starts nobody, in Workers workers and helpers, in Threads threads and helpers");
 }
 
-/// Whoever can start others runs no tool that reads, looks at or changes the model, under any topology and in any tree,
-/// also ones that do not fit. In the shipped ones that is the coordinator of a team and every thread. The workers use all
-/// they are allowed, and so does a coordinator that is alone.
+/// The coordinator of a team leaves the change of the model to the others, under any topology and in any tree, also ones that
+/// do not fit. Nobody else is held back from what their role allows, whoever they can start.
 #[kani::proof]
 #[kani::solver(kissat)]
 #[kani::unwind(13)]
-fn who_leads_never_works_on_the_model() {
+fn who_leads_never_changes_the_model() {
     let (rules, tree) = (any_rules(), any_board());
     let (by, ticket, needs): (u8, u32, u16) = (kani::any(), kani::any(), kani::any());
     if usize::from(by) < MAXIMUM_AGENTS {
-        let role = usize::from(tree.agents[usize::from(by)].role);
-        let starts = role < rules.count && role < MAXIMUM_ROLES && rules.roles[role].starts != 0;
-        if starts && needs & (MAY_LOOK | MAY_READ | MAY_CHANGE) != 0 {
-            assert!(!tool_allowed(&rules, &tree, by, ticket, needs), "whoever starts others runs no tool that reads, looks at or changes the model");
+        let agent = tree.agents[usize::from(by)];
+        let role = usize::from(agent.role);
+        let team = role == 0 && rules.roles[0].starts != 0;
+        if team && needs & HANDED_ON != 0 {
+            assert!(!tool_allowed(&rules, &tree, by, ticket, needs), "the coordinator of a team runs no tool that is for the others");
         }
-        if starts {
-            assert!(write_target(&rules, &tree, by, ticket).is_none(), "whoever starts others changes no model");
+        if team && permits(HANDED_ON, MAY_CHANGE) {
+            assert!(write_target(&rules, &tree, by, ticket).is_none(), "the coordinator of a team changes no model");
         }
         if runs_tools(&tree, by, ticket) {
-            assert!(tool_allowed(&rules, &tree, by, ticket, MAY_NOTE), "every agent reads and writes the project's memory, whatever its role");
+            assert!(tool_allowed(&rules, &tree, by, ticket, MAY_NOTE), "every agent has the project's memory, whatever its role");
+            assert!(team && needs & HANDED_ON != 0 || tool_allowed(&rules, &tree, by, ticket, needs) == permits(agent.grants | MAY_NOTE, needs), "nobody else is refused a tool that they are allowed");
         }
         // What the host offers is what the machine lets it run.
-        if role < rules.count && role < MAXIMUM_ROLES && tree.agents[usize::from(by)].grants == rules.roles[role].grants && runs_tools(&tree, by, ticket) {
-            assert!(tool_allowed(&rules, &tree, by, ticket, needs) == permits(uses(rules.roles[role]), needs), "an agent is offered exactly the tools it may run");
+        if role < rules.count && role < MAXIMUM_ROLES && agent.grants == rules.roles[role].grants && runs_tools(&tree, by, ticket) {
+            assert!(tool_allowed(&rules, &tree, by, ticket, needs) == permits(uses(&rules, agent.role), needs), "an agent is offered exactly the tools it may run");
         }
     }
     let (solo, flat, threaded) = (topology_solo(), topology_flat(), topology_threaded());
     assert!(role_uses(&solo, 0) == MAY_EVERYTHING && !role_leads(&solo, 0), "a coordinator that is alone does everything itself");
     assert!(role_leads(&flat, 0) && role_leads(&threaded, 0), "the coordinator of a team leads");
-    let worker = 2 + below(3);
+    let other = 1 + below(3);
     for topology in [&solo, &flat, &threaded] {
-        assert!(role_leads(topology, 1), "a thread leads");
-        assert!(!role_leads(topology, worker) && role_uses(topology, worker) == topology.roles[usize::from(worker)].grants | MAY_NOTE, "a worker uses all it is allowed");
-        assert!(permits(role_uses(topology, below(5)), MAY_NOTE), "the memory is offered to every role");
+        assert!(!role_leads(topology, other) && role_uses(topology, other) == topology.roles[usize::from(other)].grants | MAY_NOTE, "everybody else uses all they are allowed");
+        assert!(permits(role_uses(topology, 0), MAY_LOOK | MAY_READ | MAY_NOTE | MAY_STEER | MAY_ASK), "the coordinator always reads and looks for itself");
     }
 }
 
-/// The coordinator of a team always thinks the least it can, whatever anybody chose. So do the workers it starts itself
+fn shipped(which: u8) -> Topology {
+    match which {
+        0 => topology_solo(),
+        1 => topology_flat(),
+        _ => topology_threaded(),
+    }
+}
+
+/// Under any topology and in any tree, the machine lets an agent run every tool it is offered, and one that only explores is
+/// offered none that changes anything. Whoever is offered the start of others can start somebody, and can also wait for them, write
+/// to them, read them and stop them. Whoever may wait has all of these but the start.
+#[kani::proof]
+#[kani::solver(kissat)]
+#[kani::unwind(13)]
+fn every_tool_on_offer_can_be_run() {
+    let (rules, tree, tool) = (any_rules(), any_board(), kani::any());
+    let (by, ticket, sees, others): (u8, u32, bool, bool) = (kani::any(), kani::any(), kani::any(), kani::any());
+    let role: u8 = kani::any();
+    let offered = |tool| offers(&rules, role, sees, others, tool);
+    if offered(tool) && runs_tools(&tree, by, ticket) {
+        let agent = tree.agents[usize::from(by)];
+        if agent.role == role && agent.grants == rules.roles[usize::from(role)].grants {
+            assert!(tool_allowed(&rules, &tree, by, ticket, tool_needs(tool)), "the machine lets an agent run every tool it is offered");
+        }
+    }
+    if offered(tool) {
+        let this = rules.roles[usize::from(role)];
+        assert!(permits(this.grants, MAY_CHANGE) || !changes(tool), "one that only finds out is offered nothing that changes anything");
+        assert!(tool != ToolKind::StartAgent || this.starts != 0, "only one that may start somebody is offered it");
+    }
+    assert!(usize::from(role) >= rules.count || role as usize >= MAXIMUM_ROLES || offered(ToolKind::ReadMemory), "every agent reads the memory");
+    if rules_are_sound(&rules) {
+        let reach = offered(ToolKind::StopAgent) && offered(ToolKind::ResolveThread) && offered(ToolKind::RenameAgent);
+        if usize::from(role) < rules.count && rules.roles[usize::from(role)].starts != 0 {
+            assert!(offered(ToolKind::StartAgent) && offered(ToolKind::Wait) && reach, "whoever starts others can wait for them and stop them");
+        }
+        assert!(!offered(ToolKind::Wait) || reach, "nobody can wait for somebody they cannot stop");
+    }
+}
+
+/// Whether a tool leaves something other than it was: the model, the project, the app or the memory.
+fn changes(tool: ToolKind) -> bool {
+    use ToolKind::*;
+    let model = matches!(tool, WriteModel | WriteExactModel | WriteAssembly | EditModel | SetParameters | Undo | WriteFeatures);
+    model || matches!(tool, WriteMemory | CreateProject | OpenProject | RenameProject | PinProject | Show | SetAppearance | SetChoices | SetInstructions)
+}
+
+/// Who has which tool in the teams the app ships, tool by tool. Everybody has every tool, and each one that is missing is
+/// missing for one of the reasons listed here. So no work is left without a hand to do it, and a thread or a worker can
+/// finish by itself, whether or not there is a place for a helper.
+#[kani::proof]
+#[kani::solver(kissat)]
+#[kani::unwind(13)]
+fn who_has_which_tool() {
+    let (which, tool, sees, others): (u8, ToolKind, bool, bool) = (below(3), kani::any(), kani::any(), kani::any());
+    let topology = shipped(which);
+    let rules = Rules::of(&topology).unwrap();
+    use ToolKind::*;
+    let role = below(4);
+    let has = offers(&rules, role, sees, others, tool);
+    let starts = rules.roles[usize::from(role)].starts != 0;
+    let model = matches!(tool, WriteModel | WriteExactModel | WriteAssembly | EditModel | SetParameters | Undo);
+    let reaching = matches!(tool, MessageAgent | ListAgents | ReadAgent | Wait | StopAgent | ResolveThread | RenameAgent | AnswerQuestion | PassQuestion);
+    // The shape of the tree: who starts whom, and whom they can reach.
+    let shape = (tool == StartAgent && !starts) || (reaching && !(role < 2 && (starts || others)));
+    // The work is done where the person can follow it.
+    let handed_on = role == 0 && which != 0 && model && permits(HANDED_ON, MAY_CHANGE);
+    // A helper explores and reports.
+    let explores = role == 3 && changes(tool);
+    // One of them holds the project and one that can be written to speaks with the person.
+    let person = (role != 0 && matches!(tool, CreateProject | OpenProject)) || (role >= 2 && tool == AskPerson);
+    // The model that answers, and where the app has a place for a list.
+    let host = tool == WriteFeatures || (tool == LookAtModel && !sees) || (tool == SetTasks && role == 0);
+    assert!(has == !(shape || handed_on || explores || person || host), "nobody lacks a tool but for one of these reasons");
+    // What it takes to finish a piece of work alone.
+    if matches!(tool, ReadModel | MeasureModel | LookUpLibrary) || (model && (role == 1 || role == 2 || (role == 0 && which == 0))) {
+        assert!(has, "whoever does the work can read, change, measure and take back without anybody else");
+    }
+}
+
+/// Nobody waits for ever. An agent waits in one of two ways: it rests until one it started reports, or its tool waits for a
+/// free place. Whatever tree fits, and whoever is in the queue for a place, one of two things is true. The host owes an
+/// answer to somebody who is in no queue, so somebody goes on. Or whoever is in the queue is told that no place comes, and
+/// goes on themselves. An agent that rests has somebody at work in a layer below, and the last layer cannot rest, so the
+/// first kind of waiting never forms a ring.
+#[kani::proof]
+#[kani::solver(kissat)]
+#[kani::unwind(13)]
+fn nobody_waits_for_ever() {
+    let rules = sound_rules();
+    let tree = fitting_board(&rules);
+    kani::assume(tree.phase == RunPhase::Running);
+    let queue: u16 = kani::any();
+    let (mut moves, mut queued, mut rests, mut below_it) = (false, false, false, false);
+    let slot = any_seat();
+    let mut other = 0;
+    while other < MAXIMUM_AGENTS {
+        let agent = tree.agents[other];
+        let is_queued = queue >> other & 1 == 1;
+        // Only a tool that runs can wait for a place.
+        kani::assume(!is_queued || agent.phase == Phase::Tools);
+        let answered = owed(&tree, other) != Owed::Nothing;
+        moves |= answered && !is_queued;
+        queued |= answered && is_queued;
+        if other == slot {
+            rests = agent.phase == Phase::Waiting;
+        }
+        below_it |= at_work(agent.phase) && usize::from(agent.parent) == slot && other != slot && agent.layer > tree.agents[slot].layer;
+        other += 1;
+    }
+    let comes = place_comes(&tree, queue);
+    assert!(comes == moves, "a place is waited for only while somebody outside the queue goes on");
+    assert!(moves || (queued && !comes), "somebody goes on, or the queue is told that no place comes");
+    assert!(!rests || (below_it && tree.agents[slot].layer + 1 < MAXIMUM_LAYERS), "one that rests waits for somebody at work in a layer below");
+}
+
+/// A project of an app from before a worker and a helper took the places of three roles goes on where it was: its tree
+/// fits the new roles, and nobody loses their place, their number or what they were doing.
+#[kani::proof]
+#[kani::solver(kissat)]
+#[kani::unwind(13)]
+fn an_older_project_is_carried_over() {
+    let which = below(3);
+    let mut old = shipped(which);
+    // The five roles there were: a builder, a reader and an inspector.
+    let leaf = |grants| RoleRule { layer: 2, starts: 0, peers: false, durable: false, grants };
+    old.roles[0].starts = [0, 0b11100, 0b11110][usize::from(which)];
+    old.roles[1].starts = 0b11100;
+    old.roles[2] = leaf(MAY_LOOK | MAY_READ | MAY_NOTE | MAY_CHANGE);
+    old.roles[3] = leaf(MAY_LOOK | MAY_READ | MAY_NOTE);
+    old.roles.push(leaf(MAY_LOOK));
+    let new = topology_carried(&old);
+    assert!(new == shipped(which), "the older roles are carried over to those of the same team");
+    let board = any_board();
+    let tree = board.tree();
+    kani::assume(tree_fits(&old, &tree));
+    let carried = Board::of(&tree_carried(&old, tree)).unwrap();
+    assert!(tree_fits(&new, &carried.tree()), "a tree that is carried over fits the new roles");
+    let slot = any_seat();
+    let (was, is) = (board.agents[slot], carried.agents[slot]);
+    assert!(is == Agent { role: is.role, grants: is.grants, ..was } && is.role == was.role.min(3), "nobody loses their place, their number or what they were doing");
+    assert!(topology_carried(&new) == new && Board::of(&tree_carried(&new, carried.tree())) == Some(carried), "what is new already stays as it is");
+}
+
+/// The coordinator of a team always thinks the least it can, whatever anybody chose. So do the helpers it starts itself
 /// beside threads. Everyone else gets what was asked for it, or the usual.
 #[kani::proof]
 #[kani::solver(kissat)]
 #[kani::unwind(13)]
 fn how_hard_an_agent_thinks() {
     let (asked, usual): (Option<u8>, u8) = (kani::any(), kani::any());
-    let (starter, worker) = (below(2), 2 + below(3));
+    let (starter, worker) = (below(2), 2 + below(2));
     let wanted = asked.unwrap_or(usual);
     let (solo, flat, threaded) = (topology_solo(), topology_flat(), topology_threaded());
     assert!(effort_level(&flat, 0, 0, asked, usual) == 0 && effort_level(&threaded, 0, 0, asked, usual) == 0, "the coordinator of a team thinks the least it can");
     assert!(effort_level(&solo, 0, 0, asked, usual) == usual, "a coordinator that is alone thinks as hard as the person chose");
-    assert!(effort_level(&threaded, 0, worker, asked, usual) == 0, "beside threads, the coordinator's own workers think the least they can");
+    assert!(effort_level(&threaded, 0, worker, asked, usual) == 0, "beside threads, the coordinator's own helpers think the least they can");
     assert!(effort_level(&threaded, 1, worker, asked, usual) == wanted && effort_level(&threaded, 0, 1, asked, usual) == wanted, "a thread and its workers think as hard as was asked for them");
     assert!(effort_level(&flat, starter, worker, asked, usual) == wanted, "without threads, a worker thinks as hard as was asked for it");
     let rules = any_rules();
@@ -899,6 +1039,9 @@ fn finished_tools() {
         let rests = wait && tree.agents[slot].inbox == 0 && has_reporting_child(&tree, slot);
         let expected = if rests { Phase::Waiting } else { Phase::Calling };
         assert!(next.agents[slot].phase == expected, "an agent that wishes to wait does while there is somebody to wait for and nothing to read, and any other asks its model again");
+        // The host lets an agent wait exactly when this gives it something new to read, now or later.
+        let reads = next.agents[slot].phase == Phase::Waiting || tree.agents[slot].inbox > 0;
+        assert!(!wait || wait_ends(&tree, slot) == reads, "an agent is told to go on by itself exactly when nothing will arrive for it");
     }
 }
 
@@ -1010,9 +1153,6 @@ fn a_start() {
         assert!(started.variant == if own { id } else { starter.variant }, "a new agent changes its own variant or its starter's copy");
         assert!(!own || started.durable, "only a thread is given a variant of its own");
         assert!(working(&tree) < rules.limits.at_once, "starting keeps within the limits");
-        assert!(!tool_allowed(&rules, &tree, by, ticket, MAY_CHANGE), "whoever starts another cannot change the model itself");
-        let starts = rules.roles[usize::from(role)].starts != 0;
-        assert!(!starts || 2 * leaders(&rules, &next) <= rules.limits.at_once, "agents that start others never fill more than half of the places by an agent's doing");
     } else {
         assert!(matches!(answer, Answer::Refused { .. }), "a start is answered");
     }
@@ -1030,8 +1170,7 @@ fn a_start() {
                 let may = permits(starter.grants, MAY_START) && own_rule.starts >> role & 1 == 1;
                 let below = starter.durable && wanted.layer > starter.layer && wanted.layer < MAXIMUM_LAYERS && permits(starter.grants, wanted.grants);
                 let within = working(&tree) < rules.limits.at_once;
-                let led = wanted.starts == 0 || 2 * leaders(&rules, &tree) + 2 <= rules.limits.at_once;
-                may && below && within && led && room && (!own || wanted.durable) && tree.births < u32::MAX
+                may && below && within && room && (!own || wanted.durable) && tree.births < u32::MAX
             }
             _ => false,
         };
@@ -1080,9 +1219,7 @@ fn a_message() {
         let up = sender != ROOT && usize::from(this.parent) == receiver;
         let down = receiver != ROOT && usize::from(that.parent) == sender;
         let across = sender != ROOT && receiver != ROOT && this.parent == that.parent && both_peers(&rules, this.role, that.role);
-        let starts = usize::from(that.role) < rules.count && usize::from(that.role) < MAXIMUM_ROLES && rules.roles[usize::from(that.role)].starts != 0;
-        let led = !starts || receiver == ROOT || 2 * leaders(&rules, &tree) + 2 <= rules.limits.at_once;
-        let within = that.phase != Phase::Resting || (working(&tree) < rules.limits.at_once && led);
+        let within = that.phase != Phase::Resting || working(&tree) < rules.limits.at_once;
         let expected = permits(this.grants, MAY_MESSAGE) && sender != receiver && (up || down || across) && within;
         assert!(matches!(answer, Answer::Delivered | Answer::Woke) == expected, "a message is refused only for a reason that holds");
     }
@@ -1576,8 +1713,12 @@ fn the_host_asks_the_proved_questions() {
     let same = tree_allows(&topology, &tree, agent, ticket, MAY_CHANGE) == tool_allowed(&rules, &board, agent, ticket, MAY_CHANGE)
         && tree_write_target(&topology, &tree, agent, ticket) == write_target(&rules, &board, agent, ticket)
         && tree_adoption_target(&topology, &tree, agent, ticket, id) == adoption_target(&rules, &board, agent, ticket, id)
+        && tree_place_comes(&tree, &[agent]) == place_comes(&board, if agent < 8 { 1 << agent } else { 0 })
+        && tree_wait_ends(&tree, agent) == wait_ends(&board, usize::from(agent))
         && tree_seat(&tree, id) == seat_of(&board, id).map(|slot| slot as u8);
     assert!(same, "the questions the host asks are the proved ones");
+    let (sees, others, tool): (bool, bool, ToolKind) = (kani::any(), kani::any(), kani::any());
+    assert!(tool_offered(&topology, agent, sees, others, tool) == offers(&rules, agent, sees, others, tool), "the host offers the proved tools");
     // Every reason to pause has a bit of its own, and the host is told exactly the reasons that hold.
     let (one, other) = (any_pause(), any_pause());
     assert!(pause_bit(one).count_ones() == 1 && pause_bit(one) < 1 << 9 && (one == other || pause_bit(one) != pause_bit(other)), "every reason to pause has a bit of its own");

@@ -318,6 +318,7 @@ impl Kernel for Usd {
                                 color: look.color,
                                 finish: look.finish,
                                 mode: DisplayMode::Solid,
+                                made_of: stuff::of(&prim, density_unit).map_err(failed)?,
                                 span: None,
                             });
                         }

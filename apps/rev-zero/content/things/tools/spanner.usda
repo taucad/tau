@@ -1,0 +1,38 @@
+#usda 1.0
+(
+    defaultPrim = "Spanner"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Spanner" (
+    kind = "component"
+    prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI"]
+)
+{
+    # Weighed as a whole, in kilograms.
+    float physics:mass = 0.057
+
+    def Material "Substance"
+    {
+        custom string tau:material:id = "steel-chrome-vanadium"
+        token outputs:surface.connect = </Spanner/Substance/Surface.outputs:surface>
+
+        def Shader "Surface"
+        {
+            uniform token info:id = "UsdPreviewSurface"
+            color3f inputs:diffuseColor = (0.6, 0.62, 0.64)
+            float inputs:metallic = 1
+            float inputs:roughness = 0.25
+            token outputs:surface
+        }
+    }
+
+    def Xform "Shape" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+        prepend payload = @./spanner.scad@
+    )
+    {
+        rel material:binding = </Spanner/Substance>
+    }
+}

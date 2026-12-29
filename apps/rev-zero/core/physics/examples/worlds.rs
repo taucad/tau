@@ -150,12 +150,20 @@ fn hook() -> Outcome {
     near("force on the hinge, N", frame.ties[1].force, 9.81, 0.05)?;
     // The arm's weight hangs 0.1 m beside the middle of the hinge, along its pin.
     near("torque on the hinge, N m", frame.ties[1].torque, 0.981, 0.01)?;
+    let hanging = hook.save();
     hook.release(0);
     run(&mut hook, 2.0)?;
     hook.frame(&mut frame);
     // It has lain there for about 1.5 of the 2 seconds.
     near("still for, s", frame.still, 1.5, 0.4)?;
-    near("height after it let go, m", frame.bodies[1].at[2], 0.05, 0.002)
+    near("height after it let go, m", frame.bodies[1].at[2], 0.05, 0.002)?;
+    near("force on the hinge, which holds on, N", frame.ties[1].force, 9.81, 0.05)?;
+    hook.restore(&hanging);
+    run(&mut hook, 2.0)?;
+    hook.frame(&mut frame);
+    near("force on the hook after going back, N", frame.ties[0].force, 2.0 * 9.81, 0.05)?;
+    let shared = Mjcf { text: HOOK.to_owned(), ties: vec![vec![0, 1], vec![1, 2]], ..Mjcf::default() };
+    if Simulation::new(&shared).is_ok() { Err("two ties shared a constraint".into()) } else { Ok(()) }
 }
 
 /// The force it takes to slide a phone into its case and out again.
@@ -270,8 +278,9 @@ fn broken(count: u64, first: u64) {
                 let mut frame = Frame::default();
                 simulation.pull(0, if seed % 2 == 0 { 1e6 } else { 1.0 });
                 if seed % 3 == 0 { simulation.hold(Some(Hand { grip: Grip::Body { body: 1, at: [1e9, 0.0, 0.0] }, to: [-1e9; 3], stiffness: 1e12, most: 1e12 })) }
-                diverged += u32::from(simulation.step(0.02) != Health::Fine);
-                simulation.frame(&mut frame);
+                let fine = simulation.step(0.02) == Health::Fine;
+                diverged += u32::from(!fine);
+                assert_eq!(simulation.frame(&mut frame), fine, "a run that went wrong is not shown");
                 simulation.release(0);
                 simulation.restore(&start);
                 simulation.step(0.004);

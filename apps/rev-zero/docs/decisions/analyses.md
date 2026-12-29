@@ -1,6 +1,6 @@
 # Decisions: analyses
 
-How a part bends, how warm it gets, where a charge sits. The charter with every kind of analysis is `research/rev0-analyses-charter.md` in Tau Brain.
+How a part bends, how warm it gets, where a charge sits. The charter with every kind of analysis is `research/rev0-analyses-charter.md` in Tau Brain. `cargo run --release -p rev-zero-analysis --example known`, in `core`, compares the engine with formulas.
 
 ## D360: Our own engine works on a grid of equal cubes, in a crate that knows nothing of Rev0
 

@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-29T17:17:02.342Z",
+  "updatedAt": "2026-12-29T17:25:42.893Z",
   "ingested": [
     {
       "run": 49589076864,
@@ -11,31 +11,6 @@
       "conclusion": "cancelled",
       "artifacts": 3,
       "counted": 238,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 49594382017,
-      "attempt": 1,
-      "event": "workflow_run",
-      "sha": "dedeec262c5502de8f30fd8648fcae4e1432c99c",
-      "at": "2026-12-15T17:18:42Z",
-      "conclusion": "cancelled",
-      "artifacts": 0,
-      "counted": 0,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 49599277201,
-      "attempt": 1,
-      "event": "push",
-      "lineage": "push:main",
-      "sha": "9e4bba3d80ee6fc67ca628080749f74a316451f9",
-      "at": "2026-12-15T17:18:37Z",
-      "conclusion": "success",
-      "artifacts": 1,
-      "counted": 1,
       "replayed": 0,
       "rejected": 0
     },
@@ -17264,6 +17239,19 @@
       "counted": 0,
       "replayed": 0,
       "rejected": 0
+    },
+    {
+      "run": 52573267301,
+      "attempt": 1,
+      "event": "merge_group",
+      "lineage": "pr-4338",
+      "sha": "f44023b8485270da0206c8ee367cb27b8d2f5614",
+      "at": "2026-12-29T17:25:23Z",
+      "conclusion": "success",
+      "artifacts": 2,
+      "counted": 1895,
+      "replayed": 0,
+      "rejected": 0
     }
   ],
   "tasks": {
@@ -18936,25 +18924,25 @@
       }
     },
     "scripts:test": {
-      "executions": 1322,
-      "tests": 2230579,
+      "executions": 1323,
+      "tests": 2232415,
       "failures": 5,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-29T17:09:55Z",
+      "lastSeen": "2026-12-29T17:25:23Z",
       "targets": {
-        "test linux-x64": 1276
+        "test linux-x64": 1277
       }
     },
     "scripts:test:e2e": {
-      "executions": 1398,
-      "tests": 81815,
+      "executions": 1399,
+      "tests": 81874,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-29T17:09:55Z",
+      "lastSeen": "2026-12-29T17:25:23Z",
       "targets": {
-        "test:e2e linux-x64": 1353
+        "test:e2e linux-x64": 1354
       }
     },
     "settings-ui:test": {
@@ -50984,31 +50972,31 @@
       "targetKey": "test",
       "file": "src/flake-regression-workflow.test.ts",
       "firstSeen": "2026-11-25T23:53:17Z",
-      "lastSeen": "2026-12-29T17:09:55Z",
+      "lastSeen": "2026-12-29T17:25:23Z",
       "lastFailure": "2026-11-26T08:08:04Z",
-      "executions": 1282,
+      "executions": 1283,
       "failures": 5,
       "retriedPasses": 0,
-      "passStreak": 1277,
+      "passStreak": 1278,
       "variants": {
         "linux-x64": {
-          "executions": 1282,
+          "executions": 1283,
           "failures": 5,
           "events": 0,
-          "lastSeen": "2026-12-29T17:09:55Z"
+          "lastSeen": "2026-12-29T17:25:23Z"
         }
       },
       "events": [],
       "openFailures": [],
       "passHashes": [
-        "linux-x64 10665961541869846336",
         "linux-x64 9270853757051062721",
         "linux-x64 8999555979591779989",
         "linux-x64 289796015531979527",
         "linux-x64 16080682702884955440",
         "linux-x64 9425440900863691484",
         "linux-x64 9179095665119670816",
-        "linux-x64 6877795337504621600"
+        "linux-x64 6877795337504621600",
+        "linux-x64 9825433934187728348"
       ],
       "failureShas": [
         "fed01aadc523f2b1064a8638e1ed6403623eee65",
@@ -148479,7 +148467,6 @@
     }
   },
   "shadowTimedRuns": [
-    51236166162,
     51236949092,
     51237738203,
     51238546912,
@@ -148878,7 +148865,8 @@
     52566822226,
     52567554835,
     52569087255,
-    52569788512
+    52569788512,
+    52573267301
   ],
   "quarantineTracks": {
     "apps/cli-e2e/quarantine.json [\"src/commands/mcp.integration.test.ts > tau mcp with one thread per project > should stop every thread within the shutdown grace, even one running a model that never returns\",null,null,null] #346 2026-12-25": {

@@ -86,6 +86,8 @@ final class AppModel {
     var path: [TeamMember] = []
     var session: TeamMember? { path.last }
     var isAtSessions: Bool { showsSessions || !path.isEmpty }
+    /// The person is asked for its new name.
+    var sessionToRename: TeamMember?
     /// A part of a session that is looked at for a moment.
     var drawer: SessionDrawer?
     /// The message the conversation goes to next.

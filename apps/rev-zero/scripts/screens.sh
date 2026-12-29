@@ -295,6 +295,8 @@ said() {
       grep '^hop: ' "$log" || true
       grep -Fxq 'hop: screens 1, 3, slides 1, back to Clasp, the project' "$log" && grep -Eq '^hop: screens 2(, [0-9]+)*, slides 1, back to the project$' "$log"
       ;;
+    # A long hold on a row of the page shows the system's menu, with the conversation above it.
+    threads-held | threads-held-main) grep '^hold: ' "$log" || true; grep -Eq '^hold: (Clasp|Box), menu shown: true$' "$log" ;;
     # A thread is in every place where it can stand.
     threads-*) grep -Fxq 'threads: Waiting on you: Lid; Working: Clasp; Idle: Base; Resolved: Feet; Memory: Wall and floor' "$log" ;;
     # What was read in an answer: its bubbles, and in each the blocks with their depth and mark.
@@ -502,6 +504,9 @@ if wants phone; then
   views light threads-writing threads-model
   shape= prefix=
 fi
+# A long hold on a row of the page of threads.
+if wants phone; then views light threads-held threads-held-main; fi
+if wants dark; then views dark threads-held threads-held-main; fi
 # Tables, lists and all else that an answer can have in it, also in a session and before all of it is there.
 if wants phone; then
   views light formatting formatting-lists formatting-wide formatting-half threads-table
@@ -518,6 +523,7 @@ if wants text; then
   xcrun simctl ui "$device" content_size accessibility-extra-large
   prefix=large-text-
   views light styles
+  views light threads-held threads-held-main
   views light formatting formatting-lists formatting-wide
   views light welcome projects examples model composer models quick command away offer reply-parameters talk-working working-conversation working-typing working-waiting follow parameters parts alone-parts conversation settings settings-usage project-setup threads-usage permission credit no-credit teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved "${downloads[@]}"
   views light settings-notifications
@@ -539,7 +545,7 @@ if wants text; then
   prefix=button-shapes-
   views light projects-search projects-pick
   views light projects model composer photos kernels reply parameters parts settings
-  views light composer-pictures threads-status
+  views light composer-pictures threads-status conversation threads-list threads-open
   grep -h '^button shapes:' "$out/button-shapes-model-light.log" 2> /dev/null || true
   prefix=
   xcrun simctl spawn "$device" defaults delete com.apple.Accessibility ButtonShapesEnabled || true
@@ -705,6 +711,7 @@ if wants ipad; then
   views light projects-working list-tapped formatting formatting-wide
   views light things-open real-things real-things-page history-ideas
   views dark projects sidebar
+  views light threads-held threads-held-main
   # Beside another app: with room for one column, and as narrow as a phone.
   shape=678x900 prefix=ipad-678-
   views light parameters sidebar threads-open

@@ -25,6 +25,8 @@ mod measure;
 mod physics_rules;
 #[path = "../../src/protocol/mod.rs"]
 mod protocol;
+#[path = "../../examples/physics/verdict.rs"]
+mod verdict;
 #[path = "../../src/reuse.rs"]
 mod reuse;
 #[path = "../../src/solids/rules.rs"]
@@ -94,6 +96,7 @@ mod tap;
 mod tendons;
 mod trial;
 mod turns;
+mod verdict_proofs;
 mod visit;
 
 fn any_below(limit: usize) -> usize {

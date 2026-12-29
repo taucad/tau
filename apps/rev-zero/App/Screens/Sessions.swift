@@ -203,6 +203,7 @@ struct SessionPage: View {
     /// Who said that it is done with.
     private var resolver: String? {
         guard session.role == .thread, let aside = session.aside, aside.isResolved else { return nil }
+        if aside.isByTime == true { return "Nobody used this \(team.word.one) for a week, so it was resolved" }
         return aside.isByPerson == true ? "You resolved this \(team.word.one)" : "\(starter) resolved this \(team.word.one)"
     }
 

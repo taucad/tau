@@ -280,6 +280,7 @@ In Rev0:
 - Every row does something or says something true. A part with nothing in it is not listed.
 - Changes count at once. There is nothing to save, so closing never loses anything.
 - What most people never need is behind a switch in Feature flags, off at first, and adds nothing anywhere until it is on (D224).
+- Outside the app a project has one notice at most: done, stopped, or a question. It comes only while the person is away and goes when they are back (D286).
 - What belongs to one project is in that project's settings, under its picture and name: General, Setup and Usage.
 - A project's usage is its totals, one bar of its tokens by kind, and its sessions, the largest first (D256). The four colours of the bar are used nowhere else, and each stands beside its name.
 - All work in a project is stopped by pausing it there, not by a button over the conversation (D227). While it is paused, one row with Resume takes the place of the composer.

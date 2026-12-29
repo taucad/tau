@@ -12,6 +12,7 @@ mod mapper;
 mod polygons;
 mod scene;
 mod stuff;
+mod tendons;
 
 use std::collections::hash_map::Entry;
 use std::collections::{BTreeSet, HashMap};
@@ -304,6 +305,27 @@ impl Kernel for Usd {
         {
             stop.check()?;
             let prim = prim.map_err(failed)?;
+            if tendons::is_one(&prim)? {
+                if shown(&prim)? {
+                    match tendons::recipe(&stage, &prim, &space, &mut places)? {
+                        Ok(cord) => {
+                            let look = look::of(&prim, input.files).map_err(failed)?;
+                            plan.show(&look);
+                            plan.parts.push(Part {
+                                name: Some(prim.path().to_string().into()),
+                                recipe: Arc::new(cord),
+                                transform: Matrix::IDENTITY,
+                                color: look.color,
+                                finish: look.finish,
+                                mode: DisplayMode::Solid,
+                                span: None,
+                            });
+                        }
+                        Err(problem) => plan.warnings.push(format!("{}: {problem}", prim.path())),
+                    }
+                }
+                continue;
+            }
             let source = source_of(&prim.attribute(SOURCE));
             let drawn = source.is_some() || prim.is_a("Gprim").map_err(failed)?;
             if !drawn || !shown(&prim)? {

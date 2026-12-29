@@ -767,7 +767,10 @@ final class AppModel {
 
     /// Opens the project as it is now, for whoever may open it in Tau. `nil` while Tau does not have all of it.
     func link(to project: Project) async -> URL? {
-        let name: String? = if let keeper = session(of: project.id)?.document?.keeper { await keeper.linkName() } else { try? await store.linkName(of: project.id) }
+        let document = session(of: project.id)?.document
+        // A change waits a moment before it is saved, and a version has only what is saved.
+        await document?.saveNow()
+        let name: String? = if let document { await document.keeper.linkName() } else { try? await store.linkName(of: project.id) }
         guard let name, let path = versionLinkPath(link: VersionLink(host: .tau, repository: TauPlace.id(of: project), version: name, folder: "")) else { return nil }
         return URL(string: path, relativeTo: Configuration.web)?.absoluteURL
     }

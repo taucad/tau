@@ -91,7 +91,11 @@ take() {
   # Every conversation is measured against the core's rules, whatever view it is in.
   ! grep '^layout off' "$log" || { echo "$view ($look) breaks a rule of the layout"; return 1; }
   # `launch` answers with the process, which is one of the Mac's own.
-  kill -0 "${started##* }" 2> /dev/null || { echo "$view ($look) is no longer running"; return 1; }
+  kill -0 "${started##* }" 2> /dev/null && return
+  echo "$view ($look) is no longer running"
+  # When the simulator goes down it takes the app with it, and then nothing in it answers.
+  xcrun simctl spawn "$device" launchctl list > /dev/null || return 2
+  return 1
 }
 
 # A busy machine can lose its simulator service, and every later view with it. Then the phone is started again,

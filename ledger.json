@@ -1,19 +1,7 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-29T00:30:32.040Z",
+  "updatedAt": "2026-12-29T00:35:33.194Z",
   "ingested": [
-    {
-      "run": 49422624139,
-      "attempt": 1,
-      "event": "workflow_dispatch",
-      "sha": "e4591e8a8f87dd6508ca1b66040e7f9cb1402c3d",
-      "at": "2026-12-15T00:34:33Z",
-      "conclusion": "cancelled",
-      "artifacts": 2,
-      "counted": 140,
-      "replayed": 0,
-      "rejected": 0
-    },
     {
       "run": 49427574211,
       "attempt": 1,
@@ -36,19 +24,6 @@
       "conclusion": "cancelled",
       "artifacts": 3,
       "counted": 238,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 49429309574,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-3709",
-      "sha": "63f4f5c2c53c381faf0ef6f7e8552ee99ed0b9b2",
-      "at": "2026-12-15T00:32:52Z",
-      "conclusion": "success",
-      "artifacts": 0,
-      "counted": 0,
       "replayed": 0,
       "rejected": 0
     },
@@ -17366,6 +17341,19 @@
       "conclusion": "success",
       "artifacts": 23,
       "counted": 21857,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 52415937300,
+      "attempt": 1,
+      "event": "merge_group",
+      "lineage": "pr-4246",
+      "sha": "9743373e7f78efab4bcc23e40754e74f390f0059",
+      "at": "2026-12-29T00:35:13Z",
+      "conclusion": "success",
+      "artifacts": 0,
+      "counted": 0,
       "replayed": 0,
       "rejected": 0
     },
@@ -148164,7 +148152,6 @@
     }
   },
   "shadowTimedRuns": [
-    50733420134,
     50735890524,
     50735977100,
     50738261277,
@@ -148563,6 +148550,7 @@
     52413677449,
     52414353502,
     52415090423,
+    52415937300,
     52416306276
   ],
   "quarantineTracks": {

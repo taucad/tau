@@ -24,9 +24,9 @@ const STIRS: f64 = 100.0;
 const MOMENTS: usize = 12;
 /// Steps in time on each grid, and as many again twice as short. What they are off by falls with the square of their
 /// number, so on half the cubes they need not double.
-const STEPS: [usize; LEVELS] = [8, 12, 16, 24];
+const STEPS: [usize; LEVELS] = [8, 8, 12, 16, 24];
 /// Grids, each with cubes half as large as the one before.
-const LEVELS: usize = 4;
+const LEVELS: usize = 5;
 
 /// Studies of heat, with the answers that are kept from one to the next.
 pub struct StudyHeat {
@@ -154,7 +154,7 @@ struct Found {
 impl StudyHeat {
     /// `bytes` are for the grids and for the answers that are kept, together.
     pub fn new(bytes: u64) -> Self {
-        Self { keeps: std::array::from_fn(|_| StudyKeep::new(bytes / 8)), bytes: bytes / 2 }
+        Self { keeps: std::array::from_fn(|_| StudyKeep::new(bytes / 10)), bytes: bytes / 2 }
     }
 
     /// Solves that were done since the start, and answers that were added up from kept ones.
@@ -182,7 +182,7 @@ impl StudyHeat {
         let part = part(study, model, &stuff);
         let planned = if stuff.iter().any(|stuff| stuff.melts.is_some()) { study_plan_whole } else { study_plan };
         let sides = match study.grid {
-            Some(side) => vec![side / 500.0, side / 1e3],
+            Some(side) => vec![side / 250.0, side / 500.0, side / 1e3],
             None => {
                 let finest = model.finest(Physics::Flux, self.bytes).map_err(|refusal| study_refused(&refusal))?;
                 (0..LEVELS).rev().map(|level| finest * f64::from(1 << level)).collect()
@@ -191,6 +191,7 @@ impl StudyHeat {
         let temperatures = study.held.iter().filter_map(|held| held.amount.first().copied());
         let room = temperatures.fold(f64::INFINITY, f64::min);
         let mut last: Option<OneGrid> = None;
+        let mut steps: Option<Vec<Moved>> = None;
         for (level, side) in sides.iter().enumerate() {
             let is_last = level + 1 == sides.len();
             let mut plan = planned(study, &StudyPart { grid: side * 1e3, ..part.clone() });
@@ -212,8 +213,15 @@ impl StudyHeat {
             let is_whole = (0..model.looked.len()).all(is_here);
             let before = last.replace((ready, drawn, found));
             let (.., now) = last.as_ref().ok_or_else(|| StudyFault::one("There is no answer."))?;
-            let moved = before.as_ref().map(|(.., before)| moved(before, now));
-            let is_enough = is_whole && moved.as_ref().is_some_and(|moved| moved.iter().all(|m| m.share <= study.accuracy / 2.0));
+            let step = before.as_ref().map(|(.., before)| moved(before, now));
+            // Two coarse grids can agree by chance, so it takes three, and half of what the step before changed counts too.
+            let is_third = step.is_some() && steps.is_some();
+            let moved = step.clone().map(|step| match &steps {
+                Some(before) => step.iter().zip(before).map(|(now, before)| now.or_half(before)).collect(),
+                None => step,
+            });
+            steps = step;
+            let is_enough = is_whole && is_third && moved.as_ref().is_some_and(|moved: &Vec<Moved>| moved.iter().all(|m| m.share <= study.accuracy / 2.0));
             if !is_enough && !is_last {
                 continue;
             }
@@ -241,6 +249,14 @@ struct Moved {
     frozen: f64,
     /// The most of them, as a share of all the warmth there is.
     share: f64,
+}
+
+impl Moved {
+    /// The larger of this change and half of the one before it.
+    fn or_half(&self, before: &Moved) -> Moved {
+        let most = |of: fn(&Moved) -> f64| of(self).max(of(before) / 2.0);
+        Moved { hottest: most(|m| m.hottest), coldest: most(|m| m.coldest), gives: most(|m| m.gives), frozen: most(|m| m.frozen), share: most(|m| m.share) }
+    }
 }
 
 fn moved(before: &[Found], now: &[Found]) -> Vec<Moved> {

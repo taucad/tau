@@ -222,6 +222,24 @@ fn main() -> Result<ExitCode, Error> {
     table.row("H6 water frozen from one side for ten minutes", value(&outcome, "frozen") * 24.0, known, "mm of ice", 0.05);
     table.sound(&desk, &outcome, 1, false, began);
 
+    // H1. A pipe with a thick wall, hot inside: on coarse cubes a curved wall can look settled when it is not.
+    let desk = StudyDesk::new(bytes);
+    let (inner, outer, long, sides) = (6.0_f64, 15.0_f64, 40.0, 96);
+    let ring = |r: f64, i: usize| { let a = 2.0 * PI * i as f64 / sides as f64; [r * a.cos(), r * a.sin()] };
+    let outline: Vec<[f64; 2]> = (0..=sides).map(|i| ring(outer, i % sides)).chain((0..=sides).rev().map(|i| ring(inner, i % sides))).collect();
+    let caps: Vec<[usize; 3]> = (0..sides).flat_map(|i| { let (a, b) = (2 * sides + 1 - i, 2 * sides - i); [[i, i + 1, b], [i, b, a]] }).collect();
+    let pipe = vec![placed("Pipe", "steel-s235", pulled(&outline, &caps, 0.0, long))];
+    let hottest = |accuracy: f64| -> Result<(f64, f64), Error> {
+        let text = format!(r#"{{ "name": "Pipe", "kind": "heat", "accuracy": {accuracy}, "held": [{{ "how": "film", "amount": [20, 20000] }}],
+            "loads": {{ "own": {{ "what": "warmth", "on": "Pipe", "amount": 1000 }} }} }}"#);
+        let outcome = desk.answer(study_from_json(text)?, pipe.clone())?;
+        let found = outcome.findings.iter().find(|finding| finding.name == "hottest").ok_or("hottest")?;
+        Ok((found.value, found.off.grid.ok_or("no word on the grid")? * found.value))
+    };
+    let ((rough, off), (fine, _)) = (hottest(0.2)?, hottest(0.002)?);
+    table.row("H1 a pipe on coarse cubes, against much finer ones", rough - 20.0, fine - 20.0, "K", 0.03);
+    table.must("    what it says of the grid covers that", off >= (rough - fine).abs());
+
     // Q6. Water that seeps down through a column of sand, after Darcy.
     let desk = StudyDesk::new(bytes);
     let sand = vec![placed("Sand", "water-20", block([0.0, 20.0], [0.0, 20.0], [0.0, 50.0]))];

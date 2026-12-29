@@ -16,7 +16,7 @@ A curved surface does not go through the nodes of the grid. Holding the nodes ro
 In a part that conducts alike in all directions no cube ever passes heat the wrong way. So more heat at one place makes no place colder, and an answer can be judged by what it still owes: if some temperatures would give off at least that much everywhere, the answer is off by no more than they are (`heat::bound`). `specs/heat/Warm.lean` proves it for every grid and every solver. Rounding is taken to the bad side.
 
 - **Over time errors only add up**, because each step looks at the temperatures at its end (backward Euler). For the same reason no step can make a place warmer than the warmest thing that touches it.
-- **The bound is for this grid.** How far the grid is from the truth is an estimate: the study is solved on coarser cubes first, and the change from one grid to the next stands for what is still missing. It stops at the first grid where that change is within half the study's accuracy. A result shows the two numbers apart.
+- **The bound is for this grid.** How far the grid is from the truth is an estimate: the study is solved on coarser cubes first, and the change from one grid to the next stands for what is still missing. Two coarse grids can agree by chance, so it takes three at least, and half of the change before the last one counts when that is larger. It stops at the first grid where this is within half the study's accuracy. A result shows the two numbers apart.
 - **No bound is given** for a surface that radiates, for a flow in watts, and for a material law that differs by direction. The result says so, and such a number never says that a limit is kept by proof.
 
 ## D387: More heat costs no new solve, and steps in time are taken twice

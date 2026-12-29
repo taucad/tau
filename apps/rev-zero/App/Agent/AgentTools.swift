@@ -42,6 +42,7 @@ enum AgentTool: String, CaseIterable {
     case readModel = "read_model"
     case measureModel = "measure_model"
     case lookAtModel = "look_at_model"
+    case tryModel = "try_model"
     case history
     case undo
     case show
@@ -68,6 +69,7 @@ enum AgentTool: String, CaseIterable {
         case .readModel: "Checking the model"
         case .measureModel: "Measuring the model"
         case .lookAtModel: "Looking at the model"
+        case .tryModel: "Trying the model"
         case .history: "Going through the history"
         case .undo: "Taking back a change"
         case .show: "Moving to another view"
@@ -94,6 +96,7 @@ enum AgentTool: String, CaseIterable {
         case .readModel: "Read the open model's current text, parameter values and build result, or one file of an assembly."
         case .measureModel: "Measure the open model as it is now: its size, how many separate objects it is, whether it stands, what it and each part weigh where they say what they are made of, and every fault the app finds. Name a part for the size and place of that part too. It is exact where a picture is not, and changes nothing."
         case .lookAtModel: "See the open model from another side, close up on one part, or cut open. Use it for what the picture you already have cannot show: a hidden side, a small feature, a wall or hollow inside."
+        case .tryModel: Self.trySummary
         case .history: "The steps of the open model and its ideas. An idea is a copy under a name of its own, in which you change what you like while the model it was started from stays as it is. Start one for each when the person wants several versions to compare or wants to try something, and otherwise change the model itself. What you do next lands in the idea you are in, which is also what the person sees, so say in your answer which one that is. Use an idea or put one away only when the person chose. `list` says what there is and changes nothing. To take back the last change, list the steps and go back to the one before it."
         case .undo: "Take back the last change to the model that you made yourself. It is refused when somebody has changed the same since."
         case .show: "Take the person to a view: the model, its parameters, its parts, the conversation, the room (augmented reality), the list of their projects, the app's settings or the settings of the open project."
@@ -180,6 +183,7 @@ enum AgentTool: String, CaseIterable {
                 "part": ["type": "string", "description": "A part's name from the last result, for a close-up with everything else faded. Leave out for the whole model."],
                 "expecting": ["type": "string", "description": "What this picture shows if the model is right."],
             ], required: ["from", "expecting"])
+        case .tryModel: return Self.tryInput
         case .show:
             let views = JSONValue.array(Destination.allCases.map { .string($0.rawValue) })
             return object([
@@ -254,6 +258,12 @@ enum HistoryDeed: String, CaseIterable {
     case putAway = "put_away"
 }
 
+/// What Rev0 does not make, in what a model is about to write (D178). A model can be long, so away from the main actor.
+@concurrent private nonisolated func unmade(in input: JSONValue) async -> Refusal? {
+    guard let text = try? JSONEncoder().encode(input) else { return nil }
+    return refusalOfInput(input: String(decoding: text, as: UTF8.self))
+}
+
 /// Searches a few megabytes of text, so away from the main actor.
 @concurrent private nonisolated func reference(for query: String) async -> String {
     libraryReference(query: query)
@@ -264,7 +274,7 @@ extension AppModel {
     func run(_ call: ToolCall, work: inout TurnWork, in session: AgentSession) async -> ToolResult {
         guard let tool = AgentTool(rawValue: call.name) else { return .failure("There is no tool named \(call.name).") }
         guard let input = call.input else { return .failure("The input was cut off. Send it again, shorter.") }
-        if let refusal = await Refusals.reason(forInput: input) { return .failure(refusal.brief) }
+        if let refusal = await unmade(in: input) { return .failure(refusalBrief(refusal: refusal)) }
 
         switch tool {
         case .createProject:
@@ -393,8 +403,8 @@ extension AppModel {
             await document.weigh()
             if let weighing = document.weighing { result.text += "\n\(weighing.report)" }
             if let part {
-                let size = zip(part.min, part.max).map { Literal.format($1 - $0) }.joined(separator: " × ")
-                let words = "\nThe part \(part.name) is \(size) mm, with its lowest corner at (\(part.min.map(Literal.format).joined(separator: ", ")))."
+                let size = zip(part.min, part.max).map { writtenNumber(number: $1 - $0) }.joined(separator: " × ")
+                let words = "\nThe part \(part.name) is \(size) mm, with its lowest corner at (\(part.min.map(writtenNumber).joined(separator: ", ")))."
                 result.text += words
                 result.measured?.text += words
             }
@@ -408,6 +418,7 @@ extension AppModel {
             }
             return await look(at: document, from: direction, part: part, expecting: input["expecting"]?.string ?? "")
                 ?? .failure("There is nothing to look at yet.")
+        case .tryModel: return await tryModel(input, in: document, work: work)
         case .placeBeside: return await place(input, in: document, work: &work)
         case .changeThing: return await changeThing(input, in: document, work: &work)
         case .history: return await goThroughHistory(input, in: document, work: &work)
@@ -440,7 +451,7 @@ extension AppModel {
         if tool == .setParameters {
             var values: [String: String] = [:]
             for value in input["values"]?.array ?? [] {
-                if let name = value["name"]?.string { values[name] = value["value"]?.string ?? value["value"]?.number.map(Literal.format) }
+                if let name = value["name"]?.string { values[name] = value["value"]?.string ?? value["value"]?.number.map(writtenNumber) }
             }
             if let seen = work.seen, !document.takes((Array(values.keys) + document.variants).map { "=\($0)" }, seen: seen) {
                 return await refused("the person or another agent changed one of these values, or a choice that they go by, after you read it", on: document, work: &work)
@@ -546,7 +557,7 @@ extension AppModel {
         }
         var version: String?
         if let step = input["step"]?.number {
-            guard let place = Int(exactly: step), steps.indices.contains(place - 1) else { return .failure("There is no step \(Literal.format(step)).\n\(list())") }
+            guard let place = Int(exactly: step), steps.indices.contains(place - 1) else { return .failure("There is no step \(writtenNumber(number: step)).\n\(list())") }
             version = steps[place - 1].version
         }
         var idea: SceneViewed?
@@ -669,7 +680,7 @@ extension AppModel {
         switch await document.place(ScenePlacing(thing: placing, beside: other.item, side: side.side, gap: gap), by: work.author, while: { [work] in !work.isStopped }) {
         case .notWanted: return .failure(AgentTool.stopped)
         case .nowhere(.tooNarrow(let item, let lacks)):
-            return .failure("It does not fit there: “\(title(item))” is in the way, and \(Literal.format(lacks)) mm are missing. Nothing was changed. Take another side or a smaller gap, or move that thing first.")
+            return .failure("It does not fit there: “\(title(item))” is in the way, and \(writtenNumber(number: lacks)) mm are missing. Nothing was changed. Take another side or a smaller gap, or move that thing first.")
         case .nowhere(.noBox(let item, let trouble)):
             return .failure("“\(title(item))” \(trouble.map { "does not build. \($0)" } ?? "has nothing solid in it.")\nNothing was changed.")
         case .nowhere: return .failure("One of the two is gone. Nothing was changed.")
@@ -682,8 +693,8 @@ extension AppModel {
             if input["real_thing"] != nil { await document.showAll() }
             var result = await report(on: document, work: &work, withSource: !work.hasSeenAll(of: document))
             let name = there.map(document.title) ?? name
-            let measures = proposal.size.map(Literal.format).joined(separator: " × ")
-            let placed = ["“\(name)” stands \(side.phrase) “\(besides)”, \(Literal.format(max(gap, 0))) mm away. It is \(measures) mm."]
+            let measures = proposal.size.map(writtenNumber).joined(separator: " × ")
+            let placed = ["“\(name)” stands \(side.phrase) “\(besides)”, \(writtenNumber(number: max(gap, 0))) mm away. It is \(measures) mm."]
             let unseen = proposal.unseen.isEmpty ? [] : [
                 "NOT CHECKED against \(proposal.unseen.map { "“\($0)”" }.joined(separator: ", ")): it, or a part of it, has no shape now, so nobody can say where it stands."
             ]
@@ -865,7 +876,7 @@ extension AppModel {
         }
         guard let picture = await renderer?.closeUp(of: scene, from: direction, part: part, size: 768) else { return nil }
         let subject = part.map { "\($0.name), with the rest faded," } ?? "The whole model"
-        var text = "\(subject) \(direction.caption). The picture is \(Literal.format(Double(picture.width.rounded()))) mm wide at its middle."
+        var text = "\(subject) \(direction.caption). The picture is \(writtenNumber(number: Double(picture.width.rounded()))) mm wide at its middle."
         if !expecting.isEmpty { text += " You expected: \(expecting)" }
         if !missing.isEmpty { text += "\n" + missing }
         for problem in scene.build.degradations { text += "\nPROBLEM, a shape in the picture is wrong: \(problem)" }
@@ -900,11 +911,11 @@ extension ModelDocument {
         if let failure {
             lines.append("It does not build. \(failure)" + (scene == nil ? "" : "\nThe person still sees the last version that did."))
         } else if let build = scene?.build, let bounds = build.bounds {
-            let size = zip(bounds.min, bounds.max).map { Literal.format($1 - $0) }.joined(separator: " × ")
-            let low = bounds.min.map(Literal.format).joined(separator: ", ")
+            let size = zip(bounds.min, bounds.max).map { writtenNumber(number: $1 - $0) }.joined(separator: " × ")
+            let low = bounds.min.map(writtenNumber).joined(separator: ", ")
             lines.append("Built: \(size) mm, lowest corner at (\(low)), drawn in \(build.instances.count) pieces.")
             if !build.parts.isEmpty {
-                let parts = build.parts.prefix(60).map { $0.names.count == 1 ? Naming.words($0.title) : "\(Naming.words($0.title)) × \($0.names.count)" }
+                let parts = build.parts.prefix(60).map { $0.names.count == 1 ? nameWords(name: $0.title) : "\(nameWords(name: $0.title)) × \($0.names.count)" }
                 lines.append("Parts: \(parts.joined(separator: ", "))\(build.parts.count > 60 ? " and \(build.parts.count - 60) more kinds" : "").")
             }
             // A wrong boolean must never pass for a good one.
@@ -960,10 +971,10 @@ extension ModelDocument {
         var said = ""
         if let finish = item.finish {
             let colour = finish.colour.reduce(0) { $0 << 8 | Int(($1 * 255).rounded()) }
-            said += ", in #\(String(format: "%06lx", colour)) with metalness \(Literal.format(finish.metalness)) and roughness \(Literal.format(finish.roughness))"
+            said += ", in #\(String(format: "%06lx", colour)) with metalness \(writtenNumber(number: finish.metalness)) and roughness \(writtenNumber(number: finish.roughness))"
         }
         if let place = item.place, place.count == 12 {
-            said += ", with its own origin at (\([place[3], place[7], place[11]].map(Literal.format).joined(separator: ", ")))"
+            said += ", with its own origin at (\([place[3], place[7], place[11]].map(writtenNumber).joined(separator: ", ")))"
             if [place[0], place[5], place[10]].contains(where: { abs($0 - 1) > 1e-9 }) { said += " and turned" }
         }
         return said

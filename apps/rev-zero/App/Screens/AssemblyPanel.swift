@@ -118,11 +118,11 @@ struct PartRows: View {
     }
 
     private func copy(_ name: String) -> some View {
-        let (title, place) = Naming.part(name)
+        let named = partPlace(name: name)
         let isSelected = document.parts == [name]
         return VStack(alignment: .leading, spacing: 1) {
-            Text(title ?? document.about.name)
-            if !place.isEmpty { Text(place).styled(.detail) }
+            Text(named.title ?? document.about.name)
+            if !named.place.isEmpty { Text(named.place).styled(.detail) }
         }
         .padding(.leading, Theme.picture + Theme.gap)
         .frame(maxWidth: .infinity, minHeight: Theme.target, alignment: .leading)
@@ -151,8 +151,8 @@ struct PartRows: View {
         let weights = document.weighing?.named ?? [:]
         return build.parts.compactMap { part in
             guard let first = part.names.first else { return nil }
-            let title = part.names.count > 1 ? Naming.words(part.title) : Naming.part(first).title ?? document.about.name
-            return Row(id: first, title: title, place: Naming.places(part.names), names: part.names, weight: document.weighing?.line(of: part.names, in: weights), pieces: pieces[first] ?? [])
+            let title = part.names.count > 1 ? nameWords(name: part.title) : partPlace(name: first).title ?? document.about.name
+            return Row(id: first, title: title, place: partPlaces(names: part.names), names: part.names, weight: document.weighing?.line(of: part.names, in: weights), pieces: pieces[first] ?? [])
         }
     }
 }

@@ -405,6 +405,8 @@ pub enum ToolKind {
     MeasureModel,
     /// A picture.
     LookAtModel,
+    /// Numbers from physics, also for a model that cannot see.
+    TryModel,
     WriteModel,
     WriteExactModel,
     WriteAssembly,
@@ -441,7 +443,7 @@ pub enum ToolKind {
 pub fn tool_needs(tool: ToolKind) -> u16 {
     match tool {
         ToolKind::CreateProject | ToolKind::OpenProject => MAY_STEER,
-        ToolKind::ReadModel | ToolKind::LookUpLibrary | ToolKind::MeasureModel => MAY_READ,
+        ToolKind::ReadModel | ToolKind::LookUpLibrary | ToolKind::MeasureModel | ToolKind::TryModel => MAY_READ,
         ToolKind::LookAtModel => MAY_LOOK,
         ToolKind::WriteModel
         | ToolKind::WriteExactModel
@@ -535,6 +537,7 @@ pub fn tool_offered(topology: &Topology, role: u8, sees: bool, others: bool, too
 /// Where one agent is. All but the first and the last are *at work*.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(not(kani), derive(uniffi::Enum))]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
 pub enum Phase {
     /// The seat is empty. It still says how the agent that last sat in it ended.
     Free,
@@ -561,6 +564,7 @@ fn at_work(phase: Phase) -> bool {
 /// How an agent's work ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(not(kani), derive(uniffi::Enum))]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
 pub enum Outcome {
     /// Finished, and nothing is wrong that its model was not told about.
     Done,

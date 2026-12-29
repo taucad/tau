@@ -121,13 +121,6 @@ private struct ProjectGeneral: View {
         } footer: {
             if let trouble = app.trouble(in: project.id) { Text(trouble.words) }
         }
-        Section {
-            Button(project.isPaused ? "Resume project" : "Pause project") {
-                Task { if project.isPaused { await app.resume(project.id) } else { await app.pause(project.id) } }
-            }
-        } footer: {
-            Text(project.isPaused ? "What was under way goes on from where it stopped." : "Stops all work in this project. Nothing starts here again until you resume it.")
-        }
         if app.flags.contains(.debugging) {
             Section {
                 NavigationLink("Debug zip") { DebugZipPage(project: project.id) }
@@ -212,7 +205,7 @@ private struct GitHubSection: View {
     }
 }
 
-/// What the assistant gets with every request here.
+/// How work goes here: what the assistant gets with every request, and whether anything may start at all.
 private struct ProjectSetup: View {
     let project: Project
     @Environment(AppModel.self) private var app
@@ -292,6 +285,14 @@ private struct ProjectSetup: View {
             Text("Context")
         } footer: {
             Text("Pictures, notes or data sheets. The assistant gets all of them with every request here, so long ones use more credits. Models on this device read the words when there is room, and see no pictures.")
+        }
+        // Rarely wanted, so it comes last. A paused project has Resume where the composer was too.
+        Section {
+            Button(project.isPaused ? "Resume project" : "Pause project") {
+                Task { if project.isPaused { await app.resume(project.id) } else { await app.pause(project.id) } }
+            }
+        } footer: {
+            Text(project.isPaused ? "What was under way goes on from where it stopped." : "Stops all work in this project. Nothing starts here again until you resume it.")
         }
     }
 

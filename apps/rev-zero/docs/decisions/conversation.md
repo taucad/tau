@@ -24,7 +24,7 @@ Until it goes in, the message stands pale at the end of the conversation, and ca
 
 The parameters went away while agents worked, and at times came back only when the project was opened again. There were two reasons.
 
-- **The bar.** Its row gave up the button while the assistant worked, and gave up every button while an answer or a problem stood in it. That note stays until somebody dismisses it, or the project is left. Now the button for the parameters stays through both, and that for the conversation through work. The one for the parts does not, because the row has no room for a third on a phone.
+- **The bar.** Its row gave up the button while the assistant worked, and gave up every button while an answer or a problem stood in it. That note stays until somebody dismisses it, or the project is left. Now the button for the parameters stays through both, and that for the conversation through work. The one for the parts did not at first, because the row seemed to have no room for a third on a phone. The owner missed it beside a problem, so it now follows the same rule as the one for the parameters. For that the shortest problem became shorter, and in large text a note shrinks a little before it is cut.
 - **The list.** A TypeScript model or an assembly whose file was half written read as one without parameters, so the list was empty and the values the person had set were dropped. Text that cannot be read now says so (`Engine.controls`), and the last list and the values stay, like the last good shape does.
 
 ## D215: What can be done to a message is under a long hold on it, and a waiting message can be sent now
@@ -132,7 +132,7 @@ The owner asked for the state of the most unresolved task beside a thread's name
 
 **A session has one mark.** The header, the page and every list show the same one. A session that rests while a task of its list is open is not done, whatever it says. Only what the person or its starter resolved stands above its tasks.
 
-**Messages are gathered.** Several in one answer are "3 messages from 2 threads, sent to Lid". They went out on an arc before, where they looked like threads that were started.
+**Messages are gathered.** Several in one answer are "3 messages from 2 threads, sent to Lid", and since D247 only "2 threads" in the main conversation. They went out on an arc before, where they looked like threads that were started.
 
 **The main conversation shows sessions and no work.** With sessions, "Worked for 8s, 1 step" between its messages said nothing that the person could use. The steps are under a long hold on the answer (D215), each as a sentence. A saved memory is also on the page of sessions, and a change to the model is seen in the model. An assistant that works alone keeps the line, because nothing else would say what it did.
 
@@ -150,6 +150,27 @@ The label has the teal of the person's bubble, and its words a darker one, or a 
 
 For consistency the session that asks a question has the same label on the card, and a link to somewhere else has the same teal with a line under it. The ticks of the task list stay blue (D208).
 
+## D247: Where sessions share the work, the app adds signs to the conversation and no sentences
+
+The owner saw "Sent 4 messages to 4 threads" under an answer that had just said the same, and asked for "4 threads", and for no such prose of the app's own anywhere at the top level: only small buttons and signs.
+
+**One rule in the core.** `line_form` in `core/src/protocol/sessions.rs` says for each line of the app's own whether it has words, is a sign, or is not there. The proofs say that in the project's conversation no line has words once sessions share the work, and that what goes on and what passed are never left out. `TalkPart.line` has no default, so a new kind of part does not build until somebody has said which line it is, and `scripts/lint.sh` refuses such a line outside the conversation.
+
+**What changed**
+
+- The line of messages has the name of the session, or how many there are. One that did not arrive keeps its sign of warning, and when it went to nobody the messages are counted, "2 messages", so that the sign does not stand at the name of a session that got its own. Which way each message went is in the drawer, and VoiceOver still hears the whole sentence.
+- The line of what goes on is the wheel and the time.
+- "The assistant was still at work here when you left…" did not fit into the bar and was cut off. It is "Paused", with Go on beside it, and a tap shows the sentence.
+
+**In a session the sender is named by what it is.** "From Land Rover" read as if the project had written. The owner asked for "From coordinator (Land Rover)" when the parent sends the message. That is the project's own assistant. A thread that started a worker is still named by its title, which already says who it is, and so is what a session sends back: "Sent to Land Rover".
+
+**What stays**
+
+- Words in a bubble are somebody's, also when the app has to close a turn that would end blank (D239).
+- A real problem is said in words, because the person has to do something about it.
+- "Forwarded from" under the person's own message, which the owner asked for (D232).
+- A session, and an assistant that works alone, keep their lines in words: nothing else there says what was done.
+
 ## D251: There is one composer, and a thread has the same
 
 The owner sent a project's composer beside that of a thread, and asked for the more detailed one everywhere, with a hint that fits each place. The thread had a card of its own with a plus and Send, so every addition to the real one was missing there: the microphone, the camera and files, the model and the kernel.
@@ -159,6 +180,7 @@ A thread is now a recipient of the one view, `AgentBar`. The draft, Stop, the hi
 - **The model in a thread is that thread's.** It starts as what the one that started it named, or the project's (D237). What the person picks comes before both, from the thread's next turn on. "As in the project" takes it back. Models on this device and companies that were not allowed are not offered, because a thread cannot use them.
 - **The kernel is the same choice as everywhere**, for new models.
 - **The microphone** writes for one card at a time. When the page is left, what was said waits in that thread's draft.
+- **On a phone on its side** the title of the thread makes way while the keyboard is up. There is room for it or for the open card, and not for both (`TITLED`).
 - **No spoken conversation in a thread.** It is with the project's assistant, and in a thread the button would talk to somebody else than the page shows. Send has its place.
 
 The owner also asked for the height that the thread's card had, 52 points, for the bar at rest, and for the buttons at its left to match. The box to write in gets narrower by that, which is meant. The corners are the same at rest and open now, because half of 52 is the radius of the card.

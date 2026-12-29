@@ -156,7 +156,7 @@ struct SessionPage: View {
         .background(Theme.canvas)
         .safeAreaBar(edge: .bottom) { // NATIVE: blurs the messages that scroll beneath
             VStack(spacing: 0) {
-                if session.role == .thread, !app.agent.isPaused, team.state(of: session) == .resolved { closed.padding(.horizontal, 8).padding(.top, Theme.gap) }
+                if session.role == .thread, !app.agent.isPaused, team.state(of: session) == .resolved { closed.padding(.horizontal, Theme.pad).padding(.top, Theme.gap) }
                 // The same card as everywhere. While the project is paused it says so, also to a worker.
                 if session.role == .thread || app.agent.isPaused {
                     AgentBar(placeholder: "Reply in \(session.title)", recipient: .init(team: team, session: session))
@@ -344,34 +344,41 @@ struct SessionsSide: View {
 struct SessionsColumn: View {
     let team: Team
     @Environment(AppModel.self) private var app
+    /// The keyboard of a phone on its side leaves room for the card to write in and not for the title too.
+    @State private var isTitled = true
 
     var body: some View {
         VStack(spacing: 0) {
-            PanelHeader(close: app.closeSessions) {
-                if let session = app.session {
-                    RoundButton(app.path.count > 1 ? "Back" : "All \(team.word.many)", symbol: "chevron.left") {
-                        app.path.removeLast()
+            if isTitled {
+                PanelHeader(close: app.closeSessions) {
+                    if let session = app.session {
+                        RoundButton(app.path.count > 1 ? "Back" : "All \(team.word.many)", symbol: "chevron.left") {
+                            app.path.removeLast()
+                        }
+                        SessionTitle(team: team, session: session)
+                    } else {
+                        PanelTitle(words: team.word.titles)
                     }
-                    SessionTitle(team: team, session: session)
-                } else {
-                    PanelTitle(words: team.word.titles)
+                } actions: {
+                    if let session = app.session {
+                        SessionMenu(team: team, session: session)
+                            .labelStyle(.iconOnly)
+                            .foregroundStyle(.primary)
+                            .frame(width: Theme.target, height: Theme.target)
+                            .glassEffect(.regular.interactive(), in: .circle) // NATIVE: Liquid Glass
+                    }
                 }
-            } actions: {
-                if let session = app.session {
-                    SessionMenu(team: team, session: session)
-                        .labelStyle(.iconOnly)
-                        .foregroundStyle(.primary)
-                        .frame(width: Theme.target, height: Theme.target)
-                        .glassEffect(.regular.interactive(), in: .circle) // NATIVE: Liquid Glass
-                }
+                .padding(.top, 8).padding(.bottom, Theme.gap)
             }
-            .padding(.top, 8).padding(.bottom, Theme.gap)
             if let session = app.session {
                 SessionPage(team: team, session: session).id(ObjectIdentifier(session))
             } else {
                 SessionsList(team: team)
             }
         }
+        // As high as the room it is given, whatever is in it.
+        .frame(minHeight: 0, maxHeight: .infinity)
+        .onGeometryChange(for: Bool.self) { $0.size.height >= Theme.talk.titled } action: { isTitled = $0 }
     }
 }
 

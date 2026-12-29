@@ -40,7 +40,8 @@ struct Talk<Now: View>: View {
                 .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { ends.said = $0; look() }
             }
             .defaultScrollAnchor(.bottom)
-            .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y } action: { before, now in turn(by: now - before) }
+            .onScrollGeometryChange(for: Stand.self) { Stand(place: $0.contentOffset.y, height: $0.contentSize.height, room: $0.containerSize.height) } action: { turn(from: $0, to: $1) }
+            .onScrollPhaseChange { if $1 == .interacting { ends.isTaken = true } }
             .scrollDismissesKeyboard(.interactively)
             .overlay {
                 Color.clear.allowsHitTesting(false)
@@ -49,22 +50,19 @@ struct Talk<Now: View>: View {
             }
             // The start of a long message is far away once its end has been read.
             .overlay(alignment: .top) {
-                if let previous {
-                    PreviousButton { Task { await go(to: previous, in: list) } }
+                Way(isOffered: previous != nil, alignment: .top) {
+                    PreviousButton { if let previous { Task { await go(to: previous, in: list) } } }
                         .padding(.top, Theme.talk.within)
-                        .transition(.scale(scale: 0.6).combined(with: .opacity))
                 }
             }
             // What is new never pulls anyone away from what they read. This is the way down instead.
             .overlay(alignment: .bottom) {
-                if isBehind {
+                Way(isOffered: isBehind, alignment: .bottom) {
                     RoundButton("To the end", symbol: "arrow.down") { withAnimation(Theme.quick) { list.scrollTo(TalkEnd.end, anchor: .bottom) } }
                         .padding(.bottom, Theme.talk.within)
-                        .transition(.scale(scale: 0.6).combined(with: .opacity))
                 }
             }
-            .animation(Theme.quick, value: isBehind)
-            .animation(Theme.quick, value: previous == nil)
+            .ruled(wayUp: previous != nil, wayDown: isBehind)
             .ruled(column: column, of: parts)
             .task(id: message.wrappedValue) {
                 guard let wanted = message.wrappedValue else { return }
@@ -75,19 +73,29 @@ struct Talk<Now: View>: View {
     }
 
     private func go(to part: TalkPart.ID, in list: ScrollViewProxy, isShown: Bool = true) async {
+        ends.isTaken = false
         withAnimation(isShown ? Theme.quick : nil) { list.scrollTo(part, anchor: .top) }
         // When something new comes in at the same moment, the list stays at its end instead. And how far a part is that was
         // not drawn yet is a guess.
         try? await Task.sleep(for: .milliseconds(350))
+        // Whoever has taken hold of the list since then is not pulled back.
+        if ends.isTaken { return }
         list.scrollTo(part, anchor: .top)
     }
 
-    /// The list moved: down, or below zero up. The core says when the way to the start before is offered.
-    private func turn(by step: CGFloat) {
-        ends.moved = step * ends.moved < 0 ? step : ends.moved + step
+    /// The list moved. The core says how much of that the person did, and when the way to the start before is offered.
+    private func turn(from before: Stand, to now: Stand) {
+        let isResized = before.height != now.height || before.room != now.room
+        // Whole points only. What is left of one counts with the next step, or a slow finger would never get anywhere.
+        let step = Int32(clamping: Int(now.place - ends.counted))
+        ends.moved = movedBy(moved: ends.moved, step: step, resized: isResized)
+        ends.counted = isResized ? now.place : ends.counted + CGFloat(step)
+        #if DEBUG
+        Ruler.moved(to: now.place, height: now.height, behind: ends.said - ends.seen)
+        #endif
         let above = ends.moved < 0 || previous != nil ? start(above: ends.top) : nil
         let offers = offersPrevious(
-            isOffered: previous != nil, moved: Int32(clamping: Int(ends.moved)), behind: UInt32(clamping: Int(min(max(ends.said - ends.seen, 0), 1_000_000))), hasPrevious: above != nil
+            isOffered: previous != nil, moved: ends.moved, hasLeft: isBehind, hasPrevious: above != nil
         )
         let now = offers ? above : nil
         if now != previous { previous = now }
@@ -106,7 +114,7 @@ struct Talk<Now: View>: View {
     }
 
     private func look() {
-        let isFar = ends.said - ends.seen > Theme.talk.leftBehind
+        let isFar = hasLeftEnd(hadLeft: isBehind, behind: UInt32(clamping: Int(min(max(ends.said - ends.seen, 0), 1_000_000))))
         if isFar != isBehind { isBehind = isFar }
     }
 
@@ -159,6 +167,28 @@ struct Talk<Now: View>: View {
 
 private nonisolated enum TalkEnd { case end }
 
+/// Where a list stands, and how high it and what is seen of it are.
+private nonisolated struct Stand: Equatable {
+    let place, height, room: CGFloat
+}
+
+/// A button over the conversation that comes and goes. Only it moves then: an animation on the list as well would let the
+/// messages slide to their places while a finger scrolls them.
+private struct Way<Content: View>: View {
+    let isOffered: Bool
+    let alignment: Alignment
+    @ViewBuilder let button: () -> Content
+
+    var body: some View {
+        ZStack(alignment: alignment) {
+            // As large as the list, so that the button has its place before it comes.
+            Color.clear.allowsHitTesting(false)
+            if isOffered { button().transition(.scale(scale: 0.6).combined(with: .opacity)) }
+        }
+        .animation(Theme.quick, value: isOffered)
+    }
+}
+
 /// The way to where the message before begins.
 private struct PreviousButton: View {
     let action: () -> Void
@@ -185,8 +215,11 @@ private final class Ends {
     var top: CGFloat = 0
     /// Where each part that is drawn begins.
     var starts: [TalkPart.ID: CGFloat] = [:]
-    /// How far the list has moved since it last turned round.
-    var moved: CGFloat = 0
+    /// How far the person has moved the list since they last turned round, and where it stood then.
+    var moved: Int32 = 0
+    var counted: CGFloat = 0
+    /// A finger has taken hold of the list since it was last sent somewhere.
+    var isTaken = false
 }
 
 extension View {

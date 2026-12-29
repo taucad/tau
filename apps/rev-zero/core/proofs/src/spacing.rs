@@ -98,9 +98,9 @@ fn sent_pictures_stand_in_full_rows() {
 /// down. A finger at rest changes nothing.
 #[kani::proof]
 fn the_way_back_comes_on_the_way_up() {
-    let (is_offered, moved, behind, has_previous): (bool, i32, u32, bool) = kani::any();
-    let offers = offers_previous(is_offered, moved, behind, has_previous);
-    let can = has_previous && behind > LEFT_BEHIND;
+    let (is_offered, moved, has_left, has_previous): (bool, i32, bool, bool) = kani::any();
+    let offers = offers_previous(is_offered, moved, has_left, has_previous);
+    let can = has_previous && has_left;
     assert!(!offers || (can && moved < TURN));
     if can && moved <= -TURN {
         assert!(offers);
@@ -108,4 +108,31 @@ fn the_way_back_comes_on_the_way_up() {
     if can && -TURN < moved && moved < TURN {
         assert!(offers == is_offered);
     }
+}
+
+/// The ways up and down do not flicker at the end: once one has come or gone there, the list has to move by more than a
+/// finger at rest does before it changes back.
+#[kani::proof]
+fn the_end_is_left_and_reached_once() {
+    let (had_left, before, now): (bool, u32, u32) = kani::any();
+    let has_left = has_left_end(had_left, before);
+    if has_left != had_left && has_left_end(has_left, now) != has_left {
+        assert!(before.abs_diff(now) >= TURN as u32);
+    }
+    // Far away it is always left, and at the end never.
+    assert!(before <= LEFT_BEHIND || has_left);
+    assert!(before > AT_END || !has_left);
+}
+
+/// The list putting its own place right never turns the person round, and so never takes the way back away or brings it.
+#[kani::proof]
+fn only_the_person_turns_round() {
+    let (is_offered, before, step, has_left, has_previous): (bool, i32, i32, bool, bool) = kani::any();
+    assert!(moved_by(before, step, true) == before);
+    let offers = offers_previous(is_offered, before, has_left, has_previous);
+    assert!(offers_previous(offers, moved_by(before, step, true), has_left, has_previous) == offers);
+    // What they do scroll always counts in its own direction.
+    let moved = moved_by(before, step, false);
+    assert!(step == 0 || (moved < 0) == (step < 0));
+    assert!(step == 0 || moved.unsigned_abs() >= step.unsigned_abs());
 }

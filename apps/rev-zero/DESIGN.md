@@ -300,7 +300,7 @@ In Rev0:
 - A session that is named in an answer is a small teal label in the assistant's own words, with a speech bubble before it, and a tap anywhere on it opens the session (D246). A link to somewhere else has the same teal, and a line under it instead of a label. A name that belongs to no session stays plain words.
 - An answer with headings has a bubble for each, so that "Done", "Still working" and "Needs you" are seen before they are read. In a list the words stand in line and the marks beside them.
 - Pictures that were sent stand over the words of their message, large when there are few. A tap shows one as large as the screen.
-- On the way up "Previous message" leads to the start of the message above. On the way down it is gone.
+- On the way up "Previous message" leads to the start of the message above. On the way down it is gone. It and the way to the end never flicker: the end is left at 160 points and reached at 80, and only what the person scrolls counts.
 - Answers are read as Markdown by the system, and `SaidWords` draws all that a model commonly writes: tables, lists in lists, numbers, boxes to tick, quotes, code, lines across, links and words that are struck out. No sign of it is ever seen, also while the answer is still coming in (D235).
 - [A table](#where-things-stand) keeps its short columns whole and breaks the lines of the long ones. One that is still too wide moves under a finger, to the edge of its bubble. VoiceOver hears a row at a time, each value with the name of its column.
 - What is written in one session and not sent waits there while the person looks at another.

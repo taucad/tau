@@ -1,0 +1,69 @@
+#if DEBUG
+import SwiftUI
+
+/// Scrolls through a long conversation as a finger would, and counts how often the ways up and down come and go.
+enum DemoScroll {
+    static func run(in app: AppModel) async throws {
+        for turn in 0..<6 {
+            let words = DemoWords.answer(for: turn.isMultiple(of: 2) ? "formatting-lists" : "formatting")
+            Demo.script = [Reply(content: [["type": "text", "text": .string(words)]], text: words, stopReason: "end_turn")]
+            // Every second one is long enough to be folded.
+            try await Demo.play(Array(repeating: "Which sliders are there, and how do I print it?", count: turn.isMultiple(of: 2) ? 1 : 9).joined(separator: " "), in: app)
+        }
+        app.showReply()
+        try await Task.sleep(for: .seconds(1))
+        guard let list = longest() else { return print("demo failed: no list to scroll") } // lint: allow read by CI
+        // Back and forth over the line where the end is left.
+        await go(list, to: end(of: list), by: 40)
+        await measure("at the end") {
+            await go(list, to: end(of: list) - 168, by: 8)
+            for _ in 0..<12 {
+                await go(list, to: end(of: list) - 152, by: 8)
+                await go(list, to: end(of: list) - 168, by: 8)
+            }
+        }
+        await go(list, to: end(of: list), by: 40)
+        await measure("up") { await go(list, to: nil, by: 12) }
+        await measure("down") { await go(list, to: .infinity, by: 12) }
+        // For the photograph, somewhere between.
+        await go(list, to: end(of: list) - 600, by: 12)
+    }
+
+    private static func measure(_ way: String, _ scroll: () async -> Void) async {
+        await pause(400)
+        Ruler.turns = (0, 0)
+        Ruler.steps = []
+        await scroll()
+        await pause(400)
+        let (up, down) = Ruler.turns
+        print("scroll steps: \(way): \(Ruler.steps.joined(separator: " "))") // lint: allow read by CI
+        // On the way up the first message has none before it, so there that button comes and goes again. Without a step nothing was measured.
+        print("scroll: \(way): way up \(up), way down \(down), \(Ruler.steps.count) steps, steady: \(up <= (way == "up" ? 2 : 1) && down <= 1 && Ruler.steps.count > 10)") // lint: allow read by CI
+    }
+
+    /// In steps, up to `place` or as far as it goes. `nil` is the start. The list may put its place right on the way, so each step
+    /// begins where it stands.
+    private static func go(_ list: UIScrollView, to place: CGFloat?, by step: CGFloat) async {
+        for _ in 0..<3_000 {
+            let (now, first) = (list.contentOffset.y, -list.adjustedContentInset.top)
+            let wanted = min(max(place ?? first, first), end(of: list))
+            if abs(wanted - now) < 1 { return }
+            list.contentOffset.y = now + min(max(wanted - now, -step), step)
+            await pause(8)
+        }
+    }
+
+    private static func end(of list: UIScrollView) -> CGFloat {
+        list.contentSize.height + list.adjustedContentInset.bottom - list.bounds.height
+    }
+
+    private static func pause(_ milliseconds: Int) async { try? await Task.sleep(for: .milliseconds(milliseconds)) }
+
+    /// The conversation is the list with the most in it.
+    private static func longest() -> UIScrollView? {
+        func lists(in view: UIView) -> [UIScrollView] { [view as? UIScrollView].compactMap(\.self) + view.subviews.flatMap(lists) }
+        let window = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first?.keyWindow
+        return window.map(lists)?.filter { $0.contentSize.height > $0.bounds.height }.max { $0.contentSize.height < $1.contentSize.height }
+    }
+}
+#endif

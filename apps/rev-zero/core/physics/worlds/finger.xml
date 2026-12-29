@@ -1,0 +1,31 @@
+<!-- A finger of three bones and one tendon along its palm side. Pulling the tendon curls it. -->
+<mujoco model="finger">
+  <option timestep="0.002" integrator="discrete"/>
+  <worldbody>
+    <site name="a0" pos="-0.03 0 -0.008"/>
+    <site name="a1" pos="-0.005 0 -0.008"/>
+    <body name="near bone">
+      <joint name="knuckle" axis="0 1 0" range="-5 95" limited="true" damping="0.002" stiffness="0.02"/>
+      <geom type="capsule" fromto="0 0 0 0.045 0 0" size="0.008" density="1100"/>
+      <site name="b0" pos="0.01 0 -0.009"/>
+      <site name="b1" pos="0.038 0 -0.009"/>
+      <body name="middle bone" pos="0.045 0 0">
+        <joint name="middle" axis="0 1 0" range="0 100" limited="true" damping="0.001" stiffness="0.015"/>
+        <geom type="capsule" fromto="0 0 0 0.027 0 0" size="0.007" density="1100"/>
+        <site name="c0" pos="0.007 0 -0.008"/>
+        <site name="c1" pos="0.021 0 -0.008"/>
+        <body name="far bone" pos="0.027 0 0">
+          <joint name="tip" axis="0 1 0" range="0 80" limited="true" damping="0.0005" stiffness="0.01"/>
+          <geom type="capsule" fromto="0 0 0 0.02 0 0" size="0.006" density="1100"/>
+          <site name="d0" pos="0.006 0 -0.007"/>
+        </body>
+      </body>
+    </body>
+  </worldbody>
+  <tendon>
+    <spatial name="flexor">
+      <site site="a0"/><site site="a1"/><site site="b0"/><site site="b1"/><site site="c0"/><site site="c1"/><site site="d0"/>
+    </spatial>
+  </tendon>
+  <actuator><motor name="flexor" tendon="flexor" gear="-1" ctrllimited="true" ctrlrange="0 60"/></actuator>
+</mujoco>

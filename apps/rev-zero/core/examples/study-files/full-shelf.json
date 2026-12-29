@@ -1,0 +1,47 @@
+{
+  "study": 1,
+  "name": "Holds a full shelf",
+  "of": "/Shelf/Bracket",
+  "kind": "strength",
+  "held": [
+    {
+      "how": "fixed",
+      "on": "wall"
+    }
+  ],
+  "loads": {
+    "books": {
+      "what": "push",
+      "on": {
+        "side": "top"
+      },
+      "amount": [0, 0, -300]
+    },
+    "hand": {
+      "what": "push",
+      "on": {
+        "near": [0, 8.25, 12],
+        "within": 5
+      },
+      "amount": [0, 20, -80]
+    }
+  },
+  "mixes": {
+    "both": {
+      "books": 1,
+      "hand": 1
+    },
+    "books only": {
+      "books": 1.5
+    }
+  },
+  "expect": {
+    "safety": {
+      "above": 2
+    },
+    "bend": {
+      "below": 0.5
+    }
+  },
+  "pictures": ["stress", "bend"]
+}

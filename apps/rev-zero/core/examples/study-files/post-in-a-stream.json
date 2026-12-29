@@ -1,0 +1,28 @@
+{
+  "study": 1,
+  "name": "“Post” in a stream, 20 \"slow\" \\ steps",
+  "kind": "flow",
+  "held": [
+    {
+      "how": "open",
+      "on": {
+        "side": "right"
+      }
+    }
+  ],
+  "loads": {
+    "wind": {
+      "what": "stream",
+      "on": {
+        "side": "left"
+      },
+      "amount": [0.1, 0, 1e-7]
+    }
+  },
+  "expect": {
+    "drag": {
+      "below": 0.3333333333333333
+    }
+  },
+  "grid": 0.5
+}

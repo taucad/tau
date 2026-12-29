@@ -58,6 +58,11 @@ pub enum Sort {
 
 impl Storage {
     pub fn new(config: &StorageConfig) -> Result<Self, String> {
+        // This client takes a host-style endpoint to name the bucket already; the setting is the service's own address.
+        let endpoint = match config.endpoint.split_once("://") {
+            Some((scheme, host)) if !config.force_path_style => format!("{scheme}://{}.{host}", config.bucket),
+            _ => config.endpoint.clone(),
+        };
         let build = |timeout: u64, retry: RetryConfig| {
             let client = ClientOptions::new()
                 .with_connect_timeout(Duration::from_secs(5))
@@ -65,7 +70,7 @@ impl Storage {
                 .with_pool_idle_timeout(Duration::from_secs(90))
                 .with_allow_http(true);
             AmazonS3Builder::new()
-                .with_endpoint(&config.endpoint)
+                .with_endpoint(&endpoint)
                 .with_region(&config.region)
                 .with_access_key_id(&config.access_key_id)
                 .with_secret_access_key(&config.secret_access_key)

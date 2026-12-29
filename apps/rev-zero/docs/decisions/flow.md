@@ -18,11 +18,11 @@ A box with ends that hold the speed and the pressure throws every wave back, and
 
 `plan.rs` chooses. Halving a cube costs sixteen times as much, so it takes the coarsest grid that shows the thin layer at the surface: two cubes across for each unit of the root of the Reynolds number, and at least 16. If that does not fit, the flow is **fast**: whirls smaller than a cube are a model (Smagorinsky), and the answer is a range and not a number.
 
-| Flow | Range |
-| --- | --- |
-| Fine | 5% to each side |
-| Fast, a part with sharp edges | 20% to each side |
-| Fast, a round part | from half to 20% more |
+| Flow                          | Range                 |
+| ----------------------------- | --------------------- |
+| Fine                          | 5% to each side       |
+| Fast, a part with sharp edges | 20% to each side      |
+| Fast, a round part            | from half to 20% more |
 
 The two fast rows rest on one shape each. A box in the wind came out 3 to 12% below the measured 1.05. A ball at a Reynolds number of 10,000 came out at 0.63, where about 0.4 is measured: the air stays on a round part longer than a coarse grid can show. More shapes have to follow before a range may be narrower.
 
@@ -47,13 +47,13 @@ Seven numbers in a cube carry the warmth, the flow takes them along, and they li
 
 ## D395: What is proved, and what is compared
 
-| What | How |
-| --- | --- |
-| What a cube sends off arrives exactly once, for every size of box and whatever stands at its sides | Kani, `core/proofs/src/flow_proofs.rs`, on the source that ships |
-| A collision loses no mass, no momentum and no stress, in whole numbers. The solver runs the same code in single precision | The same |
-| No grid is larger than allowed or finer than needed, warm layers and vents get the cubes they need, nothing near the speed of sound gets an answer, nothing that is no number counts as settled, and what an answer rests on was worked out in single precision | The same |
-| What pushed on the part is what the air lost | Every answer counts the air by itself and says what is unaccounted for: 0.2 to 0.3% of the drag so far |
-| A pipe, oil through a tube, a post, whirls behind it, a ball, a box in the wind, a warm room, a warm ball | `core/analysis/examples/flow.rs`, which CI runs. Each has a band |
+| What                                                                                                                                                                                                                                                            | How                                                                                                    |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| What a cube sends off arrives exactly once, for every size of box and whatever stands at its sides                                                                                                                                                              | Kani, `core/proofs/src/flow_proofs.rs`, on the source that ships                                       |
+| A collision loses no mass, no momentum and no stress, in whole numbers. The solver runs the same code in single precision                                                                                                                                       | The same                                                                                               |
+| No grid is larger than allowed or finer than needed, warm layers and vents get the cubes they need, nothing near the speed of sound gets an answer, nothing that is no number counts as settled, and what an answer rests on was worked out in single precision | The same                                                                                               |
+| What pushed on the part is what the air lost                                                                                                                                                                                                                    | Every answer counts the air by itself and says what is unaccounted for: 0.2 to 0.3% of the drag so far |
+| A pipe, oil through a tube, a post, whirls behind it, a ball, a box in the wind, a warm room, a warm ball                                                                                                                                                       | `core/analysis/examples/flow.rs`, which CI runs. Each has a band                                       |
 
 How near a flow on a grid is to the true one is not proved, and no text may say so.
 

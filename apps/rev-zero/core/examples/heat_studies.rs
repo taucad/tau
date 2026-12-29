@@ -104,7 +104,7 @@ impl Table {
             }
         };
         self.must("    every point of the drawing has a value", outcome.fields.iter().all(is_drawn));
-        let hottest = outcome.findings.iter().find(|f| f.name == "hottest").map(|f| f.off);
+        let hottest = outcome.findings.first().map(|f| f.off);
         let percent = |v: Option<f64>| v.map_or("unknown".into(), |v| format!("{:.3}%", 100.0 * v));
         println!(
             "      off by {} from the sums and about {} from the grid; {} steps, {} solves so far, {:.2} s",
@@ -277,6 +277,29 @@ fn main() -> Result<ExitCode, Error> {
     let outcome = desk.answer(study_from_json(text.into())?, sand)?;
     table.row("Q6 water through a column of sand", value(&outcome, "pressure_loss"), 0.0003 * 0.05 / 1.6e-7, "Pa", 0.03);
     table.sound(&desk, &outcome, 1, true, began);
+
+    // An equation of one's own, here with a law that is ten times as strong along z. A source on the middle of a bar that is
+    // kept at -1 and 2 at its ends: straight lines from each end to the source, whose slopes differ by what comes in.
+    let desk = StudyDesk::new(bytes);
+    let bar = vec![placed("Bar", "steel-s235", block([0.0, 10.0], [0.0, 10.0], [0.0, 40.0])), placed("Other half", "pla", block([0.0, 10.0], [0.0, 10.0], [40.0, 80.0]))];
+    let own = |loads: &str| format!(r#"{{ "name": "Own", "kind": "equation", "law": [[2e-4, 0, 0], [0, 2e-4, 0], [0, 0, 2e-3]],
+        "held": [{{ "how": "value", "on": {{ "side": "bottom" }}, "amount": -1 }}, {{ "how": "value", "on": {{ "side": "top" }}, "amount": 2 }}],
+        "loads": {{{loads}}}, "expect": {{ "highest": {{ "below": 3 }} }} }}"#);
+    let began = Instant::now();
+    let outcome = desk.answer(study_from_json(own(""))?, bar.clone())?;
+    table.row("an equation of one's own, its highest number", value(&outcome, "highest"), 2.0, "×", 0.01);
+    table.row("    its lowest", value(&outcome, "lowest"), -1.0, "×", 0.01);
+    table.must("    only its own words come back", outcome.findings.len() == 2 && outcome.findings.iter().all(|finding| finding.unit == StudyUnit::Times));
+    // Spread evenly over the upper half (z from l to 2l, q for each m³): with s = q l² / k, the slope at the foot is
+    // (3 + s/2) / 2l, and the most is where the slope has come to 0.
+    let (amount, long, law) = (-1e-4, 0.04, 2e-3);
+    let s = amount / (0.01 * 0.01 * long) * long * long / law;
+    let slope = (3.0 + s / 2.0) / 2.0;
+    let at = |x: f64| -1.0 + slope * x - if x > 1.0 { s * (x - 1.0).powi(2) / 2.0 } else { 0.0 };
+    let known = (0..=2000).map(|i| at(f64::from(i) / 1000.0)).fold(f64::INFINITY, f64::min);
+    let outcome = desk.answer(study_from_json(own(&format!(r#""in": {{ "what": "source", "on": "Other half", "amount": {amount} }}"#)))?, bar.clone())?;
+    table.row("    its lowest when something is taken out of one half", value(&outcome, "lowest"), known, "×", 0.03);
+    table.sound(&desk, &outcome, 2, false, began);
 
     // H5. A thin plate that only radiates.
     let desk = StudyDesk::new(bytes);

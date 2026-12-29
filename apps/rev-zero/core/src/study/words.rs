@@ -364,7 +364,7 @@ pub(crate) const KINDS: &[KindRow] = &[
     ),
     kind(StudyKind::Printing, "printing", false, &[], &[], &["warp"], "the warping that printing leaves"),
     kind(StudyKind::Balance, "balance", false, &[], &[], &["tips_at", "mass"], "balance, floating and tipping"),
-    kind(
+    ready(kind(
         StudyKind::Equation,
         "equation",
         true,
@@ -372,7 +372,7 @@ pub(crate) const KINDS: &[KindRow] = &[
         &[StudyCause::Source],
         &["highest", "lowest"],
         "an equation of your own, for something that flows from high to low; it needs “law”",
-    ),
+    )),
 ];
 
 pub(crate) fn kind_row(kind: StudyKind) -> &'static KindRow {

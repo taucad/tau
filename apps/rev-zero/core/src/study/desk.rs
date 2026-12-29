@@ -3,7 +3,7 @@
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use super::{Study, StudyBody, StudyFault, StudyHeat, StudyKind, StudyModel, StudyOutcome, kind_row, seepage::seepage, study_problems};
+use super::{Study, StudyBody, StudyFault, StudyHeat, StudyKind, StudyModel, StudyOutcome, equation::equation, kind_row, seepage::seepage, study_problems};
 use crate::PartMesh;
 use crate::analysis::{Cpu, Stop};
 
@@ -57,6 +57,7 @@ impl StudyDesk {
         match study.kind {
             StudyKind::Heat => open(&self.heat).answer(&study, &model, &Cpu, &stop),
             StudyKind::Seepage => seepage(&mut open(&self.heat), self.bytes / 2, &study, &model, &Cpu, &stop),
+            StudyKind::Equation => equation(&mut open(&self.heat), &study, &model, &Cpu, &stop),
             _ => Err(StudyFault::one(format!("The app cannot work out a study of {} yet.", row.word))),
         }
     }

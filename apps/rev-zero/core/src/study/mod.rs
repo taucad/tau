@@ -6,6 +6,7 @@
 //! [`keep`] finds what has to be solved for it and what is there already.
 
 mod desk;
+mod equation;
 mod heat;
 mod json;
 mod keep;

@@ -24,6 +24,8 @@ nonisolated struct FieldPlan: Sendable {
         var a: Float
         var b: Float
         var isSwapped: Bool
+        /// What there is goes to the graphics processor after this one.
+        var isBreak: Bool
     }
 
     /// At each point: three for how a solid moves, one for heat, charge and the like.
@@ -127,20 +129,35 @@ actor FieldRunner {
         while first > 0 {
             let count = try await next(progress)
             guard count > 0 else { break }
-            guard let commands = queue.makeCommandBuffer(), let encoder = commands.makeComputeCommandEncoder() else { throw FieldError.noGraphics }
-            encoder.setThreadgroupMemoryLength(Self.group * MemoryLayout<SIMD2<Float>>.stride, index: 0)
-            for _ in 0..<count {
-                for pass in plan.passes { encode(pass, in: encoder) }
+            var time = 0.0
+            for commands in try await hand(count) {
+                if let error = commands.error { throw FieldError.stopped(error.localizedDescription) }
+                time += commands.gpuEndTime - commands.gpuStartTime
             }
-            encoder.endEncoding()
-            await commands.run()
-            if let error = commands.error { throw FieldError.stopped(error.localizedDescription) }
             let now = tally.contents().load(as: FieldTally.self)
             progress = FieldProgress(
-                steps: Int(now.steps), missing: (Double(now.missing) / first).squareRoot(), time: commands.gpuEndTime - commands.gpuStartTime, count: count
+                steps: Int(now.steps), missing: (Double(now.missing) / first).squareRoot(), time: time, count: count
             )
         }
         return Data(bytes: answer.contents(), count: right.count)
+    }
+
+    /// Hands over so many steps, in as many pieces as the plan has breaks, and comes back when the last is done.
+    private func hand(_ count: Int) async throws -> [any MTLCommandBuffer] {
+        var pieces: [any MTLCommandBuffer] = []
+        var rest = (0..<count).flatMap { _ in plan.passes }[...]
+        while !rest.isEmpty {
+            let end = rest.firstIndex(where: \.isBreak).map { $0 + 1 } ?? rest.endIndex
+            guard let commands = queue.makeCommandBuffer(), let encoder = commands.makeComputeCommandEncoder() else { throw FieldError.noGraphics }
+            encoder.setThreadgroupMemoryLength(Self.group * MemoryLayout<SIMD2<Float>>.stride, index: 0)
+            for pass in rest[..<end] { encode(pass, in: encoder) }
+            encoder.endEncoding()
+            rest = rest[end...]
+            pieces.append(commands)
+            // They are done in the order in which they were handed over.
+            if rest.isEmpty { await commands.run() } else { commands.commit() }
+        }
+        return pieces
     }
 
     private func encode(_ pass: FieldPlan.Pass, in encoder: any MTLComputeCommandEncoder) {

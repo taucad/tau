@@ -33,7 +33,12 @@ pub struct FieldPass {
     pub a: f32,
     pub b: f32,
     pub is_swapped: bool,
+    /// Hand over what there is after this one, so that a long step lets the pictures on screen in between.
+    pub is_break: bool,
 }
+
+/// How many points the passes go over before a break. An M1 does some 300,000 in a thousandth of a second.
+const BREAK: usize = 1_000_000;
 
 #[derive(uniffi::Record)]
 pub struct FieldLists {
@@ -199,6 +204,7 @@ fn lists(plan: &Plan) -> Result<FieldLists, FieldProblem> {
         return Err(refused("no order of the passes is proved for these grids"));
     }
     let mut all = vec![];
+    let mut points = 0;
     passes(count, smooth, coarsest, |pass| {
         let steps = if pass.level + 1 == count { &plan.coarsest } else { &plan.smooth };
         let Step { keep, take } = steps.get(usize::from(pass.step)).copied().unwrap_or(Step { keep: 0.0, take: 0.0 });
@@ -207,7 +213,12 @@ fn lists(plan: &Plan) -> Result<FieldLists, FieldProblem> {
             Kernel::Turn => (keep, take),
             _ => (f32::from(pass.step), 0.0),
         };
-        all.push(FieldPass { kernel: pass.kernel as u8, level: pass.level, a, b, is_swapped: pass.is_swapped });
+        points += plan.levels.get(usize::from(pass.level)).map_or(0, |l| l.nodes);
+        let is_break = points >= BREAK;
+        if is_break {
+            points = 0;
+        }
+        all.push(FieldPass { kernel: pass.kernel as u8, level: pass.level, a, b, is_swapped: pass.is_swapped, is_break });
     });
     Ok(FieldLists { unknowns: values as u8, levels, passes: all })
 }

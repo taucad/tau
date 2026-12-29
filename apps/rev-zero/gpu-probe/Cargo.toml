@@ -1,9 +1,0 @@
-[workspace]
-[package]
-name = "gpu-check"
-version = "0.1.0"
-edition = "2024"
-[dependencies]
-rev-zero-analysis = { path = "../core/analysis" }
-uniffi = "0.33"
-thiserror = "2"

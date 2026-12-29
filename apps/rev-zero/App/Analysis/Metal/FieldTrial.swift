@@ -90,7 +90,7 @@ nonisolated extension FieldPlan {
                 )
             },
             passes: lists.passes.compactMap { pass in
-                Kernel(rawValue: pass.kernel).map { Pass(kernel: $0, level: Int(pass.level), a: pass.a, b: pass.b, isSwapped: pass.isSwapped) }
+                Kernel(rawValue: pass.kernel).map { Pass(kernel: $0, level: Int(pass.level), a: pass.a, b: pass.b, isSwapped: pass.isSwapped, isBreak: pass.isBreak) }
             }
         )
     }

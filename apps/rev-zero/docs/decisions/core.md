@@ -16,3 +16,13 @@ What a shell keeps: views, input, and what carries out an effect, such as the ne
 ## D301: The core compiles for every system in every change
 
 A Mac, Android and Windows, without Replicad, which needs a script engine for each. It is a check of a few minutes on Linux, so a call that only one system has is found on the day it is written. Two are needed and stand alone in `core/src/git/disk.rs`.
+
+## D302: Everything a person can do is in one list, and every door leads to it
+
+`Act` in `core/src/protocol/action.rs` has each thing a person can do, with its name, its menu, its key and how it stands now: offered, off with a reason, or not there. The menu bar and its keys on a Mac and an iPad are drawn from it, and a button, a tooltip or a spoken word for the same thing asks it too. Before, each screen decided for itself when its button was off, and none could say why.
+
+Proved for every state: a key does one thing and never one of the system's; what is offered can be done; a reason that is given is true; only the device decides whether something is there at all, so a menu keeps its shape; and work can always be stopped and the room always left.
+
+## D303: How a thing opens goes by the room there is, and choices open at their button
+
+`opens_as` in `core/src/protocol/opens.rs`. The owner tried the iPad app on a Mac, where the plus button opened a sheet in the middle of the window. Things to do are the system's menu, a short choice is a card at its button, and a list with pages is one too wherever a panel would stand beside the model. A place of its own, such as the settings, has a window where the system keeps windows for that. Proved: no choice takes the screen of a wide window, a card is never put where it does not fit, and a window that grows never turns a card into a sheet.

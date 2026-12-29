@@ -24,6 +24,7 @@ mod protocol;
 #[path = "../../src/reuse.rs"]
 mod reuse;
 
+mod action;
 mod adjust;
 #[cfg(feature = "agents")]
 mod agents;
@@ -53,6 +54,7 @@ mod measure_proofs;
 mod memory;
 mod merging;
 mod offer;
+mod opens;
 mod partners;
 mod question;
 mod model_memory;

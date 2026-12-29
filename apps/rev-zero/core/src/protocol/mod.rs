@@ -8,6 +8,7 @@
 //!
 //! Each family of rules has its own file here, and its proofs a file of the same name in `proofs/src/`.
 
+mod action;
 mod adjust;
 mod agents;
 mod away;
@@ -33,6 +34,7 @@ mod send;
 mod memory;
 mod merging;
 mod offer;
+mod opens;
 mod partners;
 mod question;
 mod model_memory;
@@ -55,6 +57,7 @@ mod talk;
 mod turns;
 mod visit;
 
+pub use action::*;
 pub use adjust::*;
 pub use agents::*;
 pub use away::*;
@@ -80,6 +83,7 @@ pub use send::*;
 pub use memory::*;
 pub use merging::*;
 pub use offer::*;
+pub use opens::*;
 pub use partners::*;
 pub use question::*;
 pub use model_memory::*;

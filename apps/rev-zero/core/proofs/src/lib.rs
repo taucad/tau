@@ -13,8 +13,6 @@
 #![cfg(kani)]
 #![allow(dead_code)]
 
-#[path = "../../examples/physics/verdict.rs"]
-mod verdict;
 #[path = "../../src/cubes.rs"]
 mod cubes;
 #[path = "../../src/lines.rs"]
@@ -23,6 +21,8 @@ mod lines;
 mod measure;
 #[path = "../../src/protocol/mod.rs"]
 mod protocol;
+#[path = "../../examples/physics/verdict.rs"]
+mod verdict;
 #[path = "../../src/reuse.rs"]
 mod reuse;
 

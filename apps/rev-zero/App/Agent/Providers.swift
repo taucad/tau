@@ -29,6 +29,8 @@ nonisolated struct Capacity: Sendable {
 /// What a request is about, for Tau's records.
 nonisolated struct RequestOrigin: Sendable {
     var project: UUID?
+    /// The number of the agent that asks. `0` is the project's own conversation.
+    var agent: UInt32 = 0
     var kernel: String
 }
 
@@ -69,7 +71,7 @@ final class HostedProvider: AssistantProvider {
         for attempt in 0... {
             let token = try await account.accessToken()
             do {
-                return try await Gateway.reply(to: body, token: token, project: work.project, kernel: work.kernel, onText: onText)
+                return try await Gateway.reply(to: body, token: token, for: work, onText: onText)
             } catch GatewayError.status(401, _) where attempt == 0 {
                 account.reject(token)
             }

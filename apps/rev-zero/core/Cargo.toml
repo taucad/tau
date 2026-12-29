@@ -48,6 +48,10 @@ rev-zero-replicad = { path = "replicad", optional = true }
 # MuJoCo, which works out how things move, fall and bend (D324).
 rev-zero-physics = { path = "physics", optional = true }
 
+[[example]]
+name = "scripts"
+required-features = ["replicad"]
+
 [features]
 # Replicad in TypeScript. Off until the owner has tried it (charter D24).
 replicad = ["dep:rev-zero-replicad"]

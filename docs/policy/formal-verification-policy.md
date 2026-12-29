@@ -246,13 +246,14 @@ Harnesses sit in the crate (`src/proofs.rs` under `#[cfg(kani)]`) or in a proofs
 
 Each `Cargo.toml` has a `proofs.json` beside it, which `pnpm nx run scripts:validate-proofs` checks on every pull request:
 
-| Key         | Meaning                                                                      | What is checked                                                         |
-| ----------- | ---------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| `kani`      | Folder where `cargo kani` runs, from the crate                               | It holds harnesses, and a workflow runs `cargo kani` there              |
-| `lean`      | Folder of the Lean model the crate is generated from or compared with        | It has an `expected.json`, so `formal:lean` checks it                   |
-| `open`      | What is not proved yet, and what checks it until then                        | It is not empty                                                         |
-| `none`      | Why there is nothing to prove: a build tool, a harness, a comparison program | It is not empty and stands alone                                        |
-| `unitTests` | How many `#[test]` functions the crate still has; absent means 0             | The crate has exactly that many. Lower it when one goes, never raise it |
+| Key           | Meaning                                                                            | What is checked                                                                                                   |
+| ------------- | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `kani`        | Folder where `cargo kani` runs, from the crate                                     | It holds harnesses, and a workflow step runs `cargo kani` there                                                   |
+| `lean`        | Folder of the Lean model the crate is generated from or compared with              | `formal:lean` finds it: below a project's `specs/`, with `lean-toolchain` and a `lean` section in `expected.json` |
+| `open`        | What is not proved yet, and what checks it until then                              | It is not empty                                                                                                   |
+| `none`        | Why there is nothing to prove: a build tool, a harness, a comparison program       | It is not empty and stands alone                                                                                  |
+| `unitTests`   | How many `#[test]` functions the crate still has; absent means 0                   | The crate has exactly that many. Lower it when one goes. A reviewer refuses a change that raises it               |
+| `conformance` | List of files whose `#[test]` functions replay a model or compare with its goldens | Each holds a test of this crate. They are not counted as unit tests                                               |
 
 A crate may have `kani` or `lean` and also `open`, for the part they do not reach. A new crate starts with `kani` or `lean`, not with `open` alone.
 

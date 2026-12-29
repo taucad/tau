@@ -88,6 +88,15 @@ nonisolated struct Example: Identifiable, Hashable, Sendable {
             Example("rope-on-a-bollard", "Rope on a bollard", "sailboat", "One turn holds a boat with a light hand", is: "a boat tied to a mooring post", entry: "rope-on-a-bollard.usda"),
             Example("catapult", "Catapult", "arrow.up.right", "A stretched cord throws a ball", is: "a catapult that throws a ball", entry: "catapult.usda"),
         ]),
+        Group(name: "Mechanisms", detail: "Hinges, motors, screws and linkages, with their real weights and forces.", examples: [
+            Example("drawer-box", "Box with a drawer", "archivebox", "A lid that stops when it is open, and a drawer that does not fall out", is: "a wooden box with a lid and a drawer", entry: "drawer-box.usda"),
+            Example("soft-lid", "Soft-closing chest", "shippingbox", "A damper lets the lid down slowly", is: "a chest whose lid closes softly", entry: "soft-lid.usda"),
+            Example("ball-head", "Camera on a ball head", "camera", "It leans every way, as far as its rim lets it", is: "a ball head that holds a camera", entry: "ball-head.usda"),
+            Example("cup-lift", "Arm that lifts a cup", "cup.and.saucer", "Two motors, and fingers that hold by friction", is: "a robotic arm that picks up a cup", entry: "cup-lift.usda"),
+            Example("scissor-lift", "Scissor lift", "arrow.up.and.down", "A cable pulls, and crossed arms raise the platform", is: "a lifting platform on crossed arms", entry: "scissor-lift.usda"),
+            Example("screw-jack", "Screw jack", "arrow.up.to.line", "One turn of the nut lifts it by 4 mm", is: "a jack that lifts with a screw", entry: "screw-jack.usda"),
+            Example("breakaway-clip", "Breakaway clip", "link", "It lets go at 25 newtons", is: "a safety clip of a neck strap that lets go", entry: "breakaway-clip.usda"),
+        ]),
     ]
 
     @concurrent func files() async -> [ProjectFile]? { folder.flatMap { try? ProjectStore.modelFiles(in: $0) } }

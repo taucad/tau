@@ -518,7 +518,11 @@ impl Writer<'_> {
             let name = escaped(&tie.name);
             match &tie.hold {
                 Hold::Follow { joint, leader, ratio } => {
-                    let [own, other] = [joint, leader].map(|joint| escaped(&self.world.joints[*joint].name));
+                    // The solver takes how firm it can be from the sum of both joints, without the ratio. So the one that goes
+                    // further is written as the one that follows. Else the thread of a screw is far too soft to lift.
+                    let (own, other, ratio) =
+                        if *ratio != 0.0 && ratio.abs() < 1.0 { (leader, joint, 1.0 / ratio) } else { (joint, leader, *ratio) };
+                    let [own, other] = [own, other].map(|joint| escaped(&self.world.joints[*joint].name));
                     lines.push(format!(
                         "<joint name=\"{name}\" joint1=\"{own}\" joint2=\"{other}\" polycoef=\"0 {ratio} 0 0 0\"/>"
                     ));

@@ -5,10 +5,7 @@
   "held": [
     {
       "how": "film",
-      "amount": [
-        25,
-        20
-      ]
+      "amount": [25, 20]
     }
   ],
   "loads": {

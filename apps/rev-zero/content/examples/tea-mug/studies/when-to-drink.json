@@ -17,18 +17,12 @@
     {
       "how": "film",
       "on": "Mug",
-      "amount": [
-        22,
-        10
-      ]
+      "amount": [22, 10]
     },
     {
       "how": "film",
       "on": "Tea",
-      "amount": [
-        22,
-        60
-      ]
+      "amount": [22, 60]
     }
   ],
   "expect": {

@@ -74,7 +74,7 @@ pub fn hollows(parts: &[Mesh], open: &[Mesh], side: f64) -> Result<(Vec<Hollow>,
         return Err(Refusal::Empty);
     }
     size.sort_by(f64::total_cmp);
-    // A mouth is no wider than this, and a ball twice as wide as it still fits.
+    // A mouth is no wider than this, and a ball that is wider still fits.
     let room = size[1] + 3.0 * side;
     let grid = Grid::round(low.map(|v| v - room), high.map(|v| v + room), side)?;
     if grid.cells.iter().map(|n| u64::from(*n)).product::<u64>() > MOST {
@@ -300,7 +300,7 @@ impl Air {
             faces.iter().map(place).for_each(|at| (0..3).for_each(|x| middle[x] += at[x] / many));
             let far = |at: [f64; 3]| (0..3).map(|x| (at[x] - middle[x]).powi(2)).sum::<f64>().sqrt();
             let widest = faces.iter().map(|face| far(place(face))).fold(0.0, f64::max);
-            let radius = (2.0 * (area / PI).sqrt()).max(1.3 * widest).max(3.0 * side).min(room);
+            let radius = (1.6 * (area / PI).sqrt()).max(1.3 * widest).max(3.0 * side).min(room);
             let first = all.len();
             for (cube, ..) in &faces {
                 if owner[*cube as usize] == 0 && far(self.middle(*cube)) <= radius {
@@ -431,27 +431,13 @@ impl Air {
     }
 
     fn part(&self, owner: &mut [u32], round: &[Option<u32>; 8]) -> bool {
-        let places: [[u8; 3]; 8] = std::array::from_fn(|c| crate::rules::corner(c).map(|v| v as u8));
-        let mut group: [usize; 8] = std::array::from_fn(|c| c);
-        for _ in 0..3 {
-            for a in 0..8 {
-                for b in 0..8 {
-                    let apart: u8 = (0..3).map(|x| places[a][x].abs_diff(places[b][x])).sum();
-                    if apart == 1 && round[a].is_some() && round[b].is_some() {
-                        let least = group[a].min(group[b]);
-                        (group[a], group[b]) = (least, least);
-                    }
-                }
-            }
-        }
-        let holds = |g: usize| (0..8).filter(|c| group[*c] == g).filter_map(|c| round[c]).map(|cube| self.air[cube as usize]).sum::<f32>();
-        let Some(best) = (0..8).max_by(|a, b| holds(*a).total_cmp(&holds(*b))) else { return false };
+        // In parts of a thousand, and never nothing for a cube that is there.
+        let holds = round.map(|cube| cube.map_or(0, |cube| 1 + (1e3 * self.air[cube as usize]) as u32));
+        let stays = crate::rules::together(holds);
         let mut has_changed = false;
-        for c in (0..8).filter(|c| group[*c] != best) {
-            if let Some(cube) = round[c] {
-                owner[cube as usize] = u32::MAX;
-                has_changed = true;
-            }
+        for cube in (0..8).filter(|c| !stays[*c]).filter_map(|c| round[c]) {
+            owner[cube as usize] = u32::MAX;
+            has_changed = true;
         }
         has_changed
     }

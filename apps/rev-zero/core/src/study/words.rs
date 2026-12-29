@@ -263,6 +263,8 @@ pub(crate) const MEASURES: &[Measure] = &[
     measure("mass", StudyUnit::Gram, "what it weighs"),
     measure("buckles", StudyUnit::Times, "at how many times the load it gives way sideways"),
     measure("lowest_tone", StudyUnit::Hertz, "the lowest tone it rings at"),
+    measure("second_tone", StudyUnit::Hertz, "the next one above it"),
+    measure("third_tone", StudyUnit::Hertz, "the one above that"),
     measure("hottest", StudyUnit::Celsius, "the highest temperature in it"),
     measure("coldest", StudyUnit::Celsius, "the lowest temperature in it"),
     measure("frozen", StudyUnit::Times, "the share of the water in it that is ice; 1 is all of it"),
@@ -288,6 +290,8 @@ const SOLID_OR_WARM: &[StudyHold] =
     &[StudyHold::Fixed, StudyHold::Slides, StudyHold::Temperature, StudyHold::Film, StudyHold::Radiates, StudyHold::Starts];
 const PULLS_OR_WARMTH: &[StudyCause] = &[StudyCause::Push, StudyCause::Pressure, StudyCause::Twist, StudyCause::Gravity, StudyCause::Spin, StudyCause::Warmth];
 const PULLS: &[StudyCause] = &[StudyCause::Push, StudyCause::Pressure, StudyCause::Twist, StudyCause::Gravity, StudyCause::Spin];
+
+const RINGING: &[&str] = &["lowest_tone", "second_tone", "third_tone"];
 
 const fn kind(
     kind: StudyKind,
@@ -318,9 +322,9 @@ pub(crate) const KINDS: &[KindRow] = &[
         &["safety", "bend", "stress", "mass", "hottest", "coldest"],
         "how far it bends, how hard it is stressed, and whether it holds, also when parts of it are warmer than others",
     )),
-    kind(StudyKind::Buckling, "buckling", false, SOLID, PULLS, &["buckles"], "when a slender part gives way sideways"),
-    kind(StudyKind::Tones, "tones", false, SOLID, &[], &["lowest_tone"], "the tones it rings at"),
-    kind(StudyKind::Sound, "sound", false, &[StudyHold::Open], &[], &["lowest_tone"], "the tones of the air inside it"),
+    ready(kind(StudyKind::Buckling, "buckling", false, SOLID, PULLS, &["buckles"], "when a slender part gives way sideways")),
+    ready(kind(StudyKind::Tones, "tones", false, SOLID, &[], RINGING, "the tones it rings at")),
+    ready(kind(StudyKind::Sound, "sound", false, &[StudyHold::Open], &[], RINGING, "the tones of the air inside it")),
     ready(kind(
         StudyKind::Heat,
         "heat",

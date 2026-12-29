@@ -112,3 +112,39 @@ pub fn spans(from: f64, to: f64, line: f64) -> bool {
 pub fn is_odd(crossed: usize) -> bool {
     crossed % 2 == 1
 }
+
+/// Air that dies out within so many swings, times 2 pi, does not ring.
+pub const RINGS: f64 = 3.0;
+/// And under this it does so for a moment only.
+pub const RINGS_LONG: f64 = 10.0;
+
+/// How a tone of the air in a hollow is heard.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Heard {
+    Not,
+    /// For a moment, as in a bowl.
+    Fades,
+    Rings,
+}
+
+/// `lasts` is `None` when nothing goes out of the hollow. A number that is none is not heard.
+pub fn heard(lasts: Option<f64>) -> Heard {
+    match lasts {
+        None => Heard::Rings,
+        Some(lasts) if lasts >= RINGS_LONG => Heard::Rings,
+        Some(lasts) if lasts >= RINGS => Heard::Fades,
+        Some(_) => Heard::Not,
+    }
+}
+
+/// Whether there is room for a grid with cubes half as large, of which there are eight times as many.
+pub fn has_room_for_finer(needs: u64, room: u64) -> bool {
+    needs.checked_mul(8).is_some_and(|needs| needs <= room)
+}
+
+/// Whether the last grid will do for tones, or ways to give way. Both of the last two grids have to show as many, `before`
+/// and `now`, and the lowest may still be off by `enough`. Where none is found, a thin part may be hidden from coarse
+/// grids, so it takes `grids` enough to believe that.
+pub fn is_settled(before: Option<usize>, now: usize, lowest: Option<f64>, enough: f64, grids: usize) -> bool {
+    before == Some(now) && if now == 0 { grids >= 3 } else { lowest.is_some_and(|off| off <= enough) }
+}

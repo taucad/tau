@@ -200,8 +200,8 @@ final class AgentSession {
             start(Request(words: message.words, pictures: message.pictures, answers: question, isForAssistant: question != nil))
             return true
         }
-        if let refusal = Refusals.reason(for: message.words) {
-            objection = refusal.plain
+        if let refusal = refusalOfRequest(words: message.words) {
+            objection = refusalWords(refusal: refusal)
             return false
         }
         if follow(.sent) == .wait { waiting.append(message) }
@@ -601,9 +601,9 @@ final class AgentSession {
         guard !isWorking, !isPaused else { return }
         if let id = self.document?.id { app.notices.goesOn(id) }
         // Before anything else reads it, on the device or outside.
-        if let refusal = Refusals.reason(for: request.words) {
+        if let refusal = refusalOfRequest(words: request.words) {
             dismiss()
-            problem = refusal.plain
+            problem = refusalWords(refusal: refusal)
             return
         }
         isWorking = true
@@ -651,13 +651,15 @@ final class AgentSession {
             progress = isDone ? "" : "Thinking"
             if !isDone, !isGoingOn, !Task.isCancelled { findProject(for: request) }
             let pack = app.content.pack
+            let (design, isNewKernel) = (app.design(in: self.document).rule, app.awaitsKernel(in: self.document))
             // Beside the choice of a model, so that the two wait once. A picture has to be understood, which the words
             // do not show.
-            let kernel = !isDone && !isGoingOn && request.pictures.isEmpty && app.awaitsKernel(in: self.document) ? Task { await KernelChoice.making(of: request.words, measurements: app.measurements) } : nil
+            let kernel = !isDone && !isGoingOn && request.pictures.isEmpty && isNewKernel && designLeavesKernelOpen(design: design) ? Task { await KernelChoice.making(of: request.words, measurements: app.measurements) } : nil
             let isAuto = app.models.choice(pack, in: own) == nil && request.standIn == nil
             let demand = (isAuto || app.team(in: self.document) == .auto) && !isDone && !isGoingOn ? await Router.demand(of: request.words, pictures: request.pictures.count, in: self.document, measurements: app.measurements) : .standard
             var pick = request.standIn.map { ModelPick(model: $0, effort: app.models.effort(in: pack, for: $0, of: own)) } ?? app.models.pick(for: demand, pack, in: own)
-            making = await kernel?.value ?? .either
+            let likely = await kernel?.value ?? .either
+            making = isNewKernel ? makingFor(design: design, likely: likely) : .either
             // After what the assistant waits for, so that this does not hold it up.
             if !isDone, isNew, !request.isForAssistant, request.pictures.isEmpty { findExample(for: request.words) }
             do {
@@ -832,7 +834,7 @@ final class AgentSession {
     /// `nil` for a hyphen, which says that nothing new is asked for, and for what cannot be a name.
     private static func name(in answer: String) -> String? {
         let name = answer.trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: "-–—.*`\"“”")))
-        guard !name.isEmpty, name.count <= 48, !name.contains(where: \.isNewline), Refusals.reason(for: name) == nil else { return nil }
+        guard !name.isEmpty, name.count <= 48, !name.contains(where: \.isNewline), refusalOfRequest(words: name) == nil else { return nil }
         return name
     }
 
@@ -1333,7 +1335,7 @@ final class AgentSession {
             ) { [weak self] text in self?.write(text) }
         }
         return try await send(
-            Self.with(added, messages), to: pick, as: system(pack, pack.instructions + [AgentRole.coordinator.brief(in: AgentTopology.solo.rules)]),
+            Self.with(added, messages), to: pick, as: system(pack, pack.instructions + [roleBrief(topology: AgentTopology.solo.rules, role: AgentRole.coordinator.rawValue)]),
             with: .array(tools.map(\.definition) + TeamTool.alone)
         ) { [weak self] text in self?.write(text) }
     }
@@ -1372,7 +1374,7 @@ final class AgentSession {
         case .thread, .worker, .helper: self.document.map { document in
             // A helper writes no model.
             let brief = member.role != .helper ? app.kernelBrief(in: self).map { "\n\($0)" } ?? "" : ""
-            return "<model_now>\n\(document.summary(withSource: true))\(brief)\n</model_now>"
+            return "<model_now>\n\(document.summary(withSource: true))\(brief)\n\(app.designBrief(in: self))\n</model_now>"
         }
         }
         var blocks: [JSONValue] = screen.map { [["type": "text", "text": .string($0)]] } ?? []
@@ -1414,7 +1416,7 @@ final class AgentSession {
         let named = isLead ? "lead" : role == .thread ? "workingThread" : role.name
         let own = pack.roles?[named] ?? pack.roles?[role.name]
         var words = (own?.blocks ?? []).filter(pack.instructions.indices.contains).map { pack.instructions[$0] }
-        words.append(role.brief(in: topology))
+        words.append(roleBrief(topology: topology, role: role.rawValue))
         words += own?.words ?? []
         if role != .coordinator { return words + [pack.teams?["tasks"]].compactMap(\.self) }
         let team = AgentTopology.allCases.first { $0.rules == topology }
@@ -1446,7 +1448,7 @@ final class AgentSession {
     }
 
     /// First what every request has, in the same words every time, so the provider's prompt cache holds. Then what only
-    /// one kernel needs, without the kernel that was decided against.
+    /// one kernel needs, without the kernel that was decided against, and what the project is designed for.
     ///
     /// The provider takes four cache marks at most: these two, the one after a project's context, and the newest message.
     private func instructions(_ pack: ContentPack, _ words: [String], for tools: [AgentTool]) -> [JSONValue] {
@@ -1465,10 +1467,14 @@ final class AgentSession {
         case .exact: [.lookUpLibrary]
         }
         let ofOneKernel = [AgentTool.lookUpLibrary, .writeExactModel].filter(tools.contains)
+        let design = pack.designs?[app.design(in: self.document).rawValue]
+        // The rules are of no use to who cannot write a model.
+        let writes = tools.contains { [.writeModel, .writeExactModel, .writeAssembly].contains($0) }
+        let goal = [design?.aim, writes ? design?.rules : nil].compactMap(\.self)
         func guides(_ tools: [AgentTool]) -> [String] { tools.compactMap { pack.guides?[$0.rawValue] } }
         let parts = [
             words + guides(tools.filter { !ofOneKernel.contains($0) }),
-            guides(ofOneKernel.filter { !unneeded.contains($0) }),
+            guides(ofOneKernel.filter { !unneeded.contains($0) }) + goal,
         ]
         return parts.filter { !$0.isEmpty }.map {
             ["type": "text", "text": .string($0.joined(separator: "\n\n")), "cache_control": ["type": "ephemeral"]]

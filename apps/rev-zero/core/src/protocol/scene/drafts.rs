@@ -1,4 +1,6 @@
 //! What the person's hand is on: a value that is not an event yet.
+//!
+//! Proved in `proofs/src/scene/commit.rs`.
 
 use super::list::List;
 use super::types::*;

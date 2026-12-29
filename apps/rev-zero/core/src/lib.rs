@@ -17,6 +17,9 @@
 //! UniFFI from the same exports.
 
 mod adjust;
+mod asking;
+mod books;
+mod briefs;
 mod bulk;
 mod circuit;
 mod codec;
@@ -38,9 +41,11 @@ mod memo;
 mod morph;
 mod mesh;
 mod modules;
+mod names;
 mod openrscad;
 mod outline;
 mod parts;
+mod printing;
 mod protocol;
 mod reads;
 #[cfg(feature = "replicad")]
@@ -52,8 +57,10 @@ mod saved;
 mod scene_build;
 mod scene_draw;
 mod scene_host;
+mod reply;
 mod scene_log;
 pub mod scene_view;
+mod sealing;
 mod shared;
 mod signing;
 pub mod solids;
@@ -61,10 +68,14 @@ mod source;
 mod spoken;
 mod store;
 mod study;
+mod talked;
+mod token_use;
+mod traffic;
 #[cfg(feature = "physics")]
 mod trial_host;
 mod usd;
 mod version;
+mod wire;
 pub mod world;
 
 /// How things move, fall and bend (D324).
@@ -75,6 +86,8 @@ pub use rev_zero_physics as physics;
 pub use rev_zero_analysis as analysis;
 
 pub use adjust::*;
+pub use asking::*;
+pub use briefs::*;
 pub use command::*;
 pub use engine::*;
 pub use features::*;
@@ -86,22 +99,29 @@ pub use listing::ListedPart;
 pub use measure::*;
 pub use mesh::PartMesh;
 pub use morph::{Passage, trace_passage};
+pub use names::*;
 pub use outline::{OutlineArgument, OutlineKind, OutlineNode};
 pub use parts::DisplayMode;
 pub use protocol::*;
 pub use reads::model_path;
 pub use refusal::*;
+pub use reply::*;
 pub use scene_build::*;
 pub use scene_host::*;
 pub use scene_log::*;
+pub use sealing::*;
 pub use shared::*;
 pub use signing::*;
 pub use source::{Parameter, ParameterChoice, ParameterControl, ParameterOverride};
 pub use spoken::*;
 pub use study::*;
 pub use repository::*;
+pub use talked::*;
+pub use token_use::*;
+pub use traffic::*;
 #[cfg(feature = "physics")]
 pub use trial_host::*;
 pub use version::*;
+pub use wire::*;
 
 uniffi::setup_scaffolding!();

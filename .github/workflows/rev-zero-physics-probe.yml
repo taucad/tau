@@ -1,0 +1,57 @@
+name: Rev0 physics probe
+
+# Temporary. Answers whether MuJoCo builds for an iPhone and runs in the simulator, and is removed before a pull request.
+on:
+  push:
+    branches: [claude/project-thread-h56bvp]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rev-zero-physics-probe
+  cancel-in-progress: true
+
+jobs:
+  probe:
+    runs-on: xcode-27
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: apps/rev-zero
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          sparse-checkout: apps/rev-zero
+      - run: |
+          command -v ninja || brew install ninja
+          command -v cmake || brew install cmake
+      # One after the other: both write the same source folder.
+      - name: Simulator
+        run: time scripts/build-physics.sh simulator
+      - name: Device
+        if: ${{ !cancelled() }}
+        run: time scripts/build-physics.sh device
+      - name: Link for both
+        if: ${{ !cancelled() }}
+        working-directory: apps/rev-zero/core/physics
+        run: |
+          for place in simulator device; do
+            sdk=iphoneos; triple=arm64-apple-ios26.0
+            [[ $place == device ]] || { sdk=iphonesimulator; triple=arm64-apple-ios26.0-simulator; }
+            xcrun --sdk $sdk clang -target $triple -O2 -Inative/$place/include -c probe.c -o probe-$place.o
+            xcrun --sdk $sdk clang++ -target $triple -Wl,-dead_strip probe-$place.o native/$place/lib/*.a -o probe-$place
+            strip -x probe-$place
+            ls -l native/$place/lib probe-$place
+            xcrun vtool -show-build probe-$place
+          done
+      - name: Run in the simulator
+        working-directory: apps/rev-zero/core/physics
+        run: |
+          phone="$(xcrun simctl list devices available --json | jq -r '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.name | startswith("iPhone"))][0].udid')"
+          xcrun simctl bootstatus "$phone" -b
+          xcrun simctl spawn "$phone" "$PWD/probe-simulator"
+      - name: What went wrong
+        if: failure()
+        run: tail -n 60 core/physics/native/*.log || true

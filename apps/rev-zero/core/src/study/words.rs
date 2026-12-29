@@ -157,6 +157,37 @@ pub enum StudyUnit {
 }
 
 impl StudyUnit {
+    /// In the order of their values. The compiler checks below that none is missing.
+    const ALL: &[Self] = &[
+        Self::Times,
+        Self::Millimetre,
+        Self::Newton,
+        Self::NewtonMillimetre,
+        Self::Megapascal,
+        Self::Pascal,
+        Self::Celsius,
+        Self::Kelvin,
+        Self::Watt,
+        Self::WattPerKelvin,
+        Self::WattPerSquareMetre,
+        Self::Hertz,
+        Self::Second,
+        Self::MetrePerSecond,
+        Self::Gram,
+        Self::Degree,
+        Self::Volt,
+        Self::VoltPerMillimetre,
+        Self::Ampere,
+        Self::AmperePerSquareMillimetre,
+        Self::Ohm,
+        Self::Picofarad,
+        Self::Tesla,
+    ];
+
+    pub(crate) fn signs() -> impl Iterator<Item = (Self, &'static str)> + Clone {
+        Self::ALL.iter().map(|unit| (*unit, unit.sign()))
+    }
+
     pub(crate) const fn sign(self) -> &'static str {
         match self {
             Self::Times => "×",
@@ -361,6 +392,12 @@ const _: () = {
         assert!(!CAUSES[at].units.is_empty() && CAUSES[at].units.len() <= 3, "a load has a size");
         at += 1;
     }
+    at = 0;
+    while at < StudyUnit::ALL.len() {
+        assert!(StudyUnit::ALL[at] as usize == at, "a unit is not in its place");
+        at += 1;
+    }
+    assert!(StudyUnit::Tesla as usize + 1 == StudyUnit::ALL.len());
     // A name that is one more than the last row would read past the table.
     assert!(StudyKind::Balance as usize + 1 == KINDS.len());
     assert!(StudyHold::Open as usize + 1 == HOLDS.len());

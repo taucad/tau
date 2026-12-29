@@ -16,7 +16,7 @@ use serde_json::{Map, Value, json};
 
 use super::{
     CAUSES, HOLDS, KINDS, MEASURES, Row, SIDES, Study, StudyBound, StudyCause, StudyFault, StudyHeld, StudyHold,
-    StudyLimit, StudyLoad, StudyMix, StudyPlace, StudyPortion, USUAL_ACCURACY, cause_row, checked, hold_row, kind_row,
+    StudyLimit, StudyLoad, StudyMix, StudyOwn, StudyPlace, StudyPortion, StudyUnit, USUAL_ACCURACY, cause_row, checked, hold_row, kind_row,
 };
 
 /// Raise it when an older app would misread what is written.
@@ -120,7 +120,7 @@ impl Reader<'_> {
 
     fn study(&mut self, value: &Value) -> Option<Study> {
         const FIELDS: &[&str] = &[
-            "study", "name", "of", "kind", "material", "held", "loads", "mixes", "expect", "accuracy", "grid", "seconds",
+            "study", "name", "of", "kind", "material", "held", "loads", "mixes", "own", "expect", "accuracy", "grid", "seconds",
             "pictures",
         ];
         let object = self.object(value, "A study", FIELDS)?;
@@ -143,12 +143,14 @@ impl Reader<'_> {
         let loads = loads.filter_map(|(name, value)| self.load(name, value)).collect();
         let mixes = self.named(object, "mixes").into_iter();
         let mixes = mixes.filter_map(|(name, value)| self.mix(name, value)).collect();
+        let own = self.named(object, "own").into_iter();
+        let own = own.filter_map(|(name, value)| self.own(name, value)).collect();
         let expect = self.named(object, "expect").into_iter();
         let expect = expect.flat_map(|(what, value)| self.limits(what, value)).collect();
         let pictures = self.list(object, "pictures").iter();
         let pictures = pictures.filter_map(|value| self.text(value, "Each of “pictures”")).collect();
         let accuracy = accuracy.unwrap_or(USUAL_ACCURACY);
-        Some(Study { name: name?, of, kind: kind?, material, held, loads, mixes, expect, accuracy, grid, seconds, pictures })
+        Some(Study { name: name?, of, kind: kind?, material, held, loads, mixes, own, expect, accuracy, grid, seconds, pictures })
     }
 
     fn held(&mut self, value: &Value, place: &str) -> Option<StudyHeld> {
@@ -216,6 +218,15 @@ impl Reader<'_> {
         Some(StudyMix { name: name.to_owned(), of: of.collect::<Option<_>>()? })
     }
 
+    fn own(&mut self, name: &str, value: &Value) -> Option<StudyOwn> {
+        let place = format!("The measure “{name}”");
+        let object = self.object(value, &place, &["unit", "from"])?;
+        let unit = self.needed(object, "unit", &place);
+        let unit = unit.and_then(|value| self.word(value, &format!("{place}: “unit”"), StudyUnit::signs()));
+        let from = self.needed(object, "from", &place).and_then(|value| self.text(value, &format!("{place}: “from”")));
+        Some(StudyOwn { name: name.to_owned(), unit: unit?, from: from? })
+    }
+
     fn limits(&mut self, what: &str, value: &Value) -> Vec<StudyLimit> {
         let place = format!("The limit of “{what}”");
         let Some(object) = self.object(value, &place, &["above", "below"]) else { return Vec::new() };
@@ -261,7 +272,7 @@ fn act(key: &str, word: &str, on: &StudyPlace, values: &[f64]) -> Value {
 
 fn written(study: &Study) -> Value {
     // Every field is named, so that a new one cannot be forgotten here.
-    let Study { name, of, kind, material, held, loads, mixes, expect, accuracy, grid, seconds, pictures } = study;
+    let Study { name, of, kind, material, held, loads, mixes, own, expect, accuracy, grid, seconds, pictures } = study;
     let mut out = Map::new();
     out.insert("study".into(), VERSION.into());
     out.insert("name".into(), name.as_str().into());
@@ -278,6 +289,8 @@ fn written(study: &Study) -> Value {
         (mix.name.clone(), Value::Object(of.collect()))
     });
     put("mixes", (!mixes.is_empty()).then(|| Value::Object(all.collect())));
+    let all = own.iter().map(|own| (own.name.clone(), json!({ "unit": own.unit.sign(), "from": own.from })));
+    put("own", (!own.is_empty()).then(|| Value::Object(all.collect())));
     let mut limits: Map<String, Value> = Map::new();
     for limit in expect {
         let bound = if limit.bound == StudyBound::Above { "above" } else { "below" };

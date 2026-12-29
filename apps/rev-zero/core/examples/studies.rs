@@ -29,7 +29,8 @@ struct Ready {
 
 impl Bar {
     fn divides(&self) -> bool {
-        self.study.held.iter().all(|held| held.how != StudyHold::Film)
+        // As if this bar buckled by the same equations. What counts here is which solves are asked for.
+        self.study.kind != StudyKind::Buckling && self.study.held.iter().all(|held| held.how != StudyHold::Film)
     }
 
     /// The load on each point, when the load is of this direction and size 1.
@@ -55,7 +56,14 @@ impl Bar {
                     _ => out[self.at(&self.study.loads[*index].on)] += along,
                 }
             }
-            StudySolve::Whole => {}
+            StudySolve::Whole { times } => {
+                out = self.pull(&StudySolve::Imposed, ready);
+                for (index, (load, times)) in self.study.loads.iter().zip(times).enumerate() {
+                    let direction = load.amount.iter().map(|value| value * times).collect();
+                    let own = self.pull(&StudySolve::Load { index, direction }, ready);
+                    out.iter_mut().zip(own).for_each(|(sum, own)| *sum += own);
+                }
+            }
         }
         out
     }
@@ -196,6 +204,7 @@ fn part(size: f64, ratio: f64) -> StudyPart {
         stuff: vec![StudyStuff { size, ratios: vec![ratio], density: 7.8 }],
         places: Vec::new(),
         judged_by: vec![235.0],
+        scripts: [0; 16],
         rest: [0; 16],
     }
 }
@@ -265,6 +274,7 @@ fn run() -> Result<bool, Error> {
                 bar.part.rest = [9; 16];
             }),
             ("A limit", StudyWork::Judge, [0, 0, 0, 0], |bar| bar.study.expect[0].value = 3.0),
+            ("A line of its own measure", StudyWork::Judge, [0, 0, 0, 0], |bar| bar.part.scripts = [1; 16]),
             ("Twice the books", StudyWork::Add, [0, 0, 0, 2], |bar| bar.study.loads[0].amount = vec![0.0, 0.0, -600.0]),
             ("Another mix", StudyWork::Add, [0, 0, 0, 2], |bar| bar.study.mixes[0].of[1].times = 0.5),
             ("Aluminium with the same Poisson's ratio", StudyWork::Add, [0, 0, 0, 2], |bar| bar.part.stuff[0].size = 69_000.0),
@@ -296,8 +306,20 @@ fn run() -> Result<bool, Error> {
             }),
         ],
     )?;
+    let leg = counted(
+        "A leg that buckles, where twice the load is not twice the answer",
+        &SHELF.replace("strength", "buckling").replace(r#""safety": { "above": 2 }, "bend": { "below": 0.5 }"#, r#""buckles": { "above": 3 }"#),
+        [1, 2, 0, 2],
+        &[
+            ("A limit", StudyWork::Judge, [0, 0, 0, 0], |bar| bar.study.expect[0].value = 4.0),
+            ("Another mix, and the other one stays", StudyWork::Solve, [0, 1, 0, 2], |bar| bar.study.mixes[0].of[1].times = 0.5),
+            ("Another name for a mix", StudyWork::Add, [0, 0, 0, 2], |bar| bar.study.mixes[1].name = "without the hand".into()),
+            ("Twice the books", StudyWork::Solve, [0, 2, 0, 2], |bar| bar.study.loads[0].amount = vec![0.0, 0.0, -600.0]),
+            ("Aluminium", StudyWork::Prepare, [1, 2, 0, 2], |bar| bar.part.stuff[0].size = 69_000.0),
+        ],
+    )?;
     let folder = std::env::args().nth(1).ok_or("Which folder has the studies?")?;
-    Ok(shelf & sink & round_trips(&folder)?)
+    Ok(shelf & sink & leg & round_trips(&folder)?)
 }
 
 fn main() -> ExitCode {

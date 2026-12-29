@@ -9,6 +9,7 @@ pub(super) const HELD: &str = "Held_";
 pub(super) const LOAD: &str = "Load_";
 pub(super) const MIX: &str = "Mix_";
 pub(super) const LIMIT: &str = "Limit_";
+pub(super) const OWN: &str = "Own_";
 
 pub(super) const NAME: &str = "tau:study:name";
 /// A relationship to the part, or its name as text when that is not a path.
@@ -33,6 +34,10 @@ pub(super) const SIDE: &str = "tau:study:on:side";
 
 pub(super) const LOADS: &str = "tau:study:loads";
 pub(super) const TIMES: &str = "tau:study:times";
+
+/// Of a measure of the project's own.
+pub(super) const UNIT: &str = "tau:study:unit";
+pub(super) const FROM: &str = "tau:study:from";
 
 pub(super) const ABOVE: &str = "tau:study:above";
 pub(super) const BELOW: &str = "tau:study:below";

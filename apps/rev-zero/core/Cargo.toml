@@ -46,6 +46,10 @@ thiserror = "2"
 uniffi = "0.33"
 rev-zero-replicad = { path = "replicad", optional = true }
 
+[[example]]
+name = "scripts"
+required-features = ["replicad"]
+
 [features]
 # Replicad in TypeScript. Off until the owner has tried it (charter D24).
 replicad = ["dep:rev-zero-replicad"]

@@ -10,6 +10,7 @@ mod keep;
 mod layer;
 mod names;
 mod outcome;
+mod script;
 mod words;
 
 use std::fmt;
@@ -18,7 +19,10 @@ pub use json::{study_from_json, study_schema, study_to_json};
 pub use keep::*;
 pub use layer::{study_from_usd, study_to_usd};
 pub use outcome::*;
+pub use script::*;
 pub use words::*;
+
+use crate::reads::model_path;
 
 /// How far off an answer may be when nobody says: 5%.
 pub const USUAL_ACCURACY: f64 = 0.05;
@@ -39,6 +43,8 @@ pub struct Study {
     pub loads: Vec<StudyLoad>,
     /// Which loads act together. Without any, all of them do.
     pub mixes: Vec<StudyMix>,
+    /// Measures of the project's own. A limit can be put on them, too.
+    pub own: Vec<StudyOwn>,
     pub expect: Vec<StudyLimit>,
     /// How far off the answer may be, as a share. 0.05 is 5%.
     pub accuracy: f64,
@@ -113,6 +119,15 @@ pub struct StudyPortion {
     pub times: f64,
 }
 
+/// A measure that a script of the project works out from a result.
+#[derive(uniffi::Record, Clone, Debug, PartialEq)]
+pub struct StudyOwn {
+    pub name: String,
+    pub unit: StudyUnit,
+    /// The script's path from the project's root.
+    pub from: String,
+}
+
 /// What the answer should be.
 #[derive(uniffi::Record, Clone, Debug, PartialEq)]
 pub struct StudyLimit {
@@ -161,6 +176,7 @@ pub fn study_problems(study: &Study) -> Vec<String> {
         ("ways to hold it", study.held.len()),
         ("loads", study.loads.len()),
         ("mixes", study.mixes.len()),
+        ("measures of its own", study.own.len()),
         ("limits", study.expect.len()),
         ("pictures", study.pictures.len()),
     ] {
@@ -187,7 +203,7 @@ pub fn study_problems(study: &Study) -> Vec<String> {
         let row = cause_row(load.what);
         let name = format!("load “{}”", load.name);
         let allowed = || kind.causes.iter().map(|cause| cause_row(*cause).word).collect::<Vec<_>>().join(", ");
-        check(is_name(&load.name), &|| format!("StudyLoad {} needs a name on one line.", index + 1));
+        check(is_name(&load.name), &|| format!("Load {} needs a name on one line.", index + 1));
         check(!study.loads[..index].iter().any(|other| other.name == load.name), &|| {
             format!("Two loads are called “{}”.", load.name)
         });
@@ -212,9 +228,21 @@ pub fn study_problems(study: &Study) -> Vec<String> {
             check(portion.times.is_finite(), &|| format!("The mix “{}” needs a number for “{}”.", mix.name, portion.load));
         }
     }
+    for (index, own) in study.own.iter().enumerate() {
+        check(is_name(&own.name), &|| format!("Measure {} needs a name on one line.", index + 1));
+        // A word has one meaning and one unit, in every study.
+        let is_taken = study_measure_unit(own.name.clone()).is_some() || study.own[..index].iter().any(|it| it.name == own.name);
+        check(!is_taken, &|| format!("There is a measure “{}” already. Give this one another name.", own.name));
+        check(model_path(own.from.clone()).is_some_and(|path| path == own.from && path.ends_with(".ts")), &|| {
+            format!("The measure “{}” is from a script, such as studies/shelf.ts, and not from “{}”.", own.name, own.from)
+        });
+    }
     for (index, limit) in study.expect.iter().enumerate() {
-        check(kind.measures.contains(&limit.what.as_str()), &|| {
-            wrong_word("expect", &limit.what, kind.word, &kind.measures.join(", "))
+        let is_own = study.own.iter().any(|own| own.name == limit.what);
+        check(is_own || kind.measures.contains(&limit.what.as_str()), &|| {
+            let own = study.own.iter().map(|own| own.name.as_str());
+            let all: Vec<&str> = kind.measures.iter().copied().chain(own).collect();
+            wrong_word("expect", &limit.what, kind.word, &all.join(", "))
         });
         let is_repeated = |other: &StudyLimit| other.what == limit.what && other.bound == limit.bound;
         check(!study.expect[..index].iter().any(is_repeated), &|| {

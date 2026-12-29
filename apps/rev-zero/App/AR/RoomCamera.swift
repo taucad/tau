@@ -248,11 +248,8 @@ final class RoomCamera {
         return probes.filter { $0.environmentTexture != nil }.min { distance($0) < distance($1) }?.environmentTexture
     }
 
-    /// Light the model more than that picture does, in powers of two.
-    func brighten(by exposure: Float) {
-        guard abs(stage.exposure - exposure) > 0.01 else { return }
-        stage.exposure = exposure
-    }
+    /// The person's own setting for the light on the model, in powers of two.
+    func brighten(by own: Double) { stage.brightness = own }
 
     /// What the person sees, with the model in it.
     func picture() async -> UIImage? { await stage.picture() }
@@ -262,8 +259,8 @@ final class RoomCamera {
 protocol RoomStage: AnyObject {
     var view: UIView { get }
     var session: ARSession { get }
-    /// How much brighter than its surroundings the model is lit, in powers of two.
-    var exposure: Float { get set }
+    /// How much brighter than the room says the person wants the model, in powers of two.
+    var brightness: Double { get set }
     /// `onFrame` runs before every picture is drawn, with the seconds since the last.
     func start(onFrame: @escaping (TimeInterval) -> Void, moment: @escaping () -> RoomMoment, report: @escaping (RoomReport) -> Void)
     func stop()
@@ -349,7 +346,7 @@ final class RoomCamera {
     func pin(at point: SIMD3<Float>, onMove: @escaping (simd_float4x4) -> Void) { self.onMove = onMove }
     func picture() async -> UIImage? { await screen?.image() }
     func surroundings(of point: SIMD3<Float>) -> (any MTLTexture)? { nil }
-    func brighten(by exposure: Float) {}
+    func brighten(by own: Double) { around?.brightness = own }
 
     var middle: CGPoint { CGPoint(x: size.width / 2, y: (size.height - bottomInset) / 2) }
     var sight: Sight? { Sight(origin: .zero, forward: Self.forward, up: Self.up, reach: 0.24, rise: tan(Self.angle / 2)) }

@@ -429,7 +429,6 @@ final class Room {
         guard sinceGlance >= 0.5 else { return }
         sinceGlance = 0
         if let picture = camera.surroundings(of: foot) { light.look(at: picture) }
-        camera.brighten(by: light.exposure)
     }
 
     /// Is there a surface to stand on, and is it where the model stands?

@@ -1,20 +1,7 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-29T09:25:05.843Z",
+  "updatedAt": "2026-12-29T09:26:46.266Z",
   "ingested": [
-    {
-      "run": 49505915020,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-3727",
-      "sha": "361e3d253d0d781840d94245a43e5b0af37550ac",
-      "at": "2026-12-15T09:26:43Z",
-      "conclusion": "cancelled",
-      "artifacts": 13,
-      "counted": 27134,
-      "replayed": 0,
-      "rejected": 0
-    },
     {
       "run": 49506673079,
       "attempt": 1,
@@ -17164,6 +17151,19 @@
       "lineage": "pr-4290",
       "sha": "eb95e16667bd56eae045911cc76a77eb83b53a77",
       "at": "2026-12-29T08:36:16Z",
+      "conclusion": "success",
+      "artifacts": 0,
+      "counted": 0,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 52487119899,
+      "attempt": 1,
+      "event": "merge_group",
+      "lineage": "pr-4297",
+      "sha": "ab7b5d6ba7486e30b481996d9e3de7f3206704a9",
+      "at": "2026-12-29T09:25:05Z",
       "conclusion": "success",
       "artifacts": 0,
       "counted": 0,
@@ -148418,7 +148418,6 @@
     }
   },
   "shadowTimedRuns": [
-    50927468369,
     50929544065,
     50932252562,
     50932740480,
@@ -148817,6 +148816,7 @@
     52480112115,
     52481100384,
     52481432221,
+    52487119899,
     52488799517
   ],
   "quarantineTracks": {

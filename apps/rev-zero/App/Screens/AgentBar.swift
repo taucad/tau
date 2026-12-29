@@ -273,6 +273,8 @@ struct AgentBar: View {
         if let problem = app.dictation.problem(for: nil) ?? app.conversation.problem { return .init(text: problem, isProblem: true) }
         // The rest is about a request that is over.
         guard !app.agent.isWorking else { return nil }
+        // Nothing went wrong, and the button beside it says what to do. A tap says the rest.
+        if app.agent.wasLeftOpen, let whole = app.agent.problem { return .init(text: "Paused", isProblem: false, whole: whole) }
         if let problem = app.agent.problem { return .init(text: problem, isProblem: true, open: open) }
         if let failure = app.document?.failure, failure != seenFailure { return .init(text: failure, isProblem: true) }
         guard !app.agent.reply.isEmpty, app.panel != .conversation else { return nil }
@@ -782,6 +784,8 @@ struct AgentNote: View {
     struct Content {
         let text: String
         let isProblem: Bool
+        /// The sentence that `text` is short for.
+        var whole: String?
         /// Go to it in the conversation.
         var open: (() -> Void)?
     }
@@ -802,6 +806,8 @@ struct AgentNote: View {
                     // In large text it would take the room of the words.
                     .dynamicTypeSize(...DynamicTypeSize.xxLarge)
                     .accessibilityLabel("Problem")
+            } else if content.whole != nil {
+                Image(systemName: "pause.fill").mark(beside: .choice).padding(.trailing, 8).accessibilityHidden(true)
             }
             Text(LocalizedStringKey(content.text.replacing(/\s*\n\s*/, with: " ")))
                 .styled(.choice)
@@ -812,6 +818,7 @@ struct AgentNote: View {
                 .frame(maxWidth: .infinity, minHeight: Theme.target, alignment: .leading)
                 .contentShape(.rect)
                 .onTapGesture(perform: open)
+                .accessibilityLabel(Text(LocalizedStringKey(content.whole ?? content.text)))
                 .accessibilityAddTraits(.isButton)
                 .accessibilityHint(content.open == nil ? "Shows all of it" : "Opens the conversation")
                 .accessibilityAction(.default, open)
@@ -830,7 +837,7 @@ struct AgentNote: View {
                 .accessibilityShowsLargeContentViewer { Label("Dismiss", systemImage: "xmark") }
         }
         .padding(.leading, Theme.pad)
-        .alert(content.isProblem ? "What went wrong" : "Answer", isPresented: $isWhole) {} message: { Text(content.text) }
+        .alert(content.whole != nil ? content.text : content.isProblem ? "What went wrong" : "Answer", isPresented: $isWhole) {} message: { Text(content.whole ?? content.text) }
         .sheet(isPresented: Binding(get: { isSigningIn && app.agent.needsSignIn }, set: { isSigningIn = $0 })) { // NATIVE
             SignInButton().padding(Theme.pad * 2).presentationDetents([.medium]).environment(app)
         }

@@ -883,4 +883,3 @@ impl OnGrid<'_> {
         StudySolved { bytes: 8 * numbers as u64 + 200, off: warm.off, size, answer: warm }
     }
 }
-

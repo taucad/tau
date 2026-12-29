@@ -1,12 +1,13 @@
 //! How sessions show where they stand, and how what passes between them is told in a conversation.
 //!
-//! Small tables, so that every screen says the same thing in the same way:
+//! Five small tables, so that every screen says the same thing in the same way:
 //!
 //! 1. `session_mark`: the one mark beside a session's name, wherever that name stands.
 //! 2. `session_group`: under which heading the page of all sessions has it.
 //! 3. `passed_place` and `passed_form`: whether something that passed between two sessions is a line with the full name, a
 //!    source of the answer, or part of one line that sums up.
-//! 4. `resolves_by_itself`: whether a thread that nobody used for a week is put with those that are resolved.
+//! 4. `line_form`: whether a line of the app's own between the messages has words, is only a sign, or is not there.
+//! 5. `resolves_by_itself`: whether a thread that nobody used for a week is put with those that are resolved.
 
 /// The mark of a session, the most settled first. The order is the rule: of all that could be shown, the last one is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -144,5 +145,42 @@ pub fn passed_form(times: u32, others: u32) -> PassedForm {
         (_, 2..) => PassedForm::Counts,
         (2.., _) => PassedForm::CountAndName,
         _ => PassedForm::Name,
+    }
+}
+
+/// A line that the app itself puts between the messages of a conversation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Enum))]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
+pub enum TalkLine {
+    /// What passed between sessions.
+    Messages,
+    /// What was done for an answer.
+    Work,
+    /// What goes on now.
+    Now,
+    /// Where a session belongs, or who resolved it.
+    Note,
+}
+
+/// How much of it is seen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Enum))]
+pub enum LineForm {
+    Nothing,
+    /// A mark, a name, a count or a clock, which a tap or VoiceOver explains. Never a sentence.
+    Sign,
+    /// A few words that say what happened.
+    Words,
+}
+
+/// `is_led` is whether it is the project's own conversation and sessions share the work. Only the person and the assistant
+/// speak there.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn line_form(line: TalkLine, is_led: bool) -> LineForm {
+    match line {
+        _ if !is_led => LineForm::Words,
+        TalkLine::Messages | TalkLine::Now => LineForm::Sign,
+        TalkLine::Work | TalkLine::Note => LineForm::Nothing,
     }
 }

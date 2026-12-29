@@ -127,7 +127,7 @@ A tap on an answer that the session offered is not copied, because it belongs no
 
 ## D227: All work in a project is stopped by pausing the project, in its settings
 
-“Stop all” stood over the conversation and in the list of sessions. It ended everything for good, one tap from where people scroll, and the next report could start work again. Now the project's settings have “Pause project”, and both buttons are gone. The composer's own Stop still ends one answer, and each session still has its own.
+“Stop all” stood over the conversation and in the list of sessions. It ended everything for good, one tap from where people scroll, and the next report could start work again. Now the project's settings have “Pause project”, at the bottom of Setup because it is rarely used, and both buttons are gone. The composer's own Stop still ends one answer, and each session still has its own.
 
 While a project is paused nothing begins in it. A row with Resume takes the place of the composer, also in a session. The model can still be turned, measured and changed by hand. What was under way keeps where it was and goes on with Resume, also after the project or the app was closed. Pictures that were sent with a request to the assistant alone are not kept once the project is closed.
 

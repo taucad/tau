@@ -81,3 +81,20 @@ fn only_what_nobody_needs_resolves_by_itself() {
         assert!(resolves_by_itself(stands, is_live, has_news, longer));
     }
 }
+
+/// Where sessions share the work, no line of the app's own has words between the messages.
+#[kani::proof]
+fn a_led_conversation_has_signs_and_no_prose() {
+    let line: TalkLine = kani::any();
+    assert!(line_form(line, true) != LineForm::Words);
+    // A session, and an assistant that works alone, still say what they did.
+    assert!(line_form(line, false) == LineForm::Words);
+}
+
+/// What goes on, and that something passed, which may not have arrived, is seen in every conversation.
+#[kani::proof]
+fn work_and_messages_never_go_unseen() {
+    let is_led: bool = kani::any();
+    assert!(line_form(TalkLine::Now, is_led) != LineForm::Nothing);
+    assert!(line_form(TalkLine::Messages, is_led) != LineForm::Nothing);
+}

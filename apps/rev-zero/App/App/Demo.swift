@@ -61,6 +61,49 @@ enum Demo {
         return await app.renderer?.closeUp(of: scene, from: direction, part: nil, size: 512)?.data
     }
 
+    /// What was seen in some work: three pictures in one row, and one more after a change.
+    static func looks(in app: AppModel, isOver: Bool) async -> WorkLog? {
+        guard let project = app.document?.id else { return nil }
+        var log = WorkLog(start: .now.addingTimeInterval(-997))
+        func add(_ words: String, _ direction: ViewDirection? = nil) async {
+            var picture: UUID?
+            if let direction, let data = await closeUp(in: app, from: direction) { picture = await app.store.keep(picture: data, of: project) }
+            log.begin(words, call: words)
+            log.finish(call: words, as: words, failed: false, picture: picture)
+        }
+        await add(AgentTool.readModel.done)
+        for direction in [ViewDirection.front, .corner, .top] { await add(AgentTool.lookAtModel.done, direction) }
+        await add(AgentTool.setParameters.done)
+        await add(AgentTool.lookAtModel.done, .right)
+        return isOver ? log.closed : log
+    }
+
+    /// The pictures of the work in their rows, then as large as the screen, and one that was drawn on in the next message.
+    private static func lookThrough(in app: AppModel) async throws {
+        guard let log = await looks(in: app, isOver: true), let project = app.document?.id else { return }
+        app.panel = .conversation
+        try await Task.sleep(for: .seconds(1))
+        app.drawer = .work(log)
+        try await Task.sleep(for: .seconds(2))
+        let files = log.looks.compactMap(\.picture).map { app.store.seenPicture($0, of: project) }
+        print("pictures: rows of \(log.steps.indices.map { log.looks(under: $0).count }.filter { $0 > 0 }), kept \(await app.store.there(files).count)") // lint: allow read by CI
+        guard view != "pictures" else { return }
+        await app.show(files, from: files[1])
+        try await Task.sleep(for: .seconds(3))
+        var front = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow?.rootViewController }.first
+        while let next = front?.presentedViewController { front = next }
+        guard let show = front as? Slideshow else { return print("pictures: no slideshow") } // lint: allow read by CI
+        print("pictures: shown \(show.currentPreviewItemIndex + 1) of \(show.numberOfPreviewItems(in: show))") // lint: allow read by CI
+        guard view == "pictures-marked", let item = show.currentPreviewItem else { return }
+        // As the system does it once somebody has drawn on a slide. That it was closed the system says by itself.
+        show.previewController(show, didUpdateContentsOf: item)
+        show.dismiss(animated: true)
+        for _ in 0..<40 where app.agent.draft.pictures.isEmpty { try await Task.sleep(for: .milliseconds(500)) }
+        // Time for a second one, which there must not be.
+        try await Task.sleep(for: .seconds(2))
+        print("pictures: in the message \(app.agent.draft.pictures.count), over it: \(app.drawer == nil ? "nothing" : "the drawer")") // lint: allow read by CI
+    }
+
     /// Turn the screen, or make the window as small as beside another app. The system tells an app nothing else then.
     private static func takeShape() async {
         guard let shape, let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first, let window = scene.keyWindow else { return }
@@ -380,6 +423,7 @@ enum Demo {
                 app.agent.send("Which sliders are there?")
                 app.showReply()
                 try await Task.sleep(for: .seconds(2))
+            case "pictures", "pictures-shown", "pictures-marked": try await lookThrough(in: app)
             case "talk", "talk-working": try await talk(in: app)
             case "working", "working-conversation", "working-list", "working-parameters":
                 app.agent.send("Round every edge that a hand touches")

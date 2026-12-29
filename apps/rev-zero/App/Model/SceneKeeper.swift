@@ -186,6 +186,27 @@ actor SceneKeeper {
         try SceneKeeper(project, files: files, in: folder, device: device)
     }
 
+    /// The main one of a project that nobody has open, or `nil` where not all of it has a shape or the task is cancelled.
+    /// Only the project's document writes to its scene, so this reads a copy and throws it away.
+    @concurrent
+    static func model(of project: Project, files: [ProjectFile], store: ProjectStore, on device: any MTLDevice) async -> ModelScene? {
+        let place = URL.temporaryDirectory.appending(path: "scene-\(UUID().uuidString)", directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: place) }
+        guard (try? await store.copyScene(of: project.id, to: place)) != nil, !Task.isCancelled,
+              let keeper = try? SceneKeeper(project, files: files, in: place.appending(path: ProjectStore.scene, directoryHint: .isDirectory), device: device)
+        else { return nil }
+        let still = await withTaskCancellationHandler {
+            if let version = await keeper.main()?.version { await keeper.still(of: version) } else { nil as SceneStill? }
+        } onCancel: {
+            keeper.stop()
+            Task { await keeper.leave() }
+        }
+        guard !Task.isCancelled, let still, still.missing.isEmpty else { return nil }
+        // What had to be made for it is there the next time.
+        await keeper.save()
+        return still.scene
+    }
+
     private init(_ project: Project, files: [ProjectFile], in folder: URL, device: any MTLDevice) throws {
         var chance = SystemRandomNumberGenerator()
         host = try SceneHost.open(

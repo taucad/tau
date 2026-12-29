@@ -482,7 +482,7 @@ enum Demo {
             case "licences":
                 await app.close()
                 present(UIHostingController(rootView: NavigationStack { LicencesScreen() }.environment(app)))
-            case "things", "things-open": try await showThings(view, in: app)
+            case "things", "things-open", "things-turning": try await showThings(view, in: app)
             case "history", "history-look", "history-ideas", "history-picture": try await showHistory(view, in: app)
             case "selection":
                 app.document?.selection = app.document?.scene?.build.instances.first.flatMap { part in
@@ -1061,6 +1061,21 @@ enum Demo {
 
     private static let candlestick = "color(\"#c9a24b\") { cylinder(r=26, h=6); cylinder(r=5, h=110); translate([0, 0, 104]) cylinder(r=14, h=8); }"
 
+    /// A project with several things turns on the page as all of them, with nobody having it open.
+    private static func turnThings(of project: UUID, in app: AppModel) async throws {
+        await app.close()
+        await app.pictured()
+        _ = await app.go(to: .projects)
+        try await Task.sleep(for: .seconds(1))
+        let piece = Piece.ID.project(project)
+        app.spinner.touch(piece)
+        for _ in 0..<200 where !app.spinner.shows(piece) { try await Task.sleep(for: .milliseconds(100)) }
+        let isWhole = app.projects.first { $0.id == project }?.isMoreThanFiles == true
+        print("things: turns: \(app.spinner.shows(piece)), more than files: \(isWhole)") // lint: allow read by CI
+        // Far enough round that the photograph differs from the still picture.
+        try await Task.sleep(for: .seconds(2))
+    }
+
     /// The thing whose sizes are shown when the panel opens.
     static var openedThing: String?
 
@@ -1114,6 +1129,7 @@ enum Demo {
         await document.settled()
         print("things: \(document.items.map(document.title).joined(separator: ", "))") // lint: allow read by CI
         if view == "things-open" { try await showSizes(of: document) }
+        if view == "things-turning" { return try await turnThings(of: document.id, in: app) }
         _ = await app.go(to: .parts)
         try await Task.sleep(for: .seconds(1))
     }

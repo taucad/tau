@@ -147,6 +147,7 @@ said() {
         grep -Fxq "$line" "$log" || { echo "things: not said: $line"; return 1; }
       done
       ;;
+    things-turning) grep -Fxq 'things: turns: true, more than files: true' "$log" ;;
     things-open) grep -Fxq 'things: values: Dollhouse , Vase , Box , Vase 2 40, older: Box, problem: none' "$log" || { grep '^things: values' "$log"; return 1; } ;;
     history) grep -Fxq 'history: 1 views, in main, look: false, steps: you taken back, Assistant, you, you' "$log" ;;
     history-look) grep -Fxq 'history: 1 views, in main, look: true, steps: you taken back, Assistant, you, you' "$log" ;;
@@ -425,7 +426,7 @@ fi
 if wants phone; then views light preview-list preview-landed tapped list-tapped turning leaving; fi
 if wants dark; then views dark preview-list preview-landed list-tapped turning; fi
 # The steps of a model and its ideas.
-if wants phone; then views light history history-look history-picture history-ideas ideas-at-work things things-open; fi
+if wants phone; then views light history history-look history-picture history-ideas ideas-at-work things things-open things-turning; fi
 if wants dark; then views dark history-look things things-open; fi
 # The search, the filter and the picking of several on the page of projects.
 if wants phone; then views light projects-search projects-nothing projects-filter projects-pick; fi

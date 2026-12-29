@@ -34,8 +34,15 @@ actor ProjectStore {
         for name in try inside(folder) where name != Self.scene && !left.contains(name) {
             try files.copyItem(at: folder.appending(path: name), to: place.appending(path: name))
         }
+        if !left.contains(Self.scene) { try copyScene(of: id, to: place) }
+    }
+
+    /// Copy only the scene of a project, into the folder `place`.
+    func copyScene(of id: UUID, to place: URL) throws {
+        let files = FileManager.default
+        func inside(_ folder: URL) throws -> [String] { try files.contentsOfDirectory(atPath: folder.path(percentEncoded: false)) }
         let scene = scene(of: id)
-        guard !left.contains(Self.scene), files.fileExists(atPath: scene.path(percentEncoded: false)) else { return }
+        guard files.fileExists(atPath: scene.path(percentEncoded: false)) else { return }
         let contents = "contents"
         try files.createDirectory(at: place.appending(path: "\(Self.scene)/\(contents)"), withIntermediateDirectories: true)
         for name in try inside(scene) where name != contents && !name.hasSuffix(".part") {

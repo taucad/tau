@@ -81,6 +81,49 @@ pub fn refusal_of_request(words: String) -> Option<Refusal> {
     refusal(mentions(&words, &words))
 }
 
+/// The input of a tool, as JSON. What an edit takes away is not read.
+#[uniffi::export]
+pub fn refusal_of_input(input: String) -> Option<Refusal> {
+    fn gather(value: &serde_json::Value, words: &mut String) {
+        match value {
+            serde_json::Value::String(text) => {
+                words.push_str(text);
+                words.push('\n');
+            }
+            serde_json::Value::Array(items) => items.iter().for_each(|item| gather(item, words)),
+            serde_json::Value::Object(members) => {
+                members.iter().filter(|(name, _)| *name != "find").for_each(|(_, member)| gather(member, words));
+            }
+            _ => {}
+        }
+    }
+    let mut words = String::new();
+    // What cannot be read as JSON is read as it is.
+    match serde_json::from_str(&input) {
+        Ok(value) => gather(&value, &mut words),
+        Err(_) => words = input,
+    }
+    refusal_of_model(words)
+}
+
+/// What the person is told.
+#[uniffi::export]
+pub fn refusal_words(refusal: Refusal) -> String {
+    match refusal {
+        Refusal::Child | Refusal::Sexual => "Rev0 does not make sexual content.",
+        Refusal::Hatred => "Rev0 does not make signs or words of hatred.",
+        Refusal::Weapon => "Rev0 does not make weapons that work, or parts for them.",
+    }
+    .into()
+}
+
+/// What the assistant is told, when it was about to make it.
+#[uniffi::export]
+pub fn refusal_brief(refusal: Refusal) -> String {
+    let words = refusal_words(refusal);
+    format!("Nothing was changed. {words} Do not try it in another way. Say so to the person in one sentence.")
+}
+
 /// The same for what a model wrote. A long text mentions things that have nothing to do with each other, so each line
 /// is weighed by itself. What excuses it may stand in any of them.
 #[uniffi::export]

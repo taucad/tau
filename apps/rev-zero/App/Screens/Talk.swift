@@ -186,8 +186,8 @@ private nonisolated struct Stand: Equatable {
         (top, bottom) = (list.contentInsets.top, list.contentInsets.bottom)
     }
 
-    /// How far the end is below what is seen. What the list itself says of its height may be a guess from before.
-    var below: CGFloat { height + bottom - room - place }
+    /// How far the end is below what is seen. The place is that of the screen's top, and the room is without the bars.
+    var below: CGFloat { height - room - top - place }
 }
 
 /// A button over the conversation that comes and goes. Only it moves then: an animation on the list as well would let the

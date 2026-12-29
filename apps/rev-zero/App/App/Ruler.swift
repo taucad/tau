@@ -30,7 +30,11 @@ extension View {
     /// Lets CI count how often the ways up and down come and go while a list is scrolled.
     func ruled(wayUp: Bool, wayDown: Bool) -> some View {
         #if DEBUG
-        return onChange(of: wayUp) { Ruler.turns.up += 1 }.onChange(of: wayDown) { Ruler.turns.down += 1 }
+        return onChange(of: wayUp) { Ruler.turns.up += 1 }
+            .onChange(of: wayDown, initial: true) {
+                if $0 != $1 { Ruler.turns.down += 1 }
+                Ruler.isWayDownOffered = $1
+            }
         #else
         return self
         #endif
@@ -59,6 +63,7 @@ enum Ruler {
 
     /// How often each way came or went, and where the list stood at every step.
     static var turns = (up: 0, down: 0)
+    static var isWayDownOffered = false
     static var steps: [String] = []
 
     /// `step`, kept with its time in milliseconds, is the place and height of the list, how far below its end is, how far the

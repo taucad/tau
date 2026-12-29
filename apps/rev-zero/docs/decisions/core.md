@@ -30,3 +30,9 @@ Proved for every state: a key does one thing and never one of the system's; what
 ## D304: The core reads what Tau's books say
 
 `books.rs` reads the answers about usage, credit and what is for sale, and says what is left and how an amount is written. The app sends the question and draws the answer. Amounts stay in Tau's own unit, ten thousand to a credit, so nothing is rounded before it is shown. The words of a refusal, and which words of a tool's input are read for one, are beside the lists they belong to in `refusal.rs`. Proved: whoever owes something is not told of credit to spend, a little is never written as nothing, and what is written is off by half a credit at most.
+
+## D305: The core writes each request and reads each reply
+
+The app composes every request in one form, Anthropic's. `seal_request` puts the conversation right (D242), writes it the way the model's supplier takes it, and says where it goes and with what headers. Nothing else in the core can make a request, so none skips the rules. `ReplyReader` takes the lines that arrive and gives back new words and, at the end, one reply in the one form. The app holds the connection and nothing more, so an app for another system needs only that.
+
+Proved in `wire.rs`: a stream that broke off is never a whole reply, only a finished answer runs its calls, two calls are never put together, and a thought is never shown. What Swift did before was compared with this on 24,000 made-up conversations and streams, and nothing differed.

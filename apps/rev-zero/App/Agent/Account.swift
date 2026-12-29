@@ -285,7 +285,7 @@ extension Account {
             async let rights = text(at: "v1/billing/entitlements")
             return try await readUsage(usage: spent, credits: try? await credits, rights: try? await rights)
         }
-        return try await readUsage(usage: text(at: "v1/billing/usage", ["range": "all_time", "projects": Gateway.label(of: project)]), credits: nil, rights: nil)
+        return try await readUsage(usage: text(at: "v1/billing/usage", ["range": "all_time", "projects": projectLabel(id: project.uuidString)]), credits: nil, rights: nil)
     }
 
     /// An answer of Tau's as it came, for the core to read.

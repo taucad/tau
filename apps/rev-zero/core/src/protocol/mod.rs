@@ -57,6 +57,7 @@ mod table;
 mod talk;
 mod turns;
 mod visit;
+mod wire;
 
 pub use action::*;
 pub use adjust::*;
@@ -106,3 +107,4 @@ pub use table::*;
 pub use talk::*;
 pub use turns::*;
 pub use visit::*;
+pub use wire::*;

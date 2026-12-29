@@ -79,6 +79,7 @@ mod table;
 mod talk;
 mod turns;
 mod visit;
+mod wire;
 
 fn any_below(limit: usize) -> usize {
     let value = kani::any();

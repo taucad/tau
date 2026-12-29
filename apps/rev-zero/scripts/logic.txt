@@ -2,7 +2,6 @@
 App/Agent/Activity.swift
 App/Agent/AgentSession.swift
 App/Agent/Choices.swift
-App/Agent/CompletionsWire.swift
 App/Agent/Configuration.swift
 App/Agent/ContentPack.swift
 App/Agent/FollowUps.swift
@@ -10,7 +9,6 @@ App/Agent/Forwarding.swift
 App/Agent/Gateway.swift
 App/Agent/LastWords.swift
 App/Agent/ModelCheck.swift
-App/Agent/OpenAIWire.swift
 App/Agent/Permission.swift
 App/Agent/PlannedRequest.swift
 App/Agent/Providers.swift

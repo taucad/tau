@@ -31,7 +31,7 @@ forbid '(^|[^A-Za-z])print\(|NSLog' 'Use Logger.' "${swift[@]}"
 forbid 'import (XCTest|Testing)' 'No unit tests: prove the rule in core/proofs (AGENTS.md).' "${swift[@]}"
 forbid '#\[(cfg\(test\)|test)\]' 'No unit tests: prove the rule in core/proofs (AGENTS.md).' "${rust[@]}" core/proofs/src
 forbid '\.unwrap\(\)|\.expect\(|panic!|todo!' 'The core returns errors; it does not panic.' "${rust[@]}"
-forbid 'v1/llm|SealedRequest\(' 'Every conversation goes out through Gateway.reply, which puts it right first (App/Agent/SealedRequest.swift).' "${swift[@]}" --exclude=Gateway.swift --exclude=SealedRequest.swift
+forbid 'v1/llm|sealRequest\(' 'Every conversation goes out through Gateway.reply, where the core puts it right first (core/src/sealing.rs).' "${swift[@]}" --exclude=Gateway.swift
 forbid 'content": \.array\((answer|reply)\.content' 'An answer goes into the conversation as Reply.message, which says what it was made under.' "${swift[@]}"
 forbid 'import (WebKit|JavaScriptCore)' 'Native only: no web view and no JavaScript.' "${swift[@]}"
 forbid '[^A-Za-z]Button\(.*systemImage: "xmark"|RoundButton\(.*symbol: "xmark"|placement: \.(confirmationAction|cancellationAction)' 'The way out of a sheet or panel is at its top left: use .closes or PanelHeader (App/DesignSystem/Closing.swift).' "${swift[@]}"

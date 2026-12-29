@@ -147,6 +147,14 @@ def loop(run):
     yield "length of the closing hinge, mm", numpy.linalg.norm(run.at("Right") - run.at("Left")), 100, 0.1
 
 
+def pins(run):
+    run.go(2)
+    yield "lean of the first, degrees", run.degrees("A"), 0, 0.1
+    # The hinge is held in two points of its axis.
+    force = run.data.efc_force[:3] + run.data.efc_force[3:6]
+    yield "force in the closing hinge, N", numpy.linalg.norm(force), 1.5 * 0.0785 * G, 0.01
+
+
 def breaks(run):
     run.go(1)
     yield "constraints that hold it", run.model.neq, 1, 0

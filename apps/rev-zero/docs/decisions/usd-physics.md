@@ -8,6 +8,8 @@ MuJoCo finds each body by the one joint it hangs on, so joints in a circle are n
 
 A joint that can break is always a tie: the solver can let go of a tie, and not of a joint.
 
+A joint that follows another is a tie too, as between two gears. Where only a loop makes it follow, as in a scissor lift, the file says `tau:joint:byLoop = true`. The sliders still pose it, and in a trial the loop alone moves it. Else the pins would carry the wrong forces.
+
 ## D328: What nobody says has a plain answer
 
 - **A body** is a prim with USD's rigid body on it, or one that a joint names, as in all assemblies Rev0 made so far. The nearest of these owns what is below it. Parts that none owns are one more body together, which can fall.

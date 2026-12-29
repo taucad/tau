@@ -1,0 +1,289 @@
+#usda 1.0
+(
+    defaultPrim = "CupLift"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+# An arm that lifts a cup. A motor at the shoulder raises it and one at the wrist keeps the hand level, while the
+# fingers hold the cup by friction alone. At rest the shoulder's motor carries every weight times its reach.
+# Every part of the arm is written where it is when all joints are at 0: the arm level, the fingers just open.
+
+def Xform "CupLift" (
+    kind = "assembly"
+)
+{
+    def Scope "Looks"
+    {
+        def Material "Aluminium" (
+            prepend references = @./surfaces/materials.usda@</Materials/Aluminium>
+        )
+        {
+            custom string tau:material:id = "aluminium-6061-t6"
+        }
+
+        def Material "Steel" (
+            prepend references = @./surfaces/materials.usda@</Materials/Steel>
+        )
+        {
+            custom string tau:material:id = "steel-s235"
+        }
+
+        def Material "BlackOxide" (
+            prepend references = @./surfaces/materials.usda@</Materials/BlackOxide>
+        )
+        {
+            custom string tau:material:id = "steel-s235"
+        }
+
+        def Material "Orange"
+        {
+            custom string tau:material:id = "abs"
+            token outputs:surface.connect = <Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.86, 0.17, 0.02)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.4
+                token outputs:surface
+            }
+        }
+
+        # Glazed stoneware.
+        def Material "Glaze"
+        {
+            float physics:density = 2.3e-6
+            float physics:dynamicFriction = 0.5
+            float physics:restitution = 0
+            token outputs:surface.connect = <Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.82, 0.8, 0.74)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.25
+                token outputs:surface
+            }
+        }
+
+        # Rubber.
+        def Material "Pads"
+        {
+            float physics:density = 1.2e-6
+            float physics:dynamicFriction = 0.9
+            float physics:restitution = 0
+            token outputs:surface.connect = <Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.05, 0.05, 0.055)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.8
+                token outputs:surface
+            }
+        }
+    }
+
+    # What is held by friction alone needs short steps, or it creeps in the fingers.
+    def PhysicsScene "Physics"
+    {
+        uniform double mjc:option:timestep = 0.00025
+    }
+
+    # It is bolted down, so it stays where it is.
+    def Xform "Bench" (
+        prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+        prepend payload = @./bench.scad@
+    )
+    {
+        rel material:binding = </CupLift/Looks/BlackOxide>
+    }
+
+    def Xform "Arm" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+        prepend payload = @./arm.scad@
+    )
+    {
+        rel material:binding = </CupLift/Looks/Orange>
+        double3 xformOp:translate = (0, 0, 100)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Xform "Hand" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+        prepend payload = @./hand.scad@
+    )
+    {
+        rel material:binding = </CupLift/Looks/Aluminium>
+        double3 xformOp:translate = (160, 0, 100)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Xform "Finger"
+    {
+        double3 xformOp:translate = (222, -30.3, 100)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        def Xform "Jaw" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+            prepend payload = @./jaw.scad@
+        )
+        {
+            rel material:binding = </CupLift/Looks/Aluminium>
+        }
+
+        def Xform "Studs" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+            prepend payload = @./studs.scad@
+        )
+        {
+            rel material:binding = </CupLift/Looks/Pads>
+        }
+
+        # What the cup feels.
+        def Sphere "Front_upper" (
+            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+        )
+        {
+            uniform token purpose = "guide"
+            double radius = 5
+            rel material:binding:physics = </CupLift/Looks/Pads>
+            double3 xformOp:translate = (16.43, -0.9, 7)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+
+        def Sphere "Front_lower" (
+            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+        )
+        {
+            uniform token purpose = "guide"
+            double radius = 5
+            rel material:binding:physics = </CupLift/Looks/Pads>
+            double3 xformOp:translate = (16.43, -0.9, -7)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+
+        def Sphere "Back_upper" (
+            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+        )
+        {
+            uniform token purpose = "guide"
+            double radius = 5
+            rel material:binding:physics = </CupLift/Looks/Pads>
+            double3 xformOp:translate = (-16.43, -0.9, 7)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+
+        def Sphere "Back_lower" (
+            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+        )
+        {
+            uniform token purpose = "guide"
+            double radius = 5
+            rel material:binding:physics = </CupLift/Looks/Pads>
+            double3 xformOp:translate = (-16.43, -0.9, -7)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+    }
+
+    def "Other_finger" (
+        prepend references = </CupLift/Finger>
+    )
+    {
+        double3 xformOp:translate = (222, 30.3, 100)
+        double xformOp:rotateX = 180
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+    }
+
+    # It belongs to nothing and stands on the bench.
+    def Xform "Cup" (
+        prepend apiSchemas = ["MaterialBindingAPI", "PhysicsRigidBodyAPI"]
+        prepend payload = @./cup.scad@
+    )
+    {
+        rel material:binding = </CupLift/Looks/Glaze>
+        double3 xformOp:translate = (212.351, 0, 10)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        # What the fingers feel: its round wall, without the handle.
+        def Cylinder "Wall" (
+            prepend apiSchemas = ["PhysicsCollisionAPI"]
+        )
+        {
+            uniform token purpose = "guide"
+            double radius = 30
+            double height = 70
+            double3 xformOp:translate = (0, 0, 35)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+    }
+
+    # More than zero is down.
+    def PhysicsRevoluteJoint "Shoulder" (
+        prepend apiSchemas = ["PhysicsDriveAPI:angular"]
+    )
+    {
+        rel physics:body0 = </CupLift/Bench>
+        rel physics:body1 = </CupLift/Arm>
+        uniform token physics:axis = "Y"
+        float physics:lowerLimit = -60
+        float physics:upperLimit = 30
+        double tau:joint:position = 20
+        # 40 N m to a radian, in the units of the file and to a degree. The damping makes it take its time.
+        float drive:angular:physics:stiffness = 698132
+        float drive:angular:physics:damping = 698132
+        float drive:angular:physics:targetPosition = -25
+        float drive:angular:physics:maxForce = 4e7
+    }
+
+    # Against the shoulder, so that the cup stays level.
+    def PhysicsRevoluteJoint "Wrist" (
+        prepend apiSchemas = ["PhysicsDriveAPI:angular"]
+    )
+    {
+        rel physics:body0 = </CupLift/Arm>
+        rel physics:body1 = </CupLift/Hand>
+        uniform token physics:axis = "Y"
+        float physics:lowerLimit = -60
+        float physics:upperLimit = 60
+        double tau:joint:position = -20
+        float drive:angular:physics:stiffness = 698132
+        float drive:angular:physics:damping = 698132
+        float drive:angular:physics:targetPosition = 25
+        float drive:angular:physics:maxForce = 4e7
+    }
+
+    # Less than zero is open.
+    def PhysicsPrismaticJoint "Grip" (
+        prepend apiSchemas = ["PhysicsDriveAPI:linear"]
+    )
+    {
+        rel physics:body0 = </CupLift/Hand>
+        rel physics:body1 = </CupLift/Finger>
+        uniform token physics:axis = "Y"
+        float physics:lowerLimit = -12
+        float physics:upperLimit = 2
+        double tau:joint:position = 0
+        # It closes with 12 N, and each finger gets half of it.
+        float drive:linear:physics:stiffness = 10000
+        float drive:linear:physics:damping = 100
+        float drive:linear:physics:targetPosition = 2
+        float drive:linear:physics:maxForce = 12000
+    }
+
+    # Its axis is its own, which is turned round.
+    def PhysicsPrismaticJoint "Other_grip"
+    {
+        rel physics:body0 = </CupLift/Hand>
+        rel physics:body1 = </CupLift/Other_finger>
+        uniform token physics:axis = "Y"
+        float physics:lowerLimit = -12
+        float physics:upperLimit = 2
+        rel tau:joint:follows = </CupLift/Grip>
+        double tau:joint:ratio = 1
+    }
+}

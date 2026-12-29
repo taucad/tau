@@ -1,0 +1,133 @@
+#usda 1.0
+(
+    defaultPrim = "ScrewJack"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+# A screw jack under three kilograms. The nut turns in place, and the screw cannot turn, so it rises by one step of its
+# thread for each turn: 4 mm. Its thread rubs enough that the weight does not turn it back.
+
+def Xform "ScrewJack" (
+    kind = "assembly"
+)
+{
+    def Scope "Looks"
+    {
+        def Material "Steel" (
+            prepend references = @./surfaces/materials.usda@</Materials/Steel>
+        )
+        {
+            custom string tau:material:id = "steel-s235"
+        }
+
+        def Material "Brass" (
+            prepend references = @./surfaces/materials.usda@</Materials/Brass>
+        )
+        {
+            custom string tau:material:id = "brass-c360"
+        }
+
+        def Material "BlackOxide" (
+            prepend references = @./surfaces/materials.usda@</Materials/BlackOxide>
+        )
+        {
+            custom string tau:material:id = "steel-s235"
+        }
+
+        # Painted cast iron.
+        def Material "Paint"
+        {
+            float physics:density = 7.2e-6
+            float physics:dynamicFriction = 0.4
+            token outputs:surface.connect = <Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.55, 0.03, 0.02)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.35
+                token outputs:surface
+            }
+        }
+    }
+
+    def Xform "Stand" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+        prepend payload = @./stand.scad@
+    )
+    {
+        rel material:binding = </ScrewJack/Looks/Paint>
+    }
+
+    def Xform "Nut" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+        prepend payload = @./nut.scad@
+    )
+    {
+        rel material:binding = </ScrewJack/Looks/Brass>
+        double3 xformOp:translate = (0, 0, 80)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Xform "Screw" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+        prepend payload = @./screw.scad@
+    )
+    {
+        # Nothing touches it but the load, so it is taken without its thread.
+        uniform token physics:approximation = "convexHull"
+        rel material:binding = </ScrewJack/Looks/Steel>
+        double3 xformOp:translate = (0, 0, 18)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Xform "Load" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+        prepend payload = @./load.scad@
+    )
+    {
+        rel material:binding = </ScrewJack/Looks/BlackOxide>
+        double3 xformOp:translate = (0, 0, 122)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def PhysicsFixedJoint "Load_on_screw"
+    {
+        rel physics:body0 = </ScrewJack/Screw>
+        rel physics:body1 = </ScrewJack/Load>
+    }
+
+    # Seen from above it raises the load clockwise, as a right-handed thread does. 0.035 N m of friction in the thread.
+    def PhysicsRevoluteJoint "Turn"
+    {
+        rel physics:body0 = </ScrewJack/Stand>
+        rel physics:body1 = </ScrewJack/Nut>
+        uniform token physics:axis = "Z"
+        quatf physics:localRot1 = (0, 1, 0, 0)
+        point3f physics:localPos1 = (0, 0, 0)
+        float physics:lowerLimit = 0
+        float physics:upperLimit = 3600
+        double tau:joint:position = 0
+        float mjc:frictionloss = 0.035
+    }
+
+    # 4 mm for each 360 degrees.
+    def PhysicsPrismaticJoint "Lift"
+    {
+        rel physics:body0 = </ScrewJack/Stand>
+        rel physics:body1 = </ScrewJack/Screw>
+        uniform token physics:axis = "Z"
+        rel tau:joint:follows = </ScrewJack/Turn>
+        double tau:joint:ratio = 0.011111111111111112
+    }
+
+    # Newton metres on the nut.
+    def MjcActuator "Handle"
+    {
+        rel mjc:target = </ScrewJack/Turn>
+        uniform double mjc:ctrlRange:min = -0.2
+        uniform double mjc:ctrlRange:max = 0.2
+    }
+}

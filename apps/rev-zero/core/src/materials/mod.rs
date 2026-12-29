@@ -1,0 +1,184 @@
+//! What things are made of: one table of real materials, for weight, physics and looks alike.
+//!
+//! Every value is in SI units and comes from the material's `source`. A value nobody has a source for is `None`, never a
+//! guess. A solver cannot run without friction, bounce and damping, so those are always there, and
+//! [`Material::estimated`] names the ones that are ours.
+//!
+//! The compiler checks every row ([`is_sound`]): a table that breaks a rule does not build.
+
+mod table;
+pub(crate) mod usd;
+
+/// A material as it can be bought, in the condition its name states.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Material {
+    /// Never changes once shipped: "aluminium-6061-t6".
+    pub id: &'static str,
+    /// What a person reads: "Aluminium 6061".
+    pub name: &'static str,
+    pub family: Family,
+    /// kg/m³.
+    pub density: f64,
+    /// Stiffness in Pa. Along the grain for wood.
+    pub young: Option<f64>,
+    pub poisson: Option<f64>,
+    /// Pa. `None`: it breaks before it yields, or nobody knows.
+    pub yield_strength: Option<f64>,
+    /// Pa.
+    pub tensile_strength: Option<f64>,
+    /// 0.12 is 12%.
+    pub stretch_at_break: Option<f64>,
+    /// Sliding, clean and dry, against itself.
+    pub friction: f64,
+    /// Share of the speed kept in a bounce, from 0 to 1.
+    pub bounce: f64,
+    /// Share of critical, for soft bodies.
+    pub damping: f64,
+    /// Which of the last three no source gives.
+    pub estimated: &'static [Estimate],
+    pub look: Look,
+    /// Where the values come from.
+    pub source: &'static str,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Family {
+    Metal,
+    Plastic,
+    Rubber,
+    Wood,
+    Glass,
+    Ceramic,
+    Stone,
+    Foam,
+    Fabric,
+    Tissue,
+}
+
+/// A value that is ours, and not from a source.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Estimate {
+    Friction,
+    Bounce,
+    Damping,
+}
+
+/// How a material looks when nothing covers it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Look {
+    /// Red, green and blue as light, which is how USD states them. With a picture, its middle tone.
+    pub color: [f32; 3],
+    pub opacity: f32,
+    pub metalness: f32,
+    pub roughness: f32,
+    pub picture: Option<Grain>,
+}
+
+/// A picture of a surface from `surfaces/`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Grain {
+    pub file: &'static str,
+    /// What the picture is multiplied by.
+    pub tint: [f32; 3],
+}
+
+pub fn material(id: &str) -> Option<&'static Material> {
+    table::MATERIALS.iter().find(|material| material.id == id)
+}
+
+/// All there are, in the order a person should see them.
+pub fn materials() -> &'static [Material] {
+    table::MATERIALS
+}
+
+/// Whether a row can be true of a real material. The bounds are physics, but for the density, which only has to catch
+/// a value in g/cm³: from the lightest foam to osmium.
+const fn is_sound(material: &Material) -> bool {
+    let Material { density, friction, bounce, damping, look, .. } = *material;
+    is_id(material.id)
+        && !material.name.is_empty()
+        && !material.source.is_empty()
+        && density >= 5.0
+        && density <= 23_000.0
+        && is_positive(material.young)
+        && is_positive(material.yield_strength)
+        && is_positive(material.tensile_strength)
+        && is_positive(material.stretch_at_break)
+        // A material that gives way keeps its volume at most.
+        && match material.poisson { Some(ratio) => ratio >= 0.0 && ratio < 0.5, None => true }
+        // It yields before it breaks.
+        && match (material.yield_strength, material.tensile_strength) {
+            (Some(gives), Some(breaks)) => gives <= breaks,
+            _ => true,
+        }
+        // Stress in pascals and stiffness in megapascals would not get past this.
+        && match (material.tensile_strength, material.young) {
+            (Some(breaks), Some(young)) if !matches!(material.family, Family::Rubber | Family::Foam) => breaks < young,
+            _ => true,
+        }
+        && friction > 0.0
+        && friction <= 2.0
+        && is_share(bounce as f32)
+        && is_share(damping as f32)
+        && is_share(look.color[0])
+        && is_share(look.color[1])
+        && is_share(look.color[2])
+        && look.opacity > 0.0
+        && is_share(look.opacity)
+        && is_share(look.metalness)
+        && is_share(look.roughness)
+}
+
+const fn is_positive(value: Option<f64>) -> bool {
+    match value {
+        Some(value) => value > 0.0 && value.is_finite(),
+        None => true,
+    }
+}
+
+const fn is_share(value: f32) -> bool {
+    value >= 0.0 && value <= 1.0
+}
+
+/// Small letters, digits and hyphens, so that it can stand in any file and any address.
+const fn is_id(id: &str) -> bool {
+    let bytes = id.as_bytes();
+    let mut at = 0;
+    while at < bytes.len() {
+        if !matches!(bytes[at], b'a'..=b'z' | b'0'..=b'9' | b'-') {
+            return false;
+        }
+        at += 1;
+    }
+    !bytes.is_empty()
+}
+
+const fn is_same(one: &str, other: &str) -> bool {
+    let (one, other) = (one.as_bytes(), other.as_bytes());
+    if one.len() != other.len() {
+        return false;
+    }
+    let mut at = 0;
+    while at < one.len() {
+        if one[at] != other[at] {
+            return false;
+        }
+        at += 1;
+    }
+    true
+}
+
+const _: () = {
+    let all = table::MATERIALS;
+    let mut at = 0;
+    while at < all.len() {
+        assert!(is_sound(&all[at]), "a material breaks a rule of `is_sound`");
+        let mut before = 0;
+        while before < at {
+            assert!(!is_same(all[before].id, all[at].id), "two materials have the same id");
+            assert!(!is_same(all[before].name, all[at].name), "two materials have the same name");
+            before += 1;
+        }
+        at += 1;
+    }
+};

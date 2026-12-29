@@ -1,4 +1,3 @@
-import QuickLook
 import RevZeroCore
 import SwiftUI
 
@@ -10,7 +9,6 @@ struct SentPictureGrid: View {
     /// Those of a message that is not said yet, which has no files.
     var waiting: [Attachment] = []
     @Environment(AppModel.self) private var app
-    @State private var opened: URL?
 
     var body: some View {
         let layout = sentLayout(count: UInt32(names.count))
@@ -33,20 +31,13 @@ struct SentPictureGrid: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .trailing)
-        .quickLookPreview($opened, in: files) // NATIVE
-    }
-
-    /// Those that are still there.
-    private var files: [URL] {
-        guard opened != nil, let project = app.document?.id else { return [] }
-        return names.map { app.store.sentPicture($0, of: project) }.filter { FileManager.default.fileExists(atPath: $0.path(percentEncoded: false)) }
     }
 
     private func attachment(_ name: UUID) -> Attachment? { waiting.first { $0.id == name } ?? app.agent.sent.picture(name) }
 
     private func open(_ name: UUID) {
-        guard let file = app.document.map({ app.store.sentPicture(name, of: $0.id) }), FileManager.default.fileExists(atPath: file.path(percentEncoded: false)) else { return }
-        opened = file
+        guard let project = app.document?.id else { return }
+        Task { await app.show(names.map { app.store.sentPicture($0, of: project) }, from: app.store.sentPicture(name, of: project)) }
     }
 }
 

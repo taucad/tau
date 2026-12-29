@@ -1,7 +1,8 @@
 //! Sending a project's changes back to its repository on GitHub: when a branch there may be moved.
 //!
 //! A project remembers, for each branch it has to do with, the last version of it that its own work contains. Only
-//! from exactly that version may the branch move, so nothing somebody else put there is ever lost.
+//! from exactly that version may the branch move, so nothing somebody else put there is ever lost. Where it stands at
+//! another one, what others changed is brought into the project first.
 
 /// What is known about the branch the changes go to, as GitHub says just before they are sent.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -29,7 +30,9 @@ pub enum SendStep {
     Arrived,
     /// Somebody else has a branch of this name. Take another name.
     Rename,
-    /// Somebody else changed it. Nothing is sent to it.
+    /// Somebody else changed it. Bring that into the project, and look again.
+    Bring,
+    /// It is not known what somebody else changed in it, so nothing is sent.
     Changed,
     /// A branch that was there before Rev0 is gone, and it is not for Rev0 to make it again.
     Gone,
@@ -42,9 +45,34 @@ pub fn send_step(branch: BranchFacts) -> SendStep {
         BranchFacts { is_there: false, .. } => SendStep::Create,
         BranchFacts { is_attempt: true, .. } => SendStep::Arrived,
         BranchFacts { is_known: true, is_unmoved: true, .. } => SendStep::Move,
-        BranchFacts { is_known: false, is_shared: false, .. } => SendStep::Rename,
+        BranchFacts { is_known: true, .. } => SendStep::Bring,
+        BranchFacts { is_shared: false, .. } => SendStep::Rename,
         _ => SendStep::Changed,
     }
+}
+
+/// The versions that the project's work goes on from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WorkGround<V> {
+    /// The next change is made from this one.
+    pub version: V,
+    /// Its work contains this one too, and the version may not. The next change names both.
+    pub also: Option<V>,
+}
+
+/// After what others put in a branch was brought into the project. `stand` is the last version of the branch that its work
+/// contained, and `news` where the branch is now.
+pub fn after_bringing<V: PartialEq>(ground: WorkGround<V>, stand: &V, news: V) -> WorkGround<V> {
+    // What was behind the news goes on in it. Work that is in another branch does not.
+    let also = if ground.version == *stand { ground.also } else { Some(ground.version) };
+    WorkGround { version: news, also }
+}
+
+/// What a file was before both sides changed it. `before` is the file in the branch when the project's work last contained
+/// it, `sent` as the project sent it to another branch since, and `now` as the branch has it.
+pub fn common<T: PartialEq>(before: T, sent: T, now: T) -> T {
+    // The branch took in what was sent. Only what the project changed after that is new.
+    if now == sent { now } else { before }
 }
 
 /// Whether a file of a repository is one that a model starts in, judged by its folder alone. Repositories hold much

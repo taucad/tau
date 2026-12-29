@@ -117,6 +117,11 @@ impl Versions {
 /// The cloud's newest version, from its list of branches (`info/refs?service=git-upload-pack`). `None` when there is none yet.
 #[uniffi::export]
 pub fn read_newest(answer: &[u8]) -> Result<Option<String>, HistoryError> {
+    Ok(listed(answer, BRANCH)?.map(|version| version.to_string()))
+}
+
+/// Where a list of branches has this one.
+pub(super) fn listed(answer: &[u8], wanted: &str) -> Result<Option<ObjectId>, HistoryError> {
     for line in lines(answer) {
         let line = text(line?)?;
         if let Some(words) = line.strip_prefix("ERR ") {
@@ -124,9 +129,9 @@ pub fn read_newest(answer: &[u8]) -> Result<Option<String>, HistoryError> {
         }
         // What the server can do is after the first branch.
         if let Some((name, branch)) = line.split('\0').next().and_then(|line| line.split_once(' '))
-            && branch == BRANCH
+            && branch == wanted
         {
-            return Ok(Some(id(name)?.to_string()));
+            return Ok(Some(id(name)?));
         }
     }
     Ok(None)

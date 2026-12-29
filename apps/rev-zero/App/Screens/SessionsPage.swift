@@ -1,8 +1,8 @@
 import RevZeroCore
 import SwiftUI
 
-/// Every session of a project, under headings that say how it stands, those that need the person first. It lies between the
-/// project and one session, so from any of them the way back leads to the others.
+/// Every session of a project, under headings that say how it stands, those that need the person first. A
+/// session that is opened here takes its place, so the way back from it leads to the project (D249).
 struct SessionsList: View {
     let team: Team
     /// It stands beside an open session, where there is no room to search as well.
@@ -129,14 +129,20 @@ struct SessionsList: View {
     @ViewBuilder private var remembered: some View {
         ForEach(team.memory.reversed()) { entry in
             VStack(alignment: .leading, spacing: 2) {
-                Text(entry.title).styled(.words)
+                HStack(spacing: 6) {
+                    Text(entry.title).styled(.words)
+                    if entry.isKept == true { Image(systemName: "pin.fill").mark(beside: .detail).accessibilityLabel("Always kept") }
+                }
                 Text(entry.text).styled(.detail)
             }
             .padding(.leading, 8).padding(.vertical, 6)
             .accessibilityElement(children: .combine)
-            .swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { team.forget(entry) } }
+            .swipeActions {
+                Button("Delete", systemImage: "trash", role: .destructive) { team.forget(entry) }
+                Button(entry.isKept == true ? "Unpin" : "Pin", systemImage: entry.isKept == true ? "pin.slash" : "pin") { team.keep(entry, entry.isKept != true) }.tint(.gray)
+            }
         }
-        Text("What the \(team.word.many) of this project remember. Swipe to delete something.").styled(.detail).padding(.leading, 8).padding(.vertical, Theme.gap)
+        Text("What the \(team.word.many) of this project remember, up to \(mostRemembered()) entries. Then the oldest without a pin makes room. Swipe to pin or delete one.").styled(.detail).padding(.leading, 8).padding(.vertical, Theme.gap)
     }
 
     // MARK: - Searching

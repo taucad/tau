@@ -35,7 +35,6 @@ open RevZero.xcodeproj
 | Measure the examples of physics   | `cd core && cargo run --release --features physics --example physics`            |
 | Run the physics on its own        | `cd core && cargo run --release -p rev-zero-physics --example worlds`            |
 | Measure the quick decisions (Mac) | See [docs/decider.md](docs/decider.md)                                           |
-| Compare analyses with formulas    | `cd core && cargo run --release -p rev-zero-analysis --example known`            |
 | Measure the real things           | `cd core && cargo run --release --example things -- ../content/things`           |
 | Run Replicad models               | `cd core && cargo run --release -p rev-zero-replicad --example run -- <main.ts>` |
 

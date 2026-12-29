@@ -9,6 +9,7 @@ struct PictureStrip: View {
     var arriving = 0
     @Environment(AppModel.self) private var app
     @State private var width: CGFloat = 0
+    private static let corner: CGFloat = 32
 
     var body: some View {
         let talk = Theme.talk
@@ -50,7 +51,8 @@ struct PictureStrip: View {
         Button { pictures.removeAll { $0.id == picture.id } } label: {
             RemoveMark(size: Theme.talk.remove)
                 .padding(Theme.talk.removeInset)
-                .frame(width: Theme.target, height: Theme.target, alignment: .topTrailing)
+                // Less than a full target, which would reach over the middle of the picture: a tap there shows it.
+                .frame(width: Self.corner, height: Self.corner, alignment: .topTrailing)
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)

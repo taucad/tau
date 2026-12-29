@@ -801,9 +801,11 @@ final class AppModel {
     private func sayFarewell(to document: ModelDocument) {
         let id = document.id
         // The list has it as it is now, before the disk does.
-        relist(document.project)
+        relist(document.filed)
         farewells[id] = Task { [weak self] in
             await self?.keep(document)
+            // What was on its way when it was left is in it now, before anybody can open it again.
+            self?.relist(document.filed)
             self?.farewells[id] = nil
             self?.setAside(document)
             await self?.reload()
@@ -823,7 +825,7 @@ final class AppModel {
     private func setAside(_ document: ModelDocument) {
         guard let scene = document.scene else { return }
         if document.failure == nil, !document.isBuilding, document.isMain { ready.keep(scene, of: document.project) }
-        if !document.isPictured { drawLater(scene, of: document.id) }
+        if !document.isPictured, document.isMain { drawLater(scene, of: document.id) }
     }
 
     private func drawLater(_ scene: ModelScene, of id: UUID) {
@@ -1045,6 +1047,9 @@ final class AppModel {
 
     /// A project as it is now.
     func project(_ id: UUID) -> Project? { session(of: id)?.document?.project ?? projects.first { $0.id == id } }
+
+    /// A project as its files have it, which an idea in front is no part of.
+    func filed(_ id: UUID) -> Project? { session(of: id)?.document?.filed ?? projects.first { $0.id == id } }
 
     /// A project that was left, as it is now and where it belongs in the order.
     private func relist(_ project: Project) {

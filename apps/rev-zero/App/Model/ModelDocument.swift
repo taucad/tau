@@ -10,7 +10,12 @@ import RevZeroCore
 /// keeps the steps of Undo. What the scene says wins: when it could not keep a change, or took one back, its page is read.
 @Observable
 final class ModelDocument: Identifiable {
-    private(set) var project: Project { didSet { settleAbout() } }
+    private(set) var project: Project {
+        didSet {
+            settleAbout()
+            if project.name != oldValue.name { Task { await stage.call(project.name) } }
+        }
+    }
     /// The project without its values and the time of its last change, for whatever shows one of its other facts. A drag
     /// changes `project` with every step, and a view that reads it is laid out again each time.
     private(set) var about: Project
@@ -508,6 +513,14 @@ final class ModelDocument: Identifiable {
     /// The main one. Its picture stands for the project.
     var isMain: Bool { idea == nil && !isLook }
 
+    /// The project as its files have it: with the start and the values of the main one, whatever is in front.
+    var filed: Project {
+        guard !isMain else { return project }
+        var filed = project
+        (filed.start, filed.overrides) = (written.project.start, written.project.overrides)
+        return filed
+    }
+
     /// Let something new, or something that is there, stand beside another thing. It is seen when it has its place.
     /// - Parameter isWanted: Asked before it lands, because whoever wants it may have been stopped while it was built.
     func place(_ placing: ScenePlacing, by author: SceneAuthor? = nil, while isWanted: () -> Bool = { true }) async -> Placed {
@@ -675,7 +688,9 @@ final class ModelDocument: Identifiable {
     func takeBack(_ change: OwnChange, by author: SceneAuthor) async -> SceneAnswer? {
         guard !isFixed else { return .closed }
         hasOtherPage = true
-        return await ask(.write(change.inverse, at: change.version, by: author)).value
+        // A value means something else under another choice.
+        let reads = change.inverse.values.isEmpty ? [] : variants.map { SceneThing.value(name: $0) }
+        return await ask(.write(change.inverse, at: change.version, reads: reads, by: author)).value
     }
 
     /// The files there are that would be others, or gone.

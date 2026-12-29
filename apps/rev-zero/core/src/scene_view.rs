@@ -43,6 +43,8 @@ pub struct Export {
     pub reading: Arc<dyn Reading>,
     pub items: Vec<Item>,
     pub format: ExportFormat,
+    /// What the project is called, and so its first item.
+    pub title: String,
 }
 
 impl PartialEq for Export {
@@ -200,7 +202,7 @@ pub enum Work {
 
 /// What came of it.
 pub enum Done {
-    Look { reading: Arc<dyn Reading>, looked: Box<LookedAt> },
+    Look { reading: Arc<dyn Reading>, item: Item, looked: Box<LookedAt> },
     Build(Built),
     Export(u64, Result<Vec<u8>, EngineError>),
 }
@@ -211,13 +213,13 @@ impl Work {
         match self {
             Work::Look { reading, item } => {
                 let looked = Box::new(engine.look(&reading, item));
-                Done::Look { reading, looked }
+                Done::Look { reading, item, looked }
             }
             Work::Build { reading, look, lacks } => {
                 Done::Build(engine.build(&reading, &look, &|shape| !lacks.contains(&shape)))
             }
             Work::Export(export) => {
-                Done::Export(export.name, engine.export(&export.reading, &export.items, export.format))
+                Done::Export(export.name, engine.export(&export.reading, &export.items, export.format, &export.title))
             }
         }
     }
@@ -304,7 +306,7 @@ impl SceneView {
     pub fn done(&mut self, done: Done) -> Option<Work> {
         self.holder.worked = true;
         let happened = match done {
-            Done::Look { reading, looked } => {
+            Done::Look { reading, looked, .. } => {
                 self.holder.engine.keep_look(&looked);
                 Happened::LookEnded(answer(&reading, *looked))
             }

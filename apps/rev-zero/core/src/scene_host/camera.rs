@@ -73,18 +73,25 @@ struct Placed {
 }
 
 impl Placed {
+    /// Whether nobody can say all of where it stands, because it has no shape or a part of it has none.
+    fn lacks(&self) -> bool {
+        let model = self.drawing.draws.as_ref().and_then(|looked| looked.look.model.as_ref().ok());
+        self.drawing.trouble.is_some() || model.is_some_and(|model| !model.errors.is_empty())
+    }
+
     fn landmark(&self) -> Option<SceneBox> {
         self.solid.map(|(min, max)| SceneBox { min: min.to_vec(), max: max.to_vec() })
     }
 
-    /// Its box in whole micrometres, rounded outwards.
+    /// Its box in whole micrometres. Each end is rounded to the nearest, so that things which touch are not taken to be in
+    /// each other for the last digit of a number.
     fn box_of(&self) -> Option<Solid> {
         let (min, max) = self.solid?;
         if min.iter().chain(&max).any(|end| end.abs() > FAR) {
             return None;
         }
-        let low = min.map(|end| (end * MICROMETRES).floor() as i64);
-        Some(Solid { low, high: max.map(|end| (end * MICROMETRES).ceil() as i64) })
+        let low = min.map(|end| (end * MICROMETRES).round() as i64);
+        Some(Solid { low, high: max.map(|end| (end * MICROMETRES).round() as i64) })
     }
 }
 
@@ -183,7 +190,7 @@ impl SceneHost {
             item: item_text(placed.drawing.item),
             solid: placed.landmark(),
             wrong: placed.wrong.clone(),
-            trouble: placed.drawing.trouble.map(|trouble| self.trouble(&camera.page, placed.drawing.item, trouble).unwrap_or_else(|| UNSAID.to_owned())),
+            trouble: placed.drawing.trouble.map(|trouble| self.trouble(&owner, &camera.page, placed.drawing.item, trouble).unwrap_or_else(|| UNSAID.to_owned())),
         };
         Some(owner.placed(name).into_iter().map(landmark).collect())
     }
@@ -207,7 +214,7 @@ impl SceneHost {
         }
         let no_box = |placed: &Placed| {
             let trouble = placed.drawing.trouble;
-            let trouble = trouble.map(|trouble| self.trouble(&camera.page, placed.drawing.item, trouble).unwrap_or_else(|| UNSAID.to_owned()));
+            let trouble = trouble.map(|trouble| self.trouble(&owner, &camera.page, placed.drawing.item, trouble).unwrap_or_else(|| UNSAID.to_owned()));
             SceneSpot::NoBox { item: item_text(placed.drawing.item), trouble }
         };
         let Some(thing_box) = thing.box_of() else { return no_box(thing) };
@@ -242,8 +249,8 @@ impl SceneHost {
                 for placed in [thing, other].into_iter().chain(ends) {
                     owner.behind(camera, placed, &mut read);
                 }
-                let unseen = all.iter().filter(|placed| placed.drawing.trouble.is_some());
-                let unseen = unseen.map(|placed| called(&camera.page, placed.drawing.item)).collect();
+                let unseen = all.iter().filter(|placed| placed.drawing.item != thing.drawing.item && placed.lacks());
+                let unseen = unseen.map(|placed| owner.called(&camera.page, placed.drawing.item)).collect();
                 SceneSpot::Here { rows: rows[..3].concat(), read: read.iter().map(thing_of).collect(), unseen }
             }
         }

@@ -443,6 +443,8 @@ final class AgentSession {
         // Many of these are about the screen, so they are for the project on it.
         guard !request.isForAssistant, request.pictures.isEmpty, app.agent === self else { return false }
         let document = self.document
+        // What was just changed is in the version that “undo” is about.
+        await document?.caughtUp()
         let (base, version) = (document?.revision ?? 0, document?.version)
         let command = await QuickCommand.reading(of: request.words, in: app, within: patience)
         guard !Task.isCancelled, self.document === document else { return true }
@@ -1067,6 +1069,9 @@ final class AgentSession {
         let pack = app.content.pack
         var messages = history(toTau: !ModelCatalog.isOnDevice(pick.model))
         let earlier = messages.count
+        // It is told what is recorded, never what a hand still holds.
+        await self.document?.handLifted()
+        await self.document?.caughtUp()
         let resumed = request.isResumed ? "\n\n(You were stopped while you worked on this, so some of it may be done. Look at the model before you change it.)" : ""
         let team = isLeading(topology, request) ? topology.rules : nil
         let words: JSONValue = ["type": "text", "text": .string(app.screenDescription(for: pick, in: self, isLeading: team != nil) + "\n\n" + request.words + resumed)]

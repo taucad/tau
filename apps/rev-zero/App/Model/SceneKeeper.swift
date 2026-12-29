@@ -69,6 +69,8 @@ nonisolated struct SceneProposal: Sendable {
     fileprivate var change: SceneChange
     /// The thing that is placed.
     fileprivate(set) var item: String
+    /// What it was in that version, which takes the change back.
+    var former: [SceneTrait]
     /// Of the thing that is placed, along the scene's axes in millimetres.
     var size: [Double]
     /// What the kernel said is wrong with its shape.
@@ -182,6 +184,7 @@ actor SceneKeeper {
                 files: files, start: project.start, values: project.overrides.map { SceneValue(name: $0.key, literal: $0.value) }, items: []
             )
         )
+        host.setTitle(title: project.name)
         self.device = device
         (news, teller) = AsyncStream.makeStream(bufferingPolicy: .bufferingNewest(1))
     }
@@ -224,6 +227,9 @@ actor SceneKeeper {
         }
         return SceneAgent(agent: agent, request: SceneAuthor.token(of: author.request))
     }
+
+    /// Its first thing goes by the project's name.
+    func call(_ name: String) { host.setTitle(title: name) }
 
     func past() -> ScenePast { ScenePast(views: host.views(), steps: host.steps(view: host.page().view)) }
 
@@ -286,11 +292,14 @@ actor SceneKeeper {
     func find(_ placing: ScenePlacing, in view: String) async -> SceneSearch {
         guard let page = host.pageIn(view: view) else { return .impossible }
         var change = SceneChange(files: [], start: nil, values: [], items: [])
-        let item: String
+        let item: String, former: [SceneTrait]
         switch placing.thing {
-        case .there(let there): item = there
+        case .there(let there):
+            item = there
+            former = [.place(rows: page.items.first { $0.item == there }?.place)]
         case .new(let name, let path, let text):
             item = host.newItem()
+            former = [.there(is: false)]
             if let text {
                 let there = plain(page).files[path]
                 guard there == nil || there == text else { return .taken }
@@ -315,7 +324,7 @@ actor SceneKeeper {
         let landmark = host.landmarks(name: camera)?.first { $0.item == item }
         let size = landmark?.solid.map { zip($0.min, $0.max).map { $1 - $0 } } ?? []
         return .found(
-            SceneProposal(camera: camera, version: page.version, read: read, change: change, item: item, size: size, wrong: landmark?.wrong ?? [], unseen: unseen)
+            SceneProposal(camera: camera, version: page.version, read: read, change: change, item: item, former: former, size: size, wrong: landmark?.wrong ?? [], unseen: unseen)
         )
     }
 

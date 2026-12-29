@@ -21,7 +21,7 @@ use openusd::vt::{Dictionary, Value};
 use openusd_schemas::geom::XformCache;
 
 use super::mapper::{self, PARAMETERS, SOURCE};
-use super::{Space, controls, failed, joints, look, open};
+use super::{Space, failed, joints, look, open_set};
 use crate::engine::{EngineError, ExportFormat};
 use crate::inspect::{Clash, Measured, MeasuredPart, Place, Point, Surface};
 use crate::kernel::{Part, Plan, Region, ShapeKey, Stop, no_exact_surfaces};
@@ -119,9 +119,9 @@ pub(crate) fn package(
         (Arc::new(With { files: Arc::clone(files), text }) as Arc<dyn Files>, WRAPPER)
     };
     let files = Recorder::new(&files);
-    let stage = open(entry, &files, &planner.kernels)?;
-    if mapper::is_layer(entry) && entry != WRAPPER {
-        controls::apply(&stage, overrides)?;
+    let is_assembly = mapper::is_layer(entry) && entry != WRAPPER;
+    let (stage, _) = open_set(entry, &files, &planner.kernels, if is_assembly { overrides } else { &[] })?;
+    if is_assembly {
         joints::complete(&stage)?;
         joints::pose(&stage)?;
     }

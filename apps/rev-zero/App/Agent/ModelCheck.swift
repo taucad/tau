@@ -41,6 +41,9 @@ struct TurnWork {
     /// What a change to something it was told of goes by.
     func seenVersion(of document: ModelDocument) -> String { version.isEmpty ? document.version : version }
 
+    /// Whether it knows the model as it is now. Beside others it goes by each file and value instead.
+    func hasSeenAll(of document: ModelDocument) -> Bool { seen != nil || editIsCurrent(base: base, current: document.revision) }
+
     /// It is shown the model as it is now, with its texts or without.
     mutating func saw(_ document: ModelDocument?, withText: Bool = true) {
         (base, version) = (document?.revision ?? 0, document?.version ?? "")
@@ -91,6 +94,19 @@ struct TurnWork {
         }
         guard seen != nil else { return }
         for (name, version) in document.versions where version == document.revision { seen?[name] = version }
+    }
+
+    /// The same where the change took a while, so others may have changed something meanwhile. Only when nobody has does the
+    /// assistant know the model as it is now. `files` are those that it wrote.
+    mutating func wrote(_ document: ModelDocument, after revision: UInt64, _ answer: SceneAnswer?, on shown: String, files: [String] = []) {
+        guard case .landed(_, let next, let touched) = answer else { return }
+        changes += 1
+        guard document.version == next, !document.isHeld else { return }
+        if base == revision, version == shown, touched.isEmpty {
+            base = document.revision
+            if texts != nil { texts = document.files }
+        }
+        for file in files { seen?[file] = document.versions[file] }
     }
 
     /// The newest of its own changes is taken back.

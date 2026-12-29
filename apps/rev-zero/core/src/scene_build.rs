@@ -693,11 +693,12 @@ impl SceneEngine {
         reading: &Arc<dyn Reading>,
         items: &[Item],
         format: ExportFormat,
+        title: &str,
     ) -> Result<Vec<u8>, EngineError> {
         let done = on_deep_stack(|| {
             let mut exported = Vec::with_capacity(items.len());
             for item in items {
-                exported.push(self.exported(reading, *item)?);
+                exported.push(self.exported(reading, *item, title)?);
             }
             let version = Arc::new(VersionFiles { reading: Arc::clone(reading), lost: AtomicBool::new(false) });
             let files = Arc::clone(&version) as Arc<dyn Files>;
@@ -708,7 +709,7 @@ impl SceneEngine {
         done
     }
 
-    fn exported(&self, reading: &Arc<dyn Reading>, item: Item) -> Result<Exported, EngineError> {
+    fn exported(&self, reading: &Arc<dyn Reading>, item: Item, title: &str) -> Result<Exported, EngineError> {
         let property = |property| reading.value(&Register::Property { item, property });
         let looked = look(self, &Version { engine: self, reading }, &Key::Item(item));
         let Some(Body::Item(look)) = looked.as_ref().and_then(|looked| looked.value.body.as_deref()) else {
@@ -716,6 +717,7 @@ impl SceneEngine {
         };
         let name = match property(Property::Name) {
             Some(Value::Text(name)) => name,
+            _ if item == Item::FIRST && !title.is_empty() => title.to_owned(),
             _ => look.file.rsplit('/').next().unwrap_or_default().to_owned(),
         };
         if let Err(reason) = &look.model {
@@ -851,8 +853,11 @@ impl SceneEngine {
                 r.0.is_empty().then_some(facts)
             };
             let facts = self.store.as_ref()?.read(Kind::Facts, name, decode)?;
+            // The newest stands first, and stays the longest.
+            memory.clock += facts.len() as u64;
             let used = memory.clock;
-            let facts = facts.into_iter().map(|fact| StoredFact::new(name, fact, used)).collect();
+            let times = (0..=used).rev();
+            let facts = facts.into_iter().zip(times).map(|(fact, used)| StoredFact::new(name, fact, used)).collect();
             memory.facts.insert(name, Entry { facts, used, on_disk: true });
         }
         memory.facts.get_mut(&name)
@@ -860,10 +865,10 @@ impl SceneEngine {
 
     fn keep_fact(&self, name: ShapeKey, fact: KeptFact) {
         let mut memory = self.memory();
-        memory.clock += 1;
-        let used = memory.clock;
         // Those that are there already come in first, so that none is written over.
         let _ = self.entry(&mut memory, name, &fact.key);
+        memory.clock += 1;
+        let used = memory.clock;
         let new = StoredFact::new(name, fact, used);
         let entry = memory.facts.entry(name).or_default();
         entry.facts.retain(|other| other.name != new.name);

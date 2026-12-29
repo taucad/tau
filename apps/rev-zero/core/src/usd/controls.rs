@@ -163,6 +163,28 @@ pub(super) fn choose(stage: &Stage, overrides: &[ParameterOverride]) -> Result<H
     }
 }
 
+/// The choices whose variant is not there any more once all are made, because another choice took it away.
+pub(super) fn stale(
+    stage: &Stage,
+    chosen: &HashMap<String, String>,
+    overrides: &[ParameterOverride],
+) -> Result<Vec<String>, EngineError> {
+    let Some(top) = top(stage) else { return Ok(Vec::new()) };
+    let mut stale = Vec::new();
+    for entry in overrides.iter().filter(|entry| chosen.contains_key(&entry.name)) {
+        let Some(ParamValue::Text(choice)) = customizer::parse_value(&entry.literal) else { continue };
+        let Some((prim, name)) = meant(stage, &top, &entry.name)? else { continue };
+        if !prim.variant_set(name).names().map_err(failed)?.contains(&choice) {
+            stale.push(entry.name.clone());
+        }
+    }
+    Ok(stale)
+}
+
+pub(super) fn unsettable(entry: &ParameterOverride) -> String {
+    format!("“{}” cannot be set to {}", entry.name, entry.literal)
+}
+
 /// Set controls by hand. The file on disk stays as it is. Returns what could not be set.
 pub(super) fn apply(stage: &Stage, overrides: &[ParameterOverride]) -> Result<Vec<String>, EngineError> {
     let Some(top) = top(stage) else { return Ok(Vec::new()) };
@@ -171,7 +193,7 @@ pub(super) fn apply(stage: &Stage, overrides: &[ParameterOverride]) -> Result<Ve
     let chosen = choose(stage, overrides)?;
     for entry in overrides {
         if !chosen.contains_key(&entry.name) && !set(stage, &top, entry)? {
-            problems.push(format!("“{}” cannot be set to {}", entry.name, entry.literal));
+            problems.push(unsettable(entry));
         }
     }
     Ok(problems)

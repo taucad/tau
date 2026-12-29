@@ -73,7 +73,12 @@ pub(crate) fn picture_content(path: &str) -> Option<Address> {
     Some(Address(half(name.get(..32))?, half(name.get(32..))?))
 }
 
-pub(crate) fn compose(drawings: &[Drawing], card: &HashMap<ShapeKey, Arc<CardShape>>) -> Build {
+/// `called` says what people call an item.
+pub(crate) fn compose(
+    drawings: &[Drawing],
+    card: &HashMap<ShapeKey, Arc<CardShape>>,
+    called: &dyn Fn(Item) -> String,
+) -> Build {
     let mut build = Build {
         instances: Vec::new(),
         parts: Vec::new(),
@@ -103,7 +108,11 @@ pub(crate) fn compose(drawings: &[Drawing], card: &HashMap<ShapeKey, Arc<CardSha
         // A name is how the app finds a part again, so two items must not have one in common.
         let named = |name: &str| if is_first { name.to_owned() } else { format!("/Item{}{name}", drawing.item.0) };
         build.warnings.extend_from_slice(&model.warnings);
-        build.degradations.extend_from_slice(&model.errors);
+        // One thing alone needs no name.
+        let owned = |error: &String| {
+            if drawings.len() == 1 { error.clone() } else { format!("“{}”: {error}", called(drawing.item)) }
+        };
+        build.degradations.extend(model.errors.iter().map(owned));
         build.echoes.extend_from_slice(&model.echoes);
         for (register, _) in drawing.draws.iter().flat_map(|looked| &looked.under) {
             if let Register::File(path) = register {
@@ -123,7 +132,7 @@ pub(crate) fn compose(drawings: &[Drawing], card: &HashMap<ShapeKey, Arc<CardSha
             let Some(shape) = card.get(&part.shape) else { continue };
             if told.insert(part.shape) {
                 build.warnings.extend_from_slice(&shape.warnings);
-                build.degradations.extend_from_slice(&shape.errors);
+                build.degradations.extend(shape.errors.iter().map(owned));
             }
             let transform = stands.then_inside(&part.place);
             for (index, region) in shape.regions.iter().enumerate() {

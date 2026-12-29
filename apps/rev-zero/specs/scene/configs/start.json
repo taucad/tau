@@ -1,0 +1,87 @@
+{
+  "check": "INVARIANTS TypeOK BeginsWithThePlainFiles OutsideLands NothingInvented DragIsKept NoOldDrag",
+  "base": {
+    "regs": ["a", "b"],
+    "MaxEdits": 1,
+    "MaxOutside": 1,
+    "MaxDrags": 1,
+    "MaxStops": 3,
+    "MaxDamages": 1,
+    "MaxLosses": 0,
+    "Order": "work out first",
+    "Compare": "recorded",
+    "Renew": "first",
+    "Unlisted": "compared",
+    "Note": "always",
+    "Begin": "adds",
+    "Dropped": "removed"
+  },
+  "configs": {
+    "target": {
+      "ref": "Two registers, an edit, a drag, one change from outside, a lost list and three stops between any two writes, in every order",
+      "MaxEdits": 2
+    },
+    "target-loses-end": {
+      "ref": "The same where the log loses its end, up to all of it, in place of the list",
+      "MaxDamages": 0,
+      "MaxLosses": 1,
+      "MaxEdits": 2
+    },
+    "target-both": {
+      "ref": "One register with two edits, two drags, two changes from outside, a lost list, a log that loses its end and four stops",
+      "regs": ["a"],
+      "MaxEdits": 2,
+      "MaxStops": 4,
+      "MaxLosses": 1,
+      "MaxOutside": 2,
+      "MaxDrags": 2,
+      "tier": "nightly",
+      "heap": 8
+    },
+    "mistake-drag-first": {
+      "ref": "A log with no change begins with the plain files",
+      "check": "INVARIANT BeginsWithThePlainFiles",
+      "MaxLosses": 1,
+      "Order": "drag first"
+    },
+    "mistake-compare-with-the-drag": {
+      "ref": "What came from outside is worked out before the drag is recorded",
+      "check": "INVARIANT NothingInvented",
+      "Compare": "with the drag",
+      "Renew": "last",
+      "MaxStops": 1
+    },
+    "mistake-renew-last": {
+      "ref": "A list that cannot be used is replaced before the drag is recorded",
+      "check": "INVARIANT NothingInvented",
+      "Renew": "last"
+    },
+    "mistake-ignore-without-list": {
+      "ref": "Without a list the files are compared with the scene",
+      "check": "INVARIANT OutsideLands",
+      "Unlisted": "ignored"
+    },
+    "mistake-list-kept": {
+      "ref": "Every opening writes down what the files hold",
+      "check": "INVARIANT NothingInvented",
+      "MaxDamages": 0,
+      "MaxLosses": 1,
+      "Note": "changed"
+    },
+    "mistake-save-forgets": {
+      "ref": "A save that begins adds its version to the list",
+      "check": "INVARIANT NothingInvented",
+      "MaxDamages": 0,
+      "Begin": "replaces"
+    },
+    "mistake-dropped-drag-stays": {
+      "ref": "A drag that is given up leaves the disk",
+      "check": "INVARIANT NoOldDrag",
+      "MaxLosses": 1,
+      "MaxStops": 4,
+      "MaxEdits": 2,
+      "regs": ["a"],
+      "Dropped": "kept"
+    }
+  }
+}

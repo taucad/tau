@@ -365,6 +365,9 @@ extension AppModel {
             return ToolResult(text: "The project is now called \(document.project.name).")
         case .readModel:
             guard let named = input["file"]?.string, !named.isEmpty else { return await report(on: document, work: &work, withSource: true) }
+            // It is told what is recorded, never what a hand still holds.
+            await document.handLifted()
+            await document.caughtUp()
             guard let file = document.file(at: named) else { return .failure(document.noFile(at: named)) }
             work.seen?[file.path] = document.versions[file.path]
             work.texts?[file.path] = file.text
@@ -631,19 +634,20 @@ extension AppModel {
         }
         let there = document.thing(called: name)
         let placing: ScenePlacing.Thing
+        var files: [String] = []
         if let named = input["file"]?.string, !named.isEmpty {
             guard there == nil else { return .failure("There is a “\(name)” already. Leave out file and text to move it, or give the new one another name.") }
             guard let path = modelPath(path: named) else { return .failure("\(message(for: AssemblyError.badPath(named))) Nothing was changed.") }
             let text = input["text"]?.string
             guard text != nil || document.files[path] != nil else { return .failure("\(document.noFile(at: path)) Give the text of a new one.") }
             placing = .new(name: name, path: path, text: text)
+            files = text == nil ? [] : [path]
         } else {
             guard let there else { return .failure(document.nothing(called: name)) }
             guard there.item != other.item else { return .failure("“\(name)” cannot stand beside itself.") }
             placing = .there(item: there.item)
         }
         let revision = document.revision
-        let hadSeenAll = work.seen != nil || editIsCurrent(base: work.base, current: revision)
         let besides = document.title(of: other)
         func title(_ item: String) -> String { document.items.first { $0.item == item }.map(document.title) ?? name }
         switch await document.place(ScenePlacing(thing: placing, beside: other.item, side: side.side, gap: gap), by: work.author, while: { [work] in !work.isStopped }) {
@@ -657,15 +661,14 @@ extension AppModel {
         case .held: return .failure("The person or another agent is changing the scene at this moment. Nothing was changed. Try it again.")
         case .impossible: return .failure("It could not be placed. Nothing was changed.")
         case .done(let proposal, let answer):
-            work.wrote(document, after: revision)
-            let traits: [SceneTrait] = if let there { [.place(rows: there.place)] } else { [.there(is: false)] }
-            work.landed(answer, on: proposal.version, of: document, undoneBy: .of(proposal.item, traits))
-            var result = await report(on: document, work: &work, withSource: !hadSeenAll)
+            work.wrote(document, after: revision, answer, on: proposal.version, files: files)
+            work.landed(answer, on: proposal.version, of: document, undoneBy: .of(proposal.item, proposal.former))
+            var result = await report(on: document, work: &work, withSource: !work.hasSeenAll(of: document))
             let name = there.map(document.title) ?? name
             let measures = proposal.size.map(Literal.format).joined(separator: " × ")
             let placed = ["“\(name)” stands \(side.phrase) “\(besides)”, \(Literal.format(max(gap, 0))) mm away. It is \(measures) mm."]
             let unseen = proposal.unseen.isEmpty ? [] : [
-                "NOT CHECKED against \(proposal.unseen.map { "“\($0)”" }.joined(separator: ", ")): it has no shape now, so nobody can say where it stands."
+                "NOT CHECKED against \(proposal.unseen.map { "“\($0)”" }.joined(separator: ", ")): it, or a part of it, has no shape now, so nobody can say where it stands."
             ]
             result.text = (placed + unseen + proposal.wrong.map { "PROBLEM with its shape: \($0)" } + [result.text]).joined(separator: "\n")
             if !result.failed, !work.isBrief, let seen = await look(at: document, from: .corner, part: nil, expecting: input["expecting"]?.string ?? "") {
@@ -716,14 +719,13 @@ extension AppModel {
         }
         guard !traits.isEmpty else { return .failure("Say what to change: a colour, a finish, a new name, or take_away.") }
         let revision = document.revision
-        let hadSeenAll = work.seen != nil || editIsCurrent(base: work.base, current: revision)
         await document.caughtUp()
         guard !work.isStopped else { return .failure(AgentTool.stopped) }
         let seen = work.seenVersion(of: document)
         let answer = await document.change(item, traits, by: work.author.map { ($0, seen) })
         switch answer {
         case .landed:
-            work.wrote(document, after: revision)
+            work.wrote(document, after: revision, answer, on: seen)
             let former: [SceneTrait] = traits.compactMap { trait in
                 switch trait {
                 case .there: .there(is: true)
@@ -742,7 +744,7 @@ extension AppModel {
             return result
         case .done, .started, .closed, .conflict, .refused, nil: return .failure("That could not be done, and nothing was changed.")
         }
-        var result = await report(on: document, work: &work, withSource: !hadSeenAll)
+        var result = await report(on: document, work: &work, withSource: !work.hasSeenAll(of: document))
         result.text = (done + [result.text]).joined(separator: "\n")
         return result
     }
@@ -847,6 +849,7 @@ extension AppModel {
         var text = "\(subject) \(direction.caption). The picture is \(Literal.format(Double(picture.width.rounded()))) mm wide at its middle."
         if !expecting.isEmpty { text += " You expected: \(expecting)" }
         if !missing.isEmpty { text += "\n" + missing }
+        for problem in scene.build.degradations { text += "\nPROBLEM, a shape in the picture is wrong: \(problem)" }
         text += "\nLook at it as an inspector who did not make it. Find what differs from the request first: missing or misplaced features, pieces that float or run into each other, wrong proportions, rough or broken surfaces."
         let sight = Vantage(version: version, direction: direction, low: picture.low, high: picture.high)
         return ToolResult(text: text, image: picture.data, sight: sight)

@@ -10,7 +10,7 @@ use openusd::usdc::CrateWriter;
 use openusd::vt::Value;
 
 use super::export::{self, ItemPrim, Spaces};
-use super::{Space, controls, failed, joints, look, mapper, open};
+use super::{Space, controls, failed, joints, look, mapper, open, open_set};
 use crate::engine::{EngineError, ExportFormat};
 use crate::kernel::{Input, Plan, Stop};
 use crate::matrix::Matrix;
@@ -212,8 +212,7 @@ fn layer(
     item: &Exported,
     drawn: &BTreeSet<Arc<str>>,
 ) -> Result<ItemLayer, EngineError> {
-    let stage = open(&item.file, &Recorder::new(files), &planner.kernels)?;
-    controls::apply(&stage, &item.values)?;
+    let (stage, _) = open_set(&item.file, &Recorder::new(files), &planner.kernels, &item.values)?;
     joints::complete(&stage)?;
     joints::pose(&stage)?;
     let space = Space::of(&stage)?;

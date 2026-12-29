@@ -366,6 +366,12 @@ struct Owner {
     drew: HashMap<SurfaceName, Vec<(u64, Drew)>>,
     /// Why each thing without its shape is so, as it was said last. While the next look at it runs, the page says less.
     told: HashMap<(SurfaceName, Item), (Trouble, String)>,
+    /// Why the last look at a thing failed in passing, with the registers that it read and what they were.
+    stumbled: HashMap<Item, (Vec<(Register, Option<Value>)>, String)>,
+    /// Why shapes were not finished that nothing is wrong with.
+    cut_short: HashMap<ShapeKey, String>,
+    /// What the project is called.
+    title: String,
     exported: HashMap<u64, Result<Vec<u8>, EngineError>>,
     exports: u64,
     /// Shapes that were made since the last drawing.
@@ -575,13 +581,18 @@ fn is_plain(register: &Register) -> bool {
 }
 
 /// What people call an item: its name, or else its file.
-fn called(page: &Page, item: Item) -> String {
+fn called(title: &str, page: &Page, item: Item) -> String {
     let text = |register| match page.value(&register) {
         Some(Value::Text(text)) => Some(text),
         _ => None,
     };
     let property = |property| text(Register::Property { item, property });
-    let file = || if item == Item::FIRST { text(Register::Start) } else { property(Property::Model) };
+    let file = || {
+        if item == Item::FIRST && !title.is_empty() {
+            return Some(title.to_owned());
+        }
+        if item == Item::FIRST { text(Register::Start) } else { property(Property::Model) }
+    };
     let file = || file().map(|file| file.rsplit('/').next().unwrap_or_default().to_owned());
     property(Property::Name).or_else(file).unwrap_or_default()
 }
@@ -593,6 +604,10 @@ fn plain(entries: impl Iterator<Item = (Register, Value)>) -> Vec<(Register, Val
 }
 
 impl Owner {
+    fn called(&self, page: &Page, item: Item) -> String {
+        called(&self.title, page, item)
+    }
+
     fn name(&mut self) -> u128 {
         self.names += 1;
         let mut bytes = self.seed.to_vec();
@@ -877,11 +892,7 @@ impl SceneHost {
         names[..16].copy_from_slice(&front.to_be_bytes());
         names[16..].copy_from_slice(&back.to_be_bytes());
         let left = Step(address_of(&[&names[..], b"left"].concat()).0);
-        let mut log = SceneLog::open(PathBuf::from(folder))?;
-        let is_whole = log.is_whole();
-        if is_whole {
-            log.sit_down(left)?;
-        }
+        let log = SceneLog::open(PathBuf::from(folder))?;
         let engine = Arc::new(SceneEngine::new(cache_bytes, geometry.map(PathBuf::from), project));
         let contents = log.contents();
         let mut owner = Owner {
@@ -903,16 +914,21 @@ impl SceneHost {
             turn: 0,
             drew: HashMap::new(),
             told: HashMap::new(),
+            stumbled: HashMap::new(),
+            cut_short: HashMap::new(),
+            title: String::new(),
             exported: HashMap::new(),
             exports: 0,
             made: 0,
         };
-        owner.take_in(plain_files)?;
-        if !is_whole {
-            owner.log.sit_down(left)?;
-        }
+        owner.take_in(plain_files, left)?;
         owner.turn_page();
         Ok(Self { engine, owner: Mutex::new(owner) })
+    }
+
+    /// Says what the project is called, and so its first thing.
+    pub fn set_title(&self, title: String) {
+        self.owner().title = title;
     }
 
     /// Whether some of the project's history could not be read. What its plain files had of it came in as one change.
@@ -1274,8 +1290,21 @@ impl SceneHost {
                 let file = std::mem::replace(file, Ok(Vec::new()));
                 owner.exported.insert(*name, file);
             }
-            Done::Build(built) => owner.made += built.made.len() as u32,
-            Done::Look { .. } => {}
+            Done::Build(built) => {
+                owner.made += built.made.len() as u32;
+                // Only the newest build says why a shape of it is not there.
+                let passing = built.failed.iter().filter(|not_made| not_made.passing);
+                owner.cut_short.extend(passing.map(|not_made| (not_made.shape, not_made.reason.to_string())));
+                let made: Vec<ShapeKey> = built.made.iter().map(|(shape, _)| *shape).collect();
+                owner.cut_short.retain(|shape, _| !made.contains(shape));
+            }
+            Done::Look { item, looked, .. } => {
+                if let (true, Err(reason)) = (looked.passing, &looked.look.model) {
+                    owner.stumbled.insert(*item, (looked.under.clone(), reason.clone()));
+                } else {
+                    owner.stumbled.remove(item);
+                }
+            }
         }
         let work = owner.view.done(done);
         owner.went_on(work);
@@ -1301,13 +1330,13 @@ impl SceneHost {
         for drawing in &drawings {
             if let (Some(trouble), Some(page)) = (drawing.trouble, owner.page_on(name)) {
                 let known = owner.told.get(&(name, drawing.item)).filter(|(there, _)| *there == trouble);
-                let told = self.trouble(page, drawing.item, trouble).or_else(|| known.map(|(_, told)| told.clone()));
+                let told = self.trouble(&owner, page, drawing.item, trouble).or_else(|| known.map(|(_, told)| told.clone()));
                 if let Some(told) = &told {
                     last.insert(drawing.item, (trouble, told.clone()));
                 }
                 let told = told.unwrap_or_else(|| UNSAID.to_owned());
                 // One thing alone needs no name.
-                troubles.push(if drawings.len() == 1 { told } else { format!("“{}”: {told}", called(page, drawing.item)) });
+                troubles.push(if drawings.len() == 1 { told } else { format!("“{}”: {told}", owner.called(page, drawing.item)) });
             }
         }
         let drew: Drew = drawings
@@ -1320,7 +1349,9 @@ impl SceneHost {
         // What was made is counted once, for a screen.
         let made = if owner.cameras.contains_key(&name) { 0 } else { std::mem::take(&mut owner.made) };
         let build = (!drew.is_empty()).then(|| {
-            let build = compose(&drawings, &owner.card);
+            let build = compose(&drawings, &owner.card, &|item| {
+                owner.page_on(name).map(|page| owner.called(page, item)).unwrap_or_default()
+            });
             let shapes: BTreeSet<ShapeKey> = drew.iter().flat_map(|(_, model)| model.shapes()).collect();
             let reused_parts = (shapes.len() as u32).saturating_sub(made);
             Build { rebuilt_parts: made, reused_parts, ..build }
@@ -1397,9 +1428,9 @@ impl SceneHost {
     pub fn export(&self, format: ExportFormat) -> u64 {
         let mut owner = self.owner();
         owner.exports += 1;
-        let (name, reading) = (owner.exports, Arc::clone(&owner.page));
+        let (name, reading, title) = (owner.exports, Arc::clone(&owner.page), owner.title.clone());
         let items = items(&reading.registers());
-        let work = owner.view.export(Export { name, reading, items, format });
+        let work = owner.view.export(Export { name, reading, items, format, title });
         owner.went_on(work);
         name
     }
@@ -1510,11 +1541,15 @@ impl SceneHost {
     }
 
     /// Why a thing has no shape. `None` while nobody has looked at it as the page has it.
-    fn trouble(&self, page: &Arc<Page>, item: Item, trouble: Trouble) -> Option<String> {
+    fn trouble(&self, owner: &Owner, page: &Arc<Page>, item: Item, trouble: Trouble) -> Option<String> {
         let reading = Arc::clone(page) as Arc<dyn Reading>;
         let looked = || self.engine.check(&reading, item);
         match trouble {
-            Trouble::Mistake => looked().and_then(|looked| looked.look.model.err()),
+            Trouble::Mistake => looked().and_then(|looked| looked.look.model.err()).or_else(|| {
+                // A look that was cut short is not in the store. It counts as long as all that it read is as it was.
+                let (under, reason) = owner.stumbled.get(&item)?;
+                under.iter().all(|(register, value)| page.value(register) == *value).then(|| reason.clone())
+            }),
             Trouble::CannotBeMade => looked().and_then(|looked| {
                 looked.look.shapes().into_iter().find_map(|shape| match self.engine.shape(shape) {
                     Some(Mended::Failure(reason)) => Some(reason.to_string()),
@@ -1522,7 +1557,9 @@ impl SceneHost {
                 })
             }),
             Trouble::NoRoom => Some("This model needs more memory than the app may use".to_owned()),
-            Trouble::CutShort => None,
+            Trouble::CutShort => looked().and_then(|looked| {
+                looked.look.shapes().into_iter().find_map(|shape| owner.cut_short.get(&shape).cloned())
+            }),
         }
     }
 }
@@ -1534,60 +1571,88 @@ impl Owner {
         Page { recorded, hand: Vec::new(), contents: self.log.contents() }
     }
 
-    /// Takes in the plain files as they are found when the project is opened.
-    fn take_in(&mut self, found: SceneChange) -> Result<(), SceneFault> {
-        let Some((found, contents)) = writes(found) else { return Ok(()) };
-        let base = self.newest(View::MAIN);
-        let copies = if base.is_none() {
+    /// Takes in the plain files as they are found when the project is opened, and what the person had under their hand when
+    /// the app was stopped, as a step called `left`.
+    ///
+    /// What came from outside is worked out against the scene as it is recorded, before that drag is. The drag lands first,
+    /// so the work from outside is on top of it and both are in the history. Only a scene with no event at all begins with
+    /// the plain files, and the drag comes after them.
+    fn take_in(&mut self, found: SceneChange, left: Step) -> Result<(), SceneFault> {
+        let recorded = self.newest(View::MAIN);
+        let copied = self.log.copied();
+        let Some((found, contents)) = writes(found) else { return Ok(self.log.sit_down(left)?) };
+        let mut writes = if recorded.is_none() {
             // The scene begins with them, unless there was one and all of it is gone.
-            self.has_lost |= self.log.copied().is_some();
-            Vec::new()
+            self.has_lost |= copied.is_some();
+            let found = found.iter().filter_map(|(register, value)| Some((register.clone(), value.clone()?)));
+            outside(&[], &plain(found))
         } else {
             for (address, bytes) in contents.iter().map(|bytes| (address_of(bytes), bytes)) {
                 if found.iter().any(|(register, value)| {
-                    *value == Some(Value::Content(address)) && self.log.read_at(base, register) == *value
+                    *value == Some(Value::Content(address)) && self.log.read_at(recorded, register) == *value
                 }) {
                     self.log.mend_content(bytes);
                 }
             }
-            let copied = self.log.copied();
+            let is_held = |version: &Version| version.is_none_or(|version| self.log.event(version).is_some());
+            let usable = copied.clone().filter(|Copied { done, begun }| {
+                done.iter().map(|(version, _)| version).chain(begun).all(is_held)
+            });
             // A log that lost its end, to damage or to an older backup, knows less than the files that were written from it.
-            // Without the list nothing says where they came from, so they are compared with the scene itself as well.
-            self.has_lost |= copied.is_some() && !self.log.is_whole();
-            if let Some(Copied { done, begun }) = copied.filter(|_| self.log.is_whole()) {
-                let begun = begun.into_iter().map(|version| plain(self.values_in(version).into_iter()));
-                done.into_iter().map(|(_, held)| held).chain(begun).collect()
-            } else {
-                vec![plain(self.recorded(View::MAIN).into_iter())]
+            self.has_lost |= copied.is_some() && usable.is_none();
+            let listed = usable.unwrap_or_else(|| {
+                // Nothing says where the files came from, so they count as written from the scene as it is recorded. That is
+                // written down before the drag is, or a stop in between would make the drag look like work from outside.
+                let held = plain(self.recorded(View::MAIN).into_iter());
+                Copied { done: Some((recorded, held)), begun: Vec::new() }
+            });
+            if self.log.copied() != Some(listed.clone()) {
+                let _ = self.log.set_copied(listed.clone());
             }
+            let found = plain(found.iter().filter_map(|(register, value)| Some((register.clone(), value.clone()?))));
+            let done = listed.done.map(|(_, held)| held).unwrap_or_default();
+            let begun: Vec<_> =
+                listed.begun.into_iter().map(|version| plain(self.values_in(version).into_iter())).collect();
+            let mut writes = outside(&done, &found);
+            // Where the app was stopped while it wrote them, some are as they were and some are written already.
+            writes.retain(|(register, value)| {
+                !begun.iter().any(|copy| {
+                    let there = copy.iter().find(|(there, _)| there == register).map(|(_, there)| there);
+                    value.as_ref().map_or(there.is_none(), |value| holds(register, there, value))
+                })
+            });
+            writes
         };
-        let found = plain(found.into_iter().filter_map(|(register, value)| Some((register, value?))));
-        let (before, begun) = copies.split_first().map_or((&[][..], &[][..]), |(before, begun)| (before, begun));
-        let mut writes = outside(before, &found);
-        // Where the app was stopped while it wrote them, some are as they were and some are written already.
         writes.retain(|(register, value)| {
-            !begun.iter().any(|copy| {
-                let there = copy.iter().find(|(there, _)| there == register).map(|(_, there)| there);
-                value.as_ref().map_or(there.is_none(), |value| holds(register, there, value))
-            })
-        });
-        writes.retain(|(register, value)| {
-            let held = self.log.read_at(base, register);
+            let held = self.log.read_at(recorded, register);
             value.as_ref().map_or(held.is_some(), |value| !holds(register, held.as_ref(), value))
         });
-        if writes.is_empty() {
-            if self.log.copied().is_none() {
-                let _ = self.log.end_copy(base, found);
-            }
-            return Ok(());
+        if recorded.is_some() {
+            self.log.sit_down(left)?;
         }
-        let reads = self.seen(base, writes.iter().map(|(register, _)| register.clone()));
-        let (who, fresh) = (self.person(), self.fresh());
-        self.log.take_in(who, Ask::Propose { view: View::MAIN, base, reads, listed: None, writes }, contents, fresh)?;
-        // From here on the scene is what counts, so a later opening does not take the same in again. When this cannot be
-        // written nothing else can, and the files are as they are.
+        if !writes.is_empty() {
+            let base = self.newest(View::MAIN);
+            let reads = self.seen(base, writes.iter().map(|(register, _)| register.clone()));
+            let (who, fresh) = (self.person(), self.fresh());
+            self.log.take_in(
+                who,
+                Ask::Propose { view: View::MAIN, base, reads, listed: None, writes },
+                contents,
+                fresh,
+            )?;
+        }
+        if recorded.is_none() {
+            self.log.sit_down(left)?;
+        }
+        // The list says what the files hold now, whatever it said before, so a later opening does not take the same in
+        // again. Without room for it now it is written before the next record is.
+        let found = plain(found.into_iter().filter_map(|(register, value)| Some((register, value?))));
         let version = self.newest(View::MAIN);
-        let _ = self.log.end_copy(version, found);
+        if version.is_some() && self.log.copied().is_none_or(|Copied { done, begun }| {
+            !begun.is_empty() || done.is_none_or(|(_, held)| held != found)
+        }) {
+            self.log.owe_copied(Copied { done: Some((version, found)), begun: Vec::new() });
+        }
         Ok(())
     }
 }

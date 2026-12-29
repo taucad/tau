@@ -824,6 +824,78 @@
       "tier": "pr",
       "expect": "pass",
       "ref": "Liveness with one mesh that cannot be made: every other shape is drawn and the worker rests"
+    },
+    "SceneStart.mistake-compare-with-the-drag.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NothingInvented"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "SceneStart.mistake-drag-first.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "BeginsWithThePlainFiles"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "SceneStart.mistake-dropped-drag-stays.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NoOldDrag"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "SceneStart.mistake-ignore-without-list.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "OutsideLands"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "SceneStart.mistake-list-kept.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NothingInvented"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "SceneStart.mistake-renew-last.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NothingInvented"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "SceneStart.mistake-save-forgets.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NothingInvented"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "SceneStart.target.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "Two registers, an edit, a drag, one change from outside, a lost list and three stops between any two writes, in every order"
+    },
+    "SceneStart.target-both.cfg": {
+      "tier": "nightly",
+      "heapGigabytes": 8,
+      "expect": "pass",
+      "ref": "One register with two edits, two drags, two changes from outside, a lost list, a log that loses its end and four stops"
+    },
+    "SceneStart.target-loses-end.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "The same where the log loses its end, up to all of it, in place of the list"
     }
   }
 }

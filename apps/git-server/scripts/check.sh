@@ -110,6 +110,12 @@ git -C ../shallow fetch -q --deepen 1
 same deepen "$(git -C ../shallow rev-list --count HEAD)" 3 && ok deepen
 git -C ../shallow fetch -q --unshallow && whole ../shallow
 same unshallow "$(git -C ../shallow rev-list --count HEAD)" 6 && ok unshallow
+# Another branch that the client has cut short is not asked for, so its end must stay where it is.
+git push -q "$FIRST/ends.git" main~4:refs/heads/main main:refs/heads/other
+git clone -q --depth 1 "$FIRST/ends.git" ../ends && git -C ../ends fetch -q --depth 1 origin other:other
+git -C ../ends fetch -q --deepen 1 origin main && whole ../ends
+same 'the branch asked for' "$(git -C ../ends rev-list --count origin/main)" 2
+same 'the other branch' "$(git -C ../ends rev-list --count other)" 1 && ok 'deepen one branch of two'
 git tag -am note noted && git tag light && git push -q "$P" noted light
 echo two >>short.txt && git commit -qam two && git push -q "$P" main
 git -C ../b fetch -q && whole ../b
@@ -200,9 +206,13 @@ C=$(git rev-parse old)
 reads() { # <input> <git arguments…>
   local input=$1
   shift
-  jq --null-input --arg stdin "$input" --argjson generation "$(generation)" \
-    '{args: $ARGS.positional, stdin: $stdin, generation: $generation}' --args -- "$@" >"$WORK/ask"
-  operation git-read '{}' --data-binary @"$WORK/ask" --output "$WORK/ours"
+  # The server tidies up after a push, which can move the repository in between. As tau-api, ask again then.
+  for _ in 1 2 3 4 5; do
+    jq --null-input --arg stdin "$input" --argjson generation "$(generation)" \
+      '{args: $ARGS.positional, stdin: $stdin, generation: $generation}' --args -- "$@" >"$WORK/ask"
+    operation git-read '{}' --data-binary @"$WORK/ask" --output "$WORK/ours"
+    grep -qa GIT_REVISION_MOVED "$WORK/ours" || break
+  done
   printf %s "$input" | git "$@" >"$WORK/theirs"
   cmp "$WORK/ours" "$WORK/theirs" || fail "git $1"
   ok "git $1"

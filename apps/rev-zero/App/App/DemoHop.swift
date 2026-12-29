@@ -9,8 +9,8 @@ enum DemoHop {
         guard let root = scene?.keyWindow?.rootViewController, let stack = find(in: root) else {
             return print("demo failed: no stack") // lint: allow read by CI
         }
-        // On a busy Mac the slide that led here may still be going on, and it is not one of the jump's.
-        for _ in 0..<500 where stack.transitionCoordinator != nil { try? await Task.sleep(for: .milliseconds(20)) }
+        // What was opened before may still be on its way in, and would count as a slide of this one.
+        await settle(stack, in: app)
         var (depths, slides, isSliding) = ([stack.viewControllers.count], 0, false)
         var lefts: [CGFloat] = []
         jump()
@@ -29,13 +29,23 @@ enum DemoHop {
         }
         if !lefts.isEmpty { print("hop: came in at \(lefts.map { String(Int($0)) }.joined(separator: ", "))") } // lint: allow read by CI
         var back: [String] = []
+        await settle(stack, in: app)
         for _ in app.sessionScreens {
             // As the button at the top left does it.
             stack.popViewController(animated: true)
-            try? await Task.sleep(for: .seconds(1))
+            await settle(stack, in: app)
             back.append(app.session?.title ?? (app.isAtSessions ? "all" : "the project"))
         }
         print("hop: screens \(depths.map(String.init).joined(separator: ", ")), slides \(slides), back to \(back.joined(separator: ", "))") // lint: allow read by CI
+    }
+
+    /// Until the stack has the screens that the app says, and none of them moves. A busy machine can take seconds for one slide.
+    private static func settle(_ stack: UINavigationController, in app: AppModel) async {
+        for _ in 0..<400 {
+            if stack.transitionCoordinator == nil, stack.viewControllers.count == app.sessionScreens.count + 1 { return }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        print("demo failed: the screens did not come to rest") // lint: allow read by CI
     }
 
     /// Where something that scrolls and is as wide as the screen has its left edge, while it is on its way in from the right.

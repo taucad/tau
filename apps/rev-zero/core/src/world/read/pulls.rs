@@ -1,7 +1,11 @@
 //! Reads tendons, and what can be pulled.
 
 use super::*;
+use crate::protocol::tendons::{Step, pieces};
 use crate::world::{BodyPoint, Muscle, Pull, PullOn, Route, Guide, GuideKind, Strand, Tendon};
+
+/// What was read, or why it cannot be taken. What is left out is so left out only with a reason to tell.
+type Read<T> = Result<Result<T, String>, EngineError>;
 
 /// A list of numbers, or one of them on its own.
 fn numbers(prim: &Prim, name: &str) -> Result<Vec<f64>, EngineError> {
@@ -53,12 +57,14 @@ impl Reader<'_> {
 
     pub(super) fn tendons(&mut self) -> Result<(), EngineError> {
         for prim in self.of_type(names::TENDON)? {
-            let route = if word(&prim, names::TENDON_KIND)?.is_some_and(|kind| kind == "fixed") {
-                self.winds(&prim)?
-            } else {
-                self.through(&prim)?
+            let is_wound = word(&prim, names::TENDON_KIND)?.is_some_and(|kind| kind == "fixed");
+            let route = match if is_wound { self.winds(&prim)? } else { self.through(&prim)? } {
+                Ok(route) => route,
+                Err(why) => {
+                    self.warn(prim.path(), why);
+                    continue;
+                }
             };
-            let Some(route) = route else { continue };
             let metre = self.units.metre;
             let rest = match numbers(&prim, names::REST_LENGTH)?[..] {
                 [length] => Some([length, length]),
@@ -86,24 +92,22 @@ impl Reader<'_> {
     }
 
     /// A tendon that joints wind up.
-    fn winds(&mut self, prim: &Prim) -> Result<Option<Route>, EngineError> {
+    fn winds(&self, prim: &Prim) -> Read<Route> {
         let by = numbers(prim, names::PATH_WINDS)?;
         let mut joints = Vec::new();
         for (index, path) in targets(prim, names::PATH)?.iter().enumerate() {
             let known = self.joints.get(path).copied();
             let Some(joint) = known.filter(|joint| self.moves(*joint)) else {
-                self.warn(prim.path(), format!("{path} is no joint that can wind it up"));
-                return Ok(None);
+                return Ok(Err(format!("{path} is no joint that can wind it up")));
             };
             // Where a joint slides it is a plain number, and where it turns it is a radius.
             let unit = if matches!(self.world.joints[joint].motion, Motion::Slide { .. }) { 1.0 } else { self.units.metre };
             joints.push((joint, by.get(index).copied().unwrap_or(1.0) * unit));
         }
         if joints.is_empty() {
-            self.warn(prim.path(), "it names no joint that winds it up");
-            return Ok(None);
+            return Ok(Err("it names no joint that winds it up".into()));
         }
-        Ok(Some(Route::Winds(joints)))
+        Ok(Ok(Route::Winds(joints)))
     }
 
     fn moves(&self, joint: usize) -> bool {
@@ -111,47 +115,42 @@ impl Reader<'_> {
     }
 
     /// A tendon that goes from point to point.
-    fn through(&mut self, prim: &Prim) -> Result<Option<Route>, EngineError> {
+    fn through(&mut self, prim: &Prim) -> Read<Route> {
         let path = targets(prim, names::PATH)?;
         let sides = targets(prim, names::SIDE_POINTS)?;
         let order = indices(prim, names::PATH_ORDER)?.unwrap_or_else(|| (0..path.len()).map(Some).collect());
         let side_order = indices(prim, names::SIDE_ORDER)?.unwrap_or_default();
-        let pieces = indices(prim, names::PATH_PIECES)?.unwrap_or_default();
+        let numbered = indices(prim, names::PATH_PIECES)?.unwrap_or_default();
         let divisors = numbers(prim, names::PATH_DIVISORS)?;
         let grip = numbers(prim, names::BEND_FRICTION)?;
 
-        let mut strands: Vec<(usize, Strand)> = Vec::new();
+        let (mut steps, mut guides) = (Vec::new(), Vec::new());
         for (step, index) in order.into_iter().enumerate() {
             let Some(place) = index.and_then(|index| path.get(index)) else {
-                self.warn(prim.path(), format!("step {step} of its path is not there"));
-                return Ok(None);
+                return Ok(Err(format!("step {step} of its path is not there")));
             };
             let side = index.and_then(|index| side_order.get(index).copied().flatten()).and_then(|side| sides.get(side));
             let friction = if grip.len() == 1 { grip[0] } else { grip.get(step).copied().unwrap_or(0.0) };
-            let Some(guide) = self.guide(prim, place, side, friction.max(0.0))? else { return Ok(None) };
-            let piece = pieces.get(step).copied().flatten().unwrap_or(0);
-            match strands.last_mut() {
-                Some((last, strand)) if *last == piece => strand.guides.push(guide),
-                _ => {
-                    let divisor = divisors.get(piece).copied().filter(|divisor| *divisor > 0.0).unwrap_or(1.0);
-                    strands.push((piece, Strand { divisor, guides: vec![guide] }));
-                }
-            }
+            let guide = match self.guide(prim, place, side, friction.max(0.0))? {
+                Ok(guide) => guide,
+                Err(why) => return Ok(Err(why)),
+            };
+            let piece = numbered.get(step).copied().flatten().unwrap_or(0);
+            steps.push(Step { piece, is_point: matches!(guide.kind, GuideKind::Point(_)) });
+            guides.push(guide);
         }
-        let is_point = |guide: Option<&Guide>| guide.is_some_and(|guide| matches!(guide.kind, GuideKind::Point(_)));
-        let ends_well = |strand: &Strand| strand.guides.len() > 1 && is_point(strand.guides.first()) && is_point(strand.guides.last());
-        if strands.is_empty() || !strands.iter().all(|(_, strand)| ends_well(strand)) {
-            self.warn(prim.path(), "each piece of a tendon starts and ends in a point");
-            return Ok(None);
-        }
-        let mut strands: Vec<Strand> = strands.into_iter().map(|(_, strand)| strand).collect();
-        for strand in &mut strands {
+        let mut strands = Vec::new();
+        let is_taken = pieces(&steps, |piece| {
+            let number = steps[piece.start].piece;
+            let divisor = divisors.get(number).copied().filter(|divisor| *divisor > 0.0).unwrap_or(1.0);
+            let mut guides = guides[piece].to_vec();
             // It does not bend where it ends.
-            let last = strand.guides.len() - 1;
-            strand.guides[0].friction = 0.0;
-            strand.guides[last].friction = 0.0;
-        }
-        Ok(Some(Route::Through(strands)))
+            let last = guides.len() - 1;
+            guides[0].friction = 0.0;
+            guides[last].friction = 0.0;
+            strands.push(Strand { divisor, guides });
+        });
+        Ok(if is_taken { Ok(Route::Through(strands)) } else { Err("each piece of a tendon starts and ends in a point".into()) })
     }
 
     fn point(&mut self, path: &Path) -> Result<Option<BodyPoint>, EngineError> {
@@ -163,14 +162,13 @@ impl Reader<'_> {
         Ok(Some(BodyPoint { body: self.owner(path), at }))
     }
 
-    fn guide(&mut self, tendon: &Prim, path: &Path, side: Option<&Path>, friction: f64) -> Result<Option<Guide>, EngineError> {
+    fn guide(&mut self, tendon: &Prim, path: &Path, side: Option<&Path>, friction: f64) -> Read<Guide> {
         let Some(BodyPoint { body, at }) = self.point(path)? else {
-            self.warn(tendon.path(), format!("{path} is not there"));
-            return Ok(None);
+            return Ok(Err(format!("{path} is not there")));
         };
         let prim = self.stage.prim(path.clone()).map_err(failed)?;
         if applies(&prim, names::POINT)? {
-            return Ok(Some(Guide { body, kind: GuideKind::Point(at), friction }));
+            return Ok(Ok(Guide { body, kind: GuideKind::Point(at), friction }));
         }
         let form = match self.primitive(&prim, &[])? {
             Some((Form::Ellipsoid(radii), place)) => Some((Form::Ellipsoid([radii.iter().sum::<f64>() / 3.0; 3]), place)),
@@ -178,8 +176,7 @@ impl Reader<'_> {
             _ => None,
         };
         let Some((form, place)) = form else {
-            self.warn(tendon.path(), format!("{path} is neither a point with {} nor a sphere or a cylinder", names::POINT));
-            return Ok(None);
+            return Ok(Err(format!("{path} is neither a point with {} nor a sphere or a cylinder", names::POINT)));
         };
         let side = match side {
             Some(side) => {
@@ -191,7 +188,7 @@ impl Reader<'_> {
             }
             None => None,
         };
-        Ok(Some(Guide { body, kind: GuideKind::Round { form, place, side }, friction }))
+        Ok(Ok(Guide { body, kind: GuideKind::Round { form, place, side }, friction }))
     }
 
     /// The solver works out the friction of a bend from the force of the tendon, and a limit is no force to it.
@@ -217,62 +214,66 @@ impl Reader<'_> {
 
     pub(super) fn pulls(&mut self) -> Result<(), EngineError> {
         for prim in self.of_type(names::PULL)? {
-            let Some(path) = targets(&prim, names::PULL_ON)?.into_iter().next() else {
-                self.warn(prim.path(), "it names nothing to pull on");
-                continue;
-            };
-            let name = path.to_string();
-            let on = match self.world.tendons.iter().position(|tendon| tendon.name == name) {
-                Some(tendon) => Some(PullOn::Tendon(tendon)),
-                None => self.joints.get(&path).copied().filter(|joint| self.moves(*joint)).map(PullOn::Joint),
-            };
-            let Some(on) = on else {
-                self.warn(prim.path(), format!("{path} is no tendon, and no joint that turns or slides"));
-                continue;
-            };
-            let [over_time, gain, bias] = names::PULL_KINDS.map(|name| word(&prim, name));
-            let kinds = [over_time?, gain?, bias?].map(|kind| kind.filter(|kind| kind != "none" && kind != "fixed"));
-            let values = numbers(&prim, names::PULL_GAIN)?;
-            let mut gain = numbers(&prim, names::PULL_GEAR)?.first().copied().unwrap_or(1.0);
-            let muscle = match kinds.each_ref().map(Option::as_deref) {
-                [None, None, None] => {
-                    gain *= values.first().copied().unwrap_or(1.0);
-                    None
-                }
-                [Some("muscle"), Some("muscle"), Some("muscle") | None] => {
-                    let timing = numbers(&prim, names::PULL_TIMING)?;
-                    // What is not written is as MuJoCo has it.
-                    let or = |values: &[f64], index: usize, usual: f64| values.get(index).copied().unwrap_or(usual);
-                    const TIMING: [f64; 3] = [0.01, 0.04, 0.0];
-                    const CURVE: [f64; 9] = [0.75, 1.05, -1.0, 200.0, 0.5, 1.6, 1.5, 1.3, 1.2];
-                    let unit = match on {
-                        PullOn::Joint(joint) if !matches!(self.world.joints[joint].motion, Motion::Slide { .. }) => {
-                            1_f64.to_radians()
-                        }
-                        _ => self.units.metre,
-                    };
-                    Some(Muscle {
-                        timing: std::array::from_fn(|i| or(&timing, i, TIMING[i])),
-                        curve: std::array::from_fn(|i| or(&values, i, CURVE[i])),
-                        lengths: range(&prim, None, names::PULL_LENGTHS)?.map(|lengths| lengths.map(|length| length * unit)),
-                    })
-                }
-                _ => {
-                    self.warn(prim.path(), "only a plain pull and a muscle are read; give a joint a drive for the rest");
-                    continue;
-                }
-            };
-            let range = range(&prim, Some(names::PULL_LIMITED), names::PULL_RANGE)?;
-            self.world.pulls.push(Pull {
-                name: prim.path().to_string(),
-                on,
-                gain,
-                range: range.or(muscle.is_some().then_some([0.0, 1.0])),
-                most: self::range(&prim, Some(names::PULL_FORCE_LIMITED), names::PULL_FORCE)?,
-                muscle,
-            });
+            match self.pull(&prim)? {
+                Ok(pull) => self.world.pulls.push(pull),
+                Err(why) => self.warn(prim.path(), why),
+            }
         }
         self.grips();
         Ok(())
+    }
+
+    fn pull(&self, prim: &Prim) -> Read<Pull> {
+        let Some(path) = targets(prim, names::PULL_ON)?.into_iter().next() else {
+            return Ok(Err("it names nothing to pull on".into()));
+        };
+        let name = path.to_string();
+        let on = match self.world.tendons.iter().position(|tendon| tendon.name == name) {
+            Some(tendon) => Some(PullOn::Tendon(tendon)),
+            None => self.joints.get(&path).copied().filter(|joint| self.moves(*joint)).map(PullOn::Joint),
+        };
+        let Some(on) = on else {
+            return Ok(Err(format!("{path} is no tendon, and no joint that turns or slides")));
+        };
+        let [over_time, gain, bias] = names::PULL_KINDS.map(|name| word(prim, name));
+        let kinds = [over_time?, gain?, bias?].map(|kind| kind.filter(|kind| kind != "none" && kind != "fixed"));
+        let values = numbers(prim, names::PULL_GAIN)?;
+        let mut gain = numbers(prim, names::PULL_GEAR)?.first().copied().unwrap_or(1.0);
+        let muscle = match kinds.each_ref().map(Option::as_deref) {
+            [None, None, None] => {
+                gain *= values.first().copied().unwrap_or(1.0);
+                None
+            }
+            [Some("muscle"), Some("muscle"), Some("muscle") | None] => {
+                let timing = numbers(prim, names::PULL_TIMING)?;
+                // What is not written is as MuJoCo has it.
+                let or = |values: &[f64], index: usize, usual: f64| values.get(index).copied().unwrap_or(usual);
+                const TIMING: [f64; 3] = [0.01, 0.04, 0.0];
+                const CURVE: [f64; 9] = [0.75, 1.05, -1.0, 200.0, 0.5, 1.6, 1.5, 1.3, 1.2];
+                let unit = match on {
+                    PullOn::Joint(joint) if !matches!(self.world.joints[joint].motion, Motion::Slide { .. }) => {
+                        1_f64.to_radians()
+                    }
+                    _ => self.units.metre,
+                };
+                Some(Muscle {
+                    timing: std::array::from_fn(|i| or(&timing, i, TIMING[i])),
+                    curve: std::array::from_fn(|i| or(&values, i, CURVE[i])),
+                    lengths: range(prim, None, names::PULL_LENGTHS)?.map(|lengths| lengths.map(|length| length * unit)),
+                })
+            }
+            _ => {
+                return Ok(Err("only a plain pull and a muscle are read; give a joint a drive for the rest".into()));
+            }
+        };
+        let range = range(prim, Some(names::PULL_LIMITED), names::PULL_RANGE)?;
+        Ok(Ok(Pull {
+            name: prim.path().to_string(),
+            on,
+            gain,
+            range: range.or(muscle.is_some().then_some([0.0, 1.0])),
+            most: self::range(prim, Some(names::PULL_FORCE_LIMITED), names::PULL_FORCE)?,
+            muscle,
+        }))
     }
 }

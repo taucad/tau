@@ -24,11 +24,11 @@ A joint that follows another is a tie too, as between two gears. Where only a lo
 
 ## D329: A contact is tuned by trying it
 
-MuJoCo has no coefficient of restitution. A contact is a spring and a damper that are over in a few steps, so the usual formula for a smooth swing gives a bounce of 0.3 a height two thirds too great. `contact` in `mjcf.rs` runs the few steps for sixteen starting depths and finds the damping that gives back the right share. Over drops from 30 to 300 mm the height is then right on average, and one bounce is off by up to about a tenth, depending on where in a step it lands.
+MuJoCo has no coefficient of restitution. A contact is a spring and a damper that are over in a few steps, so the usual formula for a smooth swing gives a bounce of 0.3 a height two thirds too great. `contact` in `mjcf.rs` runs the few steps for sixteen starting depths and finds the damping that gives back the right share. The steps are those of a ball that lands at 1.5 m/s, with its weight and with a surface that gives way. Over drops from 20 to 250 mm a ball then gets as high as it should to within 4% on average, and one bounce is off by up to a seventh, depending on where in a step it lands. A box that lands flat gets a tenth less high, because its four corners share the push.
 
 Steps are half a millisecond long, unless the file states `mjc:option:timestep`. Longer ones let things sink in deeper: now 1.7 mm at 1 m/s.
 
-A contact gives way by half at its very surface, and grows firm over a millimetre (`solimp`). Firm all the way, a box that can bounce rocked from corner to corner for ever at up to 0.9 rad/s, where it now lies still. The height of a bounce stays the same. Friction gives way as much as the contact does, so it is set a hundred times as firm (`impratio`): a block on a slope that holds it creeps by 0.3 mm in ten seconds.
+A contact gives way by half at its very surface, and grows firm over a millimetre (`solimp`). Firm all the way, a box that can bounce rocked from corner to corner for ever at up to 0.9 rad/s, where it now lies still. The damping above takes this into account. Friction gives way as much as the contact does, so it is set a hundred times as firm (`impratio`): a block on a slope that holds it creeps by 0.3 mm in ten seconds.
 
 What moves freely has its origin at its centre of mass. Around an origin far from there a body gained spin out of nothing: a loose hinge of 4 g, drawn 45 mm from its own origin, flew hundreds of kilometres.
 
@@ -43,6 +43,9 @@ What moves freely has its origin at its centre of mass. Around an origin far fro
 - Without a length at rest, a tendon rests at the length it has as drawn.
 - MuJoCo has friction round a bend only for a tendon that pulls by itself. Any other loses it, with a warning.
 - A pull has the same number in the MuJoCo file as in the world.
+- A tendon or a pull that cannot be taken is left out with a warning that says why. The reader gets either what it read or a reason, so none can go missing silently.
+
+**Rules that are proved.** `core/src/protocol/tendons.rs` divides the path of a tendon into pieces and says which of the solver's constraints belong to which tie. Kani proves, for paths of up to six steps and up to six ties, that no step is lost or out of order, that every piece runs from a point to a point, that a good path is never refused, and that each constraint belongs to exactly one tie, so that breaking one joint cannot loosen another.
 
 **Sharing.** `mjcf_file` puts everything in one file that needs no other. In a USDZ, both ends of a joint are written, and turned along when the model is stood up, because other programs do not fill in what is missing.
 

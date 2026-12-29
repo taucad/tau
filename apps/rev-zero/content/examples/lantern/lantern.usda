@@ -31,6 +31,18 @@ def Xform "Lantern" (
         )
         {
         }
+
+        def Material "FR4" (
+            prepend references = @./surfaces/materials.usda@</Materials/FR4>
+        )
+        {
+        }
+
+        def Material "PLA" (
+            prepend references = @./surfaces/materials.usda@</Materials/PLA>
+        )
+        {
+        }
     }
 
     def Xform "Foot" (
@@ -43,9 +55,11 @@ def Xform "Lantern" (
     }
 
     def Xform "Board" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
         prepend payload = @./board.circuit.json@
     )
     {
+        rel material:binding:physics = </Lantern/Looks/FR4>
         double3 xformOp:translate = (0, 0, 17)
         uniform token[] xformOpOrder = ["xformOp:translate"]
     }
@@ -53,9 +67,11 @@ def Xform "Lantern" (
     def Xform "Top"
     {
         def Xform "Sleeve" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
             prepend payload = @./sleeve.field@
         )
         {
+            rel material:binding:physics = </Lantern/Looks/PLA>
             double tau:part:params:cell = 12
             double tau:part:params:strut = 2.6
             color3f[] primvars:displayColor = [(0.93, 0.88, 0.76)]

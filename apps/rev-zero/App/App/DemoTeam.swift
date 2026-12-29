@@ -145,7 +145,7 @@ enum DemoTeam {
     }
 
     private static func ask(_ question: String, _ kind: QuestionKind, why: String? = nil, _ choices: [JSONValue] = []) -> ToolCall {
-        var input: [String: JSONValue] = ["question": .string(question), "kind": .string(kind.name)]
+        var input: [String: JSONValue] = ["question": .string(question), "kind": .string("\(kind)")]
         if let why { input["why"] = .string(why) }
         if !choices.isEmpty { input["choices"] = .array(choices) }
         return ToolCall(id: "ask_\(question)", name: "ask_person", input: .object(input))
@@ -458,6 +458,16 @@ enum DemoTeam {
             await app.pause(id)
             print("paused: \(paused), then \(resumed), then \(team.status(of: clasp))") // lint: allow read by CI
             open("Clasp")
+        case "threads-left", "threads-left-chat", "threads-left-open":
+            // As when the app was closed in the middle of it and is opened again.
+            guard let document = app.agent.document else { break }
+            app.panel = nil
+            await app.agent.leave()
+            await app.agent.meet(document)
+            print("left: waits to go on: \(app.agent.waitsToGoOn)") // lint: allow read by CI
+            // What a tap on the bar does.
+            if view != "threads-left" { app.showReply() }
+            if view == "threads-left-open" { app.agent.team?.members.first { $0.title == "Clasp" }.map(app.open) }
         case "threads-list": app.showSessions()
         case "threads-usage", "threads-usage-list":
             guard let id = app.document?.id else { break }

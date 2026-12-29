@@ -59,6 +59,6 @@ Keep this file limited to verified local entrypoints, invariants and checks. Put
 - A built-in keeps a scalar traced only through `carriers`, one entry read in the specification at a time. No regular expression in either file: it would change `RegExp.$1`.
 - The rewrite that calls the runtime is in `@taucad/replicad` (`packages/plugins/replicad/src/tracer/rewrite/`), with the tests that hold the two together: `boundary.test.ts`, `differential.test.ts`, `soundness.test.ts` and `examples.test.ts`. Run them after any change here; `SCALAR_SOUNDNESS=1` tries every combination.
 - `plan.test.ts` holds `planFieldPreview` (dev dependency `@taucad/field-core`) equal to an adapter over `planPreview`; field-core itself is not changed from here.
-- Rates: `NaN` is "no rate", never 0. Change `specs/lean/Rates.lean` with `src/rates.ts`.
+- `NaN` is "no rate", never 0. Change `specs/lean/Rates.lean` with `rates.ts`.
 
 Record durable project-specific facts here after verifying them in current source. Keep task progress in its existing execution record. Route learning candidates through the learning-maintenance owner above, promoting broader rules to their narrowest canonical owner.

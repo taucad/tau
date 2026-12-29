@@ -39,7 +39,11 @@ final class ModelDocument: Identifiable {
     /// What a picture showed, while the viewer shows it again.
     private(set) var sight: Vantage?
     /// What the viewer and the room show: `scene`, or the parts of it that are shown alone.
-    private(set) var shown: ModelScene?
+    private(set) var shown: ModelScene? {
+        didSet { if shown?.id != oldValue?.id { trial.drew(shown) } }
+    }
+    /// The model with gravity on. The scene knows nothing of it until it is kept.
+    let trial = TrialDesk()
     /// The names of those parts. Empty while the whole model is shown.
     private(set) var isolated: Set<String> = []
     /// Why the newest text did not build. The last good geometry stays on screen.
@@ -188,6 +192,7 @@ final class ModelDocument: Identifiable {
         Task { [weak self, news = stage.news] in
             for await news in news { self?.hear(news) }
         }
+        trial.document = self
     }
 
     /// Anything else in the folder is for the engine to read, and stays as it is.
@@ -266,6 +271,16 @@ final class ModelDocument: Identifiable {
         selection = instance.flatMap { instance in
             guard let start = instance.sourceStart, let end = instance.sourceEnd, start < end else { return nil }
             return start..<end
+        }
+    }
+
+    /// Select, and get what takes it back, for when the tap turns out to be the first of two.
+    func selectForNow(_ instance: Instance?) -> () -> Void {
+        let (oldParts, oldSelection) = (parts, selection)
+        select(instance)
+        return { [weak self] in
+            self?.parts = oldParts
+            self?.selection = oldSelection
         }
     }
 
@@ -569,11 +584,61 @@ final class ModelDocument: Identifiable {
         return await ask(work.map { .write(change, at: $0.seen, by: $0.author) } ?? .change(change)).value
     }
 
+    /// Take over where a trial left things, as one step.
+    func keep(_ changes: [SceneItemChange]) async -> Bool {
+        guard !isFixed else { return false }
+        guard !changes.isEmpty else { return true }
+        endGesture()
+        hasOtherPage = true
+        return switch await ask(.change(SceneChange(files: [], start: nil, values: [], items: changes))).value {
+        case .landed, .unchanged: true
+        case .done, .started, .closed, .conflict, .outOfDate, .held, .refused, nil: false
+        }
+    }
+
     /// What a thing in the scene is called.
     func title(of item: SceneItem) -> String {
         if let name = item.name { return name }
         if item == items.first { return project.name }
         return Naming.words(URL(filePath: item.model).deletingPathExtension().lastPathComponent)
+    }
+
+    /// A real thing at its own size. Its files are copied into the project, once for however many of it stand there.
+    func add(_ thing: RealThing) async -> String? {
+        guard let copies = await thing.copies(for: files) else { return "“\(thing.name)” could not be read." }
+        if let problem = await add(named: thing.name, path: copies.path, files: copies.files, traits: []) { return problem }
+        await showAll()
+        return nil
+    }
+
+    /// The view moves back until everything in the scene can be seen, because something new stands at its edge.
+    func showAll() async {
+        await settled()
+        showWhole()
+        select(nil)
+        look += 1
+    }
+
+    private static let taken = "Files with these names are here already."
+
+    /// It stands right of the last thing, or behind it when there is no room. Returns why it does not.
+    private func add(named name: String, path: String, files: [ProjectFile], traits: [SceneTrait]) async -> String? {
+        guard !isFixed, let last = items.last else { return "There is nothing here yet. Say what you want to make." }
+        endGesture()
+        let names = Set(items.map { title(of: $0).lowercased() })
+        let own = ([name] + (2..<100).map { "\(name) \($0)" }).first { !names.contains($0.lowercased()) } ?? name
+        for side in [SceneSide.right, .behind, .left, .front] {
+            switch await place(ScenePlacing(thing: .new(name: own, path: path, files: files, traits: traits), beside: last.item, side: side, gap: 20)) {
+            case .done:
+                save()
+                return nil
+            case .nowhere(.tooNarrow): continue
+            case .nowhere(.noBox(_, let trouble)): return trouble ?? "There is nothing solid in it."
+            case .taken: return Self.taken
+            case .nowhere, .held, .impossible, .notWanted: return "It could not be added. Try again."
+            }
+        }
+        return "There is no room beside “\(title(of: last))”."
     }
 
     func rename(_ name: String) {
@@ -1074,6 +1139,7 @@ final class ModelDocument: Identifiable {
     /// The project is going away: a build still running is of no use to anyone.
     func stop() {
         resting?.cancel()
+        trial.stop()
         isLeaving = true
         keeper.stop()
         engine.stop()

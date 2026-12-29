@@ -21,8 +21,12 @@ mod cubes;
 mod look;
 #[path = "../../src/lines.rs"]
 mod lines;
+#[path = "../../src/materials/mod.rs"]
+mod materials;
 #[path = "../../src/measure.rs"]
 mod measure;
+#[path = "../../physics/src/rules.rs"]
+mod physics_rules;
 #[path = "../../src/protocol/mod.rs"]
 mod protocol;
 #[path = "../../src/reuse.rs"]
@@ -52,18 +56,25 @@ mod glow;
 mod install;
 mod kernel;
 mod link;
+mod linkage;
+mod listing;
 mod send;
 mod lines_proofs;
+mod materials_proofs;
 mod measure_proofs;
 mod look_proofs;
 mod memory;
 mod merging;
+mod notice;
 mod offer;
 mod partners;
+mod physics;
 mod question;
 mod model_memory;
 mod placing;
+mod recall;
 mod refusal;
+mod remember;
 mod replay;
 mod reuse_proofs;
 mod room;
@@ -78,9 +89,12 @@ mod spacing;
 mod spin;
 mod storage;
 mod strength;
+mod study;
 mod style;
 mod table;
 mod talk;
+mod tap;
+mod trial;
 mod turns;
 mod visit;
 

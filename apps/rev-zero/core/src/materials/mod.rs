@@ -6,7 +6,11 @@
 //!
 //! The compiler checks every row ([`is_sound`]): a table that breaks a rule does not build.
 
+mod fluid;
 mod table;
+pub(crate) mod usd;
+
+pub use fluid::{Fluid, fluid, fluids};
 
 /// A material as it can be bought, in the condition its name states.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -36,8 +40,61 @@ pub struct Material {
     /// Which of the last three no source gives.
     pub estimated: &'static [Estimate],
     pub look: Look,
-    /// Where the values come from.
+    /// Where the values above come from.
     pub source: &'static str,
+    pub across: Across,
+    pub heat: Heat,
+    pub electric: Electric,
+    /// The load that breaks it after so many cycles, from the greatest load to the least.
+    pub fatigue: &'static [Fatigue],
+    /// Where the four before this come from, and how warm it was. Empty when none is known.
+    pub more_source: &'static str,
+}
+
+/// Across the grain of wood, and across the layers of a print. All `None` when it is alike in every direction or
+/// nobody knows.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Across {
+    /// Pa.
+    pub young: Option<f64>,
+    /// Pa.
+    pub tensile_strength: Option<f64>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Heat {
+    /// W/(m·K). Across the grain of wood and through the layers of a print, which is how they are measured.
+    pub conductivity: Option<f64>,
+    /// The same along the grain or the layers, where it differs.
+    pub conductivity_along: Option<f64>,
+    /// J/(kg·K).
+    pub specific_heat: Option<f64>,
+    /// Share of its length that it grows by for each kelvin.
+    pub expansion: Option<f64>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Electric {
+    /// Ω·m.
+    pub resistivity: Option<f64>,
+    /// Against that of empty space.
+    pub permittivity: Option<f64>,
+    /// The field that breaks through it, in V/m.
+    pub breakdown: Option<f64>,
+    /// Against that of empty space. For iron and steel, the most it reaches. For a magnet, along its line of return.
+    pub permeability: Option<f64>,
+    /// What a magnet keeps when nothing magnetises it, in T.
+    pub remanence: Option<f64>,
+    /// The most that iron or steel adds to a field by itself, in T.
+    pub saturation: Option<f64>,
+}
+
+/// A load swung evenly to both sides, and after about how many cycles it breaks the material.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Fatigue {
+    /// Pa, from the middle to the peak.
+    pub stress: f64,
+    pub cycles: f64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -52,6 +109,7 @@ pub enum Family {
     Foam,
     Fabric,
     Tissue,
+    Food,
 }
 
 /// A value that is ours, and not from a source.
@@ -115,6 +173,25 @@ const fn is_sound(material: &Material) -> bool {
             (Some(breaks), Some(young)) if !matches!(material.family, Family::Rubber | Family::Foam) => breaks < young,
             _ => true,
         }
+        && is_positive(material.across.young)
+        && is_positive(material.across.tensile_strength)
+        && is_positive(material.heat.conductivity)
+        && is_positive(material.heat.conductivity_along)
+        // Water, at 4184, holds more heat than any solid here. This catches a value in J/(g·K).
+        && match material.heat.specific_heat { Some(heat) => heat > 50.0 && heat < 4184.0, None => true }
+        // This catches a value in millionths.
+        && match material.heat.expansion { Some(share) => share > 0.0 && share < 1e-3, None => true }
+        && is_positive(material.electric.resistivity)
+        // Nothing solid is below empty space.
+        && match material.electric.permittivity { Some(times) => times >= 1.0, None => true }
+        && is_positive(material.electric.breakdown)
+        && is_positive(material.electric.permeability)
+        // More than iron itself can hold is a value in gauss.
+        && match material.electric.remanence { Some(field) => field > 0.0 && field < 2.2, None => true }
+        && match material.electric.saturation { Some(field) => field > 0.0 && field < 2.5, None => true }
+        && wears_out(material)
+        // What is known has a source.
+        && (!material.more_source.is_empty() || knows_no_more(material))
         && friction > 0.0
         && friction <= 2.0
         && is_share(bounce as f32)
@@ -126,6 +203,36 @@ const fn is_sound(material: &Material) -> bool {
         && is_share(look.opacity)
         && is_share(look.metalness)
         && is_share(look.roughness)
+}
+
+/// Less load lasts longer, and no load that takes many cycles is above the one that breaks it at once.
+const fn wears_out(material: &Material) -> bool {
+    let points = material.fatigue;
+    let mut at = 0;
+    while at < points.len() {
+        let Fatigue { stress, cycles } = points[at];
+        let below = match material.tensile_strength { Some(breaks) => stress < breaks, None => true };
+        let falls = at == 0 || (stress < points[at - 1].stress && cycles > points[at - 1].cycles);
+        if !(stress > 0.0 && cycles >= 1.0 && below && falls) {
+            return false;
+        }
+        at += 1;
+    }
+    true
+}
+
+const fn knows_no_more(material: &Material) -> bool {
+    let Material { across, heat, electric, fatigue, .. } = *material;
+    fatigue.is_empty()
+        && matches!(across, Across { young: None, tensile_strength: None })
+        && matches!(
+            heat,
+            Heat { conductivity: None, conductivity_along: None, specific_heat: None, expansion: None }
+        )
+        && matches!(
+            electric,
+            Electric { resistivity: None, permittivity: None, breakdown: None, permeability: None, remanence: None, saturation: None }
+        )
 }
 
 const fn is_positive(value: Option<f64>) -> bool {

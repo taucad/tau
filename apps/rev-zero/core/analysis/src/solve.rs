@@ -74,6 +74,8 @@ pub struct Prepared {
 
 /// Solves a problem once. `from` may be the answer for a shape a little different, on a grid with cubes in the same
 /// places. `good` is the part of the load that may stay unanswered.
+/// The answer itself is off by more than that: up to 3% was seen for 1e-3, or 12% for a thin plate held at three corners,
+/// and 0.02% for 1e-6.
 pub fn solve(problem: &Problem, from: Option<&Answer>, good: f64, runner: &dyn Runner, stop: &Stop) -> Result<Answer, Refusal> {
     let (prepared, plan) = Prepared::new(problem)?;
     let load = problem.loads_on(prepared.nodes())?;

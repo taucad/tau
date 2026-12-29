@@ -15,7 +15,7 @@ use tau_git_engine::{Kind, Level, MemoryObjects, ObjectId, Objects};
 use tau_git_signing::commit;
 
 use crate::engine::ProjectFile;
-use crate::protocol::{FolderFacts, FolderOffer, folder_offer, stays_inside};
+use crate::protocol::{FolderFacts, FolderOffer, WorkGround, after_bringing, folder_offer, stays_inside};
 use crate::VersionError;
 use crate::shared::{read_manifest, read_values, values_path, write_manifest, write_values};
 use crate::source::ParameterOverride;
@@ -296,10 +296,14 @@ impl ChangeMaker {
         Ok(())
     }
 
-    /// The new version, or `None` when the repository has all of it already.
-    pub fn make(&self, project: ChangedProject, author: ChangeAuthor, message: String) -> Result<Option<Arc<UnsignedChange>>, VersionError> {
+    /// The new version, or `None` when the repository has all of it already. `also` is another version that the project's
+    /// work contains and this one may not. Where the branch still stands `at` that, there is a new version in any case, so
+    /// that the branch goes forward.
+    pub fn make(&self, project: ChangedProject, also: Option<String>, at: Option<String>, author: ChangeAuthor, message: String) -> Result<Option<Arc<UnsignedChange>>, VersionError> {
         let base = self.base();
         let root = base.root.ok_or(VersionError::Missing)?;
+        let is_joining = also.is_some() && also == at;
+        let also = also.map(|also| ObjectId::from_hex(also.as_bytes()).ok_or(VersionError::Missing)).transpose()?;
         let mut made = MemoryObjects::default();
         let mut edits: BTreeMap<String, Option<ObjectId>> = BTreeMap::new();
         let mut present: HashSet<&str> = HashSet::new();
@@ -321,7 +325,7 @@ impl ChangeMaker {
         base.shared(&project, |path, content| {
             edits.insert(path, content.map(|content| made.insert(Kind::Blob, content)));
         })?;
-        if edits.is_empty() {
+        if edits.is_empty() && !is_joining {
             return Ok(None);
         }
 
@@ -332,11 +336,12 @@ impl ChangeMaker {
             (path.into_bytes(), object.map(|id| Side { mode, id }))
         });
         let (tree, _) = edit(&base.objects, &mut made, Some(root), edits)?;
-        if tree == root {
+        if tree == root && !is_joining {
             return Ok(None);
         }
         let person = Person { name: &author.name, mail: &author.mail, time: author.time, zone: author.zone };
-        let draft = Draft { tree, parents: &[self.version], author: person, committer: person, message: &message };
+        let parents: Vec<ObjectId> = std::iter::once(self.version).chain(also).collect();
+        let draft = Draft { tree, parents: &parents, author: person, committer: person, message: &message };
         let objects = made
             .iter()
             .filter(|(id, _)| !base.objects.contains(id).unwrap_or(false))
@@ -419,6 +424,21 @@ impl Base {
         }
         Ok(())
     }
+}
+
+/// The versions that the next change is made from (`after_bringing`).
+#[derive(uniffi::Record, Clone, Debug, PartialEq, Eq)]
+pub struct ChangeGround {
+    pub version: String,
+    pub also: Option<String>,
+}
+
+/// After what others put in a branch was brought into the project. `stand` is the last version of the branch that the
+/// project contained, and `news` where the branch is now.
+#[uniffi::export]
+pub fn ground_after_bringing(ground: ChangeGround, stand: &str, news: String) -> ChangeGround {
+    let WorkGround { version, also } = after_bringing(WorkGround { version: ground.version, also: ground.also }, &stand.to_owned(), news);
+    ChangeGround { version, also }
 }
 
 /// Asks GitHub to move a branch from one version to another, or to make it. GitHub refuses when it does not stand at

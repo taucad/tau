@@ -1,0 +1,15 @@
+[package]
+name = "rev-zero-physics"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.96"
+license = "Apache-2.0"
+publish = false
+description = "MuJoCo behind a small safe interface: it takes MJCF, and knows nothing of Rev0"
+links = "rev-zero-physics"
+
+[build-dependencies]
+cc = "1"
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)"] }

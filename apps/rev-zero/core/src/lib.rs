@@ -60,8 +60,14 @@ mod source;
 mod spoken;
 mod store;
 pub mod strength;
+mod study;
 mod usd;
 mod version;
+pub mod world;
+
+/// How things move, fall and bend (D324).
+#[cfg(feature = "physics")]
+pub use rev_zero_physics as physics;
 
 /// What happens inside a part at rest: strength, heat, charge (D360).
 pub use rev_zero_analysis as analysis;
@@ -90,6 +96,7 @@ pub use shared::*;
 pub use signing::*;
 pub use source::{Parameter, ParameterChoice, ParameterControl, ParameterOverride};
 pub use spoken::*;
+pub use study::*;
 pub use repository::*;
 pub use version::*;
 

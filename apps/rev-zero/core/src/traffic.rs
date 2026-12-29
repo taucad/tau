@@ -3,12 +3,15 @@
 //!
 //! Sessions stand below the one that started them. Those that were started have their names on an arc over the answer that
 //! tells of them, with those the answer rests on, each session only once. Everything else that passed is summed up in a
-//! line. `passed_place` is the table.
+//! line.
+//!
+//! `passed_place` and `stands_over` in `protocol/sessions.rs` decide. This looks up the sessions and finds the words, and
+//! how it reads links and names has no proof yet.
 
 use std::collections::HashSet;
 
 use crate::asking::is_accent;
-use crate::protocol::{PassedKind, PassedPlace, passed_place};
+use crate::protocol::{FinishedForm, PassedKind, PassedPlace, Told, finished_form, passed_place, stands_over};
 
 /// Something that passed between two sessions, as it was written down.
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
@@ -106,29 +109,23 @@ pub fn traffic(passed: Vec<PassedFact>, sessions: Vec<SessionFact>, of: u32, ans
         started: starts.into_iter().map(|at| at as u32).collect(),
         beside: (0..passed.len()).filter(|&at| place(&passed[at]) == PassedPlace::Summed).map(|at| at as u32).collect(),
     };
-    let is_source = |fact: &PassedFact| place(fact) == PassedPlace::Source && !started.contains(&number(fact));
-    let mut heard: Vec<(u32, RestsOn)> = once(&passed, &sessions, is_source)
-        .into_iter()
-        .map(|at| (number(&passed[at]), RestsOn::Passed { place: at as u32 }))
-        .collect();
-    let own = heard.iter().map(|(_, on)| *on).collect();
-    let Some(answer) = answer else {
-        traffic.from = own;
-        return traffic;
-    };
-    let earlier = once(&answer.earlier, &sessions, |fact| place(fact) == PassedPlace::Source);
-    heard.extend(earlier.into_iter().map(|at| (number(&answer.earlier[at]), RestsOn::Earlier { place: at as u32 })));
-    let is_report = !heard.is_empty();
-    let named = named(&answer.words, &sessions, is_report).into_iter().filter(|&other| is_below(&sessions, other, of));
-    heard.extend(named.map(|number| (number, RestsOn::Named { number })));
-    let mut seen = HashSet::new();
-    heard.retain(|(number, _)| seen.insert(*number));
     let sent: HashSet<u32> = passed.iter().filter(|fact| fact.is_sent).map(number).collect();
-    traffic.from = if is_report || heard.iter().any(|(number, _)| !sent.contains(number)) {
-        heard.into_iter().filter(|(number, _)| !started.contains(number)).map(|(_, on)| on).collect()
-    } else {
-        own
+    let told = |number, came_in| Told { number, came_in, was_started: started.contains(&number), was_sent: sent.contains(&number) };
+    let sources = |facts: &[PassedFact]| -> Vec<(u32, Told)> {
+        let came_in = facts.iter().enumerate().filter(|(_, fact)| place(fact) == PassedPlace::Source);
+        came_in.map(|(at, fact)| (at as u32, told(number(fact), true))).collect()
     };
+    let mut all: Vec<(RestsOn, Told)> = vec![];
+    // One that was started stands with those, and what it has answered since is no news.
+    let own = sources(&passed).into_iter().filter(|(_, one)| !one.was_started);
+    all.extend(own.map(|(place, one)| (RestsOn::Passed { place }, one)));
+    if let Some(answer) = answer {
+        all.extend(sources(&answer.earlier).into_iter().map(|(place, one)| (RestsOn::Earlier { place }, one)));
+        let named = named(&answer.words, &sessions, !all.is_empty()).into_iter().filter(|&other| is_below(&sessions, other, of));
+        all.extend(named.map(|number| (RestsOn::Named { number }, told(number, false))).collect::<Vec<_>>());
+    }
+    let (rests, told): (Vec<RestsOn>, Vec<Told>) = all.into_iter().unzip();
+    traffic.from = rests.into_iter().enumerate().filter(|(at, _)| stands_over(&told, *at)).map(|(_, on)| on).collect();
     traffic
 }
 
@@ -233,11 +230,11 @@ pub fn work_in_words(
         sentences.push(format!("I started {}.", names(&started)));
     }
     if !finished.is_empty() {
-        let who = match started.len() {
-            all if finished.len() < all => names(&finished),
-            1 => "It".to_owned(),
-            2 => "Both".to_owned(),
-            _ => "All of them".to_owned(),
+        let who = match finished_form(started.len(), finished.len()) {
+            FinishedForm::Names => names(&finished),
+            FinishedForm::It => "It".to_owned(),
+            FinishedForm::Both => "Both".to_owned(),
+            FinishedForm::All => "All of them".to_owned(),
         };
         sentences.push(format!("{who} {} finished.", has(finished.len())));
     }

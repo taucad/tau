@@ -4,7 +4,7 @@
 `nearest` is `nearest` of `core/src/protocol/units.rs`, line for line: Rust's
 `div_euclid` and `rem_euclid` are Lean's `/` and `%` on `Int` where the divisor is above nothing.
 -/
-namespace Units
+namespace Nearest
 
 def nearest (n d : Int) : Int := if n % d ≥ d - n % d then n / d + 1 else n / d
 
@@ -47,10 +47,10 @@ theorem own_unit_is_exact (value : Int) : nearest value 1 = value := by
 theorem whole_is_exact (m d : Int) (h : 0 < d) : nearest (m * d) d = m := by
   apply only_one_is_nearest <;> omega
 
-end Units
+end Nearest
 
-#print axioms Units.nearest_is_nearest
-#print axioms Units.only_one_is_nearest
-#print axioms Units.no_creeping
-#print axioms Units.own_unit_is_exact
-#print axioms Units.whole_is_exact
+#print axioms Nearest.nearest_is_nearest
+#print axioms Nearest.only_one_is_nearest
+#print axioms Nearest.no_creeping
+#print axioms Nearest.own_unit_is_exact
+#print axioms Nearest.whole_is_exact

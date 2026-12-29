@@ -35,6 +35,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./document": "./src/document.ts",
+    "./exponents": "./src/exponents.ts",
     "./facts": "./src/facts.ts",
     "./units": "./src/units.ts",
     "./typescript": "./src/typescript.ts",
@@ -53,6 +54,11 @@
         "types": "./dist/document.d.mts",
         "import": "./dist/document.mjs",
         "default": "./dist/document.mjs"
+      },
+      "./exponents": {
+        "types": "./dist/exponents.d.mts",
+        "import": "./dist/exponents.mjs",
+        "default": "./dist/exponents.mjs"
       },
       "./facts": {
         "types": "./dist/facts.d.mts",

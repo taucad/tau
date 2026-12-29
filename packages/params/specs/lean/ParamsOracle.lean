@@ -1,4 +1,5 @@
 import Params
+import Exponents
 
 /-!
 Oracle for `Params`: replays a trace and prints what the model decides, one line per question.
@@ -14,6 +15,8 @@ A term is written operator first: `n <q>` plain number, `g <q> <dim>` number wit
 - `ALIKE <term> <term>` prints the same for two things that have to be alike.
 - `LIMITS <i> <rule>` prints `L <true|false> <max|min>:<q> …`: whether the rule holds, and the ends for parameter `i`.
 - `ROOM <i> <low> <high> <step> <rule>` prints `R <low> <high>`: where the slider of parameter `i` ends; `-` for none.
+- `EQ <form>` takes in `form = 0` and prints `E taken` or `E clash`. A form is `<unknown>*<q>` … and a last `<q>`.
+- `POWER <form>` prints `P <q>` or `P open`: the power of a form after the equations of this case.
 - `ORDER <t>:<w>,<w> …` prints `O ok <t> …` or `O stuck <t> …`.
 -/
 open Params
@@ -21,6 +24,7 @@ open Params
 structure St where
   dims : List (Nat × Dim) := []
   vals : List (Nat × Rat) := []
+  equations : List Form := []
 
 def number (s : String) : Rat :=
   match s.splitOn "/" with
@@ -76,6 +80,11 @@ def unitText : Params.Unit → String
   | .ask => "U ask"
   | .clash => "U clash"
 
+def form (l : List String) : Form :=
+  l.foldl (fun f s => match s.splitOn "*" with
+    | [i, q] => f.plus (number q) (unknown i.toNat!)
+    | _ => f.plus 1 ⟨[], number s⟩) ⟨[], 0⟩
+
 def words (l : List String) : String := " ".intercalate l
 
 def runLine (st : St) (line : String) : St × List String :=
@@ -86,7 +95,7 @@ def runLine (st : St) (line : String) : St × List String :=
   | ["T", name] => ({}, [s!"T {name}"])
   | ["PAR", i, d, q] =>
     let i := i.toNat!
-    ({ dims := if d == "-" then st.dims else (i, dimOf d) :: st.dims, vals := (i, number q) :: st.vals }, [])
+    ({ st with dims := if d == "-" then st.dims else (i, dimOf d) :: st.dims, vals := (i, number q) :: st.vals }, [])
   | "UNIT" :: r => (st, [unitText ((term r).1.unit of)])
   | "ALIKE" :: r =>
     let (a, r) := term r
@@ -100,6 +109,12 @@ def runLine (st : St) (line : String) : St × List String :=
     let room := (rule r).1.room i.toNat! p (maybe step) ⟨maybe low, maybe high⟩
     let text := fun q : Option Rat => (q.map numberText).getD "-"
     (st, [words ["R", text room.low, text room.high]])
+  | "EQ" :: r =>
+    let equations := st.equations ++ [form r]
+    ({ st with equations }, [if (solve equations).2.getLastD false then "E clash" else "E taken"])
+  | "POWER" :: r => (st, [match powerOf (solve st.equations).1 (form r) with
+      | some q => s!"P {numberText q}"
+      | none => "P open"])
   | "ORDER" :: r =>
     let all := r.map fun s => match s.splitOn ":" with
       | [t, w] => (t.toNat!, if w == "" then [] else (w.splitOn ",").map String.toNat!)

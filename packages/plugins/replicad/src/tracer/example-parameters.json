@@ -1,0 +1,261 @@
+{
+  "bambu-plate": {
+    "source": "ed096998ec5ca8b4",
+    "found": [
+      "With every length a tenth longer, 1 of 1 parts do not grow by a tenth. A number in the source is a length and does not say so."
+    ]
+  },
+  "bench-vise": {
+    "source": "1034a90c37fbaf5c",
+    "found": [
+      "With every length a tenth longer, 21 of 21 parts do not grow by a tenth. Numbers without a unit: 125 beside `jawWidth`; 55 beside `opening`; 6 beside `opening`; 18 beside `opening`; 5 beside `opening`; and 16 more."
+    ]
+  },
+  "birdhouse": {
+    "source": "42b56e21e7962479",
+    "found": []
+  },
+  "bottle": {
+    "source": "382e092263fd2d03",
+    "found": []
+  },
+  "bundler-feature-matrix": {
+    "source": "15f35fd2467a0682",
+    "found": [
+      "With every length a tenth longer, 2 of 2 parts do not grow by a tenth. Numbers without a unit: 5 beside `width`; 4 beside `height`."
+    ]
+  },
+  "card-holder": {
+    "source": "32f7f70d8a60128f",
+    "found": []
+  },
+  "chair": {
+    "source": "b789607296d1cc55",
+    "found": []
+  },
+  "copper-lampshade": {
+    "source": "1d6deddfab9c10e5",
+    "found": [
+      "With every length a tenth longer, 8 of 8 parts do not grow by a tenth. Numbers without a unit: 20 beside `wallThickness`; 18 beside `height`; 35 beside `height`; 15 beside `height`; 3 beside `height`; and 6 more."
+    ]
+  },
+  "cycloidal-gear": {
+    "source": "356ec0e57b1f1324",
+    "found": [
+      "With every length a tenth longer, 1 of 1 parts do not grow by a tenth. No unit was found for `r1`, `r2`: if it is a length, say so."
+    ]
+  },
+  "decorated-box": {
+    "source": "de381553576ad377",
+    "found": [
+      "With every length a tenth longer, 1 of 1 parts do not grow by a tenth. No unit was found for `decorationMargin`, `decorationPadding`, `decorationRadius`, `decorationCellCount`, `decorationSeed`: if it is a length, say so."
+    ]
+  },
+  "drinking-glass": {
+    "source": "b80a21b71a3107bb",
+    "found": []
+  },
+  "flower-attachment-section-outline-fixture": {
+    "source": "ec34ac5013c04455",
+    "found": [
+      "With every length a tenth longer, 1 of 1 parts do not grow by a tenth. Numbers without a unit: 4.5 beside `innerDiameter`; 3.5 beside `innerDiameter`; 4 beside `funnelHeight`; 0.2 beside `innerDiameter`; 1 beside `flowerDiameter`; and 1 more. No unit was found for `petalCount`: if it is a length, say so."
+    ]
+  },
+  "gridfinity-box": {
+    "source": "f3b11c7b0740726f",
+    "found": [
+      "With every length a tenth longer, 1 of 1 parts do not grow by a tenth. Numbers without a unit: 0.5 beside `xSize`; 0.5 beside `ySize`; 3.2 beside `wallThickness`; 1 beside `xSize`; 1 beside `ySize`; and 1 more."
+    ]
+  },
+  "heat-exchanger": {
+    "source": "b35ab9b1d06b2548",
+    "found": [
+      "With every length a tenth longer, 7 of 8 parts do not grow by a tenth. Numbers without a unit: 30 beside `shellLength`; 10 beside `shellLength`; 2 beside `shellLength`; 1 beside `shellLength`; 14 beside `shellLength`; and 52 more."
+    ]
+  },
+  "helical-gear": {
+    "source": "f0395e441051803f",
+    "found": [
+      "With every length a tenth longer, 1 of 1 parts do not grow by a tenth. Numbers without a unit: 2 beside `faceWidth`; 1 beside `faceWidth`; 0.5 beside `boreDiameter`; 0.5 beside `boreDiameter`."
+    ]
+  },
+  "hex-screwdriver": {
+    "source": "c1f49c5435889533",
+    "found": []
+  },
+  "hollow-box": {
+    "source": "43b6e83cde095cfe",
+    "found": []
+  },
+  "ibeam": {
+    "source": "6ecd58c125a3be72",
+    "found": []
+  },
+  "jscad-logo": {
+    "source": "6fc4a6fc91106b2c",
+    "found": []
+  },
+  "kestrel-240-quadcopter": {
+    "source": "9adfad15806932e0",
+    "found": ["Its sliders cannot be followed: assembleWire cannot be keyed (untracked Edge$1)."]
+  },
+  "led-matrix": {
+    "source": "1fdff0b7246ae1f7",
+    "found": [
+      "With every length a tenth longer, 65 of 65 parts do not grow by a tenth. Numbers without a unit: 0.4 beside `lensDiameter`; 4 beside `columns`, `pitch`; 4 beside `pitch`, `rows`. No unit was found for `rows`, `columns`, `pitch`: if it is a length, say so."
+    ]
+  },
+  "lego": {
+    "source": "cbaf1a36fc63ad8d",
+    "found": [
+      "`rounded` is never read.",
+      "With every length a tenth longer, 1 of 1 parts do not grow by a tenth. No unit was found for `width`, `length`, `height`, `unit`: if it is a length, say so."
+    ]
+  },
+  "libassimp-logo": {
+    "source": "24cc3f7212a1fbf7",
+    "found": [
+      "With every length a tenth longer, 7 of 7 parts do not grow by a tenth. No unit was found for `blades`: if it is a length, say so."
+    ]
+  },
+  "logo": {
+    "source": "09d32183c35570bf",
+    "found": []
+  },
+  "logo-keychain": {
+    "source": "e411ec7dd1cc2575",
+    "found": []
+  },
+  "nanoraster-logo": {
+    "source": "dbd54d49ca096cab",
+    "found": [
+      "With every length a tenth longer, 13 of 13 parts do not grow by a tenth. Numbers without a unit: 16 beside `rows`; 256 beside `rows`. No unit was found for `rows`: if it is a length, say so."
+    ]
+  },
+  "picovoxel-logo": {
+    "source": "54dfce2491957666",
+    "found": [
+      "With every length a tenth longer, 9 of 9 parts do not grow by a tenth. Numbers without a unit: 4 beside `channel`; 256 beside `channel`; 8 beside `channel`; 4 beside `channel`; 8 beside `channel`; and 4 more."
+    ]
+  },
+  "planetary-gear-system": {
+    "source": "4d1ab0452a79ff43",
+    "found": []
+  },
+  "pot-plant": {
+    "source": "9680887af2c22a50",
+    "found": []
+  },
+  "projection-test": {
+    "source": "af1d2803ed11ec64",
+    "found": []
+  },
+  "rao-nozzle": {
+    "source": "2f6a5ed1bbe79336",
+    "found": [
+      "With every length a tenth longer, 1 of 1 parts do not grow by a tenth. No unit was found for `thrust_kN`, `chamberPressure_MPa`: if it is a length, say so."
+    ]
+  },
+  "replicad-logo": {
+    "source": "939da5f187b69b01",
+    "found": []
+  },
+  "rev0-logo": {
+    "source": "b3fc474889c3444a",
+    "found": [
+      "With every length a tenth longer, 3 of 3 parts do not grow by a tenth. Numbers without a unit: 512 beside `pixel`. No unit was found for `depth`: if it is a length, say so."
+    ]
+  },
+  "simple-tray": {
+    "source": "6de6d1abfc154652",
+    "found": []
+  },
+  "six-axis-arm": {
+    "source": "22b50f82d8c5ae35",
+    "found": [
+      "With every length a tenth longer, 10 of 10 parts do not grow by a tenth. Numbers without a unit: 70 beside `reach`; 50 beside `height`; 90 beside `height`; 90 beside `height`, `reach`; 72 beside `height`, `reach`; and 21 more."
+    ]
+  },
+  "spur-gearbox": {
+    "source": "0d5184a3a6e5eaa7",
+    "found": [
+      "With every length a tenth longer, 19 of 19 parts do not grow by a tenth. Numbers without a unit: 19 beside `faceWidth`; 34.7 beside `coverLift`. No unit was found for `backlash`: if it is a length, say so."
+    ]
+  },
+  "staircase": {
+    "source": "6f080ed9c5b4460a",
+    "found": ["`stringerThickness` is never read."]
+  },
+  "standing-fan": {
+    "source": "251129211fb8d320",
+    "found": [
+      "With every length a tenth longer, 46 of 46 parts do not grow by a tenth. Numbers without a unit: 40 beside `headHeight`; 700 beside `headHeight`; 110 beside `headHeight`; 98 beside `headHeight`; 90 beside `headHeight`. No unit was found for `bladeCount`: if it is a length, say so."
+    ]
+  },
+  "stress-test": {
+    "source": "21fc2289c02a45c4",
+    "found": [
+      "`helixPitch` is never read.",
+      "`wallThickness` is never read.",
+      "With every length a tenth longer, 1 of 1 parts do not grow by a tenth. Numbers without a unit: 1 beside `holeDepth`; 1 beside `baseHeight`; 1 beside `pocketDepth`; 15 beside `baseLength`; 15 beside `baseWidth`; and 9 more. No unit was found for `complexity`: if it is a length, say so."
+    ]
+  },
+  "t-slot-rail": {
+    "source": "41167f7be66d4982",
+    "found": [
+      "With every length a tenth longer, 1 of 1 parts do not grow by a tenth. Numbers without a unit: 0.8 beside `interiorRadius`; 0.7 beside `interiorRadius`; 0.3 beside `interiorRadius`; 0.15 beside `interiorRadius`; 0.775 beside `interiorRadius`; and 1 more."
+    ]
+  },
+  "table": {
+    "source": "61f58d6517aef1df",
+    "found": []
+  },
+  "tau-wordmark": {
+    "source": "7d915ad6bd96b007",
+    "found": []
+  },
+  "tray": {
+    "source": "3f75121884368488",
+    "found": []
+  },
+  "turbofan": {
+    "source": "d087af1b1e12b0db",
+    "found": []
+  },
+  "v8-engine": {
+    "source": "640fc60d7915412f",
+    "found": []
+  },
+  "vase": {
+    "source": "06ee78479e4a3acb",
+    "found": []
+  },
+  "wavy-vase": {
+    "source": "3ea98b9b63044f23",
+    "found": []
+  },
+  "wedge-door-stopper": {
+    "source": "e3b5f3bf4de629d7",
+    "found": [
+      "With every length a tenth longer, 1 of 1 parts do not grow by a tenth. Numbers without a unit: 4.28 beside `height`; 5 beside `length`; 1 beside `length`; 1 beside `tipHeight`; 35 beside `length`; and 21 more."
+    ]
+  },
+  "wheelbarrow": {
+    "source": "46104a4af5c2ec83",
+    "found": [
+      "With every length a tenth longer, 11 of 11 parts do not grow by a tenth. Numbers without a unit: 450 beside `trayDepth`; 400 beside `trayWidth`; 20 beside `trayDepth`; 394 beside `trayDepth`, `trayWidth`; 16 beside `trayWidth`; and 2 more."
+    ]
+  },
+  "worm-gear-system": {
+    "source": "b05da8c22c790b50",
+    "found": []
+  },
+  "worm-mechanism-fixture": {
+    "source": "3056c97d5310cd2f",
+    "found": []
+  },
+  "wren-85-micro-drone": {
+    "source": "60db038f712b5292",
+    "found": []
+  }
+}

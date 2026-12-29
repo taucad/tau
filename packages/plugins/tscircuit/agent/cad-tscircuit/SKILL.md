@@ -12,7 +12,7 @@ description: Guides tscircuit TSX electronics authoring in main.tsx. Use when cr
 3. Elements are lower-case JSX tags: `<board>`, `<resistor>`, `<capacitor>`, `<led>`, `<diode>`, `<chip>`, `<pinheader>`, `<trace>`, `<net>`, `<group>`. Give every component a unique `name`.
 4. `footprint` is a footprinter string (`0402`, `0805`, `soic8`, `dip8`, `tssop16`, `pinrow4_p2.54mm`, `axial_p10mm`, `radial_p5mm`, `to220_3`) or a `kicad:` footprint. Place with `pcbX`/`pcbY` (mm) and `schX`/`schY`.
 5. Wire with `<trace from='.R1 > .pin1' to='.U1 > .VCC' />`, `to='net.GND'`, or `connections` on a part. Selectors name a pin by its label or `pinN`. Prefer named nets for power and ground.
-6. Parameters: export `defaultParameters` (a plain object); Tau passes edited values as props.
+6. Parameters: export `defaultParameters` (a plain object, see Parameters); Tau passes edited values as props.
 7. Routing is offline. CAD models on `modelcdn.tscircuit.com` are downloaded once into the project's asset store and render with their real bodies (placeholders under the locked acquisition profile until stored); URL footprints and models on other hosts are never fetched, and `jlcpcb:` parts remain unplaced. `kicad:` footprints in Tau's bundled KiCad pack render with their real KiCad 3D body (see Real parts); other `kicad:<Library>/<Footprint>` names are downloaded once from `kicad-mod-cache.tscircuit.com` into the store with their STEP model, as tscircuit does (unplaced, with one warning, under the locked profile until stored). Project files load offline: import a model (`import body from './models/part.step'`, also `.glb`, `.gltf`, `.obj`, `.stl`) and pass `cadModel={{ stepUrl: body }}`, or write the path as a string (`objUrl: './models/part.obj'`); an imported `.kicad_mod` works as `footprint`.
 8. Views: `board` (3D GLB, default; layered copper, mask and silkscreen; `finish` option `enig`, `hasl` or `bare`; `markings` (default on) draws part numbers and pin-1 dots on IC and module bodies; edge lines follow the viewer's edge toggle), `schematic` (SVG sheets; `theme` option `light`, `dark` or `engineering`), `pcb` (SVG; `pinNumbers`, and `palette` option `fabrication` or `engineering`), `assembly` (SVG, boards only; one `side`'s part outlines, pin-1 marks, designators and values), `breadboard` (SVG, any circuit with parts; its through-hole twin wired on a true-size breadboard; `labels` (default on)). `screenshot.view` selects one, `screenshot.instance` a sheet. Export IDs for `export_model.to`: `board` (`glb`), `bom` (`csv`), `netlist` (`txt`), `circuit` (`json`); a board adds `gerber` (`zip`), its Gerber and drill files, and `pnp` (`csv`), its pick-and-place file. Pass the ID, not `csv`. The `board` GLB carries a `TAU_electrical` extension and the `pcb` SVG a `<metadata data-tau-electrical>` block: the board's layers, nets, parts, pads, traces, vias, pours and check markers in board mm, which Tau's viewer uses to name and highlight what is under the pointer.
 
@@ -37,6 +37,32 @@ A `kicad:` footprint's pads keep their KiCad pad names. Numbered pads (`1`, `2`,
 - Size the board for the parts' courtyards. Tau routes whatever placement checks find and does not report placement findings (overlapping courtyards, parts off the board edge), so check placement in the PCB view yourself. Routing findings, such as a via too close to a pad, are reported as errors.
 - Place decoupling capacitors beside their supply pins and use named nets. Dense boards autoroute slowly: a 60-net RP2040 board takes about four minutes. If the default router fails on a dense board (`SameNetViaMergerSolver could not find route transition`), set `autorouterVersion='beta_pipeline4'` on `<board>`. Route power with a `<net>` `nominalTraceWidth`, and pour ground with `<copperpour layer='bottom' connectsTo='net.GND' />`.
 - Use `<schematicsheet>` only for designs split across sheets; a single sheet frames and shrinks the drawing.
+
+## Parameters
+
+```ts
+import { count, mm, oneOf } from '@taucad/params';
+
+export const defaultParameters = {
+  // Outer width
+  width: mm(80, [40, 160], { step: 1 }),
+  // Wall thickness
+  wall: mm(3, [1.2, 6]),
+  // Number of holes
+  holes: count(4, [0, 8]),
+  /* [Look] */
+  // Finish
+  finish: oneOf('matte', ['matte', 'gloss']),
+};
+
+// Shown with the sliders. A line with a comparison is a rule that has to hold.
+export const facts = (p = defaultParameters) => ({
+  'room inside': p.width - 2 * p.wall,
+  'holes fit': p.holes * mm(12) <= p.width - 2 * p.wall,
+});
+```
+
+Give every dimension its unit and range: `mm`, `cm`, `inch`, `deg`, `count`, `share` (0 to 1), `grams` and others. The comment above is the label, `/* [Look] */` starts a group. The helpers return plain numbers in mm, degrees and grams, so the rest of the model stays as it is. Give a fixed length its unit too (`p.rows * mm(42)`), work sizes out from other parameters instead of adding bare millimetres, and declare no parameter that the model does not read. `facts` is optional and only calculates: no geometry in it.
 
 ## Check a board
 
@@ -330,34 +356,6 @@ CapacitorPinLabels: "pin1" | "pin2" | "pos" | "neg" | "anode" | "cathode"
   outerDiameter: number | string
   portHints?: PortHints
   // … 17 more members in the API reference: connectsTo, padDiameter, solderMaskMargin, coveredWithSolderMask, outerWidth, outerHeight, holeWidth, holeHeight, rectPad, holeOffsetX, holeOffsetY, rectPadWidth, rectPadHeight, rectBorderRadius, holeShape, padShape, padOutline
-
-PortHints: (string | number)[]
-
-// JSX element <courtyardrect> with CourtyardRectProps, required width, height
-<courtyardrect>: CourtyardRectProps extends PcbLayoutProps
-  width: string | number
-  height: string | number
-  color?: string
-  strokeWidth?: string | number
-  isFilled?: boolean
-  hasStroke?: boolean
-  isStrokeDashed?: boolean
-
-// JSX element <silkscreenrect> with SilkscreenRectProps, required width, height
-<silkscreenrect>: SilkscreenRectProps extends Omit<PcbLayoutProps, "pcbRotation">
-  width: string | number
-  height: string | number
-  cornerRadius?: string | number
-  filled?: boolean
-  strokeWidth?: string | number
-  stroke?: "none" | "solid" | "dashed"
-
-// JSX element <silkscreencircle> with SilkscreenCircleProps, required radius
-<silkscreencircle>: SilkscreenCircleProps extends Omit<PcbLayoutProps, "pcbRotation">
-  radius: string | number
-  strokeWidth?: string | number
-  isFilled?: boolean
-  isOutline?: boolean
 ```
 
 ## API reference

@@ -16,6 +16,28 @@ KCL uses an assembly-only layout: keep library modules flat and import them from
 - Constraints: `coincident([a.end, b.start])`, `horizontal(a)`, `vertical(a)`, `parallel`, `perpendicular`, `tangent`, `equalLength`. Dimensions are equations: `distance([p, q]) == 20mm`, `horizontalDistance([ORIGIN, c.center]) == width / 2`, `radius(c) == r`, `diameter(c) == d`.
 - "Sketch is over-constrained": remove a conflicting constraint.
 
+## Parameters
+
+```kcl
+/// Outer width
+@(min = 40mm, max = 160mm, step = 1mm)
+export width = 80mm
+
+/// Number of holes
+@(min = 0, max = 8)
+export holes = 4_
+
+/// Finish
+@(choices = ["matte", "gloss"], group = "Look")
+export finish = "matte"
+
+/// Room inside
+export inside = width - 6mm
+assert(holes * 12mm, isLessThanOrEqual = inside, error = "the holes fit")
+```
+
+The `///` line is the label and `@(…)` says `min`, `max`, `step`, `choices`, `group`. The unit is the number's own suffix. A worked-out value with a `///` line is shown with the sliders, and an `assert` of parameters is a rule that has to hold. Give every dimension its unit and range, and declare no parameter that the model does not read.
+
 ## Canonical pattern
 
 ```kcl

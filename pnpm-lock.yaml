@@ -8144,6 +8144,9 @@ importers:
       '@taucad/middleware':
         specifier: workspace:*
         version: link:../middleware
+      '@taucad/params':
+        specifier: workspace:*
+        version: link:../../params
       '@taucad/runtime':
         specifier: workspace:*
         version: link:../../runtime

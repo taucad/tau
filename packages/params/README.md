@@ -102,6 +102,7 @@ def facts(p, made):
 - `@taucad/params`: what a model imports.
 - `@taucad/params/typescript`, `@taucad/params/openscad`: the readers. KCL's is in `@taucad/zoo` and Python's in `@taucad/python-kernel-core`, each beside its language's own parser.
 - `@taucad/params/document`: builds the document from what a reader found.
+- `@taucad/params/exponents`: finds the units of numbers without one, from equations over their powers.
 - `@taucad/params/facts`: works out a formula's unit, its value, and how far one parameter may go before a rule breaks.
 - `@taucad/params/units`: the units and their names.
 

@@ -21,6 +21,27 @@ For multiple files, import library modules with `use <lib/widget.scad>`, not `in
 - Prefer one loop-built sketch followed by one extrusion over a union of many positioned solids.
 - Apply `render()` only to reused subtrees, not leaves.
 
+## Parameters
+
+```scad
+// Outer width (mm)
+width = 80; // [40:1:160]
+// Wall thickness (mm)
+wall = 3; // [1.2:0.1:6]
+// Number of holes
+holes = 4; // [0:8]
+/* [Look] */
+// Finish
+finish = "matte"; // [matte, gloss]
+
+/* [Hidden] */
+// Room inside (mm)
+inside = width - 2 * wall;
+assert(holes * 12 <= inside, "the holes fit");
+```
+
+Put parameters at the top of `main.scad`. The comment above is the label, with the unit in brackets at its end: `(mm)`, `(in)`, `(°)`, `(g)`. The comment behind is the range `[min:step:max]` or the choices. A value worked out under `[Hidden]` with a unit is shown with the sliders, and a top-level `assert` of parameters is a rule that has to hold. Give every dimension its unit and range, work sizes out from other parameters instead of adding bare millimetres, and declare no parameter that the model does not read.
+
 ## Canonical pattern
 
 ```scad

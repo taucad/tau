@@ -56,9 +56,14 @@ impl Versions {
     /// What a link calls the newest version: its name in SHA-256. `None` until the cloud has it, because nobody could open
     /// the link before.
     pub fn link_name(&self) -> Result<Option<String>, HistoryError> {
-        let Some(head) = self.repository.head()?.filter(|head| self.repository.cloud().is_ok_and(|cloud| cloud == Some(*head))) else { return Ok(None) };
+        let Some(head) = self.shared_head()? else { return Ok(None) };
         let name = self.names.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).name(&self.repository, head)?;
         Ok(Some(name.to_string()))
+    }
+
+    /// The newest version as the cloud's own store of artifacts knows it. `None` until the cloud has it.
+    pub fn cloud_version(&self) -> Result<Option<String>, HistoryError> {
+        Ok(self.shared_head()?.map(|head| head.to_string()))
     }
 
     /// Keep a signed seal as the device's newest.
@@ -109,6 +114,14 @@ impl Versions {
         }
         self.repository.set(&there, seal)?;
         Ok(true)
+    }
+}
+
+impl Versions {
+    /// The newest version, if the cloud has exactly that.
+    fn shared_head(&self) -> Result<Option<ObjectId>, HistoryError> {
+        let (head, cloud) = (self.repository.head()?, self.repository.cloud()?);
+        Ok(head.filter(|_| head == cloud))
     }
 }
 

@@ -166,6 +166,8 @@ extension AgentTool {
         case .setAppearance: "Changed the appearance"
         case .setChoices: "Changed how it works"
         case .setInstructions: "Wrote that down"
+        case .writeReport: "Wrote a report"
+        case .shareReport: "Changed who can see a report"
         }
     }
 
@@ -173,7 +175,7 @@ extension AgentTool {
     var showsCode: Bool {
         switch self {
         case .writeModel, .writeExactModel, .editModel, .setParameters: true
-        case .writeAssembly, .writeFeatures, .placeBeside, .changeThing, .history, .undo, .lookUpLibrary, .readModel, .measureModel, .lookAtModel, .createProject, .openProject, .renameProject, .pinProject, .show, .setAppearance, .setChoices, .setInstructions: false
+        case .writeAssembly, .writeFeatures, .placeBeside, .changeThing, .history, .undo, .lookUpLibrary, .readModel, .measureModel, .lookAtModel, .createProject, .openProject, .renameProject, .pinProject, .show, .setAppearance, .setChoices, .setInstructions, .writeReport, .shareReport: false
         }
     }
 
@@ -197,8 +199,9 @@ extension AgentTool {
         case .readModel: input["file"]?.string
         case .measureModel: input["part"]?.string
         case .lookAtModel: input["expecting"]?.string
+        case .writeReport: input["title"]?.string
         // What they did says it all.
-        case .createProject, .openProject, .renameProject, .pinProject, .writeFeatures, .undo, .show, .setAppearance, .setChoices, .setInstructions: nil
+        case .createProject, .openProject, .renameProject, .pinProject, .writeFeatures, .undo, .show, .setAppearance, .setChoices, .setInstructions, .shareReport: nil
         }
         guard let text = text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
         return text.count > 400 ? text.prefix(400) + " …" : text

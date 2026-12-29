@@ -112,15 +112,20 @@ failed=0
 place=0
 # This Mac's share of some views, in one look. What a view's own log has to say is checked with it.
 views() {
-  local look="$1" view
+  local look="$1" view file
   shift
   for view in "$@"; do
     ((place++ % shares == share - 1)) || continue
     shoot "$view" "$look" || failed=1
     # What was seen on the way from the list to the viewer.
     if [[ "$view" == list-tapped ]]; then
-      local file
       for file in "$(xcrun simctl get_app_container "$device" "$bundle" data)"/Documents/opening-*.jpg; do
+        mv "$file" "$out/$prefix$look-${file##*/}" || failed=1
+      done
+    fi
+    # The pages of the PDF, as they would be printed.
+    if [[ "$view" == report ]]; then
+      for file in "$(xcrun simctl get_app_container "$device" "$bundle" data)"/Documents/report-page-*.png; do
         mv "$file" "$out/$prefix$look-${file##*/}" || failed=1
       done
     fi
@@ -394,6 +399,10 @@ said() {
     link | link-private) grep '^link: ' "$log" || true; grep -Fxq 'link: opened Fluted Vase, built' "$log" ;;
     # A project that Tau Cloud has all of can be shared by a link to exactly that version.
     project-linked) grep -Fxq 'link: names the project' "$log" ;;
+    # The assistant wrote a report with its own tool, and its PDF has the words and not their signs.
+    report | reports) grep '^report: ' "$log" || true; grep -Fxq 'report: the PDF has its words true, and none of their signs true' "$log" ;;
+    # A link taken back is gone, the next one is another, and it shows the newest version.
+    report-shared) grep '^report: ' "$log" || true; grep -Fxq 'report: shared true, taken back true, again by another link true, at the newest version true' "$log" ;;
     link-refused) grep '^link: ' "$log" || true; grep -Fxq 'link: This version is not on GitHub, or its repository is private.' "$log" ;;
     # A repository's models are found and one opens as a project, straight from GitHub. The link to it opens the same.
     repository) grep -E '^(repository|shared): ' "$log" || true; grep -Fxq 'repository: opened Fluted Vase from main, built' "$log" && grep -Fxq 'shared: opened Fluted Vase, built' "$log" ;;
@@ -584,8 +593,8 @@ fi
 if wants phone; then views light project-linked; fi
 if wants dark; then views dark project-linked; fi
 # The flag, the row it adds to a project's settings, and what the zip says about itself.
-if wants phone; then views light settings-flags project-debug project-zip project-before project-versions project-question project-brought settings-github settings-github-new settings-github-models project-github; fi
-if wants dark; then views dark project-zip project-question settings-github; fi
+if wants phone; then views light settings-flags project-debug project-zip project-before project-versions project-question project-brought reports report report-shared settings-github settings-github-new settings-github-models project-github; fi
+if wants dark; then views dark project-zip project-question report-shared settings-github; fi
 # The second page of the model list, and the list for one project.
 if wants phone; then views light more-models models-project; fi
 if wants hard; then

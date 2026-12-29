@@ -62,6 +62,9 @@ final class VersionKeeper {
     @ObservationIgnored private var seals: String?
     @ObservationIgnored private var sealing: Task<Void, Never>?
     @ObservationIgnored private var sendingSeals: Task<Void, Never>?
+    /// How many wait for a version to show to others. The assistant can ask for one in the middle of its work, when nothing
+    /// is recorded by itself. Nothing is brought in for it.
+    @ObservationIgnored private var askers = 0
     /// Saves on their way to the disk.
     @ObservationIgnored private var saves = 0
     /// While files of another version are written and shown. A save then would undo them.
@@ -153,10 +156,23 @@ final class VersionKeeper {
 
     /// What a link calls the project as it is now, once every change is sent. `nil` when some are not.
     func linkName() async -> String? {
+        guard let versions = await sent() else { return nil }
+        return try? await store.linkName(versions)
+    }
+
+    /// The version in Tau Cloud that has the project as it is now, once every change is sent. `nil` when some are not.
+    func cloudVersion() async -> String? {
+        askers += 1
+        defer { askers -= 1 }
+        guard let versions = await sent() else { return nil }
+        return try? await store.cloudVersion(versions)
+    }
+
+    /// Send what there is to send. `nil` while something newer is not saved.
+    private func sent() async -> Versions? {
         await record()
         await run(sends: true)
-        guard edits == saved, let versions else { return nil }
-        return try? await store.linkName(versions)
+        return edits == saved ? versions : nil
     }
 
     /// Bring in what others changed in a repository elsewhere. Every device of the person hears of it like of any version.
@@ -221,8 +237,10 @@ final class VersionKeeper {
     /// Do the next thing. Returns whether there may be another.
     private func step(sends: Bool) async throws -> Bool {
         guard let work, let versions else { return false }
-        switch work.after(event: isBusy() ? .busyBegan : .busyEnded) {
+        let isBusy = isBusy()
+        switch work.after(event: isBusy && askers == 0 ? .busyBegan : .busyEnded) {
         case .nothing: return false
+        case .noteTarget where isBusy, .writeFiles where isBusy: return false
         case .record:
             let edit = edits
             if try await store.record(in: versions, by: author(), signing: signer(), answering: answered) { recorded() }
@@ -298,6 +316,8 @@ final class VersionKeeper {
             case .notAllowed(let words): pause(.notAllowed(words))
             case .unknown: pause(.apart)
             case .deleted: await wasDeleted()
+            // Only said of what is shown to others.
+            case .refused: tryAgain(after: .seconds(30))
             // No connection, or an answer that makes no sense.
             case nil:
                 log.notice("Not exchanged: \(error, privacy: .public)")
@@ -559,6 +579,8 @@ extension ProjectStore {
 
     /// `nil` as well while something is in the files that no version has.
     func linkName(_ versions: Versions) throws -> String? { try hasChanges(versions) ? nil : versions.linkName() }
+
+    func cloudVersion(_ versions: Versions) throws -> String? { try hasChanges(versions) ? nil : versions.cloudVersion() }
 
     /// The project and its files as they are on the disk.
     func again(_ id: UUID) throws -> (Project, [ProjectFile]) {

@@ -65,6 +65,7 @@ mod spoken;
 mod store;
 mod talked;
 mod token_use;
+mod traffic;
 mod usd;
 mod version;
 mod wire;
@@ -100,6 +101,7 @@ pub use spoken::*;
 pub use repository::*;
 pub use talked::*;
 pub use token_use::*;
+pub use traffic::*;
 pub use version::*;
 pub use wire::*;
 

@@ -2,7 +2,7 @@ import { defineConfig } from 'tsdown';
 import type { UserConfig } from 'tsdown';
 
 const baseConfig: UserConfig = {
-  entry: ['src/{index,document,facts,units,typescript,openscad}.ts'],
+  entry: ['src/{index,document,exponents,facts,units,typescript,openscad}.ts'],
   sourcemap: false,
   clean: true,
   dts: true,

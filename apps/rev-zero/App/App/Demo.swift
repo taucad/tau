@@ -1132,7 +1132,7 @@ enum Demo {
 
     /// A request made without a project, seen in the conversation of the one the assistant has just made for it.
     private static func startProject(in app: AppModel) async throws {
-        picks = ["None of these", "From simple solids", "None of these"]
+        picks = ["None of these", "None of these"]
         script = [call("create_project", ["name": .string(name)])]
         // The answer after that never comes to its end.
         meanwhile = [{ half = ("", {}) }]

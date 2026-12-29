@@ -458,31 +458,60 @@ struct SessionScreens: ViewModifier {
     func body(content: Content) -> some View {
         content.navigationDestination(for: SessionPlace.self) { place in // NATIVE
             if let team = app.agent.team {
-                if let session = place.session {
-                    SessionPage(team: team, session: session)
-                        .navigationTitle(session.title)
-                        .navigationBarTitleDisplayMode(.inline)
-                        .toolbar {
-                            ToolbarItem(placement: .principal) { SessionTitle(team: team, session: session).environment(app) }
-                            ToolbarItem(placement: .topBarTrailing) { SessionMenu(team: team, session: session).environment(app) }
-                        }
-                } else {
-                    SessionsList(team: team)
-                        .background(Theme.canvas)
-                        .navigationTitle(team.word.titles)
-                        .navigationBarTitleDisplayMode(.large)
-                }
+                SessionScreen(team: team, depth: place.depth, session: app.path.indices.contains(place.depth) ? app.path[place.depth] : nil)
             }
         }
     }
 }
 
-/// A screen on top of the project: one session, or the page of all of them.
-nonisolated struct SessionPlace: Hashable {
-    var session: TeamMember?
+/// One of those screens: a session, or the page of all of them.
+private struct SessionScreen: View {
+    let team: Team
+    let depth: Int
+    /// What is shown. It stays while the screen slides away, when the app has already forgotten it.
+    @State private var session: TeamMember?
+    @Environment(AppModel.self) private var app
+    @Environment(\.accessibilityReduceMotion) private var isStill
 
-    static func == (one: Self, other: Self) -> Bool { one.session === other.session }
-    func hash(into hasher: inout Hasher) { hasher.combine(session.map(ObjectIdentifier.init)) }
+    init(team: Team, depth: Int, session: TeamMember?) {
+        (self.team, self.depth) = (team, depth)
+        _session = State(initialValue: session)
+    }
+
+    var body: some View {
+        // CUSTOM: the stack slides only what lies on top of a screen, and shows what takes its place without any motion.
+        ZStack {
+            if let session {
+                SessionPage(team: team, session: session)
+                    .navigationTitle(session.title)
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .principal) { SessionTitle(team: team, session: session).environment(app) }
+                        ToolbarItem(placement: .topBarTrailing) { SessionMenu(team: team, session: session).environment(app) }
+                    }
+                    .id(ObjectIdentifier(session))
+                    .transition(isStill ? .opacity : .asymmetric(insertion: .move(edge: .trailing), removal: .opacity))
+                    .zIndex(1)
+            } else {
+                SessionsList(team: team)
+                    .background(Theme.canvas)
+                    .navigationTitle(team.word.titles)
+                    .navigationBarTitleDisplayMode(.large)
+                    .transition(.opacity)
+            }
+        }
+        .onChange(of: app.path.map(ObjectIdentifier.init)) {
+            // The person went back from it.
+            guard app.sessionScreens.indices.contains(depth) else { return }
+            // Beneath another screen nobody sees it change.
+            withAnimation(depth == app.sessionScreens.count - 1 ? Theme.slide : nil) { session = app.path.isEmpty ? nil : app.path[depth] }
+        }
+    }
+}
+
+/// A screen on top of the project, by how many lie beneath it. What it shows is in `AppModel.path`.
+nonisolated struct SessionPlace: Hashable {
+    let depth: Int
 }
 
 extension AppModel {
@@ -491,12 +520,12 @@ extension AppModel {
         get {
             guard document != nil, agent.team != nil, isAtSessions else { return [] }
             // The page of all sessions is never beneath one of them.
-            return path.isEmpty ? [SessionPlace()] : path.map { SessionPlace(session: $0) }
+            return (0..<max(path.count, 1)).map { SessionPlace(depth: $0) }
         }
         set {
             // The person went back.
             guard newValue != sessionScreens else { return }
-            if newValue.isEmpty { closeSessions() } else { path = newValue.compactMap(\.session) }
+            if newValue.isEmpty { closeSessions() } else { path = Array(path.prefix(newValue.count)) }
         }
     }
 }

@@ -10,8 +10,8 @@ enum DemoScroll {
             // Every second one is long enough to be folded.
             try await Demo.play(Array(repeating: "Which sliders are there, and how do I print it?", count: turn.isMultiple(of: 2) ? 1 : 9).joined(separator: " "), in: app)
         }
-        for way in Hold.Way.allCases { try await compare(way, in: app) }
-        Hold.wanted = .whole
+        for way in TalkHold.Way.allCases { try await compare(way, in: app) }
+        TalkHold.wanted = .whole
         app.panel = nil
         try await Task.sleep(for: .seconds(1))
         app.showReply()
@@ -45,10 +45,10 @@ enum DemoScroll {
     }
 
     /// Opens the conversation anew, scrolls up a little, and lets something be said while the list is up and while it is at its end.
-    private static func compare(_ way: Hold.Way, in app: AppModel) async throws {
+    private static func compare(_ way: TalkHold.Way, in app: AppModel) async throws {
         app.panel = nil
         try await Task.sleep(for: .seconds(1))
-        Hold.wanted = way
+        TalkHold.wanted = way
         app.panel = .conversation
         try await Task.sleep(for: .seconds(1))
         guard let list = longest() else { return print("demo failed: no list to compare") } // lint: allow read by CI

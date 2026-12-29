@@ -19,7 +19,7 @@ struct Talk<Now: View>: View {
     @State private var previous: TalkPart.ID?
     @State private var column = UUID()
     // Which way to hold the end is best is being measured.
-    @State private var hold = Hold.wanted
+    @State private var hold = TalkHold.wanted
     @State private var position = ScrollPosition(edge: .bottom)
     @Environment(AppModel.self) private var app
 
@@ -43,7 +43,7 @@ struct Talk<Now: View>: View {
                 .frame(maxWidth: .infinity)
                 .id(TalkEnd.end)
             }
-            .modifier(Hold(way: hold, list: list, position: $position))
+            .modifier(TalkHold(way: hold, list: list, position: $position))
             .onScrollGeometryChange(for: Stand.self) { Stand($0) } action: { turn(from: $0, to: $1, in: list) }
             .onScrollPhaseChange {
                 ends.isMoving = $1 != .idle
@@ -195,7 +195,7 @@ private nonisolated struct Stand: Equatable {
 }
 
 /// How a list begins at its end and stays there.
-struct Hold: ViewModifier {
+struct TalkHold: ViewModifier {
     enum Way: String, CaseIterable { case whole, start, sizes, position, own, startOwn }
     static var wanted = Way.whole
 
@@ -214,7 +214,7 @@ struct Hold: ViewModifier {
     }
 }
 
-private extension Hold.Way {
+private extension TalkHold.Way {
     var staysByItself: Bool { self == .own || self == .startOwn }
 }
 

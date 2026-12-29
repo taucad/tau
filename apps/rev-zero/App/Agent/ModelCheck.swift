@@ -16,8 +16,6 @@ struct TurnWork {
     var tried: [String: String]?
     /// Whether results leave out the model's text and pictures, for a model that has no room for them.
     var isBrief = false
-    /// Whether it leads others, who read and measure the model. A result then says only what there is.
-    var isLeading = false
     /// The version of each file and value it last read, where several agents change one model. `nil` when it is alone.
     var seen: [String: UInt64]?
     /// Who does it, and for which message. The history of the scene says so.
@@ -26,28 +24,53 @@ struct TurnWork {
     var changes = 0
     /// Whether its agent was stopped or paused, where the work goes on in a task of its own.
     var isPutDown: @MainActor () -> Bool = { false }
+    /// What it changed beside others, the newest last, for the tool that takes it back. It outlives a turn, because “take
+    /// that back” begins one.
+    var own: [ModelDocument.OwnChange] = []
+    /// Whether nobody else is at work, so that the newest change of all is the one that is meant.
+    var isAlone = false
+    /// The texts of the model as it knows them. `nil` until it was shown all that there is to show.
+    var texts: [String: String]?
+    /// The files that it was only told the names of, because they are long or show nothing.
+    var unread: Set<String> = []
+    private static let mostKept = 50
+
     /// Nothing it does lands from then on.
     var isStopped: Bool { Task.isCancelled || isPutDown() }
 
     /// What a change to something it was told of goes by.
     func seenVersion(of document: ModelDocument) -> String { version.isEmpty ? document.version : version }
 
-    /// It is shown the model as it is now.
-    mutating func saw(_ document: ModelDocument?) { (base, version) = (document?.revision ?? 0, document?.version ?? "") }
-
-    /// It is shown what is recorded. Anything that is on the screen otherwise was not shown to it, so it cannot change that.
-    mutating func saw(_ plain: ScenePlain?, of document: ModelDocument, whole isWhole: Bool) {
-        let hidden = plain.map(document.unrecorded) ?? []
-        base = hidden.isEmpty ? document.revision : 0
-        if isWhole {
-            version = plain?.version ?? document.version
-            if seen != nil { seen = document.versions.filter { !hidden.contains($0.key) } }
-        }
+    /// It is shown the model as it is now, with its texts or without.
+    mutating func saw(_ document: ModelDocument?, withText: Bool = true) {
+        (base, version) = (document?.revision ?? 0, document?.version ?? "")
+        texts = withText ? document?.files ?? [:] : nil
+        unread = isBrief ? [] : withText ? document.map { $0.told(detail: .source).unread } ?? [] : Set(document?.files.keys.map { $0 } ?? [])
+        if seen != nil { seen = document?.versions ?? [:] }
     }
 
-    /// Its own change landed at a version of which it had seen everything, and nobody else had changed anything.
-    mutating func landed(_ answer: SceneAnswer?, on shown: String) {
-        if case .landed(_, let next, let touched) = answer, touched.isEmpty, version == shown { version = next }
+    /// It is shown what is recorded. Anything that is on the screen otherwise was not shown to it, so it cannot change that.
+    /// A report without the texts says nothing of a text that somebody has changed, so its view of the model stays as old as
+    /// it is.
+    mutating func saw(_ plain: ScenePlain?, of document: ModelDocument, whole isWhole: Bool) {
+        let files = plain?.files ?? document.files
+        guard isWhole || texts == files else { return }
+        let hidden = plain.map(document.unrecorded) ?? []
+        base = hidden.isEmpty ? document.revision : 0
+        guard isWhole else { return }
+        texts = files
+        // Without room for the text of a model it goes by the names, values, places and finishes.
+        unread = isBrief ? [] : document.told(detail: .source, of: plain).unread
+        version = plain?.version ?? document.version
+        if seen != nil { seen = document.versions.filter { !hidden.contains($0.key) } }
+    }
+
+    /// Its own change landed. When it had seen everything of the version before it and nobody else had changed anything, it
+    /// has seen this one too. `inverse` takes it back.
+    mutating func landed(_ answer: SceneAnswer?, on shown: String, of document: ModelDocument, undoneBy inverse: SceneChange? = nil) {
+        guard case .landed(_, let next, let touched) = answer else { return }
+        if touched.isEmpty, version == shown { version = next }
+        if seen != nil, let inverse { own = own.suffix(Self.mostKept - 1) + [ModelDocument.OwnChange(of: document, at: next, undoneBy: inverse)] }
     }
 
     /// A size only holds for the values it was given for. The number of bodies outlives a slider, but not a change by
@@ -58,12 +81,24 @@ struct TurnWork {
         return expectation
     }
 
-    /// Note a change it has just made, before anybody else can make one. `revision` is the one before.
+    /// Note a change it has just made, before anybody else can make one.
     mutating func wrote(_ document: ModelDocument, after revision: UInt64) {
         guard document.revision != revision else { return }
         changes += 1
+        if base == revision {
+            base = document.revision
+            if texts != nil { texts = document.files }
+        }
         guard seen != nil else { return }
         for (name, version) in document.versions where version == document.revision { seen?[name] = version }
+    }
+
+    /// The newest of its own changes is taken back.
+    mutating func tookBack(in document: ModelDocument) {
+        guard let last = own.popLast() else { return }
+        changes += 1
+        // Nobody but itself has changed these since it did.
+        for name in last.names { seen?[name] = document.versions[name] }
     }
 }
 
@@ -120,7 +155,7 @@ extension AppModel {
     /// Measure a model as it is now, and try its sliders if the text is new.
     func check(_ work: inout TurnWork, of document: ModelDocument?) async -> ModelCheck {
         guard let document else { return .sound }
-        await document.settled()
+        await document.atRest()
         if document.isEmpty { return .sound }
         if let failure = document.failure {
             return ModelCheck(verdict: .broken, text: "It does not build. \(failure)", plain: "The last change did not work, so you still see the version before it.")

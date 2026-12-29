@@ -32,6 +32,8 @@ pub struct Parameter {
     pub summary: Option<String>,
     /// The value written in the source, as an OpenSCAD literal.
     pub literal: String,
+    /// It chooses a variant, so what else there is to change goes by it.
+    pub is_variant: bool,
     pub control: ParameterControl,
 }
 
@@ -63,6 +65,7 @@ pub(crate) fn parameters(source: &str) -> Vec<Parameter> {
         .into_iter()
         .map(|p| Parameter {
             literal: literal(&p.value),
+            is_variant: false,
             control: match p.control {
                 Control::Number => ParameterControl::Number,
                 Control::Slider { min, step, max } => ParameterControl::Slider { min, max, step },
@@ -102,7 +105,7 @@ pub(crate) fn plain(name: String, text: &str) -> Option<Parameter> {
         ParamValue::Text(_) => ParameterControl::Text { max_length: None },
         ParamValue::Vector(items) => ParameterControl::Vector { length: items.len() as u32 },
     };
-    Some(Parameter { name, group: String::new(), summary: None, literal: literal(&value), control })
+    Some(Parameter { name, group: String::new(), summary: None, literal: literal(&value), is_variant: false, control })
 }
 
 /// Whether two literals are one value. A file of values keeps the value and not how it was written.

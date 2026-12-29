@@ -124,7 +124,8 @@ actor EngineHost {
 
     /// What the person can change. It reads text and makes no geometry, and does not wait for a build.
     /// `nil` when the text cannot be read, which is not the same as a model that offers nothing.
-    nonisolated func controls(source: String) -> [Parameter]? { engine.controls(source: source) }
+    /// Of the values only those count that choose a variant, which can bring something to change.
+    nonisolated func controls(source: String, overrides: [ParameterOverride] = []) -> [Parameter]? { engine.controls(source: source, overrides: overrides) }
 
     /// Measure the model. Meshes stay in the engine, so nothing on screen changes.
     func inspect(source: String, overrides: [ParameterOverride], expected: Expectation?) throws -> Inspection {

@@ -57,10 +57,10 @@ struct HistoryPanel: View {
             Text("You go on in a copy. What you have now stays as it is, and you can use the idea or put it away.")
         }
         .confirmationDialog("Both were changed", isPresented: Binding(get: { clash != nil }, set: { if !$0 { clash = nil } }), titleVisibility: .visible, presenting: clash) { clash in // NATIVE
-            Button("Use the idea’s") { turn { _ = await document.use(clash.view.view, regardless: true) } }
+            Button("Use the idea’s") { use(clash.view, asked: clash.things) }
             Button("Cancel", role: .cancel) {}
         } message: { clash in
-            Text("\(document.words(for: clash.things)) changed in the idea and in what it was started from. Undo brings yours back.")
+            Text("\(document.words(for: clash.things)) changed in the idea and in what it was started from. Undo in “\(title(ofView: target(of: clash.view)))” brings yours back.")
         }
     }
 
@@ -152,10 +152,21 @@ struct HistoryPanel: View {
         }
     }
 
-    private func use(_ view: SceneViewed) {
+    /// `asked` is what the person was told of and takes the idea's for. Anything else is asked about first.
+    private func use(_ view: SceneViewed, asked: [SceneThing] = []) {
         turn {
-            if case .conflict(let things) = await document.use(view.view) { clash = (view, things) }
+            guard case .conflict(let things) = await document.use(view.view) else { return }
+            if things.allSatisfy(asked.contains) { _ = await document.use(view.view, regardless: true) } else { clash = (view, things) }
         }
+    }
+
+    /// The nearest one up its line that goes on, which takes it in.
+    private func target(of view: SceneViewed) -> String {
+        var place = view.from
+        while let above = past.views.first(where: { $0.view == place }), let end = above.end {
+            place = if case .takenInto(let taken) = end { taken } else { above.from }
+        }
+        return place
     }
 
     // MARK: - Steps

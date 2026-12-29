@@ -465,9 +465,9 @@ extension ProjectStore {
     }
 
     /// The project and its files as they are on the disk.
-    func again(_ id: UUID) throws -> (Project, [String: String]) {
+    func again(_ id: UUID) throws -> (Project, [ProjectFile]) {
         let project = try ProjectParts.read(folder(id))
-        return (project, ModelDocument.texts(of: try files(of: project), in: project))
+        return (project, try files(of: project))
     }
 
     /// Whether a project of this device is there, readable or not.

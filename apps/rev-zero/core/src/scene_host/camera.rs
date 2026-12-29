@@ -166,6 +166,7 @@ impl SceneHost {
         let mut owner = self.owner();
         if owner.cameras.remove(&name).is_some() {
             owner.drew.remove(&name);
+            owner.told.retain(|(surface, _), _| *surface != name);
             let work = owner.view.close(name);
             owner.went_on(work);
         }
@@ -182,7 +183,7 @@ impl SceneHost {
             item: item_text(placed.drawing.item),
             solid: placed.landmark(),
             wrong: placed.wrong.clone(),
-            trouble: placed.drawing.trouble.map(|trouble| self.trouble(&camera.page, placed.drawing.item, trouble)),
+            trouble: placed.drawing.trouble.map(|trouble| self.trouble(&camera.page, placed.drawing.item, trouble).unwrap_or_else(|| UNSAID.to_owned())),
         };
         Some(owner.placed(name).into_iter().map(landmark).collect())
     }
@@ -206,7 +207,7 @@ impl SceneHost {
         }
         let no_box = |placed: &Placed| {
             let trouble = placed.drawing.trouble;
-            let trouble = trouble.map(|trouble| self.trouble(&camera.page, placed.drawing.item, trouble));
+            let trouble = trouble.map(|trouble| self.trouble(&camera.page, placed.drawing.item, trouble).unwrap_or_else(|| UNSAID.to_owned()));
             SceneSpot::NoBox { item: item_text(placed.drawing.item), trouble }
         };
         let Some(thing_box) = thing.box_of() else { return no_box(thing) };

@@ -146,12 +146,13 @@ extension AppModel {
             result.failed = true
             return result
         }
-        let (before, shown) = (document.scene?.build.instances, document.version)
+        let (before, shown, revision) = (document.scene?.build.instances, document.version, document.revision)
         let next = document.replaced(by: model.source, startingIn: Project.defaultEntry)
         let answer = document.write(next.files, start: next.start, by: work.author)
+        work.wrote(document, after: revision)
         let (expectedAt, landed) = (document.revision, await answer?.value)
         if answer != nil, let refusal = landed.refusal { return .failure(refusal) }
-        work.landed(landed, on: shown)
+        work.landed(landed, on: shown, of: document)
         work.expectation = Expectation(size: input["size"]?.array?.compactMap(\.number) ?? [], bodies: model.bodies)
         work.expectedAt = expectedAt
         work.look = ""

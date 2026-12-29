@@ -531,6 +531,8 @@ final class Renderer {
 nonisolated extension Instance {
     /// Made by the same statement. One in a loop makes several parts, which then stay solid together.
     func belongs(to part: InspectedPart) -> Bool {
+        // The parts that were measured are those of the project's own model.
+        guard !isBeside else { return false }
         // A part of an assembly has a name in place of a statement, without the assembly's own.
         if let name, sourceStart == nil { return name.split(separator: "/").dropFirst().joined(separator: "/") == part.name }
         return sourceStart == part.sourceStart && sourceEnd == part.sourceEnd

@@ -56,7 +56,16 @@ final class ModelDocument: Identifiable {
     @ObservationIgnored let keeper: VersionKeeper
     @ObservationIgnored private let store: ProjectStore
     @ObservationIgnored private let stage: SceneKeeper
-    @ObservationIgnored private var gesture: String?
+    @ObservationIgnored private var gesture: String? {
+        didSet {
+            guard gesture == nil else { return }
+            let free = holding
+            holding = []
+            for continuation in free { continuation.resume() }
+        }
+    }
+    /// Those who wait for the person's finger to lift.
+    @ObservationIgnored private var holding: [CheckedContinuation<Void, Never>] = []
     /// How often the scene was asked for something, and the last of these, which waits for those before it.
     @ObservationIgnored private var asks = 0
     @ObservationIgnored private var asking: Task<SceneAnswer?, Never>?
@@ -68,6 +77,8 @@ final class ModelDocument: Identifiable {
     @ObservationIgnored private var hasLeft = false
     @ObservationIgnored private var began: ContinuousClock.Instant?
     @ObservationIgnored private var saving: Task<Void, Never>?
+    /// The save that is under way, or the last one.
+    @ObservationIgnored private var writing: Task<Void, Never>?
     @ObservationIgnored private var savingGeometry: Task<Void, Never>?
     @ObservationIgnored private var resting: Task<Void, Never>?
     /// Whether the turning picture in the project list shows the model as it is now.
@@ -83,10 +94,28 @@ final class ModelDocument: Identifiable {
     /// Whether some of the history could not be read when the project was opened.
     let hasLost: Bool
 
-    private struct Snapshot {
+    struct Snapshot {
         var files: [String: String]
         var start: String
         var overrides: [String: String]
+    }
+
+    /// What one agent among several changed at once, so that it can take back this and nothing else.
+    struct OwnChange {
+        private weak var document: ModelDocument?
+        let view: String
+        /// The version it landed as. It is taken back while everything it wrote is as it was there.
+        fileprivate let version: String
+        fileprivate let inverse: SceneChange
+
+        init(of document: ModelDocument, at version: String, undoneBy inverse: SceneChange) {
+            (self.document, view, self.version, self.inverse) = (document, document.view, version, inverse)
+        }
+
+        /// Whether it was made since this document was opened.
+        func isOf(_ document: ModelDocument) -> Bool { self.document === document }
+        /// The files and values it wrote, as `versions` names them.
+        var names: [String] { inverse.files.map(\.path) + inverse.values.map { "=\($0.name)" } }
     }
 
     var id: UUID { project.id }
@@ -190,10 +219,12 @@ final class ModelDocument: Identifiable {
         guard let question = await keeper.asked(), question.version == asked.version else { return }
         if takesOther {
             let (other, all) = try await store.other(question, of: id)
-            let texts = Self.texts(of: all, in: other)
+            let texts = Self.texts(of: all, in: other), theirs = await Self.others(of: all, in: other)
             try await store.put(question.files.filter { modelPath(path: $0.path) != $0.path && $0.path != ProjectParts.manifest && !$0.path.hasPrefix(".") }, in: id)
             if other.name != project.name { project.name = other.name }
-            await changeMain { _ in Snapshot(files: texts, start: other.start, overrides: other.overrides) }
+            await changeMain { _ in Snapshot(files: texts, start: other.start, overrides: other.overrides) } others: { mine in
+                Self.differing(theirs, from: mine, in: all)
+            }
             await saveNow()
         }
         await keeper.answer(question)
@@ -315,8 +346,12 @@ final class ModelDocument: Identifiable {
                 unknown.append(name)
             }
         }
-        return (unknown, change(overrides: overrides, by: author))
+        // Another choice can give the same name another value, or none, so what is set goes by all of them.
+        return (unknown, change(overrides: overrides, by: author, reads: variants.map { .value(name: $0) }))
     }
+
+    /// The names of the values that choose a variant.
+    var variants: [String] { parameters.filter(\.isVariant).map(\.name) }
 
     func reset(_ parameter: Parameter) { set(parameter, to: parameter.literal) }
 
@@ -351,15 +386,12 @@ final class ModelDocument: Identifiable {
         return (files, start)
     }
 
-    /// Replace the model's files, and say which one it starts in. Values for parameters that no longer exist go with them,
-    /// but text that cannot be read says nothing about which exist.
+    /// Replace the model's files, and say which one it starts in. A value whose parameter is gone does nothing, and counts
+    /// again when that comes back.
     @discardableResult
     func write(_ files: [String: String], start: String, by author: SceneAuthor? = nil) -> Task<SceneAnswer?, Never>? {
         guard !isFixed else { return closed }
-        // An assembly's parameters depend on its other files, so the engine needs those first.
-        engine.setFiles(files, start: start, insteadOf: self.files)
-        let names = engine.controls(source: files[start] ?? "").map { Set($0.map(\.name)) }
-        return change(files: files, start: start, overrides: project.overrides.filter { names?.contains($0.key) ?? true }, by: author)
+        return change(files: files, start: start, by: author)
     }
 
     /// Take back the last step, whatever made it. The model is the earlier one when this returns. A press that the app makes
@@ -580,7 +612,20 @@ final class ModelDocument: Identifiable {
     /// Whether a finger is on a control.
     var isHeld: Bool { gesture != nil }
 
-    private var snapshot: Snapshot { Snapshot(files: files, start: project.start, overrides: project.overrides) }
+    /// Wait until no finger is on a control. What an agent is told is told of what is recorded.
+    func handLifted() async {
+        while gesture != nil { await withCheckedContinuation { holding.append($0) } }
+    }
+
+    /// Wait until what is recorded has been tried, so that what is on the screen is measured and no value under a finger.
+    func atRest() async {
+        repeat {
+            await handLifted()
+            await settled()
+        } while isHeld
+    }
+
+    var snapshot: Snapshot { Snapshot(files: files, start: project.start, overrides: project.overrides) }
 
     /// The files and values that are not the same in both.
     private static func differences(_ one: Snapshot, _ other: Snapshot) -> (files: [String], values: [String]) {
@@ -597,6 +642,20 @@ final class ModelDocument: Identifiable {
             values: things.values.map { SceneValue(name: $0, literal: new.overrides[$0]) }, items: []
         )
     }
+
+    /// What makes the model again what it was, as far as its files and values go.
+    func change(backTo former: Snapshot) -> SceneChange { Self.change(from: snapshot, to: former) }
+
+    /// Put back what one change wrote, and leave everything else as it is now. It is a change like any other, which the
+    /// person can undo. The scene refuses it when somebody has changed the same since.
+    func takeBack(_ change: OwnChange, by author: SceneAuthor) async -> SceneAnswer? {
+        guard !isFixed else { return .closed }
+        hasOtherPage = true
+        return await ask(.write(change.inverse, at: change.version, by: author)).value
+    }
+
+    /// The files there are that would be others, or gone.
+    func changed(by files: [String: String]) -> [String] { self.files.keys.filter { files[$0] != self.files[$0] }.sorted() }
 
     /// Whether files, or values, can be written by somebody who read what `seen` says: nobody has changed any of them since.
     func takes(_ files: [String: String], seen: [String: UInt64]) -> Bool {
@@ -622,7 +681,8 @@ final class ModelDocument: Identifiable {
     /// What is left out stays as it is. An agent has seen the version that is shown, which [`caughtUp`] makes sure of.
     @discardableResult
     private func change(
-        files: [String: String]? = nil, start: String? = nil, overrides: [String: String]? = nil, gesture: String? = nil, by author: SceneAuthor? = nil
+        files: [String: String]? = nil, start: String? = nil, overrides: [String: String]? = nil, gesture: String? = nil, by author: SceneAuthor? = nil,
+        reads: [SceneThing] = []
     ) -> Task<SceneAnswer?, Never>? {
         guard !isFixed else { return closed }
         let step = Snapshot(files: files ?? self.files, start: start ?? project.start, overrides: overrides ?? project.overrides)
@@ -631,7 +691,7 @@ final class ModelDocument: Identifiable {
         let change = Self.change(from: snapshot, to: step)
         if let author {
             // What the person holds stays in their hand, and the scene answers whether this can land beside it.
-            let answer = ask(.write(change, at: version, by: author))
+            let answer = ask(.write(change, at: version, reads: reads, by: author))
             apply(step)
             return answer
         }
@@ -710,6 +770,8 @@ final class ModelDocument: Identifiable {
         let things = Self.differences(snapshot, self.snapshot)
         for key in things.files + things.values.map({ "=\($0)" }) { versions[key] = revision }
         if textChanged { engine.setFiles(snapshot.files, start: snapshot.start, insteadOf: files) }
+        // A variant can bring values and joints of its own.
+        let isOther = !Set(things.values).isDisjoint(with: variants)
         files = snapshot.files
         project.start = snapshot.start
         project.overrides = snapshot.overrides
@@ -721,13 +783,19 @@ final class ModelDocument: Identifiable {
             readSource()
             // Byte ranges moved with the text. A drag in the tree keeps its row, which has the same start.
             if gesture == nil { selection = nil }
+        } else if isOther {
+            readControls()
         }
         save()
     }
 
     private func readSource() {
-        if let readable = engine.controls(source: source) { parameters = readable }
+        readControls()
         outline = project.hasOutline ? modelOutline(source: source) : []
+    }
+
+    private func readControls() {
+        if let readable = engine.controls(source: source, overrides: project.overrideList) { parameters = readable }
     }
 
     // MARK: - Builds
@@ -743,12 +811,17 @@ final class ModelDocument: Identifiable {
     /// The model as it is recorded now, to take a picture of, with the version that it is. What the person's hand holds is
     /// not in it, and nor is the last good shape of something that does not build any more.
     func still() async -> (still: SceneStill, version: String)? {
-        await settled()
+        // The camera waits for the shapes of that version, and for nothing else.
+        await caughtUp()
         let version = version
         return await stage.still(of: version).map { ($0, version) }
     }
 
-    var overrideList: [ParameterOverride] { project.overrideList }
+    /// The values that the model has a parameter for.
+    var overrideList: [ParameterOverride] {
+        let names = Set(parameters.map(\.name))
+        return project.overrideList.filter { names.contains($0.name) }
+    }
 
     private func beginBuilding() {
         savingGeometry?.cancel()
@@ -827,6 +900,16 @@ final class ModelDocument: Identifiable {
     func saveNow() async {
         saving?.cancel()
         saving = nil
+        // One at a time, so that what one says of the disk holds when the next looks.
+        let task = Task { [before = writing] in
+            await before?.value
+            await self.writeOut()
+        }
+        writing = task
+        await task.value
+    }
+
+    private func writeOut() async {
         // While another version's files are written, nothing else is, and the scene has that version when it goes on.
         let edit = await keeper.willSave()
         _ = await asking?.value
@@ -869,9 +952,10 @@ final class ModelDocument: Identifiable {
     /// The files are of another version now, with what other devices made. It is one change, which can be undone like any
     /// other. Whatever the person changed while the files were written stays theirs.
     private func takeLanded() async {
-        guard !hasLeft, let (landed, texts) = try? await store.again(id) else { return }
+        guard !hasLeft, let (landed, all) = try? await store.again(id) else { return }
+        let texts = Self.texts(of: all, in: landed), theirs = await Self.others(of: all, in: landed)
         let before = written
-        written = (texts, before.others, landed)
+        written = (texts, theirs, landed)
         if project.name == before.project.name { project.name = landed.name }
         await changeMain { mine in
             var files = texts
@@ -888,11 +972,21 @@ final class ModelDocument: Identifiable {
             }
             let start = mine.start == before.project.start ? landed.start : mine.start
             return Snapshot(files: files, start: files[start] == nil ? mine.start : start, overrides: overrides)
+        } others: { mine in
+            // Nobody can bring two pictures together, so one that the person has changed stays theirs.
+            Self.differing(theirs, from: mine, in: all).filter { mine[$0.path] == before.others[$0.path] }
         }
     }
 
+    /// The files that are no text of a model and are others than here, or gone.
+    private nonisolated static func differing(_ theirs: [String: String], from mine: [String: String], in all: [ProjectFile]) -> [ProjectFile] {
+        all.filter { theirs[$0.path] != nil && theirs[$0.path] != mine[$0.path] }
+            + mine.keys.filter { theirs[$0] == nil }.sorted().map { ProjectFile(path: $0, bytes: nil) }
+    }
+
     /// Change the main one, which is what the project's files say, whatever is in front. It is recorded when this returns.
-    private func changeMain(_ change: (Snapshot) -> Snapshot) async {
+    /// `others` has its other files by the names of their contents, and answers which to change.
+    private func changeMain(_ change: (Snapshot) -> Snapshot, others: ([String: String]) -> [ProjectFile]) async {
         while true {
             _ = await asking?.value
             let number = asks
@@ -905,7 +999,9 @@ final class ModelDocument: Identifiable {
             hasOtherPage = true
             isPictured = false
             endGesture()
-            _ = await ask(.change(Self.change(from: now, to: next)), in: main.view).value
+            var asked = Self.change(from: now, to: next)
+            asked.files += others(main.others)
+            _ = await ask(.change(asked), in: main.view).value
             return save()
         }
     }

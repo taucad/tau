@@ -73,7 +73,7 @@ fn nothing_else_is_taken_in() {
 }
 
 /// A saved draft is kept only while it can still be the edit it was: its change is not in the log, the work in its view goes
-/// on, and what it is on reads as it did.
+/// on, and what it is on reads as it did. It is never what the main view begins with.
 #[kani::proof]
 #[kani::unwind(5)]
 fn a_draft_is_recorded_once_or_dropped() {
@@ -94,6 +94,7 @@ fn a_draft_is_recorded_once_or_dropped() {
     // A version that the log does not have comes after none of its events.
     let since = if base <= line.count { base } else { 0 };
     let recorded = (since..line.count).any(|event| line.request[event] == request);
-    let good = view == View::MAIN && !ends && !recorded && line.read(line.count, register) == seen;
+    // The main view begins with the plain files.
+    let good = view == View::MAIN && line.count > 0 && !ends && !recorded && line.read(line.count, register) == seen;
     assert!(keeps_draft(&state, &line, &draft) == good);
 }

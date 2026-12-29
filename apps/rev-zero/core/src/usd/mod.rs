@@ -31,7 +31,6 @@ use crate::source::Parameter;
 pub(crate) use export::{fused, measured, package};
 pub(crate) use look::COVERS as PICTURE_COVERS;
 pub(crate) use scene::{Exported, Material, Pictured, package as package_scene};
-pub(crate) use mapper::is_layer;
 use mapper::{Mapper, PARAMETERS, SOURCE};
 
 const IDENTITY: Identity = Identity { id: "usd", version: "2" };
@@ -182,8 +181,8 @@ impl Kernel for Usd {
     fn controls(&self, input: &Input<'_>) -> Result<Vec<Parameter>, EngineError> {
         let stage = open(input.path, input.files, &input.planner.kernels)?;
         // What a variant offers is offered while it is chosen.
-        controls::apply(&stage, input.overrides)?;
-        controls::list(&stage, input.files, &input.planner.kernels)
+        let written = controls::choose(&stage, input.overrides)?;
+        controls::list(&stage, input.files, &input.planner.kernels, &written)
     }
 
     fn plan(&self, input: &Input<'_>, stop: &Stop) -> Result<Plan, EngineError> {

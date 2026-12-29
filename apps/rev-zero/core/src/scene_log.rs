@@ -347,9 +347,9 @@ pub struct SceneLog {
 }
 
 impl SceneLog {
-    /// Opens the scene in a folder, or starts one there. `fresh` is the name of a step, for a draft that the app left
-    /// behind when it was stopped.
-    pub fn open(folder: PathBuf, fresh: Step) -> Result<SceneLog, SceneError> {
+    /// Opens the scene in a folder, or starts one there. What the person had under their hand when the app was stopped is
+    /// taken up by [`SceneLog::sit_down`], which is asked for once.
+    pub fn open(folder: PathBuf) -> Result<SceneLog, SceneError> {
         let path = folder.join("log");
         let bytes = match fs::read(&path) {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Vec::new(),
@@ -397,12 +397,22 @@ impl SceneLog {
             SceneLog { folder, log: None, end, torn, events, state, views, actors, texts, owed, lost, lifted: false };
         // The project opens on a full disk as well. The next record tries all of this again before anything else.
         let _ = scene.mend();
-        scene.sit_down(fresh)?;
         Ok(scene)
     }
 
+    /// Whether the log has everything that the plain files were written from, so that what is saved beside it is about it.
+    pub fn is_whole(&self) -> bool {
+        let is_held = |version: &Version| version.is_none_or(|version| self.event(version).is_some());
+        self.state.views.iter().any(|shown| shown.name == View::MAIN && shown.newest.is_some())
+            && self.copied().is_some_and(|Copied { done, begun }| {
+                done.iter().map(|(version, _)| version).chain(&begun).all(is_held)
+            })
+    }
+
     /// Takes up what the person was doing when the app was stopped: the view in front, and the draft as one change.
-    fn sit_down(&mut self, fresh: Step) -> Result<(), SceneError> {
+    /// `fresh` is the name of a step for it. When the log is whole it comes before the plain files are taken in, so that
+    /// work from outside lands on top of it. Otherwise those come first, and the draft is judged by what they hold.
+    pub fn sit_down(&mut self, fresh: Step) -> Result<(), SceneError> {
         let saved = fs::read(self.folder.join("sitting")).ok();
         let sitting = saved.as_deref().and_then(unframed).and_then(|(sitting, _)| read_all::<Sitting>(sitting));
         let Some(Sitting { front, draft, texts }) = sitting else { return Ok(()) };
@@ -537,9 +547,11 @@ impl SceneLog {
         self.set_copied(copied)
     }
 
-    /// Say what the plain files hold now, and which version that is.
+    /// Say what the plain files hold now, and which version that is. One that was begun after it can still be under way.
     pub fn end_copy(&mut self, version: Version, held: Vec<(Register, Value)>) -> Result<(), SceneError> {
-        self.set_copied(Copied { done: Some((version, held)), begun: Vec::new() })
+        let mut begun = self.copied().unwrap_or_default().begun;
+        begun.drain(..begun.iter().position(|there| *there == version).map_or(begun.len(), |place| place + 1));
+        self.set_copied(Copied { done: Some((version, held)), begun })
     }
 
     fn set_copied(&mut self, copied: Copied) -> Result<(), SceneError> {
@@ -582,7 +594,7 @@ impl SceneLog {
             self.lifted = false;
         }
         let came = self.answer(who, ask, contents, name, fresh, false);
-        self.lifted = self.state.draft.is_some() && (self.lifted || is_lift && came.is_err());
+        self.lifted &= self.state.draft.is_some();
         came
     }
 
@@ -643,7 +655,13 @@ impl SceneLog {
                     self.owed.frames.extend(framed(&bytes_of(&entered)).map_err(SceneError::NotRecorded)?);
                     self.owed.contents.extend(lasting.iter().filter(|address| brought.contains_key(address)));
                 }
-                kept => kept.map_err(SceneError::NotRecorded)?,
+                Ok(()) => {}
+                Err(error) => {
+                // Whatever records the draft comes when the hand has lifted, and the hand does not come back.
+                let named = |draft: &Option<Draft<Register, Value>>| draft.as_ref().map(|draft| draft.request);
+                self.lifted |= self.state.draft.is_some() && named(&state.draft) != named(&self.state.draft);
+                    return Err(SceneError::NotRecorded(error));
+                }
             }
             if let Entered::Record { record, name } = entered {
                 if let Some((started, name)) = record.started.zip(name) {

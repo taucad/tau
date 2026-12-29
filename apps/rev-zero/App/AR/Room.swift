@@ -421,7 +421,7 @@ final class Room {
     private func light(with camera: RoomCamera, after time: TimeInterval) {
         guard let light else { return }
         // On the way out the shadow goes as the shade does.
-        let hasFloor = light.isReady && isPlaced && !isFloating && (passage == nil || light.presence > 0)
+        let hasFloor = light.isReady && !shown.isEmpty && isPlaced && !isFloating && (passage == nil || light.presence > 0)
         if light.floor.isEnabled != hasFloor { light.floor.isEnabled = hasFloor }
         light.turn(with: model)
         light.advance()

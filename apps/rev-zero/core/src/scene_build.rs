@@ -34,9 +34,9 @@ use crate::scene_draw::picture_path;
 use crate::saved::{
     color_in, finish_in, finish_out, handle_in, handle_out, mode_in, mode_out, picture_in, picture_out,
 };
-use crate::source::{Parameter, ParameterControl, ParameterOverride};
+use crate::source::{Parameter, ParameterOverride};
 use crate::store::{Kind, Store};
-use crate::usd::{Exported, Material, Pictured, is_layer, package_scene};
+use crate::usd::{Exported, Material, Pictured, package_scene};
 
 /// Facts that are kept about one key. Undo of a change to a file that many read finds the older one.
 const FACTS_FOR_A_KEY: usize = 8;
@@ -748,10 +748,16 @@ impl SceneEngine {
         Ok(Exported { name, file: look.file.clone(), values: look.values.clone(), place, material })
     }
 
-    /// What a person can change in a model file, with the ends and choices of each.
-    pub fn controls(&self, reading: &Arc<dyn Reading>, file: &str) -> Result<Vec<Parameter>, EngineError> {
+    /// What a person can change in a model file, with the ends and choices of each. Of `values` only those count that
+    /// choose a variant.
+    pub fn controls(
+        &self,
+        reading: &Arc<dyn Reading>,
+        file: &str,
+        values: &[ParameterOverride],
+    ) -> Result<Vec<Parameter>, EngineError> {
         self.reads_files(reading, |files| {
-            let input = Input { path: file, files, overrides: &[], planner: &self.planner };
+            let input = Input { path: file, files, overrides: values, planner: &self.planner };
             self.planner.kernel(file)?.controls(&input)
         })
     }
@@ -1146,11 +1152,8 @@ impl Version<'_> {
         match offered {
             Ok(controls) => {
                 let mut seen = HashSet::new();
-                let decides = |control: &Parameter| {
-                    is_layer(file) && matches!(control.control, ParameterControl::Choice { .. })
-                };
-                let names = controls.into_iter().map(|control| (decides(&control), control.name));
-                let names = names.filter(|(_, name)| seen.insert(name.clone())).map(|(decides, name)| (name, decides));
+                let names = controls.into_iter().map(|control| (control.name, control.is_variant));
+                let names = names.filter(|(name, _)| seen.insert(name.clone()));
                 Ran::Answer(Body::Offer(Ok(names.collect())))
             }
             // The run of the same file says what is wrong with it.

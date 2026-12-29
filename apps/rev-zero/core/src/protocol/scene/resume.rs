@@ -98,14 +98,15 @@ where
 
 /// Whether a draft that was saved can still be recorded as the edit it was. It cannot when its change is in the log
 /// already, when the work in its view has ended, or when one of its registers reads as something else now. The version it
-/// began on need not be there: a backup can have put back an older log, and what the hand was on is what counts.
+/// began on need not be there: a backup can have put back an older log, and what the hand was on is what counts. The
+/// main view begins with the project's plain files, so no draft is its first event.
 pub fn keeps_draft<K, V>(state: &State<K, V>, past: &impl Past<K, V>, draft: &Draft<K, V>) -> bool
 where
     K: Clone + PartialEq,
     V: Clone + PartialEq,
 {
     let Some(shown) = find_view(&state.views, draft.view) else { return false };
-    if shown.end.is_some() {
+    if shown.end.is_some() || draft.view == View::MAIN && shown.newest.is_none() {
         return false;
     }
     let mut here = shown.newest;

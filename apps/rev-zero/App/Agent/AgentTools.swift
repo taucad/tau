@@ -38,8 +38,10 @@ enum AgentTool: String, CaseIterable {
     case lookUpLibrary = "look_up_library"
     case setParameters = "set_parameters"
     case readModel = "read_model"
+    case measureModel = "measure_model"
     case lookAtModel = "look_at_model"
     case history
+    case undo
     case show
     case setAppearance = "set_appearance"
     case setChoices = "set_choices"
@@ -62,8 +64,10 @@ enum AgentTool: String, CaseIterable {
         case .lookUpLibrary: "Looking up how to make it"
         case .setParameters: "Adjusting sizes"
         case .readModel: "Checking the model"
+        case .measureModel: "Measuring the model"
         case .lookAtModel: "Looking at the model"
         case .history: "Going through the history"
+        case .undo: "Taking back a change"
         case .show: "Moving to another view"
         case .setAppearance: "Changing the appearance"
         case .setChoices: "Changing how it works"
@@ -86,8 +90,10 @@ enum AgentTool: String, CaseIterable {
         case .lookUpLibrary: "Read how to use a module or function of the BOSL2 library, or find the ones that fit a word or two, such as “gear” or “threaded rod”. It works at once and changes nothing."
         case .setParameters: "Set values of the open model's existing parameters, exactly as if the person had moved the sliders. Prefer it whenever a parameter already covers the request."
         case .readModel: "Read the open model's current text, parameter values and build result, or one file of an assembly."
+        case .measureModel: "Measure the open model as it is now: its size, how many separate objects it is, whether it stands, and every fault the app finds. Name a part for the size and place of that part too. It is exact where a picture is not, and changes nothing."
         case .lookAtModel: "See the open model from another side, close up on one part, or cut open. Use it for what the picture you already have cannot show: a hidden side, a small feature, a wall or hollow inside."
         case .history: "The steps of the open model and its ideas. An idea is a copy under a name of its own, in which you change what you like while the model it was started from stays as it is. Start one for each when the person wants several versions to compare or wants to try something, and otherwise change the model itself. What you do next lands in the idea you are in, which is also what the person sees, so say in your answer which one that is. Use an idea or put one away only when the person chose. `list` says what there is and changes nothing. To take back the last change, list the steps and go back to the one before it."
+        case .undo: "Take back the last change to the model that you made yourself. It is refused when somebody has changed the same since."
         case .show: "Take the person to a view: the model, its parameters, its parts, the conversation, the room (augmented reality), the list of their projects, the app's settings or the settings of the open project."
         case .setAppearance: "Make the app light, dark, or follow the phone."
         case .setChoices: "Change how the app works, only when the person asks for it: the kernel new models are made with, the model that answers from their next request on and how hard it thinks (in the open project, or in every project when none is open), and whether the viewer draws lines on the model's edges and a grid under it."
@@ -204,19 +210,14 @@ enum AgentTool: String, CaseIterable {
                 "name": ["type": "string", "description": "For start_idea: what to call it, in a few words and sentence case."],
                 "idea": ["type": "string", "description": "For go_to_idea, use_idea and put_away: its name. The model itself is called Main."],
             ], required: ["do"])
+        case .measureModel:
+            return object(["part": ["type": "string", "description": "The name of one part. Leave out for the whole model."]], required: [])
+        case .undo:
+            return object([:], required: [])
         case .writeFeatures:
             // The core has it, as text: see `definitions(for:document:)`.
             return [:]
         }
-    }
-
-    /// What a hosted model is offered. The same bytes every time, so the provider's prompt cache holds.
-    static let definitions = offer(allCases.filter { $0 != .writeFeatures })
-    /// For a model that cannot see.
-    static let definitionsWithoutPictures = offer(allCases.filter { $0 != .writeFeatures && $0 != .lookAtModel })
-
-    private static func offer(_ tools: [AgentTool]) -> JSONValue {
-        .array(tools.map(\.definition))
     }
 
     var definition: JSONValue { ["name": .string(rawValue), "description": .string(summary), "input_schema": input] }
@@ -285,7 +286,7 @@ extension AppModel {
                 await delete(early)
             }
             guard let document = session.document else { return .failure("The project did not open.") }
-            work = TurnWork(base: 0, isBrief: work.isBrief, isLeading: work.isLeading, seen: work.seen == nil ? nil : [:], author: work.author, isPutDown: work.isPutDown)
+            work = TurnWork(base: 0, isBrief: work.isBrief, seen: work.seen == nil ? nil : [:], author: work.author, isPutDown: work.isPutDown, isAlone: work.isAlone)
             return await report(on: document, work: &work, withSource: true)
         case .pinProject:
             guard let isPinned = input["pinned"]?.bool else { return .failure("Say whether it is pinned.") }
@@ -366,50 +367,59 @@ extension AppModel {
             guard let named = input["file"]?.string, !named.isEmpty else { return await report(on: document, work: &work, withSource: true) }
             guard let file = document.file(at: named) else { return .failure(document.noFile(at: named)) }
             work.seen?[file.path] = document.versions[file.path]
+            work.texts?[file.path] = file.text
+            work.unread.remove(file.path)
             // The rest of the model was not read again, so this does not make an older view of it current.
             return ToolResult(text: "<file path=\"\(file.path)\">\n\(file.text)\n</file>")
+        case .measureModel:
+            await document.atRest()
+            guard !document.isEmpty else { return .failure("There is nothing to measure yet.") }
+            let part: InspectedPart?
+            switch await inspected(input["part"]?.string, of: document) {
+            case .success(let found): part = found
+            case .failure(let refusal): return .failure(refusal.words)
+            }
+            var result = await report(on: document, work: &work, withSource: false)
+            if let part {
+                let size = zip(part.min, part.max).map { Literal.format($1 - $0) }.joined(separator: " × ")
+                result.text += "\nThe part \(part.name) is \(size) mm, with its lowest corner at (\(part.min.map(Literal.format).joined(separator: ", ")))."
+            }
+            return result
         case .lookAtModel:
-            await document.settled()
             let direction = input["from"]?.string.flatMap(ViewDirection.init(rawValue:)) ?? .corner
-            var part: InspectedPart?
-            if let name = input["part"]?.string, !name.isEmpty {
-                let parts = (try? await document.engine.inspect(source: document.source, overrides: document.overrideList, expected: nil))?.parts ?? []
-                part = parts.first { $0.name == name } ?? InspectedPart(statement: name, in: parts)
-                guard part != nil else { return .failure("No part is called \(name). The parts are: \(parts.prefix(40).map(\.name).joined(separator: ", ")).") }
+            let part: InspectedPart?
+            switch await inspected(input["part"]?.string, of: document) {
+            case .success(let found): part = found
+            case .failure(let refusal): return .failure(refusal.words)
             }
             return await look(at: document, from: direction, part: part, expecting: input["expecting"]?.string ?? "")
                 ?? .failure("There is nothing to look at yet.")
         case .placeBeside: return await place(input, in: document, work: &work)
         case .changeThing: return await changeThing(input, in: document, work: &work)
         case .history: return await goThroughHistory(input, in: document, work: &work)
+        case .undo: return await takeBack(in: document, work: &work)
         default: break
         }
 
         // From here on the tool changes the model, so it must have seen the newest one. Among several agents it must have
         // seen the newest of what it writes, so that two of them can work on different parts at the same time.
-        func refused(_ why: String) async -> ToolResult {
-            var result = await report(on: document, work: &work, withSource: true)
-            result.text = "Not applied: \(why). This is the model now.\n" + result.text
-            result.failed = true
-            return result
-        }
         await document.caughtUp()
         guard !work.isStopped else { return .failure(AgentTool.stopped) }
         guard work.seen != nil || editIsCurrent(base: work.base, current: document.revision) else {
-            return await refused("the person changed the model while you were working")
+            return await refused("the person changed the model while you were working", on: document, work: &work)
         }
         let before = document.scene?.build.instances
-        let (revision, earlier, shown) = (document.revision, work, document.version)
+        let (revision, earlier, shown, former) = (document.revision, work, document.version, document.snapshot)
         /// What the scene says to it. A change that did not land was not made.
-        func refusal(_ answer: Task<SceneAnswer?, Never>?) async -> ToolResult? {
+        func refusal(_ answer: Task<SceneAnswer?, Never>?, undoneBy inverse: SceneChange) async -> ToolResult? {
             guard let answer else { return nil }
             let came = await answer.value
             guard let why = came.refusal else {
-                work.landed(came, on: shown)
+                work.landed(came, on: shown, of: document, undoneBy: inverse)
                 return nil
             }
             work = earlier
-            if case .outOfDate = came { return await refused("the model was changed at this moment") }
+            if case .outOfDate = came { return await refused("the model was changed at this moment", on: document, work: &work) }
             return .failure(why)
         }
         var written = revision
@@ -418,12 +428,12 @@ extension AppModel {
             for value in input["values"]?.array ?? [] {
                 if let name = value["name"]?.string { values[name] = value["value"]?.string ?? value["value"]?.number.map(Literal.format) }
             }
-            if let seen = work.seen, !document.takes(values.keys.map { "=\($0)" }, seen: seen) {
-                return await refused("the person or another agent changed one of these values after you read it")
+            if let seen = work.seen, !document.takes((Array(values.keys) + document.variants).map { "=\($0)" }, seen: seen) {
+                return await refused("the person or another agent changed one of these values, or a choice that they go by, after you read it", on: document, work: &work)
             }
             let (unknown, answer) = document.set(values, by: work.author)
             work.wrote(document, after: revision)
-            if let refusal = await refusal(answer) { return refusal }
+            if let refusal = await refusal(answer, undoneBy: document.change(backTo: former)) { return refusal }
             guard unknown.isEmpty else {
                 var result = await report(on: document, work: &work, withSource: false)
                 result.text = "There is no parameter named \(unknown.joined(separator: ", ")).\n" + result.text
@@ -437,12 +447,15 @@ extension AppModel {
             case .failure(let refusal): return .failure(refusal.words)
             }
             if let seen = work.seen, !document.takes(next.files, seen: seen) {
-                return await refused("the person or another agent changed what this writes after you read it")
+                return await refused("the person or another agent changed what this writes after you read it", on: document, work: &work)
+            }
+            if let path = document.changed(by: next.files).first(where: work.unread.contains) {
+                return .failure("You have not read \(path) as it is now. Read it with read_model first. Nothing was changed.")
             }
             let answer = document.write(next.files, start: next.start, by: work.author)
             work.wrote(document, after: revision)
             written = document.revision
-            if let refusal = await refusal(answer) { return refusal }
+            if let refusal = await refusal(answer, undoneBy: document.change(backTo: former)) { return refusal }
         }
         if tool != .setParameters, let expect = input["expect"] {
             work.expectation = Expectation(size: expect["size"]?.array?.compactMap(\.number) ?? [], bodies: expect["bodies"]?.number.flatMap { UInt32(exactly: $0) })
@@ -459,6 +472,37 @@ extension AppModel {
             (result.image, result.sight) = (seen.image, seen.sight)
         }
         return result
+    }
+
+    /// The model is not what whoever asked had read. They get it as it is now.
+    private func refused(_ why: String, on document: ModelDocument, work: inout TurnWork) async -> ToolResult {
+        var result = await report(on: document, work: &work, withSource: true)
+        result.text = "Not applied: \(why). This is the model now.\n" + result.text
+        result.failed = true
+        return result
+    }
+
+    /// Beside others the newest change of all may be somebody else's, so each takes back only its own. What it changed before
+    /// the project was closed and opened again cannot be told apart any more.
+    private func takeBack(in document: ModelDocument, work: inout TurnWork) async -> ToolResult {
+        work.own.removeAll { !$0.isOf(document) }
+        guard let last = work.own.last, let author = work.author else {
+            guard work.isAlone else { return .failure("None of your own changes is left to take back, and the newest change may be another agent's. Change back what is meant by yourself, or say in your report what to take back.") }
+            // Nobody else is at work, so the newest change of all is the one that is meant.
+            let steps = await document.past().steps
+            let before = steps.indices.filter { steps[$0].counts }.dropFirst().first
+            guard let before else { return .failure("There is nothing to take back.") }
+            return await goThroughHistory(["do": .string(HistoryDeed.goBack.rawValue), "step": .number(Double(steps.count - before))], in: document, work: &work)
+        }
+        await document.caughtUp()
+        guard !work.isStopped else { return .failure(AgentTool.stopped) }
+        guard last.view == document.view else { return .failure("You changed that in another idea than the one that is open. Nothing was changed.") }
+        let answer = await document.takeBack(last, by: author)
+        if case .outOfDate = answer { return await refused("the person or another agent has changed the same since, and that would be lost", on: document, work: &work) }
+        if let why = answer.refusal { return .failure(why) }
+        work.tookBack(in: document)
+        work.expectation = nil
+        return await report(on: document, work: &work, withSource: true)
     }
 
     private func goThroughHistory(_ input: JSONValue, in document: ModelDocument, work: inout TurnWork) async -> ToolResult {
@@ -499,9 +543,17 @@ extension AppModel {
             guard idea != nil else { return .failure("No idea is called “\(name)”.\n\(list())") }
         }
 
-        /// Where all was so already there is no step, and Undo would take back the one before.
-        func undoes(_ answer: SceneAnswer?) -> String { if case .unchanged = answer { " Nothing had to be changed for it." } else { " Undo takes this back." } }
+        /// Where all was so already there is no step, and Undo would take back the one before. It acts on what is open.
+        func undoes(_ answer: SceneAnswer?) -> String {
+            switch answer {
+            case .landed(let view, _, _) where view != document.view: " It is in “\(past.views.first { $0.view == view }.map(title) ?? "Main")” now, and Undo takes it back there."
+            case .landed: " Undo takes this back."
+            default: " Nothing had to be changed for it."
+            }
+        }
         guard deed == .list || !work.isStopped else { return .failure(AgentTool.stopped) }
+        // Another idea would come under the person's finger.
+        if deed != .list, deed != .goBack, document.isHeld { return .failure("The person is changing the model at this moment. Nothing was done. Try it again.") }
         let answer: SceneAnswer?
         var done: String
         switch deed {
@@ -606,7 +658,8 @@ extension AppModel {
         case .impossible: return .failure("It could not be placed. Nothing was changed.")
         case .done(let proposal, let answer):
             work.wrote(document, after: revision)
-            work.landed(answer, on: proposal.version)
+            let traits: [SceneTrait] = if let there { [.place(rows: there.place)] } else { [.there(is: false)] }
+            work.landed(answer, on: proposal.version, of: document, undoneBy: .of(proposal.item, traits))
             var result = await report(on: document, work: &work, withSource: !hadSeenAll)
             let name = there.map(document.title) ?? name
             let measures = proposal.size.map(Literal.format).joined(separator: " × ")
@@ -671,7 +724,15 @@ extension AppModel {
         switch answer {
         case .landed:
             work.wrote(document, after: revision)
-            work.landed(answer, on: seen)
+            let former: [SceneTrait] = traits.compactMap { trait in
+                switch trait {
+                case .there: .there(is: true)
+                case .name: .name(name: item.name)
+                case .finish: .finish(finish: item.finish)
+                case .model, .place, .value: nil
+                }
+            }
+            work.landed(answer, on: seen, of: document, undoneBy: .of(item.item, former))
         case .unchanged: done = ["“\(title)” was like that already."]
         case .held: return .failure("The person or another agent is changing it at this moment. Nothing was changed. Try it again.")
         case .outOfDate:
@@ -687,6 +748,17 @@ extension AppModel {
     }
 
     private struct NotWritten: Error { var words: String }
+
+    /// The part a tool names, as it is measured now. `nil` when it names none.
+    private func inspected(_ name: String?, of document: ModelDocument) async -> Result<InspectedPart?, NotWritten> {
+        guard let name, !name.isEmpty else { return .success(nil) }
+        await document.atRest()
+        let parts = (try? await document.engine.inspect(source: document.source, overrides: document.overrideList, expected: nil))?.parts ?? []
+        guard let part = parts.first(where: { $0.name == name }) ?? InspectedPart(statement: name, in: parts) else {
+            return .failure(.init(words: "No part is called \(name). The parts are: \(parts.prefix(40).map(\.name).joined(separator: ", "))."))
+        }
+        return .success(part)
+    }
 
     /// The model's files as a tool wants them. Nothing is changed yet.
     private func rewritten(
@@ -738,12 +810,13 @@ extension AppModel {
     /// Wait for the build, measure it and describe it. It is told what is recorded, never what a hand still holds.
     func report(on document: ModelDocument, work: inout TurnWork, withSource: Bool) async -> ToolResult {
         await document.settled()
+        await document.atRest()
         let recorded = await document.recorded()
-        let isWhole = withSource && !work.isBrief && !work.isLeading
-        // One that never gets the text goes by the names, values, places and finishes, which are in every report.
-        work.saw(recorded, of: document, whole: withSource || work.isBrief || work.isLeading)
+        // One that has no room for the text goes by the names, values, places and finishes, which are in every report.
+        let isWhole = withSource && !work.isBrief
+        work.saw(recorded, of: document, whole: withSource || work.isBrief)
         var result = ToolResult(text: document.summary(isWhole ? .source : .values, of: recorded), failed: document.failure != nil)
-        guard !result.failed, !document.isEmpty, !work.isLeading else { return result }
+        guard !result.failed, !document.isEmpty else { return result }
         do {
             let expected = work.expected(at: document.revision)
             result.text += "\n" + (try await document.engine.inspect(source: document.source, overrides: document.overrideList, expected: expected)).report
@@ -800,9 +873,8 @@ extension ModelDocument {
     /// The model as the assistant reads it: as it is recorded, or else as it is on the screen.
     func summary(_ detail: ModelDetail, of recorded: ScenePlain? = nil) -> String {
         var lines: [String] = []
-        let files = recorded?.files ?? self.files, items = recorded?.items ?? self.items
+        let items = recorded?.items ?? self.items
         let start = recorded?.start ?? project.start, overrides = recorded?.overrides ?? project.overrides
-        let source = files[start] ?? ""
         if let failure {
             lines.append("It does not build. \(failure)" + (scene == nil ? "" : "\nThe person still sees the last version that did."))
         } else if let build = scene?.build, let bounds = build.bounds {
@@ -820,7 +892,7 @@ extension ModelDocument {
             lines.append("The model is empty.")
         }
         if project.isAssembly {
-            lines.append("It is an OpenUSD assembly. It starts in \(start) and its other files are \(files.keys.filter { $0 != start }.sorted().joined(separator: ", ")). A parameter such as Core.cell is a value of the part Core.")
+            lines.append("It is an OpenUSD assembly. It starts in \(start) and its other files are \((recorded?.files ?? files).keys.filter { $0 != start }.sorted().joined(separator: ", ")). A parameter such as Core.cell is a value of the part Core.")
         }
         if items.count > 1 {
             let others = items.dropFirst().map { "“\(title(of: $0))” from \($0.model)\(Self.traits(of: $0))" }
@@ -835,14 +907,30 @@ extension ModelDocument {
             lines.append("Parameters: " + parameters.map { "\($0.name) = \(overrides[$0.name] ?? $0.literal)\(overrides[$0.name] == nil ? "" : " (model text says \($0.literal))")" }
                 .joined(separator: "; "))
         }
-        if detail == .features, let list = featuresOf(source: source) {
-            lines.append("<features>\n\(list)\n</features>")
-        } else if detail != .values, project.isAssembly {
-            lines += Self.texts(files, startingIn: start)
-        } else if detail != .values {
-            lines.append("<model>\n\(source)\n</model>")
+        return (lines + told(detail: detail, of: recorded).lines).joined(separator: "\n")
+    }
+
+    /// The texts of the model, up to what is sensible to send with each request, and the files that are only named there.
+    /// The one it starts in comes first. Then come all of an assembly, and of anything else those that something shows.
+    func told(detail: ModelDetail, of recorded: ScenePlain? = nil) -> (lines: [String], unread: Set<String>) {
+        let files = recorded?.files ?? self.files, start = recorded?.start ?? project.start
+        let source = files[start] ?? ""
+        guard detail != .values else { return ([], []) }
+        let others = files.keys.filter { $0 != start }.sorted()
+        let shows = Set((recorded?.items ?? items).map(\.model))
+        var lines = [others.isEmpty ? "<model>\n\(source)\n</model>" : "<file path=\"\(start)\">\n\(source)\n</file>"]
+        if detail == .features, let list = featuresOf(source: source) { lines = ["<features>\n\(list)\n</features>"] }
+        var room = 60_000 - source.utf8.count, unread: Set<String> = []
+        for path in others {
+            guard let text = files[path], project.isAssembly || shows.contains(path), text.utf8.count <= room else {
+                unread.insert(path)
+                continue
+            }
+            room -= text.utf8.count
+            lines.append("<file path=\"\(path)\">\n\(text)\n</file>")
         }
-        return lines.joined(separator: "\n")
+        if !unread.isEmpty { lines.append("Files that are not shown here: \(unread.sorted().joined(separator: ", ")). Read one with read_model before you change it.") }
+        return (lines, unread)
     }
 
     /// What was given to a thing as a whole, which no file says.
@@ -857,18 +945,6 @@ extension ModelDocument {
             if [place[0], place[5], place[10]].contains(where: { abs($0 - 1) > 1e-9 }) { said += " and turned" }
         }
         return said
-    }
-
-    /// Every file of an assembly, the one it starts in first, up to what is sensible to send with each request.
-    private static func texts(_ files: [String: String], startingIn start: String) -> [String] {
-        var room = 60_000
-        let paths = [start] + files.keys.filter { $0 != start }.sorted()
-        return paths.map { path in
-            let text = files[path] ?? ""
-            guard text.utf8.count <= room else { return "\(path) is long and not shown here. Read it with read_model." }
-            room -= text.utf8.count
-            return "<file path=\"\(path)\">\n\(text)\n</file>"
-        }
     }
 
     /// A file by the path the assistant gave it.

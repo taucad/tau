@@ -7,7 +7,8 @@ nonisolated enum SceneAsk: Sendable {
     /// The person's own.
     case change(SceneChange)
     /// An agent's, who was shown this version.
-    case write(SceneChange, at: String, by: SceneAuthor)
+    /// `reads` are things it goes by and does not change.
+    case write(SceneChange, at: String, reads: [SceneThing] = [], by: SceneAuthor)
     /// The finger comes down on these, moves them, and lifts.
     case hold([SceneThing]), drag(SceneChange), lift
     /// The app names the version when it presses for the person: at any other the press does nothing.
@@ -66,6 +67,8 @@ nonisolated struct SceneProposal: Sendable {
     fileprivate(set) var version: String
     fileprivate var read: [SceneThing]
     fileprivate var change: SceneChange
+    /// The thing that is placed.
+    fileprivate(set) var item: String
     /// Of the thing that is placed, along the scene's axes in millimetres.
     var size: [Double]
     /// What the kernel said is wrong with its shape.
@@ -193,7 +196,7 @@ actor SceneKeeper {
         defer { goOn() }
         return switch ask {
         case .change(let change): try host.change(view: view, change: change)
-        case .write(let change, let version, let author): try host.propose(by: agent(for: author), view: view, version: version, read: [], change: change)
+        case .write(let change, let version, let reads, let author): try host.propose(by: agent(for: author), view: view, version: version, read: reads, change: change)
         case .hold(let things): try host.hold(view: view, things: things)
         case .drag(let change): try host.drag(view: view, change: change)
         case .lift: try host.lift(view: view)
@@ -312,7 +315,7 @@ actor SceneKeeper {
         let landmark = host.landmarks(name: camera)?.first { $0.item == item }
         let size = landmark?.solid.map { zip($0.min, $0.max).map { $1 - $0 } } ?? []
         return .found(
-            SceneProposal(camera: camera, version: page.version, read: read, change: change, size: size, wrong: landmark?.wrong ?? [], unseen: unseen)
+            SceneProposal(camera: camera, version: page.version, read: read, change: change, item: item, size: size, wrong: landmark?.wrong ?? [], unseen: unseen)
         )
     }
 
@@ -491,6 +494,13 @@ actor SceneKeeper {
         for continuation in waiting.values { continuation.resume() }
         for continuation in exporting { continuation.resume() }
         (waiting, exporting) = ([:], [])
+    }
+}
+
+nonisolated extension SceneChange {
+    /// Things to say of one item, and nothing else.
+    static func of(_ item: String, _ traits: [SceneTrait]) -> SceneChange {
+        SceneChange(files: [], start: nil, values: [], items: traits.map { SceneItemChange(item: item, change: $0) })
     }
 }
 

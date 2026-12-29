@@ -108,7 +108,9 @@ def Xform "CrushedCan" (
         uniform token[] xformOpOrder = ["xformOp:translate"]
     }
 
-    def PhysicsPrismaticJoint "Press_joint"
+    def PhysicsPrismaticJoint "Press_joint" (
+        prepend apiSchemas = ["PhysicsDriveAPI:linear"]
+    )
     {
         rel physics:body0 = </CrushedCan/Frame>
         rel physics:body1 = </CrushedCan/Plate>
@@ -117,6 +119,8 @@ def Xform "CrushedCan" (
         point3f physics:localPos1 = (0, 0, 0)
         float physics:lowerLimit = -60
         float physics:upperLimit = 0
+        # The press is slowed, so that it does not slam down when the wall gives way.
+        float drive:linear:physics:damping = 10000
     }
 
     def MjcActuator "Press"
@@ -124,6 +128,6 @@ def Xform "CrushedCan" (
         rel mjc:target = </CrushedCan/Press_joint>
         double[] mjc:gear = [-1, 0, 0, 0, 0, 0]
         double mjc:ctrlRange:min = 0
-        double mjc:ctrlRange:max = 3000
+        double mjc:ctrlRange:max = 5000
     }
 }

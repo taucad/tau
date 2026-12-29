@@ -44,7 +44,6 @@ def Xform "ThumbInClay" (
         )
         {
             string tau:material:id = "pla"
-            float physics:density = 1.24e-06
             token outputs:surface.connect = <Surface.outputs:surface>
 
             def Shader "Surface"
@@ -62,7 +61,6 @@ def Xform "ThumbInClay" (
         )
         {
             string tau:material:id = "pla"
-            float physics:density = 1.24e-06
             token outputs:surface.connect = <Surface.outputs:surface>
 
             def Shader "Surface"

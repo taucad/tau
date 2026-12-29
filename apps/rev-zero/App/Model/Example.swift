@@ -9,11 +9,12 @@ nonisolated struct Example: Identifiable, Hashable, Sendable {
     let symbol: String
     /// What it shows, in a few words.
     let detail: String
-    /// What somebody would call it who does not know its name. The decision model reads it (`ExampleOffer`).
-    let meaning: String
+    /// What somebody would call it who does not know its name. The decision model reads it (`ExampleOffer`). An experiment
+    /// has none: nobody asks for a ball at a pane of glass, and it is not offered (D340).
+    let meaning: String?
     let entry: String
 
-    init(_ id: String, _ name: String, _ symbol: String, _ detail: String, is meaning: String, entry: String) {
+    init(_ id: String, _ name: String, _ symbol: String, _ detail: String, is meaning: String? = nil, entry: String) {
         self.id = id
         self.name = name
         self.symbol = symbol
@@ -90,14 +91,14 @@ nonisolated struct Example: Identifiable, Hashable, Sendable {
             Example("breakaway-clip", "Breakaway clip", "link", "It lets go at 25 newtons", is: "a safety clip of a neck strap that lets go", entry: "breakaway-clip.usda"),
         ]),
         Group(name: "Things that bend", detail: "Real materials that give way, spring back or stay bent.", examples: [
-            Example("phone-case", "Phone case", "iphone", "Two clips hold a phone", is: "a hard case that clips onto a phone", entry: "phone-case.usda"),
-            Example("sagging-shelf", "Sagging shelf", "books.vertical", "An oak board under 6 kg", is: "a shelf with a weight on it", entry: "sagging-shelf.usda"),
-            Example("pressed-sponge", "Pressed sponge", "square.stack.3d.down.right", "Soft foam under a steel plate", is: "a sponge under a weight", entry: "pressed-sponge.usda"),
-            Example("table-cloth", "Tablecloth", "table.furniture", "Cotton that falls over a table", is: "a cloth over a table", entry: "table-cloth.usda"),
-            Example("cable-clip", "Cable in a clip", "cable.connector", "It bends under its own weight", is: "a charging cable held in a clip", entry: "cable-clip.usda"),
-            Example("thumb-in-clay", "Thumb in clay", "hand.point.down", "The dent stays", is: "a round tip pressed into clay", entry: "thumb-in-clay.usda"),
-            Example("crushed-can", "Crushed can", "arrow.down.to.line", "Thin metal that folds and stays folded", is: "a drink can under a press", entry: "crushed-can.usda"),
-            Example("bent-metal", "Bent metal", "angle", "It springs back a little, and stays bent", is: "a metal strip and a wire on a folding bench", entry: "bent-metal.usda"),
+            Example("phone-case", "Phone case", "iphone", "Two clips hold a phone", entry: "phone-case.usda"),
+            Example("sagging-shelf", "Sagging shelf", "books.vertical", "An oak board under 6 kg", entry: "sagging-shelf.usda"),
+            Example("pressed-sponge", "Pressed sponge", "square.stack.3d.down.right", "Soft foam under a steel plate", entry: "pressed-sponge.usda"),
+            Example("table-cloth", "Tablecloth", "table.furniture", "Cotton that falls over a table", entry: "table-cloth.usda"),
+            Example("cable-clip", "Cable in a clip", "cable.connector", "It bends under its own weight", entry: "cable-clip.usda"),
+            Example("thumb-in-clay", "Thumb in clay", "hand.point.down", "The dent stays", entry: "thumb-in-clay.usda"),
+            Example("crushed-can", "Crushed can", "arrow.down.to.line", "Thin metal that folds and stays folded", entry: "crushed-can.usda"),
+            Example("bent-metal", "Bent metal", "angle", "It springs back a little, and stays bent", entry: "bent-metal.usda"),
         ]),
     ]
 

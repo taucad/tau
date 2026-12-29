@@ -23,12 +23,6 @@ def Xform "BentMetal" (
         {
             # 5052-H32, the usual sheet for folding.
             string tau:material:id = "aluminium-5052-h32"
-            float physics:density = 2.68e-06
-            float physics:youngsModulus = 7.03e+07
-            float physics:poissonsRatio = 0.33
-            float physics:dynamicFriction = 0.3
-            float tau:material:yieldStrength = 193000
-            float tau:material:tensileStrength = 228000
             token outputs:surface.connect = <Surface.outputs:surface>
 
             def Shader "Surface"
@@ -68,7 +62,6 @@ def Xform "BentMetal" (
         )
         {
             string tau:material:id = "steel-s235"
-            float physics:density = 7.85e-06
             token outputs:surface.connect = <Surface.outputs:surface>
 
             def Shader "Surface"
@@ -86,7 +79,6 @@ def Xform "BentMetal" (
         )
         {
             string tau:material:id = "pla"
-            float physics:density = 1.24e-06
             token outputs:surface.connect = <Surface.outputs:surface>
 
             def Shader "Surface"

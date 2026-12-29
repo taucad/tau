@@ -9,6 +9,7 @@
 
 mod contact;
 mod run;
+mod soft;
 mod verdict;
 
 use std::process::ExitCode;
@@ -18,7 +19,7 @@ use run::{Example, Report};
 use verdict::Verdict;
 
 /// The examples of every lane.
-const EVERY: &[&[Example]] = &[contact::EXAMPLES];
+const EVERY: &[&[Example]] = &[contact::EXAMPLES, soft::EXAMPLES];
 
 fn main() -> ExitCode {
     let wanted: Vec<String> = std::env::args().skip(1).collect();

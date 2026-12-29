@@ -41,7 +41,6 @@ def Xform "TableCloth" (
         )
         {
             string tau:material:id = "oak"
-            float physics:density = 7e-07
             token outputs:surface.connect = <Surface.outputs:surface>
 
             def Shader "Surface"

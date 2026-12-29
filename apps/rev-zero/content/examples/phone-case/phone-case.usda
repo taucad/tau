@@ -21,12 +21,6 @@ def Xform "PhoneCase" (
         )
         {
             string tau:material:id = "polycarbonate"
-            float physics:density = 1.2e-06
-            float physics:youngsModulus = 2.34e+06
-            float physics:poissonsRatio = 0.38
-            float physics:dynamicFriction = 0.3
-            float tau:material:yieldStrength = 62100
-            float tau:material:tensileStrength = 65000
             token outputs:surface.connect = <Surface.outputs:surface>
 
             def Shader "Surface"

@@ -22,12 +22,6 @@ def Xform "CrushedCan" (
         {
             # Aluminium 3004-H19, the usual metal of a can.
             string tau:material:id = "aluminium-3004-h19"
-            float physics:density = 2.72e-06
-            float physics:youngsModulus = 6.9e+07
-            float physics:poissonsRatio = 0.35
-            float physics:dynamicFriction = 0.3
-            float tau:material:yieldStrength = 285000
-            float tau:material:tensileStrength = 295000
             token outputs:surface.connect = <Surface.outputs:surface>
 
             def Shader "Surface"
@@ -45,7 +39,6 @@ def Xform "CrushedCan" (
         )
         {
             string tau:material:id = "steel-s235"
-            float physics:density = 7.85e-06
             token outputs:surface.connect = <Surface.outputs:surface>
 
             def Shader "Surface"
@@ -63,7 +56,6 @@ def Xform "CrushedCan" (
         )
         {
             string tau:material:id = "pla"
-            float physics:density = 1.24e-06
             token outputs:surface.connect = <Surface.outputs:surface>
 
             def Shader "Surface"

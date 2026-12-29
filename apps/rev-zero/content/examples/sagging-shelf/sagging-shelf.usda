@@ -7,7 +7,7 @@
 )
 
 # An oak board held at one end, with 6 kg near its front edge.
-# It sags by P a² (3 L - a) / 6 E I at the front, which is about 1 mm here: the board is 300 long, and the weight stands at 260.
+# It sags by P a² (3 L - a) / 6 E I at the front, which is about 0.9 mm here: the board is 300 long, and the weight stands at 260.
 # Lengths are millimetres and masses kilograms, so a density is in kg/mm³, and a modulus or a strength in kilopascals.
 
 def Xform "SaggingShelf" (
@@ -21,9 +21,6 @@ def Xform "SaggingShelf" (
         )
         {
             string tau:material:id = "oak"
-            float physics:density = 7e-07
-            float physics:youngsModulus = 1.1e+07
-            float physics:poissonsRatio = 0.3
             token outputs:surface.connect = <Surface.outputs:surface>
 
             def Shader "Surface"
@@ -41,7 +38,6 @@ def Xform "SaggingShelf" (
         )
         {
             string tau:material:id = "steel-s235"
-            float physics:density = 7.85e-06
             token outputs:surface.connect = <Surface.outputs:surface>
 
             def Shader "Surface"

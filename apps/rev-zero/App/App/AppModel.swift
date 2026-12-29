@@ -6,7 +6,7 @@ import SwiftUI
 
 /// Views the assistant can take the person to.
 enum Destination: String, CaseIterable {
-    case model, parameters, parts, conversation, room, projects, settings
+    case model, parameters, parts, conversation, history, room, projects, settings
     case projectSettings = "project_settings"
 }
 
@@ -14,6 +14,8 @@ enum Destination: String, CaseIterable {
 /// a wide screen.
 enum Panel: String, CaseIterable, Identifiable {
     case parameters, parts, conversation
+    /// It is opened from the project's title.
+    case history
     var id: String { rawValue }
     var title: String { rawValue.capitalized }
     var symbol: String {
@@ -21,6 +23,7 @@ enum Panel: String, CaseIterable, Identifiable {
         case .parameters: "slider.horizontal.3"
         case .parts: "square.stack.3d.up"
         case .conversation: "text.bubble"
+        case .history: "clock.arrow.circlepath"
         }
     }
 }
@@ -538,7 +541,8 @@ final class AppModel {
         guard session.document?.id != project.id else { return }
         if wayToOpen(held: held(project.id), isPerson: false) == .wait { await saved(project.id) }
         guard wayToOpen(held: held(project.id), isPerson: false) == .load else { throw AppError.atWork }
-        let project = try await downloaded(project)
+        // As it was saved, and not as it was before it closed.
+        let project = try await downloaded(projects.first { $0.id == project.id } ?? project)
         let files = try await store.files(of: project)
         // What another one said there last is in the project's conversation.
         behind.removeAll { $0 !== session && $0.project == project.id && $0.document == nil }
@@ -570,14 +574,17 @@ final class AppModel {
         let scene = ready.take(project)
         // Not on the main thread, which has the screen to move.
         let engine = await EngineHost.start(project, files: files, showing: scene, on: renderer.device)
+        let document = try await ModelDocument.load(
+            project, files: files, store: store, measurements: measurements, on: renderer.device, engine: engine, scene: scene
+        )
         guard session === agent || behind.contains(where: { $0 === session }) else {
-            engine.stop()
+            document.stop()
             throw AppError.left
         }
-        let document = ModelDocument(
-            project: project, files: files, store: store, device: renderer.device, measurements: measurements, engine: engine, scene: scene
-        )
         await document.saveNow()
+        if document.hasLost {
+            problem = "Some of the history of “\(project.name)” was damaged and could not be read. The model is as its files have it. Ideas and things beside it may be missing."
+        }
         document.onRest = { [weak self] document in
             self?.measurements.began("drawing its pictures")
             // First, because it is quick: a project that is left then has its picture already.
@@ -795,9 +802,11 @@ final class AppModel {
     private func sayFarewell(to document: ModelDocument) {
         let id = document.id
         // The list has it as it is now, before the disk does.
-        relist(document.project)
+        relist(document.filed)
         farewells[id] = Task { [weak self] in
             await self?.keep(document)
+            // What was on its way when it was left is in it now, before anybody can open it again.
+            self?.relist(document.filed)
             self?.farewells[id] = nil
             self?.setAside(document)
             await self?.reload()
@@ -816,8 +825,8 @@ final class AppModel {
     /// What stays of a project that is closed and saved: its model for a while, and its turning picture.
     private func setAside(_ document: ModelDocument) {
         guard let scene = document.scene else { return }
-        if document.failure == nil, !document.isBuilding { ready.keep(scene, of: document.project) }
-        if !document.isPictured { drawLater(scene, of: document.id) }
+        if document.failure == nil, !document.isBuilding, document.isMain { ready.keep(scene, of: document.project) }
+        if !document.isPictured, document.isMain { drawLater(scene, of: document.id) }
     }
 
     private func drawLater(_ scene: ModelScene, of id: UUID) {
@@ -834,11 +843,11 @@ final class AppModel {
         isInRoom = false
     }
 
-    /// Its picture on the page of projects, for one that stays open off the screen.
+    /// Its picture on the page of projects, for one that stays open off the screen. It is of the main one, never of an idea.
     private func photograph(_ document: ModelDocument) async {
         let revision = document.revision
         // The system takes the graphics processor away from an app that has left the screen. It is drawn once it is back.
-        guard !document.isPhotographed, UIApplication.shared.applicationState != .background, let scene = document.scene, let picture = await renderer?.thumbnail(of: scene, size: 512) else { return }
+        guard document.isMain, !document.isPhotographed, UIApplication.shared.applicationState != .background, let scene = document.scene, let picture = await renderer?.thumbnail(of: scene, size: 512) else { return }
         do { try await store.saveThumbnail(picture, of: document.id) } catch { return }
         // It may have changed while it was drawn. One that does not build shows how it was before.
         document.isPhotographed = revision == document.revision && !document.isBuilding && document.failure == nil
@@ -848,6 +857,7 @@ final class AppModel {
     }
 
     private func keep(_ document: ModelDocument) async {
+        document.endGesture()
         await document.saveNow()
         await photograph(document)
         await document.close()
@@ -895,7 +905,7 @@ final class AppModel {
         guard left === agent else { return nil }
         if way == .goOn {
             closeViews()
-            if let document = left.document { relist(document.project) }
+            if let document = left.document { relist(document.filed) }
             behind.append(left)
             front = AgentSession(app: self)
             if let document = left.document {
@@ -966,7 +976,7 @@ final class AppModel {
     }
 
     /// The system needs memory for something else.
-    func releaseEngines() async { for document in documents { await document.engine.releaseMemory() } }
+    func releaseEngines() async { for document in documents { await document.releaseMemory() } }
 
     func rename(_ document: ModelDocument, to name: String) {
         document.rename(name)
@@ -1038,6 +1048,9 @@ final class AppModel {
 
     /// A project as it is now.
     func project(_ id: UUID) -> Project? { session(of: id)?.document?.project ?? projects.first { $0.id == id } }
+
+    /// A project as its files have it, which an idea in front is no part of.
+    func filed(_ id: UUID) -> Project? { session(of: id)?.document?.filed ?? projects.first { $0.id == id } }
 
     /// A project that was left, as it is now and where it belongs in the order.
     private func relist(_ project: Project) {
@@ -1116,11 +1129,13 @@ final class AppModel {
     /// The model of a project or an example that nobody has open, to turn on its page. What was built before comes from the
     /// disk in a moment.
     private func model(of piece: Piece.ID) async -> ModelScene? {
-        if case .project(let id) = piece, let scene = session(of: id)?.document?.scene { return scene }
+        if case .project(let id) = piece, let document = session(of: id)?.document, document.isMain, let scene = document.scene { return scene }
         guard let picture = still(of: piece), let device = renderer?.device else { return nil }
         if let touched, touched.picture == picture { return touched.scene }
         let project: Project, files: [ProjectFile]?
         switch self.piece(piece) {
+        // Its files alone would show less than its picture.
+        case .project(let found) where found.isMoreThanFiles == true: return nil
         case .project(let found): (project, files) = (found, try? await store.files(of: found))
         case .example(let example): (project, files) = (Project(name: example.name, entry: example.entry), await example.files())
         case nil: return nil
@@ -1145,7 +1160,7 @@ final class AppModel {
     }
 
     private func fill(on device: any MTLDevice) async {
-        for project in projects where !store.isPictured(project) {
+        for project in projects where !store.isPictured(project) && project.isMoreThanFiles != true {
             // Noted before it is built, so a model that is too much for the phone cannot close the app at every start.
             let tried = UserDefaults.standard.stringArray(forKey: Self.triedKey) ?? []
             guard !Task.isCancelled else { return }
@@ -1209,9 +1224,24 @@ final class AppModel {
         case .parameters: panel = .parameters
         case .parts: panel = .parts
         case .conversation: panel = .conversation
+        case .history: panel = .history
         case .model, .room, .projects, .settings, .projectSettings: panel = nil
         }
         return true
+    }
+
+    /// Show the model as it was, beside its history, which has the way back.
+    func look(at version: String) {
+        panel = .history
+        Task { await document?.look(at: version) }
+    }
+
+    /// Show what an agent saw. The conversation of a session makes room for it.
+    func look(like sight: Vantage) {
+        if isAtSessions { closeSessions() }
+        drawer = nil
+        panel = .history
+        Task { await document?.look(like: sight) }
     }
 
     /// The button of a panel opens it, and closes it again. A session has the place of the others, and makes room for them.
@@ -1270,10 +1300,12 @@ final class AppModel {
             case .parameters: "the model and its parameters, as sliders and switches"
             case .parts: "the model and the list of its parts"
             case .conversation: "this conversation, with the model behind it"
+            case .history: "the model and the list of its steps and ideas"
             case nil: "the model"
             }
             lines.append("The person has the project “\(document.project.name)” open and sees \(view).")
             if let session = self.session { lines.append("The \((agent.team?.word ?? .session).one) “\(session.title)” is open beside it.") }
+            if let idea = document.idea { lines.append("This is an idea of theirs, “\(idea)”, beside the main model. What you change is changed in the idea alone.") }
             if isInRoom { lines.append("The model stands in their room, seen through the camera.") }
             if !showsLines { lines.append("They have turned the lines on its edges off.") }
             if !showsGrid { lines.append("They have turned the grid under it off.") }

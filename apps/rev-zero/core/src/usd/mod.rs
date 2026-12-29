@@ -12,7 +12,7 @@ mod mapper;
 mod polygons;
 mod scene;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
 use openusd::gf::Mat4d;
@@ -26,7 +26,7 @@ use crate::kernel::{Identity, Input, Kernel, Part, Plan, Stop};
 use crate::matrix::Matrix;
 use crate::parts::DisplayMode;
 use crate::reads::{Files as _, Kernels, Recorder};
-use crate::source::Parameter;
+use crate::source::{Parameter, ParameterOverride};
 
 pub(crate) use export::{fused, measured, package};
 pub(crate) use look::COVERS as PICTURE_COVERS;
@@ -47,6 +47,51 @@ fn open(path: &str, files: &Recorder, kernels: &Kernels) -> Result<Stage, Engine
         .schema_registry(openusd_schemas::schema_registry())
         .open(&format!("/{path}"))
         .map_err(failed)
+}
+
+/// A stage with the variants that are chosen by hand.
+struct Chosen {
+    stage: Stage,
+    /// What the file says of each that was chosen, by its name.
+    written: HashMap<String, String>,
+    /// The values that are left to set.
+    given: Vec<ParameterOverride>,
+    /// What could not be chosen.
+    problems: Vec<String>,
+}
+
+/// A choice can take away the variant that another one means. A stage that has a choice of something that is not there shows
+/// nothing of that set, not even what the file says. So the stage is opened again without it, until all choices hold.
+fn open_chosen(
+    path: &str,
+    files: &Recorder,
+    kernels: &Kernels,
+    overrides: &[ParameterOverride],
+) -> Result<Chosen, EngineError> {
+    let (mut given, mut problems) = (overrides.to_vec(), Vec::new());
+    loop {
+        let stage = open(path, files, kernels)?;
+        let written = controls::choose(&stage, &given)?;
+        let stale = controls::stale(&stage, &written, &given)?;
+        if stale.is_empty() {
+            return Ok(Chosen { stage, written, given, problems });
+        }
+        let (gone, left): (Vec<_>, Vec<_>) = given.into_iter().partition(|entry| stale.contains(&entry.name));
+        problems.extend(gone.iter().map(controls::unsettable));
+        given = left;
+    }
+}
+
+/// The same with every value set, and what could not be.
+fn open_set(
+    path: &str,
+    files: &Recorder,
+    kernels: &Kernels,
+    overrides: &[ParameterOverride],
+) -> Result<(Stage, Vec<String>), EngineError> {
+    let Chosen { stage, given, mut problems, .. } = open_chosen(path, files, kernels, overrides)?;
+    problems.extend(controls::apply(&stage, &given)?);
+    Ok((stage, problems))
 }
 
 /// How the stage measures: the way from its space to ours, millimetres with Z up.
@@ -139,7 +184,8 @@ impl Usd {
 
         let child = match input.planner.plan_within(source, &overrides, input.files, stop) {
             Ok(child) => child,
-            Err(EngineError::Cancelled) => return Err(EngineError::Cancelled),
+            // It says nothing about the part, so an assembly without it must not be kept as what the files make.
+            Err(error @ (EngineError::Cancelled | EngineError::Internal { .. })) => return Err(error),
             // One broken part must not take the others off the screen.
             Err(error) => {
                 plan.errors.push(place(&format!("“{source}”: {error}")));
@@ -178,15 +224,18 @@ impl Kernel for Usd {
     }
 
     fn controls(&self, input: &Input<'_>) -> Result<Vec<Parameter>, EngineError> {
-        controls::list(&open(input.path, input.files, &input.planner.kernels)?, input.files, &input.planner.kernels)
+        // What a variant offers is offered while it is chosen.
+        let Chosen { stage, written, .. } =
+            open_chosen(input.path, input.files, &input.planner.kernels, input.overrides)?;
+        controls::list(&stage, input.files, &input.planner.kernels, &written)
     }
 
     fn plan(&self, input: &Input<'_>, stop: &Stop) -> Result<Plan, EngineError> {
         if input.files.digest(input.path).is_none() {
             return Err(EngineError::Geometry { reason: format!("There is no file “{}”", input.path) });
         }
-        let stage = open(input.path, input.files, &input.planner.kernels)?;
-        let mut plan = Plan { warnings: controls::apply(&stage, input.overrides)?, ..Plan::default() };
+        let (stage, warnings) = open_set(input.path, input.files, &input.planner.kernels, input.overrides)?;
+        let mut plan = Plan { warnings, ..Plan::default() };
         let (grips, problems) = joints::pose(&stage)?;
         plan.warnings.extend(problems);
         let space = Space::of(&stage)?;

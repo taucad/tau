@@ -132,23 +132,29 @@ extension AppModel {
         if session.document == nil {
             let name = input["name"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             do { try await create(named: name.isEmpty ? "Untitled" : name, in: session) } catch { return .failure(message(for: error)) }
-            work.base = session.document?.revision ?? 0
+            work.saw(session.document)
         }
         guard let document = session.document else { return .failure("The project did not open.") }
         guard document.isEmpty || document.project.hasOutline else {
             return .failure("This project is not made of solids and cuts, so write_features cannot remake it.")
         }
+        await document.caughtUp()
+        guard !work.isStopped else { return .failure(AgentTool.stopped) }
         guard editIsCurrent(base: work.base, current: document.revision) else {
             var result = await report(on: document, work: &work, withSource: true)
             result.text = "Not applied: the person changed the model while you were working. This is the model now.\n" + result.text
             result.failed = true
             return result
         }
-        let before = document.scene?.build.instances
+        let (before, shown, revision) = (document.scene?.build.instances, document.version, document.revision)
         let next = document.replaced(by: model.source, startingIn: Project.defaultEntry)
-        document.write(next.files, start: next.start)
+        let answer = document.write(next.files, start: next.start, by: work.author)
+        work.wrote(document, after: revision)
+        let (expectedAt, landed) = (document.revision, await answer?.value)
+        if answer != nil, let refusal = landed.refusal { return .failure(refusal) }
+        work.landed(landed, on: shown, of: document)
         work.expectation = Expectation(size: input["size"]?.array?.compactMap(\.number) ?? [], bodies: model.bodies)
-        work.expectedAt = document.revision
+        work.expectedAt = expectedAt
         work.look = ""
         var result = await report(on: document, work: &work, withSource: false)
         if !result.failed, before == document.scene?.build.instances { result.text += "\nNothing visible changed." }

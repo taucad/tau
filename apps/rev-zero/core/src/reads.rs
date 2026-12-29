@@ -6,11 +6,12 @@
 //! depends on what.
 
 use std::collections::BTreeMap;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use sha2::{Digest as _, Sha256};
 
-use crate::engine::EngineError;
+use crate::engine::{EngineError, on_deep_stack, panicked};
 use crate::kernel::{Input, Kernel, Plan, Stop};
 use crate::protocol::names_model_file;
 use crate::reuse;
@@ -27,6 +28,10 @@ pub(crate) trait Files: Send + Sync {
     fn read(&self, path: &str) -> Option<Arc<[u8]>>;
     /// Identifies what `read` would answer. `None` when there is no such file.
     fn digest(&self, path: &str) -> Option<Digest>;
+    /// Whether `read` gave the bytes that `digest` names each time so far. A plan made without some of them is not kept.
+    fn is_whole(&self) -> bool {
+        true
+    }
 }
 
 /// The path that `path` names when a file in the folder `from` says it. `None` when it leaves the
@@ -151,6 +156,10 @@ impl Files for Recorder {
         self.note(path, digest);
         digest
     }
+
+    fn is_whole(&self) -> bool {
+        self.files.is_whole()
+    }
 }
 
 fn lock<T: Default>(value: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -180,6 +189,22 @@ struct Memo {
     kept: Vec<Kept>,
     build: u64,
     planned: u32,
+}
+
+/// A plan can be as deep as the model's program went, and it is let go as deep.
+fn let_go(plans: Vec<Kept>) {
+    if !plans.is_empty() {
+        let _ = on_deep_stack(|| {
+            drop(plans);
+            Ok(())
+        });
+    }
+}
+
+impl Drop for Memo {
+    fn drop(&mut self) {
+        let_go(std::mem::take(&mut self.kept));
+    }
 }
 
 /// Every kernel, found by the file endings it reads.
@@ -265,11 +290,13 @@ impl Planner {
         // Not locked while a kernel runs: an assembly asks for its parts from inside its own plan.
         let recorder = Recorder::new(files);
         let input = Input { path, files: &recorder, overrides, planner: self };
-        let plan = stop.check().and_then(|()| self.kernel(path)?.plan(&input, stop)).map(Arc::new);
+        // What was read for it is known also when a kernel panics, so mending one of those files is a change.
+        let plan = catch_unwind(AssertUnwindSafe(|| stop.check().and_then(|()| self.kernel(path)?.plan(&input, stop))));
+        let plan = plan.unwrap_or_else(|panic| Err(panicked(panic.as_ref()))).map(Arc::new);
         let reads = Arc::new(recorder.reads());
         let mut memo = lock(&self.memo);
         memo.planned += 1;
-        if let Ok(plan) = &plan {
+        if let Some(plan) = plan.as_ref().ok().filter(|_| files.is_whole()) {
             let last_used = memo.build;
             memo.kept.push(Kept {
                 path: path.to_owned(),
@@ -288,12 +315,16 @@ impl Planner {
         let build = memo.build;
         memo.kept.sort_by_key(|kept| std::cmp::Reverse(kept.last_used));
         let mut older = 0;
-        memo.kept.retain(|kept| {
+        let end = memo.kept.iter().position(|kept| {
             older += usize::from(kept.last_used < build);
-            older <= RECENT_PLANS
+            older > RECENT_PLANS
         });
+        let gone = end.map(|end| memo.kept.split_off(end)).unwrap_or_default();
         memo.build += 1;
-        std::mem::take(&mut memo.planned)
+        let planned = std::mem::take(&mut memo.planned);
+        drop(memo);
+        let_go(gone);
+        planned
     }
 
     /// Hold what each kernel keeps of its own to `bytes`.
@@ -304,7 +335,7 @@ impl Planner {
     }
 
     pub fn clear(&self) {
-        *lock(&self.memo) = Memo::default();
+        drop(std::mem::take(&mut *lock(&self.memo)));
         for kernel in self.kernels.iter() {
             kernel.clear();
         }

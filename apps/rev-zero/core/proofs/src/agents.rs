@@ -593,7 +593,7 @@ fn every_tool_on_offer_can_be_run() {
 /// Whether a tool leaves something other than it was: the model, the project, the app or the memory.
 fn changes(tool: ToolKind) -> bool {
     use ToolKind::*;
-    let model = matches!(tool, WriteModel | WriteExactModel | WriteAssembly | EditModel | SetParameters | Undo | WriteFeatures);
+    let model = matches!(tool, WriteModel | WriteExactModel | WriteAssembly | EditModel | SetParameters | PlaceBeside | ChangeThing | History | Undo | WriteFeatures);
     model || matches!(tool, WriteMemory | CreateProject | OpenProject | RenameProject | PinProject | Show | SetAppearance | SetChoices | SetInstructions)
 }
 
@@ -611,7 +611,7 @@ fn who_has_which_tool() {
     let role = below(4);
     let has = offers(&rules, role, sees, others, tool);
     let starts = rules.roles[usize::from(role)].starts != 0;
-    let model = matches!(tool, WriteModel | WriteExactModel | WriteAssembly | EditModel | SetParameters | Undo);
+    let model = matches!(tool, WriteModel | WriteExactModel | WriteAssembly | EditModel | SetParameters | PlaceBeside | ChangeThing | History | Undo);
     let reaching = matches!(tool, MessageAgent | ListAgents | ReadAgent | Wait | StopAgent | ResolveThread | RenameAgent | AnswerQuestion | PassQuestion);
     // The shape of the tree: who starts whom, and whom they can reach.
     let shape = (tool == StartAgent && !starts) || (reaching && !(role < 2 && (starts || others)));
@@ -623,9 +623,12 @@ fn who_has_which_tool() {
     let person = (role != 0 && matches!(tool, CreateProject | OpenProject)) || (role >= 2 && tool == AskPerson);
     // The model that answers, and where the app has a place for a list.
     let host = tool == WriteFeatures || (tool == LookAtModel && !sees) || (tool == SetTasks && role == 0);
-    assert!(has == !(shape || handed_on || explores || person || host), "nobody lacks a tool but for one of these reasons");
+    // One that is alone goes through the history. Beside others each takes back its own.
+    let is_alone = role == 0 && !starts && !others;
+    let back = (tool == History && !is_alone) || (tool == Undo && is_alone);
+    assert!(has == !(shape || handed_on || explores || person || host || back), "nobody lacks a tool but for one of these reasons");
     // What it takes to finish a piece of work alone.
-    if matches!(tool, ReadModel | MeasureModel | LookUpLibrary) || (model && (role == 1 || role == 2 || (role == 0 && which == 0))) {
+    if matches!(tool, ReadModel | MeasureModel | LookUpLibrary) || (model && !back && (role == 1 || role == 2 || (role == 0 && which == 0))) {
         assert!(has, "whoever does the work can read, change, measure and take back without anybody else");
     }
 }

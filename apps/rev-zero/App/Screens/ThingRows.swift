@@ -114,7 +114,19 @@ struct ThingRows: View {
     }
 }
 
-/// Puts another thing into the scene: one more of what is there, a file of the project, or the model of another project.
+/// The same button at the end of a list of parts, while the model stands alone and there is no list of things to hold it.
+struct AddThingRow: View {
+    let document: ModelDocument
+
+    var body: some View {
+        if document.items.count == 1, !document.isEmpty {
+            AddThing(document: document, title: "Add another thing").styled(.action).frame(minHeight: Theme.target).listRowBackground(Color.clear)
+        }
+    }
+}
+
+/// Puts another thing into the scene: one more of what is there, a real thing at its own size, a file of the project, or the
+/// model of another project.
 struct AddThing: View {
     let document: ModelDocument
     var title = "Add"
@@ -126,6 +138,7 @@ struct AddThing: View {
             Section("Another one") {
                 ForEach(others, id: \.item) { item in Button(document.title(of: item)) { add { await document.add(another: item) } } }
             }
+            Button("Real thing", systemImage: "iphone.gen3") { app.showsThings = true }
             if !files.isEmpty {
                 Menu("From this project", systemImage: "doc") {
                     ForEach(files, id: \.self) { path in Button(path) { add { await document.add(file: path) } } }

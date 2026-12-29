@@ -176,7 +176,7 @@ struct ProjectScreen: View {
                 OtherVersionCard(document: document, question: question).id(question.version)
             }
             if offersTrial { TrialBar(desk: document.trial) }
-            AgentBar(actions: AgentBar.panels(of: app))
+            AgentBar(placeholder: document.isEmpty ? "Describe it" : "Ask for a change", actions: AgentBar.panels(of: app))
         }
     }
 
@@ -360,7 +360,7 @@ struct PanelSheet: View {
                 }
                 .closes { dismiss() }
                 .safeAreaBar(edge: .bottom) { // NATIVE: blurs what scrolls beneath
-                    AgentBar(actions: AgentBar.panels(of: app))
+                    AgentBar(placeholder: document.isEmpty ? "Describe it" : "Ask for a change", actions: AgentBar.panels(of: app))
                 }
         }
         .background {
@@ -402,6 +402,7 @@ private struct ResetAll<Face: View>: View {
 struct PanelContent: View {
     let panel: Panel
     let document: ModelDocument
+    @Environment(AppModel.self) private var app
 
     var body: some View {
         Group {
@@ -414,5 +415,7 @@ struct PanelContent: View {
             }
         }
         .scrollDismissesKeyboard(.interactively)
+        .sheet(isPresented: Bindable(app).showsThings) { ThingsPage(document: document).environment(app) }
+        .onDisappear { app.showsThings = false }
     }
 }

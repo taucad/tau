@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# Runs a debug build in the simulator and photographs each screen in light and dark.
+# Runs a debug build in the simulator and photographs each screen in light, dark and large text.
 #
 # Usage: scripts/screens.sh <RevZero.app> <output directory> [part]
 #
-# A part is one of phone, dark, text (large text), room, use, speed, hard (hard use), work and ipad. CI takes them side
-# by side, each on its own Mac, where BRING_APP names a command that brings the app. A part that is mostly a list of
-# views can be shared out: phone-2-of-3 is every third view of phone, from the second. A new view needs only a place in
-# a list. `store` is not in `all`: it takes the App Store's pictures, in the two sizes that Apple asks for.
+# A part is one of phone, dark, text (large text), room, use, speed, hard (hard use), long (those three), work and ipad. CI
+# takes them side by side (scripts/parts.sh), each on its own Mac, where BRING_APP names a command that brings the app. A
+# part that is mostly a list of views can be shared out: phone-2-of-3 is every third view of phone, from the second. A new
+# view needs only a place in a list. Two parts are not in `all`: `store` takes the App Store's pictures, in the two sizes
+# that Apple asks for, and `named` the views in VIEWS.
 set -euo pipefail
 
 app="$1"
@@ -16,8 +17,8 @@ share=1 shares=1
 if [[ "$part" =~ ^(phone|dark|text|ipad)-([1-9])-of-([1-9])$ ]] && ((BASH_REMATCH[2] <= BASH_REMATCH[3])); then
   part="${BASH_REMATCH[1]}" share="${BASH_REMATCH[2]}" shares="${BASH_REMATCH[3]}"
 fi
-[[ "$part" =~ ^(all|phone|dark|text|room|use|speed|hard|work|ipad|store)$ ]] || { echo "There is no part called $part" >&2; exit 2; }
-wants() { [[ "$part" == all || "$part" == "$1" ]]; }
+[[ "$part" =~ ^(all|phone|dark|text|room|use|speed|hard|long|work|ipad|store|named)$ ]] || { echo "There is no part called $part" >&2; exit 2; }
+wants() { [[ "$part" == all || "$part" == "$1" || "$part" == long && "$1" =~ ^(use|speed|hard)$ ]]; }
 bundle=com.taucad.revzero
 mkdir -p "$out"
 
@@ -152,6 +153,15 @@ said() {
       ;;
     things-turning) grep -Fxq 'things: turns: true, more than files: true' "$log" ;;
     things-open) grep -Fxq 'things: values: Dollhouse , Box , Vase , Vase 2 40, older: Box, problem: none' "$log" || { grep '^things: values' "$log"; return 1; } ;;
+    real-things)
+      local line
+      for line in 'real: phone, there' 'real: “Bank card” stands in front of “Phone stand”, 20 mm away.' \
+        'real: failed, There is no real thing “teapot”. Nothing was changed.' \
+        'real: Phone stand, Another phone, Bank card, Phone, 6.1 inch, 6 files' 'real: 15 things, broken: ' \
+        'real: again 0, beside things-2/phone/phone-6-1.usda'; do
+        grep -Fq "$line" "$log" || { echo "real things: not said: $line"; return 1; }
+      done
+      ;;
     history) grep -Fxq 'history: 1 views, in main, look: false, steps: you taken back, Assistant, you, you' "$log" ;;
     history-look) grep -Fxq 'history: 1 views, in main, look: true, steps: you taken back, Assistant, you, you' "$log" ;;
     history-picture)
@@ -421,6 +431,7 @@ if wants phone; then
   views light welcome projects preview sidebar examples examples-held examples-tapped model plain composer photos models effort kernels teams selection quick command away paused offer reply reply-parameters reply-conversation talk talk-working working working-parameters working-conversation working-typing working-waiting follow parameters parts conversation settings settings-usage settings-assistant settings-models settings-account settings-privacy settings-about settings-signatures project-general project-setup project-usage threads-usage threads-usage-list permission credit no-credit refused licences threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved threads-working threads-paused "${downloads[@]}"
   views light settings-notifications
   views light composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft threads-pictures threads-forwarded threads-previous
+  views light threads-writing threads-model
   views light threads-hop threads-started threads-silent threads-gathered threads-lost threads-steps threads-marks threads-search threads-failed threads-stopped threads-unfinished threads-news
   views light threads-left threads-left-chat threads-left-open
   views light questions-open questions-answered questions-opened questions-agent questions-forwarded questions-passed questions-own
@@ -456,6 +467,7 @@ if wants dark; then
   views dark welcome projects preview sidebar examples examples-held model composer photos models effort kernels quick command away paused offer reply talk parameters parts assembly-parts alone conversation settings settings-usage project-setup threads-usage permission credit no-credit teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved "${downloads[@]}"
   views dark settings-notifications
   views dark composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft threads-pictures threads-forwarded threads-previous
+  views dark threads-writing threads-model
   views dark threads-started threads-silent threads-gathered threads-lost threads-steps threads-marks threads-search threads-failed threads-stopped threads-unfinished threads-news
   views dark threads-left-chat
   views dark questions-open questions-answered questions-own
@@ -469,8 +481,8 @@ if wants text; then prefix=large-text- views light pictures threads-looks; fi
 if wants phone; then views light preview-list preview-landed tapped list-tapped turning leaving; fi
 if wants dark; then views dark preview-list preview-landed list-tapped turning; fi
 # The steps of a model and its ideas.
-if wants phone; then views light history history-look history-picture history-ideas ideas-at-work things things-open things-turning; fi
-if wants dark; then views dark history-look things things-open; fi
+if wants phone; then views light history history-look history-picture history-ideas ideas-at-work things things-open things-turning real-things real-things-page; fi
+if wants dark; then views dark history-look things things-open real-things-page; fi
 # The search, the filter and the picking of several on the page of projects.
 if wants phone; then views light projects-search projects-nothing projects-filter projects-pick; fi
 if wants dark; then views dark projects-search projects-pick; fi
@@ -485,6 +497,7 @@ if wants phone; then
   shape=sideways prefix=sideways-
   views light welcome composer photos parameters sidebar-conversation
   views light composer-pictures threads-status threads-draft threads-pictures
+  views light threads-writing threads-model
   shape= prefix=
 fi
 # Tables, lists and all else that an answer can have in it, also in a session and before all of it is there.
@@ -507,7 +520,9 @@ if wants text; then
   views light welcome projects examples model composer models quick command away offer reply-parameters talk-working working-conversation working-typing working-waiting follow parameters parts alone-parts conversation settings settings-usage project-setup threads-usage permission credit no-credit teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved "${downloads[@]}"
   views light settings-notifications
   views light things history-look history-ideas
+  views light real-things-page
   views light composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft threads-pictures threads-forwarded threads-previous
+  views light threads-writing threads-model
   views light threads-started threads-silent threads-gathered threads-lost threads-steps threads-marks threads-search threads-failed threads-stopped threads-unfinished threads-news
   views light threads-left-chat
   views light questions-open questions-answered questions-own
@@ -678,11 +693,12 @@ if wants ipad; then
   views light welcome projects examples model composer photos models context
   views light kernels reply-parameters parameters parts conversation settings settings-usage settings-assistant settings-models project-setup threads-usage permission credit "${downloads[@]}" assembly-parts alone-parts room room-parameters sidebar sidebar-conversation teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved threads-working threads-paused
   views light composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft threads-pictures threads-forwarded threads-previous
+  views light threads-writing threads-model
   views light threads-started threads-silent threads-gathered threads-lost threads-steps threads-marks threads-search threads-failed threads-stopped threads-unfinished threads-news
   views light threads-left threads-left-chat threads-left-open
   views light questions-open questions-answered questions-own
   views light projects-working list-tapped formatting formatting-wide
-  views light things-open history-ideas
+  views light things-open real-things real-things-page history-ideas
   views dark projects sidebar
   # Beside another app: with room for one column, and as narrow as a phone.
   shape=678x900 prefix=ipad-678-
@@ -693,6 +709,20 @@ if wants ipad; then
   shape=507x900 prefix=ipad-507-
   views light composer parameters
   xcrun simctl terminate "$device" "$bundle" || true
+fi
+# What a draft pull request asks for. A name that is in no list would be photographed as the model, so it is a mistake.
+if [[ "$part" == named ]]; then
+  read -ra named <<< "${VIEWS:-}"
+  known=" $(grep -E '^ *(if wants [a-z]+; then )?(prefix=[a-z-]+ )?(views|shoot) |^downloads=' "$0" | tr -c 'a-z0-9-' ' ') "
+  for view in "${named[@]}"; do
+    [[ "$known" == *" $view "* ]] || { echo "There is no view called $view"; exit 1; }
+  done
+  views light "${named[@]}"
+  views dark "${named[@]}"
+  xcrun simctl ui "$device" content_size accessibility-extra-large
+  prefix=large-text-
+  views light "${named[@]}"
+  prefix=
 fi
 if [[ "$part" == store ]]; then
   # A few more than the App Store page needs. A new iPad starts slowly, so the list stays short.

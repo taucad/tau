@@ -1,0 +1,35 @@
+#usda 1.0
+(
+    defaultPrim = "Key"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Key" (
+    kind = "component"
+    prepend apiSchemas = ["PhysicsRigidBodyAPI"]
+)
+{
+    def Material "Substance"
+    {
+        custom string tau:material:id = "steel-chrome-vanadium"
+        token outputs:surface.connect = </Key/Substance/Surface.outputs:surface>
+
+        def Shader "Surface"
+        {
+            uniform token info:id = "UsdPreviewSurface"
+            color3f inputs:diffuseColor = (0.09, 0.1, 0.11)
+            float inputs:metallic = 1
+            float inputs:roughness = 0.45
+            token outputs:surface
+        }
+    }
+
+    def Xform "Shape" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+        prepend payload = @./hex-key.scad@
+    )
+    {
+        rel material:binding = </Key/Substance>
+    }
+}

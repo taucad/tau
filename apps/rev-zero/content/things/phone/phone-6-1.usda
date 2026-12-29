@@ -1,0 +1,29 @@
+#usda 1.0
+(
+    defaultPrim = "Phone"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Phone" (
+    kind = "component"
+    prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI"]
+)
+{
+    # Weighed as a whole, in kilograms.
+    float physics:mass = 0.206
+
+    def Material "Substance"
+    {
+        # What a stand and a case touch. The rest is counted in the weight.
+        custom string tau:material:id = "glass-aluminosilicate"
+    }
+
+    def Xform "Shape" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+        prepend payload = @./phone-6-1.scad@
+    )
+    {
+        rel material:binding:physics = </Phone/Substance>
+    }
+}

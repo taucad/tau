@@ -705,6 +705,8 @@ impl Engine {
             let files: Arc<dyn Files> = Arc::new(project.files);
             let planned = self.planner.plan(&project.entry, &overrides, &files, &self.stop)?;
             let weighing = weigh::weigh(&planned.plan, self.store.as_ref(), &self.stop);
+            // As after a build, or every place that a slider rested at would leave a plan behind.
+            self.planner.end_build();
             self.planner.trim(self.cache_bytes.saturating_sub(self.lock().trim()));
             weighing
         })

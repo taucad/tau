@@ -436,7 +436,7 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
                 onSight()
             }
         )
-        if commands != nil, marks, let since = awaited { NSLog("TAPTIME marked picture sent \(Int((CACurrentMediaTime() - since) * 1000)) ms after landing"); (marks, awaited) = (false, nil) }
+        if commands != nil, marks, let since = awaited { tapNote("TAPTIME marked picture sent \(Int((CACurrentMediaTime() - since) * 1000)) ms after landing"); (marks, awaited) = (false, nil) }
         if commands != nil { (underway, glided) = (underway + 1, 0) }
         // Rest only after a second frame of the same thing, so the last change is never the one that was lost.
         if isResting, motion == nil, !isStale { isPaused = true }
@@ -453,7 +453,7 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         taps = tapStep(stage: taps, event: .landed(count: UInt32(clamping: touches.first?.tapCount ?? 1))).stage
         tick.prepare()
         landed = event?.timestamp ?? 0
-        NSLog("TAPTIME landed, system count \(touches.first?.tapCount ?? -1)")
+        tapNote("TAPTIME landed, system count \(touches.first?.tapCount ?? -1)")
     }
 
     func gestureRecognizer(_ one: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
@@ -513,7 +513,7 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         case .select: pick(at: recognizer.location(in: self))
         case .showAll:
             undo?()
-            NSLog("TAPTIME show all")
+            tapNote("TAPTIME show all")
             if !drawing.isEmpty { frameModel(animated: true) }
         }
     }
@@ -537,12 +537,13 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         guard sight?.cut == nil else { return }
         let ray = ray(at: point)
         let begin = CACurrentMediaTime()
+        if CommandLine.arguments.contains("--old-taps") { tapNote("TAPTIME old way") }
         let hit = scene?.nearest(origin: ray.origin, direction: ray.direction)?.instance
         let middle = CACurrentMediaTime()
         let before = scene?.nearestBefore(origin: ray.origin, direction: ray.direction)?.instance
         let end = CACurrentMediaTime()
         let triangles = scene?.build.instances.reduce(0) { $0 + (scene?.meshes[$1.meshKey]?.indexCount ?? 0) / 3 } ?? 0
-        NSLog("TAPTIME select \(Int((begin - landed) * 1000)) ms after landing; search \((middle - begin) * 1000) ms, was \((end - middle) * 1000) ms, same \(hit?.name == before?.name), \(hit?.name ?? "none"), \(triangles) triangles")
+        tapNote("TAPTIME select \(Int((begin - landed) * 1000)) ms after landing; search \((middle - begin) * 1000) ms, was \((end - middle) * 1000) ms, same \(hit?.name == before?.name), \(hit?.name ?? "none"), \(triangles) triangles")
         awaited = landed
         if hit != nil { tick.selectionChanged() }
         takeBack = onSelect(hit)
@@ -642,4 +643,10 @@ nonisolated extension ModelScene {
         }
         return nearest
     }
+}
+
+nonisolated func tapNote(_ line: String) {
+    let file = URL.documentsDirectory.appending(path: "taps.txt")
+    let old = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
+    try? (old + line + "\n").write(to: file, atomically: true, encoding: .utf8)
 }

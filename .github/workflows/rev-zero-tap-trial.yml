@@ -59,7 +59,7 @@ jobs:
             xcodebuild test-without-building -project RevZero.xcodeproj -scheme HoldTests -destination "id=$device" \
               -derivedDataPath build -resultBundlePath "$look.xcresult" -parallel-testing-enabled NO >> test.log 2>&1 || result=$?
           done
-          xcrun simctl spawn "$device" log show --last 20m --style compact --predicate 'eventMessage CONTAINS "TAPTIME"' > taps.log || true
+          cat "$(xcrun simctl get_app_container "$device" com.taucad.revzero data)/Documents/taps.txt" > taps.log || true
           grep -o 'TAPTIME.*' taps.log | head -80 || true
           kill -INT "$film" && wait "$film" || true
           grep -E "error:|Test Case|passed|failed" test.log | head -80

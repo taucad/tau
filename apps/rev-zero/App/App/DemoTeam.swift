@@ -506,10 +506,19 @@ enum DemoTeam {
             print("paused: \(paused), then \(resumed), then \(team.status(of: clasp))") // lint: allow read by CI
             open("Clasp")
         case "threads-list": app.showSessions()
+        case "threads-usage", "threads-usage-list":
+            guard let id = app.document?.id else { break }
+            await Demo.tellUse(of: id, in: app)
+            app.projectInSettings = app.project(id)
         case "threads-open": open("Lid")
         case "threads-working": open("Clasp")
         case "threads-nested": open("Spring")
-        case "threads-hop": await DemoHop.run(in: app) { open("Spring") }
+        case "threads-hop":
+            await DemoHop.run(in: app) { open("Spring") }
+            // The same from the page of all of them.
+            app.showSessions()
+            try await Task.sleep(for: .seconds(1))
+            await DemoHop.run(in: app) { open("Lid") }
         case "threads-messages", "threads-message":
             open("Clasp")
             try await Task.sleep(for: .seconds(1))

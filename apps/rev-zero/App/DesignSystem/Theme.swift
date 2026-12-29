@@ -19,6 +19,11 @@ enum Theme {
     static let taskMark = Color("TaskMark")
     /// The disc behind that tick.
     static let taskMarkFill = Color("TaskMarkFill")
+    /// The four kinds of tokens. Each stands beside its name.
+    static let tokensInput = Color("TokensInput")
+    static let tokensOutput = Color("TokensOutput")
+    static let tokensWritten = Color("TokensWritten")
+    static let tokensRead = Color("TokensRead")
     /// The project list beside a model: a shade below the canvas.
     static let side = ink(.side)
     /// A dot or a symbol where something is wrong or waits for the person. Words that say so are darker: `.styled(…, .problem)`.

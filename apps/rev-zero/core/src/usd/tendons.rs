@@ -15,20 +15,26 @@ use openusd::usd::{Prim, Stage};
 use openusd::vt::Value;
 use openusd_schemas::geom::XformCache;
 
+use super::coil::Coil;
 use super::{Space, failed, matrix};
 use crate::engine::EngineError;
 use crate::kernel::{Identity, KeyHasher, Recipe, Region, Shape, ShapeKey, Stop};
 use crate::matrix::Matrix;
 use crate::parts::DisplayMode;
 
-const IDENTITY: Identity = Identity { id: "tendon", version: "1" };
+const IDENTITY: Identity = Identity { id: "tendon", version: "2" };
 
-/// The cross-section of the cord, in the assembly's unit of length, squared.
+/// The cross-section of the cord, or of the wire of a coil, in the assembly's unit of length, squared.
 const AREA: &str = "tau:tendon:area";
 /// The volume of the muscle that it begins with. Without one it is a tendon from end to end.
 const VOLUME: &str = "tau:muscle:volume";
 /// How much of the path, from its far end, is tendon and not muscle.
 const CORD: &str = "tau:muscle:tendonLength";
+/// How many turns it is wound in. It is a spring then, and not a cord.
+const COILS: &str = "tau:tendon:coils";
+/// From the middle of the coil to the middle of its wire, at the length that it has at rest.
+const COIL_RADIUS: &str = "tau:tendon:coilRadius";
+const REST: &str = "mjc:springlength";
 
 /// Corners round the cord. Neighbours meet at less than the angle that shows as an edge.
 const SIDES: usize = 16;
@@ -60,6 +66,12 @@ fn length(a: V3) -> f64 {
 fn way(from: V3, to: V3) -> V3 {
     let apart = along(to, from, -1.0);
     apart.map(|c| c / length(apart).max(1e-12))
+}
+
+/// Whether two lines in a plane cross between their ends.
+fn meet([a, b]: [[f64; 2]; 2], [c, d]: [[f64; 2]; 2]) -> bool {
+    let turn = |p: [f64; 2], q: [f64; 2], r: [f64; 2]| (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
+    turn(a, b, c) * turn(a, b, d) < 0.0 && turn(c, d, a) * turn(c, d, b) < 0.0
 }
 
 /// Something round that a cord runs over, in millimetres.
@@ -108,7 +120,15 @@ impl Roller {
                     let middle = start + turn * sweep / 2.0;
                     middle.cos() * side[0] + middle.sin() * side[1]
                 };
-                if towards(left, 1.0) >= towards(right, -1.0) { 1.0 } else { -1.0 }
+                // Under a wheel whose two strands go up, both ways round pass below it. In one of them the strands cross.
+                let on = |turn: f64| [self.radius * turn.cos(), self.radius * turn.sin()];
+                let crosses = |(start, sweep): (f64, f64), turn: f64| meet([a, on(start)], [on(start + turn * sweep), b]);
+                match (crosses(left, 1.0), crosses(right, -1.0)) {
+                    (false, true) => 1.0,
+                    (true, false) => -1.0,
+                    _ if towards(left, 1.0) >= towards(right, -1.0) => 1.0,
+                    _ => -1.0,
+                }
             }
             None if left.1 <= right.1 => 1.0,
             None => -1.0,
@@ -361,7 +381,25 @@ pub(super) fn recipe(
     let muscle = number(prim, VOLUME)?.map(|volume| volume * millimetres.powi(3));
     let cord = number(prim, CORD)?.unwrap_or(0.0) * millimetres;
     let muscle = muscle.map(|volume| Muscle { volume, cord });
-    let line = course(&path, (area / PI).sqrt());
+    let wire = (area / PI).sqrt();
+    let line = match number(prim, COILS)? {
+        None => course(&path, wire),
+        Some(turns) => {
+            let [Passes::Through(from), Passes::Through(to)] = path[..] else {
+                return Ok(Err("a spring runs straight between two points".to_owned()));
+            };
+            let Some(radius) = number(prim, COIL_RADIUS)? else {
+                return Ok(Err(format!("a spring needs {COIL_RADIUS} to be shown")));
+            };
+            let long = length(along(to, from, -1.0));
+            let rest = match prim.attribute(REST).get::<Value>().map_err(failed)? {
+                // A length of none and one: a string, which is at rest at any length up to that.
+                Some(Value::DoubleVec(lengths)) => lengths.last().map(|rest| rest * millimetres),
+                _ => None,
+            };
+            Coil { turns, radius: radius * millimetres, rest: rest.unwrap_or(long), wire }.between(from, to)
+        }
+    };
     if line.len() < 2 || !line.as_flattened().iter().all(|c| c.is_finite()) {
         return Ok(Err("its path has no length".to_owned()));
     }

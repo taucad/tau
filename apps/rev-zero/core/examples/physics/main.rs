@@ -8,6 +8,7 @@
 //! model and says what it measured.
 
 mod contact;
+mod mechanisms;
 mod run;
 mod verdict;
 
@@ -18,7 +19,7 @@ use run::{Example, Report};
 use verdict::Verdict;
 
 /// The examples of every lane.
-const EVERY: &[&[Example]] = &[contact::EXAMPLES];
+const EVERY: &[&[Example]] = &[contact::EXAMPLES, mechanisms::EXAMPLES];
 
 fn main() -> ExitCode {
     let wanted: Vec<String> = std::env::args().skip(1).collect();

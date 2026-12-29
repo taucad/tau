@@ -27,3 +27,22 @@ The friction of two things is the geometric mean of their own, and gravity is 9.
 | C4  | `ramp`  | The slope at which nylon, oak and rubber slide on oak | atan(µ)           | 1°   |
 
 **C4** counts a block as sliding at 5 mm/s over the board. Friction in the solver gives way very slowly under a load that stays, so rubber creeps by a fraction of a millimetre long before it slides.
+
+## Hinge, slide, turn and hold
+
+Lengths and angles that a formula needs come from the file or from the shapes. Gravity is 9.81 m/s².
+
+| #   | Example          | What is measured                                                               | Formula or source                                                                                                       | Band          |
+| --- | ---------------- | ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- | ------------- |
+| M1  | `drawer-box`     | How far a lid opens and a drawer comes out when they are pushed, both ways     | The limits the box is drawn for: 105° and 75 mm                                                                         | 1° and 0.2 mm |
+| M2  | `ball-head`      | How far a camera on a ball head leans, toward three sides                      | Where a stem of radius r meets a rim of radius R at height h over the ball's centre: atan(R / h) - asin(r / √(R² + h²)) | 1°            |
+| M3  | `soft-lid`       | How long a lid with a damper takes to close, and at which angles it stays open | The sum of damping / (torque of the weight - friction) over the angle; it stays where friction is the larger            | 10%           |
+| M4  | `cup-lift`       | The torque of the shoulder's motor while the arm holds a cup                   | Each weight times how far out it is                                                                                     | 5%            |
+| M5  | `gearbox`        | Turns and torque of the big wheel for one of the small                         | The teeth: 14 / 28 and 28 / 14                                                                                          | 1% and 5%     |
+| M6  | `scissor-lift`   | The pull of the cable that holds the platform, at 15°, 25° and 40°             | Virtual work: the cable's force times its way is the weights times their rise                                           | 5%            |
+| M7  | `screw-jack`     | Lift for each turn of the nut, and the torque that raises the load             | The step of the thread, 4 mm; the load times the step / 2π, and the friction in the thread                              | 1% and 5%     |
+| M8  | `breakaway-clip` | The force at which a clip lets go                                              | The 25 N that its file states                                                                                           | 5%            |
+
+**M4** also holds the cup's height to 5 mm and its lean to 2°, because the fingers hold it by friction alone.
+
+**M5** is measured with a plain plate for the housing, because the housing is drawn with a kernel that this check does not build. It only holds the wheels.

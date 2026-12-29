@@ -35,8 +35,23 @@ Most are formulas, written out in the source beside the question. These are not:
 
 **Not looked up yet:** the published cases for rubber, antennas and the least material. Their lanes have not begun.
 
+## Asked of other programs
+
+A known answer is only known for a simple part. So on 2026-12-29 five models without a formula were asked of CalculiX 2.21 and OpenFOAM 1912 as well, on a Linux server. Both are under the GPL: they are referees there, and nothing of them is in this repository or in the app.
+
+| Model                                            | Asked                                      | Referee              | Ours        | Off   |
+| ------------------------------------------------ | ------------------------------------------ | -------------------- | ----------- | ----- |
+| Wall bracket with a rounded corner and two holes | How far it sinks under 300 N               | CalculiX 0.018438 mm | 0.018417 mm | -0.1% |
+| The same, warmed by 10 W                         | How much warmer its shelf gets             | CalculiX 16.304 K    | 16.302 K    | 0.0%  |
+| Crank of two round bars, bent and twisted        | How far its end sinks under 300 N          | CalculiX 0.20544 mm  | 0.20358 mm  | -0.9% |
+| Post between walls, Reynolds number 30           | Drag                                       | OpenFOAM 5.331       | 5.368       | +0.7% |
+| Room with a block in it, Rayleigh number 100,000 | Heat, against what still air would conduct | OpenFOAM 4.646       | 4.634       | -0.3% |
+
+These are the finest grids of each. With only five cubes across its thinner bar, the crank sinks 8% too little. The lift of the post, a twelfth of its drag, is 1.6% off. Every grid and the scripts are in Tau Brain, under `research/artifacts/rev0-analyses-charter/referees`. CI does not repeat this.
+
 ## What this does not show
 
 - A known answer is known for a simple part. How near an answer for any other part is, the study says itself, and some of that is an estimate.
-- Nothing here has run on a phone, and no other program has been asked the same questions yet.
+- Nothing here has run on a phone.
+- No other program has been asked about the greatest stress, tones, buckling, fast flow or anything electric yet.
 - No answer says that something is safe.

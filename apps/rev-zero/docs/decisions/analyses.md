@@ -57,3 +57,7 @@ The question goes through the engine that draws, the study's JSON and the desk, 
 ## D410: The app shows the list, with what is missing
 
 "Known answers" on the page of examples has each kind of check with the picture of its example, what was worked out, what is known, and how far off it may be. A tap opens the example. The kinds that are missing stand below by name, because a person who looks for one should not have to guess. The numbers come from the list and not from the phone they are read on: they say how good the method is, and an example can be asked again at any time.
+
+## D411: Other programs are referees on a server, by hand, and never in CI
+
+CalculiX and OpenFOAM were asked five questions that have no formula, and [agree with ours within 1%](../analyses.md#asked-of-other-programs) but for one small lift. They stay out of the app and of CI, because they are under the GPL, and because what they say changes only when our method does. So the comparison is made again when the way a solver works changes, and the list keeps to answers that need no other program.

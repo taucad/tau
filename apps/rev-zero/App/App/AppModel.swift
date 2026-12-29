@@ -968,6 +968,8 @@ final class AppModel {
                 await session.rest()
                 await document.settled()
                 await keep(document)
+                // Before it is let go: from then on the list says what the project is, and reading the disk again takes a while.
+                relist(document.filed)
                 setAside(document)
                 session.letGo(ofPlace: false)
                 await reload()

@@ -137,8 +137,8 @@ struct ModelCheck {
 }
 
 extension Inspection {
-    /// Lines for the assistant, worst first.
-    var report: String {
+    /// Lines for the assistant, worst first. What a printer would have trouble with is only for a model made for one.
+    func report(for design: DesignGoal) -> String {
         let lines = findings.map { finding in
             switch finding.weight {
             case .broken: "BROKEN: \(finding.text)"
@@ -146,7 +146,8 @@ extension Inspection {
             case .sound: "Note: \(finding.text)"
             }
         }
-        return ([summary] + lines).filter { !$0.isEmpty }.joined(separator: "\n")
+        let prints = design == .printing ? printing.map { "CHECK THIS: \($0)" } : []
+        return ([summary] + lines + prints).filter { !$0.isEmpty }.joined(separator: "\n")
     }
 }
 

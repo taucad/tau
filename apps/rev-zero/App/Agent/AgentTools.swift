@@ -99,7 +99,7 @@ enum AgentTool: String, CaseIterable {
         case .undo: "Take back the last change to the model that you made yourself. It is refused when somebody has changed the same since."
         case .show: "Take the person to a view: the model, its parameters, its parts, the conversation, the room (augmented reality), the list of their projects, the app's settings or the settings of the open project."
         case .setAppearance: "Make the app light, dark, or follow the phone."
-        case .setChoices: "Change how the app works, only when the person asks for it: the kernel new models are made with, the model that answers from their next request on and how hard it thinks (in the open project, or in every project when none is open), and whether the viewer draws lines on the model's edges and a grid under it."
+        case .setChoices: "Change how the app works, only when the person asks for it: the kernel new models are made with, what models are designed for (in the open project, or in every new one when none is open), the model that answers from their next request on and how hard it thinks (in the open project, or in every project when none is open), and whether the viewer draws lines on the model's edges and a grid under it."
         case .setInstructions: "Write down what the person wants you to keep in mind from now on, only when they ask you to remember something or to always do it. It replaces the instructions for that place, which you have been given if there are any, so repeat what should stay. An empty text clears them."
         case .writeFeatures: "Make or remake the whole model from a list of solids and cuts, and build it. The result reports its size and problems."
         }
@@ -203,6 +203,7 @@ enum AgentTool: String, CaseIterable {
         case .setChoices:
             return object([
                 "kernel": ["type": "string", "enum": .array(Kernel.allCases.map { .string($0.rawValue) })],
+                "design": ["type": "string", "enum": .array(DesignGoal.allCases.map { .string($0.rawValue) }), "description": "What models are designed for: like the real product, for a 3D printer, or cut and bent from sheet metal."],
                 "model": ["type": "string", "description": "The model's name, such as GPT-6.2 Sol, or Auto, which picks a model for each request."],
                 "effort": ["type": "string", "enum": .array(Effort.allCases.map { .string($0.rawValue) })],
                 "lines": ["type": "boolean", "description": "Lines on the edges of the model."],
@@ -340,6 +341,9 @@ extension AppModel {
                 choose(model.id, for: session.document?.id)
             }
             if let choice = input["kernel"]?.string.flatMap(Kernel.init(rawValue:)) { kernel = choice }
+            if let choice = input["design"]?.string.flatMap(DesignGoal.init(rawValue:)) {
+                if let id = session.document?.id { choose(choice, for: id) } else { usualDesign = choice }
+            }
             let model = models.inUse(content.pack, in: session.document?.about)
             if let effort = input["effort"]?.string.flatMap(Effort.init(rawValue:)) {
                 guard models.levels(of: model).contains(effort) else {
@@ -352,7 +356,7 @@ extension AppModel {
             if let github = input["github"]?.bool { turn(.github, on: github) }
             if let grid = input["grid"]?.bool { showsGrid = grid }
             let answers = models.choice(content.pack, in: session.document?.about) == nil ? "the model Auto picks for it" : models.name(of: model)
-            return ToolResult(text: "New models: \(kernel.title). The next request goes to \(answers) with \(models.effort(in: content.pack, for: model, of: session.document?.project).rawValue) effort. Lines are \(showsLines ? "on" : "off") and the grid is \(showsGrid ? "on" : "off").")
+            return ToolResult(text: "New models: \(kernel.title). \(design(in: session.document).brief) The next request goes to \(answers) with \(models.effort(in: content.pack, for: model, of: session.document?.project).rawValue) effort. Lines are \(showsLines ? "on" : "off") and the grid is \(showsGrid ? "on" : "off").")
         case .setInstructions:
             guard let text = input["text"]?.string, text.count <= Self.longestInstructions else {
                 return .failure("Give the text, in at most \(Self.longestInstructions) characters.")
@@ -894,7 +898,7 @@ extension AppModel {
         var result = ToolResult(text: now.summary(isWhole ? .source : .values), failed: now.failure != nil)
         guard !result.failed, !now.isEmpty else { return result }
         do {
-            let found = try await page.measure(now, expected: work.expected(at: now.revision)).report
+            let found = try await page.measure(now, expected: work.expected(at: now.revision)).report(for: now.project.design ?? usualDesign)
             result.text += "\n" + found
             result.measured = Measured(text: found, before: now.stamp, after: now.stamp)
             if (now.build?.milliseconds ?? 0) >= Self.slowBuild {

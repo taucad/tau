@@ -33,6 +33,8 @@ nonisolated struct Project: Codable, Identifiable, Hashable, Sendable {
     var model: String?
     /// How hard it thinks here, or `ModelCatalog.usual`. Missing means as in the settings.
     var effort: String?
+    /// What its models are designed for. Missing means as in the settings.
+    var design: DesignGoal?
     /// Where it came from on GitHub, and where its changes go.
     var source: GitHubSource?
     /// Whether its scene has more than its files say: something beside the model, or a place or finish of its own. Missing means no.

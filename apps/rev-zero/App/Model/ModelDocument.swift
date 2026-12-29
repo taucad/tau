@@ -29,6 +29,8 @@ final class ModelDocument: Identifiable, ModelInWords {
     private(set) var scene: ModelScene?
     /// Whether there is one, for what need not follow each of them.
     private(set) var hasModel = false
+    /// Whether some of it is sheet metal, which can be laid flat.
+    private(set) var hasFlatPattern = false
     /// The view of the scene in front, what it is called when it is an idea, and the version on the screen.
     private(set) var view: String
     private(set) var idea: String?
@@ -338,6 +340,8 @@ final class ModelDocument: Identifiable, ModelInWords {
         }
         self.scene = scene
         if !hasModel { hasModel = true }
+        let isSheet = project.isExact && scene.build.readFiles.contains("workshop/sheet-metal.ts")
+        if hasFlatPattern != isSheet { hasFlatPattern = isSheet }
         shown = scene.showing(isolated, after: shown)
     }
 

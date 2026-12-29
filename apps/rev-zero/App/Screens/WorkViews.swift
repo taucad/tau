@@ -165,8 +165,7 @@ private struct StepPicture: View {
         Group {
             if let picture {
                 let image = Image(uiImage: picture).resizable().scaledToFit().clipShape(.rect(cornerRadius: Theme.pictureRadius))
-                // While the assistant works the screen stays with what it works on.
-                if let sight, !app.agent.isAtWork {
+                if let sight {
                     Button { app.look(like: sight) } label: { image }.buttonStyle(.plain).accessibilityHint("Shows the model as it was, from the same side")
                 } else {
                     image

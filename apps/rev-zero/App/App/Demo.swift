@@ -237,6 +237,7 @@ enum Demo {
             }
             if view == "glide" { return try await Glides.run(in: app) }
             if view == "build" { return try await buildAssembly(in: app) }
+            if view == "ideas-at-work" { return try await DemoTeam.workInIdeas(in: app) }
             if view == "team" { return try await DemoTeam.run(in: app) }
             if view.hasPrefix("questions-") { return try await DemoTeam.showQuestions(view, in: app) }
             if view.hasPrefix("threads-") { return try await DemoTeam.show(view, in: app) }
@@ -433,7 +434,7 @@ enum Demo {
                 let model = AppleProvider.id, pack = app.content.pack
                 if let profile = pack.profile(for: model) {
                     let ask = DeviceAsk(words: "Make it deeper", pictures: 0, added: blocks, earlier: [], steps: [])
-                    let request = PlannedRequest(ask, for: model, profile, pack, of: app.document, in: app)
+                    let request = PlannedRequest(ask, for: model, profile, pack, of: app.document, on: nil, in: app)
                     for cut in [Cut.whole, .noHistory] {
                         let body = DeviceRequest(request.body(cut))
                         let words = [body.instructions.suffix(400), body.conversation[0].text.prefix(400)].joined(separator: " ")
@@ -474,7 +475,7 @@ enum Demo {
                 await app.agent.finished()
                 print("refused: \(app.agent.problem ?? "nothing")") // lint: allow read by CI
                 let before = app.document?.source
-                var work = TurnWork(base: app.document?.revision ?? 0, isBrief: true)
+                var work = await seen(in: app, isBrief: true)
                 let written = ToolCall(id: "refused", name: AgentTool.writeModel.rawValue, input: ["source": "// swastika\ncube(10);"])
                 let result = await app.run(written, work: &work, in: app.agent)
                 print("refused: written \(result.failed), model \(app.document?.source == before ? "as before" : "changed")") // lint: allow read by CI
@@ -496,6 +497,14 @@ enum Demo {
         }
     }
 
+    /// What the assistant is told of the model on the screen before it changes it.
+    static func seen(in app: AppModel, isBrief: Bool = false) async -> TurnWork {
+        var work = TurnWork(base: 0, isBrief: isBrief)
+        let now = await app.agent.reading(for: &work)
+        work.saw(now)
+        return work
+    }
+
     /// A few steps by hand and by the assistant, one of them taken back, and ideas that were started, used and put away.
     private static func showHistory(_ view: String, in app: AppModel) async throws {
         guard let document = app.document else { return }
@@ -515,7 +524,8 @@ enum Demo {
             await document.show(main)
             // The rest is the assistant's, with its tool.
             await said("Try it very tall too, then use the low one", [:])
-            var work = TurnWork(base: document.revision, author: document.newestRequest.map { SceneAuthor(name: SceneAuthor.assistant, request: $0) })
+            var work = await seen(in: app)
+            work.author = document.newestRequest.map { SceneAuthor(name: SceneAuthor.assistant, request: $0) }
             for input: JSONValue in [
                 ["do": "start_idea", "name": "Tall"], ["do": "use_idea", "idea": "main"], ["do": "put_away", "idea": "tall"],
                 ["do": "use_idea", "idea": "low and wide"], ["do": "go_back", "step": 99],
@@ -529,7 +539,7 @@ enum Demo {
         }
         if view == "history-picture" {
             // What it looked at once, after the model has changed.
-            var work = TurnWork(base: document.revision)
+            var work = await seen(in: app)
             let input: JSONValue = ["from": "inside_from_right", "expecting": "A cup with a floor."]
             let result = await app.run(ToolCall(id: "demo", name: AgentTool.lookAtModel.rawValue, input: input), work: &work, in: app.agent)
             _ = document.set(["cup_height": "60"])
@@ -1030,7 +1040,7 @@ enum Demo {
         await app.document?.settled()
         guard try await enterRoom(in: app) else { return }
         try await Task.sleep(for: .seconds(2))
-        var work = TurnWork(base: app.document?.revision ?? 0)
+        var work = await seen(in: app)
         func call(_ what: String, _ input: JSONValue) async {
             let result = await app.run(ToolCall(id: "demo", name: AgentTool.placeBeside.rawValue, input: input), work: &work, in: app.agent)
             let lines = result.text.split(separator: "\n")
@@ -1057,7 +1067,7 @@ enum Demo {
         guard let document = app.document else { return }
         document.write(house)
         await document.settled()
-        var work = TurnWork(base: document.revision)
+        var work = await seen(in: app)
         func call(_ tool: AgentTool, _ input: JSONValue) async {
             let result = await app.run(ToolCall(id: "demo", name: tool.rawValue, input: input), work: &work, in: app.agent)
             print("things: \(result.failed ? "failed, " : "")\(result.text.split(separator: "\n").first ?? "")") // lint: allow read by CI
@@ -1457,7 +1467,7 @@ enum Demo {
             for id in [AppleProvider.id, "device-other"] {
                 guard let profile = app.content.pack.profile(for: id) else { return print("demo failed: no profile for \(id)") } // lint: allow read by CI
                 let ask = DeviceAsk(words: "Make it wider", pictures: 0, added: [], earlier: [], steps: [])
-                let request = PlannedRequest(ask, for: id, profile, app.content.pack, of: app.document, in: app)
+                let request = PlannedRequest(ask, for: id, profile, app.content.pack, of: app.document, on: nil, in: app)
                 let cut = await request.plan(for: Capacity(window: 4_096) { Capacity.estimate($0) })
                 let body = DeviceRequest(request.body(cut))
                 _ = try AppleSchema.schema(from: body.schema)

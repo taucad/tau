@@ -54,3 +54,19 @@ pub fn target_of<K>(views: &List<Shown<K>>, alternative: View) -> View {
     }
     target
 }
+
+/// Where the work of a view goes on: in itself until it has ended, then in the view that took it in, or, when it was given
+/// up, in the one it was started in, and so on up to one that is open.
+pub fn goes_on_in<K>(views: &List<Shown<K>>, view: View) -> View {
+    let mut place = view;
+    // Each step goes to a view that was there before, so there are no more of them than views.
+    for _ in 0..views.len() {
+        let Some(shown) = find_view(views, place) else { return View::MAIN };
+        place = match shown.end {
+            None => return place,
+            Some(End::TakenInto(taken)) => taken,
+            Some(End::GivenUp) => shown.from,
+        };
+    }
+    View::MAIN
+}

@@ -9,7 +9,7 @@ import RevZeroCore
 /// Every change goes through `change`. It is here at once, and the project's scene (`SceneKeeper`) records it, draws it and
 /// keeps the steps of Undo. What the scene says wins: when it could not keep a change, or took one back, its page is read.
 @Observable
-final class ModelDocument: Identifiable {
+final class ModelDocument: Identifiable, ModelInWords {
     private(set) var project: Project {
         didSet {
             settleAbout()
@@ -48,9 +48,6 @@ final class ModelDocument: Identifiable {
     private(set) var isBuilding = false
     /// Counts every change, so an edit prepared against older text can be refused.
     private(set) var revision: UInt64 = 0
-    /// The revision that last changed each file, by its path, and each value, by its name after a `=`. A change prepared
-    /// against older ones of what it writes is refused where several agents work on the model.
-    @ObservationIgnored private(set) var versions: [String: UInt64] = [:]
     /// Bytes of the statement the person tapped, in the model or in the tree.
     var selection: Range<UInt32>?
     /// The names of the parts the person tapped: one of them, or every copy of one. They say more than `selection`, which
@@ -66,21 +63,16 @@ final class ModelDocument: Identifiable {
     @ObservationIgnored let keeper: VersionKeeper
     @ObservationIgnored private let store: ProjectStore
     @ObservationIgnored private let stage: SceneKeeper
-    @ObservationIgnored private var gesture: String? {
-        didSet {
-            guard gesture == nil else { return }
-            let free = holding
-            holding = []
-            for continuation in free { continuation.resume() }
-        }
-    }
-    /// Those who wait for the person's finger to lift.
-    @ObservationIgnored private var holding: [CheckedContinuation<Void, Never>] = []
+    @ObservationIgnored private var gesture: String?
     /// How often the scene was asked for something, and the last of these, which waits for those before it.
     @ObservationIgnored private var asks = 0
     @ObservationIgnored private var asking: Task<SceneAnswer?, Never>?
     /// The scene has to be read again when it has answered everything.
     @ObservationIgnored private var hasOtherPage = false
+    /// What agents work on, by its view.
+    @ObservationIgnored private var pages: [String: ModelPage] = [:]
+    /// Counts what has landed in any view, for whatever shows more than the one in front.
+    private(set) var landings = 0
     @ObservationIgnored private var isShown = false
     /// The project is being closed, and then it is. Its scene may be open again by then, so nothing asks for a change here.
     @ObservationIgnored private var isLeaving = false
@@ -112,29 +104,11 @@ final class ModelDocument: Identifiable {
         var overrides: [String: String]
     }
 
-    /// What one agent among several changed at once, so that it can take back this and nothing else.
-    struct OwnChange {
-        private weak var document: ModelDocument?
-        let view: String
-        /// The version it landed as. It is taken back while everything it wrote is as it was there.
-        let version: String
-        fileprivate let inverse: SceneChange
-
-        init(of document: ModelDocument, at version: String, undoneBy inverse: SceneChange) {
-            (self.document, view, self.version, self.inverse) = (document, document.view, version, inverse)
-        }
-
-        /// Whether it was made since this document was opened.
-        func isOf(_ document: ModelDocument) -> Bool { self.document === document }
-        /// The files and values it wrote, as `versions` names them.
-        var names: [String] { inverse.files.map(\.path) + inverse.values.map { "=\($0.name)" } }
-    }
-
     @ObservationIgnored let id: UUID
     /// The text of the file the model starts in.
     var source: String { files[about.start] ?? "" }
-    /// Something can stand beside a model that has no text yet.
-    var isEmpty: Bool { items.count < 2 && source.allSatisfy(\.isWhitespace) }
+    var build: Build? { scene?.build }
+    var showsOlder: Bool { scene != nil }
     private(set) var canUndo = false
     private(set) var canRedo = false
 
@@ -173,7 +147,6 @@ final class ModelDocument: Identifiable {
         self.store = store
         self.stage = stage
         self.measurements = measurements
-        versions = Dictionary(uniqueKeysWithValues: (Array(page.files.keys) + page.overrides.keys.map { "=\($0)" }).map { ($0, 1) })
         revision = 1
         let now = page.files.merging([page.start: ""]) { text, _ in text }
         self.files = now
@@ -379,9 +352,6 @@ final class ModelDocument: Identifiable {
         return (unknown, change(overrides: overrides, by: author, reads: variants.map { .value(name: $0) }))
     }
 
-    /// The names of the values that choose a variant.
-    var variants: [String] { parameters.filter(\.isVariant).map(\.name) }
-
     func reset(_ parameter: Parameter) { set(parameter, to: parameter.literal) }
 
     var hasChangedParameters: Bool { parameters.contains(where: isChanged) }
@@ -405,14 +375,6 @@ final class ModelDocument: Identifiable {
         var files = files
         files[project.start] = source
         write(files, start: project.start)
-    }
-
-    /// The files with other text for a model that is one file, which may change the language it is in.
-    func replaced(by source: String, startingIn start: String) -> (files: [String: String], start: String) {
-        var files = files
-        files[project.start] = nil
-        files[start] = source
-        return (files, start)
     }
 
     /// Replace the model's files, and say which one it starts in. A value whose parameter is gone does nothing, and counts
@@ -443,9 +405,10 @@ final class ModelDocument: Identifiable {
 
     // MARK: - History and ideas
 
-    func past() async -> ScenePast {
-        _ = await asking?.value
-        return await stage.past()
+    /// The steps are those of `view`, or of the one in front.
+    func past(of view: String? = nil) async -> ScenePast {
+        await answered()
+        return await stage.past(of: view)
     }
 
     /// Show another version, or the newest one again.
@@ -469,30 +432,30 @@ final class ModelDocument: Identifiable {
         return await step(.restore(version))
     }
 
-    /// The same for an agent, who was shown everything of the version `seen`. What the person holds stays in their hand.
-    func goBack(to version: String, from seen: String, by author: SceneAuthor) async -> SceneAnswer? {
-        if isLook { await step(.look(nil)) }
-        return await ask(.takeBack(version, at: seen, by: author)).value
-    }
-
     /// Start an idea from a version of what is in front, and go on in it.
     @discardableResult
-    func startIdea(named name: String, from version: String?, by author: SceneAuthor? = nil) async -> Bool {
-        guard case .started(let view) = await step(.fork(name: name, at: version, by: author)) else { return false }
+    func startIdea(named name: String, from version: String?) async -> Bool {
+        guard case .started(let view) = await step(.fork(name: name, at: version, by: nil)) else { return false }
         await step(.show, in: view)
         return true
+    }
+
+    /// Start an idea for an agent, from a version of `view` or from its newest. The screen stays where it is.
+    func fork(_ view: String, named name: String, from version: String? = nil, by author: SceneAuthor?) async -> String? {
+        guard case .started(let new) = await askForAgent(.fork(name: name, at: version, by: author), in: view) else { return nil }
+        return new
     }
 
     func show(_ view: String) async { await step(.show, in: view) }
 
     /// Put an idea away. It can still be looked at, and used.
     @discardableResult
-    func putAway(_ view: String, by author: SceneAuthor? = nil) async -> SceneAnswer? { await step(.close(by: author), in: view) }
+    func putAway(_ view: String) async -> SceneAnswer? { await step(.close(by: nil), in: view) }
 
     /// Take an idea into the one it was started from, and show that when the idea was in front. In a conflict nothing is done.
     @discardableResult
-    func use(_ view: String, regardless: Bool = false, by author: SceneAuthor? = nil) async -> SceneAnswer? {
-        let answer = await step(.adopt(regardless: regardless, by: author), in: view)
+    func use(_ view: String, regardless: Bool = false) async -> SceneAnswer? {
+        let answer = await step(.adopt(regardless: regardless, by: nil), in: view)
         if self.view == view, isFixed { await goOn() }
         return answer
     }
@@ -500,15 +463,59 @@ final class ModelDocument: Identifiable {
     /// What is said is about a model that can be changed: the newest version, and not of an idea that was put away.
     func goOn() async {
         await look(at: nil)
-        guard isFixed else { return }
-        let views = await past().views
-        var place = views.first { $0.view == view }
-        while let ended = place, let end = ended.end {
-            let next = if case .takenInto(let taken) = end { taken } else { ended.from }
-            place = views.first { $0.view == next }
-        }
-        if let place { await show(place.view) }
+        if isFixed { await show(await stage.goesOn(in: view)) }
     }
+
+    // MARK: - What agents work on
+
+    /// The page of a view, once everything that was asked for before is in it. When the work there has ended it is the page
+    /// of the view in which that goes on.
+    func page(in view: String) async -> ModelPage? {
+        // In its turn, so that nothing lands between reading it and keeping it.
+        let task = Task { [weak self, stage, before = asking] () -> SceneAnswer? in
+            let answer = await before?.value
+            let view = await stage.goesOn(in: view)
+            guard let self, !hasLeft, pages[view] == nil, let plain = await stage.recorded(view) else { return answer }
+            pages[view] = ModelPage(plain, await stage.controls(of: plain.version) ?? [], of: self, on: stage)
+            return answer
+        }
+        asking = task
+        _ = await task.value
+        return pages[await stage.goesOn(in: view)]
+    }
+
+    /// The same as it stands, if an agent works in the view.
+    func openPage(in view: String?) -> ModelPage? { view.flatMap { pages[$0] } }
+
+    /// How long an agent waits for the person's hand before it is told of it.
+    private static let patience = Duration.seconds(20)
+
+    /// What an agent asks for lands in its own view. The screen changes only when it shows that one. While the person has a
+    /// hand on what it touches it waits for them, and is then asked again as it was. `nil` when it is not wanted any more, or
+    /// the project is being closed.
+    func askForAgent(_ ask: SceneAsk, in view: String, while isWanted: () -> Bool = { true }) async -> SceneAnswer? {
+        let end = ContinuousClock.now + Self.patience
+        while !isLeaving, isWanted() {
+            let answer = await self.ask(ask, in: view, isForAgent: true).value
+            guard case .held = answer, await handLifted(before: end) else { return answer }
+        }
+        return nil
+    }
+
+    /// An agent may change this view from now on and no other, or nothing any more: see `SceneKeeper.seat`.
+    func seat(_ number: UInt32, named name: String, in view: String?) {
+        asking = Task { [stage, before = asking] in
+            let answer = await before?.value
+            try? await stage.seat(number, named: name, in: view)
+            return answer
+        }
+    }
+
+    /// Wait until everything that was asked so far has its answer. What a finger asks for afterwards is not waited for.
+    func answered() async { _ = await asking?.value }
+
+    /// The model on the screen, when it is this version and finished.
+    func finished(_ version: String) -> Build? { self.version == version && !isBuilding && !isHeld && failure == nil ? scene?.build : nil }
 
     /// The main one. Its picture stands for the project.
     var isMain: Bool { idea == nil && !isLook }
@@ -523,12 +530,13 @@ final class ModelDocument: Identifiable {
 
     /// Let something new, or something that is there, stand beside another thing. It is seen when it has its place.
     /// - Parameter isWanted: Asked before it lands, because whoever wants it may have been stopped while it was built.
-    func place(_ placing: ScenePlacing, by author: SceneAuthor? = nil, while isWanted: () -> Bool = { true }) async -> Placed {
-        let view = view
+    func place(_ placing: ScenePlacing, in view: String? = nil, by author: SceneAuthor? = nil, while isWanted: () -> Bool = { true }) async -> Placed {
+        let view = view ?? self.view
+        let end = ContinuousClock.now + Self.patience
         // Something can change while the thing is built. Its shape is kept, so to look again costs nothing.
         for _ in 0..<3 {
             // Whatever was asked before is in what it looks at.
-            _ = await asking?.value
+            await answered()
             switch await stage.find(placing, in: view) {
             case .nowhere(let spot): return .nowhere(spot)
             case .taken: return .taken
@@ -538,10 +546,10 @@ final class ModelDocument: Identifiable {
                     await stage.drop(proposal)
                     return .notWanted
                 }
-                let answer = await ask(.propose(proposal, by: author), in: view).value
+                let answer = await ask(.propose(proposal, by: author), in: view, isForAgent: author != nil).value
                 switch answer {
                 case .landed, .unchanged: return .done(proposal, answer)
-                case .held: return .held
+                case .held: guard await handLifted(before: end) else { return .held }
                 case .outOfDate: continue
                 case .done, .started, .closed, .conflict, .refused, nil: return .impossible
                 }
@@ -557,23 +565,13 @@ final class ModelDocument: Identifiable {
     }
 
     /// Give a thing in the scene another name or finish, or take it away, as one step. Its file stays, for another like it.
-    /// - Parameter work: That of the agent who does it, with the version it was shown. Otherwise it is the person.
     @discardableResult
-    func change(_ item: SceneItem, _ traits: [SceneTrait], by work: (author: SceneAuthor, seen: String)? = nil) async -> SceneAnswer? {
+    func change(_ item: SceneItem, _ traits: [SceneTrait]) async -> SceneAnswer? {
         guard !isFixed, !traits.isEmpty else { return nil }
-        if work == nil { endGesture() }
+        endGesture()
         // The files and values stay as they are here, and what stands in the scene is read from its page.
         hasOtherPage = true
-        let items = traits.map { SceneItemChange(item: item.item, change: $0) }
-        let change = SceneChange(files: [], start: nil, values: [], items: items)
-        return await ask(work.map { .write(change, at: $0.seen, by: $0.author) } ?? .change(change)).value
-    }
-
-    /// What a thing in the scene is called.
-    func title(of item: SceneItem) -> String {
-        if let name = item.name { return name }
-        if item == items.first { return project.name }
-        return Naming.words(URL(filePath: item.model).deletingPathExtension().lastPathComponent)
+        return await ask(.change(.of(item.item, traits))).value
     }
 
     func rename(_ name: String) {
@@ -590,10 +588,10 @@ final class ModelDocument: Identifiable {
     }
 
     /// An answer that is word for word the one just above it is not said twice. What was done for it goes to that one.
-    func say(_ entry: ChatEntry) {
+    /// - Parameter view: The one it was at work in, where that need not be the one in front.
+    func say(_ entry: ChatEntry, in view: String? = nil) {
         var entry = entry
-        // Nothing can be asked for while something is only looked at.
-        if entry.role == .assistant { entry.version = version }
+        if entry.role == .assistant { entry.version = openPage(in: view)?.now.version ?? version }
         if entry.role == .assistant, entry.question == nil, entry.asks == nil, let last = project.chat.last,
            last.role == .assistant, last.question == nil, last.asks == nil, last.text == entry.text {
             project.chat[project.chat.count - 1].version = entry.version
@@ -649,60 +647,31 @@ final class ModelDocument: Identifiable {
     /// Whether a finger is on a control.
     var isHeld: Bool { gesture != nil }
 
-    /// Wait until no finger is on a control. What an agent is told is told of what is recorded.
-    func handLifted() async {
-        while gesture != nil { await withCheckedContinuation { holding.append($0) } }
-    }
-
-    /// Wait until what is recorded has been tried, so that what is on the screen is measured and no value under a finger.
-    func atRest() async {
-        repeat {
-            await handLifted()
-            await settled()
-        } while isHeld
+    /// Wait until no finger is on a control, and say whether that came in time.
+    func handLifted(before end: ContinuousClock.Instant) async -> Bool {
+        while isHeld, !isLeaving, !Task.isCancelled {
+            guard ContinuousClock.now < end else { return false }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        return !isHeld && !isLeaving
     }
 
     var snapshot: Snapshot { Snapshot(files: files, start: project.start, overrides: project.overrides) }
 
     /// The files and values that are not the same in both.
-    private static func differences(_ one: Snapshot, _ other: Snapshot) -> (files: [String], values: [String]) {
+    static func differences(_ one: Snapshot, _ other: Snapshot) -> (files: [String], values: [String]) {
         let files = Set(one.files.keys).union(other.files.keys).filter { one.files[$0] != other.files[$0] }
         let values = Set(one.overrides.keys).union(other.overrides.keys).filter { one.overrides[$0] != other.overrides[$0] }
         return (files.sorted(), values.sorted())
     }
 
-    private static func change(from old: Snapshot, to new: Snapshot) -> SceneChange {
+    static func change(from old: Snapshot, to new: Snapshot) -> SceneChange {
         let things = differences(new, old)
         return SceneChange(
             files: things.files.map { ProjectFile(path: $0, bytes: new.files[$0].map { Data($0.utf8) }) },
             start: new.start == old.start ? nil : new.start,
             values: things.values.map { SceneValue(name: $0, literal: new.overrides[$0]) }, items: []
         )
-    }
-
-    /// What makes the model again what it was, as far as its files and values go.
-    func change(backTo former: Snapshot) -> SceneChange { Self.change(from: snapshot, to: former) }
-
-    /// Put back what one change wrote, and leave everything else as it is now. It is a change like any other, which the
-    /// person can undo. The scene refuses it when somebody has changed the same since.
-    func takeBack(_ change: OwnChange, by author: SceneAuthor) async -> SceneAnswer? {
-        guard !isFixed else { return .closed }
-        hasOtherPage = true
-        // A value means something else under another choice.
-        let reads = change.inverse.values.isEmpty ? [] : variants.map { SceneThing.value(name: $0) }
-        return await ask(.write(change.inverse, at: change.version, reads: reads, by: author)).value
-    }
-
-    /// The files there are that would be others, or gone.
-    func changed(by files: [String: String]) -> [String] { self.files.keys.filter { files[$0] != self.files[$0] }.sorted() }
-
-    /// Whether files, or values, can be written by somebody who read what `seen` says: nobody has changed any of them since.
-    func takes(_ files: [String: String], seen: [String: UInt64]) -> Bool {
-        takes(Set(files.keys).union(self.files.keys).filter { files[$0] != self.files[$0] }, seen: seen)
-    }
-
-    func takes(_ names: some Sequence<String>, seen: [String: UInt64]) -> Bool {
-        changeLands(written: names.map { Written(base: seen[$0] ?? 0, current: versions[$0] ?? 0) })
     }
 
     /// Wait until the scene has answered everything it was asked, so that `version` is the one that is shown.
@@ -753,11 +722,12 @@ final class ModelDocument: Identifiable {
 
     /// Hand something to the scene, which answers in the order it was asked.
     @discardableResult
-    private func ask(_ ask: SceneAsk, in view: String? = nil) -> Task<SceneAnswer?, Never> {
+    private func ask(_ ask: SceneAsk, in view: String? = nil, isForAgent: Bool = false) -> Task<SceneAnswer?, Never> {
         let view = view ?? self.view
         asks += 1
         show()
-        beginBuilding()
+        // What lands where nobody looks is built when somebody asks for it.
+        if !isForAgent || view == self.view { beginBuilding() }
         let task = Task { [weak self, stage, before = asking, number = asks] () -> SceneAnswer? in
             _ = await before?.value
             var problem: String?
@@ -767,19 +737,42 @@ final class ModelDocument: Identifiable {
             } catch {
                 problem = message(for: error)
             }
+            await self?.turnPages(after: ask, in: view, answer)
             let page = await stage.plain()
             let isKept = switch answer {
             case .landed, .unchanged, .done, .started: true
             case .closed, .conflict, .outOfDate, .held, .refused, nil: false
             }
-            self?.heard(page, after: ask, number: number, isKept: isKept, problem: problem)
+            self?.heard(page, after: ask, number: number, isKept: isKept, isForAgent: isForAgent, problem: problem)
             return answer
         }
         asking = task
         return task
     }
 
-    private func heard(_ page: ScenePlain, after ask: SceneAsk, number: Int, isKept: Bool, problem: String?) {
+    /// The pages of the views that this may have changed or ended.
+    private func turnPages(after ask: SceneAsk, in view: String, _ answer: SceneAnswer?) async {
+        switch ask {
+        case .hold, .drag, .look, .show: return
+        case .change, .write, .lift, .undo, .redo, .propose, .restore, .takeBack, .fork, .close, .adopt: break
+        }
+        var views: Set = [view]
+        if case .landed(let other, _, _) = answer {
+            views.insert(other)
+            landings += 1
+            // The project's files are those of the main one, also while another is on the screen.
+            if other == SceneKeeper.mainView, self.view != other {
+                (isPictured, isPhotographed) = (false, false)
+                project.updatedAt = .now
+                save()
+            }
+        }
+        for view in views { await pages[view]?.turn() }
+    }
+
+    private func heard(_ page: ScenePlain, after ask: SceneAsk, number: Int, isKept: Bool, isForAgent: Bool, problem: String?) {
+        // What an agent changed is not here yet.
+        if isForAgent { hasOtherPage = true }
         switch ask {
         case .change, .write, .hold, .drag, .lift: if !isKept { hasOtherPage = true }
         case .undo, .redo, .propose, .restore, .takeBack, .look, .fork, .show, .close, .adopt: hasOtherPage = true
@@ -819,7 +812,6 @@ final class ModelDocument: Identifiable {
         let textChanged = snapshot.files != files || snapshot.start != project.start
         revision += 1
         let things = Self.differences(snapshot, self.snapshot)
-        for key in things.files + things.values.map({ "=\($0)" }) { versions[key] = revision }
         if textChanged { engine.setFiles(snapshot.files, start: snapshot.start, insteadOf: files) }
         // A variant can bring values and joints of its own.
         let isOther = !Set(things.values).isDisjoint(with: variants)
@@ -859,15 +851,6 @@ final class ModelDocument: Identifiable {
         await withCheckedContinuation { waiting.append($0) }
     }
 
-    /// The model as it is recorded now, to take a picture of, with the version that it is. What the person's hand holds is
-    /// not in it, and nor is the last good shape of something that does not build any more.
-    func still() async -> (still: SceneStill, version: String)? {
-        // The camera waits for the shapes of that version, and for nothing else.
-        await caughtUp()
-        let version = version
-        return await stage.still(of: version).map { ($0, version) }
-    }
-
     /// The values that the model has a parameter for.
     var overrideList: [ParameterOverride] {
         let names = Set(parameters.map(\.name))
@@ -896,18 +879,6 @@ final class ModelDocument: Identifiable {
         for continuation in finished { continuation.resume() }
         saveGeometry()
         rest()
-    }
-
-    /// The view in front as it is recorded, which is what an agent is told. What the person holds is not in it.
-    func recorded() async -> ScenePlain? {
-        _ = await asking?.value
-        return isLook ? nil : await stage.recorded(view)
-    }
-
-    /// The files and values that are on the screen otherwise than recorded, by the names they have in `versions`.
-    func unrecorded(in plain: ScenePlain) -> [String] {
-        let things = Self.differences(snapshot, Snapshot(files: plain.files.merging([plain.start: ""]) { text, _ in text }, start: plain.start, overrides: plain.overrides))
-        return things.files + things.values.map { "=\($0)" }
     }
 
     /// Everything in the scene as one file, once it is built.
@@ -1090,6 +1061,7 @@ final class ModelDocument: Identifiable {
         // It is only saved, because the app left the screen, and goes on when that comes back.
         guard isLeaving else { return }
         hasLeft = true
+        pages = [:]
         await stage.leave()
         // Nothing is drawn from here on.
         for continuation in waiting { continuation.resume() }

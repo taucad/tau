@@ -41,6 +41,8 @@ nonisolated struct SceneAuthor: Sendable {
     var name: String
     /// The message's `ChatEntry.id`.
     var request: UUID
+    /// Its number among the project's agents. The assistant is 0.
+    var number: UInt32 = 0
 
     /// What the scene calls a message.
     static func token(of request: UUID) -> String { request.uuidString.replacing("-", with: "").lowercased() }
@@ -66,7 +68,7 @@ nonisolated struct SceneProposal: Sendable {
     fileprivate var camera: UInt32
     fileprivate(set) var version: String
     fileprivate var read: [SceneThing]
-    fileprivate var change: SceneChange
+    fileprivate(set) var change: SceneChange
     /// The thing that is placed.
     fileprivate(set) var item: String
     /// What it was in that version, which takes the change back.
@@ -145,6 +147,8 @@ actor SceneKeeper {
 
     /// The viewer and the room draw what this one shows. A picture for an agent has a camera of its own.
     private static let surface: UInt32 = 0
+    /// The main one. Every other view has a name that was drawn at random.
+    static let mainView = String(repeating: "0", count: 32)
 
     /// Only the newest is kept for whoever listens.
     nonisolated let news: AsyncStream<SceneNews>
@@ -157,8 +161,8 @@ actor SceneKeeper {
     private var pictures: [UInt64: GPUPicture] = [:]
     private var texts: [String: String] = [:]
     private var last: ModelScene?
-    /// What the scene knows each agent by that has changed something since it was opened.
-    private var agents: [String: String] = [:]
+    /// What the scene knows each agent by since it was opened, and the view that it may change, by its number.
+    private var agents: [UInt32: (token: String, name: String, seat: String?)] = [:]
     private var cameras = SceneKeeper.surface
     /// The cameras that pictures are taken with.
     private var stills: Set<UInt32> = []
@@ -169,6 +173,10 @@ actor SceneKeeper {
     private var hasLeft = false
     /// How long the jobs of the model that is being made took so far.
     private var worked = Duration.zero
+    /// The same for the last versions that anybody waited for, the oldest first.
+    private var took: [(version: String, time: Duration)] = []
+    /// The version that each camera for a picture reads.
+    private var pictured: [UInt32: String] = [:]
 
     /// Reads the scene in a project's folder, or starts one from its plain files.
     @concurrent
@@ -219,21 +227,44 @@ actor SceneKeeper {
     }
 
     private func agent(for author: SceneAuthor) throws -> SceneAgent {
-        let agent = try agents[author.name] ?? host.admit(name: author.name)
-        if agents.updateValue(agent, forKey: author.name) == nil {
-            // What it may do is asked before a tool of its runs, so the scene itself holds it to nothing less.
+        SceneAgent(agent: try admitted(author.number, named: author.name), request: SceneAuthor.token(of: author.request))
+    }
+
+    private func admitted(_ number: UInt32, named name: String) throws -> String {
+        // One that goes by another name now is written down by that from here on.
+        if let there = agents[number], there.name == name { return there.token }
+        let token = try host.admit(name: name)
+        let seat = agents[number]?.seat
+        if let old = agents[number] { _ = try host.dismiss(agent: old.token) }
+        agents[number] = (token, name, seat)
+        if number == 0 {
             // The assistant also starts ideas, uses them and puts them away, the person's too, when it is asked to.
-            for right in author.name == SceneAuthor.assistant ? [SceneRight.write, .fork, .close] : [.write] {
-                _ = try host.grant(agent: agent, right: right, view: nil)
-            }
+            for right in [SceneRight.write, .fork, .close] { _ = try host.grant(agent: token, right: right, view: nil) }
+        } else if let seat {
+            _ = try host.grant(agent: token, right: .write, view: seat)
         }
-        return SceneAgent(agent: agent, request: SceneAuthor.token(of: author.request))
+        return token
+    }
+
+    /// From now on an agent may change this view and no other, or none at all with `nil`. The scene reads this at the moment
+    /// it decides, so what an agent asked for before it was stopped does not land afterwards.
+    func seat(_ number: UInt32, named name: String, in view: String?) throws {
+        guard number != 0, view != nil || agents[number] != nil else { return }
+        let token = try admitted(number, named: name)
+        guard agents[number]?.seat != view else { return }
+        _ = try host.revoke(agent: token, right: .write, view: nil)
+        if let view { _ = try host.grant(agent: token, right: .write, view: view) }
+        agents[number]?.seat = view
     }
 
     /// Its first thing goes by the project's name.
     func call(_ name: String) { host.setTitle(title: name) }
 
-    func past() -> ScenePast { ScenePast(views: host.views(), steps: host.steps(view: host.page().view), canGoBack: host.canGoBack()) }
+    /// The steps are those of `view`, or of the one in front.
+    func past(of view: String? = nil) -> ScenePast { ScenePast(views: host.views(), steps: host.steps(view: view ?? host.page().view), canGoBack: host.canGoBack()) }
+
+    /// The view in which the work of this one goes on: itself while it is open, and otherwise the nearest that is.
+    func goesOn(in view: String) -> String { host.goesOnIn(view: view) }
 
     /// The model as it is on the screen.
     func plain() -> ScenePlain { plain(host.page()) }
@@ -242,7 +273,20 @@ actor SceneKeeper {
     func recorded(_ view: String) -> ScenePlain? { host.pageIn(view: view).map(plain) }
 
     /// The main one as it is recorded, whatever is on the screen.
-    func main() -> ScenePlain? { host.views().first { $0.view == $0.from }.flatMap { host.pageIn(view: $0.view) }.map(plain) }
+    func main() -> ScenePlain? { recorded(Self.mainView) }
+
+    /// What can be changed in the project's own model in a version, or `nil` when its text cannot be read.
+    func controls(of version: String) -> [Parameter]? { host.controlsAt(version: version) }
+
+    /// Measure the project's own model in a version, with other values in place of its own. It takes its turn with the jobs.
+    func measure(_ version: String, with values: [ParameterOverride], expected: Expectation?) async throws -> Inspection {
+        let laid = values.map { SceneValue(name: $0.name, literal: $0.literal) }
+        let measured: Inspection? = try await withCheckedThrowingContinuation { continuation in
+            jobs.async { [host] in continuation.resume(with: Result { try host.inspectAt(version: version, values: laid, expected: expected) }) }
+        }
+        guard let measured else { throw EngineError.Geometry(reason: "This version is gone.") }
+        return measured
+    }
 
     /// The model to write into the project's plain files. When that is done, say so with `copied`.
     func copy() throws -> ScenePlain { plain(try host.copy()) }
@@ -343,6 +387,7 @@ actor SceneKeeper {
 
     private func drop(_ camera: UInt32) {
         stills.remove(camera)
+        pictured[camera] = nil
         host.closeCamera(name: camera)
         goOn()
     }
@@ -364,15 +409,18 @@ actor SceneKeeper {
     func still(of version: String) async -> SceneStill? {
         cameras += 1
         let camera = cameras
-        guard host.openPicture(name: camera, version: version) else { return nil }
+        guard !hasLeft, host.openPicture(name: camera, version: version) else { return nil }
         stills.insert(camera)
+        pictured[camera] = version
         defer { drop(camera) }
         goOn()
         if !isReady(camera) { await withCheckedContinuation { waiting[camera] = $0 } }
         let drawing = fitted(camera)
         guard drawing.now.settled else { return nil }
         let scene = drawing.now.build.map { build in
-            ModelScene(build: build, meshes: meshes.filter { drawing.keys.contains($0.key) }, pictures: finishes(of: build))
+            var build = build
+            build.milliseconds = (took.last { $0.version == version }?.time ?? .zero) / .milliseconds(1)
+            return ModelScene(build: build, meshes: meshes.filter { drawing.keys.contains($0.key) }, pictures: finishes(of: build))
         }
         return SceneStill(scene: scene, missing: drawing.now.troubles)
     }
@@ -415,10 +463,16 @@ actor SceneKeeper {
         }
     }
 
-    private func finished(_ job: SceneJob, in took: Duration) {
-        worked += took
+    private func finished(_ job: SceneJob, in time: Duration) {
+        worked += time
+        // It may have been for any of those that wait.
+        for version in Set(pictured.values).union(isShown ? [host.page().version] : []) { count(time, for: version) }
         host.finish(job: job)
         goOn()
+    }
+
+    private func count(_ time: Duration, for version: String) {
+        if let place = took.lastIndex(where: { $0.version == version }) { took[place].time += time } else { took = took.suffix(31) + [(version, time)] }
     }
 
     private func tell() {

@@ -15,12 +15,24 @@ final class AgentSession {
     private(set) var document: ModelDocument?
     /// Which project that is, or was last.
     private(set) var project: UUID?
+    /// The view of its scene that the assistant works in: the one that its request was made in, until it goes to another
+    /// itself. The person can look at any other meanwhile.
+    var view: String?
     /// On its way to be put away, once nothing has come for a moment.
     @ObservationIgnored var resting: Task<Void, Never>?
     /// Being saved for the last time.
     @ObservationIgnored var closing: Task<Void, Never>?
     /// Whether anybody works for it, or will again without the person.
     var isAtWork: Bool { isWorking || team?.goesOn == true }
+    /// Whether anybody works in this view of the scene.
+    func isAtWork(in view: String) -> Bool { !workers(in: view).isEmpty }
+    /// Who does, as the person knows them.
+    func workers(in view: String) -> [String] {
+        let others = team?.workers(in: view) ?? []
+        return isWorking && view == self.view && !others.contains(SceneAuthor.assistant) ? [SceneAuthor.assistant] + others : others
+    }
+    /// The model that the assistant works on.
+    var page: ModelPage? { self.document?.openPage(in: view) }
 
     private(set) var isWorking = false
     /// When the request under way began.
@@ -185,7 +197,7 @@ final class AgentSession {
     func send(_ words: String, pictures: [Attachment] = [], answering question: ChatEntry.ID? = nil) -> Bool {
         let words = words.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !words.isEmpty || !pictures.isEmpty else { return false }
-        let message = FollowUp(words: words.isEmpty ? "Use this picture." : words, pictures: pictures, answers: question)
+        var message = FollowUp(words: words.isEmpty ? "Use this picture." : words, pictures: pictures, answers: question)
         objection = nil
         guard !isPaused else {
             objection = "This project is paused. Resume it to go on."
@@ -200,9 +212,18 @@ final class AgentSession {
             objection = refusal.plain
             return false
         }
-        if follow(.sent) == .wait { waiting.append(message) }
+        if follow(.sent) == .wait {
+            message.aside = whereItIsSaid(to: view)
+            waiting.append(message)
+        }
         handOver()
         return true
+    }
+
+    /// For an agent that works in one view of the scene while the person writes to it in front of another.
+    func whereItIsSaid(to view: String?) -> String? {
+        guard let document = self.document, let view, view != document.view else { return nil }
+        return "They look at “\(document.idea ?? "Main")” while they write this, and you work in “\(document.openPage(in: view)?.now.idea ?? "Main")”."
     }
 
     func dismissObjection() { objection = nil }
@@ -228,7 +249,7 @@ final class AgentSession {
         self.asking = nil
         // It asks something else now.
         if let open = document.openQuestion { document.settle(open.id, .dropped) }
-        document.say(asking.entry(from: 0, by: model, staysHere: staysHere, work: work))
+        document.say(asking.entry(from: 0, by: model, staysHere: staysHere, work: work), in: view)
         return true
     }
 
@@ -336,7 +357,7 @@ final class AgentSession {
         guard !read.isEmpty else { return }
         if isAnswered {
             finishWriting()
-            if !reply.isEmpty { self.document?.say(ChatEntry(role: .assistant, text: reply, author: team?.member(0)?.pick.model)) }
+            if !reply.isEmpty { self.document?.say(ChatEntry(role: .assistant, text: reply, author: team?.member(0)?.pick.model), in: view) }
             clearReply()
         }
         waiting.removeAll(where: \.isHanded)
@@ -637,8 +658,12 @@ final class AgentSession {
             // A request made on the project list belongs to the project it ends up in.
             if !request.isSaid { unsaid = [entry] }
             if place != nil { sayUnsaid() }
-            self.document?.endGesture()
-            await self.document?.goOn()
+            // What goes on stays where it is, whatever the person looks at by now.
+            if request.team == .new, !request.isResumed || view == nil {
+                self.document?.endGesture()
+                await self.document?.goOn()
+                view = self.document?.view
+            }
             let end = ContinuousClock.now + Self.patience
             let isGoingOn = request.team != .new
             var isDone = isGoingOn ? false : await change(request, within: Self.patience)
@@ -746,7 +771,7 @@ final class AgentSession {
                 if let last = lastWords.said(isLast: team?.isLast ?? true, of: work, in: team) { (reply, isByApp) = last }
             }
             if !reply.isEmpty {
-                self.document?.say(ChatEntry(role: .assistant, text: reply, staysHere: staysHere, author: isDone || isByApp ? ChatEntry.app : pick.model, work: work))
+                self.document?.say(ChatEntry(role: .assistant, text: reply, staysHere: staysHere, author: isDone || isByApp ? ChatEntry.app : pick.model, work: work), in: view)
                 work = nil
             }
             if isAnswered, let question = asking?.text, sayQuestion(by: pick.model, staysHere: staysHere, work: work) {
@@ -879,7 +904,7 @@ final class AgentSession {
         let work = log?.closed
         log = nil
         if changed || work?.passed?.contains(where: \.isSent) == true {
-            self.document?.say(ChatEntry(role: .assistant, text: words.isEmpty ? otherwise : words, author: model, work: work))
+            self.document?.say(ChatEntry(role: .assistant, text: words.isEmpty ? otherwise : words, author: model, work: work), in: view)
         }
         _ = sayQuestion(by: model)
     }
@@ -980,11 +1005,11 @@ final class AgentSession {
 
     // MARK: - Its project
 
-    func take(_ document: ModelDocument) { (self.document, project) = (document, document.id) }
+    func take(_ document: ModelDocument) { (self.document, project, view) = (document, document.id, nil) }
 
     /// - Parameter ofPlace: Whether it forgets which project it was, too.
     func letGo(ofPlace: Bool = true) {
-        document = nil
+        (document, view) = (nil, nil)
         if ofPlace { project = nil }
     }
 
@@ -1073,18 +1098,19 @@ final class AgentSession {
         let pack = app.content.pack
         var messages = history(toTau: !ModelCatalog.isOnDevice(pick.model))
         let earlier = messages.count
+        let isBrief = ModelCatalog.isOnDevice(pick.model) && pack.profile(for: pick.model)?.pictures == false
+        var work = TurnWork(base: 0, isBrief: isBrief)
+        work.view = view ?? ""
         // It is told what is recorded, never what a hand still holds.
-        await self.document?.handLifted()
-        await self.document?.caughtUp()
+        let now = await reading(for: &work)
+        view = now?.view
         let resumed = request.isResumed ? "\n\n(You were stopped while you worked on this, so some of it may be done. Look at the model before you change it.)" : ""
         let team = isLeading(topology, request) ? topology.rules : nil
-        let words: JSONValue = ["type": "text", "text": .string(app.screenDescription(for: pick, in: self, isLeading: team != nil) + "\n\n" + request.words + resumed)]
+        let words: JSONValue = ["type": "text", "text": .string(app.screenDescription(for: pick, in: self, on: now, isLeading: team != nil) + "\n\n" + request.words + resumed)]
         let memory = ModelCatalog.isOnDevice(pick.model) ? [] : [self.team?.memoryTitles].compactMap(\.self)
         // Another model may have heard some of it already, and not have answered.
         messages.append(["role": "user", "content": .array([words] + memory + request.pictures.map(\.block) + heard.flatMap(\.blocks))])
-        let isBrief = ModelCatalog.isOnDevice(pick.model) && pack.profile(for: pick.model)?.pictures == false
-        var work = TurnWork(base: 0, isBrief: isBrief)
-        work.saw(self.document, withText: team == nil)
+        work.saw(now, withText: team == nil)
         // Nothing is said in a project before there is one.
         work.author = (self.document?.newestRequest ?? unsaid.last?.id).map { SceneAuthor(name: SceneAuthor.assistant, request: $0) }
         var state = turnInitial()
@@ -1176,11 +1202,12 @@ final class AgentSession {
                 progress = tool?.progress ?? "Working"
                 // What is no tool of ours did nothing, so there is nothing to tell.
                 if let tool { note { $0.begin(tool.progress, tool.detail(of: call.input), isCode: tool.showsCode, call: call.id) } }
-                let before = self.document.map { ($0.id, $0.revision) }
+                let before = (project: self.document?.id, changes: work.changes)
                 let result = await app.run(call, work: &work, in: self)
                 // Asked without a project, and this made or opened one: its conversation begins with the request.
                 sayUnsaid()
-                let changed = self.document.map { $0.id == before?.0 && $0.revision != before?.1 } ?? false
+                if self.document != nil { view = work.view }
+                let changed = self.document != nil && self.document?.id == before.project && work.changes != before.changes
                 if changed { lastWords.hasChanged = true }
                 state = turnToolResult(state: state, failed: result.failed, changed: changed)
                 var picture: UUID?
@@ -1356,18 +1383,23 @@ final class AgentSession {
 
     // MARK: - One agent among several
 
+    /// The model that an agent goes on with, as it is recorded and with its shapes.
+    func reading(for work: inout TurnWork) async -> ModelPage.Reading? {
+        guard let document = self.document else { return nil }
+        return await app.page(for: &work, of: document)?.built()
+    }
+
     /// How a turn of an agent begins: what was said before, and the model as it is now.
-    func opening(for member: TeamMember) async -> (earlier: [JSONValue], blocks: [JSONValue], showsModel: Bool) {
-        // What it is told is what is recorded.
-        await self.document?.handLifted()
+    func opening(for member: TeamMember, on now: ModelPage.Reading?) -> (earlier: [JSONValue], blocks: [JSONValue], showsModel: Bool) {
         let chat = member.role == .coordinator ? self.document?.project.chat ?? [] : member.chat
         let isLeading = team.map { roleLeads(topology: $0.topology, role: member.role.rawValue) } ?? false
         let screen: String? = switch member.role {
-        case .coordinator: app.screenDescription(for: member.pick, in: self, isLeading: isLeading)
-        case .thread, .worker, .helper: self.document.map { document in
+        case .coordinator: app.screenDescription(for: member.pick, in: self, on: now, isLeading: isLeading)
+        case .thread, .worker, .helper: now.map { now in
             // A helper writes no model.
             let brief = member.role != .helper ? app.kernelBrief(in: self).map { "\n\($0)" } ?? "" : ""
-            return "<model_now>\n\(document.summary(withSource: true))\(brief)\n</model_now>"
+            let idea = now.idea.map { "You work in the idea “\($0)”, which stands beside the main model. What you change is changed in the idea alone.\n" } ?? ""
+            return "<model_now>\n\(idea)\(now.summary(withSource: true))\(brief)\n</model_now>"
         }
         }
         var blocks: [JSONValue] = screen.map { [["type": "text", "text": .string($0)]] } ?? []
@@ -1443,7 +1475,8 @@ final class AgentSession {
     ///
     /// The provider takes four cache marks at most: these two, the one after a project's context, and the newest message.
     private func instructions(_ pack: ContentPack, _ words: [String], for tools: [AgentTool]) -> [JSONValue] {
-        let open = self.document.flatMap { document -> Making? in
+        let model: (any ModelInWords)? = page?.now ?? self.document
+        let open = model.flatMap { document -> Making? in
             guard !document.isEmpty else { return nil }
             return switch document.project.kernel {
             case .openscad: .solids

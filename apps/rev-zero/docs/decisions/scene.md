@@ -146,7 +146,7 @@ A picture has a camera of its own as well (`SceneHost::open_picture`). It reads 
 
 ## D142: The assistant says what stands beside what, and never where
 
-The tool `place_beside` takes a name, a side and a gap. The app builds the thing where nobody sees it, finds the place and lets it land with its shape, as one step of Undo (`ModelDocument.place`). A model that writes coordinates has to guess how large both things are, and a thing that shows up in the wrong place and is moved afterwards is what the person would see. When something changed between looking and landing, the app looks again by itself, three times at most. An error in the new file comes back with its line, and nothing lands. All agents of a project propose under one name for now, because the tree of agents already decides which of them may change the model.
+The tool `place_beside` takes a name, a side and a gap. The app builds the thing where nobody sees it, finds the place and lets it land with its shape, as one step of Undo (`ModelDocument.place`). A model that writes coordinates has to guess how large both things are, and a thing that shows up in the wrong place and is moved afterwards is what the person would see. When something changed between looking and landing, the app looks again by itself, three times at most. An error in the new file comes back with its line, and nothing lands. Each agent proposes under its own name (D260).
 
 The tool `change_thing` gives a whole thing a colour, a finish or a name, or takes it away, and the person does the same in the parts panel, where the things are listed once there are two. It writes to the scene and to no file, so a file that two things share stays as it is. A thing that is taken away leaves its file behind, because another thing may show it. The first thing is the project's own model and cannot be taken away.
 
@@ -180,10 +180,26 @@ A picture that an agent took keeps the version, the side it was taken from and t
 
 An idea is what the design calls an alternative. A step that an agent made is titled with the words of the message it was made for, because those are what the person remembers.
 
-## D149: While the assistant works, the screen stays with the idea it works in
+## D149: The assistant goes through the history with a tool
 
-The design lets the person turn to another idea while an agent goes on in the one its message was said in. `ModelDocument` is one page of the scene, for the screen and for every agent of the project, so turning the screen would turn the agents too. Until agents have a page of their own the panel says so, and looking, going to another idea, starting one and using one wait until the work is over or stopped. Undo, Redo and everything done by hand go on as before.
+Until D260 the screen had to stay with the idea that the assistant worked in.
 
-The assistant turns the screen itself, with the tool `history`: it lists the steps and ideas, goes back to a step, starts an idea, goes to one, uses one and puts one away. What it does next lands in the idea it went to, which is the one the person sees. Several agents at once do not get the tool, because one of them would take the others along. In a conflict the assistant is told to ask, since only the person may use an idea over what they changed themselves.
+With the tool `history` the assistant lists the steps and ideas, goes back to a step, starts an idea, goes to one, uses one and puts one away. What it does next lands in the idea it went to. The screen goes along while it shows what the assistant works in, and stays where it is once the person has turned to something else. Several agents at once do not get the tool, because one of them would take the others along. In a conflict the assistant is told to ask, since only the person may use an idea over what they changed themselves.
 
 What another device made lands in the main idea, whatever is in front, because the project's files and the versions that are sent (`libs/git-engine`) are those of the main one. It is one step, which Undo takes back. The folder `.scene` is in no version: every device keeps its own steps and ideas, and things that stand beside the first one, so far, stay on the device they were placed on.
+
+## D260: Each agent works in one idea, whatever is on the screen
+
+A request is about the model that the person sees when they make it, and its work goes on in that idea to the end. So an agent reads and writes a page of its own idea (`ModelPage`), as it is recorded, and the person can look at any version, turn to another idea or start one meanwhile. An agent that is started works where the one that started it works at that moment. Two agents can so change the same line, each in its own idea.
+
+What an agent goes by is one reading of that page from beginning to end: the texts, the values and the shapes of one version. What was measured belongs to that version, also when somebody changes the model while it is measured. Each landing is counted by itself, in the order of the scene, so "changed since you read it" is never guessed from what the screen shows.
+
+The scene knows each agent by a name of its own, and one that was started may change its own idea only (`SceneKeeper.seat`). When its work ends it loses that right too, so nothing it asked for before lands afterwards. The assistant keeps the right to all of them, because the person asks it to start, use and put away ideas.
+
+The panel of the history says who is at work in which idea. It no longer locks anything.
+
+## D261: Work goes on where the idea went
+
+The person can use an idea or put it away while an agent works in it. The work then goes on in the idea that took it in, or else in the one it was started from, and further up while that one has ended too. `goes_on_in` finds it, and `work_goes_on_in_a_view_that_is_open` proves that it is always one that is open. The agent has seen nothing of it, so its next change is refused and it reads the model first. A change is never carried over by itself.
+
+An agent whose change meets the person's hand waits for up to 20 seconds until the hand lifts, and then asks again with the same change. Only after that is it told of it.

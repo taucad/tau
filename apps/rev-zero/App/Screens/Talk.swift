@@ -84,20 +84,24 @@ struct Talk<Now: View>: View {
     }
 
     /// The list moved. The core says how much of that the person did, and when the way to the start before is offered.
-    private func turn(from before: Stand, to now: Stand) {
-        let isResized = before.height != now.height || before.room != now.room
+    private func turn(from before: Stand, to stand: Stand) {
+        let isResized = before.height != stand.height || before.room != stand.room
         // Whole points only. What is left of one counts with the next step, or a slow finger would never get anywhere.
-        let step = Int32(clamping: Int(now.place - ends.counted))
+        let step = Int32(clamping: Int(stand.place - ends.counted))
         ends.moved = movedBy(moved: ends.moved, step: step, resized: isResized)
-        ends.counted = isResized ? now.place : ends.counted + CGFloat(step)
-        #if DEBUG
-        Ruler.moved(to: now.place, height: now.height, behind: ends.said - ends.seen)
-        #endif
-        let above = ends.moved < 0 || previous != nil ? start(above: ends.top) : nil
+        ends.counted = isResized ? stand.place : ends.counted + CGFloat(step)
+        // For a moment nothing may be drawn that has a place. That says nothing about what is above.
+        let above = ends.starts.isEmpty ? previous : ends.moved < 0 || previous != nil ? start(above: ends.top) : nil
         let offers = offersPrevious(
             isOffered: previous != nil, moved: ends.moved, hasLeft: isBehind, hasPrevious: above != nil
         )
         let now = offers ? above : nil
+        // Once it has gone it takes a new way up to bring it back, not one more point of the same.
+        if previous != nil, now == nil { ends.moved = 0 }
+        #if DEBUG
+        let starts = parts.indices.compactMap { place in ends.starts[parts[place].id].map { "\(place):\(Int($0 - ends.top))" } }
+        Ruler.moved("\(Int(stand.place)),\(Int(stand.height)),\(Int(ends.said - ends.seen)),\(ends.moved),\(now == nil ? 0 : 1),\(starts.joined(separator: "/"))")
+        #endif
         if now != previous { previous = now }
     }
 

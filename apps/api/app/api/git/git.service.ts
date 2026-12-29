@@ -296,7 +296,10 @@ export class GitRepositoryService implements PublicationRepositoryLeases {
   readonly #background = new Set<Promise<void>>();
 
   /** The read leases open now, by handle: the grant facts and the generation each is pinned to. */
-  readonly #readLeases = new Map<string, { readonly facts: GrantFacts; readonly generation: number }>();
+  readonly #readLeases = new Map<
+    string,
+    { readonly facts: GrantFacts; readonly locator: RepositoryLocator; readonly manifest: Manifest | undefined }
+  >();
 
   /** Records still being written after their answer, by project: the project's next request here waits for them. */
   readonly #recording = new Map<ProjectId, Promise<unknown>>();
@@ -678,7 +681,7 @@ export class GitRepositoryService implements PublicationRepositoryLeases {
         await this.spendHydrate(access, 'derive');
       }
       facts = await this.grantFacts(access, { committedBy: access.callerId, authoritative: false });
-      this.#readLeases.set(handle, { facts, generation: manifest?.generation ?? 0 });
+      this.#readLeases.set(handle, { facts, locator, manifest });
       return await work({ directory: handle, locator, manifest });
     } catch (error) {
       throw refusalFor(error, this.#logger);
@@ -703,12 +706,28 @@ export class GitRepositoryService implements PublicationRepositoryLeases {
     if (held === undefined) {
       throw new Error('No read lease is open at this handle');
     }
-    return this.executor.gitRead(held.facts, {
-      args,
-      ...(stdin === undefined ? {} : { stdin }),
-      generation: held.generation,
-      session: directory,
-    });
+    const read = async (generation: number): Promise<Uint8Array<ArrayBuffer>> =>
+      this.executor.gitRead(held.facts, {
+        args,
+        ...(stdin === undefined ? {} : { stdin }),
+        generation,
+        session: directory,
+      });
+    try {
+      return await read(held.manifest?.generation ?? 0);
+    } catch (error) {
+      if (held.manifest === undefined || refusalCode(error) !== 'GIT_REVISION_MOVED') {
+        throw error;
+      }
+      /* A push's packs are joined after its answer, so a read right behind one can meet the next generation. It holds
+         the same branches and objects; anything else that moved is still refused. */
+      const live = await this.readLiveManifest(held.locator);
+      if (live === undefined || !onlyCompactedSince(live, held.manifest)) {
+        throw error;
+      }
+      this.#readLeases.set(directory, { ...held, manifest: live });
+      return read(live.generation);
+    }
   };
 
   /**

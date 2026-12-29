@@ -23,6 +23,7 @@ import { parseSigningKey } from '@taucad/api-git-core/forwarding/contract/keys';
 import type { GrantFacts } from '@taucad/api-git-core/forwarding/git-executor';
 import { StorageForwarder } from '@taucad/api-git-core/forwarding/storage-forwarder';
 import { gitCallerIdSchema } from '@taucad/api-git-core/git-ids';
+import { refusalCode } from '@taucad/api-git-core/git-refusals';
 import { storableProjectId } from '@taucad/api-git-core/project-repository-id';
 import { repositoryLocator, storableOwnerId } from '@taucad/api-git-core/store/locator';
 import { decodeManifest, isTombstoned } from '@taucad/api-git-core/store/manifest';
@@ -190,13 +191,23 @@ class Servers {
     return stored === undefined ? undefined : decodeManifest(stored.manifest);
   }
 
-  /** The files at one commit, as the server lists them. */
+  /** The files at one commit, as the server lists them. Packs are joined after a push, so the generation can move. */
   public async files(side: Side, repository: RepositoryLocator, commit: string): Promise<Uint8Array<ArrayBuffer>> {
-    const manifest = await this.manifest(repository);
-    return this.#forwarders[side].gitRead(await this.#facts(repository, 0), {
-      args: ['ls-tree', '-r', '-l', '-z', '--full-tree', commit],
-      generation: manifest?.generation ?? 0,
-    });
+    for (let attempt = 1; ; attempt += 1) {
+      /* oxlint-disable no-await-in-loop -- each attempt reads the generation the last one missed */
+      const manifest = await this.manifest(repository);
+      try {
+        return await this.#forwarders[side].gitRead(await this.#facts(repository, 0), {
+          args: ['ls-tree', '-r', '-l', '-z', '--full-tree', commit],
+          generation: manifest?.generation ?? 0,
+        });
+      } catch (error) {
+        if (attempt === 5 || refusalCode(error) !== 'GIT_REVISION_MOVED') {
+          throw error;
+        }
+      }
+      /* oxlint-enable no-await-in-loop -- end of the attempts */
+    }
   }
 
   /** Asks the new server to leave a manifest that carries no pack. */

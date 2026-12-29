@@ -567,6 +567,7 @@ enum Demo {
             default: _ = await app.go(to: Destination(rawValue: view) ?? .model)
             }
             await Ruler.report()
+            if let document = app.document, document.hasModel, document.isInSight == false { print("viewer: no picture of the model was drawn yet") } // lint: allow read by CI
             print("demo ready: \(view) \(app.document?.summary(withSource: false) ?? "")") // lint: allow read by CI
         } catch {
             print("demo failed: \(error)") // lint: allow read by CI

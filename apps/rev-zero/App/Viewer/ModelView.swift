@@ -198,6 +198,9 @@ final class ModelCanvas: MTKView, MTKViewDelegate {
     private static let mostUnderway = 2
     /// A new one each time drawing starts after a rest.
     private var run = UUID()
+    /// Draws the last picture once more, when the system had time for it.
+    private var again: Task<Void, Never>?
+    private var isRepeating = false
 
     var bottomInset: CGFloat = 0 {
         didSet {
@@ -245,6 +248,7 @@ final class ModelCanvas: MTKView, MTKViewDelegate {
 
     func stop() {
         isPaused = true
+        again?.cancel()
         delegate = nil
         scene = nil
         motion = nil
@@ -397,6 +401,8 @@ final class ModelCanvas: MTKView, MTKViewDelegate {
 
     /// Draw every frame until the camera rests.
     private func wake() {
+        again?.cancel()
+        (again, isRepeating) = (nil, false)
         guard isPaused, !isAway else { return }
         lastFrame = CACurrentMediaTime()
         run = UUID()
@@ -472,8 +478,21 @@ final class ModelCanvas: MTKView, MTKViewDelegate {
         )
         if commands != nil { (underway, glided) = (underway + 1, 0) }
         // Rest only after a second frame of the same thing, so the last change is never the one that was lost.
-        if isResting, motion == nil, !isStale { isPaused = true }
+        if isResting, motion == nil, !isStale { rest() }
         isStale = false
+    }
+
+    /// Stop until something changes. A busy system can drop both of the last frames, and then an old picture, or none of the
+    /// model, would stay for as long as nobody touches it. So the same is drawn once more a little later.
+    private func rest() {
+        isPaused = true
+        guard !isRepeating else { return isRepeating = false }
+        again = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(0.5)) } catch { return }
+            guard let self, isPaused, !isAway else { return }
+            redraw()
+            isRepeating = true
+        }
     }
 
     // MARK: - Gestures

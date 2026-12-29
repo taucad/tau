@@ -16,3 +16,6 @@ on_deleted 1152 1654260983
 seal_due 4096 1374524089
 show_signature 432 1274895365
 open_link 4 2084468697
+admit_artifact 65536 985551826
+change_key 4 1708926307
+show_artifact 8 362018713

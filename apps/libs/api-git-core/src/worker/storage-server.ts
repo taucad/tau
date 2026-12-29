@@ -20,6 +20,7 @@ import {
   storagePath,
   verifyGrant,
 } from '#forwarding/contract/grant.js';
+import { artifactsUnavailable } from '#forwarding/git-executor.js';
 import type { GrantRejection, StorageGrant, StorageOperation } from '#forwarding/contract/grant.js';
 import type { VerificationKeys } from '#forwarding/contract/keys.js';
 import { ReplayGuard } from '#forwarding/contract/replay-guard.js';
@@ -252,6 +253,17 @@ export const createStorageRequestHandler = (
           code: 'GIT_READ_REFUSED',
           message: 'This server does not name versions by SHA-256; tau-git does.',
         });
+      }
+      case 'artifact-publish':
+      case 'artifact-share':
+      case 'artifact-remove':
+      case 'artifact-list':
+      case 'artifact-open':
+      case 'artifact-file':
+      case 'artifact-visit':
+      case 'artifact-visit-file': {
+        request.resume();
+        throw artifactsUnavailable();
       }
       case 'settle': {
         request.resume();

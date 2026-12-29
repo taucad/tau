@@ -853,6 +853,15 @@ export default defineConfig(({ command, mode }) => {
                    * (2026-12-22).
                    */
                   { name: 'chat-log', test: chatLogModulePattern },
+                  /*
+                   * TanStack Query in one named chunk, which the root route loads on every page. Automatic chunking cut it
+                   * by which of its hooks the pages share, so a page that uses `useQuery` and little else (a shared
+                   * artifact's) made one more request on the project route and on Home.
+                   */
+                  {
+                    name: 'query',
+                    test: /[\\/]node_modules[\\/](?:.+[\\/])?@tanstack[\\/](?:react-query|query-core)[\\/]/u,
+                  },
                 ],
               },
             },

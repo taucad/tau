@@ -164,6 +164,27 @@ pub enum LinkAnswer {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum ArtifactVerdict {
+    Accept,
+    Stale,
+    Unsaved,
+    Empty,
+    TooMany,
+    TooLarge,
+    Elsewhere,
+    Full,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum KeyChange {
+    Keep,
+    Make,
+    Drop,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RefFacts {
     pub pushable: bool,
     pub removes: bool,
@@ -222,6 +243,20 @@ pub struct SignatureFacts {
     pub seal_form: Form,
     pub seal_key: Key,
     pub covers: Covers,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ArtifactFacts {
+    pub expected: bool,
+    pub lasting: bool,
+    pub is_new: bool,
+    pub held: u64,
+    pub held_limit: u64,
+    pub files: u64,
+    pub file_limit: u64,
+    pub bytes: u64,
+    pub byte_limit: u64,
+    pub elsewhere: bool,
 }
 
 #[must_use]
@@ -343,5 +378,23 @@ pub fn show_signature(f: SignatureFacts) -> Shown {
 #[must_use]
 pub fn open_link(allowed: bool, hash_matches: bool) -> LinkAnswer {
     let answer = if (!allowed) { LinkAnswer::NotAllowed } else { if (!hash_matches) { LinkAnswer::NotWhatItNames } else { LinkAnswer::Open } };
+    answer
+}
+
+#[must_use]
+pub fn admit_artifact(f: ArtifactFacts) -> ArtifactVerdict {
+    let answer = if (!f.expected) { ArtifactVerdict::Stale } else { if (!f.lasting) { ArtifactVerdict::Unsaved } else { if (f.files == 0) { ArtifactVerdict::Empty } else { if (f.file_limit < f.files) { ArtifactVerdict::TooMany } else { if (f.byte_limit < f.bytes) { ArtifactVerdict::TooLarge } else { if f.elsewhere { ArtifactVerdict::Elsewhere } else { if (f.is_new && (f.held_limit <= f.held)) { ArtifactVerdict::Full } else { ArtifactVerdict::Accept } } } } } } };
+    answer
+}
+
+#[must_use]
+pub fn change_key(share: bool, shared: bool) -> KeyChange {
+    let answer = if share { if shared { KeyChange::Keep } else { KeyChange::Make } } else { KeyChange::Drop };
+    answer
+}
+
+#[must_use]
+pub fn show_artifact(member: bool, shared: bool, key_matches: bool) -> bool {
+    let answer = (member || (shared && key_matches));
     answer
 }

@@ -1,6 +1,7 @@
 //! Tau's Git server. Keeps each project's history in a bucket and speaks Git's protocol to tau-api, which has decided
 //! who may do what. Holds nothing of its own that it could not lose.
 
+mod artifact;
 mod clock;
 mod commit;
 mod config;

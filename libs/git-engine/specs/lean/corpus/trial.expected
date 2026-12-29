@@ -377,5 +377,59 @@ fn the_rust_answers_as_the_model_does() {
         sum = mix(sum, answer as u64);
     }
     answers.push_str(&format!("open_link 4 {sum}\n"));
+    let mut sum = 0;
+    for n in 0..65536_usize {
+        let mut rest = n;
+        let i0 = [false, true][rest % 2];
+        rest /= 2;
+        let i1 = [false, true][rest % 2];
+        rest /= 2;
+        let i2 = [false, true][rest % 2];
+        rest /= 2;
+        let i3 = [0, 1, 2, 5][rest % 4];
+        rest /= 4;
+        let i4 = [0, 1, 2, 5][rest % 4];
+        rest /= 4;
+        let i5 = [0, 1, 2, 5][rest % 4];
+        rest /= 4;
+        let i6 = [0, 1, 2, 5][rest % 4];
+        rest /= 4;
+        let i7 = [0, 1, 2, 5][rest % 4];
+        rest /= 4;
+        let i8 = [0, 1, 2, 5][rest % 4];
+        rest /= 4;
+        let i9 = [false, true][rest % 2];
+        rest /= 2;
+        assert_eq!(rest, 0);
+        let answer = admit_artifact(ArtifactFacts { expected: i0, lasting: i1, is_new: i2, held: i3, held_limit: i4, files: i5, file_limit: i6, bytes: i7, byte_limit: i8, elsewhere: i9 });
+        sum = mix(sum, answer as u64);
+    }
+    answers.push_str(&format!("admit_artifact 65536 {sum}\n"));
+    let mut sum = 0;
+    for n in 0..4_usize {
+        let mut rest = n;
+        let i0 = [false, true][rest % 2];
+        rest /= 2;
+        let i1 = [false, true][rest % 2];
+        rest /= 2;
+        assert_eq!(rest, 0);
+        let answer = change_key(i0, i1);
+        sum = mix(sum, answer as u64);
+    }
+    answers.push_str(&format!("change_key 4 {sum}\n"));
+    let mut sum = 0;
+    for n in 0..8_usize {
+        let mut rest = n;
+        let i0 = [false, true][rest % 2];
+        rest /= 2;
+        let i1 = [false, true][rest % 2];
+        rest /= 2;
+        let i2 = [false, true][rest % 2];
+        rest /= 2;
+        assert_eq!(rest, 0);
+        let answer = show_artifact(i0, i1, i2);
+        sum = mix(sum, answer as u64);
+    }
+    answers.push_str(&format!("show_artifact 8 {sum}\n"));
     assert_eq!(answers, include_str!("answers.expected"));
 }

@@ -20,6 +20,12 @@ For a link, the server also gives a version's SHA-256 name (`version-name`), and
 that name (`version`) as the objects that prove it. It keeps the names in the bucket, in `names/sha256`, and can always
 work them out again. Only what a branch or tag leads to is sent.
 
+An artifact is a file or folder of one version that can be shown to people outside the project. It is part of the
+manifest, so a deleted project ends its links with one write, and the copy in the mirror has it. `artifact-publish`,
+`-share`, `-remove`, `-list`, `-open` and `-file` are for people who may read or change the project, which the grant
+says. `artifact-visit` and `-visit-file` are for whoever has a link: they take its key, and always ask the bucket
+whether it still is the key.
+
 A push of up to 64 KB is durable with one write: its pack travels in the manifest, in the field `carried`. Its files are
 written at the same time and nobody waits for them. The next manifest leaves the copy out once the file is known to be
 stored. If the server dies in between, the next one that opens the repository writes the file. `tau-storage` takes such

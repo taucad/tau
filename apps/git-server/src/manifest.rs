@@ -1,6 +1,7 @@
 //! The one file that says what a repository is: its branches and its packs. Format 1, as
 //! `apps/libs/api-git-core/src/store/manifest.ts` writes it. Everything else in the folder is only stored bytes.
 
+use crate::artifact::Artifact;
 use crate::{clock, limits};
 use bytes::Bytes;
 use serde::{Deserialize, Serialize};
@@ -89,6 +90,9 @@ pub struct Manifest {
     encryption: String,
     #[serde(default)]
     pub tombstone: Option<Tombstone>,
+    /// What is shown to others. The older server keeps this field and does not read it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub artifacts: Vec<Artifact>,
 }
 
 /// What the next manifest is to say.
@@ -150,7 +154,8 @@ impl Manifest {
             && clock::is_time(&manifest.committed_at)
             && manifest.refs.keys().all(is_ref)
             && manifest.packs.iter().all(|pack| is_file(&pack.key, "packs/", ".pack"))
-            && manifest.earlier_pushes.as_ref().is_none_or(|key| is_file(key, "pushes/", ".json"));
+            && manifest.earlier_pushes.as_ref().is_none_or(|key| is_file(key, "pushes/", ".json"))
+            && manifest.artifacts.iter().all(Artifact::is_well_formed);
         if is_whole { Ok(manifest) } else { Err("a manifest with a field that is not in its form".into()) }
     }
 
@@ -212,6 +217,8 @@ impl Manifest {
             pushes,
             earlier_pushes,
             encryption: "none".into(),
+            // A deleted project shows nothing, also if somebody brings it back.
+            artifacts: base.filter(|_| draft.tombstone.is_none()).map_or_else(Vec::new, |base| base.artifacts.clone()),
             tombstone: draft.tombstone,
         };
         Next { manifest, log }

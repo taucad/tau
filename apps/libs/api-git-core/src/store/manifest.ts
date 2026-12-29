@@ -129,7 +129,15 @@ export type Manifest = {
   readonly encryption: 'none';
   /* oxlint-disable-next-line typescript/no-restricted-types -- `null` is the north star's manifest shape on the wire, not a Tau-internal optional */
   readonly tombstone: ManifestTombstone | null;
+  /**
+   * What the project shows to others, written and read by tau-git alone. A successor keeps it as it is, except that a
+   * restore takes the links back ({@link succeedManifest}). Absent when there is none.
+   */
+  readonly artifacts?: readonly ManifestArtifact[];
 };
+
+/** One artifact, of which only the link's key matters here: whoever has it sees the artifact. */
+export type ManifestArtifact = Readonly<Record<string, unknown>> & { readonly key?: unknown };
 
 export type ManifestErrorCode = 'malformed' | 'unsupported-format' | 'generation-not-monotonic' | 'incarnation-changed';
 
@@ -313,6 +321,13 @@ const readTombstone = (value: unknown): ManifestTombstone | null => {
   };
 };
 
+const readArtifacts = (value: unknown): readonly ManifestArtifact[] => {
+  if (!Array.isArray(value) || !value.every((entry) => isRecord(entry))) {
+    refuse('malformed', 'manifest field `artifacts` must be an array of objects');
+  }
+  return value;
+};
+
 /** The bytes committed to the store. One line of JSON; nothing derives from its layout. */
 export const encodeManifest = (manifest: Manifest): ManifestBytes =>
   new TextEncoder().encode(JSON.stringify(manifest)) as ManifestBytes;
@@ -365,6 +380,7 @@ export const decodeManifest = (bytes: Uint8Array<ArrayBuffer>): Manifest => {
     earlierPushes: readEarlierPushes(source['earlierPushes']),
     encryption: 'none',
     tombstone: readTombstone(source['tombstone']),
+    ...(source['artifacts'] === undefined ? {} : { artifacts: readArtifacts(source['artifacts']) }),
   };
 };
 
@@ -383,6 +399,23 @@ export type ManifestDraft = {
   readonly incarnation?: string;
   /* oxlint-disable-next-line typescript/no-restricted-types -- same wire shape */
   readonly tombstone?: ManifestTombstone | null;
+  /** Set only by a restore; every other successor keeps its base's. */
+  readonly artifacts?: Manifest['artifacts'];
+};
+
+/**
+ * The artifacts of a successor. A deleted project shows nothing. A restore brings back no link: a copy may be older
+ * than the moment somebody took one back (`taken_back_stays_back` in `ArtifactProofs.lean`).
+ */
+const succeedArtifacts = (base: Manifest | undefined, draft: ManifestDraft): Pick<Manifest, 'artifacts'> => {
+  /* A copy without artifacts brings back none: those of the project it replaces name versions the copy may not have. */
+  const artifacts = draft.incarnation === undefined ? base?.artifacts : draft.artifacts;
+  if (artifacts === undefined || (draft.tombstone ?? undefined) !== undefined) {
+    return {};
+  }
+  return {
+    artifacts: draft.incarnation === undefined ? artifacts : artifacts.map(({ key: _key, ...artifact }) => artifact),
+  };
 };
 
 /** Every ref whose object changed between two ref maps, with the tip it now holds. */
@@ -432,6 +465,7 @@ export const succeedManifest = (base: Manifest | undefined, draft: ManifestDraft
     earlierPushes: spills ? segmentKeyFor(earlier) : (base?.earlierPushes ?? null),
     encryption: 'none',
     tombstone: draft.tombstone ?? null,
+    ...succeedArtifacts(base, draft),
   };
 };
 

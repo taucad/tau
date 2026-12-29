@@ -26,7 +26,7 @@ use tokio_util::task::TaskTracker;
 
 pub struct Service {
     pub repositories: Repositories,
-    receipts: Receipts,
+    pub receipts: Receipts,
     /// Work that goes on after its answer, and changes that must not stop when a client goes away.
     pub tasks: TaskTracker,
     pub is_stopping: AtomicBool,
@@ -62,7 +62,7 @@ pub enum Reading {
     End { session: String, end: bool },
 }
 
-const RACES: u32 = 5;
+pub const RACES: u32 = 5;
 const READINGS: Duration = Duration::from_secs(15);
 /// What the lists' facts may take in memory, and what those of one file do.
 const LISTED_BYTES: u64 = 32 << 20;
@@ -100,8 +100,17 @@ impl Service {
         Ok(())
     }
 
-    fn check_running(&self, message: &str) -> Result<(), Refusal> {
+    pub fn check_running(&self, message: &str) -> Result<(), Refusal> {
         if self.is_stopping.load(Relaxed) { Err(Refusal::restarting(message)) } else { Ok(()) }
+    }
+
+    /// The manifest as the bucket has it now, without its packs. Refuses a project that was deleted.
+    pub async fn manifest(&self, grant: &Grant) -> Result<Option<Arc<Known>>, Refusal> {
+        let known = self.repositories.current(&grant.folder()).await?;
+        if known.as_ref().is_some_and(|known| known.manifest.tombstone.is_some()) {
+            return Err(Refusal::deleted());
+        }
+        Ok(known)
     }
 
     pub async fn open(&self, grant: &Grant) -> Result<Snapshot, Refusal> {
@@ -353,7 +362,7 @@ impl Service {
     }
 
     /// Without the list of large files there is no receipt. The next request makes up for it.
-    async fn facts(
+    pub async fn facts(
         &self,
         grant: &Grant,
         open: &Snapshot,

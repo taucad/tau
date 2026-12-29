@@ -410,6 +410,13 @@ pub enum ToolKind {
     WriteAssembly,
     EditModel,
     SetParameters,
+    /// Let something stand beside another thing.
+    PlaceBeside,
+    /// Give a thing in the scene a name or a finish, or take it away.
+    ChangeThing,
+    /// Go back to an earlier step, and start, open, use and put away ideas.
+    History,
+    /// Take back the newest change of its own.
     Undo,
     /// Only for a model on the device, which has a list of tools of its own.
     WriteFeatures,
@@ -441,6 +448,9 @@ pub fn tool_needs(tool: ToolKind) -> u16 {
         | ToolKind::WriteAssembly
         | ToolKind::EditModel
         | ToolKind::SetParameters
+        | ToolKind::PlaceBeside
+        | ToolKind::ChangeThing
+        | ToolKind::History
         | ToolKind::Undo
         | ToolKind::WriteFeatures => MAY_CHANGE,
         ToolKind::StartAgent | ToolKind::Wait | ToolKind::StopAgent | ToolKind::ResolveThread | ToolKind::RenameAgent => MAY_START,
@@ -470,10 +480,13 @@ pub fn tool_needs(tool: ToolKind) -> u16 {
 /// - Going to another project takes this one away from everybody, so only the coordinator does it. Only one the person can
 ///   write to asks them.
 /// - A model that cannot see gets no pictures, and still measures. The host gives a model on the device a list of its own.
+/// - Only one that is alone goes back in the history and turns to another idea: beside others the newest step may be
+///   somebody else's, and they all work on the idea that is open. The others take back what they changed themselves.
 /// - The coordinator's own steps are shown as they happen, and there is no place for a list of its tasks.
 pub fn offers(rules: &Rules, role: u8, sees: bool, others: bool, tool: ToolKind) -> bool {
     let this = rule(rules, role);
     let reaches = this.starts != 0 || others;
+    let is_alone = role == 0 && !reaches;
     usize::from(role) < rules.count.min(MAXIMUM_ROLES)
         && permits(uses(rules, role), tool_needs(tool))
         && match tool {
@@ -498,6 +511,8 @@ pub fn offers(rules: &Rules, role: u8, sees: bool, others: bool, tool: ToolKind)
             | ToolKind::SetAppearance
             | ToolKind::SetChoices
             | ToolKind::SetInstructions => !only_explores(this),
+            ToolKind::History => is_alone,
+            ToolKind::Undo => !is_alone,
             ToolKind::SetTasks => role != 0,
             _ => true,
         }

@@ -141,6 +141,27 @@ said() {
     # Every token is in one row: a helper's with its thread, and those that nobody has in rows of their own.
     project-usage) grep -Fxq 'use: 0 sessions, 1637000 tokens, rows 1637000: main 1637000' "$log" ;;
     threads-usage) grep -Fxq 'use: 4 sessions, 40066400 tokens, rows 40066400: Clasp 29266000, Lid 6550000, Base 2422000, Feet 851000, main 247400, others 120000, untold 610000' "$log" ;;
+    things)
+      local line
+      for line in 'things: “Candlestick” has the new finish.' 'things: failed, The project starts with “Dollhouse”, so it cannot be taken away. Nothing was changed.' \
+        'things: “Second candlestick” is taken away. Its file candlestick.scad is still in the project.' 'things: Dollhouse, Blue candlestick' \
+        'things: Dollhouse, Blue candlestick, Second candlestick'; do
+        grep -Fxq "$line" "$log" || { echo "things: not said: $line"; return 1; }
+      done
+      ;;
+    history) grep -Fxq 'history: 1 views, in main, look: false, steps: you taken back, Assistant, you, you' "$log" ;;
+    history-look) grep -Fxq 'history: 1 views, in main, look: true, steps: you taken back, Assistant, you, you' "$log" ;;
+    history-picture) grep -Fxq 'history: a look like the picture: true, true, 110' "$log" ;;
+    history-ideas)
+      local line
+      for line in 'history tool: The idea “Tall” is open now, and what you do next lands in it.' \
+        'history tool: failed, Say which idea. Main itself can be neither used nor put away.' \
+        'history tool: “Tall” is put away. The person can still look at it and use it. Open now: Main.' \
+        'history tool: “Low and wide” was used. Undo takes this back. Open now: Main.' 'history tool: failed, There is no step 99.' \
+        'history: 4 views, in Between the two, look: false, steps: Assistant, Assistant, you taken back, Assistant, you, you'; do
+        grep -Fxq "$line" "$log" || { echo "history: not said: $line"; return 1; }
+      done
+      ;;
     # Two values changed by words, taken back in one step, and a request that is more than values handed on.
     quick)
       grep -q '^quick: 100 and 2.8, one undo is as written and as written$' "$log" \
@@ -219,6 +240,17 @@ said() {
       ;;
     # An example that already is what was asked for, opened in place of the assistant's work.
     offer) grep -q '^offer: opened Twisted vase, nothing else goes on$' "$log" ;;
+    # A candlestick next to the dollhouse, in the room: a mistake changes nothing, it lands as one step, and nothing is in
+    # the way of anything.
+    room-beside)
+      grep '^beside: ' "$log" || true
+      grep -Eq '^beside: a mistake: failed, “Candlestick” does not build\. Line [0-9]+' "$log" \
+        && grep -Eq '^beside: next to it: “Candlestick” stands right of “Dollhouse”, 40 mm away\. It is 52 × 51\.[0-9]+ × 112 mm\.$' "$log" \
+        && grep -Fxq 'beside: after one undo: 1 and 1 files' "$log" \
+        && grep -Eq '^beside: another: “Second candlestick” stands left of “Dollhouse”, 20 mm away\.' "$log" \
+        && grep -Eq '^beside: moved: “Second candlestick” stands in front of “Candlestick”, 10 mm away\.' "$log" \
+        && grep -Fxq 'beside: at the end: 3 and 2 files' "$log"
+      ;;
     # Messages find their thread by its title, and one for nobody is told as lost.
     # The model said nothing at first, and in the second one never.
     threads-started) grep '^threads: ' "$log" || true; grep -Eq '^threads: answers: [2-9], by the app: 0, blank: 0$' "$log" ;;
@@ -276,10 +308,10 @@ said() {
       local zip="$out/debug-zip" inside
       rm -rf "$zip"
       unzip -q "$(xcrun simctl get_app_container "$device" "$bundle" data)/Documents/debug.zip" -d "$zip" || return 1
-      inside="$(cd "$zip"/* && find . -type f ! -name thumbnail.png | sed -E 's/[0-9A-F-]{36}/ID/' | LC_ALL=C sort | tr '\n' ' ')"
+      inside="$(cd "$zip"/* && find . -type f ! -name thumbnail.png | sed -E 's/[0-9A-F-]{36}/ID/; s/[0-9a-f]{64}/HASH/' | LC_ALL=C sort | tr '\n' ' ')"
       echo "zip holds: $inside"
-      [[ "$inside" == './about.json ./project/.agents/pictures/ID.jpg ./project/.agents/team.json ./project/.context/ID.txt ./project/.rev0/conversation.json ./project/.rev0/project.json ./project/.tau/parameters/main.scad.json ./project/main.scad ./project/tau.json ' ]] \
-        && grep -Fxq 'zip: Model files: 1; Parameters you changed: 1; Messages in the conversation: 4; Sessions, with their work: 1; Pictures the assistant saw: 1; Context you added: 1; Instructions: For this project' "$log" \
+      [[ "$inside" == './about.json ./project/.agents/pictures/ID.jpg ./project/.agents/team.json ./project/.context/ID.txt ./project/.rev0/conversation.json ./project/.rev0/project.json ./project/.scene/contents/HASH ./project/.scene/copy ./project/.scene/log ./project/.tau/parameters/main.scad.json ./project/main.scad ./project/tau.json ' ]] \
+        && grep -Fxq 'zip: Model files: 1; Parameters you changed: 1; Earlier and present versions of its files: 1; Messages in the conversation: 4; Sessions, with their work: 1; Pictures the assistant saw: 1; Context you added: 1; Instructions: For this project' "$log" \
         && grep -q '"77"' "$zip"/*/about.json && grep -Eq ': 77$' "$zip"/*/project/.tau/parameters/main.scad.json \
         && grep -q '(pinned)\\n(another project)\\nMake it wider' "$zip"/*/project/.agents/team.json \
         && ! grep -rq 'Ada' "$zip"
@@ -346,7 +378,7 @@ said() {
 }
 
 if wants phone; then
-  views light welcome projects preview sidebar examples examples-held examples-tapped model plain composer photos models effort kernels teams selection quick command away paused offer reply reply-parameters reply-conversation talk talk-working working working-parameters working-conversation working-typing working-waiting follow parameters parts conversation settings settings-usage settings-assistant settings-models settings-account settings-privacy settings-about settings-signatures project-general project-setup project-usage threads-usage permission credit no-credit refused licences threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved threads-working threads-paused "${downloads[@]}"
+  views light welcome projects preview sidebar examples examples-held examples-tapped model plain composer photos models effort kernels teams selection quick command away paused offer reply reply-parameters reply-conversation talk talk-working working working-parameters working-conversation working-typing working-waiting follow parameters parts conversation settings settings-usage settings-assistant settings-models settings-account settings-privacy settings-about settings-signatures project-general project-setup project-usage threads-usage threads-usage-list permission credit no-credit refused licences threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved threads-working threads-paused "${downloads[@]}"
   views light composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft threads-pictures threads-forwarded threads-previous
   views light threads-hop threads-started threads-silent threads-gathered threads-lost threads-steps threads-marks threads-search threads-failed threads-stopped threads-unfinished threads-news
   views light questions-open questions-answered questions-opened questions-agent questions-forwarded questions-passed questions-own
@@ -388,6 +420,9 @@ fi
 # A project picked up from the list, and its picture where the viewer takes over.
 if wants phone; then views light preview-list preview-landed tapped list-tapped turning leaving; fi
 if wants dark; then views dark preview-list preview-landed list-tapped turning; fi
+# The steps of a model and its ideas.
+if wants phone; then views light history history-look history-picture history-ideas things; fi
+if wants dark; then views dark history-look things; fi
 # The search, the filter and the picking of several on the page of projects.
 if wants phone; then views light projects-search projects-nothing projects-filter projects-pick; fi
 if wants dark; then views dark projects-search projects-pick; fi
@@ -422,6 +457,7 @@ if wants text; then
   views light styles
   views light formatting formatting-lists formatting-wide
   views light welcome projects examples model composer models quick command away offer reply-parameters talk-working working-conversation working-typing working-waiting follow parameters parts alone-parts conversation settings settings-usage project-setup threads-usage permission credit no-credit teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved "${downloads[@]}"
+  views light things history-look history-ideas
   views light composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft threads-pictures threads-forwarded threads-previous
   views light threads-started threads-silent threads-gathered threads-lost threads-steps threads-marks threads-search threads-failed threads-stopped threads-unfinished threads-news
   views light questions-open questions-answered questions-own
@@ -562,12 +598,14 @@ if wants room; then
   grep -q '^room: no floor: hangs' "$out/room-check-light.log" || failed=1
   stands 'restless floor' "$place" 100
   stands 'arm swung out' "$place" 100
+  stands 'candlestick beside' "$place" 100
+  grep -Fxq 'room: 2 things, and the arm moved 0 mm' "$out/room-check-light.log" || { echo 'In the room: the arm moved for the candlestick'; failed=1; }
   stands 'floor found 20 mm lower' "$east $((up - 20)) $south" 100
   stands 'anchor corrected by 10 mm' "$((east + 10)) $((up - 20)) $south" 100
   stands 'pinched with the size locked' "$((east + 10)) $((up - 20)) $south" 100
   stands 'hardly pinched' "$((east + 10)) $((up - 20)) $south" 100
   stands pinched "$((east + 10)) $((up - 20)) $south" 200
-  views light room room-entering room-left room-parameters room-parts room-house room-gliding room-glided
+  views light room room-entering room-left room-parameters room-parts room-house room-beside room-gliding room-glided
   # Stopped first: a simulator that shuts down takes the graphics away while RealityKit draws, then kills the app for
   # not answering and writes that down as a crash.
   xcrun simctl terminate "$device" "$bundle" || true
@@ -584,6 +622,7 @@ if wants ipad; then
   views light threads-started threads-silent threads-gathered threads-lost threads-steps threads-marks threads-search threads-failed threads-stopped threads-unfinished threads-news
   views light questions-open questions-answered questions-own
   views light projects-working list-tapped formatting formatting-wide
+  views light things history-ideas
   views dark projects sidebar
   # Beside another app: with room for one column, and as narrow as a phone.
   shape=678x900 prefix=ipad-678-

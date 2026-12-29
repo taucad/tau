@@ -13,7 +13,7 @@ struct ProjectSettings: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     #if DEBUG
-    @State private var tab = Demo.view.flatMap { Tab(rawValue: String($0.dropFirst("project-".count))) } ?? .general
+    @State private var tab = Demo.view.flatMap { Tab(rawValue: String($0.dropFirst("project-".count).prefix { $0 != "-" })) } ?? .general
     #else
     @State private var tab = Tab.general
     #endif
@@ -49,6 +49,9 @@ struct ProjectSettings: View {
                     }
                 }
                 .scrollDismissesKeyboard(.interactively)
+                #if DEBUG
+                .defaultScrollAnchor(Demo.view == "threads-usage-list" ? .bottom : nil)
+                #endif
                 .page("Project settings")
                 .closes { dismiss() }
             }
@@ -79,7 +82,7 @@ private struct ProjectPicture: View {
         .accessibilityHidden(true)
         .task(id: app.photos[project.id, default: 0]) {
             // The file is written when a project closes, so the open one is drawn as it is now.
-            if app.document?.id == project.id, let scene = app.document?.scene, let now = await app.renderer?.still(of: scene, size: 288) {
+            if app.document?.id == project.id, app.document?.isMain == true, let scene = app.document?.scene, let now = await app.renderer?.still(of: scene, size: 288) {
                 image = now
                 return
             }

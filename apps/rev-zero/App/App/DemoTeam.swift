@@ -458,7 +458,7 @@ enum DemoTeam {
             print("paused: \(paused), then \(resumed), then \(team.status(of: clasp))") // lint: allow read by CI
             open("Clasp")
         case "threads-list": app.showSessions()
-        case "threads-usage":
+        case "threads-usage", "threads-usage-list":
             guard let id = app.document?.id else { break }
             await Demo.tellUse(of: id, in: app)
             app.projectInSettings = app.project(id)

@@ -15,7 +15,7 @@ Ids are content addresses: `U : Id → Event` is the universe of every event tha
 two events. That is the model's form of the assumption that the hash has no collisions among the events of a
 project. A replica holds a finite set of ids (a list read up to membership).
 
-The theorems of this file are the laws the blueprint cites as H1–H45 (history; the number H37 is not used) and
+The theorems of this file are the laws the blueprint cites as H1–H46 (history; the number H37 is not used) and
 are stated for every universe and every set, so they hold for any number of devices, agents, branches and any
 order of arrival.
 -/
@@ -1968,12 +1968,14 @@ theorem back_unchanged_reads {allowed closed : Bool} {S B V : List Id}
 /-! ## Steps are named by the device -/
 
 /-- The step the device gives a change of `request` that lands on top of `S`: the step of the newest event of `S`
-when that event is a change of the same request, and the unused name `fresh` otherwise. So the changes of one
-request share a step exactly while nothing else lands between them, and the device needs to remember nothing to
-name a step. -/
+when that event is a change of the same request and every other event of `S` came before it, and the unused name
+`fresh` otherwise. So the changes of one request share a step exactly while nothing else lands between them, and
+the device needs to remember nothing to name a step. On one device the newest event always has every other one
+behind it. Where events arrive, one that was made beside the newest has not, and then a new step begins. -/
 def stepFor (S : List Id) (request fresh : Nat) : Nat :=
   match top U S with
-  | some n => if isChange U n && (U n).origin.request == request then (U n).origin.step else fresh
+  | some n =>
+    if isChange U n && (U n).origin.request == request && (heads U S).all (· == n) then (U n).origin.step else fresh
   | none => fresh
 
 /-- The steps of `S` are unbroken runs: between two events of one step, in the order, every event of `S` belongs
@@ -2010,7 +2012,7 @@ theorem runs_cons {S : List Id} (hR : Runs U S) {c : Id} {request fresh : Nat} (
         | some n =>
           rw [ht] at hs
           simp only at hs
-          cases hj : (isChange U n && (U n).origin.request == request) with
+          cases hj : (isChange U n && (U n).origin.request == request && (heads U S).all (· == n)) with
           | true =>
             simp only [hj, ↓reduceIte] at hs
             have hn := top_isTop U ht
@@ -2021,6 +2023,62 @@ theorem runs_cons {S : List Id} (hR : Runs U S) {c : Id} {request fresh : Nat} (
             simp only [hj, Bool.false_eq_true, ↓reduceIte] at hs
             exact absurd (hab.trans hs) (hf a haS)
       · exact hR a haS b hbS hab x hxS hax hxb
+
+/-- No step of `S` was made around another one: what follows one change of a step, and is followed by another, belongs
+to that step. This asks what each event followed and never which of two is later, so devices agree on it. -/
+def Whole (S : List Id) : Prop :=
+  ∀ a ∈ S, ∀ b ∈ S, (U a).origin.step = (U b).origin.step →
+    ∀ x ∈ S, Anc U a x → Anc U x b → (U x).origin.step = (U a).origin.step
+
+theorem whole_nil : Whole U [] := by
+  intro a ha; simp at ha
+
+/-- **H46 A step is not made around another one.** A change that follows what a device holds, and carries the step
+that `stepFor` gives there, keeps the steps whole, whatever has arrived. -/
+theorem whole_cons {S : List Id} (hV : Valid U S) (hW : Whole U S) {c : Id} {request fresh : Nat} (hc : c ∉ S)
+    (hp : ∀ p ∈ deps U c, p ∈ S) (hf : ∀ i ∈ S, (U i).origin.step ≠ fresh)
+    (hs : (U c).origin.step = stepFor U S request fresh) : Whole U (c :: S) := by
+  intro a ha b hb hab x hx hax hxb
+  rcases List.mem_cons.mp hb with hbc | hbS
+  · subst hbc
+    rcases List.mem_cons.mp hx with hxc | hxS
+    · rw [hxc, hab]
+    · have haS : a ∈ S := anc_mem U hV.closed hax hxS
+      unfold stepFor at hs
+      cases ht : top U S with
+      | none => rw [ht] at hs; exact absurd (hab.trans hs) (hf a haS)
+      | some n =>
+        rw [ht] at hs
+        simp only at hs
+        cases hj : (isChange U n && (U n).origin.request == request && (heads U S).all (· == n)) with
+        | false =>
+          simp only [hj, Bool.false_eq_true, ↓reduceIte] at hs
+          exact absurd (hab.trans hs) (hf a haS)
+        | true =>
+          simp only [hj, ↓reduceIte] at hs
+          simp only [Bool.and_eq_true, List.all_eq_true, beq_iff_eq] at hj
+          have hn := (top_isTop U ht).1
+          have below : ∀ p ∈ S, p = n ∨ Anc U p n := by
+            intro p hpS
+            obtain ⟨h, hh, hph⟩ := below_head U hV p hpS
+            rw [hj.2 h hh] at hph
+            exact hph
+          have hxn : x = n ∨ Anc U x n := below x hxS
+          rcases hxn with e | e
+          · rw [e, ← hs, hab]
+          · exact hW a haS n hn (hab.trans hs) x hxS hax e
+  · have hxS : x ∈ S := anc_mem U hV.closed hxb hbS
+    exact hW a (anc_mem U hV.closed hax hxS) b hbS hab x hxS hax hxb
+
+/-- **H46, arrival.** Two devices whose steps are whole have whole steps when either takes in what the other has. -/
+theorem whole_append {A B : List Id} (hA : Valid U A) (hB : Valid U B) (wA : Whole U A) (wB : Whole U B) :
+    Whole U (A ++ B) := by
+  intro a _ b hb hab x _ hax hxb
+  rcases List.mem_append.mp hb with h | h
+  · have hx := anc_mem U hA.closed hxb h
+    exact wA a (anc_mem U hA.closed hax hx) b h hab x hx hax hxb
+  · have hx := anc_mem U hB.closed hxb h
+    exact wB a (anc_mem U hB.closed hax hx) b h hab x hx hax hxb
 
 /-! ## Which step the Undo and Redo buttons pick
 
@@ -2489,6 +2547,9 @@ end Scene
 #print axioms Scene.back_unchanged_reads
 #print axioms Scene.runs_nil
 #print axioms Scene.runs_cons
+#print axioms Scene.whole_nil
+#print axioms Scene.whole_cons
+#print axioms Scene.whole_append
 #print axioms Scene.mem_visibleInScope
 #print axioms Scene.undoTargets_sub
 #print axioms Scene.undoTargets_visible

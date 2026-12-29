@@ -1,0 +1,118 @@
+//! The matrices of one cube of side 1. All cubes of a material are alike, so there is one for each material.
+
+use crate::rules;
+
+/// Where the sums are taken: two points along each edge, which is exact for what is summed here.
+fn points() -> impl Iterator<Item = [f64; 3]> {
+    let g = 1.0 / 3f64.sqrt();
+    (0..8).map(move |c| rules::corner(c).map(|s| if s == 1 { g } else { -g }))
+}
+
+/// How fast the share of corner `c` grows along x, y and z, at a place from -1 to 1.
+pub fn slope(c: usize, at: [f64; 3]) -> [f64; 3] {
+    let sign = rules::corner(c).map(|s| if s == 1 { 1.0 } else { -1.0 });
+    let part: [f64; 3] = std::array::from_fn(|x| 0.5 * (1.0 + sign[x] * at[x]));
+    [sign[0] * part[1] * part[2], part[0] * sign[1] * part[2], part[0] * part[1] * sign[2]]
+}
+
+/// The strain (xx, yy, zz, yz, zx, xy; the last three count both ways) when a corner with this slope moves along `axis`.
+pub fn strain(slope: [f64; 3], axis: usize) -> [f64; 6] {
+    let [x, y, z] = slope;
+    match axis {
+        0 => [x, 0.0, 0.0, 0.0, z, y],
+        1 => [0.0, y, 0.0, z, 0.0, x],
+        _ => [0.0, 0.0, z, y, x, 0.0],
+    }
+}
+
+/// Stiffness against bending and pulling, 24 by 24, for `stiffness` in the order of [`strain`].
+///
+/// Three inner modes for each direction (Wilson and Taylor) are worked out and removed again. Without them a cube
+/// cannot bend, and a wall one cube thick comes out a third too stiff.
+pub fn solid(stiffness: &[[f64; 6]; 6]) -> Vec<f64> {
+    const ALL: usize = 33;
+    let mut k = vec![[0.0; ALL]; ALL];
+    for p in points() {
+        let strains: [[f64; 6]; ALL] = std::array::from_fn(|i| {
+            if i < 24 {
+                strain(slope(i / 3, p), i % 3)
+            } else {
+                let mode = (i - 24) / 3;
+                strain(std::array::from_fn(|x| if x == mode { -4.0 * p[x] } else { 0.0 }), i % 3)
+            }
+        });
+        let stresses = strains.map(|e| times(stiffness, &e));
+        for (row, e) in k.iter_mut().zip(&strains) {
+            for (v, s) in row.iter_mut().zip(&stresses) {
+                *v += dot(e, s) / 8.0;
+            }
+        }
+    }
+    for q in (24..ALL).rev() {
+        let pivot = k[q];
+        for row in k.iter_mut().take(q) {
+            let f = row[q] / pivot[q];
+            for (v, p) in row.iter_mut().zip(&pivot).take(q) {
+                *v -= f * p;
+            }
+        }
+    }
+    // Rounding leaves it a hair off its mirror image.
+    (0..24 * 24).map(|i| 0.5 * (k[i / 24][i % 24] + k[i % 24][i / 24])).collect()
+}
+
+/// What passes between the corners, 8 by 8, for heat, charge, current, seepage and sound.
+pub fn flux(conductivity: &[[f64; 3]; 3]) -> Vec<f64> {
+    let mut k = vec![0.0; 64];
+    for p in points() {
+        let slopes: [[f64; 3]; 8] = std::array::from_fn(|c| slope(c, p));
+        for (i, v) in k.iter_mut().enumerate() {
+            *v += dot(&slopes[i / 8], &times(conductivity, &slopes[i % 8])) / 8.0;
+        }
+    }
+    k
+}
+
+/// The most that a matrix can give, measured by its own diagonal. A whole grid of cubes, however full each one is,
+/// can never give more than the most of its cubes, so this holds for the grid too and nothing has to be tried on it.
+///
+/// It is guessed from below by trying, and raised until elimination shows that nothing is above it. `None` when there
+/// is no such number, for a matrix that makes no sense.
+pub fn most(matrix: &[f64], n: usize) -> Option<f64> {
+    let mut v: Vec<f64> = (0..n).map(|i| 1.0 + ((i * 7919) % 101) as f64 / 50.0 * if i % 2 == 0 { 1.0 } else { -1.0 }).collect();
+    let mut most = 0.0;
+    for _ in 0..100 {
+        let w: Vec<f64> = (0..n).map(|i| dot(&matrix[i * n..][..n], &v) / matrix[i * n + i]).collect();
+        most = dot(&w, &w).sqrt();
+        v = w.iter().map(|x| x / most).collect();
+    }
+    // The last thousandth covers what single precision rounds away.
+    std::iter::successors(Some(most), |m| Some(m * 1.01)).take(400).find(|m| is_above(matrix, n, *m)).map(|m| m * 1.001)
+}
+
+/// Whether `most` times the diagonal, less the matrix, never gives anything negative: no pivot of its elimination is.
+fn is_above(matrix: &[f64], n: usize, most: f64) -> bool {
+    let mut m: Vec<f64> = (0..n * n).map(|i| if i / n == i % n { most * matrix[i] - matrix[i] } else { -matrix[i] }).collect();
+    for i in 0..n {
+        let pivot = m[i * n + i];
+        // Far above what rounding can do to it.
+        if pivot.is_nan() || pivot <= 1e-9 * matrix[i * n + i] {
+            return false;
+        }
+        for j in i + 1..n {
+            let f = m[j * n + i] / pivot;
+            for k in i..n {
+                m[j * n + k] -= f * m[i * n + k];
+            }
+        }
+    }
+    true
+}
+
+pub(crate) fn times<const N: usize>(matrix: &[[f64; N]; N], v: &[f64; N]) -> [f64; N] {
+    std::array::from_fn(|i| dot(&matrix[i], v))
+}
+
+pub(crate) fn dot(a: &[f64], b: &[f64]) -> f64 {
+    a.iter().zip(b).map(|(x, y)| x * y).sum()
+}

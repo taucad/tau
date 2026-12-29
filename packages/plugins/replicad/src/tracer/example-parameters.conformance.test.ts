@@ -4,8 +4,8 @@
  * What is wrong with the sliders of Tau's Replicad examples, found by running them.
  *
  * - **A hidden length**: a number in the source that is a length and does not say so. The example is built again with
- *   every length a tenth longer (lengths by `unitsOfTrace`, or by what the author says); every edge must then be a tenth
- *   longer and every part a tenth further out. When that fails, the trace names the bare numbers beside lengths.
+ *   every length twice as long (lengths by `unitsOfTrace`, or by what the author says); every edge must then be
+ *   twice as long and every part twice as far out. When that fails, the trace names the bare numbers beside lengths.
  * - **A slider that does nothing**: its name stands nowhere else in the source; or the trace never sees it, no switch of
  *   the model wakes it, and a build with another value gives the same shapes, colours and names.
  *
@@ -48,7 +48,8 @@ const readLedger = (): Record<string, Finding> =>
 const updating = process.env['EXAMPLE_PARAMETERS_UPDATE'] === '1';
 const only = process.env['EXAMPLE_PARAMETERS_ONLY']?.split(',').filter(Boolean);
 const entry = 'project/main.ts';
-const growth = 1.1;
+/** Twice, because a number doubles without rounding: a count such as `ceil(run / spacing)` then stays what it was. */
+const growth = 2;
 
 /** The parameters module as the kernel registers it, with every length longer and each number it was given noted. */
 const authoring = { growth: 1, given: new Set<number>() };
@@ -119,7 +120,7 @@ const partsOf = (returned: unknown): Readonly<{ parts: readonly Part[]; said: st
   return { parts, said };
 };
 
-/** How far a part is from the same part a tenth larger, as a share of the whole. */
+/** How far a part is from the same part twice as large, as a share of the whole. */
 const missOf = (before: Part, after: Part): number => {
   const size = Math.max(...before.box.map((value) => Math.abs(value))) * growth;
   const box = before.box.map((value, index) => Math.abs(after.box[index]! - value * growth) / size);
@@ -275,11 +276,11 @@ const examine = async (example: string): Promise<string[]> => {
         const off = misses.filter((miss) => miss > 1e-3).length;
         if (parts.length !== before.parts.length || off > 0) {
           found.push(
-            `With every length a tenth longer, ${off} of ${misses.length} parts do not grow by a tenth. ${why}`,
+            `With every length twice as long, ${off} of ${misses.length} parts are not twice as large. ${why}`,
           );
         }
       } catch (error) {
-        found.push(`It cannot be built with every length a tenth longer (${messageOf(error)}). ${why}`);
+        found.push(`It cannot be built with every length twice as long (${messageOf(error)}). ${why}`);
       }
     }
     return found;

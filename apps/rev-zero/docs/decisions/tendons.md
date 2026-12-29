@@ -8,10 +8,10 @@ Papers give how far a tendon runs from the middle of a joint, and not where its 
 
 Measured with MuJoCo 4.2, one joint at a time over the range that the source gives. A tendon has to run by its lever arm times the angle, within 10%:
 
-| What | Result |
-| --- | --- |
-| How far each tendon runs at each joint | 91 of 91 within 10%, the worst 9.9% |
-| Which joints move, and which way, when one tendon is pulled | as anatomy says for 36 of 36 |
+| What                                                        | Result                              |
+| ----------------------------------------------------------- | ----------------------------------- |
+| How far each tendon runs at each joint                      | 91 of 91 within 10%, the worst 9.9% |
+| Which joints move, and which way, when one tendon is pulled | as anatomy says for 36 of 36        |
 
 Sources: bones from Buryanov and Kotiuk 2010; the index finger's lever arms from Lee and others 2014, after An 1983, and the other fingers scaled from it, as Mirakhorlo and others 2018 found the same curves in all four; the wrist from Garland and others 2018; forces from Holzbaur and others 2005; the stiffness of tendon, 660 MPa, from Weber and others 2015.
 

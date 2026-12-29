@@ -29,7 +29,7 @@ struct ModelView: ViewOfSystem {
 
     #if os(iOS)
     func makeUIView(context: Context) -> ModelCanvas { make() }
-    private func update(_ canvas: ModelCanvas) { update(canvas) }
+    func updateUIView(_ canvas: ModelCanvas, context: Context) { update(canvas) }
     static func dismantleUIView(_ canvas: ModelCanvas, coordinator: ()) { canvas.stop() }
     #else
     func makeNSView(context: Context) -> ModelCanvas { make() }
@@ -54,7 +54,7 @@ struct ModelView: ViewOfSystem {
         return canvas
     }
 
-    func updateUIView(_ canvas: ModelCanvas, context: Context) {
+    private func update(_ canvas: ModelCanvas) {
         canvas.isAway = isAway
         guard !isAway else { return }
         canvas.isPictured = isPictured && !isCalm

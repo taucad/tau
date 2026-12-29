@@ -26,6 +26,7 @@ final class PhotoTray {
     }
 }
 
+#if os(iOS)
 /// The person's photos under the words, where the keyboard was. Pulled up, they fill the screen up to its top row.
 ///
 /// The picker runs outside the app, which sees only what is chosen. It takes no touch while its opacity is less than full,
@@ -155,7 +156,6 @@ struct PhotoDrawer: View {
     }
 }
 
-#if os(iOS)
 /// Takes hold of the drawer.
 // CUSTOM: the photos are another process, and a touch goes through to them wherever nothing is drawn above. So this draws
 // the drawer's own colour over all of its area, too thin to see.
@@ -197,5 +197,10 @@ private struct Grip: UIViewRepresentable {
 
         @objc func tap() { action(.tapped) }
     }
+}
+#else
+/// A Mac has the system's own panel for photos, which covers nothing.
+enum PhotoDrawer {
+    static func low(in window: CGSize) -> CGFloat { 0 }
 }
 #endif

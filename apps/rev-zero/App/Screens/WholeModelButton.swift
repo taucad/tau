@@ -290,7 +290,7 @@ struct Departure: UIViewControllerRepresentable {
 #else
 /// Beside a panel that stands still nothing has to travel.
 final class WayBack {
-    let bar = (), panel = ()
+    let bar: Void = (), panel: Void = ()
     let isFlying = false
     func land() {}
 }

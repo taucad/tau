@@ -1,0 +1,432 @@
+{
+  "analyses": [
+    {
+      "id": "F1",
+      "group": "Strength",
+      "name": "Stress and bending under a load",
+      "example": null,
+      "source": "Bending of a beam, and stress beside a hole in a plate",
+      "band": 0.05,
+      "waits": "Strength"
+    },
+    {
+      "id": "F2",
+      "group": "Strength",
+      "name": "The load at which it bends for good or breaks",
+      "example": null,
+      "source": "Formula for a beam",
+      "band": 0.15,
+      "waits": "Strength"
+    },
+    {
+      "id": "F3",
+      "group": "Strength",
+      "name": "Many loads at once, and the worst mix of them",
+      "example": null,
+      "source": "Each mix solved afresh",
+      "band": 0.001,
+      "waits": "Strength"
+    },
+    {
+      "id": "F4",
+      "group": "Strength",
+      "name": "Buckling",
+      "example": null,
+      "source": "Euler’s formula",
+      "band": 0.03,
+      "waits": "Tones and buckling"
+    },
+    {
+      "id": "F5",
+      "group": "Strength",
+      "name": "Fatigue: how many times it may be loaded",
+      "example": null,
+      "source": "Basquin’s law",
+      "band": 0.01,
+      "waits": "Strength"
+    },
+    {
+      "id": "F6",
+      "group": "Strength",
+      "name": "Pressure inside",
+      "example": null,
+      "source": "Lamé’s formula for a thick wall",
+      "band": 0.05,
+      "waits": "Strength"
+    },
+    {
+      "id": "F7",
+      "group": "Strength",
+      "name": "Spinning, gravity and being accelerated",
+      "example": null,
+      "source": "Formula for a spinning disc",
+      "band": 0.05,
+      "waits": "Strength"
+    },
+    {
+      "id": "F8",
+      "group": "Strength",
+      "name": "Printed parts, weaker between their layers",
+      "example": null,
+      "source": "Formula for each direction",
+      "band": 0.05,
+      "waits": "Strength"
+    },
+    {
+      "id": "F9",
+      "group": "Strength",
+      "name": "Rubber that stretches far",
+      "example": null,
+      "source": "A published case, to be chosen",
+      "band": 0.1,
+      "waits": "A second engine"
+    },
+    {
+      "id": "H1",
+      "group": "Heat",
+      "name": "Steady heat, with air on the outside",
+      "example": "heat-sink",
+      "source": "Formula for a straight fin whose end is cooled too",
+      "band": 0.03,
+      "measured": 8.937,
+      "known": 8.939,
+      "unit": "W",
+      "shows": [
+        {
+          "study": "The chip at 8 W",
+          "finding": "hottest",
+          "value": 49.51,
+          "unit": "°C"
+        },
+        {
+          "study": "The chip at 8 W",
+          "finding": "coldest",
+          "value": 47.24,
+          "unit": "°C"
+        },
+        {
+          "study": "The chip at 8 W",
+          "finding": "gives_off",
+          "value": 8.0,
+          "unit": "W"
+        }
+      ]
+    },
+    {
+      "id": "H2",
+      "group": "Heat",
+      "name": "Warming up and cooling down",
+      "example": "tea-mug",
+      "source": "Newton’s law of cooling, for a small block of metal",
+      "band": 0.03,
+      "measured": 41.75,
+      "known": 41.26,
+      "unit": "K",
+      "shows": [
+        {
+          "study": "Tea after twenty minutes",
+          "finding": "hottest",
+          "value": 60.53,
+          "unit": "°C"
+        },
+        {
+          "study": "Tea after twenty minutes",
+          "finding": "coldest",
+          "value": 30.86,
+          "unit": "°C"
+        },
+        {
+          "study": "Tea after twenty minutes",
+          "finding": "gives_off",
+          "value": 21.57,
+          "unit": "W"
+        }
+      ]
+    },
+    {
+      "id": "H3",
+      "group": "Heat",
+      "name": "Stress from heat",
+      "example": null,
+      "source": "Formula for a bar held at both ends",
+      "band": 0.03,
+      "waits": "Strength"
+    },
+    {
+      "id": "H4",
+      "group": "Heat",
+      "name": "Air that rises and carries heat",
+      "example": null,
+      "source": "Air in a square room, G. de Vahl Davis, 1983",
+      "band": 0.05,
+      "waits": "Flow"
+    },
+    {
+      "id": "H5",
+      "group": "Heat",
+      "name": "Heat radiation",
+      "example": "stove-shield",
+      "source": "View factor of two square plates, and the law of Stefan and Boltzmann",
+      "band": 0.05,
+      "measured": 156.0,
+      "known": 156.1,
+      "unit": "K",
+      "shows": [
+        {
+          "study": "Behind a hot stove",
+          "finding": "hottest",
+          "value": 300.0,
+          "unit": "°C"
+        },
+        {
+          "study": "Behind a hot stove",
+          "finding": "coldest",
+          "value": 22.68,
+          "unit": "°C"
+        },
+        {
+          "study": "Behind a hot stove",
+          "finding": "gives_off",
+          "value": 1971.0,
+          "unit": "W"
+        }
+      ]
+    },
+    {
+      "id": "H6",
+      "group": "Heat",
+      "name": "Melting and freezing",
+      "example": "ice-tray",
+      "source": "Stefan’s formula for a front of ice",
+      "band": 0.05,
+      "measured": 12.47,
+      "known": 12.39,
+      "unit": "mm",
+      "shows": [
+        {
+          "study": "Ice after two hours",
+          "finding": "hottest",
+          "value": 0.01847,
+          "unit": "°C"
+        },
+        {
+          "study": "Ice after two hours",
+          "finding": "coldest",
+          "value": -1.401,
+          "unit": "°C"
+        },
+        {
+          "study": "Ice after two hours",
+          "finding": "gives_off",
+          "value": 5.283,
+          "unit": "W"
+        },
+        {
+          "study": "Ice after two hours",
+          "finding": "frozen",
+          "value": 0.7875,
+          "unit": "×"
+        }
+      ]
+    },
+    {
+      "id": "V1",
+      "group": "Vibration and sound",
+      "name": "How it rings",
+      "example": null,
+      "source": "Formula for a beam",
+      "band": 0.02,
+      "waits": "Tones and buckling"
+    },
+    {
+      "id": "V2",
+      "group": "Vibration and sound",
+      "name": "How strongly it shakes",
+      "example": null,
+      "source": "Formula for one mass on one spring",
+      "band": 0.05,
+      "waits": "Tones and buckling"
+    },
+    {
+      "id": "V3",
+      "group": "Vibration and sound",
+      "name": "A drop or a knock",
+      "example": null,
+      "source": "Formula for a shock in the form of half a wave",
+      "band": 0.15,
+      "waits": "Tones and buckling"
+    },
+    {
+      "id": "V4",
+      "group": "Vibration and sound",
+      "name": "The tones of a room or a hollow",
+      "example": null,
+      "source": "Formulas for a box and a pipe",
+      "band": 0.02,
+      "waits": "Tones and buckling"
+    },
+    {
+      "id": "Q1",
+      "group": "Flow",
+      "name": "Flow through something, and the pressure it costs",
+      "example": null,
+      "source": "Law of Hagen and Poiseuille for a round pipe",
+      "band": 0.03,
+      "waits": "Flow"
+    },
+    {
+      "id": "Q2",
+      "group": "Flow",
+      "name": "Flow round something: drag and lift",
+      "example": null,
+      "source": "M. Schäfer and S. Turek, 1996, case 2D-1",
+      "band": 0.05,
+      "waits": "Flow"
+    },
+    {
+      "id": "Q3",
+      "group": "Flow",
+      "name": "Whirls that shake",
+      "example": null,
+      "source": "M. Schäfer and S. Turek, 1996, case 2D-2",
+      "band": 0.05,
+      "waits": "Flow"
+    },
+    {
+      "id": "Q4",
+      "group": "Flow",
+      "name": "Fast flow with many small whirls",
+      "example": null,
+      "source": "Measured drag of a box, S. F. Hoerner",
+      "band": 0.2,
+      "waits": "Flow"
+    },
+    {
+      "id": "Q5",
+      "group": "Flow",
+      "name": "Water with a surface",
+      "example": null,
+      "source": "Measured collapse of a column of water",
+      "band": 0.1,
+      "waits": "Flow"
+    },
+    {
+      "id": "Q7",
+      "group": "Flow",
+      "name": "Propellers",
+      "example": null,
+      "source": "Measured propellers, University of Illinois",
+      "band": 0.15,
+      "waits": "Flow"
+    },
+    {
+      "id": "Q6",
+      "group": "Flow",
+      "name": "Seeping through sand, foam or a filter",
+      "example": "plant-pot",
+      "source": "Darcy’s law",
+      "band": 0.03,
+      "measured": 93.88,
+      "known": 93.75,
+      "unit": "Pa",
+      "shows": [
+        {
+          "study": "Watering the cactus",
+          "finding": "pressure_loss",
+          "value": 475.7,
+          "unit": "Pa"
+        }
+      ]
+    },
+    {
+      "id": "E1",
+      "group": "Electricity and magnetism",
+      "name": "Charge, capacity and breakdown",
+      "example": null,
+      "source": "Formula for a coaxial cable",
+      "band": 0.03,
+      "waits": "Electricity"
+    },
+    {
+      "id": "E2",
+      "group": "Electricity and magnetism",
+      "name": "Current through a solid, and the heat of it",
+      "example": null,
+      "source": "Formula for a bar with a step",
+      "band": 0.03,
+      "waits": "Electricity"
+    },
+    {
+      "id": "E3",
+      "group": "Electricity and magnetism",
+      "name": "Magnets and coils at rest",
+      "example": null,
+      "source": "Formula for the field on the axis of a disc magnet",
+      "band": 0.05,
+      "waits": "Electricity"
+    },
+    {
+      "id": "E4",
+      "group": "Electricity and magnetism",
+      "name": "Circuits over time",
+      "example": null,
+      "source": "Formula for a capacitor that charges",
+      "band": 0.02,
+      "waits": "Electricity"
+    },
+    {
+      "id": "E5",
+      "group": "Electricity and magnetism",
+      "name": "Antennas and radio",
+      "example": null,
+      "source": "A published case, to be chosen",
+      "band": 0.1,
+      "waits": "A second engine"
+    },
+    {
+      "id": "B1",
+      "group": "Making it",
+      "name": "The least material that still holds",
+      "example": null,
+      "source": "A published case, to be chosen",
+      "band": 0.05,
+      "waits": "Lighter shapes"
+    },
+    {
+      "id": "B2",
+      "group": "Making it",
+      "name": "What a size does to the result, and the best size",
+      "example": null,
+      "source": "The difference of two solves",
+      "band": 0.05,
+      "waits": "Lighter shapes"
+    },
+    {
+      "id": "B3",
+      "group": "Making it",
+      "name": "Warping that printing leaves",
+      "example": null,
+      "source": "Formula for a strip in layers",
+      "band": 0.2,
+      "waits": "Lighter shapes"
+    },
+    {
+      "id": "B4",
+      "group": "Making it",
+      "name": "Tolerances: how often it will fit",
+      "example": null,
+      "source": "Normal distribution",
+      "band": 0.02,
+      "waits": "Lighter shapes"
+    },
+    {
+      "id": "B5",
+      "group": "Making it",
+      "name": "Balance, floating and tipping",
+      "example": null,
+      "source": "Law of Archimedes",
+      "band": 0.01,
+      "waits": "Lighter shapes"
+    }
+  ]
+}

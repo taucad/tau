@@ -47,3 +47,9 @@ A fine grid can need more memory than an app is given. `within` goes from coarse
 ## Known limits
 
 Stress is given in the middle of a cube, and beside a hole eight cubes across it comes out a quarter too low (12% when carried on to the edge). A curved surface cannot be held at an exact temperature or place yet, only through a film; the values of the nodes nearest to it can. The runner here keeps all its cores busy only when the part is several cubes thick along z.
+
+## D409: One list has every kind of analysis, and a check measures it the way the app asks
+
+`content/analyses.json` names every kind in the charter, what is known of it, its band, and what was measured. `core/examples/analyses` measures it, and fails when the list says something else. So whatever shows the list cannot promise more than was measured, and a kind that is missing says what it waits for.
+
+The question goes through the engine that draws, the study's JSON and the desk, because a check of the solver alone would not see a unit lost on the way. The lanes' own checks stay: they say where a fault is, this one says that there is one. The rule for passing is the one of the [examples of physics](physics-examples.md), which is proved.

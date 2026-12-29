@@ -36,8 +36,8 @@ unsafe impl GlobalAlloc for Counted {
 static MEMORY: Counted = Counted;
 
 const STEEL: (f64, f64) = (210e9, 0.3);
-/// By how much a hole a fifth as wide as its plate raises the stress (Howland, 1930; lane N13 checks the source).
-const HOLE: f64 = 157.0 / 50.0;
+/// By how much the hole raises the stress in this plate, which is twice as long as it is wide (`docs/analyses.md`).
+const HOLE: f64 = 3.156;
 
 /// A flat outline pulled up along z, with holes: every ring runs with the solid on its left.
 fn block(rings: &[Vec<[f64; 2]>], caps: &[[usize; 3]], height: f64) -> Mesh {

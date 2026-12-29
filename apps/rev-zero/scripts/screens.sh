@@ -327,6 +327,15 @@ said() {
       ;;
     # The parameters open while the assistant works.
     working-parameters) grep -q '^working: true, over the model: parameters$' "$log" ;;
+    # Stop puts every part back, a change starts it again, and sixteen trials leave nothing behind.
+    trial-stopped)
+      grep '^trial: ' "$log" || true
+      grep -Fxq 'trial: it came to rest, and after Stop every part is back' "$log" \
+        && grep -Fxq 'trial: after a change it starts again' "$log" \
+        && grep -Fxq 'trial: kept as one step: true, one undo: true' "$log" \
+        && grep -Eq '^trial: 16 trials, memory flat: true' "$log"
+      ;;
+    trial-pulled) grep -Fxq 'trial: a finger holds a part' "$log" ;;
     # Half a file takes neither the parameters nor their values away.
     arm-broken)
       grep '^broken: ' "$log" || true
@@ -415,7 +424,7 @@ if wants phone; then
   views light working-list
 fi
 if wants work; then
-  views light assembly assembly-parameters assembly-parts assembly-copies assembly-shared alone alone-parts alone-copy alone-script engine-parts chess-parts chess-copies chess-steps quadcopter-parts arm arm-moved arm-parameters arm-broken arm-hand box box-shared vase-shared link link-refused link-private repository
+  views light assembly assembly-parameters assembly-parts assembly-copies assembly-shared alone alone-parts alone-copy alone-script engine-parts chess-parts chess-copies chess-steps quadcopter-parts arm arm-moved arm-parameters arm-broken arm-hand trial trial-pulled trial-stopped box box-shared vase-shared link link-refused link-private repository
   # Copies of a part are one row with their number, from an assembly and from a script.
   grep -Fq 'Parts: Cap × 2, Bolt × 8, Housing, Core.' "$out/assembly-parts-light.log" || failed=1
   grep -Fq 'demo ready: engine-parts Piston × 8 selected' "$out/engine-parts-light.log" || failed=1

@@ -22,6 +22,8 @@ nonisolated struct TalkPart: Identifiable {
         case forwarded(Forwarded)
         /// What passed between sessions, in one line.
         case messages([Passed])
+        /// The same on an arc under the message that sent them.
+        case sent([Passed])
         case work(WorkLog)
         /// The list of tasks of a session. `isMoving` while it is at work on them.
         case tasks([SessionTask], isMoving: Bool)
@@ -53,7 +55,7 @@ nonisolated struct TalkPart: Identifiable {
     var piece: TalkPiece {
         switch content {
         case .words, .answer, .pictures, .pictureCount, .waiting: isPersons ? .person : .answer
-        case .sessions, .started, .forwarded: .sessions
+        case .sessions, .started, .forwarded, .sent: .sessions
         case .messages, .work, .note: .line
         case .now, .question, .tasks: .card
         }
@@ -63,7 +65,7 @@ nonisolated struct TalkPart: Identifiable {
     /// the names of sessions. A new kind of part has to be put on one side or the other here.
     var line: TalkLine? {
         switch content {
-        case .messages: .messages
+        case .messages, .sent: .messages
         case .work: .work
         case .now: .now
         case .note: .note
@@ -163,6 +165,20 @@ extension [TalkPart] {
     /// Without the lines that have no place in this conversation. `isLed` when sessions share its work.
     func shown(isLed: Bool) -> [TalkPart] {
         filter { part in part.line.map { lineForm(line: $0, isLed: isLed) != .nothing } ?? true }
+    }
+
+    /// What a message sent to sessions hangs on an arc under it, as what it rests on stands on one over it. A line stays where
+    /// something came in, or where there is no message of its own right above it.
+    var withArcs: [TalkPart] {
+        indices.map { place in
+            let part = self[place]
+            guard place > 0, case .messages(let passed) = part.content, passed.allSatisfy(\.isSent) else { return part }
+            let above = self[place - 1]
+            // Before an answer has words, what was sent belongs to what the person asked.
+            let isIts = above.id.message == part.id.message || part.id.message == TalkPart.live && above.isPersons
+            guard isIts, above.piece != .sessions, above.piece != .line else { return part }
+            return TalkPart(id: .init(message: above.id.message, place: part.id.place), content: .sent(passed), isPersons: above.isPersons)
+        }
     }
 
     /// What passed between sessions one after the other is one line.

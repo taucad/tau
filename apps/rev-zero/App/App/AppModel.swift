@@ -75,7 +75,7 @@ final class AppModel {
     /// The button that leads back from parts shown alone, on its way between the bar and the panel.
     let wayBack = WayBack()
     /// The page of the project's sessions is open: beside the model, or as a screen of its own where there is no room for
-    /// that. An open session lies on top of it.
+    /// that. An open session has its place.
     var showsSessions = false
     /// The session that is open, after those it was started by.
     var path: [TeamMember] = []
@@ -160,6 +160,10 @@ final class AppModel {
     }
     var showsGrid = UserDefaults.standard.object(forKey: "grid") as? Bool ?? true {
         didSet { UserDefaults.standard.set(showsGrid, forKey: "grid") }
+    }
+    /// What the person adds to the light on a model in the room, in powers of two. It counts only while Debugging is on.
+    var roomBrightness = UserDefaults.standard.double(forKey: "roomBrightness") {
+        didSet { UserDefaults.standard.set(roomBrightness, forKey: "roomBrightness") }
     }
     private(set) var flags = FeatureFlag.kept {
         didSet { FeatureFlag.kept = flags }
@@ -1260,7 +1264,7 @@ final class AppModel {
     /// Open a session on top of those it was started by, so that the way back leads up through them.
     func open(_ session: TeamMember) {
         path = agent.team?.path(to: session) ?? [session]
-        // The page of all of them lies beneath, so that the way back leads to the others.
+        // Beside the model "All threads" leads to the page of them. As screens the page is not beneath (`sessionScreens`).
         showsSessions = true
         drawer = nil
     }
@@ -1311,7 +1315,7 @@ final class AppModel {
             lines.append("The person has the project “\(document.project.name)” open and sees \(view).")
             if let session = self.session { lines.append("The \((agent.team?.word ?? .session).one) “\(session.title)” is open beside it.") }
             if let idea = document.idea { lines.append("This is an idea of theirs, “\(idea)”, beside the main model. What you change is changed in the idea alone.") }
-            if isInRoom { lines.append("The model stands in their room, seen through the camera.") }
+            if isInRoom { lines.append("The model stands in their room, seen through the camera.\(flags.contains(.debugging) ? " A slider over the picture sets how bright it is lit, which only they can move." : "")") }
             if !showsLines { lines.append("They have turned the lines on its edges off.") }
             if !showsGrid { lines.append("They have turned the grid under it off.") }
             lines.append(document.summary(withSource: !isLeading))

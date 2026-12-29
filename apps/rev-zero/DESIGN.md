@@ -346,7 +346,7 @@ Work that was left open when the app was closed is "Paused" in the bar, with Go 
 
 Names on one arc belong together, so 8 points lie between them (`SESSIONS_BETWEEN`), and the line beside them is one line without marks where the rows meet. Each name can be tapped over the whole width, 28 points high, which is the least that Apple allows.
 
-- The page of all sessions lies between the project and one session, on every way there. The way back leads from a session to the page, and from the page to where the person was. On a wide screen it stands beside the model, and at the left while a session is open. A jump past some of these pages, such as from the conversation to a worker of a thread, is one slide, and the way back still leads through each of them.
+- The way back from a session leads straight to the project's conversation, or to where else the person was, and never to the page of all sessions (D249). The page is a place to choose from: a session opened there takes its place. A session that another one started lies on top of that one. A jump past it, such as from the conversation to a worker of a thread, is one slide, and the way back still leads through the thread. On a wide screen the page stands beside the model, and at the left while a session is open.
 - It has a heading for each mark, and a session is under the one of its most unresolved part. A dot says that there is something new. What is resolved is folded, and so is what the project remembers, because the sessions need it more often than the person does.
 - No screen shows what a tool was given. Each tool has its words in `words(for:)`, or the app does not build, and a tap leads to the session or unfolds what was said.
 
@@ -390,6 +390,7 @@ In CI every photographed conversation is measured on screen, and the job fails w
 - The room is another view of the same project, not another mode. The composer, parameters, parts and conversation are all there and work alike.
 - The object stays where it was put. It moves only when a person moves it.
 - It should look as though it stands there: right size, right light, a shadow where it touches.
+- It is lit from where the room's light comes, and always bright enough to see its colours, in a dim room too.
 - Controls are few, dark and clear of the edges. The picture is the screen.
 - There are no instructions over the picture. When the camera cannot see, the title says so in a few words.
 

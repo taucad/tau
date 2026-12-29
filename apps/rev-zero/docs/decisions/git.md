@@ -21,3 +21,11 @@ Tau gives the phone a token for the one repository and for reading or writing on
 ## The page is behind the feature flag GitHub until it has been used with a real account
 
 Archived repositories, and those the person may only read, can be opened, and changes to them stay on the device.
+
+## D315: Where something new is likely, a project's newest version comes with the first answer
+
+Getting it took two requests: what the newest version is, and then that version. Tau's server also takes the branch by its name (`want-ref refs/heads/main`) and answers with the version and what this device lacks in one. Rev0 asks so in two cases: when a project of another device is opened for the first time, and after the cloud refused a version, which means that it has a newer one.
+
+Everywhere else it still asks for the newest version first. Most of the time there is nothing new, and `tau-api` answers that question by itself, without waking the Git server.
+
+A server that does not know the request, or any other failure, leads back to the two requests. Nothing is kept of an answer that is not whole, as before.

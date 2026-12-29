@@ -91,7 +91,11 @@ const mutants: ReadonlyArray<readonly [drift: string, find: string, replace: str
   ['an empty artifact', 'else if f.files == 0 then .empty', 'else if false then .empty'],
   ['an artifact shows a pointer for a file', 'else if f.elsewhere then .elsewhere', 'else if false then .elsewhere'],
   ['artifacts without end', 'else if f.isNew && f.heldLimit ≤ f.held then .full', 'else if false then .full'],
-  ['a link is not taken back', 'if share then if shared then .keep else .make else .drop', 'if shared then .keep else .make'],
+  [
+    'a link is not taken back',
+    'if share then if shared then .keep else .make else .drop',
+    'if shared then .keep else .make',
+  ],
   ['a private artifact is shown', 'member || shared && keyMatches', 'member || keyMatches'],
   ['any key opens', 'member || shared && keyMatches', 'member || shared'],
   ['a member is asked for a key', 'member || shared && keyMatches', 'shared && keyMatches'],

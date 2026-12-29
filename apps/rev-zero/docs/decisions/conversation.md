@@ -65,7 +65,6 @@ The assistant names a session inside its sentence as `[the lid](#3)`, in words t
 
 **Differs from the Claude app**
 
-- The label of a session has no speech bubble before its name. The shape says enough, and the picture would be a part of it that cannot be tapped.
 - The other session is named, and a tap on its name goes there. "Another thread" says less.
 - A message that stands alone in the drawer is open at once.
 - Pictures change their size by a few points so that a row never looks complete when it is not.
@@ -142,3 +141,11 @@ The owner asked for the state of the most unresolved task beside a thread's name
 **Started threads stand over the answer.** It tells what they are for, so they come first, as in the Claude app. They keep that place while the answer is still to come.
 
 **A message that does not arrive says so.** The assistant wrote to a thread by a number that no longer led anywhere, and the screen said "Wrote to the one that started it". A finished thread by now keeps its old numbers and goes on when it is written to. Now a title is understood too, the assistant is told whom it can write to so that it sends the words again, and the person reads "1 message did not arrive" unless they did arrive on the next try.
+
+## D246: The name of a session in an answer is teal, with a speech bubble
+
+The owner asked for it, after the Claude app. The label was grey in black words, so it looked like emphasis more than like something to open. It had no speech bubble because a picture among words is no part of their link (D230). Now the bubble is drawn over spaces that belong to the link, so a tap on it opens the session too.
+
+The label has the teal of the person's bubble, and its words a darker one, or a lighter one on dark. The core checks when it is compiled that they can be read (`LINK` in `core/src/protocol/style.rs`). The names on an arc over an answer stay plain, as the owner asked before.
+
+For consistency the session that asks a question has the same label on the card, and a link to somewhere else has the same teal with a line under it. The ticks of the task list stay blue (D208).

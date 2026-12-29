@@ -75,28 +75,31 @@ private struct SaidCode: View {
     }
 }
 
-/// Words that run on. A session that is named in them is a small label, and a tap on it opens the session.
+/// Words that run on. A session that is named in them is a small teal label with a speech bubble, and a tap
+/// on it opens the session.
 struct SaidLine: View {
     let words: AttributedString
     @Environment(\.sessions) private var sessions
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
-        let said = self.said
+        let ink = Styles.link(contrast)
+        let said = self.said(ink)
         let pieces = said.runs[\.link].map { (link: $0.0, words: AttributedString(said[$0.1])) }
         if pieces.contains(where: { $0.link?.session != nil }) {
             pieces.reduce(Text(verbatim: "")) { text, piece in
                 guard let link = piece.link, link.session != nil else { return Text("\(text)\(Text(piece.words))") }
-                return Text("\(text)\(Self.name(piece.words, link).customAttribute(SessionName()))")
+                return Text("\(text)\(SessionLabel.text(piece.words, link, ink))")
             }
-            .textRenderer(SessionLabels())
+            .textRenderer(SessionLabels(ink: ink))
         } else {
             Text(said)
         }
     }
 
     /// What names no session of this project is left as plain words, so that nothing looks as if it could be opened when it
-    /// cannot. A link to somewhere else has a line under it: its ink is that of the words.
-    private var said: AttributedString {
+    /// cannot. A link to somewhere else has the same teal, and a line under it instead of a label.
+    private func said(_ ink: Color) -> AttributedString {
         var said = words
         for (link, place) in words.runs[\.link] {
             guard let link else { continue }
@@ -104,19 +107,33 @@ struct SaidLine: View {
                 if id != 0, sessions?.session(numbered: id) == nil { said[place].link = nil }
             } else {
                 said[place].swiftUI.underlineStyle = .single
+                said[place].swiftUI.foregroundColor = ink
             }
         }
         return said
     }
+}
 
-    /// The room at both ends of the label is a space that never breaks, so it belongs to the words and cannot lie over what
-    /// stands beside it.
-    private static func name(_ words: AttributedString, _ link: URL) -> Text {
-        var air = AttributedString("\u{2005}\u{2060}")
-        air.link = link
-        var end = AttributedString("\u{2060}\u{2005}")
-        end.link = link
-        return Text(air + words + end)
+/// The name of a session alone, on what opens it, in the look it has in a sentence.
+struct SessionLabel: View {
+    let title: String
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    var body: some View {
+        let ink = Styles.link(contrast)
+        Self.text(AttributedString(title), nil, ink).textRenderer(SessionLabels(ink: ink))
+    }
+
+    /// The room at both ends of the label and that of its sign are spaces that never break, so they belong to the link: a tap
+    /// on the sign opens the session too, and nothing lies over what stands beside the label.
+    fileprivate static func text(_ words: AttributedString, _ link: URL?, _ ink: Color) -> Text {
+        func part(_ words: AttributedString, _ part: SessionName.Part) -> Text {
+            var words = words
+            words.link = link
+            words.swiftUI.foregroundColor = ink
+            return Text(words).customAttribute(SessionName(part: part))
+        }
+        return Text("\(part(AttributedString(SessionName.start), .start))\(part(words, .words))\(part(AttributedString(SessionName.end), .end))")
     }
 }
 
@@ -125,30 +142,55 @@ nonisolated extension URL {
     var session: UInt32? { scheme == nil ? fragment().flatMap { UInt32($0) } : nil }
 }
 
-/// Marks the words that name a session.
-private nonisolated struct SessionName: TextAttribute {}
+/// Marks the words that name a session, and the room before and after them.
+nonisolated struct SessionName: TextAttribute {
+    enum Part { case start, words, end }
 
-/// Draws a shape behind the names of sessions.
-// CUSTOM: the system puts only a square behind words.
+    let part: Part
+
+    /// Half the size of the words is free, and then comes the room of the sign with the distance to the name: the whole size
+    /// and a sixth.
+    static let start = "\u{2002}\u{2060}\u{2003}\u{2060}\u{2006}\u{2060}"
+    static let end = "\u{2060}\u{2002}\u{2060}"
+}
+
+/// Draws a shape behind the names of sessions, and a speech bubble before each.
+// CUSTOM: the system puts only a square behind words, and a symbol among them is no part of their link.
 private nonisolated struct SessionLabels: TextRenderer {
+    let ink: Color
+    /// Where a name goes on in another line, its label reaches this far past the letters. It is not told to the system as
+    /// `displayPadding`, which makes the words narrower when they are measured than when they are drawn: at some widths an
+    /// empty line then stood below them.
+    private let overhang: CGFloat = 4
+
     func draw(layout: Text.Layout, in context: inout GraphicsContext) {
         for line in layout {
-            var label: CGRect?
+            var label: [(part: SessionName.Part, place: CGRect)] = []
             for run in line {
-                if run[SessionName.self] != nil {
-                    let part = run.typographicBounds.rect
-                    label = label?.union(part) ?? part
-                } else if let done = label {
-                    fill(done, in: context)
-                    label = nil
-                }
+                let part = run[SessionName.self]?.part
+                // Two names can stand side by side.
+                if part == nil || part == .start { draw(label, in: context); label = [] }
+                if let part { label.append((part, run.typographicBounds.rect)) }
             }
-            if let label { fill(label, in: context) }
+            draw(label, in: context)
             context.draw(line)
         }
     }
 
-    private func fill(_ label: CGRect, in context: GraphicsContext) {
-        context.fill(Path(roundedRect: label, cornerRadius: label.height / 2), with: .color(Theme.label))
+    private func draw(_ label: [(part: SessionName.Part, place: CGRect)], in context: GraphicsContext) {
+        guard let first = label.first, let last = label.last else { return }
+        var shape = label.reduce(first.place) { $0.union($1.place) }
+        if first.part != .start { shape.origin.x -= overhang; shape.size.width += overhang }
+        if last.part != .end { shape.size.width += overhang }
+        context.fill(Path(roundedRect: shape, cornerRadius: shape.height / 2), with: .color(Theme.personBubble))
+        guard first.part == .start else { return }
+        var sign = context.resolve(Image(systemName: "message"))
+        guard sign.size.width > 0 else { return }
+        sign.shading = .color(ink)
+        // Half the size of the words, the size and a sixth of it are together five thirds.
+        let size = first.place.width * 3 / 5
+        let width = size * 0.8
+        let height = width * sign.size.height / sign.size.width
+        context.draw(sign, in: CGRect(x: first.place.minX + size / 2, y: first.place.midY - height / 2, width: width, height: height))
     }
 }

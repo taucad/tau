@@ -11,8 +11,8 @@ enum Theme {
     static let switchOn = Color(uiColor: UIColor { @Sendable traits in traits.userInterfaceStyle == .dark ? UIColor(white: 0.62, alpha: 1) : .black })
     static let canvas = Color("Canvas")
     static let card = Color("Card")
-    /// Behind what the person said: a shade of Tau's teal.
-    static let personBubble = Color("PersonBubble")
+    /// Behind what the person said, and behind the name of a session in a sentence: a shade of Tau's teal.
+    nonisolated static let personBubble = Color("PersonBubble")
     /// Behind what the assistant and the app said.
     static let assistantBubble = Color("AssistantBubble")
     /// The tick of a finished task, and the line to the next one.
@@ -27,8 +27,6 @@ enum Theme {
     static let fill = ink(.fill)
     /// The hairline around a card that floats.
     static let line = ink(.edge)
-    /// Behind a name inside a sentence.
-    nonisolated static let label = ink(.label)
     /// A line that says something by itself, such as what came of a message.
     static let branch = ink(.branch)
 

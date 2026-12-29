@@ -63,9 +63,12 @@ struct SaidTableView: View {
     private func words(of column: Int) -> String {
         (0...table.rows.count).flatMap { row -> [String] in
             let cell = cells(row)[column]
-            // The label of a session has room at both ends.
-            let air = cell.runs.contains { $0.link?.session != nil } ? "\u{2005}\u{2005}" : ""
-            return String(cell.characters).split(whereSeparator: \.isWhitespace).map { air + $0 }
+            // The label of a session has room at both ends, which does not break.
+            let said = cell.runs[\.link].map { link, place in
+                let words = String(cell[place].characters)
+                return link?.session == nil ? words : SessionName.start + words + SessionName.end
+            }
+            return said.joined().split { $0 == " " || $0.isNewline }.map(String.init)
         }
         .joined(separator: "\n")
     }

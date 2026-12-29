@@ -1,0 +1,58 @@
+name: Rev0 MFEM probe
+
+on:
+  push:
+    branches: [claude/project-thread-bp842g]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: apps/rev-zero
+
+jobs:
+  apple:
+    name: MFEM (simulator and iPhone)
+    # An ordinary Mac will do, and leaves those with Xcode 27 to the app.
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          sparse-checkout: apps/rev-zero
+      - run: |
+          command -v ninja || brew install ninja
+          command -v cmake || brew install cmake
+          sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize; xcrun --sdk iphoneos --show-sdk-version
+      - name: Build
+        run: |
+          time scripts/build-mfem.sh simulator
+          time scripts/build-mfem.sh device
+      - name: Link and measure
+        working-directory: apps/rev-zero/core/mfem
+        run: |
+          echo 'int main() { return 0; }' > empty.cpp
+          for place in device simulator; do
+            sdk=iphoneos triple=arm64-apple-ios26.0
+            [[ "$place" == device ]] || { sdk=iphonesimulator triple=arm64-apple-ios26.0-simulator; }
+            for name in trial empty; do
+              xcrun --sdk "$sdk" clang++ -target "$triple" -std=c++17 -O3 -DNDEBUG -isystem "native/$place/include" "$name.cpp" \
+                "native/$place/lib/libmfem.a" -Wl,-dead_strip -o "native/$place/$name"
+              xcrun strip -x "native/$place/$name"
+            done
+            ls -l native/$place/lib/libmfem.a native/$place/trial native/$place/empty
+            xcrun size -m "native/$place/trial" | grep -E "Segment|total"
+          done
+      - name: Run in the simulator
+        run: |
+          device="$(xcrun simctl list devices available --json | python3 -c 'import json, sys; print([d["udid"] for r, ds in json.load(sys.stdin)["devices"].items() if "iOS" in r for d in ds if d["name"].startswith("iPhone")][-1])')"
+          xcrun simctl bootstatus "$device" -b > /dev/null
+          for words in "bracket 1" "bracket 2" rubber loop refused; do
+            # shellcheck disable=SC2086
+            xcrun simctl spawn "$device" "$PWD/core/mfem/native/simulator/trial" $words || true
+          done
+          xcrun simctl shutdown "$device"
+      - if: failure()
+        run: tail -n 60 core/mfem/native/*.log || true

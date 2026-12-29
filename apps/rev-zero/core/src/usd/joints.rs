@@ -21,7 +21,7 @@ use crate::engine::EngineError;
 
 /// Degrees for a joint that turns, the assembly's unit of length for one that slides.
 pub(super) use crate::world::names::POSITION;
-use crate::world::names::{CLOSES_LOOP, FOLLOWS, RATIO};
+use crate::world::names::{BALL, CLOSES_LOOP, DISTANCE, FOLLOWS, HOLDS, OTHER_JOINT, RATIO, SLIDES, TURNS};
 
 #[derive(Clone, Copy, PartialEq)]
 enum Kind {
@@ -86,6 +86,46 @@ fn target(prim: &Prim, name: &str) -> Result<Option<Path>, EngineError> {
     Ok(prim.relationship(name).targets().map_err(failed)?.into_iter().next())
 }
 
+/// Where a side of a joint is, how it is turned, and whether the file says where it is.
+type End = (Vec3d, Mat4d, bool);
+
+/// Both sides of a joint, or `None` when it names a part that is not there. A side without a part is on the ground.
+fn ends(
+    stage: &Stage,
+    places: &mut XformCache,
+    joint: &Prim,
+    parts: [Option<&Path>; 2],
+) -> Result<Option<[End; 2]>, EngineError> {
+    let mut sides = Vec::new();
+    for (index, side) in parts.into_iter().enumerate() {
+        let world = match side {
+            Some(side) => {
+                let side = stage.prim(side.clone()).map_err(failed)?;
+                if !side.is_valid().map_err(failed)? {
+                    return Ok(None);
+                }
+                places.local_to_world_transform(&side).map_err(failed)?
+            }
+            None => Mat4d::IDENTITY,
+        };
+        let point = joint.attribute(format!("physics:localPos{index}")).get::<Value>().map_err(failed)?;
+        let turn = joint.attribute(format!("physics:localRot{index}")).get::<Value>().map_err(failed)?;
+        let point = match point {
+            Some(Value::Vec3f(point)) => Some(Vec3d::from(point)),
+            Some(Value::Vec3d(point)) => Some(point),
+            _ => None,
+        };
+        let turn = match turn {
+            Some(Value::Quatf(turn)) => Quatd::from(turn),
+            Some(Value::Quatd(turn)) => turn,
+            _ => Quatd::new(1.0, Vec3d::from([0.0; 3])),
+        };
+        let frame = Mat4d::from_quat(turn.normalize()) * world;
+        sides.push((world.transform_affine(point.unwrap_or(Vec3d::from([0.0; 3]))), frame, point.is_some()));
+    }
+    Ok(sides.try_into().ok())
+}
+
 /// Every joint of the stage, and what is wrong with the others.
 pub(super) fn list(stage: &Stage) -> Result<(Vec<Joint>, Vec<String>), EngineError> {
     let (mut joints, mut problems) = (Vec::<Joint>::new(), Vec::new());
@@ -93,12 +133,12 @@ pub(super) fn list(stage: &Stage) -> Result<(Vec<Joint>, Vec<String>), EngineErr
     for prim in stage.prim("/").map_err(failed)?.filtered_descendants(PrimPredicate::DEFAULT).map_err(failed)? {
         let prim = prim.map_err(failed)?;
         let kind = match prim.type_name().map_err(failed)?.as_ref().map(|name| name.as_str()) {
-            Some("PhysicsRevoluteJoint") => Kind::Turns,
-            Some("PhysicsPrismaticJoint") => Kind::Slides,
-            Some("PhysicsFixedJoint") => Kind::Holds,
+            Some(TURNS) => Kind::Turns,
+            Some(SLIDES) => Kind::Slides,
+            Some(HOLDS) => Kind::Holds,
             // These have no position to set. They hold once the model is tried (`world`).
-            Some("PhysicsSphericalJoint" | "PhysicsDistanceJoint") => continue,
-            Some("PhysicsJoint") => {
+            Some(BALL | DISTANCE) => continue,
+            Some(OTHER_JOINT) => {
                 problems.push(format!("{}: only joints of a kind move parts here, such as revolute ones", prim.path()));
                 continue;
             }
@@ -119,34 +159,8 @@ pub(super) fn list(stage: &Stage) -> Result<(Vec<Joint>, Vec<String>), EngineErr
             wrong(&format!("{body} is moved by another joint already"));
             continue;
         }
-        let mut sides = Vec::new();
-        for (index, side) in [carrier.as_ref(), Some(&body)].into_iter().enumerate() {
-            let world = match side {
-                Some(side) => {
-                    let side = stage.prim(side.clone()).map_err(failed)?;
-                    if !side.is_valid().map_err(failed)? {
-                        break;
-                    }
-                    places.local_to_world_transform(&side).map_err(failed)?
-                }
-                None => Mat4d::IDENTITY,
-            };
-            let point = prim.attribute(format!("physics:localPos{index}")).get::<Value>().map_err(failed)?;
-            let turn = prim.attribute(format!("physics:localRot{index}")).get::<Value>().map_err(failed)?;
-            let point = match point {
-                Some(Value::Vec3f(point)) => Some(Vec3d::from(point)),
-                Some(Value::Vec3d(point)) => Some(point),
-                _ => None,
-            };
-            let turn = match turn {
-                Some(Value::Quatf(turn)) => Quatd::from(turn),
-                Some(Value::Quatd(turn)) => turn,
-                _ => Quatd::new(1.0, Vec3d::from([0.0; 3])),
-            };
-            let frame = Mat4d::from_quat(turn.normalize()) * world;
-            sides.push((world.transform_affine(point.unwrap_or(Vec3d::from([0.0; 3]))), frame, point.is_some()));
-        }
-        let [(at0, frame0, given0), (at1, frame1, given1)] = sides[..] else {
+        let found = ends(stage, &mut places, &prim, [carrier.as_ref(), Some(&body)])?;
+        let Some([(at0, frame0, given0), (at1, frame1, given1)]) = found else {
             wrong("it names a part that is not there");
             continue;
         };
@@ -373,28 +387,55 @@ pub(super) fn pose(stage: &Stage) -> Result<(Vec<Grip>, Vec<String>), EngineErro
 /// Call it before [`pose`].
 pub(super) fn complete(stage: &Stage) -> Result<(), EngineError> {
     let mut places = XformCache::default();
-    for joint in list(stage)?.0 {
+    let posed = list(stage)?.0;
+    for joint in &posed {
         let prim = stage.prim(joint.path.clone()).map_err(failed)?;
-        for (index, side) in [joint.carrier.as_ref(), Some(&joint.body)].into_iter().enumerate() {
-            if joint.given[index] {
-                continue;
-            }
-            let world = match side {
-                Some(side) => {
-                    places.local_to_world_transform(&stage.prim(side.clone()).map_err(failed)?).map_err(failed)?
-                }
-                None => Mat4d::IDENTITY,
-            };
-            let Some(back) = world.inverse() else { continue };
-            let point: Vec3f = back.transform_affine(joint.pivot).to_f32();
-            let turn: Quatf = (Mat4d::from_quat(joint.frame) * back).remove_scale_shear().extract_rotation_quat().to_f32();
-            for (name, kind, value) in
-                [("localPos", "point3f", Value::Vec3f(point)), ("localRot", "quatf", Value::Quatf(turn))]
-            {
-                prim.create_attribute(format!("physics:{name}{index}"), kind)
-                    .and_then(|attribute| attribute.set(value))
-                    .map_err(failed)?;
-            }
+        fill(stage, &mut places, &prim, [joint.carrier.as_ref(), Some(&joint.body)], joint.pivot, joint.frame, joint.given)?;
+    }
+    // Those that have no position to set, that close a loop or that name the moving part first.
+    let every = stage.prim("/").map_err(failed)?.filtered_descendants(PrimPredicate::DEFAULT).map_err(failed)?;
+    for prim in every.collect::<Result<Vec<_>, _>>().map_err(failed)? {
+        let kind = prim.type_name().map_err(failed)?;
+        let is_joint = kind.is_some_and(|name| matches!(name.as_str(), BALL | HOLDS | SLIDES | TURNS));
+        if !is_joint || posed.iter().any(|joint| joint.path == *prim.path()) {
+            continue;
+        }
+        let parts = [target(&prim, "physics:body0")?, target(&prim, "physics:body1")?];
+        let parts = parts.each_ref().map(Option::as_ref);
+        let Some([first, second]) = ends(stage, &mut places, &prim, parts)? else { continue };
+        let given = [first.2, second.2];
+        let (pivot, frame, _) = if parts[1].is_none() || given == [true, false] { first } else { second };
+        fill(stage, &mut places, &prim, parts, pivot, frame.remove_scale_shear().extract_rotation_quat(), given)?;
+    }
+    Ok(())
+}
+
+/// Write the sides of a joint that the file leaves out.
+fn fill(
+    stage: &Stage,
+    places: &mut XformCache,
+    joint: &Prim,
+    parts: [Option<&Path>; 2],
+    pivot: Vec3d,
+    frame: Quatd,
+    given: [bool; 2],
+) -> Result<(), EngineError> {
+    for (index, side) in parts.into_iter().enumerate() {
+        if given[index] {
+            continue;
+        }
+        let world = match side {
+            Some(side) => places.local_to_world_transform(&stage.prim(side.clone()).map_err(failed)?).map_err(failed)?,
+            None => Mat4d::IDENTITY,
+        };
+        let Some(back) = world.inverse() else { continue };
+        let point: Vec3f = back.transform_affine(pivot).to_f32();
+        let turn: Quatf = (Mat4d::from_quat(frame) * back).remove_scale_shear().extract_rotation_quat().to_f32();
+        for (name, kind, value) in [("localPos", "point3f", Value::Vec3f(point)), ("localRot", "quatf", Value::Quatf(turn))] {
+            joint
+                .create_attribute(format!("physics:{name}{index}"), kind)
+                .and_then(|attribute| attribute.set(value))
+                .map_err(failed)?;
         }
     }
     Ok(())

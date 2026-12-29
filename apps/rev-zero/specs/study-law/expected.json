@@ -1,0 +1,7 @@
+{
+  "lean": {
+    "modules": ["OwnLaw"],
+    "axioms": ["propext", "Quot.sound", "Classical.choice"],
+    "oracle": ""
+  }
+}

@@ -57,6 +57,7 @@ mod scene_log;
 pub mod scene_view;
 mod shared;
 mod signing;
+pub mod solids;
 mod source;
 mod spoken;
 mod store;

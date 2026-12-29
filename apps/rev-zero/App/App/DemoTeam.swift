@@ -460,6 +460,9 @@ enum DemoTeam {
         case "threads-list": app.showSessions()
         case "threads-open": open("Lid")
         case "threads-working": open("Clasp")
+        case "threads-looks":
+            open("Clasp")
+            app.session?.log = await Demo.looks(in: app, isOver: false)
         case "threads-nested": open("Spring")
         case "threads-hop": await DemoHop.run(in: app) { open("Spring") }
         case "threads-messages", "threads-message":

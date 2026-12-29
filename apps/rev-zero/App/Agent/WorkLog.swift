@@ -99,6 +99,15 @@ nonisolated struct WorkLog: Codable, Hashable, Sendable {
         passed = (passed ?? []).filter { !(isArrival && $0.kind == .lost && $0.text == new.text) } + [new]
     }
 
+    /// Everything that was seen.
+    var pictures: [UUID] { steps.compactMap(\.picture) }
+
+    /// What was seen in steps that follow one another stands in one row, under the last of them. Empty for every other step.
+    func pictures(under place: Int) -> [UUID] {
+        guard steps[place].picture != nil, place + 1 == steps.count || steps[place + 1].picture == nil else { return [] }
+        return steps[...place].reversed().prefix { $0.picture != nil }.reversed().compactMap(\.picture)
+    }
+
     /// This and what was done after it, as one.
     func joined(with next: WorkLog) -> WorkLog {
         var log = self
@@ -225,5 +234,11 @@ extension ProjectStore {
     /// Where a picture is that the person sent. An old one may be gone.
     nonisolated func sentPicture(_ name: UUID, of id: UUID) -> URL { folder(id).appending(path: "\(Self.sent)/\(name.uuidString).jpg") }
 
-    func picture(_ name: UUID, of id: UUID) -> Data? { try? Data(contentsOf: folder(id).appending(path: "\(Self.pictures)/\(name.uuidString).jpg")) }
+    /// Where a picture is that an agent saw. An old one may be gone.
+    nonisolated func seenPicture(_ name: UUID, of id: UUID) -> URL { folder(id).appending(path: "\(Self.pictures)/\(name.uuidString).jpg") }
+
+    func picture(_ name: UUID, of id: UUID) -> Data? { try? Data(contentsOf: seenPicture(name, of: id)) }
+
+    /// Those that are not gone.
+    func there(_ pictures: [URL]) -> [URL] { pictures.filter { FileManager.default.fileExists(atPath: $0.path(percentEncoded: false)) } }
 }

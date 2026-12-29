@@ -149,3 +149,17 @@ The owner asked for it, after the Claude app. The label was grey in black words,
 The label has the teal of the person's bubble, and its words a darker one, or a lighter one on dark. The core checks when it is compiled that they can be read (`LINK` in `core/src/protocol/style.rs`). The names on an arc over an answer stay plain, as the owner asked before.
 
 For consistency the session that asks a question has the same label on the card, and a link to somewhere else has the same teal with a line under it. The ticks of the task list stay blue (D208).
+
+## D247: Pictures are looked through in a row, and drawn on for the next message
+
+The owner asked for a way to go through recent pictures that belong together, and to open them for zooming, drawing and sharing.
+
+What the assistant saw stood one under another, so four looks at a model were four screens to scroll. Steps that follow one another now share one row of pictures, `PictureCarousel`, under the last of them. While the work goes on there is one row with everything seen so far. It has a place of its own below the steps, so a new step never moves it from what the person looks at.
+
+`Slideshow` is the system's Quick Look, for these pictures and for those the person sent. It had been used through SwiftUI, which does not say when somebody drew on a picture, and which closes the viewer when the row that opened it goes away, as rows do while the assistant works.
+
+- **Which pictures**: all of the same work, or all of the same message, as far as they are kept.
+- **Copies**: the viewer gets copies with the project's name, because drawing changes the file, and because a shared picture should not be called by a number. They last until the next time.
+- **What was drawn on** is added to the draft when the viewer closes, because a circle around something is nearly always the start of a request. It is not sent. The person takes it out as any other picture. In a thread it goes into the thread's draft, and from a worker, which is not written to, into the assistant's.
+
+A picture of the assistant's is 512 pixels square, as the model gets it, so zooming in shows no more than the assistant saw.

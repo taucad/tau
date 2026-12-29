@@ -1,0 +1,81 @@
+import SwiftUI
+
+/// What an agent saw, in one row that moves under a finger. A tap shows a picture as large as the screen, and all others
+/// of the same work are a swipe away.
+// CUSTOM: the system has no row of pictures that goes on. How it moves is the system's.
+struct PictureCarousel: View {
+    let names: [UUID]
+    /// Everything that was seen in the same work, for the slideshow.
+    let all: [UUID]
+    /// From here to the edge of what it stands in. The row goes on that far, so that it is seen to go on.
+    let edge: CGFloat
+    /// While the work goes on the last picture is the one that matters.
+    var startsAtNewest = false
+    @Environment(AppModel.self) private var app
+    /// Those that are still there. Missing until that is known.
+    @State private var there: [UUID]?
+
+    private static let side: CGFloat = 220
+
+    var body: some View {
+        // Room for it, so that nothing jumps when it comes.
+        let shown = there ?? names
+        Group {
+            if !shown.isEmpty {
+                ScrollView(.horizontal) { // NATIVE
+                    LazyHStack(spacing: Theme.talk.sentGap) {
+                        ForEach(Array(shown.enumerated()), id: \.element) { place, name in
+                            Button { open(name) } label: { SeenPicture(name: name, side: Self.side) }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel(shown.count == 1 ? "What it saw" : "What it saw, picture \(place + 1) of \(shown.count)")
+                                .accessibilityHint("Shows it larger")
+                        }
+                    }
+                    .scrollTargetLayout()
+                }
+                .scrollTargetBehavior(.viewAligned)
+                .scrollIndicators(.hidden)
+                .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+                .contentMargins(.trailing, edge, for: .scrollContent)
+                .defaultScrollAnchor(startsAtNewest ? .trailing : .leading, for: .initialOffset)
+                // A new one comes into sight, unless the person looks at an earlier one.
+                .defaultScrollAnchor(startsAtNewest ? .trailing : .leading, for: .sizeChanges)
+                .frame(height: Self.side)
+                .padding(.trailing, -edge)
+            }
+        }
+        .task(id: names) {
+            guard let project = app.document?.id else { return }
+            let left = Set(await app.store.there(names.map { app.store.seenPicture($0, of: project) }))
+            there = names.filter { left.contains(app.store.seenPicture($0, of: project)) }
+        }
+    }
+
+    private func open(_ name: UUID) {
+        guard let project = app.document?.id else { return }
+        Task { await app.show(all.map { app.store.seenPicture($0, of: project) }, from: app.store.seenPicture(name, of: project)) }
+    }
+}
+
+/// One of them.
+private struct SeenPicture: View {
+    let name: UUID
+    let side: CGFloat
+    @Environment(AppModel.self) private var app
+    @State private var picture: UIImage?
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: Theme.pictureRadius)
+        ZStack {
+            Theme.fill
+            if let picture { Image(uiImage: picture).resizable().scaledToFit() }
+        }
+        .frame(width: side, height: side)
+        .clipShape(shape)
+        .contentShape(shape)
+        .task(id: name) {
+            guard let project = app.document?.id else { return }
+            picture = await app.store.picture(name, of: project).flatMap(UIImage.init(data:))
+        }
+    }
+}

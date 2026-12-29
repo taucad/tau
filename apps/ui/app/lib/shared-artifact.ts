@@ -140,6 +140,18 @@ export const linkArtifactFiles = (options: {
   return walk;
 };
 
+/**
+ * A report begins with its title, which the page has above it already.
+ *
+ * @param report - The report's text.
+ * @param title - What the page says above it.
+ * @returns The text without a first line that only says the title again.
+ */
+export const withoutTitle = (report: string, title: string): string => {
+  const [first = '', ...rest] = report.trimStart().split('\n');
+  return first.trim() === `# ${title.trim()}` ? rest.join('\n') : report;
+};
+
 const ask = async (url: string, signal: AbortSignal): Promise<Response> => {
   /* Without cookies: what a link shows does not depend on who is signed in. */
   const response = await fetch(url, { signal, credentials: 'omit', referrerPolicy: 'no-referrer' });
@@ -164,6 +176,7 @@ export const openSharedArtifact = async (
   const response = await ask(`${baseOf(address)}?key=${address.key}`, signal);
   const artifact = sharedArtifactSchema.parse(await response.json());
   const file = reportOf(artifact.files);
-  const report = file === undefined ? undefined : await ask(sharedFileUrl(address, file.path), signal);
-  return { ...artifact, report: await report?.text() };
+  const written = file === undefined ? undefined : await ask(sharedFileUrl(address, file.path), signal);
+  const report = await written?.text();
+  return { ...artifact, report: report === undefined ? undefined : withoutTitle(report, artifact.title) };
 };

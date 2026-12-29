@@ -44,6 +44,10 @@ export const meta: MetaFunction = ({ matches }) =>
     isIndexable: false,
   });
 
+/** A table is as tall as its rows, and on a phone it is moved sideways rather than squeezed into slivers. */
+const tableClassName =
+  '[&_div:has(>table)]:max-h-none! max-md:[&_table]:w-max max-md:[&_table]:min-w-full max-md:[&_td]:max-w-60';
+
 const nameOf = (path: string): string => path.slice(path.lastIndexOf('/') + 1);
 
 /** The name that a link within a report gives a heading, as GitHub makes it. */
@@ -189,7 +193,7 @@ function ArtifactPage({
       {report === undefined ? null : (
         // oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- it only watches the links inside, which the keyboard presses as clicks
         <div onClickCapture={jump}>
-          <MarkdownViewer components={components} rehypePluginsBeforeHarden={plugins}>
+          <MarkdownViewer className={tableClassName} components={components} rehypePluginsBeforeHarden={plugins}>
             {report}
           </MarkdownViewer>
         </div>

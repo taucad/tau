@@ -251,8 +251,6 @@ pub enum Shade {
     Side,
     /// Behind a small button, and behind the row that is open.
     Fill,
-    /// Behind a name inside a sentence, which has no room around it to stand out by.
-    Label,
     /// The edge of a card. Its shadow and its ground say the same.
     Edge,
     /// A line that says something by itself, such as what came of a message. It has to be seen as a mark has.
@@ -265,7 +263,6 @@ pub const fn shade(shade: Shade) -> [u32; 2] {
     match shade {
         Shade::Side => [3, 3],
         Shade::Fill => [6, 10],
-        Shade::Label => [10, 14],
         Shade::Edge => [12, FAINT[0]],
         Shade::Branch => FAINT,
     }
@@ -313,13 +310,17 @@ pub const PROBLEM: [[Colour; 2]; 2] = [[[0xA3, 0x4A, 0x00], [0x7A, 0x36, 0x00]],
 /// The same for a dot or a symbol, which is seen at 3 to 1 and so can be a livelier orange than words.
 pub const PROBLEM_MARK: [Colour; 2] = [[0xD9, 0x64, 0x00], [0xFF, 0x9F, 0x0A]];
 
+/// Words among others that open something, on light and on dark, each then for more contrast: Tau's teal says so. The name
+/// of a session stands on `Ground::Person`, a shade of the same teal, and a link to somewhere else has a line under it.
+pub const LINK: [[Colour; 2]; 2] = [[[0x0A, 0x5C, 0x50], [0x04, 0x44, 0x3B]], [[0x9F, 0xEB, 0xDB], [0xD8, 0xFF, 0xF5]]];
+
 /// What words stand on, on light and on dark. The app has them in its assets, because the system needs one of them before
 /// the app runs, and `scripts/lint.sh` holds the two against each other.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Ground {
     Canvas,
     Card,
-    /// Behind what the person said: a shade of Tau's teal.
+    /// Behind what the person said, and behind the name of a session: a shade of Tau's teal.
     Person,
     /// Behind what everybody else said.
     Assistant,
@@ -358,6 +359,13 @@ pub fn problem_shades(has_more_contrast: bool) -> Shades {
 #[uniffi::export]
 pub fn problem_mark_shades() -> Shades {
     Shades { light: packed(PROBLEM_MARK[0]), dark: packed(PROBLEM_MARK[1]) }
+}
+
+#[cfg(not(kani))]
+#[uniffi::export]
+pub fn link_shades(has_more_contrast: bool) -> Shades {
+    let more = usize::from(has_more_contrast);
+    Shades { light: packed(LINK[0][more]), dark: packed(LINK[1][more]) }
 }
 
 /// How much of the ink a tone has, from 0 to 1.
@@ -428,6 +436,7 @@ const _: () = {
             assert!(contrast(over(plain, ink, QUIET[0]), plain) >= 45 && contrast(over(plain, ink, QUIET[1]), plain) >= 70);
             assert!(contrast(over(plain, ink, FAINT[0]), plain) >= 30 && contrast(over(plain, ink, FAINT[1]), plain) >= 45);
             assert!(contrast(PROBLEM[look][0], plain) >= 45 && contrast(PROBLEM[look][1], plain) >= 70);
+            assert!(contrast(LINK[look][0], plain) >= 45 && contrast(LINK[look][1], plain) >= 70);
             // On a small button too. There is none in what the person said.
             if !matches!(grounds[place], Ground::Person) {
                 assert!(contrast(PROBLEM_MARK[look], plain) >= 30);
@@ -441,7 +450,7 @@ const _: () = {
         look += 1;
     }
     // Each shade is stronger than the one before, or as strong, and none weaker for a person who asked for more.
-    let shades = [Shade::Side, Shade::Fill, Shade::Label, Shade::Edge, Shade::Branch];
+    let shades = [Shade::Side, Shade::Fill, Shade::Edge, Shade::Branch];
     let mut place = 0;
     while place < shades.len() {
         let here = shade(shades[place]);

@@ -53,6 +53,8 @@ struct ProjectScreen: View {
         .animation(Theme.quick, value: app.panel)
         .animation(Theme.quick, value: app.isAtSessions)
         .animation(Theme.quick, value: document.keeper.question)
+        // Only the history shows how to come back from a look.
+        .onChange(of: app.panel) { old, _ in if old == .history { Task { await document.look(at: nil) } } }
         .navigationTitle(document.about.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
@@ -229,8 +231,8 @@ struct ProjectScreen: View {
             }
         } else {
             ToolbarItemGroup(placement: .topBarTrailing) {
-                Button("Undo", systemImage: "arrow.uturn.backward") { document.undo() }.disabled(!document.canUndo)
-                Button("Redo", systemImage: "arrow.uturn.forward") { document.redo() }.disabled(!document.canRedo)
+                Button("Undo", systemImage: "arrow.uturn.backward") { Task { await document.undo() } }.disabled(!document.canUndo)
+                Button("Redo", systemImage: "arrow.uturn.forward") { Task { await document.redo() } }.disabled(!document.canRedo)
             }
         }
         if RoomCamera.isSupported, !isTalking {
@@ -252,7 +254,7 @@ struct ProjectScreen: View {
         Task {
             defer { isExporting = false }
             do {
-                let data = try await document.engine.export(source: document.source, overrides: document.overrideList, format: format)
+                let data = try await document.export(format)
                 exported = try await ExportedFile.write(data: data, name: document.about.name, format: format)
             } catch {
                 app.problem = message(for: error)
@@ -379,7 +381,7 @@ private struct ResetAll<Face: View>: View {
     }
 }
 
-/// Parameters, parts or the conversation.
+/// Parameters, parts, the conversation or the history.
 struct PanelContent: View {
     let panel: Panel
     let document: ModelDocument
@@ -387,10 +389,11 @@ struct PanelContent: View {
     var body: some View {
         Group {
             switch panel {
-            case .parameters: ParametersPanel(document: document)
-            case .parts where document.about.isAssembly || !document.about.hasOutline && document.scene?.build.parts.isEmpty == false: AssemblyPanel(document: document)
-            case .parts: PartsPanel(document: document)
+            case .parameters: ParametersPanel(document: document).disabled(document.isFixed)
+            case .parts where document.about.isAssembly || !document.about.hasOutline && document.scene?.build.parts.isEmpty == false: AssemblyPanel(document: document).disabled(document.isFixed)
+            case .parts: PartsPanel(document: document).disabled(document.isFixed)
             case .conversation: ConversationPanel(document: document)
+            case .history: HistoryPanel(document: document)
             }
         }
         .scrollDismissesKeyboard(.interactively)

@@ -4,11 +4,12 @@
 //! order. That order is a rule too, so it is a function with proofs of its own. `specs/scene/SceneJobs.tla` and
 //! `SceneParts.tla` check the same order.
 //!
-//! One graphics card serves every surface, and one worker makes every look, build and export. The store of facts changes
-//! only inside a step, and nothing leaves it while a job runs.
+//! One graphics card serves every surface, and one worker makes every look, build and export. What the store of facts
+//! has leaves it only inside a step, and not while a job runs. A mesh can come at any time, because other projects write
+//! into the same folder. It is noticed when a job would be begun for it.
 
 use super::build::{shape_of, Mesh, Shape};
-use super::display::{next_in_turn, Kind, Lane, Named, Need, Standing};
+use super::display::{next_in_turn, Drawn, Kind, Lane, Named, Need, Standing};
 use super::list::List;
 use super::present::{turn, Watched};
 
@@ -101,6 +102,14 @@ pub enum Order<N: Names + ?Sized> {
     Export(N::Export),
 }
 
+/// What became of the choice of a job.
+enum Begun<N: Names + ?Sized> {
+    Nothing,
+    Job(Order<N>),
+    /// None was begun for the item of this shape, because nothing of it can be made any more.
+    Stands(N::Shape),
+}
+
 /// One thing that happened. What a job made is in the store already.
 #[derive(Clone)]
 pub enum Happened<N: Names + ?Sized> {
@@ -126,6 +135,8 @@ pub struct Surfaces<N: Names + ?Sized> {
     /// Those that were there when the running job began. It relies on them.
     pub relied: List<N::Mesh>,
     pub job: Option<Job<N>>,
+    /// The items that went while a build ran that they had wanted. One that comes back before it ends is told as well.
+    pub went: List<(N::Surface, N::Item, Drawn<N::Shape, N::Beside>)>,
     /// The exports that wait, with when each was asked for.
     pub exports: List<(N::Export, u64)>,
     pub clock: u64,
@@ -161,6 +172,7 @@ impl<O: Owner + ?Sized> Default for Surfaces<O> {
             card: List::new(),
             relied: List::new(),
             job: None,
+            went: List::new(),
             exports: List::new(),
             clock: 0,
         }
@@ -176,6 +188,8 @@ impl<O: Owner + ?Sized> Surfaces<O> {
             Happened::Gone(name) => {
                 let before = std::mem::replace(&mut self.surfaces, List::new());
                 before.into_iter().filter(|surface| surface.name != name).for_each(|left| self.surfaces.push(left));
+                let went = std::mem::replace(&mut self.went, List::new());
+                went.into_iter().filter(|(surface, ..)| *surface != name).for_each(|left| self.went.push(left));
             }
             Happened::ExportAsked(export) => {
                 self.clock += 1;
@@ -200,11 +214,19 @@ impl<O: Owner + ?Sized> Surfaces<O> {
         self.take_answers(owner);
         self.fill_card(owner);
         self.release(owner);
-        if self.job.is_none() {
-            self.begin(follows, owner)
-        } else {
-            None
+        while self.job.is_none() {
+            match self.begin(follows.take(), owner) {
+                // Somebody else made what this item lacks, or found that it cannot be made. Then the next one has its turn.
+                Begun::Stands(shape) => {
+                    self.tell(&shape, owner);
+                    self.fill_card(owner);
+                    self.release(owner);
+                }
+                Begun::Job(order) => return Some(order),
+                Begun::Nothing => return None,
+            }
         }
+        None
     }
 
     fn find(&mut self, surface: &O::Surface, item: &O::Item) -> Option<&mut Placed<O>> {
@@ -228,11 +250,17 @@ impl<O: Owner + ?Sized> Surfaces<O> {
     /// The build that ran ended. Every lane is told, because shapes share meshes.
     fn build_ended(&mut self, owner: &O) {
         let Some(Job::Build { shape }) = self.job.take() else { return };
-        let outcome = standing(&self.card, owner, &shape);
+        self.went = List::new();
+        self.tell(&shape, owner);
+    }
+
+    /// Every lane hears how `shape` stands now, and takes what its item wants if that is there.
+    fn tell(&mut self, shape: &O::Shape, owner: &O) {
+        let outcome = standing(&self.card, owner, shape);
         for surface in self.surfaces.iter_mut() {
             for placed in surface.items.iter_mut() {
                 let about = placed.lane.waits_for().map(|shape| standing(&self.card, owner, shape));
-                placed.lane.build_ended(&shape, outcome, about.unwrap_or(Standing::Missing));
+                placed.lane.build_ended(shape, outcome, about.unwrap_or(Standing::Missing));
             }
         }
     }
@@ -257,6 +285,7 @@ impl<O: Owner + ?Sized> Surfaces<O> {
 
     /// Every surface has the items that it reads now, each where it stands.
     fn read(&mut self, owner: &O) {
+        let went = std::mem::replace(&mut self.went, List::new());
         for surface in self.surfaces.iter_mut() {
             let mut watched = List::new();
             surface.items.iter().for_each(|placed| watched.push(placed.watched.clone()));
@@ -268,10 +297,23 @@ impl<O: Owner + ?Sized> Surfaces<O> {
                     Some(old) => (old.lane.clone(), old.served),
                     None => {
                         self.clock += 1;
-                        (Lane::new(surface.kind), self.clock)
+                        let back = went.iter().find(|(on, item, _)| *on == surface.name && *item == watched.item);
+                        let asked = back.map(|(_, _, asked)| asked.clone());
+                        (Lane { asked, ..Lane::new(surface.kind) }, self.clock)
                     }
                 };
                 surface.items.push(Placed { watched: watched.clone(), lane, place, served });
+            }
+            let is_here = |item: &O::Item| surface.items.iter().any(|placed| placed.watched.item == *item);
+            for (on, item, asked) in went.iter().filter(|(on, item, _)| *on == surface.name && !is_here(item)) {
+                self.went.push((on.clone(), item.clone(), asked.clone()));
+            }
+            for placed in before.iter().filter(|placed| !is_here(&placed.watched.item)) {
+                if let Some(asked) = &placed.lane.asked {
+                    // Whatever the item draws when it is back is newer.
+                    let asked = Drawn { named: asked.named.clone(), turn: 0 };
+                    self.went.push((surface.name.clone(), placed.watched.item.clone(), asked));
+                }
             }
         }
     }
@@ -339,7 +381,7 @@ impl<O: Owner + ?Sized> Surfaces<O> {
 
     /// Gives the free worker its next job: the build that follows the look that just ended, or the job of what has waited
     /// longest.
-    fn begin(&mut self, follows: Option<(O::Surface, O::Item)>, owner: &O) -> Option<Order<O>> {
+    fn begin(&mut self, follows: Option<(O::Surface, O::Item)>, owner: &O) -> Begun<O> {
         if let Some((surface, item)) = follows {
             if self.find(&surface, &item).is_some_and(|placed| placed.lane.needs_build()) {
                 return self.begin_build(surface, item, owner);
@@ -372,28 +414,29 @@ impl<O: Owner + ?Sized> Surfaces<O> {
             self.exports.iter().skip(1).for_each(|waits| left.push(waits.clone()));
             self.exports = left;
             self.start(Job::Export(export.clone()));
-            return Some(Order::Export(export));
+            return Begun::Job(Order::Export(export));
         }
-        let ((surface, item), need, _) = first.cloned()?;
+        let Some(((surface, item), need, _)) = first.cloned() else { return Begun::Nothing };
         let clock = self.clock;
-        let placed = self.find(&surface, &item)?;
+        let Some(placed) = self.find(&surface, &item) else { return Begun::Nothing };
         placed.served = clock;
         if need == Need::Build {
             return self.begin_build(surface, item, owner);
         }
         placed.watched.looking = true;
         self.start(Job::Look { surface: surface.clone(), item: item.clone() });
-        Some(Order::Look { surface, item })
+        Begun::Job(Order::Look { surface, item })
     }
 
-    fn begin_build(&mut self, surface: O::Surface, item: O::Item, owner: &O) -> Option<Order<O>> {
-        let shape = self.find(&surface, &item)?.lane.wanted()?.shape.clone();
-        let Shape::Lacks(lacks) = stands(&self.card, owner, &shape) else { return None };
+    fn begin_build(&mut self, surface: O::Surface, item: O::Item, owner: &O) -> Begun<O> {
+        let wanted = self.find(&surface, &item).and_then(|placed| placed.lane.wanted());
+        let Some(shape) = wanted.map(|named| named.shape.clone()) else { return Begun::Nothing };
+        let Shape::Lacks(lacks) = stands(&self.card, owner, &shape) else { return Begun::Stands(shape) };
         for surface in self.surfaces.iter_mut() {
             surface.items.iter_mut().for_each(|placed| placed.lane.begins(&shape));
         }
         self.start(Job::Build { shape: shape.clone() });
-        Some(Order::Build { surface, item, shape, lacks })
+        Begun::Job(Order::Build { surface, item, shape, lacks })
     }
 
     fn start(&mut self, job: Job<O>) {

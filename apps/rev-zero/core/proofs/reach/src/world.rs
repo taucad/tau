@@ -20,11 +20,24 @@ pub struct Scene {
     pub exports: bool,
     /// Whether the last surface can go and be made again, as the camera of a picture is.
     pub goes: bool,
+    /// Whether another project can put a mesh in the store at any time, or say that it cannot be made.
+    pub arrives: bool,
 }
 
 /// One surface has every value and every mishap. Two have the meshes in common. A camera that measures has nothing on
 /// the graphics card, and an export takes its turn among the lanes.
 pub const SCENES: &[Scene] = &[
+    Scene {
+        name: "elsewhere",
+        surfaces: &[Kind::Screen],
+        items: 2,
+        values: 3,
+        fails: true,
+        refuses: false,
+        exports: false,
+        goes: false,
+        arrives: true,
+    },
     Scene {
         name: "one",
         surfaces: &[Kind::Screen],
@@ -34,6 +47,7 @@ pub const SCENES: &[Scene] = &[
         refuses: true,
         exports: true,
         goes: false,
+        arrives: false,
     },
     Scene {
         name: "items",
@@ -44,6 +58,7 @@ pub const SCENES: &[Scene] = &[
         refuses: true,
         exports: false,
         goes: false,
+        arrives: false,
     },
     Scene {
         name: "room",
@@ -54,6 +69,7 @@ pub const SCENES: &[Scene] = &[
         refuses: true,
         exports: false,
         goes: false,
+        arrives: false,
     },
     Scene {
         name: "camera",
@@ -64,6 +80,7 @@ pub const SCENES: &[Scene] = &[
         refuses: true,
         exports: false,
         goes: true,
+        arrives: false,
     },
     Scene {
         name: "measure",
@@ -74,6 +91,7 @@ pub const SCENES: &[Scene] = &[
         refuses: true,
         exports: true,
         goes: false,
+        arrives: false,
     },
 ];
 
@@ -108,6 +126,10 @@ pub struct World {
     pub boxes: Vec<u8>,
     /// The value that the running look reads: the one from when it began.
     pub looks_at: u8,
+    /// Whether meshes come from elsewhere.
+    pub arrives: bool,
+    /// The surfaces and items that wanted the shape of the running build when it began or since.
+    pub asked: Vec<(u8, u8)>,
     /// What the store is when it was asked to make room, while no job runs.
     pub room: Option<(Vec<Mesh>, Vec<bool>)>,
 }
@@ -185,8 +207,8 @@ pub struct State {
 impl Hash for State {
     fn hash<H: Hasher>(&self, hasher: &mut H) {
         // Every field is named, so a new one cannot be forgotten.
-        let State { surfaces: Surfaces { surfaces, card, relied, job, exports, clock }, world } = self;
-        (card, relied, exports, clock, world, surfaces.len()).hash(hasher);
+        let State { surfaces: Surfaces { surfaces, card, relied, job, went, exports, clock }, world } = self;
+        (card, relied, went, exports, clock, world, surfaces.len()).hash(hasher);
         for Surface { name, kind, items } in surfaces {
             (name, kind, items.len()).hash(hasher);
             for Placed { watched, lane, place, served } in items {
@@ -231,6 +253,8 @@ impl Scene {
             card: Vec::new(),
             boxes: vec![0; count],
             looks_at: 0,
+            arrives: self.arrives,
+            asked: Vec::new(),
             room: None,
         };
         let mut surfaces = Surfaces::default();
@@ -285,6 +309,11 @@ impl Scene {
         }
         if self.exports && surfaces.exports.is_empty() {
             all.push((Happened::ExportAsked(0), world.clone()));
+        }
+        for mesh in (0..world.store.len()).filter(|mesh| self.arrives && world.store[*mesh] == Mesh::Missing) {
+            let mut world = world.clone();
+            world.store[mesh] = if self.fails && mesh == usize::from(FAILS) { Mesh::Failed } else { Mesh::Here };
+            all.push((Happened::Changed, world));
         }
         let ended = match &surfaces.job {
             None => Vec::new(),

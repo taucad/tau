@@ -15,10 +15,13 @@ struct PartsPanel: View {
     var body: some View {
         ScrollViewReader { reader in
             List { // NATIVE
+                ThingRows(document: document)
                 if hasCopies {
                     Section {
                         if !hidesParts { PartRows(document: document, shown: $shown) }
                     } header: { partsHeader }
+                    Section("Steps") { steps }
+                } else if document.items.count > 1 {
                     Section("Steps") { steps }
                 } else {
                     steps

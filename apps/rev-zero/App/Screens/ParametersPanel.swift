@@ -65,6 +65,7 @@ struct ValueControl: View {
     let original: String
     let set: (String) -> Void
     let end: () -> Void
+    @FocusState private var isTyping: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -89,7 +90,16 @@ struct ValueControl: View {
             LabeledContent(title) {
                 TextField(title, text: Binding(get: { Literal.text(literal) ?? literal }, set: { set(Literal.quoted($0)) }))
                     .multilineTextAlignment(.trailing)
+                    .focused($isTyping)
                     .onSubmit(end)
+                    // What is typed is one change when they pause or leave the field. Until then nobody else can change it.
+                    .onChange(of: isTyping) { if !isTyping { end() } }
+                    .onDisappear(perform: end)
+                    .task(id: literal) {
+                        guard isTyping else { return }
+                        do { try await Task.sleep(for: .seconds(1.5)) } catch { return }
+                        end()
+                    }
             }
         case .slider(let min, let max, let step):
             NumberRow(title: title, value: Literal.number(literal) ?? min, range: min...Swift.max(max, min + 0.001), step: step, set: { set(Literal.format($0)) }, end: end)

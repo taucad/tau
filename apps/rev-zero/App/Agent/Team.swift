@@ -984,6 +984,7 @@ final class Team {
         var name: String?
         // When the one it worked in was used or put away it hears of that first, and nothing is changed.
         if changes, !isStarted, work.view != member.variant?.view {
+            guard app.makesVariants(in: session.document) else { return .failure("\(variantsAreOff) Your own was not started, so nothing was changed. Report that.") }
             name = await beginVariant(for: member, work: &work)
             guard name != nil else { return .failure(work.isStopped ? AgentTool.stopped : "Your variant could not be started, so nothing was changed. Try it again.") }
             isStarted = true
@@ -1100,6 +1101,7 @@ final class Team {
             guard let passedOn else { return .failure(Self.nothingToForward) }
             let isOwn = input["own_variant"]?.bool == true
             guard !isOwn || role == .thread else { return .failure("Only a thread can have a variant of its own.") }
+            guard !isOwn || app.makesVariants(in: session.document) else { return .failure(variantsAreOff) }
             let answer = start(role, own: isOwn, by: seat, ticket)
             guard case .started(_, let id) = answer else { return said(answer, "") }
             let new = TeamMember(id: id, role: role, starter: member.id, title: title.isEmpty ? role.title : title, pick: pick(for: role, asked, startedBy: member.role))

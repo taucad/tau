@@ -28,6 +28,8 @@ nonisolated struct DebugZip: Sendable {
         /// Why the newest text did not build.
         var failure: String?
         var team: String
+        /// Whether the assistant may make versions beside the model.
+        var variants: Bool
         var app: String
         var instructions: Int
         var service: String
@@ -133,7 +135,7 @@ extension AppModel {
         let about = DebugZip.About(
             project: id, name: project.name, start: project.start,
             values: document.map { open in Dictionary(open.parameters.map { ($0.name, open.literal(of: $0)) }) { first, _ in first } },
-            failure: document?.failure, team: (project.team ?? usualTeam).rawValue, app: AboutPage.version,
+            failure: document?.failure, team: (project.team ?? usualTeam).rawValue, variants: project.variants ?? usualVariants, app: AboutPage.version,
             instructions: content.pack.version, service: "\(TauService.current)",
             device: Report.model, system: "\(device.systemName) \(device.systemVersion)",
             memory: ProcessInfo.processInfo.physicalMemory, madeAt: .now

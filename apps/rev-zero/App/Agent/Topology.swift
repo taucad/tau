@@ -246,7 +246,7 @@ nonisolated enum TeamTool: String, CaseIterable, Sendable {
         }
     }
 
-    private func input(_ roles: [AgentRole], _ models: [ContentPack.Route]) -> JSONValue {
+    private func input(_ roles: [AgentRole], _ models: [ContentPack.Route], _ variants: Bool) -> JSONValue {
         func object(_ properties: JSONValue, _ required: JSONValue) -> JSONValue {
             ["type": "object", "properties": properties, "required": required, "additionalProperties": false]
         }
@@ -262,7 +262,7 @@ nonisolated enum TeamTool: String, CaseIterable, Sendable {
                 "task": ["type": "string", "description": "All it needs to know beside a message you forward: what to do, which files or parts are its own, the sizes that have to fit, and what to report."],
                 "effort": ["type": "string", "enum": .array(Effort.allCases.map { .string($0.rawValue) }), "description": "How hard it thinks: more for a part where shape or fit is hard to get right. Leave out for the project's usual. Beside threads, the others you start yourself always take the least."],
             ]
-            if roles.contains(.thread) {
+            if variants, roles.contains(.thread) {
                 properties["own_variant"] = ["type": "boolean", "description": "Only for a thread. True to let it try its own version of the whole model, beside the one the person sees, which stays as it is until one is chosen. Only when the person asked for several versions, or said yes when you offered them with ask_person: then start a thread for each. Leave out when the threads each make a part of one model."]
             }
             if !models.isEmpty {
@@ -333,9 +333,9 @@ nonisolated enum TeamTool: String, CaseIterable, Sendable {
     }
 
     /// The same as they are sent, in the same words every time. `models` are those it may name for another.
-    static func definitions(of role: AgentRole, in topology: Topology, others: Bool = false, naming models: [ContentPack.Route] = []) -> [JSONValue] {
+    static func definitions(of role: AgentRole, in topology: Topology, others: Bool = false, variants: Bool = true, naming models: [ContentPack.Route] = []) -> [JSONValue] {
         let starts = role.starts(in: topology)
-        return offered(to: role, in: topology, others: others).map { $0.definition(starts, models) }
+        return offered(to: role, in: topology, others: others).map { $0.definition(starts, models, variants: variants) }
     }
 
     static let memory = [writeMemory, readMemory]
@@ -344,8 +344,9 @@ nonisolated enum TeamTool: String, CaseIterable, Sendable {
     static let alone = ([askPerson] + memory).map { $0.definition() }
 
     /// As it is sent to a model.
-    func definition(_ starts: [AgentRole] = [], _ models: [ContentPack.Route] = []) -> JSONValue {
-        ["name": .string(rawValue), "description": .string(summary), "input_schema": input(starts, models)]
+    func definition(_ starts: [AgentRole] = [], _ models: [ContentPack.Route] = [], variants: Bool = true) -> JSONValue {
+        let isWithout = self == .startAgent && starts.contains(.thread) && !variants
+        return ["name": .string(rawValue), "description": .string(isWithout ? "\(summary) \(variantsAreOff)" : summary), "input_schema": input(starts, models, variants)]
     }
 }
 

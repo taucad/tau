@@ -187,6 +187,11 @@ final class AppModel {
         set { if let document { document.note { $0.team = newValue } } else { usualTeam = newValue } }
     }
     func team(in document: ModelDocument?) -> TeamChoice { document?.about.team ?? usualTeam }
+    /// Whether the assistant may make versions beside the model, for whoever asks for them, where a project does not say otherwise.
+    var usualVariants = UserDefaults.standard.object(forKey: "variants") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(usualVariants, forKey: "variants") }
+    }
+    func makesVariants(in document: ModelDocument?) -> Bool { document?.about.variants ?? usualVariants }
 
     /// The person picks a model for one project, or with no project for all that have none of their own. `nil` is Auto.
     func choose(_ model: String?, for project: UUID?) {
@@ -1074,6 +1079,7 @@ final class AppModel {
         projects[index].instructions = project.instructions
         projects[index].context = project.context
         projects[index].team = project.team
+        projects[index].variants = project.variants
         projects[index].model = project.model
         projects[index].effort = project.effort
         projects[index].cloudAccount = project.cloudAccount

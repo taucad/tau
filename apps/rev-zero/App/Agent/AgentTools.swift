@@ -223,16 +223,34 @@ enum AgentTool: String, CaseIterable {
     var definition: JSONValue { ["name": .string(rawValue), "description": .string(summary), "input_schema": input] }
 }
 
+/// What is said to an agent that may make no versions beside the model (D267).
+nonisolated let variantsAreOff = "Variants are off here, so make no version beside the model. When the person asks for several versions, say that they can turn on Variants in the settings of the project."
+
 extension AgentTool {
     /// Whether it only looks at a model, so that it can look at somebody else's.
     var isLook: Bool { self == .readModel || self == .measureModel || self == .lookAtModel }
 
-    /// As it is sent to one that starts threads, which can look at the variants they make.
-    var definitionAmongVariants: JSONValue {
-        guard isLook, case .object(var whole) = definition, case .object(var schema)? = whole["input_schema"], case .object(var properties)? = schema["properties"] else { return definition }
+    /// As it is sent where the person has variants on or off. One that starts threads can look at the variants they make,
+    /// also at those from before they were turned off.
+    func definition(variants: Bool, among: Bool = false) -> JSONValue {
+        if self == .history, !variants { return withoutVariants }
+        guard among, isLook, case .object(var whole) = definition, case .object(var schema)? = whole["input_schema"], case .object(var properties)? = schema["properties"] else { return definition }
         properties["variant"] = ["type": "integer", "description": "The number of a thread with a variant of its own, to see that one. Leave out for the model you work on."]
         schema["properties"] = .object(properties)
         whole["input_schema"] = .object(schema)
+        return .object(whole)
+    }
+
+    /// The history of a model, whose ideas can be used and left, but none can be started.
+    private var withoutVariants: JSONValue {
+        guard case .object(var whole) = definition, case .object(var schema)? = whole["input_schema"], case .object(var properties)? = schema["properties"], case .object(var deed)? = properties["do"] else { return definition }
+        deed["enum"] = .array(HistoryDeed.allCases.filter { $0 != .startIdea }.map { .string($0.rawValue) })
+        properties["do"] = .object(deed)
+        properties["name"] = nil
+        properties["step"] = ["type": "integer", "description": "The number of a step in the list. Needed for go_back."]
+        schema["properties"] = .object(properties)
+        whole["input_schema"] = .object(schema)
+        whole["description"] = .string("The steps of the open model and its ideas. An idea is a copy under a name of its own, beside the model it was started from. \(variantsAreOff) What you do lands in the idea you are in, which is also what the person sees, so say in your answer which one that is. Use an idea or put one away only when the person chose. `list` says what there is and changes nothing. To take back the last change, list the steps and go back to the one before it.")
         return .object(whole)
     }
 }
@@ -637,6 +655,8 @@ extension AppModel {
             answer = await page.ask(work.author.map { .takeBack(version, at: seen, by: $0) } ?? .restore(version), while: isWanted)
             done = "The model is what it was at that step.\(undoes(answer))"
         case .startIdea:
+            // It may have been turned off since the request was sent.
+            guard makesVariants(in: document) else { return .failure(variantsAreOff) }
             guard let name = input["name"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else { return .failure("Give it a name.") }
             guard !past.views.contains(where: { title($0).localizedCaseInsensitiveCompare(name) == .orderedSame }) else {
                 return .failure("There is a “\(name)” already. Take another name, or go to that one.")

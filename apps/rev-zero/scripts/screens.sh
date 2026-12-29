@@ -163,7 +163,10 @@ said() {
       grep '^variants: ' "$log" || true
       for line in 'variants: at once: Main 6, Thick foot 10, Thin foot 3, at work: Thick foot, Thin foot, problem: none' \
         'variants: chosen: Main 10, Thick foot used, Thin foot 3, answer: The thick one is your model now. The thin one is still there.' \
-        'variants: went on: Main 10, Thick foot 2 8, Thick foot used, Thin foot 3'; do
+        'variants: went on: Main 10, Thick foot 2 8, Thick foot used, Thin foot 3' \
+        'variants: offered as in the settings, on, off: yes no yes yes no no' \
+        'variants: off: threads 2, an idea was refused: true' \
+        'variants: while off: Main 10, Thick foot 2 8, Thick foot used, Thin foot 3'; do
         grep -Fxq "$line" "$log" || { echo "variants: not said: $line"; return 1; }
         [[ "$1" == variants-chosen ]] || break
       done

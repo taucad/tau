@@ -243,6 +243,15 @@ private struct ProjectSetup: View {
             Text("\((project.team ?? app.usualTeam).detail).")
         }
         Section {
+            Picker("Variants", selection: Binding(get: { project.variants }, set: { on in Task { await app.note(project.id) { $0.variants = on } } })) {
+                Text("As in the settings (\(app.usualVariants ? "On" : "Off"))").tag(Bool?.none)
+                Text("On").tag(Bool?.some(true))
+                Text("Off").tag(Bool?.some(false))
+            }
+        } footer: {
+            Text(variantsDetail(project.variants ?? app.usualVariants))
+        }
+        Section {
             ForEach(context) { item in
                 HStack(spacing: Theme.gap) {
                     Image(systemName: item.symbol).frame(width: 28)

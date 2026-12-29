@@ -69,6 +69,11 @@ struct AssistantPage: View {
                 Text("\(app.usualTeam.detail).")
             }
             Section {
+                Toggle("Variants", isOn: $app.usualVariants).tint(Theme.switchOn)
+            } footer: {
+                Text(variantsDetail(app.usualVariants))
+            }
+            Section {
                 InstructionsField(hint: "For example: my printer has a 0.4 mm nozzle, and I use M3 screws", words: app.instructions) { app.instructions = $0 }
             } header: {
                 Text("Instructions for every project")
@@ -78,6 +83,12 @@ struct AssistantPage: View {
         }
         .sheet(isPresented: $isChoosing) { ModelChooser(project: nil) { isChoosing = false }.environment(app) } // NATIVE
     }
+}
+
+/// What the choice about variants means, in the settings and in a project's.
+func variantsDetail(_ isOn: Bool) -> String {
+    isOn ? "When you ask for several versions, or say yes to an offer, the assistant makes each beside your model. You compare them and keep one."
+        : "The assistant works on one model and makes no versions beside it. Those you have stay, to compare and to keep."
 }
 
 /// Words the assistant keeps in mind. They are saved while they are typed.

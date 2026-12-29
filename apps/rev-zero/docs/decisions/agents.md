@@ -219,3 +219,9 @@ The idea is started with the first change, from the version that the thread has 
 `choose_variant` takes the idea of a thread that has finished into the model of the one that started it, with care: where both changed the same thing the person is asked, as D149 says. The others stay open, because only the person puts away what they may not have seen. When the person asked for variants to pick from, the choice is theirs, and the assistant shows them side by side (D265). To compare them itself it can measure and look at the variant of any thread, with the thread's number.
 
 Who may choose is decided in the core with every other tool: one that starts threads, and the assistant where threads are left from before. Whoever is offered the tool can take the variant of every thread that it started, in any team and any tree (`every_tool_on_offer_can_be_run`), and nobody else can (`what_every_fitting_tree_is_like`).
+
+## D267: Variants are a setting, for the app and for each project
+
+The assistant may make versions beside the model, or not. The app's settings have the switch **Variants**, which is on from the start, because nothing is made before the person asks (D266). A project goes by it until it has its own choice: as in the settings, on or off, in the same words and at the same place as its team and its model.
+
+While it is off, nothing new is started: `start_agent` has no `own_variant`, `history` has no `start_idea`, and both say where to turn it on, so that the assistant can tell a person who asks. A request that was sent before the switch was turned is refused when it arrives, and a thread that has not started its variant yet does not. What there is already stays: a variant that was started goes on, and ideas can be compared, kept and put away. The person's own ideas from the history are theirs and do not depend on it.

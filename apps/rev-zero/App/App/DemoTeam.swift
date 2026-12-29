@@ -231,11 +231,42 @@ enum DemoTeam {
             if let thick = session(names[0]) { app.agent.team?.say("Try 8 mm too", to: thick.id) }
             try await become { session(names[0])?.chat.last?.text == "It is 8 mm thick in a variant of its own." && app.agent.team?.isIdle == true }
             print("variants: went on: \(await ideas())") // lint: allow read by CI
+            try await turnOffVariants(of: document, in: app)
+            print("variants: while off: \(await ideas())") // lint: allow read by CI
         }
         _ = await app.go(to: .compare)
         try await Task.sleep(for: .seconds(3))
         Ruler.report()
         print("demo ready: \(view)") // lint: allow read by CI
+    }
+
+    /// The project goes by the settings until it has its own choice (D267), and nothing new is started while they are off.
+    private static func turnOffVariants(of document: ModelDocument, in app: AppModel) async throws {
+        let usual = app.usualVariants
+        defer { app.usualVariants = usual }
+        func offers() -> Bool {
+            let tools = TeamTool.definitions(of: .coordinator, in: AgentTopology.threaded.rules, variants: app.makesVariants(in: document)) + [AgentTool.history.definition(variants: app.makesVariants(in: document))]
+            let isOffered = ["own_variant", "start_idea"].map { word in tools.contains { $0.text.contains(word) } }
+            return isOffered == [true, true]
+        }
+        func choose(_ choice: Bool?) async -> Bool {
+            await app.note(document.id) { $0.variants = choice }
+            return offers()
+        }
+        var said: [Bool] = []
+        for choice in [Bool?.none, true, false] {
+            for isOn in [true, false] {
+                app.usualVariants = isOn
+                said.append(await choose(choice))
+            }
+        }
+        print("variants: offered as in the settings, on, off: \(said.map { $0 ? "yes" : "no" }.joined(separator: " "))") // lint: allow read by CI
+        script = ["": [says(start(.thread, "Round foot", isOwn: true)), says("Variants are off here.")]]
+        try await play("Try a round foot as well", in: app)
+        var work = TurnWork(base: 0)
+        let result = await app.run(ToolCall(id: "off", name: AgentTool.history.rawValue, input: ["do": "start_idea", "name": "Oval foot"]), work: &work, in: app.agent)
+        print("variants: off: threads \(app.agent.team?.members.count { $0.role == .thread } ?? 0), an idea was refused: \(result.failed)") // lint: allow read by CI
+        _ = await choose(nil)
     }
 
     private static func ask(_ question: String, _ kind: QuestionKind, why: String? = nil, _ choices: [JSONValue] = []) -> ToolCall {

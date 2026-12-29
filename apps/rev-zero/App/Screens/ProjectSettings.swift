@@ -54,7 +54,7 @@ struct ProjectSettings: View {
             }
         }
         .task(id: Reading(isWanted: tab == .usage, isSignedIn: app.account.isSignedIn)) {
-            if tab == .usage { await reader.read(of: id, for: app.account) }
+            if tab == .usage { await reader.read(of: id, in: app) }
         }
         .problemAlert()
     }

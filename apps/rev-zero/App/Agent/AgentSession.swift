@@ -1310,7 +1310,7 @@ final class AgentSession {
 
     /// Every request that leaves the device passes here, so none goes out unasked.
     private func send(
-        _ messages: [JSONValue], to pick: ModelPick, as system: [JSONValue], with tools: JSONValue, atMost limit: Int? = nil,
+        _ messages: [JSONValue], to pick: ModelPick, as system: [JSONValue], with tools: JSONValue, by agent: UInt32 = 0, atMost limit: Int? = nil,
         onText: @escaping @MainActor @Sendable (String) -> Void
     ) async throws -> Reply {
         guard let company = app.models.recipient(of: pick.model) else { throw PermissionError.unnamed }
@@ -1325,7 +1325,7 @@ final class AgentSession {
             "tools": tools,
             "messages": .array(Self.marked(app.models.canSee(pick.model) ? messages : messages.map(\.withoutPictures))),
         ]
-        let origin = RequestOrigin(project: self.document?.id, kernel: app.kernelLabel(in: self))
+        let origin = RequestOrigin(project: self.document?.id, agent: agent, kernel: app.kernelLabel(in: self))
         return try await app.providers.provider(for: pick.model).reply(to: body, for: origin, onText: onText)
     }
 
@@ -1368,7 +1368,7 @@ final class AgentSession {
         let words = words(for: member.role, in: topology, pack)
         return try await send(
             Self.with(member.added ?? [], member.messages), to: member.pick, as: system(pack, words, for: tools),
-            with: .array(tools.map(\.definition) + TeamTool.definitions(of: member.role, in: topology, others: team?.hasThreads == true, naming: app.models.offers(pack, in: own))), onText: onText
+            with: .array(tools.map(\.definition) + TeamTool.definitions(of: member.role, in: topology, others: team?.hasThreads == true, naming: app.models.offers(pack, in: own))), by: member.id, onText: onText
         )
     }
 

@@ -27,7 +27,7 @@ We also tried only a finer grid, and carrying the values from the inside on to t
 
 ## D382: Only the hardest place is looked at closely, until its number stays
 
-A small box round the place is solved again with cubes half as wide, and a smaller one in that, up to four times. Its border moves as the coarser answer says. So a fine grid is paid for only where it counts. Up to six places are looked at once, because the hardest place of a coarse answer need not be the hardest one, and only the one that leads is followed further. Kani proves that the search ends, and that a number counts as settled only when the last look changed it by no more than was asked.
+A small box round the place is solved again with cubes half as wide, and a smaller one in that, up to four times. Its border moves as the coarser answer says. So a fine grid is paid for only where it counts. Up to six places are looked at once, because the hardest place of a coarse answer need not be the hardest one, and only the one that leads is followed further. A tight bend counts as up to four times harder than it seems until it has been looked at, because cubes that are wide against a groove hardly see the stress in it. Kani proves that the search ends, and that a number counts as settled only when the last look changed it by no more than was asked.
 
 **At a sharp inner corner, and at the edge of where a part is held, it would never stay**: on paper the stress there has no limit. There the face is read at 0.4 and at once the thickness of the wall away, and the line through the two goes on to the corner. That is the rule for welds (International Institute of Welding). At a sharp corner it suits what bends before it breaks, and for everything else the answer is unknown. The edge of where a part is held is no corner of the part, so there it is read for every material.
 
@@ -35,7 +35,7 @@ A small box round the place is solved again with cubes half as wide, and a small
 
 The answers to the single loads add up, so a new mix starts almost at its goal. Only the last step, from the plain cubes to the exact ones, is made for each mix. A mix that was added up and the same one solved from nothing differ by less than 0.1%.
 
-How far off a bend can be comes from a second solve with cubes twice as wide, which costs an eighth, and is never said to be less than 0.5%. How far off a stress can be is what the last look changed, and 4% on top, which is the most that the known answers below were off once a number had settled. Beside an edge it is 8% on top. What holds a part also keeps it from growing narrower there, and that hides up to 6% of the stress.
+How far off a bend can be comes from a second solve with cubes twice as wide, which costs an eighth, and is never said to be less than 0.5%. How far off a stress can be is that and what the last look changed, because a part that bends otherwise on a coarser grid also passes its load on otherwise. Another 4% come on top, which is the most that the known answers below were off once a number had settled. Beside an edge it is 8% on top. What holds a part also keeps it from growing narrower there, and that hides up to 6% of the stress.
 
 ## D384: How often a load can be put on is read between two trials, and never beyond them
 
@@ -74,4 +74,7 @@ Between two trials the line is straight when both are drawn in powers of ten (Ba
 - Everything is small: a part that bends far, or that goes on carrying after it has given way, is outside of this.
 - A part that is held cannot let go of what holds it. A screw or a shelf that lifts off is not seen.
 - A hook gave way 6% later than its formula says. So near the edge of where a part is held the answer can be on the bold side. How far off it says that it can be covers this, and the example checks that it does.
+- A groove or a gap that is narrower than two cubes is bridged by them. The stress in it is then found by the closer look, and how far off it can be grows to a fifth or a third.
+- A long thin part takes about ten times as many steps as a block.
+- What keeps its volume, such as rubber or chocolate, is taken as a little softer against being pressed from all sides (a Poisson's ratio of at most 0.45). Shut in on all sides it comes out too soft.
 - Nothing has run on a phone yet.

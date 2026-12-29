@@ -161,7 +161,8 @@ impl Loaded {
     pub fn mixed(&self, grid: &Grid, from: Option<&Answer>, rough: Option<&Answer>, times: &[f64], work: Work) -> Result<Strength, Refusal> {
         let solved = Solved::going_on(self.with(times), grid, from, work.good, work.runner, work.stop)?;
         let bend = furthest(grid, &solved.answer);
-        let rough = match rough.map(|rough| self.sharpened(&wider(grid), rough, times, work)) {
+        // It only says how far off the other one can be, so a hundredth will do.
+        let rough = match rough.map(|rough| self.sharpened(&wider(grid), rough, times, Work { good: 1e-2, ..work })) {
             Some(Err(Refusal::Stopped)) => return Err(Refusal::Stopped),
             rough => rough.and_then(Result::ok).map(|answer| furthest(grid, &answer).0),
         };
@@ -169,7 +170,7 @@ impl Loaded {
         let stuff = &self.stuff;
         let spot = worst(&solved, work.settled, &|s| stuff.hard(s).0, work.runner, work.stop)?.filter(|spot| spot.hard > 0.0);
         let is_crushed = solved.stress.iter().flatten().any(|s| stuff.is_crushed(s));
-        let hardest = spot.map(|spot| judged(stuff, spot, is_crushed));
+        let hardest = spot.map(|spot| judged(stuff, spot, bend_off, is_crushed));
         Ok(Strength { solved, bend, bend_off, hardest })
     }
 
@@ -185,13 +186,15 @@ pub(crate) fn wider(grid: &Grid) -> Grid {
     Grid { cells: grid.cells.map(|n| n.div_ceil(2)), side: 2.0 * grid.side, origin: grid.origin }
 }
 
-fn judged(stuff: &Stuff, spot: Spot, is_crushed: bool) -> Hardest {
+fn judged(stuff: &Stuff, spot: Spot, bend_off: Option<f64>, is_crushed: bool) -> Hardest {
     let way = stuff.hard(&spot.stress).1;
     let takes = stuff.takes(way);
     // What bends before it breaks evens out the stress at a sharp corner. Nothing else does, and then what is read beside it
     // says little of it.
     let is_unforgiving = spot.is_corner && (way == GivesWay::Parts || stuff.yields.is_none());
-    let off = spot.off.map(|off| off + if spot.edge.is_some() { BESIDE } else { METHOD }).filter(|_| !is_unforgiving && !is_crushed);
+    // A part that bends otherwise on a coarser grid also passes its load on otherwise.
+    let read = spot.off.zip(bend_off).map(|(look, bend)| look + bend);
+    let off = read.map(|off| off + if spot.edge.is_some() { BESIDE } else { METHOD }).filter(|_| !is_unforgiving && !is_crushed);
     let count = |share: f64| (share * f64::from(STRENGTH_ALL)).ceil().min(f64::from(u32::MAX)) as u32;
     let state = takes.map(|_| {
         let (least, most) = strength_range(count(spot.hard), off.map_or(0, count));

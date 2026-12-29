@@ -17,6 +17,8 @@ use crate::{
 /// Two faces that turn towards each other by more than this meet in a sharp edge. In a radius of eight flat pieces for
 /// a quarter turn, each turns by 11 degrees.
 const SHARP: f64 = 0.5;
+/// Less than this is no bend but rounding.
+const FLAT: f64 = 0.02;
 /// The two distances from a sharp edge, in walls.
 const NEAR: f64 = 0.4;
 const FAR: f64 = 1.0;
@@ -27,6 +29,9 @@ const MOST_SIDES: usize = 1 << 18;
 const PLACES: usize = 6;
 /// A place whose rough number is this much lower than the hardest one could still turn out to be the hardest.
 const UNSURE: f64 = 0.65;
+
+/// At most so many times harder than its rough number a place in a tight bend is taken to be.
+const TIGHT: f64 = 4.0;
 
 /// A place and what was found there.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -70,11 +75,16 @@ pub fn worst(
     runner: &dyn Runner,
     stop: &Stop,
 ) -> Result<Option<Spot>, Refusal> {
-    let edges = edges(&solved.part.mesh, &solved.part.touch);
     let side = solved.problem.grid.side;
+    let (edges, bends) = edges(&solved.part.mesh, &solved.part.touch, side);
     // What a face that is held feels is up to what holds it.
     let open = solved.bits.iter().zip(&solved.stress).filter(|(b, _)| b.pull != [None; 3]);
-    let mut places: Vec<(f64, &Bit)> = open.filter_map(|(b, s)| Some((measure(s.as_ref()?), b))).collect();
+    // Cubes that are wide against an inner radius read far too little there, and a groove that they span nearly nothing.
+    let guess = |bit: &Bit, stress: &[f64; 6]| {
+        let round = bends.near(bit.at);
+        measure(stress) * (1.0 + 2.0 * side / round).min(TIGHT)
+    };
+    let mut places: Vec<(f64, &Bit)> = open.filter_map(|(b, s)| Some((guess(b, s.as_ref()?), b))).collect();
     places.par_sort_by(|a, b| b.0.total_cmp(&a.0));
 
     let mut found: Vec<Place> = vec![];
@@ -210,8 +220,40 @@ fn wall(problem: &Problem, bit: &Bit) -> f64 {
     end.unwrap_or(f64::from(most) * step).max(grid.side)
 }
 
-/// The inner edges without a radius, and the edges of where the part is held.
-fn edges(mesh: &Mesh, touch: &[Touch]) -> Vec<Edge> {
+/// The radius of each inner bend that is no sharp corner, by where it is.
+struct Bends {
+    side: f64,
+    round: HashMap<[i64; 3], f64>,
+}
+
+impl Bends {
+    fn cell(&self, at: [f64; 3]) -> [i64; 3] {
+        at.map(|v| (v / self.side).floor() as i64)
+    }
+
+    fn add(&mut self, [a, b]: [[f64; 3]; 2], round: f64) {
+        // What is wide against the cubes needs no guess.
+        if round > 32.0 * self.side {
+            return;
+        }
+        let steps = (length(less(b, a)) / self.side).ceil().max(1.0);
+        for i in 0..=steps as u32 {
+            let cell = self.cell(std::array::from_fn(|x| a[x] + (b[x] - a[x]) * f64::from(i) / steps));
+            let least = self.round.entry(cell).or_insert(f64::INFINITY);
+            *least = least.min(round);
+        }
+    }
+
+    /// The tightest within about a cube.
+    fn near(&self, at: [f64; 3]) -> f64 {
+        let [x, y, z] = self.cell(at);
+        let around = (-1..=1).flat_map(|i| (-1..=1).flat_map(move |j| (-1..=1).map(move |k| [x + i, y + j, z + k])));
+        around.filter_map(|cell| self.round.get(&cell)).copied().fold(f64::INFINITY, f64::min)
+    }
+}
+
+/// The inner edges without a radius, and the edges of where the part is held. Then the inner bends that have one.
+fn edges(mesh: &Mesh, touch: &[Touch], side: f64) -> (Vec<Edge>, Bends) {
     // Surfaces from a file often give each triangle corners of its own.
     let mut names = HashMap::new();
     let name: Vec<usize> = mesh
@@ -224,12 +266,13 @@ fn edges(mesh: &Mesh, touch: &[Touch]) -> Vec<Edge> {
         .collect();
     let mut sides: BTreeMap<(usize, usize), Side> = BTreeMap::new();
     let mut edges = vec![];
+    let mut bends = Bends { side, round: HashMap::new() };
     for (t, corners) in mesh.triangles.iter().enumerate() {
         for i in 0..3 {
             let [a, b, far] = [i, (i + 1) % 3, (i + 2) % 3].map(|c| corners[c] as usize);
             let side = Side { triangle: t, ends: [mesh.points[a], mesh.points[b]], far: mesh.points[far] };
             match sides.remove(&(name[b], name[a])) {
-                Some(other) => edges.extend(meet(mesh, touch, &side, &other)),
+                Some(other) => edges.extend(meet(mesh, touch, &side, &other, &mut bends)),
                 None => _ = sides.insert((name[a], name[b]), side),
             }
         }
@@ -245,7 +288,7 @@ fn edges(mesh: &Mesh, touch: &[Touch]) -> Vec<Edge> {
             for side in halves {
                 let [a, b] = side.ends.map(place);
                 match open.remove(&[b, a]) {
-                    Some(other) => edges.extend(meet(mesh, touch, &side, &other)),
+                    Some(other) => edges.extend(meet(mesh, touch, &side, &other, &mut bends)),
                     None => _ = open.insert([a, b], side),
                 }
             }
@@ -256,7 +299,7 @@ fn edges(mesh: &Mesh, touch: &[Touch]) -> Vec<Edge> {
         }
         left = open.into_values().collect();
     }
-    edges
+    (edges, bends)
 }
 
 /// Of a triangle.
@@ -273,6 +316,12 @@ impl Side {
         length(less(self.ends[1], self.ends[0]))
     }
 
+    /// From the side to the corner that is not on it.
+    fn wide(&self) -> f64 {
+        let edge = Edge { ends: self.ends, is_corner: false };
+        length(less(edge.nearest(self.far), self.far))
+    }
+
     fn halves(&self) -> [Self; 2] {
         let [a, b] = self.ends;
         let middle = std::array::from_fn(|x| (a[x] + b[x]) / 2.0);
@@ -286,7 +335,7 @@ fn place(at: [f64; 3]) -> [i64; 3] {
 }
 
 /// The edge where two triangles meet, if it is one that has to be read from beside.
-fn meet(mesh: &Mesh, touch: &[Touch], side: &Side, other: &Side) -> Option<Edge> {
+fn meet(mesh: &Mesh, touch: &[Touch], side: &Side, other: &Side, bends: &mut Bends) -> Option<Edge> {
     let (one, two) = (facing(mesh, side.triangle), facing(mesh, other.triangle));
     let turn = dot(one, two).clamp(-1.0, 1.0).acos();
     // The other triangle rises above this one where the solid is the outer side of the bend.
@@ -294,6 +343,10 @@ fn meet(mesh: &Mesh, touch: &[Touch], side: &Side, other: &Side) -> Option<Edge>
     let (held, too) = (touch[side.triangle].held, touch[other.triangle].held);
     let is_end = held != too && (held == [true; 3] || too == [true; 3] || turn < SHARP);
     let is_corner = turn > SHARP && is_inner;
+    if is_inner && !is_corner && turn > FLAT {
+        // Each flat piece of a bend turns by its own width over the radius.
+        bends.add(side.ends, side.wide().min(other.wide()) / turn);
+    }
     (is_end || is_corner).then_some(Edge { ends: side.ends, is_corner })
 }
 

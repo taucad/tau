@@ -23,6 +23,10 @@ pub struct Stuff {
     pub trials: Vec<[f64; 2]>,
 }
 
+/// What keeps its volume altogether, such as rubber, makes the sum settle ten times slower. Up to here nothing is lost where a
+/// part has room to grow to its sides. One that is shut in on all of them comes out too soft.
+const YIELDING: f64 = 0.45;
+
 /// Which way a material is weaker.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Across {
@@ -69,7 +73,7 @@ impl Stuff {
         Some(Self {
             young: material.young?,
             // Most solids are near this, and strength hardly depends on it.
-            poisson: material.poisson.unwrap_or(0.35),
+            poisson: material.poisson.unwrap_or(0.35).min(YIELDING),
             density: material.density,
             yields: material.yield_strength,
             breaks: material.tensile_strength,

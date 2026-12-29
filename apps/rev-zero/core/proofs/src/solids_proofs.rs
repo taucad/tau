@@ -1,5 +1,5 @@
 use crate::any_below;
-use crate::solids::{Corner, Side, Verdict, inside, judge};
+use crate::solids::{Corner, Side, Verdict, around, halves, inside, judge};
 
 /// One look at the middle of a ball answers for every point of it: no other is further from it than the radius, and
 /// going some way never changes the distance to the shape by more than that way.
@@ -134,4 +134,58 @@ fn pieces_fill_what_is_inside() {
         _ => 7,
     };
     assert!(volume == expected);
+}
+
+/// A place where the grid of a sheet can have a square: a grid of up to six boxes each way, and an edge inside it.
+fn any_edge(count: [usize; 3]) -> (usize, [usize; 3]) {
+    let axis = any_below(3);
+    let at = [any_below(6), any_below(6), any_below(6)];
+    let (u, v) = ((axis + 1) % 3, (axis + 2) % 3);
+    kani::assume(at[0] < count[axis] && at[1] >= 1 && at[1] < count[u] && at[2] >= 1 && at[2] < count[v]);
+    (axis, at)
+}
+
+fn any_count() -> [usize; 3] {
+    std::array::from_fn(|_| 1 + any_below(6))
+}
+
+/// Every corner of a square is a box that is there, the diagonal of both its triangles runs from the lowest box to the
+/// highest, and together they have each corner. Turned round, they are the same two.
+#[kani::proof]
+#[kani::unwind(5)]
+fn every_diagonal_goes_the_same_way() {
+    let count = any_count();
+    let (axis, at) = any_edge(count);
+    let square = around(count, axis, at);
+    let whole = count[0] * count[1] * count[2];
+    for i in 0..4 {
+        assert!(square[i] < whole);
+        for j in 0..i {
+            assert!(square[i] != square[j]);
+        }
+    }
+    // One step up along both ways across the edge.
+    let step = [1, count[0], count[0] * count[1]];
+    assert!(square[2] == square[0] + step[(axis + 1) % 3] + step[(axis + 2) % 3]);
+    let [a, b, c, d] = square.map(|name| name as u32);
+    assert!(a < b && a < d && b < c && d < c);
+    let leaves: bool = kani::any();
+    let [one, other] = halves([a, b, c, d], leaves);
+    assert!(one.contains(&a) && one.contains(&c) && one.contains(&b));
+    assert!(other.contains(&a) && other.contains(&c) && other.contains(&d));
+    // Both look the same way: they run along the diagonal against each other.
+    let runs = |t: [u32; 3], from: u32, to: u32| (0..3).any(|i| t[i] == from && t[(i + 1) % 3] == to);
+    assert!(runs(one, a, c) != runs(other, a, c));
+    assert!(runs(one, a, b) == leaves);
+}
+
+/// Two places of the grid never have the same four boxes, so a square that is laid once for its boxes is there once.
+#[kani::proof]
+#[kani::unwind(5)]
+fn no_square_is_there_twice() {
+    let count = any_count();
+    let (first, second) = (any_edge(count), any_edge(count));
+    kani::assume(first.0 != second.0 || (0..3).any(|i| first.1[i] != second.1[i]));
+    let (one, other) = (around(count, first.0, first.1), around(count, second.0, second.1));
+    assert!((0..4).any(|i| one[i] != other[i]));
 }

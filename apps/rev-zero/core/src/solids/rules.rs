@@ -81,3 +81,21 @@ pub fn inside(corners: [(u32, Side); 4]) -> [Option<Tetrahedron>; 3] {
         ],
     }
 }
+
+/// The four boxes around an edge of a regular grid with `count` boxes each way. The edge runs along `axis`, beside the
+/// box `at[0]`, between the boxes before and at `at[1]` along the next axis and `at[2]` along the one after. In the order
+/// they stand around it, from the lowest to the highest and back.
+pub fn around(count: [usize; 3], axis: usize, at: [usize; 3]) -> [usize; 4] {
+    let (u, v) = ((axis + 1) % 3, (axis + 2) % 3);
+    [(1, 1), (0, 1), (0, 0), (1, 0)].map(|(i, j)| {
+        let mut place = [0; 3];
+        (place[axis], place[u], place[v]) = (at[0], at[1] - i, at[2] - j);
+        place[0] + count[0] * (place[1] + count[1] * place[2])
+    })
+}
+
+/// The two triangles of a square of the grid. Its diagonal always runs from the lowest box to the highest, because the
+/// solver bends a sheet rightly only when all of them go the same way.
+pub fn halves([a, b, c, d]: [u32; 4], leaves: bool) -> [[u32; 3]; 2] {
+    if leaves { [[a, b, c], [a, c, d]] } else { [[a, c, b], [a, d, c]] }
+}

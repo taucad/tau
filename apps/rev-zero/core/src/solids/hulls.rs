@@ -29,6 +29,8 @@ const AXES: [P; 3] = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
 const CUTS: usize = 8;
 /// Pairs of pieces that are tried at once.
 const BATCH: usize = 16;
+/// How much more is allowed at a time when there are too many pieces.
+const LOOSER: f64 = 1.25;
 /// The shortest distance that can be asked for.
 pub const FINEST: f64 = 0.01;
 
@@ -55,7 +57,7 @@ pub fn hulls(shape: &Shape, within: f64, most: usize, stop: &Stop) -> Result<Hul
     let surface = Surface::new(&shape.points, &shape.triangles);
     let within = if within.is_finite() { within.max(FINEST) } else { FINEST };
     let most = most.max(1);
-    let mut is_close = true;
+    let mut allowed = within;
     // The pieces are joined afterwards, and a cut makes more of them than it needs.
     let budget = most.saturating_mul(8).max(64);
     let mut done: Vec<Mesh> = Vec::new();
@@ -76,24 +78,14 @@ pub fn hulls(shape: &Shape, within: f64, most: usize, stop: &Stop) -> Result<Hul
             break;
         }
         if done.len() + waiting.len() >= budget {
-            is_close = false;
+            allowed = waiting.last().map_or(within, |(_, worst)| worst.at_most);
             done.extend(waiting.into_iter().map(|(piece, _)| piece.hull));
             break;
         }
         let worst = waiting.split_off(waiting.len().saturating_sub(CUTS));
         new = in_parallel(&worst, |(piece, stray)| piece.cut(stray, &surface)).into_iter().flatten().collect();
     }
-    let mut pieces = if is_close { join(done, &surface, Until::Beyond(within), stop)? } else { done };
-    let mut allowed = within;
-    if pieces.len() > most || !is_close {
-        // It takes more than are allowed, so what is left is to join those that fill the least, and to say how far off it is.
-        for gap in [within, f64::INFINITY] {
-            pieces = join(pieces, &surface, Until::Few(most, gap), stop)?;
-        }
-        stop.check()?;
-        let strays = in_parallel(&pieces, |hull| strays(hull, &surface, within, Care::ToCut));
-        allowed = strays.into_iter().flatten().fold(within, |allowed, stray| allowed.max(stray.at_most));
-    }
+    let (pieces, allowed) = join(done, &surface, allowed, most, stop)?;
     if pieces.is_empty() {
         return Err(Unfit::Flat);
     }
@@ -164,7 +156,7 @@ impl Ord for Part {
 fn strays(hull: &Mesh, surface: &Surface, most: f64, care: Care) -> Option<Stray> {
     let (mut looks, mut patience) = match care {
         Care::ToCut => (20_000, 200),
-        Care::ToJoin => (8_000, 0),
+        Care::ToJoin => (3_000, 0),
     };
     let mut search = Search {
         planes: planes(hull),
@@ -580,71 +572,76 @@ impl Joined {
     }
 }
 
-/// How long pieces are joined.
-#[derive(Clone, Copy)]
-enum Until {
-    /// Until every common hull of two would reach further than this from the shape.
-    Beyond(f64),
-    /// Until there are no more than this many, however far their hulls reach. Only those are joined that are this near.
-    Few(usize, f64),
-}
-
-/// Join the two that add the least to what is filled, again and again.
-fn join(pieces: Vec<Mesh>, surface: &Surface, until: Until, stop: &Stop) -> Result<Vec<Mesh>, Unfit> {
+/// Join neighbours as long as their common hull stays within `allowed`, those that add the least first. When that leaves
+/// more than `most`, somewhat more is allowed, again and again. Returns what was allowed in the end too.
+fn join(pieces: Vec<Mesh>, surface: &Surface, mut allowed: f64, most: usize, stop: &Stop) -> Result<(Vec<Mesh>, f64), Unfit> {
     let mut pieces: Vec<Option<Joined>> = pieces.into_iter().map(|hull| Some(Joined::new(hull))).collect();
-    let mut pairs: Vec<(f64, usize, usize)> = Vec::new();
-    let near = |a: &Joined, b: &Joined| match until {
-        Until::Beyond(most) => a.touches(b, most),
-        Until::Few(_, gap) => a.touches(b, gap),
-    };
-    let costs = |pieces: &[Option<Joined>], pairs: &[(usize, usize)]| -> Vec<(f64, usize, usize)> {
+    let whole = pieces.len();
+    let mut count = whole;
+    let mut gap = allowed;
+    let costs = |pieces: &[Option<Joined>], pairs: &[(usize, usize)], gap: f64| -> Vec<(f64, usize, usize)> {
         let cost = |&(a, b): &(usize, usize)| {
             let (first, second) = (pieces[a].as_ref()?, pieces[b].as_ref()?);
-            near(first, second).then(|| (first.with(second).bulk - first.bulk - second.bulk, a, b))
+            first.touches(second, gap).then(|| (first.with(second).bulk - first.bulk - second.bulk, a, b))
         };
         in_parallel(pairs, cost).into_iter().flatten().collect()
     };
-    let all: Vec<(usize, usize)> = (0..pieces.len()).flat_map(|b| (0..b).map(move |a| (a, b))).collect();
-    pairs.extend(costs(&pieces, &all));
+    let all = || -> Vec<(usize, usize)> { (0..whole).flat_map(|b| (0..b).map(move |a| (a, b))).collect() };
+    let mut pairs = costs(&pieces, &all(), gap);
+    // Those that did not fit, for when more is allowed.
+    let mut unfit: Vec<(f64, usize, usize)> = Vec::new();
+    let mut is_first = true;
     loop {
         stop.check()?;
+        if pairs.is_empty() || (!is_first && count <= most) {
+            if count <= most {
+                break;
+            }
+            is_first = false;
+            allowed *= LOOSER;
+            pairs = std::mem::take(&mut unfit);
+            if pairs.is_empty() {
+                // What is left does not touch.
+                gap = f64::INFINITY;
+                pairs = costs(&pieces, &all(), gap);
+            }
+        }
         // The lowest cost last.
         pairs.sort_by(|x, y| y.0.total_cmp(&x.0).then((y.1, y.2).cmp(&(x.1, x.2))));
-        let over = match until {
-            Until::Beyond(_) => BATCH,
-            Until::Few(most, _) => pieces.iter().flatten().count().saturating_sub(most).min(BATCH),
-        };
-        let batch = pairs.split_off(pairs.len().saturating_sub(over));
-        if batch.is_empty() {
-            break;
-        }
+        let batch = pairs.split_off(pairs.len().saturating_sub(BATCH));
         let tried = in_parallel(&batch, |&(_, a, b)| {
             let joined = pieces[a].as_ref()?.with(pieces[b].as_ref()?);
-            let fits = match until {
-                Until::Beyond(most) => strays(&joined.hull, surface, most, Care::ToJoin).is_none(),
-                Until::Few(..) => true,
-            };
-            fits.then_some(joined)
+            strays(&joined.hull, surface, allowed, Care::ToJoin).is_none().then_some(joined)
         });
         // Every one that fits, as long as neither of its two was joined just now.
         let mut changed = HashSet::new();
-        for (joined, (_, a, b)) in tried.into_iter().zip(batch).rev() {
-            if let Some(joined) = joined.filter(|_| !changed.contains(&a) && !changed.contains(&b)) {
-                pieces[a] = Some(joined);
-                pieces[b] = None;
-                changed.extend([a, b]);
+        for (joined, pair) in tried.into_iter().zip(batch).rev() {
+            let (_, a, b) = pair;
+            match joined {
+                Some(joined) if !changed.contains(&a) && !changed.contains(&b) => {
+                    pieces[a] = Some(joined);
+                    pieces[b] = None;
+                    count -= 1;
+                    changed.extend([a, b]);
+                }
+                _ => unfit.push(pair),
             }
         }
-        pairs.retain(|(_, a, b)| !changed.contains(a) && !changed.contains(b));
+        if changed.is_empty() {
+            continue;
+        }
+        let is_left = |(_, a, b): &(f64, usize, usize)| !changed.contains(a) && !changed.contains(b);
+        pairs.retain(is_left);
+        unfit.retain(is_left);
         let mut again: Vec<(usize, usize)> = Vec::new();
         for a in changed.iter().copied().filter(|a| pieces[*a].is_some()) {
             let others = (0..pieces.len()).filter(|b| *b != a && (*b < a || !changed.contains(b)));
             again.extend(others.map(|b| (a.min(b), a.max(b))));
         }
         again.sort_unstable();
-        pairs.extend(costs(&pieces, &again));
+        pairs.extend(costs(&pieces, &again, gap));
     }
-    Ok(pieces.into_iter().flatten().map(|joined| joined.hull).collect())
+    Ok((pieces.into_iter().flatten().map(|joined| joined.hull).collect(), allowed))
 }
 
 /// The answers in the order of the questions.

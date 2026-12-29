@@ -17,26 +17,46 @@ Not a distance field: MuJoCo can collide those too, but it keeps them as a grid 
 Too coarse a grid is too stiff, and tetrahedra across a thin wall are the worst case, so the form decides:
 
 - **A solid** (`Solids::solid`): tetrahedra from a regular lattice, moved to the surface and cut there. The lattice gets finer until the volume is within 3% of the part's. Two proofs say that the cut pieces fill what is inside and that neighbours share whole faces.
-- **A sheet** (`Solids::sheet`): the surface half-way between the two sides, with the thickness. Its triangles come from a regular grid with all diagonals the same way. In MuJoCo a plate with such a grid bends as the formula says, to within some per cent, and with an uneven one about 40% too little. Where a surface is too round for a regular grid, the triangles are evenly sized instead, and `regularity` says how much of it is regular. A ledge at the rim, such as the clips of a phone case, is not on the surface half-way, so it gets a row of triangles of its own.
+- **A sheet** (`Solids::sheet`): the surface half-way between the two sides, with the thickness. Its triangles come from a regular grid with all diagonals the same way. That the grid is laid so is proved (`every_diagonal_goes_the_same_way`, `no_square_is_there_twice`); afterwards a few at the outline are turned, so that none is a needle. In MuJoCo a plate with such a grid bends as the formula says, to within some per cent, and with an uneven one about 40% too little. Where a surface is too round for a regular grid, the triangles are evenly sized instead, and `regularity` says how much of it is regular. A ledge at the rim, such as the clips of a phone case, is not on the surface half-way, so it gets a row of triangles of its own.
 - **A wire** (`Solids::wire`): points along the middle, and the radius.
 
 A part that is no sheet or no wire is refused with a reason. Nothing is guessed: whoever describes the scene says what form a part has.
 
 ## How long it takes
 
-Measured on 2026-12-29 on a Linux server with four cores, with 64 hulls allowed for each part and a distance of a hundredth of the part, at most 1 mm. A phone has not been measured. The kernel's own time is not in it. Shapes are made once and then kept.
+Measured on 2026-12-29 on a Linux server with four cores, with 64 hulls allowed for each part and a distance of a hundredth of the part, at most 1 mm. A phone has not been measured. The kernel's own time is not in it. Shapes are made once and then kept. "Off" is what the worst part keeps, where that is more than was asked for it.
 
-| App example                | Different parts | All together | What keeps more than was asked          |
-| -------------------------- | --------------- | ------------ | --------------------------------------- |
-| Two-sided board, LED board | all             | 0.2, 0.4 s   | nothing                                 |
-| Keepsake box               | 6               | 0.7 s        | nothing                                 |
-| Dollhouse                  | 25              | 0.8 s        | nothing                                 |
-| Chess set                  | 53              | 1.3 s        | nothing                                 |
-| Robot arm                  | 11              | 2.4 s        | nothing                                 |
-| Lattice tube, wave shade   | 1               | 4.6, 4.8 s   | 4.8 and 6.3 mm where 1 mm was asked     |
-| Fluted vase                | 1               | 5.0 s        | 12.5 mm where 1 mm was asked            |
-| Gears and screws           | 4               | 6.6 s        | nothing                                 |
-| Gyroid ball                | 1               | 9.4 s        | 5.9 mm where 0.6 mm was asked           |
-| Quadcopter                 | 40              | 17.8 s       | one fairing: 0.9 mm where 0.5 was asked |
+| App example      | Different parts | All together | Off                                   |
+| ---------------- | --------------- | ------------ | ------------------------------------- |
+| Bearing block    | 1               | 1.0 s        |                                       |
+| Bench vise       | 13              | 31.2 s       | frame 3.1 mm, nut 1.9, spindle 1.7    |
+| Bottle           | 1               | 2.2 s        |                                       |
+| Chess set        | 53              | 1.2 s        |                                       |
+| Copper lamp      | 7               | 53.7 s       | shade 7.5 mm, globe 2.9               |
+| Desk lamp        | 7               | 13.3 s       | shade 4.4 mm                          |
+| Dollhouse        | 25              | 0.7 s        |                                       |
+| Duct             | 1               | 17.7 s       | 2.0 mm                                |
+| Fluted vase      | 1               | 9.7 s        | 8.1 mm                                |
+| Gearbox          | 3               | 3.3 s        |                                       |
+| Gears and screws | 4               | 5.5 s        |                                       |
+| Grab handle      | 1               | 1.6 s        |                                       |
+| Gyroid ball      | 1               | 39.3 s       | 3.0 mm                                |
+| Heat exchanger   | 5               | 46.3 s       | core 3.3 mm, housing 1.6              |
+| Helical gear     | 1               | 9.5 s        | 1.2 mm                                |
+| Keepsake box     | 6               | 0.5 s        |                                       |
+| Lantern          | 15              | 7.3 s        | sleeve 4.0 mm                         |
+| Lattice tube     | 1               | 6.4 s        | 4.9 mm                                |
+| LED board        | 10              | 0.3 s        |                                       |
+| Light bracket    | 3               | 18.2 s       | infill 2.6 mm                         |
+| Quadcopter       | 40              | 13.4 s       | one fairing 0.6 mm                    |
+| Robot arm        | 11              | 1.9 s        |                                       |
+| Sensor case      | 16              | 1.7 s        | lid 0.7 mm                            |
+| Storage box      | 1               | 1.4 s        |                                       |
+| Twisted vase     | 1               | 8.5 s        | 5.1 mm                                |
+| Two-sided board  | 12              | 0.2 s        |                                       |
+| V8 engine        | 29              | 33.9 s       | block 21.4 mm, heads 6.3, pistons 1.6 |
+| Wave shade       | 1               | 7.4 s        | 4.4 mm                                |
+
+An engine block is a shape for more than 64 pieces: whoever needs its bores open asks for more, or says that they matter less.
 
 A sheet or a wire of a hand's size takes 0.05 to 4 s, and a soft solid less than half a second.

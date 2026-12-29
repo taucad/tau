@@ -5,10 +5,11 @@
 //! grid of boxes is laid around the surface. Every line of the grid that goes through the surface gives a square between
 //! the four boxes around it, and every box one point, on the outline or a fold of the surface when that is in the box.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use super::Unfit;
 use super::even::Mesh;
+use super::rules::{around, halves};
 use super::space::{P, add, bounds, cross, dot, length, mix, scale, sub, unit};
 use super::surface::Surface;
 use crate::kernel::Stop;
@@ -36,10 +37,10 @@ pub fn regular(mesh: &Mesh, along: &[P; 3], spacing: f64, stop: &Stop) -> Result
         return Err(Unfit::TooFine);
     }
     let surface = Surface::new(&mesh.points, &mesh.triangles);
-    let name = |at: [usize; 3]| at[0] + count[0] * (at[1] + count[1] * at[2]);
     // Of every box: where the grid's lines cross the surface on its edges.
     let mut boxes: HashMap<usize, (P, f64)> = HashMap::new();
     let mut squares: Vec<([usize; 4], bool)> = Vec::new();
+    let mut laid: HashSet<[usize; 4]> = HashSet::new();
     for axis in 0..3 {
         stop.check()?;
         let (u, v) = ((axis + 1) % 3, (axis + 2) % 3);
@@ -58,11 +59,11 @@ pub fn regular(mesh: &Mesh, along: &[P; 3], spacing: f64, stop: &Stop) -> Result
                     let k = lines[axis].partition_point(|line| *line <= place).clamp(1, count[axis]) - 1;
                     let mut spot = from;
                     spot[axis] = place;
-                    let around = [(i - 1, j - 1), (i, j - 1), (i, j), (i - 1, j)].map(|(a, b)| {
-                        let mut at = [0; 3];
-                        (at[axis], at[u], at[v]) = (k, a, b);
-                        name(at)
-                    });
+                    let around = around(count, axis, [k, i, j]);
+                    // Two layers in one place are told apart by a finer grid, and here the first stands for both.
+                    if !laid.insert(around) {
+                        continue;
+                    }
                     for one in around {
                         let sum = boxes.entry(one).or_insert(([0.0; 3], 0.0));
                         *sum = (add(sum.0, spot), sum.1 + 1.0);
@@ -90,10 +91,7 @@ pub fn regular(mesh: &Mesh, along: &[P; 3], spacing: f64, stop: &Stop) -> Result
     let points: Vec<P> = names.iter().map(point).collect();
     let mut made = Mesh { points, triangles: Vec::with_capacity(squares.len() * 2) };
     for (around, leaves) in squares {
-        let [a, b, c, d] = around.map(|name| places[&name]);
-        // Always from the lowest box to the highest.
-        for t in [[a, b, c], [a, c, d]] {
-            let t = if leaves { t } else { [t[0], t[2], t[1]] };
+        for t in halves(around.map(|name| places[&name]), leaves) {
             if length(made.cross(&t)) > 1e-6 * spacing * spacing {
                 made.triangles.push(t);
             }

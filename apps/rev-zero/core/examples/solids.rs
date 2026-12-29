@@ -2,6 +2,7 @@
 //!
 //! `cargo run --release --example solids`                            a mug, a phone case, a sheet, a wire and others
 //! `cargo run --release --example solids -- <folder> <entry> ...`    only the parts of these projects, with the time each took
+//! With `--most <number>` at its end, that many hulls are allowed for a part of a project, and not 64.
 //! With `--write <folder>`, what was made is written there for other programs.
 
 use std::collections::BTreeMap;
@@ -156,7 +157,7 @@ fn hulls(solids: &Solids, part: &Part, within: f64, most: usize) -> Result<(std:
 }
 
 /// How long the parts of the projects take, and how close their hulls come.
-fn projects(solids: &Solids, arguments: &[String]) -> Result<(), Error> {
+fn projects(solids: &Solids, arguments: &[String], most: usize) -> Result<(), Error> {
     for pair in arguments.chunks_exact(2) {
         let parts = project(&pair[0], &pair[1])?;
         let name = Path::new(&pair[0]).file_name().unwrap_or_default().to_string_lossy();
@@ -165,9 +166,8 @@ fn projects(solids: &Solids, arguments: &[String]) -> Result<(), Error> {
         for part in &parts {
             // A hundredth of the part, and never coarser than a millimetre.
             let within = (size(&part.shape) / 100.0).clamp(0.1, 1.0);
-            let (made, time) = timed(|| solids.hulls(part.key, &part.shape, within, 64));
+            let (made, time) = timed(|| solids.hulls(part.key, &part.shape, within, most));
             whole += time;
-            let rough = made.as_ref().is_ok_and(|made| made.within > within * 1.01);
             match made {
                 Ok(made) => println!(
                     "    {}: {} triangles, {} hulls within {:.2} mm (asked {within:.2}) in {time:.0} ms, {:.4} mm left out",
@@ -178,11 +178,6 @@ fn projects(solids: &Solids, arguments: &[String]) -> Result<(), Error> {
                     left_out(&made, &part.shape)
                 ),
                 Err(reason) => println!("    {}: {reason}", part.name),
-            }
-            if rough {
-                let (made, time) = timed(|| solids.hulls(part.key, &part.shape, within, 256));
-                let made = made?;
-                println!("      with 256 allowed: {} hulls within {:.2} mm in {time:.0} ms", made.pieces.len(), made.within);
             }
         }
         println!("  {name} took {whole:.0} ms");
@@ -195,9 +190,11 @@ fn main() -> Result<(), Error> {
     let to = arguments.iter().position(|a| a == "--write").map(|at| arguments.drain(at..).nth(1));
     let to = to.map(|folder| folder.ok_or("name a folder to write to")).transpose()?;
     let to = to.as_deref();
+    let most = arguments.iter().position(|a| a == "--most").and_then(|at| arguments.drain(at..).nth(1));
+    let most: usize = most.map_or(Ok(64), |most| most.parse())?;
     let solids = Solids::new(BUDGET);
     if !arguments.is_empty() {
-        return projects(&solids, &arguments);
+        return projects(&solids, &arguments, most);
     }
     let mut checks = Checks { failed: 0 };
 

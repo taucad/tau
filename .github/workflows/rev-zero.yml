@@ -160,6 +160,10 @@ jobs:
       - name: Refuse the broken ones
         working-directory: apps/rev-zero/core
         run: cargo run --release --example features -- --refused ../content/features/refused.jsonl
+      # Each has to be as large and as heavy as its source says.
+      - name: Measure the real things
+        working-directory: apps/rev-zero/core
+        run: cargo run --release --example things -- ../content/things
       # Counts the solves that each change to a study takes, and compares what was put together with what is solved afresh.
       - name: Spare the solves that nothing asks for
         working-directory: apps/rev-zero/core

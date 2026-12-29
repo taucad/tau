@@ -12,6 +12,7 @@ struct AssemblyPanel: View {
                 ThingRows(document: document)
                 WeightRow(document: document)
                 PartRows(document: document, shown: $shown)
+                ThingsRow(document: document)
             }
                 .listStyle(.plain)
                 .finds(partsOf: document, shown: $shown, in: reader)

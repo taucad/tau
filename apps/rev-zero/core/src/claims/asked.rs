@@ -48,6 +48,16 @@ fn claim(input: &Value) -> Result<Claim, &'static str> {
     let from = || point("from", "needs “from” with three numbers");
     let to = || point("to", "needs “to” with three numbers");
     let diameter = || size("diameter", "needs a “diameter”");
+    let name = input["name"].as_str().filter(|name| !name.trim().is_empty()).ok_or("needs a “name”")?.to_owned();
+    if input["material"].as_str() == Some("apart") {
+        let part = |place: usize| match input["parts"].as_array().map(Vec::as_slice) {
+            Some(parts @ [_, _]) => parts[place].as_str().map(|part| part.trim().to_owned()).filter(|part| !part.is_empty()),
+            _ => None,
+        };
+        let missing = "needs “parts” with the names of two parts";
+        let region = ClaimRegion::Parts { one: part(0).ok_or(missing)?, other: part(1).ok_or(missing)?, gap: size("gap", "needs a “gap”")? };
+        return Ok(Claim { name, kind: ClaimKind::Apart, region });
+    }
     let region = match input["shape"].as_str() {
         Some("box") => ClaimRegion::Box { from: from()?, to: to()? },
         Some("bar") => ClaimRegion::Rod { from: from()?, to: to()?, diameter: diameter()? },
@@ -63,10 +73,9 @@ fn claim(input: &Value) -> Result<Claim, &'static str> {
         Some("none") => ClaimKind::Free,
         Some("full") => ClaimKind::Solid,
         Some("all_within") => ClaimKind::Within,
-        _ => return Err("needs “material”: none, full or all_within"),
+        _ => return Err("needs “material”: none, full, all_within or apart"),
     };
-    let name = input["name"].as_str().filter(|name| !name.trim().is_empty()).ok_or("needs a “name”")?;
-    Ok(Claim { name: name.to_owned(), kind, region })
+    Ok(Claim { name, kind, region })
 }
 
 /// Models write a number either way.

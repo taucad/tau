@@ -226,6 +226,100 @@ pub(crate) fn pieces(mesh: &Surface) -> (Vec<Body>, Vec<usize>) {
     (bodies, owner)
 }
 
+/// The pieces of the whole that each part is, or is joined into.
+fn pieces_of_parts(mesh: &Surface, bodies: &[Body], owner: &[usize], parts: &[MeasuredPart]) -> Vec<Vec<usize>> {
+    let cell = |p: &Point| p.map(|c| (c * 1_000.0).round() as i64);
+    let mut places: HashMap<[i64; 3], usize> = HashMap::with_capacity(mesh.verts.len());
+    for (vertex, id) in mesh.verts.iter().zip(owner).filter(|(_, id)| **id != usize::MAX) {
+        places.insert(cell(vertex), *id);
+    }
+    let one = |part: &MeasuredPart| {
+        let mut touched: Vec<usize> = match part.own.clone().and_then(|own| owner.get(own)) {
+            Some(own) => own.iter().copied().filter(|id| *id != usize::MAX).collect(),
+            None => part.points.iter().filter_map(|p| places.get(&cell(p)).copied()).collect(),
+        };
+        touched.sort_unstable();
+        touched.dedup();
+        if touched.is_empty() {
+            // All of its corners are inside other parts, as with a rod between two walls.
+            let end = |of: fn(f64, f64) -> f64, axis: usize| part.points.iter().map(|p| p[axis]).reduce(of).unwrap_or_default();
+            let holds = |b: &Body| (0..3).all(|a| b.min[a] <= end(f64::min, a) + 1e-3 && b.max[a] >= end(f64::max, a) - 1e-3);
+            touched.extend((0..bodies.len()).filter(|i| holds(&bodies[*i])).min_by(|a, b| bodies[*a].volume.total_cmp(&bodies[*b].volume)));
+        }
+        touched
+    };
+    parts.iter().map(one).collect()
+}
+
+/// The names under which the parts are spoken of. A part with nothing in it has none.
+fn part_names(measured: &Measured) -> Vec<String> {
+    let mut names: Vec<String> = measured.parts.iter().map(|part| part.place.name.clone()).collect();
+    let is_there = |index: usize| !measured.parts[index].points.is_empty();
+    number_repeats(names.iter_mut().enumerate().filter(|(index, _)| is_there(*index)).map(|(_, name)| name), " ");
+    names
+}
+
+/// The surfaces of two parts, each with all that is joined to it, or why there is no such pair.
+pub(crate) fn two_parts(measured: &Measured, asked: [&str; 2]) -> Result<[Surface; 2], String> {
+    let mesh = measured.fused.as_ref().ok_or("The model has too much detail to be checked")?;
+    let names = part_names(measured);
+    // One of several by its number, or all that go by one name.
+    let places = |asked: &str| {
+        let asked = asked.trim();
+        let find = |is_it: &dyn Fn(usize) -> bool| -> Vec<usize> {
+            (0..names.len()).filter(|index| !measured.parts[*index].points.is_empty() && is_it(*index)).collect()
+        };
+        let found = [
+            find(&|index| names[index] == asked),
+            find(&|index| measured.parts[index].place.name == asked),
+            find(&|index| names[index].eq_ignore_ascii_case(asked)),
+        ];
+        found.into_iter().find(|found| !found.is_empty()).ok_or_else(|| {
+            let known: Vec<&str> = names.iter().take(MAXIMUM_ROWS).map(String::as_str).collect();
+            format!("There is no part called “{asked}”. The parts are: {}", known.join(", "))
+        })
+    };
+    let [one, other] = [places(asked[0])?, places(asked[1])?];
+    if one.iter().any(|part| other.contains(part)) {
+        return Err("Both are the same part".to_owned());
+    }
+    let (bodies, owner) = pieces(mesh);
+    let parts = pieces_of_parts(mesh, &bodies, &owner, &measured.parts);
+    // A hollow goes with the piece it is in. What is joined to its wall is joined to that piece.
+    let surface = |id: usize| Surface {
+        verts: mesh.verts.clone(),
+        tris: mesh.tris.iter().filter(|tri| owner[tri[0] as usize] == id).copied().collect(),
+    };
+    let is_whole = |part: &usize| measured.parts[*part].own.is_some();
+    let hollows: Vec<usize> = if one.iter().chain(&other).all(is_whole) { Vec::new() } else { (0..bodies.len()).filter(|id| bodies[*id].volume <= 0.0).collect() };
+    let mut around: HashMap<usize, usize> = HashMap::new();
+    if !hollows.is_empty() {
+        let mut solids: Vec<usize> = (0..bodies.len()).filter(|id| bodies[*id].volume > 0.0).collect();
+        solids.sort_by(|a, b| bodies[*a].volume.total_cmp(&bodies[*b].volume));
+        let corner: HashMap<usize, Point> = mesh.tris.iter().map(|tri| (owner[tri[0] as usize], mesh.verts[tri[0] as usize])).collect();
+        for id in solids {
+            let within = |inner: &Body, outer: &Body| (0..3).all(|axis| outer.min[axis] <= inner.min[axis] && inner.max[axis] <= outer.max[axis]);
+            let left: Vec<usize> = hollows.iter().copied().filter(|hollow| !around.contains_key(hollow) && within(&bodies[*hollow], &bodies[id])).collect();
+            if !left.is_empty() {
+                let own = surface(id);
+                around.extend(left.into_iter().filter(|hollow| crate::claims::is_around(&own, corner[hollow])).map(|hollow| (hollow, id)));
+            }
+        }
+    }
+    let sides = [one, other].map(|side| {
+        let mut ids: HashSet<usize> = side.iter().flat_map(|part| parts[*part].iter()).map(|id| around.get(id).copied().unwrap_or(*id)).collect();
+        ids.extend(around.iter().filter(|(_, outer)| ids.contains(outer)).map(|(hollow, _)| *hollow).collect::<Vec<_>>());
+        ids
+    });
+    if !sides[0].is_disjoint(&sides[1]) {
+        return Err("The two are joined into one piece, so there is no gap between them".to_owned());
+    }
+    Ok(sides.map(|side| Surface {
+        verts: mesh.verts.clone(),
+        tris: mesh.tris.iter().filter(|tri| side.contains(&owner[tri[0] as usize])).copied().collect(),
+    }))
+}
+
 /// The box around edges that do not close, if any.
 fn open_edges(mesh: &Surface) -> Option<(usize, Point, Point)> {
     let mut balance: HashMap<(u32, u32), i32> = HashMap::with_capacity(mesh.tris.len() * 3 / 2);
@@ -408,28 +502,7 @@ pub(crate) fn inspect(measured: Measured, expected: Option<&Expectation>) -> Ins
 
     // Bodies: what would come apart in the hand.
     let (mut bodies, owner) = pieces(&mesh);
-    let cell = |p: &Point| p.map(|c| (c * 1_000.0).round() as i64);
-    let mut places: HashMap<[i64; 3], usize> = HashMap::with_capacity(mesh.verts.len());
-    for (vertex, id) in mesh.verts.iter().zip(&owner).filter(|(_, id)| **id != usize::MAX) {
-        places.insert(cell(vertex), *id);
-    }
-    for (index, part) in measured.parts.iter().enumerate() {
-        let mut touched: Vec<usize> = match part.own.clone().and_then(|own| owner.get(own)) {
-            Some(own) => own.iter().copied().filter(|id| *id != usize::MAX).collect(),
-            None => part.points.iter().filter_map(|p| places.get(&cell(p)).copied()).collect(),
-        };
-        touched.sort_unstable();
-        touched.dedup();
-        if touched.is_empty() {
-            // All of its corners are inside other parts, as with a rod between two walls.
-            let part = &inspected[index];
-            let holds = |b: &Body| (0..3).all(|a| b.min[a] <= part.min[a] + 1e-3 && b.max[a] >= part.max[a] - 1e-3);
-            touched.extend(
-                (0..bodies.len())
-                    .filter(|i| holds(&bodies[*i]))
-                    .min_by(|a, b| bodies[*a].volume.total_cmp(&bodies[*b].volume)),
-            );
-        }
+    for (index, touched) in pieces_of_parts(&mesh, &bodies, &owner, &measured.parts).into_iter().enumerate() {
         for id in touched {
             bodies[id].parts.push(index);
         }

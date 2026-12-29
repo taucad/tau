@@ -18,39 +18,39 @@ const MOST_PLACES: usize = 32;
 /// Points on the ring in a wall. A wall that needs more is thinner than anyone makes.
 const MOST_ON_RING: usize = 720;
 
-type V = [f64; 3];
+pub(super) type V = [f64; 3];
 
-fn less(a: V, b: V) -> V {
+pub(super) fn less(a: V, b: V) -> V {
     [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 }
 
-fn along(a: V, d: V, by: f64) -> V {
+pub(super) fn along(a: V, d: V, by: f64) -> V {
     [a[0] + d[0] * by, a[1] + d[1] * by, a[2] + d[2] * by]
 }
 
-fn inner(a: V, b: V) -> f64 {
+pub(super) fn inner(a: V, b: V) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
-fn cross(a: V, b: V) -> V {
+pub(super) fn cross(a: V, b: V) -> V {
     [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
 }
 
-fn unit(a: V) -> Option<V> {
+pub(super) fn unit(a: V) -> Option<V> {
     let long = inner(a, a).sqrt();
     (long > 0.0 && long.is_finite()).then(|| a.map(|x| x / long))
 }
 
-fn plain(p: P) -> V {
+pub(super) fn plain(p: P) -> V {
     p.map(|x| x as f64)
 }
 
-fn whole(v: V) -> P {
+pub(super) fn whole(v: V) -> P {
     v.map(|x| x.round() as i64)
 }
 
 /// The nearest point of a triangle.
-fn nearest(p: V, [a, b, c]: [V; 3]) -> V {
+pub(super) fn nearest(p: V, [a, b, c]: [V; 3]) -> V {
     let (ab, ac, ap) = (less(b, a), less(c, a), less(p, a));
     let (d1, d2) = (inner(ab, ap), inner(ac, ap));
     if d1 <= 0.0 && d2 <= 0.0 {
@@ -117,6 +117,7 @@ impl Room {
                 let middle = [n[0], n[1], n[2]];
                 Self { zone: Zone { round: [true; 3], lo: middle, hi: middle, r: n[3] + grows }, hole: None }
             }
+            ClaimRegion::Parts { .. } => return nothing(),
         };
         let Zone { round, lo, hi, r } = room.zone;
         let is_empty = (0..3).any(|axis| !round[axis] && hi[axis] - lo[axis] < 2) || (round.contains(&true) && r < 2);
@@ -312,18 +313,20 @@ impl Room {
     }
 }
 
+/// Directions that are not along anything a model is likely to have.
+pub(super) const WAYS: [P; 8] = [
+    [1009, 2003, 3989],
+    [-2999, 1201, 1753],
+    [1613, -3121, 907],
+    [-811, -1487, 3307],
+    [3413, 617, -1999],
+    [-1777, 2791, -503],
+    [401, -3001, -2203],
+    [-3697, -709, -1301],
+];
+
 /// A ray from the point that can be counted, and what it counts.
-fn ray(mesh: &Mesh, p: P) -> Option<(P, i64)> {
-    const WAYS: [P; 8] = [
-        [1009, 2003, 3989],
-        [-2999, 1201, 1753],
-        [1613, -3121, 907],
-        [-811, -1487, 3307],
-        [3413, 617, -1999],
-        [-1777, 2791, -503],
-        [401, -3001, -2203],
-        [-3697, -709, -1301],
-    ];
+pub(super) fn ray(mesh: &Mesh, p: P) -> Option<(P, i64)> {
     WAYS.iter().find_map(|way| mesh.winds(*way, p).map(|winds| (*way, winds)))
 }
 

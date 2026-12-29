@@ -8,10 +8,13 @@
 #[allow(dead_code)]
 #[path = "../src/claims/triangles.rs"]
 mod triangles;
+#[path = "../src/claims/gap.rs"]
+mod gap;
 
 use std::fmt::Write as _;
 
-use triangles::{Evidence, Mesh, P, Zone, shows};
+use gap::{Pairs, Spot, WHOLE, Walk, is_shared, is_tight, keeps};
+use triangles::{Evidence, Mesh, P, Zone, dot, shows, sub};
 
 /// Numbers that look like chance and are the same every time.
 struct Chance(u64);
@@ -281,6 +284,203 @@ fn walls(trace: &mut Trace, chance: &mut Chance) {
     shown(trace, &mesh, &zone, Some(hole), &evidence);
 }
 
+/// Planes between all pairs, found by trying, where some may be missing.
+fn pairs(a: &Mesh, b: &Mesh, gap: i64, first: [usize; 2], second: [usize; 2], chance: &mut Chance) -> Pairs {
+    let corners = |mesh: &Mesh, [from, to]: [usize; 2]| mesh.faces[from..to].iter().flat_map(|face| mesh.corners_of(*face)).collect::<Vec<_>>();
+    let (one, other) = (corners(a, first), corners(b, second));
+    let plane = |n: P| {
+        let end = one.iter().map(|corner| dot(n, *corner)).max().unwrap_or(0);
+        let wide = other.iter().map(|corner| dot(n, *corner)).min().unwrap_or(1) - end;
+        (n, end, wide)
+    };
+    let is_good = |(n, _, wide): &(P, i128, i128)| *wide > 0 && i128::from(gap).pow(2) * dot(*n, *n) <= wide * wide;
+    let straight = (0..6).map(|n| [0, 1, 2].map(|axis| if n / 2 == axis { 1 - n % 2 * 2 } else { 0 }));
+    let mut ways: Vec<P> = straight.collect();
+    let is_pair = first[1] - first[0] < 2 && second[1] - second[0] < 2;
+    if is_pair {
+        // From each corner to each, and across the sides.
+        let short = |n: P| {
+            let most = n.iter().fold(1, |most: i64, x| most.max(x.abs()));
+            n.map(|x| (x as f64 / most as f64 * f64::from(1 << 26)).round() as i64)
+        };
+        ways.extend(one.iter().flat_map(|p| other.iter().map(|q| short(sub(*q, *p)))));
+        ways.extend((0..80).map(|n| chance.point(if n < 60 { 4 } else { 1 << 26 })));
+    }
+    if let Some((n, end, wide)) = ways.into_iter().map(plane).find(is_good) {
+        // Now and then more than it is, or a little less.
+        let by = if chance.one_in(300) { chance.between(-2, 2) } else { 0 };
+        return Pairs::Apart { n, end: end + i128::from(chance.one_in(200)), wide: wide + i128::from(by) };
+    }
+    if is_pair {
+        return Pairs::Apart { n: chance.point(3), end: chance.between(-9, 9).into(), wide: chance.between(-1, 9).into() };
+    }
+    let is_first = first[1] - first[0] >= second[1] - second[0];
+    let [from, to] = if is_first { first } else { second };
+    let middle = usize::midpoint(from, to);
+    let halves = [[from, middle], [middle, to]].map(|half| if is_first { pairs(a, b, gap, half, second, chance) } else { pairs(a, b, gap, first, half, chance) });
+    if is_first { Pairs::First(middle - from, Box::new(halves)) } else { Pairs::Second(middle - from, Box::new(halves)) }
+}
+
+fn walk(a: &Mesh, b: &Mesh, gap: i64, chance: &mut Chance) -> Vec<Walk> {
+    let mut known: Vec<u32> = Vec::new();
+    let mut steps = Vec::new();
+    for (place, face) in a.faces.iter().enumerate() {
+        if known.contains(&face[0]) {
+            continue;
+        }
+        let near = |chance: &mut Chance| sub(a.corners[face[0] as usize], chance.point((gap / 2).min(1000)));
+        let tries: Vec<(P, P)> = (0..12).map(|_| (near(chance), chance.point(4000))).collect();
+        let (at, along) = tries.iter().copied().find(|(at, along)| b.winds(*along, *at).is_some()).unwrap_or(tries[0]);
+        steps.push(Walk::Start { face: place, at, along });
+        known.push(face[0]);
+        while let Some(next) = a.faces.iter().position(|face| face.iter().any(|corner| known.contains(corner)) && !face.iter().all(|corner| known.contains(corner))) {
+            steps.push(Walk::Go(next));
+            known.extend(a.faces[next]);
+        }
+    }
+    if chance.one_in(8) && !steps.is_empty() {
+        let place = chance.below(steps.len() as u64) as usize;
+        match chance.below(3) {
+            0 => drop(steps.remove(place)),
+            1 => steps.swap(0, place),
+            _ => steps[place] = Walk::Go(chance.below(a.faces.len() as u64 + 2) as usize),
+        }
+    }
+    steps
+}
+
+fn told(pairs: &Pairs) -> String {
+    match pairs {
+        Pairs::Apart { n, end, wide } => format!("a,{},{end},{wide}", listed(*n)),
+        Pairs::First(at, halves) => format!("f,{at},{},{}", told(&halves[0]), told(&halves[1])),
+        Pairs::Second(at, halves) => format!("s,{at},{},{}", told(&halves[0]), told(&halves[1])),
+    }
+}
+
+fn stepped(walk: &[Walk]) -> String {
+    let all: Vec<String> = walk.iter().map(|step| match step {
+        Walk::Start { face, at, along } => format!("s,{face},{},{}", listed(*at), listed(*along)),
+        Walk::Go(face) => format!("g,{face}"),
+    }).collect();
+    if all.is_empty() { "-".to_owned() } else { all.join(",") }
+}
+
+/// The largest gap for which the planes hold.
+fn widest(pairs: &Pairs) -> i64 {
+    match pairs {
+        Pairs::Apart { n, wide, .. } => {
+            let (n, mut gap) = (dot(*n, *n), (*wide as f64 / (dot(*n, *n) as f64).sqrt()) as i128);
+            while gap > 0 && gap * gap * n > wide * wide {
+                gap -= 1;
+            }
+            while n > 0 && gap < 1 << 31 && (gap + 1) * (gap + 1) * n <= wide * wide {
+                gap += 1;
+            }
+            gap as i64
+        }
+        Pairs::First(_, halves) | Pairs::Second(_, halves) => widest(&halves[0]).min(widest(&halves[1])),
+    }
+}
+
+/// One of the planes a tick off.
+fn nudge(pairs: &mut Pairs, chance: &mut Chance) {
+    match pairs {
+        Pairs::Apart { end, wide, .. } => *if chance.one_in(2) { end } else { wide } += if chance.one_in(2) { 1 } else { -1 },
+        Pairs::First(_, halves) | Pairs::Second(_, halves) => nudge(&mut halves[chance.below(2) as usize], chance),
+    }
+}
+
+/// Two parts beside each other, one in the other, or in the same place.
+fn gaps(trace: &mut Trace, chance: &mut Chance) {
+    let room = || {
+        let mut inner = block([-300; 3], [300; 3]);
+        inner.faces.iter_mut().for_each(|face| face.swap(1, 2));
+        joined(block([-500; 3], [500; 3]), inner)
+    };
+    let small = |chance: &mut Chance, most: i64| {
+        let low = chance.point(most);
+        block(low, low.map(|x| x + chance.between(20, 200)))
+    };
+    let scale = if chance.one_in(4) { 1 << 21 } else { 1 };
+    let (mut a, mut b) = match chance.below(7) {
+        5 => (block([-900; 3], [900; 3]), small(chance, 300)),
+        6 => {
+            let one = small(chance, 100);
+            let corners = one.corners.iter().map(|[x, y, z]| [*x, *y, *z + 300]).collect();
+            let other = Mesh { corners, faces: one.faces.clone() };
+            (one, other)
+        }
+        0 => (small(chance, 300), small(chance, 300)),
+        1 => (room(), small(chance, 150)),
+        2 => (pipe(chance.between(3, 6) as usize, 400.0, 700.0, 500), pipe(chance.between(3, 6) as usize, 100.0, 250.0, 700)),
+        3 => (small(chance, 500), pipe(4, 200.0, 400.0, 300)),
+        _ => (joined(small(chance, 100), block([700; 3], [900; 3])), small(chance, 400)),
+    };
+    for mesh in [&mut a, &mut b] {
+        // On a slant, so that no side is along an axis.
+        if chance.one_in(2) {
+            mesh.corners.iter_mut().for_each(|[x, y, z]| (*x, *y, *z) = (*x + *y / 3, *y - *z / 4, *z + *x / 5));
+        }
+        if chance.one_in(12) {
+            let place = chance.below(mesh.faces.len() as u64) as usize;
+            if chance.one_in(2) { mesh.faces[place].swap(1, 2) } else { drop(mesh.faces.swap_remove(place)) }
+        }
+        mesh.corners.iter_mut().for_each(|corner| *corner = corner.map(|x| x * scale));
+    }
+    if chance.one_in(2) {
+        std::mem::swap(&mut a, &mut b);
+    }
+    trace.mesh(&a);
+    let faces = b.faces.iter().flatten().map(|corner| i64::from(*corner));
+    writeln!(trace.asked, "O {} {}", listed(b.corners.iter().flatten().copied()), listed(faces)).expect("a string can be written to");
+    let gap = [chance.between(1, 5), chance.between(1, 60), chance.between(1, 300), -1, 0][if chance.one_in(20) { 3 + chance.below(2) as usize } else { chance.below(3) as usize }] * scale;
+    let mut planes = pairs(&a, &b, gap, [0, a.faces.len()], [0, b.faces.len()], chance);
+    let (mut over, under) = (walk(&a, &b, gap, chance), walk(&b, &a, gap, chance));
+    let ask = |trace: &mut Trace, gap: i64, planes: &Pairs, over: &[Walk], under: &[Walk]| {
+        let is_kept = a.is_closed() && b.is_closed() && keeps(&a, &b, gap, planes, over, under);
+        trace.ask(&format!("G {gap} {} {} {}", told(planes), stepped(over), stepped(under)), yes(is_kept));
+    };
+    ask(trace, gap, &planes, &over, &under);
+    // At the edge of what the planes show, and a tick beyond it.
+    let most = widest(&planes);
+    ask(trace, most, &planes, &over, &under);
+    ask(trace, most + 1, &planes, &over, &under);
+    // A start as far off as the gap is, where nothing else tells it apart.
+    if let Some(Walk::Start { face, at, along }) = over.first() {
+        let mut at = *at;
+        let corner = a.corners[a.faces[*face][0] as usize];
+        at = [corner[0], corner[1], if at[2] < corner[2] { corner[2] - most } else { corner[2] + most }];
+        let start = Walk::Start { face: *face, at, along: *along };
+        let first = std::mem::replace(&mut over[0], start);
+        ask(trace, most, &planes, &over, &under);
+        over[0] = first;
+    }
+    nudge(&mut planes, chance);
+    ask(trace, gap, &planes, &over, &under);
+    for _ in 0..8 {
+        let whole = [WHOLE - 1, 7, 0][if chance.one_in(12) { 2 } else { chance.below(2) as usize }];
+        let spot = |mesh: &Mesh, chance: &mut Chance| {
+            let s = chance.between(0, whole);
+            let least = if chance.one_in(20) { -1 } else { 0 };
+            let t = chance.between(least, whole - s);
+            let faces = mesh.faces.len() as u64 + u64::from(chance.one_in(20));
+            Spot { face: chance.below(faces) as usize, shares: [s, t, whole - s - t + i64::from(chance.one_in(20))] }
+        };
+        let (p, q) = (spot(&a, chance), spot(&b, chance));
+        let far = gap * [1, 20][chance.below(2) as usize];
+        let far = if chance.one_in(3) { 300 * scale } else { far.min(1 << 31) };
+        let (p, q) = if chance.one_in(4) { (p, Spot { face: p.face, ..p }) } else { (p, q) };
+        let written = |spot: Spot| format!("{},{}", spot.face, listed(spot.shares));
+        trace.ask(&format!("T {far} {} {}", written(p), written(q)), yes(is_tight(&a, &b, far, p, q)));
+        // Somewhere about the middle of a corner of the one and one of the other.
+        let some = |mesh: &Mesh, chance: &mut Chance| mesh.corners[chance.below(mesh.corners.len() as u64) as usize];
+        let four = [some(&a, chance), some(&a, chance), some(&b, chance), some(&b, chance)];
+        let at = [0, 1, 2].map(|axis| four.iter().map(|corner| corner[axis]).sum::<i64>() / 4 + chance.between(-9, 9));
+        let along = chance.point(4000);
+        trace.ask(&format!("X {gap} {} {}", listed(at), listed(along)), yes(is_shared(&a, &b, gap, at, along)));
+    }
+}
+
 fn main() {
     let corpus = concat!(env!("CARGO_MANIFEST_DIR"), "/../specs/geometry/corpus");
     let mut trace = Trace::default();
@@ -300,6 +500,9 @@ fn main() {
     for _ in 0..120 {
         walls(&mut trace, &mut chance);
     }
+    for _ in 0..110 {
+        gaps(&mut trace, &mut chance);
+    }
     let (asked, expected) = (format!("{corpus}/triangles.trace"), format!("{corpus}/triangles.expected"));
     if std::env::args().any(|word| word == "--write") {
         std::fs::write(&asked, &trace.asked).expect("the corpus can be written");
@@ -311,12 +514,12 @@ fn main() {
     let lean = read(&expected);
     let lean: Vec<&str> = lean.lines().collect();
     let differ: Vec<_> = trace.answered.iter().zip(&lean).enumerate().filter(|(_, (rust, lean))| rust != *lean).collect();
-    let asked: Vec<&str> = trace.asked.lines().filter(|line| !line.starts_with("M ")).collect();
+    let asked: Vec<&str> = trace.asked.lines().filter(|line| !line.starts_with("M ") && !line.starts_with("O ")).collect();
     for (at, (rust, lean)) in differ.iter().take(20) {
         println!("answer {}: here {rust}, in Lean {lean}: {}", at + 1, asked[*at].chars().take(200).collect::<String>());
     }
     println!("{} answers, {} of them different from Lean's", trace.answered.len(), differ.len());
-    for kind in ["C", "N", "I", "W", "S free", "S full"] {
+    for kind in ["C", "N", "I", "W", "S free", "S full", "G", "T", "X"] {
         let of = || asked.iter().zip(&trace.answered).filter(|(line, _)| line.starts_with(kind)).map(|(_, answer)| answer);
         println!("{kind}: {} asked, {} times yes, {} times no", of().count(), of().filter(|a| *a == "yes").count(), of().filter(|a| *a == "no").count());
     }

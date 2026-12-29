@@ -53,6 +53,37 @@ difference() {
 translate([100, 0, 0]) sphere(d = 20);
 ";
 
+const HINGE: &str = "
+play = 0.2; // [0.05:0.05:1]
+$fn = 96;
+module leaf() { difference() { union() { rotate([90, 0, 0]) cylinder(d = 12, h = 10, center = true); translate([0, -5, -6]) cube([30, 10, 3]); } pin(6 + 2 * play, 11); } }
+module pin(d, h) { rotate([90, 0, 0]) cylinder(d = d, h = h, center = true); }
+module clip() { pin(6, 24); for (side = [-1, 1]) translate([0, side * (11 + play), 0]) pin(12, 12); }
+leaf();
+clip();
+";
+
+/// A ball that is loose in a closed room, one in a cup, and a cone over a cone.
+const LOOSE: &str = "
+$fn = 64;
+module room() { difference() { cube(30, center = true); sphere(d = 20); } }
+module ball() { sphere(d = 16); }
+module cup() { translate([60, 0, 0]) difference() { sphere(d = 24); sphere(d = 20.4); translate([0, 0, 15]) cube(30, center = true); } }
+module eye() { translate([60, 0, 0]) sphere(d = 20); }
+module cone() { translate([120, 0, 0]) cylinder(d1 = 30, d2 = 0, h = 30); }
+module hat() { translate([120, 0, 0.5]) difference() { cylinder(d1 = 36, d2 = 0, h = 36); translate([0, 0, -0.01]) cylinder(d1 = 30, d2 = 0, h = 30); } }
+room();
+ball();
+cup();
+eye();
+cone();
+hat();
+";
+
+fn pair(one: &str, other: &str, gap: &str) -> ClaimRegion {
+    ClaimRegion::Parts { one: one.to_owned(), other: other.to_owned(), gap: gap.to_owned() }
+}
+
 const STAR: &str = "
 points = 9; // [3:1:12]
 $fn = 200;
@@ -113,7 +144,7 @@ fn own(asked: &str) -> (usize, usize) {
         ];
         let asked: Vec<Claim> = claims.iter().map(|(name, kind, region, _)| Claim { name: (*name).to_owned(), kind: *kind, region: region.clone() }).collect();
         let start = Instant::now();
-        let checked = engine.check_claims(text, Vec::new(), asked, false).unwrap_or_else(|e| panic!("{name}: {e:?}"));
+        let checked = engine.check_claims(text.clone(), Vec::new(), asked, false).unwrap_or_else(|e| panic!("{name}: {e:?}"));
         let took = start.elapsed().as_secs_f64() * 1000.0;
         for ((what, .., holds), checked) in claims.iter().zip(&checked) {
             let is_right = match checked.answer {
@@ -127,6 +158,29 @@ fn own(asked: &str) -> (usize, usize) {
                 println!("WRONG own {name}: {what}: {:?}", checked.answer);
             }
         }
+        // Pairs of parts: too close or not, it is decided. Those that are one piece have no gap.
+        let parts: Vec<_> = seen.parts.iter().take(9).collect();
+        let pairs: Vec<_> = (0..parts.len()).flat_map(|one| (one + 1..parts.len()).map(move |other| (one, other))).collect();
+        let claims = pairs.iter().map(|(one, other)| Claim { name: String::new(), kind: ClaimKind::Apart, region: pair(&parts[*one].name, &parts[*other].name, "0.05") });
+        let start = Instant::now();
+        let gaps = engine.check_claims(text, Vec::new(), claims.collect(), false).unwrap_or_else(|e| panic!("{name}: {e:?}"));
+        let all = start.elapsed().as_secs_f64() * 1000.0;
+        let mut told: Vec<String> = Vec::new();
+        for ((one, other), checked) in pairs.iter().zip(&gaps) {
+            let (is_right, answer) = match &checked.answer {
+                ClaimAnswer::Kept => (true, "apart".to_owned()),
+                ClaimAnswer::Broken { by, .. } => (true, format!("only {:.4}", 0.05 - by)),
+                ClaimAnswer::Open { reason } => (reason.contains("one piece"), reason.clone()),
+            };
+            count += 1;
+            wrong += usize::from(!is_right);
+            told.push(format!("{}{} and {}: {answer}", if is_right { "" } else { "WRONG " }, parts[*one].name, parts[*other].name));
+        }
+        if !gaps.is_empty() {
+            println!("      own {name}: {} pairs of parts, {all:.0} ms", gaps.len());
+        }
+        told.sort_by_key(|line| !line.starts_with("WRONG"));
+        told.iter().take(3).for_each(|line| println!("            {line}"));
         println!("      own {name}: {entry}, {took:.0} ms with its measuring, {} triangles", checked[1].pieces);
     }
     (wrong, count)
@@ -143,9 +197,9 @@ fn gather(root: &Path, folder: &Path, files: &mut Vec<ProjectFile>) {
 }
 
 fn main() {
-    use ClaimKind::{Free, Solid, Within};
+    use ClaimKind::{Apart, Free, Solid, Within};
     let asked = std::env::args().nth(1).unwrap_or_default();
-    let models: [(&str, &str, Vec<(&str, ClaimKind, ClaimRegion, bool)>); 3] = [
+    let models: [(&str, &str, Vec<(&str, ClaimKind, ClaimRegion, bool)>); 5] = [
         ("bearing", BEARING, vec![
             ("a shaft fits", Free, rod("0 -10 high/2", "0 10 high/2", "bore - 0.02"), true),
             ("a shaft that is too thick", Free, rod("0 -10 high/2", "0 10 high/2", "bore + 0.1"), false),
@@ -186,6 +240,21 @@ fn main() {
             ("a wider ring", Solid, tube("0 0 0", "0 0 30", "38", "24"), false),
             ("in a pipe", Within, rod("0 0 0", "0 0 30", "44"), true),
             ("in a narrower pipe", Within, rod("0 0 0", "0 0 30", "43.9"), false),
+        ]),
+        ("hinge", HINGE, vec![
+            ("it turns", Apart, pair("leaf", "clip", "play - 0.01"), true),
+            ("it turns with more play", Apart, pair("leaf", "clip", "play + 0.01"), false),
+        ]),
+        ("loose", LOOSE, vec![
+            ("the ball is loose", Apart, pair("room", "ball", "1.97"), true),
+            ("the ball is looser", Apart, pair("ball", "room", "2.01"), false),
+            ("the eye turns", Apart, pair("eye", "cup", "0.19"), true),
+            ("the eye turns with more play", Apart, pair("eye", "cup", "0.21"), false),
+            ("the hat comes off", Apart, pair("hat", "cone", "0.2"), true),
+            ("the hat is wider", Apart, pair("hat", "cone", "0.25"), false),
+            ("one of several", Apart, pair("eye", "cup", "0.1"), true),
+            ("far apart", Apart, pair("ball", "hat", "80"), true),
+            ("not so far", Apart, pair("ball", "eye", "42.5"), false),
         ]),
     ];
     let (mut wrong, mut count, mut slowest) = (0, 0, (0.0, String::new()));

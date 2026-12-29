@@ -1,4 +1,5 @@
 import Meet
+import Wall
 /-! The gap between two parts, exact on their triangles. Planes keep the triangles of the one part away from those of the
 other, many at once where they lie far apart and pair by pair where they lie close. Then one ray from each connected piece
 tells that it is not inside the other part. Core Lean only. -/
@@ -10,8 +11,8 @@ abbrev Face := Nat × Nat × Nat
 
 /-! ## All that is near a triangle -/
 /-- Nearer than `d` to a point of the set. -/
-def about (C : V K → Prop) (d : K) (p : V K) : Prop := ∃ c, C c ∧ dist p c < d * d
-theorem about_open (C : V K → Prop) (d : K) (h : ∀ c u : V K, C c → C (c.plus 1 u) → ∀ s : K, 0 ≤ s → s ≤ 1 → C (c.plus s u)) : Open (about C d) where
+def nearTo (C : V K → Prop) (d : K) (p : V K) : Prop := ∃ c, C c ∧ dist p c < d * d
+theorem beside_open (C : V K → Prop) (d : K) (h : ∀ c u : V K, C c → C (c.plus 1 u) → ∀ s : K, 0 ≤ s → s ≤ 1 → C (c.plus s u)) : Open (nearTo C d) where
   joined p u a b s h1 h2 := by
     obtain ⟨c, ic, dc⟩ := a; obtain ⟨e, ie, de⟩ := b
     have he : e = c.plus 1 (e.plus (-1) c) := by cases e; simp only [V.plus]; congr 1 <;> grind
@@ -141,10 +142,10 @@ def allOut (A B : Mesh) (d : Int) (walk : List Walk) : Bool :=
   | none => false
   | some l => A.faces.all fun f => l.contains f.1
 def isOut (A B : Mesh) (K : Type) [Number K] (i : Nat) : Prop := ∃ n : Int, n ≤ 0 ∧ B.seen n ((A.corner i).v : V K)
-theorem corner_about (A : Mesh) (d : Int) (hd : 0 < d) (f : Face) (i : Nat) (h : i = f.1 ∨ i = f.2.1 ∨ i = f.2.2) : about (A.on f) (d : K) ((A.corner i).v : V K) :=
+theorem corner_beside (A : Mesh) (d : Int) (hd : 0 < d) (f : Face) (i : Nat) (h : i = f.1 ∨ i = f.2.1 ∨ i = f.2.2) : nearTo (A.on f) (d : K) ((A.corner i).v : V K) :=
   ⟨_, on_corners A f i h, by rw [dist_self]; have := cast_lt (K := K) (Int.mul_pos hd hd); rwa [cast_zero, cast_mul] at this⟩
-theorem about_free (A B : Mesh) (d : Int) (far : ∀ f ∈ A.faces, ∀ g ∈ B.faces, ∀ p q : V K, A.on f p → B.on g q → (d : K) * d ≤ dist p q)
-    (f : Face) (hf : f ∈ A.faces) (p : V K) (hp : about (A.on f) (d : K) p) : ¬ B.skin p := by
+theorem beside_free (A B : Mesh) (d : Int) (far : ∀ f ∈ A.faces, ∀ g ∈ B.faces, ∀ p q : V K, A.on f p → B.on g q → (d : K) * d ≤ dist p q)
+    (f : Face) (hf : f ∈ A.faces) (p : V K) (hp : nearTo (A.on f) (d : K) p) : ¬ B.skin p := by
   intro ⟨g, hg, k⟩; obtain ⟨c, hc, n⟩ := hp
   have := far f hf g hg c p hc k; rw [dist_comm] at n; grind
 theorem walked_sound (A B : Mesh) (hB : B.closed = true) (d : Int) (hd : 0 < d)
@@ -167,8 +168,8 @@ theorem walked_sound (A B : Mesh) (hB : B.closed = true) (d : Int) (hd : 0 < d)
           obtain ⟨⟨g1, g2⟩, g3⟩ := g
           refine ih _ _ h fun i hi => ?_
           rcases List.mem_cons.1 hi with rfl | hi
-          · refine ⟨_, by rw [← winds_at (K := K)] at g3; exact g3, seen_all B hB (about (A.on t) (d : K)) (about_open _ _ (on_joined A t)) (about_free A B d far t mem) w.v e.v ?_ (fair_at B e w g2) _
-              (corner_about A d hd t _ (.inl rfl))⟩
+          · refine ⟨_, by rw [← winds_at (K := K)] at g3; exact g3, seen_all B hB (nearTo (A.on t) (d : K)) (beside_open _ _ (on_joined A t)) (beside_free A B d far t mem) w.v e.v ?_ (fair_at B e w g2) _
+              (corner_beside A d hd t _ (.inl rfl))⟩
             refine ⟨_, on_corners A t _ (.inl rfl), ?_⟩
             have := cast_lt (K := K) g1
             simp only [P.dot, P.sub, cast_add, cast_mul, cast_sub] at this
@@ -186,8 +187,8 @@ theorem walked_sound (A B : Mesh) (hB : B.closed = true) (d : Int) (hd : 0 < d)
           simp only [Bool.or_eq_true, List.contains_iff_mem] at g
           have go : ∀ i j, (i = t.1 ∨ i = t.2.1 ∨ i = t.2.2) → (j = t.1 ∨ j = t.2.1 ∨ j = t.2.2) → isOut A B K i → isOut A B K j := by
             intro i j hi hj ⟨n, hn, s⟩
-            exact ⟨n, hn, seen_spreads B hB (about (A.on t) (d : K)) (about_open _ _ (on_joined A t)) (about_free A B d far t mem)
-              (corner_about A d hd t i hi) (corner_about A d hd t j hj) s⟩
+            exact ⟨n, hn, seen_spreads B hB (nearTo (A.on t) (d : K)) (beside_open _ _ (on_joined A t)) (beside_free A B d far t mem)
+              (corner_beside A d hd t i hi) (corner_beside A d hd t j hj) s⟩
           have all : ∀ j, (j = t.1 ∨ j = t.2.1 ∨ j = t.2.2) → isOut A B K j := by
             intro j hj
             rcases g with (g | g) | g
@@ -213,10 +214,10 @@ theorem all_out (A B : Mesh) (hB : B.closed = true) (d : Int) (hd : 0 < d)
     have m := List.all_eq_true.1 h f hf
     rw [List.contains_iff_mem] at m
     obtain ⟨n, hn, s⟩ := walked_sound A B hB d hd far w [] l e (fun _ h => absurd h List.not_mem_nil) f.1 m
-    have o := about_open (A.on f) (d : K) (on_joined A f)
-    have free := about_free A B d far f hf
-    have hx : about (A.on f) (d : K) x := ⟨p, k, near⟩
-    have hc := corner_about (K := K) A d hd f f.1 (.inl rfl)
+    have o := beside_open (A.on f) (d : K) (on_joined A f)
+    have free := beside_free A B d far f hf
+    have hx : nearTo (A.on f) (d : K) x := ⟨p, k, near⟩
+    have hc := corner_beside (K := K) A d hd f f.1 (.inl rfl)
     obtain ⟨n', hn', s'⟩ := solid_seen B hB _ o free hx sx
     obtain ⟨q, c, hq, fq, e⟩ := s _ o hc
     have := seen_counts B hB _ o free hx hq s' fq
@@ -287,17 +288,58 @@ theorem gap_refused (A B : Mesh) (d : Int) (p q : Spot) (h : tightAt A B d p q =
     have : i * i * ((d : K) * d * (n * n)) = d * d * (n * i) * (n * i) := by grind
     rw [this, one]; grind
   grind
+/-- The place is within both parts, as a ray from it tells for each. Then their skins may well be far apart. -/
+def sharedAt (A B : Mesh) (d : Int) (w e : P) : Bool :=
+  decide (0 < d) && A.fairAt e w && decide (0 < A.windsAt e w) && B.fairAt e w && decide (0 < B.windsAt e w)
+/-- **What is refused for being shared has no gap at all.** -/
+theorem shared_refused (A B : Mesh) (d : Int) (w e : P) (h : sharedAt A B d w e = true) : ¬ Apart (d : K) (A.solid : V K → Prop) B.solid := by
+  simp only [sharedAt, Bool.and_eq_true, decide_eq_true_eq] at h
+  obtain ⟨⟨⟨⟨h0, h1⟩, h2⟩, h3⟩, h4⟩ := h
+  intro a
+  have far := a w.v w.v (solid_at A e w h1 h2) (solid_at B e w h3 h4)
+  have := cast_lt (K := K) (Int.mul_pos h0 h0)
+  rw [dist_self] at far; rw [cast_zero, cast_mul] at this; grind
+
+/-! ## It fits in 128 bits -/
+/-- With corners up to 2³¹ ticks from the middle, directions up to 2²⁶ and widths up to 2⁶⁰, no sum of the check of planes is longer. -/
+theorem apart_fits (n a : P) (d k m : Int) (hn : n.under (2^26)) (ha : a.under (2^31)) (d0 : 0 ≤ d) (d1 : d ≤ 2^31) (k0 : -(2^60) ≤ k) (k1 : k ≤ 2^60)
+    (m0 : 0 ≤ m) (m1 : m ≤ 2^60) : (-(2^59) ≤ n.dot a ∧ n.dot a ≤ 2^59) ∧ k + m ≤ 2^61 ∧ m*m ≤ 2^120 ∧ 0 ≤ d*d * n.dot n ∧ d*d * n.dot n ≤ 2^116 := by
+  obtain ⟨n1, n2, n3, n4, n5, n6⟩ := hn; obtain ⟨a1, a2, a3, a4, a5, a6⟩ := ha
+  have p1 := fits_mul n1 n2 a1 a2; have p2 := fits_mul n3 n4 a3 a4; have p3 := fits_mul n5 n6 a5 a6
+  have q1 := fits_mul n1 n2 n1 n2; have q2 := fits_mul n3 n4 n3 n4; have q3 := fits_mul n5 n6 n5 n6
+  have sq : ∀ x : Int, 0 ≤ x*x := fun x => by
+    rcases Int.le_total 0 x with h | h
+    · exact Int.mul_nonneg h h
+    · have := Int.mul_nonneg (show 0 ≤ -x by omega) (show 0 ≤ -x by omega); grind
+  have z1 := sq n.x; have z2 := sq n.y; have z3 := sq n.z
+  have mm := fits_mul (a := m) (b := m) (m := 2^60) (n := 2^60) (by omega) m1 (by omega) m1
+  have dd := fits_mul (a := d) (b := d) (m := 2^31) (n := 2^31) (by omega) d1 (by omega) d1
+  have d2 := Int.mul_nonneg d0 d0
+  have e : 0 ≤ n.dot n ∧ n.dot n ≤ 2^54 := by simp only [P.dot]; omega
+  have w := fits_mul (a := d*d) (b := n.dot n) (m := 2^62) (n := 2^54) (by omega) (by omega) (by omega) e.2
+  refine ⟨by simp only [P.dot]; omega, by omega, by omega, Int.mul_nonneg d2 e.1, by omega⟩
+/-- With shares up to 2²⁰ of a whole, neither is one of the check of two places. -/
+theorem tight_fits (s t u : Int) (a b c : Int) (s0 : 0 ≤ s) (t0 : 0 ≤ t) (u0 : 0 ≤ u) (all : s + t + u ≤ 2^20)
+    (a0 : -(2^31) ≤ a) (a1 : a ≤ 2^31) (b0 : -(2^31) ≤ b) (b1 : b ≤ 2^31) (c0 : -(2^31) ≤ c) (c1 : c ≤ 2^31) :
+    -(2^53) ≤ s*a + t*b + u*c ∧ s*a + t*b + u*c ≤ 2^53 := by
+  have p1 := fits_mul (a := s) (b := a) (m := 2^20) (n := 2^31) (by omega) (by omega) a0 a1
+  have p2 := fits_mul (a := t) (b := b) (m := 2^20) (n := 2^31) (by omega) (by omega) b0 b1
+  have p3 := fits_mul (a := u) (b := c) (m := 2^20) (n := 2^31) (by omega) (by omega) c0 c1
+  omega
 end Geo
-#print axioms Geo.about_open
+#print axioms Geo.beside_open
 #print axioms Geo.on_joined
 #print axioms Geo.on_corners
 #print axioms Geo.up_to
 #print axioms Geo.from_on
 #print axioms Geo.pairs_sound
-#print axioms Geo.corner_about
-#print axioms Geo.about_free
+#print axioms Geo.corner_beside
+#print axioms Geo.beside_free
 #print axioms Geo.walked_sound
 #print axioms Geo.all_out
 #print axioms Geo.gap_sound
 #print axioms Geo.spot_solid
 #print axioms Geo.gap_refused
+#print axioms Geo.shared_refused
+#print axioms Geo.apart_fits
+#print axioms Geo.tight_fits

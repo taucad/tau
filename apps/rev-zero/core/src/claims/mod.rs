@@ -5,8 +5,10 @@
 //! what is neither is said to be open.
 
 mod asked;
+mod between;
 pub(crate) mod bounds;
 pub(crate) mod form;
+mod gap;
 mod outcome;
 pub(crate) mod promise;
 pub(crate) mod search;
@@ -14,6 +16,7 @@ mod solid;
 mod triangles;
 mod words;
 
+use crate::inspect::{Measured, Surface, two_parts};
 use crate::kernel::Stop;
 use crate::source::ParameterOverride;
 use bounds::{Bounds, ONE, fit};
@@ -34,6 +37,8 @@ pub enum ClaimKind {
     Solid,
     /// There is none outside it.
     Within,
+    /// Two parts keep their distance everywhere. For [`ClaimRegion::Parts`] only.
+    Apart,
 }
 
 /// Where. Every number is a number, or an expression with the names that the model declares, such as `bore + 4`.
@@ -45,6 +50,9 @@ pub enum ClaimRegion {
     /// A rod with a hole: the wall around a hole of that diameter.
     Tube { from: Vec<String>, to: Vec<String>, diameter: String, hole: String },
     Ball { center: Vec<String>, diameter: String },
+    /// All that is between two parts, by their names, which are to be at least `gap` apart. A part goes with all that is
+    /// joined to it.
+    Parts { one: String, other: String, gap: String },
 }
 
 #[derive(uniffi::Record, Clone, Debug, PartialEq)]
@@ -108,6 +116,7 @@ impl ClaimRegion {
             Self::Rod { from, to, diameter } => [&from[..], &to[..], &[half(diameter)]].concat(),
             Self::Tube { from, to, diameter, hole } => [&from[..], &to[..], &[half(diameter), half(hole)]].concat(),
             Self::Ball { center, diameter } => [&center[..], &[half(diameter)]].concat(),
+            Self::Parts { gap, .. } => vec![gap.clone()],
         }
     }
 
@@ -118,6 +127,7 @@ impl ClaimRegion {
             Self::Rod { .. } => 7,
             Self::Tube { .. } => 8,
             Self::Ball { .. } => 4,
+            Self::Parts { .. } => 1,
         }
     }
 
@@ -148,6 +158,7 @@ impl ClaimRegion {
                 Region::Tube { axis, center, radius: n[6], hole: n[7], from, to }
             }
             Self::Ball { .. } => Region::Ball { center: [n[0], n[1], n[2]], radius: n[3] },
+            Self::Parts { .. } => return Err("The model is one formula, so it has no parts to keep apart".to_owned()),
         })
     }
 }
@@ -158,15 +169,23 @@ fn unknown(text: &str) -> String {
     format!("“{written}” is not a number in this model")
 }
 
+/// Whether a point is inside a closed surface, as far as it can be told.
+pub(crate) fn is_around(surface: &Surface, at: [f64; 3]) -> bool {
+    solid::read(&surface.verts, &surface.tris).is_ok_and(|mesh| between::is_inside(&mesh, solid::whole(at.map(|x| x * triangles::TICKS))))
+}
+
+/// The assistant's tool never makes such a claim.
+const NOT_A_PAIR: &str = "Only two parts can be apart, and only that can be said of two parts";
+
 /// Check claims about triangles, as they are. `number` says what one of a region's numbers comes to.
 pub(crate) fn check_solid(
-    surface: Option<(&[[f64; 3]], &[[u32; 3]])>,
+    measured: &Measured,
     claims: &[Claim],
     number: impl Fn(&str) -> Option<f64>,
     stop: &Stop,
 ) -> Vec<CheckedClaim> {
-    let mesh = match surface {
-        Some((verts, tris)) => solid::read(verts, tris),
+    let mesh = match &measured.fused {
+        Some(surface) => solid::read(&surface.verts, &surface.tris),
         None => Err("The model has too much detail to be checked".to_owned()),
     };
     let one = |claim: &Claim, pieces: &mut usize| {
@@ -176,7 +195,14 @@ pub(crate) fn check_solid(
         if numbers.len() != claim.region.count() {
             return Err("A point needs three numbers".to_owned());
         }
-        solid::decide(mesh, claim.kind, &claim.region, &numbers, stop, pieces)
+        match (&claim.region, claim.kind) {
+            (ClaimRegion::Parts { one, other, .. }, ClaimKind::Apart) => {
+                let [one, other] = two_parts(measured, [one, other])?;
+                between::decide(solid::read(&one.verts, &one.tris)?, solid::read(&other.verts, &other.tris)?, numbers[0], stop, pieces)
+            }
+            (ClaimRegion::Parts { .. }, _) | (_, ClaimKind::Apart) => Err(NOT_A_PAIR.to_owned()),
+            (region, kind) => solid::decide(mesh, kind, region, &numbers, stop, pieces),
+        }
     };
     let checked = claims.iter().map(|claim| {
         let mut pieces = 0;
@@ -214,6 +240,7 @@ pub(crate) fn check(
             ClaimKind::Free => Kind::Free,
             ClaimKind::Solid => Kind::Solid,
             ClaimKind::Within => Kind::Within,
+            ClaimKind::Apart => return (ClaimAnswer::Open { reason: NOT_A_PAIR.to_owned() }, 0),
         };
         if open.iter().any(|side| fit(side.lo.into(), side.hi.into()).is_none()) {
             return (ClaimAnswer::Open { reason: "A slider reaches too far to be checked".to_owned() }, 0);

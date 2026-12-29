@@ -1,5 +1,6 @@
 import Promises
 import Wall
+import Gap
 /-!
 Answers the questions of a trace with the proved definitions, one line for each. `core/examples/promises.rs` writes the traces
 and compares its own answers with these.
@@ -15,10 +16,16 @@ and compares its own answers with these.
 - `I <zone> <point>`   whether the zone holds the point, and has it
 - `S free|full <zone> <hole> <planes> <points and rays> <half>`   whether that shows the zone to be free, or full
 - `W <zone>`   whether all of it is within the zone
+- `O <corners> <faces>`   the other part, for questions about the gap between the two
+- `G <gap> <pairs> <walk> <walk>`   whether that shows the gap: what parts the triangles, and a walk over the skin of each
+- `T <gap> <spot> <spot>`   whether two places show it to be too small
+- `X <gap> <point> <ray>`   whether the point shows them to be in the same place
 
 A zone is which axes are round, as in `110`, its two corners and its radius. `-` for no hole. `half` is the place of the ring's far
 point. A region is `box` and six formulas, `rod axis` and five, `tube axis` and six, or `ball` and four, joined with commas.
-Sliders and points are numbers joined with commas, `-` for none. A tree is `.`, or an axis and two trees.
+Pairs are `a` with a direction, an end and a width, or `f` or `s` (the first or the second list is cut) with a place and two
+of the same. A walk is steps `s` with a triangle, a point and a ray, or `g` with a triangle. A spot is a triangle and three
+shares. Sliders and points are numbers joined with commas, `-` for none. A tree is `.`, or an axis and two trees.
 -/
 open Geo
 
@@ -78,9 +85,32 @@ def zone (s : String) : Zone :=
   | [] => default
 /-- The axis of a rod. -/
 def axisOf (z : Zone) : Axis := if !z.round.1 then .x else if !z.round.2.1 then .y else .z
+partial def pairsOf (w : List String) : Pairs × List String :=
+  let n (s : String) : Int := s.toInt?.getD 0
+  match w with
+  | "a" :: x :: y :: z :: k :: m :: r => (.apart ⟨n x, n y, n z⟩ (n k) (n m), r)
+  | c :: i :: r => let (a, r) := pairsOf r; let (b, r) := pairsOf r; (if c == "f" then .first (n i).toNat a b else .second (n i).toNat a b, r)
+  | _ => (.apart ⟨0, 0, 0⟩ 0 0, [])
+partial def walkOf (w : List String) : List Walk :=
+  let n (s : String) : Int := s.toInt?.getD 0
+  match w with
+  | "s" :: f :: a :: b :: c :: x :: y :: z :: r => .start (n f).toNat ⟨n a, n b, n c⟩ ⟨n x, n y, n z⟩ :: walkOf r
+  | "g" :: f :: r => .go (n f).toNat :: walkOf r
+  | _ => []
+def spotOf (s : String) : Spot := match ints s with | [f, s, t, u] => ⟨f.toNat, s, t, u⟩ | _ => ⟨0, 0, 0, 0⟩
+def meshOf (line : String) : Mesh :=
+  let w := line.splitOn " "
+  ⟨(pointsOf (ints (w.getD 1 "-"))).toArray, facesOf (ints (w.getD 2 "-"))⟩
 /-- `none` when the line is no question about triangles. -/
-def about (m : Mesh) (line : String) : Option String :=
+def about (m o : Mesh) (line : String) : Option String :=
   match line.splitOn " " with
+  | ["G", d, c, over, under] =>
+    some (yes (gapAt m o (d.toInt?.getD 0) (pairsOf (c.splitOn ",")).1 (walkOf (over.splitOn ",")) (walkOf (under.splitOn ","))))
+  | ["T", d, p, q] => some (yes (tightAt m o (d.toInt?.getD 0) (spotOf p) (spotOf q)))
+  | ["X", d, w, e] =>
+    match pointsOf (ints w), pointsOf (ints e) with
+    | w :: _, e :: _ => some (yes (sharedAt m o (d.toInt?.getD 0) w e))
+    | _, _ => some "no"
   | ["C"] => some (yes m.closed)
   | ["N", d, p] =>
     match pointsOf (ints d), pointsOf (ints p) with
@@ -130,13 +160,15 @@ def main (args : List String) : IO Unit := do
   let text ← IO.FS.readFile (args.headD "")
   let mut g : Array F := #[]
   let mut m : Mesh := default
+  let mut o : Mesh := default
   for line in text.splitOn "\n" do
     if line == "" then
       g := #[]
     else if line.startsWith "M " then
-      let w := line.splitOn " "
-      m := ⟨(pointsOf (ints (w.getD 1 "-"))).toArray, facesOf (ints (w.getD 2 "-"))⟩
-    else if let some a := about m line then
+      m := meshOf line
+    else if line.startsWith "O " then
+      o := meshOf line
+    else if let some a := about m o line then
       IO.println a
     else
       let (h, a) := answer g line

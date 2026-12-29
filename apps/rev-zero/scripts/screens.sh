@@ -276,7 +276,7 @@ said() {
       grep '^claims: ' "$log" || true
       local line
       for line in '^claims: PROVED: The 20 mm shaft goes through' '^claims: NOT TRUE: A 20.5 mm shaft goes through' '^claims: PROVED: There is a wall' \
-        '^claims: PROVED: It fits a printer' '^claims: NOT DECIDED: The axle goes through'; do
+        '^claims: PROVED: It fits a printer' '^claims: PROVED: The pin turns freely' '^claims: NOT DECIDED: The axle goes through'; do
         grep -q "$line" "$log" || { echo "claims: not said: $line"; return 1; }
       done
       ;;

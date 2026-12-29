@@ -85,7 +85,7 @@ enum Demo {
         return isOver ? log.closed : log
     }
 
-    /// Claims about a block with a bore, asked as the assistant asks them: some that hold, a shaft that is too thick, and one that
+    /// Claims about a block with a bore and a loose pin, asked as the assistant asks them: some that hold, a shaft that is too thick, and one that
     /// cannot be answered. The person reads them in the drawer of its work.
     private static func claims(in app: AppModel) async throws {
         try await app.create(named: "Bearing block")
@@ -100,6 +100,7 @@ enum Demo {
             bar("A 20.5 mm shaft goes through", "20.5"),
             ["name": "There is a wall of 3 mm all round the bore", "material": "full", "shape": "ring", "from": ["0", "-6", "high / 2"], "to": ["0", "6", "high / 2"], "diameter": "bore + 6", "hole": "bore + 0.1"],
             ["name": "It fits a printer of 180 mm", "material": "all_within", "shape": "box", "from": ["-90", "-90", "0"], "to": ["90", "90", "180"]],
+            ["name": "The pin turns freely in its hole", "material": "apart", "parts": ["block", "pin"], "gap": "play - 0.02"],
             bar("The axle goes through", "axle"),
         ]]
         var work = TurnWork(base: document.revision)
@@ -120,13 +121,18 @@ enum Demo {
     private static let block = """
     bore = 20; // [16:0.5:24]
     thick = 12; // [8:1:16]
+    play = 0.2; // [0.1:0.05:0.5]
     /* [Hidden] */
     high = bore + 16;
     $fn = 96;
-    difference() {
+    module block() difference() {
       translate([-40, -thick / 2, 0]) cube([80, thick, high]);
       translate([0, 0, high / 2]) rotate([90, 0, 0]) cylinder(d = bore, h = 2 * thick, center = true);
+      translate([28, 0, -1]) cylinder(d = 6 + 2 * play, h = high + 2);
     }
+    module pin() translate([28, 0, 0]) cylinder(d = 6, h = high + 10);
+    block();
+    pin();
     """
 
     /// The pictures of the work in their rows, then as large as the screen, and one that was drawn on in the next message.

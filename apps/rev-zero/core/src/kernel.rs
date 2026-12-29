@@ -188,10 +188,9 @@ pub(crate) trait Kernel: Send + Sync {
     ) -> Result<Vec<CheckedClaim>, EngineError> {
         // A model that is triangles is checked as it stands.
         let measured = self.measure(input, crate::inspect::MAXIMUM_TRIANGLES, stop)?;
-        let surface = measured.fused.as_ref().map(|surface| (&surface.verts[..], &surface.tris[..]));
         let texts: Vec<String> = claims.iter().flat_map(|claim| claim.region.numbers()).collect();
         let numbers: HashMap<&String, Option<f64>> = texts.iter().zip(crate::field::numbers(input, &self.controls(input)?, &texts)).collect();
-        let mut checked = crate::claims::check_solid(surface, claims, |text| numbers.get(&text.to_owned()).copied().flatten(), stop);
+        let mut checked = crate::claims::check_solid(&measured, claims, |text| numbers.get(&text.to_owned()).copied().flatten(), stop);
         // One position was looked at. A fault in it is a fault, but it says nothing good about the others.
         for one in checked.iter_mut().filter(|one| !sliders.is_empty() && one.answer == ClaimAnswer::Kept) {
             let reason = "It holds as the sliders stand, and the other positions cannot be looked at in a model of this kind";

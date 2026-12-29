@@ -59,6 +59,18 @@ nonisolated struct TalkPart: Identifiable {
         }
     }
 
+    /// Which line of the app's own it is, for the core's `line_form`. Nothing for what somebody said, showed or asked, and for
+    /// the names of sessions. A new kind of part has to be put on one side or the other here.
+    var line: TalkLine? {
+        switch content {
+        case .messages: .messages
+        case .work: .work
+        case .now: .now
+        case .note: .note
+        case .words, .question, .answer, .pictures, .pictureCount, .sessions, .started, .forwarded, .tasks, .waiting: nil
+        }
+    }
+
     /// The room between two of them.
     static func space(_ above: TalkPart, _ below: TalkPart) -> CGFloat {
         CGFloat(RevZeroCore.space(above: above.piece, below: below.piece, isOneMessage: above.id.message == below.id.message))
@@ -88,15 +100,14 @@ extension [ChatEntry] {
 extension [TalkPart] {
     /// Everything about one message. Nothing comes between its words and the sessions they went to.
     /// `heard` came in before it, and nothing was said about it. `tasks` are those of the session, when they last changed in this turn.
-    /// `showsWork` is false where sessions do the work: there only they stand between the messages.
-    static func message(_ entry: ChatEntry, in team: Team?, place: UInt32, unnamed: [Passed]?, heard: [Passed]?, tasks: [SessionTask] = [], showsWork: Bool = true) -> [TalkPart] {
+    static func message(_ entry: ChatEntry, in team: Team?, place: UInt32, unnamed: [Passed]?, heard: [Passed]?, tasks: [SessionTask] = []) -> [TalkPart] {
         let list = tasks.isEmpty ? [] : [TalkPart(id: .init(message: entry.id, place: .tasks), content: .tasks(tasks, isMoving: false))]
         // What another session said is not said to the person.
         if let passed = team?.passed(entry, isTask: false) {
             let traffic = team?.traffic(entry.work?.passed, of: place) ?? Traffic()
             var parts = [TalkPart(id: .init(message: entry.id, place: .messages), content: .messages([passed] + traffic.beside))]
             // What was done for it, when nothing was said at the end.
-            if showsWork, let work = entry.work, !work.steps.isEmpty { parts.append(TalkPart(id: .init(message: entry.id, place: .workAfter), content: .work(work))) }
+            if let work = entry.work, !work.steps.isEmpty { parts.append(TalkPart(id: .init(message: entry.id, place: .workAfter), content: .work(work))) }
             if !traffic.from.isEmpty { parts.append(TalkPart(id: .init(message: entry.id, place: .below), content: .sessions(traffic.from, .below))) }
             if !traffic.started.isEmpty { parts.append(TalkPart(id: .init(message: entry.id, place: .started), content: .started(traffic.started, sources: [], .below))) }
             return parts + list
@@ -108,7 +119,7 @@ extension [TalkPart] {
         func add(_ place: TalkPart.Place, _ content: TalkPart.Content, atPersons: Bool = false) {
             parts.append(TalkPart(id: .init(message: entry.id, place: place), content: content, isPersons: atPersons))
         }
-        let work = showsWork ? entry.work.flatMap { $0.steps.isEmpty ? nil : $0 } : nil
+        let work = entry.work.flatMap { $0.steps.isEmpty ? nil : $0 }
         if isPersons {
             if let shown = entry.shown { add(.pictures, .pictures(shown), atPersons: true) } else if let count = entry.pictures { add(.pictures, .pictureCount(count), atPersons: true) }
             // The card of the question shows an answer that was tapped.
@@ -147,6 +158,11 @@ extension [TalkPart] {
         if !traffic.beside.isEmpty { append(TalkPart(id: .init(message: live, place: .messages), content: .messages(traffic.beside))) }
         if !tasks.isEmpty { append(TalkPart(id: .init(message: live, place: .tasks), content: .tasks(tasks, isMoving: isMoving))) }
         if isWorking { append(TalkPart(id: .init(message: live, place: .now), content: .now)) }
+    }
+
+    /// Without the lines that have no place in this conversation. `isLed` when sessions share its work.
+    func shown(isLed: Bool) -> [TalkPart] {
+        filter { part in part.line.map { lineForm(line: $0, isLed: isLed) != .nothing } ?? true }
     }
 
     /// What passed between sessions one after the other is one line.

@@ -65,6 +65,14 @@ describe('a shared artifact’s page', () => {
     expect(saved.map((link) => link.getAttribute('download'))).toEqual(['report.pdf', 'part.step']);
   });
 
+  it('should say a title once that the report begins with too', async () => {
+    openPage(`#${key}`, (url) =>
+      url === `${api}?key=${key}` ? Response.json(artifact) : new Response(report.replace('Loads', artifact.title)),
+    );
+    expect(await screen.findByText('It holds.')).toBeInTheDocument();
+    expect(screen.getAllByRole('heading', { name: artifact.title })).toHaveLength(1);
+  });
+
   it('should let all pictures be cycled through from any of them', async () => {
     openPage(`#${key}`, shared);
     await userEvent.click(await screen.findByRole('button', { name: 'Open back.png' }));

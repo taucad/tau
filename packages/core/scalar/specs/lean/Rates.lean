@@ -6,13 +6,16 @@ that moves up follows a path, and one that moves down follows another. `stepRate
 with `partials` and `cornerRate`; `none` is its `NaN`. Proved: every rate that the sweep gives is the rate of that
 register (`sweep_sound`), what jumps has none (`floor_falls`, `sel_jumps`), the backward sweep adds up to the same sum
 as the forward one (`pull_push`), and the search for how far a slot goes returns a value that holds and one that does
-not (`search_sound`, `scan_sound`).
+not (`search_sound`, `scan_sound`). Also proved, for one cross-section: moving the edge where two faces meet changes no
+volume to first order (`edge_adds_nothing`), and faces that are one and part do (`one_face_parts`), which is why a
+parameter of reason `at-base` has a rate and one of reason `equality` has none.
 
 Bounds. Numbers here are exact, those of the code are doubles: the code takes two values within 1e-12 of each other
 for equal, and a register that is not finite has no rate. The instructions with irrational results (`sqrt`, `pow`, the
 trigonometric functions, `exp`, `log`) are not modelled; the test beside the code holds their slopes against
-differences. The TypeScript is checked against this model through the goldens `RatesOracle.lean` writes
-(`rates.differential.test.ts`).
+differences. The step from a cross-section to a solid is not modelled either:
+`packages/plugins/replicad/src/parametric/rates.test.ts` holds the rates against a kernel. The TypeScript is checked
+against this model through the goldens `RatesOracle.lean` writes (`rates.differential.test.ts`).
 -/
 namespace Rates
 
@@ -238,6 +241,37 @@ theorem floor_is {x : Rat} {n : Int} (a : (n : Rat) ≤ x) (b : x < n + 1) : x.f
   have h1 : n ≤ x.floor := Rat.le_floor_iff.mpr a
   have h2 : x.floor < n + 1 := Rat.floor_lt_iff.mpr (by push_cast; exact b)
   omega
+
+/-! ### Why the reason `at-base` has a rate -/
+
+/-- Where two faces that lie apart meet in an edge, moving the edge adds a sliver: as wide as the edge has moved, as
+high as the faces are apart there. Both start at zero, so no volume changes to first order, wherever the edge goes. -/
+theorem edge_adds_nothing {width apart : Rat → Rat} {r s : Rat} (w : HasRate width r) (a : HasRate apart s)
+    (w0 : width 0 = 0) (a0 : apart 0 = 0) : HasRate (fun h => width h * apart h) 0 := by
+  have m := rate_mul w a
+  rw [w0, a0] at m
+  have e : r * 0 + 0 * s = 0 := by grind
+  exact e ▸ m
+
+/-- Two faces that are one over an area, and part: what is between them counts on one side only, so the volume has the
+rate `area * r` on that side. -/
+theorem one_face_parts {apart : Rat → Rat} {r : Rat} (area : Rat) (a : HasRate apart r) (a0 : apart 0 = 0) (hr : 0 < r) :
+    HasRate (fun h => area * max 0 (apart h)) (area * r) := by
+  have m := rate_mul (rate_const area) a
+  have e : 0 * apart 0 + area * r = area * r := by grind
+  refine rate_congr (e ▸ m) ?_ ((goes_above a a0 hr).mono fun h _ p => ?_)
+  · simp [a0]; grind
+  · have : max 0 (apart h) = apart h := by grind
+    simp only [this]
+
+/-- Where they part the other way it has none, so such a parameter has no one rate: its reason is `equality`. -/
+theorem one_face_covers {apart : Rat → Rat} {r : Rat} (area : Rat) (a : HasRate apart r) (a0 : apart 0 = 0) (hr : r < 0) :
+    HasRate (fun h => area * max 0 (apart h)) 0 := by
+  have n := goes_above (rate_neg a) (by simp [a0]) (by grind)
+  refine rate_congr (rate_const 0) ?_ (n.mono fun h _ p => ?_)
+  · simp [a0]; grind
+  · have : max 0 (apart h) = 0 := by grind
+    simp [this]
 
 /-! ### The instructions, and the rules of `rates.ts` -/
 
@@ -1052,6 +1086,9 @@ end Rates
 #print axioms Rates.rate_div
 #print axioms Rates.jump_has_no_rate
 #print axioms Rates.floor_is
+#print axioms Rates.edge_adds_nothing
+#print axioms Rates.one_face_parts
+#print axioms Rates.one_face_covers
 #print axioms Rates.Follows.zero
 #print axioms Rates.trunc_eq
 #print axioms Rates.floor_bounds

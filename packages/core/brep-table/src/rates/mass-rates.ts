@@ -36,7 +36,8 @@ export type MassRate = Readonly<{
 /**
  * How far a parameter can go alone before the formulas stop holding: the last value tried that holds. `stop` names what
  * fails past it; without one the search ended at its limit. Measured at up to 32 positions on the way, not proved. The
- * rate itself may change on the way: ask again there.
+ * rate itself may change on the way: ask again there. A parameter of reason `at-base` goes nowhere: `to` is its value,
+ * for its rate holds there and nothing says how far.
  *
  * @public
  */
@@ -96,15 +97,22 @@ export type MassRatesOptions = Readonly<{
 
 /**
  * The largest gap of a boundary that counts as closed. The words a program does not write are 32-bit, so a closed one
- * misses by about 1e-7.
+ * misses by about 1e-7, and one whose edges a table draws as splines by up to 2e-5.
  */
-const closedGap = 1e-5;
+const closedGap = 5e-5;
 
 /**
  * A side that ends this close to the value, as a share of it, has no rate. Kernels take points within 1e-7 mm for one,
  * so a face that ends flush with another still passes as inside it a hair further; a rate must not rest on that hair.
  */
 const edgeShare = 1e-5;
+
+/** Whether a parameter has a rate where the artifact was made. */
+const hasRate = ({ level, reason }: ScalarSlot): boolean =>
+  level === 'exact' || level === 'pose' || reason === 'at-base';
+
+/** Why a parameter of reason `at-base` goes nowhere. */
+const unguarded = 'nothing says how far this holds';
 
 type Instance = Readonly<{
   part: number;
@@ -275,9 +283,11 @@ const noneOf = (pointer: string, reason: ScalarReason, detail?: string): Paramet
 /**
  * How fast volume, mass and balance change with each parameter of a build.
  *
- * Only a parameter of level `exact` or `pose` has a rate: the program then writes every word that it moves. The rates
- * are computed in ordinary numbers, from the finished faces. The boundary of every part is first shown to close, to
- * 1e-5, so a face that is missing or turned the wrong way is refused and never becomes a wrong rate.
+ * A parameter of level `exact` or `pose` has a rate: the program then writes every word that it moves. So has one of
+ * reason `at-base`, where the artifact was made and nowhere else: the program then writes every surface that it moves,
+ * and where the edges between them go changes no volume to first order. The rates are computed in ordinary numbers, from
+ * the finished faces. The boundary of every part is first shown to close, to 5e-5, so a face that is missing or turned
+ * the wrong way is refused and never becomes a wrong rate.
  *
  * @param artifact - The parametric artifact, from `readParametricArtifact`.
  * @param options - Where to ask, what the parts weigh and how far to look.
@@ -291,9 +301,7 @@ export function massRates(artifact: ParametricArtifact, options: MassRatesOption
     ...(mass ? { mass } : {}),
     parameters: [
       ...artifact.slots.map((slot, index) =>
-        slot.level === 'exact' || slot.level === 'pose'
-          ? of(slot, index)
-          : noneOf(slot.pointer, slot.reason, slot.detail),
+        hasRate(slot) ? of(slot, index) : noneOf(slot.pointer, slot.reason, slot.detail),
       ),
       ...structural,
     ],
@@ -307,7 +315,8 @@ export function massRates(artifact: ParametricArtifact, options: MassRatesOption
   const { registers } = evaluator;
   const [failed] = failedScalarGuards(guards, registers);
   const fixed = slots.find(({ level, base }, index) => level !== 'exact' && level !== 'pose' && start[index] !== base);
-  if (failed !== undefined || fixed) {
+  const isMoved = slots.some(({ base }, index) => start[index] !== base);
+  if (isMoved && (failed !== undefined || fixed)) {
     const detail = fixed
       ? `the program does not follow ${fixed.pointer} to where it is asked about`
       : `the program does not hold there: ${nameOfStop(guards, failed!)}`;
@@ -334,17 +343,38 @@ export function massRates(artifact: ParametricArtifact, options: MassRatesOption
     });
     return rateOf(whole, sums, scale);
   };
-  return answer(({ pointer, scale }, index) => {
+  /** The test of the script that comes out another way just past the value, on one side. */
+  const branchPast = (index: number, sign: 1 | -1): number | undefined => {
+    const slotsPast = Float64Array.from(start);
     const value = start[index]!;
+    slotsPast[index] = value + sign * edgeShare * Math.max(1, Math.abs(value));
+    evaluator.evaluate(slotsPast);
+    const past = failedScalarGuards(guards, registers).find((at) => {
+      const { source, slots: own } = guards[at]!;
+      return source === 'script' && own.includes(index);
+    });
+    evaluator.evaluate(Float64Array.from(start));
+    return past;
+  };
+  return answer(({ pointer, scale, reason, detail }, index) => {
+    const value = start[index]!;
+    // Where the artifact was made its words are the kernel's own, whatever a guard of the shape says. A test of the
+    // script still says on which side the script goes on to build something else.
+    const isLocal = reason === 'at-base' || failed !== undefined;
+    if (isLocal && isMoved) {
+      return noneOf(pointer, reason, detail);
+    }
     const span = 4 * Math.max(1, Math.abs(value));
     const [low, high] = limits[pointer]?.map((limit) => limit * scale) ?? [value - span, value + span];
-    const reaches = [Math.min(low!, value), Math.max(high!, value)].map((limit) =>
-      scalarReach(evaluator, guards, { slot: index, limit, outputs: read }),
-    ) as [ScalarReach, ScalarReach];
-    const reachOf = ({ to, stop }: ScalarReach): RateReach => ({
-      to: to / scale,
-      ...(stop === undefined ? {} : { stop: nameOfStop(guards, stop) }),
-    });
+    const reaches = isLocal
+      ? undefined
+      : ([Math.min(low!, value), Math.max(high!, value)].map((limit) =>
+          scalarReach(evaluator, guards, { slot: index, limit, outputs: read }),
+        ) as [ScalarReach, ScalarReach]);
+    const reachOf = (reach: ScalarReach | undefined): RateReach =>
+      reach
+        ? { to: reach.to / scale, ...(reach.stop === undefined ? {} : { stop: nameOfStop(guards, reach.stop) }) }
+        : { to: value / scale, stop: unguarded };
     const both = rateOf(
       whole,
       pulled.map((rates) => rates[index]!),
@@ -352,10 +382,12 @@ export function massRates(artifact: ParametricArtifact, options: MassRatesOption
     );
     const rates = both ? [both, both] : [sideRate(index, scale, 'down'), sideRate(index, scale, 'up')];
     const [below, above] = rates.map((rate, side): RateSide => {
-      const reach = reaches[side]!;
-      if (reach.stop !== undefined && Math.abs(reach.to - value) <= edgeShare * Math.max(1, Math.abs(value))) {
+      const reach = reaches?.[side];
+      const isEdge = reach !== undefined && Math.abs(reach.to - value) <= edgeShare * Math.max(1, Math.abs(value));
+      const stop = reach ? (isEdge ? reach.stop : undefined) : branchPast(index, side === 0 ? -1 : 1);
+      if (stop !== undefined) {
         // The value stands on the edge of what the formulas hold for.
-        return { kind: 'none', reason: 'equality', detail: nameOfStop(guards, reach.stop) };
+        return { kind: 'none', reason: 'equality', detail: nameOfStop(guards, stop) };
       }
       return rate
         ? { kind: 'rate', rate, reach: reachOf(reach) }

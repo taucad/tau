@@ -5,7 +5,8 @@
  *
  * The rates come from the artifact of one build; OpenCascade then builds the model twice, a little to each side of
  * every parameter, and measures volume and balance. The two share no code after the first build. `RATES_ALL=1` takes
- * every example, the slow ones too, and `RATES_OUT` names a JSON file for what was found.
+ * every example, the slow ones too, `RATES_OUT` names a JSON file for what was found, and `RATES_SHIFT=0.03` makes the
+ * models at other sizes than their defaults: each parameter with a rate up to that share larger or smaller.
  */
 import { writeFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -38,8 +39,8 @@ beforeAll(async () => {
 type Files = Readonly<Record<string, string | Uint8Array<ArrayBuffer>>>;
 const entry = 'project/main.ts';
 
-/** The rates of a model at its defaults, or undefined when it has no `brep` view. */
-const ratesOf = async (files: Files): Promise<MassRates | undefined> => {
+/** The rates of a model, at its defaults unless told otherwise, or undefined when it has no `brep` view. */
+const ratesOf = async (files: Files, parameters?: Record<string, unknown>): Promise<MassRates | undefined> => {
   const client = createRuntimeClient({
     transport: inProcessTransport({
       runtime: defineRuntime({ kernels: [replicadKernel({ wasm: 'single' })], bundlers: [esbuildBundler()] }),
@@ -48,7 +49,7 @@ const ratesOf = async (files: Files): Promise<MassRates | undefined> => {
     }),
   });
   try {
-    const document = client.open({ source: { path: entry }, watch: false });
+    const document = client.open({ source: { path: entry }, watch: false, ...(parameters ? { parameters } : {}) });
     const outcome = await document.view('brep', { options: { parametric: true } }).rendering();
     if (outcome.superseded || !outcome.rendering.success) {
       return undefined;
@@ -63,7 +64,8 @@ const ratesOf = async (files: Files): Promise<MassRates | undefined> => {
 
 /** Volume and balance as OpenCascade measures the finished shapes. */
 const measured = (value: unknown): MassRate => {
-  const shapes = (Array.isArray(value) ? value : [value]).map((item: unknown) =>
+  const { shapes: listed = value } = value as { shapes?: unknown };
+  const shapes = (Array.isArray(listed) ? listed : [listed]).map((item: unknown) =>
     typeof item === 'object' && item !== null && 'shape' in item ? item.shape : item,
   ) as Shape3D[];
   let volume = 0;
@@ -90,7 +92,7 @@ type Row = Readonly<{
 
 /** Compare every rate of a model with two builds; the differences are shares of the part's size a unit. */
 const compare = async (files: Files): Promise<{ rows: Row[]; volume: number }> => {
-  const answer = await ratesOf(files);
+  let answer = await ratesOf(files);
   if (!answer) {
     return { rows: [], volume: 0 };
   }
@@ -98,6 +100,20 @@ const compare = async (files: Files): Promise<{ rows: Row[]; volume: number }> =
   const bundle = await vm.bundle(entry);
   const executed = await vm.execute(bundle.code);
   const defaults = defaultParameters(executed.success ? executed.value : undefined);
+  const share = Number(process.env['RATES_SHIFT'] ?? 0);
+  if (share !== 0) {
+    for (const [index, { pointer, kind }] of answer.parameters.entries()) {
+      const name = pointer.slice(1);
+      if (kind !== 'none' && typeof defaults[name] === 'number') {
+        // Steps of the golden ratio: no two parameters keep a ratio they had.
+        defaults[name] *= 1 + share * (2 * ((index * 0.618 + 0.3) % 1) - 1);
+      }
+    }
+    answer = await ratesOf(files, defaults);
+    if (!answer) {
+      return { rows: [], volume: 0 };
+    }
+  }
   const at = async (pointer: string, by: number): Promise<MassRate> => {
     const parameters = structuredClone(defaults);
     const path = pointer.slice(1).split('/');
@@ -132,7 +148,9 @@ const compare = async (files: Files): Promise<{ rows: Row[]; volume: number }> =
     });
     if (kind === 'smooth') {
       const { rate, below, above } = parameter;
-      const step = Math.min(1e-3 * Math.max(1, Math.abs(from)), (above.to - from) / 2, (from - below.to) / 2);
+      const least = 1e-3 * Math.max(1, Math.abs(from));
+      // A rate that holds at the value alone says nothing of how far the two builds may go.
+      const step = above.to === from ? least : Math.min(least, (above.to - from) / 2, (from - below.to) / 2);
       const [up, down] = [await at(pointer, step), await at(pointer, -step)];
       rows.push({ pointer, kind, ...against(rate, (of) => (of(up) - of(down)) / (2 * step)) });
       continue;
@@ -148,7 +166,9 @@ const compare = async (files: Files): Promise<{ rows: Row[]; volume: number }> =
         continue;
       }
       // Three points on one side, which is exact for a parabola as the two-sided difference is.
-      const step = sign * Math.min(1e-3 * Math.max(1, Math.abs(from)), Math.abs(answered.reach.to - from) / 3);
+      const least = 1e-3 * Math.max(1, Math.abs(from));
+      const room = Math.abs(answered.reach.to - from) / 3;
+      const step = sign * (room === 0 ? least : Math.min(least, room));
       const [near, far] = [await at(pointer, step), await at(pointer, 2 * step)];
       rows.push({
         pointer,
@@ -170,7 +190,19 @@ afterAll(() => {
   }
 });
 
-const quick = ['drinking-glass', 'hollow-box', 'ibeam', 'lego', 'pot-plant', 'six-axis-arm', 'table'];
+const quick = [
+  'drinking-glass',
+  'hex-screwdriver',
+  'hollow-box',
+  'ibeam',
+  'led-matrix',
+  'lego',
+  'pot-plant',
+  'six-axis-arm',
+  'staircase',
+  't-slot-rail',
+  'table',
+];
 const only = process.env['RATES_ONLY']?.split(',');
 
 describe('rates against two builds', () => {

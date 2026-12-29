@@ -185,7 +185,7 @@ const lowered = (slot: ScalarSlot, reason: ScalarReason, detail: string): Scalar
 /** The levels where the lift does not answer for a test of evaluated geometry that the trace left to it. */
 const answered = (slots: readonly ScalarSlot[], held: ReadonlySet<string>): ScalarSlot[] =>
   slots.map((slot) =>
-    held.has(slot.pointer) && slot.level !== 'exact' && slot.level !== 'structural'
+    held.has(slot.pointer) && slot.level !== 'exact' && (slot.level !== 'structural' || slot.reason === 'at-base')
       ? {
           ...slot,
           level: 'structural',
@@ -255,23 +255,35 @@ const notWorthLifting = (trace: ReplicadTrace, shadows: Shadows): Refusal | unde
     : undefined;
 };
 
+type Limit = NonNullable<ReplicadTrace['stream']>['limits'][number];
+
+/** A slot no better than a limit allows. */
+const under = (slot: ScalarSlot, { level, reason, detail }: Limit): ScalarSlot => {
+  // `unused-at-base` says only that no operation read the parameter; a limit says where its value went. `at-base` says
+  // that the program is right at the base, which a limit takes back.
+  const isOpen = slot.reason === 'at-base' || (slot.reason === 'unused-at-base' && level === 'structural');
+  if (!isOpen && (slot.level === level || slot.level === 'structural')) {
+    return slot;
+  }
+  return { ...slot, level: slot.level === 'structural' ? 'structural' : level, reason, detail };
+};
+
 /** The levels the stream's limits and the commit's demotions leave. */
-const limited = (
-  slots: readonly ScalarSlot[],
-  limits: NonNullable<ReplicadTrace['stream']>['limits'],
-  demoted: ReadonlySet<string>,
-): ScalarSlot[] =>
+const limited = (slots: readonly ScalarSlot[], limits: readonly Limit[], demoted: ReadonlySet<string>): ScalarSlot[] =>
   demoteSlots(
     slots.map((slot) => {
-      const limit = limits
-        .filter(({ pointer }) => pointer === slot.pointer)
-        .toSorted((a, b) => Number(b.level === 'structural') - Number(a.level === 'structural'))[0];
-      // `unused-at-base` says only that no operation read the parameter; a limit says where its value went.
-      const settled = slot.level === limit?.level || slot.level === 'structural';
-      if (limit === undefined || (settled && !(limit.level === 'structural' && slot.reason === 'unused-at-base'))) {
-        return slot;
+      const own = limits.filter(({ pointer }) => pointer === slot.pointer);
+      const [limit] = own
+        .filter(({ isBeside }) => !isBeside)
+        .toSorted((a, b) => Number(b.level === 'structural') - Number(a.level === 'structural'));
+      const next = limit ? under(slot, limit) : slot;
+      const beside = own.find(({ isBeside }) => isBeside);
+      if (!beside) {
+        return next;
       }
-      return { ...slot, level: limit.level, reason: limit.reason, detail: limit.detail };
+      // The faces follow the parameter, and what is returned beside them does not.
+      const isRight = next.level === 'exact' || next.level === 'pose' || next.reason === 'at-base';
+      return isRight ? { ...next, level: 'structural', reason: 'at-base', detail: beside.detail } : under(next, beside);
     }),
     [...demoted],
   );

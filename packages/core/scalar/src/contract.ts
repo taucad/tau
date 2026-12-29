@@ -3,8 +3,10 @@ import type { ScalarProgram } from '#program.js';
 /**
  * Why a parameter has its level: version 0's closed list of twenty, frozen at gate G2 (parametric § 3). The list is
  * append-only; on the wire a reason is its string. `transform-only` explains `pose`, `lifted` explains `exact`,
- * `no-rule`, `no-guard` and `anchors` explain `first-order`, `program-too-large` and `check-failed` explain
- * `first-order` or `structural`, and every other code explains `structural`.
+ * `no-rule`, `no-guard` and `anchors` explain `first-order`, `program-too-large`, `check-failed` and `at-base` explain
+ * `first-order` or `structural`, and every other code explains `structural`. `at-base`: the program has every surface
+ * the parameter moves, so what it says of them is right at the base; nothing says how far from it, or where every edge
+ * goes.
  * @public
  */
 export const scalarReasons = [
@@ -28,6 +30,7 @@ export const scalarReasons = [
   'no-trace',
   'no-guard',
   'parity-unavailable',
+  'at-base',
 ] as const;
 
 /** One reason code. @public */

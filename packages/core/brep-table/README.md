@@ -139,7 +139,7 @@ for (const parameter of parameters) {
 }
 ```
 
-A parameter has rates when its level is `exact` or `pose`. A part with a free-form face, or a boundary that does not close to 1e-5, gives none for the whole build. The rates are computed in doubles and the reaches measured at up to 32 positions; neither is a proof. The rules behind them are proved in `@taucad/scalar-core` (`specs/lean/Rates.lean`).
+A parameter has rates when its level is `exact` or `pose`, or its reason is `at-base`. In the last case the rate holds at the artifact's own values only, and `below.to` and `above.to` are the value itself: every surface the parameter moves is right there, and nothing says how far. A part with a free-form face, or a boundary that does not close to 5e-5, gives none for the whole build. The rates are computed in doubles and the reaches measured at up to 32 positions; neither is a proof. The rules behind them are proved in `@taucad/scalar-core` (`specs/lean/Rates.lean`).
 
 ## API
 

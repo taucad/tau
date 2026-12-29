@@ -15,6 +15,7 @@ use crate::engine::{EngineError, ExportFormat, Finish};
 use crate::inspect::{self, CONTACT, Measured, MeasuredPart, Place, Surface};
 use crate::kernel::{
     Identity, Input, Kernel, KeyHasher, Part, Plan, Recipe, Region, Shape, ShapeKey, Stop, no_exact_surfaces,
+    no_flat_pattern,
 };
 use crate::matrix::Matrix;
 use crate::parts::DisplayMode;
@@ -67,6 +68,9 @@ fn placed(error: Error, input: &Input<'_>, read: &dyn Fn(&str) -> Option<String>
             let line = source::line_of(&read(&path).unwrap_or_default(), at);
             if path == input.path {
                 EngineError::Source { line, reason }
+            } else if crate::reads::surface(&path).is_some() {
+                // A file that comes with the app. What it says is about the model and not about a line of its own.
+                EngineError::Geometry { reason }
             } else {
                 EngineError::Geometry { reason: format!("{path}, line {line}: {reason}") }
             }
@@ -154,6 +158,15 @@ fn placed_at(piece: &replicad::Piece) -> Matrix {
 
 impl Replicad {
     fn run(&self, input: &Input<'_>, stop: &Stop) -> Result<(replicad::Model, Vec<String>), EngineError> {
+        self.start(input, |program, values| self.engine.run(program, values, &|| stop.check().is_err()))
+    }
+
+    /// Runs the model with the person's values, and says which of those were left out.
+    fn start<T>(
+        &self,
+        input: &Input<'_>,
+        run: impl FnOnce(&Program, &str) -> Result<T, Error>,
+    ) -> Result<(T, Vec<String>), EngineError> {
         let read = |path: &str| Some(std::str::from_utf8(&input.files.read(path)?).ok()?.to_owned());
         let program = Program::load(input.path, &read).map_err(|error| placed(error, input, &read))?;
         let mut warnings = Vec::new();
@@ -164,10 +177,8 @@ impl Replicad {
                 None => warnings.push(format!("{} has a value that is not a plain literal", entry.name)),
             }
         }
-        let values = format!("{{{}}}", values.join(","));
-        let model = self.engine.run(&program, &values, &|| stop.check().is_err());
-        let model = model.map_err(|error| placed(error, input, &read))?;
-        Ok((model, warnings))
+        let made = run(&program, &format!("{{{}}}", values.join(",")));
+        Ok((made.map_err(|error| placed(error, input, &read))?, warnings))
     }
 
     /// For all the parts together, as Tau has it.
@@ -228,6 +239,10 @@ impl Kernel for Replicad {
     }
 
     fn export(&self, input: &Input<'_>, format: ExportFormat, stop: &Stop) -> Result<Vec<u8>, EngineError> {
+        if format == ExportFormat::Dxf {
+            let flat = |program: &Program, values: &str| self.engine.flat(program, values, &|| stop.check().is_err());
+            return self.start(input, flat).map(|(file, _)| file.into_bytes());
+        }
         let (model, _) = self.run(input, stop)?;
         if format == ExportFormat::Step && !model.parts.is_empty() {
             let file = self.engine.step(&model.parts, &|| stop.check().is_err()).map_err(failed)?;
@@ -245,6 +260,7 @@ impl Kernel for Replicad {
             ExportFormat::ThreeMf => mesh.to_3mf(),
             ExportFormat::Obj => mesh.to_obj().into_bytes(),
             ExportFormat::Step => return Err(no_exact_surfaces()),
+            ExportFormat::Dxf => return Err(no_flat_pattern()),
             ExportFormat::Usdz => return Err(EngineError::Internal { reason: "USDZ is packaged from the plan".to_owned() }),
         })
     }

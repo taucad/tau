@@ -1192,6 +1192,10 @@ enum Demo {
                 let file = try await document.export(.step)
                 if !file.starts(with: Data("ISO-10303-21;".utf8)) { broken.append("\(example.id) as STEP") }
             }
+            if document.hasFlatPattern {
+                let file = String(decoding: try await document.export(.dxf), as: UTF8.self)
+                if !file.contains("BEND_UP") || !file.hasSuffix("EOF\n") { broken.append("\(example.id) as DXF") }
+            }
             let used = Int(Stress.megabytes())
             print("sample: \(example.id) \(Int(build?.milliseconds ?? 0)) ms, \(build?.triangleCount ?? 0) triangles, \(used) MB \(problems.joined(separator: "; "))") // lint: allow read by CI
             await app.close()

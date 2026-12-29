@@ -17,8 +17,9 @@ void rz_close(RzEngine*);
 size_t rz_kept(RzEngine*);
 void rz_trim(RzEngine*, size_t bytes);
 
-// `font` is a TrueType file in base64, or empty for a model without text.
-RzPlan* rz_run(RzEngine*, const RzModule* modules, size_t count, RzText entry, RzText values, RzText font, RzStop);
+// `font` is a TrueType file in base64, or empty for a model without text. With `flat` the plan has no parts, and the
+// flat patterns of the model's sheet metal as a DXF file instead.
+RzPlan* rz_run(RzEngine*, const RzModule* modules, size_t count, RzText entry, RzText values, RzText font, bool flat, RzStop);
 // `trace` is where a script was when it failed, a call on each line, or empty. The module given as
 // `modules[n]` is called `module:n` there, and its lines count from 1.
 RzError rz_plan_error(const RzPlan*, RzText* message, RzText* trace);
@@ -32,6 +33,7 @@ size_t rz_plan_pieces(const RzPlan*, size_t part);
 RzPiece rz_plan_piece(const RzPlan*, size_t part, size_t);
 size_t rz_plan_echoes(const RzPlan*);
 RzText rz_plan_echo(const RzPlan*, size_t);
+RzText rz_plan_flat(const RzPlan*);
 void rz_plan_free(RzPlan*);
 
 RzShape* rz_shape_share(const RzShape*);

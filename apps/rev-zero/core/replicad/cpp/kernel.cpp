@@ -48,7 +48,7 @@ struct RzShape { Ref<State> state; };
 struct Piece { RzShape shape; gp_Trsf move; };
 struct RzPlan {
   struct Part { RzShape shape; double color[4]; bool painted; double finish[2]; bool finished; std::string title; Piece whole; std::vector<Piece> pieces; };
-  RzError error = RzFine; std::string message, trace;
+  RzError error = RzFine; std::string message, trace, flat;
   std::vector<Part> parts; std::vector<std::string> echoes;
   int looks = 0;
 };
@@ -168,7 +168,7 @@ static std::string describe(Ctx c, Val ex) {
   if (JSObjectRef o = object(c, ex)) { Val m = get(c, o, "message"); if (JSValueIsString(c, m)) return text(c, m); }
   return text(c, ex);
 }
-static void execute(RzEngine* e, RzPlan* p, const RzModule* modules, size_t count, RzText entry, RzText values, RzText font) {
+static void execute(RzEngine* e, RzPlan* p, const RzModule* modules, size_t count, RzText entry, RzText values, RzText font, bool flat) {
   JSGlobalContextRef c = JSGlobalContextCreateInGroup(e->group, nullptr);
   JSObjectRef g = JSContextGetGlobalObject(c);
   auto set = [&](JSObjectRef o, const char* k, Val v) { JSObjectSetProperty(c, o, Str(k), v, kJSPropertyAttributeDontEnum, nullptr); };
@@ -198,9 +198,10 @@ static void execute(RzEngine* e, RzPlan* p, const RzModule* modules, size_t coun
     Val done = settled ? JSObjectCallAsFunction(c, settled, nullptr, 0, nullptr, &ex) : nullptr;
     if (!done || JSValueToBoolean(c, done)) break;
   }
-  if (JSObjectRef parts = call("__finish", {})) {
+  if (JSObjectRef parts = call("__finish", {JSValueMakeBoolean(c, flat)})) {
+    if (flat) p->flat = text(c, JSObjectGetPropertyAtIndex(c, parts, 0, nullptr));
     int n = static_cast<int>(JSValueToNumber(c, get(c, parts, "length"), nullptr));
-    for (int i = 0; i < n && !ex; i++) {
+    for (int i = 0; i < n && !ex && !flat; i++) {
       JSObjectRef part = object(c, JSObjectGetPropertyAtIndex(c, parts, i, nullptr));
       Box* b = part ? boxOf(c, get(c, part, "shape")) : nullptr;
       if (!b || !b->state) { ex = error(c, "The model gave something that is not a shape"); break; }
@@ -293,10 +294,10 @@ size_t rz_kept(RzEngine* e) { std::lock_guard<std::recursive_mutex> l(Turn::lock
 void rz_trim(RzEngine* e, size_t bytes) {
   for (int keep : {1, 0}) { if (bytes && rz_kept(e) <= bytes) return; Turn t(e, {}); e->runtime.memory.finish(keep); }
 }
-RzPlan* rz_run(RzEngine* e, const RzModule* modules, size_t count, RzText entry, RzText values, RzText font, RzStop stop) {
+RzPlan* rz_run(RzEngine* e, const RzModule* modules, size_t count, RzText entry, RzText values, RzText font, bool flat, RzStop stop) {
   auto* p = new RzPlan; Turn t(e, stop);
   e->runtime.ranShort = false;
-  try { execute(e, p, modules, count, entry, values, font); }
+  try { execute(e, p, modules, count, entry, values, font, flat); }
   catch (const std::bad_alloc&) { p->error = RzMemory; p->message = "Out of memory"; p->parts.clear(); }
   catch (const std::exception& x) { p->error = RzFailed; p->message = x.what(); p->parts.clear(); }
   e->runtime.memory.finish(2);
@@ -315,6 +316,7 @@ size_t rz_plan_pieces(const RzPlan* p, size_t i) { return p->parts[i].pieces.siz
 RzPiece rz_plan_piece(const RzPlan* p, size_t i, size_t n) { return view(p->parts[i].pieces[n]); }
 size_t rz_plan_echoes(const RzPlan* p) { return p->echoes.size(); }
 RzText rz_plan_echo(const RzPlan* p, size_t i) { return view(p->echoes[i]); }
+RzText rz_plan_flat(const RzPlan* p) { return view(p->flat); }
 void rz_plan_free(RzPlan* p) { std::lock_guard<std::recursive_mutex> l(Turn::lock()); delete p; }
 RzShape* rz_shape_share(const RzShape* s) { return new RzShape(*s); }
 void rz_shape_free(RzShape* s) { std::lock_guard<std::recursive_mutex> l(Turn::lock()); delete s; }

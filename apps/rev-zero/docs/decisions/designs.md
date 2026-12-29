@@ -1,6 +1,6 @@
 # Decisions: what a model is designed for
 
-## D252: A project says what its models are designed for, and that is a realistic product unless somebody says otherwise
+## D257: A project says what its models are designed for, and that is a realistic product unless somebody says otherwise
 
 The owner asked why Rev0 makes toy models. Nothing was broken. The assistant did what it was told: its first sentence said that it writes OpenSCAD and that many people print what it makes, its rules asked for simple solids and walls that print, and Auto sent ordinary objects to the kernel of simple solids. Teams began with stand-ins that nothing said to replace. One sentence spoke of quality, and none of materials, construction, fasteners or the sizes that real products have.
 
@@ -37,3 +37,15 @@ The numbers for a bend are the inside radius, equal to the thickness, and a K fa
 ## D254: A part of an exact model shows its own finish
 
 Replicad lets a shape say how metallic, how rough and how clear it is. The app read only its colour, so every exact part looked like the same matt plastic, and an assembly put that in place of whatever a part had said. Now the kernel hands on the finish, and an assembly changes it only where it binds a material.
+
+## D290: Sheet metal is shared as the pattern a workshop cuts, in DXF
+
+A workshop that cuts sheet asks for two files: the bent part as STEP, and the flat pattern as DXF, which is what the program of a laser cutter reads. Rev0 had only the first, and a flat part had to be made by moving a slider. Now "For a sheet metal workshop (DXF)" is under Share whenever a model is made with `workshop/sheet-metal`.
+
+- **Where the pattern comes from.** A model gives `flat: metal` beside each sheet metal part. The file lays that part out whatever `fold` says, takes the outline of its upper face, and writes the edges as they are: lines, arcs and circles, never small straight pieces of a curve that was round.
+- **What is in it.** What is cut is on the layer `CUT`. The middle of each bend is on `BEND_UP` or `BEND_DOWN` with its angle and inside radius beside it, and the part's name, thickness and number needed are on `NOTES`. A workshop turns the last three off for cutting. Several parts lie side by side in one file, and copies of a part count as one pattern.
+- **What stops it.** A part that would lie over itself when flat, or in more than one piece, cannot be cut from one sheet, so there is no file and the message says why.
+
+It is the form of DXF from AutoCAD 12, because every program reads that. It is in millimetres, and leaves words in other alphabets as codes. The writer is `core/replicad/js/flat.js`, beside the script that knows the model's shapes. An assembly has no such file yet, as it has no STEP file.
+
+Two examples show what the designs of D257 ask for: a control box of two bent sheets, and a dive light that is turned, sealed and screwed together.

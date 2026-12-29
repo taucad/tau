@@ -4,6 +4,9 @@
 import { modeRgb, parse, useMode } from 'culori/fn';
 import * as replicad from 'replicad';
 
+// oxlint-disable-next-line eslint/no-restricted-imports -- Both become one script, and the folder is no package.
+import { flat } from './flat.js';
+
 const { __oc: native, __echo: echo } = globalThis;
 
 // In OpenCascade's JavaScript form an enum value is its own name.
@@ -171,16 +174,15 @@ Object.assign(globalThis, {
     }
   },
   __settled: () => 'value' in outcome || 'error' in outcome,
-  __finish() {
+  /** The parts, or a text that is the file of their flat patterns. */
+  __finish(isFlat) {
     if ('error' in outcome) {
       throw outcome.error;
     }
     if (!('value' in outcome)) {
       throw new Error('The model waits for something that never comes');
     }
-    return [outcome.value?.shapes ?? outcome.value]
-      .flat(Infinity)
-      .filter(Boolean)
-      .map((entry) => part(entry));
+    const entries = [outcome.value?.shapes ?? outcome.value].flat(Infinity).filter(Boolean);
+    return isFlat ? [flat(entries)] : entries.map((entry) => part(entry));
   },
 });

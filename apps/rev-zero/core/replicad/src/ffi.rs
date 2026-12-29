@@ -96,6 +96,7 @@ unsafe extern "C" {
         entry: Text,
         values: Text,
         font: Text,
+        flat: bool,
         stop: StopCall,
     ) -> *mut RawPlan;
     fn rz_plan_error(plan: *const RawPlan, message: *mut Text, trace: *mut Text) -> u32;
@@ -115,6 +116,7 @@ unsafe extern "C" {
     fn rz_plan_piece(plan: *const RawPlan, part: usize, index: usize) -> RawPiece;
     fn rz_plan_echoes(plan: *const RawPlan) -> usize;
     fn rz_plan_echo(plan: *const RawPlan, index: usize) -> Text;
+    fn rz_plan_flat(plan: *const RawPlan) -> Text;
     fn rz_plan_free(plan: *mut RawPlan);
     fn rz_shape_share(shape: *const RawShape) -> *mut RawShape;
     fn rz_shape_free(shape: *mut RawShape);
@@ -194,7 +196,14 @@ impl Engine {
         self.0.as_ref().map(|engine| engine.0.as_ptr()).ok_or(Error::OutOfMemory)
     }
 
-    pub fn run(&self, program: &Program, values: &str, font: &str, stop: Asked<'_>) -> Result<Model, Error> {
+    pub fn run(
+        &self,
+        program: &Program,
+        values: &str,
+        font: &str,
+        flat: bool,
+        stop: Asked<'_>,
+    ) -> Result<Model, Error> {
         let modules = program.modules.iter();
         let modules: Vec<Module> =
             modules.map(|(path, script)| Module { path: Text::of(path), code: Text::of(&script.code) }).collect();
@@ -207,6 +216,7 @@ impl Engine {
                 Text::of(&program.entry),
                 Text::of(values),
                 Text::of(font),
+                flat,
                 StopCall::new(&stop),
             );
             let plan = Owned::new(made, rz_plan_free)?;
@@ -237,6 +247,7 @@ impl Engine {
             Ok(Model {
                 parts: parts.collect::<Result<_, Error>>()?,
                 echoes: (0..rz_plan_echoes(raw)).map(|index| rz_plan_echo(raw, index).read()).collect(),
+                flat: rz_plan_flat(raw).read(),
             })
         }
     }

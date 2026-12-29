@@ -24,7 +24,7 @@ use super::mapper::{self, PARAMETERS, SOURCE};
 use super::{Space, failed, joints, look, open_set};
 use crate::engine::{EngineError, ExportFormat};
 use crate::inspect::{Clash, Measured, MeasuredPart, Place, Point, Surface};
-use crate::kernel::{Part, Plan, Region, ShapeKey, Stop, no_exact_surfaces};
+use crate::kernel::{Part, Plan, Region, ShapeKey, Stop, no_exact_surfaces, no_flat_pattern};
 use crate::matrix::Matrix;
 use crate::memo::{Memo, Steps};
 use crate::mesh::PartMesh;
@@ -869,6 +869,7 @@ pub(crate) fn fused(plan: &Plan, format: ExportFormat, stop: &Stop) -> Result<Ve
         ExportFormat::ThreeMf => Ok(whole.to_3mf()),
         ExportFormat::Obj => Ok(whole.to_obj().into_bytes()),
         ExportFormat::Step => Err(no_exact_surfaces()),
+        ExportFormat::Dxf => Err(no_flat_pattern()),
         ExportFormat::Usdz => Err(failed("it is packaged another way")),
     }
 }

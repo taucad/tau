@@ -289,6 +289,7 @@ nonisolated struct ExportedFile: Identifiable, Sendable {
         case .threeMf: "3mf"
         case .obj: "obj"
         case .step: "step"
+        case .dxf: "dxf"
         case .usdz: "usdz"
         }
         let url = URL.temporaryDirectory.appending(path: "\(safe(name)).\(kind)")

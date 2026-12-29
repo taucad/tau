@@ -4,11 +4,11 @@
 // const floor = metal.base(120, 80);
 // const wall = floor.flange('+y', { height: 30 });
 // wall.hole({ along: 0, height: 18, diameter: 5 });
-// return { shape: metal.shape(), name: 'Bracket' };
+// return { shape: metal.shape(), name: 'Bracket', flat: metal };
 //
 // All sizes are outside sizes of the bent part, in millimetres. The base lies on Z = 0 and is centred.
-import { draw, drawCircle, drawRectangle, Plane } from 'replicad';
-import type { Drawing, Shape3D } from 'replicad';
+import { draw, drawCircle, drawRectangle, FaceFinder, measureVolume, Plane } from 'replicad';
+import type { Drawing, Face, Shape3D } from 'replicad';
 
 type Vector = [number, number, number];
 type Point = [number, number];
@@ -41,6 +41,9 @@ export type Bend = {
   /** Rounds the two corners at its own end, when nothing is bent from there. */
   corner?: number;
 };
+/** The part as it is cut, seen from the side that faces up, and the middle of each bend on it. */
+export type Pattern = { face: Face; thickness: number; bends: Crease[] };
+export type Crease = { from: Point; to: Point; up: boolean; angle: number; radius: number };
 export type Hole = { diameter: number; along?: number; height?: number; x?: number; y?: number };
 
 const add = (a: Vector, b: Vector, by = 1): Vector => [a[0] + b[0] * by, a[1] + b[1] * by, a[2] + b[2] * by];
@@ -217,7 +220,7 @@ class Base {
   }
 
   /** @internal */
-  build(): Shape3D {
+  build(): { base: Shape3D; pieces: Shape3D[] } {
     const { metal, points } = this;
     const count = points.length;
     const inner = this.inner();
@@ -248,7 +251,7 @@ class Base {
         const slit = metal.thickness;
         const deep = bent.setback;
         const notch = drawRectangle(bent.bend.width + 2 * slit, deep + 1)
-          .translate(at, 0.5 - deep / 2)
+          .translate(at, deep / 2 - 0.5)
           .rotate((Math.atan2(u[1], u[0]) * 180) / Math.PI)
           .translate(middle[0], middle[1]);
         outline = outline.cut(notch);
@@ -276,8 +279,7 @@ class Base {
     if (this.cuts.length > 0) {
       outline = this.cuts.reduce((rest, cut) => rest.cut(cut), outline);
     }
-    const base = outline.sketchOnPlane('XY').extrude(metal.thickness) as Shape3D;
-    return pieces.reduce((whole, piece) => whole.fuse(piece) as Shape3D, base);
+    return { base: outline.sketchOnPlane('XY').extrude(metal.thickness) as Shape3D, pieces };
   }
 }
 
@@ -285,9 +287,10 @@ class SheetMetal {
   readonly thickness: number;
   readonly radius: number;
   readonly k: number;
-  readonly fold: number;
+  private fold: number;
   readonly gap: number;
   private floor?: Base;
+  private creases: Crease[] = [];
   private readonly said = new Set<string>();
   constructor({ thickness, radius = thickness, k = 0.44, fold = 1, gap = 0.3 }: Stock) {
     if (!(thickness > 0 && radius > 0)) {
@@ -339,7 +342,32 @@ class SheetMetal {
     if (!this.floor) {
       throw new Error('Sheet metal begins with base()');
     }
-    return this.floor.build();
+    const { base, pieces } = this.floor.build();
+    return pieces.reduce((whole, piece) => whole.fuse(piece) as Shape3D, base);
+  }
+
+  /** The blank and its bends, whatever `fold` says. Give the part `flat: metal`, and the app writes this as a DXF file. */
+  pattern(): Pattern {
+    if (!this.floor) {
+      throw new Error('Sheet metal begins with base()');
+    }
+    const { fold } = this;
+    [this.fold, this.creases] = [0, []];
+    try {
+      const { base, pieces } = this.floor.build();
+      const sum = pieces.reduce((all, piece) => all + measureVolume(piece), measureVolume(base));
+      const whole = pieces.reduce((all, piece) => all.fuse(piece) as Shape3D, base);
+      if (sum - measureVolume(whole) > 0.01 * this.thickness) {
+        throw new Error('Laid flat, this part would lie over itself, so it cannot be cut from one sheet');
+      }
+      const faces = new FaceFinder().inPlane('XY', this.thickness).find(whole);
+      if (faces.length !== 1) {
+        throw new Error('Laid flat, this part is not in one piece');
+      }
+      return { face: faces[0], thickness: this.thickness, bends: this.creases };
+    } finally {
+      this.fold = fold;
+    }
   }
 
   /** @internal The app gives this to the assistant. */
@@ -376,6 +404,11 @@ class SheetMetal {
     if (now < 0.01) {
       const strip = drawRectangle(width, long).translate(middle, long / 2);
       pieces.push(sheet(frame, strip, t));
+      const crease = (along: number): Point => {
+        const [x, y] = add(add(at, u, along), v, long / 2);
+        return [x, y];
+      };
+      this.creases.push({ from: crease(range[0]), to: crease(range[1]), up, angle: bent.angle, radius: bent.radius });
       after = { at: add(at, v, long), u, v, w };
     } else {
       const inside = long / now - this.k * t;
@@ -433,6 +466,18 @@ class SheetMetal {
     }
   }
 }
+
+/** A slot with round ends to cut out, `long` in all, along the wall or up it. */
+export const slot = (long: number, wide: number, turn: 'along' | 'up' = 'along'): Drawing => {
+  const [x, y] = [(long - wide) / 2, wide / 2];
+  const drawn = draw([-x, -y])
+    .lineTo([x, -y])
+    .threePointsArcTo([x, y], [x + y, 0])
+    .lineTo([-x, y])
+    .threePointsArcTo([-x, -y], [-x - y, 0])
+    .close();
+  return turn === 'up' ? drawn.rotate(90) : drawn;
+};
 
 /** Begin a part of sheet metal. */
 export const sheetMetal = (stock: Stock): SheetMetal => new SheetMetal(stock);

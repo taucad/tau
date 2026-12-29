@@ -12,7 +12,7 @@ import type { Drawing, Shape3D } from 'replicad';
 
 type Vector = [number, number, number];
 type Point = [number, number];
-/** A face of the sheet: `u` runs along the bend, `v` away from it and `w` out of the side that faces up. */
+/** A face of the sheet: `u` runs along the bend, `v` away from it and `w` out of the side that faces up. Left-handed. */
 type Frame = { at: Vector; u: Vector; v: Vector; w: Vector };
 type Edge = '+x' | '-x' | '+y' | '-y';
 
@@ -38,6 +38,8 @@ export type Bend = {
   /** `up` is the way the base faces, which on a wall is inwards. */
   to?: 'up' | 'down';
   radius?: number;
+  /** Rounds the two corners at its own end, when nothing is bent from there. */
+  corner?: number;
 };
 export type Hole = { diameter: number; along?: number; height?: number; x?: number; y?: number };
 
@@ -46,6 +48,9 @@ const turned = (a: Vector, b: Vector, by: number): Vector => {
   const [c, s] = [Math.cos(by), Math.sin(by)];
   return [a[0] * c + b[0] * s, a[1] * c + b[1] * s, a[2] * c + b[2] * s];
 };
+/** What is drawn with `u` to the right and `v` up, as thick as the sheet. */
+const sheet = ({ at, u, w }: Frame, drawing: Drawing, thickness: number): Shape3D =>
+  drawing.sketchOnPlane(new Plane(add(at, w, thickness), u, [-w[0], -w[1], -w[2]])).extrude(thickness) as Shape3D;
 const round = (n: number): number => Math.round(n * 100) / 100;
 
 class Bent {
@@ -76,7 +81,9 @@ class Bent {
     const outside = this.radius + metal.thickness;
     this.setback = this.angle > 90 ? outside : outside * Math.tan((this.angle * Math.PI) / 360);
     if (bend.height - this.setback < 3 * metal.thickness) {
-      metal.warn(`${name} is ${round(bend.height)} mm high. A press brake cannot hold less than ${round(this.setback + 3 * metal.thickness)} mm here`);
+      metal.warn(
+        `${name} is ${round(bend.height)} mm high. A press brake cannot hold less than ${round(this.setback + 3 * metal.thickness)} mm here`,
+      );
     }
     if (this.angle < 179 && this.radius < metal.thickness / 2) {
       metal.warn(`${name} is bent tighter than half the thickness, and may crack`);
@@ -101,7 +108,10 @@ class Bent {
 
   /** Any outline, drawn as somebody sees it who has `along` to the right and `height` up. */
   cut(drawing: Drawing, { along = 0, height = 0 }: { along?: number; height?: number } = {}): this {
-    this.cuts.push({ drawing: this.way < 0 ? drawing.mirror([0, 1], [0, 0], 'plane') : drawing, at: [along * this.way, height - this.setback] });
+    this.cuts.push({
+      drawing: this.way < 0 ? drawing.mirror([0, 1], [0, 0], 'plane') : drawing,
+      at: [along * this.way, height - this.setback],
+    });
     return this;
   }
 
@@ -115,7 +125,11 @@ class Bent {
   }
 
   /** Fold its end flat onto itself, which makes a safe and stiff edge. */
-  hem({ height, gap = this.metal.thickness / 2, to = 'up' }: { height?: number; gap?: number; to?: 'up' | 'down' } = {}): this {
+  hem({
+    height,
+    gap = this.metal.thickness / 2,
+    to = 'up',
+  }: { height?: number; gap?: number; to?: 'up' | 'down' } = {}): this {
     const t = this.metal.thickness;
     this.flange({ height: height ?? gap / 2 + 5 * t, angle: 180, radius: gap / 2, to });
     return this;
@@ -160,7 +174,9 @@ class Base {
       const long = Math.hypot(b[0] - a[0], b[1] - a[1]);
       const inside = ((b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0])) / long;
       if (inside - bent.setback - diameter / 2 < 1.5 * this.metal.thickness) {
-        this.metal.warn(`the base: the hole at (${round(x)}, ${round(y)}) is so near the bend at ${this.names[edge]} that it will stretch`);
+        this.metal.warn(
+          `the base: the hole at (${round(x)}, ${round(y)}) is so near the bend at ${this.names[edge]} that it will stretch`,
+        );
       }
     }
     this.cuts.push(drawCircle(diameter / 2).translate(x, y));
@@ -240,8 +256,15 @@ class Base {
         const along = (p: Point) => (p[0] - middle[0]) * u[0] + (p[1] - middle[1]) * u[1];
         range = [along(inner[edge]), along(inner[(edge + 1) % count])];
         for (const end of [0, 1]) {
-          const beside = this.walls.find((one) => one.edge === (edge + (end ? 1 : count - 1)) % count && !one.bent.bend.width)?.bent;
-          if (beside && beside.angle === 90 && bent.angle === 90 && (beside.bend.to ?? 'up') === (bent.bend.to ?? 'up')) {
+          const beside = this.walls.find(
+            (one) => one.edge === (edge + (end ? 1 : count - 1)) % count && !one.bent.bend.width,
+          )?.bent;
+          if (
+            beside &&
+            beside.angle === 90 &&
+            bent.angle === 90 &&
+            (beside.bend.to ?? 'up') === (bent.bend.to ?? 'up')
+          ) {
             bent.reach[end] = beside.setback - metal.thickness - metal.gap;
             bent.meets[end] = true;
           }
@@ -270,7 +293,13 @@ class SheetMetal {
     if (!(thickness > 0 && radius > 0)) {
       throw new Error('Sheet metal needs a thickness and a bend radius above 0');
     }
-    [this.thickness, this.radius, this.k, this.fold, this.gap] = [thickness, radius, k, Math.min(1, Math.max(0, fold)), gap];
+    [this.thickness, this.radius, this.k, this.fold, this.gap] = [
+      thickness,
+      radius,
+      k,
+      Math.min(1, Math.max(0, fold)),
+      gap,
+    ];
   }
 
   /** A rectangle, or any outline as corners in order, counter-clockwise. Those have edges by number: 0 begins at the first. */
@@ -282,12 +311,25 @@ class SheetMetal {
     }
     if (typeof first === 'number') {
       const [x, y] = [first / 2, second / 2];
-      const points: Point[] = [[-x, -y], [x, -y], [x, y], [-x, y]];
+      const points: Point[] = [
+        [-x, -y],
+        [x, -y],
+        [x, y],
+        [-x, y],
+      ];
       this.floor = new Base(this, points, third, ['-y', '+x', '+y', '-x']);
     } else {
-      const area = first.reduce((sum, [x, y], i) => sum + x * first[(i + 1) % first.length][1] - y * first[(i + 1) % first.length][0], 0);
+      const area = first.reduce(
+        (sum, [x, y], i) => sum + x * first[(i + 1) % first.length][1] - y * first[(i + 1) % first.length][0],
+        0,
+      );
       const points = area < 0 ? first.toReversed() : first;
-      this.floor = new Base(this, points, second, points.map((_, i) => String(i)));
+      this.floor = new Base(
+        this,
+        points,
+        second,
+        points.map((_, i) => String(i)),
+      );
     }
     return this.floor;
   }
@@ -311,7 +353,9 @@ class SheetMetal {
   /** @internal */
   fits(name: string, diameter: number): void {
     if (diameter < this.thickness) {
-      this.warn(`${name}: a hole of ${round(diameter)} mm is smaller than the sheet is thick, and cannot be punched or cut cleanly`);
+      this.warn(
+        `${name}: a hole of ${round(diameter)} mm is smaller than the sheet is thick, and cannot be punched or cut cleanly`,
+      );
     }
   }
 
@@ -331,43 +375,49 @@ class SheetMetal {
     let after: Frame;
     if (now < 0.01) {
       const strip = drawRectangle(width, long).translate(middle, long / 2);
-      pieces.push(strip.sketchOnPlane(new Plane(at, u, w)).extrude(t) as Shape3D);
+      pieces.push(sheet(frame, strip, t));
       after = { at: add(at, v, long), u, v, w };
     } else {
       const inside = long / now - this.k * t;
       const centre = add(at, w, up ? t + inside : -inside);
       const section = drawRectangle(width, t).translate(middle, t / 2);
-      const back: Vector = [-v[0], -v[1], -v[2]];
       pieces.push(
         section
-          .sketchOnPlane(new Plane(at, u, back))
-          .revolve(up ? u : [-u[0], -u[1], -u[2]], { origin: centre, angle: (now * 180) / Math.PI }) as Shape3D,
+          .sketchOnPlane(new Plane(at, u, v))
+          .revolve(up ? [-u[0], -u[1], -u[2]] : u, { origin: centre, angle: (now * 180) / Math.PI }) as Shape3D,
       );
       const sign = up ? 1 : -1;
       const [v2, w2] = [turned(v, w, now * sign), turned(w, v, -now * sign)];
       const arm = add(at, centre, -1);
-      const [along, out] = [arm[0] * v[0] + arm[1] * v[1] + arm[2] * v[2], arm[0] * w[0] + arm[1] * w[1] + arm[2] * w[2]];
+      const [along, out] = [
+        arm[0] * v[0] + arm[1] * v[1] + arm[2] * v[2],
+        arm[0] * w[0] + arm[1] * w[1] + arm[2] * w[2],
+      ];
       after = { at: add(add(centre, v2, along), w2, out), u, v: v2, w: w2 };
     }
     const { next } = bent;
     const end = bent.bend.height - bent.setback - (next ? next.setback : 0);
     if (end <= 0) {
-      throw new Error(`${bent.name} is too short for its bend. Make it higher than ${round(bent.bend.height - end)} mm`);
+      throw new Error(
+        `${bent.name} is too short for its bend. Make it higher than ${round(bent.bend.height - end)} mm`,
+      );
     }
     const [left, right] = [range[0] - bent.reach[0], range[1] + bent.reach[1]];
     const lean = (side: number) => (bent.leans[side] ? end : 0);
-    const wall = draw([left, 0])
+    const corner = next ? 0 : (bent.bend.corner ?? 0);
+    const pen = draw([left, 0])
       .lineTo([right, 0])
-      .lineTo([right - lean(1), end])
-      .lineTo([left + lean(0), end])
-      .close();
+      .lineTo([right - lean(1), end]);
+    const across = (corner > 0 ? pen.customCorner(corner) : pen).lineTo([left + lean(0), end]);
+    const wall = (corner > 0 ? across.customCorner(corner) : across).close();
     const holes = bent.holes.map(({ at: [x, y], radius }) => drawCircle(radius).translate(x, y));
     const cuts = [...holes, ...bent.cuts.map(({ drawing, at: [x, y] }) => drawing.translate(x, y))];
     pieces.push(
-      cuts
-        .reduce((rest, cut) => rest.cut(cut), wall)
-        .sketchOnPlane(new Plane(after.at, u, after.w))
-        .extrude(t) as Shape3D,
+      sheet(
+        after,
+        cuts.reduce((rest, cut) => rest.cut(cut), wall),
+        t,
+      ),
     );
     if (next) {
       const inwards = next.bend.to !== 'down';

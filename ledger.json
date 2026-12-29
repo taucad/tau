@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-29T22:38:34.655Z",
+  "updatedAt": "2026-12-29T22:52:41.342Z",
   "ingested": [
     {
       "run": 49654262380,
@@ -11,19 +11,6 @@
       "conclusion": "success",
       "artifacts": 4,
       "counted": 334,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 49661577528,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-3749",
-      "sha": "15a3d83bcfb2c68e312d90a3562763ea4f59939b",
-      "at": "2026-12-15T22:41:11Z",
-      "conclusion": "success",
-      "artifacts": 21,
-      "counted": 21079,
       "replayed": 0,
       "rejected": 0
     },
@@ -50,19 +37,6 @@
       "conclusion": "success",
       "artifacts": 21,
       "counted": 18208,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 49665751409,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-3751",
-      "sha": "2ff0f5670ed2c9a2a1921a86da89a3658db27839",
-      "at": "2026-12-15T22:47:28Z",
-      "conclusion": "success",
-      "artifacts": 3,
-      "counted": 3029,
       "replayed": 0,
       "rejected": 0
     },
@@ -17406,6 +17380,19 @@
       "lineage": "pr-4318",
       "sha": "b54ab2a8301548b1e8d578cf40050da8a93e125a",
       "at": "2026-12-29T22:38:16Z",
+      "conclusion": "success",
+      "artifacts": 0,
+      "counted": 0,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 52629335580,
+      "attempt": 1,
+      "event": "merge_group",
+      "lineage": "pr-4321",
+      "sha": "34f74595094c67667e0d0bf75a98a4bec1afe03e",
+      "at": "2026-12-29T22:52:24Z",
       "conclusion": "success",
       "artifacts": 0,
       "counted": 0,
@@ -151797,7 +151784,6 @@
     }
   },
   "shadowTimedRuns": [
-    51515306832,
     51517984070,
     51531168091,
     51533400685,
@@ -152196,7 +152182,8 @@
     52620234036,
     52620835660,
     52624188811,
-    52626992967
+    52626992967,
+    52629335580
   ],
   "quarantineTracks": {
     "apps/cli-e2e/quarantine.json [\"src/commands/mcp.integration.test.ts > tau mcp with one thread per project > should stop every thread within the shutdown grace, even one running a model that never returns\",null,null,null] #346 2026-12-25": {

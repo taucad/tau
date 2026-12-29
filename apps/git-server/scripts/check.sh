@@ -206,9 +206,13 @@ C=$(git rev-parse old)
 reads() { # <input> <git arguments…>
   local input=$1
   shift
-  jq --null-input --arg stdin "$input" --argjson generation "$(generation)" \
-    '{args: $ARGS.positional, stdin: $stdin, generation: $generation}' --args -- "$@" >"$WORK/ask"
-  operation git-read '{}' --data-binary @"$WORK/ask" --output "$WORK/ours"
+  # The server tidies up after a push, which can move the repository in between. As tau-api, ask again then.
+  for _ in 1 2 3 4 5; do
+    jq --null-input --arg stdin "$input" --argjson generation "$(generation)" \
+      '{args: $ARGS.positional, stdin: $stdin, generation: $generation}' --args -- "$@" >"$WORK/ask"
+    operation git-read '{}' --data-binary @"$WORK/ask" --output "$WORK/ours"
+    grep -qa GIT_REVISION_MOVED "$WORK/ours" || break
+  done
   printf %s "$input" | git "$@" >"$WORK/theirs"
   cmp "$WORK/ours" "$WORK/theirs" || fail "git $1"
   ok "git $1"

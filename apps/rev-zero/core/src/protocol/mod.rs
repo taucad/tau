@@ -31,6 +31,7 @@ mod glow;
 mod install;
 mod kernel;
 mod link;
+pub(crate) mod linkage;
 mod send;
 mod memory;
 mod merging;

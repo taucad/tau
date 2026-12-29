@@ -597,6 +597,9 @@ enum DemoTeam {
             app.projectInSettings = app.project(id)
         case "threads-open": open("Lid")
         case "threads-working": open("Clasp")
+        case "threads-looks":
+            open("Clasp")
+            app.session?.log = await Demo.looks(in: app, isOver: false)
         case "threads-nested": open("Spring")
         case "threads-hop":
             await DemoHop.run(in: app) { open("Spring") }

@@ -12,7 +12,7 @@ mod seal;
 mod wire;
 mod work;
 
-pub use bring::{Landed, Meeting};
+pub use bring::{Elsewhere, Found, Landed, Meeting};
 pub use merge::{SetAside, bring_text};
 pub use question::{OtherFile, OtherVersion};
 pub use record::{Change, Prepared, VersionAuthor, Versions};

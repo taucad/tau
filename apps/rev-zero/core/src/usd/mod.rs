@@ -12,9 +12,11 @@ mod mapper;
 mod polygons;
 mod scene;
 
+use std::collections::hash_map::Entry;
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
+use openrscad_geom::Mesh;
 use openusd::gf::Mat4d;
 use openusd::usd::{Attribute, Prim, PrimPredicate, Stage};
 use openusd::vt::Value;
@@ -25,8 +27,9 @@ use crate::inspect::Measured;
 use crate::kernel::{Identity, Input, Kernel, Part, Plan, Stop};
 use crate::matrix::Matrix;
 use crate::parts::DisplayMode;
-use crate::reads::{Files as _, Kernels, Recorder};
+use crate::reads::{Files, Kernels, Planner, Recorder};
 use crate::source::{Parameter, ParameterOverride};
+use crate::world::{self, TrialPart, World};
 
 pub(crate) use export::{fused, measured, package};
 pub(crate) use look::COVERS as PICTURE_COVERS;
@@ -119,7 +122,7 @@ impl Space {
 }
 
 /// USD writes a point as a row before the matrix; we write it as a column after.
-fn matrix(from: Mat4d) -> Matrix {
+pub(crate) fn matrix(from: Mat4d) -> Matrix {
     let rows: [[f64; 4]; 4] = from.into();
     Matrix(std::array::from_fn(|row| std::array::from_fn(|column| rows[column][row])))
 }
@@ -208,6 +211,49 @@ impl Usd {
         }));
         Ok(())
     }
+}
+
+/// The triangles of a mesh that is written in the file. `None` when it does not hold together.
+pub(crate) fn mesh(prim: &Prim) -> Result<Option<Mesh>, EngineError> {
+    Ok(polygons::recipe(prim).map_err(failed)?.map(|recipe| recipe.mesh))
+}
+
+/// A model as physics sees it, and what is wrong with it. An assembly says what it is made of and how it moves; any
+/// other model is one thing.
+pub(crate) fn world(
+    planner: &Planner,
+    files: &Arc<dyn Files>,
+    entry: &str,
+    overrides: &[ParameterOverride],
+    stop: &Stop,
+) -> Result<(World, Vec<String>), EngineError> {
+    let files = Recorder::new(files);
+    let plan = planner.plan_within(entry, overrides, &files, stop)?;
+    if let Some(problem) = plan.errors.first() {
+        return Err(EngineError::Geometry { reason: problem.clone() });
+    }
+    let (mut parts, mut meshes) = (Vec::new(), HashMap::new());
+    for part in plan.parts.iter().filter(|part| part.mode != DisplayMode::Background) {
+        stop.check()?;
+        let mesh = match meshes.entry(part.recipe.key()) {
+            Entry::Occupied(known) => Arc::clone(known.get()),
+            Entry::Vacant(place) => {
+                let shape = part.recipe.build(stop)?;
+                if let Some(problem) = shape.errors.into_iter().next() {
+                    return Err(EngineError::Geometry { reason: problem });
+                }
+                Arc::clone(place.insert(Arc::new(export::whole(&shape.regions))))
+            }
+        };
+        parts.push(TrialPart { name: part.name.clone().unwrap_or_else(|| entry.into()), mesh, place: part.transform });
+    }
+    if !mapper::is_layer(entry) {
+        return Ok((world::loose(entry, &parts), Vec::new()));
+    }
+    // What the plan warns of is about the drawing, and whoever draws it has said so.
+    let (stage, _) = open_set(entry, &files, &planner.kernels, overrides)?;
+    joints::pose(&stage)?;
+    world::read(&stage, &Space::of(&stage)?.to_ours, &parts)
 }
 
 impl Kernel for Usd {

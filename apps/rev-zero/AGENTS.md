@@ -6,9 +6,9 @@ These rules win over the repository's here.
 
 ## How work is checked
 
-- **No unit tests, of any kind.** Add no XCTest, Swift Testing, `#[test]`, snapshot suites or a test target.
-- **Whatever needs testing is formally verified.** Write the rule as a pure function from a state and an event to a new state and an effect in `core/src/protocol/`, one file per family. The app runs it. Prove it with Kani in `core/proofs`, which includes the same files.
-- Prove invariants by induction: they hold at the start, and every step from a state that satisfies them keeps them. Never narrow an assumption to make a proof pass, or delete one that fails.
+- **No unit tests, of any kind.** No XCTest, Swift Testing, `#[test]` or snapshot suites.
+- **Whatever needs testing is formally verified.** Write the rule as a pure function from a state and an event to a new state and an effect in `core/src/protocol/`, one file per family. The app runs it. Prove it with Kani in `core/proofs`.
+- Prove invariants by induction, from any state that satisfies them. Never narrow an assumption to make a proof pass, or delete one that fails.
 - TLA+ or Lean in `specs/` is for rules across processes, devices or unbounded sets.
 - **The owner checks the app by hand before any production push or publication.** Nothing goes to the App Store, or beyond internal TestFlight, without their word for that build.
 - CI proves the rules, builds the app, photographs every screen and runs `App/App/Stress.swift`, which fails if memory grows. Look before calling it done.
@@ -36,8 +36,8 @@ Growth is a defect.
 ## Code
 
 - Native only: no web view, JavaScript or WebAssembly. Only `core/replicad` may run model scripts, in JavaScriptCore; no public release has it before the licence question is answered (D24). No outside Swift package but MLX (D60). New Rust dependencies need a line in the charter.
-- Keep Apple types out of `core/`, which other platforms use, and geometry out of `App/`.
-- Swift 6, complete concurrency checking, warnings as errors. Screens and state are on the main actor; the engine and store are actors. No `@unchecked Sendable`.
+- **Every decision is made in `core/`, and proved** (D300). `App/` draws facts, passes on taps and carries out effects. No platform's types in `core/`, no geometry in `App/`.
+- Swift 6, complete concurrency checking, warnings as errors. Screens and state are on the main actor, engine and store are actors. No `@unchecked Sendable`.
 - Never crash on purpose. Errors become plain sentences in `message(for:)`.
 - `scripts/lint.sh` enforces what a search can. An exception ends its line with `// lint: allow <reason>`.
 

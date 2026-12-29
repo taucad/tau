@@ -4,6 +4,7 @@
 //! and the disk.
 
 mod bring;
+mod disk;
 mod merge;
 mod question;
 mod record;

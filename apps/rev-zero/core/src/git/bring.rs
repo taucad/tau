@@ -5,7 +5,6 @@
 
 use std::collections::{BTreeSet, HashSet};
 use std::fs;
-use std::os::unix::fs::symlink;
 
 use serde_json::json;
 use tau_git_engine::commit::{Draft, Person};
@@ -14,6 +13,7 @@ use tau_git_engine::tree::{Side, edit};
 use tau_git_engine::{Kind, MemoryObjects, ObjectId, Objects, history};
 
 use super::HistoryError;
+use super::disk::link;
 use super::merge::{SetAside, Files, Leave, merge};
 use super::record::{Change, START, VersionAuthor, Versions, is_own};
 use super::repository::write_new;
@@ -228,7 +228,7 @@ impl Versions {
                 if let Some(folder) = place.parent() {
                     fs::create_dir_all(folder)?;
                 }
-                Ok(symlink(name(&to)?, &place)?)
+                Ok(link(name(&to)?, &place)?)
             }
             Mode::File | Mode::Program | Mode::GroupFile => Ok(write_new(&place, &self.repository.need_kind(&side.id, Kind::Blob)?)?),
         }

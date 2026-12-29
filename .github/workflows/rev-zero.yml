@@ -48,6 +48,8 @@ jobs:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
+          # The rules of the house compare a list with the commit before.
+          fetch-depth: 2
       # The queue cannot see what the trunk's runs keep there, and nothing else could see what it kept.
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: kani
@@ -153,6 +155,40 @@ jobs:
       - name: Refuse the broken ones
         working-directory: apps/rev-zero/core
         run: cargo run --release --example features -- --refused ../content/features/refused.jsonl
+
+  # The core is for every system. Without Replicad, whose script engine is another one on each.
+  systems:
+    name: Core for ${{ matrix.system }}
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { system: Mac, target: aarch64-apple-darwin }
+          - { system: Android, target: aarch64-linux-android }
+          - { system: Windows, target: x86_64-pc-windows-msvc }
+    env:
+      RUSTUP_TOOLCHAIN: '1.98'
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            apps/rev-zero
+            libs/git-engine
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: github.event_name != 'merge_group'
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            apps/rev-zero/core/target
+          key: rev-zero-system-${{ matrix.target }}-${{ hashFiles('apps/rev-zero/core/Cargo.lock', 'libs/git-engine/**') }}
+      - run: rustup toolchain install 1.98 --profile minimal --target ${{ matrix.target }}
+      - name: Check the core
+        run: cargo check --locked --lib --manifest-path core/Cargo.toml --target ${{ matrix.target }}
 
   # For the eye, and quick to fail: what needs a Mac but no build.
   looks:
@@ -476,7 +512,7 @@ jobs:
   # skipped, and a job skipped because another failed is covered by that one's failure.
   checks:
     name: Rev0 checks
-    needs: [plan, proofs, specs, judges, features, looks, app, building, screens, phone]
+    needs: [plan, proofs, specs, judges, features, systems, looks, app, building, screens, phone]
     # A run that a newer push replaced says nothing, rather than that something failed.
     if: ${{ github.event_name == 'merge_group' && always() || github.event_name == 'pull_request' && !cancelled() }}
     runs-on: ubuntu-latest

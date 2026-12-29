@@ -38,3 +38,27 @@ A project's use is read in `token_use.rs`: it adds up the pages of Tau's record 
 The app composes every request in one form, Anthropic's. `seal_request` puts the conversation right (D242), writes it the way the model's supplier takes it, and says where it goes and with what headers. Nothing else in the core can make a request, so none skips the rules. `ReplyReader` takes the lines that arrive and gives back new words and, at the end, one reply in the one form. The app holds the connection and nothing more, so an app for another system needs only that.
 
 Proved in `wire.rs`: a stream that broke off is never a whole reply, only a finished answer runs its calls, two calls are never put together, and a thought is never shown. What Swift did before was compared with this on 24,000 made-up conversations and streams, and nothing differed.
+
+## D306: The core has the words for a model's names and values
+
+`names.rs` turns a name in a model's text into words, says what a step or an argument is called, and reads and writes the literals that a control changes. The symbol beside a step stays in the app, because it is a name in Apple's library. Compared with the Swift code before it on 20,000 made-up texts, one thing differs: a tiny negative number is written as 0 and not as -0.
+
+## D307: The core keeps what was said aloud
+
+`TalkedWords` takes the pieces of a conversation by voice and says what is being said now, what the person's newest words are, and what of it all becomes the request. The app holds the sound and the connection. Proved in `said.rs`: no word is lost or written down as somebody else's, and an empty piece never cuts in two what the other one says. On 20,000 made-up conversations it gave the same as the Swift code before it.
+
+## D308: The core tells an agent who does what
+
+`role_brief` writes it from the topology, which also decides which tools each role has. It gave the same words as the Swift code before it for every role in 960 topologies, the three that ship among them.
+
+## D309: The core says what an answer rests on, and tells of work that ended without a word
+
+`traffic` sorts what passed between sessions into what an answer rests on, what it started and what is summed up. `work_in_words` is what the app itself says when a turn ends without words. Both gave the same as the Swift code before them for 30,000 made-up teams, apart from a session's name that is written with separate accents in one place and joined ones in the other: it no longer counts as the same name.
+
+## D310: The core reads a question that an agent puts, and what its answer has to quote
+
+`read_asking` takes the tool's input apart or says what is wrong with it, and `holds_quote` says whether the person wrote what an agent quotes in their name. `question_step` keeps the proved rule of who may answer. Both gave the same as the Swift code before them for 20,000 made-up questions and quotes.
+
+## D311: Where a session stands is proved
+
+`thread_state` and `session_stands` say from a session's seat, its outcome and its question whether it waits for the person, works, rests or is resolved. The proofs hold that it waits for the person exactly when it asked them and nobody else has the question, and that its mark never says something else than its words. All 256 cases gave the same as the Swift code before them.

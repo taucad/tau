@@ -1,0 +1,121 @@
+//! A question as an agent puts it, and what its answer has to show. `question_step` has the rules of who may answer it.
+
+use std::collections::HashSet;
+
+use serde_json::Value;
+
+use crate::protocol::QuestionKind;
+
+/// A question that can be put to somebody.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct AskedFact {
+    pub text: String,
+    /// What the answer changes.
+    pub why: Option<String>,
+    pub kind: QuestionKind,
+    /// None, or 2 to 4 that differ, with the advised one first.
+    pub choices: Vec<AskedChoice>,
+}
+
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct AskedChoice {
+    pub title: String,
+    pub detail: Option<String>,
+    pub is_advised: bool,
+}
+
+/// What is wrong with a call of the tool, for the model.
+#[derive(uniffi::Error, thiserror::Error, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AskingFlaw {
+    #[error("There is no question.")]
+    NoQuestion,
+    #[error("Give 2 to 4 choices, each with a title of its own of at most 60 characters, or none.")]
+    Choices,
+    #[error("Advise one choice at most.")]
+    Advice,
+}
+
+const TITLE: usize = 60;
+
+#[uniffi::export]
+pub fn asking_flaw_words(flaw: AskingFlaw) -> String {
+    flaw.to_string()
+}
+
+/// Reads the input of the tool, which is JSON.
+#[uniffi::export]
+pub fn read_asking(input: &str) -> Result<AskedFact, AskingFlaw> {
+    let input: Value = serde_json::from_str(input).unwrap_or(Value::Null);
+    let text = words(&input["question"]).ok_or(AskingFlaw::NoQuestion)?;
+    let given = input["choices"].as_array().map_or(&[][..], Vec::as_slice);
+    let mut choices: Vec<AskedChoice> = given.iter().filter_map(choice).collect();
+    let titles: HashSet<&str> = choices.iter().map(|one| one.title.as_str()).collect();
+    if choices.len() != given.len() || titles.len() != choices.len() || !matches!(choices.len(), 0 | 2..=4) {
+        return Err(AskingFlaw::Choices);
+    }
+    if choices.iter().filter(|one| one.is_advised).count() > 1 {
+        return Err(AskingFlaw::Advice);
+    }
+    // The advised one comes first, and the others keep their order.
+    choices.sort_by_key(|one| !one.is_advised);
+    // Without a kind the person gets it, who may decide everything.
+    let kind = input["kind"].as_str().and_then(kind_named).unwrap_or(QuestionKind::Preference);
+    Ok(AskedFact { text, why: words(&input["why"]), kind, choices })
+}
+
+fn choice(value: &Value) -> Option<AskedChoice> {
+    let title = words(&value["title"]).filter(|title| title.chars().count() <= TITLE)?;
+    Some(AskedChoice { title, detail: words(&value["detail"]), is_advised: value["advised"] == true })
+}
+
+fn words(value: &Value) -> Option<String> {
+    let words = value.as_str()?.trim();
+    (!words.is_empty()).then(|| words.to_owned())
+}
+
+const KINDS: [QuestionKind; 4] = [QuestionKind::Preference, QuestionKind::Permission, QuestionKind::Fact, QuestionKind::Approach];
+
+/// What the models call each kind, in the order they are told of them.
+#[uniffi::export]
+pub fn question_kinds() -> Vec<String> {
+    KINDS.into_iter().map(|kind| name(kind).to_owned()).collect()
+}
+
+fn name(kind: QuestionKind) -> &'static str {
+    match kind {
+        QuestionKind::Preference => "preference",
+        QuestionKind::Permission => "permission",
+        QuestionKind::Fact => "fact",
+        QuestionKind::Approach => "approach",
+    }
+}
+
+fn kind_named(words: &str) -> Option<QuestionKind> {
+    KINDS.into_iter().find(|&kind| name(kind) == words)
+}
+
+/// Whether a quote stands in what the person wrote, apart from its capitals and points. So an agent that answers for them
+/// has to show where they said it.
+#[uniffi::export]
+pub fn holds_quote(words: &str, quote: &str) -> bool {
+    let quote = plain(quote);
+    // One letter is no quote.
+    quote.chars().filter(|&one| !is_accent(one)).count() > 3 && plain(words).contains(&quote)
+}
+
+/// Its words in small letters, with one space around each.
+fn plain(text: &str) -> String {
+    let is_word = |one: char| one.is_alphanumeric() || is_accent(one);
+    let text = text.to_lowercase();
+    let mut plain = " ".to_owned();
+    for word in text.split(|one| !is_word(one)).filter(|word| !word.is_empty()) {
+        plain.push_str(word);
+        plain.push(' ');
+    }
+    plain
+}
+
+/// An accent may be a character of its own.
+pub(crate) fn is_accent(one: char) -> bool {
+    ('\u{300}'..='\u{36f}').contains(&one)
+}

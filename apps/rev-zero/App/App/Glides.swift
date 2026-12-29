@@ -66,7 +66,7 @@ enum Glides {
     /// Empty ones are chosen from the slider: far up, then half way back.
     private static func values(_ given: [String], of parameter: Parameter) -> [String] {
         guard case let .slider(low, high, _) = parameter.control, given.contains("") else { return given }
-        return [0.9, 0.6].map { Literal.format((low + (high - low) * $0).rounded()) }
+        return [0.9, 0.6].map { writtenNumber(number: (low + (high - low) * $0).rounded()) }
     }
 
     private static func film(_ scenes: [ModelScene], as name: String, with renderer: Renderer) async throws -> Bool {

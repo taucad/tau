@@ -29,7 +29,7 @@ struct ModelView: UIViewRepresentable {
             onSelect: { [document] in document.select($0) },
             onWork: { [document] control, position in
                 guard let parameter = document.parameters.first(where: { $0.name == control }) else { return }
-                document.set(parameter, to: Literal.format(position), gesture: "hand on \(control)")
+                document.set(parameter, to: writtenNumber(number: position), gesture: "hand on \(control)")
             },
             onLetGo: { [document] in document.endGesture() }
         )

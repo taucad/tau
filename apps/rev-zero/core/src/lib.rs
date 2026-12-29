@@ -17,7 +17,9 @@
 //! UniFFI from the same exports.
 
 mod adjust;
+mod asking;
 mod books;
+mod briefs;
 mod bulk;
 mod circuit;
 mod codec;
@@ -39,6 +41,7 @@ mod memo;
 mod morph;
 mod mesh;
 mod modules;
+mod names;
 mod openrscad;
 mod outline;
 mod parts;
@@ -62,13 +65,17 @@ mod signing;
 mod source;
 mod spoken;
 mod store;
+mod talked;
 mod token_use;
+mod traffic;
 mod usd;
 mod version;
 mod wire;
 pub mod world;
 
 pub use adjust::*;
+pub use asking::*;
+pub use briefs::*;
 pub use command::*;
 pub use engine::*;
 pub use features::*;
@@ -80,6 +87,7 @@ pub use listing::ListedPart;
 pub use measure::*;
 pub use mesh::PartMesh;
 pub use morph::{Passage, trace_passage};
+pub use names::*;
 pub use outline::{OutlineArgument, OutlineKind, OutlineNode};
 pub use parts::DisplayMode;
 pub use protocol::*;
@@ -95,7 +103,9 @@ pub use signing::*;
 pub use source::{Parameter, ParameterChoice, ParameterControl, ParameterOverride};
 pub use spoken::*;
 pub use repository::*;
+pub use talked::*;
 pub use token_use::*;
+pub use traffic::*;
 pub use version::*;
 pub use wire::*;
 

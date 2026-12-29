@@ -163,7 +163,7 @@ struct SessionPage: View {
             VStack(spacing: 8) {
                 // Beside the model the assistant's own bar says it.
                 if !isPanelBeside, let problem = app.agent.problem {
-                    AgentNote(content: .init(text: problem, isProblem: true), dismiss: app.agent.dismiss)
+                    AgentNote(content: app.agent.wasLeftOpen ? .init(text: "Paused", isProblem: false, whole: problem) : .init(text: problem, isProblem: true), dismiss: app.agent.dismiss)
                         .background(Theme.card, in: .rect(cornerRadius: Theme.target / 2))
                 }
                 if app.agent.isPaused {

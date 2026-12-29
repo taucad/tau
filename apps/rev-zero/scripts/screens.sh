@@ -254,6 +254,13 @@ said() {
     threads-silent) grep '^threads: ' "$log" || true; grep -Eq '^threads: answers: ([2-9]), by the app: \1, blank: 0$' "$log" ;;
     threads-gathered | threads-marks | threads-search | threads-failed | threads-stopped | threads-unfinished | threads-news) grep '^threads: ' "$log" || true; grep -Fxq 'threads: messages that went by title: 3' "$log" ;;
     threads-lost | threads-steps) grep '^threads: ' "$log" || true; grep -Fxq 'threads: lost: 1, step: A message did not arrive' "$log" ;;
+    # What was seen stands in rows, opens as large as the screen, and what was drawn on goes into the next message.
+    pictures*)
+      grep '^pictures: ' "$log" || true
+      grep -Fxq 'pictures: rows of [3, 1], kept 4' "$log" || return 1
+      [[ "$1" == pictures ]] || grep -Fxq 'pictures: shown 2 of 4' "$log" || return 1
+      [[ "$1" != pictures-marked ]] || grep -Fxq 'pictures: in the message 1, over it: nothing' "$log"
+      ;;
     # From the conversation to a worker of a thread: one slide, and the way back leads through both pages between.
     threads-hop) grep '^hop: ' "$log" || true; grep -Fxq 'hop: screens 1, 4, slides 1, back to Clasp, all, the project' "$log" ;;
     # A thread is in every place where it can stand.
@@ -414,6 +421,10 @@ if wants dark; then
   views dark questions-open questions-answered questions-own
   views dark working-conversation working-list working-typing working-waiting
 fi
+# What the assistant saw: in the list of its work, as large as the screen, drawn on, and while it works.
+if wants phone; then views light pictures pictures-shown pictures-marked threads-looks; fi
+if wants dark; then views dark pictures pictures-shown threads-looks; fi
+if wants text; then prefix=large-text- views light pictures threads-looks; fi
 # A project picked up from the list, and its picture where the viewer takes over.
 if wants phone; then views light preview-list preview-landed tapped list-tapped turning leaving; fi
 if wants dark; then views dark preview-list preview-landed list-tapped turning; fi

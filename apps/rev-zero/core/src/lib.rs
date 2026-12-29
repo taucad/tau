@@ -62,6 +62,7 @@ pub mod scene_view;
 mod sealing;
 mod shared;
 mod signing;
+pub mod solids;
 mod source;
 mod spoken;
 mod store;

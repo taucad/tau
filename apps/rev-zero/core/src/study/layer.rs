@@ -26,8 +26,8 @@ use openusd::vt::Value;
 
 use super::names as is;
 use super::{
-    CAUSES, HOLDS, KINDS, SIDES, Study, StudyBound, StudyFault, StudyHeld, StudyLimit, StudyLoad, StudyMix,
-    StudyPlace, StudyPortion, cause_row, checked, hold_row, kind_row, settled,
+    CAUSES, HOLDS, KINDS, SIDES, Study, StudyBound, StudyFault, StudyHeld, StudyLimit, StudyLoad, StudyMix, StudyOwn,
+    StudyPlace, StudyPortion, StudyUnit, cause_row, checked, hold_row, kind_row, settled,
 };
 
 /// The study as the text of a USD layer. Reading it gives the same study.
@@ -135,7 +135,7 @@ fn target(name: &str) -> Option<Path> {
 
 fn written(study: &Study) -> Result<Data, StudyFault> {
     // Every field is named, so that a new one cannot be forgotten here.
-    let Study { name, of, kind, material, held, loads, mixes, expect, accuracy, grid, seconds, pictures } = study;
+    let Study { name, of, kind, material, law, held, loads, mixes, own, expect, accuracy, grid, seconds, pictures } = study;
     let mut out = Writer { data: Data::rooted() };
     if let Some(root) = out.data.spec_mut(&Path::abs_root()) {
         root.add("defaultPrim", token(is::STUDY));
@@ -151,6 +151,9 @@ fn written(study: &Study) -> Result<Data, StudyFault> {
     }
     if let Some(material) = material {
         out.put(&top, is::MATERIAL, "string", text(material))?;
+    }
+    if !law.is_empty() {
+        out.put(&top, is::LAW, "double[]", Value::DoubleVec(law.clone()))?;
     }
     out.put(&top, is::ACCURACY, "double", Value::Double(*accuracy))?;
     for (name, value) in [(is::GRID, grid), (is::SECONDS, seconds)] {
@@ -180,6 +183,12 @@ fn written(study: &Study) -> Result<Data, StudyFault> {
         let (names, times) = mix.of.iter().map(|portion| (portion.load.clone(), portion.times)).unzip();
         out.put(&prim, is::LOADS, "string[]", Value::StringVec(names))?;
         out.put(&prim, is::TIMES, "double[]", Value::DoubleVec(times))?;
+    }
+    for (index, own) in (1..).zip(own) {
+        let prim = out.prim(&top, &format!("{}{index}", is::OWN))?;
+        out.put(&prim, is::NAME, "string", text(&own.name))?;
+        out.put(&prim, is::UNIT, "string", text(own.unit.sign()))?;
+        out.put(&prim, is::FROM, "string", text(&own.from))?;
     }
     for (index, limit) in (1..).zip(expect) {
         let prim = out.prim(&top, &format!("{}{index}", is::LIMIT))?;
@@ -301,9 +310,11 @@ impl Reader<'_> {
             of: self.referred(top, is::OF, is::OF_NAME)?,
             kind: self.word(top, is::KIND, KINDS.iter().map(|row| (row.kind, row.word)))?,
             material: self.text(top, is::MATERIAL)?,
+            law: self.numbers(top, is::LAW)?,
             held: Vec::new(),
             loads: Vec::new(),
             mixes: Vec::new(),
+            own: Vec::new(),
             expect: Vec::new(),
             accuracy: self.number(top, is::ACCURACY)?.unwrap_or(super::USUAL_ACCURACY),
             grid: self.number(top, is::GRID)?,
@@ -326,6 +337,10 @@ impl Reader<'_> {
             }
             let of = loads.into_iter().zip(times).map(|(load, times)| StudyPortion { load, times }).collect();
             study.mixes.push(StudyMix { name: self.name(&prim)?, of });
+        }
+        for prim in self.below(top, is::OWN) {
+            let from = self.text(&prim, is::FROM)?.ok_or_else(|| StudyFault::one(format!("{prim} needs {}.", is::FROM)))?;
+            study.own.push(StudyOwn { name: self.name(&prim)?, unit: self.word(&prim, is::UNIT, StudyUnit::signs())?, from });
         }
         for prim in self.below(top, is::LIMIT) {
             let what = self.text(&prim, is::WHAT)?;

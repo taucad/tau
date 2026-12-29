@@ -35,12 +35,21 @@
       "books": 1.5
     }
   },
+  "own": {
+    "slope": {
+      "unit": "mm",
+      "from": "studies/shelf.ts"
+    }
+  },
   "expect": {
     "safety": {
       "above": 2
     },
     "bend": {
       "below": 0.5
+    },
+    "slope": {
+      "below": 0.2
     }
   },
   "pictures": ["stress", "bend"]

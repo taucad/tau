@@ -1,5 +1,5 @@
 {
-  "check": "INVARIANTS TypeOK ValidLogs ShownIsFunction SameEventsSameScene UnanimousIntent StepsAreGestures FollowsOnlyShown RedoUndoesUndo RewindIsExact UndoKeepsTheRest UndoUndoesGoingBack ChangeClearsRedo LinearUndo",
+  "check": "INVARIANTS TypeOK ValidLogs ShownIsFunction SameEventsSameScene UnanimousIntent StepsAreGestures StepsAreWhole FollowsOnlyShown RedoUndoesUndo RewindIsExact UndoKeepsTheRest UndoUndoesGoingBack ChangeClearsRedo LinearUndo",
   "base": {
     "devices": ["phone", "tablet"],
     "regs": ["a", "b"],
@@ -91,6 +91,10 @@
       "check": "INVARIANT StepsAreGestures",
       "Steps": "counter",
       "MaxRestores": 1
+    },
+    "mistake-step-around-another": {
+      "check": "INVARIANT StepsAreWhole",
+      "Steps": "newest"
     },
     "mistake-follow-unseen": {
       "check": "INVARIANT FollowsOnlyShown",

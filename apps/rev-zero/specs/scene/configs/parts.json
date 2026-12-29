@@ -16,6 +16,8 @@
     "Keeps": "for the job",
     "symmetry": false,
     "MaxPassing": 0,
+    "MaxArrivals": 0,
+    "Arrived": "taken",
     "Cards": "one",
     "Frees": "at once",
     "GiveUp": "until held",
@@ -41,6 +43,27 @@
       "check": "PROPERTY AllDrawn",
       "MaxTurns": 1,
       "broken": [3]
+    },
+    "target-arrives": {
+      "ref": "A mesh that another project made comes into the store at any moment, beside one turn and one mesh thrown out",
+      "MaxTurns": 1,
+      "MaxArrivals": 1
+    },
+    "target-settles-arrives": {
+      "ref": "Liveness: a lane whose shape was completed from elsewhere comes to draw it",
+      "spec": "FairSpec",
+      "check": "PROPERTY AllDrawn",
+      "MaxTurns": 1,
+      "MaxEvictions": 0,
+      "MaxArrivals": 1
+    },
+    "mistake-arrival-unnoticed": {
+      "spec": "FairSpec",
+      "check": "PROPERTY AllDrawn",
+      "Arrived": "left",
+      "MaxTurns": 0,
+      "MaxEvictions": 0,
+      "MaxArrivals": 1
     },
     "mistake-own-shape-only": {
       "check": "INVARIANT ShowsWhatIsHeld",

@@ -69,6 +69,8 @@ pub struct Instance {
     pub color: Option<Vec<f32>>,
     pub finish: Finish,
     pub mode: DisplayMode,
+    /// Whether it is of a thing that stands beside the project's own model.
+    pub is_beside: bool,
     /// Byte range of the statement that made the part.
     pub source_start: Option<u32>,
     pub source_end: Option<u32>,
@@ -399,6 +401,7 @@ impl State {
                     color: color.map(Vec::from),
                     finish: part.finish,
                     mode,
+                    is_beside: false,
                     source_start: part.span.map(|s| s.0),
                     source_end: part.span.map(|s| s.1),
                 });
@@ -472,15 +475,14 @@ pub(crate) fn on_deep_stack<T: Send>(work: impl FnOnce() -> Result<T, EngineErro
             .spawn_scoped(scope, work)
             .map_err(|e| EngineError::Internal { reason: e.to_string() })?
             .join()
-            .unwrap_or_else(|panic| {
-                let reason = panic
-                    .downcast_ref::<String>()
-                    .cloned()
-                    .or_else(|| panic.downcast_ref::<&str>().map(|s| (*s).to_owned()))
-                    .unwrap_or_else(|| "unknown".to_owned());
-                Err(EngineError::Internal { reason })
-            })
+            .unwrap_or_else(|panic| Err(panicked(panic.as_ref())))
     })
+}
+
+/// What a panic said.
+pub(crate) fn panicked(panic: &(dyn std::any::Any + Send)) -> EngineError {
+    let text = panic.downcast_ref::<String>().map(String::as_str).or_else(|| panic.downcast_ref::<&str>().copied());
+    EngineError::Internal { reason: text.unwrap_or("unknown").to_owned() }
 }
 
 impl Engine {
@@ -546,11 +548,14 @@ impl Engine {
     ///
     /// Nothing at all when the text cannot be read, as while somebody is halfway through a change. That is not the
     /// same as a model without parameters.
-    pub fn controls(&self, source: String) -> Option<Vec<Parameter>> {
+    ///
+    /// Of `overrides` only those count that choose a variant, because it can bring controls of its own. What each control
+    /// has as its literal is what the text says.
+    pub fn controls(&self, source: String, overrides: Vec<ParameterOverride>) -> Option<Vec<Parameter>> {
         let project = self.snapshot(&source);
         on_deep_stack(|| {
             let files = Recorder::new(&(Arc::new(project.files) as Arc<dyn Files>));
-            let input = Input { path: &project.entry, files: &files, overrides: &[], planner: &self.planner };
+            let input = Input { path: &project.entry, files: &files, overrides: &overrides, planner: &self.planner };
             self.planner.kernel(&project.entry)?.controls(&input)
         })
         .ok()

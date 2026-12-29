@@ -7,7 +7,8 @@
 use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::time::SystemTime;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, SystemTime};
 
 use sha2::{Digest, Sha256};
 
@@ -93,7 +94,10 @@ impl Store {
 
     pub fn write(&self, kind: Kind, key: ShapeKey, contents: &[u8]) -> std::io::Result<()> {
         let path = self.path(kind, key);
-        let unfinished = path.with_extension(UNFINISHED);
+        // Another project may be writing the same one now.
+        static WRITTEN: AtomicU64 = AtomicU64::new(0);
+        let count = WRITTEN.fetch_add(1, Ordering::Relaxed);
+        let unfinished = path.with_extension(format!("{}-{count}.{UNFINISHED}", std::process::id()));
         let written = File::create(&unfinished).and_then(|mut file| {
             let mut header = Vec::with_capacity(HEADER);
             header.extend_from_slice(MAGIC);
@@ -111,7 +115,15 @@ impl Store {
         let mut stored = Vec::new();
         for entry in fs::read_dir(&self.folder).into_iter().flatten().flatten() {
             let path = entry.path();
-            let (Ok(about), Some((kind, key))) = (entry.metadata(), named(&path)) else { continue };
+            let Ok(about) = entry.metadata() else { continue };
+            let Some((kind, key)) = named(&path) else {
+                // What the app was stopped in. Nothing takes an hour to write.
+                let since = about.modified().ok().and_then(|written| written.elapsed().ok());
+                if ours(&path) && since.is_some_and(|since| since > Duration::from_secs(3600)) {
+                    let _ = fs::remove_file(&path);
+                }
+                continue;
+            };
             stored.push(Stored { kind, key, bytes: about.len(), used: about.modified().unwrap_or(SystemTime::UNIX_EPOCH) });
         }
         stored

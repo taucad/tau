@@ -120,9 +120,12 @@ extension AgentTool {
         case .editModel: .editModel
         case .lookUpLibrary: .lookUpLibrary
         case .setParameters: .setParameters
+        case .placeBeside: .placeBeside
+        case .changeThing: .changeThing
         case .readModel: .readModel
         case .measureModel: .measureModel
         case .lookAtModel: .lookAtModel
+        case .history: .history
         case .undo: .undo
         case .show: .show
         case .setAppearance: .setAppearance
@@ -132,9 +135,10 @@ extension AgentTool {
         }
     }
 
-    /// Those an agent of this role has. `sees` is whether its model takes pictures.
-    static func offered(to role: AgentRole, in topology: Topology, sees: Bool = true) -> [AgentTool] {
-        allCases.filter { toolOffered(topology: topology, role: role.rawValue, sees: sees, others: false, tool: $0.kind) }
+    /// Those an agent of this role has. `sees` is whether its model takes pictures, and `others` whether somebody works on
+    /// the project beside it.
+    static func offered(to role: AgentRole, in topology: Topology, sees: Bool = true, others: Bool = false) -> [AgentTool] {
+        allCases.filter { toolOffered(topology: topology, role: role.rawValue, sees: sees, others: others, tool: $0.kind) }
     }
 }
 

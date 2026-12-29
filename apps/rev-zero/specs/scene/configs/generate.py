@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes every configuration of the five scene models, and expected.json, from the tables beside this file.
+"""Writes every configuration of the six scene models, and expected.json, from the tables beside this file.
 
 Usage: python3 specs/scene/configs/generate.py            (from apps/rev-zero; needs nothing but Python 3)
        python3 specs/scene/configs/generate.py --check    writes nothing and fails when a file differs
@@ -63,13 +63,20 @@ def parts(c):
     lines = [f"  Lanes = {named(c['lanes'])}", f"  Second = {named(c['second'])}",
              f"  Shapes = {named(named(s) for s in c['shapes'])}",
              f"  Broken = {named(c['broken'])}"]
-    return lines, ["MaxTurns", "MaxEvictions", "MaxPassing"], [
-        "Cards", "Frees", "Told", "GiveUp", "Handout", "AfterFailure", "Blame", "Makes", "AtFailure", "Keeps", "Need"]
+    return lines, ["MaxTurns", "MaxEvictions", "MaxPassing", "MaxArrivals"], [
+        "Cards", "Frees", "Told", "GiveUp", "Handout", "AfterFailure", "Blame", "Makes", "AtFailure", "Keeps", "Arrived", "Need"]
+
+
+def start(c):
+    lines = [f"  {x} = {x}" for x in c["regs"]] + [f"  Regs = {named(c['regs'])}"]
+    numbers = ["MaxEdits", "MaxOutside", "MaxDrags", "MaxStops", "MaxDamages", "MaxLosses"]
+    return lines, numbers, ["Order", "Compare", "Renew", "Unlisted", "Note", "Begin", "Dropped"]
 
 
 MODULES = {"SceneHistory": ("history.json", history), "SceneCommit": ("commit.json", commit),
            "SceneDisplay": ("display.json", display), "SceneJobs": ("jobs.json", jobs),
-           "SceneParts": ("parts.json", parts)}
+           "SceneParts": ("parts.json", parts),
+           "SceneStart": ("start.json", start)}
 
 CHECK = sys.argv[1:] == ["--check"]
 if sys.argv[1:] and not CHECK:

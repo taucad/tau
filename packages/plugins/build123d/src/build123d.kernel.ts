@@ -35,7 +35,7 @@ import { build123dNative } from '#native.js';
 import { libraryVersionMismatches } from '#project-manifest.js';
 
 const computeNamespace = 'build123d.operation.v1';
-const computeProducerVersion = 'build123d@0.13.0|python@3.13|ocp@8.0.1.0.0|occt@8.0.1|worker-protocol@1|adapter@3';
+const computeProducerVersion = 'build123d@0.13.0|python@3.13|ocp@8.0.1.2.0|occt@8.0.1|worker-protocol@1|adapter@3';
 const computeEnvironment = {
   platform: process.platform,
   architecture: process.arch,
@@ -240,7 +240,7 @@ const build123dKernelDefinition = defineKernel({
   id: 'build123d',
   extensions: ['py'],
   name: 'Build123dKernel',
-  version: '0.13.0+python3.13.ocp8.0.1.0.0.protocol1.topology1.nativeMotion1.tessellation3.edges1',
+  version: '0.13.0+python3.13.ocp8.0.1.2.0.protocol1.topology1.nativeMotion1.tessellation3.edges1',
   optionsSchema: build123dOptionsSchema,
   // The worker writes exact B-rep edge lines when asked, so the fallback edge pass never runs for this kernel.
   views: {

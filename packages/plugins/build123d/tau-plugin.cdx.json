@@ -124,6 +124,38 @@
       ]
     },
     {
+      "bom-ref": "0329eaa9c13e451d69b80707ce6d7bcd25cab3397eb742ab324c723c7d04e719",
+      "type": "library",
+      "name": "cadquery-ocp-novtk",
+      "version": "8.0.1.2.0",
+      "purl": "pkg:pypi/cadquery-ocp-novtk@8.0.1.2.0?file_name=cadquery_ocp_novtk-8.0.1.2.0-cp313-cp313-manylinux_2_28_x86_64.whl",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "0329eaa9c13e451d69b80707ce6d7bcd25cab3397eb742ab324c723c7d04e719"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "name": "Apache-2.0 AND LGPL-2.1-only WITH OCCT-exception-1.0"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/25/28/e830d4842776ccd4fd73e22a875cf48dba8e02abb0b1c112f9c78ab5b5ca/cadquery_ocp_novtk-8.0.1.2.0-cp313-cp313-manylinux_2_28_x86_64.whl"
+        }
+      ],
+      "properties": [
+        {
+          "name": "taucad:target",
+          "value": "linux-x64-glibc"
+        }
+      ]
+    },
+    {
       "bom-ref": "076a2d2f923fd4821644f5ba89f059523da90dc9014e85f8e45a5774ca5bc6f9",
       "type": "library",
       "name": "psutil",
@@ -414,38 +446,6 @@
         {
           "name": "taucad:target",
           "value": "win32-x64"
-        }
-      ]
-    },
-    {
-      "bom-ref": "1702dfc8f5bdcb916ce65ea0c6314fe453cc78a6a3d49a044fb3062d47b0ef9f",
-      "type": "library",
-      "name": "cadquery-ocp-novtk",
-      "version": "8.0.1.0.0",
-      "purl": "pkg:pypi/cadquery-ocp-novtk@8.0.1.0.0?file_name=cadquery_ocp_novtk-8.0.1.0.0-cp313-cp313-manylinux_2_28_x86_64.whl",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "1702dfc8f5bdcb916ce65ea0c6314fe453cc78a6a3d49a044fb3062d47b0ef9f"
-        }
-      ],
-      "licenses": [
-        {
-          "license": {
-            "name": "Apache-2.0"
-          }
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "distribution",
-          "url": "https://files.pythonhosted.org/packages/83/a8/752777f38c5bd8cb6e239f4639f3a64a704b5812f3247b0a11f2ecb48900/cadquery_ocp_novtk-8.0.1.0.0-cp313-cp313-manylinux_2_28_x86_64.whl"
-        }
-      ],
-      "properties": [
-        {
-          "name": "taucad:target",
-          "value": "linux-x64-glibc"
         }
       ]
     },
@@ -1033,38 +1033,6 @@
       ]
     },
     {
-      "bom-ref": "3938bcb1bc602c651922c8a0f5d2a255b9de55b436b29ecb3cb02306e89a026e",
-      "type": "library",
-      "name": "cadquery-ocp-novtk",
-      "version": "8.0.1.0.0",
-      "purl": "pkg:pypi/cadquery-ocp-novtk@8.0.1.0.0?file_name=cadquery_ocp_novtk-8.0.1.0.0-cp313-cp313-manylinux_2_28_aarch64.whl",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "3938bcb1bc602c651922c8a0f5d2a255b9de55b436b29ecb3cb02306e89a026e"
-        }
-      ],
-      "licenses": [
-        {
-          "license": {
-            "name": "Apache-2.0"
-          }
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "distribution",
-          "url": "https://files.pythonhosted.org/packages/a8/06/ae17a2b53b8193941e7c73cc79d20ab5aedd2994f40976a31e304e9f0961/cadquery_ocp_novtk-8.0.1.0.0-cp313-cp313-manylinux_2_28_aarch64.whl"
-        }
-      ],
-      "properties": [
-        {
-          "name": "taucad:target",
-          "value": "linux-arm64-glibc"
-        }
-      ]
-    },
-    {
       "bom-ref": "3ab3523da44749156e1f68b464dc56af11ae4cbc5c739a49d05f32b982eca9f3",
       "type": "library",
       "name": "scipy",
@@ -1429,6 +1397,38 @@
         {
           "name": "taucad:target",
           "value": "linux-x64-glibc"
+        }
+      ]
+    },
+    {
+      "bom-ref": "4b6d46731aafb9ffb28d7eba525ce5ce9f4fb52c294a380fa160a2d77d9c31a1",
+      "type": "library",
+      "name": "cadquery-ocp-novtk",
+      "version": "8.0.1.2.0",
+      "purl": "pkg:pypi/cadquery-ocp-novtk@8.0.1.2.0?file_name=cadquery_ocp_novtk-8.0.1.2.0-cp313-cp313-macosx_11_0_x86_64.whl",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "4b6d46731aafb9ffb28d7eba525ce5ce9f4fb52c294a380fa160a2d77d9c31a1"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "name": "Apache-2.0 AND LGPL-2.1-only WITH OCCT-exception-1.0"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/84/8f/4845dab181bb18b89a63c0d42b0d199a32e98a99c5c192e10c3abfbed32a/cadquery_ocp_novtk-8.0.1.2.0-cp313-cp313-macosx_11_0_x86_64.whl"
+        }
+      ],
+      "properties": [
+        {
+          "name": "taucad:target",
+          "value": "darwin-x64"
         }
       ]
     },
@@ -2062,38 +2062,6 @@
       ]
     },
     {
-      "bom-ref": "733c976b2102d9684e4cd3f7fbad8aba8726426322f2b1d547a5cc6aceb0d6fb",
-      "type": "library",
-      "name": "cadquery-ocp-novtk",
-      "version": "8.0.1.0.0",
-      "purl": "pkg:pypi/cadquery-ocp-novtk@8.0.1.0.0?file_name=cadquery_ocp_novtk-8.0.1.0.0-cp313-cp313-macosx_11_0_arm64.whl",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "733c976b2102d9684e4cd3f7fbad8aba8726426322f2b1d547a5cc6aceb0d6fb"
-        }
-      ],
-      "licenses": [
-        {
-          "license": {
-            "name": "Apache-2.0"
-          }
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "distribution",
-          "url": "https://files.pythonhosted.org/packages/65/4d/a2536f16fc299c51b8b196fcca010a0720dd9080eee0fdf90f3653871815/cadquery_ocp_novtk-8.0.1.0.0-cp313-cp313-macosx_11_0_arm64.whl"
-        }
-      ],
-      "properties": [
-        {
-          "name": "taucad:target",
-          "value": "darwin-arm64"
-        }
-      ]
-    },
-    {
       "bom-ref": "73ab1601f84dc804f7812dc297e93cd99381162da39c47040a827d4e8dafe63b",
       "type": "library",
       "name": "coverage",
@@ -2122,38 +2090,6 @@
         {
           "name": "taucad:target",
           "value": "darwin-arm64"
-        }
-      ]
-    },
-    {
-      "bom-ref": "757739321ae6b99f8d4541228ce5584cb2edb6d897e90a1d1056226b9125d34b",
-      "type": "library",
-      "name": "cadquery-ocp-novtk",
-      "version": "8.0.1.0.0",
-      "purl": "pkg:pypi/cadquery-ocp-novtk@8.0.1.0.0?file_name=cadquery_ocp_novtk-8.0.1.0.0-cp313-cp313-macosx_11_0_x86_64.whl",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "757739321ae6b99f8d4541228ce5584cb2edb6d897e90a1d1056226b9125d34b"
-        }
-      ],
-      "licenses": [
-        {
-          "license": {
-            "name": "Apache-2.0"
-          }
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "distribution",
-          "url": "https://files.pythonhosted.org/packages/e5/bb/090f501d57bbe1b64efc2bc0ec260b3283bdf3658b3db3e4af49cd368495/cadquery_ocp_novtk-8.0.1.0.0-cp313-cp313-macosx_11_0_x86_64.whl"
-        }
-      ],
-      "properties": [
-        {
-          "name": "taucad:target",
-          "value": "darwin-x64"
         }
       ]
     },
@@ -2635,6 +2571,86 @@
       ]
     },
     {
+      "bom-ref": "8b22d7848578db90e3196e7e41e7c61470599e2aae295dc8e2859319be33149a",
+      "type": "library",
+      "name": "cadquery-ocp-novtk",
+      "version": "8.0.1.2.0",
+      "purl": "pkg:pypi/cadquery-ocp-novtk@8.0.1.2.0?file_name=cadquery_ocp_novtk-8.0.1.2.0-cp313-cp313-win_amd64.whl",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "8b22d7848578db90e3196e7e41e7c61470599e2aae295dc8e2859319be33149a"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "name": "Apache-2.0 AND LGPL-2.1-only WITH OCCT-exception-1.0"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/7c/2c/e862069e2a771c491a057a6b04382c9c73276f997b520250e179e83f8232/cadquery_ocp_novtk-8.0.1.2.0-cp313-cp313-win_amd64.whl"
+        }
+      ],
+      "properties": [
+        {
+          "name": "taucad:target",
+          "value": "win32-x64"
+        }
+      ]
+    },
+    {
+      "bom-ref": "8b72d2a3c70d4da65e076dab6b526cce754a6f8a63c1c6881954ae034299be8c",
+      "type": "library",
+      "name": "cadquery-ocp-proxy",
+      "version": "8.0.1.2.0",
+      "purl": "pkg:pypi/cadquery-ocp-proxy@8.0.1.2.0?file_name=cadquery_ocp_proxy-8.0.1.2.0-py3-none-any.whl",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "8b72d2a3c70d4da65e076dab6b526cce754a6f8a63c1c6881954ae034299be8c"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "name": "Apache-2.0"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/7c/1f/768382eec43bdf998f9759bec6250a5eacfb34bca65ea6d657b2ae77f0d0/cadquery_ocp_proxy-8.0.1.2.0-py3-none-any.whl"
+        }
+      ],
+      "properties": [
+        {
+          "name": "taucad:target",
+          "value": "darwin-arm64"
+        },
+        {
+          "name": "taucad:target",
+          "value": "darwin-x64"
+        },
+        {
+          "name": "taucad:target",
+          "value": "linux-arm64-glibc"
+        },
+        {
+          "name": "taucad:target",
+          "value": "linux-x64-glibc"
+        },
+        {
+          "name": "taucad:target",
+          "value": "win32-x64"
+        }
+      ]
+    },
+    {
       "bom-ref": "8e4cb9a754c8a0c62eaa88273a5fba3391f4a610d1dee893c0755da31c083f15",
       "type": "library",
       "name": "numpy",
@@ -2663,6 +2679,38 @@
         {
           "name": "taucad:target",
           "value": "darwin-x64"
+        }
+      ]
+    },
+    {
+      "bom-ref": "8f201cd12f660bd9b8f59faa3cb6d722a867957cc76f2f21d311585a6f028d74",
+      "type": "library",
+      "name": "cadquery-ocp-novtk",
+      "version": "8.0.1.2.0",
+      "purl": "pkg:pypi/cadquery-ocp-novtk@8.0.1.2.0?file_name=cadquery_ocp_novtk-8.0.1.2.0-cp313-cp313-macosx_11_0_arm64.whl",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "8f201cd12f660bd9b8f59faa3cb6d722a867957cc76f2f21d311585a6f028d74"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "name": "Apache-2.0 AND LGPL-2.1-only WITH OCCT-exception-1.0"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/06/3f/bc891fec90171f2a15100426832cc07d13178d4b0c81cfb1c16a1ce17c0a/cadquery_ocp_novtk-8.0.1.2.0-cp313-cp313-macosx_11_0_arm64.whl"
+        }
+      ],
+      "properties": [
+        {
+          "name": "taucad:target",
+          "value": "darwin-arm64"
         }
       ]
     },
@@ -3123,38 +3171,6 @@
       ]
     },
     {
-      "bom-ref": "a9eedaa4e549ac2eb4be9b1cb85072497263ae663fae582203966086f9926e04",
-      "type": "library",
-      "name": "cadquery-ocp-novtk",
-      "version": "8.0.1.0.0",
-      "purl": "pkg:pypi/cadquery-ocp-novtk@8.0.1.0.0?file_name=cadquery_ocp_novtk-8.0.1.0.0-cp313-cp313-win_amd64.whl",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "a9eedaa4e549ac2eb4be9b1cb85072497263ae663fae582203966086f9926e04"
-        }
-      ],
-      "licenses": [
-        {
-          "license": {
-            "name": "Apache-2.0"
-          }
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "distribution",
-          "url": "https://files.pythonhosted.org/packages/d7/b9/e350209cc87210df5f989ffc5d19cae8c499d69bca9cb36ec770be6cd9c7/cadquery_ocp_novtk-8.0.1.0.0-cp313-cp313-win_amd64.whl"
-        }
-      ],
-      "properties": [
-        {
-          "name": "taucad:target",
-          "value": "win32-x64"
-        }
-      ]
-    },
-    {
       "bom-ref": "aa0903c3708b4e2b496f06d490cae72c6ff6274b00d1edce420fcfa3b2b76682",
       "type": "library",
       "name": "trianglesolver",
@@ -3320,6 +3336,38 @@
         {
           "name": "taucad:target",
           "value": "darwin-x64"
+        }
+      ]
+    },
+    {
+      "bom-ref": "b365063d8f170b9eb31a8eb899396f7aabd1216f58b4298d806156cfc45fd6f0",
+      "type": "library",
+      "name": "cadquery-ocp-novtk",
+      "version": "8.0.1.2.0",
+      "purl": "pkg:pypi/cadquery-ocp-novtk@8.0.1.2.0?file_name=cadquery_ocp_novtk-8.0.1.2.0-cp313-cp313-manylinux_2_28_aarch64.whl",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "b365063d8f170b9eb31a8eb899396f7aabd1216f58b4298d806156cfc45fd6f0"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "name": "Apache-2.0 AND LGPL-2.1-only WITH OCCT-exception-1.0"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://files.pythonhosted.org/packages/c3/59/24c5a3e90d89c0ac12f03d94a9d1c124e93002bfc76a75230527eb6dd2c5/cadquery_ocp_novtk-8.0.1.2.0-cp313-cp313-manylinux_2_28_aarch64.whl"
+        }
+      ],
+      "properties": [
+        {
+          "name": "taucad:target",
+          "value": "linux-arm64-glibc"
         }
       ]
     },
@@ -3681,54 +3729,6 @@
         {
           "type": "distribution",
           "url": "https://files.pythonhosted.org/packages/c4/0e/57f6bb3024a597b2e8ec4aee710ffe62ddc95af2e2bb1ee7a7abdc22c68c/wcwidth-0.8.3-py3-none-any.whl"
-        }
-      ],
-      "properties": [
-        {
-          "name": "taucad:target",
-          "value": "darwin-arm64"
-        },
-        {
-          "name": "taucad:target",
-          "value": "darwin-x64"
-        },
-        {
-          "name": "taucad:target",
-          "value": "linux-arm64-glibc"
-        },
-        {
-          "name": "taucad:target",
-          "value": "linux-x64-glibc"
-        },
-        {
-          "name": "taucad:target",
-          "value": "win32-x64"
-        }
-      ]
-    },
-    {
-      "bom-ref": "d6a6909a73d2300ca4581ff762ccf0137993ac75c57a2dc82e12bffa3a12b680",
-      "type": "library",
-      "name": "cadquery-ocp-proxy",
-      "version": "8.0.1.0.0",
-      "purl": "pkg:pypi/cadquery-ocp-proxy@8.0.1.0.0?file_name=cadquery_ocp_proxy-8.0.1.0.0-py3-none-any.whl",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "d6a6909a73d2300ca4581ff762ccf0137993ac75c57a2dc82e12bffa3a12b680"
-        }
-      ],
-      "licenses": [
-        {
-          "license": {
-            "name": "Apache-2.0"
-          }
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "distribution",
-          "url": "https://files.pythonhosted.org/packages/15/36/4a8dbfdf4ab61a7841c36398615c6ab3d3c932d4254b978963690650feea/cadquery_ocp_proxy-8.0.1.0.0-py3-none-any.whl"
         }
       ],
       "properties": [

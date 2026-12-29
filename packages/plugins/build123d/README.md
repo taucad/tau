@@ -8,7 +8,7 @@
 
 Native Build123d kernel for trusted Tau desktop and Node hosts.
 
-The pinned engine is Build123D 0.13.0 on CPython 3.13 and OCP 8.0.1.0.0.
+The pinned engine is Build123D 0.13.0 on CPython 3.13 and OCP 8.0.1.2.0.
 
 ## Why @taucad/build123d?
 

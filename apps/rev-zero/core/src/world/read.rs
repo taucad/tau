@@ -4,6 +4,9 @@
 //! all that is below it. A part that none of them owns is still a real thing, so all such parts together are one more body.
 //! One that has a collider of its own is what USD calls static, and stays where it is.
 
+mod drawn_in;
+mod pulls;
+
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Display;
 use std::sync::Arc;
@@ -23,15 +26,17 @@ use super::{
     names,
 };
 use crate::engine::EngineError;
+use crate::materials;
 use crate::matrix::Matrix;
 use crate::protocol::linkage::{self, GROUND, Link};
 use crate::usd;
 
 /// m/s².
 const GRAVITY: f64 = 9.81;
-/// Printed PLA, which is what a part is taken for when nobody says what it is made of.
+/// Printed PLA, which is what a part is taken for when nobody says what it is made of. The values are those of its row in
+/// `materials`.
 const ASSUMED: MaterialValues =
-    MaterialValues { name: None, density: 1_240.0, friction: 0.4, spin: None, roll: None, bounce: 0.3 };
+    MaterialValues { name: None, density: 1_240.0, friction: 0.35, spin: None, roll: None, bounce: 0.5 };
 /// What a body weighs when nothing says so, in kilograms. The solver takes no body without a weight.
 const ALMOST_NOTHING: f64 = 1e-6;
 /// How far apart the two sides of a joint may be written, in metres.
@@ -165,6 +170,8 @@ struct Reader<'a> {
     prims: Vec<Prim>,
     /// The bodies that the file names.
     named: BTreeMap<Path, usize>,
+    /// The joints of the world by the path of their prim.
+    joints: HashMap<Path, usize>,
     warnings: Vec<String>,
     world: World,
 }
@@ -183,6 +190,7 @@ pub(crate) fn read(stage: &Stage, to_ours: &Matrix, parts: &[TrialPart]) -> Resu
         places: XformCache::default(),
         prims,
         named: BTreeMap::new(),
+        joints: HashMap::new(),
         warnings: Vec::new(),
         world: World::default(),
     };
@@ -190,8 +198,12 @@ pub(crate) fn read(stage: &Stage, to_ours: &Matrix, parts: &[TrialPart]) -> Resu
     let joints = reader.bodies()?;
     reader.shapes(parts)?;
     reader.join(joints)?;
+    reader.tendons()?;
+    reader.pulls()?;
     reader.filters()?;
+    reader.drawn_in();
     reader.ground();
+    center(&mut reader.world);
     Ok((reader.world, reader.warnings))
 }
 
@@ -216,7 +228,24 @@ pub(crate) fn loose(name: &str, parts: &[TrialPart]) -> World {
         world.floor = lowest(&body);
         world.bodies.push(body);
     }
+    center(&mut world);
     world
+}
+
+/// Puts the origin of what moves freely where its mass is. A solver counts the speed of a body at its origin, and one that
+/// spins far from it gains speed out of nothing until it flies away.
+fn center(world: &mut World) {
+    for (index, body) in world.bodies.iter_mut().enumerate() {
+        if body.kind == Kind::Fixed || world.joints.iter().any(|joint| joint.body == index) {
+            continue;
+        }
+        let by = body.mass.center;
+        body.place.at = body.place.apply(by);
+        body.mass.center = [0.0; 3];
+        for shape in &mut body.shapes {
+            shape.place.at = less(shape.place.at, by);
+        }
+    }
 }
 
 impl Reader<'_> {
@@ -404,6 +433,9 @@ impl Reader<'_> {
             force: breaks[0].map_or(f64::INFINITY, |most| most * force),
             torque: breaks[1].map_or(f64::INFINITY, |most| most * torque),
         });
+        if applies(&prim, names::JOINT_EQUALITY)? {
+            self.warn(prim.path(), format!("{} is not read; use {}", names::JOINT_EQUALITY, names::FOLLOWS));
+        }
         let follows = if moves { targets(&prim, names::FOLLOWS)?.into_iter().next() } else { None };
         Ok(Some(Written { prim, kind, from, to, sides, ours, limits, drive, friction, breaks, follows }))
     }
@@ -459,6 +491,10 @@ impl Reader<'_> {
         }
         for (index, part) in parts.iter().enumerate() {
             let path = Path::new(&part.name).map_err(failed)?;
+            // A tendon is drawn so that it can be seen. The solver has its own, which weighs nothing and touches nothing.
+            if usd::is_tendon(&self.stage.prim(path.clone()).map_err(failed)?)? {
+                continue;
+            }
             let body = match (self.owner(&path), loose) {
                 (Some(body), _) | (None, Some(body)) => body,
                 (None, None) => {
@@ -511,7 +547,7 @@ impl Reader<'_> {
                 continue;
             }
             let name = prim.path().to_string();
-            self.world.bodies[body].shapes.push(Shape { name, form, place, material });
+            self.world.bodies[body].shapes.push(Shape { name, form, place, material, sticks: 0.0 });
         }
         self.weigh()
     }
@@ -615,6 +651,8 @@ impl Reader<'_> {
                 mass = Mass::ball(ALMOST_NOTHING);
             }
             self.world.bodies[index].mass = mass;
+            let sticks = positive(&prim, names::STICKINESS)?.unwrap_or(0.0) * kilogram * self.units.metre;
+            self.world.bodies[index].shapes.iter_mut().for_each(|shape| shape.sticks = sticks);
         }
         Ok(())
     }
@@ -624,18 +662,24 @@ impl Reader<'_> {
         let bound = MaterialBindingAPI::from_prim_unchecked(prim.clone()).bound_material("physics", true).map_err(failed)?;
         let Some(bound) = bound else { return Ok(ASSUMED) };
         let material = self.stage.prim(bound.path().clone()).map_err(failed)?;
+        // The row of the table that it names, for what the file does not state itself.
+        let row = match value(&material, names::MATERIAL)? {
+            Some(Value::Token(id)) => materials::material(id.as_str()),
+            Some(Value::String(id)) => materials::material(id.as_str()),
+            _ => None,
+        };
         let read = |name: &str| number(&material, name).map(|value| value.filter(|value| *value >= 0.0));
-        let density = read(names::DENSITY)?.filter(|density| *density > 0.0);
+        let density = read(names::DENSITY)?.filter(|density| *density > 0.0).map(|density| density * self.units.density());
         let friction = read(names::FRICTION)?.or(read(names::STATIC_FRICTION)?);
         let bounce = read(names::BOUNCE)?;
-        let says = density.is_some() || friction.is_some() || bounce.is_some();
+        let says = row.is_some() || density.or(friction).or(bounce).is_some();
         Ok(MaterialValues {
             name: says.then(|| material.path().to_string()),
-            density: density.map_or(ASSUMED.density, |density| density * self.units.density()),
-            friction: friction.unwrap_or(ASSUMED.friction),
-            spin: read(names::SPIN_FRICTION)?,
-            roll: read(names::ROLL_FRICTION)?,
-            bounce: bounce.unwrap_or(ASSUMED.bounce).min(1.0),
+            density: density.or(row.map(|row| row.density)).unwrap_or(ASSUMED.density),
+            friction: friction.or(row.map(|row| row.friction)).unwrap_or(ASSUMED.friction),
+            spin: read(names::SPIN_FRICTION)?.map(|length| length * self.units.metre),
+            roll: read(names::ROLL_FRICTION)?.map(|length| length * self.units.metre),
+            bounce: bounce.or(row.map(|row| row.bounce)).unwrap_or(ASSUMED.bounce).min(1.0),
         })
     }
 
@@ -674,7 +718,6 @@ impl Reader<'_> {
                 ties.push(index);
             }
         }
-        let mut known = HashMap::new();
         for body in 0..self.world.bodies.len() {
             let Some(link) = tree[body + 1].filter(|link| link.joint != HELD) else { continue };
             let joint = &written[link.joint];
@@ -685,7 +728,7 @@ impl Reader<'_> {
                 WrittenKind::Ball => Motion::Ball { cone: joint.limits.map(|[_, most]| most) },
                 WrittenKind::Holds | WrittenKind::Distance => Motion::Hold,
             };
-            known.insert(joint.prim.path().clone(), self.world.joints.len());
+            self.joints.insert(joint.prim.path().clone(), self.world.joints.len());
             let position = self.position(&written, link.joint, 0)?;
             if joint.kind == WrittenKind::Slides && joint.breaks.is_some() {
                 self.warn(joint.prim.path(), "a joint that slides cannot break");
@@ -710,7 +753,7 @@ impl Reader<'_> {
         for joint in &written {
             let Some(leader) = &joint.follows else { continue };
             let path = joint.prim.path();
-            let (Some(own), Some(leader)) = (known.get(path).copied(), known.get(leader).copied()) else {
+            let (Some(own), Some(leader)) = (self.joints.get(path).copied(), self.joints.get(leader).copied()) else {
                 self.warn(path, "it cannot follow a joint that is not there or closes a loop");
                 continue;
             };
@@ -868,12 +911,7 @@ impl Reader<'_> {
     fn ground(&mut self) {
         let mut stands: Vec<bool> = self.world.bodies.iter().map(|body| body.kind == Kind::Fixed).collect();
         let mut held: Vec<Pair> = self.world.joints.iter().map(|joint| [joint.carrier, Some(joint.body)]).collect();
-        held.extend(self.world.ties.iter().filter_map(|tie| match tie.hold {
-            Hold::Meet { bodies, .. } | Hold::Hinge { bodies, .. } | Hold::Weld { bodies, .. } | Hold::Reach { bodies, .. } => {
-                Some(bodies)
-            }
-            Hold::Follow { .. } => None,
-        }));
+        held.extend(self.world.ties.iter().filter_map(|tie| tie.hold.bodies()));
         for _ in 0..held.len() {
             for pair in &held {
                 let is_held = pair.iter().any(|body| body.is_none_or(|body| stands[body]));
@@ -883,13 +921,18 @@ impl Reader<'_> {
         let is_plane = |shape: &Shape| matches!(shape.form, Form::Plane);
         let has_ground = self.world.bodies.iter().any(|body| body.shapes.iter().any(is_plane));
         if !has_ground && stands.contains(&false) {
-            self.world.floor = self.world.bodies.iter().filter_map(lowest).reduce(f64::min);
+            self.world.floor = floor(&self.world);
         }
     }
 }
 
 fn applies(prim: &Prim, schema: &str) -> Result<bool, EngineError> {
     Ok(prim.authored_api_schemas().map_err(failed)?.iter().any(|name| name == schema))
+}
+
+/// The height that the lowest of the bodies reaches down to.
+pub(crate) fn floor(world: &World) -> Option<f64> {
+    world.bodies.iter().filter_map(lowest).reduce(f64::min)
 }
 
 /// How deep a body reaches.
@@ -964,7 +1007,7 @@ impl Surfaces {
         };
         let (surface, solid) = made?;
         let place = body.inverse().after(&place);
-        let shape = Shape { name: part.name.to_string(), form: Form::Mesh(surface), place, material };
+        let shape = Shape { name: part.name.to_string(), form: Form::Mesh(surface), place, material, sticks: 0.0 };
         Some((shape, solid.placed(&place)))
     }
 }

@@ -1,0 +1,16 @@
+{
+  "study": 1,
+  "name": "Damp from a pipe",
+  "kind": "equation",
+  "law": [
+    [0.0002, 0, 0],
+    [0, 0.0002, 0],
+    [0, 0, 0.002]
+  ],
+  "held": [
+    { "how": "value", "on": { "side": "top" }, "amount": 0 },
+    { "how": "value", "on": { "side": "bottom" }, "amount": 0 }
+  ],
+  "loads": { "pipe": { "what": "source", "on": { "near": [0, 0, 40], "within": 6 }, "amount": 0.5 } },
+  "expect": { "highest": { "below": 3 } }
+}

@@ -131,3 +131,42 @@ pub fn next(change: f64, allowed: f64, stretch: u32, fewest: u32, most: u32) -> 
         Next::More
     }
 }
+
+/// Air that rises from warm parts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Warm {
+    /// How hard warmth drives the air, against how hard it is held: the Rayleigh number of the longest warm part, rounded up.
+    pub rayleigh: u32,
+    /// Speed in thousandths of the speed of sound, rounded up.
+    pub mach: u32,
+    /// The narrowest gap, in thousandths of the part, rounded down.
+    pub gap: u32,
+    /// How many cubes there may be in the space of one block as wide as the part.
+    pub block: u32,
+}
+
+/// Cubes across the narrowest gap.
+pub const GAP: u32 = 6;
+
+/// The warm layer gets thinner as the fourth root of the Rayleigh number. One cube for each unit of that root brings the heat
+/// that a ball gives off within a twentieth of what is measured; with 0.7 it was 7% off.
+pub fn layered(rayleigh: u32, across: u32) -> bool {
+    let square = u64::from(across) * u64::from(across);
+    square * square >= u64::from(rayleigh)
+}
+
+pub fn fine_warm(ask: Warm, across: u32) -> bool {
+    across >= SHAPELY && layered(ask.rayleigh, across) && u64::from(across) * u64::from(ask.gap) >= 1000 * u64::from(GAP)
+}
+
+/// The coarsest grid that is fine enough. A coarser one is refused, because how wrong it is has not been measured.
+pub fn warm(ask: Warm) -> Result<u32, Refused> {
+    if ask.mach > SQUEEZED {
+        return Err(Refused::Squeezed);
+    }
+    let mut across = SHAPELY;
+    while across <= MOST && !fine_warm(ask, across) {
+        across += 4;
+    }
+    if across <= MOST && fits(across, ask.block) { Ok(across) } else { Err(Refused::TooLarge) }
+}

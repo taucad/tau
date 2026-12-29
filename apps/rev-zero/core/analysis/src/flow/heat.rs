@@ -1,7 +1,7 @@
 //! Warmth that the flow carries, and that lifts it. Seven ways out of a cube are enough for one number.
 
 use super::rules::{Source, WAYS, opposite, source};
-use super::{Flow, Side, sums};
+use super::{Flow, Side};
 use rayon::prelude::*;
 
 /// What a wall or a part does to the air at it. Warmth counts from the air outside.
@@ -40,6 +40,14 @@ pub struct Heat {
 
 const REST: f32 = 0.25;
 const SHARE: f32 = 0.125;
+
+/// Nothing, where next to nothing is left. Numbers that small cost a processor many times as much as others, and the cool air
+/// before a warm part is full of them.
+#[inline(always)]
+fn some(x: f32) -> f32 {
+    const LITTLE: f32 = 1e-18;
+    (x + LITTLE) - LITTLE
+}
 
 impl Heat {
     /// `spread` is how fast warmth spreads by itself, in cubes squared a step. `at` says what is at a side or a part.
@@ -101,6 +109,22 @@ impl Heat {
         }
     }
 
+    /// How warm the surface of each part is: the mean, and the hottest place. A wall half way between two cubes is as warm as
+    /// what goes there and what comes back from it together.
+    pub fn felt(&self) -> Vec<[f64; 2]> {
+        let row = self.rows.len() - 1;
+        let nx = self.warm.len() / row;
+        let mut all = vec![(0.0, 0.0, 0.0f64); self.gave.len().saturating_sub(6)];
+        for l in &self.links {
+            let (c, way) = (l.cube as usize, l.way as usize);
+            let Some(all) = (l.whose as usize).checked_sub(6).and_then(|p| all.get_mut(p)) else { continue };
+            let gone = self.now[(c / nx * 7 + opposite(way)) * nx + c % nx];
+            let warm = f64::from((gone + l.add + l.keep * gone) / (2.0 * SHARE));
+            *all = (all.0 + warm, all.1 + 1.0, all.2.max(warm));
+        }
+        all.into_iter().map(|(sum, count, most)| [if count > 0.0 { sum / count } else { 0.0 }, most]).collect()
+    }
+
     pub fn step(&mut self, flow: &Flow) {
         let [nx, ny, nz] = flow.size;
         let (now, odd) = (&self.now, self.odd);
@@ -137,25 +161,28 @@ impl Heat {
                         *g += (back - gone) as f64;
                     }
                 }
+                // Row by row and way by way, so that the compiler does many cubes at once.
+                let (dense, moves) = flow.row(row);
+                warm.fill(0.0);
+                for from in out.chunks(nx) {
+                    warm.iter_mut().zip(from).for_each(|(t, f)| *t += f);
+                }
+                let free = &flow.free[row * nx..][..nx];
+                let (rest, ways) = out.split_at_mut(nx);
                 for i in 0..nx {
-                    let p = [i, j, k];
-                    if !flow.is_free(p) {
-                        (0..7).for_each(|q| out[q * nx + i] = 0.0);
-                        continue;
-                    }
-                    let t: f32 = (0..7).map(|q| out[q * nx + i]).sum();
-                    warm[i] = t;
-                    let (r, m) = sums(&flow.load(&flow.now, p));
-                    out[i] -= even * (out[i] - REST * t);
-                    for (a, m) in m.iter().enumerate() {
-                        let q = 1 + 2 * a;
-                        let (f, g) = (out[q * nx + i], out[(q + 1) * nx + i]);
+                    rest[i] = some(rest[i] - even * (rest[i] - REST * warm[i])) * free[i];
+                }
+                for (pair, m) in ways.chunks_mut(2 * nx).zip(&moves) {
+                    let (there, back) = pair.split_at_mut(nx);
+                    for i in 0..nx {
+                        let (f, g, t) = (there[i], back[i], warm[i]);
                         let s = even * (0.5 * (f + g) - SHARE * t);
-                        let d = odd * (0.5 * (f - g) - 0.5 * t * m / (1.0 + r));
-                        out[q * nx + i] = f - s - d;
-                        out[(q + 1) * nx + i] = g - s + d;
+                        let d = odd * (0.5 * (f - g) - 0.5 * t * m[i] / (1.0 + dense[i]));
+                        there[i] = some(f - s - d) * free[i];
+                        back[i] = some(g - s + d) * free[i];
                     }
                 }
+                warm.iter_mut().zip(free).for_each(|(t, free)| *t *= free);
                 gave
             })
             .reduce(

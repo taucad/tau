@@ -36,7 +36,14 @@ The two fast rows rest on one shape each. A box in the wind came out 3 to 12% be
 
 ## D394: Warm air is a second, smaller lattice
 
-Seven numbers in a cube carry the warmth, the flow takes them along, and they lift the flow. A wall or a part is kept at a temperature, gives a number of watts, or lets nothing through. For now it works for a box with walls; a lamp with vents comes next.
+Seven numbers in a cube carry the warmth, the flow takes them along, and they lift the flow. A wall or a part is kept at a temperature, gives a number of watts, or lets nothing through.
+
+**Warm parts in still air** (`Rising`): each part gives watts, is held warm, or lets nothing through, and the answer is how warm its surface gets, on the mean and at the hottest place. The box is open on all sides, so air comes in from below and leaves above.
+
+- The grid needs one cube along the part for each unit of the fourth root of the Rayleigh number, at least 16, and 6 across the narrowest gap. A ball between Rayleigh numbers of 8,000 and 830,000 then gave off heat within 4% of the measured curve. A coarser grid is refused, and so is a wall thinner than a cube.
+- Nothing counts as settled while the air in the box still takes up more than 2% of the heat. A shade without vents never settles, and the answer says so.
+- **Left out: heat that parts radiate, and heat that goes through a shade.** Both cool a lamp. What it radiates may be as much as half of its heat, by a rough sum. So the answer is too hot, which is the careful side, and has to say so where it is shown.
+- Air is taken as it is at 20 °C. No lamp with vents has been compared with a measured one.
 
 ## D395: What is proved, and what is compared
 
@@ -44,10 +51,10 @@ Seven numbers in a cube carry the warmth, the flow takes them along, and they li
 | --- | --- |
 | What a cube sends off arrives exactly once, for every size of box and whatever stands at its sides | Kani, `core/proofs/src/flow_proofs.rs`, on the source that ships |
 | A collision loses no mass, no momentum and no stress, in whole numbers. The solver runs the same code in single precision | The same |
-| No grid is larger than allowed or finer than needed, nothing near the speed of sound gets an answer, nothing that is no number counts as settled, and what an answer rests on was worked out in single precision | The same |
+| No grid is larger than allowed or finer than needed, warm layers and vents get the cubes they need, nothing near the speed of sound gets an answer, nothing that is no number counts as settled, and what an answer rests on was worked out in single precision | The same |
 | What pushed on the part is what the air lost | Every answer counts the air by itself and says what is unaccounted for: 0.2 to 0.3% of the drag so far |
-| A pipe, oil through a tube, a post, whirls behind it, a ball, a box in the wind, a warm room | `core/analysis/examples/flow.rs`, which CI runs. Each has a band |
+| A pipe, oil through a tube, a post, whirls behind it, a ball, a box in the wind, a warm room, a warm ball | `core/analysis/examples/flow.rs`, which CI runs. Each has a band |
 
 How near a flow on a grid is to the true one is not proved, and no text may say so.
 
-**Not there yet:** the graphics processor, fast flow through a duct, the ground under a car, a finer grid only near the part, water with a surface, propellers.
+**Not there yet:** the graphics processor, radiated heat, fast flow through a duct, the ground under a car, a finer grid only near the part, water with a surface, propellers.

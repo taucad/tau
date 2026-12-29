@@ -1,6 +1,6 @@
 use crate::any_below;
 use crate::flow::exchange::{Number, Sums, arrives, leaves};
-use crate::flow::plan::{self, Ask, Choice, Kind, Next, Refused};
+use crate::flow::plan::{self, Ask, Choice, Kind, Next, Refused, Warm};
 use crate::flow::rules::{Side, Source, WAYS, mirrored, opposite, source};
 
 /// Every way has one opposite and one image in each mirror, and both lead back.
@@ -178,4 +178,22 @@ fn what_counts_is_exact() {
     }
     let counted: u32 = kani::any();
     assert!(plan::exact(Kind::Fast, counted, fewest) == (counted >= 1));
+}
+
+/// Rising air gets an answer only on a grid that fits, that shows the warm layer and every gap, and that could not be coarser.
+#[kani::proof]
+#[kani::unwind(63)]
+fn a_warm_grid_keeps_its_promises() {
+    let ask = Warm { rayleigh: kani::any(), mach: kani::any(), gap: kani::any(), block: kani::any() };
+    match plan::warm(ask) {
+        Ok(across) => {
+            assert!(ask.mach <= plan::SQUEEZED);
+            assert!(across >= 16 && across <= plan::MOST);
+            assert!(plan::fits(across, ask.block));
+            assert!(plan::layered(ask.rayleigh, across));
+            assert!(plan::fine_warm(ask, across) && !plan::fine_warm(ask, across - 4));
+        }
+        Err(Refused::Squeezed) => assert!(ask.mach > plan::SQUEEZED),
+        Err(Refused::TooLarge) => assert!(ask.mach <= plan::SQUEEZED),
+    }
 }

@@ -73,7 +73,7 @@ fn long(v: [f64; 3]) -> f64 {
 }
 
 /// The turn that brings `to` along x, by the shorter way.
-fn turned(to: [f64; 3]) -> [[f64; 3]; 3] {
+pub(super) fn turned(to: [f64; 3]) -> [[f64; 3]; 3] {
     let [x, y, z] = to;
     if x < -0.999_999 {
         return [[-1.0, 0.0, 0.0], [0.0, -1.0, 0.0], [0.0, 0.0, 1.0]];
@@ -82,7 +82,7 @@ fn turned(to: [f64; 3]) -> [[f64; 3]; 3] {
     [[x, y, z], [-y, 1.0 - k * y * y, -k * y * z], [-z, -k * y * z, 1.0 - k * z * z]]
 }
 
-fn times(m: &[[f64; 3]; 3], v: [f64; 3]) -> [f64; 3] {
+pub(super) fn times(m: &[[f64; 3]; 3], v: [f64; 3]) -> [f64; 3] {
     m.map(|row| (0..3).map(|a| row[a] * v[a]).sum())
 }
 

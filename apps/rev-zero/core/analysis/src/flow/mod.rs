@@ -1,4 +1,4 @@
-//! Flow round and through parts, by lattice Boltzmann: nineteen speeds, two relaxation times.
+//! Flow round and through parts, by lattice Boltzmann: nineteen speeds, of which only mass, momentum and stress are kept.
 //!
 //! Air or water in a cube is nineteen numbers, one for each way out. A step moves each to the next cube and lets what has
 //! arrived collide. Numbers are kept as the difference from still air, which keeps single precision exact enough.
@@ -13,6 +13,7 @@ mod ends;
 pub mod exchange;
 pub mod heat;
 mod surface;
+mod warm;
 
 use collide::{Lanes, collide};
 pub use ends::End;
@@ -20,6 +21,7 @@ use heat::Heat;
 use rayon::prelude::*;
 pub use duct::{Duct, Ducted, Opening};
 pub use rules::Side;
+pub use warm::{Carrier, Gives, Risen, Rising, STILL_AIR, Warmed};
 pub use stream::{AIR, Batch, Fluid, Stream, Streamed, Streaming, WATER};
 use rules::{SHARE, Source, WAYS, opposite, source};
 
@@ -249,6 +251,24 @@ impl Flow {
     fn load(&self, of: &[f32], p: [usize; 3]) -> [f32; 19] {
         let row = p[1] + self.size[1] * p[2];
         std::array::from_fn(|q| of[(row * 19 + q) * self.size[0] + p[0]])
+    }
+
+    /// Of a row of cubes: density above 1, and how much moves along each axis.
+    fn row(&self, row: usize) -> (Vec<f32>, [Vec<f32>; 3]) {
+        let nx = self.size[0];
+        let mut dense = vec![0.0f32; nx];
+        let mut moves = [0, 1, 2].map(|_| vec![0.0f32; nx]);
+        for (q, from) in self.now[row * 19 * nx..][..19 * nx].chunks(nx).enumerate() {
+            dense.iter_mut().zip(from).for_each(|(d, f)| *d += f);
+            for (m, way) in moves.iter_mut().zip(WAYS[q]) {
+                match way {
+                    1 => m.iter_mut().zip(from).for_each(|(m, f)| *m += f),
+                    -1 => m.iter_mut().zip(from).for_each(|(m, f)| *m -= f),
+                    _ => {}
+                }
+            }
+        }
+        (dense, moves)
     }
 
     /// Density above 1, and speed.

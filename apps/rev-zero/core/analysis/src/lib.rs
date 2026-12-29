@@ -54,6 +54,8 @@ pub enum Refusal {
     /// The flow gets out of the part here, where no opening was named.
     #[error("the channel is open at {0:?}")]
     Leaks([f64; 3]),
+    #[error("a wall is thinner than the cubes")]
+    Thin,
     #[error("stopped")]
     Stopped,
     #[error("the runner failed: {0}")]

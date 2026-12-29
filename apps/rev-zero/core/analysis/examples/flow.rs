@@ -4,7 +4,7 @@
 
 use rev_zero_analysis::{
     Mesh, Refusal, Stop,
-    flow::{AIR, Duct, Flow, Fluid, Opening, Setup, Side, Stream, Streamed, heat::{Heat, Warmth}},
+    flow::{Gives, Rising, STILL_AIR, AIR, Duct, Flow, Fluid, Opening, Setup, Side, Stream, Streamed, heat::{Heat, Warmth}},
 };
 use std::{f64::consts::PI, time::Instant};
 
@@ -272,15 +272,61 @@ fn fast_cube(table: &mut Table) -> Result<(), Refusal> {
     Ok(())
 }
 
+/// A ball of 20 mm, 10 K warmer than the air (Churchill's curve through what was measured).
+fn warm_ball(table: &mut Table) -> Result<(), Refusal> {
+    let (part, width, kelvins) = (ball(0.02), 0.02, 10.0);
+    let r = Rising { parts: &[(&part, Gives::Warmer(kelvins))], air: STILL_AIR, up: [0.0, 0.0, 1.0], gap: None, cubes: 1 << 20 }
+        .run(&Stop::default())?;
+    println!("  the warm ball: Rayleigh number {:.0}, {} cubes across, {} steps, settled {}", r.rayleigh, r.across, r.steps, r.settled);
+    let known = 2.0 + 0.589 * r.rayleigh.powf(0.25) / (1.0 + (0.469f64 / 0.7145).powf(9.0 / 16.0)).powf(4.0 / 9.0);
+    let got = r.parts[0].watts / (PI * width * kelvins * STILL_AIR.conducts);
+    table.row("a warm ball in still air: heat it gives off", got, known, 0.05);
+    Ok(())
+}
+
+fn slab(low: [f64; 3], high: [f64; 3]) -> Mesh {
+    let mut slab = cube(1.0);
+    for p in &mut slab.points {
+        *p = std::array::from_fn(|a| low[a] + p[a] * (high[a] - low[a]));
+    }
+    slab
+}
+
+/// A lamp of 0.3 W in a shade with a vent of 12 mm below and above. Nobody measured it; it only shows what comes out.
+fn lamp(_: &mut Table) -> Result<(), Refusal> {
+    let (bulb, [r, i, v, z]) = (ball(0.02), [0.019, 0.016, 0.006, 0.022]);
+    let mut shade = vec![
+        slab([-r, -r, -z], [-i, r, z]),
+        slab([i, -r, -z], [r, r, z]),
+        slab([-i, -r, -z], [i, -i, z]),
+        slab([-i, i, -z], [i, r, z]),
+    ];
+    for [low, high] in [[-z, -z + 0.003], [z - 0.003, z]] {
+        shade.extend([slab([-i, -i, low], [-v, i, high]), slab([v, -i, low], [i, i, high])]);
+    }
+    let mut parts = vec![(&bulb, Gives::Watts(0.3))];
+    parts.extend(shade.iter().map(|w| (w, Gives::Nothing)));
+    let r = Rising { parts: &parts, air: STILL_AIR, up: [0.0, 0.0, 1.0], gap: Some(0.012), cubes: 1 << 20 }.run(&Stop::default())?;
+    println!(
+        "  a lamp with vents: the bulb is {:.0} K warmer than the air, {:.0} K at its hottest; {} steps, settled {}",
+        r.parts[0].mean, r.parts[0].hottest, r.steps, r.settled
+    );
+    Ok(())
+}
+
 /// What it must not answer.
 fn refused(table: &mut Table) {
     let part = cube(0.1);
     let ask = |speed: f64, cubes: u64| {
         Stream { part: &part, fluid: AIR, speed: [speed, 0.0, 0.0], sharp: true, cubes }.run(&Stop::default()).err()
     };
+    let warm = |cubes: u64| {
+        Rising { parts: &[(&part, Gives::Warmer(10.0))], air: STILL_AIR, up: [0.0, 0.0, 1.0], gap: None, cubes }.run(&Stop::default()).err()
+    };
     for (what, got, want) in [
         ("a wind of 200 m/s", ask(200.0, 1 << 22), Refusal::TooFast),
         ("a box of cubes that is too small", ask(15.0, 1000), Refusal::TooLarge),
+        ("a warm part in too few cubes", warm(1000), Refusal::TooLarge),
         ("no wind", ask(0.0, 1 << 22), Refusal::Unusable("the speed")),
     ] {
         let held = got.as_ref() == Some(&want);
@@ -295,7 +341,7 @@ fn main() -> Result<(), Refusal> {
     let mut table = Table { missed: 0 };
     println!("{:<58} {:>9} {:>9} {:>8}", "", "got", "known", "off");
     type Case = fn(&mut Table) -> Result<(), Refusal>;
-    let cases: [(&str, Case); 8] = [
+    let cases: [(&str, Case); 9] = [
         ("pipe", |t| {
             pipe(t);
             Ok(())
@@ -314,6 +360,7 @@ fn main() -> Result<(), Refusal> {
         }),
         ("duct", duct),
         ("ball", slow_ball),
+        ("warm", warm_ball),
         ("box", fast_cube),
         ("refused", |t| {
             refused(t);
@@ -326,6 +373,10 @@ fn main() -> Result<(), Refusal> {
             case(&mut table)?;
             println!("  {:.1} s", start.elapsed().as_secs_f64());
         }
+    }
+    // Half a minute, and nothing to compare it with, so only when asked for.
+    if names.iter().any(|n| n == "lamp") {
+        lamp(&mut table)?;
     }
     if table.missed > 0 {
         eprintln!("{} outside their band", table.missed);

@@ -84,7 +84,6 @@ struct Talk<Now: View>: View {
         ends.isTaken = false
         ends.isSent = true
         ends.isFollowed = false
-        ends.again?.cancel()
         defer { ends.isSent = false }
         withAnimation(isShown ? Theme.quick : nil) { list.scrollTo(part, anchor: .top) }
         // When something new comes in at the same moment, the list stays at its end instead. And how far a part is that was
@@ -122,7 +121,6 @@ struct Talk<Now: View>: View {
         let isResized = before.height != stand.height || before.room != stand.room || before.top != stand.top
         let isUp = ends.isSent || goesUp(step: step, drawn: went, isHeld: isHeld, resized: isResized)
         ends.isFollowed = followsEnd(followed: ends.isFollowed, below: Int32(below), up: isUp)
-        if isResized { ends.tries = 0 }
         ends.stand = stand
         follow(in: list)
     }
@@ -135,18 +133,23 @@ struct Talk<Now: View>: View {
         #endif
     }
 
-    /// Brings the list to its end if it belongs there. While it is laid out it may ignore that without a word, so a moment later this
-    /// looks again: some times for each size, because a list that will not go there is not sent for ever.
-    private func follow(in list: ScrollViewProxy) {
-        ends.again?.cancel()
-        guard ends.tries < 10, let stand = ends.stand else { return }
+    private var belongsAtEnd: Bool {
+        guard let stand = ends.stand else { return false }
         let below = Int32(min(max(stand.below, -1_000_000), 1_000_000))
-        guard goesToEnd(follows: ends.isFollowed, below: below, isHeld: isHeld, canGoUp: stand.place > 1 - stand.top) else { return }
-        ends.tries += 1
-        list.scrollTo(TalkEnd.end, anchor: .bottom)
-        ends.again = Task {
-            try? await Task.sleep(for: .milliseconds(100))
-            if !Task.isCancelled { follow(in: list) }
+        return goesToEnd(follows: ends.isFollowed, below: below, isHeld: isHeld, canGoUp: stand.place > 1 - stand.top)
+    }
+
+    /// Brings the list to its end if it belongs there. Never from inside the layout that told so: there the list may ignore it,
+    /// or find another height, tell that, be sent again, and never get to draw. So it is sent after it, with a rest between, and
+    /// not for ever if it will not go there.
+    private func follow(in list: ScrollViewProxy) {
+        guard ends.way == nil, belongsAtEnd else { return }
+        ends.way = Task {
+            for _ in 0..<20 where belongsAtEnd {
+                list.scrollTo(TalkEnd.end, anchor: .bottom)
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+            ends.way = nil
         }
     }
 
@@ -273,11 +276,10 @@ private final class Ends {
     var isMoving = false
     /// The person is at the end, and stays there when more is said.
     var isFollowed = true
-    /// How often the list was brought to its end since its size last changed.
-    var tries = 0
-    /// Where the list stands, and the next look at whether that is its end.
+    /// Where the list stands.
     var stand: Stand?
-    var again: Task<Void, Never>?
+    /// It is being brought to its end.
+    var way: Task<Void, Never>?
     /// The list is on its way to a message, away from its end.
     var isSent = false
     /// A finger has taken hold of the list since it was last sent somewhere.

@@ -76,6 +76,7 @@ fn main() -> Result<(), Error> {
                 let found = engine.inspect(text.clone(), set.clone(), None)?;
                 println!("{}", found.summary);
                 found.findings.iter().for_each(|f| println!("  {:?}: {}", f.weight, f.text));
+                found.printing.iter().for_each(|text| println!("  Printing: {text}"));
             }
             if trials {
                 let controls = engine.controls(text.clone(), Vec::new()).unwrap_or_default();

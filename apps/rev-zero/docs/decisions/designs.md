@@ -49,3 +49,14 @@ A workshop that cuts sheet asks for two files: the bent part as STEP, and the fl
 It is the form of DXF from AutoCAD 12, because every program reads that. It is in millimetres, and leaves words in other alphabets as codes. The writer is `core/replicad/js/flat.js`, beside the script that knows the model's shapes. An assembly has no such file yet, as it has no STEP file.
 
 Two examples show what the designs of D257 ask for: a control box of two bent sheets, and a dive light that is turned, sealed and screwed together.
+
+## D291: A model for printing is measured for what a printer cannot make
+
+The rules for 3D printing ask for undersides of 45 degrees or steeper and a flat side on the bed. Whether a model keeps to them was left to a look at its picture, where an underside is what one sees least. Now each check of a model that is designed for printing also names:
+
+- undersides flatter than 45 degrees with nothing below them. One that is held on opposite sides, as the roof of an opening is, may span 10 mm. One that hangs out may do so by 1.5 mm, which lets the foot of a 2 mm rounding pass;
+- bodies that lie on the bed with less than a twentieth of the box around them, or 400 mm² for large ones. Those come loose.
+
+At most five are named, the largest first, with where they are. They are for the assistant, which is told to correct them. They do not hold its answer back and the person does not see them, because somebody may want supports, and because a model that is shown put together is not printed as it stands. Each body is judged as it stands.
+
+The two limits are in `design.rs`. Proofs hold that making an underside narrower, holding it on a second side or giving a body a larger foot never brings a new complaint. Walls that are too thin are not measured yet.

@@ -35,3 +35,20 @@ pub fn making_for(design: Design, likely: Making) -> Making {
 pub fn design_suits(design: Design, made: Making) -> bool {
     design != Design::SheetMetal || made != Making::Solids
 }
+
+/// The widest underside that plastic spans between two sides without sagging much, in millimetres.
+pub const BRIDGE: f64 = 10.0;
+/// The furthest that it hangs out with one side held. The foot of a rounding of 2 mm does.
+pub const LEDGE: f64 = 1.5;
+
+/// Whether an underside flatter than 45 degrees comes out without supports. `wide` is in millimetres, and `is_bridge`
+/// says that it is held on opposite sides.
+pub fn prints_unheld(wide: f64, is_bridge: bool) -> bool {
+    wide <= if is_bridge { BRIDGE } else { LEDGE }
+}
+
+/// Whether a body with this much of its underside on the bed stays there while it prints. Both are in whole square
+/// millimetres; `foot` is the box around it, seen from above.
+pub fn sticks_to_bed(contact: u32, foot: u32) -> bool {
+    contact >= (foot / 20).min(400)
+}

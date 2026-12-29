@@ -825,7 +825,7 @@ extension AppModel {
         guard !result.failed, !document.isEmpty else { return result }
         do {
             let expected = work.expected(at: document.revision)
-            result.text += "\n" + (try await document.engine.inspect(source: document.source, overrides: document.overrideList, expected: expected)).report
+            result.text += "\n" + (try await document.engine.inspect(source: document.source, overrides: document.overrideList, expected: expected)).report(for: design(in: document))
             if (document.scene?.build.milliseconds ?? 0) >= Self.slowBuild {
                 result.text += "\nNOT CHECKED: it builds too slowly to try its sliders at both ends."
             }

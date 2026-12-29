@@ -328,4 +328,54 @@ inductive LinkAnswer where
 def openLink (allowed hashMatches : Bool) : LinkAnswer :=
   if !allowed then .notAllowed else if !hashMatches then .notWhatItNames else .open
 
+/-!
+## Artifacts: files of one version, shown to others
+
+An artifact names a version of the project and a file or folder in it. It is kept in the manifest, so every
+change to it is a conditional write like a push. Only members see a new one. Its link carries a random key.
+-/
+
+structure ArtifactFacts where
+  /-- The number the request names is the present one. For a new artifact: none was named. -/
+  expected : Bool
+  /-- A branch that nobody can remove leads to the version, so its files stay. -/
+  lasting : Bool
+  isNew : Bool
+  /-- How many artifacts the project has. -/
+  held : Nat
+  heldLimit : Nat
+  files : Nat
+  fileLimit : Nat
+  bytes : Nat
+  byteLimit : Nat
+  /-- One of the files is only a pointer to a large file kept elsewhere. -/
+  elsewhere : Bool
+  deriving DecidableEq, Repr
+
+inductive ArtifactVerdict where
+  | accept | stale | unsaved | empty | tooMany | tooLarge | elsewhere | full
+  deriving DecidableEq, Repr
+
+def admitArtifact (f : ArtifactFacts) : ArtifactVerdict :=
+  if !f.expected then .stale
+  else if !f.lasting then .unsaved
+  else if f.files == 0 then .empty
+  else if f.fileLimit < f.files then .tooMany
+  else if f.byteLimit < f.bytes then .tooLarge
+  else if f.elsewhere then .elsewhere
+  else if f.isNew && f.heldLimit ≤ f.held then .full
+  else .accept
+
+/-- What becomes of a link's key when somebody turns sharing on or off. -/
+inductive KeyChange where
+  | keep | make | drop
+  deriving DecidableEq, Repr
+
+/-- A key that was dropped is never taken up again: sharing once more makes a new one. -/
+def changeKey (share shared : Bool) : KeyChange :=
+  if share then if shared then .keep else .make else .drop
+
+/-- Who sees an artifact: whoever may read the project, and while it is shared whoever has the key it has now. -/
+def showArtifact (member shared keyMatches : Bool) : Bool := member || shared && keyMatches
+
 end GitRules

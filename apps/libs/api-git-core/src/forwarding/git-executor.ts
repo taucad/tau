@@ -1,6 +1,7 @@
 import type { Readable } from 'node:stream';
+import { NotImplementedException } from '@nestjs/common';
 import type { AdvertisementDialect } from '#advertisement.js';
-import type { StorageGrantFacts } from '#forwarding/contract/grant.js';
+import type { ArtifactFileOperation, ArtifactOperation, StorageGrantFacts } from '#forwarding/contract/grant.js';
 
 /**
  * Where tau-api's git requests execute (DC1): tau-storage, behind a signed
@@ -81,6 +82,15 @@ export type GitExecutor = {
   versionName(facts: GrantFacts, commit: string): Promise<string>;
 
   /**
+   * Asks for or changes a project's artifacts: files of one version that a link can show to others. Only tau-git has
+   * them; anything else answers `501 ARTIFACTS_UNAVAILABLE`.
+   */
+  artifact(facts: GrantFacts, operation: ArtifactOperation, question: ArtifactQuestion): Promise<unknown>;
+
+  /** The bytes of one file of an artifact. */
+  artifactFile(facts: GrantFacts, operation: ArtifactFileOperation, question: ArtifactQuestion): Promise<ArtifactFile>;
+
+  /**
    * A project deletion's fence (D10, NI12): the tombstone manifest, committed
    * by tau-storage so no repository write is reachable from tau-api's image.
    * Idempotent: an already tombstoned repository answers its tombstone.
@@ -111,6 +121,23 @@ export type GitReadRequest = {
 
 /** The version a link names, and the project's folder in it; `''` is the repository's root. */
 export type GitVersionQuestion = { readonly name: string; readonly folder: string };
+
+/** What a request about artifacts says, in the words of `apps/git-server/src/artifact.rs`. */
+export type ArtifactQuestion = Readonly<Record<string, string | number | boolean | undefined>>;
+
+/** One file of an artifact as tau-git sends it. */
+export type ArtifactFile = {
+  readonly bytes: Uint8Array<ArrayBuffer>;
+  readonly contentType: string;
+  readonly etag: string;
+};
+
+/** The answer of everything that is not tau-git. Saving goes on without artifacts. */
+export const artifactsUnavailable = (): NotImplementedException =>
+  new NotImplementedException({
+    code: 'ARTIFACTS_UNAVAILABLE',
+    message: 'Artifacts are not available here yet.',
+  });
 
 /** What a tombstone commit reports: the moments the purge is scheduled from. */
 export type StorageTombstone = {

@@ -38,3 +38,12 @@ pub const REPACKED_BYTES: usize = 32 << 20;
 pub const QUESTION_BYTES: u64 = 64 << 10;
 /// What a version sent for a link may take unpacked. Rev0 takes no more.
 pub const VERSION_BYTES: usize = 50_000_000;
+
+/// The artifacts of one project. They travel in the manifest, so everyone who reads it pays for them.
+pub const ARTIFACTS: u64 = 100;
+/// The files of one artifact, and what they take together.
+pub const ARTIFACT_FILES: u64 = 200;
+pub const ARTIFACT_BYTES: u64 = 50 * MB;
+/// Bytes of its title and of its path.
+pub const ARTIFACT_TITLE: usize = 200;
+pub const ARTIFACT_PATH: usize = 1024;

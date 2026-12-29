@@ -112,6 +112,9 @@ import { gitCallerIdSchema } from '@taucad/api-git-core/git-ids';
 /** The caller a derived-state repair is made as: nobody's account, and nobody's hydrate budget. */
 const derivedStateCaller = gitCallerIdSchema.parse('system:derived-state');
 
+/** Somebody who opens an artifact's link: nobody's account. */
+const artifactVisitor = gitCallerIdSchema.parse('system:artifact-visitor');
+
 /** How the API checks receipts: tau-storage's verification keys and the applied-receipt ledger. */
 export type ReceiptVerification = {
   readonly keys: VerificationKeys;
@@ -750,6 +753,62 @@ export class GitRepositoryService implements PublicationRepositoryLeases {
    */
   public async nameVersion(access: GitAccess, commit: string): Promise<string> {
     return this.askStorage(access, async (facts) => this.executor.versionName(facts, commit));
+  }
+
+  /**
+   * Runs one request about a project's artifacts on tau-git.
+   *
+   * It spends no hydrate budget, because the caller has taken it from the artifacts' own. A change is recorded as a
+   * push is: tau-git sends its receipt.
+   *
+   * @param access - What `authorize` or {@link visitorAccess} resolved.
+   * @param change - Whether it changes something, and so needs the route past the cache.
+   * @param ask - What to ask.
+   * @returns What tau-git answered.
+   */
+  public async askArtifacts<T>(
+    access: GitAccess,
+    change: boolean,
+    ask: (executor: GitExecutor, facts: GrantFacts) => Promise<T>,
+  ): Promise<T> {
+    const release = change ? await this.admitRpc(access, 'derive') : await this.routes.admit(access.projectId);
+    try {
+      await this.resolveActiveLocator(access);
+      const facts = await this.grantFacts(access, { committedBy: access.callerId, authoritative: change });
+      return await ask(this.executor, facts);
+    } catch (error) {
+      throw refusalFor(error, this.#logger);
+    } finally {
+      release();
+    }
+  }
+
+  /**
+   * What somebody with an artifact's link needs to ask for it, whoever they are.
+   *
+   * It allows nothing by itself: tau-git shows a visitor an artifact that is shared, given its key, and nothing else.
+   * So it must only be passed to {@link askArtifacts}, for an operation that is a visit.
+   *
+   * @param projectId - The project the link names.
+   * @returns Whose repository it is, or nothing when there is no such project.
+   */
+  public async visitorAccess(projectId: ProjectId): Promise<GitAccess | undefined> {
+    const [deletion, [row]] = await this.databaseService.together([
+      async (database) => readProjectDeletion(database, projectId),
+      async (database) =>
+        database.select({ ownerId: project.ownerId }).from(project).where(eq(project.id, projectId)).limit(1),
+    ]);
+    if (deletion !== undefined || row === undefined) {
+      return undefined;
+    }
+    return {
+      projectId,
+      ownerId: userIdSchema.parse(row.ownerId),
+      role: 'read',
+      callerId: artifactVisitor,
+      remainingBytes: 0,
+      storageLimitBytes: 0,
+    };
   }
 
   /**

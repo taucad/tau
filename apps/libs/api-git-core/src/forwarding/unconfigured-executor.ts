@@ -27,6 +27,8 @@ export const unconfiguredExecutor = (metrics?: MetricsService): GitExecutor => {
     endRead: refuse,
     version: refuse,
     versionName: refuse,
+    artifact: refuse,
+    artifactFile: refuse,
     tombstone: refuse,
     dialect: refuse,
     putPreview: refuse,

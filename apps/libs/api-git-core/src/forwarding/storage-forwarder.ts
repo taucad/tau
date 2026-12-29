@@ -20,10 +20,12 @@ import {
   preferInstanceHeader,
   storagePath,
 } from '#forwarding/contract/grant.js';
-import type { StorageOperation } from '#forwarding/contract/grant.js';
+import type { ArtifactFileOperation, ArtifactOperation, StorageOperation } from '#forwarding/contract/grant.js';
 import type { SigningKey } from '#forwarding/contract/keys.js';
 import type { AdvertisementDialect } from '#advertisement.js';
 import type {
+  ArtifactFile,
+  ArtifactQuestion,
   GitExecutor,
   GitReadRequest,
   GitVersionQuestion,
@@ -70,6 +72,15 @@ const idempotentOperations: ReadonlySet<StorageOperation> = new Set([
   'tombstone',
   'version',
   'version-name',
+  /* Publishing names the number it replaces, and sharing or removing twice is the same as once. */
+  'artifact-publish',
+  'artifact-share',
+  'artifact-remove',
+  'artifact-list',
+  'artifact-open',
+  'artifact-file',
+  'artifact-visit',
+  'artifact-visit-file',
 ]);
 
 /** Socket errors that mean a pooled connection had been closed by the other side before this request used it. */
@@ -277,6 +288,33 @@ export class StorageForwarder implements GitExecutor {
     }
     this.#failed('malformed_response');
     throw restarting();
+  }
+
+  public async artifact(facts: GrantFacts, operation: ArtifactOperation, question: ArtifactQuestion): Promise<unknown> {
+    const response = await this.#forward(operation, facts, {
+      bytes: new TextEncoder().encode(JSON.stringify(question)),
+      contentType: 'application/json',
+    });
+    try {
+      return await readJson(response);
+    } catch {
+      this.#failed('malformed_response');
+      throw restarting();
+    }
+  }
+
+  public async artifactFile(
+    facts: GrantFacts,
+    operation: ArtifactFileOperation,
+    question: ArtifactQuestion,
+  ): Promise<ArtifactFile> {
+    const response = await this.#forward(operation, facts, {
+      bytes: new TextEncoder().encode(JSON.stringify(question)),
+      contentType: 'application/json',
+    });
+    const contentType = response.headers['content-type'] ?? 'application/octet-stream';
+    const etag = response.headers.etag ?? '';
+    return { bytes: await readAll(response, gitReadResponseLimitBytes), contentType, etag };
   }
 
   public async tombstone(facts: GrantFacts, request?: { readonly abort?: AbortSignal }): Promise<StorageTombstone> {

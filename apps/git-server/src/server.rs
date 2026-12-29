@@ -12,7 +12,7 @@ use flate2::write::MultiGzDecoder;
 use futures_util::StreamExt;
 use http_body_util::{BodyExt, Full, StreamBody, combinators::UnsyncBoxBody};
 use hyper::body::{Frame, Incoming};
-use hyper::header::{CACHE_CONTROL, CONNECTION, CONTENT_ENCODING, CONTENT_TYPE, HeaderValue};
+use hyper::header::{CACHE_CONTROL, CONNECTION, CONTENT_ENCODING, CONTENT_TYPE, ETAG, HeaderValue};
 use hyper::{Method, Request, Response, StatusCode};
 use std::convert::Infallible;
 use std::io::Write;
@@ -99,6 +99,14 @@ fn operation(path: &str) -> Option<(&str, &'static str)> {
         "version",
         "version-name",
         "settle",
+        "artifact-publish",
+        "artifact-share",
+        "artifact-remove",
+        "artifact-list",
+        "artifact-open",
+        "artifact-file",
+        "artifact-visit",
+        "artifact-visit-file",
     ];
     Some((project, known.into_iter().find(|known| *known == name)?))
 }
@@ -227,6 +235,30 @@ impl Server {
                     return Ok(answer(StatusCode::OK, "application/gzip", service.version(&grant, &body).await?));
                 }
                 Ok(json(&service.version_name(&grant, &body).await?))
+            }
+            _ if operation.starts_with("artifact-") => {
+                let (body, is_over) = self.read(request, limits::QUESTION_BYTES, operation).await?;
+                if is_over {
+                    return Err(Refusal::new(413, "GIT_READ_REFUSED", "The request body is too large."));
+                }
+                // The signed path says whether it is a member who asks or somebody with a link.
+                let is_member = !operation.starts_with("artifact-visit");
+                match operation {
+                    "artifact-publish" => Ok(json(&service.publish_artifact(grant, &body).await?)),
+                    "artifact-share" => Ok(json(&service.share_artifact(grant, &body).await?)),
+                    "artifact-remove" => Ok(json(&service.remove_artifact(grant, &body).await?)),
+                    "artifact-list" => Ok(json(&service.artifacts(&grant).await?)),
+                    "artifact-open" | "artifact-visit" => {
+                        Ok(json(&service.open_artifact(&grant, &body, is_member).await?))
+                    }
+                    _ => {
+                        let file = service.artifact_file(&grant, &body, is_member).await?;
+                        let mut answer = answer(StatusCode::OK, file.kind, file.bytes);
+                        let tag = HeaderValue::from_str(&format!("\"{}\"", file.id)).map_err(Refusal::failed)?;
+                        answer.headers_mut().insert(ETAG, tag);
+                        Ok(answer)
+                    }
+                }
             }
             "remove-ref" => Ok(json(&service.remove_ref(grant).await?)),
             "settle" => Ok(json(&service.settle(grant).await?)),

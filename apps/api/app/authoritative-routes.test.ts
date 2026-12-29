@@ -41,6 +41,9 @@ const cachedReadAllowlist: Readonly<Record<string, string>> = {
   'app/api/git/pushes.controller.ts#GET :projectId/git/pushes': 'Push history read; no signed link',
   'app/api/git/versions.controller.ts#GET :projectId/git/versions': 'One name; no signed link',
   'app/api/git/versions.controller.ts#GET :projectId/git/versions/:name': 'One version read; no signed link',
+  'app/api/git/artifacts.controller.ts#GET ': "The project's artifacts, and what one link shows; no signed link",
+  'app/api/git/artifacts.controller.ts#GET :artifactId': 'One artifact read; no signed link',
+  'app/api/git/artifacts.controller.ts#GET :artifactId/files': "One file's bytes; no signed link",
   'app/api/git/usage.controller.ts#GET :projectId/usage': 'Storage usage read; no signed link',
   'app/api/github/github-gist.controller.ts#GET capability':
     'Reports whether gist sharing is available; the token stays server-side',

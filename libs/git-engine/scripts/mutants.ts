@@ -1,5 +1,5 @@
 /**
- * Puts one mistake at a time into `GitRules.lean` and checks that a proof in `GitProofs.lean` fails. A mistake
+ * Puts one mistake at a time into `GitRules.lean` and checks that a proof fails. A mistake
  * no proof notices is a hole in what is proved.
  *
  * Usage: node libs/git-engine/scripts/mutants.ts
@@ -7,7 +7,7 @@
  * Needs Lean: `node tools/formal/src/cli.ts setup --tools lean`. Takes about four minutes on four cores.
  */
 import { spawn } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { availableParallelism, tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -86,6 +86,15 @@ const mutants: ReadonlyArray<readonly [drift: string, find: string, replace: str
   ],
   ['a link opens without permission', 'if !allowed then .notAllowed else ', ''],
   ['a link opens other content', 'else if !hashMatches then .notWhatItNames else', 'else'],
+  ['an artifact replaces one nobody has seen', 'if !f.expected then .stale\n  else if !f.lasting', 'if !f.lasting'],
+  ['an artifact is of a version that can go', 'else if !f.lasting then .unsaved', 'else if false then .unsaved'],
+  ['an empty artifact', 'else if f.files == 0 then .empty', 'else if false then .empty'],
+  ['an artifact shows a pointer for a file', 'else if f.elsewhere then .elsewhere', 'else if false then .elsewhere'],
+  ['artifacts without end', 'else if f.isNew && f.heldLimit ≤ f.held then .full', 'else if false then .full'],
+  ['a link is not taken back', 'if share then if shared then .keep else .make else .drop', 'if shared then .keep else .make'],
+  ['a private artifact is shown', 'member || shared && keyMatches', 'member || keyMatches'],
+  ['any key opens', 'member || shared && keyMatches', 'member || shared'],
+  ['a member is asked for a key', 'member || shared && keyMatches', 'shared && keyMatches'],
 ];
 
 const run = async (directory: string, module: string): Promise<boolean> =>
@@ -104,7 +113,7 @@ const run = async (directory: string, module: string): Promise<boolean> =>
   });
 
 const rules = readFileSync(path.join(lean, 'GitRules.lean'), 'utf8');
-const proofs = readFileSync(path.join(lean, 'GitProofs.lean'), 'utf8');
+const modules = ['ArtifactProofs', 'GitProofs'];
 
 const check = async (find: string, replace: string): Promise<string> => {
   if (find !== '' && rules.split(find).length !== 2) {
@@ -116,11 +125,17 @@ const check = async (find: string, replace: string): Promise<string> => {
       path.join(directory, 'GitRules.lean'),
       rules.replace(find, () => replace),
     );
-    writeFileSync(path.join(directory, 'GitProofs.lean'), proofs);
     if (!(await run(directory, 'GitRules'))) {
       return 'STALE: the rules no longer build';
     }
-    return (await run(directory, 'GitProofs')) ? 'SURVIVED' : 'caught';
+    for (const module of modules) {
+      copyFileSync(path.join(lean, `${module}.lean`), path.join(directory, `${module}.lean`));
+      // oxlint-disable-next-line no-await-in-loop -- the second is needed only if the first noticed nothing
+      if (!(await run(directory, module))) {
+        return 'caught';
+      }
+    }
+    return 'SURVIVED';
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
@@ -128,7 +143,7 @@ const check = async (find: string, replace: string): Promise<string> => {
 
 // Without a mistake every proof must pass, or "caught" would mean nothing.
 if ((await check('', '')) !== 'SURVIVED') {
-  throw new Error('GitProofs.lean does not build');
+  throw new Error('The proofs do not build');
 }
 const waiting = [...mutants];
 const bad: string[] = [];

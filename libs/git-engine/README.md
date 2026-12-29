@@ -18,6 +18,10 @@ stays saved with all it refers to (`saved_stays`), and that a device with nothin
 answered them (`link_opens_one_version`), and what else is sent changes nothing (`link_opens_from_enough`). The walk it is
 about is written by hand in `apps/libs/share` for the web and in Rev0's core.
 
+`ArtifactProofs.lean` is about files that are shown to others. A new artifact is private, a link that was taken back
+never opens again, whatever any number of servers does after that (`taken_back_stays_back`), and what a visitor gets
+depends on nothing but the files that were published (`nothing_else_shows`).
+
 What is trusted: that the callers report the facts truly, that storage's conditional write is one, that no two
 contents share a SHA-256, and the 30 lines of `GitCode.lean` that print Rust. Those are tried, not proved: the crate's
 test runs every rule on the inputs the model was run on and compares the answers.

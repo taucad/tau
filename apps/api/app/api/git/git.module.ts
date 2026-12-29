@@ -8,6 +8,8 @@ import { ProjectAccessModule } from '@taucad/api-projects/collaboration/project-
 import { DurableEventsModule } from '#api/durable-events/durable-events.module.js';
 import { repositoryStoreKey } from '@taucad/api-git-core/git.constants';
 import { GitBasicAuthMiddleware, registerGitContentTypeParsers } from '#api/git/git-transport.js';
+import { ArtifactVisitsController, ArtifactsController } from '#api/git/artifacts.controller.js';
+import { ArtifactsService } from '#api/git/artifacts.service.js';
 import { GitCatalogueController } from '#api/git/catalogue.controller.js';
 import { GitController } from '#api/git/git.controller.js';
 import { GitLfsService } from '#api/git/git-lfs.service.js';
@@ -47,6 +49,8 @@ import { S3RepositoryStore } from '@taucad/api-git-core/store/s3-repository-stor
     GitCatalogueController,
     GitPushesController,
     GitVersionsController,
+    ArtifactsController,
+    ArtifactVisitsController,
     GitProxyController,
     RevisionSaltController,
     UsageController,
@@ -54,6 +58,7 @@ import { S3RepositoryStore } from '@taucad/api-git-core/store/s3-repository-stor
   ],
   providers: [
     GitRepositoryService,
+    ArtifactsService,
     /* The API's one Redis budget primitive (D22). Provided here as well as in
        `PublicationsModule`, which imports this module and so cannot be imported
        back; the service holds no state of its own, so two instances share one

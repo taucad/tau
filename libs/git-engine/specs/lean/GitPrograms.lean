@@ -177,11 +177,34 @@ def LinkAnswer.cases : List String := ["LinkAnswer::Open", "LinkAnswer::NotAllow
 
 theorem same_LinkAnswer (a b : LinkAnswer) : (a == b) = Nat.beq a.place b.place := by cases a <;> cases b <;> rfl
 
+def ArtifactVerdict.place : ArtifactVerdict → Nat
+  | .accept => 0
+  | .stale => 1
+  | .unsaved => 2
+  | .empty => 3
+  | .tooMany => 4
+  | .tooLarge => 5
+  | .elsewhere => 6
+  | .full => 7
+
+def ArtifactVerdict.cases : List String := ["ArtifactVerdict::Accept", "ArtifactVerdict::Stale", "ArtifactVerdict::Unsaved", "ArtifactVerdict::Empty", "ArtifactVerdict::TooMany", "ArtifactVerdict::TooLarge", "ArtifactVerdict::Elsewhere", "ArtifactVerdict::Full"]
+
+theorem same_ArtifactVerdict (a b : ArtifactVerdict) : (a == b) = Nat.beq a.place b.place := by cases a <;> cases b <;> rfl
+
+def KeyChange.place : KeyChange → Nat
+  | .keep => 0
+  | .make => 1
+  | .drop => 2
+
+def KeyChange.cases : List String := ["KeyChange::Keep", "KeyChange::Make", "KeyChange::Drop"]
+
+theorem same_KeyChange (a b : KeyChange) : (a == b) = Nat.beq a.place b.place := by cases a <;> cases b <;> rfl
+
 /-- Ends each proof below: carries the last step inward through every `if`, after which both sides are the same term. -/
 macro "meaning" code:ident rule:ident inputs:ident : tactic => `(tactic| first
   | rfl
-  | (simp only [$code:ident, $rule:ident, $inputs:ident, Code.mean, writeOrStop, decide_eq_true_eq, ite_self, same_Verdict, same_SizeVerdict, same_Phase, same_WriterEvent, same_WriterEffect, same_Net, same_Landing, same_DeviceEvent, same_DeviceEffect, same_Deleted, same_Key, same_Form, same_Covers, same_Shown, same_LinkAnswer,
-      apply_ite Verdict.place, apply_ite SizeVerdict.place, apply_ite Phase.place, apply_ite WriterEvent.place, apply_ite WriterEffect.place, apply_ite Net.place, apply_ite Landing.place, apply_ite DeviceEvent.place, apply_ite DeviceEffect.place, apply_ite Deleted.place, apply_ite Key.place, apply_ite Form.place, apply_ite Covers.place, apply_ite Shown.place, apply_ite LinkAnswer.place, apply_ite Writer.phase, apply_ite Writer.left, apply_ite Writer.started, apply_ite WriterStep.next, apply_ite WriterStep.effect, apply_ite Device.live, apply_ite Device.unsaved, apply_ite Device.unrecorded, apply_ite Device.busy, apply_ite Device.ahead, apply_ite Device.sentNewest, apply_ite Device.behind, apply_ite Device.net, apply_ite Device.landing] <;> rfl))
+  | (simp only [$code:ident, $rule:ident, $inputs:ident, Code.mean, writeOrStop, decide_eq_true_eq, ite_self, same_Verdict, same_SizeVerdict, same_Phase, same_WriterEvent, same_WriterEffect, same_Net, same_Landing, same_DeviceEvent, same_DeviceEffect, same_Deleted, same_Key, same_Form, same_Covers, same_Shown, same_LinkAnswer, same_ArtifactVerdict, same_KeyChange,
+      apply_ite Verdict.place, apply_ite SizeVerdict.place, apply_ite Phase.place, apply_ite WriterEvent.place, apply_ite WriterEffect.place, apply_ite Net.place, apply_ite Landing.place, apply_ite DeviceEvent.place, apply_ite DeviceEffect.place, apply_ite Deleted.place, apply_ite Key.place, apply_ite Form.place, apply_ite Covers.place, apply_ite Shown.place, apply_ite LinkAnswer.place, apply_ite ArtifactVerdict.place, apply_ite KeyChange.place, apply_ite Writer.phase, apply_ite Writer.left, apply_ite Writer.started, apply_ite WriterStep.next, apply_ite WriterStep.effect, apply_ite Device.live, apply_ite Device.unsaved, apply_ite Device.unrecorded, apply_ite Device.busy, apply_ite Device.ahead, apply_ite Device.sentNewest, apply_ite Device.behind, apply_ite Device.net, apply_ite Device.landing] <;> rfl))
 
 def admitRefIn (f : RefFacts) : Inputs where
   bool := fun p => match p with
@@ -812,9 +835,88 @@ def openLinkRule : Rule where
   call := "open_link(i0, i1)"
   answers := ["answer as u64"]
 
-def rustTypes : String := "#[derive(Clone, Copy, Debug, PartialEq, Eq)]\n#[repr(u8)]\npub enum Verdict {\n    Accept,\n    NotPushable,\n    Removal,\n    Stale,\n    NotForward,\n    Missing,\n    Rewritten,\n    ConflictName,\n    Undecided,\n    NumberTaken,\n}\n\n#[derive(Clone, Copy, Debug, PartialEq, Eq)]\n#[repr(u8)]\npub enum SizeVerdict {\n    Fits,\n    FileTooLarge,\n    OverPlan,\n    OverRepository,\n}\n\n#[derive(Clone, Copy, Debug, PartialEq, Eq)]\n#[repr(u8)]\npub enum Phase {\n    Idle,\n    Storing,\n    Writing,\n    Checking,\n}\n\n#[derive(Clone, Copy, Debug, PartialEq, Eq)]\n#[repr(u8)]\npub enum WriterEvent {\n    Admitted,\n    Stored,\n    StoreFailed,\n    Won,\n    Lost,\n    NoAnswer,\n    SawOurs,\n    SawAnother,\n}\n\n#[derive(Clone, Copy, Debug, PartialEq, Eq)]\n#[repr(u8)]\npub enum WriterEffect {\n    Nothing,\n    WriteManifest,\n    ReadManifest,\n    Confirm,\n    TryLater,\n}\n\n#[derive(Clone, Copy, Debug, PartialEq, Eq)]\n#[repr(u8)]\npub enum Net {\n    Idle,\n    Sending,\n    Fetching,\n}\n\n#[derive(Clone, Copy, Debug, PartialEq, Eq)]\n#[repr(u8)]\npub enum Landing {\n    None,\n    Ready,\n    Noted,\n}\n\n#[derive(Clone, Copy, Debug, PartialEq, Eq)]\n#[repr(u8)]\npub enum DeviceEvent {\n    Edited,\n    Saved,\n    BusyBegan,\n    BusyEnded,\n    Recorded,\n    SendStarted,\n    SendDone,\n    SendRefused,\n    SendLost,\n    News,\n    FetchStarted,\n    FetchedNothing,\n    FetchedNewer,\n    FetchFailed,\n    TargetNoted,\n    Landed,\n    LandedMerge,\n    Paused,\n    Resumed,\n}\n\n#[derive(Clone, Copy, Debug, PartialEq, Eq)]\n#[repr(u8)]\npub enum DeviceEffect {\n    Nothing,\n    Record,\n    Send,\n    Fetch,\n    NoteTarget,\n    WriteFiles,\n}\n\n#[derive(Clone, Copy, Debug, PartialEq, Eq)]\n#[repr(u8)]\npub enum Deleted {\n    RemoveHere,\n    KeepAsCopy,\n}\n\n#[derive(Clone, Copy, Debug, PartialEq, Eq)]\n#[repr(u8)]\npub enum Key {\n    Trusted,\n    Removed,\n    Unknown,\n}\n\n#[derive(Clone, Copy, Debug, PartialEq, Eq)]\n#[repr(u8)]\npub enum Form {\n    None,\n    Unread,\n    Invalid,\n    Valid,\n}\n\n#[derive(Clone, Copy, Debug, PartialEq, Eq)]\n#[repr(u8)]\npub enum Covers {\n    No,\n    Same,\n    OtherContent,\n}\n\n#[derive(Clone, Copy, Debug, PartialEq, Eq)]\n#[repr(u8)]\npub enum Shown {\n    Unsigned,\n    Wrong,\n    Signed,\n    Sealed,\n    ByRemovedDevice,\n    ByOther,\n}\n\n#[derive(Clone, Copy, Debug, PartialEq, Eq)]\n#[repr(u8)]\npub enum LinkAnswer {\n    Open,\n    NotAllowed,\n    NotWhatItNames,\n}\n\n#[derive(Clone, Copy, Debug, PartialEq, Eq)]\npub struct RefFacts {\n    pub pushable: bool,\n    pub removes: bool,\n    pub is_new: bool,\n    pub expected: bool,\n    pub forward: bool,\n    pub present: bool,\n    pub log: bool,\n    pub grows: bool,\n    pub conflict_space: bool,\n    pub conflict_name: bool,\n    pub undecided: bool,\n    pub numbered: bool,\n    pub number_free: bool,\n}\n\n#[derive(Clone, Copy, Debug, PartialEq, Eq)]\npub struct SizeFacts {\n    pub largest_file: u64,\n    pub file_limit: u64,\n    pub incoming: u64,\n    pub plan_left: u64,\n    pub repository_left: u64,\n}\n\n#[derive(Clone, Copy, Debug, PartialEq, Eq)]\npub struct Writer {\n    pub phase: Phase,\n    pub left: u64,\n    pub started: u64,\n}\n\n#[derive(Clone, Copy, Debug, PartialEq, Eq)]\npub struct WriterStep {\n    pub next: Writer,\n    pub effect: WriterEffect,\n}\n\n#[derive(Clone, Copy, Debug, PartialEq, Eq)]\npub struct Device {\n    pub live: bool,\n    pub unsaved: bool,\n    pub unrecorded: bool,\n    pub busy: bool,\n    pub ahead: bool,\n    pub sent_newest: bool,\n    pub behind: bool,\n    pub net: Net,\n    pub landing: Landing,\n}\n\n#[derive(Clone, Copy, Debug, PartialEq, Eq)]\npub struct SignatureFacts {\n    pub classical_form: Form,\n    pub classical_key: Key,\n    pub seal_form: Form,\n    pub seal_key: Key,\n    pub covers: Covers,\n}\n"
+def admitArtifactIn (f : ArtifactFacts) : Inputs where
+  bool := fun p => match p with
+      | 0 => f.expected
+      | 1 => f.lasting
+      | 2 => f.isNew
+      | 9 => f.elsewhere
+      | _ => false
+  nat := fun p => match p with
+      | 3 => f.held
+      | 4 => f.heldLimit
+      | 5 => f.files
+      | 6 => f.fileLimit
+      | 7 => f.bytes
+      | 8 => f.byteLimit
+      | _ => 0
 
-def allRules : List Rule := [admitRefRule, admitNextRule, admitSizeRule, inTimeRule, writeOrStopRule, writerStepRule, mayCarryRule, mustCarryRule, mayDeleteRule, joinPackRule, sendPackRule, decideRule, maySaveRule, deviceStepRule, onDeletedRule, sealDueRule, showSignatureRule, openLinkRule]
+def admitArtifact_answer : Code .enum :=
+  (.choose (.not (.boolIn 0)) (.case 1 "ArtifactVerdict::Stale") (.choose (.not (.boolIn 1)) (.case 2 "ArtifactVerdict::Unsaved") (.choose (.equal (.natIn 5) (.nat 0)) (.case 3 "ArtifactVerdict::Empty") (.choose (.less (.natIn 6) (.natIn 5)) (.case 4 "ArtifactVerdict::TooMany") (.choose (.less (.natIn 8) (.natIn 7)) (.case 5 "ArtifactVerdict::TooLarge") (.choose (.boolIn 9) (.case 6 "ArtifactVerdict::Elsewhere") (.choose (.and (.boolIn 2) (.atMost (.natIn 4) (.natIn 3))) (.case 7 "ArtifactVerdict::Full") (.case 0 "ArtifactVerdict::Accept"))))))))
+
+theorem admitArtifact_answer_right (f : ArtifactFacts) :
+    admitArtifact_answer.mean (admitArtifactIn f) = (admitArtifact f).place := by
+  meaning admitArtifact_answer admitArtifact admitArtifactIn
+
+def admitArtifactRule : Rule where
+  signature := "admit_artifact(f: ArtifactFacts) -> ArtifactVerdict"
+  inputs := ["f.expected", "f.lasting", "f.is_new", "f.held", "f.held_limit", "f.files", "f.file_limit", "f.bytes", "f.byte_limit", "f.elsewhere"]
+  results := [⟨"answer", .enum, admitArtifact_answer⟩]
+  made := "answer"
+  kinds := [.bool, .bool, .bool, .nat, .nat, .nat, .nat, .nat, .nat, .bool]
+  call := "admit_artifact(ArtifactFacts { expected: i0, lasting: i1, is_new: i2, held: i3, held_limit: i4, files: i5, file_limit: i6, bytes: i7, byte_limit: i8, elsewhere: i9 })"
+  answers := ["answer as u64"]
+
+def changeKeyIn (share : Bool) (shared : Bool) : Inputs where
+  bool := fun p => match p with
+      | 0 => share
+      | 1 => shared
+      | _ => false
+  nat := fun _ => 0
+
+def changeKey_answer : Code .enum :=
+  (.choose (.boolIn 0) (.choose (.boolIn 1) (.case 0 "KeyChange::Keep") (.case 1 "KeyChange::Make")) (.case 2 "KeyChange::Drop"))
+
+theorem changeKey_answer_right (share : Bool) (shared : Bool) :
+    changeKey_answer.mean (changeKeyIn share shared) = (changeKey share shared).place := by
+  meaning changeKey_answer changeKey changeKeyIn
+
+def changeKeyRule : Rule where
+  signature := "change_key(share: bool, shared: bool) -> KeyChange"
+  inputs := ["share", "shared"]
+  results := [⟨"answer", .enum, changeKey_answer⟩]
+  made := "answer"
+  kinds := [.bool, .bool]
+  call := "change_key(i0, i1)"
+  answers := ["answer as u64"]
+
+def showArtifactIn (member : Bool) (shared : Bool) (keyMatches : Bool) : Inputs where
+  bool := fun p => match p with
+      | 0 => member
+      | 1 => shared
+      | 2 => keyMatches
+      | _ => false
+  nat := fun _ => 0
+
+def showArtifact_answer : Code .bool :=
+  (.or (.boolIn 0) (.and (.boolIn 1) (.boolIn 2)))
+
+theorem showArtifact_answer_right (member : Bool) (shared : Bool) (keyMatches : Bool) :
+    showArtifact_answer.mean (showArtifactIn member shared keyMatches) = (showArtifact member shared keyMatches) := by
+  meaning showArtifact_answer showArtifact showArtifactIn
+
+def showArtifactRule : Rule where
+  signature := "show_artifact(member: bool, shared: bool, key_matches: bool) -> bool"
+  inputs := ["member", "shared", "key_matches"]
+  results := [⟨"answer", .bool, showArtifact_answer⟩]
+  made := "answer"
+  kinds := [.bool, .bool, .bool]
+  call := "show_artifact(i0, i1, i2)"
+  answers := ["answer as u64"]
+
+def rustTypes : String := "#[derive(Clone, Copy, Debug, PartialEq, Eq)]\n#[repr(u8)]\npub enum Verdict {\n    Accept,\n    NotPushable,\n    Removal,\n    Stale,\n    NotForward,\n    Missing,\n    Rewritten,\n    ConflictName,\n    Undecided,\n    NumberTaken,\n}\n\n#[derive(Clone, Copy, Debug, PartialEq, Eq)]\n#[repr(u8)]\npub enum SizeVerdict {\n    Fits,\n    FileTooLarge,\n    OverPlan,\n    OverRepository,\n}\n\n#[derive(Clone, Copy, Debug, PartialEq, Eq)]\n#[repr(u8)]\npub enum Phase {\n    Idle,\n    Storing,\n    Writing,\n    Checking,\n}\n\n#[derive(Clone, Copy, Debug, PartialEq, Eq)]\n#[repr(u8)]\npub enum WriterEvent {\n    Admitted,\n    Stored,\n    StoreFailed,\n    Won,\n    Lost,\n    NoAnswer,\n    SawOurs,\n    SawAnother,\n}\n\n#[derive(Clone, Copy, Debug, PartialEq, Eq)]\n#[repr(u8)]\npub enum WriterEffect {\n    Nothing,\n    WriteManifest,\n    ReadManifest,\n    Confirm,\n    TryLater,\n}\n\n#[derive(Clone, Copy, Debug, PartialEq, Eq)]\n#[repr(u8)]\npub enum Net {\n    Idle,\n    Sending,\n    Fetching,\n}\n\n#[derive(Clone, Copy, Debug, PartialEq, Eq)]\n#[repr(u8)]\npub enum Landing {\n    None,\n    Ready,\n    Noted,\n}\n\n#[derive(Clone, Copy, Debug, PartialEq, Eq)]\n#[repr(u8)]\npub enum DeviceEvent {\n    Edited,\n    Saved,\n    BusyBegan,\n    BusyEnded,\n    Recorded,\n    SendStarted,\n    SendDone,\n    SendRefused,\n    SendLost,\n    News,\n    FetchStarted,\n    FetchedNothing,\n    FetchedNewer,\n    FetchFailed,\n    TargetNoted,\n    Landed,\n    LandedMerge,\n    Paused,\n    Resumed,\n}\n\n#[derive(Clone, Copy, Debug, PartialEq, Eq)]\n#[repr(u8)]\npub enum DeviceEffect {\n    Nothing,\n    Record,\n    Send,\n    Fetch,\n    NoteTarget,\n    WriteFiles,\n}\n\n#[derive(Clone, Copy, Debug, PartialEq, Eq)]\n#[repr(u8)]\npub enum Deleted {\n    RemoveHere,\n    KeepAsCopy,\n}\n\n#[derive(Clone, Copy, Debug, PartialEq, Eq)]\n#[repr(u8)]\npub enum Key {\n    Trusted,\n    Removed,\n    Unknown,\n}\n\n#[derive(Clone, Copy, Debug, PartialEq, Eq)]\n#[repr(u8)]\npub enum Form {\n    None,\n    Unread,\n    Invalid,\n    Valid,\n}\n\n#[derive(Clone, Copy, Debug, PartialEq, Eq)]\n#[repr(u8)]\npub enum Covers {\n    No,\n    Same,\n    OtherContent,\n}\n\n#[derive(Clone, Copy, Debug, PartialEq, Eq)]\n#[repr(u8)]\npub enum Shown {\n    Unsigned,\n    Wrong,\n    Signed,\n    Sealed,\n    ByRemovedDevice,\n    ByOther,\n}\n\n#[derive(Clone, Copy, Debug, PartialEq, Eq)]\n#[repr(u8)]\npub enum LinkAnswer {\n    Open,\n    NotAllowed,\n    NotWhatItNames,\n}\n\n#[derive(Clone, Copy, Debug, PartialEq, Eq)]\n#[repr(u8)]\npub enum ArtifactVerdict {\n    Accept,\n    Stale,\n    Unsaved,\n    Empty,\n    TooMany,\n    TooLarge,\n    Elsewhere,\n    Full,\n}\n\n#[derive(Clone, Copy, Debug, PartialEq, Eq)]\n#[repr(u8)]\npub enum KeyChange {\n    Keep,\n    Make,\n    Drop,\n}\n\n#[derive(Clone, Copy, Debug, PartialEq, Eq)]\npub struct RefFacts {\n    pub pushable: bool,\n    pub removes: bool,\n    pub is_new: bool,\n    pub expected: bool,\n    pub forward: bool,\n    pub present: bool,\n    pub log: bool,\n    pub grows: bool,\n    pub conflict_space: bool,\n    pub conflict_name: bool,\n    pub undecided: bool,\n    pub numbered: bool,\n    pub number_free: bool,\n}\n\n#[derive(Clone, Copy, Debug, PartialEq, Eq)]\npub struct SizeFacts {\n    pub largest_file: u64,\n    pub file_limit: u64,\n    pub incoming: u64,\n    pub plan_left: u64,\n    pub repository_left: u64,\n}\n\n#[derive(Clone, Copy, Debug, PartialEq, Eq)]\npub struct Writer {\n    pub phase: Phase,\n    pub left: u64,\n    pub started: u64,\n}\n\n#[derive(Clone, Copy, Debug, PartialEq, Eq)]\npub struct WriterStep {\n    pub next: Writer,\n    pub effect: WriterEffect,\n}\n\n#[derive(Clone, Copy, Debug, PartialEq, Eq)]\npub struct Device {\n    pub live: bool,\n    pub unsaved: bool,\n    pub unrecorded: bool,\n    pub busy: bool,\n    pub ahead: bool,\n    pub sent_newest: bool,\n    pub behind: bool,\n    pub net: Net,\n    pub landing: Landing,\n}\n\n#[derive(Clone, Copy, Debug, PartialEq, Eq)]\npub struct SignatureFacts {\n    pub classical_form: Form,\n    pub classical_key: Key,\n    pub seal_form: Form,\n    pub seal_key: Key,\n    pub covers: Covers,\n}\n\n#[derive(Clone, Copy, Debug, PartialEq, Eq)]\npub struct ArtifactFacts {\n    pub expected: bool,\n    pub lasting: bool,\n    pub is_new: bool,\n    pub held: u64,\n    pub held_limit: u64,\n    pub files: u64,\n    pub file_limit: u64,\n    pub bytes: u64,\n    pub byte_limit: u64,\n    pub elsewhere: bool,\n}\n"
+
+def allRules : List Rule := [admitRefRule, admitNextRule, admitSizeRule, inTimeRule, writeOrStopRule, writerStepRule, mayCarryRule, mustCarryRule, mayDeleteRule, joinPackRule, sendPackRule, decideRule, maySaveRule, deviceStepRule, onDeletedRule, sealDueRule, showSignatureRule, openLinkRule, admitArtifactRule, changeKeyRule, showArtifactRule]
 
 end GitRules
 
@@ -833,6 +935,8 @@ end GitRules
 #print axioms GitRules.same_Covers
 #print axioms GitRules.same_Shown
 #print axioms GitRules.same_LinkAnswer
+#print axioms GitRules.same_ArtifactVerdict
+#print axioms GitRules.same_KeyChange
 #print axioms GitRules.admitRef_answer_right
 #print axioms GitRules.admitNext_answer_right
 #print axioms GitRules.admitSize_answer_right
@@ -865,3 +969,6 @@ end GitRules
 #print axioms GitRules.sealDue_answer_right
 #print axioms GitRules.showSignature_answer_right
 #print axioms GitRules.openLink_answer_right
+#print axioms GitRules.admitArtifact_answer_right
+#print axioms GitRules.changeKey_answer_right
+#print axioms GitRules.showArtifact_answer_right

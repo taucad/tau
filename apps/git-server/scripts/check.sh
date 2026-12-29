@@ -219,6 +219,68 @@ names() { operation version-name '{}' --data "{\"commit\":\"$1\"}" | jq -r .code
 same 'a name after a conflict' "$(names "$(git ls-remote "$P" main | cut -f1)")" GIT_VERSION_HAS_NO_NAME
 same 'a name of a chat' "$(names "$(git ls-remote "$P" refs/tau/chats/c | cut -f1)")" GIT_VERSION_NOT_FOUND
 
+echo 'Artifacts'
+ID=$(printf '%032d' 5) OTHER=$(printf '%032d' 6)
+mkdir -p reports/load/.notes && echo '# Load' >reports/load/report.md && echo secret >reports/load/.notes/x
+echo part >reports/load/part.stl && git add reports && git commit -qm report && git push -q "$P" size
+R=$(git rev-parse HEAD)
+artifact() { # <operation> <question> [port of the gateway]
+  curl --silent --request POST --data "$2" "${3:-$FIRST}/project/artifact-$1"
+}
+published() { # <id> <commit> <path> [the number it replaces]
+  artifact publish "{\"id\":\"$1\",\"title\":\"Load\",\"path\":\"$3\",\"commit\":\"$2\"${4:+,\"replaces\":$4}}"
+}
+same 'publishes' "$(published "$ID" "$R" reports/load | jq -c '[.number, has("key")]')" '[1,false]'
+same 'and again after a lost answer' "$(published "$ID" "$R" reports/load | jq .number)" 1
+same 'moved' "$(published "$ID" "$C" folder | jq -r .code)" ARTIFACT_MOVED
+same 'an unsaved version' "$(published "$OTHER" "$(printf %040d 3)" folder | jq -r .code)" ARTIFACT_VERSION_NOT_SAVED
+same 'a version of an undecided line' "$(published "$OTHER" "$(git ls-remote "$P" refs/tau/chats/c | cut -f1)" events | jq -r .code)" \
+  ARTIFACT_VERSION_NOT_SAVED
+same 'no files' "$(published "$OTHER" "$R" nowhere | jq -r .code)" ARTIFACT_EMPTY
+same 'a hidden path' "$(published "$OTHER" "$R" reports/load/.notes | jq -r .code)" ARTIFACT_REQUEST_INVALID
+same 'a path that climbs' "$(published "$OTHER" "$R" reports/../folder | jq -r .code)" ARTIFACT_REQUEST_INVALID
+same 'a large file' "$(published "$OTHER" "$R" pointer | jq -r .code)" ARTIFACT_FILE_ELSEWHERE
+same 'its files' "$(artifact open "{\"id\":\"$ID\"}" | jq -c '[.files[].path]')" '["part.stl","report.md"]'
+ok 'publishes what is saved, and nothing hidden'
+visit() { artifact visit "{\"id\":\"$ID\",\"key\":\"$1\"}" "${2:-$FIRST}"; }
+closed() { same "$1" "$(visit "$2" "${3:-$FIRST}" | jq -r .code)" ARTIFACT_NOT_FOUND; }
+shared() { artifact share "{\"id\":\"$ID\",\"share\":$1}" | jq -r .key; }
+closed 'private without a key' '' && closed 'private with a key' "$(printf %032d 0)" && ok 'starts private'
+KEY=$(shared true)
+same 'the same key' "$(shared true)" "$KEY"
+same 'a visit' "$(visit "$KEY" | jq -c '[keys, .title]')" '[["files","number","publishedAt","title"],"Load"]'
+same 'a visit to the other server' "$(visit "$KEY" "$SECOND" | jq -r .title)" Load
+closed 'a wrong key' "$(printf %032d 0)"
+file() { artifact visit-file "{\"id\":\"$ID\",\"key\":\"$KEY\",\"path\":\"$1\"}"; }
+same 'a file' "$(file report.md)" '# Load'
+for path in .notes/x short.txt ../short.txt reports/load/report.md /report.md ''; do
+  same "a file outside: $path" "$(file "$path" | jq -r .code)" ARTIFACT_NOT_FOUND
+done
+ok 'a link shows what was published and nothing else'
+echo '# Load, again' >reports/load/report.md && git commit -qam again && git push -q "$P" size
+same 'still the old version' "$(file report.md)" '# Load'
+same 'publishes a newer one' "$(published "$ID" "$(git rev-parse HEAD)" reports/load 1 | jq .number)" 2
+same 'the new version' "$(file report.md)" '# Load, again' && ok 'a push changes nothing that is shown, publishing does'
+same 'taken back' "$(shared false)" null
+closed 'after that' "$KEY" && closed 'on the other server' "$KEY" "$SECOND"
+NEXT=$(shared true)
+[ "$NEXT" != "$KEY" ] || fail 'the same key came back'
+closed 'the old link' "$KEY" && same 'the new link' "$(visit "$NEXT" | jq -r .title)" Load
+ok 'a link that was taken back stays closed'
+declare -a SHARES=()
+for i in $(seq 8); do
+  [ $((i % 2)) = 0 ] && at=$FIRST || at=$SECOND
+  (echo "$i" >"$WORK/race$i" && artifact publish "{\"id\":\"$(printf %032d "$((i + 10))")\",\"title\":\"$i\",\"path\":\"folder\",\"commit\":\"$C\"}" "$at" >"$WORK/race$i") &
+  SHARES+=($!)
+done
+wait "${SHARES[@]}"
+done_=$(cat "$WORK"/race* | jq -s '[.[] | select(.number)] | length')
+same 'none is lost' "$(artifact list '{}' | jq '.artifacts | length')" $((done_ + 1))
+[ "$done_" -gt 1 ] || fail 'all but one lost the race'
+ok "of 8 at once, the $done_ that were confirmed are there"
+same 'removes one' "$(artifact remove "{\"id\":\"$ID\"}")" null
+closed 'removed' "$NEXT" && ok 'removes one, and its link'
+
 echo 'The library of the browser'
 (cd "$ROOT" && node --import tsx apps/git-server/scripts/browser-library.ts "$P")
 ok 'clones, fetches, pushes and is refused'
@@ -306,8 +368,12 @@ same settled "$(git rev-parse HEAD)" "$(git -C ../settled rev-parse HEAD)" && ok
 git push -q "$C" main && ok 'and pushes go on'
 cd ../a
 
+same 'shares once more' "$(artifact share "{\"id\":\"$(printf %032d 11)\",\"share\":true}" | jq -r .title)" 1
+LAST=$(artifact list '{}' | jq -r '.artifacts[] | select(.key) | .key')
 same tombstone "$(operation tombstone '{}' | jq 'has("purgeAfter")')" true
 refused 410 git ls-remote "$P"
 refused 410 git ls-remote "$SECOND/project.git"
 refused 410 git push "$P" main
+same 'a link into a deleted project' \
+  "$(artifact visit "{\"id\":\"$(printf %032d 11)\",\"key\":\"$LAST\"}" | jq -r .code)" GIT_REPOSITORY_DELETED
 echo 'All agree.'

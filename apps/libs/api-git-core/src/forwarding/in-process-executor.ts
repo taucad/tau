@@ -9,6 +9,7 @@ import type { SigningKey, VerificationKeys } from '#forwarding/contract/keys.js'
 import { ReplayGuard } from '#forwarding/contract/replay-guard.js';
 import { signReceipt } from '#forwarding/contract/receipt.js';
 import type { StorageReceiptFacts } from '#forwarding/contract/receipt.js';
+import { artifactsUnavailable } from '#forwarding/git-executor.js';
 import type { GitExecutor, GrantFacts } from '#forwarding/git-executor.js';
 import type { RepositoryStore } from '#store/port.js';
 import { probeGitToolchain } from '#worker/git-toolchain.js';
@@ -46,6 +47,11 @@ const unnamed = async (): Promise<never> => {
     code: 'GIT_READ_REFUSED',
     message: 'This server does not name versions by SHA-256; tau-git does.',
   });
+};
+
+/** Artifacts are kept by tau-git alone. */
+const noArtifacts = async (): Promise<never> => {
+  throw artifactsUnavailable();
 };
 
 /** A signing key and the verification keys that accept it. */
@@ -116,6 +122,8 @@ export const createInProcessExecutor = (args: {
     },
     version: unnamed,
     versionName: unnamed,
+    artifact: noArtifacts,
+    artifactFile: noArtifacts,
     tombstone: async (facts) => worker.tombstone(grantFor(facts, 'tombstone')),
     dialect: async () => worker.dialect(),
     putPreview: async (facts, bytes) => worker.putPreview(grantFor(facts, 'preview'), bytes),

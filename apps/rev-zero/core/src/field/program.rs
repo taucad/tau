@@ -18,7 +18,7 @@ use crate::claims::promise::Model;
 use crate::engine::EngineError;
 use crate::kernel::{Input, Stop};
 use crate::reads::{Files as _, folder, resolve};
-use crate::source;
+use crate::source::{self, Parameter};
 
 /// Steps before a formula is refused.
 const MAXIMUM_NODES: usize = 20_000;
@@ -808,6 +808,38 @@ pub(super) fn claimed(input: &Input<'_>, free: &[String], numbers: &[String]) ->
         })
         .collect();
     Ok(Claimed { form, model: Model { field, bounds: sides }, numbers })
+}
+
+/// What each of `texts` comes to with the names of a model of any kind: its parameters as they stand and, where its text can
+/// be read here, what it works out from them. `None` for what is not a number.
+pub(crate) fn numbers(input: &Input<'_>, controls: &[Parameter], texts: &[String]) -> Vec<Option<f64>> {
+    let mut compiler = Compiler::default();
+    let mut learn = |text: &str| {
+        let Ok(mut program) = openrscad_syntax::parse(text) else { return };
+        source::apply_overrides(&mut program, input.overrides);
+        for statement in &program {
+            let Stmt::Assign { name, value } = &statement.node else { continue };
+            if let Ok(value) = compiler.value(value, &mut Scope::new()) {
+                compiler.globals.insert(name.clone(), value);
+            }
+        }
+    };
+    for control in controls {
+        learn(&format!("{} = {};", control.name, control.literal));
+    }
+    if input.path.ends_with(".scad")
+        && let Ok(text) = input.text()
+    {
+        learn(&text);
+    }
+    let mut number = |text: &String| {
+        let program = openrscad_syntax::parse(&format!("number = {text};")).ok()?;
+        let [statement] = &program[..] else { return None };
+        let Stmt::Assign { value, .. } = &statement.node else { return None };
+        let value = compiler.value(value, &mut Scope::new()).ok()?;
+        compiler.plain(&value)
+    };
+    texts.iter().map(&mut number).collect()
 }
 
 /// Write a step, and all that it needs, in the steps that a claim is checked with.

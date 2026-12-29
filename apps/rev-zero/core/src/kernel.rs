@@ -8,6 +8,7 @@
 //! Plans compose. One plan may hold recipes from several kernels, which is how an assembly
 //! mixes them. Every kernel answers in millimetres with Z up.
 
+use std::collections::HashMap;
 use std::fmt;
 use std::hash::Hasher;
 use std::sync::Arc;
@@ -175,17 +176,22 @@ pub(crate) trait Kernel: Send + Sync {
     /// finds more than `most` triangles in the parts leaves the fused surface out.
     fn measure(&self, input: &Input<'_>, most: usize, stop: &Stop) -> Result<Measured, EngineError>;
 
-    /// Prove or refuse claims about the model, for every position of `sliders`, looking at no more than `most` pieces of
-    /// space for each.
+    /// Prove or refuse claims about the model. One that is a formula is checked for every position of `sliders`, looking at no
+    /// more than `most` pieces of space for each claim.
     fn check(
         &self,
-        _input: &Input<'_>,
-        _claims: &[Claim],
+        input: &Input<'_>,
+        claims: &[Claim],
         _sliders: &[Slider],
         _most: usize,
-        _stop: &Stop,
+        stop: &Stop,
     ) -> Result<Vec<CheckedClaim>, EngineError> {
-        Err(EngineError::Geometry { reason: "Claims can only be checked for a model that is a formula".to_owned() })
+        // A model that is triangles is checked as it stands.
+        let measured = self.measure(input, crate::inspect::MAXIMUM_TRIANGLES, stop)?;
+        let surface = measured.fused.as_ref().map(|surface| (&surface.verts[..], &surface.tris[..]));
+        let texts: Vec<String> = claims.iter().flat_map(|claim| claim.region.numbers()).collect();
+        let numbers: HashMap<&String, Option<f64>> = texts.iter().zip(crate::field::numbers(input, &self.controls(input)?, &texts)).collect();
+        Ok(crate::claims::check_solid(surface, claims, |text| numbers.get(&text.to_owned()).copied().flatten(), stop))
     }
 
     // What a kernel keeps between builds to speed up the next one is its own affair, within

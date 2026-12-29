@@ -14,6 +14,8 @@
 //! They are left out.
 
 mod program;
+
+pub(crate) use program::numbers;
 mod surface;
 
 use std::hash::Hash as _;

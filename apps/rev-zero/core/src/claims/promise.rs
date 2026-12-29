@@ -96,7 +96,7 @@ impl Region {
     /// A box around the region for every position of the sliders. `None` when it might hold nothing at one of them:
     /// everything is true of nothing.
     fn around(&self, form: &mut Form, world: &[Bounds]) -> Option<[Bounds; 3]> {
-        let mut of = |id: Id| {
+        let of = |id: Id| {
             let (tape, mut work) = (Tape::new(form, &[id]), Vec::new());
             tape.bounds(world, &mut work);
             work[tape.roots[0]]

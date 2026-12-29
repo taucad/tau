@@ -12,7 +12,7 @@ A claim names a region (a box, a rod, a tube or a ball) and says one of three th
 - Skins may touch. A shaft of 20 mm goes through a bore of 20 mm. Whoever wants play claims a larger shaft.
 - A region that might hold nothing at some position is refused, because everything is true of nothing.
 
-It is about the formula of a `.field` file, not about its triangles. How far those are off is a claim of its own (`Represents`), and is not checked yet.
+For a `.field` file it is about the formula, not about its triangles. How far those are off is a claim of its own (`Represents`), and is not checked yet. For every other model it is about the triangles (D495).
 
 ## D491: Bounds in whole numbers, and no trust in a sine
 
@@ -41,3 +41,20 @@ Lean proves the definitions, and the app runs `core/src/claims/`, which follows 
 - `core/examples/claims.rs` makes a true and a false claim, a tenth of a millimetre on either side, with each step that a formula can have. Every false one has to be refused.
 
 The formula itself is read from the file by the same code that builds the model. That reading is trusted.
+
+## D495: Any other model is checked by its triangles, as its sliders stand
+
+A model of another kernel has no formula to look at, so the claim is about the closed mesh that the kernel made. That is what is shown, printed and exported. It holds for the position the sliders have now. Asked for every position, the answer is open.
+
+The check needs no float. Corners are whole parts of 2⁻¹⁸ mm, and a plane that keeps a triangle out of a region is found by the search and tried by the check. When no triangle enters the region, one ray settles for all of it whether it is material or air. For the wall round a hole, which has a dent, a ring of points does.
+
+- **A gap is never overlooked.** An open mesh, or one with a triangle the wrong way round, has no inside. The claim is refused with that reason.
+- **Skins may touch**, up to 4 of those parts (0.00002 mm), because a kernel's own corners are rounded.
+- **Eight metres** is the farthest a corner may be from the middle. Up to there 128 bits are proved to be enough.
+- **A round hole is narrower than its size.** Its flat pieces lie between corners on the circle, so a bore of 20 mm with 96 pieces lets a rod of 19.98 mm through and not one of 20 mm. That is true of what is printed, so it is reported as it is. The assistant is told to claim a little play.
+
+Not chosen: checking on a grid of points, which misses what is thinner than the grid, and asking each kernel for its own shape, which would mean one proof per kernel.
+
+## D496: Where no ray is fair, the points beside it decide
+
+A ray through a corner or along a side counts wrongly, so `Mesh.solid` counts only fair rays. A point in the plane of a face, or in line with a side, can have none to look along. It belongs to the solid when there are points right beside it, on every scale, that do. So the solid includes its skin, and triangles of no width, which kernels do make, change nothing.

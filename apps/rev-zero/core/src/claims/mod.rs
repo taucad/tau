@@ -8,6 +8,8 @@ pub(crate) mod bounds;
 pub(crate) mod form;
 pub(crate) mod promise;
 pub(crate) mod search;
+mod solid;
+mod triangles;
 
 use crate::kernel::Stop;
 use crate::source::ParameterOverride;
@@ -100,13 +102,18 @@ impl ClaimRegion {
         }
     }
 
-    fn placed(&self, numbers: &[Option<form::Id>]) -> Result<Region, String> {
-        let wanted = match self {
+    /// How many numbers it has when every point has three.
+    fn count(&self) -> usize {
+        match self {
             Self::Box { .. } => 6,
             Self::Rod { .. } => 7,
             Self::Tube { .. } => 8,
             Self::Ball { .. } => 4,
-        };
+        }
+    }
+
+    fn placed(&self, numbers: &[Option<form::Id>]) -> Result<Region, String> {
+        let wanted = self.count();
         if numbers.len() != wanted {
             return Err("A point needs three numbers".to_owned());
         }
@@ -134,6 +141,39 @@ impl ClaimRegion {
             Self::Ball { .. } => Region::Ball { center: [n[0], n[1], n[2]], radius: n[3] },
         })
     }
+}
+
+/// Check claims about triangles, as they are. `number` says what one of a region's numbers comes to.
+pub(crate) fn check_solid(
+    surface: Option<(&[[f64; 3]], &[[u32; 3]])>,
+    claims: &[Claim],
+    number: impl Fn(&str) -> Option<f64>,
+    stop: &Stop,
+) -> Vec<CheckedClaim> {
+    let mesh = match surface {
+        Some((verts, tris)) => solid::read(verts, tris),
+        None => Err("The model has too much detail to be checked".to_owned()),
+    };
+    let one = |claim: &Claim, pieces: &mut usize| {
+        let mesh = mesh.as_ref().map_err(Clone::clone)?;
+        let known = |text: &String| number(text).ok_or_else(|| format!("“{text}” is not a number in this model"));
+        let numbers = claim.region.numbers().iter().map(known).collect::<Result<Vec<_>, _>>()?;
+        if numbers.len() != claim.region.count() {
+            return Err("A point needs three numbers".to_owned());
+        }
+        solid::decide(mesh, claim.kind, &claim.region, &numbers, stop, pieces)
+    };
+    let checked = claims.iter().map(|claim| {
+        let mut pieces = 0;
+        let answer = match one(claim, &mut pieces) {
+            Ok(Found::Kept) => ClaimAnswer::Kept,
+            Ok(Found::Broken { at, by }) => ClaimAnswer::Broken { at, by, values: Vec::new() },
+            Ok(Found::Open) => ClaimAnswer::Open { reason: "It is too close to call".to_owned() },
+            Err(reason) => ClaimAnswer::Open { reason },
+        };
+        CheckedClaim { claim: claim.clone(), answer, sliders: Vec::new(), pieces: pieces as u64 }
+    });
+    checked.collect()
 }
 
 /// Check claims about a formula. `numbers` holds what [`ClaimRegion::numbers`] came to, for one claim after another.

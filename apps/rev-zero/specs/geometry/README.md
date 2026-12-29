@@ -14,30 +14,47 @@ scripts/specs.sh quick
 
 A proof is worth as much as the definitions it speaks of. These are the ones to read; the rest is checked by Lean.
 
-| Definition                            | Says                                                                                                                 |
-| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `Number`                              | What is assumed of numbers: they add, multiply and are ordered as usual, and roots exist. The real numbers are such  |
-| `E.eval`, `E.solid`, `E.space`        | What a formula is worth at a point, and which points are material: those where it is not above zero                  |
-| `slab`, `disc`, `ball`, `join`, `cut` | The shapes. `slab_means`, `cut_means` and their like prove that each is what its name says                           |
-| `Claim.means`                         | What each claim says about points: solid, empty, inside, clear, grows, shrinks, ignores                              |
-| `Represents M S e`                    | What is material in one has material of the other within `e`, and what is air in one has air of the other within `e` |
-| `Apart d S T`                         | No point of the one is nearer than `d` to a point of the other                                                       |
-| `Content`                             | What is asked of a way to measure volume                                                                             |
+| Definition                                               | Says                                                                                                                 |
+| -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `Number`                                                 | What is assumed of numbers: they add, multiply and are ordered as usual, and roots exist. The real numbers are such  |
+| `E.eval`, `E.solid`, `E.space`                           | What a formula is worth at a point, and which points are material: those where it is not above zero                  |
+| `slab`, `disc`, `ball`, `join`, `cut`                    | The shapes. `slab_means`, `cut_means` and their like prove that each is what its name says                           |
+| `Claim.means`                                            | What each claim says about points: solid, empty, inside, clear, grows, shrinks, ignores                              |
+| `Represents M S e`                                       | What is material in one has material of the other within `e`, and what is air in one has air of the other within `e` |
+| `Apart d S T`                                            | No point of the one is nearer than `d` to a point of the other                                                       |
+| `Content`                                                | What is asked of a way to measure volume                                                                             |
+| `F.typ`, `Units`                                         | What a number measures: length, mass, time, angle. `F.typ` says none where unlike things are added                   |
+| `Part.solid`, `Step.go`                                  | A shape, and the steps that put it somewhere: shift, turn, grow                                                      |
+| `OnlyLooks`, `OnlyPlaces`, `OnlyResizes`, `SameFeatures` | What a setting may change about a part                                                                               |
+| `Target.Answered`, `Roomy`, `Narrowed`                   | What a target worked back promises, and what a range that depends on others is                                       |
+| `Turn`, `E.turned`                                       | A turn by four whole numbers, and the turned shape as a formula                                                      |
+| `Mesh.closed`, `Mesh.volume6`, `Mesh.solid`              | When a mesh is closed, six times its volume, and the points it stands for                                            |
+| `Fits`, `Together`                                       | An assembly: parts that keep a distance, and all of them as one set                                                  |
 
 ## What holds
 
-| Theorem                                           | In plain words                                                                                                              |
-| ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `claim_sound`                                     | If the check says yes, the claim is true at every point and every slider position, whoever made the evidence                |
-| `under_claim`                                     | The same at every setting that obeys the rules a model states                                                               |
-| `false_refused`                                   | No evidence gets a false claim through                                                                                      |
-| `refuted_claim`, `refuted_clear`, `refuted_*`     | A counterexample is one, for certain                                                                                        |
-| `volume_sound`                                    | The two numbers enclose the volume                                                                                          |
-| `gentle_sound`, `rises_sound`, `spare_sound`      | How fast a formula can change, what a slider does to a shape, and how far a slider can go on the strength of the spare room |
-| `Represents.trans`                                | From shape to surface and from surface to triangles: what each may be off adds up                                           |
-| `Represents.ball`, `Represents.room_for`          | Where a tool a little larger fits, or is all in material, in the one, the tool does in the other                            |
-| `Represents.apart`                                | A gap between two shapes is there between their meshes, less what each may be off                                           |
-| `solid_carries`, `empty_carries`, `clear_carries` | A claim proved about a formula, read as a fact about its mesh                                                               |
+| Theorem                                                          | In plain words                                                                                                                                                          |
+| ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `claim_sound`                                                    | If the check says yes, the claim is true at every point and every slider position, whoever made the evidence                                                            |
+| `under_claim`                                                    | The same at every setting that obeys the rules a model states                                                                                                           |
+| `false_refused`                                                  | No evidence gets a false claim through                                                                                                                                  |
+| `refuted_claim`, `refuted_clear`, `refuted_*`                    | A counterexample is one, for certain                                                                                                                                    |
+| `volume_sound`                                                   | The two numbers enclose the volume                                                                                                                                      |
+| `gentle_sound`, `rises_sound`, `spare_sound`                     | How fast a formula can change, what a slider does to a shape, and how far a slider can go on the strength of the spare room                                             |
+| `Represents.trans`                                               | From shape to surface and from surface to triangles: what each may be off adds up                                                                                       |
+| `Represents.ball`, `Represents.room_for`                         | Where a tool a little larger fits, or is all in material, in the one, the tool does in the other                                                                        |
+| `Represents.apart`                                               | A gap between two shapes is there between their meshes, less what each may be off                                                                                       |
+| `solid_carries`, `empty_carries`, `clear_carries`                | A claim proved about a formula, read as a fact about its mesh                                                                                                           |
+| `homogeneous`, `truth_ignores_units`                             | A formula whose units go together scales as they say, so no claim depends on the unit it is shown in                                                                    |
+| `looks_sound`, `places_sound`, `resizes_sound`, `features_sound` | What is read off a formula about a setting is so: it only looks, places or resizes, or the faces keep their order                                                       |
+| `target_sound`, `never_sound`                                    | A size worked back from a target is there, is the only one and is as near as stated; or the target is out of reach                                                      |
+| `roomy_sound`, `narrowed_sound`, `stuck_sound`                   | Something is always left of a range that depends on others, and how much; or a setting where nothing is                                                                 |
+| `agrees_sound`, `shape_answer`                                   | An author's formula for a volume is within a stated amount of the shape's own, and a volume worked back from the shape alone                                            |
+| `apart_placed`, `ride_under`                                     | A wall proved on a part's own drawing holds in every pose; a setting that carries everything is checked at one value                                                    |
+| `turned_means`, `clearTurned_sound`                              | A turned shape is what it says, and two parts at different angles keep the distance that was checked                                                                    |
+| `closed_cancels`, `volume_anywhere`                              | On a closed mesh what the sides add up to cancels, so its volume is the same from wherever it is added up                                                               |
+| `solid_at`                                                       | One ray counted in whole ticks shows that a point is material                                                                                                           |
+| `fits_carries`, `together_represents`                            | What fits as shapes fits as meshes, less twice what each may be off. With more than four times that between the parts, the meshes together stand for the parts together |
 
 Two laws look right and are false. Lean has the counterexamples. Meshes that are good for two parts are not always good for the two joined, because a gap between them can close (`join_not_enough`). And surfaces that lie near one another do not make two solids alike: one can have a hollow where the other is full (`skins_not_enough`).
 
@@ -66,13 +83,38 @@ The steps of a `.field` file that `F` has no word for are written with those it 
 
 `PromisesOracle.lean` answers the questions in `corpus/` with these definitions. `core/examples/promises.rs` asks the shipped checker the same and fails when one answer differs.
 
-`Cases.lean` holds a true claim of each kind that is accepted, beside a false one that differs by little and is proved false.
+## Claims about triangles
+
+Any model of the app is triangles in the end. These files say what may be claimed of a closed mesh, whoever made it.
+
+| Definition                       | Says                                                                                                                                   |
+| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `fairFace`, `Mesh.fair`          | A ray passes no side of a triangle and does not start on one, so that counting is fair. Triangles of no width are allowed              |
+| `Mesh.solid`                     | The points a mesh stands for: its triangles, what a fair ray leaves more often than it enters, and what has such points right beside it |
+| `Zone.inside`, `Zone.within`     | A box, a rod or a ball, without its skin and with it                                                                                   |
+
+| Theorem                                   | In plain words                                                                                                   |
+| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `winds_any`                               | On a closed mesh every fair ray from a point counts the same                                                     |
+| `winds_all`                               | Where no triangle enters a region without dents, one ray speaks for every point of it                            |
+| `free_sound`, `full_sound`                | A region that passes as free holds no material at all, and one that passes as full is nothing but material       |
+| `wall_full`, `wall_free`                  | The same for the wall round a hole, which is looked at from a ring of points                                      |
+| `within_sound`                            | When all corners are within a region, all of the solid is                                                        |
+| `not_free`, `not_full`, `not_within`      | What is refused is false, and here is where                                                                      |
+| `det_fits`, `beyond_fits`, `ring_fits`    | The numbers of the check fit in 128 bits                                                                         |
+
+`Air.lean` rests on a table of signs: when a ray turns, a triangle is entered or left only over its sides, for all 688 ways the signs can lie. On a closed mesh every side is there twice, once each way, so what is swept over cancels.
+
+`Cases.lean`, `SettingCases.lean` and `ShapeCases.lean` hold a true case for each check that is accepted, beside a false one that is refused. Most of the false ones are proved false; the others are refused outright, such as a length added to an angle or a mesh with a hole in it.
 
 ## What is assumed or not proved
 
 - **A proof about a formula is about the formula.** Nothing here says yet that a mesh stands for its formula. `Represents` says what that means, and a check of real meshes has to show it.
-- **The check that ships is Rust, and it is compared, not proved.** It follows `Kind.check`, and both answer the same made-up questions alike. Kani proves that its numbers are wide enough.
+- **The check that ships is Rust, and it is compared, not proved.** It follows `Kind.check` and, for triangles, `Mesh.freeAt`, `fullAt`, `wallAt` and `withinAt`, and both answer the same made-up questions alike. Kani proves that its numbers are wide enough.
+- **A claim about triangles is about the triangles**, taken to 2⁻¹⁸ mm. Whether they are the shape that was meant is the business of `Represents`.
 - **`check` for `E` has no counterpart in the app.** The app checks claims with `Kind.check`.
+- **A check of units does not see a wrong meaning**: a radius for a diameter passes. An author's formula is only as good as `agrees` says.
+- **What a turn measures in degrees** is not known here, only that its cosine and sine belong together, or that four whole numbers give it.
 - **That sines, powers of e and the rest are as `Curves` says** has to be shown with Mathlib too.
 - **That the real numbers are such numbers** is shown with Mathlib, in a project of its own.
 - **Whoever reads a model and writes it down as a formula is trusted.** No reader is here.

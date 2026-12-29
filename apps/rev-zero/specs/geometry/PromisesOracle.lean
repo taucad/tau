@@ -1,4 +1,5 @@
 import Promises
+import Wall
 /-!
 Answers the questions of a trace with the proved definitions, one line for each. `core/examples/promises.rs` writes the traces
 and compares its own answers with these.
@@ -8,7 +9,15 @@ and compares its own answers with these.
 - `P <kind> <field> <six bounds> <region> <sliders> <first tree> <second tree>`   whether the promise passes
 - `B <kind> <field> <six bounds> <region> <sliders> <point>`   whether it is broken there
 
-A region is `box` and six formulas, `rod axis` and five, `tube axis` and six, or `ball` and four, joined with commas.
+- `M <corners> <faces>`   the next questions are about these triangles
+- `C`   whether they are closed
+- `N <ray> <point>`   what the ray counts, `none` when it is not fair
+- `I <zone> <point>`   whether the zone holds the point, and has it
+- `S free|full <zone> <hole> <planes> <points and rays> <half>`   whether that shows the zone to be free, or full
+- `W <zone>`   whether all of it is within the zone
+
+A zone is which axes are round, as in `110`, its two corners and its radius. `-` for no hole. `half` is the place of the ring's far
+point. A region is `box` and six formulas, `rod axis` and five, `tube axis` and six, or `ball` and four, joined with commas.
 Sliders and points are numbers joined with commas, `-` for none. A tree is `.`, or an axis and two trees.
 -/
 open Geo
@@ -50,6 +59,54 @@ def region (g : Array F) (s : String) : Region :=
   | "tube" => .tube d (f 2) (f 3) (f 4) (f 5) (f 6) (f 7)
   | _ => .ball (f 1) (f 2) (f 3) (f 4)
 
+def pointsOf : List Int → List P
+  | x :: y :: z :: r => ⟨x, y, z⟩ :: pointsOf r
+  | _ => []
+def facesOf : List Int → List (Nat × Nat × Nat)
+  | a :: b :: c :: r => (a.toNat, b.toNat, c.toNat) :: facesOf r
+  | _ => []
+def raysOf : List P → List (P × P)
+  | a :: b :: r => (a, b) :: raysOf r
+  | _ => []
+def yes (b : Bool) : String := if b then "yes" else "no"
+def zone (s : String) : Zone :=
+  match s.splitOn "," with
+  | r :: w =>
+    let n := (w.map fun w => w.toInt?.getD 0).toArray
+    let b := r.toList.map (· == '1')
+    ⟨(b.getD 0 false, b.getD 1 false, b.getD 2 false), ⟨n.getD 0 0, n.getD 1 0, n.getD 2 0⟩, ⟨n.getD 3 0, n.getD 4 0, n.getD 5 0⟩, n.getD 6 0⟩
+  | [] => default
+/-- The axis of a rod. -/
+def axisOf (z : Zone) : Axis := if !z.round.1 then .x else if !z.round.2.1 then .y else .z
+/-- `none` when the line is no question about triangles. -/
+def about (m : Mesh) (line : String) : Option String :=
+  match line.splitOn " " with
+  | ["C"] => some (yes m.closed)
+  | ["N", d, p] =>
+    match pointsOf (ints d), pointsOf (ints p) with
+    | d :: _, p :: _ => some (if m.fairAt d p then toString (m.windsAt d p) else "none")
+    | _, _ => some "none"
+  | ["I", z, p] =>
+    match pointsOf (ints p) with
+    | p :: _ => some (yes ((zone z).holds p) ++ " " ++ yes ((zone z).has p))
+    | _ => some "no no"
+  | ["W", z] => some (yes (m.withinAt (zone z)))
+  | ["S", k, z, h, planes, rays, half] =>
+    let z := zone z
+    let planes := pointsOf (ints planes)
+    let rays := raysOf (pointsOf (ints rays))
+    let full := k == "full"
+    some <| yes <| match h.toInt?, rays with
+      | none, r => m.closed && !r.isEmpty && r.all fun (w, d) => if full then m.fullAt z planes w d else m.freeAt z planes w d
+      | some h, g :: r =>
+        -- The far point ends the first half turn and begins the second.
+        let n := half.toNat?.getD 0
+        match r.drop (n - 1) with
+        | k :: back => n != 0 && m.wallAt z (axisOf z) h planes g (r.take n) k back full
+        | [] => false
+      | _, _ => false
+  | _ => none
+
 def answer (g : Array F) (line : String) : Array F × Option String :=
   match line.splitOn " " with
   | "F" :: w => (g.push (step g w), none)
@@ -72,9 +129,15 @@ def answer (g : Array F) (line : String) : Array F × Option String :=
 def main (args : List String) : IO Unit := do
   let text ← IO.FS.readFile (args.headD "")
   let mut g : Array F := #[]
+  let mut m : Mesh := default
   for line in text.splitOn "\n" do
     if line == "" then
       g := #[]
+    else if line.startsWith "M " then
+      let w := line.splitOn " "
+      m := ⟨(pointsOf (ints (w.getD 1 "-"))).toArray, facesOf (ints (w.getD 2 "-"))⟩
+    else if let some a := about m line then
+      IO.println a
     else
       let (h, a) := answer g line
       g := h

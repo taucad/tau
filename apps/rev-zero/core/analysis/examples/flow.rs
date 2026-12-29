@@ -4,7 +4,7 @@
 
 use rev_zero_analysis::{
     Mesh, Refusal, Stop,
-    flow::{Filled, Pour, WATER, Wet, Gives, Rising, STILL_AIR, AIR, Duct, Flow, Fluid, Opening, Setup, Side, Stream, Streamed, heat::{Heat, Warmth}},
+    flow::{Cut, Propeller, Filled, Pour, WATER, Wet, Gives, Rising, STILL_AIR, AIR, Duct, Flow, Fluid, Opening, Setup, Side, Stream, Streamed, heat::{Heat, Warmth}},
 };
 use std::{f64::consts::PI, time::Instant};
 
@@ -418,6 +418,89 @@ fn jug(table: &mut Table) -> Result<(), Refusal> {
     Ok(())
 }
 
+/// Two propellers of 10 inches, as measured at the University of Illinois (Brandt and Selig, UIUC Propeller Data Site). For
+/// each twentieth of the radius from 0.15 on: the chord as a share of the radius, and the angle in degrees.
+const APC_10X7: [[f64; 2]; 18] = [
+    [0.138, 37.86], [0.154, 45.82], [0.175, 44.19], [0.190, 38.35], [0.198, 33.64], [0.202, 29.90], [0.200, 27.02], [0.195, 24.67], [0.186, 22.62],
+    [0.174, 20.88], [0.161, 19.36], [0.145, 17.98], [0.129, 16.74], [0.112, 15.79], [0.096, 14.64], [0.081, 13.86], [0.061, 12.72], [0.040, 11.53],
+];
+const SLOW_10X4_7: [[f64; 2]; 18] = [
+    [0.109, 21.11], [0.132, 23.90], [0.156, 24.65], [0.176, 24.11], [0.193, 22.78], [0.206, 21.01], [0.216, 19.00], [0.223, 17.06], [0.226, 15.33],
+    [0.225, 13.82], [0.219, 12.51], [0.210, 11.36], [0.197, 10.27], [0.179, 9.32], [0.157, 8.36], [0.130, 7.27], [0.087, 6.15], [0.042, 5.04],
+];
+
+/// How much a blade bends was not measured, so `camber` is what suits each family of propellers best.
+fn blades(cuts: &[[f64; 2]; 18], camber: f64) -> Propeller {
+    let radius = 0.127;
+    let cut = |(n, [chord, angle]): (usize, &[f64; 2])| Cut {
+        radius: radius * (0.15 + 0.05 * n as f64),
+        chord: radius * chord,
+        angle: angle.to_radians(),
+        camber,
+    };
+    Propeller { blades: 2, radius, cuts: cuts.iter().enumerate().map(cut).collect() }
+}
+
+/// A model of such a propeller, blades only: 5% thick, and pulling along z.
+fn modelled(p: &Propeller) -> Mesh {
+    let (mut points, mut triangles) = (vec![], vec![]);
+    let across = 16u32;
+    for blade in 0..p.blades {
+        let first = points.len() as u32;
+        for c in &p.cuts {
+            // Round the outline: out over the top, back below. Before it is bent round the axis, x runs to the front edge.
+            for n in 0..2 * across {
+                let top = n < across;
+                let s = f64::from(if top { n } else { 2 * across - n }) / f64::from(across);
+                let bend = 4.0 * s * (1.0 - s);
+                let y = (c.camber + if top { 0.025 } else { -0.025 }) * bend * c.chord;
+                let x = (s - 0.5) * c.chord;
+                let (sin, cos) = c.angle.sin_cos();
+                let round = (x * cos - y * sin) / c.radius + 2.0 * PI * f64::from(blade) / f64::from(p.blades);
+                points.push([c.radius * round.cos(), c.radius * round.sin(), x * sin + y * cos]);
+            }
+        }
+        let (many, last) = (2 * across, p.cuts.len() as u32 - 1);
+        for ring in 0..last {
+            for n in 0..many {
+                let (a, b) = (first + ring * many + n, first + ring * many + (n + 1) % many);
+                triangles.extend([[a, b, b + many], [a, b + many, a + many]]);
+            }
+        }
+        for n in 1..many - 1 {
+            triangles.extend([[first, first + n + 1, first + n], [first + last * many, first + last * many + n, first + last * many + n + 1]]);
+        }
+    }
+    Mesh { points, triangles }
+}
+
+/// Pull and power at about 5000 turns a minute, as shares of density, turns and width. `against` is the speed over turns times
+/// width. The bands are shares of what each does at rest.
+fn propellers(table: &mut Table) -> Result<(), Refusal> {
+    let (seven, slow) = (blades(&APC_10X7, 0.026), blades(&SLOW_10X4_7, 0.052));
+    let (turns, width) = (5000.0 / 60.0, 0.254f64);
+    for (what, p, measured) in [
+        ("10x7", &seven, [[0.0, 0.1071, 0.0529], [0.400, 0.0825, 0.0521], [0.633, 0.0339, 0.0314]]),
+        ("10x4.7", &slow, [[0.0, 0.1230, 0.0497], [0.262, 0.0856, 0.0442], [0.487, 0.0425, 0.0334]]),
+    ] {
+        for [against, pull, power] in measured {
+            let got = p.run(AIR, turns, against * turns * width)?;
+            let push = AIR.density * turns.powi(2) * width.powi(4);
+            let band = |known: f64, share: f64, still: f64| share * still / known;
+            table.row(&format!("propeller {what} at {against}: pull"), got.newtons[1] / push, pull, band(pull, 0.15, measured[0][1]));
+            table.row("    power", got.watts[1] / (push * turns * width), power, band(power, 0.20, measured[0][2]));
+        }
+    }
+    // The same blades, read off a model.
+    let read = Propeller::read(&modelled(&seven), [0.0; 3], [0.0, 0.0, 1.0])?;
+    let [a, b] = [&read, &seven].map(|p| p.run(AIR, turns, 0.0));
+    let (a, b) = (a?, b?);
+    println!("  read off a model: {} blades, {} cuts", read.blades, read.cuts.len());
+    table.row("    its pull, against that of its drawing", a.newtons[1], b.newtons[1], 0.03);
+    table.row("    its power", a.watts[1], b.watts[1], 0.03);
+    Ok(())
+}
+
 /// What it must not answer.
 fn refused(table: &mut Table) {
     let part = cube(0.1);
@@ -445,7 +528,7 @@ fn main() -> Result<(), Refusal> {
     let mut table = Table { missed: 0 };
     println!("{:<58} {:>9} {:>9} {:>8}", "", "got", "known", "off");
     type Case = fn(&mut Table) -> Result<(), Refusal>;
-    let cases: [(&str, Case); 11] = [
+    let cases: [(&str, Case); 12] = [
         ("pipe", |t| {
             pipe(t);
             Ok(())
@@ -470,6 +553,7 @@ fn main() -> Result<(), Refusal> {
             dam(t);
             Ok(())
         }),
+        ("propellers", propellers),
         ("duct", duct),
         ("ball", slow_ball),
         ("warm", warm_ball),

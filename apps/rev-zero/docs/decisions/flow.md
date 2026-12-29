@@ -52,6 +52,12 @@ Seven numbers in a cube carry the warmth, the flow takes them along, and they li
 - **Left out: surface tension, and that the part itself swings round.** So drops, thin films and a cup that is jerked are not right. A wave lower than about 3 cubes is lost in the steps of the grid.
 - Water in and water out agree to a millionth. Walls are stepped, not cut, so a vessel holds about 1% more or less than it should.
 
+**Propellers** (`Propeller`): by formula, not on the grid, so it takes no time. The blades are read off the model: how wide, how steep and how bent they are at each distance from the axis. Each ring of the disc pushes back as much air as its pieces of blade are pushed forward (Glauert; solved as Ning does, 2014).
+
+- Compared with nine propellers of 9 to 11 inches measured at the University of Illinois, at 5,000 turns a minute, at rest and in flight. The pull was at most 12% off and the power 19%, as shares of what they are at rest. So the answer is a range of 15% and 20%.
+- **How much those blades bend was not published.** One value for each of two families, and the drag of a section, were chosen to suit these measurements. So this is a fit, and a propeller of another kind may be further off.
+- Refused: tips faster than six tenths of the speed of sound, and a stream so fast that it turns the propeller. A pump in its housing is not covered.
+
 ## D395: What is proved, and what is compared
 
 | What                                                                                                                                                                                                                                                            | How                                                                                                    |
@@ -65,4 +71,4 @@ Seven numbers in a cube carry the warmth, the flow takes them along, and they li
 
 How near a flow on a grid is to the true one is not proved, and no text may say so.
 
-**Not there yet:** the graphics processor, radiated heat, fast flow through a duct, the ground under a car, a finer grid only near the part, surface tension, propellers.
+**Not there yet:** the graphics processor, radiated heat, fast flow through a duct, the ground under a car, a finer grid only near the part, surface tension, a propeller near a body, pumps.

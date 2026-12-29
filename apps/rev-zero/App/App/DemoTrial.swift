@@ -66,6 +66,11 @@ enum DemoTrial {
             desk.stop()
             try await Task.sleep(for: .milliseconds(400))
             after.append(Footprint.read()?.now ?? 0)
+            // PROBE: the Mac reads what the memory is made of.
+            if after.count == 7 || after.count == 16 {
+                print("memory: look \(after.count)") // lint: allow read by CI
+                try await Task.sleep(for: .seconds(6))
+            }
         }
         // What stays is in every reading. The least of four leaves out what the system holds for a moment.
         let growth = (after[12...].min() ?? 0) - (after[4..<8].min() ?? 0)

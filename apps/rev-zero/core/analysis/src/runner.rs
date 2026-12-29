@@ -2,7 +2,7 @@
 
 use rayon::prelude::*;
 
-use crate::{Refusal, Stop, rules};
+use crate::{Refusal, Stop, lumps::Lumps, rules};
 
 /// In a list of nodes: there is none here.
 pub const NONE: u32 = u32::MAX;
@@ -45,6 +45,9 @@ pub struct Plan {
     pub smooth: Vec<Step>,
     /// On the last grid, instead of an exact solution.
     pub coarsest: Vec<Step>,
+    /// Once in each step, right after the trip through the grids: what `Right` still misses with the trip's `Answer` goes to
+    /// the lumps, and their moves are added to `Answer`. Nothing is smoothed after that. It only saves steps.
+    pub lumps: Option<Lumps>,
 }
 
 /// Smoothing goes in steps: `move = keep * move + take * inverse * (right - matrix * answer)`, then `answer += move`.
@@ -150,6 +153,7 @@ impl Ready for OnCpu {
                 return Err(Refusal::Stopped);
             }
             self.trip(0);
+            self.lumps()?;
             // The new way undoes nothing that the last one did.
             let turn = if work > 0.0 { -self.product(Slot::Answer, Slot::Push) / work } else { 0.0 };
             self.add(Slot::Way, turn as f32, 1.0, Slot::Answer);
@@ -183,6 +187,15 @@ impl OnCpu {
         self.trip(level + 1);
         self.up(level);
         self.smooth(level, false);
+    }
+
+    /// Moves and turns whole lumps of the part, after the grids did what they can.
+    fn lumps(&mut self) -> Result<(), Refusal> {
+        let (Some(lumps), of) = (&self.plan.lumps, &self.plan.levels[0]) else { return Ok(()) };
+        let Lists { slots: [right, answer, ..], rest, made, .. } = &mut self.lists[0];
+        of.apply(answer, made);
+        less(rest, right, made);
+        lumps.add(&of.inverse, rest, answer)
     }
 
     /// `to = matrix * from`, and 0 for a value that is held.
@@ -304,7 +317,7 @@ pub(crate) struct Cubes<'a> {
 }
 
 pub(crate) trait Real:
-    Copy + Send + Sync + Default + From<f32> + std::ops::Mul<Output = Self> + std::ops::Add<Output = Self> + std::ops::AddAssign
+    Copy + Send + Sync + Default + From<f32> + std::ops::Mul<Output = Self> + std::ops::Add<Output = Self> + std::ops::Sub<Output = Self> + std::ops::AddAssign
 {
 }
 impl Real for f32 {}
@@ -324,13 +337,16 @@ impl Cubes<'_> {
         self.each::<T, D, N>(from, to, |i, values| {
             let full = T::from(self.full[i]);
             let mut out = [T::default(); N];
-            for (v, row) in values.iter().zip(&matrices[self.region.get(i).map_or(0, |r| usize::from(*r))]) {
+            // A cube that moves as a whole is not strained, and then nothing at all may come out: what rounding leaves would
+            // be more than what a long thin part pushes back with.
+            for (v, row) in rules::from_first::<T, D, N>(values).iter().zip(&matrices[self.region.get(i).map_or(0, |r| usize::from(*r))]).skip(D) {
                 // The matrix is its own mirror image, so its rows are its columns.
                 let v = full * *v;
                 for (o, m) in out.iter_mut().zip(row) {
                     *o += *m * v;
                 }
             }
+            rules::balance::<T, D, N>(&mut out);
             out
         });
     }

@@ -37,11 +37,13 @@ workflow `git-servers.yml` runs it on staging or production.
 A push starts from the manifest in memory. If another server has replaced it, the bucket refuses the write, and the
 push is decided again on the new one. A push that would be refused is always decided on what the bucket has.
 
-A fetch reads the manifest first. With `TAU_GIT_FETCH_FROM_MEMORY=true`, which only staging has until the rule is proved,
-it is answered from memory if everything it names is there and the API has recorded nothing newer: versions do not
-change, so the newest manifest would give the same. The one exception is a conflict's line that another
-server has just removed: until the API has recorded that, whoever may read the project can still fetch it by its commit. Anything else, a refusal too, is decided on what the bucket has. A
-client that does not know the newest version can ask for a branch by name, `want-ref refs/heads/<name>` in place of
+A fetch reads the manifest first. With `TAU_GIT_FETCH_FROM_MEMORY=true`, which only staging has, it is answered from
+memory if `mayAnswerHeld` allows it: everything it names is there, and the API has recorded nothing newer. Versions do
+not change, so the client gets all it asked for (`held_answer_is_whole`, [the rules](../../libs/git-engine/README.md)).
+The one exception is a conflict's line that another server has just removed: until the API has recorded that, whoever may
+read the project can still fetch it by its commit. Anything else, a refusal too, is decided on what the bucket has.
+
+A client that does not know the newest version can ask for a branch by name, `want-ref refs/heads/<name>` in place of
 `want <version>`. The answer then begins with the version and the name. This always reads the manifest.
 
 What a machine holds in memory and on disk is a copy, which it can lose at any time.

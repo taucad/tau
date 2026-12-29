@@ -210,6 +210,22 @@ fn the_rust_answers_as_the_model_does() {
     }
     answers.push_str(&format!("send_pack 4 {sum}\n"));
     let mut sum = 0;
+    for n in 0..16_usize {
+        let mut rest = n;
+        let i0 = [false, true][rest % 2];
+        rest /= 2;
+        let i1 = [false, true][rest % 2];
+        rest /= 2;
+        let i2 = [false, true][rest % 2];
+        rest /= 2;
+        let i3 = [false, true][rest % 2];
+        rest /= 2;
+        assert_eq!(rest, 0);
+        let answer = may_answer_held(FetchFacts { all_there: i0, by_name: i1, up_to_branch: i2, ends_elsewhere: i3 });
+        sum = mix(sum, answer as u64);
+    }
+    answers.push_str(&format!("may_answer_held 16 {sum}\n"));
+    let mut sum = 0;
     for n in 0..1152_usize {
         let mut rest = n;
         let i0 = [false, true][rest % 2];

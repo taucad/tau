@@ -243,7 +243,7 @@ structure World where
   condemned : Nat → Prop
   nextKey : Nat
   attempts : Nat → Option Attempt
-  /-- Every branch value a client was ever told is saved. -/
+  /-- Every branch value a client was ever told is saved, but for branches that were removed since. -/
   confirmed : Nat → Name → Prop
 
 /-- An object is in one of these packs. -/
@@ -325,6 +325,15 @@ inductive Step (links : Name → List Name) (c : Limits) : World → World → P
           version := w.version + 1
           manifest := ⟨w.manifest.branch, packs, carried⟩
           attempts := fun j => if j = i then none else w.attempts j }
+  /-- The line of a decided conflict is removed, because somebody asked for it. The packs stay. -/
+  | remove (w : World) (i : Nat) (a : Attempt) (q : Nat) (carried : List Nat) (h : w.attempts i = some a)
+      (same : a.version = w.version) (intime : LandsInTime c w a) (carries : Carries w a a.base.packs carried) :
+      Step links c w
+        { w with
+          version := w.version + 1
+          manifest := ⟨fun r => if r = q then none else w.manifest.branch r, a.base.packs, carried⟩
+          attempts := fun j => if j = i then none else w.attempts j
+          confirmed := fun r o => r ≠ q ∧ w.confirmed r o }
   /-- A server stops, crashes, or loses the race. -/
   | stop (w : World) (i : Nat) :
       Step links c w { w with attempts := fun j => if j = i then none else w.attempts j }
@@ -615,6 +624,35 @@ theorem good_step (links : Name → List Name) (c : Limits) (w v : World) (g : G
       baseOld := fun j b hb => Nat.le_succ_of_le (g.baseOld j b (look j b hb))
       baseSame := fun j b hb hs => by have := g.baseOld j b (look j b hb); simp only at hs; omega
       confirmedKept := g.confirmedKept }
+  | remove i a q carried h same intime carries =>
+    have base := g.baseSame i a h same
+    have look : ∀ j b, (if j = i then none else w.attempts j) = some b → w.attempts j = some b := by
+      intro j b h; split at h
+      · cases h
+      · exact h
+    exact {
+      there := there_after g base carries
+      knownThere := g.knownThere
+      closed := by rw [base]; exact g.closed
+      tips := fun r o ho => by
+        simp only at ho
+        split at ho
+        · cases ho
+        · rw [base]; exact g.tips r o ho
+      condemnedUnlisted := by rw [base]; exact g.condemnedUnlisted
+      condemnedLate := fun k hk j b hb hm => g.condemnedLate k hk j b (look j b hb) hm
+      condemnedOld := g.condemnedOld
+      fileOld := g.fileOld
+      packOld := g.packOld
+      startedPast := fun j b hb => g.startedPast j b (look j b hb)
+      mineLater := fun j b hb => g.mineLater j b (look j b hb)
+      listedPack := by rw [base]; exact g.listedPack
+      minePack := fun j b hb => g.minePack j b (look j b hb)
+      baseOld := fun j b hb => Nat.le_succ_of_le (g.baseOld j b (look j b hb))
+      baseSame := fun j b hb hs => by have := g.baseOld j b (look j b hb); simp only at hs; omega
+      confirmedKept := fun r o hc => by
+        obtain ⟨new, hn, hr⟩ := g.confirmedKept r o hc.2
+        exact ⟨new, by simp [hc.1, hn], hr⟩ }
   | stop i =>
     have look : ∀ j b, (if j = i then none else w.attempts j) = some b → w.attempts j = some b := by
       intro j b h; split at h
@@ -706,6 +744,201 @@ theorem plain_when_nothing_carried (links : Name → List Name) (c : Limits) (w 
   intro k hk
   have known := (g.there k hk).resolve_left (by simp [none_])
   exact (g.knownThere k known).resolve_left fun bad => g.condemnedUnlisted k bad hk
+
+/-! ## A fetch that is answered from a manifest in memory -/
+
+/--
+What a client asks for. `wants` are commits, `named` branches. It leaves out the commits that `limit` leaves out,
+which history alone decides (a number of versions, a date) once it is known where the client's history `ends`, and those behind
+the branches `upTo`. `has` is everything the client holds, `haves` what it says of it.
+-/
+structure Asking where
+  wants : List Name
+  named : List Nat
+  upTo : List Nat
+  limit : (Name → Prop) → Name → Prop
+  ends : Name → Prop
+  haves : List Name
+  has : Name → Prop
+
+/-- The client's ends that these packs hold. A server knows no others. -/
+def Asking.endsIn (q : Asking) (w : World) (packs : List Nat) (o : Name) : Prop := q.ends o ∧ Holds w packs o
+
+/-- The commits that are not to be sent, by what this manifest says. `isCommit` tells commits from files. -/
+def Asking.leftOut (q : Asking) (links : Name → List Name) (isCommit : Name → Prop) (ends : Name → Prop)
+    (branch : Nat → Option Name) (o : Name) : Prop :=
+  isCommit o ∧ (q.limit ends o ∨ ∃ r ∈ q.upTo, ∃ tip, branch r = some tip ∧ Reach links tip o)
+
+/-- What someone gets who starts at `a` and never enters what is `out`. -/
+inductive Through (links : Name → List Name) (out : Name → Prop) : Name → Name → Prop where
+  | here (a) : Through links out a a
+  | step {a b c} : b ∈ links a → ¬out b → Through links out b c → Through links out a c
+
+theorem Through.reach {links : Name → List Name} {out : Name → Prop} {a b : Name} (h : Through links out a b) :
+    Reach links a b := by
+  induction h with
+  | here => exact .here _
+  | step l _ _ ih => exact .step l ih
+
+/-- What is asked for, by the branches `branch` and the client's `ends` as far as they are known. -/
+def Asking.asked (q : Asking) (links : Name → List Name) (isCommit : Name → Prop) (ends : Name → Prop)
+    (branch : Nat → Option Name) (x : Name) : Prop :=
+  ∃ o, (o ∈ q.wants ∨ ∃ r ∈ q.named, branch r = some o) ∧ Through links (q.leftOut links isCommit ends branch) o x
+
+/-- What the server takes the client to have: all behind what both have, up to the ends it knows. -/
+inductive Asking.Taken (q : Asking) (links : Name → List Name) (isCommit : Name → Prop) (w : World) (packs : List Nat) :
+    Name → Prop where
+  | have_ {o} : o ∈ q.haves → Holds w packs o → Taken q links isCommit w packs o
+  | step {a b} : Taken q links isCommit w packs a → b ∈ links a → ¬(q.endsIn w packs a ∧ isCommit b) →
+      Taken q links isCommit w packs b
+
+/-- The client tells the truth: it has what it says, and all behind it up to its own ends. -/
+structure Asking.True (q : Asking) (links : Name → List Name) (isCommit : Name → Prop) : Prop where
+  haves : ∀ o ∈ q.haves, q.has o
+  behind : ∀ a, q.has a → ∀ b ∈ links a, ¬(q.ends a ∧ isCommit b) → q.has b
+
+/-- The facts of `mayAnswerHeld` are true of the manifest `m`. -/
+structure FetchFaithful (links : Name → List Name) (w : World) (m : Manifest) (q : Asking) (f : FetchFacts) : Prop where
+  allThere : f.allThere = true → ∀ o ∈ q.wants, ∃ r tip, m.branch r = some tip ∧ Reach links tip o
+  byName : f.byName = false → q.named = []
+  upToBranch : f.upToBranch = false → q.upTo = []
+  endsElsewhere : f.endsElsewhere = false → ∀ o, q.ends o → Holds w m.packs o
+
+/-- `v` came after `w`. Only the branches in `gone` were removed between them. -/
+inductive Later (links : Name → List Name) (c : Limits) (gone : Nat → Prop) : World → World → Prop where
+  | same (w) : Later links c gone w w
+  | step {w v u} : Later links c gone w v → Step links c v u →
+      (∀ r, v.manifest.branch r ≠ none → u.manifest.branch r = none → gone r) → Later links c gone w u
+
+theorem Later.reachable {links : Name → List Name} {c : Limits} {gone : Nat → Prop} {w v : World}
+    (l : Later links c gone w v) (h : Reachable links c w) : Reachable links c v := by
+  induction l with
+  | same => exact h
+  | step _ s _ ih => exact .step ih s
+
+/-- What a pack is never changes. -/
+theorem step_pack {links : Name → List Name} {c : Limits} {w v : World} (g : Good links c w) (s : Step links c w v)
+    {k : Nat} {p : List Name} (h : w.pack k = some p) : v.pack k = some p := by
+  cases s with
+  | make i a objects ha =>
+    have := g.packOld k p h
+    simp only
+    rw [ite_eq_right (by omega)]
+    exact h
+  | _ => exact h
+
+theorem later_pack {links : Name → List Name} {c : Limits} {gone : Nat → Prop} {w v : World}
+    (l : Later links c gone w v) (h : Reachable links c w) {k : Nat} {p : List Name} (hp : w.pack k = some p) :
+    v.pack k = some p := by
+  induction l with
+  | same => exact hp
+  | step l s _ ih => exact step_pack (always_good links c _ (l.reachable h)) s ih
+
+/-- A branch only moves to a version that contains the one before, unless it is removed. -/
+theorem step_branch {links : Name → List Name} {c : Limits} {w v : World} (s : Step links c w v) {r : Nat} {o : Name}
+    (h : w.manifest.branch r = some o) :
+    v.manifest.branch r = none ∨ ∃ new, v.manifest.branch r = some new ∧ Reach links new o := by
+  cases s with
+  | push i a branch carried ha same intime check moves carries =>
+    cases moves r with
+    | inl e => exact .inr ⟨o, by rw [← h]; exact e, .here o⟩
+    | inr e =>
+      obtain ⟨f, new, hb, hf, hn, _, hr⟩ := e
+      obtain ⟨_, _, _, _, hfw⟩ := accept_means f hf
+      cases hi : f.isNew with
+      | true => rw [hn hi] at h; cases h
+      | false => exact .inr ⟨new, hb, hr (hfw hi) o h⟩
+  | remove i a q carried ha same intime carries =>
+    by_cases e : r = q
+    · exact .inl (by simp [e])
+    · exact .inr ⟨o, by simp [e, h], .here o⟩
+  | _ => exact .inr ⟨o, h, .here o⟩
+
+theorem later_branch {links : Name → List Name} {c : Limits} {gone : Nat → Prop} {w v : World}
+    (l : Later links c gone w v) {r : Nat} {o : Name} (h : w.manifest.branch r = some o) :
+    gone r ∨ ∃ new, v.manifest.branch r = some new ∧ Reach links new o := by
+  induction l with
+  | same => exact .inr ⟨o, h, .here o⟩
+  | step _ s only ih =>
+    cases ih with
+    | inl g => exact .inl g
+    | inr ih =>
+      obtain ⟨new, hn, hr⟩ := ih
+      cases step_branch s hn with
+      | inl e => exact .inl (only r (by rw [hn]; simp) e)
+      | inr e =>
+        obtain ⟨next, hx, hr'⟩ := e
+        exact .inr ⟨next, hx, hr'.trans hr⟩
+
+/--
+A fetch that `mayAnswerHeld` lets a server answer from a manifest `w` had, long after others have replaced it. `sent` is
+what a walk over that manifest finds: all that is asked for and that the client is not taken to have.
+
+1. The client then has all it asked for, by what the newest manifest `v` says it asked for.
+2. All it asked for is in packs that the old manifest lists, and those packs are still what they were.
+3. The newest manifest would let it have the same versions, unless the branch was removed since.
+-/
+theorem held_answer_is_whole (links : Name → List Name) (c : Limits) (isCommit : Name → Prop) (gone : Nat → Prop)
+    (w v : World) (h : Reachable links c w) (l : Later links c gone w v) (q : Asking) (honest : q.True links isCommit)
+    (f : FetchFacts) (faithful : FetchFaithful links w w.manifest q f) (may : mayAnswerHeld f = true)
+    (sent : Name → Prop)
+    (walked : ∀ x, q.asked links isCommit (q.endsIn w w.manifest.packs) w.manifest.branch x →
+      sent x ∨ q.Taken links isCommit w w.manifest.packs x) :
+    (∀ x, q.asked links isCommit q.ends v.manifest.branch x → q.has x ∨ sent x) ∧
+    (∀ x, q.asked links isCommit q.ends v.manifest.branch x →
+      ∃ k ∈ w.manifest.packs, ∃ p, v.pack k = some p ∧ x ∈ p) ∧
+    (∀ o ∈ q.wants, ∃ r, gone r ∨ ∃ tip, v.manifest.branch r = some tip ∧ Reach links tip o) := by
+  have g := always_good links c w h
+  simp [mayAnswerHeld] at may
+  obtain ⟨⟨⟨all, name⟩, upTo⟩, elsewhere⟩ := may
+  have noName := faithful.byName name
+  have noBranch := faithful.upToBranch upTo
+  have ends : q.endsIn w w.manifest.packs = q.ends := by
+    funext o
+    exact propext ⟨fun e => e.1, fun e => ⟨e, faithful.endsElsewhere elsewhere o e⟩⟩
+  have same : ∀ x, q.asked links isCommit q.ends v.manifest.branch x →
+      q.asked links isCommit (q.endsIn w w.manifest.packs) w.manifest.branch x := by
+    intro x hx
+    have out : q.leftOut links isCommit q.ends v.manifest.branch = q.leftOut links isCommit q.ends w.manifest.branch := by
+      funext o
+      simp [Asking.leftOut, noBranch]
+    rw [ends]
+    simpa [Asking.asked, noName, out] using hx
+  refine ⟨fun x hx => ?_, fun x hx => ?_, fun o ho => ?_⟩
+  · refine (walked x (same x hx)).symm.imp (fun taken => ?_) id
+    clear hx
+    induction taken with
+    | have_ ho _ => exact honest.haves _ ho
+    | step _ hb notEnd ih => exact honest.behind _ ih _ hb (by rw [ends] at notEnd; exact notEnd)
+  · obtain ⟨o, ho, way⟩ := hx
+    have ho : o ∈ q.wants := by simpa [noName] using ho
+    obtain ⟨r, tip, ht, hr⟩ := faithful.allThere all o ho
+    obtain ⟨k, hk, p, hp, hx⟩ := closed_reach g.closed (hr.trans way.reach) (g.tips r tip ht)
+    exact ⟨k, hk, p, later_pack l h hp, hx⟩
+  · obtain ⟨r, tip, ht, hr⟩ := faithful.allThere all o ho
+    refine ⟨r, (later_branch l ht).imp id fun ⟨new, hn, hr'⟩ => ⟨new, hn, hr'.trans hr⟩⟩
+
+theorem step_version {links : Name → List Name} {c : Limits} {w v : World} (s : Step links c w v) :
+    w.version ≤ v.version := by
+  cases s <;> simp
+
+/--
+How long a removed branch can still be fetched from: a server uses no manifest older than the one the API has
+recorded (`recorded ≤ (run i).version`), so once the API has recorded a removal or anything later, every manifest a server may use came after it.
+-/
+theorem recorded_removal_is_seen (links : Name → List Name) (c : Limits) (run : Nat → World)
+    (steps : ∀ n, Step links c (run n) (run (n + 1))) (i removal recorded : Nat)
+    (removes : (run removal).version < (run (removal + 1)).version)
+    (known : (run (removal + 1)).version ≤ recorded) (used : recorded ≤ (run i).version) : removal + 1 ≤ i := by
+  have grows : ∀ n m, n ≤ m → (run n).version ≤ (run m).version := by
+    intro n m h
+    induction h with
+    | refl => exact Nat.le_refl _
+    | step _ ih => exact Nat.le_trans ih (step_version (steps _))
+  apply Decidable.byContradiction
+  intro early
+  have := grows i removal (by omega)
+  omega
 
 /-! ## A device -/
 
@@ -917,6 +1150,15 @@ end GitRules
 #print axioms GitRules.closed_reach
 #print axioms GitRules.saved_stays
 #print axioms GitRules.plain_when_nothing_carried
+#print axioms GitRules.Through.reach
+#print axioms GitRules.Later.reachable
+#print axioms GitRules.step_pack
+#print axioms GitRules.later_pack
+#print axioms GitRules.step_branch
+#print axioms GitRules.later_branch
+#print axioms GitRules.held_answer_is_whole
+#print axioms GitRules.step_version
+#print axioms GitRules.recorded_removal_is_seen
 #print axioms GitRules.lands_on_nothing_unsaved
 #print axioms GitRules.sends_only_when_level
 #print axioms GitRules.landing_finishes_first

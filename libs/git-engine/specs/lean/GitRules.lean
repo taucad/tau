@@ -174,6 +174,21 @@ def joinPack (newer size : Nat) : Bool := size ≤ newer
 /-- Whether a pack goes to a client that says which packs it has. -/
 def sendPack (listed clientHas : Bool) : Bool := listed && !clientHas
 
+/-- What a server knows about a fetch after looking at a manifest it has in memory, which may be old. -/
+structure FetchFacts where
+  /-- Every version it asks for by its commit is behind a branch of that manifest. -/
+  allThere : Bool
+  /-- It asks for a branch by its name. -/
+  byName : Bool
+  /-- It leaves out what is behind a branch that it names. -/
+  upToBranch : Bool
+  /-- The client's history ends at a version that is not in that manifest's packs. -/
+  endsElsewhere : Bool
+  deriving DecidableEq, Repr
+
+/-- Whether that manifest is enough for the answer. If not, the newest one is read. -/
+def mayAnswerHeld (f : FetchFacts) : Bool := f.allThere && !f.byName && !f.upToBranch && !f.endsElsewhere
+
 /-! ## A device: saving, sending and bringing in -/
 
 inductive Net where

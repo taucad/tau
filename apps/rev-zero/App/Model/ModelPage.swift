@@ -19,7 +19,7 @@ protocol ModelInWords {
 extension ModelInWords {
     var source: String { files[project.start] ?? "" }
     /// Something can stand beside a model that has no text yet.
-    var isEmpty: Bool { items.count < 2 && source.allSatisfy(\.isWhitespace) }
+    var isEmpty: Bool { source.allSatisfy(\.isWhitespace) && items.count < 2 }
     /// The names of the values that choose a variant.
     var variants: [String] { parameters.filter(\.isVariant).map(\.name) }
 

@@ -37,6 +37,6 @@ The solver itself is not proved, and no text may say so. An answer has no proved
 ## Known limits
 
 - **At rest only.** No skin effect, no induction, no radio.
-- **The strongest field at a round surface comes out up to 6% too high** at a ball ten cubes across, so a spark is said to come a little early.
+- **The strongest field at a round surface comes out 6 to 7% too high** at a ball ten cubes across, so a spark is said to come a little early.
 - **Air breaks down at 3000 V/mm here**, which is right for even gaps of about a centimetre. A shorter gap takes more, and a point or an edge less.
 - **Magnets do not weaken**, neither when hot nor in a strong field against them.

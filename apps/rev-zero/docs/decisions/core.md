@@ -1,0 +1,64 @@
+# Decisions: one core
+
+## D300: Every decision is made in the core, and a search refuses one made elsewhere
+
+The owner asked for one core with everything that is decided, proved by machine, and for each platform a small interface that shows its facts and passes on what the person does. So a new rule goes into `core/src/protocol/` with its proofs, whatever screen needs it.
+
+`scripts/lint.sh` holds to this what a search can:
+
+- **No new Swift file of decisions.** A file that imports neither an interface framework nor a service of the system draws nothing and carries nothing out, so all it can do is decide. Those that were there before are in `scripts/logic.txt`. The list only gets shorter: CI compares it with the commit before.
+- **No rule without a proof.** Its proofs are in a file of the same name, or its first lines name the place.
+
+A search cannot see a decision inside a view. Whoever reads a change looks for that: an `if` over the state of the work, rather than over what is drawn, belongs in the core.
+
+What a shell keeps: views, input, and what carries out an effect, such as the network, the disk, keys, sound and the graphics processor. It reports what came of it and draws no conclusion.
+
+## D301: The core compiles for every system in every change
+
+A Mac, Android and Windows, without Replicad, which needs a script engine for each. It is a check of a few minutes on Linux, so a call that only one system has is found on the day it is written. Two are needed and stand alone in `core/src/git/disk.rs`.
+
+## D302: Everything a person can do is in one list, and every door leads to it
+
+`Act` in `core/src/protocol/action.rs` has each thing a person can do, with its name, its menu, its key and how it stands now: offered, off with a reason, or not there. The menu bar and its keys on a Mac and an iPad are drawn from it, and a button, a tooltip or a spoken word for the same thing asks it too. Before, each screen decided for itself when its button was off, and none could say why.
+
+Proved for every state: a key does one thing and never one of the system's; what is offered can be done; a reason that is given is true; only the device decides whether something is there at all, so a menu keeps its shape; and work can always be stopped and the room always left.
+
+## D303: How a thing opens goes by the room there is, and choices open at their button
+
+`opens_as` in `core/src/protocol/opens.rs`. The owner tried the iPad app on a Mac, where the plus button opened a sheet in the middle of the window. Things to do are the system's menu, a short choice is a card at its button, and a list with pages is one too wherever a panel would stand beside the model. A place of its own, such as the settings, has a window where the system keeps windows for that. Proved: no choice takes the screen of a wide window, a card is never put where it does not fit, and a window that grows never turns a card into a sheet.
+
+## D304: The core reads what Tau's books say
+
+`books.rs` reads the answers about usage, credit and what is for sale, and says what is left and how an amount is written. The app sends the question and draws the answer. Amounts stay in Tau's own unit, ten thousand to a credit, so nothing is rounded before it is shown. The words of a refusal, and which words of a tool's input are read for one, are beside the lists they belong to in `refusal.rs`. Proved: whoever owes something is not told of credit to spend, a little is never written as nothing, and what is written is off by half a credit at most.
+
+A project's use is read in `token_use.rs`: it adds up the pages of Tau's record by kind of token and by agent, counts a helper for the session it helped, and ranks the sessions. On 6,000 made-up records it gave the same as the Swift code before it.
+
+## D305: The core writes each request and reads each reply
+
+The app composes every request in one form, Anthropic's. `seal_request` puts the conversation right (D242), writes it the way the model's supplier takes it, and says where it goes and with what headers. Nothing else in the core can make a request, so none skips the rules. `ReplyReader` takes the lines that arrive and gives back new words and, at the end, one reply in the one form. The app holds the connection and nothing more, so an app for another system needs only that.
+
+Proved in `wire.rs`: a stream that broke off is never a whole reply, only a finished answer runs its calls, two calls are never put together, and a thought is never shown. What Swift did before was compared with this on 24,000 made-up conversations and streams, and nothing differed.
+
+## D306: The core has the words for a model's names and values
+
+`names.rs` turns a name in a model's text into words, says what a step or an argument is called, and reads and writes the literals that a control changes. The symbol beside a step stays in the app, because it is a name in Apple's library. Compared with the Swift code before it on 20,000 made-up texts, one thing differs: a tiny negative number is written as 0 and not as -0.
+
+## D307: The core keeps what was said aloud
+
+`TalkedWords` takes the pieces of a conversation by voice and says what is being said now, what the person's newest words are, and what of it all becomes the request. The app holds the sound and the connection. Proved in `said.rs`: no word is lost or written down as somebody else's, and an empty piece never cuts in two what the other one says. On 20,000 made-up conversations it gave the same as the Swift code before it.
+
+## D308: The core tells an agent who does what
+
+`role_brief` writes it from the topology, which also decides which tools each role has. It gave the same words as the Swift code before it for every role in 960 topologies, the three that ship among them.
+
+## D309: The core says what an answer rests on, and tells of work that ended without a word
+
+`traffic` sorts what passed between sessions into what an answer rests on, what it started and what is summed up. `work_in_words` is what the app itself says when a turn ends without words. Both gave the same as the Swift code before them for 30,000 made-up teams, apart from a session's name that is written with separate accents in one place and joined ones in the other: it no longer counts as the same name.
+
+## D420: The core reads a question that an agent puts, and what its answer has to quote
+
+`read_asking` takes the tool's input apart or says what is wrong with it, and `holds_quote` says whether the person wrote what an agent quotes in their name. `question_step` keeps the proved rule of who may answer. Both gave the same as the Swift code before them for 20,000 made-up questions and quotes.
+
+## D421: Where a session stands is proved
+
+`thread_state` and `session_stands` say from a session's seat, its outcome and its question whether it waits for the person, works, rests or is resolved. The proofs hold that it waits for the person exactly when it asked them and nobody else has the question, and that its mark never says something else than its words. All 256 cases gave the same as the Swift code before them.

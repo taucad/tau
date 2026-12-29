@@ -47,6 +47,8 @@ nonisolated struct Example: Identifiable, Hashable, Sendable {
             Example("desk-lamp", "Desk lamp", "lamp.desk", "A turned stand and a shade that tilts", is: "a lamp for a desk", entry: "desk-lamp.usda"),
         ]),
         Group(name: "Exact shapes", detail: "True curves, fillets and bevels. They can be shared as STEP.", examples: [
+            Example("dive-light", "Dive light", "flashlight.on.fill", "Machined, sealed and screwed, like a real one", is: "a torch to use under water", entry: "main.ts"),
+            Example("control-box", "Control box", "powerplug", "Bent sheet metal, with its flat pattern", is: "a metal case for electronics", entry: "main.ts"),
             Example("bearing-block", "Bearing block", "circle.circle", "Fillets, bevels and sunk holes", is: "a pillow block that holds a bearing", entry: "main.ts"),
             Example("duct", "Duct", "wind", "A loft from a rectangle to a circle, with an even wall", is: "an adapter from a square duct to a round pipe", entry: "main.ts"),
             Example("grab-handle", "Grab handle", "hand.raised", "A bar swept along a bent path", is: "a handle to hold on to", entry: "main.ts"),
@@ -79,6 +81,14 @@ nonisolated struct Example: Identifiable, Hashable, Sendable {
             Example("keepsake-box", "Keepsake box", "shippingbox", "Wood, stone and brass, with a hinged lid", is: "a small jewellery box with a hinged lid", entry: "keepsake-box.usda"),
             Example("hand", "Hand", "hand.raised.fingers.spread", "Bones, and the 36 tendons that move them", is: "the bones and tendons of a human hand", entry: "hand.usda"),
             Example("elbow", "Elbow", "figure.strengthtraining.traditional", "Seven muscles that swell as they shorten", is: "the bones and muscles of a human arm at the elbow", entry: "elbow.usda"),
+        ]),
+        Group(name: "Springs and cables", detail: "Press, pull and let go.", examples: [
+            Example("kitchen-scale", "Kitchen scale", "scalemass", "A spring under a pan, and a needle that follows", is: "a scale to weigh food", entry: "kitchen-scale.usda"),
+            Example("clothes-peg", "Clothes peg", "paperclip", "Two jaws that a wound spring shuts", is: "a peg for a washing line", entry: "clothes-peg.usda"),
+            Example("overstretched-spring", "Overstretched spring", "ruler", "Pulled too far, it stays longer", is: "a coil spring beside a ruler", entry: "overstretched-spring.usda"),
+            Example("block-and-tackle", "Block and tackle", "arrow.up.and.down", "Four strands share the load", is: "pulleys and a rope that lift a weight", entry: "block-and-tackle.usda"),
+            Example("rope-on-a-bollard", "Rope on a bollard", "sailboat", "One turn holds a boat with a light hand", is: "a boat tied to a mooring post", entry: "rope-on-a-bollard.usda"),
+            Example("catapult", "Catapult", "arrow.up.right", "A stretched cord throws a ball", is: "a catapult that throws a ball", entry: "catapult.usda"),
         ]),
         Group(name: "Mechanisms", detail: "Hinges, motors, screws and linkages, with their real weights and forces.", examples: [
             Example("drawer-box", "Box with a drawer", "archivebox", "A lid that stops when it is open, and a drawer that does not fall out", is: "a wooden box with a lid and a drawer", entry: "drawer-box.usda"),

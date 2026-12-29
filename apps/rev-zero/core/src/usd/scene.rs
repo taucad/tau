@@ -109,8 +109,8 @@ pub(crate) fn package(
         }
     }
     if let [only] = items
-        && only.place.is_none()
-        && only.material.is_none()
+        // Where a sheet stands does not matter to its flat pattern.
+        && (format == ExportFormat::Dxf || (only.place.is_none() && only.material.is_none()))
     {
         if format == ExportFormat::Usdz {
             return export::package(planner, files, &only.file, &only.values, stop);

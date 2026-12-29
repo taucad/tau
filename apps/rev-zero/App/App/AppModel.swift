@@ -220,7 +220,15 @@ final class AppModel {
     @ObservationIgnored private(set) lazy var credit = CreditStore(account: account)
     @ObservationIgnored private(set) lazy var signingDevices = SigningDevices(account: account)
     @ObservationIgnored private(set) lazy var gitHub = GitHub(account: account)
-    @ObservationIgnored private(set) lazy var gitHubProjects = GitHubProjects(gitHub: gitHub, account: account)
+    @ObservationIgnored private(set) lazy var gitHubKeys = GitHubKeys(account: account, devices: signingDevices)
+    @ObservationIgnored private(set) lazy var gitHubProjects: GitHubProjects = {
+        let projects = GitHubProjects(gitHub: gitHub, account: account)
+        projects.signer = { [weak self] id in
+            guard let self, flags.contains(.signatures), let connection = await gitHub.connection(id) else { return nil }
+            return await gitHubKeys.signer(for: connection)
+        }
+        return projects
+    }()
     @ObservationIgnored let store = ProjectStore()
     /// `nil` only where Metal is missing, which no supported device is.
     @ObservationIgnored let renderer = MTLCreateSystemDefaultDevice().flatMap { Renderer(device: $0) }

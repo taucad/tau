@@ -34,6 +34,7 @@ enum AgentTool: String, CaseIterable {
     case lookUpLibrary = "look_up_library"
     case setParameters = "set_parameters"
     case readModel = "read_model"
+    case measureModel = "measure_model"
     case lookAtModel = "look_at_model"
     case undo
     case show
@@ -56,6 +57,7 @@ enum AgentTool: String, CaseIterable {
         case .lookUpLibrary: "Looking up how to make it"
         case .setParameters: "Adjusting sizes"
         case .readModel: "Checking the model"
+        case .measureModel: "Measuring the model"
         case .lookAtModel: "Looking at the model"
         case .undo: "Undoing"
         case .show: "Moving to another view"
@@ -78,8 +80,9 @@ enum AgentTool: String, CaseIterable {
         case .lookUpLibrary: "Read how to use a module or function of the BOSL2 library, or find the ones that fit a word or two, such as “gear” or “threaded rod”. It works at once and changes nothing."
         case .setParameters: "Set values of the open model's existing parameters, exactly as if the person had moved the sliders. Prefer it whenever a parameter already covers the request."
         case .readModel: "Read the open model's current text, parameter values and build result, or one file of an assembly."
+        case .measureModel: "Measure the open model as it is now: its size, how many separate objects it is, whether it stands, and every fault the app finds. Name a part for the size and place of that part too. It is exact where a picture is not, and changes nothing."
         case .lookAtModel: "See the open model from another side, close up on one part, or cut open. Use it for what the picture you already have cannot show: a hidden side, a small feature, a wall or hollow inside."
-        case .undo: "Take back the last change to the open model."
+        case .undo: "Take back the last change to the open model. Beside other agents it is the last change you made yourself, and only while nobody has changed the same thing since."
         case .show: "Take the person to a view: the model, its parameters, its parts, the conversation, the room (augmented reality), the list of their projects, the app's settings or the settings of the open project."
         case .setAppearance: "Make the app light, dark, or follow the phone."
         case .setChoices: "Change how the app works, only when the person asks for it: the kernel new models are made with, the model that answers from their next request on and how hard it thinks (in the open project, or in every project when none is open), and whether the viewer draws lines on the model's edges and a grid under it."
@@ -170,21 +173,14 @@ enum AgentTool: String, CaseIterable {
             ], required: ["place", "text"])
         case .readModel:
             return object(["file": ["type": "string", "description": "The path of one file of an assembly, for its text alone."]], required: [])
+        case .measureModel:
+            return object(["part": ["type": "string", "description": "The name of one part. Leave out for the whole model."]], required: [])
         case .undo:
             return object([:], required: [])
         case .writeFeatures:
             // The core has it, as text: see `definitions(for:document:)`.
             return [:]
         }
-    }
-
-    /// What a hosted model is offered. The same bytes every time, so the provider's prompt cache holds.
-    static let definitions = offer(allCases.filter { $0 != .writeFeatures })
-    /// For a model that cannot see.
-    static let definitionsWithoutPictures = offer(allCases.filter { $0 != .writeFeatures && $0 != .lookAtModel })
-
-    private static func offer(_ tools: [AgentTool]) -> JSONValue {
-        .array(tools.map(\.definition))
     }
 
     var definition: JSONValue { ["name": .string(rawValue), "description": .string(summary), "input_schema": input] }
@@ -226,7 +222,7 @@ extension AppModel {
                 await delete(early)
             }
             guard let document = session.document else { return .failure("The project did not open.") }
-            work = TurnWork(base: 0, isBrief: work.isBrief, isLeading: work.isLeading, seen: work.seen == nil ? nil : [:])
+            work = TurnWork(base: 0, isBrief: work.isBrief, seen: work.seen == nil ? nil : [:])
             return await report(on: document, work: &work, withSource: true)
         case .pinProject:
             guard let isPinned = input["pinned"]?.bool else { return .failure("Say whether it is pinned.") }
@@ -299,6 +295,12 @@ extension AppModel {
         guard let document = session.document else { return .failure("No project is open. Create or open one first.") }
         // It was made after the assistant was told that there is none. An empty model has nothing to overlook.
         if work.base == 0, document.isEmpty { work.base = document.revision }
+        func refused(_ why: String) async -> ToolResult {
+            var result = await report(on: document, work: &work, withSource: true)
+            result.text = "Not applied: \(why). This is the model now.\n" + result.text
+            result.failed = true
+            return result
+        }
         switch tool {
         case .renameProject:
             rename(document, to: input["name"]?.string ?? "")
@@ -309,20 +311,45 @@ extension AppModel {
             work.seen?[file.path] = document.versions[file.path]
             // The rest of the model was not read again, so this does not make an older view of it current.
             return ToolResult(text: "<file path=\"\(file.path)\">\n\(file.text)\n</file>")
+        case .measureModel:
+            await document.settled()
+            guard !document.isEmpty else { return .failure("There is nothing to measure yet.") }
+            let part: InspectedPart?
+            switch await inspected(input["part"]?.string, of: document) {
+            case .success(let found): part = found
+            case .failure(let refusal): return .failure(refusal.words)
+            }
+            // The model's text was not read again, so this does not make an older view of it current.
+            let base = work.base
+            var result = await report(on: document, work: &work, withSource: false)
+            work.base = base
+            if let part {
+                let size = zip(part.min, part.max).map { Literal.format($1 - $0) }.joined(separator: " × ")
+                result.text += "\nThe part \(part.name) is \(size) mm, with its lowest corner at (\(part.min.map(Literal.format).joined(separator: ", ")))."
+            }
+            return result
         case .lookAtModel:
             await document.settled()
             let direction = input["from"]?.string.flatMap(ViewDirection.init(rawValue:)) ?? .corner
-            var part: InspectedPart?
-            if let name = input["part"]?.string, !name.isEmpty {
-                let parts = (try? await document.engine.inspect(source: document.source, overrides: document.overrideList, expected: nil))?.parts ?? []
-                part = parts.first { $0.name == name } ?? InspectedPart(statement: name, in: parts)
-                guard part != nil else { return .failure("No part is called \(name). The parts are: \(parts.prefix(40).map(\.name).joined(separator: ", ")).") }
+            let part: InspectedPart?
+            switch await inspected(input["part"]?.string, of: document) {
+            case .success(let found): part = found
+            case .failure(let refusal): return .failure(refusal.words)
             }
             return await look(at: document, from: direction, part: part, expecting: input["expecting"]?.string ?? "")
                 ?? .failure("There is nothing to look at yet.")
         case .undo:
-            guard document.canUndo else { return .failure("There is nothing to undo.") }
-            document.undo()
+            // Beside others the newest change of all may be somebody else's, so each takes back only its own. What it changed
+            // before the project was closed and opened again cannot be told apart any more.
+            work.own.removeAll { !$0.isOf(document) }
+            if work.seen != nil, !work.own.isEmpty || !work.isAlone {
+                guard !work.own.isEmpty else { return .failure("None of your own changes is left to take back, and the newest change may be another agent's. Change back what is meant by yourself, or say in your report what to take back.") }
+                guard work.takeBack(in: document) else { return await refused("the person or another agent has changed the same since, and that would be lost") }
+            } else {
+                guard document.canUndo else { return .failure("There is nothing to undo.") }
+                document.undo()
+                work.changes += 1
+            }
             work.expectation = nil
             return await report(on: document, work: &work, withSource: true)
         default: break
@@ -330,17 +357,11 @@ extension AppModel {
 
         // From here on the tool changes the model, so it must have seen the newest one. Among several agents it must have
         // seen the newest of what it writes, so that two of them can work on different parts at the same time.
-        func refused(_ why: String) async -> ToolResult {
-            var result = await report(on: document, work: &work, withSource: true)
-            result.text = "Not applied: \(why). This is the model now.\n" + result.text
-            result.failed = true
-            return result
-        }
         guard work.seen != nil || editIsCurrent(base: work.base, current: document.revision) else {
             return await refused("the person changed the model while you were working")
         }
         let before = document.scene?.build.instances
-        let revision = document.revision
+        let (revision, former, versions) = (document.revision, document.snapshot, document.versions)
         if tool == .setParameters {
             var values: [String: String] = [:]
             for value in input["values"]?.array ?? [] {
@@ -350,7 +371,7 @@ extension AppModel {
                 return await refused("the person or another agent changed one of these values after you read it")
             }
             let unknown = document.set(values)
-            work.wrote(document, after: revision)
+            work.wrote(document, after: revision, former, versions)
             guard unknown.isEmpty else {
                 var result = await report(on: document, work: &work, withSource: false)
                 result.text = "There is no parameter named \(unknown.joined(separator: ", ")).\n" + result.text
@@ -367,7 +388,7 @@ extension AppModel {
                 return await refused("the person or another agent changed what this writes after you read it")
             }
             document.write(next.files, start: next.start)
-            work.wrote(document, after: revision)
+            work.wrote(document, after: revision, former, versions)
         }
         if tool != .setParameters, let expect = input["expect"] {
             work.expectation = Expectation(size: expect["size"]?.array?.compactMap(\.number) ?? [], bodies: expect["bodies"]?.number.flatMap { UInt32(exactly: $0) })
@@ -387,6 +408,16 @@ extension AppModel {
     }
 
     private struct NotWritten: Error { var words: String }
+
+    /// The part a tool names, as it is measured now. `nil` when it names none.
+    private func inspected(_ name: String?, of document: ModelDocument) async -> Result<InspectedPart?, NotWritten> {
+        guard let name, !name.isEmpty else { return .success(nil) }
+        let parts = (try? await document.engine.inspect(source: document.source, overrides: document.overrideList, expected: nil))?.parts ?? []
+        guard let part = parts.first(where: { $0.name == name }) ?? InspectedPart(statement: name, in: parts) else {
+            return .failure(.init(words: "No part is called \(name). The parts are: \(parts.prefix(40).map(\.name).joined(separator: ", "))."))
+        }
+        return .success(part)
+    }
 
     /// The model's files as a tool wants them. Nothing is changed yet.
     private func rewritten(
@@ -440,8 +471,8 @@ extension AppModel {
         await document.settled()
         work.base = document.revision
         if withSource, work.seen != nil { work.seen = document.versions }
-        var result = ToolResult(text: document.summary(withSource: withSource && !work.isBrief && !work.isLeading), failed: document.failure != nil)
-        guard !result.failed, !document.isEmpty, !work.isLeading else { return result }
+        var result = ToolResult(text: document.summary(withSource: withSource && !work.isBrief), failed: document.failure != nil)
+        guard !result.failed, !document.isEmpty else { return result }
         do {
             let expected = work.expected(at: document.revision)
             result.text += "\n" + (try await document.engine.inspect(source: document.source, overrides: document.overrideList, expected: expected)).report

@@ -55,7 +55,7 @@ private extension ToolCall {
 private extension AgentTool {
     nonisolated var does: TurnDoes {
         switch self {
-        case .readModel, .lookAtModel, .lookUpLibrary: .looks
+        case .readModel, .measureModel, .lookAtModel, .lookUpLibrary: .looks
         case .createProject, .openProject, .renameProject, .pinProject, .writeModel, .writeExactModel, .writeFeatures, .writeAssembly, .editModel, .setParameters, .undo, .show, .setAppearance, .setChoices, .setInstructions: .acts
         }
     }

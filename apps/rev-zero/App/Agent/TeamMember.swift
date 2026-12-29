@@ -75,7 +75,7 @@ final class TeamMember: Identifiable {
     func forget() {
         (messages, answer, results, running) = ([], nil, [:], [:])
         (finding, plain, said, asking, failure, added) = (nil, "", "", nil, nil, nil)
-        (work, lastWords) = (TurnWork(base: 0, seen: [:]), LastWords())
+        (work, lastWords) = (TurnWork(base: 0, seen: [:], own: work.own), LastWords())
     }
 }
 

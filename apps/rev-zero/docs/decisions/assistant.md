@@ -49,3 +49,21 @@ The small model also says when nothing new is asked for, such as with a question
 Anthropic ties each thinking block to everything sent before it: the instructions, the tools and the messages. Opus 5.6, Sonnet 5.6 and Fable 5.2 refuse a request in which any of that changed. Rev0 changes it on purpose. A request for something new begins without a project, and since D220 it gets one while the assistant is at its first answer. The assistant then goes on there as the lead of the team, with other instructions and other tools, and takes along what it has thought. So the second request of a new project was refused with "The model provider rejected reasoning replayed from earlier in this chat", and "Go on" sent the same again.
 
 Every request to Anthropic now asks for such a block to be left out (`block_binding`, `drop_block`). Anthropic compares the blocks itself, so this also holds for changes that come later, such as an update of the app between a request and "Go on". What is lost is the thinking before the change. What was said and what the tools gave stays.
+
+## D242: A conversation is put right just before it is sent, by proved rules
+
+D241 mended one way to be refused. The owner asked for the rule behind it, and for the related cases. Suppliers refuse a conversation that is not as they left it, and each checks something else. Rev0 changes conversations on purpose, and new reasons to do so will come. So the rule does not ask why something changed. It reads only what is in the conversation.
+
+Each answer is kept with what it was made under: the model, and a digest of the instructions, the tools and all words before it. `SealedRequest` goes through the conversation from the first message to the last, just before it is sent:
+
+- What a model thought goes back only if the model is the same and the digest at that place is still the one it was made under. The open models are the exception. Their thoughts are plain words that are tied to nothing, so they stay for as long as the model does.
+- Google wants its mark on the first call of each answer while a turn goes on. Where that was lost it gets the stand-in that Google documents.
+- Each call gets exactly one result, right after it. One without gets "It did not run." A second or a stray result is left out.
+- Words that are only spaces go. A thought that was cut off goes. Arguments that were cut off become empty ones.
+- The person speaks first and last.
+
+Answers of all suppliers are kept in one form, where each used to be kept in its own. A conversation can therefore go on with another supplier's model, and a call that another model made gets a new name.
+
+`Wire` takes only a `SealedRequest`, and `scripts/lint.sh` refuses another way out. The rules are in `replay.rs`. Its proofs hold for conversations of any length and changes in any order. They assume that suppliers check what they document and what we saw them check, and that digests do not collide. That a supplier changes its own rules cannot be proved here. Against that, D241 stays: Anthropic is still asked to leave out a block that does not fit.
+
+A turn that grows past what a model can read, or past the gateway's 512 messages, is still refused.

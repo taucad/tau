@@ -1,5 +1,5 @@
 OpenCascade 8.0.2, from https://github.com/Open-Cascade-SAS/OCCT
-Built with the changes in apps/rev-zero/core/replicad/occt/repeatable.patch at https://github.com/taucad/tau,
+Built with the changes in apps/rev-zero/core/replicad/occt at https://github.com/taucad/tau,
 which also holds everything needed to build and link the app again with another version of it.
 
 Open CASCADE exception (version 1.0) to GNU LGPL version 2.1.

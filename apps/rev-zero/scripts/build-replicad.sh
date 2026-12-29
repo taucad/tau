@@ -34,8 +34,8 @@ base64 < "$modules/geist/dist/fonts/geist-sans/Geist-Regular.ttf" | tr -d '\n' >
 [[ -d "$out/lib" ]] && exit 0
 [[ -d "$work/source" ]] || git clone --quiet --depth 1 --branch "$version" https://github.com/Open-Cascade-SAS/OCCT.git "$work/source"
 [[ "$(git -C "$work/source" rev-parse HEAD)" == "$commit" ]]
-# Without this the same call can give another shape each time (see the patch's first lines).
-git -C "$work/source" checkout --quiet -- . && git -C "$work/source" apply "$PWD/occt/repeatable.patch"
+# Without the first the same call can give another shape each time. The second is only for speed. Each says so at its top.
+git -C "$work/source" checkout --quiet -- . && git -C "$work/source" apply "$PWD/occt/repeatable.patch" "$PWD/occt/speed.patch"
 off=(-DBUILD_MODULE_DataExchange=OFF -DBUILD_MODULE_ApplicationFramework=OFF -DBUILD_MODULE_Visualization=OFF -DBUILD_MODULE_Draw=OFF)
 # `${a[@]+...}`: the shell on a Mac treats an empty list as unset.
 cmake -S "$work/source" -B "$out/objects" -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_LIBRARY_TYPE=Static \

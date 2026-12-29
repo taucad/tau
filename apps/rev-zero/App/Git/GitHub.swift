@@ -60,6 +60,13 @@ final class GitHub {
         await reading?.value
     }
 
+    /// One of the connections, also before the page of them was ever opened.
+    func connection(_ id: Connection.ID) async -> Connection? {
+        if let known = connections.first(where: { $0.id == id }) { return known }
+        let answer = try? await account.answer(to: "v1/github/connections")
+        return answer?.array?.compactMap(Connection.init).first { $0.id == id }
+    }
+
     /// What was read belongs to somebody who has signed out.
     func forget() { step(.cleared) }
 

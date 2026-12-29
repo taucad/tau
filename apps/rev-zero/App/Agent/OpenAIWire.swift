@@ -3,8 +3,9 @@ import Foundation
 /// OpenAI's Responses wire, for the models that speak it. Only the envelope differs: the app composes every request
 /// for Anthropic's wire, and this turns it into the other one and its answer back into a `Reply`.
 nonisolated enum OpenAIWire {
-    static func request(_ body: JSONValue) -> JSONValue {
-        [
+    static func request(_ request: SealedRequest) -> JSONValue {
+        let body = request.body
+        return [
             "model": body["model"] ?? .null,
             "stream": true,
             "store": false,
@@ -28,8 +29,12 @@ nonisolated enum OpenAIWire {
         let blocks = message["content"]?.array ?? []
         if message["role"]?.string == "assistant" {
             return blocks.map { block in
-                // Everything but plain text is an item of this wire already, kept by `ResponsesAssembler`.
-                block["type"]?.string == "text" ? said(block["text"] ?? "") : block
+                switch block["type"]?.string {
+                case "text": said(block["text"] ?? "")
+                case "tool_use": ["type": "function_call", "call_id": block["id"] ?? "", "name": block["name"] ?? "", "arguments": block.arguments]
+                // What it thought is an item of this wire already, kept by `ResponsesAssembler`.
+                default: block
+                }
             }
         }
         var items: [JSONValue] = []
@@ -54,7 +59,7 @@ nonisolated enum OpenAIWire {
         return ["type": "input_image", "image_url": .string("data:\(source["media_type"]?.string ?? "");base64,\(source["data"]?.string ?? "")")]
     }
 
-    fileprivate static func said(_ text: JSONValue) -> JSONValue {
+    private static func said(_ text: JSONValue) -> JSONValue {
         ["type": "message", "role": "assistant", "content": [["type": "output_text", "text": text, "annotations": []]]]
     }
 }
@@ -95,12 +100,12 @@ nonisolated struct ResponsesAssembler: Assembler {
             let arguments = item["arguments"]?.string ?? ""
             let input = arguments.isEmpty ? .object([:]) : try? JSONDecoder().decode(JSONValue.self, from: Data(arguments.utf8))
             reply.calls.append(ToolCall(id: item["call_id"]?.string ?? "", name: item["name"]?.string ?? "", input: input))
-            reply.content.append(.object(members.filter { ["type", "call_id", "name", "arguments"].contains($0.key) }))
+            reply.content.append(.call(item["call_id"], item["name"], arguments))
         case "message":
             let parts = item["content"]?.array ?? []
             declined = declined || parts.contains { $0["type"]?.string == "refusal" }
             let text = parts.compactMap { $0["text"]?.string }.joined()
-            if !text.isEmpty { reply.content.append(OpenAIWire.said(.string(text))) }
+            if !text.isEmpty { reply.content.append(["type": "text", "text": .string(text)]) }
         default: break
         }
     }

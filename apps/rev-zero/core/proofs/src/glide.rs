@@ -44,3 +44,13 @@ fn glides_never_turn_back() {
     // The most that an earlier speed can carry it is four parts in 27 of what that speed would cover.
     assert!(speed * 27 <= whole * 4);
 }
+
+/// Working out a glide never holds a build back for more than an eighth of its own time, or a moment for a quick one.
+#[kani::proof]
+fn glides_wait_little() {
+    let (build, more): (u32, u32) = (kani::any(), kani::any());
+    let patience = glide_patience(build);
+    assert!((GLIDE_PATIENCE..=GLIDE_PATIENCE_MOST).contains(&patience));
+    assert!(patience == GLIDE_PATIENCE || patience <= build / 8);
+    assert!(build > more || patience <= glide_patience(more));
+}

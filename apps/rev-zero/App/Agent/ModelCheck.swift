@@ -14,12 +14,15 @@ struct TurnWork {
     var tried: [String: String]?
     /// Whether results leave out the model's text and pictures, for a model that has no room for them.
     var isBrief = false
-    /// Whether it leads others, who read and measure the model. A result then says only what there is.
-    var isLeading = false
     /// The version of each file and value it last read, where several agents change one model. `nil` when it is alone.
     var seen: [String: UInt64]?
     /// Counts its own changes.
     var changes = 0
+    /// What it changed beside others, the newest last, for `takeBack`. It outlives a turn, because “take that back” begins one.
+    var own: [ModelDocument.OwnChange] = []
+    private static let mostKept = 50
+    /// Whether nobody else is at work, so that the newest change of all is the one that is meant.
+    var isAlone = false
 
     /// A size only holds for the values it was given for. The number of bodies outlives a slider, but not a change by
     /// another agent.
@@ -29,12 +32,31 @@ struct TurnWork {
         return expectation
     }
 
-    /// Note a change it has just made, before anybody else can make one. `revision` is the one before.
-    mutating func wrote(_ document: ModelDocument, after revision: UInt64) {
+    /// Note a change it has just made, before anybody else can make one. The rest is how the model was before it.
+    mutating func wrote(_ document: ModelDocument, after revision: UInt64, _ before: ModelDocument.Snapshot, _ versions: [String: UInt64]) {
         guard document.revision != revision else { return }
         changes += 1
         guard seen != nil else { return }
+        own = own.suffix(Self.mostKept - 1) + [document.change(since: before, versions)]
         for (name, version) in document.versions where version == document.revision { seen?[name] = version }
+    }
+}
+
+extension TurnWork {
+    /// Take back its own newest change. False when somebody has changed the same since, whose work would be lost.
+    mutating func takeBack(in document: ModelDocument) -> Bool {
+        guard let last = own.last, document.takes(last.names, seen: last.became) else { return false }
+        own.removeLast()
+        document.takeBack(last)
+        changes += 1
+        for name in last.names {
+            seen?[name] = document.versions[name]
+            // It is again what its change before that had left.
+            for place in own.indices where own[place].became[name] != nil && own[place].became[name] == last.was[name] {
+                own[place].became[name] = document.versions[name]
+            }
+        }
+        return true
     }
 }
 

@@ -1,0 +1,779 @@
+Makes OpenCascade 8.0.2 faster where models from the app spent their time, and gives the same shapes and triangles, bit
+for bit. It goes on top of repeatable.patch. `core/replicad/examples/run.rs` prints a sum of all triangles of a
+model, which must not change with any part of this.
+
+- Meshing kept the circles around its triangles in a hash map of cells of one size. A long narrow face, as a thread
+  has, put thousands of circles into each. Now they are in a plain grid that sizes itself by the work it causes
+  (BRepMesh_CircleTool). On a bench vise that is 1 s for 3.9 s.
+- Whether a point is inside a face looked at every edge of its outline. Now only at those at its height (CSLib_Class2d).
+- Reading a spline surface worked out the same spans again and again. Now it keeps them (BSplSLib_Cache).
+- Every edge of a boolean had its length integrated along its curve, only to hold it against a tolerance. Now a
+  straight distance answers that for all but the shortest (IntTools_ShrunkRange). Hollowing a lamp took nine tenths
+  of its time there.
+- A bevel or fillet found the bounds and all edges of both faces beside each edge it looked at, and used neither
+  (ChFi3d, BRepTopAdaptor_TopolTool). On a flat face with hundreds of edges, as a gear has, that was 14 ms an edge
+  and is 1.
+
+diff --git a/src/FoundationClasses/TKMath/BSplSLib/BSplSLib_Cache.cxx b/src/FoundationClasses/TKMath/BSplSLib/BSplSLib_Cache.cxx
+index dd51d480..ec6f99c6 100644
+--- a/src/FoundationClasses/TKMath/BSplSLib/BSplSLib_Cache.cxx
++++ b/src/FoundationClasses/TKMath/BSplSLib/BSplSLib_Cache.cxx
+@@ -270,6 +270,48 @@ void BSplSLib_Cache::BuildCache(const double&                     theParameterU,
+   myParamsU.LocateParameter(aNewParamU, theFlatKnotsU);
+   myParamsV.LocateParameter(aNewParamV, theFlatKnotsV);
+ 
++  computeSpan(theFlatKnotsU, theFlatKnotsV, thePoles, theWeights);
++}
++
++//=================================================================================================
++
++void BSplSLib_Cache::KeepCache(const double                      theParameterU,
++                               const double                      theParameterV,
++                               const NCollection_Array1<double>& theFlatKnotsU,
++                               const NCollection_Array1<double>& theFlatKnotsV,
++                               const NCollection_Array2<gp_Pnt>& thePoles,
++                               const NCollection_Array2<double>* theWeights)
++{
++  // About half a megabyte for a surface of the third degree.
++  constexpr size_t THE_MOST_KEPT = 1024;
++
++  double aNewParamU = myParamsU.PeriodicNormalization(theParameterU);
++  double aNewParamV = myParamsV.PeriodicNormalization(theParameterV);
++  myParamsU.LocateParameter(aNewParamU, theFlatKnotsU);
++  myParamsV.LocateParameter(aNewParamV, theFlatKnotsV);
++  const int64_t aSpan = (static_cast<int64_t>(myParamsU.SpanIndex) << 32) | static_cast<uint32_t>(myParamsV.SpanIndex);
++  if (const auto aKept = myKept.find(aSpan); aKept != myKept.end())
++  {
++    myPolesWeights = aKept->second;
++    return;
++  }
++  if (myKept.size() >= THE_MOST_KEPT)
++  {
++    myKept.clear();
++  }
++  const NCollection_Array2<double>& aLast = myPolesWeights->Array2();
++  myPolesWeights = new NCollection_HArray2<double>(1, aLast.UpperRow(), 1, aLast.UpperCol());
++  computeSpan(theFlatKnotsU, theFlatKnotsV, thePoles, theWeights);
++  myKept.emplace(aSpan, myPolesWeights);
++}
++
++//=================================================================================================
++
++void BSplSLib_Cache::computeSpan(const NCollection_Array1<double>& theFlatKnotsU,
++                                 const NCollection_Array1<double>& theFlatKnotsV,
++                                 const NCollection_Array2<gp_Pnt>& thePoles,
++                                 const NCollection_Array2<double>* theWeights)
++{
+   // BSplSLib uses different convention for span parameters than BSplCLib
+   // (Start is in the middle of the span and length is half-span),
+   // thus we need to amend them here
+diff --git a/src/FoundationClasses/TKMath/BSplSLib/BSplSLib_Cache.hxx b/src/FoundationClasses/TKMath/BSplSLib/BSplSLib_Cache.hxx
+index 15cf581d..af89cfc1 100644
+--- a/src/FoundationClasses/TKMath/BSplSLib/BSplSLib_Cache.hxx
++++ b/src/FoundationClasses/TKMath/BSplSLib/BSplSLib_Cache.hxx
+@@ -14,6 +14,9 @@
+ #ifndef _BSplSLib_Cache_Headerfile
+ #define _BSplSLib_Cache_Headerfile
+ 
++#include <cstdint>
++#include <unordered_map>
++
+ #include <NCollection_Array2.hxx>
+ #include <NCollection_HArray2.hxx>
+ 
+@@ -42,6 +45,15 @@ public:
+                                  const NCollection_Array1<double>& theFlatKnotsV,
+                                  const NCollection_Array2<double>* theWeights = nullptr);
+ 
++  //! The same as BuildCache(), but keeps what it works out for each span, for a surface whose poles stay as they are.
++  //! Projecting a point visits all spans of a surface again and again.
++  Standard_EXPORT void KeepCache(const double                      theParameterU,
++                                 const double                      theParameterV,
++                                 const NCollection_Array1<double>& theFlatKnotsU,
++                                 const NCollection_Array1<double>& theFlatKnotsV,
++                                 const NCollection_Array2<gp_Pnt>& thePoles,
++                                 const NCollection_Array2<double>* theWeights = nullptr);
++
+   //! Verifies validity of the cache using parameters of the point
+   //! \param theParameterU  first parameter of the point placed in the span
+   //! \param theParameterV  second parameter of the point placed in the span
+@@ -143,6 +155,12 @@ public:
+   DEFINE_STANDARD_RTTIEXT(BSplSLib_Cache, Standard_Transient)
+ 
+ private:
++  //! Works out the coefficients of the span that was located.
++  void computeSpan(const NCollection_Array1<double>& theFlatKnotsU,
++                   const NCollection_Array1<double>& theFlatKnotsV,
++                   const NCollection_Array2<gp_Pnt>& thePoles,
++                   const NCollection_Array2<double>* theWeights);
++
+   // copying is prohibited
+   BSplSLib_Cache(const BSplSLib_Cache&) = delete;
+   void operator=(const BSplSLib_Cache&) = delete;
+@@ -158,6 +176,7 @@ private:
+                                                 // for non-rational surfaces there is no weight;
+                                                 // size of array: (max(myDegree)+1) * A*(min(myDegree)+1), where A = 4 or 3
+   // clang-format on
++  std::unordered_map<int64_t, occ::handle<NCollection_HArray2<double>>> myKept; //!< Coefficients of each span
+ };
+ 
+ #endif
+diff --git a/src/FoundationClasses/TKMath/CSLib/CSLib_Class2d.cxx b/src/FoundationClasses/TKMath/CSLib/CSLib_Class2d.cxx
+index 3f8c6097..ae6843c7 100644
+--- a/src/FoundationClasses/TKMath/CSLib/CSLib_Class2d.cxx
++++ b/src/FoundationClasses/TKMath/CSLib/CSLib_Class2d.cxx
+@@ -18,7 +18,9 @@
+ #include <gp_Pnt2d.hxx>
+ #include <Precision.hxx>
+ 
++#include <algorithm>
+ #include <cmath>
++#include <numeric>
+ 
+ namespace
+ {
+@@ -95,6 +97,70 @@ void CSLib_Class2d::init(const TCol_Containers2d& thePnts2d,
+   {
+     myTolV /= aDv;
+   }
++  sortEdges();
++}
++
++//=================================================================================================
++
++void CSLib_Class2d::sortEdges()
++{
++  // Below this, looking at every edge is as fast.
++  constexpr int THE_FEW = 32;
++  myStarts.clear();
++  if (myPointsCount < THE_FEW)
++  {
++    myEdges.resize(myPointsCount);
++    std::iota(myEdges.begin(), myEdges.end(), 1);
++    return;
++  }
++  const auto [aLowest, aHighest] = std::minmax_element(&myPnts2dY.First(), &myPnts2dY.Last() + 1);
++  const double aHeight           = *aHighest - *aLowest;
++  // An edge also counts where a point is on it within tolerance, and where rounding may put it.
++  const double aMargin = std::max(myTolV, 0.0) + 1e-6 * aHeight;
++  myLow                = *aLowest;
++  // Fewer strips when many edges cross many of them, which would take much memory.
++  for (int aCount = std::min(myPointsCount / 4, 4096);; aCount /= 2)
++  {
++    myStrips         = aHeight > 0.0 ? aCount / aHeight : 0.0;
++    const auto strip = [&](double theY) {
++      return static_cast<int>(std::clamp((theY - myLow) * myStrips, 0.0, aCount - 1.0));
++    };
++    const auto each = [&](const auto& theAction) {
++      for (int anEdge = 1; anEdge <= myPointsCount; ++anEdge)
++      {
++        const auto [aFrom, aTo] = std::minmax(myPnts2dY.Value(anEdge - 1), myPnts2dY.Value(anEdge));
++        const int aLast         = strip(aTo + aMargin);
++        for (int aStrip = strip(aFrom - aMargin); aStrip <= aLast; ++aStrip)
++        {
++          theAction(aStrip, anEdge);
++        }
++      }
++    };
++    myStarts.assign(aCount + 1, 0);
++    each([&](int theStrip, int) { ++myStarts[theStrip + 1]; });
++    std::partial_sum(myStarts.begin(), myStarts.end(), myStarts.begin());
++    if (aCount > 1 && myStarts.back() > 8 * myPointsCount)
++    {
++      continue;
++    }
++    myEdges.resize(myStarts.back());
++    std::vector<int> aNext = myStarts;
++    each([&](int theStrip, int theEdge) { myEdges[aNext[theStrip]++] = theEdge; });
++    return;
++  }
++}
++
++//=================================================================================================
++
++std::pair<const int*, const int*> CSLib_Class2d::edgesAt(const double theY) const
++{
++  const int* anEdges = myEdges.data();
++  if (myStarts.empty())
++  {
++    return {anEdges, anEdges + myEdges.size()};
++  }
++  const int aStrip = static_cast<int>(std::clamp((theY - myLow) * myStrips, 0.0, myStarts.size() - 2.0));
++  return {anEdges + myStarts[aStrip], anEdges + myStarts[aStrip + 1]};
+ }
+ 
+ //=================================================================================================
+@@ -236,12 +302,13 @@ bool CSLib_Class2d::internalSiDans(const double thePx, const double thePy) const
+   // Ray-casting algorithm: count edge crossings with a horizontal ray from (Px, Py) to +infinity.
+   int aNbCrossings = 0;
+ 
+-  double aPrevDx          = myPnts2dX.Value(0) - thePx;
+-  double aPrevDy          = myPnts2dY.Value(0) - thePy;
+-  bool   aPrevYIsNegative = (aPrevDy < 0.0);
+-
+-  for (int aNextIdx = 1; aNextIdx <= myPointsCount; ++aNextIdx)
++  const auto [aFirst, aLast] = edgesAt(thePy);
++  for (const int* anEdge = aFirst; anEdge != aLast; ++anEdge)
+   {
++    const int    aNextIdx         = *anEdge;
++    const double aPrevDx          = myPnts2dX.Value(aNextIdx - 1) - thePx;
++    const double aPrevDy          = myPnts2dY.Value(aNextIdx - 1) - thePy;
++    const bool   aPrevYIsNegative = (aPrevDy < 0.0);
+     const double aCurrDx          = myPnts2dX.Value(aNextIdx) - thePx;
+     const double aCurrDy          = myPnts2dY.Value(aNextIdx) - thePy;
+     const bool   aCurrYIsNegative = (aCurrDy < 0.0);
+@@ -263,11 +330,7 @@ bool CSLib_Class2d::internalSiDans(const double thePx, const double thePy) const
+           ++aNbCrossings;
+         }
+       }
+-      aPrevYIsNegative = aCurrYIsNegative;
+     }
+-
+-    aPrevDx = aCurrDx;
+-    aPrevDy = aCurrDy;
+   }
+ 
+   // Odd number of crossings means inside.
+@@ -282,12 +345,13 @@ CSLib_Class2d::Result CSLib_Class2d::internalSiDansOuOn(const double thePx,
+   // Ray-casting algorithm with ON detection.
+   int aNbCrossings = 0;
+ 
+-  double aPrevDx          = myPnts2dX.Value(0) - thePx;
+-  double aPrevDy          = myPnts2dY.Value(0) - thePy;
+-  bool   aPrevYIsNegative = (aPrevDy < 0.0);
+-
+-  for (int aNextIdx = 1; aNextIdx <= myPointsCount; ++aNextIdx)
++  const auto [aFirst, aLast] = edgesAt(thePy);
++  for (const int* anEdge = aFirst; anEdge != aLast; ++anEdge)
+   {
++    const int    aNextIdx         = *anEdge;
++    const double aPrevDx          = myPnts2dX.Value(aNextIdx - 1) - thePx;
++    const double aPrevDy          = myPnts2dY.Value(aNextIdx - 1) - thePy;
++    const bool   aPrevYIsNegative = (aPrevDy < 0.0);
+     const int    aPrevIdx = aNextIdx - 1;
+     const double aCurrDx  = myPnts2dX.Value(aNextIdx) - thePx;
+     const double aCurrDy  = myPnts2dY.Value(aNextIdx) - thePy;
+@@ -330,11 +394,7 @@ CSLib_Class2d::Result CSLib_Class2d::internalSiDansOuOn(const double thePx,
+           ++aNbCrossings;
+         }
+       }
+-      aPrevYIsNegative = aCurrYIsNegative;
+     }
+-
+-    aPrevDx = aCurrDx;
+-    aPrevDy = aCurrDy;
+   }
+ 
+   // Odd number of crossings means inside.
+diff --git a/src/FoundationClasses/TKMath/CSLib/CSLib_Class2d.hxx b/src/FoundationClasses/TKMath/CSLib/CSLib_Class2d.hxx
+index 8e8d8d2e..ffd853b2 100644
+--- a/src/FoundationClasses/TKMath/CSLib/CSLib_Class2d.hxx
++++ b/src/FoundationClasses/TKMath/CSLib/CSLib_Class2d.hxx
+@@ -24,6 +24,8 @@
+ #include <NCollection_Sequence.hxx>
+ #include <NCollection_DynamicArray.hxx>
+ 
++#include <vector>
++
+ class gp_Pnt2d;
+ 
+ //! Low-level algorithm for 2D point-in-polygon classification.
+@@ -120,7 +122,11 @@ public:
+         myUMin(theOther.myUMin),
+         myVMin(theOther.myVMin),
+         myUMax(theOther.myUMax),
+-        myVMax(theOther.myVMax)
++        myVMax(theOther.myVMax),
++        myStarts(std::move(theOther.myStarts)),
++        myEdges(std::move(theOther.myEdges)),
++        myLow(theOther.myLow),
++        myStrips(theOther.myStrips)
+   {
+   }
+ 
+@@ -138,6 +144,10 @@ public:
+       myVMin        = theOther.myVMin;
+       myUMax        = theOther.myUMax;
+       myVMax        = theOther.myVMax;
++      myStarts      = std::move(theOther.myStarts);
++      myEdges       = std::move(theOther.myEdges);
++      myLow         = theOther.myLow;
++      myStrips      = theOther.myStrips;
+     }
+     return *this;
+   }
+@@ -178,6 +188,13 @@ private:
+   //! @return Classification result
+   Result internalSiDansOuOn(double theX, double theY) const;
+ 
++  //! Sorts the edges of a long polygon into horizontal strips, so that a point is compared only with the edges at its
++  //! height. The others can neither cross its ray nor pass through it.
++  void sortEdges();
++
++  //! Edges to compare a point at this height with, as positions of their second ends.
++  std::pair<const int*, const int*> edgesAt(double theY) const;
++
+   //! Initializes the classifier with polygon data.
+   //! @tparam TCol_Containers2d Container type (Array1 or Sequence)
+   template <class TCol_Containers2d>
+@@ -205,6 +222,10 @@ private:
+   double                     myVMin        = 0.0; //!< Original minimum V bound
+   double                     myUMax        = 0.0; //!< Original maximum U bound
+   double                     myVMax        = 0.0; //!< Original maximum V bound
++  std::vector<int>           myStarts;            //!< Where the edges of each strip start in myEdges
++  std::vector<int>           myEdges;             //!< Edges by strip; every edge once if there are no strips
++  double                     myLow    = 0.0;      //!< Bottom of the first strip
++  double                     myStrips = 0.0;      //!< Strips for one unit of height
+ };
+ 
+ #endif // _CSLib_Class2d_HeaderFile
+diff --git a/src/ModelingAlgorithms/TKBO/IntTools/IntTools_ShrunkRange.cxx b/src/ModelingAlgorithms/TKBO/IntTools/IntTools_ShrunkRange.cxx
+index 36875105..3c9b0aca 100644
+--- a/src/ModelingAlgorithms/TKBO/IntTools/IntTools_ShrunkRange.cxx
++++ b/src/ModelingAlgorithms/TKBO/IntTools/IntTools_ShrunkRange.cxx
+@@ -167,7 +167,13 @@ void IntTools_ShrunkRange::Perform()
+   {
+     aPTolE = aPTolEMin;
+   }
+-  myLength = GCPnts_AbscissaPoint::Length(aBAC, myTS1, myTS2, aPTolE);
++  // The length is only held against tolerances, and no curve is shorter than a chord of it. So
++  // when a chord is long enough, the integration along the curve would change nothing.
++  const double aChord = std::max(aBAC.Value(myTS1).Distance(aBAC.Value(myTS2)),
++                                 aBAC.Value(myTS1).Distance(aBAC.Value(0.5 * (myTS1 + myTS2))));
++  myLength = aChord > 2. * (2 * aTolE + 2 * aDTol)
++               ? aChord
++               : GCPnts_AbscissaPoint::Length(aBAC, myTS1, myTS2, aPTolE);
+   if (myLength < aDTol)
+   {
+     // micro edge
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d.cxx
+index e76af293..c467f1be 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d.cxx
+@@ -157,6 +157,15 @@ ChFiDS_TypeOfConcavity ChFi3d::DefineConnectType(const TopoDS_Edge& E,
+ 
+ //=================================================================================================
+ 
++// The number of samples is all that is asked of the surface, and only these take it from the
++// bounds of the face, which are slow to find on a flat face with many edges.
++static bool samplesDependOnBounds(const TopoDS_Face& theFace)
++{
++  const GeomAbs_SurfaceType aType = BRepAdaptor_Surface(theFace, false).GetType();
++  return aType == GeomAbs_Cylinder || aType == GeomAbs_Cone || aType == GeomAbs_Sphere
++         || aType == GeomAbs_Torus;
++}
++
+ bool ChFi3d::IsTangentFaces(const TopoDS_Edge&  theEdge,
+                             const TopoDS_Face&  theFace1,
+                             const TopoDS_Face&  theFace2,
+@@ -230,8 +239,8 @@ bool ChFi3d::IsTangentFaces(const TopoDS_Edge&  theEdge,
+   }
+ 
+   // Computation of the number of samples on the edge.
+-  BRepAdaptor_Surface                   aBAS1(theFace1);
+-  BRepAdaptor_Surface                   aBAS2(theFace2);
++  BRepAdaptor_Surface                   aBAS1(theFace1, samplesDependOnBounds(theFace1));
++  BRepAdaptor_Surface                   aBAS2(theFace2, samplesDependOnBounds(theFace2));
+   occ::handle<BRepAdaptor_Surface>      aBAHS1      = new BRepAdaptor_Surface(aBAS1);
+   occ::handle<BRepAdaptor_Surface>      aBAHS2      = new BRepAdaptor_Surface(aBAS2);
+   occ::handle<BRepTopAdaptor_TopolTool> aTool1      = new BRepTopAdaptor_TopolTool(aBAHS1);
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+index eabd5822..3e78a858 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+@@ -501,6 +501,13 @@ void ChFi3d_conexfaces(const TopoDS_Edge& E,
+   }
+ }
+ 
++// Only points and derivatives are asked of the surface, and on a plane these do not depend on
++// the bounds of the face, which are slow to find when it has many edges.
++static bool pointsDependOnBounds(const TopoDS_Face& theFace)
++{
++  return BRepAdaptor_Surface(theFace, false).GetType() != GeomAbs_Plane;
++}
++
+ //=======================================================================
+ // function : EdgeState
+ // purpose  : check concavities for the tops with 3 edges.
+@@ -555,9 +562,15 @@ ChFiDS_State ChFi3d_EdgeState(TopoDS_Edge* E, const ChFiDS_Map& EFMap)
+     i=ChFi3d::ConcaveSide(F[0],F[2],E[1],o11,o12);
+     j=ChFi3d::ConcaveSide(F[1],F[2],E[2],o21,o22);
+     */
+-    i = ChFi3d::ConcaveSide(F1, F2, E[0], o01, o02);
+-    i = ChFi3d::ConcaveSide(F3, F4, E[1], o11, o12);
+-    j = ChFi3d::ConcaveSide(F5, F6, E[2], o21, o22);
++    i = ChFi3d::ConcaveSide(BRepAdaptor_Surface(F1, pointsDependOnBounds(F1)),
++                            BRepAdaptor_Surface(F2, pointsDependOnBounds(F2)),
++                            E[0], o01, o02);
++    i = ChFi3d::ConcaveSide(BRepAdaptor_Surface(F3, pointsDependOnBounds(F3)),
++                            BRepAdaptor_Surface(F4, pointsDependOnBounds(F4)),
++                            E[1], o11, o12);
++    j = ChFi3d::ConcaveSide(BRepAdaptor_Surface(F5, pointsDependOnBounds(F5)),
++                            BRepAdaptor_Surface(F6, pointsDependOnBounds(F6)),
++                            E[2], o21, o22);
+ 
+     if (o01 == o11 && o02 == o21 && o12 == o22)
+     {
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_1.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_1.cxx
+index ee5a5f36..6d8785a1 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_1.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_1.cxx
+@@ -684,6 +684,13 @@ static bool TangentExtremity(const TopoDS_Vertex&                    V,
+   return (n1.Angle(n2) < tang);
+ }
+ 
++// Only points and derivatives are asked of the surface, and on a plane these do not depend on
++// the bounds of the face, which are slow to find when it has many edges.
++static bool pointsDependOnBounds(const TopoDS_Face& theFace)
++{
++  return BRepAdaptor_Surface(theFace, false).GetType() != GeomAbs_Plane;
++}
++
+ //=======================================================================
+ // function : TangentOnVertex
+ // purpose  : Test if support faces of an edge are tangent at end.
+@@ -699,8 +706,8 @@ static bool TangentOnVertex(const TopoDS_Vertex& V,
+   {
+     return false;
+   }
+-  occ::handle<BRepAdaptor_Surface> S1 = new (BRepAdaptor_Surface)(ff1);
+-  occ::handle<BRepAdaptor_Surface> S2 = new (BRepAdaptor_Surface)(ff2);
++  occ::handle<BRepAdaptor_Surface> S1 = new BRepAdaptor_Surface(ff1, pointsDependOnBounds(ff1));
++  occ::handle<BRepAdaptor_Surface> S2 = new BRepAdaptor_Surface(ff2, pointsDependOnBounds(ff2));
+   return TangentExtremity(V, E, S1, S2, tang);
+ }
+ 
+diff --git a/src/ModelingAlgorithms/TKMesh/BRepMesh/BRepMesh_CircleTool.cxx b/src/ModelingAlgorithms/TKMesh/BRepMesh/BRepMesh_CircleTool.cxx
+index 8979dc2a..6ab776c5 100644
+--- a/src/ModelingAlgorithms/TKMesh/BRepMesh/BRepMesh_CircleTool.cxx
++++ b/src/ModelingAlgorithms/TKMesh/BRepMesh/BRepMesh_CircleTool.cxx
+@@ -21,12 +21,13 @@
+ #include <BRepMesh_Circle.hxx>
+ #include <BRepMesh_CircleInspector.hxx>
+ 
++#include <algorithm>
++
+ //=================================================================================================
+ 
+ BRepMesh_CircleTool::BRepMesh_CircleTool(const occ::handle<NCollection_IncAllocator>& theAllocator)
+     : myTolerance(Precision::PConfusion()),
+       myAllocator(theAllocator),
+-      myCellFilter(10.0, theAllocator),
+       mySelector(myTolerance, 64, theAllocator)
+ {
+ }
+@@ -37,28 +38,96 @@ BRepMesh_CircleTool::BRepMesh_CircleTool(const int theReservedSize,
+                                          const occ::handle<NCollection_IncAllocator>& theAllocator)
+     : myTolerance(Precision::PConfusion()),
+       myAllocator(theAllocator),
+-      myCellFilter(10.0, theAllocator),
+       mySelector(myTolerance, std::max(theReservedSize, 64), theAllocator)
+ {
+ }
+ 
+ //=================================================================================================
+ 
+-void BRepMesh_CircleTool::bind(const int theIndex, const gp_XY& theLocation, const double theRadius)
++int BRepMesh_CircleTool::column(const double theX) const
++{
++  const double aColumn = (theX - myFaceMin.X()) / myCell;
++  return aColumn > 0. ? static_cast<int>(std::min(aColumn, myWidth - 1.)) : 0;
++}
++
++int BRepMesh_CircleTool::row(const double theY) const
++{
++  const double aRow = (theY - myFaceMin.Y()) / myCell;
++  return aRow > 0. ? static_cast<int>(std::min(aRow, myHeight - 1.)) : 0;
++}
++
++//=================================================================================================
++
++void BRepMesh_CircleTool::arrange(const double theCells)
+ {
+-  BRepMesh_Circle aCirle(theLocation, theRadius);
++  myCells = std::clamp(theCells, 16., 1048576.);
++  const double aSizeX = std::max(myFaceMax.X() - myFaceMin.X(), RealSmall());
++  const double aSizeY = std::max(myFaceMax.Y() - myFaceMin.Y(), RealSmall());
++  // Circles are as wide as they are high, so cells are too. The second term is for a narrow strip.
++  myCell   = std::max(std::sqrt(aSizeX) * std::sqrt(aSizeY / myCells), (aSizeX + aSizeY) / myCells);
++  myWidth  = static_cast<int>(std::ceil(aSizeX / myCell));
++  myHeight = static_cast<int>(std::ceil(aSizeY / myCell));
++  myHeads.assign(static_cast<size_t>(myWidth) * myHeight, -1);
++  myEntries.clear();
++  myPut = 0;
++  // In the order they came, so that a point meets its circles in the same order whatever the grid.
++  const IMeshData::VectorOfCircle& aCircles = mySelector.Circles();
++  for (int anIndex = 0; anIndex < aCircles.Length(); ++anIndex)
++  {
++    if (aCircles(anIndex).Radius() > 0.)
++    {
++      put(anIndex, aCircles(anIndex).Location(), aCircles(anIndex).Radius());
++    }
++  }
++  // Not again before as much work was done as this took.
++  myPatience = myPut + aCircles.Length() + myHeads.size() / 4 + 1024;
++  myPut = myLooked = 0;
++}
++
++//=================================================================================================
+ 
+-  // compute coords
+-  double aMaxX = std::min(theLocation.X() + theRadius, myFaceMax.X());
+-  double aMinX = std::max(theLocation.X() - theRadius, myFaceMin.X());
+-  double aMaxY = std::min(theLocation.Y() + theRadius, myFaceMax.Y());
+-  double aMinY = std::max(theLocation.Y() - theRadius, myFaceMin.Y());
++void BRepMesh_CircleTool::bind(const int theIndex, const gp_XY& theLocation, const double theRadius)
++{
++  put(theIndex, theLocation, theRadius);
++  mySelector.Bind(theIndex, BRepMesh_Circle(theLocation, theRadius));
++}
+ 
+-  gp_XY aMinPnt(aMinX, aMinY);
+-  gp_XY aMaxPnt(aMaxX, aMaxY);
++//=================================================================================================
+ 
+-  myCellFilter.Add(theIndex, aMinPnt, aMaxPnt);
+-  mySelector.Bind(theIndex, aCirle);
++void BRepMesh_CircleTool::put(const int theIndex, const gp_XY& theLocation, const double theRadius)
++{
++  const double aMinY = std::max(theLocation.Y() - theRadius, myFaceMin.Y());
++  const double aMaxY = std::min(theLocation.Y() + theRadius, myFaceMax.Y());
++  // Most circles of a long face are far larger than it and only touch it, so each row of cells has its own width. A
++  // little more than the circle, for rounding.
++  const double aSquare = theRadius * theRadius * (1. + 1e-12) + myTolerance * myTolerance;
++  const double aMargin = 1e-9 * myCell;
++  const int    aLast   = row(aMaxY);
++  for (int aRow = row(aMinY); aRow <= aLast; ++aRow)
++  {
++    const double aBottom = myFaceMin.Y() + aRow * myCell - aMargin - theLocation.Y();
++    const double aTop    = aBottom + myCell + 2. * aMargin;
++    const double aNear   = aBottom > 0. ? aBottom : aTop < 0. ? aTop : 0.;
++    const double aLeft   = aSquare - aNear * aNear;
++    ++myPut;
++    if (aLeft < 0.)
++    {
++      continue;
++    }
++    const double aHalf = std::sqrt(aLeft);
++    if (theLocation.X() + aHalf < myFaceMin.X() || theLocation.X() - aHalf > myFaceMax.X())
++    {
++      continue;
++    }
++    const int aLastColumn = column(theLocation.X() + aHalf);
++    for (int aColumn = column(theLocation.X() - aHalf); aColumn <= aLastColumn; ++aColumn)
++    {
++      int& aHead = myHeads[static_cast<size_t>(aRow) * myWidth + aColumn];
++      myEntries.push_back({theIndex, aHead});
++      aHead = static_cast<int>(myEntries.size()) - 1;
++      ++myPut;
++    }
++  }
+ }
+ 
+ //=================================================================================================
+@@ -144,8 +213,31 @@ void BRepMesh_CircleTool::Delete(const int theIndex)
+ 
+ IMeshData::ListOfInteger& BRepMesh_CircleTool::Select(const gp_XY& thePoint)
+ {
++  // Many small cells make a circle slow to put in, few large ones make a point slow to look up. Whichever took more of
++  // the work so far decides how the next grid is.
++  if (myPut + myLooked > myPatience)
++  {
++    arrange(myLooked > 2 * myPut ? myCells * 4. : myPut > 2 * myLooked ? myCells / 4. : myCells);
++  }
+   mySelector.SetPoint(thePoint);
+-  myCellFilter.Inspect(thePoint, mySelector);
++  if (myHeads.empty())
++  {
++    return mySelector.GetShotCircles();
++  }
++  int* aLink = &myHeads[static_cast<size_t>(row(thePoint.Y())) * myWidth + column(thePoint.X())];
++  while (*aLink >= 0)
++  {
++    ++myLooked;
++    Entry& anEntry = myEntries[*aLink];
++    if (mySelector.Inspect(anEntry.Circle) == CellFilter_Purge)
++    {
++      *aLink = anEntry.Next;
++    }
++    else
++    {
++      aLink = &anEntry.Next;
++    }
++  }
+   return mySelector.GetShotCircles();
+ }
+ 
+diff --git a/src/ModelingAlgorithms/TKMesh/BRepMesh/BRepMesh_CircleTool.hxx b/src/ModelingAlgorithms/TKMesh/BRepMesh/BRepMesh_CircleTool.hxx
+index b625e0f8..32393bae 100644
+--- a/src/ModelingAlgorithms/TKMesh/BRepMesh/BRepMesh_CircleTool.hxx
++++ b/src/ModelingAlgorithms/TKMesh/BRepMesh/BRepMesh_CircleTool.hxx
+@@ -26,6 +26,8 @@
+ #include <IMeshData_Types.hxx>
+ #include <NCollection_Array1.hxx>
+ 
++#include <vector>
++
+ class gp_Circ2d;
+ 
+ //! Create sort and destroy the circles used in triangulation.
+@@ -48,20 +50,6 @@ public:
+   //! @param theReservedSize size to be reserved for vector of circles.
+   void Init(const int /*theReservedSize*/) { myTolerance = Precision::PConfusion(); }
+ 
+-  //! Sets new size for cell filter.
+-  //! @param theSize cell size to be set for X and Y dimensions.
+-  void SetCellSize(const double theSize) { myCellFilter.Reset(theSize, myAllocator); }
+-
+-  //! Sets new size for cell filter.
+-  //! @param theSizeX cell size to be set for X dimension.
+-  //! @param theSizeY cell size to be set for Y dimension.
+-  void SetCellSize(const double theSizeX, const double theSizeY)
+-  {
+-    double                     aCellSizeC[2] = {theSizeX, theSizeY};
+-    NCollection_Array1<double> aCellSize(aCellSizeC[0], 1, 2);
+-    myCellFilter.Reset(aCellSize, myAllocator);
+-  }
+-
+   //! Sets limits of inspection area.
+   //! @param theMin bottom left corner of inspection area.
+   //! @param theMax top right corner of inspection area.
+@@ -69,6 +57,7 @@ public:
+   {
+     myFaceMin = theMin;
+     myFaceMax = theMax;
++    arrange(16);
+   }
+ 
+   //! Returns true if cell filter contains no circle.
+@@ -124,10 +113,36 @@ private:
+   //! @param theRadius radius of a circle.
+   void bind(const int theIndex, const gp_XY& theLocation, const double theRadius);
+ 
++  //! Puts the circle into the cells it reaches.
++  void put(const int theIndex, const gp_XY& theLocation, const double theRadius);
++
++  //! Puts the circles into a new grid of about this many square cells.
++  void arrange(const double theCells);
++  int  column(const double theX) const;
++  int  row(const double theY) const;
++
++private:
++  //! A circle in the list of a cell, newest first.
++  struct Entry
++  {
++    int Circle;
++    int Next;
++  };
++
++  std::vector<int>   myHeads;
++  std::vector<Entry> myEntries;
++  double             myCells  = 0.;
++  double             myCell   = 1.;
++  int                myWidth  = 0;
++  int                myHeight = 0;
++  //! Cells that circles were put into and circles that were looked at, since the grid was arranged.
++  size_t myPut      = 0;
++  size_t myLooked   = 0;
++  size_t myPatience = 0;
++
+ private:
+   double                                myTolerance;
+   occ::handle<NCollection_IncAllocator> myAllocator;
+-  IMeshData::CircleCellFilter           myCellFilter;
+   BRepMesh_CircleInspector              mySelector;
+   gp_XY                                 myFaceMax;
+   gp_XY                                 myFaceMin;
+diff --git a/src/ModelingAlgorithms/TKMesh/BRepMesh/BRepMesh_Delaun.cxx b/src/ModelingAlgorithms/TKMesh/BRepMesh/BRepMesh_Delaun.cxx
+index 0c85265a..38520014 100644
+--- a/src/ModelingAlgorithms/TKMesh/BRepMesh/BRepMesh_Delaun.cxx
++++ b/src/ModelingAlgorithms/TKMesh/BRepMesh/BRepMesh_Delaun.cxx
+@@ -278,27 +278,12 @@ void BRepMesh_Delaun::InitCirclesTool(const int theCellsCountU, const int theCel
+ //=================================================================================================
+ 
+ void BRepMesh_Delaun::initCirclesTool(const Bnd_Box2d& theBox,
+-                                      const int        theCellsCountU,
+-                                      const int        theCellsCountV)
++                                      const int        /*theCellsCountU*/,
++                                      const int        /*theCellsCountV*/)
+ {
+   double aMinX, aMinY, aMaxX, aMaxY;
+   theBox.Get(aMinX, aMinY, aMaxX, aMaxY);
+-  const double aDeltaX = aMaxX - aMinX;
+-  const double aDeltaY = aMaxY - aMinY;
+-
+-  int aScaler = 2;
+-  if (myMeshData->NbNodes() > 100)
+-  {
+-    aScaler = 5;
+-  }
+-  else if (myMeshData->NbNodes() > 1000)
+-  {
+-    aScaler = 7;
+-  }
+-
+   myCircles.SetMinMaxSize(gp_XY(aMinX, aMinY), gp_XY(aMaxX, aMaxY));
+-  myCircles.SetCellSize(aDeltaX / std::max(theCellsCountU, aScaler),
+-                        aDeltaY / std::max(theCellsCountV, aScaler));
+ 
+   myInitCircles = true;
+ }
+diff --git a/src/ModelingAlgorithms/TKTopAlgo/BRepTopAdaptor/BRepTopAdaptor_TopolTool.cxx b/src/ModelingAlgorithms/TKTopAlgo/BRepTopAdaptor/BRepTopAdaptor_TopolTool.cxx
+index 548751d5..7d0b6ab6 100644
+--- a/src/ModelingAlgorithms/TKTopAlgo/BRepTopAdaptor/BRepTopAdaptor_TopolTool.cxx
++++ b/src/ModelingAlgorithms/TKTopAlgo/BRepTopAdaptor/BRepTopAdaptor_TopolTool.cxx
+@@ -83,13 +83,7 @@ void BRepTopAdaptor_TopolTool::Initialize(const occ::handle<Adaptor3d_Surface>&
+   myNbSamplesU = -1;
+   myS          = S;
+   myCurves.Clear();
+-  TopExp_Explorer ex(myFace, TopAbs_EDGE);
+-  for (; ex.More(); ex.Next())
+-  {
+-    occ::handle<BRepAdaptor_Curve2d> aCurve =
+-      new BRepAdaptor_Curve2d(BRepAdaptor_Curve2d(TopoDS::Edge(ex.Current()), myFace));
+-    myCurves.Append(aCurve);
+-  }
++  // The curves are worked out by Init(): most tools are only asked for samples or to classify.
+   myCIterator = NCollection_List<occ::handle<Standard_Transient>>::Iterator();
+ }
+ 
+@@ -108,6 +102,16 @@ void BRepTopAdaptor_TopolTool::Initialize(const occ::handle<Adaptor2d_Curve2d>&
+ 
+ void BRepTopAdaptor_TopolTool::Init()
+ {
++  if (myCurves.IsEmpty() && !myFace.IsNull())
++  {
++    TopExp_Explorer ex(myFace, TopAbs_EDGE);
++    for (; ex.More(); ex.Next())
++    {
++      occ::handle<BRepAdaptor_Curve2d> aCurve =
++        new BRepAdaptor_Curve2d(BRepAdaptor_Curve2d(TopoDS::Edge(ex.Current()), myFace));
++      myCurves.Append(aCurve);
++    }
++  }
+   myCIterator.Initialize(myCurves);
+ }
+ 
+diff --git a/src/ModelingData/TKG3d/GeomAdaptor/GeomAdaptor_Surface.cxx b/src/ModelingData/TKG3d/GeomAdaptor/GeomAdaptor_Surface.cxx
+index aaa3177f..add731b7 100644
+--- a/src/ModelingData/TKG3d/GeomAdaptor/GeomAdaptor_Surface.cxx
++++ b/src/ModelingData/TKG3d/GeomAdaptor/GeomAdaptor_Surface.cxx
+@@ -1159,12 +1159,12 @@ void GeomAdaptor_Surface::RebuildCache(const double theU, const double theV) con
+                                            aBSpl->VKnotSequence(),
+                                            aBSpl->Weights());
+     }
+-    aBSplData.Cache->BuildCache(theU,
+-                                theV,
+-                                aBSpl->UKnotSequence(),
+-                                aBSpl->VKnotSequence(),
+-                                aBSpl->Poles(),
+-                                aBSpl->Weights());
++    aBSplData.Cache->KeepCache(theU,
++                               theV,
++                               aBSpl->UKnotSequence(),
++                               aBSpl->VKnotSequence(),
++                               aBSpl->Poles(),
++                               aBSpl->Weights());
+   }
+ }
+ 

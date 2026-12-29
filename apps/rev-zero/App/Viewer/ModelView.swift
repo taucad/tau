@@ -224,6 +224,13 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         // NATIVE: hold, then drag, as the system does wherever a plain drag already means something else.
         let work = UILongPressGestureRecognizer(target: self, action: #selector(work(_:)))
         work.minimumPressDuration = 0.2
+        if CommandLine.arguments.contains("--old-taps") {
+            let twice = UITapGestureRecognizer(target: self, action: #selector(twice(_:)))
+            twice.numberOfTapsRequired = 2
+            tap.require(toFail: twice)
+            twice.delegate = self
+            addGestureRecognizer(twice)
+        }
         for recognizer in [orbit, pan, pinch, tap, work] {
             recognizer.delegate = self
             addGestureRecognizer(recognizer)
@@ -270,6 +277,7 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
                 set(scene, arrival: scene?.handover.take(), palette: palette)
             }
         }
+        if awaited != nil, parts != self.parts { marks = true }
         self.selection = selection
         self.parts = parts
         self.palette = palette
@@ -428,6 +436,7 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
                 onSight()
             }
         )
+        if commands != nil, marks, let since = awaited { NSLog("TAPTIME marked picture sent \(Int((CACurrentMediaTime() - since) * 1000)) ms after landing"); (marks, awaited) = (false, nil) }
         if commands != nil { (underway, glided) = (underway + 1, 0) }
         // Rest only after a second frame of the same thing, so the last change is never the one that was lost.
         if isResting, motion == nil, !isStale { isPaused = true }
@@ -443,6 +452,8 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         // NATIVE: the system knows which touches follow each other closely enough for a double tap.
         taps = tapStep(stage: taps, event: .landed(count: UInt32(clamping: touches.first?.tapCount ?? 1))).stage
         tick.prepare()
+        landed = event?.timestamp ?? 0
+        NSLog("TAPTIME landed, system count \(touches.first?.tapCount ?? -1)")
     }
 
     func gestureRecognizer(_ one: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
@@ -486,6 +497,11 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         recognizer.scale = 1
     }
 
+    @objc private func twice(_ recognizer: UITapGestureRecognizer) { if !drawing.isEmpty { frameModel(animated: true) } }
+    private var landed = 0.0
+    private var marks = false
+    private var awaited: Double?
+
     /// The first tap selects at once. When a second follows, it takes that back and shows the whole model.
     @objc private func tap(_ recognizer: UITapGestureRecognizer) {
         let step = tapStep(stage: taps, event: .tapped)
@@ -497,6 +513,7 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         case .select: pick(at: recognizer.location(in: self))
         case .showAll:
             undo?()
+            NSLog("TAPTIME show all")
             if !drawing.isEmpty { frameModel(animated: true) }
         }
     }
@@ -519,7 +536,14 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         // A tap would meet the half that is not drawn.
         guard sight?.cut == nil else { return }
         let ray = ray(at: point)
+        let begin = CACurrentMediaTime()
         let hit = scene?.nearest(origin: ray.origin, direction: ray.direction)?.instance
+        let middle = CACurrentMediaTime()
+        let before = scene?.nearestBefore(origin: ray.origin, direction: ray.direction)?.instance
+        let end = CACurrentMediaTime()
+        let triangles = scene?.build.instances.reduce(0) { $0 + (scene?.meshes[$1.meshKey]?.indexCount ?? 0) / 3 } ?? 0
+        NSLog("TAPTIME select \(Int((begin - landed) * 1000)) ms after landing; search \((middle - begin) * 1000) ms, was \((end - middle) * 1000) ms, same \(hit?.name == before?.name), \(hit?.name ?? "none"), \(triangles) triangles")
+        awaited = landed
         if hit != nil { tick.selectionChanged() }
         takeBack = onSelect(hit)
     }
@@ -596,6 +620,24 @@ nonisolated extension ModelScene {
             if let nearest, one.begins > nearest.distance { break }
             if let distance = one.mesh.hit(origin: one.from, direction: one.along), distance < nearest?.distance ?? .infinity {
                 nearest = (one.instance, distance)
+            }
+        }
+        return nearest
+    }
+
+    /// The part a ray meets first, and how far along.
+    func nearestBefore(origin: SIMD3<Float>, direction: SIMD3<Float>) -> (instance: Instance, distance: Float)? {
+        var nearest: (instance: Instance, distance: Float)?
+        for instance in build.instances where instance.mode != .background {
+            guard let mesh = meshes[instance.meshKey] else { continue }
+            let inverse = simd_float4x4(columnMajor: instance.transform).inverse
+            let localOrigin = inverse * SIMD4(origin, 1)
+            // Not normalised, so distances of differently scaled parts compare.
+            let localDirection = inverse * SIMD4(direction, 0)
+            let from = SIMD3(localOrigin.x, localOrigin.y, localOrigin.z)
+            let along = SIMD3(localDirection.x, localDirection.y, localDirection.z)
+            if let distance = mesh.hit(origin: from, direction: along), distance < nearest?.distance ?? .infinity {
+                nearest = (instance, distance)
             }
         }
         return nearest

@@ -508,6 +508,8 @@ if wants speed; then
   shoot speed light 1200 || failed=1
   cat "$out/speed-light.log"
   grep -Eq '^speed: ([0-9]+) of \1 timed, 0 failed' "$out/speed-light.log" || failed=1
+  # An analysis on the graphics processor, against the same on the processor.
+  grep -q '^Heat: .* at the end$' "$out/speed-light.log" || failed=1
 fi
 # The flag, the row it adds to a project's settings, and what the zip says about itself.
 if wants phone; then views light settings-flags project-debug project-zip project-before project-versions project-question settings-github settings-github-new settings-github-models project-github; fi

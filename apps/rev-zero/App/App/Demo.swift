@@ -1166,6 +1166,8 @@ enum Demo {
         await app.close()
         app.measurements.startTrial(renderer: renderer)
         while app.measurements.trial != nil { try await Task.sleep(for: .milliseconds(100)) }
+        app.measurements.startFieldTrial(renderer: renderer)
+        while app.measurements.fieldTask != nil { try await Task.sleep(for: .milliseconds(100)) }
         let failed = app.measurements.log.trial?.rows.filter { $0.problem != nil }.map(\.example) ?? []
         print(Report(log: app.measurements.log).text) // lint: allow read by CI
         print("speed: \(app.measurements.log.trial?.rows.count ?? 0) of \(Trial.count) timed, \(failed.count) failed") // lint: allow read by CI

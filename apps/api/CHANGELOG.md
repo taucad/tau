@@ -1,5 +1,41 @@
 # Changelog
 
+## 0.23.0 (2026-12-29)
+
+### Features
+
+- feat(api): send staging's Git requests to the Rust server (#4266) (979823a45)
+- feat(desktop): Offer to update out-of-date agent CLIs (#4248) (8e4362abc)
+- feat(api): Compare the two Git servers on staging (#4252) (36346c7d8)
+- feat(api): Put a device's signing key on the person's GitHub account (#4241) (cfda4eca3)
+- feat(api): say which projects were made in Rev0 (#4230) (7467eb4f1)
+- feat(share): open links to versions in private GitHub repositories (#4222) (032ccfb85)
+- feat(share): open one version of a project kept in Tau, and prove what a link opens (#4209) (079272cb4)
+- feat(git-server): Make a small push durable with one write (#4202) (59844706f)
+- feat(git-server): Store smaller packs and take seals (#4199) (4fec5bc90)
+- feat(git-server): Serve Git from the bucket in Rust (#4195) (0fc4de94c)
+- feat(api-auth): Add Sign in with Claude and ChatGPT (#4190) (6f90620aa)
+- feat(api): Time each stage of a Git request (#4191) (7566e2ae7)
+- feat(share): open one exact version of a public GitHub project from a link (#4174) (11132d753)
+- feat(api): Let Rev0 connect GitHub from its sign-in sheet (#4172) (00148b84a)
+- feat(api): Sign Git versions and keep an account's signing devices (#4178) (84e9fed49)
+
+### Fixes
+
+- fix(api): read on when a repository's packs are joined behind a push (#4273) (2c9e60e8f)
+- fix(api-database): replace billing triggers without dropping them (#4257) (65c9f2706)
+- fix(desktop): Refresh external agent models without a restart (#4239) (09de8d403)
+
+### Performance
+
+- perf(api): answer a git push before recording it, and read beside sign-in (#4205) (174ba816e)
+- perf(api): Answer a Git request with at most three database trips (#4197) (6b561e27b)
+
+### Other changes
+
+- test(api): Measure Git save, push, fetch and first copy by phase (#4186) (692d28066)
+- ci(formal): Repeat recorded TLA+ verdicts with tlx at the release gate (#4170) (1e426be79)
+
 ## 0.22.0 (2026-12-27)
 
 ### Features

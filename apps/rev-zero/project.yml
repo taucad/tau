@@ -101,7 +101,6 @@ targets:
           - App/Demo*.swift
           - App/Stress*.swift
           - App/Glides.swift
-          - App/Ruler.swift
           - App/RevZeroApp.swift
           - Agent/AwayWork.swift
           - DesignSystem/SlideOver.swift

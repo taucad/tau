@@ -50,7 +50,7 @@ struct ProjectSettings: View {
                 }
                 .scrollDismissesKeyboard(.interactively)
                 #if DEBUG
-                .defaultScrollAnchor(Demo.view == "threads-usage-list" ? .bottom : nil)
+                .modifier(EndOfUsage(sessions: reader.sessions))
                 #endif
                 .page("Project settings")
                 .closes { dismiss() }
@@ -62,6 +62,24 @@ struct ProjectSettings: View {
         .problemAlert()
     }
 }
+
+#if DEBUG
+/// Shows the end of the usage page for its photograph. A form does not stay at its end while rows arrive.
+private struct EndOfUsage: ViewModifier {
+    let sessions: UseBySession?
+
+    func body(content: Content) -> some View {
+        ScrollViewReader { page in
+            content.task(id: sessions) {
+                guard Demo.view == "threads-usage-list", let last = sessions?.rows.last else { return }
+                // The rows are there only after they are laid out.
+                try? await Task.sleep(for: .milliseconds(500))
+                page.scrollTo(last.id, anchor: .top)
+            }
+        }
+    }
+}
+#endif
 
 private struct ProjectPicture: View {
     let project: Project

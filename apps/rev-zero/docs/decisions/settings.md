@@ -12,7 +12,7 @@ The assistant sees them in its own instructions and before the conversation, so 
 
 The app counts nothing itself, so it can never disagree with the bill. When Tau cannot say, the app says that, and never shows zero.
 
-## D247: A project's usage page shows its tokens by kind and by session, and its credits as one number
+## D256: A project's usage page shows its tokens by kind and by session, and its credits as one number
 
 The owner sent the usage page of the Claude app as the example, and asked for one row of credits and none for each model. The page of the whole account still has the models.
 

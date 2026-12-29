@@ -94,6 +94,34 @@ while IFS= read -r file; do
   failed=1
 done < <(cd core/src/protocol && find . -name '*.rs' ! -name mod.rs | sed 's|^\./||' | sort)
 
+# Elsewhere in the core a rule can hide in what reads, writes or asks. A new file there is read by the proofs too, or says in
+# its first lines why there is nothing to prove. scripts/unproved.txt names those from before; it only gets shorter.
+proved="$(grep -oE 'path = "\.\./\.\./src/[^"]+' core/proofs/src/lib.rs | sed 's|.*src/||')"
+loose="$(cd core/src && find . -name '*.rs' ! -path './protocol/*' ! -name lib.rs | sed 's|^\./||' | sort | while IFS= read -r file; do
+  grep -qxF "$file" <<< "$proved" && continue
+  grep -qxF "${file%%/*}/mod.rs" <<< "$proved" && continue
+  sed -n '/^\/\/!/!q;p' "$file" | grep -q 'Nothing here decides' && continue
+  echo "$file"
+done)"
+listed="$(sed '/^#/d' scripts/unproved.txt | sort)"
+new="$(comm -23 <(sort <<< "$loose") <(echo "$listed"))"
+gone="$(comm -13 <(sort <<< "$loose") <(echo "$listed"))"
+if [[ -n "$new" ]]; then
+  printf 'New logic arrives with its proof (AGENTS.md). Put the rule in core/src/protocol, let core/proofs read the file, or say “Nothing here decides” and why in its first lines:\n%s\n\n' "$new"
+  failed=1
+fi
+if [[ -n "$gone" ]]; then
+  printf 'These are proved, gone or decide nothing, so take them out of scripts/unproved.txt:\n%s\n\n' "$gone"
+  failed=1
+fi
+if before="$(git show HEAD^1:./scripts/unproved.txt 2> /dev/null)"; then
+  added="$(comm -13 <(grep -v '^#' <<< "$before" | sort) <(echo "$listed"))"
+  if [[ -n "$added" ]]; then
+    printf 'scripts/unproved.txt only gets shorter. These are new in it:\n%s\n\n' "$added"
+    failed=1
+  fi
+fi
+
 # The proofs of the tree of agents run again only when it or the rules of a turn changed
 # (.github/workflows/rev-zero-agents.yml), so it reads nothing else.
 if grep -nE '(super|crate)::' core/src/protocol/agents.rs | grep -v 'super::turns::'; then

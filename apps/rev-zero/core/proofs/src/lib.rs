@@ -97,6 +97,7 @@ mod tap;
 mod tendons;
 mod trial;
 mod turns;
+mod usage;
 mod visit;
 mod wire;
 

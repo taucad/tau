@@ -8,6 +8,7 @@ The owner asked for one core with everything that is decided, proved by machine,
 
 - **No new Swift file of decisions.** A file that imports neither an interface framework nor a service of the system draws nothing and carries nothing out, so all it can do is decide. Those that were there before are in `scripts/logic.txt`. The list only gets shorter: CI compares it with the commit before.
 - **No rule without a proof.** Its proofs are in a file of the same name, or its first lines name the place.
+- **No new file of the core that no proof reads** (D428). It is read by `core/proofs`, or its first lines say “Nothing here decides” and why. Those from before are in `scripts/unproved.txt`, which only gets shorter.
 
 A search cannot see a decision inside a view. Whoever reads a change looks for that: an `if` over the state of the work, rather than over what is drawn, belongs in the core.
 
@@ -62,3 +63,9 @@ Proved in `wire.rs`: a stream that broke off is never a whole reply, only a fini
 ## D421: Where a session stands is proved
 
 `thread_state` and `session_stands` say from a session's seat, its outcome and its question whether it waits for the person, works, rests or is resolved. The proofs hold that it waits for the person exactly when it asked them and nobody else has the question, and that its mark never says something else than its words. All 256 cases gave the same as the Swift code before them.
+
+## D428: What a project has used is proved, and so is what comes next
+
+The first pieces moved from Swift were compared with it on thousands of made-up inputs. That shows that nothing changed, and not that it was right. So the rules in them move into `core/src/protocol/` one after another, and what stays around them only reads and writes.
+
+Usage is the first (`usage.rs`). Proved: a line of the books adds exactly the numbers Tau knows, and is told apart as unknown when it was charged and one is missing. Use goes to the main conversation or to a session that leads, never to a helper, also when a damaged file has helpers in a circle (three agents; each more repeats the step). Each session has a row or is among the others, once and never both (eight sessions, the same). Two sums that could have begun again at nothing now stop at the largest number.

@@ -66,6 +66,7 @@ mod tap;
 pub(crate) mod tendons;
 mod trial;
 mod turns;
+mod usage;
 mod visit;
 mod wire;
 
@@ -124,5 +125,6 @@ pub use talk::*;
 pub use tap::*;
 pub use trial::*;
 pub use turns::*;
+pub use usage::*;
 pub use visit::*;
 pub use wire::*;

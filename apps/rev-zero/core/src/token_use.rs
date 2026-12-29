@@ -6,39 +6,12 @@ use std::sync::{Mutex, PoisonError};
 use serde_json::Value;
 
 use crate::books::atoms;
-
-/// Tokens by kind, as Tau's books have them. Each token is in one kind only.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, uniffi::Record)]
-pub struct TokenUse {
-    /// Read in full, neither taken from the supplier's cache nor written to it.
-    pub input: u64,
-    pub output: u64,
-    pub written: u64,
-    pub read: u64,
-}
-
-impl TokenUse {
-    fn total(&self) -> u64 {
-        [self.output, self.written, self.read].into_iter().fold(self.input, u64::saturating_add)
-    }
-
-    fn add(&mut self, other: Self) {
-        self.input = self.input.saturating_add(other.input);
-        self.output = self.output.saturating_add(other.output);
-        self.written = self.written.saturating_add(other.written);
-        self.read = self.read.saturating_add(other.read);
-    }
-}
-
-#[uniffi::export]
-pub fn tokens_total(tokens: TokenUse) -> u64 {
-    tokens.total()
-}
+use crate::protocol::*;
 
 /// How much of what the models read came from the cache. `None` when they read nothing.
 #[uniffi::export]
 pub fn cache_hit(tokens: TokenUse) -> Option<f64> {
-    let all = TokenUse { output: 0, ..tokens }.total();
+    let all = tokens_total(TokenUse { output: 0, ..tokens });
     (all > 0).then(|| tokens.read as f64 / all as f64)
 }
 
@@ -107,22 +80,21 @@ impl UseReader {
 }
 
 impl Read {
-    /// A correction changes credits and has no tokens of its own.
     fn add(&mut self, row: &Value, label: &str) {
-        let Some(tokens) = row.get("tokens").filter(|_| row["kind"] == "base") else { return };
+        let Some(tokens) = row.get("tokens") else { return };
         let count = |kind: &str| tokens[kind].as_str().and_then(|count| count.parse::<u64>().ok());
         let counts = [count("uncachedInput"), count("output"), count("cacheWrite"), count("cacheRead")];
-        if counts.contains(&None) && row["customerState"] == "settled" {
-            self.sum.uncounted += 1;
-        }
-        let [input, output, written, read] = counts.map(Option::unwrap_or_default);
-        let used = TokenUse { input, output, written, read };
-        self.sum.tokens.add(used);
+        let is_correction = row["kind"] != "base";
+        let (used, is_unknown) = line_adds(is_correction, row["customerState"] == "settled", counts);
+        self.sum.uncounted = self.sum.uncounted.saturating_add(is_unknown.into());
+        self.sum.tokens = tokens_added(self.sum.tokens, used);
         let hint = row["activity"]["chatHint"].as_str().unwrap_or_default();
-        match hint.strip_prefix(label).and_then(|rest| rest.strip_prefix('_')?.parse().ok()) {
-            Some(agent) => self.agents.entry(agent).or_default().add(used),
-            None => self.sum.untold.add(used),
-        }
+        let sum = match hint.strip_prefix(label).and_then(|rest| rest.strip_prefix('_')?.parse().ok()) {
+            _ if is_correction => return,
+            Some(agent) => self.agents.entry(agent).or_default(),
+            None => &mut self.sum.untold,
+        };
+        *sum = tokens_added(*sum, used);
     }
 }
 
@@ -165,48 +137,38 @@ pub struct UseBySession {
     pub has_threads: bool,
 }
 
-const MOST_ROWS: usize = 10;
-
 /// `members` are those beside the assistant itself.
 #[uniffi::export]
 pub fn use_by_session(used: &ProjectUse, members: Vec<UseMember>) -> UseBySession {
-    let mut sums: BTreeMap<u32, (UseWho, u64)> = BTreeMap::new();
-    let mut others = 0_u64;
+    let known = |number: u32| {
+        let place = members.iter().position(|member| member.id == number).or_else(|| members.iter().position(|member| member.former.contains(&number)))?;
+        Some(Worker { place, starter: members[place].starter, is_helper: members[place].is_helper })
+    };
+    let mut sums: BTreeMap<u32, UseRow> = BTreeMap::new();
+    let mut gone = 0_u64;
     for agent in &used.agents {
-        let tokens = agent.tokens.total();
-        match who(agent.agent, &members) {
-            UseWho::Session { id, title } => sums.entry(id).or_insert((UseWho::Session { id, title }, 0)).1 += tokens,
-            UseWho::Main => sums.entry(0).or_insert((UseWho::Main, 0)).1 += tokens,
-            _ => others += tokens,
-        }
+        let tokens = tokens_total(agent.tokens);
+        let (id, who) = match whose(agent.agent, members.len(), known) {
+            Whose::Main => (0, UseWho::Main),
+            Whose::Session(place) => (members[place].id, UseWho::Session { id: members[place].id, title: members[place].title.clone() }),
+            Whose::Gone => {
+                gone = gone.saturating_add(tokens);
+                continue;
+            }
+        };
+        let row = sums.entry(id).or_insert(UseRow { who, tokens: 0 });
+        row.tokens = row.tokens.saturating_add(tokens);
     }
-    let mut rows: Vec<UseRow> = sums.into_values().map(|(who, tokens)| UseRow { who, tokens }).collect();
+    let mut rows: Vec<UseRow> = sums.into_values().collect();
     let name = |row: &UseRow| if let UseWho::Session { title, .. } = &row.who { title.clone() } else { String::new() };
     rows.sort_by(|one, other| other.tokens.cmp(&one.tokens).then_with(|| name(one).cmp(&name(other))));
-    others += rows.drain(MOST_ROWS.min(rows.len())..).map(|row| row.tokens).sum::<u64>();
-    let rest = [(UseWho::Others, others), (UseWho::Untold, used.untold.total())];
+    let (shown, others) = rows_and_rest(rows.len(), MOST_ROWS, gone, |rest: u64, place| rest.saturating_add(rows[place].tokens));
+    rows.truncate(shown);
+    let rest = [(UseWho::Others, others), (UseWho::Untold, tokens_total(used.untold))];
     rows.extend(rest.into_iter().filter(|(_, tokens)| *tokens > 0).map(|(who, tokens)| UseRow { who, tokens }));
     UseBySession {
         rows,
         count: members.iter().filter(|member| !member.is_helper).count() as u32,
         has_threads: members.iter().any(|member| member.is_thread),
     }
-}
-
-/// A helper's work is that of the session it helped.
-fn who(agent: u32, members: &[UseMember]) -> UseWho {
-    let mut number = agent;
-    // At most once through everybody, whatever the file says.
-    for _ in 0..=members.len() {
-        if number == 0 {
-            return UseWho::Main;
-        }
-        let member = members.iter().find(|member| member.id == number).or_else(|| members.iter().find(|member| member.former.contains(&number)));
-        match member {
-            None => return UseWho::Others,
-            Some(member) if !member.is_helper => return UseWho::Session { id: member.id, title: member.title.clone() },
-            Some(member) => number = member.starter,
-        }
-    }
-    UseWho::Others
 }

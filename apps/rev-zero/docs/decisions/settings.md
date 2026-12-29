@@ -12,6 +12,16 @@ The assistant sees them in its own instructions and before the conversation, so 
 
 The app counts nothing itself, so it can never disagree with the bill. When Tau cannot say, the app says that, and never shows zero.
 
+## D256: A project's usage page shows its tokens by kind and by session, and its credits as one number
+
+The owner sent the usage page of the Claude app as the example, and asked for one row of credits and none for each model. The page of the whole account still has the models.
+
+- **Everything comes from Tau's books** (D162). Tau records the tokens of each request, by kind, and the app adds up those of the project each time the page is opened. The credits come with the first page of a hundred requests, the tokens after the last. So tokens and credits also count what was used before this, and on other devices.
+- **Who asked.** Each request now carries the number of the agent that asked, as `x-tau-chat-id`, beside the project's. It is a number only: titles stay on the device. Requests from before have none, and are one row that says so.
+- **A helper counts for the session it helped**, because the person never gave it work. Sessions that are gone, and those after the first ten, are one row. So the rows add up to the total, which CI checks.
+- **Cache hit** is the share of what the models read that came from the cache. What they wrote is no part of it.
+- What a model on the device reads and writes is free and is not counted.
+
 ## D224: Feature flags has a switch for debugging, off at first. With it on, a project's settings offer a zip of the project
 
 A fault that depends on one model could not be looked into, because the model and the record of what the agents did exist only on the person's device. The zip is the project's folder as it is: the model's files, the changed values, the project's settings, the conversation, the agents' work with the pictures they saw, and what the person added. `about.json` says the rest: every value in force, why a build failed, the version of the app and the device. The turning picture stays out, because it is large and can be drawn again.

@@ -6,34 +6,35 @@ import RevZeroCore
 /// A report that the assistant writes with its own tool, and the link to it. Its pages are kept as pictures for CI.
 enum DemoReports {
     private static let words = """
-    The stand holds one toothbrush cup upright on a wet shelf. **It is ready to print as it is.** The cup can be made up to 120 mm tall before the foot has to grow.
+    A pen cup and a tray that stand side by side on a desk. **They are ready to print as they are.** Together they take 200 × 70 mm, and the cup is the taller one with 80 mm.
 
-    ![The whole stand, from the corner](whole.jpg)
+    ![Both parts, from the corner](whole.jpg)
 
     ## What to make
 
     | Part | Material | Size (mm) | Pieces | Notes |
     |:--|:--|--:|:-:|:--|
-    | Cup | PETG, white | 72 × 72 × 90 | 1 | Print upright, no supports. Smooth the rim where a hand touches it. |
-    | Tray | PETG, white | 110 × 110 × 12 | 1 | Flat side down |
+    | Pen cup | PLA, blue | 64 × 64 × 80 | 1 | Print upright, no supports. The six round holes in its side are 14 mm wide and close by themselves. |
+    | Tray | PLA, grey | 120 × 70 × 22 | 1 | Flat side down |
+    | Divider | PLA, red | 2.4 × 66 × 18 | 1 | Lying flat |
 
     ## How to print it
 
     1. Use a 0.4 mm nozzle and 0.2 mm layers.
-    2. Three walls keep the water in:
-       - no infill under the floor
+    2. Print every part solid, because the walls are only 2.4 mm thick:
+       - six lines side by side
        - the seam at the back
     3. Let it cool on the plate.
 
     ![Cut through the middle: the wall has the same thickness everywhere](inside.jpg)
 
-    > Not checked: how it stands on a shelf that is not level.
+    > Not checked: how far the cup can be tipped before it falls.
 
     ## Settings to copy
 
     ```
     layer_height = 0.2
-    wall_loops = 3
+    wall_loops = 6
     ```
     """
 
@@ -44,17 +45,17 @@ enum DemoReports {
         func run(_ tool: AgentTool, _ input: JSONValue) async -> ToolResult { await app.run(ToolCall(id: "demo", name: tool.rawValue, input: input), work: &work, in: app.agent) }
         func picture(_ name: String, _ from: ViewDirection, _ caption: String) -> JSONValue { ["name": .string(name), "from": .string(from.rawValue), "caption": .string(caption)] }
         let written = await run(.writeReport, [
-            "title": "Making the toothbrush stand", "words": .string(words), "files": ["3mf", "stl"],
+            "title": "Making the desk tidy", "words": .string(words), "files": ["3mf", "stl"],
             "pictures": [
-                picture("whole", .corner, "The whole stand"), picture("inside", .insideFromFront, "Cut through the middle"),
-                picture("top", .top, "From above, where the brushes go in"), picture("front", .front, "From the front"),
+                picture("whole", .corner, "Both parts"), picture("inside", .insideFromFront, "Cut through the middle"),
+                picture("top", .top, "From above, with the divider in the tray"), picture("front", .front, "From the front"),
             ],
         ])
         guard !written.failed, let report = await app.store.reports(of: document.id).first else { return say("not written: \(written.text)") }
         say(written.text)
         try await keepPages(of: report)
         if view == "reports" {
-            _ = try await app.write(ReportDraft(title: "What the cup can hold", words: "The cup holds 260 ml when it is filled to the rim."), in: document)
+            _ = try await app.write(ReportDraft(title: "What fits in the tray", words: "The divider makes two halves of 56 × 65 mm. Both are 20 mm deep."), in: document)
             app.showReports(of: document.id)
         } else {
             await app.note(document.id) { $0.cloudAccount = "one" }

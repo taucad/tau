@@ -46,6 +46,8 @@ final class AgentSession {
     private(set) var recipients: [String] = []
     /// True when `problem` is that the request ended while the person was in another app.
     private(set) var canGoOn = false
+    /// The work that was left open stands still until the person lets it go on, or writes something else.
+    var waitsToGoOn: Bool { wasLeftOpen && canGoOn && !isWorking && !isPaused }
     /// How the device would make what this request asks for. `either` when it is no new model, or is not clear.
     private(set) var making = Making.either
 

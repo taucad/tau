@@ -73,6 +73,10 @@ mod version;
 mod wire;
 pub mod world;
 
+/// How things move, fall and bend (D324).
+#[cfg(feature = "physics")]
+pub use rev_zero_physics as physics;
+
 pub use adjust::*;
 pub use asking::*;
 pub use briefs::*;

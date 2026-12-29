@@ -68,19 +68,11 @@ take() {
   shown="$look"
   # Only the views that ask GitHub get the job's token, which can only read and ends with the job.
   case "$view" in link* | repository | settings-github-models) token="${GH_TOKEN:-}" ;; esac
-  rm -f "$log" # PROBE
   started="$(SIMCTL_CHILD_GITHUB_TOKEN="$token" xcrun simctl launch --terminate-running-process --stdout="$PWD/$log" --stderr="$PWD/$log" "$device" "$bundle" --demo "$view" ${shape:+--shape "$shape"})" || return 2
   # The app says when the view is ready, which takes a stalled machine over half a minute. The wait after it is for
   # the transition.
   for _ in $(seq "$patience"); do
     grep -q '^demo ' "$log" 2> /dev/null && break
-    # PROBE
-    local looks
-    looks="$(grep -c '^memory: look' "$log" 2> /dev/null)" || looks=0
-    if [[ "$looks" -gt 0 && ! -e "$log.vm$looks" ]]; then
-      vmmap --summary "${started##* }" > "$log.vm$looks" 2>&1 || true
-      heap "${started##* }" > "$log.heap$looks" 2>&1 || true
-    fi
     # A page that should be at rest, or the way to one: the calls of each of its threads say what goes on.
     if grep -qE '^(page: busy|leaving: once more)' "$log" 2> /dev/null && [[ ! -e "$log.calls.txt" ]]; then
       sample "${started##* }" 6 -file "$log.calls.txt" > /dev/null 2>&1 || touch "$log.calls.txt"
@@ -88,13 +80,6 @@ take() {
     sleep 0.5
   done
   ready=$((SECONDS - began))
-  # PROBE
-  if [[ -e "$log.vm2" ]]; then
-    grep 'MB' "$log" || true
-    python3 -I scripts/probe.py "$log.vm1" "$log.vm2" "$log.heap1" "$log.heap2" || true
-    ((++probes))
-    mkdir -p "$out/probe-$probes" && mv "$log".vm? "$log".heap? "$out/probe-$probes/"
-  fi
   sleep 2
   xcrun simctl io "$device" screenshot "$out/$prefix$view-$look.png" > /dev/null || return 2
   echo "$prefix$view ($look): ready after $ready s, photographed after $((SECONDS - began)) s"
@@ -125,7 +110,6 @@ shoot() {
 
 failed=0
 place=0
-probes=0
 # This Mac's share of some views, in one look. What a view's own log has to say is checked with it.
 views() {
   local look="$1" view

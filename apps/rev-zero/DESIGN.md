@@ -215,6 +215,7 @@ In Rev0:
 - What closes a sheet or a panel is a cross at its top left, everywhere (D233). A sheet gets it from `.closes`, and a panel beside the model from `PanelHeader`. `scripts/lint.sh` refuses one drawn by hand. A row at the bottom, such as the search, still ends with its way out.
 - What acts on everything in a panel is a button at its top right, such as "Reset all" for the parameters. It is pale while there is nothing to do, and asks first if something would be lost.
 - Touching a part in the model marks its row in the list, and touching the row selects it too. The parts of an assembly each turn beside their name, as the projects do in their list.
+- "Try it" stands over the bar and turns gravity on. Then Again, Stop and Keep take its place, one finger on a part pulls it with the force beside the finger, and one finger anywhere else turns the model. It gives way to "Show whole model", to a question and to an open panel (D335).
 - A tap on a part in the list shows it alone, as large as fits, and "Show whole model" leads back, as does a second tap on the row. While a panel is open that is a small button at its top right. When the panel closes it grows into one with words over the bar, and it shrinks back when a panel opens. The rest fades and nothing jumps. A tap in the model only selects.
 - A part that is there several times is one row with its number at the end, as in "Bolt × 8". A tap shows all of them, and the arrow beside the number lists each. A new list of things that repeat does the same.
 - A model written as steps shows its parts above the steps if it has any of them more than once. The heading hides them, so that the steps are never far.
@@ -291,7 +292,7 @@ In Rev0:
 - Everything that can be done to a message is under a long hold on it (D215), which lifts the bubble as it is. What the person sent offers Copy. A message that waits offers Send now, Edit and Copy, and its paleness alone says that it waits. There are no buttons, rows or explanations under messages, except where the work cannot go on without the person.
 - A new reply does not pull someone away from what they are reading. A round button with an arrow takes them down.
 - In the project's own conversation, once sessions share the work, only the person and the assistant speak. Everything the app adds is a sign: a mark, a name, a count or a clock, never a sentence (`line_form`, D247). A tap or VoiceOver says the rest.
-- What sessions wrote to each other is one grey line, however many messages there were. In a session it says from whom and to whom, and what the project's own assistant sent is "From coordinator (Desk tidy)", with the project's name. In the project's own conversation it is only the name of the one, or the count: "4 threads". A tap opens them in a drawer: which way each went, when, and its first lines.
+- What sessions wrote to each other is one grey line, however many messages there were. In a session it says from whom and to whom, and what the project's own assistant sent is "From coordinator (Desk tidy)", with the project's name. In the project's own conversation it is only the name of the one, or the count: "4 threads", on an arc down from the message that sent them, the other way round than the arc over an answer. A tap opens them in a drawer: which way each went, when, and its first lines.
 - Long words show their first lines, the last one fading, with "Show more". Never fold what would only hide a line.
 - The agents beside the assistant are threads when the team is Threads, and sessions when it is Workers. `TeamWord` has the word, and no screen writes it by itself. This guide says session for both.
 - No turn ends without words for the person (`closing.rs`). A model that says nothing is asked once more, and then the app says what was done.
@@ -339,14 +340,14 @@ The app's own lines between messages have a form that depends on whose conversat
 
 | Line                   | The project's own, with sessions at work | A session, or an assistant that works alone |
 | ---------------------- | ---------------------------------------- | ------------------------------------------- |
-| What sessions wrote    | "Lid" or "4 threads"                     | "3 messages from 2 threads, sent to Lid"    |
+| What sessions wrote    | "Lid" or "4 threads", on an arc          | "3 messages from 2 threads, sent to Lid"    |
 | What goes on now       | The system's wheel and the time          | The same, with "Rounding the edges"         |
 | What was done          | Not there. Under Show steps              | "Worked for 8s, 3 steps"                    |
 | Where a session stands | Not there                                | "Desk tidy › Lid"                           |
 
 Work that was left open when the app was closed is "Paused" in the bar, with Go on beside it. A tap says why.
 
-Names on one arc belong together, so 8 points lie between them (`SESSIONS_BETWEEN`), and the line beside them is one line without marks where the rows meet. Each name can be tapped over the whole width, 28 points high, which is the least that Apple allows.
+Names on one arc belong together, so 4 points lie between them (`SESSIONS_BETWEEN`), and the line beside them is one line without marks where the rows meet. Each name can be tapped over the whole width, 24 points high, which is the least that WCAG 2.2 asks for.
 
 - The way back from a session leads straight to the project's conversation, or to where else the person was, and never to the page of all sessions (D249). The page is a place to choose from: a session opened there takes its place. A session that another one started lies on top of that one. A jump past it, such as from the conversation to a worker of a thread, is one slide, and the way back still leads through the thread. On a wide screen the page stands beside the model, and at the left while a session is open.
 - It has a heading for each mark, and a session is under the one of its most unresolved part. A dot says that there is something new. What is resolved is folded, and so is what the project remembers, because the sessions need it more often than the person does.

@@ -48,6 +48,7 @@ Growth is a defect.
 - Every screen but a sheet has `AgentBar`. A new screen joins `AppModel.screenDescription` and, if it has something to change, gives the assistant a tool on the same path as the person's tap.
 - Use the system's control first, marked `// NATIVE:`. Mark ours `// CUSTOM: why`.
 - **Actions on a message go in its long-hold menu** (D215). No button, row or caption stands under it, unless the case is exceptional.
+- **Where sessions share the work, the project's conversation has no sentences of the app's own** (D247), only marks, names, counts and clocks that can be tapped. `line_form` in the core decides, and a new line joins its table.
 - [Never pick text styles](App/AGENTS.md). Spacing: `Theme`.
 - Touch targets are at least 44 points, with an accessibility label, and work in light, dark, large text, Reduce Motion.
 

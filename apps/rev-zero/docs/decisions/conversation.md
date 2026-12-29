@@ -132,7 +132,7 @@ The owner asked for the state of the most unresolved task beside a thread's name
 
 **A session has one mark.** The header, the page and every list show the same one. A session that rests while a task of its list is open is not done, whatever it says. Only what the person or its starter resolved stands above its tasks.
 
-**Messages are gathered.** Several in one answer are "3 messages from 2 threads, sent to Lid". They went out on an arc before, where they looked like threads that were started.
+**Messages are gathered.** Several in one answer are "3 messages from 2 threads, sent to Lid", and since D247 only "2 threads" in the main conversation. They went out on an arc before, where they looked like threads that were started.
 
 **The main conversation shows sessions and no work.** With sessions, "Worked for 8s, 1 step" between its messages said nothing that the person could use. The steps are under a long hold on the answer (D215), each as a sentence. A saved memory is also on the page of sessions, and a change to the model is seen in the model. An assistant that works alone keeps the line, because nothing else would say what it did.
 
@@ -149,3 +149,22 @@ The owner asked for it, after the Claude app. The label was grey in black words,
 The label has the teal of the person's bubble, and its words a darker one, or a lighter one on dark. The core checks when it is compiled that they can be read (`LINK` in `core/src/protocol/style.rs`). The names on an arc over an answer stay plain, as the owner asked before.
 
 For consistency the session that asks a question has the same label on the card, and a link to somewhere else has the same teal with a line under it. The ticks of the task list stay blue (D208).
+
+## D247: Where sessions share the work, the app adds signs to the conversation and no sentences
+
+The owner saw "Sent 4 messages to 4 threads" under an answer that had just said the same, and asked for "4 threads", and for no such prose of the app's own anywhere at the top level: only small buttons and signs.
+
+**One rule in the core.** `line_form` in `core/src/protocol/sessions.rs` says for each line of the app's own whether it has words, is a sign, or is not there. The proofs say that in the project's conversation no line has words once sessions share the work, and that what goes on and what passed are never left out. `TalkPart.line` has no default, so a new kind of part does not build until somebody has said which line it is, and `scripts/lint.sh` refuses such a line outside the conversation.
+
+**What changed**
+
+- The line of messages has the name of the session, or how many there are. One that did not arrive keeps its sign of warning. Which way each message went is in the drawer, and VoiceOver still hears the whole sentence.
+- The line of what goes on is the wheel and the time.
+- "The assistant was still at work here when you left…" did not fit into the bar and was cut off. It is "Paused", with Go on beside it, and a tap shows the sentence.
+
+**What stays**
+
+- Words in a bubble are somebody's, also when the app has to close a turn that would end blank (D239).
+- A real problem is said in words, because the person has to do something about it.
+- "Forwarded from" under the person's own message, which the owner asked for (D232).
+- A session, and an assistant that works alone, keep their lines in words: nothing else there says what was done.

@@ -16,7 +16,7 @@ struct ArcRow: View {
     @Environment(AppModel.self) private var app
 
     /// Of the one session, or how many there are. Nothing else stands here: how a session is doing is in the list of them.
-    private var name: String { passed.count == 1 ? team.session(numbered: passed[0].other)?.title ?? passed[0].title : team.word.count(passed.count) }
+    private var name: String { passed.sign(in: team) }
 
     var body: some View {
         let sessions = passed.compactMap { team.session(numbered: $0.other) }
@@ -159,10 +159,12 @@ private struct Arc: Shape {
     }
 }
 
-/// What passed between this session and others, in one quiet line. A tap shows the messages.
+/// What passed between this session and others, in one quiet line. A tap shows the messages. Where sessions share the work of
+/// the project it only names or counts them, and VoiceOver hears the rest.
 struct MessagesLine: View {
     let team: Team
     let passed: [Passed]
+    let form: LineForm
     @Environment(AppModel.self) private var app
 
     var body: some View {
@@ -174,12 +176,13 @@ struct MessagesLine: View {
                 if passed.contains(where: { $0.kind == .lost }) {
                     Image(systemName: "exclamationmark.triangle").mark(beside: .detail).foregroundStyle(Theme.warning).accessibilityHidden(true)
                 }
-                Text(summary).multilineTextAlignment(.leading)
+                Text(form == .words ? summary : passed.sign(in: team)).multilineTextAlignment(.leading)
                 Image(systemName: "chevron.right").mark(beside: .detail)
             }
             .quietLine()
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(summary)
         .accessibilityHint(passed.count == 1 && passed[0].text.isEmpty ? "Opens the other side" : "Shows the messages")
     }
 
@@ -253,6 +256,17 @@ extension Passed {
 }
 
 extension [Passed] {
+    /// Only with whom: the name of one session, or how many there are, "4 threads". A message that went to nobody has no
+    /// session, so alone it is counted itself.
+    @MainActor func sign(in team: Team) -> String {
+        let others = team.once(filter { $0.kind != .lost || team.session(numbered: $0.other) != nil })
+        return switch others.count {
+        case 0: count == 1 ? "1 message" : "\(count) messages"
+        case 1: team.session(numbered: others[0].other)?.title ?? (others[0].title.isEmpty ? "1 \(team.word.one)" : others[0].title)
+        default: team.word.count(others.count)
+        }
+    }
+
     /// All of it in a few words. What happened once with one session has its name, and the rest is counted: "3 messages from
     /// 2 threads, sent to Lid". `main` is what the project's own conversation is called.
     @MainActor fileprivate func summary(in team: Team, main: String?) -> String {

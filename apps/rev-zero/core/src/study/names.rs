@@ -17,6 +17,7 @@ pub(super) const OF: &str = "tau:study:of";
 pub(super) const OF_NAME: &str = "tau:study:of:name";
 pub(super) const KIND: &str = "tau:study:kind";
 pub(super) const MATERIAL: &str = "tau:study:material";
+pub(super) const LAW: &str = "tau:study:law";
 pub(super) const ACCURACY: &str = "tau:study:accuracy";
 pub(super) const GRID: &str = "tau:study:grid";
 pub(super) const SECONDS: &str = "tau:study:seconds";

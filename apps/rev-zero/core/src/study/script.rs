@@ -19,7 +19,8 @@ pub struct StudyScript {
 /// The surface that the fields of an outcome are on, for measures that look at a place.
 #[derive(uniffi::Record, Clone, Debug, PartialEq)]
 pub struct StudySurface {
-    /// x, y and z of each point in millimetres of the model, as little-endian `f32`. One list for each placed part.
+    /// x, y and z of each point in millimetres of the model, as little-endian `f32`. One list for each placed part, of the
+    /// mesh that the outcome's fields belong to.
     pub parts: Vec<Vec<u8>>,
     pub places: Vec<StudyNamedPoints>,
 }

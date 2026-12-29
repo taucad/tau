@@ -135,7 +135,7 @@ fn target(name: &str) -> Option<Path> {
 
 fn written(study: &Study) -> Result<Data, StudyFault> {
     // Every field is named, so that a new one cannot be forgotten here.
-    let Study { name, of, kind, material, held, loads, mixes, own, expect, accuracy, grid, seconds, pictures } = study;
+    let Study { name, of, kind, material, law, held, loads, mixes, own, expect, accuracy, grid, seconds, pictures } = study;
     let mut out = Writer { data: Data::rooted() };
     if let Some(root) = out.data.spec_mut(&Path::abs_root()) {
         root.add("defaultPrim", token(is::STUDY));
@@ -151,6 +151,9 @@ fn written(study: &Study) -> Result<Data, StudyFault> {
     }
     if let Some(material) = material {
         out.put(&top, is::MATERIAL, "string", text(material))?;
+    }
+    if !law.is_empty() {
+        out.put(&top, is::LAW, "double[]", Value::DoubleVec(law.clone()))?;
     }
     out.put(&top, is::ACCURACY, "double", Value::Double(*accuracy))?;
     for (name, value) in [(is::GRID, grid), (is::SECONDS, seconds)] {
@@ -307,6 +310,7 @@ impl Reader<'_> {
             of: self.referred(top, is::OF, is::OF_NAME)?,
             kind: self.word(top, is::KIND, KINDS.iter().map(|row| (row.kind, row.word)))?,
             material: self.text(top, is::MATERIAL)?,
+            law: self.numbers(top, is::LAW)?,
             held: Vec::new(),
             loads: Vec::new(),
             mixes: Vec::new(),

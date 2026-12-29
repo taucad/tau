@@ -10,6 +10,9 @@ pub struct StudyOutcome {
     pub study: u64,
     /// The most telling first.
     pub findings: Vec<StudyFinding>,
+    /// The fields belong to the points of each part's mesh after it was cut until no side is longer than this, in
+    /// millimetres. A flat face has only its corners otherwise, and could not show what happens between them.
+    pub longest: f64,
     pub fields: Vec<StudyField>,
     pub check: StudyCheck,
     /// What was taken for granted, in sentences: a material nobody chose, a load that is spread evenly.
@@ -69,6 +72,8 @@ pub struct StudyField {
     pub name: String,
     pub mix: Option<String>,
     pub unit: StudyUnit,
+    /// Where the scale of colours ends, when a few spots are far above the rest. `None` for the highest value.
+    pub top: Option<f64>,
     /// Moments that follow each other. 1 when nothing changes. Every list below has one after the other.
     pub frames: u32,
     /// For each placed part of the drawing, in its order. Two copies of one mesh have values of their own.
@@ -79,7 +84,7 @@ pub struct StudyField {
 
 #[derive(uniffi::Record, Clone, Debug, PartialEq)]
 pub struct StudyPartField {
-    /// One value for each point of the part's mesh. Empty for a part that the study does not look at.
+    /// One value for each point of the part's mesh, cut as `longest` says. Empty for a part that the study does not look at.
     pub on_surface: Vec<u8>,
     /// How far each point moves, in millimetres of the model: x, y and z. `None` when nothing does.
     pub moves: Option<Vec<u8>>,

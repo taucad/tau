@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-29T02:40:52.753Z",
+  "updatedAt": "2026-12-29T02:47:59.278Z",
   "ingested": [
     {
       "run": 49438607112,
@@ -17193,6 +17193,18 @@
       "rejected": 0
     },
     {
+      "run": 52429828252,
+      "attempt": 1,
+      "event": "workflow_run",
+      "sha": "65c9f27068ae43239b830fcd02d8c6a248603b03",
+      "at": "2026-12-29T02:47:33Z",
+      "conclusion": "cancelled",
+      "artifacts": 0,
+      "counted": 0,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
       "run": 52434087086,
       "attempt": 1,
       "event": "merge_group",
@@ -17202,6 +17214,19 @@
       "conclusion": "success",
       "artifacts": 2,
       "counted": 31,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 52434930357,
+      "attempt": 1,
+      "event": "push",
+      "lineage": "push:main",
+      "sha": "8fe37c895357a05b925f4120a7e228fb15f55f0c",
+      "at": "2026-12-29T02:47:30Z",
+      "conclusion": "success",
+      "artifacts": 1,
+      "counted": 1,
       "replayed": 0,
       "rejected": 0
     }
@@ -17550,14 +17575,14 @@
       }
     },
     "apps-runtime-e2e:vitest": {
-      "executions": 916,
-      "tests": 916,
+      "executions": 917,
+      "tests": 917,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:40:19Z",
-      "lastSeen": "2026-12-29T02:01:55Z",
+      "lastSeen": "2026-12-29T02:47:30Z",
       "targets": {
-        "vitest linux-x64 project=suites": 883
+        "vitest linux-x64 project=suites": 884
       }
     },
     "archive-core:test": {

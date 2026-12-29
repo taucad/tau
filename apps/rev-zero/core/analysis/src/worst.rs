@@ -41,15 +41,20 @@ pub struct Spot {
     pub off: Option<f64>,
     /// The sharp edge that this was read beside, and carried on to.
     pub edge: Option<[f64; 3]>,
+    /// Whether that edge is an inner corner of the part. If not, it is only where what holds the part ends.
+    pub is_corner: bool,
 }
 
 /// An edge where the stress has no limit on paper.
 #[derive(Debug, Clone, Copy)]
-struct Edge([[f64; 3]; 2]);
+struct Edge {
+    ends: [[f64; 3]; 2],
+    is_corner: bool,
+}
 
 impl Edge {
     fn nearest(&self, at: [f64; 3]) -> [f64; 3] {
-        let [a, b] = self.0;
+        let [a, b] = self.ends;
         let along = less(b, a);
         let t = (dot(less(at, a), along) / dot(along, along).max(f64::MIN_POSITIVE)).clamp(0.0, 1.0);
         std::array::from_fn(|x| a[x] + t * along[x])
@@ -72,10 +77,12 @@ pub fn worst(
     let mut places: Vec<(f64, &Bit)> = open.filter_map(|(b, s)| Some((measure(s.as_ref()?), b))).collect();
     places.par_sort_by(|a, b| b.0.total_cmp(&a.0));
 
-    let mut found: Vec<Spot> = vec![];
+    let mut found: Vec<Place> = vec![];
     let mut seen: Vec<[f64; 3]> = vec![];
     let mut most: f64 = 0.0;
+    let close = Close { solved, edges: &edges, good, measure, runner, stop };
     for (rough, bit) in places {
+        // Against what was found, and not against the hardest rough number, which means nothing at a sharp edge.
         if seen.len() == PLACES || rough < UNSURE * most {
             break;
         }
@@ -83,58 +90,86 @@ pub fn worst(
             continue;
         }
         let wall = wall(&solved.problem, bit);
-        let edge = edges.iter().map(|e| e.nearest(bit.at)).min_by(|a, b| length(less(*a, bit.at)).total_cmp(&length(less(*b, bit.at))));
-        let spot = match edge.map(|e| (e, length(less(e, bit.at)))).filter(|(_, far)| *far < NEAR * wall) {
-            None => closely(solved, bit.at, &edges, good, measure, runner, stop)?,
+        let edge = edges.iter().map(|e| (e.nearest(bit.at), e.is_corner)).min_by(|a, b| length(less(a.0, bit.at)).total_cmp(&length(less(b.0, bit.at))));
+        let place = match edge.filter(|(e, _)| length(less(*e, bit.at)) < NEAR * wall) {
+            None => close.begin(bit.at)?,
             // Not at the edge itself, but on the same face a little away from it.
-            Some((edge, _)) => match beside(solved, bit, edge, wall, measure) {
-                Some(spot) => spot,
+            Some((edge, is_corner)) => match beside(solved, bit, edge, wall, measure) {
+                Some(spot) => Place { spot: Spot { is_corner, ..spot }, finer: None, looks: None },
                 None => continue,
             },
         };
         seen.push(bit.at);
-        most = most.max(spot.hard);
-        found.push(spot);
+        most = most.max(place.spot.hard);
+        found.push(place);
     }
-    Ok(found.into_iter().max_by(|a, b| a.hard.total_cmp(&b.hard)))
+    // Each was looked at once more closely. Only the one that leads is worth another look.
+    loop {
+        let Some(first) = (0..found.len()).max_by(|a, b| found[*a].spot.hard.total_cmp(&found[*b].spot.hard)) else { return Ok(None) };
+        if found[first].looks.is_none() {
+            return Ok(Some(found[first].spot));
+        }
+        close.look(&mut found[first])?;
+    }
 }
 
-/// Looks more and more closely until the number stays, or cannot be expected to.
-fn closely(
-    solved: &Solved,
-    at: [f64; 3],
-    edges: &[Edge],
+/// A place that is looked at more and more closely.
+struct Place {
+    spot: Spot,
+    finer: Option<Solved>,
+    /// How often it was. `None` when that is over.
+    looks: Option<u32>,
+}
+
+struct Close<'a> {
+    solved: &'a Solved,
+    edges: &'a [Edge],
     good: f64,
-    measure: &(dyn Fn(&[f64; 6]) -> f64 + Sync),
-    runner: &dyn Runner,
-    stop: &Stop,
-) -> Result<Spot, Refusal> {
-    let read = |solved: &Solved, at: [f64; 3], within: f64| {
+    measure: &'a (dyn Fn(&[f64; 6]) -> f64 + Sync),
+    runner: &'a dyn Runner,
+    stop: &'a Stop,
+}
+
+impl Close<'_> {
+    fn begin(&self, at: [f64; 3]) -> Result<Place, Refusal> {
+        let Some((hard, at, stress)) = self.read(self.solved, at, self.solved.problem.grid.side) else { return Err(Refusal::Empty) };
+        let mut place = Place { spot: Spot { at, hard, stress, off: None, edge: None, is_corner: false }, finer: None, looks: Some(0) };
+        self.look(&mut place)?;
+        Ok(place)
+    }
+
+    /// One more look, with cubes half as wide.
+    fn look(&self, place: &mut Place) -> Result<(), Refusal> {
+        let (Some(looks), spot) = (place.looks, &mut place.spot) else { return Ok(()) };
+        let from = place.finer.as_ref().unwrap_or(self.solved);
+        let next = from.closer(spot.at, 1e-3, self.runner, self.stop)?;
+        let Some((now, at, stress)) = self.read(&next, spot.at, 3.0 * from.problem.grid.side) else {
+            place.looks = None;
+            return Ok(());
+        };
+        let change = (now - spot.hard).abs() / now.abs().max(f64::MIN_POSITIVE);
+        (spot.hard, spot.at, spot.stress) = (now, at, stress);
+        place.finer = Some(next);
+        place.looks = match look(looks, change, self.good) {
+            Look::Closer(looks) => Some(looks),
+            Look::Settled => {
+                spot.off = Some(change);
+                None
+            }
+            Look::Endless => None,
+        };
+        Ok(())
+    }
+
+    /// The hardest bit of the surface around a place.
+    fn read(&self, solved: &Solved, at: [f64; 3], within: f64) -> Option<(f64, [f64; 3], [f64; 6])> {
         let near = solved.bits.iter().zip(&solved.stress).filter(|(b, _)| length(less(b.at, at)) < within);
         // An edge that comes near on the finer grid is still none to be read.
         let far = near.filter(|(b, _)| {
             let far = |e: &Edge| length(less(e.nearest(b.at), b.at)) >= length(less(e.nearest(at), at)).min(within) * 0.5;
-            edges.iter().all(far)
+            self.edges.iter().all(far)
         });
-        far.filter_map(|(b, s)| s.map(|s| (measure(&s), b.at, s))).max_by(|a, b| a.0.total_cmp(&b.0))
-    };
-    let side = solved.problem.grid.side;
-    let Some((mut hard, mut at, mut stress)) = read(solved, at, side) else { return Err(Refusal::Empty) };
-    let mut finer: Option<Solved> = None;
-    let mut looks = 0;
-    loop {
-        let from = finer.as_ref().unwrap_or(solved);
-        let next = from.closer(at, 1e-3, runner, stop)?;
-        let Some((now, place, there)) = read(&next, at, 3.0 * from.problem.grid.side) else {
-            return Ok(Spot { at, hard, stress, off: None, edge: None });
-        };
-        let change = (now - hard).abs() / now.abs().max(f64::MIN_POSITIVE);
-        (hard, at, stress, finer) = (now, place, there, Some(next));
-        match look(looks, change, good) {
-            Look::Closer(now) => looks = now,
-            Look::Settled => return Ok(Spot { at, hard, stress, off: Some(change), edge: None }),
-            Look::Endless => return Ok(Spot { at, hard, stress, off: None, edge: None }),
-        }
+        far.filter_map(|(b, s)| s.map(|s| ((self.measure)(&s), b.at, s))).max_by(|a, b| a.0.total_cmp(&b.0))
     }
 }
 
@@ -158,7 +193,7 @@ fn beside(solved: &Solved, bit: &Bit, edge: [f64; 3], wall: f64, measure: &(dyn 
     let (_, at, stress) = read(NEAR)?;
     let near = measure(&stress);
     let slope = read(FAR).map_or(0.0, |(_, _, far)| (near - measure(&far)) / (FAR - NEAR));
-    Some(Spot { at, hard: near + NEAR * slope.max(0.0), stress, off: Some(slope.max(0.0) * NEAR / near.max(f64::MIN_POSITIVE)), edge: Some(edge) })
+    Some(Spot { at, hard: near + NEAR * slope.max(0.0), stress, off: Some(slope.max(0.0) * NEAR / near.max(f64::MIN_POSITIVE)), edge: Some(edge), is_corner: false })
 }
 
 /// How thick the part is under a bit of its surface, in metres.
@@ -258,7 +293,8 @@ fn meet(mesh: &Mesh, touch: &[Touch], side: &Side, other: &Side) -> Option<Edge>
     let is_inner = dot(one, less(other.far, side.ends[0])) > 0.0;
     let (held, too) = (touch[side.triangle].held, touch[other.triangle].held);
     let is_end = held != too && (held == [true; 3] || too == [true; 3] || turn < SHARP);
-    (is_end || (turn > SHARP && is_inner)).then_some(Edge(side.ends))
+    let is_corner = turn > SHARP && is_inner;
+    (is_end || is_corner).then_some(Edge { ends: side.ends, is_corner })
 }
 
 fn facing(mesh: &Mesh, triangle: usize) -> [f64; 3] {

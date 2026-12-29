@@ -12,13 +12,19 @@ mod stuff;
 pub use stuff::{Across, GivesWay, Lasts, Made, Stuff, ends, even, parting, splitting};
 
 use crate::{
-    analysis::{Answer, Body, Grid, Mesh, Part, Refusal, Runner, Solved, Spot, Stop, Touch, solve, worst},
+    analysis::{Answer, Body, Grid, Mesh, Part, Refusal, Runner, Solved, Spot, Stop, Touch, sharpen, solve, worst},
     protocol::{STRENGTH_ALL, StrengthState, strength_range, strength_state},
 };
 
 /// How far off the known answers were at most once a place had settled (`cargo run -p rev-zero-analysis --example holds`),
 /// on top of what the last closer look still changed.
 const METHOD: f64 = 0.04;
+/// The same for a place that is read beside an edge. What holds a part also keeps it from growing narrower there, and that
+/// hides some of the stress: up to 6% in the known answers.
+const BESIDE: f64 = 0.08;
+
+/// No bend is said to be nearer than this. Two grids that agree could be off in the same way.
+const LEAST: f64 = 0.005;
 
 /// A part, how it is held, and what pulls at it.
 #[derive(Clone, Debug)]
@@ -104,7 +110,7 @@ impl Loaded {
 
     /// Solves for each load by itself.
     pub fn ready(self, grid: Grid, work: Work) -> Result<Ready, Refusal> {
-        let wide = Grid { cells: grid.cells.map(|n| n.div_ceil(2)), side: 2.0 * grid.side, origin: grid.origin };
+        let wide = wider(&grid);
         let (mut each, mut rough) = (vec![], vec![]);
         for load in 0..self.loads.len() {
             let part = self.with(&only(load, self.loads.len()));
@@ -143,26 +149,49 @@ impl Ready {
     /// What a mix does, with each load so many times.
     pub fn mix(&self, times: &[f64], work: Work) -> Result<Strength, Refusal> {
         let from = sum(&self.each.iter().collect::<Vec<_>>(), times);
-        let part = self.part.with(times);
-        let solved = Solved::going_on(part, &self.grid, from.as_ref(), work.good, work.runner, work.stop)?;
-        let bend = furthest(&self.grid, &solved.answer);
         let rough: Option<Vec<&Answer>> = self.rough.iter().map(Option::as_ref).collect();
-        let rough = rough.and_then(|all| sum(&all, times)).map(|answer| furthest(&self.grid, &answer).0);
-        let bend_off = rough.map(|rough| if bend.0 > 0.0 { (rough / bend.0 - 1.0).abs() } else { 0.0 });
-        let stuff = &self.part.stuff;
-        let spot = worst(&solved, work.settled, &|s| stuff.hard(s).0, work.runner, work.stop)?;
+        let rough = rough.and_then(|all| sum(&all, times));
+        self.part.mixed(&self.grid, from.as_ref(), rough.as_ref(), times, work)
+    }
+}
+
+impl Loaded {
+    /// What a mix does, with each load so many times. `from` is an answer that is near, on the plain cubes of the grid, and
+    /// `rough` one with cubes twice as wide.
+    pub fn mixed(&self, grid: &Grid, from: Option<&Answer>, rough: Option<&Answer>, times: &[f64], work: Work) -> Result<Strength, Refusal> {
+        let solved = Solved::going_on(self.with(times), grid, from, work.good, work.runner, work.stop)?;
+        let bend = furthest(grid, &solved.answer);
+        let rough = match rough.map(|rough| self.sharpened(&wider(grid), rough, times, work)) {
+            Some(Err(Refusal::Stopped)) => return Err(Refusal::Stopped),
+            rough => rough.and_then(Result::ok).map(|answer| furthest(grid, &answer).0),
+        };
+        let bend_off = rough.map(|rough| if bend.0 > 0.0 { (rough / bend.0 - 1.0).abs().max(LEAST) } else { 0.0 });
+        let stuff = &self.stuff;
+        let spot = worst(&solved, work.settled, &|s| stuff.hard(s).0, work.runner, work.stop)?.filter(|spot| spot.hard > 0.0);
         let is_crushed = solved.stress.iter().flatten().any(|s| stuff.is_crushed(s));
         let hardest = spot.map(|spot| judged(stuff, spot, is_crushed));
         Ok(Strength { solved, bend, bend_off, hardest })
     }
+
+    /// An answer on plain cubes, made exact at the surface.
+    fn sharpened(&self, grid: &Grid, answer: &Answer, times: &[f64], work: Work) -> Result<Answer, Refusal> {
+        let part = self.with(times);
+        sharpen(&part, &part.on(grid)?, answer, work.good, work.runner, work.stop)
+    }
+}
+
+/// The same grid with cubes twice as wide.
+pub(crate) fn wider(grid: &Grid) -> Grid {
+    Grid { cells: grid.cells.map(|n| n.div_ceil(2)), side: 2.0 * grid.side, origin: grid.origin }
 }
 
 fn judged(stuff: &Stuff, spot: Spot, is_crushed: bool) -> Hardest {
     let way = stuff.hard(&spot.stress).1;
     let takes = stuff.takes(way);
-    // What breaks without bending first does not forgive a sharp corner, and carrying on to one says nothing of it.
-    let is_unforgiving = spot.edge.is_some() && way != GivesWay::Bends;
-    let off = spot.off.map(|off| off + METHOD).filter(|_| !is_unforgiving && !is_crushed);
+    // What bends before it breaks evens out the stress at a sharp corner. Nothing else does, and then what is read beside it
+    // says little of it.
+    let is_unforgiving = spot.is_corner && (way == GivesWay::Parts || stuff.yields.is_none());
+    let off = spot.off.map(|off| off + if spot.edge.is_some() { BESIDE } else { METHOD }).filter(|_| !is_unforgiving && !is_crushed);
     let count = |share: f64| (share * f64::from(STRENGTH_ALL)).ceil().min(f64::from(u32::MAX)) as u32;
     let state = takes.map(|_| {
         let (least, most) = strength_range(count(spot.hard), off.map_or(0, count));

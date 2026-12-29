@@ -27,15 +27,15 @@ We also tried only a finer grid, and carrying the values from the inside on to t
 
 ## D382: Only the hardest place is looked at closely, until its number stays
 
-A small box round the place is solved again with cubes half as wide, and a smaller one in that, up to four times. Its border moves as the coarser answer says. So a fine grid is paid for only where it counts. Up to six places are tried, because the hardest place of a coarse answer need not be the hardest one. Kani proves that the search ends, and that a number counts as settled only when the last look changed it by no more than was asked.
+A small box round the place is solved again with cubes half as wide, and a smaller one in that, up to four times. Its border moves as the coarser answer says. So a fine grid is paid for only where it counts. Up to six places are looked at once, because the hardest place of a coarse answer need not be the hardest one, and only the one that leads is followed further. Kani proves that the search ends, and that a number counts as settled only when the last look changed it by no more than was asked.
 
-**At a sharp inner corner, and at the edge of where a part is held, it would never stay**: on paper the stress there has no limit. There the face is read at 0.4 and at once the thickness of the wall away, and the line through the two goes on to the corner. That is the rule for welds (International Institute of Welding). It suits what bends before it breaks. For everything else the answer is unknown.
+**At a sharp inner corner, and at the edge of where a part is held, it would never stay**: on paper the stress there has no limit. There the face is read at 0.4 and at once the thickness of the wall away, and the line through the two goes on to the corner. That is the rule for welds (International Institute of Welding). At a sharp corner it suits what bends before it breaks, and for everything else the answer is unknown. The edge of where a part is held is no corner of the part, so there it is read for every material.
 
 ## D383: Each load is solved by itself, and the mix of them is made exact at the end
 
 The answers to the single loads add up, so a new mix starts almost at its goal. Only the last step, from the plain cubes to the exact ones, is made for each mix. A mix that was added up and the same one solved from nothing differ by less than 0.1%.
 
-How far off a bend can be comes from a second solve with cubes twice as wide, which costs an eighth. How far off a stress can be is what the last look changed, and 4% on top, which is the most that the known answers below were off once a number had settled.
+How far off a bend can be comes from a second solve with cubes twice as wide, which costs an eighth, and is never said to be less than 0.5%. How far off a stress can be is what the last look changed, and 4% on top, which is the most that the known answers below were off once a number had settled. Beside an edge it is 8% on top. What holds a part also keeps it from growing narrower there, and that hides up to 6% of the stress.
 
 ## D384: How often a load can be put on is read between two trials, and never beyond them
 
@@ -53,10 +53,10 @@ Between two trials the line is straight when both are drawn in powers of ten (Ba
 | Case                                                   | Known from                  | Furthest off | Band |
 | ------------------------------------------------------ | --------------------------- | ------------ | ---- |
 | Beside a hole, 5 to 9 cubes across it                  | Howland                     | 3.5%         | 5%   |
-| Beside a hollow ball, 8 cubes across it                | Goodier                     | 2.1%         | 5%   |
+| Beside a hollow ball, 8 cubes across it                | Goodier                     | 1.3%         | 5%   |
 | A bent bar askew to the grid, also at its wall         | Beam formula                | 1.7%         | 5%   |
 | A bent strip one cube thick                            | Beam formula                | 0.5%         | 2%   |
-| Inside the radius of an angle                          | Winkler, which is only near | 1.3%         | 12%  |
+| Inside the radius of an angle                          | Winkler, which is only near | 1.4%         | 12%  |
 | A pipe with pressure inside                            | Lamé                        | 3.3%         | 5%   |
 | The bore of a disc that spins                          | Formula for a ring          | 1.9%         | 5%   |
 | A block that hangs by its own weight                   | Weight below                | 3.0%         | 4%   |

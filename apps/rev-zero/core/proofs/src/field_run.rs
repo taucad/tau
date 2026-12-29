@@ -38,7 +38,7 @@ fn holds(s: &FieldRun) -> bool {
         FieldPhase::Waiting => (s.is_away || s.is_hot) && !s.is_stopped,
         FieldPhase::Resting => !s.is_stopped,
     };
-    s.idle < FIELD_PATIENCE && s.pace >= 1 && s.pace <= FIELD_BATCH_STEPS && steps
+    s.idle < FIELD_PATIENCE && s.idle <= s.done && s.pace >= 1 && s.pace <= FIELD_BATCH_STEPS && steps
 }
 
 #[kani::proof]
@@ -119,5 +119,18 @@ fn a_waiting_run_goes_on() {
     assert!(step.next.done == state.done && step.next.least == state.least);
     if !step.next.is_away && !step.next.is_hot {
         assert!(matches!(step.effect, FieldEffect::Run { .. }));
+    }
+}
+
+/// However short the batches are, it gives a solve time to get going.
+#[kani::proof]
+fn it_never_gives_up_early() {
+    let state = any_run();
+    kani::assume(holds(&state));
+    let event = any_field_event();
+    let numbers = matches!(event, FieldEvent::Done { missing: Some(_), .. });
+    let FieldPhase::Working { steps } = state.phase else { return };
+    if numbers && field_run(state, event).effect == FieldEffect::GiveUp {
+        assert!(state.done + steps >= FIELD_PATIENCE);
     }
 }

@@ -9,8 +9,9 @@ pub const FIELD_BATCH: u32 = 8_000;
 /// The most steps in a batch, and in one correction.
 pub const FIELD_BATCH_STEPS: u32 = 16;
 pub const FIELD_STEPS: u32 = 400;
-/// Batches in a row that may bring nothing before it gives up.
-pub const FIELD_PATIENCE: u8 = 3;
+/// Steps in a row that may bring nothing before it gives up. They are not counted in batches: what is missing first grows
+/// tenfold in a bracket and is back after seven steps, which is seven batches on a slow phone.
+pub const FIELD_PATIENCE: u32 = 64;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(not(kani), derive(uniffi::Enum))]
@@ -34,7 +35,8 @@ pub struct FieldRun {
     pub done: u32,
     /// How much is missing, in millionths of what was missing at the start; the least so far.
     pub least: u32,
-    pub idle: u8,
+    /// Steps since `least` was found.
+    pub idle: u32,
     /// Steps of the next batch.
     pub pace: u32,
 }
@@ -100,7 +102,7 @@ pub fn field_run(state: FieldRun, event: FieldEvent) -> FieldStep {
             let done = state.done.saturating_add(steps);
             // A hundredth less than the least so far is progress.
             let better = missing < state.least - state.least / 100;
-            let idle = if better { 0 } else { state.idle.saturating_add(1) };
+            let idle = if better { 0 } else { state.idle.saturating_add(steps) };
             if missing <= goal {
                 return rest(FieldEffect::Finish);
             }

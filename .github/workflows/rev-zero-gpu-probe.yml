@@ -4,7 +4,7 @@ name: Rev0 GPU probe
 on:
   push:
     branches: [claude/project-thread-1x78gf]
-    paths: [apps/rev-zero/App/Analysis/**, .github/workflows/rev-zero-gpu-probe.yml]
+    paths: [apps/rev-zero/App/Analysis/**, apps/rev-zero/core/src/**, .github/workflows/rev-zero-gpu-probe.yml]
 
 concurrency:
   group: rev-zero-gpu-probe

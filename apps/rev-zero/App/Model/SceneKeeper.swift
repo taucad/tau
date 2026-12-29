@@ -325,6 +325,9 @@ actor SceneKeeper {
     /// The model to write into the project's plain files. When that is done, say so with `copied`.
     func copy() throws -> ScenePlain { plain(try host.copy()) }
 
+    /// The scene as USD files, for other programs. Empty for one model that is as its file says.
+    func liveLayer(_ version: String) throws -> [ProjectFile] { try host.liveLayer(version: version) }
+
     func copied(_ version: String) throws { try host.copied(version: version) }
 
     func content(_ name: String) -> Data? { host.content(content: name) }

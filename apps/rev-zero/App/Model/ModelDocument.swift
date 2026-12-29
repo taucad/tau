@@ -1084,6 +1084,8 @@ final class ModelDocument: Identifiable, ModelInWords {
             isSaved = true
             self.unsure.subtract(paths)
             try await stage.copied(copy.version)
+            // The project is whole without it, and an assembly with a mistake has none.
+            do { try await store.saveLayer(stage.liveLayer(copy.version), of: id) } catch { store.log.notice("No USD of the scene: \(error)") }
         } catch {
             if !isSaved, let before {
                 written = before

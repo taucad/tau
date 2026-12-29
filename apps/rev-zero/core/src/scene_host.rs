@@ -598,6 +598,17 @@ fn is_plain(register: &Register) -> bool {
     matches!(register, Register::File(_) | Register::Start | Register::Parameter { item: Item::FIRST, .. })
 }
 
+/// The values that are set for an item.
+fn values_of(page: &Page, item: Item) -> Vec<ParameterOverride> {
+    let of_item = |register| match (page.value(&register)?, register) {
+        (Value::Text(literal), Register::Parameter { item: whose, name }) if whose == item => {
+            Some(ParameterOverride { name, literal })
+        }
+        _ => None,
+    };
+    page.registers().into_iter().filter_map(of_item).collect()
+}
+
 /// What people call an item: its name, or else its file.
 fn called(title: &str, page: &Page, item: Item) -> String {
     let text = |register| match page.value(&register) {
@@ -829,13 +840,6 @@ impl Owner {
             Some(Value::Text(text)) => Some(text),
             _ => None,
         };
-        let values = page.registers().into_iter().filter_map(|register| {
-            let literal = text(&register)?;
-            match register {
-                Register::Parameter { item: Item::FIRST, name } => Some(ParameterOverride { name, literal }),
-                _ => None,
-            }
-        });
         let items = items(&page.registers()).into_iter().map(|item| {
             let property = |property| text(&Register::Property { item, property });
             let model = if item == Item::FIRST { text(&Register::Start) } else { property(Property::Model) };
@@ -848,11 +852,7 @@ impl Owner {
                 Some(Value::Place(rows)) => Some(rows.map(Number::get).to_vec()),
                 _ => None,
             };
-            let values = page.registers().into_iter().filter_map(|register| match (text(&register)?, register) {
-                (literal, Register::Parameter { item: whose, name }) if whose == item => Some(ParameterOverride { name, literal }),
-                _ => None,
-            });
-            SceneItem { item: item_text(item), name, model, finish, place, values: values.collect() }
+            SceneItem { item: item_text(item), name, model, finish, place, values: values_of(page, item) }
         });
         // Nothing is undone in a version that is looked at, nor where the work has ended.
         let goes_on = look.is_none() && find_view(&self.log.state().views, view).is_some_and(|shown| shown.end.is_none());
@@ -863,7 +863,7 @@ impl Owner {
             version: version_text(look.or_else(|| self.newest(view))),
             files: self.files(page),
             start: text(&Register::Start).unwrap_or_default(),
-            values: values.collect(),
+            values: values_of(page, Item::FIRST),
             can_undo: goes_on && self.log.can_undo(view),
             can_redo: goes_on && self.log.can_redo(view),
         }
@@ -1571,6 +1571,25 @@ impl SceneHost {
         Ok(owner.page_of(View::MAIN, None, &page))
     }
 
+    /// The scene as USD, in files that other programs and people can read. They name the project's own files, and nothing
+    /// here reads them back. Empty for one model that is as its file says.
+    pub fn live_layer(&self, version: String) -> Result<Vec<ProjectFile>, EngineError> {
+        let nothing = SceneChange { files: Vec::new(), start: None, values: Vec::new(), items: Vec::new() };
+        let (page, title) = {
+            let owner = self.owner();
+            let Some(page) = owner.laid_over(&version, nothing) else { return Ok(Vec::new()) };
+            (Arc::new(page), owner.title.clone())
+        };
+        let items = items(&page.registers());
+        let is_set = |property| page.value(&Register::Property { item: Item::FIRST, property }).is_some();
+        if items.len() < 2 && !is_set(Property::Place) && !is_set(Property::Material) {
+            return Ok(Vec::new());
+        }
+        let items = items.into_iter().map(|item| (item, values_of(&page, item))).collect();
+        let files = self.engine.live(&(page as Arc<dyn Reading>), items, &title)?;
+        Ok(files.into_iter().map(|(path, bytes)| ProjectFile { path, bytes: Some(bytes.to_vec()) }).collect())
+    }
+
     /// The plain files hold this version now.
     pub fn copied(&self, version: String) -> Result<(), SceneFault> {
         let mut owner = self.owner();
@@ -1618,14 +1637,7 @@ impl SceneHost {
     fn controls_of(&self, page: Arc<Page>, item: Item) -> Option<Vec<Parameter>> {
         let file = if item == Item::FIRST { Register::Start } else { Register::Property { item, property: Property::Model } };
         let Some(Value::Text(file)) = page.value(&file) else { return None };
-        let registers = page.registers();
-        let values = registers.iter().filter_map(|register| match (register, page.value(register)?) {
-            (Register::Parameter { item: whose, name }, Value::Text(literal)) if *whose == item => {
-                Some(ParameterOverride { name: name.clone(), literal })
-            }
-            _ => None,
-        });
-        let values: Vec<ParameterOverride> = values.collect();
+        let values = values_of(&page, item);
         self.engine.controls(&(page as Arc<dyn Reading>), &file, &values).ok()
     }
 

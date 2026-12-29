@@ -143,7 +143,7 @@ said() {
       for line in 'things: “Candlestick” has the new finish.' 'things: “Dollhouse” is taken away. Its file main.scad is still in the project. The project starts with candlestick.scad now.' \
         'things: without the first: Blue candlestick, Second candlestick, starts with candlestick.scad' \
         'things: “Second candlestick” is taken away. Its file candlestick.scad is still in the project.' 'things: Dollhouse, Blue candlestick' \
-        'things: Dollhouse, Blue candlestick, Second candlestick'; do
+        'things: Dollhouse, Blue candlestick, Second candlestick' 'things: in USD: 3'; do
         grep -Fxq "$line" "$log" || { echo "things: not said: $line"; return 1; }
       done
       ;;

@@ -429,8 +429,10 @@ extension AppModel {
             for value in input["values"]?.array ?? [] {
                 if let name = value["name"]?.string { values[name] = value["value"]?.string ?? value["value"]?.number.map(Literal.format) }
             }
-            if let seen = work.seen, !now.takes((Array(values.keys) + now.variants).map { "=\($0)" }, seen: seen) {
-                return await refused("the person or another agent changed one of these values, or a choice that they go by, after you read it", on: page, work: &work)
+            // A value that nobody has set was read from the files, with what it may be.
+            let sources = Set(now.parameters.filter { values[$0.name] != nil && now.project.overrides[$0.name] == nil }.flatMap(\.readFrom))
+            if let seen = work.seen, !now.takes((Array(values.keys) + now.variants).map { "=\($0)" } + sources, seen: seen) {
+                return await refused("the person or another agent changed one of these values, or a choice or a file that they go by, after you read it", on: page, work: &work)
             }
             var overrides = now.project.overrides
             for (name, literal) in values.sorted(by: { $0.key < $1.key }) {
@@ -442,7 +444,7 @@ extension AppModel {
             }
             change = now.change(overrides: overrides)
             // Another choice can give the same name another value, or none, so what is set goes by all of them.
-            reads = now.variants.map { .value(name: $0) }
+            reads = now.variants.map { .value(name: $0) } + sources.map { .file(path: $0) }
         } else {
             let next: (files: [String: String], start: String)
             switch rewritten(now, by: tool, input) {
@@ -766,25 +768,31 @@ extension AppModel {
                 done.append("“\(title)” is called “\(name)” now.")
             }
         }
+        var sources: [SceneThing] = []
         let values = (input["values"]?.array ?? []).compactMap { value -> SceneValue? in
             guard let name = value["name"]?.string, let literal = value["value"]?.string ?? value["value"]?.number.map(Literal.format) else { return nil }
             return SceneValue(name: name, literal: literal)
         }
         if !values.isEmpty, whole == nil, input["take_away"]?.bool != true {
             guard item != first else { return .failure("Use set_parameters for “\(title)”. Nothing was changed.") }
-            let known = Set(await page.controls(of: item, in: now).map(\.name))
+            let controls = await page.controls(of: item, in: now)
+            let known = Set(controls.map(\.name))
             let unknown = values.map(\.name).filter { !known.contains($0) }
             guard unknown.isEmpty else {
                 return .failure("“\(title)” has no parameter \(unknown.joined(separator: ", ")). It has: \(known.sorted().joined(separator: ", ")). Nothing was changed.")
             }
             traits += values.map { .value(value: $0) }
+            // The same as for the first: the choices, and the files of what nobody has set.
+            sources += controls.filter(\.isVariant).map { .item(item: item.item, part: .value(name: $0.name)) }
+            let given = Set(values.map(\.name)), set = Set(item.values.map(\.name))
+            sources += Set(controls.filter { given.contains($0.name) && !set.contains($0.name) }.flatMap(\.readFrom)).map { .file(path: $0) }
             done.append("“\(title)” has the new values.")
         }
         guard !traits.isEmpty else { return .failure("Say what to change: a colour, a finish, values, a new name, or take_away.") }
         guard !work.isStopped else { return .failure(AgentTool.stopped) }
         let (seen, change) = (work.seenVersion(of: now), whole ?? .of(item.item, traits))
         // The next thing takes the place of the first, so all of it counts, and that nothing else came before it.
-        let reads: [SceneThing] = whole == nil ? [] : [.items, .start] + change.items.flatMap { said in
+        let reads: [SceneThing] = whole == nil ? sources : [.items, .start] + change.items.flatMap { said in
             [ScenePart.there, .model, .name, .place, .material].map { .item(item: said.item, part: $0) }
         }
         let answer = await page.write(change, at: seen, reads: reads, by: work.author, while: { [work] in !work.isStopped })

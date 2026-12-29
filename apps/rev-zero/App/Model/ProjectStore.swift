@@ -185,6 +185,20 @@ actor ProjectStore {
         }
     }
 
+    /// Write the scene as USD beside the values, for other programs and for who reads the project's folder. Nothing reads it
+    /// back. What an earlier save wrote there and this one does not is gone.
+    func saveLayer(_ files: [ProjectFile], of id: UUID) throws {
+        let folder = folder(id)
+        let place = folder.appending(path: ".tau/scene", directoryHint: .isDirectory)
+        for file in files { if let bytes = file.bytes { try ProjectParts.write(bytes, to: folder.appending(path: file.path)) } }
+        guard FileManager.default.fileExists(atPath: place.path(percentEncoded: false)) else { return }
+        guard !files.isEmpty else { return try FileManager.default.removeItem(at: place) }
+        let names = Set(files.map { URL(filePath: $0.path).lastPathComponent })
+        for name in try FileManager.default.contentsOfDirectory(atPath: place.path(percentEncoded: false)) where !names.contains(name) {
+            try FileManager.default.removeItem(at: place.appending(path: name))
+        }
+    }
+
     func saveThumbnail(_ png: Data, of id: UUID) throws {
         try png.write(to: thumbnail(of: id), options: .atomic)
     }

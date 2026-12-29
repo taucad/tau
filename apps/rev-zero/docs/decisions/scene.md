@@ -220,7 +220,7 @@ A thing's values belong to it and not to its file, so two vases from one file ca
 
 A thing whose file has a mistake keeps its last shape. Beside others it is drawn nearly grey and its row says that it shows an older shape, because the words about the mistake alone do not show which one is meant. One thing alone keeps its colours: the card over the bar already speaks of it.
 
-## D-next: A picture has a place of its own, which the next one can start from
+## D310: A picture has a place of its own, which the next one can start from
 
 An agent could look from ten named sides only. To see the hinge of a lid from a little higher it had to take what a side happened to show. Now the place of a camera is numbers: where it looks, from which side, how wide, where the model is cut open and what the rest is faded for. `look_at_model` still begins with a named side, a part or a whole thing. From there the agent gives the number of an earlier picture and says only what is to change: turn, come closer, look at a point, move the cut. It never works out where a camera stands.
 
@@ -229,3 +229,13 @@ The half that a cut takes away is always the one before the camera, or the cut w
 Every picture is one line in the file `captures` of the scene: its number, its version, its place, what was asked for, by whom, and the hash of the picture. Lines are only added. A picture that could not be written down is shown without a number.
 
 An agent waits for a picture a minute at most. After that it is told what is still being built and can do something else; what is built stays.
+
+## D311: A value that an agent sets goes by the files it was read from
+
+An agent sees a slider with its value and its ends. While nobody has set it, all of that comes from the model's text. So when somebody else has changed that text, the value the agent chose may mean something else, and the change is refused and the model shown again. Each control says which files it was read from (`Parameter::read_from`): the model's own, and in an assembly every file that says something of the part or the joint. A value that was set before goes by itself and by the choices of variants, as it did, so an edit to the text does not stop it.
+
+## D312: The scene is written into the project as USD, and never read from there
+
+Where things stand, their finishes and their sizes are in the scene's log, which only this app reads. A project with several things, or with one that was moved or painted, therefore has `.tau/scene/scene.usda` too: a prim for each thing, with the project's own file as its payload. A thing that is an assembly gets a small layer of its own over its file with its values in it, because a value from outside would not reach a part that is there twice. Pixar's library opens it. It cannot draw the parts, whose model files only we can read; the export has those as shapes.
+
+It is written after each save. A mistake in a file leaves the last one there, and the save counts all the same. Versions in Git do not hold it yet.

@@ -1137,6 +1137,13 @@ enum Demo {
         await document.settled()
         print("things: \(document.items.map(document.title).joined(separator: ", "))") // lint: allow read by CI
         if view == "things-open" { try await showSizes(of: document) }
+        if view == "things" {
+            // The scene is in the project's folder as USD once it is saved.
+            await document.saveNow()
+            let layer = app.store.folder(document.id).appending(path: ".tau/scene/scene.usda")
+            let text = (try? String(contentsOf: layer, encoding: .utf8)) ?? ""
+            print("things: in USD: \(text.components(separatedBy: "prepend payload").count - 1)") // lint: allow read by CI
+        }
         if view == "things-turning" { return try await turnThings(of: document.id, in: app) }
         _ = await app.go(to: .parts)
         try await Task.sleep(for: .seconds(1))

@@ -22,3 +22,7 @@ The compiler checks the table and not a test: `is_sound` runs over every row whi
 - **A part can look like one thing and be another.** `material:binding:physics` says what a painted case is made of and leaves its colour alone.
 
 Each part of the assembly examples now names its material. An exported assembly with a rigid body gets its weight from the table.
+
+## D322: What the table promises is proved
+
+`core/proofs/src/materials_proofs.rs` includes the shipped table and shows with Kani that a name leads to the one row that has it, or to none, for any name at all. It shows too that no row has a weight or a stiffness of 0 or less, that none grows when it is squeezed or breaks before it gives way, and that each old name in the library for assemblies still stands for a row. The checks of D320 run on every build and stop a bad row at once. The proofs cover the lookup as well, which those checks cannot.

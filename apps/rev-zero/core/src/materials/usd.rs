@@ -12,7 +12,7 @@ use super::{Look, material, materials};
 pub(crate) const ID: &str = "tau:material:id";
 
 /// Names that assemblies use for a row with another name, or for one with a finish on it.
-const ALSO: &[(&str, &str, Option<Look>)] = &[
+pub(crate) const ALSO: &[(&str, &str, Option<Look>)] = &[
     ("Aluminium", "aluminium-6061-t6", None),
     (
         "BlackOxide",

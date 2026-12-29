@@ -516,7 +516,6 @@ enum DemoTeam {
             await DemoHop.run(in: app) { open("Spring") }
             // The same from the page of all of them.
             app.showSessions()
-            try await Task.sleep(for: .seconds(1))
             await DemoHop.run(in: app) { open("Lid") }
         case "threads-messages", "threads-message":
             open("Clasp")

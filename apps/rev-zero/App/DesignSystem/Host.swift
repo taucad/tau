@@ -126,11 +126,10 @@ enum Host {
     }
 
     /// What is felt under the finger.
-    enum Touch { case picked, held, limit }
+    enum Touch { case held, limit }
     static func feel(_ touch: Touch) {
         #if os(iOS)
         switch touch {
-        case .picked: UISelectionFeedbackGenerator().selectionChanged()
         case .held: UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         case .limit: UIImpactFeedbackGenerator(style: .rigid).impactOccurred()
         }

@@ -192,7 +192,8 @@ struct CheckPicturesRow: View {
                                 .frame(width: Self.side, height: Self.side)
                                 .clipShape(.rect(cornerRadius: Theme.pictureRadius))
                                 .overlay { RoundedRectangle(cornerRadius: Theme.pictureRadius).strokeBorder(Theme.line) }
-                            Text(picture.title).styled(.detail).frame(width: Self.side, alignment: .leading)
+                            // Clear of the round corner that the list cuts off the row.
+                            Text(picture.title).styled(.detail).padding(.horizontal, 8).padding(.bottom, 12).frame(width: Self.side, alignment: .leading)
                         }
                     }
                     .buttonStyle(.plain)

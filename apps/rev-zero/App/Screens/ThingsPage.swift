@@ -18,8 +18,7 @@ struct ThingsPage: View {
             }
             .scrollContentBackground(.hidden)
             .background(Theme.canvas)
-            .navigationTitle("Bring in")
-            .navigationBarTitleDisplayMode(.inline)
+            .titled("Bring in")
             .closes { dismiss() }
             .alert("Not brought in", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {} message: { Text(problem ?? "") }
         }

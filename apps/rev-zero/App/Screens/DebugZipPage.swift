@@ -34,7 +34,7 @@ struct DebugZipPage: View {
                 Section { ProgressView("Putting it together") }
             }
         }
-        .page("Debug zip")
+        .page("Debug zip", isFirst: false)
         .task(id: problem == nil) {
             guard zip == nil, problem == nil else { return }
             do { zip = try await app.debugZip(of: project) } catch {

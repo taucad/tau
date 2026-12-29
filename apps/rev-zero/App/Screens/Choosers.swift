@@ -236,26 +236,7 @@ private extension View {
     func choices(_ title: String, isFirst: Bool = false) -> some View {
         scrollContentBackground(.hidden)
             .background(Theme.canvas)
-            .modifier(ChoicesTitle(title: title, isFirst: isFirst))
-    }
-}
-
-private struct ChoicesTitle: ViewModifier {
-    let title: String
-    let isFirst: Bool
-    @Environment(\.isCard) private var isCard
-
-    func body(content: Content) -> some View {
-        #if os(macOS)
-        // The window would take the title of a card for its own.
-        if isCard {
-            content.navigationBarBackButtonHidden().safeAreaInset(edge: .top, spacing: 0) { CardTitle(title: title, isFirst: isFirst) }
-        } else {
-            content.navigationTitle(title)
-        }
-        #else
-        content.navigationTitle(title).navigationBarTitleDisplayMode(.inline)
-        #endif
+            .titled(title, isFirst: isFirst)
     }
 }
 
@@ -268,25 +249,6 @@ private struct LeavesSheet: ViewModifier {
         if ThisDevice.isMac, isCard { content } else { content.closes(done) }
     }
 }
-
-#if os(macOS)
-/// A card on a Mac has no bar of the system's, and so no way back.
-private struct CardTitle: View {
-    let title: String
-    let isFirst: Bool
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        HStack(spacing: 8) {
-            if !isFirst { Button("Back", systemImage: "chevron.left") { dismiss() }.labelStyle(.iconOnly).keyboardShortcut("[") }
-            Text(title).styled(.heading)
-            Spacer()
-        }
-        .padding(.horizontal, Theme.pad).padding(.vertical, 10)
-        .background(Theme.canvas)
-    }
-}
-#endif
 
 /// How new models are made.
 struct KernelChooser: View {

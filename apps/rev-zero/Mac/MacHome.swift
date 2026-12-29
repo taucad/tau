@@ -11,9 +11,10 @@ struct MacHome: View {
         @Bindable var app = app
         NavigationSplitView(columnVisibility: Binding(get: { app.showsProjects ? .all : .detailOnly }, set: { app.showsProjects = $0 != .detailOnly })) { // NATIVE
             MacSidebar()
+                .scrollEdgeEffectStyle(.soft, for: .all)
                 .navigationSplitViewColumnWidth(min: 200, ideal: 250, max: 360)
         } detail: {
-            NavigationStack { screen.toolbarBackgroundVisibility(.hidden, for: .windowToolbar) } // NATIVE
+            NavigationStack { screen.fadesAtHead().toolbarBackgroundVisibility(.hidden, for: .windowToolbar) } // NATIVE
         }
         .environment(\.window, room)
         .environment(\.isPanelBeside, true)
@@ -76,7 +77,7 @@ struct MacSettings: View {
             .toolbar(removing: .sidebarToggle)
         } detail: {
             let open = app.settingsPage ?? .account
-            NavigationStack { open.content.page(open.title) }.id(open)
+            NavigationStack { open.content.page(open.title).fadesAtHead() }.id(open)
         }
         .frame(minWidth: 720, idealWidth: 820, minHeight: 480, idealHeight: 600)
         .problemAlert()

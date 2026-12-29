@@ -8,22 +8,81 @@ import SwiftUI
 extension View {
     /// For what has the system's bar: a sheet with a `NavigationStack`.
     func closes(_ close: @escaping () -> Void) -> some View {
-        toolbar {
-            #if os(macOS)
-            // A Mac has it at the foot of a sheet, in words, and Escape does the same.
-            ToolbarItem(placement: .cancellationAction) { Button("Done", action: close) } // lint: allow this is the one place
-            #else
-            ToolbarItem(placement: .topBarLeading) { Button("Close", systemImage: "xmark", action: close) } // lint: allow this is the one place
-            #endif
-        }
         #if os(macOS)
-        // The bars at its head and its foot are the same paper (D427).
-        .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
-        .scrollEdgeEffectStyle(.soft, for: .all)
+        // A Mac has it at the foot of a sheet, in words, and Escape does the same. The system's own bars there have a colour
+        // and a line of their own, so both are the page's (D427).
+        safeAreaInset(edge: .bottom, spacing: 0) {
+            HStack {
+                Spacer()
+                Button("Done", action: close).keyboardShortcut(.cancelAction) // lint: allow this is the one place
+            }
+            .padding(.horizontal, Theme.pad).padding(.vertical, 12)
+            .background(Theme.canvas)
+            .overlay(alignment: .top) { PaperFade(to: .top).frame(height: PaperFade.height).offset(y: -PaperFade.height) }
+        }
+        .environment(\.isCard, true)
         .presentationBackground(Theme.canvas)
+        #else
+        toolbar {
+            ToolbarItem(placement: .topBarLeading) { Button("Close", systemImage: "xmark", action: close) } // lint: allow this is the one place
+        }
+        #endif
+    }
+
+    /// What a page of a sheet, a card or a window is called. `isFirst` is whether there is none before it.
+    func titled(_ title: String, isFirst: Bool = true) -> some View { modifier(PageName(title: title, isFirst: isFirst)) }
+}
+
+private struct PageName: ViewModifier {
+    let title: String
+    let isFirst: Bool
+    @Environment(\.isCard) private var isCard
+
+    func body(content: Content) -> some View {
+        #if os(macOS)
+        // The window would take the title of a card for its own, and a sheet would draw a bar for it.
+        if isCard {
+            content.navigationBarBackButtonHidden().safeAreaInset(edge: .top, spacing: 0) { CardTitle(title: title, isFirst: isFirst) }
+        } else {
+            content.navigationTitle(title)
+        }
+        #else
+        content.navigationTitle(title).navigationBarTitleDisplayMode(.inline)
         #endif
     }
 }
+
+#if os(macOS)
+/// A card or a sheet on a Mac has no bar of the system's, and so no way back.
+private struct CardTitle: View {
+    let title: String
+    let isFirst: Bool
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        HStack(spacing: 8) {
+            if !isFirst { Button("Back", systemImage: "chevron.left") { dismiss() }.labelStyle(.iconOnly).keyboardShortcut("[") }
+            Text(title).styled(.heading).accessibilityAddTraits(.isHeader)
+            Spacer()
+        }
+        .padding(.horizontal, Theme.pad).padding(.vertical, 10)
+        .background(Theme.canvas)
+        .overlay(alignment: .bottom) { PaperFade(to: .bottom).frame(height: PaperFade.height).offset(y: PaperFade.height) }
+    }
+}
+
+/// What scrolls beneath a head or a foot goes into the paper, and is not cut off by a line. `to` is where it is clear.
+struct PaperFade: View {
+    static let height: CGFloat = 12
+    let to: UnitPoint
+
+    var body: some View {
+        LinearGradient(colors: [Theme.canvas, Theme.canvas.opacity(0)], startPoint: to == .top ? .bottom : .top, endPoint: to)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+#endif
 
 /// The top row of a panel that stands beside the model, which has no bar of the system's: the way out, the title, and at the
 /// right what acts on everything in the panel.

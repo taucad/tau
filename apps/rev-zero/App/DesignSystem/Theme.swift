@@ -89,6 +89,6 @@ extension EnvironmentValues {
     @Entry var isPanelBeside = false
     /// In that sheet.
     @Entry var isInPanelSheet = false
-    /// In a card at a button. It is left with a tap beside it.
+    /// In a card at a button, which is left with a tap beside it, or in a sheet on a Mac. Neither has a bar of the system's.
     @Entry var isCard = false
 }

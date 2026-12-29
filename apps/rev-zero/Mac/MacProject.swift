@@ -41,6 +41,7 @@ struct MacProject: View {
                 // A list has a white of its own.
                 .scrollContentBackground(.hidden)
                 .background(Theme.canvas)
+                .fadesAtHead()
                 .inspectorColumnWidth(min: 280, ideal: Theme.panelWidth, max: 560)
         }
         .navigationTitle(document.about.name)

@@ -5,10 +5,27 @@ extension View {
     /// colour of its own over whatever does not scroll, such as the model, and a line under it.
     func seamless() -> some View {
         toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
-            // What scrolls beneath a bar fades out, and is not cut off by a line.
-            .scrollEdgeEffectStyle(.soft, for: .all)
             .containerBackground(Theme.canvas, for: .window)
             .background(Titlebar().accessibilityHidden(true))
+    }
+
+    /// For each column of a window, which takes this only from its own view: what scrolls beneath the head fades out, and is
+    /// not cut off by a line.
+    func fadesAtHead() -> some View {
+        scrollEdgeEffectHidden(true, for: .top)
+            .scrollEdgeEffectStyle(.soft, for: .bottom)
+            .overlay(alignment: .top) {
+                GeometryReader { page in
+                    let head = page.safeAreaInsets.top
+                    VStack(spacing: 0) {
+                        Theme.canvas.frame(height: head)
+                        PaperFade(to: .bottom).frame(height: PaperFade.height)
+                    }
+                    .offset(y: -head)
+                }
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
     }
 }
 

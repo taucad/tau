@@ -5,7 +5,7 @@ using namespace metal;
 // Laid out like `FrameUniforms` and `InstanceUniforms` in Renderer.swift.
 struct Frame {
     float4x4 viewProjection;
-    float4 eye;        // xyz
+    float4 eye;        // xyz, and w: 1 when a cut has the colour of cut material, 0 when colours stand for values
     float4 background;
     float4 ink;        // edge and grid colour
     float4 accent;
@@ -173,7 +173,7 @@ static float4 shaded(Surface in, constant Frame &frame, texture2d<float> image) 
     float3 view = normalize(frame.eye.xyz - in.world);
     float3 normal = normalize(in.normal);
     // In a model cut open, the inside of a surface is where the cut went through material.
-    if (any(frame.cut.xyz != 0) && dot(normal, view) < -0.02 && in.color.a == 1) return float4(linear(float3(0.95, 0.52, 0.20)), 1);
+    if (any(frame.cut.xyz != 0) && dot(normal, view) < -0.02 && in.color.a == 1) return float4(linear(mix(float3(0.62), float3(0.95, 0.52, 0.20), frame.eye.w)), 1);
     // Both sides are lit: flat shapes have only one.
     if (dot(normal, view) < 0) normal = -normal;
     float3 key = normalize(view + float3(0, 0, 0.9));

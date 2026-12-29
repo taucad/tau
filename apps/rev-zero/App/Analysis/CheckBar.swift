@@ -33,12 +33,17 @@ struct CheckBar: View {
     let desk: CheckDesk
     /// On a phone on its side the keyboard leaves no height for it.
     @Environment(\.isLow) private var isLow
+    @Environment(\.dynamicTypeSize) private var textSize
     @State private var isTyping = false
 
     var body: some View {
         VStack(spacing: 8) {
             if !(isLow && isTyping) {
                 if desk.isShown { CheckScale(desk: desk).transition(.opacity) }
+                // The largest letters leave no room for it beside the buttons.
+                if desk.isShown, desk.fields.count > 1, textSize.isAccessibilitySize {
+                    fields.padding(.horizontal, 6).glassEffect(.regular.interactive(), in: .capsule) // NATIVE: Liquid Glass
+                }
                 HStack(spacing: 0) {
                     switch desk.stage {
                     case .off:
@@ -53,8 +58,9 @@ struct CheckBar: View {
                         .accessibilityElement(children: .combine)
                         CheckButton(title: "Stop", action: desk.close)
                     case .shown:
-                        if desk.fields.count > 1 { fields }
-                        CheckButton(title: "Cut", isOn: desk.isCut, action: desk.toggleCut).disabled(desk.needsCut || desk.paint == nil)
+                        if desk.fields.count > 1, !textSize.isAccessibilitySize { fields }
+                        // Without its cut there would be nothing to see of what goes on around the model.
+                        if !desk.needsCut { CheckButton(title: "Cut", isOn: desk.isCut, action: desk.toggleCut).disabled(desk.paint == nil) }
                         CheckButton(title: "Results") { desk.showsFindings = true }
                         CheckButton(title: "Done", action: desk.close)
                     }
@@ -156,8 +162,9 @@ private struct CheckScale: View {
 
     private func scale(_ paint: FieldPaint) -> some View {
         let bands = Int(paint.legend.bands)
-        // Every number where there is room, or every second one. The first is always there.
-        let every = textSize >= .accessibility1 ? bands : textSize > .large || bands > 6 ? 2 : 1
+        // As many numbers as there is room for, evenly spread, and always both ends.
+        let most = textSize.isAccessibilitySize ? 1 : textSize > .large ? 4 : 7
+        let every = (1...bands).first { bands % $0 == 0 && bands / $0 <= most } ?? bands
         return VStack(spacing: 2) {
             HStack(spacing: 0) {
                 ForEach(0..<bands, id: \.self) { band in
@@ -188,8 +195,8 @@ private struct CheckScale: View {
     private static func numbers(_ size: DynamicTypeSize) -> CGFloat { size.isAccessibilitySize ? 34 : size > .large ? 24 : 18 }
 
     private func number(_ line: Int, _ paint: FieldPaint) -> String {
-        // The step has at most one digit that is not nothing, and two zeros of its own.
-        let digits = max(0, -(Int(paint.legend.tens) + 2))
+        // The step has one digit that is not nothing, and then two zeros or three.
+        let digits = max(0, -(Int(paint.legend.tens) + (paint.legend.step >= 1_000 ? 3 : 2)))
         let isOpen = line == Int(paint.legend.bands) && paint.field.top != nil
         return paint.line(line).formatted(.number.precision(.fractionLength(digits))) + (isOpen ? "+" : "")
     }
@@ -220,9 +227,12 @@ struct CheckMark: View {
 
     var body: some View {
         if desk.isShown, let mark = desk.mark, let place = desk.markPlace, let field = desk.field {
-            let words = "\(mark.value.formatted(.number.precision(.significantDigits(1...3)))) \(field.unit)"
+            let amount = "\(mark.value.formatted(.number.precision(.significantDigits(1...3)))) \(field.unit)"
+            let isHidden = desk.isMarkHidden
+            // The worst spot says so, or it would look like the value of whatever is in front of it.
+            let words = desk.tapped != nil ? (isHidden ? "Behind: \(amount)" : amount) : isHidden ? "Most, behind: \(amount)" : "Most: \(amount)"
             ZStack {
-                Circle().strokeBorder(.black, lineWidth: 2).background { Circle().strokeBorder(.white, lineWidth: 4).padding(-1) }.frame(width: 12, height: 12)
+                Circle().strokeBorder(.black, style: StrokeStyle(lineWidth: 2, dash: isHidden ? [2.5, 2.5] : [])).background { Circle().strokeBorder(.white, lineWidth: 4).padding(-1) }.frame(width: 12, height: 12)
                 Text(words)
                     .styled(.count)
                     .padding(.horizontal, 10)
@@ -235,7 +245,7 @@ struct CheckMark: View {
             .surface(.bar)
             .position(place)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(desk.tapped == nil ? "Worst spot: \(words)" : "Here: \(words)")
+            .accessibilityLabel(words)
         }
     }
 }

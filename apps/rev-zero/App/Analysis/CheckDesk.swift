@@ -41,6 +41,8 @@ final class CheckDesk {
     private(set) var tapped: FieldPaint.Spot?
     /// Where the marked spot is, in the points of the viewer. The viewer says so with each picture.
     private(set) var markPlace: CGPoint?
+    /// Something is in front of it, or it is in the half that is cut away.
+    private(set) var isMarkHidden = false
     var showsFindings = false
     /// Why the last check ended by itself, until it has been said.
     var problem: String?
@@ -108,7 +110,16 @@ final class CheckDesk {
         return SIMD4(normal, least + (most - least) * share)
     }
 
-    func marked(at place: CGPoint?) { if markPlace != place { markPlace = place } }
+    func marked(at place: CGPoint?, isHidden: Bool) {
+        if markPlace != place { markPlace = place }
+        if isMarkHidden != isHidden { isMarkHidden = isHidden }
+    }
+
+    /// The box of what goes on around the model, when that is what is shown.
+    var surroundings: (low: SIMD3<Float>, high: SIMD3<Float>)? {
+        guard needsCut, let corners = field?.inside?.corners, let first = corners.first else { return nil }
+        return corners.reduce((first, first)) { (simd_min($0.0, $1), simd_max($0.1, $1)) }
+    }
 
     /// The model is another one from now on.
     func drew() { send(.drawn(drawing: state.newest &+ 1)) }

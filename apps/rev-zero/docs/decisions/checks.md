@@ -8,7 +8,7 @@ Both ask something of the model, so they share the row over the bar. While one o
 
 A result says something about each point of one drawing. When the model changes its colours go at once, and the button says "Check again". `check.rs` proves that a result is never shown on another drawing, and that an answer which comes too late changes nothing. Stop works at every moment. Nothing is held in memory once the result is closed.
 
-With a result on the model a finger reads the value under it. Without a finger the worst spot is marked.
+With a result on the model a finger reads the value under it. Without a finger the worst spot is marked, and when it is out of sight the mark says that it is behind.
 
 ## D374: Colours in counted steps, which nobody has to tell apart
 

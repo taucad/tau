@@ -32,7 +32,8 @@ A push starts from the manifest in memory. If another server has replaced it, th
 push is decided again on the new one. A push that would be refused is always decided on what the bucket has.
 
 A fetch is answered from memory if everything it names is there and the API has recorded nothing newer: versions do not
-change, so the newest manifest would give the same. Anything else, a refusal too, is decided on what the bucket has. A
+change, so the newest manifest would give the same. The one exception is a conflict's line that another
+server has just removed: until the API has recorded that, whoever may read the project can still fetch it by its commit. Anything else, a refusal too, is decided on what the bucket has. A
 client that does not know the newest version can ask for a branch by name, `want-ref refs/heads/<name>` in place of
 `want <version>`. The answer then begins with the version and the name. This always reads the manifest.
 

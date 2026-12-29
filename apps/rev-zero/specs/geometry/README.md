@@ -62,22 +62,22 @@ Two laws look right and are false. Lean has the counterexamples. Meshes that are
 
 A `.field` file can say more than `E`: products, quotients, sines, powers, choices. These are the files behind the app's own check of a claim, `core/src/claims/`. The decisions: [claims](../../docs/decisions/claims.md).
 
-| Definition               | Says                                                                                                                                      |
-| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `Curves`                 | What is assumed of sines, angles, powers of e, logarithms and whole parts, beside `Number`                                                |
-| `F.eval`, `F.ok`         | What a formula of a `.field` file is worth at a point, and whether it is worth anything there: nothing is divided by zero                 |
-| `Region.form`            | Where a claim is about: a box, a rod, a tube or a ball, below zero inside. Their sizes may follow the sliders                             |
-| `Model.full`, `.deep`    | The material of a model with its skin, and without                                                                                        |
-| `Kind.means`             | What is claimed: no material in the region, nothing but material in it, or no material outside it. At every point and every slider position |
+| Definition            | Says                                                                                                                                        |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Curves`              | What is assumed of sines, angles, powers of e, logarithms and whole parts, beside `Number`                                                  |
+| `F.eval`, `F.ok`      | What a formula of a `.field` file is worth at a point, and whether it is worth anything there: nothing is divided by zero                   |
+| `Region.form`         | Where a claim is about: a box, a rod, a tube or a ball, below zero inside. Their sizes may follow the sliders                               |
+| `Model.full`, `.deep` | The material of a model with its skin, and without                                                                                          |
+| `Kind.means`          | What is claimed: no material in the region, nothing but material in it, or no material outside it. At every point and every slider position |
 
-| Theorem          | In plain words                                                                                             |
-| ---------------- | ---------------------------------------------------------------------------------------------------------- |
-| `F.range_holds`  | The bounds of a formula over a box hold its value at every point of the box, and it has a value there      |
-| `taken_eval`     | Taking a sum apart, so that equal parts cancel, never changes what it comes to                             |
-| `covers_holds`   | A box that was cut into pieces is settled when every piece is, however it was cut                          |
-| `promise_kept`   | What passes is true, everywhere                                                                            |
-| `promise_broken` | What is called broken is false, and here is where                                                          |
-| `something`      | A model that breaks a claim of being free of material is not nothing                                       |
+| Theorem          | In plain words                                                                                        |
+| ---------------- | ----------------------------------------------------------------------------------------------------- |
+| `F.range_holds`  | The bounds of a formula over a box hold its value at every point of the box, and it has a value there |
+| `taken_eval`     | Taking a sum apart, so that equal parts cancel, never changes what it comes to                        |
+| `covers_holds`   | A box that was cut into pieces is settled when every piece is, however it was cut                     |
+| `promise_kept`   | What passes is true, everywhere                                                                       |
+| `promise_broken` | What is called broken is false, and here is where                                                     |
+| `something`      | A model that breaks a claim of being free of material is not nothing                                  |
 
 The steps of a `.field` file that `F` has no word for are written with those it has, in `Steps.lean`, with what each comes to.
 
@@ -87,25 +87,25 @@ The steps of a `.field` file that `F` has no word for are written with those it 
 
 Any model of the app is triangles in the end. These files say what may be claimed of a closed mesh, whoever made it.
 
-| Definition                       | Says                                                                                                                                   |
-| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `fairFace`, `Mesh.fair`          | A ray passes no side of a triangle and does not start on one, so that counting is fair. Triangles of no width are allowed              |
-| `Mesh.solid`                     | The points a mesh stands for: its triangles, what a fair ray leaves more often than it enters, and what has such points right beside it |
-| `Zone.inside`, `Zone.within`     | A box, a rod or a ball, without its skin and with it                                                                                   |
+| Definition                   | Says                                                                                                                                    |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `fairFace`, `Mesh.fair`      | A ray passes no side of a triangle and does not start on one, so that counting is fair. Triangles of no width are allowed               |
+| `Mesh.solid`                 | The points a mesh stands for: its triangles, what a fair ray leaves more often than it enters, and what has such points right beside it |
+| `Zone.inside`, `Zone.within` | A box, a rod or a ball, without its skin and with it                                                                                    |
 
-| Theorem                                   | In plain words                                                                                                   |
-| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `winds_any`                               | On a closed mesh every fair ray from a point counts the same                                                     |
-| `winds_all`                               | Where no triangle enters a region without dents, one ray speaks for every point of it                            |
-| `free_sound`, `full_sound`                | A region that passes as free holds no material at all, and one that passes as full is nothing but material       |
-| `wall_full`, `wall_free`                  | The same for the wall round a hole, which is looked at from a ring of points                                      |
-| `within_sound`                            | When all corners are within a region, all of the solid is                                                        |
-| `not_free`, `not_full`, `not_within`      | What is refused is false, and here is where                                                                      |
-| `parts_apart`                             | Two closed parts keep their distance when their skins do, and the skin of neither is in the other                |
-| `gap_sound`                               | Two parts that pass keep that gap everywhere, so neither is in the other                                         |
-| `gap_refused`, `shared_refused`           | A gap that is refused is too small: here are two points that are closer, or one that is in both                  |
-| `weighs_sound`, `weighs_refused`          | A volume that passes is in the range, and one that is refused is not, from wherever it is added up               |
-| `det_fits`, `beyond_fits`, `ring_fits`, `apart_fits`, `tight_fits` | The numbers of the check fit in 128 bits                                                |
+| Theorem                                                            | In plain words                                                                                             |
+| ------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
+| `winds_any`                                                        | On a closed mesh every fair ray from a point counts the same                                               |
+| `winds_all`                                                        | Where no triangle enters a region without dents, one ray speaks for every point of it                      |
+| `free_sound`, `full_sound`                                         | A region that passes as free holds no material at all, and one that passes as full is nothing but material |
+| `wall_full`, `wall_free`                                           | The same for the wall round a hole, which is looked at from a ring of points                               |
+| `within_sound`                                                     | When all corners are within a region, all of the solid is                                                  |
+| `not_free`, `not_full`, `not_within`                               | What is refused is false, and here is where                                                                |
+| `parts_apart`                                                      | Two closed parts keep their distance when their skins do, and the skin of neither is in the other          |
+| `gap_sound`                                                        | Two parts that pass keep that gap everywhere, so neither is in the other                                   |
+| `gap_refused`, `shared_refused`                                    | A gap that is refused is too small: here are two points that are closer, or one that is in both            |
+| `weighs_sound`, `weighs_refused`                                   | A volume that passes is in the range, and one that is refused is not, from wherever it is added up         |
+| `det_fits`, `beyond_fits`, `ring_fits`, `apart_fits`, `tight_fits` | The numbers of the check fit in 128 bits                                                                   |
 
 `Air.lean` rests on a table of signs: when a ray turns, a triangle is entered or left only over its sides, for all 688 ways the signs can lie. On a closed mesh every side is there twice, once each way, so what is swept over cancels.
 

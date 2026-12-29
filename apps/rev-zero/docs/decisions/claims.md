@@ -69,7 +69,7 @@ Not chosen: free text or a formula as a claim, which nobody could read back to t
 
 ## D498: The person reads what was looked at, not only what it was called
 
-In the list of the assistant's work the step says what came of it: “Proved 3 claims about the model”, “Found a claim that is not true” or “Could not decide every claim”. Under it, open without a tap, stands each claim: *proved*, *not true* or *not decided*.
+In the list of the assistant's work the step says what came of it: “Proved 3 claims about the model”, “Found a claim that is not true” or “Could not decide every claim”. Under it, open without a tap, stands each claim: _proved_, _not true_ or _not decided_.
 
 - The name of a claim is the assistant's own and proves nothing. Beside it always stands the region with its place and its size, in numbers and not in names of the model.
 - What is not true comes with the place where it is false, and with the values of the sliders when it was about all of them.

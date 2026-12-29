@@ -3,8 +3,8 @@ import Foundation
 /// The chat completions wire, for Gemini and for the open models that Together AI runs: Kimi, GLM, MiniMax and DeepSeek.
 /// Like `OpenAIWire`, it changes only the envelope.
 nonisolated enum CompletionsWire {
-    static func request(_ body: JSONValue) -> JSONValue {
-        let model = body["model"]?.string ?? ""
+    static func request(_ sealed: SealedRequest) -> JSONValue {
+        let (body, model) = (sealed.body, sealed.model)
         let isGoogle = model.hasPrefix("google-")
         let instructions = (body["system"]?.array ?? []).compactMap { $0["text"]?.string }.joined(separator: "\n\n")
         var request: [String: JSONValue] = [
@@ -35,10 +35,7 @@ nonisolated enum CompletionsWire {
 
     private static func messages(_ message: JSONValue) -> [JSONValue] {
         let blocks = message["content"]?.array ?? []
-        if message["role"]?.string == "assistant" {
-            // What the model said in this turn is a message of this wire already, kept by `CompletionsAssembler`.
-            return blocks.map { $0["role"] == nil ? ["role": "assistant", "content": $0["text"] ?? ""] : $0 }
-        }
+        if message["role"]?.string == "assistant" { return [answer(blocks)] }
         var results: [JSONValue] = []
         // A result can only hold words here, so its pictures follow in a message of their own.
         var pictures: [JSONValue] = []
@@ -57,6 +54,22 @@ nonisolated enum CompletionsWire {
         }
         if !pictures.isEmpty { words = [["type": "text", "text": "The pictures from these results, in order:"]] + pictures + words }
         return words.isEmpty ? results : results + [["role": "user", "content": .array(words)]]
+    }
+
+    private static func answer(_ blocks: [JSONValue]) -> JSONValue {
+        func words(of type: String) -> String { blocks.filter { $0["type"]?.string == type }.compactMap { $0["text"]?.string }.joined(separator: "\n\n") }
+        let (said, thought) = (words(of: "text"), words(of: "reasoning_content"))
+        let calls = blocks.filter { $0["type"]?.string == "tool_use" }.map { block in
+            var call: [String: JSONValue] = [
+                "id": block["id"] ?? "", "type": "function", "function": ["name": block["name"] ?? "", "arguments": block.arguments],
+            ]
+            if let signature = block["signature"] { call["extra_content"] = ["google": ["thought_signature": signature]] }
+            return JSONValue.object(call)
+        }
+        var message: [String: JSONValue] = ["role": "assistant", "content": said.isEmpty ? .null : .string(said)]
+        if !calls.isEmpty { message["tool_calls"] = .array(calls) }
+        if !thought.isEmpty { message["reasoning_content"] = .string(thought) }
+        return .object(message)
     }
 
     private static func part(_ block: JSONValue) -> JSONValue {
@@ -124,23 +137,13 @@ nonisolated struct CompletionsAssembler: Assembler {
         // Some say `stop` also when they call a tool.
         default: reply.stopReason = calls.isEmpty ? "end_turn" : "tool_use"
         }
-        var sent: [JSONValue] = []
+        if !reasoning.isEmpty { reply.content.append(["type": "reasoning_content", "text": .string(reasoning)]) }
+        if !said.isEmpty { reply.content.append(["type": "text", "text": .string(said)]) }
         for call in calls {
             let input = call.arguments.isEmpty ? .object([:]) : try? JSONDecoder().decode(JSONValue.self, from: Data(call.arguments.utf8))
             reply.calls.append(ToolCall(id: call.id, name: call.name, input: input))
-            var item: [String: JSONValue] = [
-                "id": .string(call.id), "type": "function",
-                // The supplier refuses arguments that were cut off.
-                "function": ["name": .string(call.name), "arguments": .string(call.arguments.isEmpty || input == nil ? "{}" : call.arguments)],
-            ]
-            if let signature = call.signature { item["extra_content"] = ["google": ["thought_signature": .string(signature)]] }
-            sent.append(.object(item))
+            reply.content.append(.call(.string(call.id), .string(call.name), call.arguments, signature: call.signature))
         }
-        guard !said.isEmpty || !sent.isEmpty else { return reply }
-        var message: [String: JSONValue] = ["role": "assistant", "content": said.isEmpty ? .null : .string(said)]
-        if !sent.isEmpty { message["tool_calls"] = .array(sent) }
-        if !reasoning.isEmpty { message["reasoning_content"] = .string(reasoning) }
-        reply.content = [.object(message)]
         return reply
     }
 }

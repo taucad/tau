@@ -1,11 +1,9 @@
 import SwiftUI
-import UIKit
 
 /// The keys this device signs with, and the person's other devices.
 struct SignaturesPage: View {
     @Environment(AppModel.self) private var app
     @State private var leaving: SigningDevices.Device?
-    @State private var hasCopied = false
 
     var body: some View {
         let devices = app.signingDevices
@@ -32,7 +30,6 @@ struct SignaturesPage: View {
                     SignInButton().listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 12, trailing: 16))
                 }
             }
-            if devices.keys != nil, app.account.email != nil { gitHub }
             if let problem = devices.problem {
                 Section {
                     Text(problem).styled(.words, .back)
@@ -77,27 +74,6 @@ struct SignaturesPage: View {
             }
         }
     }
-
-    private var gitHub: some View {
-        Section {
-            Button(hasCopied ? "Copied" : "Copy the key") {
-                Task {
-                    do {
-                        guard let key = try await app.signingDevices.certificate() else { return }
-                        UIPasteboard.general.string = key
-                        hasCopied = true
-                    } catch { app.problem = message(for: error) }
-                }
-            }
-            Link("Add it on GitHub", destination: Self.gitHubKeys)
-        } header: {
-            Text("GitHub")
-        } footer: {
-            Text("Copy the key and paste it there once. GitHub then marks what you send from this \(ThisDevice.name) as verified, if \(app.account.email ?? "your address") is one of your addresses there.")
-        }
-    }
-
-    private static let gitHubKeys = URL(string: "https://github.com/settings/gpg/new") ?? Configuration.web
 
     private static func words(_ time: Duration) -> String {
         time.formatted(.units(allowed: [.milliseconds], width: .abbreviated, fractionalPart: .show(length: 1)))

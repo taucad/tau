@@ -57,6 +57,7 @@ mod question;
 mod model_memory;
 mod placing;
 mod refusal;
+mod replay;
 mod reuse_proofs;
 mod room;
 mod saving;

@@ -12,8 +12,9 @@ nonisolated final class GPUPassage: Sendable {
     nonisolated(unsafe) let origins: any MTLBuffer // lint: allow never written after init
     nonisolated(unsafe) let edges: (any MTLBuffer)? // lint: allow never written after init
 
-    init?(from old: GPUMesh, to new: GPUMesh, device: any MTLDevice) {
-        guard let passage = tracePassage(new: PartMesh(new), old: PartMesh(old)) else { return nil }
+    init?(from old: GPUMesh, to new: GPUMesh, within: Duration, device: any MTLDevice) {
+        let limit = UInt32(clamping: Int(within / .microseconds(1)))
+        guard limit > 0, let passage = tracePassage(new: PartMesh(new), old: PartMesh(old), within: limit) else { return nil }
         func buffer(_ data: Data) -> (any MTLBuffer)? {
             data.withUnsafeBytes { bytes in
                 bytes.baseAddress.flatMap { device.makeBuffer(bytes: $0, length: bytes.count, options: .storageModeShared) }
@@ -46,17 +47,15 @@ nonisolated struct Arrival: Sendable {
     var from: UUID
     /// For each instance, the one it was.
     var partners: [Int?]
-    /// None for two meshes that have too little in common.
+    /// None for two meshes that have too little in common, or that could not be matched in time.
     var passages: [Pair: GPUPassage] = [:]
 
-    /// Once matching has kept a finished build from the screen this long, no further part is begun.
-    private static let patience = Duration.milliseconds(25)
-
-    init(of scene: ModelScene, after last: ModelScene, device: any MTLDevice) {
+    /// Matching keeps a finished build from the screen for `patience` at most. Without one, the core says how long.
+    init(of scene: ModelScene, after last: ModelScene, patience: Duration? = nil, device: any MTLDevice) {
         from = last.id
         partners = Self.partners(scene, last)
         let clock = ContinuousClock()
-        let start = clock.now
+        let end = clock.now + (patience ?? .microseconds(Int64(glidePatience(build: UInt32(clamping: Int(scene.build.milliseconds * 1_000))))))
         let pairs = Set(partners.enumerated().compactMap { index, partner in
             partner.map { Pair(new: scene.build.instances[index].meshKey, old: last.build.instances[$0].meshKey) }
         })
@@ -65,8 +64,8 @@ nonisolated struct Arrival: Sendable {
         }
         // The small ones first, so a large one does not use up the time of all the others.
         for change in changed.sorted(by: { ($0.new.indexCount, $0.pair.new, $0.pair.old) < ($1.new.indexCount, $1.pair.new, $1.pair.old) }) {
-            guard clock.now - start < Self.patience else { return }
-            passages[change.pair] = GPUPassage(from: change.old, to: change.new, device: device)
+            guard clock.now < end else { return }
+            passages[change.pair] = GPUPassage(from: change.old, to: change.new, within: end - clock.now, device: device)
         }
     }
 

@@ -85,7 +85,8 @@ enum Glides {
         func glide(to scene: ModelScene, from old: ModelScene, last: Motion?) -> Motion? {
             let clock = ContinuousClock()
             let start = clock.now
-            let arrival = Arrival(of: scene, after: old, device: renderer.device)
+            // A shared computer without a graphics chip is no measure of a phone, and the picture is of the glide.
+            let arrival = Arrival(of: scene, after: old, patience: .seconds(5), device: renderer.device)
             let took = (clock.now - start) / .milliseconds(1)
             print("glide: \(name) matched in \(hundredths(took)) ms, \(arrival.passages.count) meshes glide") // lint: allow read by CI
             return Motion(to: scene, from: old, arrival: arrival, last: last, gap: 1, fadesOnly: false, palette: .light, device: renderer.device)

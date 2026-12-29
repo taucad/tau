@@ -1124,7 +1124,7 @@ final class AgentSession {
                 // A model on this device has no room for another round. The app speaks for it.
                 guard lastWords.end(isLast: true) == .asks, !ModelCatalog.isOnDevice(pick.model) else { return }
                 lastWords.ask()
-                messages.append(["role": "assistant", "content": .array(answer.content.isEmpty ? [["type": "text", "text": "Done."]] : answer.content)])
+                messages.append(answer.message)
                 messages.append(["role": "user", "content": [LastWords.request]])
                 progress = "Thinking"
                 continue
@@ -1132,8 +1132,7 @@ final class AgentSession {
                 problem = "One thing is still not right. \(check.plain)"
                 return
             case .repair:
-                // The provider refuses an empty message.
-                messages.append(["role": "assistant", "content": .array(answer.content.isEmpty ? [["type": "text", "text": "Done."]] : answer.content)])
+                messages.append(answer.message)
                 messages.append(check.message)
                 progress = "Correcting the model"
                 continue
@@ -1141,7 +1140,7 @@ final class AgentSession {
             case .giveUp: throw GatewayError.stream("The assistant could not get this right. Try describing it another way.")
             case .runTools: break
             }
-            messages.append(["role": "assistant", "content": .array(answer.content)])
+            messages.append(answer.message)
             var results: [JSONValue] = []
             for call in answer.calls {
                 try Task.checkCancellation()

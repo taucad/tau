@@ -150,7 +150,7 @@ The label has the teal of the person's bubble, and its words a darker one, or a 
 
 For consistency the session that asks a question has the same label on the card, and a link to somewhere else has the same teal with a line under it. The ticks of the task list stay blue (D208).
 
-## D247: Pictures are looked through in a row, and drawn on for the next message
+## D255: Pictures are looked through in a row, and drawn on for the next message
 
 The owner asked for a way to go through recent pictures that belong together, and to open them for zooming, drawing and sharing.
 

@@ -1,0 +1,120 @@
+#usda 1.0
+(
+    defaultPrim = "DrawerBox"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+# An oak box with a lid and a drawer. The lid stops 105 degrees open and leans there by its own weight,
+# and the drawer stops 75 mm out, before it falls.
+
+def Xform "DrawerBox" (
+    kind = "assembly"
+)
+{
+    def Scope "Looks"
+    {
+        def Material "Oak" (
+            prepend references = @./surfaces/materials.usda@</Materials/Oak>
+        )
+        {
+            custom string tau:material:id = "oak"
+        }
+
+        def Material "Walnut" (
+            prepend references = @./surfaces/materials.usda@</Materials/Walnut>
+        )
+        {
+            custom string tau:material:id = "walnut"
+        }
+
+        def Material "Brass" (
+            prepend references = @./surfaces/materials.usda@</Materials/Brass>
+        )
+        {
+            custom string tau:material:id = "brass-c360"
+        }
+    }
+
+    def Xform "Case" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+        prepend payload = @./case.scad@
+    )
+    {
+        rel material:binding = </DrawerBox/Looks/Oak>
+    }
+
+    def Xform "Lid" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+        prepend payload = @./lid.scad@
+    )
+    {
+        rel material:binding = </DrawerBox/Looks/Walnut>
+        double3 xformOp:translate = (0, 55, 90)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Xform "Drawer"
+    {
+        double3 xformOp:translate = (0, 0, 9)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        def Xform "Tray" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+            prepend payload = @./drawer.scad@
+        )
+        {
+            rel material:binding = </DrawerBox/Looks/Walnut>
+        }
+
+        def Xform "Knob" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+            prepend payload = @./knob.scad@
+        )
+        {
+            rel material:binding = </DrawerBox/Looks/Brass>
+            double3 xformOp:translate = (0, -55, 15.5)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+    }
+
+    # The brass pins of the hinge rub a little: 0.004 N m.
+    def PhysicsRevoluteJoint "Opening"
+    {
+        rel physics:body0 = </DrawerBox/Case>
+        rel physics:body1 = </DrawerBox/Lid>
+        uniform token physics:axis = "X"
+        float physics:lowerLimit = -105
+        float physics:upperLimit = 0
+        double tau:joint:position = -35
+        float mjc:frictionloss = 0.004
+    }
+
+    # Wood on wood, waxed: half a newton moves the empty drawer.
+    def PhysicsPrismaticJoint "Drawer_slide"
+    {
+        rel physics:body0 = </DrawerBox/Case>
+        rel physics:body1 = </DrawerBox/Drawer>
+        uniform token physics:axis = "Y"
+        float physics:lowerLimit = -75
+        float physics:upperLimit = 0
+        double tau:joint:position = -30
+        float mjc:frictionloss = 0.5
+    }
+
+    # What a hand can do. Newton metres on the lid; less than zero opens it.
+    def MjcActuator "Lift_lid"
+    {
+        rel mjc:target = </DrawerBox/Opening>
+        uniform double mjc:ctrlRange:min = -0.2
+        uniform double mjc:ctrlRange:max = 0.2
+    }
+
+    # Newtons on the drawer; less than zero pulls it out.
+    def MjcActuator "Pull_drawer"
+    {
+        rel mjc:target = </DrawerBox/Drawer_slide>
+        uniform double mjc:ctrlRange:min = -5
+        uniform double mjc:ctrlRange:max = 5
+    }
+}

@@ -1,0 +1,96 @@
+#usda 1.0
+(
+    defaultPrim = "SoftLid"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+# A chest whose lid closes softly. A damper in the hinge slows it, and dry friction holds it wherever it is almost
+# upright. Let go at 70 degrees, it takes about four seconds.
+
+def Xform "SoftLid" (
+    kind = "assembly"
+)
+{
+    def Scope "Looks"
+    {
+        def Material "Oak" (
+            prepend references = @./surfaces/materials.usda@</Materials/Oak>
+        )
+        {
+            custom string tau:material:id = "oak"
+        }
+
+        def Material "Walnut" (
+            prepend references = @./surfaces/materials.usda@</Materials/Walnut>
+        )
+        {
+            custom string tau:material:id = "walnut"
+        }
+
+        def Material "Steel" (
+            prepend references = @./surfaces/materials.usda@</Materials/Steel>
+        )
+        {
+            custom string tau:material:id = "steel-s235"
+        }
+    }
+
+    def Xform "Chest" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+        prepend payload = @./chest.scad@
+    )
+    {
+        rel material:binding = </SoftLid/Looks/Oak>
+    }
+
+    def Xform "Lid" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+        prepend payload = @./lid.scad@
+    )
+    {
+        rel material:binding = </SoftLid/Looks/Walnut>
+        double3 xformOp:translate = (0, 150, 220)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Xform "Damper" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+        prepend payload = @./damper.scad@
+    )
+    {
+        rel material:binding = </SoftLid/Looks/Steel>
+        double3 xformOp:translate = (0, 150, 220)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def PhysicsFixedJoint "Damper_on_chest"
+    {
+        rel physics:body0 = </SoftLid/Chest>
+        rel physics:body1 = </SoftLid/Damper>
+    }
+
+    # The damper, and 0.4 N m of dry friction.
+    def PhysicsRevoluteJoint "Lid_hinge" (
+        prepend apiSchemas = ["PhysicsDriveAPI:angular"]
+    )
+    {
+        rel physics:body0 = </SoftLid/Chest>
+        rel physics:body1 = </SoftLid/Lid>
+        uniform token physics:axis = "X"
+        float physics:lowerLimit = -95
+        float physics:upperLimit = 0
+        double tau:joint:position = -70
+        # 3.5 N m to a radian a second, in the units of the file and to a degree.
+        float drive:angular:physics:damping = 61087
+        float mjc:frictionloss = 0.4
+    }
+
+    # What a hand can do. Newton metres on the lid; less than zero opens it.
+    def MjcActuator "Lift_lid"
+    {
+        rel mjc:target = </SoftLid/Lid_hinge>
+        uniform double mjc:ctrlRange:min = -6
+        uniform double mjc:ctrlRange:max = 6
+    }
+}

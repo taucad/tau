@@ -286,7 +286,7 @@ private struct Answer: View {
                     .contextMenu { // NATIVE
                         Section(author) {
                             Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = entry.text.withoutSessionLinks }
-                            if let version = entry.version, app.agent.document?.project.chat.contains(where: { $0.id == entry.id }) == true {
+                            if let version = entry.version, app.agent.document?.about.chat.contains(where: { $0.id == entry.id }) == true {
                                 Button("Show the model as it was", systemImage: Panel.history.symbol) { app.look(at: version) }.disabled(app.agent.isAtWork)
                             }
                             if let work = entry.work, !work.steps.isEmpty { Button("Show steps", systemImage: "list.bullet") { app.drawer = .work(work) } }

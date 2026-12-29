@@ -102,7 +102,7 @@ struct SessionsList: View {
             HStack(spacing: 8) {
                 Image(systemName: "text.bubble").styled(.words, .back).frame(width: markSide)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(app.document?.project.name ?? "").styled(.name)
+                    Text(app.document?.about.name ?? "").styled(.name)
                     Text(app.agent.activity?.words ?? "The main conversation").styled(.detail).lineLimit(1).contentTransition(.opacity)
                 }
                 Spacer(minLength: 0)

@@ -72,9 +72,9 @@ take() {
   # the transition.
   for _ in $(seq "$patience"); do
     grep -q '^demo ' "$log" 2> /dev/null && break
-    # A page that should be at rest: the calls of each of its threads say what goes on.
-    if grep -q '^page: busy' "$log" 2> /dev/null && [[ ! -e "$log.calls.txt" ]]; then
-      sample "${started##* }" 2 -file "$log.calls.txt" > /dev/null 2>&1 || touch "$log.calls.txt"
+    # A page that should be at rest, or the way to one: the calls of each of its threads say what goes on.
+    if grep -qE '^(page: busy|leaving: once more)' "$log" 2> /dev/null && [[ ! -e "$log.calls.txt" ]]; then
+      sample "${started##* }" 6 -file "$log.calls.txt" > /dev/null 2>&1 || touch "$log.calls.txt"
     fi
     sleep 0.5
   done
@@ -195,6 +195,12 @@ said() {
       files="$(xcrun simctl get_app_container "$device" "$bundle" data)/Documents"
       cp "$files/signing-key.asc" "$files/signed-version" "$out/" || return 1
       grep -q '^signing: version and seal hold' "$log"
+      ;;
+    # The page of projects is there at once, however much there is to save.
+    leaving)
+      grep '^leaving: ' "$log" || true
+      # In the middle, and only the app's own part: how soon the page is there also depends on how busy the Mac is.
+      sed -nE 's/^leaving: .*let go after ([0-9]+) ms.*/\1/p' "$log" | sort -n | awk '{ times[NR] = $1 } END { exit !(NR == 5 && times[3] < 50) }'
       ;;
     # A page of pictures that stand still costs next to nothing.
     projects)
@@ -409,7 +415,7 @@ if wants dark; then
   views dark working-conversation working-list working-typing working-waiting
 fi
 # A project picked up from the list, and its picture where the viewer takes over.
-if wants phone; then views light preview-list preview-landed tapped list-tapped turning; fi
+if wants phone; then views light preview-list preview-landed tapped list-tapped turning leaving; fi
 if wants dark; then views dark preview-list preview-landed list-tapped turning; fi
 # The steps of a model and its ideas.
 if wants phone; then views light history history-look history-picture history-ideas things; fi

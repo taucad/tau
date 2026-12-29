@@ -28,7 +28,7 @@ struct ConversationPanel: View {
 
     /// Everything that was said, and what goes on now in the order it will stand in once it is over.
     private var parts: [TalkPart] {
-        let (chat, agent) = (document.project.chat.withoutRepeats, app.agent)
+        let (chat, agent) = (document.about.chat.withoutRepeats, app.agent)
         let unnamed = team?.unnamed(in: chat, and: agent.log, of: 0) ?? [:]
         let heard = team?.heard(in: chat) ?? [:]
         var parts = chat.flatMap { [TalkPart].message($0, in: team, place: 0, unnamed: unnamed[$0.id], heard: heard[$0.id], showsWork: showsWork) }

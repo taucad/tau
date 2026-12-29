@@ -10,7 +10,7 @@ struct ProjectTitle: View {
     let document: ModelDocument
     /// The room, while it is what is seen.
     var visit: RoomVisit?
-    /// Nothing can be shared while a build or an export runs.
+    /// Nothing can be shared while an export runs.
     var isBusy = false
     /// Room between the buttons on both sides. A longer name ends in dots, before the system puts buttons away for it.
     let width: CGFloat
@@ -56,7 +56,7 @@ struct ProjectTitle: View {
     }
 
     private var title: String {
-        guard let visit else { return document.idea.map { "\($0) · \(document.project.name)" } ?? document.project.name }
+        guard let visit else { return document.idea.map { "\($0) · \(document.about.name)" } ?? document.about.name }
         if visit.isBlind { return "No picture" }
         switch visit.camera?.sense {
         case .lost: return "Lost its place"
@@ -89,18 +89,18 @@ struct ProjectTitle: View {
     }
 
     private var projectItems: some View {
-        Section(document.project.name) {
+        Section(document.about.name) {
             Button("Rename", systemImage: "pencil", action: rename)
             Button("History and ideas", systemImage: Panel.history.symbol) { app.panel = .history }
             Button("Project settings", systemImage: "gearshape", action: showSettings)
             Menu("Share", systemImage: "square.and.arrow.up") {
                 Button("For 3D printing (3MF)") { export(.threeMf) }
                 Button("For most other apps (STL)") { export(.stl) }
-                if document.project.isExact { Button("For other CAD programs (STEP)") { export(.step) } }
+                if document.about.isExact { Button("For other CAD programs (STEP)") { export(.step) } }
                 Button("For Apple’s viewers and AR (USDZ)") { export(.usdz) }
                 Button("For drawing and animation (OBJ)") { export(.obj) }
             }
-            .disabled(document.scene == nil || isBusy)
+            .disabled(!document.hasModel || document.isBuilding || isBusy)
         }
     }
 }

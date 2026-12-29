@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 /// A part of an answer that has a bubble of its own: a heading and what stands under it. Most answers are one group with
 /// no heading.
@@ -59,7 +60,22 @@ nonisolated struct SaidTable {
 
 nonisolated extension SaidGroup {
     /// The system reads the Markdown (tables and lines through words included), and this puts its blocks into bubbles.
+    ///
+    /// What was read is kept for a while, because a view asks again each time it is laid out.
     static func all(in words: String) -> [SaidGroup] {
+        if let known = known.withLock({ $0[words] }) { return known }
+        let groups = read(words)
+        known.withLock {
+            // About half a megabyte with what is made of it, and most of it from answers that are long gone.
+            if $0.count >= 64 || $0.keys.reduce(words.utf8.count, { $0 + $1.utf8.count }) > 131_072 { $0.removeAll() }
+            $0[words] = groups
+        }
+        return groups
+    }
+
+    private static let known = Mutex<[String: [SaidGroup]]>([:])
+
+    private static func read(_ words: String) -> [SaidGroup] {
         // NATIVE: Foundation's reader of Markdown.
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .full, failurePolicy: .returnPartiallyParsedIfPossible)
         guard let said = try? AttributedString(markdown: SaidReader.prepared(words), options: options) else {

@@ -34,7 +34,14 @@ enum DemoCheck {
                 print("analysis: picture: \(picture.caption)") // lint: allow read by CI
                 try Data(contentsOf: picture.file).write(to: .documentsDirectory.appending(path: "\(view)-\(picture.id + 1).jpg"))
             }
-            if view == "analysis-slideshow", let last = desk.pictures.last { await app.show(desk.pictures.map(\.file), from: last.file) }
+            guard view == "analysis-slideshow", let last = desk.pictures.last else { break }
+            // The results have to be up before anything can open over them.
+            try await Task.sleep(for: .seconds(2))
+            await app.show(desk.pictures.map(\.file), from: last.file)
+            try await DemoTrial.until { AppModel.slideshow != nil }
+            try await Task.sleep(for: .seconds(3))
+            guard let show = AppModel.slideshow else { break }
+            print("analysis: shown \(show.currentPreviewItemIndex + 1) of \(show.numberOfPreviewItems(in: show))") // lint: allow read by CI
         case "analysis-again": try await again(document)
         default: break
         }

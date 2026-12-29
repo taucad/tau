@@ -337,11 +337,12 @@ said() {
       ;;
     # Each result on the model, then in cuts.
     analysis-results)
-      grep '^analysis: ' "$log" || true
+      grep -E '^(analysis|check): ' "$log" || true
       cp "$(xcrun simctl get_app_container "$device" "$bundle" data)"/Documents/analysis-results-*.jpg "$out/" || return 1
       (("$(grep -c '^analysis: picture: ' "$log")" == 3)) \
         && grep -Fxq 'analysis: picture: Stress with 300 N on the front of the shelf. The most is 11.5 MPa. Bending is drawn 200 times larger.' "$log"
       ;;
+    analysis-slideshow) grep -Fxq 'analysis: shown 3 of 3' "$log" ;;
     analysis-again)
       grep '^analysis: ' "$log" || true
       grep -Eq '^analysis: 12 checks, memory flat: true' "$log" \

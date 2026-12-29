@@ -223,6 +223,7 @@ In Rev0:
 - A tap on a part in the list shows it alone, as large as fits, and "Show whole model" leads back, as does a second tap on the row. While a panel is open that is a small button at its top right. When the panel closes it grows into one with words over the bar, and it shrinks back when a panel opens. The rest fades and nothing jumps. A tap in the model only selects.
 - A tap in the model selects as the finger leaves, and never waits to see if a second one follows. Two taps show the whole model and leave what was selected before.
 - A part that is there several times is one row with its number at the end, as in "Bolt × 8". A tap shows all of them, and the arrow beside the number lists each. A new list of things that repeat does the same.
+- The weight of the whole stands above the parts, and that of each under its name with its material. What is missing from a sum, or assumed, is said in the line below it and in the number itself: "at least 220 g", "about 220 g" (D338).
 - A model written as steps shows its parts above the steps if it has any of them more than once. The heading hides them, so that the steps are never far.
 
 ### Windows of every shape
@@ -313,7 +314,7 @@ In Rev0:
 - Pictures that were sent stand over the words of their message, large when there are few.
 - What the assistant saw stands in one row that moves under a finger: under the last of the steps that follow one another, and while it works under all of them, with the newest in sight. The next picture is always cut at the edge.
 - A tap on any picture shows it as large as the screen, with the others of its message or work a swipe away (`Slideshow`). This also goes for a message that is still being written, where a picture that was drawn on is changed in its place. The system's viewer zooms, shares and draws on it. What was drawn on goes into the message that is written next, and the original stays as it was. A long hold on what the assistant saw shows the model as it was then.
-- On the way up "Previous message" leads to the start of the message above. On the way down it is gone.
+- On the way up "Previous message" leads to the start of the message above. On the way down it is gone. New words never move a conversation under somebody who reads further up; only one that stands at its end follows them.
 - Answers are read as Markdown by the system, and `SaidWords` draws all that a model commonly writes: tables, lists in lists, numbers, boxes to tick, quotes, code, lines across, links and words that are struck out. No sign of it is ever seen, also while the answer is still coming in (D235).
 - [A table](#where-things-stand) keeps its short columns whole and breaks the lines of the long ones. One that is still too wide moves under a finger, to the edge of its bubble. VoiceOver hears a row at a time, each value with the name of its column.
 - What is written in one session and not sent waits there while the person looks at another.

@@ -1,0 +1,49 @@
+#usda 1.0
+(
+    defaultPrim = "PhoneStand"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+# A real phone on a printed stand. Nothing holds it but its weight and friction.
+
+def Xform "PhoneStand" (
+    kind = "assembly"
+)
+{
+    def Scope "Looks"
+    {
+        def Material "PLA" (
+            prepend references = @./surfaces/materials.usda@</Materials/PLA>
+        )
+        {
+        }
+    }
+
+    def Xform "Stand" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI", "MaterialBindingAPI"]
+        prepend payload = @./stand.scad@
+    )
+    {
+        rel material:binding = </PhoneStand/Looks/PLA>
+    }
+
+    def Xform "Phone" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI"]
+    )
+    {
+        # Weighed as a whole, in kilograms.
+        float physics:mass = 0.206
+        double3 xformOp:translate = (0, 0, 78)
+        double3 xformOp:rotateXYZ = (70, 0, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+
+        def Xform "Shape" (
+            prepend apiSchemas = ["PhysicsCollisionAPI", "PhysicsMeshCollisionAPI"]
+            prepend payload = @./phone/phone-6-1.scad@
+        )
+        {
+            uniform token physics:approximation = "convexHull"
+        }
+    }
+}

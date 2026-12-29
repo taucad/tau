@@ -48,6 +48,8 @@ enum AgentTool: String, CaseIterable {
     case setAppearance = "set_appearance"
     case setChoices = "set_choices"
     case setInstructions = "set_instructions"
+    case writeReport = "write_report"
+    case shareReport = "share_report"
     /// For models on the device only: see `definitions(for:document:)`.
     case writeFeatures = "write_features"
 
@@ -74,6 +76,8 @@ enum AgentTool: String, CaseIterable {
         case .setAppearance: "Changing the appearance"
         case .setChoices: "Changing how it works"
         case .setInstructions: "Writing that down"
+        case .writeReport: "Writing a report"
+        case .shareReport: "Changing who can see the report"
         }
     }
 
@@ -92,14 +96,16 @@ enum AgentTool: String, CaseIterable {
         case .lookUpLibrary: "Read how to use a module or function of the BOSL2 library, or find the ones that fit a word or two, such as “gear” or “threaded rod”. It works at once and changes nothing."
         case .setParameters: "Set values of the open model's existing parameters, exactly as if the person had moved the sliders. Prefer it whenever a parameter already covers the request."
         case .readModel: "Read the open model's current text, parameter values and build result, or one file of an assembly."
-        case .measureModel: "Measure the open model as it is now: its size, how many separate objects it is, whether it stands, and every fault the app finds. Name a part for the size and place of that part too. It is exact where a picture is not, and changes nothing."
+        case .measureModel: "Measure the open model as it is now: its size, how many separate objects it is, whether it stands, what it and each part weigh where they say what they are made of, and every fault the app finds. Name a part for the size and place of that part too. It is exact where a picture is not, and changes nothing."
         case .lookAtModel: "See the open model from another side, close up on one part, or cut open. Use it for what the picture you already have cannot show: a hidden side, a small feature, a wall or hollow inside."
         case .history: "The steps of the open model and its ideas. An idea is a copy under a name of its own, in which you change what you like while the model it was started from stays as it is. Start one for each when the person wants several versions to compare or wants to try something, and otherwise change the model itself. What you do next lands in the idea you are in, which is also what the person sees, so say in your answer which one that is. Use an idea or put one away only when the person chose. `list` says what there is and changes nothing. To take back the last change, list the steps and go back to the one before it."
         case .undo: "Take back the last change to the model that you made yourself. It is refused when somebody has changed the same since."
-        case .show: "Take the person to a view: the model, its parameters, its parts, the conversation, the room (augmented reality), the list of their projects, the app's settings or the settings of the open project."
+        case .show: "Take the person to a view: the model, its parameters, its parts, the conversation, the room (augmented reality), the list of their projects, the app's settings, the settings of the open project or its reports."
         case .setAppearance: "Make the app light, dark, or follow the phone."
         case .setChoices: "Change how the app works, only when the person asks for it: the kernel new models are made with, what models are designed for (in the open project, or in every new one when none is open), the model that answers from their next request on and how hard it thinks (in the open project, or in every project when none is open), and whether the viewer draws lines on the model's edges and a grid under it."
         case .setInstructions: "Write down what the person wants you to keep in mind from now on, only when they ask you to remember something or to always do it. It replaces the instructions for that place, which you have been given if there are any, so repeat what should stay. An empty text clears them."
+        case .writeReport: "Write findings down as a report that stays in the project: a page with pictures that the person can go through, and a PDF to keep, print or hand to a shop. Use it when they ask for a report, a summary to keep, instructions for making something, or drawings and data for somebody else. Measure and look first, so that every number in it is one you were told, with its unit, and say what was not checked. The app takes the pictures from the model as it is now, makes the files, lays the pages out and never cuts a line, a table row or a picture. In your answer name the report as a link, [its title](#report/its-name), which opens it."
+        case .shareReport: "Let anyone who has the link see a report as it is now, or take the link back for good. A report is private until then. Only when the person asks for a link or wants others to see it, never by yourself. The result has the link; give it to them as it is."
         case .writeFeatures: "Make or remake the whole model from a list of solids and cuts, and build it. The result reports its size and problems."
         }
     }
@@ -205,6 +211,26 @@ enum AgentTool: String, CaseIterable {
                 "place": ["type": "string", "enum": ["project", "everywhere"], "description": "Only the open project, or every project."],
                 "text": ["type": "string", "description": "All of the instructions, in the person's words."],
             ], required: ["place", "text"])
+        case .writeReport:
+            let views = JSONValue.array(ViewDirection.allCases.map { .string($0.rawValue) })
+            let picture = object([
+                "name": ["type": "string", "description": "Such as front or lid-inside: letters, digits and -. In the words it stands as name.jpg."],
+                "from": ["type": "string", "enum": views],
+                "part": ["type": "string", "description": "A part's name, for a close-up with everything else faded. Leave out for the whole model."],
+                "caption": ["type": "string", "description": "One short sentence on what it shows."],
+            ], required: ["name", "from", "caption"])
+            return object([
+                "title": ["type": "string", "description": "A short title in sentence case, in the person's language."],
+                "words": ["type": "string", "description": "The report in Markdown without its title: headings with ##, short paragraphs, lists, and tables for sizes, materials and results. Begin with what matters most. A picture stands on a line of its own as ![caption](name.jpg), next to what it shows. One that you leave out here goes to the end."],
+                "pictures": ["type": "array", "items": picture, "maxItems": .number(Double(AppModel.mostReportPictures))],
+                "files": ["type": "array", "items": ["type": "string", "enum": .array(ExportFormat.named.keys.sorted().map { .string($0) })], "description": "The model as files to hand over: step for machining when the model is exact, 3mf or stl for printing."],
+                "report": ["type": "string", "description": "The name of a report that is there, to write it again. Leave out for a new one."],
+            ], required: ["title", "words", "pictures"])
+        case .shareReport:
+            return object([
+                "report": ["type": "string", "description": "The report's name."],
+                "shared": ["type": "boolean", "description": "true for a link that anyone can open, false to take it back."],
+            ], required: ["report", "shared"])
         case .readModel:
             return object(["file": ["type": "string", "description": "The path of one file of an assembly, for its text alone."]], required: [])
         case .history:
@@ -396,6 +422,8 @@ extension AppModel {
             case .failure(let refusal): return .failure(refusal.words)
             }
             var result = await report(on: document, work: &work, withSource: false)
+            await document.weigh()
+            if let weighing = document.weighing { result.text += "\n\(weighing.report)" }
             if let part {
                 let size = zip(part.min, part.max).map { writtenNumber(number: $1 - $0) }.joined(separator: " × ")
                 let words = "\nThe part \(part.name) is \(size) mm, with its lowest corner at (\(part.min.map(writtenNumber).joined(separator: ", ")))."
@@ -412,6 +440,8 @@ extension AppModel {
             }
             return await look(at: document, from: direction, part: part, expecting: input["expecting"]?.string ?? "")
                 ?? .failure("There is nothing to look at yet.")
+        case .writeReport: return await writeReport(input, in: document, work: work)
+        case .shareReport: return await shareReport(input, in: document)
         case .placeBeside: return await place(input, in: document, work: &work)
         case .changeThing: return await changeThing(input, in: document, work: &work)
         case .history: return await goThroughHistory(input, in: document, work: &work)
@@ -770,10 +800,10 @@ extension AppModel {
         return result
     }
 
-    private struct NotWritten: Error { var words: String }
+    struct NotWritten: Error { var words: String }
 
     /// The part a tool names, as it is measured now. `nil` when it names none.
-    private func inspected(_ name: String?, of document: ModelDocument) async -> Result<InspectedPart?, NotWritten> {
+    func inspected(_ name: String?, of document: ModelDocument) async -> Result<InspectedPart?, NotWritten> {
         guard let name, !name.isEmpty else { return .success(nil) }
         await document.atRest()
         let parts = (try? await document.engine.inspect(source: document.source, overrides: document.overrideList, expected: nil))?.parts ?? []

@@ -17,6 +17,8 @@
 mod analysis;
 #[path = "../../src/cubes.rs"]
 mod cubes;
+#[path = "../../src/electric/rules.rs"]
+mod electric;
 #[path = "../../src/lines.rs"]
 mod lines;
 #[path = "../../src/materials/mod.rs"]
@@ -53,6 +55,7 @@ mod credit;
 mod cubes_proofs;
 mod design;
 mod dictate;
+mod electric_proofs;
 mod follow;
 mod gather;
 mod github;
@@ -72,6 +75,7 @@ mod merging;
 mod notice;
 mod offer;
 mod opens;
+mod pages;
 mod partners;
 mod physics;
 mod question;
@@ -79,6 +83,7 @@ mod model_memory;
 mod placing;
 mod recall;
 mod refusal;
+mod report;
 mod remember;
 mod replay;
 mod reuse_proofs;
@@ -105,6 +110,7 @@ mod trial;
 mod turns;
 mod verdict_proofs;
 mod visit;
+mod weight;
 mod wire;
 
 fn any_below(limit: usize) -> usize {

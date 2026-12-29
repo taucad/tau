@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Reads each file of core/examples/world, runs it in MuJoCo and compares what it does with a formula.
 
-    pip install mujoco==4.2.0
+Also looks at what is shared: the one file for MuJoCo has to be the same model, and in the USDZ both sides of every joint
+have to be at one place, as OpenUSD's own reader sees them.
+
+    pip install mujoco==4.2.0 usd-core
     scripts/world.py            every file
     scripts/world.py hinge      one of them
 """
@@ -14,10 +17,15 @@ import warnings
 
 import mujoco
 import numpy
+from pxr import Gf, Usd, UsdGeom, UsdPhysics
 
 core = pathlib.Path(__file__).resolve().parent.parent / "core"
 folder = core / "examples/world"
 G = 9.81
+
+
+# What the reader has to say about a file, and says about no other.
+TOLD = {"pinned": "it is drawn into /World/Block and has no joint"}
 
 
 class Run:
@@ -49,9 +57,16 @@ def fall(run):
     block = run.data.body("/World/Block")
     run.go(0.1105, lambda: speeds.append(-block.cvel[5]))
     yield "speed as it lands, m/s", max(speeds), math.sqrt(2 * G * 0.06), 0.02
+    # How high it gets depends on where in a step it lands, so this is the mean over a few drops.
     heights = []
-    run.go(0.2, lambda: heights.append(run.at("Block")[2] - 10))
-    yield "height of the bounce, mm", max(heights), 60 * 0.5**2, 1.5
+    for more in numpy.linspace(0, 0.003, 24):
+        mujoco.mj_resetData(run.model, run.data)
+        run.data.qpos[2] += more
+        run.go(0.1155)
+        top = [0]
+        run.go(0.12, lambda: top.append(run.at("Block")[2] - 10))
+        heights.append(max(top) / (1 + more / 0.06))
+    yield "height of the bounce, mm", numpy.mean(heights), 60 * 0.5**2, 2
     run.go(1)
     yield "height at rest, mm", run.at("Block")[2], 10, 0.05
     yield "weight, g", run.model.body("/World/Block").mass[0] * 1e3, 188.4, 0.01
@@ -89,10 +104,30 @@ def ball(run):
 
 
 def fixed(run):
-    before = run.at("Far") - run.at("Near")
+    apart = lambda: run.data.body("/World/Near").xmat.reshape(3, 3).T @ (run.at("Far") - run.at("Near"))
+    before = apart()
     run.go(2)
     yield "drop of the far block, mm", 30 - run.at("Far")[2], 0, 0.1
-    yield "shift between the two, mm", numpy.linalg.norm(run.at("Far") - run.at("Near") - before), 0, 0.001
+    yield "shift between the two, mm", numpy.linalg.norm(apart() - before), 0, 0.001
+
+
+def pinned(run):
+    before = run.at("Pin") - run.at("Block")
+    yield "ways the pin can move against the block", run.model.body("/World/Pin").dofnum[0], 0, 0
+    yield "ways the rider can move", run.model.body("/World/Rider").dofnum[0], 6, 0
+    run.go(2)
+    yield "drop, mm", -run.at("Block")[2], 30, 1
+    turned = run.data.body("/World/Block").xmat.reshape(3, 3) @ before
+    yield "shift of the pin, mm", numpy.linalg.norm(run.at("Pin") - run.at("Block") - turned), 0, 0.001
+
+
+def rests(run):
+    yield "weight, g", run.model.body("/World/Block").mass[0] * 1e3, 374.4, 0.01
+    run.go(6)
+    fastest = [0]
+    run.go(2, lambda: fastest.append(abs(run.data.qvel).max()))
+    yield "height at rest, mm", run.at("Block")[2], -30, 0.1
+    yield "greatest speed at rest", max(fastest), 0, 1e-4
 
 
 def distance(run):
@@ -119,6 +154,14 @@ def loop(run):
     yield "length of the closing hinge, mm", numpy.linalg.norm(run.at("Right") - run.at("Left")), 100, 0.1
 
 
+def pins(run):
+    run.go(2)
+    yield "lean of the first, degrees", run.degrees("A"), 0, 0.1
+    # The hinge is held in two points of its axis.
+    force = run.data.efc_force[:3] + run.data.efc_force[3:6]
+    yield "force in the closing hinge, N", numpy.linalg.norm(force), 1.5 * 0.0785 * G, 0.01
+
+
 def breaks(run):
     run.go(1)
     yield "constraints that hold it", run.model.neq, 1, 0
@@ -142,7 +185,7 @@ def slope(run):
 def mass(run):
     body = run.model.body("/World/Body")
     yield "weight, g", body.mass[0] * 1e3, 250, 0.001
-    yield "centre, mm", body.ipos[2] * 1e3, 10, 0.001
+    yield "centre, mm", run.data.body("/World/Body").xipos[2] * 1e3, 10, 0.001
     turned = numpy.zeros(9)
     mujoco.mju_quat2Mat(turned, body.iquat)
     whole = turned.reshape(3, 3) @ numpy.diag(body.inertia) @ turned.reshape(3, 3).T * 1e6
@@ -160,6 +203,99 @@ def units(run):
     yield "angle of the hinge, degrees", run.degrees("Hinge"), math.degrees(lean), 0.1
     yield "height of the bar's middle, mm", run.at("Bar")[2], -100 * math.sin(lean), 0.1
     yield "speed of the block, m/s", run.data.body("/World/Block").cvel[5], -0.05**3 * 7850 * G / 20, 0.001
+
+
+def pulled(run, name, amount, seconds=1.0):
+    """Pulls slowly up to an amount and stays there."""
+    start, before = run.data.time, run.data.actuator(f"/World/{name}").ctrl[0]
+
+    def more():
+        share = min(1, (run.data.time - start) / seconds)
+        run.data.actuator(f"/World/{name}").ctrl[0] = before + (amount - before) * share
+
+    run.go(1.5 * seconds, more)
+
+
+def tackle(run):
+    run.data.actuator("/World/Hand").ctrl[0] = 1.2 * G / 2
+    run.go(0.1)
+    yield "speed of the load, m/s", run.joint("Lifts").qvel[0], 0.2 * G * 0.1, 0.002
+    yield "speed of the one, m/s", run.joint("OneFalls").qvel[0], -0.4 * G * 0.1, 0.005
+    yield "speed of the two, m/s", run.joint("TwoFalls").qvel[0], 0.2 * G * 0.1, 0.005
+
+
+def bollard(run):
+    run.go(0.3)
+    more = math.exp(0.3 * math.pi)
+    yield "way of the 2 kg, mm", run.joint("HoldsHeavyFalls").qpos[0] * 1e3, 0, 0.2
+    yield "speed of the 3 kg, m/s", run.joint("SlipsHeavyFalls").qvel[0], -G * (3 - more) / (3 + more) * 0.3, 0.01
+
+
+def bent(run):
+    for name, amount in (("Block", 6), ("Flap", 0.3), ("Weight", -8)):
+        pulled(run, f"Pulls{name}", amount, 0.2)
+        pulled(run, f"Pulls{name}", 0, 0.2)
+    run.go(1)
+    yield "what stays of 12 mm, with 4 to give, mm", run.joint("Slides").qpos[0] * 1e3, 8, 0.1
+    yield "what stays of 30°, with 10 to give, degrees", run.degrees("Turns"), 20, 0.5
+    yield "what stays of 12 mm of string, with 5 to give and a weight on it, mm", run.joint("Falls").qpos[0] * 1e3, -7 - 0.1 * G, 0.1
+
+
+def winds(run):
+    pulled(run, "Hand", 2)
+    yield "angle of the drum, degrees", run.degrees("Turns"), 2 * 0.015 / 0.002, 0.02
+    yield "way of the slider, mm", run.joint("Slides").qpos[0] * 1e3, -2, 0.01
+
+
+def muscle(run):
+    yield "pull at rest, N", -run.data.actuator_force[0], 0, 0.1
+    pulled(run, "Biceps", 1)
+    yield "pull, N", -run.data.actuator_force[0], 50, 0.2
+
+
+def sticks(run):
+    run.go(0.3)
+    yield "way of the light one, mm", run.at("Light")[2] + 9.99, 0, 0.1
+    yield "the heavy one is gone", float(run.at("Heavy")[2] < -100), 1, 0
+    # Then a slowly growing pull, on top of its weight.
+    pull = 0
+    ball = run.model.body("/World/Light").id
+    while run.at("Light")[2] > -11 and pull < 10:
+        pull += 0.02
+        run.data.xfrc_applied[ball][2] = -pull
+        run.go(0.01)
+    yield "force that pulls the light one off, N", pull + 0.2 * G, 5, 0.5
+
+
+def shared(out):
+    """What is wrong with the files for other people."""
+    one, other = (mujoco.MjModel.from_xml_path(str(out / name)) for name in ("model.xml", "shared.xml"))
+    if (one.nq, one.ngeom, one.nmeshvert, one.nu) != (other.nq, other.ngeom, other.nmeshvert, other.nu):
+        yield "shared.xml is another model"
+    if not numpy.allclose(one.body_mass, other.body_mass) or not numpy.allclose(one.geom_pos, other.geom_pos, atol=1e-7):
+        yield "shared.xml weighs something else"
+    stage = Usd.Stage.Open(str(out / "shared.usdz"))
+    places = UsdGeom.XformCache()
+    for prim in stage.Traverse():
+        joint = UsdPhysics.Joint(prim)
+        if not joint or prim.IsA(UsdPhysics.DistanceJoint):
+            continue
+        sides = []
+        for body, at, turn in (
+            (joint.GetBody0Rel(), joint.GetLocalPos0Attr(), joint.GetLocalRot0Attr()),
+            (joint.GetBody1Rel(), joint.GetLocalPos1Attr(), joint.GetLocalRot1Attr()),
+        ):
+            on = body.GetTargets()
+            place = places.GetLocalToWorldTransform(stage.GetPrimAtPath(on[0])) if on else Gf.Matrix4d(1)
+            name = prim.GetAttribute("physics:axis").Get() or "X"
+            way = Gf.Rotation(Gf.Quatd(turn.Get())).TransformDir(Gf.Vec3d(*(float(name == axis) for axis in "XYZ")))
+            sides.append((place.Transform(Gf.Vec3d(at.Get())), place.TransformDir(way).GetNormalized()))
+        (at, way), (there, other_way) = sides
+        apart = there - at
+        if prim.IsA(UsdPhysics.PrismaticJoint):
+            apart -= way * (apart * way)
+        if apart.GetLength() * UsdGeom.GetStageMetersPerUnit(stage) > 1e-6 or way * other_way < 0.99999:
+            yield f"in shared.usdz the two sides of {prim.GetName()} are not at one place"
 
 
 def main():
@@ -187,7 +323,12 @@ def main():
                 is_right = band < 0 or abs(found - wanted) <= band
                 failed |= not is_right
                 print(f"  {'' if is_right else 'WRONG  '}{what}: {found:.4g}, and by the formula {wanted:.4g}")
-            for problem in problems + said + [str(entry.message) for entry in heard]:
+            told = TOLD.get(name)
+            if told and not any(told in problem for problem in problems):
+                failed = True
+                print(f"  WRONG  nothing said that {told}")
+            problems = [problem for problem in problems if not (told and told in problem)]
+            for problem in problems + list(shared(pathlib.Path(out))) + said + [str(entry.message) for entry in heard]:
                 failed = True
                 print(f"  WRONG  {problem}")
     sys.exit(failed)

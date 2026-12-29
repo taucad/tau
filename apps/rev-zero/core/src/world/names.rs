@@ -15,6 +15,8 @@ pub const KINEMATIC: &str = "physics:kinematicEnabled";
 
 pub const MASS: &str = "physics:mass";
 pub const DENSITY: &str = "physics:density";
+/// The row of `materials` that a material is.
+pub const MATERIAL: &str = "tau:material:id";
 pub const CENTER: &str = "physics:centerOfMass";
 pub const INERTIA: &str = "physics:diagonalInertia";
 pub const INERTIA_AXES: &str = "physics:principalAxes";
@@ -58,6 +60,8 @@ pub const POSITION: &str = "tau:joint:position";
 pub const FOLLOWS: &str = "tau:joint:follows";
 /// How far this joint goes for each step of the one it follows.
 pub const RATIO: &str = "tau:joint:ratio";
+/// It follows only because a loop of joints makes it so. The sliders need to know, and the solver finds it out by itself.
+pub const BY_LOOP: &str = "tau:joint:byLoop";
 
 /// The drives of a joint that turns and of one that slides.
 pub const ANGULAR: Drive = Drive {
@@ -78,6 +82,55 @@ pub const LINEAR: Drive = Drive {
 };
 /// How far a drive goes before it keeps a set, in the joint's units.
 pub const DRIVE_YIELD: &str = "tau:drive:yield";
+
+/// Its points are prims with this, and what it runs over is a sphere or a cylinder.
+pub const TENDON: &str = "MjcTendon";
+pub const POINT: &str = "MjcSiteAPI";
+pub const TENDON_KIND: &str = "mjc:type";
+pub const PATH: &str = "mjc:path";
+/// The order in which it goes through the prims of its path, if it is not theirs.
+pub const PATH_ORDER: &str = "mjc:path:indices";
+/// Which piece of the tendon each step is on, and what the length of each piece is divided by.
+pub const PATH_PIECES: &str = "mjc:path:segments";
+pub const PATH_DIVISORS: &str = "mjc:path:divisors";
+/// For a tendon that joints wind up: the file's unit of length to a radian, or to a unit where they slide.
+pub const PATH_WINDS: &str = "mjc:path:coef";
+/// A point on the side that a tendon passes a round thing on, and for each prim of the path which of them it takes.
+pub const SIDE_POINTS: &str = "mjc:sideSites";
+pub const SIDE_ORDER: &str = "mjc:sideSites:indices";
+pub const LIMITED: &str = "mjc:limited";
+pub const LENGTHS: [&str; 2] = ["mjc:range:min", "mjc:range:max"];
+pub const REST_LENGTH: &str = "mjc:springlength";
+/// MuJoCo's names know nothing of the file's units, so their forces are in newtons: here N/m, N·s/m and N.
+pub const TENDON_STIFFNESS: &str = "mjc:stiffness";
+pub const TENDON_DAMPING: &str = "mjc:damping";
+pub const TENDON_FRICTION: &str = "mjc:frictionloss";
+/// The file's unit of length squared.
+pub const TENDON_AREA: &str = "tau:tendon:area";
+/// One for all its bends, or one for each step of its path.
+pub const BEND_FRICTION: &str = "tau:tendon:bendFriction";
+/// How far it is stretched before it stays longer, in the file's unit of length.
+pub const TENDON_YIELD: &str = "tau:tendon:yield";
+
+/// Newtons, or newton metres on a joint that turns. For a muscle, from 0 to 1.
+pub const PULL: &str = "MjcActuator";
+pub const PULL_ON: &str = "mjc:target";
+pub const PULL_GEAR: &str = "mjc:gear";
+pub const PULL_LIMITED: &str = "mjc:ctrlLimited";
+pub const PULL_RANGE: [&str; 2] = ["mjc:ctrlRange:min", "mjc:ctrlRange:max"];
+pub const PULL_FORCE_LIMITED: &str = "mjc:forceLimited";
+pub const PULL_FORCE: [&str; 2] = ["mjc:forceRange:min", "mjc:forceRange:max"];
+/// How it works: over time, with what it is told and with where it is.
+pub const PULL_KINDS: [&str; 3] = ["mjc:dynType", "mjc:gainType", "mjc:biasType"];
+pub const PULL_TIMING: &str = "mjc:dynPrm";
+pub const PULL_GAIN: &str = "mjc:gainPrm";
+pub const PULL_LENGTHS: [&str; 2] = ["mjc:lengthRange:min", "mjc:lengthRange:max"];
+
+/// How hard each place where a body touches something can be pulled before it lets go, as a force in the file's units.
+pub const STICKINESS: &str = "tau:body:stickiness";
+
+/// MuJoCo's way to let a joint follow another. Ours is [`FOLLOWS`].
+pub const JOINT_EQUALITY: &str = "MjcEqualityJointAPI";
 
 pub const FRICTION: &str = "physics:dynamicFriction";
 pub const STATIC_FRICTION: &str = "physics:staticFriction";

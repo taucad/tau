@@ -58,10 +58,13 @@ mod scene_log;
 pub mod scene_view;
 mod shared;
 mod signing;
+pub mod solids;
 mod source;
 mod spoken;
 mod store;
 mod study;
+#[cfg(feature = "physics")]
+mod trial_host;
 mod usd;
 mod version;
 pub mod world;
@@ -99,6 +102,8 @@ pub use source::{Parameter, ParameterChoice, ParameterControl, ParameterOverride
 pub use spoken::*;
 pub use study::*;
 pub use repository::*;
+#[cfg(feature = "physics")]
+pub use trial_host::*;
 pub use version::*;
 
 uniffi::setup_scaffolding!();

@@ -1,0 +1,15 @@
+{
+  "study": 1,
+  "name": "Holds a full shelf – 12 books",
+  "of": "bracket",
+  "kind": "strength",
+  "held": [{ "how": "fixed", "on": "wall" }],
+  "loads": {
+    "books": { "what": "push", "on": { "side": "top" }, "amount": [0, 0, -294.3] },
+    "itself": { "what": "gravity", "amount": [0, 0, -9.81] }
+  },
+  "mixes": { "full": { "books": 1, "itself": 1 }, "empty": { "itself": 1 } },
+  "own": { "slope": { "unit": "mm", "from": "studies/shelf.ts" } },
+  "expect": { "safety": { "above": 2 }, "bend": { "below": 0.5 }, "slope": { "below": 0.2 } },
+  "pictures": ["stress", "bend"]
+}

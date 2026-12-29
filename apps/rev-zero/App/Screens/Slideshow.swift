@@ -1,5 +1,5 @@
 import QuickLook
-import UIKit
+import SwiftUI
 
 /// Pictures as large as the screen, one a swipe away from the next. The system's viewer zooms, shares and draws on them.
 // NATIVE: QLPreviewController. SwiftUI's `quickLookPreview` does not say when a picture was drawn on, and goes with the
@@ -9,6 +9,7 @@ final class Slideshow: QLPreviewController, QLPreviewControllerDataSource, QLPre
     private let onClose: ([URL]) -> Void
     /// Those that the person drew on.
     private(set) var marked: Set<Int> = []
+    private var isClosed = false
 
     /// `files` are copies, because what is drawn on them is written into them.
     init(files: [URL], start: Int, onClose: @escaping ([URL]) -> Void) {
@@ -28,29 +29,45 @@ final class Slideshow: QLPreviewController, QLPreviewControllerDataSource, QLPre
     /// The slide itself changes, so that what is shared from it has the marks.
     func previewController(_ controller: QLPreviewController, editingModeFor previewItem: any QLPreviewItem) -> QLPreviewItemEditingMode { .updateContents }
 
-    func previewController(_ controller: QLPreviewController, didUpdateContentsOf previewItem: any QLPreviewItem) {
-        guard let name = previewItem.previewItemURL?.lastPathComponent, let place = files.firstIndex(where: { $0.lastPathComponent == name }) else { return }
-        marked.insert(place)
+    /// The system says so from a thread of its own.
+    nonisolated func previewController(_ controller: QLPreviewController, didUpdateContentsOf previewItem: any QLPreviewItem) {
+        guard let name = (previewItem as? NSURL)?.lastPathComponent else { return }
+        Task { @MainActor in self.mark(name) }
+    }
+
+    private func mark(_ name: String) {
+        guard let place = files.firstIndex(where: { $0.lastPathComponent == name }) else { return }
+        // A drawing can be written after the viewer has gone.
+        if isClosed { onClose([files[place]]) } else { marked.insert(place) }
     }
 
     func previewControllerDidDismiss(_ controller: QLPreviewController) {
         // Handed over once, however often the system says so.
-        defer { marked = [] }
+        defer { (marked, isClosed) = ([], true) }
         onClose(marked.sorted().map { files[$0] })
     }
 
     /// The copies have the project's name, which is what the viewer shows and what a shared picture is called. Those of the
     /// last time make room.
     @concurrent nonisolated static func copies(of pictures: [URL], named name: String) async throws -> [URL] {
+        let copies = try places(for: pictures.count, named: name)
+        for (picture, copy) in zip(pictures, copies) { try FileManager.default.copyItem(at: picture, to: copy) }
+        return copies
+    }
+
+    /// The same for pictures that are not sent yet, which have no files.
+    @concurrent nonisolated static func copies(of pictures: [Attachment], named name: String) async throws -> [URL] {
+        let copies = try places(for: pictures.count, named: name)
+        for (picture, copy) in zip(pictures, copies) { try picture.data.write(to: copy) }
+        return copies
+    }
+
+    private nonisolated static func places(for count: Int, named name: String) throws -> [URL] {
         let files = FileManager.default
         let folder = URL.temporaryDirectory.appending(path: "Slideshow", directoryHint: .isDirectory)
         try? files.removeItem(at: folder)
         try files.createDirectory(at: folder, withIntermediateDirectories: true)
-        return try pictures.enumerated().map { place, picture in
-            let copy = folder.appending(path: pictures.count == 1 ? "\(name).jpg" : "\(name) \(place + 1).jpg")
-            try files.copyItem(at: picture, to: copy)
-            return copy
-        }
+        return (1...max(1, count)).map { folder.appending(path: count == 1 ? "\(name).jpg" : "\(name) \($0).jpg") }
     }
 
     @concurrent nonisolated static func attachment(of file: URL) async -> Attachment? {
@@ -63,14 +80,41 @@ extension AppModel {
     /// Show pictures of the open project as large as the screen, from the one that was tapped. Old ones may be gone.
     func show(_ pictures: [URL], from first: URL) async {
         let there = await store.there(pictures)
-        guard let start = there.firstIndex(of: first), let name = document?.about.name, let screen = Self.front, !(screen is Slideshow) else { return }
+        guard let start = there.firstIndex(of: first), let name = document?.about.name else { return }
+        await present(from: start) { try await Slideshow.copies(of: there, named: ExportedFile.safe(name)) } onClose: { [weak self] marked, _ in
+            await self?.attach(marked)
+        }
+    }
+
+    /// Show the pictures of a message that is still being written, from the one that was tapped. One that the person draws
+    /// on is changed where it stands, because nothing has been sent that has to stay as it was.
+    func show(_ pictures: Binding<[Attachment]>, from first: Attachment) async {
+        var shown = pictures.wrappedValue
+        guard let start = shown.firstIndex(of: first) else { return }
+        let name = document.map { ExportedFile.safe($0.about.name) } ?? "Picture"
+        await present(from: start) { [shown] in try await Slideshow.copies(of: shown, named: name) } onClose: { [weak self] marked, copies in
+            for file in marked {
+                guard let place = copies.firstIndex(of: file) else { continue }
+                guard let changed = await Slideshow.attachment(of: file) else {
+                    self?.problem = "A picture you drew on could not be read."
+                    continue
+                }
+                if let now = pictures.wrappedValue.firstIndex(of: shown[place]) { pictures.wrappedValue[now] = changed }
+                shown[place] = changed
+            }
+        }
+    }
+
+    /// `onClose` gets those that were drawn on, and all.
+    private func present(from start: Int, making: () async throws -> [URL], onClose: @escaping ([URL], [URL]) async -> Void) async {
+        guard let screen = Self.front, !(screen is Slideshow) else { return }
         do {
-            let copies = try await Slideshow.copies(of: there, named: ExportedFile.safe(name))
+            let copies = try await making()
             // A second tap may have been faster.
             guard let screen = Self.front, !(screen is Slideshow) else { return }
-            screen.present(Slideshow(files: copies, start: start) { [weak self] marked in
-                guard let self, !marked.isEmpty else { return }
-                Task { await self.attach(marked) }
+            screen.present(Slideshow(files: copies, start: start) { marked in
+                guard !marked.isEmpty else { return }
+                Task { await onClose(marked, copies) }
             }, animated: !UIAccessibility.isReduceMotionEnabled)
         } catch {
             problem = "The pictures could not be opened."

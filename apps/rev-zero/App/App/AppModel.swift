@@ -86,6 +86,8 @@ final class AppModel {
     var path: [TeamMember] = []
     var session: TeamMember? { path.last }
     var isAtSessions: Bool { showsSessions || !path.isEmpty }
+    /// The person is asked for its new name.
+    var sessionToRename: TeamMember?
     /// A part of a session that is looked at for a moment.
     var drawer: SessionDrawer?
     /// The message the conversation goes to next.
@@ -831,6 +833,16 @@ final class AppModel {
         if let index = projects.firstIndex(where: { $0.id == project.id }) { projects[index] = project }
         noteWritten(project.id, since: noteAhead(project.id))
         return project
+    }
+
+    /// Opens the project as it is now, for whoever may open it in Tau. `nil` while Tau does not have all of it.
+    func link(to project: Project) async -> URL? {
+        let document = session(of: project.id)?.document
+        // A change waits a moment before it is saved, and a version has only what is saved.
+        await document?.saveNow()
+        let name: String? = if let document { await document.keeper.linkName() } else { try? await store.linkName(of: project.id) }
+        guard let name, let path = versionLinkPath(link: VersionLink(host: .tau, repository: TauPlace.id(of: project), version: name, folder: "")) else { return nil }
+        return URL(string: path, relativeTo: Configuration.web)?.absoluteURL
     }
 
     /// Why an open project is not sent to other devices, if the person can do something about it.

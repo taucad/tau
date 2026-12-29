@@ -24,13 +24,17 @@ final class Links {
         isReading = true
         reading = Task { [weak self, weak app, token] in
             do {
-                let version = try await Self.find(link, token: token, by: app?.flags.contains(.github) == true ? app?.gitHubProjects : nil)
+                guard let account = app?.account else { return }
+                let version = switch link.host {
+                case .gitHub: try await Self.find(link, token: token, by: app?.flags.contains(.github) == true ? app?.gitHubProjects : nil)
+                case .tau: try await Self.read(link, from: TauCloud(account: account))
+                }
                 try Task.checkCancellation()
                 try await app?.open(version)
             } catch {
                 guard !Task.isCancelled else { return }
                 self?.log.notice("A link was not opened: \(error, privacy: .public)")
-                app?.problem = Self.words(for: error)
+                app?.problem = link.host == .tau ? Self.tauWords(for: error) : Self.words(for: error)
             }
             guard !Task.isCancelled else { return }
             self?.isReading = false
@@ -68,14 +72,36 @@ final class Links {
 
     @concurrent private nonisolated static func read(_ link: VersionLink, token: GitHubVersion.Token?) async throws -> LinkedProject {
         let place = try await GitHubVersion.find(link.repository, token: token)
-        let reader = try await place.read(link.version, folder: link.folder)
+        return try project(in: try await place.read(link.version, folder: link.folder), of: link, else: place.address.name)
+    }
+
+    /// Tau answers whoever may open the project, and what it sends is checked against the link like anything else.
+    @concurrent private nonisolated static func read(_ link: VersionLink, from cloud: TauCloud) async throws -> LinkedProject {
+        let answer = try await cloud.request(
+            "v1/projects/\(link.repository)/git/versions/\(link.version)", method: "GET", query: [URLQueryItem(name: "folder", value: link.folder)],
+            accepts: "application/x-tau-git-objects"
+        )
+        guard let answer else { throw PlaceError.unknown }
+        return try project(in: try VersionReader.whole(version: link.version, folder: link.folder, answer: answer), of: link, else: "Shared project")
+    }
+
+    private nonisolated static func project(in reader: VersionReader, of link: VersionLink, else name: String) throws -> LinkedProject {
         if let finding = reader.tree()?.findings.first { throw LinkError.obstructed(finding) }
         let start = try reader.start(picked: nil)
         guard let entry = start.entry else { throw LinkError.noModel }
-        var project = Project(name: start.name ?? link.folder.split(separator: "/").last.map(String.init) ?? place.address.name)
+        var project = Project(name: start.name ?? link.folder.split(separator: "/").last.map(String.init) ?? name)
         project.start = entry
         project.overrides = start.overrides
         return LinkedProject(project: project, files: try reader.files())
+    }
+
+    private nonisolated static func tauWords(for error: any Error) -> String {
+        switch error {
+        case AccountError.signedOut: "Sign in to open this link. The project is kept in Tau."
+        case PlaceError.unknown, PlaceError.deleted: "This version is not in Tau any more, or the project is not shared with you."
+        case PlaceError.later, is URLError: "Tau could not be reached. Try again."
+        default: words(for: error)
+        }
     }
 
     private nonisolated static func words(for error: any Error) -> String {

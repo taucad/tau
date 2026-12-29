@@ -14,9 +14,9 @@ mod read;
 use std::sync::Arc;
 
 pub use mass::Mass;
-pub use mjcf::{Mjcf, mjcf};
+pub use mjcf::{Mjcf, mjcf, mjcf_file};
 pub use pose::Pose;
-pub(crate) use read::{loose, read};
+pub(crate) use read::{floor, loose, read};
 
 use crate::engine::{EngineError, ProjectFile, on_deep_stack, planner};
 use crate::kernel::Stop;
@@ -35,6 +35,9 @@ pub struct World {
     pub bodies: Vec<Body>,
     /// Never a loop: every body is moved by one joint at most, and what closes a loop is among the ties.
     pub joints: Vec<Joint>,
+    pub tendons: Vec<Tendon>,
+    /// What a person or an assistant can pull, in the order of the file.
+    pub pulls: Vec<Pull>,
     pub ties: Vec<Tie>,
     /// Pairs of bodies that pass through each other.
     pub apart: Vec<[usize; 2]>,
@@ -52,7 +55,7 @@ pub struct Body {
     pub name: String,
     /// Which of the parts that were given are in it.
     pub parts: Vec<usize>,
-    /// Where it is at the start.
+    /// Where it is at the start. What moves freely has its origin at its centre of mass, and not where its prim has it.
     pub place: Pose,
     pub mass: Mass,
     pub kind: Kind,
@@ -73,6 +76,8 @@ pub struct Shape {
     pub form: Form,
     pub place: Pose,
     pub material: MaterialValues,
+    /// How hard each place where it touches something can be pulled before it lets go, in newtons.
+    pub sticks: f64,
 }
 
 #[derive(Clone, Debug)]
@@ -155,6 +160,102 @@ pub struct Drive {
     pub yields: Option<f64>,
 }
 
+/// A string that pulls on what it runs past. It has a length and nothing else: no weight, and it touches nothing but what
+/// it runs over.
+#[derive(Clone, Debug)]
+pub struct Tendon {
+    pub name: String,
+    pub route: Route,
+    /// The shortest and the longest it can be, in metres.
+    pub limits: Option<[f64; 2]>,
+    /// N/m.
+    pub stiffness: f64,
+    /// N·s/m.
+    pub damping: f64,
+    /// The lengths between which its spring does nothing. `None` is its length with every joint where its own spring rests.
+    pub rest: Option<[f64; 2]>,
+    /// How far it is stretched before it stays longer.
+    pub yields: Option<f64>,
+    /// Dry friction along all of it, in newtons.
+    pub friction: f64,
+    /// The area of its cross-section, in m². It says how thick the tendon is and how far a force stretches it, and the solver
+    /// knows neither.
+    pub area: Option<f64>,
+}
+
+#[derive(Clone, Debug)]
+pub enum Route {
+    Through(Vec<Strand>),
+    /// Joints that wind it up, and by how many metres to a radian, or to a metre where they slide.
+    Winds(Vec<(usize, f64)>),
+}
+
+/// One piece of a tendon that pulleys divide.
+#[derive(Clone, Debug)]
+pub struct Strand {
+    /// What its length is divided by.
+    pub divisor: f64,
+    pub guides: Vec<Guide>,
+}
+
+#[derive(Clone, Debug)]
+pub struct Guide {
+    /// `None` is the ground.
+    pub body: Option<usize>,
+    pub kind: GuideKind,
+    /// The friction of the bend it makes here.
+    pub friction: f64,
+}
+
+/// Places are in the world at the start.
+#[derive(Clone, Debug)]
+pub enum GuideKind {
+    /// It goes through this point.
+    Point([f64; 3]),
+    /// It goes round this where it is in the way: a sphere, or a cylinder without an end.
+    Round { form: Form, place: Pose, side: Option<BodyPoint> },
+}
+
+/// A point of a body, or of the ground, in the world at the start.
+#[derive(Clone, Copy, Debug)]
+pub struct BodyPoint {
+    pub body: Option<usize>,
+    pub at: [f64; 3],
+}
+
+/// Something that pulls by as much as it is told to.
+#[derive(Clone, Debug)]
+pub struct Pull {
+    pub name: String,
+    pub on: PullOn,
+    /// Newtons, or newton metres on a joint that turns, to one of the slider. A negative one shortens a tendon.
+    pub gain: f64,
+    /// The ends of the slider.
+    pub range: Option<[f64; 2]>,
+    /// The least and the most it pushes with, whatever the slider says.
+    pub most: Option<[f64; 2]>,
+    pub muscle: Option<Muscle>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PullOn {
+    Tendon(usize),
+    Joint(usize),
+}
+
+/// A muscle pulls harder at its best length and less the faster it shortens. Its slider is how far it is told to work, from 0
+/// to 1.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Muscle {
+    /// Seconds to start and to let go, and how softly it goes from one to the other.
+    pub timing: [f64; 3],
+    /// The nine numbers of MuJoCo's muscle: the shortest and the longest it gets in measures of its best length, its force
+    /// in newtons, a scale for when that is not known, and five that shape its curves.
+    pub curve: [f64; 9],
+    /// The shortest and the longest that what it pulls on gets, in metres. The solver finds out by itself if nobody says so.
+    pub lengths: Option<[f64; 2]>,
+}
+
 /// What holds between bodies beyond the joints that move them.
 #[derive(Clone, Debug)]
 pub struct Tie {
@@ -176,6 +277,18 @@ pub enum Hold {
     Weld { bodies: Pair, at: [f64; 3] },
     /// A point on each stays within reach of the other.
     Reach { bodies: Pair, points: [[f64; 3]; 2], least: f64, most: Option<f64> },
+}
+
+impl Hold {
+    /// The bodies it is between, unless it is between joints.
+    pub(crate) fn bodies(&self) -> Option<Pair> {
+        match self {
+            Self::Meet { bodies, .. } | Self::Hinge { bodies, .. } | Self::Weld { bodies, .. } | Self::Reach { bodies, .. } => {
+                Some(*bodies)
+            }
+            Self::Follow { .. } => None,
+        }
+    }
 }
 
 /// Two bodies. `None` is the ground.

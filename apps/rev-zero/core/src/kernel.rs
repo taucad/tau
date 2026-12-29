@@ -232,6 +232,11 @@ pub(crate) fn no_exact_surfaces() -> EngineError {
     EngineError::Geometry { reason: "Only a model made of exact shapes can be shared as STEP".to_owned() }
 }
 
+/// The same for whoever asks for the flat pattern of sheet metal.
+pub(crate) fn no_flat_pattern() -> EngineError {
+    EngineError::Geometry { reason: "Only a single model of sheet metal has a flat pattern".to_owned() }
+}
+
 pub struct Region {
     pub mesh: PartMesh,
     pub color: Option<[f32; 4]>,

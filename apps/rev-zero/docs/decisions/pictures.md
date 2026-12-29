@@ -9,6 +9,7 @@ What the assistant saw stood one under another, so four looks at a model were fo
 `Slideshow` is the system's Quick Look, for these pictures and for those the person sent. It had been used through SwiftUI, which does not say when somebody drew on a picture, and which closes the viewer when the row that opened it goes away, as rows do while the assistant works.
 
 - **Which pictures**: all of the same work, or all of the same message, as far as they are kept.
+- **Before they are sent**, the pictures over the words open in it too. One that was drawn on takes the place of the one it was, as the message has not gone anywhere yet.
 - **Copies**: the viewer gets copies with the project's name, because drawing changes the file, and because a shared picture should not be called by a number. They last until the next time.
 - **The model as it was** when a picture was taken had the tap, and is under a long hold on it now (D215). The tap does the same on every picture.
 - **What was drawn on** is added to the draft when the viewer closes, because a circle around something is nearly always the start of a request. It is not sent. The person takes it out as any other picture. In a thread it goes into the thread's draft, and from a worker, which is not written to, into the assistant's.

@@ -16,7 +16,7 @@ use std::sync::Arc;
 pub use mass::Mass;
 pub use mjcf::{Mjcf, mjcf};
 pub use pose::Pose;
-pub(crate) use read::{loose, read};
+pub(crate) use read::{floor, loose, read};
 
 use crate::engine::{EngineError, ProjectFile, on_deep_stack, planner};
 use crate::kernel::Stop;

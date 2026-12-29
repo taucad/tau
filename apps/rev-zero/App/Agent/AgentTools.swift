@@ -87,7 +87,7 @@ enum AgentTool: String, CaseIterable {
         case .writeExactModel: "Write the open project's whole model as exact shapes, in TypeScript with Replicad, and build it. It replaces whatever single model the project had. Use edit_model for anything smaller. The result is the same as for write_model."
         case .writeAssembly: "Write the open project as an OpenUSD assembly of several models, each in a file of its own, and build it. It turns a single model into an assembly, and later adds, replaces or removes whole files; anything not named stays as it is. Use edit_model for smaller changes. The result is the same as for write_model."
         case .editModel: "Change part of the open model by exact text replacement, then build it. Every `find` must occur exactly once in the current text of its file. Edits apply in order and all together, or not at all. The result is the same as for write_model."
-        case .placeBeside: "Put another thing beside the open model, or beside anything else in the scene: a candlestick next to the dollhouse. The app builds it, measures both and works out a free place, so you need no coordinates, and the first model's files stay as they are. Give `file` and `text` for a new thing, written around its own origin; leave both out to move a thing that is there. Use write_assembly instead for the parts of one object. The result says where it stands, with a picture."
+        case .placeBeside: "Put another thing beside the open model, or beside anything else in the scene: a candlestick next to the dollhouse. The app builds it, measures both and works out a free place, so you need no coordinates, and the first model's files stay as they are. Give `file` and `text` for a new thing, written around its own origin; give `real_thing` instead for one the app has at its real size and weight, such as a phone to try in its case or on its stand; leave all three out to move a thing that is there. Use write_assembly instead for the parts of one object. The result says where it stands, with a picture."
         case .changeThing: "Give a whole thing in the scene one colour or finish, another name, or take it away: the candlestick in brass. Its file is not changed. To colour only a part of a thing, change its text with edit_model."
         case .lookUpLibrary: "Read how to use a module or function of the BOSL2 library, or find the ones that fit a word or two, such as “gear” or “threaded rod”. It works at once and changes nothing."
         case .setParameters: "Set values of the open model's existing parameters, exactly as if the person had moved the sliders. Prefer it whenever a parameter already covers the request."
@@ -98,7 +98,7 @@ enum AgentTool: String, CaseIterable {
         case .undo: "Take back the last change to the model that you made yourself. It is refused when somebody has changed the same since."
         case .show: "Take the person to a view: the model, its parameters, its parts, the conversation, the room (augmented reality), the list of their projects, the app's settings or the settings of the open project."
         case .setAppearance: "Make the app light, dark, or follow the phone."
-        case .setChoices: "Change how the app works, only when the person asks for it: the kernel new models are made with, the model that answers from their next request on and how hard it thinks (in the open project, or in every project when none is open), and whether the viewer draws lines on the model's edges and a grid under it."
+        case .setChoices: "Change how the app works, only when the person asks for it: the kernel new models are made with, what models are designed for (in the open project, or in every new one when none is open), the model that answers from their next request on and how hard it thinks (in the open project, or in every project when none is open), and whether the viewer draws lines on the model's edges and a grid under it."
         case .setInstructions: "Write down what the person wants you to keep in mind from now on, only when they ask you to remember something or to always do it. It replaces the instructions for that place, which you have been given if there are any, so repeat what should stay. An empty text clears them."
         case .writeFeatures: "Make or remake the whole model from a list of solids and cuts, and build it. The result reports its size and problems."
         }
@@ -150,6 +150,7 @@ enum AgentTool: String, CaseIterable {
                 "name": ["type": "string", "description": "What the person would call it, in sentence case. The name of a thing that is there already moves that one."],
                 "file": ["type": "string", "description": "For a new thing: the path of its model, such as candlestick.scad, ending in .scad, .field, .ts or .usda. The file of a thing that is there makes another one like it."],
                 "text": ["type": "string", "description": "The complete text of a new file."],
+                "real_thing": ["type": "string", "enum": .array(RealThing.all.map { .string($0.id) }), "description": .string("A real thing the app has, instead of a file and a text. Take it rather than draw one: \(RealThing.brief).")],
                 "beside": ["type": "string", "description": "The name of the thing it stands beside. Leave out for the model the project starts with."],
                 "side": ["type": "string", "enum": .array(SceneSide.words.map { .string($0.word) }), "description": "Which side of that thing, as seen from the front, which faces -Y."],
                 "gap": ["type": "number", "description": "Millimetres between the two."],
@@ -191,6 +192,7 @@ enum AgentTool: String, CaseIterable {
         case .setChoices:
             return object([
                 "kernel": ["type": "string", "enum": .array(Kernel.allCases.map { .string($0.rawValue) })],
+                "design": ["type": "string", "enum": .array(DesignGoal.allCases.map { .string($0.rawValue) }), "description": "What models are designed for: like the real product, for a 3D printer, or cut and bent from sheet metal."],
                 "model": ["type": "string", "description": "The model's name, such as GPT-6.2 Sol, or Auto, which picks a model for each request."],
                 "effort": ["type": "string", "enum": .array(Effort.allCases.map { .string($0.rawValue) })],
                 "lines": ["type": "boolean", "description": "Lines on the edges of the model."],
@@ -327,6 +329,9 @@ extension AppModel {
                 choose(model.id, for: session.document?.id)
             }
             if let choice = input["kernel"]?.string.flatMap(Kernel.init(rawValue:)) { kernel = choice }
+            if let choice = input["design"]?.string.flatMap(DesignGoal.init(rawValue:)) {
+                if let id = session.document?.id { choose(choice, for: id) } else { usualDesign = choice }
+            }
             let model = models.inUse(content.pack, in: session.document?.about)
             if let effort = input["effort"]?.string.flatMap(Effort.init(rawValue:)) {
                 guard models.levels(of: model).contains(effort) else {
@@ -339,7 +344,7 @@ extension AppModel {
             if let github = input["github"]?.bool { turn(.github, on: github) }
             if let grid = input["grid"]?.bool { showsGrid = grid }
             let answers = models.choice(content.pack, in: session.document?.about) == nil ? "the model Auto picks for it" : models.name(of: model)
-            return ToolResult(text: "New models: \(kernel.title). The next request goes to \(answers) with \(models.effort(in: content.pack, for: model, of: session.document?.project).rawValue) effort. Lines are \(showsLines ? "on" : "off") and the grid is \(showsGrid ? "on" : "off").")
+            return ToolResult(text: "New models: \(kernel.title). \(design(in: session.document).brief) The next request goes to \(answers) with \(models.effort(in: content.pack, for: model, of: session.document?.project).rawValue) effort. Lines are \(showsLines ? "on" : "off") and the grid is \(showsGrid ? "on" : "off").")
         case .setInstructions:
             guard let text = input["text"]?.string, text.count <= Self.longestInstructions else {
                 return .failure("Give the text, in at most \(Self.longestInstructions) characters.")
@@ -640,14 +645,19 @@ extension AppModel {
         }
         let there = document.thing(called: name)
         let placing: ScenePlacing.Thing
-        var files: [String] = []
-        if let named = input["file"]?.string, !named.isEmpty {
+        var files: [ProjectFile] = []
+        if let wanted = input["real_thing"]?.string, !wanted.isEmpty {
+            guard there == nil else { return .failure("There is a “\(name)” already. Leave out real_thing to move it, or give the new one another name.") }
+            guard let thing = RealThing.with(id: wanted), let copies = await thing.copies(for: document.files) else { return .failure("There is no real thing “\(wanted)”. Nothing was changed.") }
+            files = copies.files
+            placing = .new(name: name, path: copies.path, files: files, traits: [])
+        } else if let named = input["file"]?.string, !named.isEmpty {
             guard there == nil else { return .failure("There is a “\(name)” already. Leave out file and text to move it, or give the new one another name.") }
             guard let path = modelPath(path: named) else { return .failure("\(message(for: AssemblyError.badPath(named))) Nothing was changed.") }
             let text = input["text"]?.string
             guard text != nil || document.files[path] != nil else { return .failure("\(document.noFile(at: path)) Give the text of a new one.") }
-            placing = .new(name: name, path: path, text: text)
-            files = text == nil ? [] : [path]
+            files = text.map { [ProjectFile(path: path, bytes: Data($0.utf8))] } ?? []
+            placing = .new(name: name, path: path, files: files, traits: [])
         } else {
             guard let there else { return .failure(document.nothing(called: name)) }
             guard there.item != other.item else { return .failure("“\(name)” cannot stand beside itself.") }
@@ -667,8 +677,9 @@ extension AppModel {
         case .held: return .failure("The person or another agent is changing the scene at this moment. Nothing was changed. Try it again.")
         case .impossible: return .failure("It could not be placed. Nothing was changed.")
         case .done(let proposal, let answer):
-            work.wrote(document, after: revision, answer, on: proposal.version, files: files)
+            work.wrote(document, after: revision, answer, on: proposal.version, files: files.map(\.path))
             work.landed(answer, on: proposal.version, of: document, undoneBy: .of(proposal.item, proposal.former))
+            if input["real_thing"] != nil { await document.showAll() }
             var result = await report(on: document, work: &work, withSource: !work.hasSeenAll(of: document))
             let name = there.map(document.title) ?? name
             let measures = proposal.size.map(Literal.format).joined(separator: " × ")
@@ -827,7 +838,7 @@ extension AppModel {
         guard !result.failed, !document.isEmpty else { return result }
         do {
             let (expected, before) = (work.expected(at: document.revision), document.stamp)
-            let found = try await document.engine.inspect(source: document.source, overrides: document.overrideList, expected: expected).report
+            let found = try await document.engine.inspect(source: document.source, overrides: document.overrideList, expected: expected).report(for: design(in: document))
             result.text += "\n" + found
             result.measured = Measured(text: found, before: before, after: document.stamp)
             if (document.scene?.build.milliseconds ?? 0) >= Self.slowBuild {

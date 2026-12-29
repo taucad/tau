@@ -40,7 +40,7 @@ enum Demo {
     }
 
     static func composer() async -> Composer? {
-        guard let view, ["composer", "composer-pictures", "photos", "working-typing", "models", "models-project", "more-models", "effort", "kernels", "teams", "context", "threads-writing", "threads-model"].contains(view) else { return nil }
+        guard let view, ["composer", "composer-pictures", "photos", "working-typing", "models", "models-project", "more-models", "effort", "designs", "kernels", "teams", "context", "threads-writing", "threads-model"].contains(view) else { return nil }
         while prepared == nil {
             do { try await Task.sleep(for: .milliseconds(200)) } catch { return nil }
         }
@@ -188,7 +188,7 @@ enum Demo {
         app.turn(.github, on: view.hasPrefix("settings-github") || view == "link-private")
         app.turn(.signatures, on: view == "settings-signatures" || view.hasPrefix("settings-github"))
         app.gitHubKeys.show(["one": .on])
-        for project in app.projects where project.name == name || DemoTogether.names.contains(project.name) || Example.all.contains(where: { $0.name == project.name }) { await app.delete(project) }
+        for project in app.projects where project.name == name || project.name == phoneStand || DemoTogether.names.contains(project.name) || Example.all.contains(where: { $0.name == project.name }) { await app.delete(project) }
         app.models.allowed = view == "permission" ? [] : ["Anthropic", "OpenAI"]
         // Written straight away, so CI sees it even if the app then stops.
         setvbuf(stdout, nil, _IONBF, 0)
@@ -397,11 +397,11 @@ enum Demo {
             case "list-tapped": try await openFromList(in: app)
             case "leaving": try await leaveForPages(in: app)
             case "sidebar-conversation": app.panel = .conversation
-            case "models", "models-project", "more-models", "effort", "kernels", "teams", "context":
+            case "models", "models-project", "more-models", "effort", "designs", "kernels", "teams", "context":
                 if view != "models-project" { await app.close() }
                 await app.models.refresh()
                 try await Task.sleep(for: .seconds(1))
-                prepared = Composer(chooser: view == "kernels" ? .kernel : view == "teams" ? .team : view == "context" ? .context : .model)
+                prepared = Composer(chooser: view == "designs" ? .design : view == "kernels" ? .kernel : view == "teams" ? .team : view == "context" ? .context : .model)
                 try await Task.sleep(for: .seconds(1))
             case "composer":
                 let picture = await closeUp(in: app, from: .front)
@@ -545,6 +545,7 @@ enum Demo {
                 await app.close()
                 present(UIHostingController(rootView: NavigationStack { LicencesScreen() }.environment(app)))
             case "things": try await showThings(in: app)
+            case "real-things", "real-things-page": try await bringThings(in: app)
             case "history", "history-look", "history-ideas", "history-picture": try await showHistory(view, in: app)
             case "selection":
                 app.document?.selection = app.document?.scene?.build.instances.first.flatMap { part in
@@ -1022,7 +1023,8 @@ enum Demo {
     private static func followWayBack(in app: AppModel) async throws {
         let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
         guard let window = scene?.keyWindow else { return }
-        func follow(_ what: String) async throws {
+        /// Whether it was seen between its two ends. A slow Mac can miss all of the way there.
+        func follow(_ what: String) async throws -> Bool {
             var places: [String] = []
             for number in 0..<12 {
                 try await Task.sleep(for: .milliseconds(30))
@@ -1036,14 +1038,21 @@ enum Demo {
             let turned = Set(places).count > 2
             print("way back: \(what): \(turned ? "moved" : "did not move"), \(app.wayBack.isFlying ? "still going" : "landed")") // lint: allow read by CI
             print("way back: \(what): \(places.joined(separator: "; "))") // lint: allow read by CI
+            return turned
         }
-        app.panel = nil
-        try await follow("closed")
-        app.panel = .parts
-        try await follow("opened")
+        /// What was missed is done again. What jumps is missed every time.
+        func watch(_ what: String, from panel: Panel?, move: () -> Void) async throws {
+            for _ in 0..<3 {
+                app.panel = panel
+                try await Task.sleep(for: .seconds(1.5))
+                move()
+                if try await follow(what) { return }
+            }
+        }
+        try await watch("closed", from: .parts) { app.panel = nil }
+        try await watch("opened", from: nil) { app.panel = .parts }
         // As by a finger that pulls the sheet down: the system closes it, and the app hears of it afterwards.
-        window.rootViewController?.presentedViewController?.dismiss(animated: true)
-        try await follow("pulled")
+        try await watch("pulled", from: .parts) { window.rootViewController?.presentedViewController?.dismiss(animated: true) }
         app.panel = .parts
         try await Task.sleep(for: .seconds(1))
     }
@@ -1115,6 +1124,45 @@ enum Demo {
 
     private static let candlestick = "color(\"#c9a24b\") { cylinder(r=26, h=6); cylinder(r=5, h=110); translate([0, 0, 104]) cylinder(r=14, h=8); }"
 
+    private static let phoneStand = "Phone stand"
+
+    /// A stand, and a phone put beside it as a tap on the page of real things does it. Then the assistant puts a card on the
+    /// table and a second phone beside the first.
+    private static func bringThings(in app: AppModel) async throws {
+        try await app.create(named: phoneStand)
+        guard let document = app.document else { return }
+        document.write("color(\"#2f6fb5\") rotate([90, 0, 90]) linear_extrude(70, center=true)\n  polygon([[-45, 0], [45, 0], [45, 6], [12, 6], [38, 80], [31, 82], [2, 6], [-30, 6], [-30, 16], [-36, 16], [-36, 6], [-45, 6]]);")
+        await document.settled()
+        if let phone = RealThing.with(id: "phone-6-1") { print("real: phone, \(await document.add(phone) ?? "there")") } // lint: allow read by CI
+        await document.settled()
+        var work = TurnWork(base: document.revision)
+        func call(_ input: JSONValue) async {
+            let result = await app.run(ToolCall(id: "demo", name: AgentTool.placeBeside.rawValue, input: input), work: &work, in: app.agent)
+            print("real: \(result.failed ? "failed, " : "")\(result.text.split(separator: "\n").first ?? "")") // lint: allow read by CI
+        }
+        await call(["name": "Bank card", "real_thing": "card", "side": "front", "gap": 20, "expecting": ""])
+        await call(["name": "Another phone", "real_thing": "phone-6-1", "beside": "Phone, 6.1 inch", "side": "right", "gap": 10, "expecting": ""])
+        await call(["name": "Teapot", "real_thing": "teapot", "side": "left", "gap": 10, "expecting": ""])
+        await document.settled()
+        print("real: \(document.items.map(document.title).joined(separator: ", ")), \(document.files.count) files") // lint: allow read by CI
+        // Every one of them has its picture, its files and where its measures are from.
+        var broken: [String] = []
+        // What the project has already is not copied again, and beside another version's files it gets a folder of its own.
+        if let phone = RealThing.with(id: "phone-6-1") {
+            let again = await phone.copies(for: document.files), beside = await phone.copies(for: ["things/phone/phone.scad": "// older"])
+            print("real: again \(again?.files.count ?? -1), beside \(beside?.path ?? "nothing")") // lint: allow read by CI
+        }
+        for thing in RealThing.all where thing.sources.isEmpty || thing.picture == nil { broken.append(thing.id) }
+        for thing in RealThing.all { if await thing.copies(for: [:])?.files.count != thing.files.count + 1 { broken.append(thing.id) } }
+        print("real: \(RealThing.all.count) things, broken: \(broken.joined(separator: ", "))") // lint: allow read by CI
+        if view == "real-things-page" {
+            _ = await app.go(to: .parts)
+            app.showsThings = true
+        }
+        try await Task.sleep(for: .seconds(1))
+        print("demo ready: \(view ?? "")") // lint: allow read by CI
+    }
+
     /// Two things beside the dollhouse, which the assistant and then the person give other colours and names.
     private static func showThings(in app: AppModel) async throws {
         try await app.create(named: "Dollhouse")
@@ -1177,7 +1225,7 @@ enum Demo {
         report("arm swung out")
         let zero = room.zero
         if let document = app.document, let arm = document.items.first {
-            let candlestick = ScenePlacing.Thing.new(name: "Candlestick", path: "candlestick.scad", text: "translate([0, 0, -30]) cylinder(r=20, h=150);")
+            let candlestick = ScenePlacing.Thing.new(name: "Candlestick", path: "candlestick.scad", files: [ProjectFile(path: "candlestick.scad", bytes: Data("translate([0, 0, -30]) cylinder(r=20, h=150);".utf8))], traits: [])
             _ = await document.place(ScenePlacing(thing: candlestick, beside: arm.item, side: .left, gap: 30))
             await document.settled()
         }
@@ -1249,6 +1297,10 @@ enum Demo {
                 let file = try await document.export(.step)
                 if !file.starts(with: Data("ISO-10303-21;".utf8)) { broken.append("\(example.id) as STEP") }
             }
+            if document.hasFlatPattern {
+                let file = String(decoding: try await document.export(.dxf), as: UTF8.self)
+                if !file.contains("BEND_UP") || !file.hasSuffix("EOF\n") { broken.append("\(example.id) as DXF") }
+            }
             let used = Int(Stress.megabytes())
             print("sample: \(example.id) \(Int(build?.milliseconds ?? 0)) ms, \(build?.triangleCount ?? 0) triangles, \(used) MB \(problems.joined(separator: "; "))") // lint: allow read by CI
             await app.close()
@@ -1308,8 +1360,8 @@ enum Demo {
 
     /// Ask for something that is among the examples, and wait until it is offered.
     private static func ask(for example: String, in app: AppModel) async throws {
-        // It is no command, then the kernel is asked about, and then the examples.
-        picks = ["None of these", "From simple solids", example]
+        // It is no command, and then the examples are asked about. A realistic design has settled the kernel.
+        picks = ["None of these", example]
         app.agent.send("Make me a vase with a twist")
         while app.agent.example == nil, app.agent.isWorking { try await Task.sleep(for: .milliseconds(50)) }
         print("offer: \(app.agent.example?.name ?? "nothing")") // lint: allow read by CI
@@ -1317,7 +1369,7 @@ enum Demo {
 
     /// A request made without a project, seen in the conversation of the one the assistant has just made for it.
     private static func startProject(in app: AppModel) async throws {
-        picks = ["None of these", "From simple solids", "None of these"]
+        picks = ["None of these", "None of these"]
         script = [call("create_project", ["name": .string(name)])]
         // The answer after that never comes to its end.
         meanwhile = [{ half = ("", {}) }]
@@ -1496,7 +1548,8 @@ enum Demo {
                 text: "The mug is ready, with its handle joined on.", stopReason: "end_turn"
             ),
         ]
-        // It is no command, and then the kernel is asked about.
+        // It is no command, and then the kernel is asked about, which only a design for printing leaves open.
+        app.usualDesign = .printing
         picks = ["None of these", "From simple solids"]
         try await play("Make a mug", in: app)
         print("kernel: \(app.agent.making)") // lint: allow read by CI

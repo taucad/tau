@@ -15,6 +15,8 @@ SAID={
 "light-bracket":"lightweight bracket|lattice bracket|bracket with a lattice inside|light shelf bracket|strong but light shelf bracket|shelf bracket with an infill",
 "desk-lamp":"desk lamp|table lamp|bedside lamp|study lamp|reading lamp|lamp for my desk|desk light|lamp with a tilting shade",
 "keepsake-box":"keepsake box|jewellery box|jewelry box|memory box|trinket box|box for rings with a hinged lid|small wooden box with a hinge|treasure box with a lid",
+"dive-light":"dive light|diving torch|underwater torch|underwater flashlight|dive torch|torch for scuba diving|waterproof flashlight for diving",
+"control-box":"control box|metal box for electronics|sheet metal enclosure|metal enclosure for electronics|electronics enclosure in sheet metal|steel case for electronics|metal instrument case",
 "bearing-block":"bearing block|pillow block|plummer block|bearing housing|bearing mount|block that holds a bearing|bearing holder|mount for a shaft bearing",
 "duct":"duct|duct adapter|square to round duct|vent adapter|air duct transition|rectangular to round adapter|duct transition|vent to hose adapter",
 "grab-handle":"grab handle|grab bar|pull handle|handle bar|bent handle|bar handle|door pull|handle to hold on to",

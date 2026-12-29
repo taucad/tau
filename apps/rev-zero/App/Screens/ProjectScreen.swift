@@ -182,7 +182,7 @@ struct ProjectScreen: View {
 
     /// Over the bar there is one thing at a time, and the way back to the whole model and a question come first.
     private var offersTrial: Bool {
-        TrialDesk.makeSource != nil && document.hasModel && document.isolated.isEmpty && document.keeper.question == nil
+        document.hasModel && document.isolated.isEmpty && document.keeper.question == nil
             && !isTalking && !app.isInRoom && (document.trial.isOn || !document.isFixed)
     }
 
@@ -307,6 +307,7 @@ nonisolated struct ExportedFile: Identifiable, Sendable {
         case .threeMf: "3mf"
         case .obj: "obj"
         case .step: "step"
+        case .dxf: "dxf"
         case .usdz: "usdz"
         }
         let url = URL.temporaryDirectory.appending(path: "\(safe(name)).\(kind)")
@@ -402,6 +403,7 @@ private struct ResetAll<Face: View>: View {
 struct PanelContent: View {
     let panel: Panel
     let document: ModelDocument
+    @Environment(AppModel.self) private var app
 
     var body: some View {
         Group {
@@ -414,5 +416,7 @@ struct PanelContent: View {
             }
         }
         .scrollDismissesKeyboard(.interactively)
+        .sheet(isPresented: Bindable(app).showsThings) { ThingsPage(document: document).environment(app) }
+        .onDisappear { app.showsThings = false }
     }
 }

@@ -1,6 +1,6 @@
 # Decisions: trying a model
 
-A trial is the model with gravity on: things fall, rest on each other and can be pulled. Its rules are in `core/src/protocol/trial.rs`, with their proofs, and the app's half is `App/Trial/`. The solver is not in the app yet. Until it is, `TrialDesk.makeSource` is empty and nobody is offered a trial.
+A trial is the model with gravity on: things fall, rest on each other and can be pulled. Its rules are in `core/src/protocol/trial.rs`, with their proofs, and the app's half is `App/Trial/`. `core/src/trial_host.rs` reads the drawing's files as physics, stands all things of the scene up in one world under one floor, and runs the solver (D324).
 
 ## D333: A trial belongs to one drawing, and the scene knows nothing of it until it is kept
 
@@ -10,17 +10,21 @@ Stop works at every moment, also while the model is still being read. The parts 
 
 Keep asks the scene for one change, so one Undo takes it back. It is refused when the things in the scene, or the values of the first one, are no longer what the trial began with. What moved inside a thing, and shapes that were bent, cannot be kept, because the scene has no place to write them down.
 
+What Keep writes is the place of each thing and the position of each joint that has a slider. The heaviest part that no joint moves says where a thing stands. When other parts of it went elsewhere, or a joint of it broke, the app says so after keeping the rest. A trial is refused when the parts on the screen are not the ones that the files give, in the same places: then it would pull at something nobody sees.
+
 ## D334: The model may move slower than life, and never faster
 
 The solver makes frames of a sixtieth of a second, one after the other, and leaves none out. At most three wait to be shown: enough to hide a slow moment, and few enough that the model answers a finger at once. When the solver cannot keep up the model moves slower, and after a quarter of a second lost the app says "Slowed down". The model is never hurried to catch up, because a clip that snaps in at double speed says nothing about the real one.
 
-When everything lies still the solver waits and nothing is drawn, until a finger takes hold.
+When everything lies still the solver waits and nothing is drawn, until a finger takes hold. Still means that for three quarters of a second nothing went further than a quarter of a millimetre. Things at rest creep a little in any solver, so asking for no speed at all would have some of them run for ever.
+
+What stands inside something else is pushed out, sometimes at the speed of a rocket. A trial ends with a sentence when a part is a kilometre away.
 
 ## D335: "Try it" has a row of its own over the bar
 
 The three buttons in the bar already take almost half of a narrow phone, and a fourth would leave the field too little. So it stands over the bar, where "Show whole model" stands, and gives way to that one. During a trial Again, Stop and Keep are there. On a phone on its side the row goes while the keyboard is up.
 
-One finger on a part that can move pulls it, and anywhere else it turns the model as ever. The point that was taken hold of follows the finger across the view and stays as far from the eye as it was. The force is written above the finger. The sliders of joints wait during a trial, because the solver has the joints then.
+One finger on a part that can move pulls it, and anywhere else it turns the model as ever. The point that was taken hold of follows the finger across the view and stays as far from the eye as it was. It pulls like a spring, with 20 N at most, or three times the weight of what hangs together where that is more. The force is written above the finger. The sliders of joints wait during a trial, because the solver has the joints then.
 
 ## D336: A joint that breaks is let go by our rule
 

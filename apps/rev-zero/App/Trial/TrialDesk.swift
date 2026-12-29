@@ -8,9 +8,6 @@ import simd
 /// It holds no more than a few frames, and nothing at all while no trial runs.
 @Observable
 final class TrialDesk {
-    /// Makes a source for each run. `nil` as long as the app has no solver, and then nobody is offered a trial.
-    static var makeSource: (@MainActor () -> any TrialSource)?
-
     /// Every step of a slider changes it, so a view reads `stage` and `isFree` instead.
     @ObservationIgnored private(set) var state = trialInitial(drawing: 0) {
         didSet {
@@ -165,7 +162,8 @@ final class TrialDesk {
     private func prepare(_ run: UInt32) {
         clear()
         wake()
-        guard let document, let scene = document.scene, let source = Self.makeSource?() else { return send(.failed(run: run)) }
+        guard let document, let scene = document.scene else { return send(.failed(run: run)) }
+        let source = SolverSource { [weak document] in await document?.tried() ?? TrialModel(files: [], things: []) }
         problem = nil
         basis = Basis(document)
         work = Task { [weak self] in
@@ -225,10 +223,10 @@ final class TrialDesk {
         work?.cancel()
         isMaking = false
         work = Task { [weak self] in
-            let changes = await source.kept(in: shown)
+            let kept = await source.kept(in: shown)
             // Nothing else can happen on this thread between the look at the scene and the ask.
             guard let self, state.run == run, state.stage == .keeping else { return }
-            guard Basis(document) == basis, await document.keep(changes) else {
+            guard Basis(document) == basis, await document.keep(kept.changes) else {
                 send(.notKept(run: run))
                 problem = "The model has changed since the trial began, so nothing was kept."
                 return
@@ -236,6 +234,9 @@ final class TrialDesk {
             // The scene draws it before the trial lets go, or everything would be seen to jump back for a moment.
             await document.settled()
             send(.kept(run: run))
+            if !kept.broken.isEmpty {
+                problem = "What came apart inside \(kept.broken.map { "“\($0)”" }.formatted(.list(type: .and))) could not be kept. The rest stands where the trial left it."
+            }
         }
     }
 }

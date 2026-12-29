@@ -21,10 +21,14 @@ mod lines;
 mod materials;
 #[path = "../../src/measure.rs"]
 mod measure;
+#[path = "../../physics/src/rules.rs"]
+mod physics_rules;
 #[path = "../../src/protocol/mod.rs"]
 mod protocol;
 #[path = "../../src/reuse.rs"]
 mod reuse;
+#[path = "../../src/solids/rules.rs"]
+mod solids;
 
 mod adjust;
 #[cfg(feature = "agents")]
@@ -40,6 +44,7 @@ mod command;
 mod context;
 mod credit;
 mod cubes_proofs;
+mod design;
 mod dictate;
 mod follow;
 mod gather;
@@ -60,6 +65,7 @@ mod merging;
 mod notice;
 mod offer;
 mod partners;
+mod physics;
 mod question;
 mod model_memory;
 mod placing;
@@ -76,6 +82,7 @@ mod sessions;
 mod shade;
 mod sharpness;
 mod sign_in;
+mod solids_proofs;
 mod spacing;
 mod spin;
 mod storage;

@@ -9,6 +9,9 @@ on:
     paths:
       - apps/rev-zero/core/replicad/**
       - apps/rev-zero/core/src/replicad.rs
+      - apps/rev-zero/core/src/study/script.rs
+      - apps/rev-zero/core/examples/scripts.rs
+      - apps/rev-zero/core/examples/study-scripts/**
       - apps/rev-zero/core/src/kernel.rs
       - apps/rev-zero/core/Cargo.*
       - apps/rev-zero/scripts/build-replicad.sh
@@ -90,6 +93,8 @@ jobs:
           echo "$(sysctl -n hw.ncpu) processors, load $(sysctl -n vm.loadavg)"
           run="$PWD/core/target/${{ matrix.triple }}/release/examples/run"
           xcrun simctl spawn "$device" "$run" "${models[@]}"
+          scripts="$PWD/core/target/${{ matrix.triple }}/release/examples/scripts"
+          xcrun simctl spawn "$device" "$scripts" "$PWD/core/examples/study-scripts"
           # An iPhone runs an app's scripts without compiling them.
           SIMCTL_CHILD_JSC_useJIT=0 xcrun simctl spawn "$device" "$run" "${models[@]}"
           xcrun simctl shutdown "$device"

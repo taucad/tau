@@ -208,7 +208,8 @@ impl Usd {
             name: Some(Arc::clone(&name)),
             transform: at.then_inside(&part.transform),
             color: look.color.or(part.color),
-            finish: look.finish,
+            // What the assembly says about it wins, and what it leaves open is the part's own.
+            finish: if look.color.is_some() { look.finish } else { part.finish },
             made_of: made_of.clone().or_else(|| part.made_of.clone()),
             // Spans are of the entry file, and this part's statement is in another.
             span: None,
@@ -221,6 +222,11 @@ impl Usd {
 /// The triangles of a mesh that is written in the file. `None` when it does not hold together.
 pub(crate) fn mesh(prim: &Prim) -> Result<Option<Mesh>, EngineError> {
     Ok(polygons::recipe(prim).map_err(failed)?.map(|recipe| recipe.mesh))
+}
+
+/// What the slider of a joint is called, from the joint's path inside the assembly.
+pub(crate) fn joint_control(inside: &str) -> String {
+    format!("{inside}.{}", controls::JOINT)
 }
 
 /// A model as physics sees it, and what is wrong with it. An assembly says what it is made of and how it moves; any

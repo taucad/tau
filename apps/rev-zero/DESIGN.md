@@ -186,23 +186,24 @@ The system's own secondary grey is not used: measured on a phone it had 2.9 to 3
 
 The [open composer](#2-quiet-until-touched) in the Claude app measures as follows on a phone 393 points wide. These are sizes to feel at home with, not a drawing to trace.
 
-| Part                | Measured                                                                    |
-| ------------------- | --------------------------------------------------------------------------- |
-| Card                | 8 points from the sides of the screen and from the keyboard                 |
-| Row below the words | Discs of 36 points, about 9 apart and about 9 from the card's edge          |
-| Words to the row    | 23 points from the foot of the letters to the discs                         |
-| Model's name        | 13 points, two sizes smaller than the words                                 |
-| Order               | Plus, model, then a gap, then conversation, dictation and send              |
-| Colour              | Pale grey behind each control, near-black behind send alone                 |
-| Pictures            | 80 points, 4 apart, 8 from the card's edge, each with its own remove button |
-| Plus menu           | Rows about 52 points high, a symbol and one word, opening over the card     |
+| Part                | Measured                                                                                                                                      |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| Card                | 8 points from the sides of the screen and from the keyboard                                                                                   |
+| Row below the words | Discs of 36 points, about 9 apart and about 9 from the card's edge                                                                            |
+| Words to the row    | 23 points from the foot of the letters to the discs                                                                                           |
+| Model's name        | 13 points, two sizes smaller than the words                                                                                                   |
+| Order               | Plus, model, then a gap, then conversation, dictation and send                                                                                |
+| Colour              | Pale grey behind each control, near-black behind send alone                                                                                   |
+| Pictures            | 80 points, 4 apart, 8 from the card's edge, each with its own remove button, whose target is 32 so that a tap on the middle shows the picture |
+| Plus menu           | Rows about 52 points high, a symbol and one word, opening over the card                                                                       |
 
 In Rev0:
 
 - **There is one composer** (D251), `AgentBar`, for the projects page, a project, its panels, the room and a thread. A screen gives it a hint and, for a thread, a recipient. Nothing else to write to the assistant in is drawn anywhere, and what is added to its controls is there everywhere.
 - **The hint says what to write there**: "What do you want to make?" on the projects page, "Describe it" in an empty project, "Ask for a change" over a model, "Reply in" with its name in a thread.
 - **At rest** it is one row, 52 points high (`ROW`): the screen's own buttons, as high as the box beside them, then the box with its hint and the microphone. What stands in that place instead, such as a search, is as high.
-- The model and the kernel stand in a row that scrolls, so a long name or one more choice never pushes the microphone and Send away.
+- What the model is designed for (D257) is always named beside the assistant's model. The kernel follows it, unless it is on Auto.
+- The names stand in a row that scrolls, so a long name or one more choice never pushes the microphone and Send away.
 - **Tapped**, it opens to the full width with the words on top and one row of controls below. It closes to the same row, and keeps an unsent draft.
 - A 36-point disc still has a 44-point target.
 - Send appears filled only when there is something to send.
@@ -311,7 +312,7 @@ In Rev0:
 - An answer with headings has a bubble for each, so that "Done", "Still working" and "Needs you" are seen before they are read. In a list the words stand in line and the marks beside them.
 - Pictures that were sent stand over the words of their message, large when there are few.
 - What the assistant saw stands in one row that moves under a finger: under the last of the steps that follow one another, and while it works under all of them, with the newest in sight. The next picture is always cut at the edge.
-- A tap on any picture shows it as large as the screen, with the others of its message or work a swipe away (`Slideshow`). The system's viewer zooms, shares and draws on it. What was drawn on goes into the message that is written next, and the original stays as it was. A long hold on what the assistant saw shows the model as it was then.
+- A tap on any picture shows it as large as the screen, with the others of its message or work a swipe away (`Slideshow`). This also goes for a message that is still being written, where a picture that was drawn on is changed in its place. The system's viewer zooms, shares and draws on it. What was drawn on goes into the message that is written next, and the original stays as it was. A long hold on what the assistant saw shows the model as it was then.
 - On the way up "Previous message" leads to the start of the message above. On the way down it is gone.
 - Answers are read as Markdown by the system, and `SaidWords` draws all that a model commonly writes: tables, lists in lists, numbers, boxes to tick, quotes, code, lines across, links and words that are struck out. No sign of it is ever seen, also while the answer is still coming in (D235).
 - [A table](#where-things-stand) keeps its short columns whole and breaks the lines of the long ones. One that is still too wide moves under a finger, to the edge of its bubble. VoiceOver hears a row at a time, each value with the name of its column.

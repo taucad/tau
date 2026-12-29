@@ -42,6 +42,7 @@ App/Model/ProjectStore.swift
 App/Model/RealThing.swift
 App/Screens/SaidGroup.swift
 App/Screens/TalkParts.swift
+App/Trial/SolverSource.swift
 App/Trial/TrialDesk.swift
 App/Trial/TrialSource.swift
 App/Viewer/Camera.swift

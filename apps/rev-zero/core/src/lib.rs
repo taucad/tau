@@ -31,6 +31,7 @@ mod kernel;
 mod libraries;
 mod lines;
 mod listing;
+pub mod materials;
 mod matrix;
 mod measure;
 mod memo;

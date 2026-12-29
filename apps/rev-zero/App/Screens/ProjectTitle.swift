@@ -73,6 +73,12 @@ struct ProjectTitle: View {
             Button("Life size", systemImage: "ruler") { withAnimation(Theme.quick) { room.lifeSize() } }.disabled(room.percent == 100)
             Toggle("Lock size", systemImage: "lock", isOn: Binding(get: { room.holdsSize }, set: { room.holdsSize = $0 }))
         }
+        if app.flags.contains(.debugging) {
+            Toggle(
+                "Adjust brightness", systemImage: "sun.max",
+                isOn: Binding(get: { room.showsBrightness }, set: { isOn in withAnimation(Theme.quick) { room.showsBrightness = isOn } })
+            )
+        }
         Section {
             Button("Undo", systemImage: "arrow.uturn.backward") { Task { await document.undo() } }.disabled(!document.canUndo)
             Button("Redo", systemImage: "arrow.uturn.forward") { Task { await document.redo() } }.disabled(!document.canRedo)

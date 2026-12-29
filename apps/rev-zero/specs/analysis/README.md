@@ -27,6 +27,7 @@ scripts/specs.sh quick
 | `Cube.symmetric`, `balanced`, `nonneg` | The same basics for heat, charge and sound: the matrix is symmetric, what enters leaves, no energy from nothing                              |
 | `Cube.paid`, `film_paid`               | The same bound for a flow of heat through a cube, and into the air at a surface                                                              |
 | `Lighter.no_shape`, `least`            | No shape of the same weight on the same grid gives way less than a number that any answer at all provides                                    |
+| `Fits.between`, `always`               | If every size is within its limits, the gap between parts is between its two worst cases                                                     |
 | `Flow.mass`, `Flow.momentum_*`         | What a flow collision aims at has exactly the mass and the momentum that came in, at every speed                                             |
 
 ## What is assumed or not proved
@@ -35,6 +36,7 @@ scripts/specs.sh quick
 - **The numbers are exact fractions.** A computer rounds. The check gets round that with whole numbers, and rounds only its last few steps, always to the unfavourable side.
 - **The bound is about the grid**, and not about the world. It does not see that the cubes are too coarse, that the shape was simplified, or that the load or the material is wrong.
 - **How good a lighter shape can be** is worked out in ordinary double precision, by the formula of `Lighter.least`. It is not rounded safely yet, and nothing compares the code with Lean. It holds for loads that stay the same whatever is taken away, so not for a part's own weight.
+- **How often parts fit** is not proved. It rests on sizes that are off by chance, each on its own. Only the worst case is proved, and nothing compares the code with it.
 - **Hooke's law, alike in all directions.** Wood and printed layers are stiffer one way than another. `Elastic` does not cover them.
 - **The average over a cube** is taken by Simpson's rule. `mean1_exact` proves that rule for each power up to the third against the known value `1 / (n + 1)`, and strain energy has second powers. That the known value is the integral is not proved here, because Lean's own library has no integrals.
 - **Flow** is proved for exact numbers and for the aim of a collision only. A whole flow has no bound of this kind.

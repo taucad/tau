@@ -48,11 +48,37 @@ An arm of 48 x 24 x 16 mm, pushed down and sideways, asked to keep 15% of its ma
 
 Rejected: a smooth surface round the cloud. It follows the sheets better, and nobody could change it but by starting again.
 
+## D403: Printing, balance and fits are worked out from what is there already
+
+Three more questions about making a part. None needs a new solver.
+
+**Warping** (`core/analysis/src/printed.rs`). The part is built up on its grid, some layers at a time. Each layer is laid down as drawn, shrinks, and is held back by what is under it, and all of that is added up. While the bed holds, the foot stays flat. When it lets go, what it held with is taken away.
+
+- **When the part comes off the bed decides nearly everything.** The strip below warps 1.97 mm when it comes off after its first layer, and 0.04 mm when it stays on to the end. So the app has to ask, or show both. It may not give one number as if the bed did not matter.
+- **How much a layer shrinks is a property of the material and the printer**, and no more than an estimate.
+- **Plastic that creeps, a warm chamber and supports are not in it.** A piece that starts in the air is laid down when the part reaches it, and one that is never reached is refused.
+
+| Printed plate, 0.24% shrinkage          | Ours    | Formula for layers | Off   |
+| --------------------------------------- | ------- | ------------------ | ----- |
+| 40 x 8 x 4 mm, off the bed after 0.5 mm | 1.97 mm | 1.97 mm            | -0.2% |
+| The same, after 1 mm                    | 1.23 mm | 1.23 mm            | +0.0% |
+| The same, after 2 mm                    | 0.53 mm | 0.51 mm            | +2.8% |
+| 64 x 64 x 6 mm, after 2 mm              | 2.58 mm | 2.58 mm            | +0.2% |
+
+The formula knows no edges, so it is best for a part that is much longer than high.
+
+**Balance** (`core/analysis/src/balance.rs`). Weight, the slope at which a part falls over, how deep it floats and which way water turns it come from its triangles, exactly but for rounding. A cone, a lamp, a plank and a steel boat agree with their formulas to 0.02%. Cubes are used for one thing only: to find which hollows stay dry until water comes over their rim. They err towards water that comes in too soon, by up to about two cubes. A gap narrower than a cube counts as closed.
+
+**Fits** (`core/analysis/src/fits.rs`). The worst case takes every size at its worst at once, and `Fits.lean` proves that no part within its limits is outside it. How often parts fit takes sizes to be off by chance, each on its own and evenly to both sides. That agrees with a million pins and holes made by chance to 0.4%. A workshop whose tool wears does not work like that, so this one is an estimate and the worst case is not.
+
 ## What is proved, and what is compared
 
-| What                                                                                                                                                                                | How                                                                                                                        |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| A cube never has less than nothing or more than it holds, moves a little at a time, keeps what it must; a higher price never buys more; a search ends; a bar never turns inside out | Kani, `core/proofs/src/lighter_proofs.rs`, on the source that ships                                                        |
-| No shape of the weight beats `least`                                                                                                                                                | Lean, `specs/analysis/Lighter.lean`, for exact numbers. The code sums in double precision and is not rounded safely yet    |
-| The code gives that formula                                                                                                                                                         | Not proved. `examples/lighter.rs` tries every way to leave out half of twelve cubes, and none that holds together beats it |
-| How stiff the result is                                                                                                                                                             | Compared with the published program, within 2%                                                                             |
+| What                                                                                                                                                                                | How                                                                                                                                  |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| A cube never has less than nothing or more than it holds, moves a little at a time, keeps what it must; a higher price never buys more; a search ends; a bar never turns inside out | Kani, `core/proofs/src/lighter_proofs.rs`, on the source that ships                                                                  |
+| No shape of the weight beats `least`                                                                                                                                                | Lean, `specs/analysis/Lighter.lean`, for exact numbers. The code sums in double precision and is not rounded safely yet              |
+| The code gives that formula                                                                                                                                                         | Not proved. `examples/lighter.rs` tries every way to leave out half of twelve cubes, and none that holds together beats it           |
+| How stiff the result is                                                                                                                                                             | Compared with the published program, within 2%                                                                                       |
+| A printed part always grows to its top, and stops at the height where it comes off the bed                                                                                          | Kani, `core/proofs/src/printed_proofs.rs`                                                                                            |
+| No part within its limits is outside the worst case                                                                                                                                 | Lean, `specs/analysis/Fits.lean`, for exact numbers. Nothing ties the code to it yet                                                 |
+| Warping, balance and how often parts fit                                                                                                                                            | Not proved. Compared with formulas in `examples/printed.rs` (within 20%) and `examples/balance.rs` (within 1%, the rim of a boat 7%) |

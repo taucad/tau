@@ -17,6 +17,8 @@
 mod analysis;
 #[path = "../../analysis/src/lighter_rules.rs"]
 mod lighter;
+#[path = "../../analysis/src/printed_rules.rs"]
+mod printed;
 #[path = "../../src/cubes.rs"]
 mod cubes;
 #[path = "../../src/lines.rs"]
@@ -64,6 +66,7 @@ mod linkage;
 mod listing;
 mod send;
 mod lighter_proofs;
+mod printed_proofs;
 mod lines_proofs;
 mod materials_proofs;
 mod measure_proofs;

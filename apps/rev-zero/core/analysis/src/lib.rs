@@ -12,12 +12,16 @@
 //! An answer is an estimate. How far it is from the truth on this grid is for a check to say that trusts neither
 //! this crate nor a runner.
 
+pub mod balance;
 mod bars;
 pub mod cube;
+pub mod fits;
 mod grid;
 mod levels;
 mod lighter;
 pub mod lighter_rules;
+pub mod printed;
+mod printed_rules;
 mod problem;
 pub mod rules;
 mod runner;

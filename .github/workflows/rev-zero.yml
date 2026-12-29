@@ -165,6 +165,12 @@ jobs:
       - name: Check a lighter part as a finished model
         working-directory: apps/rev-zero/core
         run: cargo run --release --example shaping
+      # Warping, falling over, floating and fitting, against formulas.
+      - name: Compare printing, balance and fits with known answers
+        working-directory: apps/rev-zero/core
+        run: |
+          cargo run --locked --release -p rev-zero-analysis --example printed
+          cargo run --locked --release -p rev-zero-analysis --example balance
       - name: Refuse the broken ones
         working-directory: apps/rev-zero/core
         run: cargo run --release --example features -- --refused ../content/features/refused.jsonl

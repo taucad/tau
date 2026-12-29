@@ -14,11 +14,15 @@ enum DemoTeam {
     /// Whether the assistant was refused a tool that its role lacks, and measured the model itself.
     private static var wasRefused = false
     private static var hasMeasured = false
+    /// What the thread was told last of its earlier turns.
+    private static var recalled = ""
 
     static func nextReply(for member: TeamMember) async throws -> Reply? {
         let results = member.messages.last?["content"]?.array?.flatMap { $0["content"]?.array ?? [] } ?? []
         if member.id == 0, results.contains(where: { $0["text"]?.string == Denial.notPermitted.words }) { wasRefused = true }
         if member.id == 0, results.contains(where: { $0["text"]?.string?.contains(" mm") == true }) { hasMeasured = true }
+        let told = member.messages.flatMap { $0["content"]?.array ?? [] }.compactMap { $0["text"]?.string }
+        if member.title == "Lid", let words = told.last(where: { $0.hasPrefix("<your_earlier_work>") }) { recalled = words }
         // It is seen after its first step.
         if held.contains(member.title), member.title.isEmpty ? script[""]?.count == 1 : member.messages.count > 1 { try await Task.sleep(for: .seconds(3_600)) }
         guard let replies = script[member.title], let next = replies.first else { return nil }
@@ -213,6 +217,8 @@ enum DemoTeam {
         print("question: the assistant's own: \(own?.text ?? "nothing"), then: \(last(in: app)), left open: \(app.document?.openQuestion != nil)") // lint: allow read by CI
 
         try await workAlone(beside: lid, of: team, in: app)
+        print("team: a thread recalls its file: \(recalled.contains("plate.scad (still as you left it)")), its measurement: \(recalled.contains("the model is the same now"))") // lint: allow read by CI
+        rest(lid, of: team)
 
         // Also when it works alone. Whatever the person writes next is the answer.
         let stand = app.document?.project
@@ -226,9 +232,36 @@ enum DemoTeam {
         let alone = app.document?.openQuestion
         try await play("Something like moss", in: app)
         let settled = app.document?.project.chat.first { $0.id == alone?.id }?.question
+        if let team = app.agent.team { fill(team) }
         print("team: the assistant alone remembers: \(app.agent.team?.memory.last?.text ?? "nothing")") // lint: allow read by CI
         print("question: alone: \(alone?.text ?? "nothing"), answered: \(settled?.answer ?? "open"), then: \(last(in: app))") // lint: allow read by CI
         if let stand { try await app.open(stand, in: app.agent) }
+    }
+
+    /// A thread that nobody used for a week is resolved, but not before the person has seen what it said, and not again after
+    /// they opened it again.
+    private static func rest(_ lid: TeamMember, of team: Team) {
+        let old = Date.now.addingTimeInterval(-8 * 24 * 60 * 60)
+        (lid.changedAt, lid.seenAt) = (old, old)
+        team.resolveUnused()
+        let isUnseen = team.state(of: lid) == .idle
+        for place in lid.chat.indices { lid.chat[place].at = old }
+        team.resolveUnused()
+        let isResolved = team.state(of: lid) == .resolved
+        team.reopen(lid)
+        team.resolveUnused()
+        print("team: after a week: unseen stays: \(isUnseen), seen is resolved: \(isResolved), reopened stays: \(team.state(of: lid) == .idle)") // lint: allow read by CI
+    }
+
+    /// One entry more than the memory holds. What is pinned stays, though it is the oldest.
+    private static func fill(_ team: Team) {
+        guard let color = team.memory.first else { return }
+        team.keep(color, true)
+        var last = ""
+        for number in 1...Int(mostRemembered()) { last = team.useMemory(.writeMemory, ["title": .string("Size \(number)"), "text": "3 mm"]).text }
+        let isTold = last.contains("“Size 1”") && !team.memory.contains { $0.title == "Size 1" }
+        print("team: full memory: says what went: \(isTold), pinned stays: \(team.memory.contains { $0.title == color.title }), entries: \(team.memory.count)") // lint: allow read by CI
+        for entry in team.memory where entry.title != color.title { team.forget(entry) }
     }
 
     /// Solo in a project that has a thread: the assistant changes the model itself, takes that back, and has the thread go on.
@@ -333,7 +366,7 @@ enum DemoTeam {
             ToolCall(id: "write_\(title)_\(words)", name: "message_agent", input: ["agent": .string(title), "text": .string(words)])
         }
         let titles = ["Doors and bonnet that open on their hinges", "Suspension", "Engine bay", "Cabin controls"]
-        let memory = ToolCall(id: "memory", name: "write_memory", input: ["title": "Who owns which file", "text": "Suspension has the chassis and the wheels. Engine bay has the engine. Nobody changes a shared size."])
+        let memory = ToolCall(id: "memory", name: "write_memory", input: ["title": "Who owns which file", "text": "Suspension has the chassis and the wheels. Engine bay has the engine. Nobody changes a shared size.", "keep": true])
         for title in titles { script[title] = [says("My part is in place.")] }
         let begins = titles.dropLast().map { start(.thread, $0) } + [wait]
         // One coordinator says what it did when the app asks for it, and the other never says anything.
@@ -458,6 +491,16 @@ enum DemoTeam {
             await app.pause(id)
             print("paused: \(paused), then \(resumed), then \(team.status(of: clasp))") // lint: allow read by CI
             open("Clasp")
+        case "threads-left", "threads-left-chat", "threads-left-open":
+            // As when the app was closed in the middle of it and is opened again.
+            guard let document = app.agent.document else { break }
+            app.panel = nil
+            await app.agent.leave()
+            await app.agent.meet(document)
+            print("left: waits to go on: \(app.agent.waitsToGoOn)") // lint: allow read by CI
+            // What a tap on the bar does.
+            if view != "threads-left" { app.showReply() }
+            if view == "threads-left-open" { app.agent.team?.members.first { $0.title == "Clasp" }.map(app.open) }
         case "threads-list": app.showSessions()
         case "threads-usage", "threads-usage-list":
             guard let id = app.document?.id else { break }

@@ -627,8 +627,9 @@ const shellArgument = (argument: string, platform: NodeJS.Platform): string => {
  * @param args - Arguments exactly as the program receives them, before quoting.
  * @param platform - Host platform, which picks POSIX or PowerShell quoting.
  * @returns Every word quoted where needed, joined by spaces, ready to paste.
+ * @internal
  */
-const shellCommandLine = (command: string, args: readonly string[], platform: NodeJS.Platform): string => {
+export const shellCommandLine = (command: string, args: readonly string[], platform: NodeJS.Platform): string => {
   const program = shellArgument(command, platform);
   const quoted = [program, ...args.map((argument) => shellArgument(argument, platform))].join(' ');
   return platform === 'win32' && program.startsWith('"') ? `& ${quoted}` : quoted;

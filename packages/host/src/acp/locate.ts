@@ -299,6 +299,44 @@ export const locateAcpCli = (
   return { found: false, message: `${searched}${shims}`, skippedShims: onPath.skippedShims };
 };
 
+/** One copy of a CLI and the step that found it. */
+type AcpExecutableCopy = Pick<Extract<AcpExecutableLocation, { found: true }>, 'executablePath' | 'executableSource'>;
+
+/**
+ * Every copy of a profile's CLI, in {@link locateAcpCli}'s order: one per PATH directory, then each fallback's first.
+ *
+ * @param profile - Profile naming the CLI and its fallbacks.
+ * @param context - Platform, environment, home and file probe.
+ * @returns The copies, possibly none; two may be links to one file.
+ * @internal
+ */
+export const locateAcpCliCopies = (
+  profile: Pick<AcpAgentProfile, 'cli' | 'fallbackExecutables'>,
+  context: AcpLocateContext,
+): readonly AcpExecutableCopy[] => {
+  const { cli } = profile;
+  if (cli === undefined) {
+    return [];
+  }
+  const { delimiter } = pathFor(context.platform);
+  const onPath = (environmentValue(context.environment, 'PATH', context.platform) ?? '')
+    .split(delimiter)
+    .flatMap((directory): AcpExecutableCopy[] => {
+      const suffixes = environmentValue(context.environment, 'PATHEXT', context.platform);
+      const { found } = locateOnPath(cli, {
+        ...context,
+        // eslint-disable-next-line @typescript-eslint/naming-convention -- environment variable names.
+        environment: { PATH: directory, ...(suffixes === undefined ? {} : { PATHEXT: suffixes }) },
+      });
+      return found === undefined ? [] : [{ executablePath: found, executableSource: 'path' }];
+    });
+  const fallbacks = (profile.fallbackExecutables?.[context.platform] ?? []).flatMap((entry): AcpExecutableCopy[] => {
+    const found = expandFallback(entry, context).find((candidate) => context.isExecutableFile(candidate));
+    return found === undefined ? [] : [{ executablePath: found, executableSource: 'fallback' }];
+  });
+  return [...onPath, ...fallbacks];
+};
+
 /** A spawn of an executable that is no longer anywhere this agent's CLI is searched for. */
 class AcpCliNotFoundError extends Error {
   /**

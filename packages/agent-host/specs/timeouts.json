@@ -351,6 +351,14 @@
       "owner": "desktop agents"
     },
     {
+      "id": "B24",
+      "bound": "Desktop newest-version request to npm or Homebrew for an installed agent CLI (15 s): a request that never settles would leave a person's Check running; the last known version stands",
+      "site": "apps/desktop/src/main/main.ts",
+      "token": "AbortSignal.timeout(15_000)",
+      "class": "External edge",
+      "owner": "desktop agents"
+    },
+    {
       "id": "C1",
       "bound": "Leader heartbeat (M2 leading)",
       "site": "packages/agent-host/src/launchers/leadership/leadership.machine.ts",

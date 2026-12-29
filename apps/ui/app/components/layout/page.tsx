@@ -26,6 +26,7 @@ import type { TypedUiMatchWithHandle } from '#types/matches.types.js';
 import { cn } from '@taucad/ui/utils/cn';
 import { Compose } from '@taucad/ui-kit/utils/compose';
 import { CommandPaletteProvider, RouteCommandPaletteItems } from '#components/layout/command-palette.js';
+import { AgentTerminalDialog } from '#components/terminal/agent-terminal-dialog.js';
 import { SettingsDialog } from '#components/settings/settings-dialog.js';
 import { useResolvedAuth } from '#hooks/use-resolved-auth.js';
 import { useFeatureFlags } from '#flags/use-feature.js';
@@ -888,6 +889,7 @@ export function Page({ error }: { readonly error?: ReactNode }): React.JSX.Eleme
                 {/* Outside the route's providers, so a route waiting on the file-manager worker still opens
                     it: its project sections read the focused session (A11). */}
                 <SettingsDialog />
+                {desktopTarget ? <AgentTerminalDialog /> : null}
                 {/* A15b2: the shell draws the workspace frame, above the route's providers, so a click on a project
                     draws it before the route's commit and the commit only fills it (`useWorkspaceFrameState`). */}
                 <WorkspaceFrame

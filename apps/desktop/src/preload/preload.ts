@@ -1,3 +1,6 @@
+import { desktopAgentInstallsChannels } from '@taucad/types/desktop-agent-installs';
+import type { DesktopAgentInstallsShell } from '@taucad/types/desktop-agent-installs';
+import { desktopAgentUpdateChannels } from '@taucad/types/desktop-agent-sign-in';
 import { desktopNativeKernelChannels } from '@taucad/types/desktop-native-kernels';
 import type {
   DesktopKernelPreparation,
@@ -254,6 +257,23 @@ const fieldSampling: DesktopFieldSamplingBridge = {
   },
 };
 
+/* This computer's agent CLIs: the page parses the answers, and names a copy only by a path main listed. */
+const agentInstalls: DesktopAgentInstallsShell = {
+  list: async (): Promise<unknown> => ipcRenderer.invoke(desktopAgentInstallsChannels.list),
+  check: async (): Promise<unknown> => ipcRenderer.invoke(desktopAgentInstallsChannels.check),
+  choose: async (agentId, path): Promise<unknown> =>
+    ipcRenderer.invoke(desktopAgentInstallsChannels.choose, agentId, path),
+  onChanged: (listener) => {
+    const handler = (): void => {
+      listener();
+    };
+    ipcRenderer.on(desktopAgentInstallsChannels.changed, handler);
+    return () => {
+      ipcRenderer.off(desktopAgentInstallsChannels.changed, handler);
+    };
+  },
+};
+
 contextBridge.exposeInMainWorld('tau', {
   updates,
   nativeKernels,
@@ -270,6 +290,9 @@ contextBridge.exposeInMainWorld('tau', {
   terminal: createTerminalBridge(ipcRenderer),
   /* An external agent's own sign-in in a Terminal tab: the page names the agent, main chooses what runs. */
   agentSignIn: createAgentSignInBridge(ipcRenderer),
+  /* The same seam for an agent CLI's own update, on the person's Update click. */
+  agentUpdate: createAgentSignInBridge(ipcRenderer, { channels: desktopAgentUpdateChannels }),
+  agentInstalls,
   agentHost: {
     retain: async (workspaceRoot: string, projectId: string, attachmentId: string): Promise<void> => {
       await ipcRenderer.invoke(agentHostSessionChannels.retain, { workspaceRoot, projectId, attachmentId });

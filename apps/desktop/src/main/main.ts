@@ -1,3 +1,5 @@
+import { desktopAgentInstallsChannels } from '@taucad/types/desktop-agent-installs';
+import { desktopAgentUpdateChannels } from '@taucad/types/desktop-agent-sign-in';
 import { desktopNativeKernelChannels } from '@taucad/types/desktop-native-kernels';
 import { projectIdSchema, workingCopyKeysSchema } from '@taucad/project-core/project-id';
 import { desktopSandboxChannels } from '@taucad/types/desktop-sandbox';
@@ -64,6 +66,7 @@ import {
   defaultDependencyStore,
   discoverAcpAgents,
   keepAwakeWhileStreaming,
+  listAcpCliInstalls,
   projectCloseMilliseconds,
   projectReleaseMilliseconds,
 } from '@taucad/host';
@@ -110,6 +113,7 @@ import { registerPermissionBridge } from '#main/permission-bridge.js';
 import { createServicesBroker, rendererServicesConcerns, ServicesQuiescingError } from '#main/services-broker.js';
 import { registerTerminalRelay } from '#main/terminal-relay.js';
 import { registerAgentSignIn } from '#main/agent-sign-in.js';
+import type { AgentSignInOptions } from '#main/agent-sign-in.js';
 import type { ServicesConcern } from '#main/services-broker.js';
 import { createGeometryBroker } from '#main/geometry-broker.js';
 import { createWgslValidationRelay } from '#main/wgsl-validation-relay.js';
@@ -166,6 +170,11 @@ import {
   reportRevisionEngineFailure,
 } from '#main/error-reporting.js';
 import { createExternalAgentDiscovery, externalAgentRefreshMilliseconds } from '#main/external-agent-discovery.js';
+import {
+  createExternalAgentInstalls,
+  readChosenAgentExecutables,
+  writeChosenAgentExecutables,
+} from '#main/external-agent-installs.js';
 import { bootHealthFileName, buildIdentity, startBootHealth } from '#main/boot-health.js';
 import type { BootHealth, LaunchMode } from '#main/boot-health.js';
 import { bootDeadlineScaleOf, createBootWatchdog } from '#main/boot-watchdog.js';
@@ -1864,9 +1873,40 @@ const bootstrapElectronApp = async (): Promise<void> => {
     /* W9 R5: safe mode reaches the project hosts too, so their revisions make no Tau Cloud request. */
     ...(safeMode ? { safeMode: true } : {}),
   };
+  /* Which copy of each agent's CLI Tau runs, and what would update it (ACP agent policy rule 16). The managed switch,
+   * a locked install and a CI probe ask no public registry. */
+  const chosenAgentsPath = join(app.getPath('userData'), 'external-agents.json');
+  const mayCheckAgentUpdates =
+    environment['TAU_DESKTOP_UPDATES'] !== 'off' &&
+    environment['TAU_ACQUISITION'] !== 'locked' &&
+    otaProbe === undefined &&
+    routeQualification === undefined;
+  const agentInstalls = createExternalAgentInstalls({
+    scan: async (chosenExecutables) => listAcpCliInstalls({ chosenExecutables }),
+    fetchJson: mayCheckAgentUpdates
+      ? async (url): Promise<unknown> => {
+          const response = await net.fetch(url, { credentials: 'omit', signal: AbortSignal.timeout(15_000) });
+          if (!response.ok) {
+            throw new Error(`The registry answered ${String(response.status)}.`);
+          }
+          return response.json();
+        }
+      : undefined,
+    chosen: readChosenAgentExecutables(chosenAgentsPath),
+    saveChosen(chosen) {
+      writeChosenAgentExecutables(chosenAgentsPath, chosen);
+    },
+    onChange() {
+      for (const window of BrowserWindow.getAllWindows()) {
+        window.webContents.send(desktopAgentInstallsChannels.changed);
+      }
+    },
+    log,
+    now: Date.now,
+  });
   const externalAgents = createExternalAgentDiscovery({
     resolveFrom: import.meta.url,
-    discover: discoverAcpAgents,
+    discover: async (discovery) => discoverAcpAgents({ ...discovery, chosenExecutables: agentInstalls.chosen() }),
     configure(agents) {
       // Optional CLI discovery cannot leave the project's history and gateway unconfigured.
       services.post({
@@ -2081,6 +2121,22 @@ const bootstrapElectronApp = async (): Promise<void> => {
   ipcMain.handle(externalAgentsChannel, async (event) =>
     trusted(event.senderFrame) && !safeMode ? externalAgents.list() : [],
   );
+  const mayReadAgentInstalls = (event: IpcMainInvokeEvent): boolean => trusted(event.senderFrame) && !safeMode;
+  ipcMain.handle(desktopAgentInstallsChannels.list, async (event) =>
+    mayReadAgentInstalls(event) ? agentInstalls.list() : [],
+  );
+  ipcMain.handle(desktopAgentInstallsChannels.check, async (event) =>
+    mayReadAgentInstalls(event) ? agentInstalls.check() : [],
+  );
+  ipcMain.handle(desktopAgentInstallsChannels.choose, async (event, agentId: unknown, path: unknown) => {
+    if (mayReadAgentInstalls(event) && typeof agentId === 'string' && typeof path === 'string') {
+      if (agentInstalls.choose(agentId, path)) {
+        await externalAgents.refresh();
+      }
+      return agentInstalls.list();
+    }
+    return [];
+  });
   /* Blueprint D12: the Print pane's Bambu Studio presets and settings. The
    * service parses every input; this guard keeps other senders out. */
   const bambuStudio = machinesEnabled
@@ -2512,13 +2568,9 @@ const bootstrapElectronApp = async (): Promise<void> => {
   /* An external agent's own sign-in, the one process outside the Terminal's sandbox (D19/D20 amendment,
    * 2026-11-16): the discovered CLI with its profile's login arguments and its adapter's environment, never a
    * shell, started on the person's Enter. Main's environment is the base the adapter's own is built from. */
-  const agentSignIn = registerAgentSignIn({
+  const agentTerminal = {
     ipcMain,
     trusted,
-    launchOf: (agentId) => {
-      const adapter = externalAgents.adapterOf(agentId);
-      return adapter === undefined ? undefined : acpLoginLaunch(adapter);
-    },
     loadPty: async () => {
       // eslint-disable-next-line import-x/no-extraneous-dependencies -- optional on purpose: without node-pty the sign-in tab answers pty-unavailable, as the Terminal does.
       const nodePty = await import('node-pty');
@@ -2531,9 +2583,30 @@ const bootstrapElectronApp = async (): Promise<void> => {
     log: (level, event, detail) => {
       log.log(level, event, detail);
     },
+  } satisfies Omit<AgentSignInOptions, 'launchOf'>;
+  const agentSignIn = registerAgentSignIn({
+    ...agentTerminal,
+    launchOf: (agentId) => {
+      const adapter = externalAgents.adapterOf(agentId);
+      return adapter === undefined ? undefined : acpLoginLaunch(adapter);
+    },
+  });
+  /* The same relay for a CLI's own update, on the person's Update click (policy rule 16). */
+  const agentUpdate = registerAgentSignIn({
+    ...agentTerminal,
+    subject: 'update',
+    channels: desktopAgentUpdateChannels,
+    launchOf: (agentId) => (safeMode ? undefined : agentInstalls.launchOf(agentId)),
+    onExit() {
+      // async-iife: bootstrap -- neither rejects; the windows hear the new version and models when they settle.
+      void (async (): Promise<void> => {
+        await Promise.all([agentInstalls.check(), externalAgents.refresh()]);
+      })();
+    },
   });
   app.on('will-quit', () => {
     agentSignIn.closeAll();
+    agentUpdate.closeAll();
   });
 
   /**

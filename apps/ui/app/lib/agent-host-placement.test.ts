@@ -555,6 +555,23 @@ describe('listAgentHostPlacements', () => {
     expect(agentModelListsSnapshot()(desktopAgentHostId, 'grok')).toBeUndefined();
   });
 
+  it('should keep the newer listing published when an older one ends after it', async () => {
+    const older = Promise.withResolvers<ReadonlyArray<typeof claudeAgent>>();
+    const list = async (agents: Promise<ReadonlyArray<typeof claudeAgent>>) =>
+      listAgentHostPlacements({
+        desktop: true,
+        bridge: () => ({ externalAgents: async () => agents }) as unknown as DesktopBridge,
+        discoverOrigin: async () => undefined,
+        listHosts: async () => [],
+      });
+    const first = list(older.promise);
+    await list(Promise.resolve([claudeAgent]));
+    older.resolve([{ ...claudeAgent, models: [] }]);
+    await first;
+
+    expect(agentModelListsSnapshot()(desktopAgentHostId, 'claude')).toEqual(['sonnet']);
+  });
+
   it('still lists the origin host when the pairing API is unreachable', async () => {
     await expect(
       listAgentHostPlacements({

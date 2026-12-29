@@ -3,7 +3,7 @@ title: 'ACP Agent Policy'
 description: 'Rules every external ACP agent profile and host must meet for install locations, discovery, probes, refusals, fix commands, sign-in, version floors, default permission modes, and how its tool calls and task lists map onto Tau presentation.'
 status: active
 created: '2026-11-15'
-updated: '2026-12-04'
+updated: '2026-12-28'
 related:
   - docs/policy/agent-prose-policy.md
   - docs/research/acp-agent-install-paths-blueprint.md
@@ -41,6 +41,7 @@ Declare everything Tau knows about an agent's install locations, its install, up
 | `cli`, `minimumCliVersion`, `versionSample` | Required. The sample is a real `--version` line                                                                   |
 | `fallbackExecutables`                       | A key for `darwin`, `linux` and `win32`; an empty list carries a comment saying no location outside PATH is known |
 | `installCommand`, `updateCommand`           | A `posix` and a `windows` line, from the vendor's documentation                                                   |
+| `updates`                                   | The npm package, the vendor installer's own directories and what turns updates off, each with evidence (rule 16)  |
 | `loginCommand`                              | Starts with `cli`                                                                                                 |
 | `loginArgs`                                 | The words of `loginCommand` after `cli`, none needing quotes; `[cli, ...loginArgs]` spells `loginCommand`         |
 | `defaultModePreference`                     | Mode ids, `auto` first, each with its adapter evidence (rule 14)                                                  |
@@ -224,6 +225,21 @@ An agent's calls, questions and task lists read the same as Tau's own agent's. M
 
 **Enforced by**: `apps/ui/app/utils/assistant-message-activity.test.ts` (each task-list source read into Tau's task shape, the newest list winning across agents, no row for an agent's own todo tool, and every agent's question standing alone), the task-card cases in `apps/ui/app/routes/w.$workspace.$project/chat-message.test.tsx`, `packages/host/src/acp/session-projection.test.ts` (Grok's native name), and `elicitation-questions.test.ts` and `grok-questions.test.ts`.
 
+### 16. Offer an Update, Run It Only on a Click
+
+An agent's models come from its CLI, so an old CLI hides new models. On the desktop, say so and offer the update; never install, update or switch a CLI by itself.
+
+- `listAcpCliInstalls` lists every copy with its version and who installed it, read from the real path after links. Report a place it does not recognise as `unknown`, show its version and offer no command.
+- Check for a newer version only for an installed CLI, when a window first asks and then at most once a day while the app runs. Compare a Homebrew copy with its own cask or formula, and a Claude Code copy on the stable channel with `stable`. The request names the package and nothing about the person.
+- Do not check when the person turned the CLI's updates off, or when `TAU_DESKTOP_UPDATES=off` or a locked install says Tau may not.
+- Run `acpUpdateLaunch` in a visible terminal, on the person's click, with rule 10's limits: the page names an agent id, main chooses the command, and Tau reads none of the output. Then refresh the versions and the model lists. A running turn finishes on the version it started with.
+- Offer a newer copy already on the computer before an update, and use it only when the person chooses it. Never offer a copy inside another application (Claude.app, ChatGPT.app): it stays a last resort, even when it is newer.
+- Keep paths and versions off the descriptor. They reach this computer's page on their own IPC channel. A paired `tau serve` host shows neither.
+
+**Why**: Claude Code adds a model only from a given CLI version, and a CLI that Tau starts for a chat does not update itself. A guessed command installs a second copy beside the first.
+
+**Enforced by**: `packages/host/src/acp/installs.test.ts`, `apps/desktop/src/main/external-agent-installs.test.ts` and `apps/ui/app/components/settings/external-agent-settings.test.tsx`.
+
 ## Anti-Patterns
 
 - Passing `probeTimeout` from a host to make boot faster.
@@ -251,7 +267,8 @@ An agent's calls, questions and task lists read the same as Tau's own agent's. M
 
 - Installs under an npm prefix or a version manager (nvm, Volta, asdf, mise) are found through PATH only; the login-shell import covers them on the desktop.
 - `tau serve` refreshes the agents it started with every ten minutes, but does not add an agent when none was startable at start; restart it after installing the first one.
-- An update command is the vendor's primary one and may not upgrade a package-manager install.
+- A refusal's update command is the vendor's primary one and may not upgrade a package-manager install; the desktop's Update uses the copy's own installer (rule 16).
+- WinGet copies are updated by hand: Windows cannot replace an executable that is running.
 - A web UI newer than a paired daemon shows a refused agent without a fix command until the daemon updates.
 
 ## References

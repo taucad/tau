@@ -145,6 +145,22 @@ const merge = (previous: AcpAgentDiscovery, next: AcpAgentDiscovery): AcpAgentDi
 });
 
 /**
+ * The miss counts after a refresh that adds none: a model it listed starts again from zero, because only refreshes in
+ * a row withdraw a model.
+ *
+ * @param counts - The counts before the refresh.
+ * @param missing - The models the refresh omitted, as {@link refreshAcpAgentDiscovery} answers them.
+ * @returns The earlier counts of the models still missing.
+ */
+const withoutListed = (counts: AcpModelMisses, missing: AcpModelMisses): AcpModelMisses =>
+  new Map(
+    [...counts].map(([agentId, models]) => [
+      agentId,
+      new Map([...models].filter(([modelId]) => missing.get(agentId)?.has(modelId))),
+    ]),
+  );
+
+/**
  * Create the desktop's external-agent discovery.
  *
  * The first {@link ExternalAgentDiscovery.list} runs the full discovery. A
@@ -177,7 +193,7 @@ export const createExternalAgentDiscovery = (options: ExternalAgentDiscoveryOpti
   let descriptors: readonly ExternalAgentDescriptor[] = [];
   /** When the last discovery settled; `undefined` before the first. */
   let settledAt: number | undefined;
-  /** When a refresh last counted towards withdrawing a model. */
+  /** Start of the interval whose refresh last counted towards withdrawing a model. */
   let countedAt = now();
   /** When the last full discovery settled: the refused-only retries between them do not reset it. */
   let fullySettledAt: number | undefined;
@@ -211,10 +227,10 @@ export const createExternalAgentDiscovery = (options: ExternalAgentDiscoveryOpti
         const refreshed = refreshAcpAgentDiscovery(
           previous,
           answer,
-          isWithdrawalCounted ? { misses } : { withdrawalRefreshes: Infinity },
+          isWithdrawalCounted ? { misses } : { misses, withdrawalRefreshes: Infinity },
         );
         current = refreshed.discovery;
-        misses = isWithdrawalCounted ? refreshed.misses : misses;
+        misses = isWithdrawalCounted ? refreshed.misses : withoutListed(misses, refreshed.misses);
       } else {
         current = previous ? merge(previous, answer) : answer;
       }
@@ -256,10 +272,11 @@ export const createExternalAgentDiscovery = (options: ExternalAgentDiscoveryOpti
     if (settledAt === undefined || failed) {
       return run();
     }
-    /* A minute of slack: a timer tick and the discovery it follows never settle exactly one interval apart. */
-    const isWithdrawalCounted =
-      now() - countedAt >= externalAgentRefreshMilliseconds - externalAgentListingAgeMilliseconds;
-    countedAt = isWithdrawalCounted ? now() : countedAt;
+    /* Whole intervals, not the time since the last count: a timer tick that runs a moment early after a late one
+     * still counts. */
+    const intervals = Math.floor((now() - countedAt) / externalAgentRefreshMilliseconds);
+    const isWithdrawalCounted = intervals >= 1;
+    countedAt += Math.max(intervals, 0) * externalAgentRefreshMilliseconds;
     isRefreshing = true;
     return run(true, isWithdrawalCounted);
   };

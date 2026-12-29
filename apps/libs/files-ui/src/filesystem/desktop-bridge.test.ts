@@ -43,6 +43,7 @@ const installShellGlobal = (
   options: {
     foreign?: boolean;
     slicers?: unknown;
+    agentInstalls?: unknown;
     directories?: DesktopBridgeModule.DesktopBridge['directories'];
   } = {},
 ) => {
@@ -90,6 +91,7 @@ const installShellGlobal = (
     dialog: { selectDirectory },
     ...(options.directories === undefined ? {} : { directories: options.directories }),
     ...(options.slicers === undefined ? {} : { slicers: options.slicers }),
+    ...(options.agentInstalls === undefined ? {} : { agentInstalls: options.agentInstalls }),
   });
   return {
     port,
@@ -152,6 +154,27 @@ describe('desktopBridge', () => {
     expect(directories?.revealLabel).toBe('Reveal in Finder');
     await directories?.reveal('/picked/project/main.ts');
     expect(reveal).toHaveBeenCalledWith('/picked/project/main.ts');
+  });
+
+  it('reports an agent CLI entry it cannot read, keeps the others, and refuses an answer that is no list', async () => {
+    const claude = {
+      agentId: 'claude',
+      displayName: 'Claude Code',
+      copies: [{ path: '/opt/homebrew/bin/claude', version: '2.1.358', method: 'homebrew', isInUse: true }],
+      areUpdatesOff: false,
+      isLatestKnown: true,
+    };
+    const list = vi.fn(async (): Promise<unknown> => [{ agentId: 'codex' }, claude]);
+    installShellGlobal({ agentInstalls: { list, check: list, choose: list, onChanged: () => () => undefined } });
+    const reported = vi.spyOn(console, 'error').mockReturnValue(undefined);
+    const { desktopBridge } = await loadBridge();
+    const installs = desktopBridge()?.agentInstalls;
+
+    await expect(installs?.list()).resolves.toEqual([claude]);
+    expect(reported).toHaveBeenCalledOnce();
+    list.mockResolvedValueOnce({ message: 'no list' });
+    await expect(installs?.list()).rejects.toThrow();
+    reported.mockRestore();
   });
 
   it('builds the contract from the preload-exposed object and memoises it', async () => {

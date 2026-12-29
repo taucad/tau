@@ -1,8 +1,13 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DockviewApi, DockviewComponent } from 'dockview-react';
 import { agentSignInPanelId, connectAgentSignInWorkbench } from '#components/terminal/agent-sign-in-workbench.js';
-import { dismissAgentSignIn, openAgentSignIns, requestAgentSignIn } from '#components/terminal/agent-sign-ins.js';
+import {
+  dismissAgentSignIn,
+  openAgentSignIns,
+  requestAgentSignIn,
+  requestAgentUpdate,
+} from '#components/terminal/agent-sign-ins.js';
 import { fromDockview } from '#workbench-records/converters.js';
 
 const disposals: Array<() => void> = [];
@@ -17,7 +22,7 @@ afterEach(() => {
 
 const terminalPanelId = 'workbench:terminal';
 
-const setup = (restoring?: { value: boolean }): DockviewApi => {
+const setup = (restoring?: { value: boolean }, reveal?: () => void): DockviewApi => {
   const element = document.createElement('div');
   document.body.append(element);
   const dockview = new DockviewComponent(element, {
@@ -28,7 +33,7 @@ const setup = (restoring?: { value: boolean }): DockviewApi => {
   api.addPanel({ id: 'workbench:parameters', component: 'parameters', title: 'Parameters' });
   api.addPanel({ id: terminalPanelId, component: 'terminal', title: 'Terminal', position: { direction: 'right' } });
   disposals.push(
-    connectAgentSignInWorkbench({ api, isRestoring: () => restoring?.value ?? false, terminalPanelId }),
+    connectAgentSignInWorkbench({ api, isRestoring: () => restoring?.value ?? false, terminalPanelId, reveal }),
     () => {
       dockview.dispose();
       element.remove();
@@ -51,6 +56,21 @@ describe('connectAgentSignInWorkbench', () => {
     expect(api.activePanel?.id).toBe(agentSignInPanelId('acme'));
     /* The person's shell keeps its own tab. */
     expect(api.getPanel(terminalPanelId)).toBeDefined();
+  });
+
+  it('should show the workbench each time a tab is asked for, and not when its layout changes', () => {
+    const reveal = vi.fn();
+    const api = setup(undefined, reveal);
+    expect(reveal).not.toHaveBeenCalled();
+
+    requestAgentUpdate('acme');
+    expect(reveal).toHaveBeenCalledOnce();
+
+    api.getPanel(terminalPanelId)?.api.setActive();
+    expect(reveal).toHaveBeenCalledOnce();
+
+    requestAgentUpdate('acme');
+    expect(reveal).toHaveBeenCalledTimes(2);
   });
 
   it('should keep one tab per agent and bring it forward on a second request', () => {

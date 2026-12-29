@@ -49,7 +49,7 @@ fn read(answer: &str) -> Value {
     serde_json::from_str(answer).unwrap_or(Value::Null)
 }
 
-fn atoms(value: &Value) -> Option<i64> {
+pub(crate) fn atoms(value: &Value) -> Option<i64> {
     value.as_str()?.parse().ok()
 }
 

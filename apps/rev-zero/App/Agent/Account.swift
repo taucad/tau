@@ -277,15 +277,27 @@ final class Account {
 
 /// Tau's books, asked for here and read by the core (`books.rs`). Every amount is in atoms, as Tau counts.
 extension Account {
-    /// Of the whole account in the last 30 days, or of one project since it began.
-    func usage(of project: UUID?) async throws -> Usage {
-        guard let project else {
-            async let spent = text(at: "v1/billing/usage", ["range": "last_30_days", "timezone": TimeZone.current.identifier])
-            async let credits = text(at: "v1/billing/credits", ["pageSize": "1"])
-            async let rights = text(at: "v1/billing/entitlements")
-            return try await readUsage(usage: spent, credits: try? await credits, rights: try? await rights)
+    /// Of the whole account in the last 30 days.
+    func usage() async throws -> Usage {
+        async let spent = text(at: "v1/billing/usage", ["range": "last_30_days", "timezone": TimeZone.current.identifier])
+        async let credits = text(at: "v1/billing/credits", ["pageSize": "1"])
+        async let rights = text(at: "v1/billing/entitlements")
+        return try await readUsage(usage: spent, credits: try? await credits, rights: try? await rights)
+    }
+
+    /// Of one project since it began. `onBegun` gets what the first page has: all of the credits, but not yet all tokens.
+    func use(of project: UUID, onBegun: (ProjectUse) -> Void) async throws -> ProjectUse {
+        let label = projectLabel(id: project.uuidString)
+        let reader = UseReader(label: label)
+        // Tau goes on from a page only when it is asked the same again.
+        var query = ["range": "all_time", "projects": label, "pageSize": "100", "collection": "rows"]
+        while true {
+            let next = reader.take(page: try await text(at: "v1/billing/usage", query))
+            if query["cursor"] == nil { onBegun(reader.sum()) }
+            guard let next else { return reader.sum() }
+            try Task.checkCancellation()
+            query["cursor"] = next
         }
-        return try await readUsage(usage: text(at: "v1/billing/usage", ["range": "all_time", "projects": projectLabel(id: project.uuidString)]), credits: nil, rights: nil)
     }
 
     /// An answer of Tau's as it came, for the core to read.

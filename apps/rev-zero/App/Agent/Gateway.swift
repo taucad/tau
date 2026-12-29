@@ -66,7 +66,7 @@ nonisolated enum Gateway {
     /// `body` is composed for Anthropic's Messages wire, whichever model it is for. It can hold pictures, so all of this is
     /// away from the main actor.
     @concurrent static func reply(
-        to body: JSONValue, token: String, project: UUID?, kernel: String, onText: @MainActor @Sendable (String) -> Void
+        to body: JSONValue, token: String, for work: RequestOrigin, onText: @MainActor @Sendable (String) -> Void
     ) async throws -> Reply {
         let sealed = sealRequest(composed: String(decoding: try JSONEncoder().encode(body), as: UTF8.self))
         var request = URLRequest(url: Configuration.api.appending(path: sealed.path))
@@ -77,8 +77,11 @@ nonisolated enum Gateway {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
         request.setValue(UUID().uuidString, forHTTPHeaderField: "x-tau-attempt-id")
-        request.setValue(kernel, forHTTPHeaderField: "x-tau-kernel")
-        if let project { request.setValue(projectLabel(id: project.uuidString), forHTTPHeaderField: "x-tau-project-id") }
+        request.setValue(work.kernel, forHTTPHeaderField: "x-tau-kernel")
+        if let project = work.project?.uuidString {
+            request.setValue(projectLabel(id: project), forHTTPHeaderField: "x-tau-project-id")
+            request.setValue(agentLabel(id: project, agent: work.agent), forHTTPHeaderField: "x-tau-chat-id")
+        }
         request.httpBody = Data(sealed.body.utf8)
 
         let (bytes, response) = try await URLSession.shared.bytes(for: request)

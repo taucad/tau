@@ -307,7 +307,9 @@ In Rev0:
 - [A question](#questions) is a card of its own, in the session that asks and in the main conversation.
 - A session that is named in an answer is a small teal label in the assistant's own words, with a speech bubble before it, and a tap anywhere on it opens the session (D246). A link to somewhere else has the same teal, and a line under it instead of a label. A name that belongs to no session stays plain words.
 - An answer with headings has a bubble for each, so that "Done", "Still working" and "Needs you" are seen before they are read. In a list the words stand in line and the marks beside them.
-- Pictures that were sent stand over the words of their message, large when there are few. A tap shows one as large as the screen.
+- Pictures that were sent stand over the words of their message, large when there are few.
+- What the assistant saw stands in one row that moves under a finger: under the last of the steps that follow one another, and while it works under all of them, with the newest in sight. The next picture is always cut at the edge.
+- A tap on any picture shows it as large as the screen, with the others of its message or work a swipe away (`Slideshow`). The system's viewer zooms, shares and draws on it. What was drawn on goes into the message that is written next, and the original stays as it was. A long hold on what the assistant saw shows the model as it was then.
 - On the way up "Previous message" leads to the start of the message above. On the way down it is gone.
 - Answers are read as Markdown by the system, and `SaidWords` draws all that a model commonly writes: tables, lists in lists, numbers, boxes to tick, quotes, code, lines across, links and words that are struck out. No sign of it is ever seen, also while the answer is still coming in (D235).
 - [A table](#where-things-stand) keeps its short columns whole and breaks the lines of the long ones. One that is still too wide moves under a finger, to the edge of its bubble. VoiceOver hears a row at a time, each value with the name of its column.
@@ -347,7 +349,7 @@ The app's own lines between messages have a form that depends on whose conversat
 | What was done          | Not there. Under Show steps              | "Worked for 8s, 3 steps"                    |
 | Where a session stands | Not there                                | "Desk tidy › Lid"                           |
 
-Work that was left open when the app was closed is "Paused" in the bar, with Go on beside it. A tap says why.
+Work that was left open when the app was closed is "Paused" in the bar, with Go on beside it. A tap opens the conversation at its end, where the pause mark and Go on stand in the place of what goes on now, and the bar is free to write in. No message covers the screen for it.
 
 Names on one arc belong together, so 4 points lie between them (`SESSIONS_BETWEEN`), and the line beside them is one line without marks where the rows meet. Each name can be tapped over the whole width, 24 points high, which is the least that WCAG 2.2 asks for.
 

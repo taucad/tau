@@ -62,6 +62,7 @@ mod spoken;
 mod store;
 mod usd;
 mod version;
+pub mod world;
 
 pub use adjust::*;
 pub use command::*;

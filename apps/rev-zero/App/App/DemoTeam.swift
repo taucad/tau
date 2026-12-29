@@ -458,6 +458,16 @@ enum DemoTeam {
             await app.pause(id)
             print("paused: \(paused), then \(resumed), then \(team.status(of: clasp))") // lint: allow read by CI
             open("Clasp")
+        case "threads-left", "threads-left-chat", "threads-left-open":
+            // As when the app was closed in the middle of it and is opened again.
+            guard let document = app.agent.document else { break }
+            app.panel = nil
+            await app.agent.leave()
+            await app.agent.meet(document)
+            print("left: waits to go on: \(app.agent.waitsToGoOn)") // lint: allow read by CI
+            // What a tap on the bar does.
+            if view != "threads-left" { app.showReply() }
+            if view == "threads-left-open" { app.agent.team?.members.first { $0.title == "Clasp" }.map(app.open) }
         case "threads-list": app.showSessions()
         case "threads-usage", "threads-usage-list":
             guard let id = app.document?.id else { break }
@@ -465,6 +475,9 @@ enum DemoTeam {
             app.projectInSettings = app.project(id)
         case "threads-open": open("Lid")
         case "threads-working": open("Clasp")
+        case "threads-looks":
+            open("Clasp")
+            app.session?.log = await Demo.looks(in: app, isOver: false)
         case "threads-nested": open("Spring")
         case "threads-hop":
             await DemoHop.run(in: app) { open("Spring") }

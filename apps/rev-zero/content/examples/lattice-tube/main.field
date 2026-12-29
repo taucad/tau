@@ -1,11 +1,11 @@
 // A tube woven from two sets of crossing strands, with a solid ring at both ends.
-// Outside diameter
+// Outside diameter (mm)
 diameter = 50; // [30:1:80]
-// How tall it is
+// How tall it is (mm)
 height = 80; // [40:1:120]
-// Width of one opening
+// Width of one opening (mm)
 cell = 12; // [8:0.5:20]
-// Thickness of a strand
+// Thickness of a strand (mm)
 strut = 2.4; // [1.6:0.1:4]
 /* [Hidden] */
 radius = diameter / 2;

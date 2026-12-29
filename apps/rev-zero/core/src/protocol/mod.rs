@@ -53,6 +53,7 @@ mod sharpness;
 mod sign_in;
 mod spacing;
 mod spin;
+pub mod steps;
 mod storage;
 mod study;
 mod style;
@@ -62,6 +63,8 @@ mod tap;
 pub(crate) mod tendons;
 mod trial;
 mod turns;
+pub mod typed;
+pub mod units;
 mod visit;
 
 pub use adjust::*;

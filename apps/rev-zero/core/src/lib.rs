@@ -64,6 +64,7 @@ mod study;
 #[cfg(feature = "physics")]
 mod trial_host;
 mod usd;
+mod values;
 mod version;
 pub mod world;
 
@@ -93,12 +94,14 @@ pub use scene_host::*;
 pub use scene_log::*;
 pub use shared::*;
 pub use signing::*;
+pub use protocol::units::ModelUnit;
 pub use source::{Parameter, ParameterChoice, ParameterControl, ParameterOverride};
 pub use spoken::*;
 pub use study::*;
 pub use repository::*;
 #[cfg(feature = "physics")]
 pub use trial_host::*;
+pub use values::*;
 pub use version::*;
 
 uniffi::setup_scaffolding!();

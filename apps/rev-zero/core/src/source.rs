@@ -7,6 +7,8 @@ use openrscad_syntax::{
     parser::Parser,
 };
 
+use crate::protocol::{typed, units::ModelUnit};
+
 /// What a parameter's control should be. Values are OpenSCAD literals.
 #[derive(uniffi::Enum, Clone, Debug, PartialEq)]
 pub enum ParameterControl {
@@ -30,6 +32,8 @@ pub struct Parameter {
     pub name: String,
     pub group: String,
     pub summary: Option<String>,
+    /// What its numbers count, when the model says so. It is never guessed from the name.
+    pub unit: Option<ModelUnit>,
     /// The value written in the source, as an OpenSCAD literal.
     pub literal: String,
     /// It chooses a variant, so what else there is to change goes by it.
@@ -82,8 +86,23 @@ pub(crate) fn parameters(source: &str) -> Vec<Parameter> {
             name: p.name,
             group: p.group,
             summary: p.description,
+            unit: None,
         })
+        .map(noted)
         .collect()
+}
+
+/// A parameter with the unit that its comment ends in: `// Width of the box (mm)`.
+fn noted(mut parameter: Parameter) -> Parameter {
+    let has_numbers = !matches!(parameter.control, ParameterControl::Toggle | ParameterControl::Text { .. });
+    if has_numbers
+        && let Some(text) = &parameter.summary
+        && let Some((rest, unit)) = typed::noted(text)
+    {
+        parameter.unit = Some(unit);
+        parameter.summary = Some(rest.to_owned()).filter(|rest| !rest.is_empty());
+    }
+    parameter
 }
 
 /// Parse a plain literal: a number, a boolean, a string or a vector of numbers.
@@ -105,7 +124,7 @@ pub(crate) fn plain(name: String, text: &str) -> Option<Parameter> {
         ParamValue::Text(_) => ParameterControl::Text { max_length: None },
         ParamValue::Vector(items) => ParameterControl::Vector { length: items.len() as u32 },
     };
-    Some(Parameter { name, group: String::new(), summary: None, literal: literal(&value), is_variant: false, control })
+    Some(Parameter { name, group: String::new(), summary: None, unit: None, literal: literal(&value), is_variant: false, control })
 }
 
 /// Whether two literals are one value. A file of values keeps the value and not how it was written.

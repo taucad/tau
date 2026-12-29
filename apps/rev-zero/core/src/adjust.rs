@@ -5,7 +5,10 @@
 //! from the words themselves, read here, and [`fit`] decides whether the value may be used. Anything that
 //! is not plain is `None`, and the request goes to the assistant as before.
 
-use crate::protocol::{Course, Span, fit, is_sure};
+use crate::protocol::{
+    Course, Span, fit, is_sure, typed,
+    units::{Quantity, TICKS, ModelUnit, converted},
+};
 use crate::source::{Parameter, ParameterControl, ParameterOverride};
 
 /// More than this is a design, not an adjustment.
@@ -13,8 +16,8 @@ const MOST_WORDS: usize = 40;
 const MOST_CLAUSES: usize = 4;
 /// Scoring grows with every option.
 const MOST_TARGETS: usize = 64;
-/// Values are whole ten-thousandths, the finest the controls write.
-const UNIT: f64 = 10_000.0;
+/// Values are whole ticks.
+const UNIT: f64 = TICKS as f64;
 
 /// One thing a request can mean: a parameter, one number of it, or one of its choices.
 #[derive(uniffi::Record, Clone, Debug, PartialEq)]
@@ -261,10 +264,12 @@ fn shown(literal: &str, target: &AdjustTarget, parameter: &Parameter) -> String 
     {
         return option.label.clone();
     }
+    let with_unit = |number: &str| parameter.unit.map_or_else(|| number.to_owned(), |unit| unit.beside(number));
     match (literal, target.place) {
         ("true", _) => "on".into(),
         ("false", _) => "off".into(),
-        (_, Some(place)) => list(literal).and_then(|v| v.get(place as usize).map(f64::to_string)).unwrap_or_default(),
+        (_, Some(place)) => list(literal).and_then(|v| v.get(place as usize).map(|n| with_unit(&n.to_string()))).unwrap_or_default(),
+        _ if literal.parse::<f64>().is_ok() => with_unit(literal),
         _ => literal.trim_matches('"').replace("\\\"", "\"").replace("\\\\", "\\"),
     }
 }
@@ -319,9 +324,10 @@ fn value(target: &AdjustTarget, parameter: &Parameter, now: &str, way: usize, wo
 
 /// A new number, or `None` when the words do not say one that fits.
 fn number(now: f64, course: Course, words: &str, parameter: &Parameter, written: &str) -> Option<f64> {
-    let counts = counts_things(&parameter.name);
+    // A name is a guess, and only made where the model does not say.
+    let counts = parameter.unit.map_or_else(|| counts_things(&parameter.name), |unit| unit == ModelUnit::Piece);
     let is_none = |word: &str| matches!(word.to_lowercase().as_str(), "no" | "none" | "without");
-    let (amount, course) = match amount(words, now)? {
+    let (amount, course) = match amount(words, now, parameter.unit)? {
         // “No holes” is a number.
         Amount::Unsaid(_) if counts && course != Course::Up && words.split(' ').any(is_none) => (Amount::Number(0.0), Course::To),
         amount => (amount, course),
@@ -350,6 +356,8 @@ fn number(now: f64, course: Course, words: &str, parameter: &Parameter, written:
         (Amount::Times(times), _) => (now * times, true),
         (Amount::Share(share), Course::Up) => (now + now.abs() * share, true),
         (Amount::Share(share), Course::Down) => (now - now.abs() * share, true),
+        // “Set the roughness to 40 %” is no share of what it was.
+        (Amount::Share(share), Course::To) if parameter.unit.is_some_and(|unit| unit.quantity() == Quantity::Ratio) => (share, true),
         (Amount::Share(share), Course::To) => (now * share, true),
         (Amount::Number(by), Course::Up) => (now + by, true),
         (Amount::Number(by), Course::Down) => (now - by, true),
@@ -501,28 +509,66 @@ fn spoken(word: &str) -> Option<f64> {
     WORDS.iter().position(|w| *w == word).or_else(|| tens.iter().position(|w| *w == word).map(|n| (n + 3) * 10)).map(|n| n as f64)
 }
 
-/// How many of the unit in force one of these is, or `None` for a word that is no unit.
+/// What a word after a number says of it.
 enum Measure {
-    Length(f64),
+    /// How many of the parameter's unit it is.
+    Unit(f64),
     Percent,
     Times,
-    /// Weight, volume and force say nothing about a size here.
+    /// It measures something else than the parameter does.
     Foreign,
     None,
 }
 
-fn measure(word: &str) -> Measure {
-    match word {
-        "mm" | "millimetre" | "millimetres" | "millimeter" | "millimeters" | "mil" | "mils" | "degree" | "degrees" | "°" | "deg" => Measure::Length(1.0),
-        "cm" | "centimetre" | "centimetres" | "centimeter" | "centimeters" => Measure::Length(10.0),
-        "m" | "metre" | "metres" | "meter" | "meters" => Measure::Length(1_000.0),
-        "in" | "inch" | "inches" | "\"" | "″" => Measure::Length(25.4),
-        "%" | "percent" | "per cent" => Measure::Percent,
-        "x" | "times" | "×" => Measure::Times,
-        "kg" | "g" | "gram" | "grams" | "kilo" | "kilos" | "kilograms" | "lb" | "lbs" | "pounds" | "n" | "newton" | "newtons" | "ml" | "l" | "litre"
-        | "litres" | "liter" | "liters" | "oz" | "cl" | "ft" | "foot" | "minutes" | "hours" | "years" | "people" => Measure::Foreign,
-        _ => Measure::None,
+fn measure(word: &str, model: Option<ModelUnit>) -> Measure {
+    match (word, typed::unit(word)) {
+        ("x" | "times" | "×", _) => Measure::Times,
+        ("per cent", _) | (_, Some(ModelUnit::Percent)) => Measure::Percent,
+        ("n" | "newton" | "newtons" | "cl" | "mil" | "mils" | "minutes" | "hours" | "years" | "people", _) => Measure::Foreign,
+        (_, None) => Measure::None,
+        // Without a word of the model, lengths are in millimetres and angles in degrees, as they always were.
+        (_, Some(said)) => {
+            let model = model.or(match said.quantity() {
+                Quantity::Length => Some(ModelUnit::Millimetre),
+                Quantity::Angle => Some(ModelUnit::Degree),
+                _ => None,
+            });
+            match model.and_then(|model| converted(1_000, 1, said, model)) {
+                Some(ticks) => Measure::Unit(ticks as f64 / 1_000.0 / UNIT),
+                None => Measure::Foreign,
+            }
+        }
     }
+}
+
+/// `1/4` as 0.25, `3 1/2` as 3.5, and “a quarter inch” or “a quarter of an inch” as 0.25 inch. A date or a slash
+/// between words stays as it is, and is refused.
+fn unfolded(words: &str) -> String {
+    let mut found: Vec<String> = Vec::new();
+    let all: Vec<&str> = words.split_whitespace().collect();
+    let mut at = 0;
+    while let Some(word) = all.get(at) {
+        at += 1;
+        let digits = word.len() - word.trim_start_matches(|c: char| c.is_ascii_digit() || c == '/').len();
+        let (number, rest) = word.split_at(digits);
+        let ends = matches!(rest, "" | "." | "," | "\"" | "″") || rest.starts_with(|c: char| c.is_alphabetic());
+        if let Some(reading) = Some(number.bytes().fold(typed::START, typed::read)).filter(|r| r.phase == typed::Phase::Under && ends) {
+            let whole = found.pop_if(|before| before.bytes().all(|b| b.is_ascii_digit())).and_then(|n| n.parse::<f64>().ok()).unwrap_or(0.0);
+            found.push(format!("{}{rest}", whole + reading.n as f64 / reading.d as f64));
+        } else if word.eq_ignore_ascii_case("quarter") {
+            let of = usize::from(all.get(at) == Some(&"of")) + usize::from(all.get(at + 1).is_some_and(|w| matches!(*w, "a" | "an")));
+            if all.get(at + of).is_some_and(|w| typed::unit(w.trim_end_matches(['.', ','])).is_some()) {
+                found.pop_if(|before| before.eq_ignore_ascii_case("a"));
+                found.push("0.25".into());
+                at += of;
+            } else {
+                found.push((*word).to_owned());
+            }
+        } else {
+            found.push((*word).to_owned());
+        }
+    }
+    found.join(" ")
 }
 
 /// The word before the last number in figures.
@@ -533,7 +579,8 @@ fn before_number(words: &str) -> Option<String> {
 }
 
 /// How much the words ask for. `None` when they hold a number that cannot be placed, or more than one.
-fn amount(words: &str, now: f64) -> Option<Amount> {
+fn amount(words: &str, now: f64, model: Option<ModelUnit>) -> Option<Amount> {
+    let words = &unfolded(words);
     // “6mm” is two words, “M3” is one that cannot be read.
     let mut tokens: Vec<String> = Vec::new();
     for word in words.to_lowercase().split(|c: char| c.is_whitespace() || matches!(c, '-' | '/' | '(' | ')')) {
@@ -562,10 +609,10 @@ fn amount(words: &str, now: f64) -> Option<Amount> {
             return None;
         } else if let Some(value) = spoken(token) {
             // “This one” is no number.
-            if token != "one" || matches!(next, "more" | "extra" | "less" | "fewer" | "additional" | "another") || !matches!(measure(next), Measure::None) {
+            if token != "one" || matches!(next, "more" | "extra" | "less" | "fewer" | "additional" | "another") || !matches!(measure(next, model), Measure::None) {
                 numbers.push((at, value));
             }
-        } else if matches!(token.as_str(), "a" | "an") && next != "in" && next != "m" && matches!(measure(next), Measure::Length(_)) {
+        } else if matches!(token.as_str(), "a" | "an") && next != "in" && next != "m" && matches!(measure(next, model), Measure::Unit(_)) {
             // “A millimetre thicker”, but not “half a millimetre”.
             if at == 0 || tokens[at - 1] != "half" {
                 numbers.push((at, 1.0));
@@ -594,7 +641,7 @@ fn amount(words: &str, now: f64) -> Option<Amount> {
         // “Half a millimetre” is a length, and “half as much again” is neither.
         ([], Some(times)) => {
             let units = tokens.iter().filter(|t| !matches!(t.as_str(), "in" | "m"));
-            let measured = units.filter_map(|t| if let Measure::Length(scale) = measure(t) { Some(scale) } else { None }).next();
+            let measured = units.filter_map(|t| if let Measure::Unit(scale) = measure(t, model) { Some(scale) } else { None }).next();
             match measured {
                 Some(scale) if times == 0.5 => Some(Amount::Number(0.5 * scale)),
                 Some(_) => None,
@@ -612,11 +659,11 @@ fn amount(words: &str, now: f64) -> Option<Amount> {
         }
         ([(at, value)], None) => {
             let next = tokens.get(at + 1).map_or("", String::as_str);
-            match measure(next) {
+            match measure(next, model) {
                 Measure::Foreign => None,
                 Measure::Percent => Some(Amount::Share(value / 100.0)),
                 Measure::Times => Some(Amount::Times(*value)),
-                Measure::Length(scale) => Some(Amount::Number(value * scale)),
+                Measure::Unit(scale) => Some(Amount::Number(value * scale)),
                 Measure::None => Some(Amount::Number(*value)),
             }
         }

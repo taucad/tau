@@ -3,9 +3,9 @@ include <shared/sizes.scad>
 
 // Shape of the wall
 kind = "gyroid"; // [gyroid, diamond, primitive]
-// Size of one repeat
+// Size of one repeat (mm)
 cell = 16; // [8:1:30]
-// Thickness of the wall
+// Thickness of the wall (mm)
 wall = 1.4; // [0.6:0.1:3]
 /* [Hidden] */
 // Coarser than this and the wall breaks up between two points of the grid.

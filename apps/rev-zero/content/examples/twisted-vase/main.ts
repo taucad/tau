@@ -6,25 +6,25 @@ import { drawCircle, drawPolysides, polysideInnerRadius } from 'replicad';
 import type { Shape3D } from 'replicad';
 
 export const defaultParams = {
-  // Height of the vase
+  // Height of the vase (mm)
   height: 150, // [80:5:240]
-  // Radius at the bottom
+  // Radius at the bottom (mm)
   radius: 40, // [30:1:60]
-  // Number of sides
+  // Number of sides (count)
   sidesCount: 12, // [6:1:16]
-  // How far each side bows; below zero it bows in
+  // How far each side bows; below zero it bows in (mm)
   sideRadius: -2, // [-5:0.5:5]
-  // How many sides it turns past from bottom to top
+  // How many sides it turns past from bottom to top (count)
   sideTwist: 6, // [0:1:8]
   // How much wider the top is
   endFactor: 1.5, // [0.8:0.05:1.8]
-  // Rounding of the rim
+  // Rounding of the rim (mm)
   topFillet: 0, // [0:0.1:0.6]
-  // Rounding of the bottom
+  // Rounding of the bottom (mm)
   bottomFillet: 5, // [1:0.5:6]
   // Inside
   holeMode: 1, // [0:Solid, 1:Round inside, 2:Even wall]
-  // Wall thickness
+  // Wall thickness (mm)
   wallThickness: 2, // [1.2:0.1:4]
 };
 

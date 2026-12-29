@@ -86,6 +86,7 @@ pub(super) fn list(
                     name,
                     group: group.clone(),
                     summary: None,
+                    unit: None,
                     literal,
                     is_variant: true,
                     control: ParameterControl::Choice {
@@ -118,6 +119,7 @@ pub(super) fn list(
             name: format!("{called}.{JOINT}"),
             group: words(&called),
             summary: None,
+            unit: joint.unit(stage),
             literal: literal(&ParamValue::Number(position)),
             is_variant: false,
             control: ParameterControl::Slider { min, max, step: joint.step() },

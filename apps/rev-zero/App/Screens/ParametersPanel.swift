@@ -40,7 +40,7 @@ struct ParameterRow: View {
 
     var body: some View {
         ValueControl(
-            title: Naming.parameter(parameter.name), detail: parameter.summary, control: parameter.control,
+            title: Naming.parameter(parameter.name), detail: parameter.summary, unit: parameter.unit, control: parameter.control,
             literal: document.literal(of: parameter), original: parameter.literal,
             set: { document.set(parameter, to: $0, gesture: "parameter \(parameter.name)") }, end: document.endGesture
         )
@@ -59,6 +59,8 @@ struct ParameterRow: View {
 struct ValueControl: View {
     let title: String
     var detail: String?
+    /// What its numbers count, when the model says so.
+    var unit: ModelUnit?
     let control: ParameterControl
     let literal: String
     /// What the model was written with; it anchors a slider that has no range of its own.
@@ -102,7 +104,11 @@ struct ValueControl: View {
                     }
             }
         case .slider(let min, let max, let step):
-            NumberRow(title: title, value: Literal.number(literal) ?? min, range: min...Swift.max(max, min + 0.001), step: step, set: { set(Literal.format($0)) }, end: end)
+            NumberRow(
+                title: title, value: Literal.number(literal) ?? min, unit: unit,
+                scale: valueScaleBetween(least: min, most: Swift.max(max, min + 0.001), step: step, unit: unit), step: step,
+                set: { set(Literal.format($0)) }, end: end
+            )
         case .number: number(title: title, literal: literal, original: original) { set($0) }
         case .vector: vector
         }
@@ -131,7 +137,7 @@ struct ValueControl: View {
     @ViewBuilder private func number(title: String, literal: String, original: String, set: @escaping (String) -> Void) -> some View {
         if let value = Literal.number(literal) {
             NumberRow(
-                title: title, value: value, range: Self.range(around: Literal.number(original) ?? value, holding: value), step: nil,
+                title: title, value: value, unit: unit, scale: valueScale(written: Literal.number(original) ?? value, now: value, unit: unit), step: nil,
                 set: { set(Literal.format($0)) }, end: end
             )
         } else {
@@ -143,63 +149,82 @@ struct ValueControl: View {
         set(literal)
         end()
     }
-
-    /// From nothing to twice the written value. It must not move while the slider does, so it is tied to
-    /// the written value, and widened only when the value in force lies outside.
-    static func range(around written: Double, holding value: Double) -> ClosedRange<Double> {
-        let far = written == 0 ? 10 : abs(written) * 2
-        let low = written < 0 || written == 0 ? -far : 0
-        let high = written < 0 ? 0 : far
-        return Swift.min(low, value)...Swift.max(high, value)
-    }
 }
 
-/// A slider with its number beside it. The number can be typed, past the slider's ends if need be.
+/// A slider with its number beside it. The number can be typed with a unit of its own, past the slider's ends if need be.
 struct NumberRow: View {
     let title: String
     let value: Double
-    let range: ClosedRange<Double>
+    var unit: ModelUnit?
+    let scale: ValueScale
+    /// The model's own step.
     let step: Double?
     let set: (Double) -> Void
     let end: () -> Void
-    /// The range when a drag began. A tree value's own text changes under the finger; the scale must not.
-    @State private var held: ClosedRange<Double>?
+    /// The scale when a drag began. A tree value's own text changes under the finger; the scale must not.
+    @State private var held: ValueScale?
+    /// What is being typed, until it is a value. Words that are none stay, with the reason under them.
+    @State private var typed: String?
+    @State private var slip: String?
+    @FocusState private var isTyping: Bool
     @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
-        let range = held ?? range
-        VStack(spacing: 2) {
+        let scale = held ?? scale, words = words
+        VStack(alignment: .leading, spacing: 2) {
             // Side by side, the largest text sizes leave no room for either.
             let row = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())
             row {
                 Text(title).frame(maxWidth: .infinity, alignment: .leading)
                     // The field and the slider both say it.
                     .accessibilityHidden(true)
-                TextField(title, value: Binding(get: { value }, set: { set($0); end() }), format: .number.precision(.fractionLength(0...3)))
+                TextField(title, text: Binding(get: { typed ?? words.text }, set: { typed = $0 }))
                     .keyboardType(.numbersAndPunctuation)
+                    .focused($isTyping)
+                    .onSubmit(settle)
+                    .onChange(of: isTyping) { if isTyping { slip = nil } else { settle() } }
                     .accessibilityLabel(title)
+                    .accessibilityValue(typed ?? words.spoken)
                     .multilineTextAlignment(textSize.isAccessibilitySize ? .leading : .trailing)
                     .monospacedDigit()
-                    .frame(maxWidth: textSize.isAccessibilitySize ? .infinity : 96)
+                    .frame(maxWidth: textSize.isAccessibilitySize ? .infinity : 112)
                     .styled(.words, .back)
             }
+            if let slip { Text(slip).styled(.detail, .problem) }
             Slider( // NATIVE
-                value: Binding(get: { min(max(value, range.lowerBound), range.upperBound) }, set: { set(snapped($0, in: range)) }),
-                in: range
+                value: Binding(get: { min(max(value, scale.least), scale.most) }, set: { slide(to: valueSnapped(value: $0, scale: scale)) }),
+                in: scale.least...scale.most
             ) { Text(title) } onEditingChanged: { isEditing in
-                held = isEditing ? self.range : nil
+                held = isEditing ? self.scale : nil
                 if !isEditing { end() }
             }
             // The system would say how far along it is, in percent.
-            .accessibilityValue(value.formatted(.number.precision(.fractionLength(0...3))))
+            .accessibilityValue(words.spoken)
         }
         .sensoryFeedback(.selection, trigger: step == nil ? 0 : value)
+        // Another change, such as the assistant's, is the value now.
+        .onChange(of: value) { if !isTyping { (typed, slip) = (nil, nil) } }
     }
 
-    /// Whole steps of the model's own size, or about two hundred round ones.
-    private func snapped(_ value: Double, in range: ClosedRange<Double>) -> Double {
-        let step = step ?? pow(10, (log10((range.upperBound - range.lowerBound) / 200)).rounded(.up)) / 2
-        guard step > 0 else { return value }
-        return min(max(range.lowerBound + ((value - range.lowerBound) / step).rounded() * step, range.lowerBound), range.upperBound)
+    private static var point: String { Locale.current.decimalSeparator ?? "." }
+
+    private var words: ValueWords { valueWords(value: value, unit: unit, least: scale.least, step: step, point: Self.point) }
+
+    private func slide(to next: Double) {
+        (typed, slip) = (nil, nil)
+        set(next)
+    }
+
+    private func settle() {
+        guard let typed else { return }
+        switch valueEntered(text: typed, before: words.text, now: value, unit: unit, point: Self.point) {
+        case .same: (self.typed, slip) = (nil, nil)
+        case .set(let next):
+            slide(to: next)
+            end()
+        case .slipped(let reason):
+            slip = reason
+            AccessibilityNotification.Announcement(reason).post()
+        }
     }
 }

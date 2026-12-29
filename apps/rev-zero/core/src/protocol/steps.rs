@@ -1,0 +1,89 @@
+//! Where a slider may stand.
+
+use super::units::{Quantity, TICKS};
+
+/// As far as a value goes, in ticks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Ends {
+    pub least: i64,
+    pub most: i64,
+}
+
+/// The place of a slider nearest to the finger: a whole number of steps from the least, or the most, which can always be
+/// reached. `None` when there is no room at all.
+pub fn snapped(value: i64, ends: Ends, step: i64) -> Option<i64> {
+    if ends.least > ends.most {
+        return None;
+    }
+    let value = value.clamp(ends.least, ends.most);
+    if step <= 0 {
+        return Some(value);
+    }
+    // Unsigned, so that the whole room of two far ends fits.
+    let away = value.abs_diff(ends.least);
+    let past = away % step as u64;
+    let below = value - past as i64;
+    let above = if ends.most.abs_diff(below) <= step as u64 { ends.most } else { below + step };
+    Some(if value.abs_diff(below) < above.abs_diff(value) { below } else { above })
+}
+
+/// The ends of a slider whose model gives none. It is tied to the written value, so it does not move under the finger.
+pub fn usual_ends(quantity: Quantity, written: i64) -> Ends {
+    let far = written.saturating_abs().saturating_mul(2);
+    match quantity {
+        // Once around, either way.
+        Quantity::Angle if far <= 720 * TICKS => Ends { least: if written < 0 { -360 * TICKS } else { 0 }, most: if written < 0 { 0 } else { 360 * TICKS } },
+        Quantity::Count => Ends { least: 0, most: far.max(10 * TICKS) },
+        Quantity::Ratio if (0..=TICKS).contains(&written) => Ends { least: 0, most: TICKS },
+        _ if written < 0 => Ends { least: -far, most: 0 },
+        _ if written == 0 => Ends { least: -10 * TICKS, most: 10 * TICKS },
+        _ => Ends { least: 0, most: far },
+    }
+}
+
+/// The step of a slider whose model gives none: 1, 2 or 5 of a power of ten, at most two hundred of them.
+pub fn usual_step(quantity: Quantity, ends: Ends) -> i64 {
+    if matches!(quantity, Quantity::Count | Quantity::Angle) {
+        return TICKS;
+    }
+    let room = ends.most.saturating_sub(ends.least).max(0);
+    let mut power = 1_000;
+    while power < i64::MAX / 100 {
+        for times in [1, 2, 5] {
+            if room / (power * times) <= 200 {
+                return power * times;
+            }
+        }
+        power *= 10;
+    }
+    power
+}
+
+/// An end that goes by another value: `times/1000 * other + plus`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Bound {
+    pub is_most: bool,
+    pub times: i32,
+    pub plus: i64,
+    pub other: i64,
+}
+
+impl Bound {
+    pub fn at(self) -> i64 {
+        // Down for a most and up for a least, so that rounding never lets a value past what the other allows.
+        let over = self.other.saturating_mul(i64::from(self.times));
+        let share = over.div_euclid(1_000) + i64::from(!self.is_most && over.rem_euclid(1_000) != 0);
+        share.saturating_add(self.plus)
+    }
+}
+
+/// The ends as they are now that the others have their values. The model's own ends always hold too. `None` when nothing is
+/// left between them, and then the others have to give way first.
+pub fn ends_now(own: Ends, bounds: &[Bound]) -> Option<Ends> {
+    bounds.iter().try_fold(own, |ends, bound| tightened(ends, bound.is_most, bound.at()))
+}
+
+pub fn tightened(ends: Ends, is_most: bool, at: i64) -> Option<Ends> {
+    let ends = if is_most { Ends { most: ends.most.min(at), ..ends } } else { Ends { least: ends.least.max(at), ..ends } };
+    (ends.least <= ends.most).then_some(ends)
+}

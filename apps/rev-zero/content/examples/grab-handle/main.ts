@@ -2,17 +2,17 @@
 import { draw, drawCircle, makeCylinder } from 'replicad';
 
 export const defaultParams = {
-  // Distance between the screws
+  // Distance between the screws (mm)
   length: 160, // [90:1:300]
-  // Room for the hand
+  // Room for the hand (mm)
   reach: 45, // [30:1:80]
-  // Thickness of the bar
+  // Thickness of the bar (mm)
   bar: 14, // [8:0.5:22]
-  // Radius of the bends
+  // Radius of the bends (mm)
   bend: 20, // [12:1:28]
-  // Width of the feet
+  // Width of the feet (mm)
   foot: 34, // [28:1:50]
-  // Blend between the bar and the feet
+  // Blend between the bar and the feet (mm)
   blend: 3, // [0.5:0.5:5]
 };
 

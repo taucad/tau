@@ -10,27 +10,27 @@ import {
 import type { Edge, ShapeConfig } from 'replicad';
 
 export const defaultParams = {
-  // Number of teeth
+  // Number of teeth (count)
   toothCount: 24, // [16:1:40]
-  // Size of a tooth
+  // Size of a tooth (mm)
   module: 2, // [1.5:0.25:3]
-  // Pressure angle
+  // Pressure angle (°)
   pressureAngle: 20, // [18:0.5:25]
-  // Width of the gear
+  // Width of the gear (mm)
   faceWidth: 18, // [8:1:30]
-  // Lean of the teeth
+  // Lean of the teeth (°)
   helixAngle: 25, // [5:1:35]
   // Which way the teeth lean
   helixHand: 'right', // [right:Right, left:Left]
-  // Diameter of the bore
+  // Diameter of the bore (mm)
   boreDiameter: 14, // [8:0.5:18]
-  // Width of the keyway
+  // Width of the keyway (mm)
   keywayWidth: 5, // [2:0.5:6]
-  // Depth of the keyway
+  // Depth of the keyway (mm)
   keywayDepth: 3, // [1:0.5:4]
-  // Bevel around the bore
+  // Bevel around the bore (mm)
   boreChamfer: 0.6, // [0.2:0.1:1]
-  // Bevel on the tips of the teeth
+  // Bevel on the tips of the teeth (mm)
   toothChamfer: 0.6, // [0:0.1:1]
 };
 // What a standard tooth looks like. These stay as they are.

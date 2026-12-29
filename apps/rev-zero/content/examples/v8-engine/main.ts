@@ -70,7 +70,7 @@ import {
 } from './layout.js';
 
 export const defaultParams = {
-  // Turn the crank
+  // Turn the crank (°)
   crankAngle: 0, // [0:5:720]
   // What to show
   component: 'assembly', // [assembly:Whole engine, block:Block, crankshaft:Crankshaft, camshaft:Camshaft, piston:Piston, rod:Connecting rod, head:Cylinder head]

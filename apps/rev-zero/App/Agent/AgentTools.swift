@@ -170,7 +170,7 @@ enum AgentTool: String, CaseIterable {
         case .setParameters:
             let value = object([
                 "name": ["type": "string"],
-                "value": ["type": "string", "description": "An OpenSCAD literal: 12.5, true, [10, 20, 5] or \"text\" with its quotes."],
+                "value": ["type": "string", "description": "An OpenSCAD literal: 12.5, true, [10, 20, 5] or \"text\" with its quotes. A number may have a unit, such as 2.5 cm or 1/4 in."],
             ], required: ["name", "value"])
             return object(["values": ["type": "array", "items": value]], required: ["values"])
         case .lookAtModel:
@@ -434,7 +434,13 @@ extension AppModel {
         if tool == .setParameters {
             var values: [String: String] = [:]
             for value in input["values"]?.array ?? [] {
-                if let name = value["name"]?.string { values[name] = value["value"]?.string ?? value["value"]?.number.map(Literal.format) }
+                guard let name = value["name"]?.string, let given = value["value"]?.string ?? value["value"]?.number.map(Literal.format) else { continue }
+                values[name] = given
+                guard let parameter = document.parameters.first(where: { $0.name == name }) else { continue }
+                switch valueTold(parameter: parameter, text: given) {
+                case .taken(let literal): values[name] = literal
+                case .slipped(let reason): return .failure("Nothing was changed. \(name): \(reason)")
+                }
             }
             if let seen = work.seen, !document.takes((Array(values.keys) + document.variants).map { "=\($0)" }, seen: seen) {
                 return await refused("the person or another agent changed one of these values, or a choice that they go by, after you read it", on: document, work: &work)
@@ -920,7 +926,7 @@ extension ModelDocument {
         }
         if project.isExact { lines.append("It is an exact model, written in TypeScript with Replicad. It stays in that language.") }
         if !parameters.isEmpty {
-            lines.append("Parameters: " + parameters.map { "\($0.name) = \(overrides[$0.name] ?? $0.literal)\(overrides[$0.name] == nil ? "" : " (model text says \($0.literal))")" }
+            lines.append("Parameters: " + parameters.map { "\($0.name) = \(valueWithUnit(literal: overrides[$0.name] ?? $0.literal, unit: $0.unit))\(overrides[$0.name] == nil ? "" : " (model text says \($0.literal))")" }
                 .joined(separator: "; "))
         }
         return (lines + told(detail: detail, of: recorded).lines).joined(separator: "\n")

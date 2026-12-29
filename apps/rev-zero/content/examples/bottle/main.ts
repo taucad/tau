@@ -6,11 +6,11 @@ import type { Shape3D, Sketch } from 'replicad';
 import { draw, makeCylinder, makeOffset, FaceFinder } from 'replicad';
 
 export const defaultParams = {
-  // Width of the bottle
+  // Width of the bottle (mm)
   width: 50, // [36:1:90]
-  // Height up to the shoulder
+  // Height up to the shoulder (mm)
   height: 70, // [40:1:140]
-  // Depth of the bottle
+  // Depth of the bottle (mm)
   thickness: 30, // [24:1:50]
 };
 

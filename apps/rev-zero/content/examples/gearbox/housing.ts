@@ -2,13 +2,13 @@
 import { draw, drawCircle, makeCylinder } from 'replicad';
 
 export const defaultParams = {
-  // Wall thickness
+  // Wall thickness (mm)
   wall: 4, // [2.5:0.5:6]
-  // Height of the walls
+  // Height of the walls (mm)
   height: 20, // [17:1:30]
-  // Blend between the walls and the plate
+  // Blend between the walls and the plate (mm)
   blend: 3, // [0.5:0.5:4]
-  // Bevel along the top
+  // Bevel along the top (mm)
   bevel: 0.8, // [0.3:0.1:1.2]
 };
 

@@ -39,6 +39,8 @@ final class TeamMember: Identifiable {
     var request: ChatEntry.ID?
     /// The message its work goes on for, when that is a later one. The history of the scene says so.
     var cause: ChatEntry.ID?
+    /// What it changed and measured in its turns so far.
+    @ObservationIgnored var recollection = Recollection()
     /// What the person has written to it and not sent. It waits here while they look at another session.
     var draft = Draft()
     /// When it was last started, spoken to or done.
@@ -106,6 +108,7 @@ nonisolated struct TeamRecord: Codable, Sendable {
         var former: [UInt32]?
         var asked: Asked?
         var halt: Halt?
+        var recollection: Recollection?
     }
 
     /// The person stopped a session. Other agents leave it alone.
@@ -132,6 +135,8 @@ nonisolated struct TeamRecord: Codable, Sendable {
         var isResolved: Bool
         /// It was the person who said so.
         var isByPerson: Bool?
+        /// Nobody did: it was not used for a week.
+        var isByTime: Bool?
     }
 
     var tree: Tree
@@ -147,11 +152,11 @@ nonisolated struct MemoryEntry: Codable, Hashable, Identifiable, Sendable {
     var text: String
     /// Who wrote it, as the person knows them.
     var author: String
+    /// It never makes room for a newer one.
+    var isKept: Bool?
     var id: String { title }
 
     static let longest = 600
-    /// The oldest makes room.
-    static let limit = 32
 }
 
 extension TeamMember {
@@ -159,7 +164,8 @@ extension TeamMember {
         TeamRecord.Member(
             id: id, role: role, starter: starter, title: title, model: pick.model, effort: pick.effort.rawValue, chat: chat, tasksPlace: tasksPlace,
             messages: messages, arrived: arrived, calls: answer?.calls ?? [], results: results.mapValues(\.kept), aside: aside,
-            request: request, changedAt: changedAt, seenAt: seenAt, log: log, tasks: tasks, former: former, asked: asked, halt: halt
+            request: request, changedAt: changedAt, seenAt: seenAt, log: log, tasks: tasks, former: former, asked: asked, halt: halt,
+            recollection: recollection
         )
     }
 
@@ -182,6 +188,7 @@ extension TeamMember {
         former = record.former ?? []
         asked = record.asked ?? .init()
         halt = record.halt
+        recollection = record.recollection ?? .init()
         guard !record.calls.isEmpty else { return }
         answer = Reply(calls: record.calls)
         // What was running when the app ended may have changed the model or not. The agent has to look.

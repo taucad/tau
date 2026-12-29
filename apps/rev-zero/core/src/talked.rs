@@ -5,7 +5,7 @@ use std::sync::{Mutex, PoisonError};
 use crate::protocol::{PieceGoes, Speaker, piece_goes};
 
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
-pub struct SaidLine {
+pub struct TalkedLine {
     pub speaker: Speaker,
     pub text: String,
 }
@@ -24,7 +24,7 @@ pub struct NewestWords {
 #[derive(Clone, Debug, Default, PartialEq, uniffi::Record)]
 pub struct SpokenRequest {
     pub words: String,
-    pub before: Vec<SaidLine>,
+    pub before: Vec<TalkedLine>,
 }
 
 #[derive(Default)]
@@ -52,8 +52,8 @@ impl Line {
     }
 }
 
-fn kept(lines: &[Line]) -> Vec<SaidLine> {
-    let lines = lines.iter().map(|line| SaidLine { speaker: line.speaker, text: line.text.trim().to_owned() });
+fn kept(lines: &[Line]) -> Vec<TalkedLine> {
+    let lines = lines.iter().map(|line| TalkedLine { speaker: line.speaker, text: line.text.trim().to_owned() });
     lines.filter(|line| !line.text.is_empty()).collect()
 }
 
@@ -148,7 +148,7 @@ impl TalkedWords {
     }
 
     /// What was only talked about, once nothing more comes of it.
-    pub fn take_rest(&self) -> Vec<SaidLine> {
+    pub fn take_rest(&self) -> Vec<TalkedLine> {
         kept(&std::mem::take(&mut self.lock().lines))
     }
 }

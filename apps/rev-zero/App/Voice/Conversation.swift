@@ -329,7 +329,7 @@ final class Conversation {
         return asked.words
     }
 
-    private func keep(_ said: [SaidLine]) {
+    private func keep(_ said: [TalkedLine]) {
         for line in said {
             let isVoice = line.speaker == .assistant
             app.document?.say(ChatEntry(role: isVoice ? .assistant : .person, text: line.text, author: isVoice ? ChatEntry.voice : nil))

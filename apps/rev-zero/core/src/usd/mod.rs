@@ -30,7 +30,7 @@ use crate::source::{Parameter, ParameterOverride};
 
 pub(crate) use export::{fused, measured, package};
 pub(crate) use look::COVERS as PICTURE_COVERS;
-pub(crate) use scene::{Exported, Material, Pictured, package as package_scene};
+pub(crate) use scene::{Exported, Material, Pictured, live, package as package_scene};
 use mapper::{Mapper, PARAMETERS, SOURCE};
 
 const IDENTITY: Identity = Identity { id: "usd", version: "2" };

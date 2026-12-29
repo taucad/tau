@@ -168,7 +168,7 @@ final class Renderer {
     /// `held` are the names of parts in a hand. `focus` keeps one part solid and fades the others. With `motion` the
     /// parts are on their way, and `only` leaves out the rest.
     func drawing(
-        of scene: ModelScene?, selection: Range<UInt32>?, parts: Set<String> = [], held: Set<String> = [], palette: Palette, focus: InspectedPart? = nil,
+        of scene: ModelScene?, selection: Range<UInt32>?, parts: Set<String> = [], held: Set<String> = [], palette: Palette, focus: Focus? = nil,
         motion: Motion? = nil, only: Set<Int>? = nil
     ) -> Drawing {
         guard let scene else { return Drawing() }
@@ -190,7 +190,7 @@ final class Renderer {
                 mesh: instance.meshKey, picture: texture?.key ?? 0, bend: bend.map(ObjectIdentifier.init),
                 isArriving: motion?.arriving.contains(index) == true
             )
-            if let focus, !instance.belongs(to: focus) { uniforms.color.w = min(uniforms.color.w, 0.1) }
+            if let focus, !focus.includes(instance) { uniforms.color.w = min(uniforms.color.w, 0.1) }
             if uniforms.color.w < 1 {
                 groups[kind, default: (mesh, bend, [], [])].clear.append((index, uniforms))
             } else {
@@ -470,21 +470,29 @@ final class Renderer {
         image(of: pixels, size: size, isOpaque: false).flatMap { UIImage(cgImage: $0).pngData() }
     }
 
-    /// What the assistant sees: a square JPEG, which uploads several times faster than a PNG, and the width it covers.
-    func closeUp(of scene: ModelScene, from direction: ViewDirection, part: InspectedPart?, size: Int) async -> (data: Data, width: Float, low: SIMD3<Float>, high: SIMD3<Float>)? {
-        let drawing = drawing(of: scene, selection: nil, palette: .light, focus: part)
-        // Where it is in the picture, because the whole model can stand somewhere else than where it was made.
-        let box = part.flatMap { part in box(of: scene) { $0.belongs(to: part) } }
-        let (low, high) = box ?? (drawing.low, drawing.high)
-        let camera = Camera().facing(direction).framing(low: low, high: high, aspect: 1)
-        let cut = direction.cut.map { SIMD4($0, dot($0, (low + high) / 2)) }
-        guard let pixels = await drawn(drawing, camera: camera, size: size, isOpaque: true, cut: cut), let data = await Self.jpeg(pixels, size: size) else { return nil }
-        return (data, 2 * camera.distance * tan(Camera.fieldOfView / 2), low, high)
+    /// The model from one of its sides, whole.
+    func closeUp(of scene: ModelScene, from direction: ViewDirection, size: Int) async -> Data? {
+        guard let box = box(of: scene, in: nil) else { return nil }
+        return await closeUp(of: scene, like: Vantage(version: "", direction: direction, low: box.low, high: box.high), focus: nil, size: size)
     }
 
-    private func box(of scene: ModelScene, where isMeant: (Instance) -> Bool) -> (low: SIMD3<Float>, high: SIMD3<Float>)? {
+    /// What the assistant sees: a square JPEG, which uploads several times faster than a PNG.
+    func closeUp(of scene: ModelScene, like sight: Vantage, focus: Focus?, size: Int) async -> Data? {
+        let drawing = drawing(of: scene, selection: nil, palette: .light, focus: focus)
+        let camera = Camera().facing(sight.aim).framing(target: sight.target, radius: sight.radius, aspect: 1)
+        guard let pixels = await drawn(drawing, camera: camera, size: size, isOpaque: true, cut: sight.cut) else { return nil }
+        return await Self.jpeg(pixels, size: size)
+    }
+
+    /// Where something is in a picture, because the whole model can stand somewhere else than where it was made. `nil` when
+    /// nothing of it is drawn, and of everything without a `focus`.
+    func box(of scene: ModelScene, in focus: Focus?) -> (low: SIMD3<Float>, high: SIMD3<Float>)? {
+        guard let focus else {
+            let drawing = drawing(of: scene, selection: nil, palette: .light)
+            return drawing.isEmpty ? nil : (drawing.low, drawing.high)
+        }
         var corners: [SIMD3<Float>] = []
-        for instance in scene.build.instances where isMeant(instance) {
+        for instance in scene.build.instances where focus.includes(instance) {
             guard let mesh = scene.meshes[instance.meshKey] else { continue }
             let transform = simd_float4x4(columnMajor: instance.transform)
             for corner in 0..<8 {
@@ -566,7 +574,7 @@ nonisolated extension Instance {
     /// Made by the same statement. One in a loop makes several parts, which then stay solid together.
     func belongs(to part: InspectedPart) -> Bool {
         // The parts that were measured are those of the project's own model.
-        guard !isBeside else { return false }
+        guard beside == nil else { return false }
         // A part of an assembly has a name in place of a statement, without the assembly's own.
         if let name, sourceStart == nil { return name.split(separator: "/").dropFirst().joined(separator: "/") == part.name }
         return sourceStart == part.sourceStart && sourceEnd == part.sourceEnd

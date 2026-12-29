@@ -5,6 +5,8 @@ import RevZeroCore
 protocol ModelInWords {
     var project: Project { get }
     var files: [String: String] { get }
+    /// The text of the file it starts in. The document says it without reading `project`, which every step of a drag changes.
+    var source: String { get }
     var items: [SceneItem] { get }
     var parameters: [Parameter] { get }
     var build: Build? { get }
@@ -15,7 +17,6 @@ protocol ModelInWords {
 }
 
 extension ModelInWords {
-    /// The text of the file it starts in.
     var source: String { files[project.start] ?? "" }
     /// Something can stand beside a model that has no text yet.
     var isEmpty: Bool { items.count < 2 && source.allSatisfy(\.isWhitespace) }
@@ -63,12 +64,24 @@ final class ModelPage {
             return ModelDocument.change(from: snapshot, to: next)
         }
 
-        /// What takes such a change back.
+        /// What takes a change of files, values and things back.
         func inverse(of change: SceneChange) -> SceneChange {
             SceneChange(
                 files: change.files.map { ProjectFile(path: $0.path, bytes: files[$0.path].map { Data($0.utf8) }) }, start: change.start == nil ? nil : project.start,
-                values: change.values.map { SceneValue(name: $0.name, literal: project.overrides[$0.name]) }, items: []
+                values: change.values.map { SceneValue(name: $0.name, literal: project.overrides[$0.name]) },
+                items: change.items.map { said in SceneItemChange(item: said.item, change: former(of: said.change, items.first { $0.item == said.item })) }
             )
+        }
+
+        private func former(of trait: SceneTrait, _ item: SceneItem?) -> SceneTrait {
+            switch trait {
+            case .there: .there(is: item != nil)
+            case .model: .model(path: item?.model)
+            case .name: .name(name: item?.name)
+            case .place: .place(rows: item?.place)
+            case .finish: .finish(finish: item?.finish)
+            case .value(let value): .value(value: SceneValue(name: value.name, literal: item?.values.first { $0.name == value.name }?.literal))
+            }
         }
 
         /// The files there are that would be others, or gone.
@@ -97,6 +110,7 @@ final class ModelPage {
     private weak var document: ModelDocument?
     /// As it was called last, for whoever still reads when the project was closed.
     private var project: Project
+    var id: UUID { project.id }
     private var plain: ScenePlain
     private var parameters: [Parameter]
     private(set) var revision: UInt64 = 1
@@ -148,16 +162,25 @@ final class ModelPage {
         return reading
     }
 
+    /// How long an agent waits for the shapes of a picture. A hard model takes minutes, and it can do something else then.
+    static let patience = Duration.seconds(60)
+
     /// The version that it has now, to take a picture of.
     func still() async -> (still: SceneStill, version: String)? {
         let version = await read().version
-        return await stage.still(of: version).map { ($0, version) }
+        return await stage.still(of: version, within: Self.patience).map { ($0, version) }
     }
 
     /// Measure a version, with other values in place of its own, which nobody else sees.
     func measure(_ reading: Reading, with values: [ParameterOverride] = [], expected: Expectation? = nil) async throws -> Inspection {
         try await stage.measure(reading.version, with: values, expected: expected)
     }
+
+    /// What can be changed in one thing of a version that is not the first.
+    func controls(of item: SceneItem, in reading: Reading) async -> [Parameter] { await stage.controls(of: reading.version, item: item.item) }
+
+    /// What takes the first thing out of a version, when there is another.
+    func withoutFirst(_ reading: Reading) async -> SceneChange? { await stage.withoutFirst(reading.version) }
 
     /// Which landing made a version, if it is one of the last.
     func revision(of version: String) -> UInt64? { passed.last { $0.version == version }?.revision }

@@ -27,6 +27,7 @@ mod reuse;
 mod adjust;
 #[cfg(feature = "agents")]
 mod agents;
+mod aim;
 mod away;
 mod beat;
 mod behind;

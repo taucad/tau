@@ -179,6 +179,12 @@ enum DemoTeam {
         let shown = ["3", "6", "10"].first { document.source.contains("60, \($0)]") } ?? "none"
         let workers = [thick, thin].map { app.agent.workers(in: $0).joined(separator: " and ") }.joined(separator: ", ")
         print("ideas: thick: \(height(thick)), thin: \(height(thin)), on the screen: \(document.idea ?? "Main") with \(shown), at work: \(workers), problem: \(app.agent.problem ?? "none")") // lint: allow read by CI
+        // What was said in an idea shows that idea again, as it was before the work.
+        if let asked = document.project.chat.first(where: { $0.text == "Try a thicker plate" }) { await document.look(like: asked) }
+        await document.settled()
+        print("ideas: at that message: \(document.idea ?? "Main") with \(document.source.contains("60, 6]") ? "6" : "another"), a look: \(document.isLook)") // lint: allow read by CI
+        await document.look(at: nil)
+        await document.show(main)
         _ = await app.go(to: .history)
         try await Task.sleep(for: .seconds(1))
         Ruler.report()

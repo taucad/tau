@@ -51,8 +51,8 @@ nonisolated struct SceneAuthor: Sendable {
 /// Something that an agent wants to stand beside another thing.
 nonisolated struct ScenePlacing: Sendable {
     enum Thing: Sendable {
-        /// Without a text the file is in the project already.
-        case new(name: String, path: String, text: String?)
+        /// Without files its model is in the project already. `traits` is what else is said of it.
+        case new(name: String, path: String, files: [ProjectFile], traits: [SceneTrait])
         case there(item: String)
     }
 
@@ -125,6 +125,8 @@ nonisolated struct SceneStill: Sendable {
     var scene: ModelScene?
     /// Why things are left out, the first thing in front.
     var missing: [String]
+    /// What is still being built, when the time was over before all of it was there. Then there is no scene.
+    var building: [String] = []
 }
 
 /// What is drawn now.
@@ -134,6 +136,8 @@ nonisolated struct SceneNews: Sendable {
     var scene: ModelScene?
     /// Why the model is not drawn as it is now.
     var failure: String?
+    /// The things that show an older shape, or none, because the newest cannot be made.
+    var older: Set<String>
     /// Nothing more is coming until somebody asks for something.
     var isSettled: Bool
 }
@@ -182,6 +186,27 @@ actor SceneKeeper {
     @concurrent
     static func open(_ project: Project, files: [ProjectFile], in folder: URL, device: any MTLDevice) async throws -> SceneKeeper {
         try SceneKeeper(project, files: files, in: folder, device: device)
+    }
+
+    /// The main one of a project that nobody has open, or `nil` where not all of it has a shape or the task is cancelled.
+    /// Only the project's document writes to its scene, so this reads a copy and throws it away.
+    @concurrent
+    static func model(of project: Project, files: [ProjectFile], store: ProjectStore, on device: any MTLDevice) async -> ModelScene? {
+        let place = URL.temporaryDirectory.appending(path: "scene-\(UUID().uuidString)", directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: place) }
+        guard (try? await store.copyScene(of: project.id, to: place)) != nil, !Task.isCancelled,
+              let keeper = try? SceneKeeper(project, files: files, in: place.appending(path: ProjectStore.scene, directoryHint: .isDirectory), device: device)
+        else { return nil }
+        let still = await withTaskCancellationHandler {
+            if let version = await keeper.main()?.version { await keeper.still(of: version) } else { nil as SceneStill? }
+        } onCancel: {
+            keeper.stop()
+            Task { await keeper.leave() }
+        }
+        guard !Task.isCancelled, let still, still.missing.isEmpty else { return nil }
+        // What had to be made for it is there the next time.
+        await keeper.save()
+        return still.scene
     }
 
     private init(_ project: Project, files: [ProjectFile], in folder: URL, device: any MTLDevice) throws {
@@ -266,6 +291,15 @@ actor SceneKeeper {
     /// The view in which the work of this one goes on: itself while it is open, and otherwise the nearest that is.
     func goesOn(in view: String) -> String { host.goesOnIn(view: view) }
 
+    /// Those of these versions that it does not have.
+    func missing(_ versions: Set<String>) -> [String] { host.missing(versions: Array(versions)) }
+
+    /// What can be changed in one thing of a version, or of what is on the screen.
+    func controls(of version: String? = nil, item: String) -> [Parameter] { host.controlsOfItem(item: item, version: version) ?? [] }
+
+    /// What takes the first thing out of a version, so that the project starts with the next one.
+    func withoutFirst(_ version: String) -> SceneChange? { host.withoutFirst(version: version) }
+
     /// The model as it is on the screen.
     func plain() -> ScenePlain { plain(host.page()) }
 
@@ -290,6 +324,9 @@ actor SceneKeeper {
 
     /// The model to write into the project's plain files. When that is done, say so with `copied`.
     func copy() throws -> ScenePlain { plain(try host.copy()) }
+
+    /// The scene as USD files, for other programs. Empty for one model that is as its file says.
+    func liveLayer(_ version: String) throws -> [ProjectFile] { try host.liveLayer(version: version) }
 
     func copied(_ version: String) throws { try host.copied(version: version) }
 
@@ -343,18 +380,19 @@ actor SceneKeeper {
         case .there(let there):
             item = there
             former = [.place(rows: page.items.first { $0.item == there }?.place)]
-        case .new(let name, let path, let text):
+        case .new(let name, let path, let files, let traits):
             item = host.newItem()
             former = [.there(is: false)]
-            if let text {
-                let there = plain(page).files[path]
-                guard there == nil || there == text else { return .taken }
-                if there == nil { change.files = [ProjectFile(path: path, bytes: Data(text.utf8))] }
+            let (texts, others) = (plain(page).files, Set(page.files.map(\.path)))
+            for file in files {
+                if let there = texts[file.path], let bytes = file.bytes, there == String(data: bytes, encoding: .utf8) { continue }
+                guard !others.contains(file.path) else { return .taken }
+                change.files.append(file)
             }
             change.items = [
                 SceneItemChange(item: item, change: .there(is: true)), SceneItemChange(item: item, change: .model(path: path)),
                 SceneItemChange(item: item, change: .name(name: name)),
-            ]
+            ] + traits.map { SceneItemChange(item: item, change: $0) }
         }
         cameras += 1
         let camera = cameras
@@ -405,8 +443,9 @@ actor SceneKeeper {
 
     // MARK: - Pictures
 
-    /// One version as it is recorded, whatever happens to the scene meanwhile. `nil` when there is no such version.
-    func still(of version: String) async -> SceneStill? {
+    /// One version as it is recorded, whatever happens to the scene meanwhile. `nil` when there is no such version. What was
+    /// built when the time is over stays, so the next one goes on from there.
+    func still(of version: String, within limit: Duration? = nil) async -> SceneStill? {
         cameras += 1
         let camera = cameras
         guard !hasLeft, host.openPicture(name: camera, version: version) else { return nil }
@@ -414,9 +453,18 @@ actor SceneKeeper {
         pictured[camera] = version
         defer { drop(camera) }
         goOn()
-        if !isReady(camera) { await withCheckedContinuation { waiting[camera] = $0 } }
+        if !isReady(camera) {
+            let patience = limit.map { limit in
+                Task { [weak self] in
+                    do { try await Task.sleep(for: limit) } catch { return }
+                    await self?.giveUp(camera)
+                }
+            }
+            await withCheckedContinuation { waiting[camera] = $0 }
+            patience?.cancel()
+        }
         let drawing = fitted(camera)
-        guard drawing.now.settled else { return nil }
+        guard drawing.now.settled else { return hasLeft || limit == nil ? nil : SceneStill(missing: [], building: drawing.now.building) }
         let scene = drawing.now.build.map { build in
             var build = build
             build.milliseconds = (took.last { $0.version == version }?.time ?? .zero) / .milliseconds(1)
@@ -424,6 +472,9 @@ actor SceneKeeper {
         }
         return SceneStill(scene: scene, missing: drawing.now.troubles)
     }
+
+    /// Whoever waits for this camera has waited long enough.
+    private func giveUp(_ camera: UInt32) { waiting.removeValue(forKey: camera)?.resume() }
 
     /// Everything on the screen as one file. It is an error when any of it would be missing.
     func export(_ format: ExportFormat) async throws -> Data {
@@ -493,7 +544,7 @@ actor SceneKeeper {
         // A picture holds what it draws by itself, so an older one never misses a mesh that goes.
         host.shows(name: Self.surface, turn: now.turn)
         if now.settled { worked = .zero }
-        teller.yield(SceneNews(asks: asks, scene: last, failure: now.troubles.first, isSettled: now.settled))
+        teller.yield(SceneNews(asks: asks, scene: last, failure: now.troubles.first, older: Set(now.older), isSettled: now.settled))
     }
 
     /// A picture that cannot be read leaves the part in its plain colour.

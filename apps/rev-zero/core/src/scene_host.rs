@@ -81,6 +81,16 @@ pub struct SceneFinish {
     pub roughness: f64,
 }
 
+impl From<Finish> for SceneFinish {
+    fn from(finish: Finish) -> SceneFinish {
+        SceneFinish {
+            colour: finish.colour.map(Number::get).to_vec(),
+            metalness: finish.metalness.get(),
+            roughness: finish.roughness.get(),
+        }
+    }
+}
+
 #[derive(uniffi::Record, Clone, Debug, PartialEq)]
 pub struct SceneItemChange {
     /// The item's name for the scene, from [`SceneHost::new_item`] or [`ScenePage::items`].
@@ -261,6 +271,8 @@ pub struct SceneItem {
     pub finish: Option<SceneFinish>,
     /// Where it was set down, as three rows of four numbers in millimetres.
     pub place: Option<Vec<f64>>,
+    /// The values that were set for it. Those of the first are also in [`ScenePage::values`].
+    pub values: Vec<ParameterOverride>,
 }
 
 /// What a surface draws.
@@ -272,6 +284,10 @@ pub struct SceneDrawing {
     pub build: Option<Build>,
     /// Why items are not drawn as they are now, the first item in front. The last shape that could be made stays.
     pub troubles: Vec<String>,
+    /// Those items.
+    pub older: Vec<String>,
+    /// What the items are called that are still being worked out.
+    pub building: Vec<String>,
     /// Whether everything is as the scene says, or never will be, and nothing is being worked out.
     pub settled: bool,
 }
@@ -437,7 +453,7 @@ fn name_of(text: &str) -> Option<u128> {
     u128::from_str_radix(text, 16).ok().filter(|_| text.len() == 32)
 }
 
-fn item_text(item: Item) -> String {
+pub(crate) fn item_text(item: Item) -> String {
     name_text(item.0)
 }
 
@@ -580,6 +596,17 @@ fn finish_of(finish: SceneFinish) -> Option<Finish> {
 /// What the plain files hold of a scene: the files, the starting file and the first item's values.
 fn is_plain(register: &Register) -> bool {
     matches!(register, Register::File(_) | Register::Start | Register::Parameter { item: Item::FIRST, .. })
+}
+
+/// The values that are set for an item.
+fn values_of(page: &Page, item: Item) -> Vec<ParameterOverride> {
+    let of_item = |register| match (page.value(&register)?, register) {
+        (Value::Text(literal), Register::Parameter { item: whose, name }) if whose == item => {
+            Some(ParameterOverride { name, literal })
+        }
+        _ => None,
+    };
+    page.registers().into_iter().filter_map(of_item).collect()
 }
 
 /// What people call an item: its name, or else its file.
@@ -813,22 +840,11 @@ impl Owner {
             Some(Value::Text(text)) => Some(text),
             _ => None,
         };
-        let values = page.registers().into_iter().filter_map(|register| {
-            let literal = text(&register)?;
-            match register {
-                Register::Parameter { item: Item::FIRST, name } => Some(ParameterOverride { name, literal }),
-                _ => None,
-            }
-        });
         let items = items(&page.registers()).into_iter().map(|item| {
             let property = |property| text(&Register::Property { item, property });
             let model = if item == Item::FIRST { text(&Register::Start) } else { property(Property::Model) };
             let finish = match page.value(&Register::Property { item, property: Property::Material }) {
-                Some(Value::Finish(finish)) => Some(SceneFinish {
-                    colour: finish.colour.map(Number::get).to_vec(),
-                    metalness: finish.metalness.get(),
-                    roughness: finish.roughness.get(),
-                }),
+                Some(Value::Finish(finish)) => Some(finish.into()),
                 _ => None,
             };
             let (name, model) = (property(Property::Name), model.unwrap_or_default());
@@ -836,7 +852,7 @@ impl Owner {
                 Some(Value::Place(rows)) => Some(rows.map(Number::get).to_vec()),
                 _ => None,
             };
-            SceneItem { item: item_text(item), name, model, finish, place }
+            SceneItem { item: item_text(item), name, model, finish, place, values: values_of(page, item) }
         });
         // Nothing is undone in a version that is looked at, nor where the work has ended.
         let goes_on = look.is_none() && find_view(&self.log.state().views, view).is_some_and(|shown| shown.end.is_none());
@@ -847,7 +863,7 @@ impl Owner {
             version: version_text(look.or_else(|| self.newest(view))),
             files: self.files(page),
             start: text(&Register::Start).unwrap_or_default(),
-            values: values.collect(),
+            values: values_of(page, Item::FIRST),
             can_undo: goes_on && self.log.can_undo(view),
             can_redo: goes_on && self.log.can_redo(view),
         }
@@ -1085,6 +1101,14 @@ impl SceneHost {
     pub fn can_go_back(&self) -> bool {
         let owner = self.owner();
         owner.look.is_some_and(|look| owner.log.has(owner.log.state().front, look))
+    }
+
+    /// Which of these versions the log does not have, so that nobody can look at them. A conversation can come without the
+    /// history it was held over.
+    pub fn missing(&self, versions: Vec<String>) -> Vec<String> {
+        let owner = self.owner();
+        let is_held = |version: &String| unhex(version).is_some_and(|version| owner.log.event(version).is_some());
+        versions.into_iter().filter(|version| !is_held(version)).collect()
     }
 
     /// Turns the person's screen to a view, at its newest version.
@@ -1376,7 +1400,12 @@ impl SceneHost {
         owner.turn += 1;
         let turn = owner.turn;
         owner.drew.entry(name).or_default().push((turn, drew));
-        SceneDrawing { turn, build, troubles, settled: owner.view.is_settled(name) }
+        let older = drawings.iter().filter(|drawing| drawing.trouble.is_some()).map(|drawing| item_text(drawing.item));
+        let older = older.collect();
+        let unsettled = owner.view.unsettled(name);
+        let page = owner.page_on(name);
+        let building = unsettled.iter().filter_map(|item| page.map(|page| owner.called(page, *item))).collect();
+        SceneDrawing { turn, build, troubles, older, building, settled: unsettled.is_empty() }
     }
 
     /// The surface's picture shows this drawing, and no older one can be seen in it any more.
@@ -1418,13 +1447,68 @@ impl SceneHost {
 
     /// What the person can change in the model. `None` when the text cannot be read.
     pub fn controls(&self) -> Option<Vec<Parameter>> {
-        self.controls_of(Arc::clone(&self.owner().page))
+        self.controls_of(Arc::clone(&self.owner().page), Item::FIRST)
+    }
+
+    /// What can be changed in one item of a version, or of what is on the screen. `None` when its text cannot be read, or
+    /// it is not there.
+    pub fn controls_of_item(&self, item: String, version: Option<String>) -> Option<Vec<Parameter>> {
+        let nothing = SceneChange { files: Vec::new(), start: None, values: Vec::new(), items: Vec::new() };
+        let page = match version {
+            Some(version) => Arc::new(self.owner().laid_over(&version, nothing)?),
+            None => Arc::clone(&self.owner().page),
+        };
+        self.controls_of(page, item_of(&item)?)
+    }
+
+    /// What takes the first item out of a version: the next one becomes the first, as it is and where it stands. `None`
+    /// when there is no other, because a project always starts with something.
+    pub fn without_first(&self, version: String) -> Option<SceneChange> {
+        let mut change = SceneChange { files: Vec::new(), start: None, values: Vec::new(), items: Vec::new() };
+        let owner = self.owner();
+        let page = owner.laid_over(&version, change.clone())?;
+        let registers = page.registers();
+        let next = items(&registers).into_iter().find(|item| *item != Item::FIRST)?;
+        let first = item_text(Item::FIRST);
+        for property in [Property::Model, Property::Place, Property::Material, Property::Name] {
+            let value = page.value(&Register::Property { item: next, property });
+            if moves_up(property) == Register::Start {
+                let Some(Value::Text(path)) = value else { return None };
+                change.start = Some(path);
+                continue;
+            }
+            let says = match (property, value) {
+                (_, Some(Value::Place(rows))) => SceneTrait::Place { rows: Some(rows.map(Number::get).to_vec()) },
+                (_, Some(Value::Finish(finish))) => SceneTrait::Finish { finish: Some(finish.into()) },
+                (Property::Place, _) => SceneTrait::Place { rows: None },
+                (Property::Material, _) => SceneTrait::Finish { finish: None },
+                // Without a name it would go by the project's.
+                _ => SceneTrait::Name { name: Some(owner.called(&page, next)) },
+            };
+            change.items.push(SceneItemChange { item: first.clone(), change: says });
+        }
+        let value_of = |item, name: &str| match page.value(&Register::Parameter { item, name: name.to_owned() }) {
+            Some(Value::Text(literal)) => Some(literal),
+            _ => None,
+        };
+        let names = registers.iter().filter_map(|register| match register {
+            Register::Parameter { item, name } if *item == next || *item == Item::FIRST => Some(name.clone()),
+            _ => None,
+        });
+        for name in names.collect::<BTreeSet<String>>() {
+            let literal = value_of(next, &name);
+            if literal != value_of(Item::FIRST, &name) {
+                change.values.push(SceneValue { name, literal });
+            }
+        }
+        change.items.push(SceneItemChange { item: item_text(next), change: SceneTrait::There { is: false } });
+        Some(change)
     }
 
     /// The same for the model that a surface shows, which an agent may have to itself. `None` also without the surface.
     pub fn controls_on(&self, name: u32) -> Option<Vec<Parameter>> {
         let page = self.owner().page_on(name).cloned();
-        self.controls_of(page?)
+        self.controls_of(page?, Item::FIRST)
     }
 
     /// Measures the first item as it would be exported. It takes as long as a build, and belongs where the jobs run.
@@ -1456,7 +1540,7 @@ impl SceneHost {
     pub fn controls_at(&self, version: String) -> Option<Vec<Parameter>> {
         let nothing = SceneChange { files: Vec::new(), start: None, values: Vec::new(), items: Vec::new() };
         let page = self.owner().laid_over(&version, nothing).map(Arc::new);
-        self.controls_of(page?)
+        self.controls_of(page?, Item::FIRST)
     }
 
     /// Asks for all items as one file. It is a job like the others; [`SceneHost::take_export`] has the file after it.
@@ -1485,6 +1569,25 @@ impl SceneHost {
         owner.log.begin_copy(version)?;
         let page = owner.recorded_page(View::MAIN);
         Ok(owner.page_of(View::MAIN, None, &page))
+    }
+
+    /// The scene as USD, in files that other programs and people can read. They name the project's own files, and nothing
+    /// here reads them back. Empty for one model that is as its file says.
+    pub fn live_layer(&self, version: String) -> Result<Vec<ProjectFile>, EngineError> {
+        let nothing = SceneChange { files: Vec::new(), start: None, values: Vec::new(), items: Vec::new() };
+        let (page, title) = {
+            let owner = self.owner();
+            let Some(page) = owner.laid_over(&version, nothing) else { return Ok(Vec::new()) };
+            (Arc::new(page), owner.title.clone())
+        };
+        let items = items(&page.registers());
+        let is_set = |property| page.value(&Register::Property { item: Item::FIRST, property }).is_some();
+        if items.len() < 2 && !is_set(Property::Place) && !is_set(Property::Material) {
+            return Ok(Vec::new());
+        }
+        let items = items.into_iter().map(|item| (item, values_of(&page, item))).collect();
+        let files = self.engine.live(&(page as Arc<dyn Reading>), items, &title)?;
+        Ok(files.into_iter().map(|(path, bytes)| ProjectFile { path, bytes: Some(bytes.to_vec()) }).collect())
     }
 
     /// The plain files hold this version now.
@@ -1531,17 +1634,11 @@ impl SceneHost {
         contents.read(address)
     }
 
-    fn controls_of(&self, page: Arc<Page>) -> Option<Vec<Parameter>> {
-        let Some(Value::Text(start)) = page.value(&Register::Start) else { return None };
-        let registers = page.registers();
-        let values = registers.iter().filter_map(|register| match (register, page.value(register)?) {
-            (Register::Parameter { item: Item::FIRST, name }, Value::Text(literal)) => {
-                Some(ParameterOverride { name: name.clone(), literal })
-            }
-            _ => None,
-        });
-        let values: Vec<ParameterOverride> = values.collect();
-        self.engine.controls(&(page as Arc<dyn Reading>), &start, &values).ok()
+    fn controls_of(&self, page: Arc<Page>, item: Item) -> Option<Vec<Parameter>> {
+        let file = if item == Item::FIRST { Register::Start } else { Register::Property { item, property: Property::Model } };
+        let Some(Value::Text(file)) = page.value(&file) else { return None };
+        let values = values_of(&page, item);
+        self.engine.controls(&(page as Arc<dyn Reading>), &file, &values).ok()
     }
 
     fn press(&self, view: &str, at: Option<String>, redo: bool) -> Result<SceneAnswer, SceneFault> {

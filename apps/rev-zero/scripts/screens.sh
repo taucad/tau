@@ -143,12 +143,15 @@ said() {
     threads-usage) grep -Fxq 'use: 4 sessions, 40066400 tokens, rows 40066400: Clasp 29266000, Lid 6550000, Base 2422000, Feet 851000, main 247400, others 120000, untold 610000' "$log" ;;
     things)
       local line
-      for line in 'things: “Candlestick” has the new finish.' 'things: failed, The project starts with “Dollhouse”, so it cannot be taken away. Nothing was changed.' \
+      for line in 'things: “Candlestick” has the new finish.' 'things: “Dollhouse” is taken away. Its file main.scad is still in the project. The project starts with candlestick.scad now.' \
+        'things: without the first: Blue candlestick, Second candlestick, starts with candlestick.scad' \
         'things: “Second candlestick” is taken away. Its file candlestick.scad is still in the project.' 'things: Dollhouse, Blue candlestick' \
-        'things: Dollhouse, Blue candlestick, Second candlestick'; do
+        'things: Dollhouse, Blue candlestick, Second candlestick' 'things: in USD: 3'; do
         grep -Fxq "$line" "$log" || { echo "things: not said: $line"; return 1; }
       done
       ;;
+    things-turning) grep -Fxq 'things: turns: true, more than files: true' "$log" ;;
+    things-open) grep -Fxq 'things: values: Dollhouse , Vase , Box , Vase 2 40, older: Box, problem: none' "$log" || { grep '^things: values' "$log"; return 1; } ;;
     history) grep -Fxq 'history: 1 views, in main, look: false, steps: you taken back, Assistant, you, you' "$log" ;;
     history-look) grep -Fxq 'history: 1 views, in main, look: true, steps: you taken back, Assistant, you, you' "$log" ;;
     compare) grep -Fxq 'compare: opened: true' "$log" ;;
@@ -174,10 +177,15 @@ said() {
         [[ "$1" == variants-chosen ]] || break
       done
       ;;
-    history-picture) grep -Fxq 'history: a look like the picture: true, true, 110' "$log" ;;
+    history-picture)
+      grep '^history: ' "$log" || true
+      grep -Fxq 'history: a look like the picture: true, true, 110' "$log" && grep -Fxq 'history: along the cut: true' "$log" \
+        && grep -Eq '^history: a picture from a picture: Picture 2\. The model from the back right, 30° above: \+X runs left and towards you, \+Y right and towards you, \+Z up\. It is cut open at Y = .*, kept: true$' "$log"
+      ;;
     ideas-at-work)
       grep '^ideas: ' "$log" || true
-      grep -Fxq 'ideas: thick: 10, thin: 3, on the screen: Main with 6, at work: Heavy foot, Light foot, problem: none' "$log"
+      grep -Fxq 'ideas: thick: 10, thin: 3, on the screen: Main with 6, at work: Heavy foot, Light foot, problem: none' "$log" \
+        && grep -Fxq 'ideas: at that message: Thick with 6, a look: true' "$log"
       ;;
     history-ideas)
       local line
@@ -452,8 +460,8 @@ fi
 if wants phone; then views light preview-list preview-landed tapped list-tapped turning leaving; fi
 if wants dark; then views dark preview-list preview-landed list-tapped turning; fi
 # The steps of a model and its ideas.
-if wants phone; then views light history history-look history-picture history-ideas ideas-at-work compare compare-two compare-kept variants-at-work variants-made variants-chosen things; fi
-if wants dark; then views dark history-look compare variants-at-work things; fi
+if wants phone; then views light history history-look history-picture history-ideas ideas-at-work compare compare-two compare-kept variants-at-work variants-made variants-chosen things things-open things-turning; fi
+if wants dark; then views dark history-look compare variants-at-work things things-open; fi
 # The search, the filter and the picking of several on the page of projects.
 if wants phone; then views light projects-search projects-nothing projects-filter projects-pick; fi
 if wants dark; then views dark projects-search projects-pick; fi

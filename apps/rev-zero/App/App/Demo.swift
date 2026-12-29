@@ -58,7 +58,7 @@ enum Demo {
     /// The open model, as the assistant sees it.
     private static func closeUp(in app: AppModel, from direction: ViewDirection) async -> Data? {
         guard let scene = app.document?.scene else { return nil }
-        return await app.renderer?.closeUp(of: scene, from: direction, part: nil, size: 512)?.data
+        return await app.renderer?.closeUp(of: scene, from: direction, size: 512)
     }
 
     /// Turn the screen, or make the window as small as beside another app. The system tells an app nothing else then.
@@ -485,7 +485,7 @@ enum Demo {
             case "licences":
                 await app.close()
                 present(UIHostingController(rootView: NavigationStack { LicencesScreen() }.environment(app)))
-            case "things": try await showThings(in: app)
+            case "things", "things-open", "things-turning": try await showThings(view, in: app)
             case "history", "history-look", "history-ideas", "history-picture": try await showHistory(view, in: app)
             case "compare", "compare-two", "compare-kept": try await showComparison(view, in: app)
             case "selection":
@@ -548,7 +548,15 @@ enum Demo {
             let result = await app.run(ToolCall(id: "demo", name: AgentTool.lookAtModel.rawValue, input: input), work: &work, in: app.agent)
             _ = document.set(["cup_height": "60"])
             await document.settled()
-            guard let sight = result.sight else { return print("demo failed: \(result.text)") } // lint: allow read by CI
+            guard result.sight != nil else { return print("demo failed: \(result.text)") } // lint: allow read by CI
+            // On from there: round to the back right, closer, and cut across the other axis.
+            let next: JSONValue = ["like": 1, "turn": [45, 30], "closer": .number(1.25), "cut": ["across": "y"], "expecting": "The same wall from above."]
+            let moved = await app.run(ToolCall(id: "demo", name: AgentTool.lookAtModel.rawValue, input: next), work: &work, in: app.agent)
+            guard let sight = moved.sight else { return print("demo failed: \(moved.text)") } // lint: allow read by CI
+            let kept = await app.store.capture(2, of: document.id)?.sight == sight
+            print("history: a picture from a picture: \(moved.text.prefix { !$0.isNewline }), kept: \(kept)") // lint: allow read by CI
+            let along = await app.run(ToolCall(id: "demo", name: AgentTool.lookAtModel.rawValue, input: ["from": "front", "cut": ["across": "x"], "expecting": ""]), work: &work, in: app.agent)
+            print("history: along the cut: \(along.failed)") // lint: allow read by CI
             app.look(like: sight)
             try await Task.sleep(for: .seconds(1))
             await document.settled()
@@ -1106,8 +1114,51 @@ enum Demo {
 
     private static let candlestick = "color(\"#c9a24b\") { cylinder(r=26, h=6); cylinder(r=5, h=110); translate([0, 0, 104]) cylinder(r=14, h=8); }"
 
+    /// A project with several things turns on the page as all of them, with nobody having it open.
+    private static func turnThings(of project: UUID, in app: AppModel) async throws {
+        await app.close()
+        await app.pictured()
+        _ = await app.go(to: .projects)
+        try await Task.sleep(for: .seconds(1))
+        let piece = Piece.ID.project(project)
+        app.spinner.touch(piece)
+        for _ in 0..<200 where !app.spinner.shows(piece) { try await Task.sleep(for: .milliseconds(100)) }
+        let isWhole = app.projects.first { $0.id == project }?.isMoreThanFiles == true
+        print("things: turns: \(app.spinner.shows(piece)), more than files: \(isWhole)") // lint: allow read by CI
+        // Far enough round that the photograph differs from the still picture.
+        try await Task.sleep(for: .seconds(2))
+    }
+
+    /// The thing whose sizes are shown when the panel opens.
+    static var openedThing: String?
+
+    /// A vase that stands there twice, once wider than its file says, and a box whose file has a mistake by now.
+    private static func showSizes(of document: ModelDocument) async throws {
+        func add(_ name: String, _ text: String, beside other: SceneItem) async {
+            let path = "\(name.lowercased()).scad"
+            let thing = ScenePlacing.Thing.new(name: name, path: path, files: [ProjectFile(path: path, bytes: Data(text.utf8))], traits: [])
+            _ = await document.place(ScenePlacing(thing: thing, beside: other.item, side: .right, gap: 20))
+        }
+        for item in document.items.dropFirst() { await document.change(item, [.there(is: false)]) }
+        guard let house = document.items.first else { return }
+        await add("Vase", "radius = 20; // [10:60]\nheight = 90; // [40:200]\ncolor(\"#2f6fb5\") cylinder(r1=radius, r2=radius * 1.4, h=height);", beside: house)
+        guard let vase = document.items.last else { return }
+        await add("Box", "color(\"#c8372d\") cube([50, 50, 40]);", beside: vase)
+        let problem = await document.add(another: vase)
+        guard let second = document.items.last, let radius = await document.controls(of: second).first(where: { $0.name == "radius" }) else { return }
+        document.set(radius, to: "40", of: second)
+        var files = document.files
+        files["box.scad"] = "color(\"#c8372d\") cube([50, 50, 40);"
+        _ = document.write(files, start: document.project.start)
+        await document.settled()
+        openedThing = second.item
+        let values = document.items.map { "\(document.title(of: $0)) \($0.values.map(\.literal).joined(separator: " "))" }.joined(separator: ", ")
+        let older = document.items.filter { document.older.contains($0.item) }.map(document.title).joined(separator: ", ")
+        print("things: values: \(values), older: \(older), problem: \(problem ?? "none")") // lint: allow read by CI
+    }
+
     /// Two things beside the dollhouse, which the assistant and then the person give other colours and names.
-    private static func showThings(in app: AppModel) async throws {
+    private static func showThings(_ view: String, in app: AppModel) async throws {
         try await app.create(named: "Dollhouse")
         guard let document = app.document else { return }
         document.write(house)
@@ -1120,13 +1171,25 @@ enum Demo {
         await call(.placeBeside, ["name": "Candlestick", "file": "candlestick.scad", "text": .string(candlestick), "side": "right", "gap": 40, "expecting": ""])
         await call(.placeBeside, ["name": "Second candlestick", "file": "candlestick.scad", "side": "left", "gap": 40, "expecting": ""])
         await call(.changeThing, ["name": "candlestick", "colour": "#2f6fb5", "new_name": "Blue candlestick"])
+        // The next one takes the place of the first, and Undo gives it back.
         await call(.changeThing, ["name": "Dollhouse", "take_away": true])
+        print("things: without the first: \(document.items.map(document.title).joined(separator: ", ")), starts with \(document.project.start)") // lint: allow read by CI
+        await call(.undo, [:])
         await call(.changeThing, ["name": "Second candlestick", "take_away": true])
         print("things: \(document.items.map(document.title).joined(separator: ", "))") // lint: allow read by CI
         await document.undo()
         if let second = document.items.last { await document.change(second, [.finish(finish: SceneFinish(colour: 0xB4B8BD, metalness: 1, roughness: 0.35))]) }
         await document.settled()
         print("things: \(document.items.map(document.title).joined(separator: ", "))") // lint: allow read by CI
+        if view == "things-open" { try await showSizes(of: document) }
+        if view == "things" {
+            // The scene is in the project's folder as USD once it is saved.
+            await document.saveNow()
+            let layer = app.store.folder(document.id).appending(path: ".tau/scene/scene.usda")
+            let text = (try? String(contentsOf: layer, encoding: .utf8)) ?? ""
+            print("things: in USD: \(text.components(separatedBy: "prepend payload").count - 1)") // lint: allow read by CI
+        }
+        if view == "things-turning" { return try await turnThings(of: document.id, in: app) }
         _ = await app.go(to: .parts)
         try await Task.sleep(for: .seconds(1))
     }
@@ -1168,7 +1231,7 @@ enum Demo {
         report("arm swung out")
         let zero = room.zero
         if let document = app.document, let arm = document.items.first {
-            let candlestick = ScenePlacing.Thing.new(name: "Candlestick", path: "candlestick.scad", text: "translate([0, 0, -30]) cylinder(r=20, h=150);")
+            let candlestick = ScenePlacing.Thing.new(name: "Candlestick", path: "candlestick.scad", files: [ProjectFile(path: "candlestick.scad", bytes: Data("translate([0, 0, -30]) cylinder(r=20, h=150);".utf8))], traits: [])
             _ = await document.place(ScenePlacing(thing: candlestick, beside: arm.item, side: .left, gap: 30))
             await document.settled()
         }
@@ -1228,7 +1291,7 @@ enum Demo {
             await app.document?.settled()
             guard let document = app.document else { continue }
             let build = document.scene?.build
-            if let scene = document.scene, let picture = await app.renderer?.closeUp(of: scene, from: .corner, part: nil, size: 768) {
+            if let scene = document.scene, let picture = await app.renderer?.closeUp(of: scene, from: .corner, size: 768) {
                 try picture.data.write(to: .documentsDirectory.appending(path: "sample-\(example.id).jpg"))
                 // What the page of examples shows, to be put in the example's folder when it has changed.
                 try await app.renderer?.thumbnail(of: scene, size: 512)?.write(to: .documentsDirectory.appending(path: "sample-\(example.id).png"))

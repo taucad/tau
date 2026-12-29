@@ -1,19 +1,7 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-29T13:07:29.387Z",
+  "updatedAt": "2026-12-29T13:21:10.791Z",
   "ingested": [
-    {
-      "run": 49526468300,
-      "attempt": 1,
-      "event": "workflow_run",
-      "sha": "a2c8ad7e824e6f01649658a7cb2f40ec02c40829",
-      "at": "2026-12-15T13:12:39Z",
-      "conclusion": "cancelled",
-      "artifacts": 3,
-      "counted": 238,
-      "replayed": 0,
-      "rejected": 0
-    },
     {
       "run": 49543411837,
       "attempt": 1,
@@ -17244,6 +17232,19 @@
       "sha": "80204c1775a1bf4fb3c1715e50abb2557f8ee013",
       "at": "2026-12-29T13:07:13Z",
       "conclusion": "success",
+      "artifacts": 0,
+      "counted": 0,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 52528664874,
+      "attempt": 1,
+      "event": "merge_group",
+      "lineage": "pr-4285",
+      "sha": "b661a36b58cca28b5812e591b901e67cdbb0f8bb",
+      "at": "2026-12-29T13:20:51Z",
+      "conclusion": "cancelled",
       "artifacts": 0,
       "counted": 0,
       "replayed": 0,

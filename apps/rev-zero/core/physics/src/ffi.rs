@@ -4,6 +4,7 @@ use std::ffi::{CStr, CString, c_char};
 use std::ptr::NonNull;
 
 use crate::check::check;
+use crate::rules::{Event, Hold, claim, good, holds};
 use crate::{Frame, Grip, Hand, Health, Mjcf, Place, Refusal, Soft, State, Strain, Tendon};
 
 #[repr(C)]
@@ -67,7 +68,8 @@ unsafe extern "C" {
     fn solver_soft(solver: *const RawSolver, soft: i32, first: *mut i32, count: *mut i32);
     fn solver_step(solver: *mut RawSolver, steps: i32, hand: *const RawHand) -> RawHealth;
     fn solver_pull(solver: *mut RawSolver, pull: i32, amount: f64);
-    fn solver_release(solver: *mut RawSolver, tie: i32);
+    fn solver_held(solver: *const RawSolver, constraint: i32) -> bool;
+    fn solver_hold(solver: *mut RawSolver, constraint: i32, held: bool);
     fn solver_frame(
         solver: *const RawSolver,
         time: *mut f64,
@@ -100,6 +102,11 @@ pub struct Simulation {
     pulls: Vec<String>,
     /// The constraints of each tie.
     ties: Vec<Vec<usize>>,
+    /// The tie of each constraint, and whether the constraint still holds.
+    owners: Vec<Option<usize>>,
+    held: Vec<bool>,
+    /// Whether what the solver has can be shown.
+    is_good: bool,
     tendons: Vec<String>,
     hand: Option<Hand>,
     /// Time asked for that did not fill a step yet.
@@ -150,12 +157,15 @@ impl Simulation {
         let tendons = names(4, sizes.tendons);
         let constraints = sizes.ties as usize;
         let ties = if world.ties.is_empty() { (0..constraints).map(|one| vec![one]).collect() } else { world.ties.clone() };
-        let made = Self { raw, sizes, bodies, softs, pulls, ties, tendons, hand: None, owed: 0.0 };
+        // SAFETY: the index is below the number of constraints the solver gave.
+        let held = (0..sizes.ties).map(|one| unsafe { solver_held(raw.as_ptr(), one) }).collect();
+        let owners = vec![None; constraints];
+        let mut made = Self { raw, sizes, bodies, softs, pulls, ties, owners, held, is_good: true, tendons, hand: None, owed: 0.0 };
         if !(1e-5..=0.1).contains(&sizes.timestep) {
             return Err(Refusal("Its steps are too short or too long".to_owned()));
         }
-        if made.ties.iter().flatten().any(|one| *one >= constraints) {
-            return Err(Refusal("A tie holds with something that is not there".to_owned()));
+        for (tie, one) in made.ties.iter().enumerate().flat_map(|(tie, all)| all.iter().map(move |one| (tie, *one))) {
+            claim(&mut made.owners, one, tie).ok_or_else(|| Refusal("Two ties hold with the same thing, or with nothing".to_owned()))?;
         }
         Ok(made)
     }
@@ -201,6 +211,7 @@ impl Simulation {
         let health = unsafe {
             solver_step(self.raw.as_ptr(), steps as i32, hand.as_ref().map_or(std::ptr::null(), std::ptr::from_ref))
         };
+        self.is_good = good(self.is_good, Event::Stepped { well: health.kind == 0 });
         let what = match health.kind {
             0 => return Health::Fine,
             1 => match self.bodies.get(health.body as usize).filter(|name| !name.is_empty() && health.body > 0) {
@@ -234,13 +245,16 @@ impl Simulation {
 
     /// Undoes a tie, as when it breaks.
     pub fn release(&mut self, tie: usize) {
-        for one in self.ties.get(tie).into_iter().flatten() {
-            // SAFETY: every index was found to be in range when the world was made.
-            unsafe { solver_release(self.raw.as_ptr(), *one as i32) }
-        }
+        self.hold_on(|_| Hold::Release { tie });
+        self.is_good = good(self.is_good, Event::Touched);
     }
 
-    pub fn frame(&self, into: &mut Frame) {
+    /// Fills in this moment, and says whether it did. After the run diverged it does not: `into` then still has the
+    /// last good moment it was given.
+    pub fn frame(&self, into: &mut Frame) -> bool {
+        if !self.is_good {
+            return false;
+        }
         into.bodies.resize(self.bodies.len(), Place::default());
         into.points.resize(self.sizes.points as usize, [0.0; 3]);
         into.pulls.resize(self.pulls.len(), 0.0);
@@ -265,13 +279,23 @@ impl Simulation {
         }
         into.ties.clear();
         into.ties.extend(self.ties.iter().map(|tie| together(&into.strains, tie)));
+        true
     }
 
     pub fn save(&self) -> State {
         let mut values = vec![0.0; self.sizes.state as usize];
         // SAFETY: the solver writes as many numbers as it said a state has.
         unsafe { solver_save(self.raw.as_ptr(), values.as_mut_ptr()) };
-        State { values, owed: self.owed, exact: self.sizes.exact }
+        State { values, held: self.held.clone(), owed: self.owed, exact: self.sizes.exact }
+    }
+
+    /// Lets the rule decide about every constraint, and tells the solver.
+    fn hold_on(&mut self, event: impl Fn(usize) -> Hold) {
+        for (one, (owner, held)) in self.owners.iter().zip(&mut self.held).enumerate() {
+            *held = holds(*owner, *held, event(one));
+            // SAFETY: there is one owner for each constraint of the solver.
+            unsafe { solver_hold(self.raw.as_ptr(), one as i32, *held) }
+        }
     }
 
     /// Goes back to a state, also after the run diverged. One of another world changes nothing.
@@ -280,7 +304,9 @@ impl Simulation {
             self.owed = state.owed;
             self.hand = None;
             // SAFETY: the length is the one the solver reads. A failure is told by the next step.
-            unsafe { solver_restore(self.raw.as_ptr(), state.values.as_ptr()) };
+            let there = unsafe { solver_restore(self.raw.as_ptr(), state.values.as_ptr()) };
+            self.is_good = good(self.is_good, Event::Restored { there });
+            self.hold_on(|one| Hold::Restore { held: state.held.get(one).is_some_and(|held| *held) });
         }
     }
 }

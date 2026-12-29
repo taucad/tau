@@ -21,6 +21,8 @@ mod lines;
 mod materials;
 #[path = "../../src/measure.rs"]
 mod measure;
+#[path = "../../physics/src/rules.rs"]
+mod physics_rules;
 #[path = "../../src/protocol/mod.rs"]
 mod protocol;
 #[path = "../../src/reuse.rs"]
@@ -60,6 +62,7 @@ mod merging;
 mod notice;
 mod offer;
 mod partners;
+mod physics;
 mod question;
 mod model_memory;
 mod placing;

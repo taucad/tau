@@ -39,6 +39,7 @@ mod context;
 mod credit;
 mod cubes_proofs;
 mod dictate;
+mod field_run;
 mod follow;
 mod gather;
 mod github;

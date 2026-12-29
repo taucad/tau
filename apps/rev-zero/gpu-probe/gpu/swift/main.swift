@@ -10,7 +10,7 @@ func real() -> Float { read(4).withUnsafeBytes { $0.loadUnaligned(as: Float.self
 func data() -> Data { read(number()) }
 
 guard let device = MTLCreateSystemDefaultDevice() else { FileHandle.standardError.write(Data("No graphics processor\n".utf8)); exit(3) }
-let library = try device.makeLibrary(URL: URL(filePath: CommandLine.arguments[1]))
+let library = try await device.makeLibrary(source: String(contentsOfFile: CommandLine.arguments[1], encoding: .utf8), options: nil)
 let batch = CommandLine.arguments.count > 2 ? Int(CommandLine.arguments[2]) ?? 4 : 4
 if CommandLine.arguments.contains("flow") {
     for (name, bytes) in [("flow_full", 4), ("flow_half", 2)] {

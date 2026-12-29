@@ -16,7 +16,7 @@ permissions:
 jobs:
   probe:
     name: Probe
-    runs-on: xcode-27
+    runs-on: macos-26
     timeout-minutes: 15
     defaults:
       run:
@@ -29,11 +29,11 @@ jobs:
       - name: Build
         run: |
           system_profiler SPDisplaysDataType SPHardwareDataType | grep -vE 'Serial|UUID|UDID' | head -40
-          for f in Field Flow; do xcrun metal -std=metal4.0 -Wall -c $f.metal -o $f.air; done
-          xcrun metallib Field.air Flow.air -o field.metallib
+          # Built when it starts, so that no separate tools are needed.
+          { cat Field.h; grep -hv '#include "Field.h"' Field.metal Flow.metal; } | grep -v '#pragma once' > all.metal
           xcrun swiftc -O -swift-version 6 -target arm64-apple-macos26.0 swift/*.swift -o host
           cargo build --release
       - name: Measure
         run: |
-          ./host field.metallib flow
-          HOST_APP=$PWD/host METALLIB=$PWD/field.metallib target/release/gpu
+          ./host all.metal flow
+          HOST_APP=$PWD/host METALLIB=$PWD/all.metal target/release/gpu

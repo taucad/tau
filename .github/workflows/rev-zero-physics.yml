@@ -1,0 +1,97 @@
+name: Rev0 physics
+
+# Builds the solver (apps/rev-zero/core/physics) and runs its three worlds on Linux and in the simulator, and links it
+# for an iPhone. Linux also hands it thousands of broken worlds. It ships nothing.
+
+on:
+  pull_request:
+    branches: [rev-zero]
+    paths:
+      - apps/rev-zero/core/physics/**
+      - apps/rev-zero/scripts/build-physics.sh
+      - .github/workflows/rev-zero-physics.yml
+
+concurrency:
+  group: rev-zero-physics-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: apps/rev-zero
+
+env:
+  RUSTUP_TOOLCHAIN: '1.98'
+
+jobs:
+  linux:
+    name: Solver (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Toolchain
+        run: |
+          rustup toolchain install 1.98 --profile minimal
+          command -v ninja || { sudo apt-get update -qq && sudo apt-get install -y -qq ninja-build; }
+      - name: Prepare MuJoCo
+        run: CC=clang CXX=clang++ scripts/build-physics.sh linux
+      - name: Run the worlds, then broken ones
+        working-directory: apps/rev-zero/core
+        run: |
+          cargo build --locked --release -p rev-zero-physics --example worlds
+          # A world that asks for all the memory there is has to be refused, not to bring the machine down.
+          ulimit -v 6000000
+          target/release/examples/worlds 5000 "$GITHUB_RUN_ID"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: broken-world
+          path: /tmp/broken-world-*.xml
+          if-no-files-found: ignore
+
+  apple:
+    name: Solver (simulator and iPhone)
+    # An ordinary Mac will do, and leaves those with Xcode 27 to the app.
+    runs-on: macos-26
+    timeout-minutes: 40
+    env:
+      IPHONEOS_DEPLOYMENT_TARGET: '26.0'
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            apps/rev-zero
+            libs/git-engine
+      - name: Toolchain
+        run: |
+          rustup toolchain install 1.98 --profile minimal --target aarch64-apple-ios --target aarch64-apple-ios-sim
+          command -v ninja || brew install ninja
+          command -v cmake || brew install cmake
+      # One after the other: both use the same source folder.
+      - name: Prepare MuJoCo
+        run: |
+          time scripts/build-physics.sh simulator
+          time scripts/build-physics.sh device
+      - name: Build and link
+        working-directory: apps/rev-zero/core
+        run: |
+          for triple in aarch64-apple-ios-sim aarch64-apple-ios; do
+            cargo build --locked --release -p rev-zero-physics --example worlds --target "$triple"
+            ls -l "target/$triple/release/examples/worlds"
+            xcrun size -m "target/$triple/release/examples/worlds" | grep -E "Segment|total"
+          done
+      - name: Run the worlds in the simulator
+        run: |
+          device="$(xcrun simctl list devices available --json | python3 -c 'import json, sys; print([d["udid"] for r, ds in json.load(sys.stdin)["devices"].items() if "iOS" in r for d in ds if d["name"].startswith("iPhone")][-1])')"
+          xcrun simctl bootstatus "$device" -b > /dev/null
+          xcrun simctl spawn "$device" "$PWD/core/target/aarch64-apple-ios-sim/release/examples/worlds" 500 "$GITHUB_RUN_ID"
+          xcrun simctl shutdown "$device"
+      - name: What went wrong
+        if: failure()
+        run: tail -n 60 core/physics/native/*.log || true

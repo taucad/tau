@@ -6,7 +6,7 @@ It is a native app for iPhone and iPad (iOS 26 or later). A Mac with an Apple ch
 
 ## Build it
 
-You need a Mac with Xcode 26 or later, Rust, CMake, Ninja, Node and [XcodeGen](https://github.com/yonaskolb/XcodeGen). The first build compiles OpenCascade, which takes about half an hour; later ones reuse it.
+You need a Mac with Xcode 26 or later, Rust, CMake, Ninja, Node and [XcodeGen](https://github.com/yonaskolb/XcodeGen). The first build compiles OpenCascade, which takes about half an hour, and MuJoCo, which takes a few minutes; later ones reuse them.
 
 ```sh
 scripts/build-core.sh
@@ -29,6 +29,8 @@ open RevZero.xcodeproj
 | Say what a change would move      | `cd core && cargo run --release --example glide -- <folder> <name>=<from>:<to>`  |
 | List the licences                 | `scripts/licences.sh`, which `build-core.sh` runs                                |
 | Prepare OpenCascade, Replicad     | `scripts/build-replicad.sh linux`, or `device` or `simulator`                    |
+| Prepare MuJoCo                    | `scripts/build-physics.sh linux`, or `device` or `simulator`                     |
+| Run the physics on its own        | `cd core && cargo run --release -p rev-zero-physics --example worlds`            |
 | Measure the quick decisions (Mac) | See [docs/decider.md](docs/decider.md)                                           |
 | Run Replicad models               | `cd core && cargo run --release -p rev-zero-replicad --example run -- <main.ts>` |
 

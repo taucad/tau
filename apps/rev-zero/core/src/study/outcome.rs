@@ -29,6 +29,9 @@ pub struct StudyFinding {
     pub value: f64,
     pub unit: StudyUnit,
     pub off: StudyOff,
+    /// Between which two numbers it goes to and fro, such as the drag of a stream that never settles. Then the person sees
+    /// both and never `value` alone, and a limit is kept only when all of the range keeps it.
+    pub range: Option<StudyRange>,
     /// Where on the model, in millimetres.
     pub at: Option<StudySpot>,
     pub limit: Option<StudyAgainst>,
@@ -48,6 +51,12 @@ impl StudyOff {
     pub fn whole(self) -> Option<f64> {
         Some(self.solver? + self.grid?)
     }
+}
+
+#[derive(uniffi::Record, Clone, Copy, Debug, PartialEq)]
+pub struct StudyRange {
+    pub lowest: f64,
+    pub highest: f64,
 }
 
 #[derive(uniffi::Record, Clone, Copy, Debug, PartialEq)]
@@ -100,8 +109,19 @@ pub struct StudyInside {
     /// The side of a cube, and the low corner of the grid, in millimetres of the model.
     pub side: f64,
     pub origin: StudySpot,
+    /// How the grid's own axes are turned in the model, about `origin`. `None` when they are the model's.
+    pub turn: Option<StudyTurn>,
     /// One for each cube, x first and z last. Not a number where there is nothing.
     pub values: Vec<u8>,
+}
+
+/// A rotation as a quaternion of length 1.
+#[derive(uniffi::Record, Clone, Copy, Debug, PartialEq)]
+pub struct StudyTurn {
+    pub x: f64,
+    pub y: f64,
+    pub z: f64,
+    pub w: f64,
 }
 
 /// What a small, proved check says of an answer, whoever worked it out.

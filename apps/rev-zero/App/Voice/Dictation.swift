@@ -15,9 +15,14 @@ final class Dictation {
 
     private(set) var phase = Phase.idle
     private(set) var transcript = ""
+    /// The thread that is spoken to. `nil` is the project's assistant.
+    private var listener: ObjectIdentifier?
     /// Loudness from 0 to 1, for the moving bars.
     private(set) var level: Float = 0
     var problem: String?
+
+    func phase(for listener: ObjectIdentifier?) -> Phase { listener == self.listener ? phase : .idle }
+    func problem(for listener: ObjectIdentifier?) -> String? { listener == self.listener ? problem : nil }
 
     /// A command counts when nothing follows it for this long. In the middle of a sentence it is only words.
     private static let afterCommand = Duration.seconds(1)
@@ -31,8 +36,9 @@ final class Dictation {
 
     /// Listen until `finish`, `stop`, `cancel` or a spoken command. `done` gets the words, unless cancelled or empty, and
     /// whether to send them. If not, they are the person's to read and change.
-    func start(done: @escaping (String, _ sends: Bool) -> Void) {
+    func start(for listener: ObjectIdentifier? = nil, done: @escaping (String, _ sends: Bool) -> Void) {
         guard phase == .idle else { return }
+        self.listener = listener
         phase = .preparing
         transcript = ""
         problem = nil

@@ -145,7 +145,7 @@ final class ModelCatalog {
     var recipients: [String] { Set(models.map(\.provider.name)).sorted() }
 
     /// Auto passes over a company that was not allowed. While none is, the first request asks.
-    private func mayReceive(_ id: String) -> Bool {
+    func mayReceive(_ id: String) -> Bool {
         if Self.isOnDevice(id) { return true }
         guard let company = recipient(of: id) else { return false }
         return allowed.isEmpty || allowed.contains(company)

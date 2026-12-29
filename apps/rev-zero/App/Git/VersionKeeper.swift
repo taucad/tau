@@ -48,6 +48,8 @@ final class VersionKeeper {
     /// Kept because it knows which files it has read.
     @ObservationIgnored private var versions: Versions?
     @ObservationIgnored private var place: (any VersionPlace)?
+    /// The cloud took no version of this device, most likely because it has a newer one.
+    @ObservationIgnored private var wasRefused = false
     /// The project is not open any more. What it has is still sent, but its files are left alone: it may be open again.
     @ObservationIgnored private var isClosed = false
     @ObservationIgnored private var edits = 0
@@ -335,12 +337,15 @@ final class VersionKeeper {
             return .sendDone
         case .refused(let words):
             log.notice("Not taken: \(words, privacy: .public)")
+            wasRefused = true
             return .sendRefused
         }
     }
 
     private func fetch(from place: any VersionPlace, _ versions: Versions) async throws -> WorkEvent {
-        guard try await versions.fetch(from: place) else { return .fetchedNothing }
+        let hasNews = wasRefused
+        wasRefused = false
+        guard try await versions.fetch(from: place, hasNews: hasNews) else { return .fetchedNothing }
         return try await Self.work { try versions.isBehind() } ? .fetchedNewer : .fetchedNothing
     }
 
@@ -467,8 +472,18 @@ extension VersionAuthor {
 }
 
 nonisolated extension Versions {
+    /// Get the cloud's newest version and what it needs with one request, which only Tau's own server knows.
+    @concurrent private func fetchAtOnce(from place: any VersionPlace) async throws -> Bool {
+        guard let answer = try await place.ask(.upload, askNewest()), let newest = try readNewest(answer: answer) else { return false }
+        if try !has(version: newest) { try takeIn(newest: newest, answer: answer) }
+        return true
+    }
+
     /// Get the cloud's newest version and what it needs. Returns whether there is one.
-    @concurrent func fetch(from place: any VersionPlace) async throws -> Bool {
+    /// `hasNews` says that it is probably not here yet: it then comes with the first answer.
+    @concurrent func fetch(from place: any VersionPlace, hasNews: Bool = false) async throws -> Bool {
+        // A server that does not know this request answers with an error. It is asked in Git's way, as after any other failure.
+        if hasNews, (try? await fetchAtOnce(from: place)) == true { return true }
         guard let answer = try await place.ask(.upload, nil), let newest = try readNewest(answer: answer) else { return false }
         if try !has(version: newest) {
             guard let pack = try await place.ask(.upload, ask(newest: newest)) else { return false }
@@ -590,7 +605,7 @@ extension ProjectStore {
     nonisolated func download(_ project: CloudProject, from place: any VersionPlace, of account: String) async throws -> Project {
         guard await !has(project.here) else { return try await again(project.here).0 }
         let versions = try await versions(of: project.here)
-        guard try await versions.fetch(from: place) else { throw DownloadError.empty }
+        guard try await versions.fetch(from: place, hasNews: true) else { throw DownloadError.empty }
         return try await arrive(project, versions, of: account)
     }
 

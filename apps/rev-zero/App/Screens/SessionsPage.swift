@@ -53,7 +53,7 @@ struct SessionsList: View {
             } else if !isSide, team.members.count > Self.worthSearching {
                 HStack {
                     Spacer(minLength: 0)
-                    RoundButton("Search \(team.word.many)", symbol: "magnifyingglass") { isSearching = true }
+                    RoundButton("Search \(team.word.many)", symbol: "magnifyingglass", side: Theme.row) { isSearching = true }
                 }
                 .padding(.horizontal, Theme.pad)
                 .bottomRow()

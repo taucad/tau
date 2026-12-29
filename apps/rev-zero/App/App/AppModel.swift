@@ -46,6 +46,11 @@ enum Appearance: String, CaseIterable, Identifiable {
 @Observable
 final class AppModel {
     private(set) var projects: [Project] = []
+    /// The last change that the app made to each project on the list, while a reading of the disk may be older.
+    @ObservationIgnored private var listed: [UUID: ListedChange] = [:]
+    /// How much has happened to the list, and the count at which the newest reading that it shows began.
+    @ObservationIgnored private var counted: UInt64 = 0
+    @ObservationIgnored private var lastRead: UInt64 = 0
     /// Those of `projects` that other devices made and this one has not downloaded.
     private(set) var elsewhere: [UUID: CloudProject] = [:]
     /// The account's projects in Tau Cloud, as it listed them last.
@@ -313,10 +318,17 @@ final class AppModel {
     // MARK: - Projects
 
     func reload() async {
+        let began = count()
         let all = await store.all()
-        let here = all.filter { $0.isTaus != true }
         let names = await store.names().union(all.compactMap(\.cloudProject))
-        let others = cloudOwner == nil ? [] : cloud.filter { $0.isOpen && !names.contains($0.id) && !gone.contains($0.id) }
+        var others = cloudOwner == nil ? [] : cloud.filter { $0.isOpen && !names.contains($0.id) && !gone.contains($0.id) }
+        // Another reading that began later was here first.
+        guard began > lastRead else { return }
+        lastRead = began
+        let here = newest(all.filter { $0.isTaus != true }, asOf: began)
+        // One that was downloaded meanwhile is here already.
+        let ids = Set(here.map(\.id))
+        others.removeAll { ids.contains($0.here) }
         elsewhere = Dictionary(others.map { ($0.here, $0) }) { first, _ in first }
         let new = others.isEmpty ? here : (here + others.map { Project($0, of: cloudOwner) }).sorted { $0.updatedAt > $1.updatedAt }
         // Nothing on the screen is laid out again for a list that is the same.
@@ -326,6 +338,34 @@ final class AppModel {
         let first = projects.filter(\.isPinned) + projects.filter { !$0.isPinned }
         await stills.load(first.prefix(12).compactMap { still(of: .project($0.id)) })
         isLoaded = true
+    }
+
+    /// Counts up with everything that happens to the list, so that a change and a reading can be told apart by age.
+    private func count() -> UInt64 {
+        counted += 1
+        return counted
+    }
+
+    /// What was read from the disk, but as the list has it where that is newer. `readingIsNewest` in the core decides.
+    private func newest(_ all: [Project], asOf began: UInt64) -> [Project] {
+        let own = listed.filter { !readingIsNewest(change: $0.value, began: began) }
+        listed = own
+        guard !own.isEmpty else { return all }
+        // One that is not on the list any more was deleted while the disk was read.
+        return (all.filter { own[$0.id] == nil } + projects.filter { own[$0.id] != nil }).sorted { $0.updatedAt > $1.updatedAt }
+    }
+
+    /// The list has this project before the disk does, until `noteWritten` says otherwise. The result is for that.
+    private func noteAhead(_ id: UUID) -> UInt64 {
+        let now = count()
+        listed[id] = ListedChange(at: now, isWritten: false)
+        return now
+    }
+
+    /// What the list had at `change` was saved. If that failed the disk has the last word all the same.
+    private func noteWritten(_ id: UUID, since change: UInt64) {
+        guard let last = listed[id] else { return }
+        listed[id] = listedAfterSave(change: last, saved: change, now: count())
     }
 
     /// Where the picture of a project or an example is, and how often it was written.
@@ -794,6 +834,7 @@ final class AppModel {
         let project = try await store.download(there, from: place(of: project), of: owner)
         elsewhere[project.id] = nil
         if let index = projects.firstIndex(where: { $0.id == project.id }) { projects[index] = project }
+        noteWritten(project.id, since: noteAhead(project.id))
         return project
     }
 
@@ -844,11 +885,13 @@ final class AppModel {
     private func sayFarewell(to document: ModelDocument) {
         let id = document.id
         // The list has it as it is now, before the disk does.
+        let change = noteAhead(id)
         relist(document.filed)
         farewells[id] = Task { [weak self] in
             await self?.keep(document)
             // What was on its way when it was left is in it now, before anybody can open it again.
             self?.relist(document.filed)
+            self?.noteWritten(id, since: change)
             self?.farewells[id] = nil
             self?.setAside(document)
             await self?.reload()
@@ -1012,6 +1055,8 @@ final class AppModel {
                 setAside(document)
                 // First, because from then on the list says how the project is.
                 relist(document.filed)
+                // A reading that began before it was saved does not count for it.
+                noteWritten(document.id, since: noteAhead(document.id))
                 session.letGo(ofPlace: false)
                 await reload()
                 session.closing = nil
@@ -1067,8 +1112,10 @@ final class AppModel {
         do { project = try await downloaded(project) } catch { return problem = message(for: error) }
         change(&project)
         // First, so that the next change starts from this one.
+        let ahead = noteAhead(id)
         list(project)
         do { try await store.save(project, writing: [:], removing: []) } catch { problem = message(for: error) }
+        noteWritten(id, since: ahead)
     }
 
     /// Give the assistant something to have with every request about a project.
@@ -1149,7 +1196,14 @@ final class AppModel {
         }
         if peek?.piece == .project(project.id) { peek = nil }
         ready.forget(project.id)
-        if elsewhere[project.id] == nil { do { try await store.delete(project.id) } catch { problem = message(for: error) } }
+        if elsewhere[project.id] == nil {
+            do {
+                try await store.delete(project.id)
+                // A reading that began before that would bring it back.
+                projects.removeAll { $0.id == project.id }
+                noteWritten(project.id, since: noteAhead(project.id))
+            } catch { problem = message(for: error) }
+        }
         await reload()
     }
 

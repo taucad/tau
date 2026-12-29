@@ -64,6 +64,8 @@ enum Ruler {
     /// How often each way came or went, and where the list stood at every step.
     static var turns = (up: 0, down: 0)
     static var isWayDownOffered = false
+    /// The check scrolls from code, where the system knows of no finger. This stands for it.
+    static var isHeld = false
     static var steps: [String] = []
 
     /// `step`, kept with its time in milliseconds, is the place and height of the list, how far below its end is, how far the

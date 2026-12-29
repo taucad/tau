@@ -65,10 +65,12 @@ enum DemoScroll {
         }
         let start = below()
         // So many steps and no more: a list that is pulled back does not get there.
+        Ruler.isHeld = true
         for _ in 0..<50 {
             list.contentOffset.y -= 8
             await pause(8)
         }
+        Ruler.isHeld = false
         await settle()
         let (up, place) = (below(), list.contentOffset.y)
         try await say("It is lighter now.")
@@ -99,6 +101,8 @@ enum DemoScroll {
     /// In steps, up to `place` or as far as it goes. `nil` is the start. The list may put its place right on the way, so each step
     /// begins where it stands.
     private static func go(_ list: UIScrollView, to place: CGFloat?, by step: CGFloat) async {
+        Ruler.isHeld = true
+        defer { Ruler.isHeld = false }
         for _ in 0..<3_000 {
             let (now, first) = (list.contentOffset.y, -list.adjustedContentInset.top)
             let wanted = min(max(place ?? first, first), end(of: list))

@@ -48,6 +48,8 @@ struct Talk<Now: View>: View {
             .onScrollPhaseChange {
                 ends.isMoving = $1 != .idle
                 if $1 == .interacting { ends.isTaken = true }
+                // What was said while a finger held the list at its end.
+                if $1 == .idle { follow(in: list) }
             }
             .scrollDismissesKeyboard(.interactively)
             .overlay {
@@ -81,6 +83,8 @@ struct Talk<Now: View>: View {
     private func go(to part: TalkPart.ID, in list: ScrollViewProxy, isShown: Bool = true) async {
         ends.isTaken = false
         ends.isSent = true
+        ends.isFollowed = false
+        ends.again?.cancel()
         defer { ends.isSent = false }
         withAnimation(isShown ? Theme.quick : nil) { list.scrollTo(part, anchor: .top) }
         // When something new comes in at the same moment, the list stays at its end instead. And how far a part is that was
@@ -116,13 +120,33 @@ struct Talk<Now: View>: View {
         if now != previous { previous = now }
         if isFar != isBehind { isBehind = isFar }
         let isResized = before.height != stand.height || before.room != stand.room || before.top != stand.top
-        let isUp = ends.isSent || goesUp(step: step, drawn: went, isHeld: ends.isMoving, resized: isResized)
+        let isUp = ends.isSent || goesUp(step: step, drawn: went, isHeld: isHeld, resized: isResized)
         ends.isFollowed = followsEnd(followed: ends.isFollowed, below: Int32(below), up: isUp)
-        // A few times for each size: how far the end is can be a guess at first, and a list that will not go there is not sent for ever.
         if isResized { ends.tries = 0 }
-        if ends.tries < 5, goesToEnd(follows: ends.isFollowed, below: Int32(below), isHeld: ends.isMoving, canGoUp: stand.place > 1 - stand.top) {
-            ends.tries += 1
-            list.scrollTo(TalkEnd.end, anchor: .bottom)
+        ends.stand = stand
+        follow(in: list)
+    }
+
+    private var isHeld: Bool {
+        #if DEBUG
+        return ends.isMoving || Ruler.isHeld
+        #else
+        return ends.isMoving
+        #endif
+    }
+
+    /// Brings the list to its end if it belongs there. While it is laid out it may ignore that without a word, so a moment later this
+    /// looks again: some times for each size, because a list that will not go there is not sent for ever.
+    private func follow(in list: ScrollViewProxy) {
+        ends.again?.cancel()
+        guard ends.tries < 10, let stand = ends.stand else { return }
+        let below = Int32(min(max(stand.below, -1_000_000), 1_000_000))
+        guard goesToEnd(follows: ends.isFollowed, below: below, isHeld: isHeld, canGoUp: stand.place > 1 - stand.top) else { return }
+        ends.tries += 1
+        list.scrollTo(TalkEnd.end, anchor: .bottom)
+        ends.again = Task {
+            try? await Task.sleep(for: .milliseconds(100))
+            if !Task.isCancelled { follow(in: list) }
         }
     }
 
@@ -251,6 +275,9 @@ private final class Ends {
     var isFollowed = true
     /// How often the list was brought to its end since its size last changed.
     var tries = 0
+    /// Where the list stands, and the next look at whether that is its end.
+    var stand: Stand?
+    var again: Task<Void, Never>?
     /// The list is on its way to a message, away from its end.
     var isSent = false
     /// A finger has taken hold of the list since it was last sent somewhere.

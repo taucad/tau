@@ -1,6 +1,6 @@
 # Decisions: the live scene
 
-The scene that a person and several agents change at the same time. The models of it are in [`specs/scene`](../../specs/scene/README.md) and [`specs/scene-lean`](../../specs/scene-lean/Scene.lean). What is here so far is its core (the history, who may change what, and saving) and how its items are built. Nothing in the app uses it yet.
+The scene that a person and several agents change at the same time. The models of it are in [`specs/scene`](../../specs/scene/README.md) and [`specs/scene-lean`](../../specs/scene-lean/Scene.lean). Every project that is open in the app is one of these scenes.
 
 ## D110: The history of a scene is a line of changes that only grows, and everything on screen is worked out from it
 
@@ -33,6 +33,8 @@ A record has its length and a digest in front. What is behind the last whole rec
 ## D117: The drag that the app was stopped in is recorded once, when the project is opened again
 
 The view in front and what the hand is on are saved with each move, without waiting for the disk. A draft names a request that no other change has, so a start sees whether it was recorded already. It is dropped then, and also when what it was on reads differently now.
+
+The plain files come in first when the log holds no event yet, or does not hold what the list of the last save names (D135). Recorded before them, the draft would be the only event of a new log, and all that the files say would look like a change made on top of it, or be lost. A draft is never the first event of the main view (`keeps_draft`).
 
 ## D118: The scene's proofs run on their own, over lists of four
 
@@ -110,7 +112,7 @@ A thing can be given a finish of its own (`SceneTrait::Finish`): a colour, how m
 
 The design lets the log win whenever the plain files differ from it. But a person can go back to an older version of the app, which knows only the plain files, and work there. Their changes would be gone without a word after the next update. So the scene keeps a list of what it last wrote to the plain files. When a project is opened and they differ from that list, the differences land as one change that Undo takes back. Before they are written again, the version that is about to be written is added to the list, and when all are written the list is made anew. So a save that was stopped leaves both, and a value that is in neither came from outside: half a copy is never taken for somebody's change, and somebody's change never for half a copy. A save that failed leaves the app without knowledge of what the folder holds, so the next one hands over everything the failed one touched.
 
-The list also names the version it was written from. When the log does not hold that version, or one that was begun, it has lost its end, to damage or to an older backup, and the plain files know more than it does. Then everything in which they differ from the scene comes in as that one change.
+The list also names the version it was written from. When the log does not hold that version, or one that was begun, it has lost its end, to damage or to an older backup, and the plain files know more than it does. Then everything in which they differ from the scene comes in as that one change. The same holds when the list itself is missing or damaged: what the files say is compared with the main view as it is recorded, and a list is written when nothing differs.
 
 A file of the scene whose content cannot be read is not a file that is gone. A copy never removes or replaces the plain file then, and when the plain file still has the bytes that the scene names, they become the content again.
 
@@ -124,7 +126,9 @@ A change is on disk before the scene answers, and that wait does not belong on t
 
 ## D138: The old engine still reads the controls and measures
 
-`SceneHost` can do both. But the assistant's checks measure models with values that nobody set, and the controls are read on the main thread while somebody types. Those calls move when the agents' tools do. Until then an open project has both, and they share the memory that is proved for one: a quarter of it for the old one. A file is made by the scene, because the old engine knows the first item alone.
+`SceneHost` can do both. But the assistant's checks measure models with values that nobody set, and the controls are read on the main thread while somebody types. So an open project has both, and they share the memory that is proved for one: a quarter of it for the old one. A file is made by the scene, because the old engine knows the first item alone.
+
+The controls are read with the choices of variants that are in force, because a variant can bring values and joints of its own. So a change made with one of them says that it read those choices too. When somebody else turns the variant meanwhile, the change does not land on a control that is not there any more.
 
 ## D139: What a change was worked out from can be the list of the items
 

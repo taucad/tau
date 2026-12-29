@@ -22,6 +22,7 @@ final class ProjectPlaces {
     var page: CGRect?
 
     func spot(of piece: Piece.ID, in place: ProjectPlace) -> Spot? { spots[Key(piece: piece, place: place)] }
+    func hasAny(in place: ProjectPlace) -> Bool { spots.contains { $0.key.place == place && $0.value.frame != .zero } }
     func leave(_ piece: Piece.ID, in place: ProjectPlace) { spots[Key(piece: piece, place: place)] = nil }
     func put(_ frame: CGRect, of piece: Piece.ID, in place: ProjectPlace) { spots[Key(piece: piece, place: place), default: Spot()].frame = frame }
     func show(_ image: UIImage?, step: Int?, of piece: Piece.ID, in place: ProjectPlace) {
@@ -77,8 +78,8 @@ struct StillPicture: View {
             return await Stills.image(in: file)
         }
         // The file is written when a project closes, so the open one is drawn as it is now.
-        if app.document?.id == project, let scene = app.document?.scene, let now = app.renderer?.thumbnail(of: scene, size: 512) {
-            return UIImage(data: now)
+        if app.document?.id == project, let scene = app.document?.scene, let now = await app.renderer?.still(of: scene, size: 512) {
+            return now
         }
         return await Stills.image(in: app.store.thumbnail(of: project))
     }

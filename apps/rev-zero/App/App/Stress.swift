@@ -25,6 +25,15 @@ enum Stress {
         return passed
     }
 
+    private static var layouts: [String: Int] = [:]
+
+    /// Counts how often a view is laid out, and has it say why a few times.
+    static func laysOut(_ view: String, _ why: () -> Void) {
+        layouts[view, default: 0] += 1
+        if isDragging, layouts[view, default: 0] < 8 { why() }
+    }
+    private static var isDragging = false
+
     // MARK: - Rounds
 
     /// A slider pulled back and forth, faster than the model can be built.
@@ -33,6 +42,9 @@ enum Stress {
         app.document?.write(Demo.source)
         await app.document?.settled()
         let frames = FrameMeter()
+        layouts = [:]
+        isDragging = true
+        defer { isDragging = false }
         var round = 0
         let steady = try await staysSteady("drags", times: 12, within: whileCaching) {
             for step in 0..<60 {
@@ -45,8 +57,11 @@ enum Stress {
             round += 1
         }
         report("drags: \(frames.stop())")
+        // The slider moved 1,440 times, or twice that when the memory was looked at again. What only stands around the model has no reason to follow it.
+        let most = layouts.values.max() ?? 0
+        report("drags: laid out again: \(layouts.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }.joined(separator: ", "))")
         report("drags: one edit takes \(try await edits(of: "cup_height", from: 50, in: app))")
-        return await closes("drags", app) && steady
+        return await closes("drags", app) && steady && most < 100
     }
 
     /// The same project opened and left again and again.
@@ -197,7 +212,7 @@ enum Stress {
 }
 
 /// Counts the moments the main thread was too busy to draw.
-private final class FrameMeter: NSObject {
+final class FrameMeter: NSObject {
     private var link: CADisplayLink?
     private var last: CFTimeInterval?
     private var frames = 0

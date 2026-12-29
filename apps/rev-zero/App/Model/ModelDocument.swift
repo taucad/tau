@@ -10,7 +10,10 @@ import RevZeroCore
 /// keeps the steps of Undo. What the scene says wins: when it could not keep a change, or took one back, its page is read.
 @Observable
 final class ModelDocument: Identifiable {
-    private(set) var project: Project
+    private(set) var project: Project { didSet { settleAbout() } }
+    /// The project without its values and the time of its last change, for whatever shows one of its other facts. A drag
+    /// changes `project` with every step, and a view that reads it is laid out again each time.
+    private(set) var about: Project
     /// The text of every file of the model, by path. Most models have one.
     private(set) var files: [String: String]
     /// While the newest text cannot be read these are the last that could be, like the geometry on screen.
@@ -19,6 +22,8 @@ final class ModelDocument: Identifiable {
     private(set) var items: [SceneItem]
     private(set) var outline: [OutlineNode] = []
     private(set) var scene: ModelScene?
+    /// Whether there is one, for what need not follow each of them.
+    private(set) var hasModel = false
     /// The view of the scene in front, what it is called when it is an idea, and the version on the screen.
     private(set) var view: String
     private(set) var idea: String?
@@ -83,7 +88,9 @@ final class ModelDocument: Identifiable {
     @ObservationIgnored private var resting: Task<Void, Never>?
     /// Whether the turning picture in the project list shows the model as it is now.
     @ObservationIgnored var isPictured: Bool
-    /// Called when the model has been left alone for a while and `isPictured` is false.
+    /// Whether the still picture of the project shows it as it is now.
+    @ObservationIgnored var isPhotographed: Bool
+    /// Called when the model has been left alone for a while and one of its pictures is of an earlier one.
     @ObservationIgnored var onRest: ((ModelDocument) async -> Void)?
     @ObservationIgnored private var waiting: [CheckedContinuation<Void, Never>] = []
 
@@ -118,9 +125,9 @@ final class ModelDocument: Identifiable {
         var names: [String] { inverse.files.map(\.path) + inverse.values.map { "=\($0.name)" } }
     }
 
-    var id: UUID { project.id }
+    @ObservationIgnored let id: UUID
     /// The text of the file the model starts in.
-    var source: String { files[project.start] ?? "" }
+    var source: String { files[about.start] ?? "" }
     /// Something can stand beside a model that has no text yet.
     var isEmpty: Bool { items.count < 2 && source.allSatisfy(\.isWhitespace) }
     private(set) var canUndo = false
@@ -145,15 +152,19 @@ final class ModelDocument: Identifiable {
         project: Project, files: [ProjectFile], others: [String: String], page: ScenePlain, hasLost: Bool, stage: SceneKeeper, store: ProjectStore, measurements: Measurements,
         engine: EngineHost, scene: ModelScene?
     ) {
+        id = project.id
         let texts = Self.texts(of: files, in: project)
         written = (texts, others, project)
         self.hasLost = hasLost
         keeper = VersionKeeper(of: project.id, in: store)
         self.engine = engine
         isPictured = store.isPictured(project)
+        // Both are drawn from the same finished model.
+        isPhotographed = isPictured && store.isPhotographed(project)
         var opened = project
         (opened.start, opened.overrides) = (page.start, page.overrides)
         self.project = opened
+        about = Self.about(opened)
         self.store = store
         self.stage = stage
         self.measurements = measurements
@@ -192,6 +203,18 @@ final class ModelDocument: Identifiable {
     }
 
     /// Show the model. The scene answers from disk when nothing changed since it was last built.
+    private static func about(_ project: Project) -> Project {
+        var about = project
+        (about.overrides, about.updatedAt) = ([:], .distantPast)
+        return about
+    }
+
+    private func settleAbout() {
+        let new = Self.about(project)
+        if new != about { about = new }
+    }
+
+    /// Show the model. The engine answers from disk when nothing changed since it was last built.
     func open() {
         // The app may have ended before it recorded the last changes, and a project from before versions has none.
         keeper.recordSoon()
@@ -316,6 +339,7 @@ final class ModelDocument: Identifiable {
             isolated = scene.hasMore(than: names) ? names : []
         }
         self.scene = scene
+        if !hasModel { hasModel = true }
         shown = scene.showing(isolated, after: shown)
     }
 
@@ -403,7 +427,7 @@ final class ModelDocument: Identifiable {
 
     @discardableResult
     private func step(_ step: SceneAsk, in view: String? = nil) async -> SceneAnswer? {
-        sight = nil
+        settle(\.sight, at: nil)
         // What the person holds stays in their hand when an agent asks, and lifts when they ask for something else.
         if !step.isAgents, gesture != nil {
             save()
@@ -421,7 +445,7 @@ final class ModelDocument: Identifiable {
 
     /// Show another version, or the newest one again.
     func look(at version: String?) async {
-        sight = nil
+        settle(\.sight, at: nil)
         guard version != nil || isLook else { return }
         await step(.look(version))
     }
@@ -707,7 +731,8 @@ final class ModelDocument: Identifiable {
         }
         self.gesture = gesture
         apply(step)
-        (canUndo, canRedo) = (true, false)
+        settle(\.canUndo, at: true)
+        settle(\.canRedo, at: false)
         return answer
     }
 
@@ -749,18 +774,29 @@ final class ModelDocument: Identifiable {
         guard number == asks else { return }
         let isElsewhere = page.view != view || page.isLook != isLook || page.isLook && page.version != version
         let isOther = page.version != version
-        (view, idea, version, isFixed, isLook) = (page.view, page.name, page.version, page.isFixed, page.isLook)
+        settle(\.view, at: page.view)
+        settle(\.idea, at: page.name)
+        settle(\.version, at: page.version)
+        settle(\.isFixed, at: page.isFixed)
+        settle(\.isLook, at: page.isLook)
         if hasOtherPage || isElsewhere {
             hasOtherPage = false
             if page.items != items || isElsewhere { revision += 1 }
             if isElsewhere { (selection, parts) = (nil, []) }
             // Also when something only moved.
-            if isOther, isMain { isPictured = false }
+            if isOther, isMain { (isPictured, isPhotographed) = (false, false) }
             let step = Snapshot(files: page.files.merging([page.start: ""]) { text, _ in text }, start: page.start, overrides: page.overrides)
             if step.files != files || step.start != project.start || step.overrides != project.overrides { apply(step, isChange: !isElsewhere) }
         }
-        items = page.items
-        (canUndo, canRedo) = (page.canUndo, page.canRedo)
+        settle(\.items, at: page.items)
+        settle(\.canUndo, at: page.canUndo)
+        settle(\.canRedo, at: page.canRedo)
+    }
+
+    /// A drag comes through here with every step, and a view that has read something is laid out again when that is set, also
+    /// to what it was.
+    private func settle<Value: Equatable>(_ fact: ReferenceWritableKeyPath<ModelDocument, Value>, at value: Value) {
+        if self[keyPath: fact] != value { self[keyPath: fact] = value }
     }
 
     /// Turning to another version is no change of the project.
@@ -777,7 +813,7 @@ final class ModelDocument: Identifiable {
         project.overrides = snapshot.overrides
         if isChange {
             project.updatedAt = .now
-            if isMain { isPictured = false }
+            if isMain { (isPictured, isPhotographed) = (false, false) }
         }
         if textChanged {
             readSource()
@@ -834,7 +870,7 @@ final class ModelDocument: Identifiable {
 
     private func hear(_ news: SceneNews) {
         if let scene = news.scene, scene.id != self.scene?.id { take(scene) }
-        failure = news.failure
+        settle(\.failure, at: news.failure)
         guard news.isSettled, news.asks == asks, isBuilding else { return }
         isBuilding = false
         let result: Result<ModelScene, any Error> =
@@ -889,7 +925,7 @@ final class ModelDocument: Identifiable {
 
     /// Longer than the saves wait, because the picture is drawn dozens of times.
     private func rest() {
-        guard !isPictured, isMain, scene != nil, failure == nil else { return }
+        guard !isPictured || !isPhotographed, isMain, scene != nil, failure == nil else { return }
         resting = Task { [weak self] in
             do { try await Task.sleep(for: .seconds(1.5)) } catch { return }
             guard let self else { return }
@@ -997,7 +1033,7 @@ final class ModelDocument: Identifiable {
             let next = change(now)
             // What is in front is read from its page.
             hasOtherPage = true
-            isPictured = false
+            (isPictured, isPhotographed) = (false, false)
             endGesture()
             var asked = Self.change(from: now, to: next)
             asked.files += others(main.others)
@@ -1029,12 +1065,10 @@ final class ModelDocument: Identifiable {
         stage.stop()
     }
 
-    /// Save everything, including the picture for the project list and the finished geometry.
-    func close(thumbnail: Data?) async {
-        endGesture()
+    /// Save everything, including the finished geometry.
+    func close() async {
         await saveNow()
         await keeper.record()
-        if let thumbnail { try? await store.saveThumbnail(thumbnail, of: id) }
         savingGeometry?.cancel()
         await stage.save()
         await stage.tidy()

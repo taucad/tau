@@ -126,6 +126,7 @@ struct ProjectScreen: View {
     }
 
     private func leaveRoom() {
+        document.trial.stop()
         document.measurements.began("coming back from the room")
         visit?.leave { visit = nil }
     }
@@ -183,8 +184,11 @@ struct ProjectScreen: View {
     /// Over the bar there is one thing at a time, and the way back to the whole model and a question come first.
     private var offersTrial: Bool {
         document.hasModel && document.isolated.isEmpty && document.keeper.question == nil
-            && !isTalking && !app.isInRoom && (document.trial.isOn || !document.isFixed)
+            && !isTalking && (!app.isInRoom || isRoomReady) && (document.trial.isOn || !document.isFixed)
     }
+
+    /// The model stands in the room, and the viewer has come to rest behind it: a trial goes by in one of the two.
+    private var isRoomReady: Bool { visit.map { !$0.needsViewer && $0.room.isPlaced } ?? false }
 
     /// Controls float over a camera picture in the room, whatever the phone's own appearance.
     private var scheme: ColorScheme { isRoomOpen ? .dark : colorScheme }

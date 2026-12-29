@@ -11,6 +11,8 @@ struct RoomLayer: View {
     var bottomInset: CGFloat = 0
     /// From the finger to the model's foot on the picture, while it is dragged.
     @State private var grip: CGSize?
+    /// The finger holds a part of a trial.
+    @State private var isPulling = false
     // The system can end a gesture without saying so. These fall back by themselves.
     @GestureState private var isDragging = false
     @GestureState private var isTurning = false
@@ -26,11 +28,13 @@ struct RoomLayer: View {
             }
         }
         .ignoresSafeArea()
+        .onChange(of: document.id, initial: true) { room.trial.desk = document.trial }
         .onChange(of: document.scene?.id, initial: true) { show() }
         .onChange(of: document.selection) { show() }
         .onChange(of: document.parts) { show() }
         .onChange(of: document.isolated) { show() }
         .sensoryFeedback(.impact, trigger: room.phase) { $1 == .standing && $0 != .held }
+        .sensoryFeedback(.impact(weight: .light), trigger: isPulling) { $1 }
         .sensoryFeedback(.selection, trigger: room.percent == 100) { $1 && !room.holdsSize }
     }
 
@@ -60,6 +64,7 @@ struct RoomLayer: View {
                 .accessibilityLabel("Model in your room")
                 .accessibilityHint(gestureHint)
                 .accessibilityAction { if !room.isPlaced { room.setDown(with: camera) } }
+            TrialForce(desk: document.trial).allowsHitTesting(false)
         }
         .ignoresSafeArea()
     }
@@ -69,10 +74,12 @@ struct RoomLayer: View {
         return room.holdsSize ? "Drag to move, twist to turn, tap a part to select it" : "Drag to move, twist to turn, pinch to resize, tap a part to select it"
     }
 
-    /// Slide the model's foot over the surface, without a jump to the finger.
+    /// Pull at a part of a trial, or slide the model's foot over the surface, without a jump to the finger.
     private func drag(_ value: DragGesture.Value, _ camera: RoomCamera) {
         // With two fingers down it is not a drag, even while the size is held.
         guard !isTurning, !isPinching else { return letGo(camera) }
+        if grip == nil, !isPulling { isPulling = room.take(at: value.startLocation, with: camera) }
+        if isPulling { return room.trial.pull(to: value.location) }
         if grip == nil {
             room.grasp(with: camera)
             guard room.phase == .held, let foot = camera.place(of: room.foot) else { return }
@@ -84,6 +91,8 @@ struct RoomLayer: View {
 
     private func letGo(_ camera: RoomCamera) {
         grip = nil
+        isPulling = false
+        room.trial.letGo()
         room.letGo(with: camera)
     }
 

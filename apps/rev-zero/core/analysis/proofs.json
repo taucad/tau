@@ -1,4 +1,4 @@
 {
   "kani": "../proofs",
-  "open": "All but src/rules.rs. The solver itself is not proved: what it leaves unanswered is worked out afresh in double precision, examples/known.rs compares it with formulas, and the proved check of an answer is still to come (docs/decisions/analyses.md, D362)."
+  "open": "All but src/rules.rs and src/lighter_rules.rs. The solver itself is not proved: what it leaves unanswered is worked out afresh in double precision, examples/known.rs compares it with formulas, and the proved check of an answer is still to come (docs/decisions/analyses.md, D362). What no lighter shape can beat is proved as a formula (specs/analysis/Lighter.lean), and examples/lighter.rs tries every shape of a tiny part against it."
 }

@@ -15,12 +15,15 @@
 pub mod cube;
 mod grid;
 mod levels;
+mod lighter;
+pub mod lighter_rules;
 mod problem;
 pub mod rules;
 mod runner;
 mod solve;
 
 pub use grid::{Fill, Grid, Mesh, SLIVER, Share, fill, join, spread};
+pub use lighter::{Light, Lighter, lighter};
 pub use problem::{Case, Film, Held, Load, Physics, Problem, Values, Warmth, grows, warmth, within};
 pub use runner::{Cpu, Level, NONE, Plan, Ready, Runner, Step};
 pub use solve::{Answer, Prepared, Solve, Stop, inside, solve};

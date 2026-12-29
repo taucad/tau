@@ -463,6 +463,10 @@ enum DemoTeam {
             app.showSessions()
             try await Task.sleep(for: .seconds(2))
             try await DemoHold.run(on: view == "threads-held" ? "Clasp" : "Box")
+        case "threads-usage", "threads-usage-list":
+            guard let id = app.document?.id else { break }
+            await Demo.tellUse(of: id, in: app)
+            app.projectInSettings = app.project(id)
         case "threads-open": open("Lid")
         case "threads-working": open("Clasp")
         case "threads-nested": open("Spring")

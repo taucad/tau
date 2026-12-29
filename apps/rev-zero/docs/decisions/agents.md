@@ -213,13 +213,3 @@ In a team nobody could undo, because the newest change may be somebody else's. N
 D239 put the page of all threads beneath every thread, also when a name in the conversation was tapped. The person then had to go back twice, through a page they had not opened. The owner asked for the conversation, the thread, and straight back.
 
 On a phone the page is still there to choose from, but a thread that is opened on it takes its place (`AppModel.sessionScreens`), so back leads to the project from there too. The system's stack would show it without any motion, so `SessionScreen` slides it in. A worker still lies on top of the thread that started it, because that thread is what its work belongs to. Beside the model on a wide screen nothing is stacked: "All threads" there says where it leads, and the cross closes the thread. CI walks both ways and reads where back leads (`threads-hop`).
-
-## D250: A long hold on a thread shows its conversation before anybody goes there
-
-The owner asked for sensible options under a long hold on the list of threads, and for a preview of the conversation, to decide where to go. A row has one line, and "Paused" under four names does not say which of them to open.
-
-The preview is the conversation itself (`SessionTalk`), at its end, so nothing in it can differ from the page. A thread that is at work goes on in it. It does not count as seen: the dot stays until the thread is opened or marked as seen, because a glance at the last messages is not reading them.
-
-Below it stands what the menu of an open thread offers, from one list (`SessionActions`), so that the two cannot drift apart. What does not fit how the thread stands is left out: only one at work can be stopped, and only one that rests can be resolved.
-
-This is the system's menu, where a project has a card of our own (D186). That card exists because its picture flies on to the viewer, and a conversation has no such way. The system does not say when somebody taps its preview, so "Open" is the first thing in the menu.

@@ -12,6 +12,14 @@ Choices between kernels and models rest on these figures, so a wrong count would
 
 The same work on every device and version, so two reports can be compared. Each example has an engine and a store of its own, so nothing is used again by accident.
 
+## D153: OpenCascade is made faster by a patch that changes no triangle, and an example is not made simpler to be quick
+
+The first report from a phone had a bench vise at 7.6 s, a helical gear at 1.9 s and a copper lamp at 1.2 s, all in OpenCascade itself: hash maps that grew long on narrow faces, and lengths, outlines and spline spans worked out over and over. `core/replicad/occt/speed.patch` says what each part does. Because results stay the same bit for bit, what is kept on people's disks stays valid, and `core/replicad/examples/run.rs` prints a sum of all triangles that shows it. In the vise the thread was joined to its shank last, which cut its long flanks twice; now the plain round bodies are joined first.
+
+## D154: Working out a glide holds a finished build back for an eighth of the time it took, at least 40 ms and at most 100
+
+The limit was checked only before each part, so one large part could take 100 to 300 ms on a phone, and a change was slower than the first build. Now the matching itself stops in time. It shows the best match it has, and only without one does the model fade (`glide_patience` in `core/src/protocol/glide.rs`, proved).
+
 ## The room is drawn at the screen's own pace, and the main thread never waits for the screen
 
 The flag "Smoother room" and the system's `ARView` are gone since the owner tried it on a phone. The system hands `RoomScreen` a picture to draw on with each refresh (`CAMetalDisplayLink`). Asking for one can wait up to a second, and a menu that opens over the room is when the screen is busiest.

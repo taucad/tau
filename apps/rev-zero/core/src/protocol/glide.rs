@@ -38,6 +38,19 @@ pub fn glide_start(gap: u32) -> Glide {
     Glide { elapsed: 0, length: gap.saturating_mul(2).clamp(GLIDE_SHORTEST, GLIDE_LONGEST) }
 }
 
+/// The least time the way from one build to the next may take to work out, in microseconds. Enough
+/// for a first match between two meshes of some 40,000 triangles.
+pub const GLIDE_PATIENCE: u32 = 40_000;
+/// The most, however long the build took.
+pub const GLIDE_PATIENCE_MOST: u32 = 100_000;
+
+/// How long working out a glide may keep a finished build from the screen, after a build that took `build`. An eighth
+/// more is not noticed; twice as long, for a build of 60 ms, is.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn glide_patience(build: u32) -> u32 {
+    (build / 8).clamp(GLIDE_PATIENCE, GLIDE_PATIENCE_MOST)
+}
+
 /// Time passed. `None` once the picture is the newest build itself.
 #[cfg_attr(not(kani), uniffi::export)]
 pub fn glide_tick(glide: Glide, by: u32) -> Option<Glide> {

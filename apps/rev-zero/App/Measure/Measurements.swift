@@ -222,6 +222,8 @@ final class Measurements {
                 guard let self, trialTask != nil else { return }
                 log.trial?.rows.append(row)
                 trial?.done += 1
+                // Read while the example was in memory, which it may no longer be.
+                log.mostMemory = max(log.mostMemory, row.memory ?? 0)
                 noteMemory()
                 noteHeat()
             }

@@ -201,6 +201,7 @@ impl Kernel for Replicad {
                     color: color.map(|color| color.map(|channel| channel as f32)),
                     finish: Finish::PLAIN,
                     mode: DisplayMode::Solid,
+                    made_of: None,
                     span: None,
                 }
             }));

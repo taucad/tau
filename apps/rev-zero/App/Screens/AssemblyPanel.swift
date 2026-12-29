@@ -10,10 +10,12 @@ struct AssemblyPanel: View {
         ScrollViewReader { reader in
             List { // NATIVE
                 ThingRows(document: document)
+                WeightRow(document: document)
                 PartRows(document: document, shown: $shown)
             }
                 .listStyle(.plain)
                 .finds(partsOf: document, shown: $shown, in: reader)
+                .weighs(document)
         }
     }
 }
@@ -39,6 +41,8 @@ struct PartRows: View {
         let title: String
         let place: String
         let names: [String]
+        /// What it is made of and what it weighs, where that is known.
+        let weight: String?
         /// What the first of them is drawn in.
         let pieces: [Instance]
     }
@@ -78,6 +82,7 @@ struct PartRows: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(row.title)
                 if !row.place.isEmpty { Text(row.place).styled(.detail) }
+                if let weight = row.weight { Text(weight).styled(.detail) }
             }
             Spacer(minLength: 0)
             if row.names.count > 1 { count(row) }
@@ -87,7 +92,7 @@ struct PartRows: View {
         .listRowBackground(isSelected ? Theme.accent.opacity(0.08) : Color.clear)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(row.names.count > 1 ? "\(row.title), \(row.names.count) of them" : row.title)
-        .accessibilityValue(row.place)
+        .accessibilityValue([row.place, row.weight ?? ""].filter { !$0.isEmpty }.joined(separator: ", "))
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction { select(names) }
         .accessibilityActions {
@@ -142,10 +147,11 @@ struct PartRows: View {
     private var rows: [Row] {
         guard let build = document.scene?.build else { return [] }
         let pieces = Dictionary(grouping: build.instances) { $0.name ?? "" }
+        let weights = document.weighing?.named ?? [:]
         return build.parts.compactMap { part in
             guard let first = part.names.first else { return nil }
             let title = part.names.count > 1 ? Naming.words(part.title) : Naming.part(first).title ?? document.about.name
-            return Row(id: first, title: title, place: Naming.places(part.names), names: part.names, pieces: pieces[first] ?? [])
+            return Row(id: first, title: title, place: Naming.places(part.names), names: part.names, weight: document.weighing?.line(of: part.names, in: weights), pieces: pieces[first] ?? [])
         }
     }
 }

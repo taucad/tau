@@ -64,6 +64,7 @@ mod store;
 mod study;
 mod usd;
 mod version;
+mod weigh;
 
 /// What happens inside a part at rest: strength, heat, charge (D360).
 pub use rev_zero_analysis as analysis;
@@ -96,5 +97,6 @@ pub use spoken::*;
 pub use study::*;
 pub use repository::*;
 pub use version::*;
+pub use weigh::*;
 
 uniffi::setup_scaffolding!();

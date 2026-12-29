@@ -60,6 +60,7 @@ mod talk;
 mod trial;
 mod turns;
 mod visit;
+mod weight;
 
 pub use adjust::*;
 pub use agents::*;
@@ -112,3 +113,4 @@ pub use talk::*;
 pub use trial::*;
 pub use turns::*;
 pub use visit::*;
+pub use weight::*;

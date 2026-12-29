@@ -29,6 +29,8 @@ final class ModelDocument: Identifiable {
     private(set) var scene: ModelScene? {
         didSet { if scene?.id != oldValue?.id { check.drew() } }
     }
+    /// What its parts weigh, as it last was at rest. `nil` until somebody asks.
+    private(set) var weighing: Weighing?
     /// Whether there is one, for what need not follow each of them.
     private(set) var hasModel = false
     /// The view of the scene in front, what it is called when it is an idea, and the version on the screen.
@@ -682,6 +684,16 @@ final class ModelDocument: Identifiable {
             await handLifted()
             await settled()
         } while isHeld
+    }
+
+    /// Weigh the model as it is once nothing moves. An answer that nobody waits for any more is thrown away, since the model
+    /// may have changed since.
+    func weigh() async {
+        await atRest()
+        guard !Task.isCancelled else { return }
+        let asked = revision
+        let found = isEmpty || failure != nil ? nil : try? await engine.weigh(source: source, overrides: overrideList)
+        if !Task.isCancelled, revision == asked { weighing = found }
     }
 
     var snapshot: Snapshot { Snapshot(files: files, start: project.start, overrides: project.overrides) }

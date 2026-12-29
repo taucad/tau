@@ -19,6 +19,7 @@ use sha2::{Digest, Sha256};
 use crate::bulk::Bulk;
 use crate::engine::{EngineError, ExportFormat, Finish, Handle, Picture};
 use crate::inspect::Measured;
+use crate::materials::MadeOf;
 use crate::matrix::Matrix;
 use crate::mesh::{CREASE_COSINE, PartMesh};
 use crate::parts::DisplayMode;
@@ -205,6 +206,8 @@ pub(crate) struct Part {
     pub color: Option<[f32; 4]>,
     pub finish: Finish,
     pub mode: DisplayMode,
+    /// `None` when nobody said.
+    pub made_of: Option<MadeOf>,
     /// Byte range, in the entry file, of the outermost statement that made the part.
     pub span: Option<(u32, u32)>,
 }

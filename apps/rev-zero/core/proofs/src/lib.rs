@@ -91,6 +91,7 @@ mod talk;
 mod trial;
 mod turns;
 mod visit;
+mod weight;
 
 fn any_below(limit: usize) -> usize {
     let value = kani::any();

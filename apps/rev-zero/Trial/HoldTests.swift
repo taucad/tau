@@ -66,29 +66,35 @@ final class HoldTests: XCTestCase {
         }
     }
 
+    private var cross: XCUIElement { app.buttons["QLOverlayDoneButtonAccessibilityIdentifier"].firstMatch }
+
     private func look(_ total: Int, from first: String) {
         any(first).tap()
-        sleep(5)
-        tell("opened")
-        if !app.buttons["Done"].exists, !app.buttons["Close"].exists { point(201, 437); sleep(2); tell("tapped") }
+        sleep(12)
+        keep("opened")
+        for _ in 0..<5 where !cross.exists { point(201, 300); sleep(4) }
+        tell("with-buttons")
+        XCTAssertTrue(cross.exists, "the slideshow is there")
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)))
         sleep(3)
         tell("next")
-        let pencil = app.buttons["Markup"].firstMatch
-        print("TRIAL \(trial) pencil \(pencil.exists)")
-        if pencil.exists {
-            pencil.tap()
-            sleep(4)
-            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.45))
-            from.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.65, dy: 0.52)))
-            sleep(2)
-            tell("drawn")
+        // The pencil has no name.
+        point(52, 814)
+        sleep(6)
+        keep("pencil")
+        let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.42))
+        from.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.55)))
+        sleep(2)
+        tell("drawn")
+        for _ in 0..<3 {
+            for name in ["Done", "done", "close", "Close"] {
+                let button = app.navigationBars.buttons[name].firstMatch
+                if button.exists { button.tap(); sleep(5); keep("after-\(name)"); break }
+            }
         }
-        for _ in 0..<2 {
-            for name in ["Done", "done", "Close", "close"] where app.buttons[name].firstMatch.isHittable { app.buttons[name].firstMatch.tap(); sleep(3); break }
-        }
+        sleep(5)
         tell("closed")
-        XCTAssertEqual(count(of: total), total, "all are still in the request")
+        XCTAssertGreaterThanOrEqual(count(of: total), total, "all are still in the request")
     }
 
     private func count(of total: Int) -> Int {

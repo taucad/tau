@@ -1,0 +1,41 @@
+#usda 1.0
+(
+    defaultPrim = "Elbow"
+    metersPerUnit = 1
+    kilogramsPerUnit = 1
+    subLayers = [
+        @./skeleton.usda@,
+        @./muscles.usda@
+    ]
+    upAxis = "Z"
+)
+
+# A right elbow with the muscles that bend it and the three that straighten it. A muscle pulls hardest when it
+# is neither stretched nor short, so how strong the arm is depends on how far it is bent.
+# The bones are written where they are with the arm straight and the joint at 0.
+# Written by scripts/limbs.py in the app's repository, which names the source of each size.
+
+def Xform "Elbow" (
+    kind = "assembly"
+)
+{
+    def PhysicsFixedJoint "On_the_table"
+    {
+        rel physics:body1 = </Elbow/Stand>
+    }
+
+    def PhysicsRevoluteJoint "Bend" (
+        prepend apiSchemas = ["PhysicsDriveAPI:angular"]
+    )
+    {
+        rel physics:body0 = </Elbow/Stand>
+        rel physics:body1 = </Elbow/Forearm>
+        uniform token physics:axis = "X"
+        float physics:lowerLimit = 0
+        float physics:upperLimit = 140
+        float drive:angular:physics:stiffness = 0
+        float drive:angular:physics:damping = 0.006981
+        float drive:angular:physics:targetPosition = 35
+        double tau:joint:position = 35
+    }
+}

@@ -1,0 +1,474 @@
+#usda 1.0
+(
+    defaultPrim = "Elbow"
+    metersPerUnit = 1
+    kilogramsPerUnit = 1
+    upAxis = "Z"
+)
+
+# The muscles, each with its tendon. A muscle keeps its volume, so it gets thicker as it shortens.
+# Written by scripts/limbs.py in the app's repository, which names the source of each size.
+
+over "Elbow"
+{
+    over "Stand"
+    {
+        def Scope "Guides"
+        {
+            uniform token purpose = "guide"
+
+            def Sphere "Biceps_long_1" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (-0.012, -0.02, 0.585)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Cylinder "Biceps_long_over"
+            {
+                uniform token axis = "X"
+                double height = 0.06
+                double radius = 0.019
+                double3 xformOp:translate = (-0.012, 0, 0.31)
+                quatf xformOp:orient = (1, 0, 0, 0)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+            }
+            def Sphere "Biceps_long_side" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (-0.012, -0.038, 0.31)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Biceps_short_1" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.016, -0.022, 0.572)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Cylinder "Biceps_short_over"
+            {
+                uniform token axis = "X"
+                double height = 0.06
+                double radius = 0.019
+                double3 xformOp:translate = (0.003, 0, 0.31)
+                quatf xformOp:orient = (1, 0, 0, 0)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+            }
+            def Sphere "Biceps_short_side" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.003, -0.038, 0.31)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Brachialis_1" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0, -0.0125, 0.44)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Cylinder "Brachialis_over"
+            {
+                uniform token axis = "X"
+                double height = 0.06
+                double radius = 0.0135
+                double3 xformOp:translate = (0.003, 0, 0.31)
+                quatf xformOp:orient = (1, 0, 0, 0)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+            }
+            def Sphere "Brachialis_side" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.003, -0.027, 0.31)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Brachioradialis_1" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (-0.024, -0.004, 0.388)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Cylinder "Brachioradialis_over"
+            {
+                uniform token axis = "X"
+                double height = 0.06
+                double radius = 0.017
+                double3 xformOp:translate = (-0.023, 0, 0.31)
+                quatf xformOp:orient = (1, 0, 0, 0)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+            }
+            def Sphere "Brachioradialis_side" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (-0.023, -0.034, 0.31)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Triceps_long_1" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.018, 0.022, 0.58)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Cylinder "Triceps_long_over"
+            {
+                uniform token axis = "X"
+                double height = 0.06
+                double radius = 0.021
+                double3 xformOp:translate = (0.013, 0, 0.31)
+                quatf xformOp:orient = (1, 0, 0, 0)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+            }
+            def Sphere "Triceps_long_side" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.013, 0.042, 0.31)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Triceps_outer_1" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (-0.012, 0.0125, 0.51)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Cylinder "Triceps_outer_over"
+            {
+                uniform token axis = "X"
+                double height = 0.06
+                double radius = 0.021
+                double3 xformOp:translate = (-0.007, 0, 0.31)
+                quatf xformOp:orient = (1, 0, 0, 0)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+            }
+            def Sphere "Triceps_outer_side" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (-0.007, 0.042, 0.31)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Triceps_inner_1" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.006, 0.0125, 0.445)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Cylinder "Triceps_inner_over"
+            {
+                uniform token axis = "X"
+                double height = 0.06
+                double radius = 0.021
+                double3 xformOp:translate = (0.0045, 0, 0.31)
+                quatf xformOp:orient = (1, 0, 0, 0)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+            }
+            def Sphere "Triceps_inner_side" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.0045, 0.042, 0.31)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+        }
+    }
+
+    over "Forearm"
+    {
+        def Scope "Guides"
+        {
+            uniform token purpose = "guide"
+
+            def Sphere "Biceps_long_3" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.012, -0.0085, 0.0455)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Biceps_short_3" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.01, -0.0085, 0.0455)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Brachialis_3" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (-0.006, -0.0095, 0.02)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Brachioradialis_3" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.022, -0.007, 0.205)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Triceps_long_3" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (-0.008, 0.0208, 0.012)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Triceps_outer_3" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (0.002, 0.0208, 0.012)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+            def Sphere "Triceps_inner_3" (
+                prepend apiSchemas = ["MjcSiteAPI"]
+            )
+            {
+                double radius = 0.0005
+                double3 xformOp:translate = (-0.003, 0.0208, 0.012)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+        }
+    }
+
+    def Scope "Tendons"
+    {
+        def MjcTendon "Biceps_long" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            uniform token mjc:type = "spatial"
+            rel mjc:path = [</Elbow/Stand/Guides/Biceps_long_1>, </Elbow/Stand/Guides/Biceps_long_over>, </Elbow/Forearm/Guides/Biceps_long_3>]
+            rel mjc:sideSites = [</Elbow/Stand/Guides/Biceps_long_side>]
+            int[] mjc:sideSites:indices = [-1, 0, -1]
+            float tau:tendon:area = 2.2e-05
+            float tau:muscle:volume = 5.22e-05
+            float tau:muscle:tendonLength = 0.182428
+            rel material:binding = </Elbow/Materials/Muscle>
+        }
+        def MjcTendon "Biceps_short" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            uniform token mjc:type = "spatial"
+            rel mjc:path = [</Elbow/Stand/Guides/Biceps_short_1>, </Elbow/Stand/Guides/Biceps_short_over>, </Elbow/Forearm/Guides/Biceps_short_3>]
+            rel mjc:sideSites = [</Elbow/Stand/Guides/Biceps_short_side>]
+            int[] mjc:sideSites:indices = [-1, 0, -1]
+            float tau:tendon:area = 1.8e-05
+            float tau:muscle:volume = 4.092e-05
+            float tau:muscle:tendonLength = 0.154506
+            rel material:binding = </Elbow/Materials/Muscle>
+        }
+        def MjcTendon "Brachialis" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            uniform token mjc:type = "spatial"
+            rel mjc:path = [</Elbow/Stand/Guides/Brachialis_1>, </Elbow/Stand/Guides/Brachialis_over>, </Elbow/Forearm/Guides/Brachialis_3>]
+            rel mjc:sideSites = [</Elbow/Stand/Guides/Brachialis_side>]
+            int[] mjc:sideSites:indices = [-1, 0, -1]
+            float tau:tendon:area = 2.4e-05
+            float tau:muscle:volume = 6.106e-05
+            float tau:muscle:tendonLength = 0.046256
+            rel material:binding = </Elbow/Materials/Muscle>
+        }
+        def MjcTendon "Brachioradialis" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            uniform token mjc:type = "spatial"
+            rel mjc:path = [</Elbow/Stand/Guides/Brachioradialis_1>, </Elbow/Stand/Guides/Brachioradialis_over>, </Elbow/Forearm/Guides/Brachioradialis_3>]
+            rel mjc:sideSites = [</Elbow/Stand/Guides/Brachioradialis_side>]
+            int[] mjc:sideSites:indices = [-1, 0, -1]
+            float tau:tendon:area = 1.2e-05
+            float tau:muscle:volume = 3.287e-05
+            float tau:muscle:tendonLength = 0.0755438
+            rel material:binding = </Elbow/Materials/Muscle>
+        }
+        def MjcTendon "Triceps_long" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            uniform token mjc:type = "spatial"
+            rel mjc:path = [</Elbow/Stand/Guides/Triceps_long_1>, </Elbow/Stand/Guides/Triceps_long_over>, </Elbow/Forearm/Guides/Triceps_long_3>]
+            rel mjc:sideSites = [</Elbow/Stand/Guides/Triceps_long_side>]
+            int[] mjc:sideSites:indices = [-1, 0, -1]
+            float tau:tendon:area = 2.4e-05
+            float tau:muscle:volume = 7.638e-05
+            float tau:muscle:tendonLength = 0.181149
+            rel material:binding = </Elbow/Materials/Muscle>
+        }
+        def MjcTendon "Triceps_outer" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            uniform token mjc:type = "spatial"
+            rel mjc:path = [</Elbow/Stand/Guides/Triceps_outer_1>, </Elbow/Stand/Guides/Triceps_outer_over>, </Elbow/Forearm/Guides/Triceps_outer_3>]
+            rel mjc:sideSites = [</Elbow/Stand/Guides/Triceps_outer_side>]
+            int[] mjc:sideSites:indices = [-1, 0, -1]
+            float tau:tendon:area = 2e-05
+            float tau:muscle:volume = 5.13e-05
+            float tau:muscle:tendonLength = 0.131373
+            rel material:binding = </Elbow/Materials/Muscle>
+        }
+        def MjcTendon "Triceps_inner" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            uniform token mjc:type = "spatial"
+            rel mjc:path = [</Elbow/Stand/Guides/Triceps_inner_1>, </Elbow/Stand/Guides/Triceps_inner_over>, </Elbow/Forearm/Guides/Triceps_inner_3>]
+            rel mjc:sideSites = [</Elbow/Stand/Guides/Triceps_inner_side>]
+            int[] mjc:sideSites:indices = [-1, 0, -1]
+            float tau:tendon:area = 2e-05
+            float tau:muscle:volume = 5.13e-05
+            float tau:muscle:tendonLength = 0.0662816
+            rel material:binding = </Elbow/Materials/Muscle>
+        }
+    }
+
+    # How hard each muscle is told to pull, from 0 to 1.
+    def Scope "Pulls"
+    {
+        def MjcActuator "Biceps_long"
+        {
+            rel mjc:target = </Elbow/Tendons/Biceps_long>
+            uniform double[] mjc:gear = [1, 0, 0, 0, 0, 0]
+            uniform token mjc:ctrlLimited = "true"
+            uniform double mjc:ctrlRange:min = 0
+            uniform double mjc:ctrlRange:max = 1
+            uniform token mjc:dynType = "muscle"
+            uniform token mjc:gainType = "muscle"
+            uniform token mjc:biasType = "muscle"
+            uniform double[] mjc:dynPrm = [0.01, 0.04, 0, 0, 0, 0, 0, 0, 0, 0]
+            uniform double[] mjc:gainPrm = [0.450597, 1.20094, 624.3, 200, 0.5, 1.6, 1.5, 0.4, 1.2, 0]
+            uniform double[] mjc:biasPrm = [0.450597, 1.20094, 624.3, 200, 0.5, 1.6, 1.5, 0.4, 1.2, 0]
+            uniform double mjc:lengthRange:min = 0.234697
+            uniform double mjc:lengthRange:max = 0.321737
+        }
+        def MjcActuator "Biceps_short"
+        {
+            rel mjc:target = </Elbow/Tendons/Biceps_short>
+            uniform double[] mjc:gear = [1, 0, 0, 0, 0, 0]
+            uniform token mjc:ctrlLimited = "true"
+            uniform double mjc:ctrlRange:min = 0
+            uniform double mjc:ctrlRange:max = 1
+            uniform token mjc:dynType = "muscle"
+            uniform token mjc:gainType = "muscle"
+            uniform token mjc:biasType = "muscle"
+            uniform double[] mjc:dynPrm = [0.01, 0.04, 0, 0, 0, 0, 0, 0, 0, 0]
+            uniform double[] mjc:gainPrm = [0.520422, 1.17681, 435.6, 200, 0.5, 1.6, 1.5, 0.4, 1.2, 0]
+            uniform double[] mjc:biasPrm = [0.520422, 1.17681, 435.6, 200, 0.5, 1.6, 1.5, 0.4, 1.2, 0]
+            uniform double mjc:lengthRange:min = 0.223202
+            uniform double mjc:lengthRange:max = 0.309845
+        }
+        def MjcActuator "Brachialis"
+        {
+            rel mjc:target = </Elbow/Tendons/Brachialis>
+            uniform double[] mjc:gear = [1, 0, 0, 0, 0, 0]
+            uniform token mjc:ctrlLimited = "true"
+            uniform double mjc:ctrlRange:min = 0
+            uniform double mjc:ctrlRange:max = 1
+            uniform token mjc:dynType = "muscle"
+            uniform token mjc:gainType = "muscle"
+            uniform token mjc:biasType = "muscle"
+            uniform double[] mjc:dynPrm = [0.01, 0.04, 0, 0, 0, 0, 0, 0, 0, 0]
+            uniform double[] mjc:gainPrm = [0.729097, 1.21259, 987.3, 200, 0.5, 1.6, 1.5, 0.4, 1.2, 0]
+            uniform double[] mjc:biasPrm = [0.729097, 1.21259, 987.3, 200, 0.5, 1.6, 1.5, 0.4, 1.2, 0]
+            uniform double mjc:lengthRange:min = 0.108958
+            uniform double mjc:lengthRange:max = 0.150539
+        }
+        def MjcActuator "Brachioradialis"
+        {
+            rel mjc:target = </Elbow/Tendons/Brachioradialis>
+            uniform double[] mjc:gear = [1, 0, 0, 0, 0, 0]
+            uniform token mjc:ctrlLimited = "true"
+            uniform double mjc:ctrlRange:min = 0
+            uniform double mjc:ctrlRange:max = 1
+            uniform token mjc:dynType = "muscle"
+            uniform token mjc:gainType = "muscle"
+            uniform token mjc:biasType = "muscle"
+            uniform double[] mjc:dynPrm = [0.01, 0.04, 0, 0, 0, 0, 0, 0, 0, 0]
+            uniform double[] mjc:gainPrm = [0.420046, 1.20692, 261.3, 200, 0.5, 1.6, 1.5, 0.4, 1.2, 0]
+            uniform double[] mjc:biasPrm = [0.420046, 1.20692, 261.3, 200, 0.5, 1.6, 1.5, 0.4, 1.2, 0]
+            uniform double mjc:lengthRange:min = 0.148212
+            uniform double mjc:lengthRange:max = 0.28434
+        }
+        def MjcActuator "Triceps_long"
+        {
+            rel mjc:target = </Elbow/Tendons/Triceps_long>
+            uniform double[] mjc:gear = [1, 0, 0, 0, 0, 0]
+            uniform token mjc:ctrlLimited = "true"
+            uniform double mjc:ctrlRange:min = 0
+            uniform double mjc:ctrlRange:max = 1
+            uniform token mjc:dynType = "muscle"
+            uniform token mjc:gainType = "muscle"
+            uniform token mjc:biasType = "muscle"
+            uniform double[] mjc:dynPrm = [0.01, 0.04, 0, 0, 0, 0, 0, 0, 0, 0]
+            uniform double[] mjc:gainPrm = [0.753969, 1.1367, 798.5, 200, 0.5, 1.6, 1.5, 0.4, 1.2, 0]
+            uniform double[] mjc:biasPrm = [0.753969, 1.1367, 798.5, 200, 0.5, 1.6, 1.5, 0.4, 1.2, 0]
+            uniform double mjc:lengthRange:min = 0.282181
+            uniform double mjc:lengthRange:max = 0.333466
+        }
+        def MjcActuator "Triceps_outer"
+        {
+            rel mjc:target = </Elbow/Tendons/Triceps_outer>
+            uniform double[] mjc:gear = [1, 0, 0, 0, 0, 0]
+            uniform token mjc:ctrlLimited = "true"
+            uniform double mjc:ctrlRange:min = 0
+            uniform double mjc:ctrlRange:max = 1
+            uniform token mjc:dynType = "muscle"
+            uniform token mjc:gainType = "muscle"
+            uniform token mjc:biasType = "muscle"
+            uniform double[] mjc:dynPrm = [0.01, 0.04, 0, 0, 0, 0, 0, 0, 0, 0]
+            uniform double[] mjc:gainPrm = [0.71092, 1.16063, 624.3, 200, 0.5, 1.6, 1.5, 0.4, 1.2, 0]
+            uniform double[] mjc:biasPrm = [0.71092, 1.16063, 624.3, 200, 0.5, 1.6, 1.5, 0.4, 1.2, 0]
+            uniform double mjc:lengthRange:min = 0.212418
+            uniform double mjc:lengthRange:max = 0.263685
+        }
+        def MjcActuator "Triceps_inner"
+        {
+            rel mjc:target = </Elbow/Tendons/Triceps_inner>
+            uniform double[] mjc:gear = [1, 0, 0, 0, 0, 0]
+            uniform token mjc:ctrlLimited = "true"
+            uniform double mjc:ctrlRange:min = 0
+            uniform double mjc:ctrlRange:max = 1
+            uniform token mjc:dynType = "muscle"
+            uniform token mjc:gainType = "muscle"
+            uniform token mjc:biasType = "muscle"
+            uniform double[] mjc:dynPrm = [0.01, 0.04, 0, 0, 0, 0, 0, 0, 0, 0]
+            uniform double[] mjc:gainPrm = [0.710692, 1.16073, 624.3, 200, 0.5, 1.6, 1.5, 0.4, 1.2, 0]
+            uniform double[] mjc:biasPrm = [0.710692, 1.16073, 624.3, 200, 0.5, 1.6, 1.5, 0.4, 1.2, 0]
+            uniform double mjc:lengthRange:min = 0.1473
+            uniform double mjc:lengthRange:max = 0.198605
+        }
+    }
+}

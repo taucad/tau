@@ -39,6 +39,8 @@ targets:
         buildPhase: resources
       - path: content/pack.json
         buildPhase: resources
+      - path: content/analyses.json
+        buildPhase: resources
       - path: content/examples
         type: folder
         buildPhase: resources

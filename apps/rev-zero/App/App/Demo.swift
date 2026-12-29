@@ -237,6 +237,12 @@ enum Demo {
                 return print("demo ready: \(view) \(app.document?.selectedTitle ?? "nothing") selected, \(app.document?.summary(withSource: false) ?? "")") // lint: allow read by CI
             }
             // One of those in sight without scrolling.
+            if view == "known-answers" {
+                await app.showExamples()
+                app.showsKnownAnswers = true
+                try await Task.sleep(for: .seconds(1))
+                return print("demo ready: known-answers, \(KnownAnswer.ready.count) ready, \(KnownAnswer.waiting.count) not yet, without a model: \(KnownAnswer.ready.filter { $0.example.flatMap(Example.with(id:)) == nil }.map(\.id).joined(separator: ", "))") // lint: allow read by CI
+            }
             if view.hasPrefix("examples"), let example = Example.with(id: "gearbox") {
                 await app.showExamples()
                 await watchStills(in: app)

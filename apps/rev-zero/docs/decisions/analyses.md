@@ -53,3 +53,7 @@ Stress is given in the middle of a cube, and beside a hole eight cubes across it
 `content/analyses.json` names every kind in the charter, what is known of it, its band, and what was measured. `core/examples/analyses` measures it, and fails when the list says something else. So whatever shows the list cannot promise more than was measured, and a kind that is missing says what it waits for.
 
 The question goes through the engine that draws, the study's JSON and the desk, because a check of the solver alone would not see a unit lost on the way. The lanes' own checks stay: they say where a fault is, this one says that there is one. The rule for passing is the one of the [examples of physics](physics-examples.md), which is proved.
+
+## D410: The app shows the list, with what is missing
+
+"Known answers" on the page of examples has each kind of check with the picture of its example, what was worked out, what is known, and how far off it may be. A tap opens the example. The kinds that are missing stand below by name, because a person who looks for one should not have to guess. The numbers come from the list and not from the phone they are read on: they say how good the method is, and an example can be asked again at any time.

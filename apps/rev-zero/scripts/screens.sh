@@ -301,7 +301,7 @@ said() {
       unzip -q "$(xcrun simctl get_app_container "$device" "$bundle" data)/Documents/debug.zip" -d "$zip" || return 1
       inside="$(cd "$zip"/* && find . -type f ! -name thumbnail.png | sed -E 's/[0-9A-F-]{36}/ID/; s/[0-9a-f]{64}/HASH/' | LC_ALL=C sort | tr '\n' ' ')"
       echo "zip holds: $inside"
-      [[ "$inside" == './about.json ./project/.agents/pictures/ID.jpg ./project/.agents/team.json ./project/.context/ID.txt ./project/.rev0/conversation.json ./project/.rev0/project.json ./project/.scene/contents/HASH ./project/.scene/copy ./project/.scene/log ./project/.tau/parameters/main.scad.json ./project/main.scad ./project/tau.json ' ]] \
+      [[ "$inside" == './about.json ./project/.agents/pictures/ID.jpg ./project/.agents/team.json ./project/.context/ID.txt ./project/.rev0/conversation.json ./project/.rev0/project.json ./project/.scene/contents/HASH ./project/.scene/log ./project/.tau/parameters/main.scad.json ./project/main.scad ./project/tau.json ' ]] \
         && grep -Fxq 'zip: Model files: 1; Parameters you changed: 1; Earlier and present versions of its files: 1; Messages in the conversation: 4; Sessions, with their work: 1; Pictures the assistant saw: 1; Context you added: 1; Instructions: For this project' "$log" \
         && grep -q '"77"' "$zip"/*/about.json && grep -Eq ': 77$' "$zip"/*/project/.tau/parameters/main.scad.json \
         && grep -q '(pinned)\\n(another project)\\nMake it wider' "$zip"/*/project/.agents/team.json \

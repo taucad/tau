@@ -547,11 +547,13 @@ final class AgentSession {
         let team = Team(document, record, app: app, session: self)
         team.onProgress = { [weak self] in self?.progress = $0 }
         team.onText = { [weak self] text in if let text { self?.write(text) } else { self?.clearReply() } }
-        team.onWake = { [weak self] in
+        team.onWake = { [weak self, weak team] in
             guard let self else { return }
             Task { [weak self] in
                 await self?.finished()
-                self?.start(Request(words: "", pictures: [], isSaid: true, isForAssistant: true, team: .woken))
+                // The project was left meanwhile. Its agents go on when the person is back and says so.
+                guard let self, let team, self.team === team, !isLeaving else { return }
+                start(Request(words: "", pictures: [], isSaid: true, isForAssistant: true, team: .woken))
             }
         }
         team.onHold = { [weak self] cause in

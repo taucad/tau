@@ -168,11 +168,15 @@ final class TrialDesk {
         guard let document, let scene = document.scene, let source = Self.makeSource?() else { return send(.failed(run: run)) }
         problem = nil
         basis = Basis(document)
-        work = Task { [weak self] in
+        work = Task { [weak self, asks = document.asks] in
             do {
                 let reading = try await source.read(scene)
+                // The drawing of a change can be here before its items are. What is asked for later is no part of this drawing.
+                await document.answered()
+                let settled = document.asks == asks ? Basis(document) : nil
                 guard let self, !Task.isCancelled, state.run == run else { return }
                 (self.source, self.reading, self.scene) = (source, reading, scene.id)
+                if let settled { basis = settled }
                 shown = TrialFrame(places: scene.build.instances.map { simd_float4x4(columnMajor: $0.transform) })
                 send(.ready(run: run))
             } catch {

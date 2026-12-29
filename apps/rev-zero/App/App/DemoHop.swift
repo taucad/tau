@@ -1,7 +1,8 @@
 #if DEBUG
 import UIKit
 
-/// A jump past several screens: it slides once, and the way back leads through all of them.
+/// A way to a session, past several screens or in place of the page of all: it slides once, and the way back never leads to that
+/// page.
 enum DemoHop {
     static func run(in app: AppModel, jump: () -> Void) async {
         let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first

@@ -447,7 +447,8 @@ struct SessionsColumn: View {
 }
 
 /// The same as screens of their own, where there is no room beside the model: the page of all sessions on top of the project,
-/// and a session on top of the page. One that another session started lies on top of that one, so the way back leads up.
+/// or a session in its place, so the way back from a session leads to the project (D249). One that another session started lies
+/// on top of that one, so the way back leads up.
 ///
 /// The stack is told of all of them at once (`AppModel.sessionScreens`). So a jump past some of them is one slide, and they still
 /// lie beneath.
@@ -487,7 +488,11 @@ nonisolated struct SessionPlace: Hashable {
 extension AppModel {
     /// The screens on top of the project, the last one in front.
     var sessionScreens: [SessionPlace] {
-        get { document == nil || agent.team == nil || !isAtSessions ? [] : [SessionPlace()] + path.map { SessionPlace(session: $0) } }
+        get {
+            guard document != nil, agent.team != nil, isAtSessions else { return [] }
+            // The page of all sessions is never beneath one of them.
+            return path.isEmpty ? [SessionPlace()] : path.map { SessionPlace(session: $0) }
+        }
         set {
             // The person went back.
             guard newValue != sessionScreens else { return }

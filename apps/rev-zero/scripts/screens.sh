@@ -222,8 +222,12 @@ said() {
     threads-silent) grep '^threads: ' "$log" || true; grep -Eq '^threads: answers: ([2-9]), by the app: \1, blank: 0$' "$log" ;;
     threads-gathered | threads-marks | threads-search | threads-failed | threads-stopped | threads-unfinished | threads-news) grep '^threads: ' "$log" || true; grep -Fxq 'threads: messages that went by title: 3' "$log" ;;
     threads-lost | threads-steps) grep '^threads: ' "$log" || true; grep -Fxq 'threads: lost: 1, step: A message did not arrive' "$log" ;;
-    # From the conversation to a worker of a thread: one slide, and the way back leads through both pages between.
-    threads-hop) grep '^hop: ' "$log" || true; grep -Fxq 'hop: screens 1, 4, slides 1, back to Clasp, all, the project' "$log" ;;
+    # From the conversation to a worker of a thread: one slide, and the way back leads through the thread. From the page of all
+    # threads to one: one slide, and the way back leads to the project and not to the page.
+    threads-hop)
+      grep '^hop: ' "$log" || true
+      grep -Fxq 'hop: screens 1, 3, slides 1, back to Clasp, the project' "$log" && grep -Eq '^hop: screens 2(, [0-9]+)*, slides 1, back to the project$' "$log"
+      ;;
     # A thread is in every place where it can stand.
     threads-*) grep -Fxq 'threads: Waiting on you: Lid; Working: Clasp; Idle: Base; Resolved: Feet; Memory: Wall and floor' "$log" ;;
     # What was read in an answer: its bubbles, and in each the blocks with their depth and mark.

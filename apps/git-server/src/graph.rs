@@ -106,11 +106,7 @@ pub fn boundary(
     if let Some(count) = depth.commits {
         let (starts, count) = match depth.is_relative {
             // Only the ends of what is asked for. No more is sent, so the client's other ends stay where they are.
-            true => {
-                let asked = nodes.behind(wants)?;
-                let starts: Vec<_> = ends_now.iter().filter(|id| asked.contains(id)).copied().collect();
-                (starts, count.saturating_add(1))
-            }
+            true => (nodes.found_behind(wants, ends_now)?, count.saturating_add(1)),
             false => (wants, count),
         };
         let mut queue: VecDeque<(ObjectId, u32)> = starts.into_iter().map(|id| (id, 1)).collect();
@@ -166,6 +162,26 @@ impl Nodes<'_> {
             self.held.insert(*id, node(self.objects, id)?);
         }
         Ok(&self.held[id])
+    }
+
+    /// Those of `sought` that are in the history of any of `from`. Newest commits first and no further than the last of
+    /// them, so that one more commit of a long history is a short walk.
+    fn found_behind(&mut self, from: Vec<ObjectId>, sought: &HashSet<ObjectId>) -> Result<Vec<ObjectId>> {
+        let (mut found, mut seen, mut queue) = (Vec::new(), HashSet::new(), BinaryHeap::new());
+        let mut next = from;
+        while found.len() < sought.len() {
+            for id in next.drain(..) {
+                if seen.insert(id) {
+                    if sought.contains(&id) {
+                        found.push(id);
+                    }
+                    queue.push((self.get(&id)?.time, id));
+                }
+            }
+            let Some((_, id)) = queue.pop() else { break };
+            next.extend(&self.get(&id)?.parents);
+        }
+        Ok(found)
     }
 
     fn behind(&mut self, mut open: Vec<ObjectId>) -> Result<HashSet<ObjectId>> {

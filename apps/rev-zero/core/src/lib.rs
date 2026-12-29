@@ -59,6 +59,7 @@ mod signing;
 mod source;
 mod spoken;
 mod store;
+pub mod strength;
 mod usd;
 mod version;
 

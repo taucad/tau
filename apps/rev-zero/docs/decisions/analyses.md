@@ -46,4 +46,4 @@ A fine grid can need more memory than an app is given. `within` goes from coarse
 
 ## Known limits
 
-Stress is given in the middle of a cube, and beside a hole eight cubes across it comes out a quarter too low (12% when carried on to the edge). A curved surface cannot be held at an exact temperature or place yet, only through a film; the values of the nodes nearest to it can. The runner here keeps all its cores busy only when the part is several cubes thick along z.
+`inside` gives the stress in the middle of a cube, and beside a hole eight cubes across that is a quarter too low. For the stress at the surface see [strength](strength.md). A curved surface cannot be held at an exact temperature or place yet, only through a film; the values of the nodes nearest to it can. The runner here keeps all its cores busy only when the part is several cubes thick along z.

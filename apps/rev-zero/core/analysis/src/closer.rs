@@ -21,24 +21,31 @@ pub struct Solved {
 impl Solved {
     /// Solves a part on a grid. `good` is the part of the load that may stay unanswered.
     pub fn new(part: Part, grid: &Grid, good: f64, runner: &dyn Runner, stop: &Stop) -> Result<Self, Refusal> {
+        Self::going_on(part, grid, None, good, runner, stop)
+    }
+
+    /// The same from an answer that is near, such as the sum of the answers to each load. That only saves time.
+    pub fn going_on(part: Part, grid: &Grid, from: Option<&Answer>, good: f64, runner: &dyn Runner, stop: &Stop) -> Result<Self, Refusal> {
         let problem = part.on(grid)?;
         let real = vec![true; part.touch.len()];
-        Self::of(part, problem, &real, |_| [0.0; 3], good, runner, stop)
+        Self::of(part, problem, &real, |_| [0.0; 3], from, good, runner, stop)
     }
 
     /// `whole` is how the part moves and turns as a whole. It is taken off while solving.
+    #[allow(clippy::too_many_arguments)]
     fn of(
         part: Part,
         mut problem: Problem,
         real: &[bool],
         whole: impl Fn([f64; 3]) -> [f64; 3],
+        from: Option<&Answer>,
         good: f64,
         runner: &dyn Runner,
         stop: &Stop,
     ) -> Result<Self, Refusal> {
         let grid = problem.grid;
         problem.held.iter_mut().for_each(|h| h.value -= whole(grid.at(h.node))[usize::from(h.axis)]);
-        let rough = solve(&problem, None, (good * 10.0).min(0.1), runner, stop)?;
+        let rough = solve(&problem, from, (good * 10.0).min(0.1), runner, stop)?;
         let mut answer = sharpen(&part, &problem, &rough, good, runner, stop)?;
         problem.held.iter_mut().for_each(|h| h.value += whole(grid.at(h.node))[usize::from(h.axis)]);
         for (moved, node) in answer.field.chunks_mut(3).zip(&answer.nodes) {
@@ -72,7 +79,7 @@ impl Solved {
         problem.held = held.into_iter().map(|((node, axis), value)| Held { node, axis, value }).collect();
         // Moving and turning as a whole takes no stress. It would only hide how small the rest is.
         let whole = as_a_whole(&grid, &problem.held);
-        Self::of(part, problem, &real, whole, good, runner, stop)
+        Self::of(part, problem, &real, whole, None, good, runner, stop)
     }
 
     /// How far a place moves, counted in cubes from the grid's origin. `None` outside of what was solved.

@@ -33,7 +33,7 @@ pub use problem::{Case, Film, Held, Load, Physics, Problem, Values, Warmth, grow
 pub use runner::{Cpu, Level, NONE, Plan, Ready, Runner, Step};
 pub use sharp::sharpen;
 pub use solve::{Answer, Prepared, Solve, Stop, inside, solve};
-pub use surface::{Bit, bits, on_surface, pulls};
+pub use surface::{Bit, bits, drawn, on_surface, pulls};
 pub use worst::{Spot, worst};
 
 /// Why there is no answer. Whoever shows it to a person finds the words.

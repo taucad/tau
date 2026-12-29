@@ -6,7 +6,7 @@ use std::sync::LazyLock;
 
 use rayon::prelude::*;
 
-use crate::{Answer, Problem, Refusal, Values, cube, grid, part::Part};
+use crate::{Answer, Grid, Problem, Refusal, Values, cube, grid, part::Part};
 
 /// How far around a place nodes count, in cubes.
 const REACH: f64 = 2.5;
@@ -287,6 +287,33 @@ fn at_bit(ways: &Ways, part: &Part, problem: &Problem, answer: &Answer, bits: &[
         stress.iter_mut().zip(one).for_each(|(s, o)| *s += share * o);
     }
     stress.iter().all(|s| s.is_finite()).then_some(stress)
+}
+
+/// The stress at points of the surface, such as those of a drawing, from that of the bits round each. `facing` is the
+/// direction of the surface at each point. `None` where no bit is near that faces the same way.
+pub fn drawn(grid: &Grid, bits: &[Bit], stress: &[Option<[f64; 6]>], points: &[[f64; 3]], facing: &[[f64; 3]]) -> Vec<Option<[f64; 6]>> {
+    let one = |at: &[f64; 3], facing: &[f64; 3]| {
+        let home: [i64; 3] = std::array::from_fn(|x| ((at[x] - grid.origin[x]) / grid.side).floor() as i64);
+        let (mut sum, mut all) = ([0.0; 6], 0.0);
+        for i in 0..27 {
+            let cube: [i64; 3] = [home[0] + i % 3 - 1, home[1] + i / 3 % 3 - 1, home[2] + i / 9 - 1];
+            if (0..3).any(|x| cube[x] < 0 || cube[x] >= i64::from(grid.cells[x])) {
+                continue;
+            }
+            let cube = grid.cube(cube.map(|c| c as u32));
+            let first = bits.partition_point(|b| b.cube < cube);
+            for (bit, stress) in bits[first..].iter().zip(&stress[first..]).take_while(|(b, _)| b.cube == cube) {
+                let to: [f64; 3] = std::array::from_fn(|x| (bit.at[x] - at[x]) / grid.side);
+                let near = (1.0 - dot(to, to)).max(0.0).powi(2) * (dot(bit.facing, *facing) - 0.5).max(0.0);
+                if let Some(stress) = stress.filter(|_| near > 0.0) {
+                    sum.iter_mut().zip(stress).for_each(|(s, v)| *s += near * v);
+                    all += near;
+                }
+            }
+        }
+        (all > 0.0).then(|| sum.map(|s| s / all))
+    };
+    points.par_iter().zip(facing).map(|(at, facing)| one(at, facing)).collect()
 }
 
 /// The cubes within reach of a bit that hang together with its own, and the bits of the surface on them. What is on

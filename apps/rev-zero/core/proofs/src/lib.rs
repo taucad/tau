@@ -77,6 +77,7 @@ mod sign_in;
 mod spacing;
 mod spin;
 mod storage;
+mod strength;
 mod style;
 mod table;
 mod talk;

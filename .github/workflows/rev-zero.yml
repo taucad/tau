@@ -157,6 +157,12 @@ jobs:
       - name: Compare analyses with known answers
         working-directory: apps/rev-zero/core
         run: cargo run --locked --release -p rev-zero-analysis --example known
+      # The stress at the hardest place, then when a part gives way there.
+      - name: Compare strength with known answers
+        working-directory: apps/rev-zero/core
+        run: |
+          cargo run --locked --release -p rev-zero-analysis --example holds
+          cargo run --locked --release --example strength
 
   # For the eye, and quick to fail: what needs a Mac but no build.
   looks:

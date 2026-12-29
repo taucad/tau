@@ -1,0 +1,180 @@
+//! Whether a part holds: how far it bends, where it is stressed hardest, what that would do to it, and how far off all of
+//! this can be.
+//!
+//! Each load is solved by itself and the answers are added up for each mix of them, so another mix costs little. The sum
+//! is then made exact at the surface and looked at closely where the part is stressed hardest ([`crate::analysis::worst`]).
+//! What is said in the end is decided by the proved rules in [`crate::protocol::strength_state`].
+//!
+//! SI units throughout: metres, newtons, pascals.
+
+mod stuff;
+
+pub use stuff::{Across, GivesWay, Lasts, Made, Stuff, ends, even, parting, splitting};
+
+use crate::{
+    analysis::{Answer, Body, Grid, Mesh, Part, Refusal, Runner, Solved, Spot, Stop, Touch, solve, worst},
+    protocol::{STRENGTH_ALL, StrengthState, strength_range, strength_state},
+};
+
+/// How far off the known answers were at most once a place had settled (`cargo run -p rev-zero-analysis --example holds`),
+/// on top of what the last closer look still changed.
+const METHOD: f64 = 0.04;
+
+/// A part, how it is held, and what pulls at it.
+#[derive(Clone, Debug)]
+pub struct Loaded {
+    pub mesh: Mesh,
+    pub stuff: Stuff,
+    /// Along which axes each triangle cannot move.
+    pub held: Vec<[bool; 3]>,
+    pub loads: Vec<Pull>,
+}
+
+/// One load.
+#[derive(Clone, Debug, Default)]
+pub struct Pull {
+    /// Triangles, and what pulls and presses at them.
+    pub on: Vec<(u32, Touch)>,
+    pub body: Body,
+}
+
+/// Who does the sums, how good they have to be, and who may stop them.
+#[derive(Clone, Copy)]
+pub struct Work<'a> {
+    pub runner: &'a dyn Runner,
+    pub stop: &'a Stop,
+    /// The part of the load that may stay unanswered.
+    pub good: f64,
+    /// The share by which a closer look at the hardest place may still change it.
+    pub settled: f64,
+}
+
+/// The answers to each load by itself.
+pub struct Ready {
+    part: Loaded,
+    grid: Grid,
+    each: Vec<Answer>,
+    /// The same on a grid of cubes twice as wide. `None` where the part is too thin for one.
+    rough: Vec<Option<Answer>>,
+}
+
+/// What a mix of loads does to a part.
+pub struct Strength {
+    pub solved: Solved,
+    /// How far the point that moves furthest moves, in metres, and where it was.
+    pub bend: (f64, [f64; 3]),
+    /// How much of that another grid changed.
+    pub bend_off: Option<f64>,
+    pub hardest: Option<Hardest>,
+}
+
+/// Where a part would give way first.
+#[derive(Clone, Copy, Debug)]
+pub struct Hardest {
+    pub spot: Spot,
+    pub way: GivesWay,
+    /// The stress that decides, in pascals.
+    pub stress: f64,
+    /// It could take the loads this many times. `None` when the table has no strength for the material.
+    pub times: Option<f64>,
+    /// How far off both can be, as a share. `None` when nobody can say.
+    pub off: Option<f64>,
+    /// `None` when the table has no strength for the material.
+    pub state: Option<StrengthState>,
+    /// What presses here is more than anybody has said that the material takes.
+    pub is_crushed: bool,
+}
+
+impl Loaded {
+    /// With each load so many times.
+    pub fn with(&self, times: &[f64]) -> Part {
+        let mut touch: Vec<Touch> = self.held.iter().map(|held| Touch { held: *held, ..Touch::default() }).collect();
+        let mut body = Body::default();
+        for (load, times) in self.loads.iter().zip(times) {
+            for (triangle, more) in &load.on {
+                let Some(all) = touch.get_mut(*triangle as usize) else { continue };
+                all.press += times * more.press;
+                all.pull.iter_mut().zip(more.pull).for_each(|(a, m)| *a += times * m);
+            }
+            body.still.iter_mut().zip(load.body.still).for_each(|(a, m)| *a += times * m);
+            body.grows.iter_mut().flatten().zip(load.body.grows.iter().flatten()).for_each(|(a, m)| *a += times * m);
+        }
+        Part { mesh: self.mesh.clone(), touch, body, material: self.stuff.values() }
+    }
+
+    /// Solves for each load by itself.
+    pub fn ready(self, grid: Grid, work: Work) -> Result<Ready, Refusal> {
+        let wide = Grid { cells: grid.cells.map(|n| n.div_ceil(2)), side: 2.0 * grid.side, origin: grid.origin };
+        let (mut each, mut rough) = (vec![], vec![]);
+        for load in 0..self.loads.len() {
+            let part = self.with(&only(load, self.loads.len()));
+            let coarse = match part.on(&wide).and_then(|problem| solve(&problem, None, 10.0 * work.good, work.runner, work.stop)) {
+                Err(Refusal::Stopped) => return Err(Refusal::Stopped),
+                other => other.ok(),
+            };
+            each.push(solve(&part.on(&grid)?, None, work.good, work.runner, work.stop)?);
+            rough.push(coarse);
+        }
+        Ok(Ready { part: self, grid, each, rough })
+    }
+}
+
+fn only(load: usize, all: usize) -> Vec<f64> {
+    (0..all).map(|i| f64::from(u8::from(i == load))).collect()
+}
+
+/// Answers on one grid, each so many times.
+fn sum(answers: &[&Answer], times: &[f64]) -> Option<Answer> {
+    let mut all = Answer { field: vec![0.0; answers.first()?.field.len()], ..(*answers.first()?).clone() };
+    for (answer, times) in answers.iter().zip(times) {
+        all.field.iter_mut().zip(&answer.field).for_each(|(a, v)| *a += times * v);
+    }
+    Some(all)
+}
+
+/// The node that moves furthest.
+fn furthest(grid: &Grid, answer: &Answer) -> (f64, [f64; 3]) {
+    let long = |v: &[f64]| v.iter().map(|x| x * x).sum::<f64>().sqrt();
+    let all = answer.field.chunks_exact(3).zip(&answer.nodes).map(|(v, node)| (long(v), *node));
+    all.max_by(|a, b| a.0.total_cmp(&b.0)).map_or((0.0, grid.origin), |(far, node)| (far, grid.at(node)))
+}
+
+impl Ready {
+    /// What a mix does, with each load so many times.
+    pub fn mix(&self, times: &[f64], work: Work) -> Result<Strength, Refusal> {
+        let from = sum(&self.each.iter().collect::<Vec<_>>(), times);
+        let part = self.part.with(times);
+        let solved = Solved::going_on(part, &self.grid, from.as_ref(), work.good, work.runner, work.stop)?;
+        let bend = furthest(&self.grid, &solved.answer);
+        let rough: Option<Vec<&Answer>> = self.rough.iter().map(Option::as_ref).collect();
+        let rough = rough.and_then(|all| sum(&all, times)).map(|answer| furthest(&self.grid, &answer).0);
+        let bend_off = rough.map(|rough| if bend.0 > 0.0 { (rough / bend.0 - 1.0).abs() } else { 0.0 });
+        let stuff = &self.part.stuff;
+        let spot = worst(&solved, work.settled, &|s| stuff.hard(s).0, work.runner, work.stop)?;
+        let is_crushed = solved.stress.iter().flatten().any(|s| stuff.is_crushed(s));
+        let hardest = spot.map(|spot| judged(stuff, spot, is_crushed));
+        Ok(Strength { solved, bend, bend_off, hardest })
+    }
+}
+
+fn judged(stuff: &Stuff, spot: Spot, is_crushed: bool) -> Hardest {
+    let way = stuff.hard(&spot.stress).1;
+    let takes = stuff.takes(way);
+    // What breaks without bending first does not forgive a sharp corner, and carrying on to one says nothing of it.
+    let is_unforgiving = spot.edge.is_some() && way != GivesWay::Bends;
+    let off = spot.off.map(|off| off + METHOD).filter(|_| !is_unforgiving && !is_crushed);
+    let count = |share: f64| (share * f64::from(STRENGTH_ALL)).ceil().min(f64::from(u32::MAX)) as u32;
+    let state = takes.map(|_| {
+        let (least, most) = strength_range(count(spot.hard), off.map_or(0, count));
+        strength_state(least, off.map(|_| most))
+    });
+    Hardest {
+        spot,
+        way,
+        stress: spot.hard * takes.unwrap_or(1.0),
+        times: takes.map(|_| 1.0 / spot.hard),
+        off,
+        state,
+        is_crushed,
+    }
+}

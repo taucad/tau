@@ -5,7 +5,7 @@
 //! has no limit. As is usual for welds (the hot spot stress of the International Institute of Welding), such an edge is
 //! read at 0.4 and at once the thickness of the wall away from it, and the line through the two goes on to the edge.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use rayon::prelude::*;
 
@@ -20,6 +20,9 @@ const SHARP: f64 = 0.5;
 /// The two distances from a sharp edge, in walls.
 const NEAR: f64 = 0.4;
 const FAR: f64 = 1.0;
+/// How often the sides of a surface that was cut up are halved to find what they meet.
+const HALVES: u32 = 40;
+const MOST_SIDES: usize = 1 << 18;
 /// Places that are looked at closely.
 const PLACES: usize = 6;
 /// A place whose rough number is this much lower than the hardest one could still turn out to be the hardest.
@@ -32,6 +35,8 @@ pub struct Spot {
     pub at: [f64; 3],
     /// As the caller measures it.
     pub hard: f64,
+    /// The stress that was read there. Beside a sharp edge it is that at the nearer of the two distances.
+    pub stress: [f64; 6],
     /// The share that the last closer look changed. `None` when it did not settle.
     pub off: Option<f64>,
     /// The sharp edge that this was read beside, and carried on to.
@@ -111,24 +116,24 @@ fn closely(
             let far = |e: &Edge| length(less(e.nearest(b.at), b.at)) >= length(less(e.nearest(at), at)).min(within) * 0.5;
             edges.iter().all(far)
         });
-        far.filter_map(|(b, s)| Some((measure(s.as_ref()?), b.at))).max_by(|a, b| a.0.total_cmp(&b.0))
+        far.filter_map(|(b, s)| s.map(|s| (measure(&s), b.at, s))).max_by(|a, b| a.0.total_cmp(&b.0))
     };
     let side = solved.problem.grid.side;
-    let Some((mut hard, mut at)) = read(solved, at, side) else { return Err(Refusal::Empty) };
+    let Some((mut hard, mut at, mut stress)) = read(solved, at, side) else { return Err(Refusal::Empty) };
     let mut finer: Option<Solved> = None;
     let mut looks = 0;
     loop {
         let from = finer.as_ref().unwrap_or(solved);
         let next = from.closer(at, 1e-3, runner, stop)?;
-        let Some((now, place)) = read(&next, at, 3.0 * from.problem.grid.side) else {
-            return Ok(Spot { at, hard, off: None, edge: None });
+        let Some((now, place, there)) = read(&next, at, 3.0 * from.problem.grid.side) else {
+            return Ok(Spot { at, hard, stress, off: None, edge: None });
         };
         let change = (now - hard).abs() / now.abs().max(f64::MIN_POSITIVE);
-        (hard, at, finer) = (now, place, Some(next));
+        (hard, at, stress, finer) = (now, place, there, Some(next));
         match look(looks, change, good) {
             Look::Closer(now) => looks = now,
-            Look::Settled => return Ok(Spot { at, hard, off: Some(change), edge: None }),
-            Look::Endless => return Ok(Spot { at, hard, off: None, edge: None }),
+            Look::Settled => return Ok(Spot { at, hard, stress, off: Some(change), edge: None }),
+            Look::Endless => return Ok(Spot { at, hard, stress, off: None, edge: None }),
         }
     }
 }
@@ -147,12 +152,13 @@ fn beside(solved: &Solved, bit: &Bit, edge: [f64; 3], wall: f64, measure: &(dyn 
     let read = |far: f64| {
         let to: [f64; 3] = std::array::from_fn(|x| edge[x] + away[x] / long * far * wall);
         let same = solved.bits.iter().zip(&solved.stress).filter(|(b, _)| dot(b.facing, bit.facing) > 0.8);
-        let near = same.filter_map(|(b, s)| Some((length(less(b.at, to)), b.at, measure(s.as_ref()?))));
+        let near = same.filter_map(|(b, s)| s.map(|s| (length(less(b.at, to)), b.at, s)));
         near.min_by(|a, b| a.0.total_cmp(&b.0)).filter(|n| n.0 < 1.5 * side)
     };
-    let (_, at, near) = read(NEAR)?;
-    let slope = read(FAR).map_or(0.0, |(_, _, far)| (near - far) / (FAR - NEAR));
-    Some(Spot { at, hard: near + NEAR * slope.max(0.0), off: Some(slope.max(0.0) * NEAR / near.max(f64::MIN_POSITIVE)), edge: Some(edge) })
+    let (_, at, stress) = read(NEAR)?;
+    let near = measure(&stress);
+    let slope = read(FAR).map_or(0.0, |(_, _, far)| (near - measure(&far)) / (FAR - NEAR));
+    Some(Spot { at, hard: near + NEAR * slope.max(0.0), stress, off: Some(slope.max(0.0) * NEAR / near.max(f64::MIN_POSITIVE)), edge: Some(edge) })
 }
 
 /// How thick the part is under a bit of its surface, in metres.
@@ -178,30 +184,81 @@ fn edges(mesh: &Mesh, touch: &[Touch]) -> Vec<Edge> {
         .iter()
         .map(|p| {
             let next = names.len();
-            *names.entry(p.map(|v| (v * 1e8).round() as i64)).or_insert(next)
+            *names.entry(place(*p)).or_insert(next)
         })
         .collect();
-    let mut sides: HashMap<(usize, usize), (usize, usize)> = HashMap::new();
+    let mut sides: BTreeMap<(usize, usize), Side> = BTreeMap::new();
     let mut edges = vec![];
     for (t, corners) in mesh.triangles.iter().enumerate() {
         for i in 0..3 {
-            let (a, b) = (corners[i] as usize, corners[(i + 1) % 3] as usize);
-            let Some((other, far)) = sides.remove(&(name[b], name[a])) else {
-                sides.insert((name[a], name[b]), (t, corners[(i + 2) % 3] as usize));
-                continue;
-            };
-            let (one, two) = (facing(mesh, t), facing(mesh, other));
-            let turn = dot(one, two).clamp(-1.0, 1.0).acos();
-            // The other triangle rises above this one where the solid is the outer side of the bend.
-            let is_inner = dot(one, less(mesh.points[far], mesh.points[a])) > 0.0;
-            let (held, too) = (touch[t].held, touch[other].held);
-            let is_end = held != too && (held == [true; 3] || too == [true; 3] || turn < SHARP);
-            if is_end || (turn > SHARP && is_inner) {
-                edges.push(Edge([mesh.points[a], mesh.points[b]]));
+            let [a, b, far] = [i, (i + 1) % 3, (i + 2) % 3].map(|c| corners[c] as usize);
+            let side = Side { triangle: t, ends: [mesh.points[a], mesh.points[b]], far: mesh.points[far] };
+            match sides.remove(&(name[b], name[a])) {
+                Some(other) => edges.extend(meet(mesh, touch, &side, &other)),
+                None => _ = sides.insert((name[a], name[b]), side),
             }
         }
     }
+    // Where a surface was cut up, a side can lie along two that are half as long, or four. Halving the longer ones
+    // finds them. Each round halves the longest that are left.
+    let mut left: Vec<Side> = sides.into_values().collect();
+    for _ in 0..HALVES {
+        let longest = left.iter().map(Side::long).fold(0.0, f64::max);
+        let mut open: BTreeMap<[[i64; 3]; 2], Side> = BTreeMap::new();
+        for side in std::mem::take(&mut left) {
+            let halves = if side.long() > 0.75 * longest { side.halves().to_vec() } else { vec![side] };
+            for side in halves {
+                let [a, b] = side.ends.map(place);
+                match open.remove(&[b, a]) {
+                    Some(other) => edges.extend(meet(mesh, touch, &side, &other)),
+                    None => _ = open.insert([a, b], side),
+                }
+            }
+        }
+        // A side that meets nothing would be halved for ever.
+        if open.is_empty() || open.len() > MOST_SIDES {
+            break;
+        }
+        left = open.into_values().collect();
+    }
     edges
+}
+
+/// Of a triangle.
+#[derive(Clone, Copy)]
+struct Side {
+    triangle: usize,
+    ends: [[f64; 3]; 2],
+    /// The third corner.
+    far: [f64; 3],
+}
+
+impl Side {
+    fn long(&self) -> f64 {
+        length(less(self.ends[1], self.ends[0]))
+    }
+
+    fn halves(&self) -> [Self; 2] {
+        let [a, b] = self.ends;
+        let middle = std::array::from_fn(|x| (a[x] + b[x]) / 2.0);
+        [Self { ends: [a, middle], ..*self }, Self { ends: [middle, b], ..*self }]
+    }
+}
+
+/// Points that are nearer than this are one, in metres.
+fn place(at: [f64; 3]) -> [i64; 3] {
+    at.map(|v| (v * 1e8).round() as i64)
+}
+
+/// The edge where two triangles meet, if it is one that has to be read from beside.
+fn meet(mesh: &Mesh, touch: &[Touch], side: &Side, other: &Side) -> Option<Edge> {
+    let (one, two) = (facing(mesh, side.triangle), facing(mesh, other.triangle));
+    let turn = dot(one, two).clamp(-1.0, 1.0).acos();
+    // The other triangle rises above this one where the solid is the outer side of the bend.
+    let is_inner = dot(one, less(other.far, side.ends[0])) > 0.0;
+    let (held, too) = (touch[side.triangle].held, touch[other.triangle].held);
+    let is_end = held != too && (held == [true; 3] || too == [true; 3] || turn < SHARP);
+    (is_end || (turn > SHARP && is_inner)).then_some(Edge(side.ends))
 }
 
 fn facing(mesh: &Mesh, triangle: usize) -> [f64; 3] {

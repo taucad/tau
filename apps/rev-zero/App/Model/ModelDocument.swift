@@ -29,6 +29,8 @@ final class ModelDocument: Identifiable, ModelInWords {
     private(set) var scene: ModelScene?
     /// Whether there is one, for what need not follow each of them.
     private(set) var hasModel = false
+    /// Whether some of it is sheet metal, which can be laid flat.
+    private(set) var hasFlatPattern = false
     /// The view of the scene in front, what it is called when it is an idea, and the version on the screen.
     private(set) var view: String
     private(set) var idea: String?
@@ -338,6 +340,8 @@ final class ModelDocument: Identifiable, ModelInWords {
         }
         self.scene = scene
         if !hasModel { hasModel = true }
+        let isSheet = project.isExact && scene.build.readFiles.contains("workshop/sheet-metal.ts")
+        if hasFlatPattern != isSheet { hasFlatPattern = isSheet }
         shown = scene.showing(isolated, after: shown)
     }
 
@@ -656,10 +660,9 @@ final class ModelDocument: Identifiable, ModelInWords {
         let page = await stage.plain()
         var files = page.files.map { ProjectFile(path: $0.key, bytes: Data($0.value.utf8)) }
         for (path, content) in page.others { files.append(ProjectFile(path: path, bytes: await stage.content(content))) }
-        let values = page.overrides.map { ParameterOverride(name: $0.key, literal: $0.value) }.sorted { $0.name < $1.name }
         let things = page.items.map { item in
-            // Only the first has values of its own.
-            TrialThing(item: item.item, name: title(of: item), model: item.model, values: item == page.items.first ? values : [], place: item.place)
+            let values = item.values.map { ParameterOverride(name: $0.name, literal: $0.literal) }.sorted { $0.name < $1.name }
+            return TrialThing(item: item.item, name: title(of: item), model: item.model, values: values, place: item.place)
         }
         return TrialModel(files: files, things: things)
     }

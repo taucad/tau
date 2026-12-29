@@ -634,6 +634,10 @@ enum DemoTeam {
             if view != "threads-left" { app.showReply() }
             if view == "threads-left-open" { app.agent.team?.members.first { $0.title == "Clasp" }.map(app.open) }
         case "threads-list": app.showSessions()
+        case "threads-held", "threads-held-main":
+            app.showSessions()
+            try await Task.sleep(for: .seconds(2))
+            try await DemoHold.run(on: view == "threads-held" ? "Clasp" : "Box")
         case "threads-usage", "threads-usage-list":
             guard let id = app.document?.id else { break }
             await Demo.tellUse(of: id, in: app)

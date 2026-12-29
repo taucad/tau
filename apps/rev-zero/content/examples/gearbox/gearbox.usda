@@ -80,4 +80,19 @@ def Xform "Gearbox" (
         rel tau:joint:follows = </Gearbox/Crank>
         double tau:joint:ratio = -0.5
     }
+
+    # Newton metres on the small wheel, and what the big one has to work against.
+    def MjcActuator "Turn_crank"
+    {
+        rel mjc:target = </Gearbox/Crank>
+        uniform double mjc:ctrlRange:min = -0.1
+        uniform double mjc:ctrlRange:max = 0.1
+    }
+
+    def MjcActuator "Load"
+    {
+        rel mjc:target = </Gearbox/Output>
+        uniform double mjc:ctrlRange:min = -0.2
+        uniform double mjc:ctrlRange:max = 0.2
+    }
 }

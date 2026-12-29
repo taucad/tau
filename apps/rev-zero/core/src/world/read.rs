@@ -757,6 +757,12 @@ impl Reader<'_> {
                 self.warn(path, "it cannot follow a joint that is not there or closes a loop");
                 continue;
             };
+            if flag(&joint.prim, names::BY_LOOP, false)? {
+                if !self.is_kept(own) {
+                    self.warn(path, "it says that a loop moves it, but no joint closes one, so nothing holds it");
+                }
+                continue;
+            }
             let unit = |joint: usize| match self.world.joints[joint].motion {
                 Motion::Slide { .. } => self.units.metre,
                 _ => 1_f64.to_radians(),
@@ -769,6 +775,28 @@ impl Reader<'_> {
             });
         }
         self.pass(&written)
+    }
+
+    /// Whether something other than the joint itself can hold what it moves: a joint that closes a loop round it, or
+    /// something to rest on.
+    fn is_kept(&self, joint: usize) -> bool {
+        let mut beyond = vec![false; self.world.bodies.len()];
+        beyond[self.world.joints[joint].body] = true;
+        for _ in 0..self.world.joints.len() {
+            for joint in &self.world.joints {
+                beyond[joint.body] |= joint.carrier.is_some_and(|carrier| beyond[carrier]);
+            }
+        }
+        let is_beyond = |body: Option<usize>| body.is_some_and(|body| beyond[body]);
+        let closes = |tie: &Tie| match tie.hold {
+            Hold::Meet { bodies: [one, other], .. }
+            | Hold::Hinge { bodies: [one, other], .. }
+            | Hold::Weld { bodies: [one, other], .. }
+            | Hold::Reach { bodies: [one, other], .. } => is_beyond(one) != is_beyond(other),
+            Hold::Follow { .. } => false,
+        };
+        let rests = |(body, is_beyond): (&Body, &bool)| *is_beyond && !body.shapes.is_empty();
+        self.world.ties.iter().any(closes) || self.world.bodies.iter().zip(&beyond).any(rests)
     }
 
     /// Where a joint is, as the parts stand now.

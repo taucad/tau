@@ -153,6 +153,10 @@ jobs:
       - name: Build what the lists describe
         working-directory: apps/rev-zero/core
         run: cargo run --release --example features -- --check ../content/features/*.json
+      # Bending, stress and heat, from surfaces of triangles, against formulas. Each has a band that it may not leave.
+      - name: Compare analyses with known answers
+        working-directory: apps/rev-zero/core
+        run: cargo run --locked --release -p rev-zero-analysis --example known
       - name: Refuse the broken ones
         working-directory: apps/rev-zero/core
         run: cargo run --release --example features -- --refused ../content/features/refused.jsonl

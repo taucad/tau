@@ -1,12 +1,14 @@
 //! What a study looks at: one part of the model or several that touch, on one grid.
 
+use std::collections::BTreeMap;
+
 use super::keep::Namer;
 use super::on_grid::{bounds, empty_places, places_on};
 use super::{Study, StudyAgainst, StudyBound, StudyFault, StudyLimit, StudyName, StudyNamed, StudyPlace, StudyShape};
 use crate::analysis::{Fill, Grid, Mesh, Physics, Refusal, fill, join, within};
 use crate::materials::{Material, material};
-use crate::protocol::StudyMet;
-use crate::PartMesh;
+use crate::protocol::{LimitSide, Met, StudyMet, met};
+use crate::{PartMesh, fine_mesh};
 
 /// A placed part of the model.
 pub struct StudyBody {
@@ -17,13 +19,20 @@ pub struct StudyBody {
     pub key: StudyName,
     /// What it is made of. `None` when nobody has said.
     pub material: Option<&'static Material>,
+    mesh: PartMesh,
+    transform: Vec<f32>,
 }
 
 impl StudyBody {
-    pub fn new(name: Option<String>, mesh: &PartMesh, transform: &[f32], made_of: Option<&str>) -> Self {
+    pub fn new(name: Option<String>, mesh: PartMesh, transform: Vec<f32>, made_of: Option<&str>) -> Self {
         let placed: Vec<f64> = transform.iter().map(|v| f64::from(*v)).collect();
         let key = Namer::new("body").bytes(&mesh.vertices).bytes(&mesh.indices).numbers(&placed).done();
-        Self { name, shape: StudyShape::new(mesh, transform), key, material: made_of.and_then(material) }
+        Self { name, shape: StudyShape::new(&mesh, &transform), key, material: made_of.and_then(material), mesh, transform }
+    }
+
+    /// The points that a field has values for, with no side of a triangle longer than `longest` millimetres.
+    pub fn drawn(&self, longest: f64) -> StudyShape {
+        StudyShape::new(&fine_mesh(&self.mesh, longest), &self.transform)
     }
 
     /// `/HeatSink/Chip` goes by `Chip` and by `HeatSink` too.
@@ -39,16 +48,22 @@ impl StudyBody {
 /// The parts that a study looks at, and those round them.
 pub struct StudyModel<'a> {
     pub bodies: &'a [StudyBody],
-    /// Which of them the study looks at. A region of the grid is a place in this list.
+    /// Which of them the study looks at.
     pub looked: Vec<usize>,
 }
+
+/// Steps from a cube of one part to a cube that two parts share evenly, times two.
+const BLENDS: usize = 16;
 
 /// Parts on one grid.
 pub struct StudyGridded {
     pub grid: Grid,
     pub fill: Fill,
-    /// For each cube of the fill, a place in [`StudyModel::looked`].
+    /// For each cube of the fill, a place in `made_of`.
     pub region: Vec<u8>,
+    /// Places in [`StudyModel::looked`], each with its share of the cube. First each part alone, then what a cube is made
+    /// of where two parts meet in it.
+    pub made_of: Vec<Vec<(usize, f64)>>,
 }
 
 impl<'a> StudyModel<'a> {
@@ -109,11 +124,11 @@ impl<'a> StudyModel<'a> {
                 // Of two that are looked at, one has nothing of the other on its outside.
                 if is_here { Some(StudyNamed::Face(&[])) } else { beside() }
             };
-            let (found, problems) = places_on(&body.shape, whole, places, &named, &hidden, called, finest);
+            let (cut, problems) = places_on(&body.shape, whole, places, &named, &hidden, called, finest);
             if !problems.is_empty() {
                 return Err(StudyFault::Problems { problems });
             }
-            all.iter_mut().zip(&found).for_each(|(all, found)| add(all, found));
+            all.iter_mut().zip(&cut.places(places.len())).for_each(|(all, found)| add(all, found));
         }
         let problems = empty_places(places, &all, called);
         if problems.is_empty() { Ok(all) } else { Err(StudyFault::Problems { problems }) }
@@ -131,8 +146,39 @@ impl<'a> StudyModel<'a> {
                 other => other,
             })
             .collect::<Result<Vec<_>, _>>()?;
-        let (fill, region) = join(&fills)?;
-        Ok(StudyGridded { grid, fill, region })
+        let (fill, mut region) = join(&fills)?;
+        let mut made_of: Vec<Vec<(usize, f64)>> = (0..self.looked.len()).map(|part| vec![(part, 1.0)]).collect();
+        // A cube counts as the part it has most of, and a thin layer between two others would be up to half a cube too thick.
+        let mut shares: BTreeMap<u32, Vec<(usize, f64)>> = BTreeMap::new();
+        for (part, fill) in fills.iter().enumerate().filter(|_| fills.len() > 1) {
+            for (cube, full) in fill.cubes.iter().zip(&fill.full) {
+                shares.entry(*cube).or_default().push((part, f64::from(*full)));
+            }
+        }
+        let mut blends: BTreeMap<(usize, usize, usize), u8> = BTreeMap::new();
+        for (cube, mut parts) in shares.into_iter().filter(|(_, parts)| parts.len() > 1) {
+            parts.sort_by(|a, b| b.1.total_cmp(&a.1));
+            let [(one, much), (other, less), ..] = parts[..] else { continue };
+            let step = (BLENDS as f64 * less / (much + less)).round() as usize;
+            let Ok(at) = fill.cubes.binary_search(&cube) else { continue };
+            if step == 0 {
+                continue;
+            }
+            let number = match blends.get(&(one, other, step)) {
+                Some(number) => *number,
+                // There are more kinds than can be numbered. The part that it has most of will do for the rest.
+                None if made_of.len() > usize::from(u8::MAX) => continue,
+                None => {
+                    let share = step as f64 / BLENDS as f64;
+                    made_of.push(vec![(one, 1.0 - share), (other, share)]);
+                    let number = (made_of.len() - 1) as u8;
+                    blends.insert((one, other, step), number);
+                    number
+                }
+            };
+            region[at] = number;
+        }
+        Ok(StudyGridded { grid, fill, region, made_of })
     }
 
     /// The side in metres of the finest cubes that `bytes` are enough for.
@@ -152,14 +198,14 @@ fn add(all: &mut Mesh, other: &Mesh) {
 
 /// A limit, and whether a number keeps it that can be off by this share of itself. Without a share nobody can say.
 pub fn study_against(value: f64, off: Option<f64>, limit: &StudyLimit) -> StudyAgainst {
-    let by = off.map_or(f64::INFINITY, |off| value.abs() * off);
-    let met = match limit.bound {
-        _ if !(by.is_finite() && value.is_finite()) => StudyMet::TooClose,
-        StudyBound::Below if value + by <= limit.value => StudyMet::Yes,
-        StudyBound::Above if value - by >= limit.value => StudyMet::Yes,
-        StudyBound::Below if value - by > limit.value => StudyMet::No,
-        StudyBound::Above if value + by < limit.value => StudyMet::No,
-        _ => StudyMet::TooClose,
+    let side = match limit.bound {
+        StudyBound::Above => LimitSide::Above,
+        StudyBound::Below => LimitSide::Below,
+    };
+    let met = match met(value, off, side, limit.value) {
+        Met::Yes => StudyMet::Yes,
+        Met::No => StudyMet::No,
+        Met::TooClose => StudyMet::TooClose,
     };
     StudyAgainst { bound: limit.bound, value: limit.value, met }
 }

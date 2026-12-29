@@ -75,7 +75,11 @@ export const hold = {
   /** Is this warm at the start, inside too. It goes with `seconds`. */
   starts: (on: Place | undefined, degrees: number): Held => ({ how: 'starts', on, amount: degrees }),
   /** Gives off heat rays in a room of this temperature, as this share of a black surface: 0.9 for paint, 0.1 for bare metal. */
-  radiates: (on: Place | undefined, degrees: number, share: number): Held => ({ how: 'radiates', on, amount: [degrees, share] }),
+  radiates: (on: Place | undefined, degrees: number, share: number): Held => ({
+    how: 'radiates',
+    on,
+    amount: [degrees, share],
+  }),
   /** Air or water of this temperature passes, and takes away so many W/(m²·K). */
   film: (on: Place | undefined, degrees: number, takes: number): Held => ({
     how: 'film',

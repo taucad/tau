@@ -286,6 +286,12 @@ const fn kind(
     KindRow { kind, word, about, is_ready: false, is_linear, holds, causes, measures }
 }
 
+/// The app can work it out ([`super::StudyDesk`]).
+const fn ready(mut row: KindRow) -> KindRow {
+    row.is_ready = true;
+    row
+}
+
 /// In the order a person should see them.
 pub(crate) const KINDS: &[KindRow] = &[
     kind(
@@ -300,7 +306,7 @@ pub(crate) const KINDS: &[KindRow] = &[
     kind(StudyKind::Buckling, "buckling", false, SOLID, PULLS, &["buckles"], "when a slender part gives way sideways"),
     kind(StudyKind::Tones, "tones", false, SOLID, &[], &["lowest_tone"], "the tones it rings at"),
     kind(StudyKind::Sound, "sound", false, &[StudyHold::Open], &[], &["lowest_tone"], "the tones of the air inside it"),
-    kind(
+    ready(kind(
         StudyKind::Heat,
         "heat",
         true,
@@ -308,7 +314,7 @@ pub(crate) const KINDS: &[KindRow] = &[
         &[StudyCause::Warmth],
         &["hottest", "coldest", "gives_off"],
         "how hot it gets, in the end or after “seconds”",
-    ),
+    )),
     kind(
         StudyKind::Flow,
         "flow",

@@ -78,9 +78,44 @@ pub fn study_places<'a>(
     called: &dyn Fn(usize) -> String,
     finest: f64,
 ) -> Result<Vec<Mesh>, StudyFault> {
-    let (out, mut problems) = places_on(shape, shape.bounds(), places, named, &[], called, finest);
-    problems.extend(empty_places(places, &out, called));
-    if problems.is_empty() { Ok(out) } else { Err(StudyFault::Problems { problems }) }
+    Ok(study_surface(shape, places, named, called, finest)?.places(places.len()))
+}
+
+/// The same as one surface: all of the part's, cut where a place ends, and for each triangle the places that take it.
+/// Where one side of a cut is halved and the other is not, their triangles do not meet corner to corner.
+pub fn study_surface<'a>(
+    shape: &StudyShape,
+    places: &[&StudyPlace],
+    named: &dyn Fn(&str) -> Option<StudyNamed<'a>>,
+    called: &dyn Fn(usize) -> String,
+    finest: f64,
+) -> Result<StudySurfaceCut, StudyFault> {
+    let (cut, mut problems) = places_on(shape, shape.bounds(), places, named, &[], called, finest);
+    problems.extend(empty_places(places, &cut.places(places.len()), called));
+    if problems.is_empty() { Ok(cut) } else { Err(StudyFault::Problems { problems }) }
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct StudySurfaceCut {
+    pub surface: Mesh,
+    /// For each triangle, places by their number in the list.
+    pub taken: Vec<Vec<usize>>,
+}
+
+impl StudySurfaceCut {
+    /// A surface for each of `many` places.
+    pub fn places(&self, many: usize) -> Vec<Mesh> {
+        let mut out = vec![Mesh::default(); many];
+        for (triangle, taken) in self.surface.triangles.iter().zip(&self.taken) {
+            for place in taken {
+                let mesh = &mut out[*place];
+                let first = mesh.points.len() as u32;
+                mesh.points.extend(triangle.map(|c| self.surface.points[c as usize]));
+                mesh.triangles.push([first, first + 1, first + 2]);
+            }
+        }
+        out
+    }
 }
 
 /// The same for one part of several, whose box is `whole`. What touches one of `hidden` is no surface at all.
@@ -92,7 +127,7 @@ pub(super) fn places_on<'a>(
     hidden: &[&StudyShape],
     called: &dyn Fn(usize) -> String,
     finest: f64,
-) -> (Vec<Mesh>, Vec<String>) {
+) -> (StudySurfaceCut, Vec<String>) {
     let mut problems = vec![];
     let touching = |other: &StudyShape| Look::Touches(Box::new(Close::new(other, shape.bounds())));
     let mut looks: Vec<Option<Look>> = places
@@ -113,13 +148,13 @@ pub(super) fn places_on<'a>(
         })
         .collect();
     looks.extend(hidden.iter().map(|other| Some(touching(other))));
-    let mut out = vec![Mesh::default(); places.len()];
+    let mut out = StudySurfaceCut::default();
     if problems.is_empty() {
         for (number, triangle) in shape.surface.triangles.iter().enumerate() {
             let corners = shape.corners(*triangle);
             let facing = unit(cross(minus(corners[1], corners[0]), minus(corners[2], corners[0])));
             if facing != [0.0; 3] {
-                share_out(corners, facing, number as u32, &looks, finest, &mut out);
+                share_out(corners, facing, number as u32, (&looks, places.len()), finest, &mut out);
             }
         }
     }
@@ -138,8 +173,8 @@ pub fn study_shares(place: &Mesh, grid: &Grid, fill: &Fill) -> Result<Vec<Share>
 }
 
 /// Halves a triangle until each part of it is wholly in or out of every place, or too small to matter. What is taken by a
-/// place that `out` does not have is dropped.
-fn share_out(corners: Triangle, facing: [f64; 3], number: u32, looks: &[Option<Look>], finest: f64, out: &mut [Mesh]) {
+/// look after the first `many` is dropped.
+fn share_out(corners: Triangle, facing: [f64; 3], number: u32, (looks, many): (&[Option<Look>], usize), finest: f64, out: &mut StudySurfaceCut) {
     let is_small = longest(corners).1 <= finest;
     let mut taken = vec![];
     for (i, look) in looks.iter().enumerate() {
@@ -149,24 +184,23 @@ fn share_out(corners: Triangle, facing: [f64; 3], number: u32, looks: &[Option<L
                 let (at, _) = longest(corners);
                 let (p, q, r) = (corners[at], corners[(at + 1) % 3], corners[(at + 2) % 3]);
                 let middle = std::array::from_fn(|x| (p[x] + q[x]) / 2.0);
-                share_out([p, middle, r], facing, number, looks, finest, out);
-                share_out([middle, q, r], facing, number, looks, finest, out);
+                share_out([p, middle, r], facing, number, (looks, many), finest, out);
+                share_out([middle, q, r], facing, number, (looks, many), finest, out);
                 return;
             }
             Some(Has::Nothing) | None => {}
         }
     }
-    if taken.iter().any(|i| *i >= out.len()) {
+    if taken.iter().any(|i| *i >= many) {
         return;
     }
     if taken.is_empty() {
         taken = (0..looks.len()).filter(|i| looks[*i].is_none()).collect();
     }
-    for i in taken {
-        let first = out[i].points.len() as u32;
-        out[i].points.extend(corners);
-        out[i].triangles.push([first, first + 1, first + 2]);
-    }
+    let first = out.surface.points.len() as u32;
+    out.surface.points.extend(corners);
+    out.surface.triangles.push([first, first + 1, first + 2]);
+    out.taken.push(taken);
 }
 
 /// How much of a triangle a place takes.
@@ -315,7 +349,7 @@ pub fn study_inside(grid: &Grid, fill: &Fill, nodes: &[u32], values: &[f64]) -> 
     let [across, deep, high] = grid.cells;
     let [x, y, z] = grid.origin.map(|v| v * MM);
     let values = all.into_iter().flat_map(f32::to_le_bytes).collect();
-    StudyInside { across, deep, high, side: grid.side * MM, origin: StudySpot { x, y, z }, values }
+    StudyInside { across, deep, high, side: grid.side * MM, origin: StudySpot { x, y, z }, turn: None, values }
 }
 
 /// A place in metres as a result shows it.

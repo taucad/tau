@@ -367,6 +367,13 @@ pub fn study_plan(study: &Study, part: &StudyPart) -> StudyPlan {
 }
 
 impl StudyPlan {
+    /// Asks for sums that are better than the study says, for a solver that also has a grid to answer for. It is
+    /// no other question, so [`StudyPlan::name`] stays.
+    pub fn be_within(&mut self, accuracy: f64) {
+        self.accuracy = accuracy;
+        self.enough = accuracy / (1.0 + accuracy);
+    }
+
     /// The name of all that decides the result, for [`crate::StudyRun`].
     pub fn name(&self) -> u64 {
         // Every field is named, so that a new one cannot be forgotten here.
@@ -443,7 +450,8 @@ impl<R, A> StudyKeep<R, A> {
         }
     }
 
-    fn prepared<S>(&mut self, plan: &StudyPlan, solver: &S) -> Result<Arc<R>, S::Error>
+    /// The part on its grid, prepared for this plan unless it is already.
+    pub fn prepared<S>(&mut self, plan: &StudyPlan, solver: &S) -> Result<Arc<R>, S::Error>
     where
         S: StudySolver<Ready = R, Answer = A>,
     {

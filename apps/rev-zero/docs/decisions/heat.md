@@ -1,0 +1,28 @@
+# Decisions: heat
+
+How warm a part gets: at rest, over time, by radiation, and while something melts. The engine under it is in [analyses.md](analyses.md), and what a study is in [studies.md](studies.md). The formulas and bands are H1 to H3, H5, H6 and Q6 of `research/rev0-analyses-charter.md` in Tau Brain.
+
+## D385: A surface is kept at a temperature through rods to the first nodes inside, and a study counts from its coldest thing
+
+A curved surface does not go through the nodes of the grid. Holding the nodes round it moves it by up to a cube, which gave a pipe wall 6 to 12% too much heat. So each piece of the surface is joined to the first nodes well inside, each by the material between the two, as if a rod of that length led there (`heat::kept`). It costs the solver nothing. A flat wall comes out exact wherever it lies, also one thinner than a cube. A pipe wall ten cubes thick comes out 1.5% low and one of twenty cubes 0.7%.
+
+- **Where two parts meet inside a cube**, heat goes through one and then through the other, so what holds it back adds up. Counting the cube as the part it has most of gave 15% too much heat through a pad of 2 mm between two metals. Now it is 1%.
+- **Radiation is counted by rays**, 128 from each piece of surface. A ray counts for both ends alike, so what one surface gives another one gets, however few rays there are. Its fourth power is replaced by its tangent, round after round.
+- **Melting follows the heat in each node and not its temperature**, because at the melting point the temperature does not say how much has melted.
+- **Temperatures count from the coldest thing that the study names.** So a load that is solved alone finds zero all round it, and loads can be added.
+
+## D386: Every answer says how many kelvin it can be off
+
+In a part that conducts alike in all directions no cube ever passes heat the wrong way. So more heat at one place makes no place colder, and an answer can be judged by what it still owes: if some temperatures would give off at least that much everywhere, the answer is off by no more than they are (`heat::bound`). `specs/heat/Warm.lean` proves it for every grid and every solver. Rounding is taken to the bad side.
+
+- **Over time errors only add up**, because each step looks at the temperatures at its end (backward Euler). For the same reason no step can make a place warmer than the warmest thing that touches it.
+- **The bound is for this grid.** How far the grid is from the truth is an estimate: the study is solved on coarser cubes first, and the change from one grid to the next stands for what is still missing. It stops at the first grid where that change is within half the study's accuracy. A result shows the two numbers apart.
+- **No bound is given** for a surface that radiates, for a flow in watts, and for a material law that differs by direction. The result says so, and such a number never says that a limit is kept by proof.
+
+## D387: More heat costs no new solve, and steps in time are taken twice
+
+- **Loads are solved at 1 W and added.** 60 W in place of 20 W, or another mix of loads, takes no solve. A study with a surface that radiates is not linear and is solved whole.
+- **Steps are short at first and then longer**, because a sudden change is fastest at its start. A study runs with some steps and again with twice as many, and takes the difference off once more. A block out of the oven came out 1.0% off with 16 and 32 steps on a coarse grid, and 2.4% off with 96 on a grid with fifty times the nodes, which took thirty times as long.
+- **What is taken for granted is said in sentences**: a material that nobody has named, a specific heat that no source gives, surfaces that nothing is said about, and that parts which touch are as good as one piece.
+
+What is not in it: heat that moves with air or water (that is a film with a number that the study gives, or the flow lane), ice and other things that melt in a study (the sum is there, the table of materials has no heat of melting), and seepage as a study (the table has no grain sizes).

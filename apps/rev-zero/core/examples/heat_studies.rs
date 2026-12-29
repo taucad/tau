@@ -1,0 +1,254 @@
+//! Whole studies of heat, as the assistant writes them, on parts as the app draws them, against answers that are known
+//! from formulas. Fails when one leaves its band, or when a change costs more solves than it should.
+//!
+//! `cargo run --release --example heat_studies`
+
+use std::f64::consts::PI;
+use std::process::ExitCode;
+use std::time::Instant;
+
+use rev_zero_core::*;
+
+type Error = Box<dyn std::error::Error>;
+
+/// An outline that runs with the solid on its left, and the triangles that fill it, pulled up from `low` to `high`.
+fn pulled(outline: &[[f64; 2]], caps: &[[usize; 3]], low: f64, high: f64) -> PartMesh {
+    let (mut vertices, mut indices, mut count) = (vec![], vec![], 0u32);
+    let mut add = |corners: [[f64; 3]; 3]| {
+        let along = |a: [f64; 3], b: [f64; 3]| -> [f64; 3] { std::array::from_fn(|x| b[x] - a[x]) };
+        let (u, v) = (along(corners[0], corners[1]), along(corners[0], corners[2]));
+        let across: [f64; 3] = std::array::from_fn(|x| u[(x + 1) % 3] * v[(x + 2) % 3] - u[(x + 2) % 3] * v[(x + 1) % 3]);
+        let long = across.iter().map(|v| v * v).sum::<f64>().sqrt();
+        for corner in corners {
+            vertices.extend(corner.iter().chain(&across.map(|v| v / long)).flat_map(|v| (*v as f32).to_le_bytes()));
+            indices.extend(count.to_le_bytes());
+            count += 1;
+        }
+    };
+    let up = |p: [f64; 2], z: f64| [p[0], p[1], z];
+    for (i, p) in outline.iter().enumerate() {
+        let q = outline[(i + 1) % outline.len()];
+        add([up(*p, low), up(q, low), up(q, high)]);
+        add([up(*p, low), up(q, high), up(*p, high)]);
+    }
+    for cap in caps {
+        let [a, b, c] = cap.map(|i| outline[i]);
+        add([up(a, low), up(c, low), up(b, low)]);
+        add([up(a, high), up(b, high), up(c, high)]);
+    }
+    PartMesh { vertices, indices, edges: vec![], triangle_count: count / 3 }
+}
+
+fn block(x: [f64; 2], y: [f64; 2], z: [f64; 2]) -> PartMesh {
+    pulled(&[[x[0], y[0]], [x[1], y[0]], [x[1], y[1]], [x[0], y[1]]], &[[0, 1, 2], [0, 2, 3]], z[0], z[1])
+}
+
+/// Ten fins of 2 mm on a base of 4 mm, all 50 mm long, lying on its side: the base is at the left.
+fn heat_sink() -> PartMesh {
+    let (mut outline, mut caps) = (vec![[0.0, 58.0], [0.0, 0.0]], vec![]);
+    for i in 0..10 {
+        let y = f64::from(i) * 6.0;
+        outline.extend([[4.0, y], [29.0, y], [29.0, y + 2.0], [4.0, y + 2.0]]);
+    }
+    for i in 0..10 {
+        let at = 2 + 4 * i;
+        caps.extend([[at, at + 1, at + 2], [at, at + 2, at + 3]]);
+        caps.push([1, at, at + 3]);
+        if i > 0 {
+            caps.push([1, at - 1, at]);
+        }
+    }
+    caps.push([1, 41, 0]);
+    // The first and the last fin end on the corners of the base.
+    outline[0] = [0.0, 56.0];
+    pulled(&outline, &caps, 0.0, 50.0)
+}
+
+fn placed(name: &str, material: &str, mesh: PartMesh) -> StudyPlacedPart {
+    let transform = (0..16).map(|i| if i % 5 == 0 { 1.0 } else { 0.0 }).collect();
+    StudyPlacedPart { mesh, transform, name: Some(format!("/Model/{name}")), material: Some(material.into()) }
+}
+
+#[derive(Default)]
+struct Table {
+    failed: bool,
+}
+
+impl Table {
+    fn row(&mut self, what: &str, got: f64, known: f64, unit: &str, band: f64) {
+        let off = got / known - 1.0;
+        let is_fine = off.abs() <= band;
+        self.failed |= !is_fine;
+        println!("{} {what:<70} {got:>11.4} {known:>11.4} {unit:<4} {:>+6.2}% of {:.0}%", if is_fine { ' ' } else { '!' }, 100.0 * off, 100.0 * band);
+    }
+
+    fn must(&mut self, what: &str, holds: bool) {
+        self.failed |= !holds;
+        println!("{} {what}", if holds { ' ' } else { '!' });
+    }
+
+    /// What every answer has to keep to, and a line on how good it says it is.
+    fn sound(&mut self, desk: &StudyDesk, outcome: &StudyOutcome, parts: usize, is_proved: bool, began: Instant) {
+        let check = outcome.check;
+        self.must("    what goes in comes out", check.imbalance < 1e-4);
+        self.must("    a bound is given exactly when one is proved", check.off.is_some() == is_proved);
+        let is_drawn = |field: &StudyField| {
+            field.parts.len() == parts && field.parts.iter().all(|part| part.on_surface.len() % (4 * field.frames as usize) == 0) && {
+                let values = field.parts.iter().flat_map(|part| part.on_surface.chunks_exact(4)).map(|v| f32::from_le_bytes([v[0], v[1], v[2], v[3]]));
+                let (mut lost, mut all) = (0, 0);
+                values.for_each(|v| {
+                    lost += usize::from(v.is_nan());
+                    all += 1;
+                });
+                all > 0 && lost == 0
+            }
+        };
+        self.must("    every point of the drawing has a value", outcome.fields.iter().all(is_drawn));
+        let hottest = outcome.findings.iter().find(|f| f.name == "hottest").map(|f| f.off);
+        let percent = |v: Option<f64>| v.map_or("unknown".into(), |v| format!("{:.3}%", 100.0 * v));
+        println!(
+            "      off by {} from the sums and about {} from the grid; {} steps, {} solves so far, {:.2} s",
+            percent(hottest.and_then(|off| off.solver)),
+            percent(hottest.and_then(|off| off.grid)),
+            check.steps,
+            desk.heat_counts().0,
+            began.elapsed().as_secs_f64()
+        );
+        outcome.assumed.iter().for_each(|sentence| println!("      {sentence}"));
+    }
+}
+
+fn value(outcome: &StudyOutcome, name: &str) -> f64 {
+    outcome.findings.iter().find(|finding| finding.name == name).map_or(f64::NAN, |finding| finding.value)
+}
+
+fn conducts(id: &str) -> Result<f64, Error> {
+    Ok(materials::material(id).and_then(|m| m.heat.conductivity).ok_or("a material")?)
+}
+
+fn main() -> Result<ExitCode, Error> {
+    let mut table = Table::default();
+    let bytes = 600_000_000;
+
+    // H1. A chip of 20 W behind all of the base of a heat sink, in air that a fan moves.
+    let desk = StudyDesk::new(bytes);
+    let parts = vec![placed("Sink", "aluminium-6061-t6", heat_sink())];
+    let ask = |watts: f64, takes: f64| {
+        study_from_json(format!(
+            r#"{{ "name": "Chip at work", "kind": "heat",
+            "held": [{{ "how": "film", "amount": [25, {takes}] }}],
+            "loads": {{ "chip": {{ "what": "warmth", "on": {{ "side": "left" }}, "amount": {watts} }} }},
+            "expect": {{ "hottest": {{ "below": 60 }} }} }}"#
+        ))
+    };
+    let known = |watts: f64, takes: f64| -> Result<f64, Error> {
+        let through = conducts("aluminium-6061-t6")?;
+        // Fins that also cool at their ends, as if they were half their thickness longer (Incropera, 3.6).
+        let m = (2.0 * takes * (0.05 + 0.002) / (through * 0.05 * 0.002)).sqrt();
+        let long = 0.025 + 0.002 * 0.05 / (2.0 * (0.05 + 0.002));
+        let fins = 10.0 * (2.0 * takes * (0.05 + 0.002) * through * 0.05 * 0.002).sqrt() * (m * long).tanh();
+        let between = takes * (9.0 * 0.004 * 0.05 + 2.0 * 0.004 * 0.05 + 2.0 * 0.004 * 0.056);
+        // The base conducts as a plate does.
+        Ok(25.0 + watts / (fins + between) + watts * 0.004 / (through * 0.05 * 0.056))
+    };
+    let began = Instant::now();
+    let outcome = desk.answer(ask(20.0, 50.0)?, parts.clone())?;
+    table.row("H1 a heat sink, 20 W", value(&outcome, "hottest") - 25.0, known(20.0, 50.0)? - 25.0, "K", 0.03);
+    table.row("    what it gives off", value(&outcome, "gives_off"), 20.0, "W", 0.001);
+    table.must("    60 °C is kept", outcome.findings[0].limit.is_some_and(|limit| limit.met == StudyMet::Yes));
+    table.sound(&desk, &outcome, 1, true, began);
+    let solves = desk.heat_counts().0;
+    let began = Instant::now();
+    let outcome = desk.answer(ask(60.0, 50.0)?, parts.clone())?;
+    table.row("    with 60 W", value(&outcome, "hottest") - 25.0, known(60.0, 50.0)? - 25.0, "K", 0.03);
+    table.must("    more heat costs no solve", desk.heat_counts().0 == solves);
+    table.must("    60 °C is not kept", outcome.findings[0].limit.is_some_and(|limit| limit.met == StudyMet::No));
+    println!("      {:.2} s", began.elapsed().as_secs_f64());
+
+    // Two blocks that touch, between a hot and a cold plate: as resistances in a row.
+    let desk = StudyDesk::new(bytes);
+    let parts = vec![
+        placed("Foot", "steel-s235", block([0.0, 40.0], [0.0, 40.0], [0.0, 10.0])),
+        placed("Pad", "pla", block([5.0, 35.0], [0.0, 40.0], [10.0, 12.0])),
+        placed("Head", "copper-c110", block([5.0, 35.0], [0.0, 40.0], [12.0, 30.0])),
+    ];
+    let text = r#"{ "name": "Plates", "kind": "heat",
+        "held": [{ "how": "temperature", "on": { "side": "bottom" }, "amount": 20 }, { "how": "temperature", "on": { "side": "top" }, "amount": 80 }] }"#;
+    let began = Instant::now();
+    let outcome = desk.answer(study_from_json(text.into())?, parts.clone())?;
+    let row = [("steel-s235", 0.010, 0.0016), ("pla", 0.002, 0.0012), ("copper-c110", 0.018, 0.0012)];
+    let against: f64 = row.iter().map(|(id, long, area)| Ok(long / (conducts(id)? * area))).sum::<Result<f64, Error>>()?;
+    // In the wide foot the heat first has to spread, which the row leaves out.
+    table.row("three parts that touch, 60 K from end to end", value(&outcome, "gives_off"), 60.0 / against, "W", 0.03);
+    table.sound(&desk, &outcome, 3, true, began);
+    let began = Instant::now();
+    let alone = r#"{ "name": "Foot", "of": "Foot", "kind": "heat", "held": [{ "how": "temperature", "on": { "side": "bottom" }, "amount": 20 }],
+        "loads": { "pad": { "what": "warmth", "on": "Pad", "amount": 10 } } }"#;
+    let outcome = desk.answer(study_from_json(alone.into())?, parts.clone())?;
+    table.row("    the foot alone, 10 W where the pad touches it", value(&outcome, "gives_off"), 10.0, "W", 0.001);
+    let warmer = value(&outcome, "hottest") - 20.0;
+    let least = 10.0 * 0.010 / (conducts("steel-s235")? * 0.0016);
+    table.must("    warmer than if it came in everywhere, and less than if it did not spread", warmer > least && warmer < least * 4.0 / 3.0);
+    println!("      {warmer:.3} K, from {least:.3}; {:.2} s", began.elapsed().as_secs_f64());
+
+    // H2. A block of steel out of the oven, in air.
+    let desk = StudyDesk::new(bytes);
+    let parts = vec![placed("Block", "steel-s235", block([0.0, 20.0], [0.0, 20.0], [0.0, 20.0]))];
+    let text = r#"{ "name": "Out of the oven", "kind": "heat", "seconds": 600,
+        "held": [{ "how": "film", "amount": [20, 30] }, { "how": "starts", "amount": 200 }] }"#;
+    let began = Instant::now();
+    let outcome = desk.answer(study_from_json(text.into())?, parts.clone())?;
+    let steel = materials::material("steel-s235").ok_or("steel")?;
+    let holds = steel.density * steel.heat.specific_heat.ok_or("steel")? * 0.02_f64.powi(3);
+    let known = 180.0 * (-600.0 * 30.0 * 6.0 * 0.02 * 0.02 / holds).exp();
+    table.row("H2 a block of steel ten minutes out of the oven", value(&outcome, "hottest") - 20.0, known, "K", 0.03);
+    table.must("    a picture for each of 13 moments", outcome.fields[0].frames == 13);
+    table.sound(&desk, &outcome, 1, true, began);
+
+    // H5. A thin plate that only radiates.
+    let desk = StudyDesk::new(bytes);
+    let parts = vec![placed("Plate", "aluminium-6061-t6", block([0.0, 100.0], [0.0, 100.0], [0.0, 5.0]))];
+    let text = r#"{ "name": "Shield", "kind": "heat", "held": [{ "how": "radiates", "amount": [20, 0.8] }],
+        "loads": { "stove": { "what": "warmth", "on": { "side": "bottom" }, "amount": 60 } } }"#;
+    let began = Instant::now();
+    let outcome = desk.answer(study_from_json(text.into())?, parts.clone())?;
+    // Not from the side that takes in the heat.
+    let known = (60.0 / (0.8 * 5.670_374_419e-8 * (0.01 + 4.0 * 0.0005)) + 293.15_f64.powi(4)).powf(0.25) - 273.15;
+    table.row("H5 a plate that radiates 60 W, its coldest place", value(&outcome, "coldest"), known, "°C", 0.05);
+    table.row("    what it gives off", value(&outcome, "gives_off"), 60.0, "W", 0.01);
+    table.sound(&desk, &outcome, 1, false, began);
+
+    // A round spot in the middle of a face that is drawn with two triangles.
+    let shape = StudyShape::new(&parts[0].mesh, &parts[0].transform);
+    let near = StudyPlace::Near { x: 50.0, y: 50.0, z: 5.0, within: 12.0 };
+    let found = study_places(&shape, &[&near, &StudyPlace::All], &|_| None, &|_| String::new(), 0.5e-3)?;
+    let area = |mesh: &analysis::Mesh| -> f64 {
+        let cross = |t: &[u32; 3]| {
+            let [a, b, c] = t.map(|c| mesh.points[c as usize]);
+            let (u, v): ([f64; 3], [f64; 3]) = (std::array::from_fn(|x| b[x] - a[x]), std::array::from_fn(|x| c[x] - a[x]));
+            (0..3).map(|x| (u[(x + 1) % 3] * v[(x + 2) % 3] - u[(x + 2) % 3] * v[(x + 1) % 3]).powi(2)).sum::<f64>().sqrt() / 2.0
+        };
+        mesh.triangles.iter().map(cross).sum()
+    };
+    // The ball also takes a little of the bottom, 5 mm below.
+    let round = PI * (0.012_f64.powi(2) + 0.012_f64.powi(2) - 0.005_f64.powi(2));
+    table.row("a round spot on two large triangles", 1e6 * area(&found[0]), 1e6 * round, "mm²", 0.01);
+    table.row("    and the rest", 1e6 * area(&found[1]), 1e6 * (0.022 - round), "mm²", 0.01);
+
+    // Questions that have no answer.
+    let desk = StudyDesk::new(bytes);
+    for (text, says) in [
+        (r#"{ "name": "a", "kind": "heat", "loads": { "b": { "what": "warmth", "amount": 1 } } }"#, "for ever"),
+        (r#"{ "name": "a", "kind": "heat", "seconds": 5, "held": [{ "how": "film", "amount": [20, 5] }] }"#, "belong together"),
+        (r#"{ "name": "a", "of": "Lid", "kind": "heat", "held": [{ "how": "film", "amount": [20, 5] }] }"#, "no part called “Lid”"),
+        (r#"{ "name": "a", "kind": "heat", "held": [{ "how": "film", "on": "Lid", "amount": [20, 5] }] }"#, "no part or face called “Lid”"),
+        (r#"{ "name": "a", "kind": "tones" }"#, "cannot work out"),
+    ] {
+        let said = match study_from_json(text.into()).and_then(|study| desk.answer(study, parts.clone())) {
+            Ok(_) => "an answer".into(),
+            Err(fault) => fault.to_string(),
+        };
+        table.must(&format!("“{said}”"), said.contains(says));
+    }
+    Ok(if table.failed { ExitCode::FAILURE } else { ExitCode::SUCCESS })
+}

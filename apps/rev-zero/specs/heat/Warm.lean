@@ -153,6 +153,30 @@ theorem Part.Step.never_warmer {holds film air loads old new : N → Rat} (s : p
   have b : 0 ≤ film i * (new i - air i) := Rat.mul_nonneg (takes i hi) (by have := outside i hi; grind)
   grind
 
+/-- Two runs of the same step differ as a step would in which nothing is put in and the air has zero. -/
+theorem Part.Step.difference {holds film air loads old new old' new' : N → Rat} (s : p.Step holds film air loads old new)
+    (s' : p.Step holds film air loads old' new') :
+    p.Step holds film (fun _ => 0) (fun _ => 0) (fun i => old i - old' i) (fun i => new i - new' i) where
+  step i hi := by
+    have h : p.leaves (fun j => new j - new' j) i = p.leaves new i - p.leaves new' i := by
+      unfold Part.leaves
+      rw [total_congr (g := fun j => p.k i j * new j + (-1) * (p.k i j * new' j)) (fun j _ => by grind), total_add, total_scale]; grind
+    have := s.step i hi; have := s'.step i hi
+    rw [h]; grind
+
+/-- Errors over time only add up. `exact` is where the steps lead without any error. The run was `before` off when this step
+began, `kept` is where the step leads from there without an error of its own, and `answer` is no more than `more` from that. -/
+theorem Part.Step.errors_add {holds film air loads old exact was kept answer : N → Rat} (s : p.Step holds film air loads old exact)
+    (s' : p.Step holds film air loads was kept) (keeps : ∀ i ∈ p.nodes, 0 < holds i) (takes : ∀ i ∈ p.nodes, 0 ≤ film i)
+    (before more : Rat) (sound : 0 ≤ before) (off : ∀ i ∈ p.nodes, old i - was i ≤ before ∧ was i - old i ≤ before)
+    (own : ∀ i ∈ p.nodes, kept i - answer i ≤ more ∧ answer i - kept i ≤ more) :
+    ∀ i ∈ p.nodes, exact i - answer i ≤ before + more ∧ answer i - exact i ≤ before + more := by
+  intro i hi
+  have one := Part.Step.never_warmer p (Part.Step.difference p s s') before keeps takes (fun _ _ => by grind) (fun j hj => (off j hj).1) (fun _ _ => sound) i hi
+  have two := Part.Step.never_warmer p (Part.Step.difference p s' s) before keeps takes (fun _ _ => by grind) (fun j hj => (off j hj).2) (fun _ _ => sound) i hi
+  have := own i hi
+  constructor <;> grind
+
 /-- What the part stores more after a step is what was put in less what the air took. -/
 theorem Part.Step.nothing_lost {holds film air loads old new : N → Rat} (s : p.Step holds film air loads old new) :
     total p.nodes (fun i => holds i * (new i - old i)) = total p.nodes loads - total p.nodes (fun i => film i * (new i - air i)) := by
@@ -340,6 +364,8 @@ end Warm
 #print axioms Warm.Part.nothing_lost
 #print axioms Warm.Part.Step.never_warmer
 #print axioms Warm.Part.Step.nothing_lost
+#print axioms Warm.Part.Step.difference
+#print axioms Warm.Part.Step.errors_add
 #print axioms Warm.Part.gives_less
 #print axioms Warm.Part.not_below
 #print axioms Warm.Part.off

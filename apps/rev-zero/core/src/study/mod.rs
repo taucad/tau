@@ -5,6 +5,7 @@
 //! written as JSON ([`json`]) or as a USD layer of its own ([`layer`]), and either gives the other without loss.
 //! [`keep`] finds what has to be solved for it and what is there already.
 
+mod desk;
 mod heat;
 mod json;
 mod keep;
@@ -19,6 +20,7 @@ mod words;
 
 use std::fmt;
 
+pub use desk::*;
 pub use heat::*;
 pub use json::{study_from_json, study_schema, study_to_json};
 pub use keep::*;

@@ -175,14 +175,14 @@ fn heat_sink(table: &mut Table, side: f64, band: f64) -> Done {
 
     // The bound on every temperature holds against a much better answer, also for answers that are wrong on purpose.
     let mut limits = heat::bound(&p, table.work(1e-7))?.ok_or(Refusal::Empty)?;
-    let load = p.loads_on(&answer.nodes)?;
+    let acts: Vec<f64> = p.loads_on(&answer.nodes)?.iter().zip(p.films_on(&answer.nodes)?.1).map(|(l, f)| l + f).collect();
     let best = heat::steady(&p, None, table.work(1e-11))?;
     let truly = |a: &Answer| a.field.iter().zip(&best.field).map(|(a, b)| (a - b).abs()).collect::<Vec<_>>();
     let rough = heat::steady(&p, None, table.work(1e-2))?;
     let mut spoiled = best.clone();
     spoiled.field[1000] += 0.5;
     for (what, a) in [("a good answer", &answer), ("a rough one", &rough), ("a spoiled one", &spoiled)] {
-        let (off, real) = (limits.off(&load, a, table.work(1e-7))?, truly(a));
+        let (off, real) = (limits.off(&acts, a, table.work(1e-7))?, truly(a));
         let most = |v: &[f64]| v.iter().copied().fold(0.0, f64::max);
         table.must(&format!("    {what} is off by {:.1e} K, and by {:.1e} K at most", most(&real), most(&off)), off.iter().zip(&real).all(|(o, r)| r <= o));
     }
@@ -230,7 +230,7 @@ fn wall_warms(table: &mut Table) -> Done {
     p.film = heat::kept(&on(&mesh, |q| q[0] < 1e-9), &p, 90.0)?;
     let seconds = 60.0;
     let start = even(&p, 20.0);
-    let end = heat::follow(&p, &[stores], start.clone(), &heat::step_sizes(seconds, 80), table.work(1e-7), &mut |_| {})?;
+    let end = heat::follow(&p, &[stores], start.clone(), &heat::step_sizes(seconds, 80), false, table.work(1e-7), &mut |_| {})?;
     let along = 2.0 * (conducts / stores * seconds).sqrt();
     for cubes in [6u32, 12, 24] {
         let x = f64::from(cubes) * side;
@@ -248,7 +248,7 @@ fn wall_warms(table: &mut Table) -> Done {
     p.film = heat::films(&shares(&p, &mesh)?, 20.0, 20.0);
     let (mut most, mut before) = (f64::NEG_INFINITY, f64::INFINITY);
     let mut falls = true;
-    let end = heat::follow(&p, &[stores], even(&p, 90.0), &heat::step_sizes(300.0, 60), table.work(1e-8), &mut |m| {
+    let end = heat::follow(&p, &[stores], even(&p, 90.0), &heat::step_sizes(300.0, 60), true, table.work(1e-8), &mut |m| {
         let now = m.warm.field.iter().copied().fold(f64::NEG_INFINITY, f64::max);
         falls &= now <= before + 1e-6;
         most = most.max(now);

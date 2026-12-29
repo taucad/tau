@@ -13,7 +13,7 @@ struct ProjectSettings: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     #if DEBUG
-    @State private var tab = Demo.view.flatMap { Tab(rawValue: String($0.dropFirst("project-".count))) } ?? .general
+    @State private var tab = Demo.view.flatMap { Tab(rawValue: String($0.dropFirst("project-".count).prefix { $0 != "-" })) } ?? .general
     #else
     @State private var tab = Tab.general
     #endif
@@ -49,16 +49,37 @@ struct ProjectSettings: View {
                     }
                 }
                 .scrollDismissesKeyboard(.interactively)
+                #if DEBUG
+                .modifier(EndOfUsage(sessions: reader.sessions))
+                #endif
                 .page("Project settings")
                 .closes { dismiss() }
             }
         }
         .task(id: Reading(isWanted: tab == .usage, isSignedIn: app.account.isSignedIn)) {
-            if tab == .usage { await reader.read(of: id, for: app.account) }
+            if tab == .usage { await reader.read(of: id, in: app) }
         }
         .problemAlert()
     }
 }
+
+#if DEBUG
+/// Shows the end of the usage page for its photograph. A form does not stay at its end while rows arrive.
+private struct EndOfUsage: ViewModifier {
+    let sessions: UseBySession?
+
+    func body(content: Content) -> some View {
+        ScrollViewReader { page in
+            content.task(id: sessions) {
+                guard Demo.view == "threads-usage-list", let last = sessions?.rows.last else { return }
+                // The rows are there only after they are laid out.
+                try? await Task.sleep(for: .milliseconds(500))
+                page.scrollTo(last.id, anchor: .top)
+            }
+        }
+    }
+}
+#endif
 
 private struct ProjectPicture: View {
     let project: Project

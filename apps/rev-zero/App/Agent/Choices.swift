@@ -307,6 +307,11 @@ nonisolated enum DesignGoal: String, CaseIterable, Codable, Identifiable, Sendab
     case printing = "3d-printing"
     case sheetMetal = "sheet-metal"
 
+    /// A project may come from a newer app that knows more of them.
+    init(from decoder: any Decoder) throws {
+        self = Self(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .realistic
+    }
+
     var id: String { rawValue }
 
     /// As the core's rules know it.

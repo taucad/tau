@@ -117,7 +117,7 @@ const compare = async (files: Files): Promise<{ rows: Row[]; volume: number }> =
     }
     answer = await ratesOf(files, defaults);
     if (!answer) {
-      return { rows: [], volume: 0 };
+      throw new Error('The model with shifted sizes has no parametric artifact to compare');
     }
   }
   const at = async (pointer: string, by: number): Promise<MassRate> => {

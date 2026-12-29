@@ -107,6 +107,9 @@ const closedGap = 5e-5;
  */
 const edgeShare = 1e-5;
 
+/** A test of the script this close to its margin stands on it: the rest is rounding. */
+const onMargin = 1e-12;
+
 /** Whether a parameter has a rate where the artifact was made. */
 const hasRate = ({ level, reason }: ScalarSlot): boolean =>
   level === 'exact' || level === 'pose' || reason === 'at-base';
@@ -344,16 +347,33 @@ export function massRates(artifact: ParametricArtifact, options: MassRatesOption
     });
     return rateOf(whole, sums, scale);
   };
-  /** The test of the script that comes out another way just past the value, on one side. */
+  /**
+   * The test of the script that may come out another way just past the value, on one side. One that is clear of its
+   * margin and has a rate stays clear (`stays_above` of `Rates.lean`); one on its margin has to rise from it
+   * (`goes_above`). One try a hair further on refuses what ends within that hair.
+   */
   const branchPast = (index: number, sign: 1 | -1): number | undefined => {
+    const own = guards.flatMap(({ source, slots: read }, at) =>
+      source === 'script' && read.includes(index) ? [at] : [],
+    );
+    if (own.length === 0) {
+      return undefined;
+    }
+    const rates = scalarRates(program, registers, index, sign === 1 ? 'up' : 'down');
+    const undecided = own.find((at) => {
+      const { reg, margin } = guards[at]!;
+      const rate = sign * rates[reg]!;
+      const isClear = registers[reg]! - margin > onMargin;
+      return !(rate > 0 || (isClear && Number.isFinite(rate)));
+    });
+    if (undecided !== undefined) {
+      return undecided;
+    }
     const slotsPast = Float64Array.from(start);
     const value = start[index]!;
     slotsPast[index] = value + sign * edgeShare * Math.max(1, Math.abs(value));
     evaluator.evaluate(slotsPast);
-    const past = failedScalarGuards(guards, registers).find((at) => {
-      const { source, slots: own } = guards[at]!;
-      return source === 'script' && own.includes(index);
-    });
+    const past = failedScalarGuards(guards, registers).find((at) => own.includes(at));
     evaluator.evaluate(Float64Array.from(start));
     return past;
   };

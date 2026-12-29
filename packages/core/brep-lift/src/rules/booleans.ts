@@ -1124,13 +1124,18 @@ export function* guardBooleans({
   };
   /**
    * Of a boolean no guard describes, note the numbers that part two surfaces which are one at the base. A face may then come
-   * up between them, and the volume bends there; anywhere else it follows its faces, wherever they cross.
+   * up between them, and the volume bends there; anywhere else it follows its faces, wherever they cross. False where
+   * there are too many pairs to look at all of them.
    */
   // oxlint-disable-next-line max-params -- two solids and a name.
-  const noteMeeting = function* (first: RuleSolid, second: RuleSolid, name: string): Generator<undefined, void> {
+  const noteMeeting = function* (first: RuleSolid, second: RuleSolid, name: string): Generator<undefined, boolean> {
     for (const f of first.surfaces) {
       yield;
       for (const g of second.surfaces) {
+        pairs += 1;
+        if (pairs > pairLimit) {
+          return false;
+        }
         const parting = f.shape.kind === g.shape.kind ? shapeDifferences(math, f.shape, g.shape) : undefined;
         if (parting?.every((value) => Math.abs(value.v) < contact) && meet(f, g)) {
           coincide(
@@ -1140,6 +1145,7 @@ export function* guardBooleans({
         }
       }
     }
+    return true;
   };
 
   for (const [index, { operation, cut, common, operands, profiles }] of booleans.entries()) {
@@ -1206,8 +1212,10 @@ export function* guardBooleans({
       }
       marks.push({ values, pointers: [], reason: 'no-guard', detail, isLocal: true });
       const [first, second] = operands;
-      if (first && second && !opaque) {
-        yield* noteMeeting(first, second, `boolean:${operation}`);
+      if (first && second && !opaque && !(yield* noteMeeting(first, second, `boolean:${operation}`))) {
+        // Two surfaces that part may be among the pairs not looked at, so these numbers have no rate.
+        const tooMany = `boolean:${operation}: over ${String(pairLimit)} pairs of faces`;
+        marks.push({ values, pointers: [], reason: 'program-too-large', detail: tooMany });
       }
     }
   }

@@ -382,8 +382,14 @@ export function* interpret(
     }
     return value.slice(0, size).map((item) => scalar(item));
   };
-  const point2 = (value: unknown): P2 => point(value, 2) as unknown as P2;
-  const vector = (value: unknown): Vec => point(value, 3) as unknown as Vec;
+  const point2 = (value: unknown): P2 => {
+    const [x, y] = point(value, 2);
+    return [x!, y!];
+  };
+  const vector = (value: unknown): Vec => {
+    const [x, y, z] = point(value, 3);
+    return [x!, y!, z!];
+  };
   /** The image of a point in another. */
   const across2 = (q: P2, centre: P2): P2 => [sub(mul(centre[0], 2), q[0]), sub(mul(centre[1], 2), q[1])];
   const segmentGuards = (segments: readonly Segment[]): void => {

@@ -1,0 +1,39 @@
+name: Rev0 GPU probe
+
+# Temporary, on one branch: measures the solver's passes on one Mac before anything is built on them.
+on:
+  push:
+    branches: [claude/project-thread-1x78gf]
+    paths: [apps/rev-zero/gpu-probe/**, .github/workflows/rev-zero-gpu-probe.yml]
+
+concurrency:
+  group: rev-zero-gpu-probe
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    name: Probe
+    runs-on: xcode-27
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apps/rev-zero/gpu-probe/gpu
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          sparse-checkout: apps/rev-zero/gpu-probe
+      - name: Build
+        run: |
+          system_profiler SPDisplaysDataType SPHardwareDataType | grep -vE 'Serial|UUID|UDID' | head -40
+          for f in Field Flow; do xcrun metal -std=metal4.0 -Wall -c $f.metal -o $f.air; done
+          xcrun metallib Field.air Flow.air -o field.metallib
+          xcrun swiftc -O -swift-version 6 -target arm64-apple-macos26.0 swift/*.swift -o host
+          cargo build --release
+      - name: Measure
+        run: |
+          ./host field.metallib flow
+          HOST_APP=$PWD/host METALLIB=$PWD/field.metallib target/release/gpu

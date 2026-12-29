@@ -30,6 +30,7 @@ open RevZero.xcodeproj
 | List the licences                 | `scripts/licences.sh`, which `build-core.sh` runs                                |
 | Prepare OpenCascade, Replicad     | `scripts/build-replicad.sh linux`, or `device` or `simulator`                    |
 | Measure the quick decisions (Mac) | See [docs/decider.md](docs/decider.md)                                           |
+| Compare analyses with formulas    | `cd core && cargo run --release -p rev-zero-analysis --example known`            |
 | Run Replicad models               | `cd core && cargo run --release -p rev-zero-replicad --example run -- <main.ts>` |
 
 Each folder in `content/examples` holds a `thumbnail.png`, the picture on the page of examples. After changing an example or how models are drawn, take the new one from `samples/sample-<name>.png` in the `screens-use` artifact of the pull request's run. That part of CI fails when an example has none.

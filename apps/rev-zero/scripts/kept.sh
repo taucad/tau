@@ -37,7 +37,7 @@ case "$what" in
     paths=(Packages/RevZeroCore/RevZeroCoreFFI.xcframework Packages/RevZeroCore/Sources/RevZeroCore App/Resources/Licences.json)
     ;;
   crates)
-    key="$({ echo "$compiler"; cat scripts/build-core.sh core/Cargo.lock core/Cargo.toml ../../libs/git-engine/core/Cargo.toml ../../libs/git-engine/signing/Cargo.toml core/replicad/Cargo.toml core/bindgen/Cargo.lock; } | short)"
+    key="$({ echo "$compiler"; cat scripts/build-core.sh core/Cargo.lock core/Cargo.toml ../../libs/git-engine/core/Cargo.toml ../../libs/git-engine/signing/Cargo.toml core/replicad/Cargo.toml core/analysis/Cargo.toml core/bindgen/Cargo.lock; } | short)"
     root="$HOME"
     here="${PWD#"$HOME"/}"
     paths=(.cargo/registry .cargo/git "$here/core/target" "$here/core/bindgen/target")

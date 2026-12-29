@@ -8,7 +8,7 @@ publish = false
 description = "Rev0's CAD core: OpenRSCAD compiled natively, with per-part incremental rebuilds"
 
 [workspace]
-members = ["replicad"]
+members = ["replicad", "analysis"]
 
 [lib]
 crate-type = ["lib", "staticlib"]
@@ -45,6 +45,8 @@ tau-git-signing = { path = "../../../libs/git-engine/signing" }
 thiserror = "2"
 uniffi = "0.33"
 rev-zero-replicad = { path = "replicad", optional = true }
+# What happens inside a part at rest: strength, heat, charge (D360).
+rev-zero-analysis = { path = "analysis" }
 
 [features]
 # Replicad in TypeScript. Off until the owner has tried it (charter D24).

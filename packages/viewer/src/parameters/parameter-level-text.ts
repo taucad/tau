@@ -21,6 +21,7 @@ const reasonText: Readonly<Record<string, string>> = {
   'opted-out': 'The model asks for a rebuild on every change.',
   'no-trace': 'Tau has no quick preview for this model.',
   'no-guard': 'Tau cannot tell when faces would meet or disappear, so it rebuilds to be safe.',
+  'at-base': 'Tau knows how the faces start to move, but not how far that holds, so it rebuilds to be safe.',
   'parity-unavailable': 'Tau could not check a quick preview of this model, so it does not use one.',
 };
 

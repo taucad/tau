@@ -1,6 +1,7 @@
 /* oxlint-disable no-bitwise -- Face flags are bit fields. */
 import { curveType, faceFlag, faceKind, recordWords } from '#constants.js';
 import { curveHeader } from '#records.js';
+import { bernstein } from '#surface.js';
 import type { Vector3 } from '#surface.js';
 
 /**
@@ -9,8 +10,9 @@ import type { Vector3 } from '#surface.js';
  * By the divergence theorem the volume is a third of the flux of the position through the boundary, and the moment
  * along an axis half the flux of that coordinate squared. By Reynolds' theorem a part's volume changes at the flux of
  * the boundary's own velocity, and its moments at that flux weighted with the position. A point `P(u, v)` of an
- * analytic face is linear in the frame words of its record, so each word has one weight, and a rate of the part is the
- * sum of the rates of its words by these weights. Where a trim curve goes does not matter: along it the faces that meet
+ * analytic face is linear in the frame words of its record, and one of a free-form face in the words of its poles, so
+ * each word has one weight, and a rate of the part is the sum of the rates of its words by these weights. The weights of
+ * the poles, the fourth word of each, are taken for fixed: no program writes them. Where a trim curve goes does not matter: along it the faces that meet
  * there move together.
  */
 
@@ -22,6 +24,7 @@ export type PartNumbers = Readonly<{
   loops: Uint32Array;
   curves: Uint32Array;
   faceWords: Float64Array;
+  surfaces: Uint32Array;
   surfaceWords: Float64Array;
   curveWords: Float64Array;
   trimPoles: Float64Array;
@@ -171,6 +174,130 @@ const localAt = (kind: number, p: number, q: number, [u, v]: readonly [number, n
   }
 };
 
+/** A free-form face: its patches and where they meet. */
+type Patches = Readonly<{
+  /** Where patches begin and end along `u` and `v`, in order. */
+  breaks: readonly [readonly number[], readonly number[]];
+  /** The patch that holds a point: its box and the word of its first pole. */
+  holding: (u: number, v: number) => Readonly<{ box: Float64Array; pole: number }> | undefined;
+  degrees: readonly [number, number];
+}>;
+
+/** The patches of a free-form record, or undefined for another kind. */
+const readPatches = (
+  integers: Uint32Array,
+  words: Float64Array,
+  { kind, offset }: Readonly<{ kind: number; offset: number }>,
+): Patches | undefined => {
+  if (kind !== faceKind.bezierSet) {
+    return undefined;
+  }
+  const [degreeU, degreeV, , count] = integers.subarray(offset + 12, offset + 16) as unknown as [
+    number,
+    number,
+    number,
+    number,
+  ];
+  const length = 4 + 4 * (degreeU + 1) * (degreeV + 1);
+  const patches = Array.from({ length: count }, (_, index) => {
+    const at = offset + 16 + index * length;
+    return { box: words.subarray(at, at + 4), pole: at + 4 };
+  });
+  const along = (first: 0 | 2): number[] =>
+    [...new Set(patches.flatMap(({ box }) => [box[first]!, box[first + 1]!]))].toSorted((a, b) => a - b);
+  // Patches lie in a grid, so its rows and columns name them.
+  const breaks = [along(0), along(2)] as const;
+  const cell = (values: readonly number[], at: number): number => {
+    let index = 0;
+    while (index < values.length - 2 && values[index + 1]! <= at) {
+      index += 1;
+    }
+    return index;
+  };
+  const byCell = new Map(
+    patches.map((patch) => [
+      cell(breaks[0], (patch.box[0]! + patch.box[1]!) / 2) * breaks[1].length +
+        cell(breaks[1], (patch.box[2]! + patch.box[3]!) / 2),
+      patch,
+    ]),
+  );
+  return {
+    breaks,
+    degrees: [degreeU, degreeV],
+    holding: (u, v) => byCell.get(cell(breaks[0], u) * breaks[1].length + cell(breaks[1], v)),
+  };
+};
+
+/** The basis of a Bézier curve at `t`, and its derivative. */
+const basisAt = (degree: number, t: number): readonly [readonly number[], readonly number[]] => {
+  const values = bernstein(degree, t);
+  const lower = bernstein(degree - 1, t);
+  return [values, values.map((_, index) => degree * ((lower[index - 1] ?? 0) - (lower[index] ?? 0)))];
+};
+
+/** A point of a patch with its derivatives, and what a unit of each pole's words moves it by. */
+const patchAt = (
+  words: Float64Array,
+  { box, pole }: Readonly<{ box: Float64Array; pole: number }>,
+  {
+    degrees: [degreeU, degreeV],
+    at: [u, v],
+  }: Readonly<{ degrees: readonly [number, number]; at: readonly [number, number] }>,
+): Readonly<{ point: Vector3; alongU: Vector3; alongV: Vector3; shares: readonly number[] }> => {
+  const [width, height] = [box[1]! - box[0]!, box[3]! - box[2]!];
+  const [bu, du] = basisAt(degreeU, (u - box[0]!) / width);
+  const [bv, dv] = basisAt(degreeV, (v - box[2]!) / height);
+  const sums = [0, 1, 2].map(() => [0, 0, 0, 0]) as unknown as Array<[number, number, number, number]>;
+  const shares: number[] = [];
+  for (let j = 0; j <= degreeV; j += 1) {
+    for (let index = 0; index <= degreeU; index += 1) {
+      const by = [bu[index]! * bv[j]!, (du[index]! * bv[j]!) / width, (bu[index]! * dv[j]!) / height];
+      shares.push(by[0]!);
+      const first = pole + 4 * (index + j * (degreeU + 1));
+      for (const [row, share] of by.entries()) {
+        for (let k = 0; k < 4; k += 1) {
+          sums[row]![k]! += share * words[first + k]!;
+        }
+      }
+    }
+  }
+  const [value, byU, byV] = sums as unknown as [number[], number[], number[]];
+  const w = value[3]!;
+  const point = [0, 1, 2].map((k) => value[k]! / w) as unknown as Vector3;
+  const slope = (of: readonly number[]): Vector3 =>
+    [0, 1, 2].map((k) => (of[k]! - point[k]! * of[3]!) / w) as unknown as Vector3;
+  return { point, alongU: slope(byU), alongV: slope(byV), shares: shares.map((share) => share / w) };
+};
+
+/** Where along a trim curve `v` passes one of some values: the ends of the stretches between. */
+const stretches = (curve: TrimCurve, breaks: readonly number[]): readonly number[] => {
+  const ends = [0];
+  const steps = 8 * curve.pieces;
+  for (let step = 0; step < steps; step += 1) {
+    const [from, to] = [step / steps, (step + 1) / steps];
+    const [a, b] = [curve.at(from)[1], curve.at(to)[1]];
+    const passed = breaks
+      .filter((value) => (value - a) * (value - b) < 0)
+      .map((value) => {
+        let [low, high] = [from, to];
+        for (let halving = 0; halving < 48; halving += 1) {
+          const middle = (low + high) / 2;
+          if ((curve.at(middle)[1] - value) * (a - value) > 0) {
+            low = middle;
+          } else {
+            high = middle;
+          }
+        }
+        return (low + high) / 2;
+      });
+    ends.push(...passed.toSorted((c, d) => c - d));
+    if ((step + 1) % 8 === 0) {
+      ends.push(to);
+    }
+  }
+  return ends;
+};
+
 const dot = (a: Vector3, b: Vector3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross = (a: Vector3, b: Vector3): [number, number, number] => [
   a[1] * b[2] - a[2] * b[1],
@@ -186,7 +313,7 @@ const cross = (a: Vector3, b: Vector3): [number, number, number] => [
  * are polynomials and sines.
  * @param part - The words of the part.
  * @param about - The point the axes are compared about: one near the part, so that a distant one loses no digits.
- * @returns The integrals, or undefined when a face has no analytic record or a trim no form here.
+ * @returns The integrals, or undefined when a face or a trim has no form here.
  */
 // oxlint-disable-next-line max-lines-per-function, complexity -- one integral, from the faces down to a point.
 export function partFlux(part: PartNumbers, about: Vector3): PartFlux | undefined {
@@ -211,7 +338,8 @@ export function partFlux(part: PartNumbers, about: Vector3): PartFlux | undefine
     const axis = (index: number): Vector3 => [word(index), word(index + 1), word(index + 2)];
     const [origin, x, y, z] = [axis(0), axis(3), axis(6), axis(9)];
     const [p, q] = [kind === faceKind.plane ? 0 : word(12), offset + 13 < size ? word(13) : 0];
-    if (!localAt(kind, p, q, [0, 0])) {
+    const patches = readPatches(part.surfaces, part.surfaceWords, { kind, offset });
+    if (!patches && !localAt(kind, p, q, [0, 0])) {
       return undefined;
     }
     const toPart = (l: Vector3): Vector3 => [
@@ -232,6 +360,18 @@ export function partFlux(part: PartNumbers, about: Vector3): PartFlux | undefine
     const strip = (u: number, v: number, weight: number): void => {
       const width = u - u0;
       turned += width * weight;
+      if (patches) {
+        const ends = [u0, ...patches.breaks[0].filter((value) => (value - u0) * (value - u) < 0), u];
+        for (const [index, end] of ends.entries()) {
+          const from = ends[index - 1];
+          if (from !== undefined && end !== from) {
+            for (const [node, share] of nodes) {
+              samples.push([from + (end - from) * node, v, weight * (end - from) * share]);
+            }
+          }
+        }
+        return;
+      }
       const pieces = kind === faceKind.plane ? 1 : Math.max(1, Math.ceil(Math.abs(width) / (Math.PI / 2) - 1e-9));
       for (let piece = 0; piece < pieces; piece += 1) {
         for (const [node, share] of kind === faceKind.plane ? flatNodes : nodes) {
@@ -240,6 +380,21 @@ export function partFlux(part: PartNumbers, about: Vector3): PartFlux | undefine
       }
     };
     const along = (curve: TrimCurve): void => {
+      if (patches) {
+        const ends = stretches(curve, patches.breaks[1]);
+        for (const [index, end] of ends.entries()) {
+          const from = ends[index - 1];
+          if (from !== undefined && end > from) {
+            for (const [node, share] of nodes) {
+              const [u, v, dv] = curve.at(from + (end - from) * node);
+              if (dv !== 0) {
+                strip(u, v, dv * share * (end - from));
+              }
+            }
+          }
+        }
+        return;
+      }
       for (let piece = 0; piece < curve.pieces; piece += 1) {
         for (const [node, share] of nodes) {
           const [u, v, dv] = curve.at((piece + node) / curve.pieces);
@@ -269,10 +424,15 @@ export function partFlux(part: PartNumbers, about: Vector3): PartFlux | undefine
     const outward = (Math.sign(turned) || 1) * ((flags & faceFlag.reversed) === 0 ? 1 : -1);
 
     for (const [u, v, weight] of samples) {
-      const local = localAt(kind, p, q, [u, v])!;
+      const cell = patches?.holding(u, v);
+      const free = patches && cell && patchAt(part.surfaceWords, cell, { degrees: patches.degrees, at: [u, v] });
+      const local = free ?? localAt(kind, p, q, [u, v]);
+      if (!local) {
+        return undefined;
+      }
       const inPart = toPart(local.point);
-      const point: Vector3 = [origin[0] + inPart[0], origin[1] + inPart[1], origin[2] + inPart[2]];
-      const patch = cross(toPart(local.alongU), toPart(local.alongV));
+      const point: Vector3 = free ? free.point : [origin[0] + inPart[0], origin[1] + inPart[1], origin[2] + inPart[2]];
+      const patch = free ? cross(free.alongU, free.alongV) : cross(toPart(local.alongU), toPart(local.alongV));
       for (let k = 0; k < 3; k += 1) {
         patch[k]! *= weight * outward;
         const from = point[k]! - about[k]!;
@@ -291,16 +451,24 @@ export function partFlux(part: PartNumbers, about: Vector3): PartFlux | undefine
           momentWeights[k]![offset + index]! += point[k]! * through;
         }
       };
+      if (free) {
+        for (const [index, share] of free.shares.entries()) {
+          for (let k = 0; k < 3; k += 1) {
+            put(cell.pole - offset + 4 * index + k, share * patch[k]!);
+          }
+        }
+        continue;
+      }
       for (let k = 0; k < 3; k += 1) {
         put(k, patch[k]!);
         put(3 + k, local.point[0] * patch[k]!);
         put(6 + k, local.point[1] * patch[k]!);
         put(9 + k, local.point[2] * patch[k]!);
       }
-      if (local.first) {
+      if ('first' in local && local.first) {
         put(12, dot(toPart(local.first), patch));
       }
-      if (local.second) {
+      if ('second' in local && local.second) {
         put(13, dot(toPart(local.second), patch));
       }
     }

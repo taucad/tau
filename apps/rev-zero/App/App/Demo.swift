@@ -40,7 +40,7 @@ enum Demo {
     }
 
     static func composer() async -> Composer? {
-        guard let view, ["composer", "composer-pictures", "photos", "working-typing", "models", "models-project", "more-models", "effort", "kernels", "teams", "context", "threads-writing", "threads-model"].contains(view) else { return nil }
+        guard let view, ["composer", "composer-pictures", "photos", "working-typing", "models", "models-project", "more-models", "effort", "designs", "kernels", "teams", "context", "threads-writing", "threads-model"].contains(view) else { return nil }
         while prepared == nil {
             do { try await Task.sleep(for: .milliseconds(200)) } catch { return nil }
         }
@@ -393,11 +393,11 @@ enum Demo {
             case "list-tapped": try await openFromList(in: app)
             case "leaving": try await leaveForPages(in: app)
             case "sidebar-conversation": app.panel = .conversation
-            case "models", "models-project", "more-models", "effort", "kernels", "teams", "context":
+            case "models", "models-project", "more-models", "effort", "designs", "kernels", "teams", "context":
                 if view != "models-project" { await app.close() }
                 await app.models.refresh()
                 try await Task.sleep(for: .seconds(1))
-                prepared = Composer(chooser: view == "kernels" ? .kernel : view == "teams" ? .team : view == "context" ? .context : .model)
+                prepared = Composer(chooser: view == "designs" ? .design : view == "kernels" ? .kernel : view == "teams" ? .team : view == "context" ? .context : .model)
                 try await Task.sleep(for: .seconds(1))
             case "composer":
                 let picture = await closeUp(in: app, from: .front)
@@ -1302,6 +1302,10 @@ enum Demo {
                 let file = try await document.export(.step)
                 if !file.starts(with: Data("ISO-10303-21;".utf8)) { broken.append("\(example.id) as STEP") }
             }
+            if document.hasFlatPattern {
+                let file = String(decoding: try await document.export(.dxf), as: UTF8.self)
+                if !file.contains("BEND_UP") || !file.hasSuffix("EOF\n") { broken.append("\(example.id) as DXF") }
+            }
             let used = Int(Stress.megabytes())
             print("sample: \(example.id) \(Int(build?.milliseconds ?? 0)) ms, \(build?.triangleCount ?? 0) triangles, \(used) MB \(problems.joined(separator: "; "))") // lint: allow read by CI
             await app.close()
@@ -1361,8 +1365,8 @@ enum Demo {
 
     /// Ask for something that is among the examples, and wait until it is offered.
     private static func ask(for example: String, in app: AppModel) async throws {
-        // It is no command, then the kernel is asked about, and then the examples.
-        picks = ["None of these", "From simple solids", example]
+        // It is no command, and then the examples are asked about. A realistic design has settled the kernel.
+        picks = ["None of these", example]
         app.agent.send("Make me a vase with a twist")
         while app.agent.example == nil, app.agent.isWorking { try await Task.sleep(for: .milliseconds(50)) }
         print("offer: \(app.agent.example?.name ?? "nothing")") // lint: allow read by CI
@@ -1370,7 +1374,7 @@ enum Demo {
 
     /// A request made without a project, seen in the conversation of the one the assistant has just made for it.
     private static func startProject(in app: AppModel) async throws {
-        picks = ["None of these", "From simple solids", "None of these"]
+        picks = ["None of these", "None of these"]
         script = [call("create_project", ["name": .string(name)])]
         // The answer after that never comes to its end.
         meanwhile = [{ half = ("", {}) }]
@@ -1549,7 +1553,8 @@ enum Demo {
                 text: "The mug is ready, with its handle joined on.", stopReason: "end_turn"
             ),
         ]
-        // It is no command, and then the kernel is asked about.
+        // It is no command, and then the kernel is asked about, which only a design for printing leaves open.
+        app.usualDesign = .printing
         picks = ["None of these", "From simple solids"]
         try await play("Make a mug", in: app)
         print("kernel: \(app.agent.making)") // lint: allow read by CI

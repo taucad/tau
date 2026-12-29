@@ -1,3 +1,4 @@
 {
-  "open": "Which worlds are refused before MuJoCo reads them (src/check.rs), and what passes to it (src/ffi.rs). examples/worlds.rs holds the solver to MuJoCo's own Python package until they are proved."
+  "kani": "../proofs",
+  "open": "Reading a world's text (src/check.rs), and what passes to MuJoCo (src/ffi.rs). examples/worlds.rs compares worlds with known values and hands the solver broken ones."
 }

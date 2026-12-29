@@ -1,0 +1,111 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+# Four bars in a square with hinges at the corners, held upright by a stiff spring in the first one. The others follow it
+# only because the last hinge closes the loop, which they say. So that hinge carries half the top bar and the whole one
+# on the right. Were they geared together, it would not.
+
+def Xform "World"
+{
+    def Material "Steel" (
+        prepend apiSchemas = ["PhysicsMaterialAPI"]
+    )
+    {
+        float physics:density = 0.00000785
+        float physics:dynamicFriction = 0.4
+        float physics:restitution = 0.5
+    }
+
+    def Cube "Ground" (
+        prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"]
+    )
+    {
+        uniform token purpose = "guide"
+        rel material:binding = </World/Steel>
+        double size = 1
+        double3 xformOp:translate = (0, 0, 0)
+        float3 xformOp:scale = (100, 10, 10)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "Left" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsCollisionAPI", "MaterialBindingAPI"]
+    )
+    {
+        uniform token purpose = "guide"
+        rel material:binding = </World/Steel>
+        double size = 1
+        double3 xformOp:translate = (-50, 0, 50)
+        float3 xformOp:scale = (10, 10, 100)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "Top" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsCollisionAPI", "MaterialBindingAPI"]
+    )
+    {
+        uniform token purpose = "guide"
+        rel material:binding = </World/Steel>
+        double size = 1
+        double3 xformOp:translate = (0, 0, 100)
+        float3 xformOp:scale = (100, 10, 10)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "Right" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsCollisionAPI", "MaterialBindingAPI"]
+    )
+    {
+        uniform token purpose = "guide"
+        rel material:binding = </World/Steel>
+        double size = 1
+        double3 xformOp:translate = (50, 0, 50)
+        float3 xformOp:scale = (10, 10, 100)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def PhysicsRevoluteJoint "A"
+    {
+        rel physics:body0 = </World/Ground>
+        rel physics:body1 = </World/Left>
+        uniform token physics:axis = "Y"
+        point3f physics:localPos1 = (0, 0, -0.5)
+        float drive:angular:physics:stiffness = 1000000
+        float drive:angular:physics:damping = 5000
+    }
+
+    def PhysicsRevoluteJoint "B"
+    {
+        rel physics:body0 = </World/Left>
+        rel physics:body1 = </World/Top>
+        uniform token physics:axis = "Y"
+        point3f physics:localPos1 = (-0.5, 0, 0)
+        rel tau:joint:follows = </World/A>
+        double tau:joint:ratio = -1
+        bool tau:joint:byLoop = 1
+    }
+
+    def PhysicsRevoluteJoint "C"
+    {
+        rel physics:body0 = </World/Top>
+        rel physics:body1 = </World/Right>
+        uniform token physics:axis = "Y"
+        point3f physics:localPos1 = (0, 0, 0.5)
+        rel tau:joint:follows = </World/A>
+        double tau:joint:ratio = 1
+        bool tau:joint:byLoop = 1
+    }
+
+    def PhysicsRevoluteJoint "D"
+    {
+        rel physics:body0 = </World/Ground>
+        rel physics:body1 = </World/Right>
+        uniform token physics:axis = "Y"
+        point3f physics:localPos1 = (0, 0, -0.5)
+        uniform bool physics:excludeFromArticulation = 1
+    }
+}

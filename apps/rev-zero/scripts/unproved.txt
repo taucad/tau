@@ -35,6 +35,7 @@ names.rs
 openrscad.rs
 outline.rs
 parts.rs
+printing.rs
 reads.rs
 refusal.rs
 replicad.rs

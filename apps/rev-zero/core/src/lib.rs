@@ -45,6 +45,7 @@ mod names;
 mod openrscad;
 mod outline;
 mod parts;
+mod printing;
 mod protocol;
 mod reads;
 #[cfg(feature = "replicad")]
@@ -80,6 +81,9 @@ pub mod world;
 /// How things move, fall and bend (D324).
 #[cfg(feature = "physics")]
 pub use rev_zero_physics as physics;
+
+/// What happens inside a part at rest: strength, heat, charge (D360).
+pub use rev_zero_analysis as analysis;
 
 pub use adjust::*;
 pub use asking::*;

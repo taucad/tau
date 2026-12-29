@@ -21,14 +21,13 @@ export const defaultParams = {
   // Stringer options
   includeStringer: true, // Whether to include side stringers
   stringerWidth: 50, // Mm - width of stringer boards
-  stringerThickness: 25, // Mm - thickness of stringer boards
 
   // Handrail options
   includeHandrail: true, // Whether to include handrails
   handrailHeight: 900, // Mm - height from step to top of handrail
   handrailDiameter: 60, // Mm - diameter of handrail
   includeBaluster: true, // Whether to include vertical balusters
-  balusterSpacing: 200, // Mm - spacing between balusters
+  balusterSpacing: 240, // Mm - largest distance between balusters
   balusterDiameter: 20, // Mm - diameter of balusters
 };
 
@@ -170,7 +169,7 @@ function addIntermediateBalusters(
   },
   p = defaultParams,
 ): Shape3D {
-  const count = Math.floor(config.stepRun / p.balusterSpacing) - 1;
+  const count = Math.ceil(config.stepRun / p.balusterSpacing) - 1;
   let result = staircase;
 
   for (let index = 1; index <= count; index++) {
@@ -254,7 +253,7 @@ function createHandrails(staircase: Shape3D, p = defaultParams): Shape3D {
       const rightBaluster = createBaluster({ x: x1, y: rightY, z: z1 }, p);
       result = result.fuse(leftBaluster).fuse(rightBaluster);
 
-      if (stepRun > p.balusterSpacing * 1.5) {
+      if (stepRun > p.balusterSpacing) {
         result = addIntermediateBalusters(
           result,
           {

@@ -2,7 +2,9 @@ $fn = 32;
 
 square_size = 28;
 play_size = square_size * 8;
-frame = 10;
+frame = 10; // Width of the rim around the squares
+board_size = play_size + 2 * frame;
+rim = (play_size + frame) / 2; // Middle of the rim
 board_top = 8.2;
 
 gunmetal = [0.07, 0.10, 0.14];
@@ -14,7 +16,7 @@ magenta = [1.00, 0.02, 0.48];
 cyan_body = [0.08, 0.34, 0.38];
 magenta_body = [0.40, 0.07, 0.21];
 
-assert(play_size + 2 * frame == 244);
+assert(frame >= 8, "The rim has to be wide enough for the lights and the corner posts");
 assert(square_size >= 2 * 10);
 
 module torus(major, minor) {
@@ -25,31 +27,31 @@ module torus(major, minor) {
 module board() {
     color(gunmetal)
         linear_extrude(height = 6)
-            offset(r = 4) square([236, 236], center = true);
+            offset(r = 4) square([board_size - 8, board_size - 8], center = true);
 
     for (x = [0:7], y = [0:7])
         color((x + y) % 2 ? tile_dark : tile_light)
             translate([(x - 3.5) * square_size, (y - 3.5) * square_size, 6])
                 linear_extrude(height = 2.2)
-                    offset(r = 0.7) square([27.2, 27.2], center = true);
+                    offset(r = 0.7) square([square_size - 0.8, square_size - 0.8], center = true);
 
     // One closed frame ring: rails that only touch at their corner edges
     // would leave non-manifold edges.
     color(steel)
         translate([0, 0, 8])
             difference() {
-                cube([244, 244, 8], center = true);
-                cube([224, 224, 10], center = true);
+                cube([board_size, board_size, 8], center = true);
+                cube([play_size, play_size, 10], center = true);
             }
 
     for (s = [-1, 1]) {
-        color(cyan) translate([s * 117, -60, 12.1]) cube([1.5, 90, 0.8], center = true);
-        color(magenta) translate([s * 117, 60, 12.1]) cube([1.5, 90, 0.8], center = true);
-        color(cyan) translate([-60, s * 117, 12.1]) cube([90, 1.5, 0.8], center = true);
-        color(magenta) translate([60, s * 117, 12.1]) cube([90, 1.5, 0.8], center = true);
+        color(cyan) translate([s * rim, -60, 12.1]) cube([1.5, 90, 0.8], center = true);
+        color(magenta) translate([s * rim, 60, 12.1]) cube([1.5, 90, 0.8], center = true);
+        color(cyan) translate([-60, s * rim, 12.1]) cube([90, 1.5, 0.8], center = true);
+        color(magenta) translate([60, s * rim, 12.1]) cube([90, 1.5, 0.8], center = true);
     }
 
-    for (x = [-116, 116], y = [-116, 116]) {
+    for (x = [-rim + 1, rim - 1], y = [-rim + 1, rim - 1]) {
         color(gunmetal) translate([x, y, 8]) cylinder(h = 8, r1 = 4.5, r2 = 3.5);
         color(y < 0 ? cyan : magenta) translate([x, y, 16]) sphere(r = 2.2, $fn = 20);
     }

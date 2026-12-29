@@ -9,7 +9,7 @@ export const defaultParams = {
   height: 40, // Height of the gear
   r1: 12, // Primary radius
   r2: 1, // Secondary radius
-  circleDiameter: 2, // Diameter of the center hole
+  circleDiameter: 4, // Diameter of the center hole
   twistAngle: 90, // Angle of twist for extrusion
 };
 
@@ -69,7 +69,9 @@ export default function main(p = defaultParams): Shape3D {
     });
 
   // Create center hole
-  const hole = drawCircle(p.circleDiameter).sketchOnPlane().extrude(p.height);
+  const hole = drawCircle(p.circleDiameter / 2)
+    .sketchOnPlane()
+    .extrude(p.height);
 
   // Cut hole from gear
   return base.cut(hole);

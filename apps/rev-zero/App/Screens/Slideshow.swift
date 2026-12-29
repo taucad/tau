@@ -9,6 +9,7 @@ final class Slideshow: QLPreviewController, QLPreviewControllerDataSource, QLPre
     private let onClose: ([URL]) -> Void
     /// Those that the person drew on.
     private(set) var marked: Set<Int> = []
+    private var isClosed = false
 
     /// `files` are copies, because what is drawn on them is written into them.
     init(files: [URL], start: Int, onClose: @escaping ([URL]) -> Void) {
@@ -31,17 +32,18 @@ final class Slideshow: QLPreviewController, QLPreviewControllerDataSource, QLPre
     /// The system says so from a thread of its own.
     nonisolated func previewController(_ controller: QLPreviewController, didUpdateContentsOf previewItem: any QLPreviewItem) {
         guard let name = (previewItem as? NSURL)?.lastPathComponent else { return }
-        Task { @MainActor [weak self] in self?.mark(name) }
+        Task { @MainActor in self.mark(name) }
     }
 
     private func mark(_ name: String) {
         guard let place = files.firstIndex(where: { $0.lastPathComponent == name }) else { return }
-        marked.insert(place)
+        // A drawing can be written after the viewer has gone.
+        if isClosed { onClose([files[place]]) } else { marked.insert(place) }
     }
 
     func previewControllerDidDismiss(_ controller: QLPreviewController) {
         // Handed over once, however often the system says so.
-        defer { marked = [] }
+        defer { (marked, isClosed) = ([], true) }
         onClose(marked.sorted().map { files[$0] })
     }
 
@@ -87,10 +89,10 @@ extension AppModel {
     /// Show the pictures of a message that is still being written, from the one that was tapped. One that the person draws
     /// on is changed where it stands, because nothing has been sent that has to stay as it was.
     func show(_ pictures: Binding<[Attachment]>, from first: Attachment) async {
-        let shown = pictures.wrappedValue
+        var shown = pictures.wrappedValue
         guard let start = shown.firstIndex(of: first) else { return }
         let name = document.map { ExportedFile.safe($0.about.name) } ?? "Picture"
-        await present(from: start) { try await Slideshow.copies(of: shown, named: name) } onClose: { [weak self] marked, copies in
+        await present(from: start) { [shown] in try await Slideshow.copies(of: shown, named: name) } onClose: { [weak self] marked, copies in
             for file in marked {
                 guard let place = copies.firstIndex(of: file) else { continue }
                 guard let changed = await Slideshow.attachment(of: file) else {
@@ -98,6 +100,7 @@ extension AppModel {
                     continue
                 }
                 if let now = pictures.wrappedValue.firstIndex(of: shown[place]) { pictures.wrappedValue[now] = changed }
+                shown[place] = changed
             }
         }
     }

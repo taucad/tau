@@ -148,6 +148,14 @@ final class VersionKeeper {
         await run(sends: true)
     }
 
+    /// What a link calls the project as it is now, once every change is sent. `nil` when some are not.
+    func linkName() async -> String? {
+        await record()
+        await run(sends: true)
+        guard edits == saved, let versions else { return nil }
+        return try? await store.linkName(versions)
+    }
+
     /// The project is closed.
     func stop() {
         isClosed = true
@@ -463,6 +471,12 @@ extension ProjectStore {
         guard FileManager.default.fileExists(atPath: "\(folder)/.git/rev0-target") else { return }
         do { _ = try Versions(folder: folder).land() } catch { log.error("Not finished: \(error, privacy: .public)") }
     }
+
+    /// What a link calls a project that is not open.
+    func linkName(of id: UUID) throws -> String? { has(id) ? try linkName(versions(of: id)) : nil }
+
+    /// `nil` as well while something is in the files that no version has.
+    func linkName(_ versions: Versions) throws -> String? { try hasChanges(versions) ? nil : versions.linkName() }
 
     /// The project and its files as they are on the disk.
     func again(_ id: UUID) throws -> (Project, [ProjectFile]) {

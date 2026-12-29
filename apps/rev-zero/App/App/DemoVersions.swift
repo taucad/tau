@@ -77,6 +77,13 @@ enum DemoVersions {
         print("demo ready: project-question") // lint: allow read by CI
     }
 
+    /// A place that takes everything.
+    struct Taker: VersionPlace {
+        func ask(_ service: GitService, _ body: Data?) async throws -> Data? {
+            service == .receive ? Data("000eunpack ok\n0017ok refs/heads/main\n0000".utf8) : nil
+        }
+    }
+
     /// A place that has one version and takes no other.
     private struct Told: VersionPlace {
         let newest: String

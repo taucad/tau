@@ -765,6 +765,13 @@ final class AppModel {
         return project
     }
 
+    /// Opens the project as it is now, for whoever may open it in Tau. `nil` while Tau does not have all of it.
+    func link(to project: Project) async -> URL? {
+        let name: String? = if let keeper = session(of: project.id)?.document?.keeper { await keeper.linkName() } else { try? await store.linkName(of: project.id) }
+        guard let name, let path = versionLinkPath(link: VersionLink(host: .tau, repository: TauPlace.id(of: project), version: name, folder: "")) else { return nil }
+        return URL(string: path, relativeTo: Configuration.web)?.absoluteURL
+    }
+
     /// Why an open project is not sent to other devices, if the person can do something about it.
     func trouble(in project: UUID) -> VersionKeeper.Trouble? { session(of: project)?.document?.keeper.trouble }
 

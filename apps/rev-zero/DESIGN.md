@@ -199,7 +199,10 @@ The [open composer](#2-quiet-until-touched) in the Claude app measures as follow
 
 In Rev0:
 
-- **At rest** it is one row: the screen's own buttons, then a short box with a hint and the microphone. The hint is an invitation: "Ask for a change".
+- **There is one composer** (D251), `AgentBar`, for the projects page, a project, its panels, the room and a thread. A screen gives it a hint and, for a thread, a recipient. Nothing else to write to the assistant in is drawn anywhere, and what is added to its controls is there everywhere.
+- **The hint says what to write there**: "What do you want to make?" on the projects page, "Describe it" in an empty project, "Ask for a change" over a model, "Reply in" with its name in a thread.
+- **At rest** it is one row, 52 points high (`ROW`): the screen's own buttons, as high as the box beside them, then the box with its hint and the microphone. What stands in that place instead, such as a search, is as high.
+- The model and the kernel stand in a row that scrolls, so a long name or one more choice never pushes the microphone and Send away.
 - **Tapped**, it opens to the full width with the words on top and one row of controls below. It closes to the same row, and keeps an unsent draft.
 - A 36-point disc still has a 44-point target.
 - Send appears filled only when there is something to send.
@@ -217,6 +220,7 @@ In Rev0:
 - Touching a part in the model marks its row in the list, and touching the row selects it too. The parts of an assembly each turn beside their name, as the projects do in their list.
 - "Try it" stands over the bar and turns gravity on. Then Again, Stop and Keep take its place, one finger on a part pulls it with the force beside the finger, and one finger anywhere else turns the model. It gives way to "Show whole model", to a question and to an open panel (D335).
 - A tap on a part in the list shows it alone, as large as fits, and "Show whole model" leads back, as does a second tap on the row. While a panel is open that is a small button at its top right. When the panel closes it grows into one with words over the bar, and it shrinks back when a panel opens. The rest fades and nothing jumps. A tap in the model only selects.
+- A tap in the model selects as the finger leaves, and never waits to see if a second one follows. Two taps show the whole model and leave what was selected before.
 - A part that is there several times is one row with its number at the end, as in "Bolt × 8". A tap shows all of them, and the arrow beside the number lists each. A new list of things that repeat does the same.
 - The weight of the whole stands above the parts, and that of each under its name with its material. What is missing from a sum, or assumed, is said in the line below it and in the number itself: "at least 220 g", "about 220 g" (D338).
 - A model written as steps shows its parts above the steps if it has any of them more than once. The heading hides them, so that the steps are never far.

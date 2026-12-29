@@ -409,6 +409,7 @@ if wants phone; then
   views light welcome projects preview sidebar examples examples-held examples-tapped model plain composer photos models effort kernels teams selection quick command away paused offer reply reply-parameters reply-conversation talk talk-working working working-parameters working-conversation working-typing working-waiting follow parameters parts conversation settings settings-usage settings-assistant settings-models settings-account settings-privacy settings-about settings-signatures project-general project-setup project-usage threads-usage threads-usage-list permission credit no-credit refused licences threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved threads-working threads-paused "${downloads[@]}"
   views light settings-notifications
   views light composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft threads-pictures threads-forwarded threads-previous
+  views light threads-writing threads-model
   views light threads-hop threads-started threads-silent threads-gathered threads-lost threads-steps threads-marks threads-search threads-failed threads-stopped threads-unfinished threads-news
   views light threads-left threads-left-chat threads-left-open
   views light questions-open questions-answered questions-opened questions-agent questions-forwarded questions-passed questions-own
@@ -446,6 +447,7 @@ if wants dark; then
   views dark welcome projects preview sidebar examples examples-held model composer photos models effort kernels quick command away paused offer reply talk parameters parts assembly-parts alone conversation settings settings-usage project-setup threads-usage permission credit no-credit teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved "${downloads[@]}"
   views dark settings-notifications
   views dark composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft threads-pictures threads-forwarded threads-previous
+  views dark threads-writing threads-model
   views dark threads-started threads-silent threads-gathered threads-lost threads-steps threads-marks threads-search threads-failed threads-stopped threads-unfinished threads-news
   views dark threads-left-chat
   views dark questions-open questions-answered questions-own
@@ -475,6 +477,7 @@ if wants phone; then
   shape=sideways prefix=sideways-
   views light welcome composer photos parameters sidebar-conversation
   views light composer-pictures threads-status threads-draft threads-pictures
+  views light threads-writing threads-model
   shape= prefix=
 fi
 # Tables, lists and all else that an answer can have in it, also in a session and before all of it is there.
@@ -498,6 +501,7 @@ if wants text; then
   views light settings-notifications
   views light things history-look history-ideas
   views light composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft threads-pictures threads-forwarded threads-previous
+  views light threads-writing threads-model
   views light threads-started threads-silent threads-gathered threads-lost threads-steps threads-marks threads-search threads-failed threads-stopped threads-unfinished threads-news
   views light threads-left-chat
   views light questions-open questions-answered questions-own
@@ -668,6 +672,7 @@ if wants ipad; then
   views light welcome projects examples model composer photos models context
   views light kernels reply-parameters parameters parts conversation settings settings-usage settings-assistant settings-models project-setup threads-usage permission credit "${downloads[@]}" assembly-parts alone-parts room room-parameters sidebar sidebar-conversation teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved threads-working threads-paused
   views light composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft threads-pictures threads-forwarded threads-previous
+  views light threads-writing threads-model
   views light threads-started threads-silent threads-gathered threads-lost threads-steps threads-marks threads-search threads-failed threads-stopped threads-unfinished threads-news
   views light threads-left threads-left-chat threads-left-open
   views light questions-open questions-answered questions-own

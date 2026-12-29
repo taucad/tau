@@ -4,12 +4,14 @@ import SwiftUI
 struct RoundButton: View {
     let title: String
     let symbol: String
+    let side: CGFloat
     var isOn = false
     let action: () -> Void
 
-    init(_ title: String, symbol: String, isOn: Bool = false, action: @escaping () -> Void) {
+    init(_ title: String, symbol: String, side: CGFloat = Theme.target, isOn: Bool = false, action: @escaping () -> Void) {
         self.title = title
         self.symbol = symbol
+        self.side = side
         self.isOn = isOn
         self.action = action
     }
@@ -17,8 +19,8 @@ struct RoundButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .symbol(in: Theme.target, isOn ? .filled : .usual)
-                .frame(width: Theme.target, height: Theme.target)
+                .symbol(in: side, isOn ? .filled : .usual)
+                .frame(width: side, height: side)
                 .contentShape(.circle)
         }
         .buttonStyle(.plain)

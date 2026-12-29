@@ -4,8 +4,9 @@
  */
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
-// oxlint-disable-next-line no-restricted-imports -- this folder is a Lake project, not a package that could name @taucad/formal
-import { leanOutputProblems, leanSourceProblems, unauditedTheorems } from '../../../tools/formal/src/lean.ts';
+// This folder is a Lake project that is checked without an install, so it cannot name @taucad/formal as a package.
+// eslint-disable-next-line @nx/enforce-module-boundaries -- see above
+import { leanOutputProblems, leanSourceProblems, unauditedTheorems } from '../../../tools/formal/src/lean.ts'; // oxlint-disable-line no-restricted-imports -- see above
 
 const allowed = ['propext', 'Quot.sound', 'Classical.choice'];
 const here = import.meta.dirname;

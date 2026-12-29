@@ -1,9 +1,9 @@
 ---
 title: 'Formal Verification Policy'
-description: 'Rules for TLA+ specs, Lean proofs and their TypeScript conformance: spec homes, expected verdicts, the formal runner, trace and log formats, differential tests, pinned toolchains and the drift gate.'
+description: 'What must be formally verified and with which tool (Kani, Lean, TLA+ with TLC), and the rules for specs, proofs and conformance: homes, verdicts, the runner, pinned tools, the drift gate and Rust crates.'
 status: active
 created: '2026-09-25'
-updated: '2026-12-28'
+updated: '2026-12-29'
 related:
   - docs/research/agent-substrate-formal-methods-blueprint.md
   - docs/research/verified-agent-substrate-charter.md
@@ -14,11 +14,46 @@ related:
 
 # Formal Verification Policy
 
-Internal reference for TLA+ specs, Lean proofs, and the conformance checks that tie them to TypeScript. The tool is `@taucad/formal` in `tools/formal`.
+Internal reference for what Tau proves and how: which tool fits which code, and the rules for TLA+ specs, Lean proofs, Kani proofs and the conformance checks that tie them to the code. The runner for TLA+ and Lean is `@taucad/formal` in `tools/formal`.
+
+## What Is Proved
+
+**Everything Tau decides is formally verified.** New or changed logic arrives with its proof in the same pull request. Do not write a unit test in its place.
+
+1. **Separate the decision from the effect.** Write the rule as a pure function, from a state and an event to a new state and what to do. The code around it gathers facts, asks the rule and does what it says.
+2. **Name the property before the code**: what must always hold, what must never happen, what must end.
+3. **Pick the tool by the code**, from the table below.
+4. **For a defect, first state the property it broke** and see the proof fail. Then fix it. The counterexample is the regression check.
+5. **Say what was proved**: the property, the bounds and what was assumed. "Verified" without them is no claim.
+
+| Code                                                                                                               | Prove it with                     | What ties the proof to the code                                                        | Example                                 |
+| ------------------------------------------------------------------------------------------------------------------ | --------------------------------- | -------------------------------------------------------------------------------------- | --------------------------------------- |
+| A rule, parser, byte format or index calculation in Rust, over bounded data                                        | Kani                              | Kani reads the same source that ships                                                  | `libs/git-engine/core/src/proofs.rs`    |
+| A rule over histories, sets or numbers of any size; an algorithm's correctness; a theorem about geometry           | Lean                              | The Rust is generated from the model, or the code is compared with the model's goldens | `libs/git-engine/specs/lean`            |
+| An order of events between processes, devices, workers or retries, with crashes and lost messages                  | TLA+ with TLC                     | Trace replay and the drift gate (rule 12)                                              | `apps/libs/api-billing/specs`           |
+| An XState machine                                                                                                  | TLA+ with TLC                     | Replay of the exported covering suite, [XState policy](xstate-policy.md)               | `packages/camera/specs`                 |
+| A pure decision in TypeScript                                                                                      | Lean                              | Differential test against committed goldens (rule 10)                                  | `apps/libs/chat-ui/specs/lean`          |
+| A decision in Swift                                                                                                | None there: move it to Rust, Kani | The app calls the proved function                                                      | `apps/rev-zero/core` (trunk `rev-zero`) |
+| Numerical work whose result can be checked: a solver, a mesher, a boolean, an optimiser, also in a foreign library | Kani or Lean, on the checker      | Every result passes the proved checker before it is used                               |                                         |
+
+When two fit, prefer the one that reads the code that ships: Kani, then generated code, then a model beside the code.
+
+**Numbers.** Floating-point results are seldom proved equal to the mathematics. Prove what is discrete (topology, indexing, units, termination, what is reused and when). For the rest, have the code return something a small proved checker can judge, such as a residual, an error bound or a closed surface, and refuse a result that fails it. Report the bound with the result.
+
+### What Proofs Do Not Cover
+
+These need a check that runs the real thing. They are not a way around a proof for logic that happens to sit nearby.
+
+- **Conformance**: replay, differential, drift and trace tests, which tie a model to the code.
+- **What others wrote**: a browser, a GPU, an operating system, a database, the network, a CAD kernel. Check against the real one, not a mock, end to end or side by side with an independent implementation.
+- **What people see**: look at it, in the running application or its photographs.
+- **Types and tooling**: type tests, lint-rule cases and the repository's own validators.
+
+Existing tests stay and keep gating. Remove one only in the change whose proof covers what it checked. A coverage threshold is no reason to add a unit test: when logic moves behind a proof, exclude that file from coverage and name the proof beside the exclusion.
 
 ## Rationale
 
-A model is only evidence while it runs against the code it describes. These rules make verdicts data, keep every run bounded and reproducible, and fail a change when code and model move apart. TLA+ describes protocols, Lean core proves pure cores, and conformance tests link both to the machines and logs.
+A model is only evidence while it runs against the code it describes. These rules make verdicts data, keep every run bounded and reproducible, and fail a change when code and model move apart. A unit test shows that one case works; a proof covers every case within its stated bounds, which is what lets agents change code quickly without a person rereading all of it.
 
 ## Rules
 
@@ -142,6 +177,8 @@ Fields a spec reads are strings, booleans or 32-bit integers. Validation reads a
 
 Lean files import `Init` and `Std` only: no Mathlib, Lake, `sorry` or `native_decide`. Axioms stay within `propext`, `Quot.sound` and `Classical.choice`. A counterexample is a `decide` theorem.
 
+State a theorem about geometry over integers or rationals, which `Init` has. One that needs the real numbers needs Mathlib, and so a change to this rule: propose it with its build time in CI, and do not import it quietly.
+
 **Why**: A proof that depends on Mathlib, Lake or `native_decide` either cannot build in CI's pinned core or trusts the compiler instead of the kernel.
 
 ### 10. Differential Tests Compare With Goldens
@@ -188,8 +225,51 @@ Scratch and toolchains go under `node_modules/.cache/formal/`, reports under `ou
 
 **Why**: Anything written at the workspace root fails `validate-workspace-root`, and `out/` and `node_modules/.cache/` are already ignored by Git.
 
+### 14. Kani Proves the Source That Ships
+
+Harnesses sit in the crate (`src/proofs.rs` under `#[cfg(kani)]`) or in a proofs crate that includes the same files with `#[path]`. Never prove a copy.
+
+- Prove an invariant by induction where there is a state: it holds at the start, and every step from any state that satisfies it keeps it. A harness that only replays a fixed sequence is a unit test.
+- `kani::assume` states a precondition the caller guarantees; name who guarantees it. Never narrow an assumption, lower a bound or delete a harness to make a proof pass.
+- Keep unwinding assertions on. Give the bound in the harness's comment, and why larger inputs behave the same or what else covers them.
+- Show that a harness can fail: plant the mistake it guards against once, see it fail, and say so in the pull request. `kani::cover!` shows that its assumptions leave something to check.
+- CI pins `kani-verifier` 0.69.0 and runs `cargo kani -j --output-format=terse` on every pull request that changes the crate.
+
+**Why**: A proof of a copy, or one whose assumptions exclude every state, passes whatever the code does.
+
+### 15. Every Rust Crate States Its Proof
+
+Each `Cargo.toml` has a `proofs.json` beside it, which `pnpm nx run scripts:validate-proofs` checks on every pull request:
+
+| Key         | Meaning                                                                      | What is checked                                                         |
+| ----------- | ---------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `kani`      | Folder where `cargo kani` runs, from the crate                               | It holds harnesses, and a workflow runs `cargo kani` there              |
+| `lean`      | Folder of the Lean model the crate is generated from or compared with        | It has an `expected.json`, so `formal:lean` checks it                   |
+| `open`      | What is not proved yet, and what checks it until then                        | It is not empty                                                         |
+| `none`      | Why there is nothing to prove: a build tool, a harness, a comparison program | It is not empty and stands alone                                        |
+| `unitTests` | How many `#[test]` functions the crate still has; absent means 0             | The crate has exactly that many. Lower it when one goes, never raise it |
+
+A crate may have `kani` or `lean` and also `open`, for the part they do not reach. A new crate starts with `kani` or `lean`, not with `open` alone.
+
+**Why**: The runner finds a TLA+ or Lean folder that nobody checks, but a Rust crate without proofs looks like any other. The file makes the gap visible and stops unit tests from filling it.
+
+CORRECT:
+
+```json
+{ "kani": "." }
+```
+
+INCORRECT:
+
+```text
+{ "open": "Proofs follow later.", "unitTests": 12 }   <- was 9
+```
+
 ## Anti-Patterns
 
+- A unit test for logic a proof could cover, or a proof deferred to a later pull request.
+- A decision left inside a request handler, view or effect, where no tool can reach it.
+- A bug fixed without the property it broke.
 - A spec generated from a machine config.
 - A property checked only in a configuration that violates another property.
 - `native_decide`, `sorry`, or a Lean import beyond `Init` and `Std`.
@@ -199,6 +279,9 @@ Scratch and toolchains go under `node_modules/.cache/formal/`, reports under `ou
 
 ## Summary Checklist
 
+- [ ] New or changed logic is a pure rule with a proof, by the tool the table names, and no unit test stands in for it
+- [ ] The pull request says what was proved, for which bounds and under which assumptions
+- [ ] A new or changed Rust crate passes `pnpm nx run scripts:validate-proofs`
 - [ ] The spec landed before the code, with today's counterexample recorded
 - [ ] Every configuration has an `expected.json` entry with a tier, and every non-pass entry a `kind`
 - [ ] Each violating configuration checks exactly one property

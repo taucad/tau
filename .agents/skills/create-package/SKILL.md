@@ -112,7 +112,7 @@ After running the generator, apply only package-specific changes:
 - Follow `docs/policy/jsdoc-policy.md` for documentation (`@public`, `@param`, `@returns`, `@example`)
 - All exports must have `@public` JSDoc tag
 - Examples must use `typescript` language tag with compilable `import from '@taucad/<name>'`
-- 100% test coverage is the default threshold
+- New logic is proved, not unit tested: [formal verification policy](../../../docs/policy/formal-verification-policy.md). 100% coverage is the default threshold for the rest; exclude a proved file and name its proof beside the exclusion
 
 ## Updating templates
 

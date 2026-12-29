@@ -7,9 +7,9 @@ These rules win over the repository's here.
 ## How work is checked
 
 - **No unit tests, of any kind.** Add no XCTest, Swift Testing, `#[test]`, snapshot suites or a test target.
-- **Whatever needs testing is formally verified.** Write the rule as a pure function from a state and an event to a new state and an effect in `core/src/protocol/`, one file per family. The app runs it. Prove it with Kani in `core/proofs`, which includes the same files.
-- Prove invariants by induction: they hold at the start, and every step from a state that satisfies them keeps them. Never narrow an assumption to make a proof pass, or delete one that fails.
-- TLA+ or Lean in `specs/` is for rules across processes, devices or unbounded sets.
+- **Whatever is decided is formally verified.** Write the rule as a pure function from a state and an event to a new state and an effect in `core/src/protocol/`, one file per family. The app runs it. Prove it with Kani in `core/proofs`, which includes the same files.
+- Prove invariants by induction. Never narrow an assumption to make a proof pass, or delete one that fails.
+- In `specs/`, TLA+ is for rules across processes or devices, Lean for unbounded ones. [Which fits](../../docs/policy/formal-verification-policy.md#what-is-proved).
 - **The owner checks the app by hand before any production push or publication.** Nothing goes to the App Store, or beyond internal TestFlight, without their word for that build.
 - CI proves the rules, builds the app, photographs every screen and runs `App/App/Stress.swift`, which fails if memory grows. Look before calling it done.
 

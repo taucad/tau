@@ -1,0 +1,217 @@
+#usda 1.0
+(
+    defaultPrim = "BallRun"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+# A steel ball rolls down a slope and out on felt, until rolling friction stops it. Beside it, a table turns under a wooden
+# ball, and only the friction of spinning on the spot takes the ball along. How much a surface resists rolling and spinning
+# is in no table, so these are estimates.
+
+def Xform "BallRun" (
+    kind = "assembly"
+)
+{
+    def Scope "Looks"
+    {
+        def Material "Steel" (
+            prepend references = @./surfaces/materials.usda@</Materials/Steel>
+            prepend apiSchemas = ["PhysicsMaterialAPI"]
+        )
+        {
+            float mjc:rollingfriction = 0.6
+        }
+
+        def Material "Birch" (
+            prepend references = @./surfaces/materials.usda@</Materials/Birch>
+            prepend apiSchemas = ["PhysicsMaterialAPI"]
+        )
+        {
+            float mjc:rollingfriction = 0.02
+        }
+
+        def Material "Felt" (
+            prepend apiSchemas = ["PhysicsMaterialAPI"]
+        )
+        {
+            float mjc:rollingfriction = 0.6
+            float physics:density = 0.0000003
+            float physics:dynamicFriction = 0.5
+            float physics:restitution = 0.2
+            token outputs:surface.connect = <Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.05, 0.22, 0.12)
+                float inputs:roughness = 0.95
+                token outputs:surface
+            }
+        }
+
+        def Material "Walnut" (
+            prepend references = @./surfaces/materials.usda@</Materials/Walnut>
+        )
+        {
+        }
+
+        def Material "Oak" (
+            prepend references = @./surfaces/materials.usda@</Materials/Oak>
+            prepend apiSchemas = ["PhysicsMaterialAPI"]
+        )
+        {
+            float mjc:torsionalfriction = 0.1
+        }
+    }
+
+    def Xform "Track" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI"]
+    )
+    {
+        bool physics:kinematicEnabled = 1
+
+        def Xform "Wood" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+            prepend payload = @./track.scad@
+        )
+        {
+            rel material:binding = </BallRun/Looks/Birch>
+        }
+
+        def Xform "Strip" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+            prepend payload = @./felt.scad@
+        )
+        {
+            rel material:binding = </BallRun/Looks/Felt>
+        }
+
+        def Cube "Slope" (
+            prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"]
+        )
+        {
+            uniform token purpose = "guide"
+            rel material:binding = </BallRun/Looks/Birch>
+            double size = 1
+            double3 xformOp:translate = (-84.4033, 0, 22.8209)
+            double3 xformOp:rotateXYZ = (0, 10, 0)
+            float3 xformOp:scale = (170, 34, 8)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+        }
+
+        def Cube "Flat" (
+            prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"]
+        )
+        {
+            uniform token purpose = "guide"
+            rel material:binding = </BallRun/Looks/Felt>
+            double size = 1
+            double3 xformOp:translate = (210, 0, 6)
+            float3 xformOp:scale = (420, 34, 12)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+
+        def Cube "End" (
+            prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"]
+        )
+        {
+            uniform token purpose = "guide"
+            rel material:binding = </BallRun/Looks/Birch>
+            double size = 1
+            double3 xformOp:translate = (422, 0, 13)
+            float3 xformOp:scale = (4, 42, 26)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+    }
+
+    def Xform "Ball" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI", "MaterialBindingAPI"]
+        prepend payload = @./ball.scad@
+    )
+    {
+        rel material:binding = </BallRun/Looks/Steel>
+        double3 xformOp:translate = (-146.332, 0, 45.9257)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        def Sphere "Round" (
+            prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"]
+        )
+        {
+            uniform token purpose = "guide"
+            rel material:binding = </BallRun/Looks/Steel>
+            double radius = 8
+        }
+    }
+
+    def Xform "Foot" (
+        prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"]
+        prepend payload = @./table.scad@
+    )
+    {
+        rel material:binding = </BallRun/Looks/Birch>
+        double3 xformOp:translate = (60, 95, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Xform "Table" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI", "MaterialBindingAPI"]
+        prepend payload = @./disc.scad@
+    )
+    {
+        rel material:binding = </BallRun/Looks/Oak>
+        double3 xformOp:translate = (60, 95, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Xform "Spinner" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI"]
+    )
+    {
+        double3 xformOp:translate = (60, 95, 30)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        def Xform "Dark" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+            prepend payload = @./half.scad@
+        )
+        {
+            rel material:binding = </BallRun/Looks/Walnut>
+            # Stained, and as heavy as the other half.
+            rel material:binding:physics = </BallRun/Looks/Oak>
+        }
+
+        def Xform "Light" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+            prepend payload = @./half.scad@
+        )
+        {
+            rel material:binding = </BallRun/Looks/Oak>
+            double3 xformOp:rotateXYZ = (0, 0, 180)
+            uniform token[] xformOpOrder = ["xformOp:rotateXYZ"]
+        }
+
+        def Sphere "Round" (
+            prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"]
+        )
+        {
+            uniform token purpose = "guide"
+            rel material:binding = </BallRun/Looks/Oak>
+            double radius = 14
+        }
+    }
+
+    def PhysicsRevoluteJoint "Turns" (
+        prepend apiSchemas = ["PhysicsDriveAPI:angular"]
+    )
+    {
+        uniform token physics:axis = "Z"
+        rel physics:body0 = </BallRun/Foot>
+        rel physics:body1 = </BallRun/Table>
+        float drive:angular:physics:damping = 1000000
+        float drive:angular:physics:targetVelocity = 720
+        # Weak, so that it gets going softly.
+        float drive:angular:physics:maxForce = 750
+        uniform token drive:angular:physics:type = "force"
+    }
+}

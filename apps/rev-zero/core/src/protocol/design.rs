@@ -58,6 +58,23 @@ pub fn sticks_to_bed(contact: u32, foot: u32) -> bool {
     contact >= (foot / 20).min(400)
 }
 
+/// Whether a cutter that comes along a way can cut a face. `lean` is the cosine between the way back out and the face's
+/// own direction, so it is below nothing from behind. `is_free` looks whether nothing of the part stands in the way, which takes long.
+/// Along a face, as in a hole, the side of the cutter does it.
+pub fn cutter_comes_to(lean: f64, is_free: impl FnOnce() -> bool) -> bool {
+    lean > -1e-3 && is_free()
+}
+
+/// Whether a place that no cutter comes to is worth a word, in square millimetres. Smaller ones are engraving and noise.
+pub fn unreached_counts(area: f64) -> bool {
+    area >= 30.0
+}
+
+/// Whether a sharp inside corner is, in millimetres. Shorter ones are those of a key's hole in a screw or a nut.
+pub fn sharp_corner_counts(long: f64) -> bool {
+    long >= 3.0
+}
+
 /// How a printer that lays melted plastic fills a part.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(not(kani), derive(uniffi::Record))]

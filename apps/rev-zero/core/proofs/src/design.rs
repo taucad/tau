@@ -70,6 +70,28 @@ fn a_larger_foot_still_sticks() {
     assert!(sticks_to_bed(foot, foot));
 }
 
+/// Nothing is cut from behind or through the part, and turning a face towards the cutter never takes it out of reach.
+#[kani::proof]
+fn a_cutter_comes_from_the_front_and_a_free_way() {
+    let (lean, further, is_free) = (any_length() - any_length(), any_length(), kani::any());
+    kani::assume(lean.is_finite());
+    assert!(is_free || !cutter_comes_to(lean, || is_free));
+    assert!(lean > -0.01 || !cutter_comes_to(lean, || is_free));
+    if cutter_comes_to(lean, || is_free) && further >= lean {
+        assert!(cutter_comes_to(further, || is_free));
+    }
+}
+
+/// Making a hidden place or a sharp corner smaller never brings a new complaint, and what is not there has none.
+#[kani::proof]
+fn less_to_cut_is_never_more_to_say() {
+    let (size, smaller) = (any_length(), any_length());
+    kani::assume(smaller <= size);
+    assert!(unreached_counts(size) || !unreached_counts(smaller));
+    assert!(sharp_corner_counts(size) || !sharp_corner_counts(smaller));
+    assert!(!unreached_counts(0.0) && !sharp_corner_counts(0.0));
+}
+
 /// A finished part never holds more than its shape, and never more than was bought for it. Every one of them is made of
 /// something, unless it is printed without walls.
 #[kani::proof]

@@ -1,15 +1,14 @@
 //! What a machine shop could not cut from a block: places that no straight cutter reaches, inside corners sharper than
 //! a turning cutter leaves them, and sealed hollows. It says nothing about how far a cutter has to reach.
+//!
+//! Nothing here decides: what a cutter comes to and what is worth a word are rules in `protocol::design`.
 
 use std::collections::HashMap;
 
 use crate::inspect::{Body, Point, Surface};
+use crate::protocol::{cutter_comes_to, sharp_corner_counts, unreached_counts};
 use crate::rays::Rays;
 
-/// Smaller places are not worth a word.
-const LEAST_AREA: f64 = 30.0;
-/// Shorter corners are those of a key's hole in a screw or a nut.
-const LEAST_CORNER: f64 = 3.0;
 /// How far from the surface a look at it starts, so that it does not begin inside.
 const OFF: f64 = 0.02;
 /// Faces that meet at less than this are one curved face in the drawing: the cosine of 32 degrees.
@@ -149,7 +148,7 @@ pub(crate) fn troubles(
             let Some((n, _)) = normals[*t].filter(|_| judged[body]) else { return false };
             let [a, b, c] = mesh.tris[*t].map(|v| mesh.verts[v as usize]);
             let from = on(std::array::from_fn(|axis| (a[axis] + b[axis] + c[axis]) / 3.0), n, OFF);
-            !is_free(body, from, n) && !ways(body).any(|way| dot(n, way) > -1e-3 && is_free(body, from, way))
+            !is_free(body, from, n) && !ways(body).any(|way| cutter_comes_to(dot(n, way), || is_free(body, from, way)))
         })
         .collect();
 
@@ -178,13 +177,13 @@ pub(crate) fn troubles(
 
     // Inside corners that only a cutter standing along them would come to, and that is round.
     let mut sharp: HashMap<usize, (usize, Spot)> = HashMap::new();
-    for edge in inside.iter().filter(|edge| edge.long >= LEAST_CORNER) {
+    for edge in inside.iter().filter(|edge| sharp_corner_counts(edge.long)) {
         let body = body_of(edge.faces[0]);
         let [Some((n, _)), Some((m, _))] = edge.faces.map(|t| normals[t]) else { continue };
         let middle = on(edge.ends[0], edge.along, edge.long / 2.0);
         let from = on(on(middle, n, OFF), m, OFF);
         let cuts = |way: Point| {
-            dot(n, way) > -1e-3 && dot(m, way) > -1e-3 && dot(edge.along, way).abs() < 0.9 && is_free(body, from, way)
+            dot(edge.along, way).abs() < 0.9 && cutter_comes_to(dot(n, way).min(dot(m, way)), || is_free(body, from, way))
         };
         let between = unit(on(n, m, 1.0)).map(|(way, _)| way);
         if [n, m].into_iter().chain(between).any(cuts) || ways(body).any(cuts) {
@@ -200,7 +199,7 @@ pub(crate) fn troubles(
     }
 
     let mut troubles: Vec<(usize, f64, String)> = Vec::new();
-    for spot in unreached.into_values().filter(|spot| spot.amount >= LEAST_AREA) {
+    for spot in unreached.into_values().filter(|spot| unreached_counts(spot.amount)) {
         let text = format!(
             "has a place of {:.0} mm² that no straight cutter reaches from outside, {}. Open it to one side, make it in two \
              parts, or leave it if it is turned, or cut with a thread or slot cutter.",

@@ -1,5 +1,6 @@
 //! Whether anything stands in the way from a point. A tree of boxes around the triangles, so that a model with a hundred
-//! thousand of them can be looked at from every one.
+//! thousand of them can be looked at from every one. Nothing here decides: it says what is in the way, and
+//! `protocol::design` what follows from that.
 
 use crate::inspect::{Point, Surface};
 

@@ -1907,6 +1907,7 @@ dependencies = [
  "openrscad-syntax",
  "openusd",
  "openusd-schemas",
+ "rev-zero-physics",
  "rev-zero-replicad",
  "rustix",
  "serde_json",
@@ -1917,6 +1918,13 @@ dependencies = [
  "tau-git-signing",
  "thiserror",
  "uniffi",
+]
+
+[[package]]
+name = "rev-zero-physics"
+version = "0.1.0"
+dependencies = [
+ "cc",
 ]
 
 [[package]]

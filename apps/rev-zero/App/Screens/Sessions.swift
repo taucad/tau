@@ -163,7 +163,7 @@ struct SessionPage: View {
             VStack(spacing: 8) {
                 // Beside the model the assistant's own bar says it.
                 if !isPanelBeside, let problem = app.agent.problem {
-                    AgentNote(content: .init(text: problem, isProblem: true), dismiss: app.agent.dismiss)
+                    AgentNote(content: app.agent.wasLeftOpen ? .init(text: "Paused", isProblem: false, whole: problem) : .init(text: problem, isProblem: true), dismiss: app.agent.dismiss)
                         .background(Theme.card, in: .rect(cornerRadius: Theme.target / 2))
                 }
                 if app.agent.isPaused {
@@ -212,6 +212,7 @@ struct SessionPage: View {
     /// Who said that it is done with.
     private var resolver: String? {
         guard session.role == .thread, let aside = session.aside, aside.isResolved else { return nil }
+        if aside.isByTime == true { return "Nobody used this \(team.word.one) for a week, so it was resolved" }
         return aside.isByPerson == true ? "You resolved this \(team.word.one)" : "\(starter) resolved this \(team.word.one)"
     }
 

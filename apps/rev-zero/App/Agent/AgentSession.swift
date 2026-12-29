@@ -46,6 +46,8 @@ final class AgentSession {
     private(set) var recipients: [String] = []
     /// True when `problem` is that the request ended while the person was in another app.
     private(set) var canGoOn = false
+    /// The work that was left open stands still until the person lets it go on, or writes something else.
+    var waitsToGoOn: Bool { wasLeftOpen && canGoOn && !isWorking && !isPaused }
     /// How the device would make what this request asks for. `either` when it is no new model, or is not clear.
     private(set) var making = Making.either
 
@@ -597,6 +599,7 @@ final class AgentSession {
 
     private func start(_ request: Request) {
         guard !isWorking, !isPaused else { return }
+        if let id = self.document?.id { app.notices.goesOn(id) }
         // Before anything else reads it, on the device or outside.
         if let refusal = Refusals.reason(for: request.words) {
             dismiss()
@@ -1374,6 +1377,7 @@ final class AgentSession {
         }
         var blocks: [JSONValue] = screen.map { [["type": "text", "text": .string($0)]] } ?? []
         if let titles = team?.memoryTitles { blocks.append(titles) }
+        if let earlier = self.document.flatMap({ member.recollection.words(in: $0) }) { blocks.append(["type": "text", "text": .string(earlier)]) }
         // It has not seen their numbers before: earlier turns are only what was said.
         if let sessions = team?.roster(for: member) { blocks.append(["type": "text", "text": .string(sessions)]) }
         return (turns(of: chat, toTau: true), blocks, screen != nil)
@@ -1383,6 +1387,7 @@ final class AgentSession {
     func ask(
         for member: TeamMember, in topology: Topology, onText: @escaping @MainActor @Sendable (String) -> Void
     ) async throws -> Reply {
+        if let id = self.document?.id { app.notices.goesOn(id) }
         away.begin(for: self) { [weak self] in await self?.cutShort() }
         #if DEBUG
         if member.role == .coordinator { try await Demo.linger(onText) }

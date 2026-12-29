@@ -1,0 +1,42 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+# A bar on a hinge in the wall, let go from level: a pendulum.
+# Its end is 200 mm from the axis, and at the bottom its speed is that of a rod: sqrt(3 g / l).
+
+def Xform "World"
+{
+    def Material "Steel" (
+        prepend apiSchemas = ["PhysicsMaterialAPI"]
+    )
+    {
+        float physics:density = 0.00000785
+        float physics:dynamicFriction = 0.4
+        float physics:restitution = 0.5
+    }
+
+    def Cube "Bar" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsCollisionAPI", "MaterialBindingAPI"]
+    )
+    {
+        uniform token purpose = "guide"
+        rel material:binding = </World/Steel>
+        double size = 1
+        double3 xformOp:translate = (100, 0, 0)
+        float3 xformOp:scale = (200, 10, 10)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def PhysicsRevoluteJoint "Hinge"
+    {
+        rel physics:body1 = </World/Bar>
+        uniform token physics:axis = "Y"
+        point3f physics:localPos1 = (-0.5, 0, 0)
+        float physics:lowerLimit = -200
+        float physics:upperLimit = 200
+    }
+}

@@ -207,7 +207,7 @@ In Rev0:
 
 ### Panels
 
-- The button that opens a panel closes it, and shows that it is on. The one for the conversation stays while the assistant works or talks, because the conversation covers the model. The one for the parameters stays then too, and beside an answer or a problem nobody has read yet: they are for the hands, whatever the assistant is doing.
+- The button that opens a panel closes it, and shows that it is on. All of them stay while the assistant works or talks. Those for the parameters and the parts stay beside an answer or a problem nobody has read yet too: they are for the hands, whatever the assistant is doing. The answer is itself a way into the conversation.
 - Going from one panel to another is one tap.
 - On an upright phone a panel covers the lower half and the model stays usable above it. Where the window is wide enough, as on an iPad and on a phone on its side, it stands beside the model.
 - What changes in a panel changes in the model at the same moment, and in the room.

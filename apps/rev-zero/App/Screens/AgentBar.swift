@@ -14,32 +14,19 @@ struct AgentBar: View {
         let symbol: String
         /// What it opens is open. Another tap closes it.
         var isOn = false
-        var stays = Stay.atRest
+        /// Beside an answer or a problem as well, which can stand there unread for as long as the project is open.
+        var staysBesideNote = false
         let run: () -> Void
         var id: String { title }
-    }
-
-    /// How long a button keeps its place on the row while the card is closed.
-    enum Stay {
-        case atRest
-        /// While the assistant works or talks too.
-        case atWork
-        /// Beside an answer or a problem as well, which can stand there unread for as long as the project is open.
-        case always
     }
 
     /// What there is to open about a model.
     static func panels(of app: AppModel) -> [Action] {
         // One in the place of another, or the box to write in would have no room.
         Panel.allCases.filter { $0 != (app.panel == .history ? .parts : .history) }.map { panel in
-            // The conversation covers the model, so work, which can take minutes, needs a way in and out of it. An answer
-            // is a way in by itself. The parameters are for the hands, whatever the assistant is doing.
-            let stays: Stay = switch panel {
-            case .parameters: .always
-            case .conversation: .atWork
-            case .parts, .history: .atRest
-            }
-            return Action(title: panel.title, symbol: panel.symbol, isOn: app.panel == panel, stays: stays) { app.toggle(panel) }
+            // The parameters and the parts are for the hands, whatever the assistant is doing. An answer is a way into the
+            // conversation by itself.
+            Action(title: panel.title, symbol: panel.symbol, isOn: app.panel == panel, staysBesideNote: panel != .conversation) { app.toggle(panel) }
         }
     }
 
@@ -231,10 +218,10 @@ struct AgentBar: View {
 
     /// The screen's own buttons that the row has room for now.
     private var buttons: [Action] {
-        if app.conversation.isOn || (app.agent.isWorking && app.dictation.phase == .idle && !isOpen) { return actions.filter { $0.stays != .atRest } }
+        if app.conversation.isOn || (app.agent.isWorking && app.dictation.phase == .idle && !isOpen) { return actions }
         if isOpen || isBusy { return [] }
         // What is open can always be closed.
-        return note == nil ? actions : actions.filter { $0.isOn || $0.stays == .always }
+        return note == nil ? actions : actions.filter { $0.isOn || $0.staysBesideNote }
     }
 
     /// The conversation says what is being done, so the bar only invites to add to it.
@@ -749,6 +736,7 @@ struct AgentNote: View {
     let content: Content
     let dismiss: () -> Void
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var textSize
     @State private var isWhole = false
     @State private var isSigningIn = false
     @State private var isAddingCredit = false
@@ -758,11 +746,15 @@ struct AgentNote: View {
             if content.isProblem {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .warningSign(beside: .detail).padding(.trailing, 8)
+                    // In large text it would take the room of the words.
+                    .dynamicTypeSize(...DynamicTypeSize.xxLarge)
                     .accessibilityLabel("Problem")
             }
             Text(LocalizedStringKey(content.text.replacing(/\s*\n\s*/, with: " ")))
                 .styled(.choice)
                 .lineLimit(2)
+                // Beside two buttons and one of its own there is no room for a long word in large text.
+                .minimumScaleFactor(textSize.isAccessibilitySize ? 0.7 : 1)
                 .padding(.vertical, 4)
                 .frame(maxWidth: .infinity, minHeight: Theme.target, alignment: .leading)
                 .contentShape(.rect)
@@ -777,6 +769,8 @@ struct AgentNote: View {
                 .buttonBorderShape(.capsule)
                 .padding(.leading, 8)
                 .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+                // On one line, unless larger text beside it needs the room.
+                .layoutPriority(textSize <= .large ? 1 : 0)
             Button(action: dismiss) { Chip(symbol: "xmark", isQuiet: true) }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Dismiss")

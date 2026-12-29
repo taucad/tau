@@ -290,7 +290,7 @@ In Rev0:
 - Everything that can be done to a message is under a long hold on it (D215), which lifts the bubble as it is. What the person sent offers Copy. A message that waits offers Send now, Edit and Copy, and its paleness alone says that it waits. There are no buttons, rows or explanations under messages, except where the work cannot go on without the person.
 - A new reply does not pull someone away from what they are reading. A round button with an arrow takes them down.
 - In the project's own conversation, once sessions share the work, only the person and the assistant speak. Everything the app adds is a sign: a mark, a name, a count or a clock, never a sentence (`line_form`, D247). A tap or VoiceOver says the rest.
-- What sessions wrote to each other is one grey line, however many messages there were. In a session it says from whom and to whom, and what the project's own assistant sent is "From coordinator (Desk tidy)", with the project's name. In the project's own conversation it is only the name of the one, or the count: "4 threads". A tap opens them in a drawer: which way each went, when, and its first lines.
+- What sessions wrote to each other is one grey line, however many messages there were. In a session it says from whom and to whom, and what the project's own assistant sent is "From coordinator (Desk tidy)", with the project's name. In the project's own conversation it is only the name of the one, or the count: "4 threads", on an arc down from the message that sent them, the other way round than the arc over an answer. A tap opens them in a drawer: which way each went, when, and its first lines.
 - Long words show their first lines, the last one fading, with "Show more". Never fold what would only hide a line.
 - The agents beside the assistant are threads when the team is Threads, and sessions when it is Workers. `TeamWord` has the word, and no screen writes it by itself. This guide says session for both.
 - No turn ends without words for the person (`closing.rs`). A model that says nothing is asked once more, and then the app says what was done.
@@ -336,7 +336,7 @@ The app's own lines between messages have a form that depends on whose conversat
 
 | Line                   | The project's own, with sessions at work | A session, or an assistant that works alone |
 | ---------------------- | ---------------------------------------- | ------------------------------------------- |
-| What sessions wrote    | "Lid" or "4 threads"                     | "3 messages from 2 threads, sent to Lid"    |
+| What sessions wrote    | "Lid" or "4 threads", on an arc          | "3 messages from 2 threads, sent to Lid"    |
 | What goes on now       | The system's wheel and the time          | The same, with "Rounding the edges"         |
 | What was done          | Not there. Under Show steps              | "Worked for 8s, 3 steps"                    |
 | Where a session stands | Not there                                | "Desk tidy › Lid"                           |

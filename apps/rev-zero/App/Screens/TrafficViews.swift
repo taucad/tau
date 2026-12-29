@@ -92,6 +92,8 @@ private struct ArcLine: View {
     /// The one at the message, and the one where the line ends.
     var isNearest = true
     var isFurthest = true
+    /// Something did not arrive.
+    var hasWarning = false
 
     /// Above and below a single name, in the part of the line that touches the message.
     private var usual: CGFloat { (Theme.talk.sessionsNear - Theme.talk.sessionsWords) / 2 }
@@ -101,10 +103,13 @@ private struct ArcLine: View {
     private var far: CGFloat { isFurthest ? usual + Theme.talk.sessionsFar : Theme.talk.sessionsBetween / 2 }
 
     var body: some View {
-        Text(words)
-            .multilineTextAlignment(isPersons ? .trailing : .leading)
-            .fixedSize(horizontal: false, vertical: true)
-            .styled(.words, .back)
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            if hasWarning { Image(systemName: "exclamationmark.triangle").warningSign(beside: .detail).accessibilityHidden(true) }
+            Text(words)
+                .multilineTextAlignment(isPersons ? .trailing : .leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .styled(.words, .back)
+        }
             // The name of a session, as in the list of them.
             .surface(.rows)
             .padding(isPersons ? .trailing : .leading, Theme.talk.arcWords)
@@ -159,6 +164,32 @@ private struct Arc: Shape {
     }
 }
 
+private extension AppModel {
+    /// The messages that one line or arc stands for.
+    func show(_ passed: [Passed]) {
+        // An answer that went to one other stands above. There is nothing more to show than the way there.
+        if passed.count == 1, passed[0].text.isEmpty { open(number: passed[0].other) } else { drawer = .messages(passed) }
+    }
+}
+
+/// The sessions that a message wrote to, on an arc down from it: the other way round than those an answer rests on. A tap
+/// shows the messages, and VoiceOver hears the whole of it.
+struct SentRow: View {
+    let team: Team
+    let passed: [Passed]
+    let isPersons: Bool
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        Button { app.show(passed) } label: {
+            ArcLine(words: passed.sign(in: team), side: .below, isPersons: isPersons, hasWarning: passed.contains { $0.kind == .lost })
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(passed.summary(in: team, main: app.document?.about.name))
+        .accessibilityHint(passed.count == 1 && passed[0].text.isEmpty ? "Opens the \(team.word.one)" : "Shows the messages")
+    }
+}
+
 /// What passed between this session and others, in one quiet line. A tap shows the messages. Where sessions share the work of
 /// the project it only names or counts them, and VoiceOver hears the rest.
 struct MessagesLine: View {
@@ -169,8 +200,7 @@ struct MessagesLine: View {
 
     var body: some View {
         Button {
-            // An answer that went to one other stands above. There is nothing more to show than the way there.
-            if passed.count == 1, passed[0].text.isEmpty { app.open(number: passed[0].other) } else { app.drawer = .messages(passed) }
+            app.show(passed)
         } label: {
             HStack(spacing: 6) {
                 if passed.contains(where: { $0.kind == .lost }) {

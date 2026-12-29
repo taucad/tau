@@ -6,7 +6,7 @@ import SwiftUI
 ///
 /// It is one view everywhere, so asking works the same on the project list, over the parameters, in the room and in a
 /// thread, which is a `recipient` (D251). Whatever is added to the card is there in all of them. At rest it is one short row, which it can share with the screen's own buttons. A tap opens it to a card over the whole
-/// width, with the words on top and one row below them: add pictures or pick the kernel, the model, talk and send.
+/// width, with the words on top and one row below them: add pictures or pick the kernel, the model, what it is designed for, talk and send.
 struct AgentBar: View {
     /// A button of the screen's own, on the same row while the bar is at rest.
     struct Action: Identifiable {
@@ -433,6 +433,8 @@ struct AgentBar: View {
                 HStack(spacing: 0) {
                     pill(ModelScope(app: app, project: app.document?.id, recipient: recipient).title, label: "Model", opens: .model)
                         .popover(isPresented: modelsAsCard) { models.environment(\.isCard, true).frame(width: CGFloat(modelCard.width), height: CGFloat(modelCard.height)) } // NATIVE
+                    // Always there, because it decides more about a model than anything else that is picked here.
+                    pill(app.design.title, label: "Design for", opens: .design)
                     // Automatic goes without saying.
                     if app.kernel != .auto { pill(app.kernel.title, label: "Kernel", opens: .kernel) }
                 }
@@ -494,6 +496,11 @@ struct AgentBar: View {
             Button("Photos", systemImage: "photo", action: openPhotos).disabled(room == 0)
             Button("Files", systemImage: "doc") { source = .files }.disabled(room == 0)
             Divider()
+            Button { chooser = .design } label: {
+                Text("Design for")
+                Text(app.design.title)
+                Image(systemName: app.design.symbol)
+            }
             Button { chooser = .kernel } label: {
                 Text("Kernel")
                 Text(app.kernel.title)
@@ -510,6 +517,7 @@ struct AgentBar: View {
         .menuOrder(.fixed)
         // With Button Shapes on, the system puts a grey shape of its own behind a menu that has no style.
         .buttonStyle(.plain)
+        .popover(isPresented: isShowing(.design)) { DesignChooser(done: closeChooser).environment(app) }
         .popover(isPresented: isShowing(.kernel)) { KernelChooser(done: closeChooser).environment(app) }
         .popover(isPresented: isShowing(.team)) { TeamChooser(done: closeChooser).environment(app) }
         .accessibilityLabel("Add pictures and choose how it works")

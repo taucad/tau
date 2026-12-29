@@ -143,6 +143,7 @@ struct MacProject: View {
     private var formats: [(title: String, kind: ExportFormat)] {
         [("For 3D printing (3MF)", .threeMf), ("For most other apps (STL)", .stl)]
             + (document.about.isExact ? [("For other CAD programs (STEP)", .step)] : [])
+            + (document.hasFlatPattern ? [("For a sheet metal workshop (DXF)", .dxf)] : [])
             + [("For Apple’s viewers and AR (USDZ)", .usdz), ("For drawing and animation (OBJ)", .obj)]
     }
 

@@ -2,7 +2,7 @@ import RevZeroCore
 import SwiftUI
 
 /// Something the composer can open a list of.
-enum Chooser { case model, kernel, team }
+enum Chooser { case model, design, kernel, team }
 
 /// Whom a model is chosen for: every project, one project, or one thread in it.
 struct ModelScope {
@@ -247,6 +247,39 @@ private struct LeavesSheet: ViewModifier {
 
     func body(content: Content) -> some View {
         if ThisDevice.isMac, isCard { content } else { content.closes(done) }
+    }
+}
+
+/// What models are designed for: of the open project, or of every new one.
+struct DesignChooser: View {
+    let done: () -> Void
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        ChoiceList {
+            ChoiceHeader(app.document == nil ? "Design new models for" : "Design this project for")
+            DesignRows(done: done)
+            if let document = app.document, !document.isEmpty {
+                Text("The model stays as it is until your next request.")
+                    .styled(.detail)
+                    .padding(.horizontal, Theme.pad).padding(.vertical, 8)
+            }
+        }
+    }
+}
+
+private struct DesignRows: View {
+    let done: () -> Void
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        ForEach(DesignGoal.allCases) { design in
+            ChoiceRow(title: design.title, detail: design.detail, symbol: design.symbol, isOn: design == app.design) {
+                app.design = design
+                done()
+            }
+            .listRowInsets(EdgeInsets())
+        }
     }
 }
 

@@ -45,6 +45,7 @@ mod names;
 mod openrscad;
 mod outline;
 mod parts;
+mod printing;
 mod protocol;
 mod reads;
 #[cfg(feature = "replicad")]

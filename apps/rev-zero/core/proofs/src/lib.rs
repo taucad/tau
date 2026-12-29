@@ -51,6 +51,7 @@ mod command;
 mod context;
 mod credit;
 mod cubes_proofs;
+mod design;
 mod dictate;
 mod follow;
 mod gather;

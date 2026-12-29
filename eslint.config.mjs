@@ -672,6 +672,7 @@ const config = [
       '**/vite.config.{js,ts,mjs,mts,cjs,cts}.timestamp*',
       // Models that Rev0 opens. Replicad is inside that app and not a package here.
       'apps/rev-zero/content/**',
+      'apps/rev-zero/core/workshop/**',
       'node_modules',
       '.nx/cache',
       '.nx/workspace-data',

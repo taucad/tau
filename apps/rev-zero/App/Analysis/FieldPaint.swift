@@ -97,10 +97,12 @@ nonisolated final class FieldPaint: Sendable {
         func units(_ millimetres: Float) -> UInt32 { UInt32(clamping: Int(min(Double(millimetres) * 1e5, 4e9))) }
         enlarged = bendEnlarged(moves: units(farthest), size: units(size))
         inside = field.inside.flatMap { Self.texture($0, legend: legend, device) }
-        worst = finding.flatMap { finding in
-            guard let at = finding.at else { return nil }
-            return Self.nearest(to: at, on: scene, parts: parts).map { Spot(value: finding.value, point: $0.point, move: $0.move) } ?? Spot(value: finding.value, point: at)
+        guard let finding, let at = finding.at else {
+            worst = nil
+            return
         }
+        let near = Self.nearest(to: at, on: scene, parts: parts)
+        worst = Spot(value: finding.value, point: near?.point ?? at, move: near?.move ?? .zero)
     }
 
     @concurrent static func make(

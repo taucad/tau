@@ -1,6 +1,6 @@
 # Decisions: seeing what an analysis found
 
-A check asks how a model does under load, heat or flow, and shows the answer on the model. The app's half is `App/Analysis/`, its drawing is in `App/Viewer/`, and its rules are `check.rs`, `legend.rs`, `limits.rs` and `fine.rs` in `core/src/protocol/`, with their proofs. The engines are not in the app yet. Until one is, `CheckDesk.makeSource` is empty and nobody is offered a check. The views for CI show three results of the engine that was tried for the charter.
+A check asks how a model does under load, heat or flow, and shows the answer on the model. The app's half is `App/Analysis/`, its drawing is in `App/Viewer/`, and its rules are `check.rs`, `check_look.rs`, `check_row.rs`, `legend.rs`, `limits.rs` and `fine.rs` in `core/src/protocol/`, with their proofs. The engines are not in the app yet. Until one is, `CheckDesk.makeSource` is empty and nobody is offered a check. The views for CI show three results of the engine that was tried for the charter.
 
 ## D373: "Check it" stands beside "Try it", and a result belongs to one drawing
 
@@ -22,7 +22,7 @@ A flat face has only its corners, and colours between two far corners would be w
 
 Most parts bend by less than anybody can see. The app draws it 1, 2, 5, 10, 20, 50 and so on times as far: the most with which nothing moves by more than a tenth of the model's size. The scale says "Bending drawn 200×", and a tap there shows it as it is.
 
-A cut shows the values inside, from three sides, and is moved with a slider. The model is not bent there, because the face of a cut would not bend with it. What flows round a model can only be seen in a cut, so one is there from the start.
+A cut shows the values inside, from three sides, and is moved with a slider. The model is not bent there, because the face of a cut would not bend with it. What flows round a model can only be seen in a cut, so one is there from the start. `check_look.rs` proves that it stays, that a cut never leaves the model, and that a model that is cut open is not drawn bent.
 
 ## D376: A limit is kept, broken, or too close to say
 
@@ -34,4 +34,4 @@ The app never says that something is safe. Under the results it says that they a
 
 Results opens with a row of pictures: every field on the model first, then cuts, at most eight. `a_row_shows_every_result_it_has_room_for` proves that no field is left out while there is room. A tap opens the app's slideshow, where they can be swiped through, shared and drawn on for the next message.
 
-Each picture can be read alone. It has what was asked, the scale with its unit, how many times larger bending is drawn, and the worst spot with its value. It is taken from the first corner from which that spot can be seen, and a cut goes through it. Pictures are always light, because they are shared and printed. They are drawn when somebody first opens the results, and are gone with the result.
+Each picture can be read alone. It has what was asked, the scale with its unit, how many times larger bending is drawn, and the worst spot with its value. It is taken from the first corner from which that spot can be seen, and a cut goes through it. Pictures are always light, because they are shared and printed. They are drawn when somebody first opens the results, and are gone with the result. In the row stands only the model with the field's name under it, because the scale could not be read that small. A picture that fails is drawn again, and if that does not help, the app says so instead of leaving it out.

@@ -1,11 +1,10 @@
 //! Reads a world's text before MuJoCo does, and refuses what would read the disk, fill the memory or never end.
 
+use crate::rules::{Said, Size, times};
 use crate::{Mjcf, Refusal};
 
 const TEXT: usize = 64 << 20;
-/// What one part may be made of, with every repetition of it.
-const PIECES: f64 = 200_000.0;
-const ROUNDS: f64 = 10_000.0;
+const ROUNDS: u64 = 10_000;
 /// The parts that may name a file.
 const FILED: [&str; 5] = ["mesh", "flexcomp", "hfield", "texture", "skin"];
 
@@ -17,7 +16,7 @@ pub fn check(world: &Mjcf) -> Result<(), Refusal> {
     if world.text.contains('\0') || world.files.iter().any(|(name, _)| name.contains('\0') || name.is_empty()) {
         return refuse("It has a name or a text that cannot be read".to_owned());
     }
-    let (mut most, mut repeats) = (1.0_f64, 1.0_f64);
+    let mut size = Size::START;
     let mut rest = world.text.as_str();
     while let Some(start) = rest.find('<') {
         rest = &rest[start + 1..];
@@ -41,27 +40,26 @@ pub fn check(world: &Mjcf) -> Result<(), Refusal> {
             } else if name.ends_with("dir") && matches!(tag, "compiler") {
                 return refuse("It names a folder".to_owned());
             } else if name.ends_with("count") {
-                let count = value.split_ascii_whitespace().map(number).product::<f64>().max(1.0);
-                if tag == "replicate" { repeats *= count } else { most = most.max(count) }
+                let count = value.split_ascii_whitespace().map(number).fold(1, times);
+                size = size.with(if tag == "replicate" { Said::Repeat(count) } else { Said::Pieces(count) });
             } else if matches!(name, "nrow" | "ncol") || (tag == "texture" && matches!(name, "width" | "height")) {
-                // Two of them make an area.
-                most = most.max(number(value) * number(value) / 16.0);
+                size = size.with(Said::Side(number(value)));
             } else if name.ends_with("iterations") || name.starts_with("nuser") || name == "nkey" {
                 if number(value) > ROUNDS {
                     return refuse(format!("“{name}” is too large"));
                 }
             }
         }
-        if most * repeats > PIECES {
+        if !size.fits() {
             return refuse("It has too many pieces to try".to_owned());
         }
     }
     Ok(())
 }
 
-/// What is not a number counts as too large.
-fn number(text: &str) -> f64 {
-    text.trim().parse::<f64>().map_or(f64::INFINITY, |value| if value.is_nan() { f64::INFINITY } else { value.abs() })
+/// A size, rounded up and without its sign. What is not a number counts as too large.
+fn number(text: &str) -> u64 {
+    text.trim().parse::<f64>().ok().filter(|value| !value.is_nan()).map_or(u64::MAX, |value| value.abs().ceil() as u64)
 }
 
 type Tag<'a> = (&'a str, Vec<(&'a str, &'a str)>, &'a str);

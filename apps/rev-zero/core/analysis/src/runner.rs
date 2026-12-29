@@ -335,7 +335,9 @@ impl Cubes<'_> {
                     tasks.push((cube as usize..end as usize, foot, &mut own[skip..]));
                 }
             }
-            tasks.into_par_iter().for_each(|(cubes, foot, own)| {
+            // Layers of a few cubes go together: handing one out costs more than it.
+            let together = (1024 * tasks.len() / self.corners.len().max(1)).max(1);
+            tasks.into_par_iter().with_min_len(together).for_each(|(cubes, foot, own)| {
                 for i in cubes {
                     let corners = self.corners[i].map(|n| n as usize * D);
                     let full = T::from(self.full[i]);

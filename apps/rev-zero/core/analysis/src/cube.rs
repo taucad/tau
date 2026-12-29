@@ -25,40 +25,74 @@ pub fn strain(slope: [f64; 3], axis: usize) -> [f64; 6] {
     }
 }
 
+/// How many ways a cube has to change its shape: three for each corner, and the inner ones.
+const ALL: usize = 33;
+
+/// The strain at a place for each way.
+fn strains(p: [f64; 3]) -> [[f64; 6]; ALL] {
+    std::array::from_fn(|i| {
+        if i < 24 {
+            strain(slope(i / 3, p), i % 3)
+        } else {
+            let mode = (i - 24) / 3;
+            strain(std::array::from_fn(|x| if x == mode { -4.0 * p[x] } else { 0.0 }), i % 3)
+        }
+    })
+}
+
+/// Works the inner ways out and leaves rows for the corners' 24 alone. A row may go on past `ALL` with what acts.
+fn without_inner<const N: usize>(k: &mut [[f64; N]]) {
+    for q in (24..ALL).rev() {
+        let pivot = k[q];
+        for row in k.iter_mut().take(q) {
+            let f = row[q] / pivot[q];
+            for (v, p) in row.iter_mut().zip(&pivot) {
+                *v -= f * p;
+            }
+        }
+    }
+}
+
 /// Stiffness against bending and pulling, 24 by 24, for `stiffness` in the order of [`strain`].
 ///
 /// Three inner modes for each direction (Wilson and Taylor) are worked out and removed again. Without them a cube
 /// cannot bend, and a wall one cube thick comes out a third too stiff.
 pub fn solid(stiffness: &[[f64; 6]; 6]) -> Vec<f64> {
-    const ALL: usize = 33;
-    let mut k = vec![[0.0; ALL]; ALL];
+    let mut k = with_warmth(stiffness, &[0.0; 6]);
+    without_inner(&mut k);
+    // Rounding leaves it a hair off its mirror image.
+    (0..24 * 24).map(|i| 0.5 * (k[i / 24][i % 24] + k[i % 24][i / 24])).collect()
+}
+
+/// What pushes on the 24 values of the corners for each corner that is 1 K warmer, 24 by 8. `growth` is the strain for
+/// each kelvin. The inner modes are in it, so a wall one cube thick bends when one side of it is warmer.
+pub fn warmth(stiffness: &[[f64; 6]; 6], growth: &[f64; 6]) -> Vec<f64> {
+    let mut k = with_warmth(stiffness, growth);
+    without_inner(&mut k);
+    (0..24 * 8).map(|i| k[i / 8][ALL + i % 8]).collect()
+}
+
+/// The stiffness of all ways, and in the last eight columns what warmth at each corner does.
+fn with_warmth(stiffness: &[[f64; 6]; 6], growth: &[f64; 6]) -> Vec<[f64; ALL + 8]> {
+    let mut k = vec![[0.0; ALL + 8]; ALL];
+    let grown = times(stiffness, growth);
     for p in points() {
-        let strains: [[f64; 6]; ALL] = std::array::from_fn(|i| {
-            if i < 24 {
-                strain(slope(i / 3, p), i % 3)
-            } else {
-                let mode = (i - 24) / 3;
-                strain(std::array::from_fn(|x| if x == mode { -4.0 * p[x] } else { 0.0 }), i % 3)
-            }
-        });
+        let strains = strains(p);
         let stresses = strains.map(|e| times(stiffness, &e));
+        let share: [f64; 8] = std::array::from_fn(|c| {
+            let step = rules::corner(c);
+            (0..3).map(|x| 0.5 * (1.0 + if step[x] == 1 { p[x] } else { -p[x] })).product()
+        });
         for (row, e) in k.iter_mut().zip(&strains) {
             for (v, s) in row.iter_mut().zip(&stresses) {
                 *v += dot(e, s) / 8.0;
             }
-        }
-    }
-    for q in (24..ALL).rev() {
-        let pivot = k[q];
-        for row in k.iter_mut().take(q) {
-            let f = row[q] / pivot[q];
-            for (v, p) in row.iter_mut().zip(&pivot).take(q) {
-                *v -= f * p;
+            for (v, s) in row[ALL..].iter_mut().zip(share) {
+                *v += dot(e, &grown) * s / 8.0;
             }
         }
     }
-    // Rounding leaves it a hair off its mirror image.
-    (0..24 * 24).map(|i| 0.5 * (k[i / 24][i % 24] + k[i % 24][i / 24])).collect()
+    k
 }
 
 /// What passes between the corners, 8 by 8, for heat, charge, current, seepage and sound.

@@ -296,6 +296,25 @@ pub fn fill(mesh: &Mesh, grid: &Grid) -> Result<Fill, Refusal> {
     if fill.cubes.is_empty() { Err(Refusal::Empty) } else { Ok(fill) }
 }
 
+/// Lays several parts on one grid. Also gives, for each cube, which part it belongs to: the one it has most of. Where
+/// two parts meet inside a cube, it is as full as both together.
+pub fn join(parts: &[Fill]) -> Result<(Fill, Vec<u8>), Refusal> {
+    if parts.len() > 1 + usize::from(u8::MAX) {
+        return Err(Refusal::TooLarge);
+    }
+    let of = |(part, fill): (usize, &Fill)| fill.cubes.iter().zip(&fill.full).map(|(c, f)| (*c, part as u8, *f)).collect::<Vec<_>>();
+    let mut all: Vec<(u32, u8, f32)> = parts.iter().enumerate().flat_map(of).collect();
+    all.par_sort_unstable_by_key(|c| (c.0, c.1));
+    let (mut fill, mut region) = (Fill::default(), vec![]);
+    for cube in all.chunk_by(|a, b| a.0 == b.0) {
+        fill.cubes.push(cube[0].0);
+        fill.full.push(cube.iter().map(|c| c.2).sum::<f32>().min(1.0));
+        // The first of those that are equal, so that the order in a cube does not matter.
+        region.push(cube.iter().rev().max_by(|a, b| a.2.total_cmp(&b.2)).map_or(0, |c| c.1));
+    }
+    if fill.cubes.is_empty() { Err(Refusal::Empty) } else { Ok((fill, region)) }
+}
+
 /// Shares a surface out among the nodes of the cubes under it, for a force, a pressure, or air that cools. No share is
 /// negative and they add up to its area. They turn the part as the surface would, but where it lies in a cube that was
 /// left out as a sliver: there they act on the face of the cube beside it.

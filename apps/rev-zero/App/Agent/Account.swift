@@ -331,7 +331,8 @@ nonisolated enum Keychain {
     private static var query: [CFString: Any] { query(TauService.current.key("tokens")) }
 
     private static func query(_ name: String) -> [CFString: Any] {
-        [kSecClass: kSecClassGenericPassword, kSecAttrService: "com.taucad.revzero", kSecAttrAccount: name]
+        // A Mac has an older keychain too, which asks the person for their password.
+        [kSecClass: kSecClassGenericPassword, kSecAttrService: "com.taucad.revzero", kSecAttrAccount: name, kSecUseDataProtectionKeychain: true]
     }
 
     /// What is kept under a name. Throws when it cannot be read now, which is not the same as there being nothing.

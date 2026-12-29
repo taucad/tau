@@ -17,6 +17,9 @@ struct RevZeroMacApp: App {
                 .task {
                     leaving.app = app
                     await app.start()
+                    #if TOUR
+                    if UserDefaults.standard.bool(forKey: "tour") { await Tour.go(through: app) }
+                    #endif
                 }
                 .onOpenURL { app.links.open($0, in: app) }
                 .task(id: app.account.isSignedIn) { await app.conversation.refresh() }

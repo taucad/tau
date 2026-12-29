@@ -689,13 +689,7 @@ final class ModelDocument: Identifiable, ModelInWords {
     func tried() async -> TrialModel {
         await settled()
         let page = await stage.plain()
-        var files = page.files.map { ProjectFile(path: $0.key, bytes: Data($0.value.utf8)) }
-        for (path, content) in page.others { files.append(ProjectFile(path: path, bytes: await stage.content(content))) }
-        let things = page.items.map { item in
-            let values = item.values.map { ParameterOverride(name: $0.name, literal: $0.literal) }.sorted { $0.name < $1.name }
-            return TrialThing(item: item.item, name: title(of: item), model: item.model, values: values, place: item.place)
-        }
-        return TrialModel(files: files, things: things)
+        return await stage.trial(of: page, names: page.items.map(title))
     }
 
     /// Take over where a trial left things, as one step.

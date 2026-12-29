@@ -1,0 +1,198 @@
+#usda 1.0
+(
+    defaultPrim = "OverstretchedSpring"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+# A spring of soft wire beside a ruler. Up to 40 mm it goes back to where it was. Pulled further, it keeps what is beyond:
+# pull it down by 100 and it stays 60 longer.
+
+def Xform "OverstretchedSpring" (
+    kind = "assembly"
+)
+{
+    def Scope "Materials"
+    {
+        def Material "Oak" (
+            prepend references = @./surfaces/materials.usda@</Materials/Oak>
+        )
+        {
+        }
+
+        def Material "Steel" (
+            prepend references = @./surfaces/materials.usda@</Materials/Steel>
+        )
+        {
+        }
+
+        def Material "Brass" (
+            prepend references = @./surfaces/materials.usda@</Materials/Brass>
+        )
+        {
+        }
+
+        def Material "Rule"
+        {
+            custom string tau:material:id = "steel-s235"
+            token outputs:surface.connect = <Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.9, 0.88, 0.82)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.45
+                token outputs:surface
+            }
+        }
+
+        def Material "Ink"
+        {
+            custom string tau:material:id = "pla"
+            token outputs:surface.connect = <Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.02, 0.02, 0.022)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.5
+                token outputs:surface
+            }
+        }
+
+        def Material "Red"
+        {
+            custom string tau:material:id = "abs"
+            token outputs:surface.connect = <Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.75, 0.04, 0.02)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.35
+                token outputs:surface
+            }
+        }
+    }
+
+    def Xform "Board" (
+        prepend apiSchemas = ["PhysicsCollisionAPI"]
+    )
+    {
+        def Xform "Wood" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+            prepend payload = @./board.scad@
+        )
+        {
+            rel material:binding = </OverstretchedSpring/Materials/Oak>
+        }
+
+        def Xform "Arm" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+            prepend payload = @./arm.scad@
+        )
+        {
+            rel material:binding = </OverstretchedSpring/Materials/Brass>
+            double3 xformOp:translate = (-14, -6, 262)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+
+        def Xform "Rule" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+            prepend payload = @./rule.scad@
+        )
+        {
+            rel material:binding = </OverstretchedSpring/Materials/Rule>
+            double3 xformOp:translate = (16, -6, 62)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+
+        def Xform "Marks" (
+            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+            prepend payload = @./marks.scad@
+        )
+        {
+            bool physics:collisionEnabled = 0
+            rel material:binding = </OverstretchedSpring/Materials/Ink>
+            double3 xformOp:translate = (16, -7.2, 62)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+
+        def Xform "Top" (
+            prepend apiSchemas = ["MjcSiteAPI"]
+        )
+        {
+            double3 xformOp:translate = (-14, -19, 258)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+    }
+
+    def Xform "Handle" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI"]
+    )
+    {
+        double3 xformOp:translate = (-14, -19, 198)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        def Xform "Ring" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+            prepend payload = @./ring.scad@
+        )
+        {
+            rel material:binding = </OverstretchedSpring/Materials/Brass>
+        }
+
+        def Xform "Pointer" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+            prepend payload = @./pointer.scad@
+        )
+        {
+            rel material:binding = </OverstretchedSpring/Materials/Red>
+        }
+
+        def Xform "Hook" (
+            prepend apiSchemas = ["MjcSiteAPI"]
+        )
+        {
+            double3 xformOp:translate = (0, 0, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+    }
+
+    def PhysicsPrismaticJoint "Stretch"
+    {
+        rel physics:body0 = </OverstretchedSpring/Board>
+        rel physics:body1 = </OverstretchedSpring/Handle>
+        uniform token physics:axis = "Z"
+        float physics:lowerLimit = -100
+        float physics:upperLimit = 10
+    }
+
+    # Steel wire of 1.2 mm in 14 turns of 18 mm across.
+    def MjcTendon "Spring" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        uniform token mjc:type = "spatial"
+        rel mjc:path = [</OverstretchedSpring/Board/Top>, </OverstretchedSpring/Handle/Hook>]
+        uniform double[] mjc:springlength = [60, 60]
+        uniform double mjc:stiffness = 250
+        uniform double mjc:damping = 5
+        float tau:tendon:yield = 40
+        float tau:tendon:area = 1.13
+        float tau:tendon:coils = 14
+        float tau:tendon:coilRadius = 9
+        rel material:binding = </OverstretchedSpring/Materials/Steel>
+    }
+
+    # A hand on the ring, in newtons.
+    def MjcActuator "Pull"
+    {
+        rel mjc:target = </OverstretchedSpring/Stretch>
+        uniform double mjc:ctrlRange:min = -15
+        uniform double mjc:ctrlRange:max = 0
+    }
+}

@@ -88,8 +88,11 @@ final class TrialDesk {
     }
 
     /// Whether a finger on this part moves it, and not the camera.
-    func canPull(_ part: Int, of scene: UUID) -> Bool {
-        trialIsShown(trial: state) && state.stage != .keeping && scene == self.scene && reading?.isLoose.indices.contains(part) == true && reading?.isLoose[part] == true
+    func canPull(_ part: Int, of scene: UUID) -> Bool { trialIsShown(trial: state) && state.stage != .keeping && isLoose(part, of: scene) }
+
+    /// Whether the trial can move this part.
+    func isLoose(_ part: Int, of scene: UUID) -> Bool {
+        scene == self.scene && reading?.isLoose.indices.contains(part) == true && reading?.isLoose[part] == true
     }
 
     // MARK: - What happens elsewhere

@@ -41,6 +41,7 @@ mod agents;
 mod aim;
 mod analysis_proofs;
 mod away;
+mod attempt;
 mod beat;
 mod behind;
 mod books;

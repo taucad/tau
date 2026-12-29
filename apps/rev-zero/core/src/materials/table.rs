@@ -1356,4 +1356,23 @@ pub(super) const MATERIALS: &[Material] = &[
         source: "Stiffness: Maganaris and Paul 1999, a human tendon at its greatest load, PMC2269645. Density: Ker 1981, as cited in PMC3459684",
         ..UNKNOWN
     },
+    // The sources for its strength are ten times apart, from 0.5 to 5 MPa.
+    Material {
+        id: "chocolate",
+        name: "Milk chocolate",
+        family: Family::Food,
+        density: 1300.0,
+        young: Some(450.0 * MPA),
+        poisson: Some(0.49),
+        yield_strength: None,
+        tensile_strength: Some(2.5 * MPA),
+        stretch_at_break: None,
+        friction: 0.4,
+        bounce: 0.3,
+        damping: 0.05,
+        estimated: &[Friction, Bounce, Damping],
+        look: plain([0.1, 0.035, 0.013], 0.45),
+        source: "Stiffness and Poisson's ratio at 20 °C, without air: Bikos and others 2021, doi.org/10.1039/d1fo00045d, notched bars in bending. Strength: Zhao, Li and James 2018, 2.5 to 3 MPa with more fat, as cited in arxiv.org/pdf/2610.37124. Density at 25 °C: iifiir.org/en/fridoc/experimental-determination-of-the-specific-heat-and-true-density-of-113130",
+        ..UNKNOWN
+    },
 ];

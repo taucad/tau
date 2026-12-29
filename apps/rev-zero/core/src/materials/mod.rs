@@ -109,6 +109,7 @@ pub enum Family {
     Foam,
     Fabric,
     Tissue,
+    Food,
 }
 
 /// A value that is ours, and not from a source.

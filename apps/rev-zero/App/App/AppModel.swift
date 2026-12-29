@@ -976,6 +976,8 @@ final class AppModel {
                 await document.settled()
                 await keep(document)
                 setAside(document)
+                // The list has it as it is now, because nothing else does until the disk has been read.
+                relist(document.filed)
                 session.letGo(ofPlace: false)
                 await reload()
                 session.closing = nil

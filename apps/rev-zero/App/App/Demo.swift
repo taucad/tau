@@ -1007,7 +1007,8 @@ enum Demo {
                 try await Task.sleep(for: .milliseconds(30))
                 guard let place = app.wayBack.place else { continue }
                 places.append("\(Int(place.frame.midX)),\(Int(place.frame.midY)) \(Int(place.frame.width)) wide \(Int(place.share * 100)) %")
-                guard number.isMultiple(of: 2) else { continue }
+                // A picture holds the app up, so the first one waits until the button has been seen at three places.
+                guard number > 1, number.isMultiple(of: 2) else { continue }
                 let picture = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: false) }
                 try picture.jpegData(compressionQuality: 0.8)?.write(to: .documentsDirectory.appending(path: "way-back-\(what)-\(number).jpg"))
             }

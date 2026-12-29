@@ -1126,6 +1126,8 @@ enum Demo {
         document.write(house)
         await document.settled()
         var work = await seen(in: app)
+        // Nobody else is at work, so “undo” means the newest change.
+        work.isAlone = true
         func call(_ tool: AgentTool, _ input: JSONValue) async {
             let result = await app.run(ToolCall(id: "demo", name: tool.rawValue, input: input), work: &work, in: app.agent)
             print("things: \(result.failed ? "failed, " : "")\(result.text.split(separator: "\n").first ?? "")") // lint: allow read by CI

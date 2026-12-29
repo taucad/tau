@@ -13,9 +13,16 @@ def Xform "Bottle" (
     # Weighed as a whole, in kilograms.
     float physics:mass = 0.395
 
+    def Material "Substance"
+    {
+        custom string tau:material:id = "glass"
+    }
+
     def Xform "Shape" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
         prepend payload = @./bottle.scad@
     )
     {
+        rel material:binding:physics = </Bottle/Substance>
     }
 }

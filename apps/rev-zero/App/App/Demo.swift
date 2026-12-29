@@ -1127,8 +1127,13 @@ enum Demo {
         print("real: \(document.items.map(document.title).joined(separator: ", ")), \(document.files.count) files") // lint: allow read by CI
         // Every one of them has its picture, its files and where its measures are from.
         var broken: [String] = []
+        // What the project has already is not copied again, and beside another version's files it gets a folder of its own.
+        if let phone = RealThing.with(id: "phone-6-1") {
+            let again = await phone.copies(for: document.files), beside = await phone.copies(for: ["things/phone/phone.scad": "// older"])
+            print("real: again \(again?.files.count ?? -1), beside \(beside?.path ?? "nothing")") // lint: allow read by CI
+        }
         for thing in RealThing.all where thing.sources.isEmpty || thing.picture == nil { broken.append(thing.id) }
-        for thing in RealThing.all { if await thing.files()?.count != thing.files.count + 1 { broken.append(thing.id) } }
+        for thing in RealThing.all { if await thing.copies(for: [:])?.files.count != thing.files.count + 1 { broken.append(thing.id) } }
         print("real: \(RealThing.all.count) things, broken: \(broken.joined(separator: ", "))") // lint: allow read by CI
         if view == "real-things-page" {
             _ = await app.go(to: .parts)

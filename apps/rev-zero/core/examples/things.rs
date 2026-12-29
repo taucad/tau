@@ -5,6 +5,7 @@
 use std::path::Path;
 use std::process::ExitCode;
 
+use rev_zero_core::materials::material;
 use rev_zero_core::{Engine, ProjectFile};
 use serde_json::Value;
 
@@ -56,21 +57,25 @@ fn check(folder: &Path, thing: &Value) -> Result<(String, Vec<String>), Error> {
     if thing["sources"].as_array().is_none_or(Vec::is_empty) {
         wrong.push("it has no source".to_owned());
     }
-    let weight = match (stated(&text, "float physics:mass"), stated(&text, "float physics:density")) {
+    let substances: Vec<&str> = text.lines().filter_map(|line| line.trim().strip_prefix("custom string tau:material:id = \"")?.strip_suffix('"')).collect();
+    for id in substances.iter().filter(|id| material(id).is_none()) {
+        wrong.push(format!("{id} is not in the table of materials"));
+    }
+    let weight = match (stated(&text, "float physics:mass"), substances.first().and_then(|id| material(id))) {
         (Some(mass), _) => {
             if (mass * 1e3 - grams).abs() > 1e-6 {
                 wrong.push(format!("the assembly says {mass} kg and the list {grams} g"));
             }
             format!("{grams} g as published, which makes {:.0} kg/m³", grams / volume * 1e6)
         }
-        (None, Some(density)) => {
-            let found = density * volume * 1e3;
+        (None, Some(substance)) => {
+            let found = substance.density * volume * 1e-6;
             if (found / grams - 1.0).abs() > SHARE {
                 wrong.push(format!("it should weigh {grams} g"));
             }
-            format!("{found:.2} g by its substance, {grams} g as published")
+            format!("{found:.2} g of {}, {grams} g as published", substance.id)
         }
-        _ => return Err("neither a mass nor a density is stated".into()),
+        _ => return Err("neither its mass nor what it is made of is stated".into()),
     };
     let words = format!(
         "{:.2} × {:.2} × {:.2} mm, {:.2} cm³, {weight}; {} triangles in {:.0} ms",

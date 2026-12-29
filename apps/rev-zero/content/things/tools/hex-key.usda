@@ -10,12 +10,9 @@ def Xform "Key" (
     prepend apiSchemas = ["PhysicsRigidBodyAPI"]
 )
 {
-    def Material "Substance" (
-        prepend apiSchemas = ["PhysicsMaterialAPI"]
-    )
+    def Material "Substance"
     {
-        # Steel, 7850 kg/m³, in kilograms for a cubic millimetre.
-        float physics:density = 7.85e-6
+        custom string tau:material:id = "steel-chrome-vanadium"
         token outputs:surface.connect = </Key/Substance/Surface.outputs:surface>
 
         def Shader "Surface"

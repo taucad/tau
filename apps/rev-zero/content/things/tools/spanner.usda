@@ -15,6 +15,7 @@ def Xform "Spanner" (
 
     def Material "Substance"
     {
+        custom string tau:material:id = "steel-chrome-vanadium"
         token outputs:surface.connect = </Spanner/Substance/Surface.outputs:surface>
 
         def Shader "Surface"

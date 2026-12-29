@@ -13,9 +13,17 @@ def Xform "Phone" (
     # Weighed as a whole, in kilograms.
     float physics:mass = 0.211
 
+    def Material "Substance"
+    {
+        # What a stand and a case touch. The rest is counted in the weight.
+        custom string tau:material:id = "glass-aluminosilicate"
+    }
+
     def Xform "Shape" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
         prepend payload = @./phone-6-3-pro.scad@
     )
     {
+        rel material:binding:physics = </Phone/Substance>
     }
 }

@@ -595,8 +595,8 @@ final class ModelDocument: Identifiable {
 
     /// A real thing at its own size. Its files are copied into the project, once for however many of it stand there.
     func add(_ thing: RealThing) async -> String? {
-        guard let files = await thing.files() else { return "“\(thing.name)” could not be read." }
-        if let problem = await add(named: thing.name, path: thing.path, files: files, traits: []) { return problem }
+        guard let copies = await thing.copies(for: files) else { return "“\(thing.name)” could not be read." }
+        if let problem = await add(named: thing.name, path: copies.path, files: copies.files, traits: []) { return problem }
         await showAll()
         return nil
     }

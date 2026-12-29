@@ -153,7 +153,8 @@ said() {
       local line
       for line in 'real: phone, there' 'real: “Bank card” stands in front of “Phone stand”, 20 mm away.' \
         'real: failed, There is no real thing “teapot”. Nothing was changed.' \
-        'real: Phone stand, Another phone, Bank card, Phone, 6.1 inch, 6 files' 'real: 15 things, broken: '; do
+        'real: Phone stand, Another phone, Bank card, Phone, 6.1 inch, 6 files' 'real: 15 things, broken: ' \
+        'real: again 0, beside things-2/phone/phone-6-1.usda'; do
         grep -Fq "$line" "$log" || { echo "real things: not said: $line"; return 1; }
       done
       ;;

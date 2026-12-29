@@ -15,6 +15,7 @@ def Xform "Coin" (
 
     def Material "CopperNickel"
     {
+        custom string tau:material:id = "cupronickel"
         token outputs:surface.connect = </Coin/CopperNickel/Surface.outputs:surface>
 
         def Shader "Surface"

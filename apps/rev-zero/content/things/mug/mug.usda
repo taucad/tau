@@ -13,9 +13,16 @@ def Xform "Mug" (
     # Weighed as a whole, in kilograms.
     float physics:mass = 0.34
 
+    def Material "Substance"
+    {
+        custom string tau:material:id = "stoneware"
+    }
+
     def Xform "Shape" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
         prepend payload = @./mug.scad@
     )
     {
+        rel material:binding:physics = </Mug/Substance>
     }
 }

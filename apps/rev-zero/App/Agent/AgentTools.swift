@@ -638,9 +638,9 @@ extension AppModel {
         var files: [ProjectFile] = []
         if let wanted = input["real_thing"]?.string, !wanted.isEmpty {
             guard there == nil else { return .failure("There is a “\(name)” already. Leave out real_thing to move it, or give the new one another name.") }
-            guard let thing = RealThing.with(id: wanted), let own = await thing.files() else { return .failure("There is no real thing “\(wanted)”. Nothing was changed.") }
-            files = own
-            placing = .new(name: name, path: thing.path, files: files, traits: [])
+            guard let thing = RealThing.with(id: wanted), let copies = await thing.copies(for: document.files) else { return .failure("There is no real thing “\(wanted)”. Nothing was changed.") }
+            files = copies.files
+            placing = .new(name: name, path: copies.path, files: files, traits: [])
         } else if let named = input["file"]?.string, !named.isEmpty {
             guard there == nil else { return .failure("There is a “\(name)” already. Leave out file and text to move it, or give the new one another name.") }
             guard let path = modelPath(path: named) else { return .failure("\(message(for: AssemblyError.badPath(named))) Nothing was changed.") }

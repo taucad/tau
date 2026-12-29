@@ -149,3 +149,5 @@ The owner asked for it, after the Claude app. The label was grey in black words,
 The label has the teal of the person's bubble, and its words a darker one, or a lighter one on dark. The core checks when it is compiled that they can be read (`LINK` in `core/src/protocol/style.rs`). The names on an arc over an answer stay plain, as the owner asked before.
 
 For consistency the session that asks a question has the same label on the card, and a link to somewhere else has the same teal with a line under it. The ticks of the task list stay blue (D208).
+
+**Names on one arc stand 4 points apart** (29 Dec 2026), where it was 8. The owner found the rows too loose. Each is 24 points high for the finger, which is the least that WCAG 2.2 asks for and below the 28 that was kept before. Closer than that, a tap would often open the name beside.

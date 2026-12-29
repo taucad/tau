@@ -141,7 +141,7 @@ private struct Arc: Shape {
         func height(_ y: CGFloat) -> CGFloat { side == .below ? area.minY + y : area.maxY - y }
         // Beside a name of several lines the round part keeps its size, and the straight one grows.
         let middle = near + (area.height - near - far) / 2
-        let (first, round) = (isNearest ? free : 0, middle - (CGFloat(Theme.talk.sessionsNear) / 2 - free))
+        let (first, round) = (isNearest ? free : 0, middle - CGFloat(isNearest ? Theme.talk.arcHeight : Theme.talk.armHeight))
         let edge = height(round)
         return Path { path in
             path.move(to: CGPoint(x: left, y: height(first)))

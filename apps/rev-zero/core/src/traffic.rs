@@ -7,6 +7,7 @@
 
 use std::collections::HashSet;
 
+use crate::asking::is_accent;
 use crate::protocol::{PassedKind, PassedPlace, passed_place};
 
 /// Something that passed between two sessions, as it was written down.
@@ -149,8 +150,7 @@ fn linked(rest: &str) -> Option<(Option<u32>, usize)> {
 
 /// Whether `title` stands in it as words of its own, written the same way.
 fn has_words(words: &str, title: &str) -> bool {
-    // An accent may be a character of its own.
-    let is_word = |one: char| one.is_alphanumeric() || ('\u{300}'..='\u{36f}').contains(&one);
+    let is_word = |one: char| one.is_alphanumeric() || is_accent(one);
     !title.is_empty()
         && words.match_indices(title).any(|(at, _)| {
             !words[..at].chars().next_back().is_some_and(is_word) && !words[at + title.len()..].chars().next().is_some_and(is_word)

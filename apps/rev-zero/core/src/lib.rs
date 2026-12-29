@@ -17,6 +17,7 @@
 //! UniFFI from the same exports.
 
 mod adjust;
+mod asking;
 mod books;
 mod briefs;
 mod bulk;
@@ -71,6 +72,7 @@ mod version;
 mod wire;
 
 pub use adjust::*;
+pub use asking::*;
 pub use briefs::*;
 pub use command::*;
 pub use engine::*;

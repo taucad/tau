@@ -94,11 +94,21 @@ struct SessionsList: View {
     }
 
     /// The project's own conversation, which all others come from.
-    private var main: some View {
-        Button {
-            app.closeSessions()
-            app.panel = .conversation
-        } label: {
+    @ViewBuilder private var main: some View {
+        if let document = app.document {
+            mainRow.previewsConversation(of: document, open: openMain)
+        } else {
+            mainRow
+        }
+    }
+
+    private func openMain() {
+        app.closeSessions()
+        app.panel = .conversation
+    }
+
+    private var mainRow: some View {
+        Button(action: openMain) {
             HStack(spacing: 8) {
                 Image(systemName: "text.bubble").styled(.words, .back).frame(width: markSide)
                 VStack(alignment: .leading, spacing: 1) {
@@ -172,6 +182,7 @@ private struct SessionRow: View {
                 Button { app.open(session) } label: { label }
                     .buttonStyle(.plain)
                     .accessibilityHint("Opens the \(team.word.one)")
+                    .previews(session, of: team)
                 if !inside.isEmpty { fold(inside.count, isOpen) }
             }
             if isOpen, !inside.isEmpty { SessionBranches(team: team, sessions: inside) }

@@ -334,6 +334,7 @@ Names on one arc belong together, so 8 points lie between them (`SESSIONS_BETWEE
 
 - The page of all sessions lies between the project and one session, on every way there. The way back leads from a session to the page, and from the page to where the person was. On a wide screen it stands beside the model, and at the left while a session is open. A jump past some of these pages, such as from the conversation to a worker of a thread, is one slide, and the way back still leads through each of them.
 - It has a heading for each mark, and a session is under the one of its most unresolved part. A dot says that there is something new. What is resolved is folded, and so is what the project remembers, because the sessions need it more often than the person does.
+- A long hold on a row of that page shows the end of its conversation, with its mark and where it stands, over what can be done to it: open it, mark it as seen, rename it, resolve or reopen it, stop it (D250). It is the same conversation as on its page, without the place to write, and what is new there stays new. The project's own conversation has the same.
 - No screen shows what a tool was given. Each tool has its words in `words(for:)`, or the app does not build, and a tap leads to the session or unfolds what was said.
 
 ### Questions

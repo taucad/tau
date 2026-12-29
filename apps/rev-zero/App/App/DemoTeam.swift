@@ -458,6 +458,10 @@ enum DemoTeam {
             print("paused: \(paused), then \(resumed), then \(team.status(of: clasp))") // lint: allow read by CI
             open("Clasp")
         case "threads-list": app.showSessions()
+        case "threads-held", "threads-held-main":
+            app.showSessions()
+            try await Task.sleep(for: .seconds(2))
+            try await DemoHold.run(on: view == "threads-held" ? "Clasp" : "Box")
         case "threads-open": open("Lid")
         case "threads-working": open("Clasp")
         case "threads-nested": open("Spring")

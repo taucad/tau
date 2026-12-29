@@ -20,7 +20,8 @@ case "$target" in
   *) echo "usage: $0 <linux|device|simulator>" >&2; exit 2 ;;
 esac
 if [[ "$target" != linux ]]; then
-  apple=(-DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT="$sdk" -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=26.0)
+  # MFEM asks for the processor by name, and its small tools are not to be bundles, which would need a place to go.
+  apple=(-DCMAKE_SYSTEM_NAME=iOS -DCMAKE_SYSTEM_PROCESSOR=arm64 -DCMAKE_MACOSX_BUNDLE=OFF -DCMAKE_OSX_SYSROOT="$sdk" -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=26.0)
 fi
 [[ -d "$out/lib" ]] && exit 0
 mkdir -p "$work"

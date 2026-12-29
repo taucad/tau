@@ -6,12 +6,12 @@
 //! line.
 //!
 //! `passed_place` and `stands_over` in `protocol/sessions.rs` decide. This looks up the sessions and finds the words, and
-//! how it reads links and names has no proof yet.
+//! how it finds a title in them has no proof yet.
 
 use std::collections::HashSet;
 
 use crate::asking::is_accent;
-use crate::protocol::{FinishedForm, PassedKind, PassedPlace, Told, finished_form, passed_place, stands_over};
+use crate::protocol::{FinishedForm, PassedKind, PassedPlace, Told, finished_form, link_end, passed_place, stands_over};
 
 /// Something that passed between two sessions, as it was written down.
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
@@ -132,17 +132,11 @@ pub fn traffic(passed: Vec<PassedFact>, sessions: Vec<SessionFact>, of: u32, ans
 /// The sessions that an answer names with a link. A model may forget the links, so in the answer to a report their titles
 /// count too.
 fn named(words: &str, sessions: &[SessionFact], is_report: bool) -> Vec<u32> {
-    let links: Vec<u32> = words.match_indices("](#").filter_map(|(at, open)| linked(&words[at + open.len()..])).filter_map(|(number, _)| number).collect();
+    let links: Vec<u32> = words.match_indices("](#").filter_map(|(at, open)| link_end(words[at + open.len()..].as_bytes())).filter_map(|(number, _)| number).collect();
     if links.is_empty() && is_report {
         return sessions.iter().filter(|one| has_words(words, &one.title)).map(|one| one.number).collect();
     }
     links.into_iter().filter_map(|number| session(sessions, number)).map(|one| one.number).collect()
-}
-
-/// The number that a link ends with, and how long that end is. `rest` begins after `](#`.
-fn linked(rest: &str) -> Option<(Option<u32>, usize)> {
-    let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
-    (digits > 0 && rest[digits..].starts_with(')')).then(|| (rest[..digits].parse().ok(), digits + 1))
 }
 
 /// Whether `title` stands in it as words of its own, written the same way.
@@ -162,7 +156,7 @@ pub fn without_session_links(words: String) -> String {
         plain.push_str(&rest[..open]);
         rest = &rest[open + 1..];
         let link = rest.find(']').filter(|&end| end > 0).and_then(|end| {
-            let (_, length) = linked(rest[end..].strip_prefix("](#")?)?;
+            let (_, length) = link_end(rest[end..].strip_prefix("](#")?.as_bytes())?;
             Some((end, end + 3 + length))
         });
         match link {

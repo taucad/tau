@@ -72,4 +72,6 @@ Usage is the first (`usage.rs`). Proved: a line of the books adds exactly the nu
 
 Speech is the second (`said.rs`). Proved: what the person says is always kept and never in a line of the voice, the newest words begin after the last whole line that they answered (six lines, each more repeats the step), and a caption has the words of one speaker, for any times.
 
-What an answer rests on is the third (`stands_over` in `sessions.rs`). Proved: over an answer stands each session once, every one that something came in from does, and none that the answer itself started (four that it tells of, each more repeats the step). “Both” and “All of them” have finished only when they have. How the links in its words are read is still to be proved, so `traffic.rs` stays on the list.
+What an answer rests on is the third (`stands_over` in `sessions.rs`). Proved: over an answer stands each session once, every one that something came in from does, and none that the answer itself started (four that it tells of, each more repeats the step). “Both” and “All of them” have finished only when they have. How a title is found in its words is still to be proved, so `traffic.rs` stays on the list.
+
+Reading and writing words with marks is the fourth (`literals.rs`). Proved: words that are written between quotes in a model read back as they were, and no quote in them ends them early (four letters, each more repeats the step). A link to a session leads to the number it says, or nowhere when that is too large.

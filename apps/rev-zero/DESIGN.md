@@ -57,6 +57,7 @@ Too little detail and a person cannot tell whether the assistant is on track; to
 In Rev0:
 
 - While the assistant works, one line says what it is doing now, in the person's words: "Rounding the edges".
+- Where sessions share the work, the project's conversation shows only the wheel and the time (D247).
 - That line is one state with one wording (`Activity`). It is the last line of the conversation, with the time the work has taken, and stands under the project's name in the list and on the page of projects. Work that ended while the person was elsewhere leaves one quiet line there, until they have been back: "The answer is ready" or "Waits for you". The bar says it wherever the conversation's line is not in sight.
 - A time stands only beside the work as a whole. A single step never shows how long it took: that is noise.
 - Show the model as soon as there is one, and let it change in place. A half-finished shape says more than a spinner.
@@ -207,7 +208,7 @@ In Rev0:
 
 ### Panels
 
-- The button that opens a panel closes it, and shows that it is on. The one for the conversation stays while the assistant works or talks, because the conversation covers the model. The one for the parameters stays then too, and beside an answer or a problem nobody has read yet: they are for the hands, whatever the assistant is doing.
+- The button that opens a panel closes it, and shows that it is on. All of them stay while the assistant works or talks. Those for the parameters and the parts stay beside an answer or a problem nobody has read yet too: they are for the hands, whatever the assistant is doing. The answer is itself a way into the conversation.
 - Going from one panel to another is one tap.
 - On an upright phone a panel covers the lower half and the model stays usable above it. Where the window is wide enough, as on an iPad and on a phone on its side, it stands beside the model.
 - What changes in a panel changes in the model at the same moment, and in the room.
@@ -289,7 +290,8 @@ In Rev0:
 - A long hold on an answer names the model that wrote it and offers Copy, Show steps and Report. Neither stands in the conversation itself, so the words stay the quietest thing there.
 - Everything that can be done to a message is under a long hold on it (D215), which lifts the bubble as it is. What the person sent offers Copy. A message that waits offers Send now, Edit and Copy, and its paleness alone says that it waits. There are no buttons, rows or explanations under messages, except where the work cannot go on without the person.
 - A new reply does not pull someone away from what they are reading. A round button with an arrow takes them down.
-- What sessions wrote to each other is one grey line that says from whom and to whom, however many messages there were. A tap opens them in a drawer: which way each went, when, and its first lines.
+- In the project's own conversation, once sessions share the work, only the person and the assistant speak. Everything the app adds is a sign: a mark, a name, a count or a clock, never a sentence (`line_form`, D247). A tap or VoiceOver says the rest.
+- What sessions wrote to each other is one grey line, however many messages there were. In a session it says from whom and to whom, and what the project's own assistant sent is "From coordinator (Desk tidy)", with the project's name. In the project's own conversation it is only the name of the one, or the count: "4 threads". A tap opens them in a drawer: which way each went, when, and its first lines.
 - Long words show their first lines, the last one fading, with "Show more". Never fold what would only hide a line.
 - The agents beside the assistant are threads when the team is Threads, and sessions when it is Workers. `TeamWord` has the word, and no screen writes it by itself. This guide says session for both.
 - No turn ends without words for the person (`closing.rs`). A model that says nothing is asked once more, and then the app says what was done.
@@ -322,18 +324,29 @@ One mark stands beside a session's name wherever that is. Each has a shape of it
 
 What passes between sessions has one of three forms (`passed_place`), also when one answer has all of them.
 
-| What passed                                  | Where it stands                                                                        |
-| -------------------------------------------- | -------------------------------------------------------------------------------------- |
-| A session was started                        | Its full name over the answer that tells of it                                         |
-| A report or message came from one it started | Over the answer, counted when there are several                                        |
-| Everything else                              | One quiet line, such as "3 messages from 2 threads, sent to Lid". A tap shows them all |
-| A message that did not arrive                | In that line, with a sign of warning: "1 message did not arrive"                       |
-| A message of the person's, passed on         | Their bubble, with "Forwarded from"                                                    |
-| A question                                   | A card                                                                                 |
+| What passed                                  | Where it stands                                                            |
+| -------------------------------------------- | -------------------------------------------------------------------------- |
+| A session was started                        | Its full name over the answer that tells of it                             |
+| A report or message came from one it started | Over the answer, counted when there are several                            |
+| Everything else                              | One quiet line, in the form of the table below. A tap shows them all       |
+| A message that did not arrive                | In that line, with a sign of warning. One for nobody makes it "2 messages" |
+| A message of the person's, passed on         | Their bubble, with "Forwarded from"                                        |
+| A question                                   | A card                                                                     |
+
+The app's own lines between messages have a form that depends on whose conversation it is (`line_form`). A new kind of line does not build until it has a place in this table.
+
+| Line                   | The project's own, with sessions at work | A session, or an assistant that works alone |
+| ---------------------- | ---------------------------------------- | ------------------------------------------- |
+| What sessions wrote    | "Lid" or "4 threads"                     | "3 messages from 2 threads, sent to Lid"    |
+| What goes on now       | The system's wheel and the time          | The same, with "Rounding the edges"         |
+| What was done          | Not there. Under Show steps              | "Worked for 8s, 3 steps"                    |
+| Where a session stands | Not there                                | "Desk tidy › Lid"                           |
+
+Work that was left open when the app was closed is "Paused" in the bar, with Go on beside it. A tap says why.
 
 Names on one arc belong together, so 8 points lie between them (`SESSIONS_BETWEEN`), and the line beside them is one line without marks where the rows meet. Each name can be tapped over the whole width, 28 points high, which is the least that Apple allows.
 
-- The page of all sessions lies between the project and one session, on every way there. The way back leads from a session to the page, and from the page to where the person was. On a wide screen it stands beside the model, and at the left while a session is open. A jump past some of these pages, such as from the conversation to a worker of a thread, is one slide, and the way back still leads through each of them.
+- The way back from a session leads straight to the project's conversation, or to where else the person was, and never to the page of all sessions (D249). The page is a place to choose from: a session opened there takes its place. A session that another one started lies on top of that one. A jump past it, such as from the conversation to a worker of a thread, is one slide, and the way back still leads through the thread. On a wide screen the page stands beside the model, and at the left while a session is open.
 - It has a heading for each mark, and a session is under the one of its most unresolved part. A dot says that there is something new. What is resolved is folded, and so is what the project remembers, because the sessions need it more often than the person does.
 - No screen shows what a tool was given. Each tool has its words in `words(for:)`, or the app does not build, and a tap leads to the session or unfolds what was said.
 
@@ -377,6 +390,7 @@ In CI every photographed conversation is measured on screen, and the job fails w
 - The room is another view of the same project, not another mode. The composer, parameters, parts and conversation are all there and work alike.
 - The object stays where it was put. It moves only when a person moves it.
 - It should look as though it stands there: right size, right light, a shadow where it touches.
+- It is lit from where the room's light comes, and always bright enough to see its colours, in a dim room too.
 - Controls are few, dark and clear of the edges. The picture is the screen.
 - There are no instructions over the picture. When the camera cannot see, the title says so in a few words.
 

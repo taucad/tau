@@ -1,17 +1,22 @@
+import RevZeroCore
 import SwiftUI
 
 /// The last line of the conversation while the assistant works: what it is doing now, and for how long it has worked.
 struct ActivityRow: View {
     let activity: Activity
+    /// As a sign it is the wheel and the time. VoiceOver still hears what is done.
+    var form = LineForm.words
     @Environment(AppModel.self) private var app
 
     var body: some View {
         Marked {
             ProgressView().controlSize(.small)
         } words: {
-            Text(activity.words)
-                .contentTransition(.opacity)
-                .fixedSize(horizontal: false, vertical: true)
+            if form == .words {
+                Text(activity.words)
+                    .contentTransition(.opacity)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             // Its own clock: the system draws the seconds, and nothing here runs for them.
             Text(activity.start, style: .timer)
                 .monospacedDigit()

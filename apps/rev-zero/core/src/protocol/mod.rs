@@ -61,6 +61,7 @@ mod style;
 mod table;
 mod talk;
 mod tap;
+pub(crate) mod tendons;
 mod trial;
 mod turns;
 mod visit;

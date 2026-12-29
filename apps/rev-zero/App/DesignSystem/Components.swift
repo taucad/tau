@@ -78,5 +78,10 @@ extension View {
             .background(Theme.canvas)
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
+            #if os(macOS)
+            // What iOS does by itself. A sheet does not take it over from the window.
+            .formStyle(.grouped)
+            .textFieldStyle(.plain)
+            #endif
     }
 }

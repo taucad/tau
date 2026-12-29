@@ -13,6 +13,9 @@ struct ParametersPanel: View {
                 }
             }
         }
+        #if os(macOS)
+        .listStyle(.plain)
+        #endif
         .overlay {
             if document.parameters.isEmpty {
                 ContentUnavailableView("No parameters yet", systemImage: "slider.horizontal.3", description: Text("Ask for a size you want to change."))

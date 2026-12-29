@@ -44,6 +44,15 @@ enum Host {
         #endif
     }
 
+    /// Settings and the like have a window of their own, and a card at a button may reach out of the window.
+    static var hasWindows: Bool {
+        #if os(iOS)
+        false
+        #else
+        true
+        #endif
+    }
+
     /// A pointer is what the person has, always and not by chance.
     static var hasPointer: Bool {
         #if os(iOS)

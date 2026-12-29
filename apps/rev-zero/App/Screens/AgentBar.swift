@@ -240,7 +240,7 @@ struct AgentBar: View {
 
     /// At the button, or over the lower part of a screen that has no room for them there. The core decides.
     private var isModelCard: Bool {
-        opensAs(what: .pages, width: UInt32(max(window.width, 0)), height: UInt32(max(window.height, 0)), hasWindows: false) == .popover
+        opensAs(what: .pages, width: UInt32(max(window.width, 0)), height: UInt32(max(window.height, 0)), hasWindows: Host.hasWindows) == .popover
     }
     private var modelCard: CardSize { pagesCard(height: UInt32(max(window.height, 0))) }
     private var modelsAsSheet: Binding<Bool> { Binding(get: { chooser == .model && !isModelCard }, set: { if !$0, chooser == .model { chooser = nil } }) }
@@ -432,7 +432,7 @@ struct AgentBar: View {
             ScrollView(.horizontal) {
                 HStack(spacing: 0) {
                     pill(ModelScope(app: app, project: app.document?.id, recipient: recipient).title, label: "Model", opens: .model)
-                        .popover(isPresented: modelsAsCard) { models.frame(width: CGFloat(modelCard.width), height: CGFloat(modelCard.height)) } // NATIVE
+                        .popover(isPresented: modelsAsCard) { models.environment(\.isCard, true).frame(width: CGFloat(modelCard.width), height: CGFloat(modelCard.height)) } // NATIVE
                     // Automatic goes without saying.
                     if app.kernel != .auto { pill(app.kernel.title, label: "Kernel", opens: .kernel) }
                 }

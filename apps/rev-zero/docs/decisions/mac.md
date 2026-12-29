@@ -10,7 +10,7 @@ Considered: the iPad app as it is, whose choices opened as sheets in the middle 
 
 ## D423: A thing opens at the button that has it
 
-`opens_as` says how, from what is opened and the room there is. Things to do are the system's menu at the button on every screen, so an iPad no longer has a sheet for them. The models are a card at the button from the width of a window with a panel beside the model on, and a sheet below that. Proved in `opens.rs`: no choice opens in the middle of a window with room for it, and a card always fits its window.
+`opens_as` says how, from what is opened and the room there is. Things to do are the system's menu at the button on every screen, so an iPad no longer has a sheet for them. The models are a card at the button from the width of a window with a panel beside the model on, and a sheet below that. Proved in `opens.rs`: no choice opens in the middle of a window with room for it, and a card always fits its window. On a Mac a card may reach out of the window, so there it always opens at the button.
 
 ## D424: What the pointer does is proved
 

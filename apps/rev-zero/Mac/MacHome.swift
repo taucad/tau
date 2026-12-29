@@ -70,7 +70,7 @@ struct MacSettings: View {
                     Section { ForEach(group) { Label($0.title, systemImage: $0.symbol).tag($0) } }
                 }
             }
-            .navigationSplitViewColumnWidth(220)
+            .navigationSplitViewColumnWidth(min: 210, ideal: 220, max: 280)
             .toolbar(removing: .sidebarToggle)
         } detail: {
             let open = app.settingsPage ?? .account

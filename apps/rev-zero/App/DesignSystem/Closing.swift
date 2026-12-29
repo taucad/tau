@@ -9,7 +9,12 @@ extension View {
     /// For what has the system's bar: a sheet with a `NavigationStack`.
     func closes(_ close: @escaping () -> Void) -> some View {
         toolbar {
+            #if os(macOS)
+            // A Mac has it at the foot of a sheet, in words, and Escape does the same.
+            ToolbarItem(placement: .cancellationAction) { Button("Done", action: close) } // lint: allow this is the one place
+            #else
             ToolbarItem(placement: .topBarLeading) { Button("Close", systemImage: "xmark", action: close) } // lint: allow this is the one place
+            #endif
         }
     }
 }

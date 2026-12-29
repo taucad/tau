@@ -99,7 +99,7 @@ struct ModelChooser: View {
                 if recipient == nil { DeviceModelGroup(project: project, done: done, open: showDevice) }
             }
             .choices(recipient.map { "Model in this \($0.team.word.one)" } ?? (project == nil ? "Select model" : "Model in this project"), isFirst: true)
-            .closes(done)
+            .modifier(LeavesSheet(done: done))
             .navigationDestination(for: Page.self) { page in
                 switch page {
                 case .effort: EffortChooser(scope: scope)
@@ -236,11 +236,36 @@ private extension View {
     func choices(_ title: String, isFirst: Bool = false) -> some View {
         scrollContentBackground(.hidden)
             .background(Theme.canvas)
-            .navigationTitle(title)
-            .navigationBarTitleDisplayMode(.inline)
-            #if os(macOS)
-            .safeAreaInset(edge: .top, spacing: 0) { CardTitle(title: title, isFirst: isFirst) }
-            #endif
+            .modifier(ChoicesTitle(title: title, isFirst: isFirst))
+    }
+}
+
+private struct ChoicesTitle: ViewModifier {
+    let title: String
+    let isFirst: Bool
+    @Environment(\.isCard) private var isCard
+
+    func body(content: Content) -> some View {
+        #if os(macOS)
+        // The window would take the title of a card for its own.
+        if isCard {
+            content.navigationBarBackButtonHidden().safeAreaInset(edge: .top, spacing: 0) { CardTitle(title: title, isFirst: isFirst) }
+        } else {
+            content.navigationTitle(title)
+        }
+        #else
+        content.navigationTitle(title).navigationBarTitleDisplayMode(.inline)
+        #endif
+    }
+}
+
+/// On a Mac a click beside a card is enough, and a button would stand in the bar of the window.
+private struct LeavesSheet: ViewModifier {
+    let done: () -> Void
+    @Environment(\.isCard) private var isCard
+
+    func body(content: Content) -> some View {
+        if ThisDevice.isMac, isCard { content } else { content.closes(done) }
     }
 }
 

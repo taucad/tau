@@ -1,0 +1,7 @@
+{
+  "lean": {
+    "modules": ["KeptAnswers"],
+    "axioms": ["propext", "Quot.sound", "Classical.choice"],
+    "oracle": ""
+  }
+}

@@ -35,6 +35,7 @@ struct ModelView: UIViewRepresentable {
         )
         canvas.onSight = onSight
         viewpoint.canvas = canvas
+        canvas.trial = document.trial
         return canvas
     }
 
@@ -141,6 +142,13 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     private var isTouched = false
     /// The hand on a part that a joint moves.
     private var grasp: Grasp?
+    /// The model with gravity on, when somebody tries it.
+    weak var trial: TrialDesk? {
+        didSet { trial?.wake = { [weak self] in self?.redraw() } }
+    }
+    /// Where the trial had the parts in the last picture. The scene has them itself while there is none.
+    private var places: [simd_float4x4]?
+    private var held: Tug?
     private var hasFramed = false
     /// Width by height when last drawn, and 1 for anything wider than high.
     private var framedShape: Float?
@@ -211,6 +219,9 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
 
         let orbit = UIPanGestureRecognizer(target: self, action: #selector(orbit(_:)))
         orbit.maximumNumberOfTouches = 1
+        let tug = UIPanGestureRecognizer(target: self, action: #selector(tug(_:)))
+        tug.name = Self.tugName
+        tug.maximumNumberOfTouches = 1
         let pan = UIPanGestureRecognizer(target: self, action: #selector(pan(_:)))
         pan.minimumNumberOfTouches = 2
         let pinch = UIPinchGestureRecognizer(target: self, action: #selector(pinch(_:)))
@@ -221,7 +232,7 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         // NATIVE: hold, then drag, as the system does wherever a plain drag already means something else.
         let work = UILongPressGestureRecognizer(target: self, action: #selector(work(_:)))
         work.minimumPressDuration = 0.2
-        for recognizer in [orbit, pan, pinch, fit, select, work] {
+        for recognizer in [orbit, tug, pan, pinch, fit, select, work] {
             recognizer.delegate = self
             addGestureRecognizer(recognizer)
         }
@@ -249,6 +260,7 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         delegate = nil
         scene = nil
         motion = nil
+        (places, held) = (nil, nil)
         leaving = nil
         waiting = nil
         drawing = Renderer.Drawing()
@@ -297,6 +309,8 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         } else {
             motion = nil
         }
+        // A trial that is kept has the parts where this scene has them. After any other they start anew.
+        if places != nil { (motion, places, held) = (nil, nil, nil) }
         leaving = motion?.leaving.map { renderer.drawing(of: $0.scene, selection: nil, palette: palette, motion: $0.motion, only: $0.parts) }
         lastScene = now
         self.scene = scene
@@ -316,7 +330,26 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         compose()
     }
 
+    /// The parts are where the trial has them, and go back to where they belong when it is over.
+    private func follow(_ now: [simd_float4x4]?) {
+        if now == nil, let last = places, let scene {
+            // The next scene is on its way here. To go back in this one would be a jump on the way to it.
+            guard trial?.isNewest(scene.id) != false else { return }
+            (places, held) = (nil, nil)
+            motion = UIAccessibility.isReduceMotionEnabled ? nil : Motion(backTo: scene, from: last, palette: palette)
+            leaving = nil
+            compose()
+            isStale = true
+        } else if let now {
+            // The way to the scene is cut short, because the trial began where it ends.
+            if motion != nil { arrive() }
+            places = now
+            drawing.places = now
+        }
+    }
+
     private func compose() {
+        defer { drawing.places = places }
         drawing = renderer.drawing(of: scene, selection: selection, parts: parts, held: Set(grasp?.handle.parts ?? []), palette: palette, motion: motion)
     }
 
@@ -381,7 +414,8 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
 
     func draw(in view: MTKView) {
         let now = CACurrentMediaTime()
-        let elapsed = Float(min(now - lastFrame, 0.05))
+        let passed = now - lastFrame
+        let elapsed = Float(min(passed, 0.05))
         lastFrame = now
         glided += Double(elapsed)
         if !isTouched, spin != .zero {
@@ -390,9 +424,10 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
             if length(spin) < 0.02 { spin = .zero }
         }
         shownCamera = shownCamera.isClose(to: goal) ? goal : shownCamera.moved(towards: goal, by: 1 - exp(-18 * elapsed))
+        follow(trial?.places(of: scene?.id, after: passed))
         rise = abs(goalRise - rise) < 0.002 ? goalRise : rise + (goalRise - rise) * (1 - exp(-12 * elapsed))
         lift = abs(goalLift - lift) < 0.002 ? goalLift : lift + (goalLift - lift) * (1 - exp(-12 * elapsed))
-        let isResting = !isTouched && spin == .zero && shownCamera == goal && isWidened
+        let isResting = !isTouched && trial?.isMoving != true && spin == .zero && shownCamera == goal && isWidened
 
         // Asking for a drawable while the GPU is behind would block every tap and slider until it catches up.
         // The next tick tries again.
@@ -503,16 +538,83 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         // A tap would meet the half that is not drawn.
         guard sight?.cut == nil else { return }
         let ray = ray(at: recognizer.location(in: self))
-        let hit = scene?.nearest(origin: ray.origin, direction: ray.direction)?.instance
+        let hit = scene?.nearest(origin: ray.origin, direction: ray.direction, places: places)?.instance
         if hit != nil { UISelectionFeedbackGenerator().selectionChanged() }
         onSelect(hit)
+    }
+
+    // MARK: - A trial
+
+    private static let tugName = "tug"
+
+    /// A finger on a part of a trial.
+    private struct Tug {
+        var hand: TrialHand
+        /// How far from the eye it took hold. The finger moves it across the view and never towards the eye.
+        var depth: Float
+    }
+
+    private func grip(at point: CGPoint) -> Tug? {
+        guard let places, let trial, let scene else { return nil }
+        let ray = ray(at: point)
+        guard let hit = scene.nearest(origin: ray.origin, direction: ray.direction, places: places), trial.canPull(hit.index, of: scene.id) else { return nil }
+        let spot = ray.origin + ray.direction * hit.distance
+        let own = (places[hit.index].inverse * SIMD4(spot, 1)).direction
+        return Tug(hand: TrialHand(part: hit.index, point: own, target: spot), depth: dot(spot - camera.position, camera.forward))
+    }
+
+    private func pull(to finger: CGPoint) {
+        guard var tug = held, let trial else { return }
+        let ray = ray(at: finger)
+        let along = dot(ray.direction, camera.forward)
+        guard along > 0.01 else { return }
+        tug.hand.target = ray.origin + ray.direction * (tug.depth / along)
+        held = tug
+        trial.hold(tug.hand, finger: finger)
+    }
+
+    #if DEBUG
+    /// For CI, which has no finger.
+    var isTried: Bool { places != nil }
+
+    func pullable() -> CGPoint? {
+        let points = stride(from: 0.25, to: 0.8, by: 0.02).flatMap { y in stride(from: 0.1, to: 0.9, by: 0.04).map { CGPoint(x: bounds.width * $0, y: bounds.height * y) } }
+        return points.first { grip(at: $0) != nil }
+    }
+
+    func pull(from start: CGPoint, to finger: CGPoint) {
+        if held == nil { held = grip(at: start) }
+        pull(to: finger)
+    }
+    #endif
+
+    @objc private func tug(_ recognizer: UIPanGestureRecognizer) {
+        switch recognizer.state {
+        case .began, .changed:
+            if recognizer.state == .began, held != nil { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
+            pull(to: recognizer.location(in: self))
+        case .ended, .cancelled, .failed:
+            held = nil
+            trial?.letGo()
+        default: break
+        }
     }
 
     // MARK: - Joints
 
     /// A hold begins only on something that moves. Anywhere else the finger turns the model as ever.
     override func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
+        if let drag = recognizer as? UIPanGestureRecognizer, drag.maximumNumberOfTouches == 1 {
+            // One finger pulls a part of a trial, and turns the model everywhere else.
+            let moved = drag.translation(in: self), now = drag.location(in: self)
+            let grip = grip(at: CGPoint(x: now.x - moved.x, y: now.y - moved.y))
+            guard drag.name == Self.tugName else { return grip == nil }
+            held = grip
+            return grip != nil
+        }
         guard recognizer is UILongPressGestureRecognizer else { return super.gestureRecognizerShouldBegin(recognizer) }
+        // The sliders of the joints wait while the trial moves them.
+        guard places == nil else { return false }
         return takeHold(at: recognizer.location(in: self))
     }
 
@@ -562,18 +664,19 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
 
 nonisolated extension ModelScene {
     /// The part a ray meets first, and how far along.
-    func nearest(origin: SIMD3<Float>, direction: SIMD3<Float>) -> (instance: Instance, distance: Float)? {
-        var nearest: (instance: Instance, distance: Float)?
-        for instance in build.instances where instance.mode != .background {
+    /// `places` are where a trial has the parts.
+    func nearest(origin: SIMD3<Float>, direction: SIMD3<Float>, places: [simd_float4x4]? = nil) -> (instance: Instance, index: Int, distance: Float)? {
+        var nearest: (instance: Instance, index: Int, distance: Float)?
+        for (index, instance) in build.instances.enumerated() where instance.mode != .background {
             guard let mesh = meshes[instance.meshKey] else { continue }
-            let inverse = simd_float4x4(columnMajor: instance.transform).inverse
+            let inverse = (places.flatMap { $0.indices.contains(index) ? $0[index] : nil } ?? simd_float4x4(columnMajor: instance.transform)).inverse
             let localOrigin = inverse * SIMD4(origin, 1)
             // Not normalised, so distances of differently scaled parts compare.
             let localDirection = inverse * SIMD4(direction, 0)
             let from = SIMD3(localOrigin.x, localOrigin.y, localOrigin.z)
             let along = SIMD3(localDirection.x, localDirection.y, localDirection.z)
             if let distance = mesh.hit(origin: from, direction: along), distance < nearest?.distance ?? .infinity {
-                nearest = (instance, distance)
+                nearest = (instance, index, distance)
             }
         }
         return nearest

@@ -81,6 +81,11 @@ struct ProjectScreen: View {
             app.isInRoom = false
             app.problem = "The camera is not giving a picture. Close other apps that use it and try again."
         }
+        .onChange(of: document.trial.problem) {
+            guard let problem = document.trial.problem else { return }
+            app.problem = problem
+            document.trial.problem = nil
+        }
         .onChange(of: visit?.room.problem) { if let problem = visit?.room.problem { app.problem = problem } }
         .onDisappear { app.roomPicture = nil }
         .alert("The camera is off", isPresented: $isRefused) {
@@ -98,6 +103,7 @@ struct ProjectScreen: View {
     private var isRoomBlind: Bool { visit.map { !$0.isOpen && $0.isBlind } ?? false }
 
     private func enterRoom() {
+        document.trial.stop()
         document.measurements.began("going to the room")
         if let visit { return visit.comeBack() }
         let visit = RoomVisit(viewpoint: viewpoint, isStill: isStill, measurements: document.measurements)
@@ -134,6 +140,7 @@ struct ProjectScreen: View {
                     isAway: visit?.needsViewer == false, isPictured: app.peek?.project == document.id,
                     viewpoint: viewpoint, onSight: { [document] in document.isInSight = true }, bottomInset: covered
                 )
+                .overlay { TrialForce(desk: document.trial).allowsHitTesting(false) }
                 .ignoresSafeArea()
                 .opacity(viewerOpacity)
                 .animation(isLeaving ? Theme.quick : nil, value: isLeaving)
@@ -165,8 +172,15 @@ struct ProjectScreen: View {
             if !isTalking, !app.isInRoom, let question = document.keeper.question {
                 OtherVersionCard(document: document, question: question).id(question.version)
             }
+            if offersTrial { TrialBar(desk: document.trial) }
             AgentBar(actions: AgentBar.panels(of: app))
         }
+    }
+
+    /// Over the bar there is one thing at a time, and the way back to the whole model and a question come first.
+    private var offersTrial: Bool {
+        TrialDesk.makeSource != nil && document.hasModel && document.isolated.isEmpty && document.keeper.question == nil
+            && !isTalking && !app.isInRoom && (document.trial.isOn || !document.isFixed)
     }
 
     /// Controls float over a camera picture in the room, whatever the phone's own appearance.

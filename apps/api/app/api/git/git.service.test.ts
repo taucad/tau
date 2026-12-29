@@ -1209,6 +1209,22 @@ describe('a push receipt and the deferred compaction after it', () => {
       ),
     ).toBe('stale');
   }, 60_000);
+
+  it('should read on over a compaction that lands before the first read of a lease, and refuse any other move', async () => {
+    const readAfter = async (committedBy: string | undefined): Promise<string> => {
+      const repository = await pushedRepository();
+      const row: GitRow = { generation: 2, derivedGeneration: 2, storageBytes: 0 };
+      const service = createService(repository.store, databaseStub(row, { failTransaction: false }));
+      return service.withLease(access, async ({ directory }) => {
+        await repository.follow(committedBy);
+        const read = await service.leaseGit(directory, ['rev-parse', 'refs/heads/main']);
+        return Buffer.from(read).toString('utf8').trim() === repository.head ? 'the pushed head' : 'something else';
+      });
+    };
+
+    await expect(readAfter(undefined)).resolves.toBe('the pushed head');
+    await expect(readAfter(ownerId)).rejects.toMatchObject({ response: { code: 'GIT_REVISION_MOVED' } });
+  }, 60_000);
 });
 
 /**

@@ -5,11 +5,11 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::{PoisonError, RwLock};
 
-use rustix::fs::fsync;
 use tau_git_engine::pack::{Pack, Packs};
 use tau_git_engine::{Kind, Level, Limits, Object, ObjectId, Objects, loose};
 
 use super::HistoryError;
+use super::disk::hand_over;
 
 pub(super) const BRANCH: &str = "refs/heads/main";
 /// What the cloud's branch was when it was last heard of. Everything it holds is stored here.
@@ -148,7 +148,7 @@ impl Objects for Repository {
 
 /// The next version noted or finished has it on the disk for good.
 pub(super) fn write_new(place: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    write(place, bytes, |file| Ok(fsync(file)?))
+    write(place, bytes, hand_over)
 }
 
 /// This and all that was written before is on the disk for good, before the file has its name.

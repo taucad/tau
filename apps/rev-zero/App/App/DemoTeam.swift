@@ -196,7 +196,7 @@ enum DemoTeam {
     }
 
     private static func ask(_ question: String, _ kind: QuestionKind, why: String? = nil, _ choices: [JSONValue] = []) -> ToolCall {
-        var input: [String: JSONValue] = ["question": .string(question), "kind": .string(kind.name)]
+        var input: [String: JSONValue] = ["question": .string(question), "kind": .string("\(kind)")]
         if let why { input["why"] = .string(why) }
         if !choices.isEmpty { input["choices"] = .array(choices) }
         return ToolCall(id: "ask_\(question)", name: "ask_person", input: .object(input))

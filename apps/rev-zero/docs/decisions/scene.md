@@ -224,7 +224,7 @@ A thing whose file has a mistake keeps its last shape. Beside others it is drawn
 
 An agent could look from ten named sides only. To see the hinge of a lid from a little higher it had to take what a side happened to show. Now the place of a camera is numbers: where it looks, from which side, how wide, where the model is cut open and what the rest is faded for. `look_at_model` still begins with a named side, a part or a whole thing. From there the agent gives the number of an earlier picture and says only what is to change: turn, come closer, look at a point, move the cut. It never works out where a camera stands.
 
-The half that a cut takes away is always the one before the camera, or the cut would not be seen. `aim_side` says which that is, and an ask to cut along the line of sight is refused with words. Angles are whole hundredths of a degree, so the same picture can be taken again (`core/src/protocol/aim.rs`).
+The half that a cut takes away is always the one before the camera, or the cut would not be seen. `aim_side` says which that is, and an ask to cut along the line of sight is refused with words. Angles are whole hundredths of a degree, so the same picture can be taken again. `aim_sight` works out the whole place from what an agent asked for. Proved: it is always a place that there is, a cut is the one that was asked for, and an ask that changes nothing gives the same picture (`core/src/protocol/aim.rs`).
 
 Every picture is one line in the file `captures` of the scene: its number, its version, its place, what was asked for, by whom, and the hash of the picture. Lines are only added. A picture that could not be written down is shown without a number.
 

@@ -1,13 +1,16 @@
 //! How sessions show where they stand, and how what passes between them is told in a conversation.
 //!
-//! Five small tables, so that every screen says the same thing in the same way:
+//! Small tables, so that every screen says the same thing in the same way:
 //!
+//! 0. `thread_state` and `session_stands`: how a session itself stands, by where it is in the tree and how its work ended.
 //! 1. `session_mark`: the one mark beside a session's name, wherever that name stands.
 //! 2. `session_group`: under which heading the page of all sessions has it.
 //! 3. `passed_place` and `passed_form`: whether something that passed between two sessions is a line with the full name, a
 //!    source of the answer, or part of one line that sums up.
 //! 4. `line_form`: whether a line of the app's own between the messages has words, is only a sign, or is not there.
 //! 5. `resolves_by_itself`: whether a thread that nobody used for a week is put with those that are resolved.
+
+use crate::protocol::{Outcome, Phase};
 
 /// The mark of a session, the most settled first. The order is the rule: of all that could be shown, the last one is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -43,6 +46,58 @@ pub enum SessionStands {
     Resolved,
 }
 
+/// Where a session stands, as the person sees it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Enum))]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
+pub enum ThreadState {
+    WaitingOnYou,
+    Working,
+    Idle,
+    Resolved,
+}
+
+/// Where a session is, and how its work ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Enum))]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
+pub enum SessionSeat {
+    /// The tree knows it no longer, or not yet.
+    Unknown,
+    /// It has a seat in the tree.
+    Taken { phase: Phase, outcome: Outcome },
+    /// Its seat went to another, and this was kept of it. `is_resolved` when somebody is done with it.
+    Left { outcome: Outcome, is_resolved: bool },
+}
+
+/// `is_thread` is false for a worker, which is not spoken to again. `has_other` is whether another agent has its question.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn thread_state(is_thread: bool, seat: SessionSeat, has_other: bool) -> ThreadState {
+    let outcome = match seat {
+        SessionSeat::Left { is_resolved, .. } if is_resolved || !is_thread => return ThreadState::Resolved,
+        SessionSeat::Left { outcome, .. } | SessionSeat::Taken { phase: Phase::Resting, outcome } => outcome,
+        SessionSeat::Taken { .. } | SessionSeat::Unknown => return ThreadState::Working,
+    };
+    if outcome == Outcome::Asked && !has_other { ThreadState::WaitingOnYou } else { ThreadState::Idle }
+}
+
+/// How it stands, for its mark.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn session_stands(is_thread: bool, seat: SessionSeat, has_other: bool) -> SessionStands {
+    let outcome = match (thread_state(is_thread, seat, has_other), seat) {
+        (ThreadState::WaitingOnYou, _) => return SessionStands::Asks,
+        (ThreadState::Working, _) | (_, SessionSeat::Unknown) => return SessionStands::AtWork,
+        // A worker that has finished is done, and nobody has to say so.
+        (ThreadState::Resolved, _) if is_thread => return SessionStands::Resolved,
+        (_, SessionSeat::Taken { outcome, .. } | SessionSeat::Left { outcome, .. }) => outcome,
+    };
+    match outcome {
+        Outcome::Failed | Outcome::GaveUp | Outcome::Declined => SessionStands::Failed,
+        Outcome::Stopped => SessionStands::Stopped,
+        Outcome::Done | Outcome::Flawed | Outcome::Asked => SessionStands::AtRest,
+    }
+}
+
 /// The most unresolved of the session and its tasks. `is_moving` is false while the whole project stands still. `open` and
 /// `doing` are how many of its tasks are not begun and how many are under way.
 #[cfg_attr(not(kani), uniffi::export)]
@@ -75,6 +130,12 @@ pub fn session_group(own: SessionMark, inside: Option<SessionMark>) -> SessionMa
         Some(inside @ (SessionMark::Waiting | SessionMark::Working)) => own.max(inside),
         _ => own,
     }
+}
+
+/// The one of several that needs the person most.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn most_unresolved(marks: &[SessionMark]) -> Option<SessionMark> {
+    marks.iter().copied().max()
 }
 
 /// How long a thread rests before it is resolved without anybody saying so.

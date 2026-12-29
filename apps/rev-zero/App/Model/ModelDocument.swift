@@ -4,6 +4,37 @@ import Metal
 import Observation
 import RevZeroCore
 
+/// What can be told of a model in words: of the one on the screen, or of the one an agent works on.
+protocol ModelInWords {
+    var project: Project { get }
+    var files: [String: String] { get }
+    /// The text of the file it starts in. The document says it without reading `project`, which every step of a drag changes.
+    var source: String { get }
+    var items: [SceneItem] { get }
+    var parameters: [Parameter] { get }
+    var build: Build? { get }
+    /// Why it does not build.
+    var failure: String? { get }
+    /// Whether an earlier shape of it is on the screen while it does not build.
+    var showsOlder: Bool { get }
+}
+
+extension ModelInWords {
+    var source: String { files[project.start] ?? "" }
+    /// Something can stand beside a model that has no text yet. The text is asked first, because every step of a slider changes
+    /// the items.
+    var isEmpty: Bool { source.allSatisfy(\.isWhitespace) && items.count < 2 }
+    /// The names of the values that choose a variant.
+    var variants: [String] { parameters.filter(\.isVariant).map(\.name) }
+
+    /// What a thing in the scene is called.
+    func title(of item: SceneItem) -> String {
+        if let name = item.name { return name }
+        if item == items.first { return project.name }
+        return nameWords(name: URL(filePath: item.model).deletingPathExtension().lastPathComponent)
+    }
+}
+
 /// An open project, on the screen or off it: its files and values, and the newest geometry built from them.
 ///
 /// Every change goes through `change`. It is here at once, and the project's scene (`SceneKeeper`) records it, draws it and
@@ -268,13 +299,13 @@ final class ModelDocument: Identifiable, ModelInWords {
     var selectedTitle: String? {
         if !parts.isEmpty { return title(of: parts) }
         guard let selection else { return nil }
-        return outline.last { $0.start <= selection.lowerBound && selection.upperBound <= $0.end }.map { Naming.operation($0).title }
+        return outline.last { $0.start <= selection.lowerBound && selection.upperBound <= $0.end }.map { operationTitle(name: $0.name) }
     }
 
     private func title(of names: Set<String>) -> String? {
         // An edit can take the part away.
         guard let name = names.first, let line = scene?.build.parts.first(where: { $0.names.contains(name) }) else { return nil }
-        return names.count == 1 ? Naming.part(name).title ?? project.name : "\(Naming.words(line.title)) × \(names.count)"
+        return names.count == 1 ? partPlace(name: name).title ?? project.name : "\(nameWords(name: line.title)) × \(names.count)"
     }
 
     /// The parts list has rows that can be shown alone. A model written as steps lists its parts only if it repeats one.
@@ -308,7 +339,7 @@ final class ModelDocument: Identifiable, ModelInWords {
     }
 
     /// What the rows of the parts list are called.
-    var listedTitles: [String] { (scene?.build.parts ?? []).map { Naming.words($0.title) } }
+    var listedTitles: [String] { (scene?.build.parts ?? []).map { nameWords(name: $0.title) } }
 
     /// The same as a tap in the list, for the assistant. No name is the whole model. False when there is no such part.
     func showAlone(partTitled title: String) -> Bool {
@@ -687,7 +718,7 @@ final class ModelDocument: Identifiable, ModelInWords {
 
     /// A model file of this project that nothing in the scene shows yet.
     func add(file path: String) async -> String? {
-        await add(named: Naming.words(URL(filePath: path).deletingPathExtension().lastPathComponent), path: path, files: [], traits: [])
+        await add(named: nameWords(name: URL(filePath: path).deletingPathExtension().lastPathComponent), path: path, files: [], traits: [])
     }
 
     /// The model that another project starts with. Its files are copied into this one, so neither changes with the other.

@@ -48,3 +48,84 @@ fn some_cut_is_seen_from_everywhere() {
     let aim = any_aim();
     assert!([AimAxis::X, AimAxis::Y, AimAxis::Z].into_iter().any(|axis| aim_side(aim, axis).is_some()));
 }
+
+fn any_point() -> AimPoint {
+    AimPoint { x: kani::any(), y: kani::any(), z: kani::any() }
+}
+
+fn any_axis() -> AimAxis {
+    [AimAxis::X, AimAxis::Y, AimAxis::Z][kani::any_where::<usize, _>(|place| *place < 3)]
+}
+
+fn any_sight() -> AimSight {
+    let cut = kani::any::<bool>().then(|| AimCut { axis: any_axis(), side: kani::any(), at: kani::any() });
+    AimSight { aim: any_aim(), target: any_point(), radius: kani::any(), cut }
+}
+
+fn any_wish() -> AimWish {
+    let cut = match kani::any_where::<u8, _>(|kind| *kind < 3) {
+        0 => AimCutting::Same,
+        1 => AimCutting::Closed,
+        _ => AimCutting::Across { axis: any_axis(), at: kani::any() },
+    };
+    AimWish {
+        side: kani::any::<bool>().then(|| AimSide { aim: any_aim(), cut: kani::any::<bool>().then(any_axis) }),
+        former: kani::any::<bool>().then(any_sight),
+        goes_to_focus: kani::any(),
+        right: kani::any(),
+        up: kani::any(),
+        closer: None,
+        point: kani::any::<bool>().then(any_point),
+        radius: kani::any(),
+        cut,
+    }
+}
+
+/// Whatever numbers a model gives, the camera ends at a place that there is, on a side that there is.
+#[kani::proof]
+fn a_picture_is_taken_from_a_place_that_there_is() {
+    let AimAnswer::Seen { sight } = aim_sight(any_wish(), any_point(), kani::any(), any_aim()) else { return };
+    assert!(0.01 <= sight.radius && sight.radius <= 1e7);
+    assert!(sight.target.x.is_finite() && sight.target.y.is_finite() && sight.target.z.is_finite());
+    assert!(0 <= sight.aim.yaw && sight.aim.yaw < TURN && -UPRIGHT <= sight.aim.pitch && sight.aim.pitch <= UPRIGHT);
+}
+
+/// The same of a picture that is taken from nearer, by any number at all.
+#[kani::proof]
+fn nearer_never_goes_too_near() {
+    let mut wish = any_wish();
+    (wish.radius, wish.point, wish.closer) = (None, None, Some(kani::any()));
+    let AimAnswer::Seen { sight } = aim_sight(wish, any_point(), kani::any(), any_aim()) else { return };
+    assert!(0.01 <= sight.radius && sight.radius <= 1e7);
+}
+
+/// A cut that is asked for takes away the half before the camera. One that is closed is gone, and another subject brings no
+/// cut along from the one before.
+#[kani::proof]
+fn a_cut_is_the_one_that_was_asked_for() {
+    let wish = any_wish();
+    let AimAnswer::Seen { sight } = aim_sight(wish, any_point(), kani::any(), any_aim()) else { return };
+    match wish.cut {
+        AimCutting::Closed => assert!(sight.cut.is_none()),
+        AimCutting::Across { axis, .. } => {
+            let cut = sight.cut.unwrap();
+            assert!(cut.axis == axis && aim_side(sight.aim, axis) == Some(cut.side));
+        }
+        AimCutting::Same if wish.side.is_none_or(|side| side.cut.is_none()) && (wish.goes_to_focus || wish.former.is_none()) => assert!(sight.cut.is_none()),
+        AimCutting::Same => {}
+    }
+}
+
+/// To ask for the same picture again gives the same one, so an agent can go on from what it saw.
+#[kani::proof]
+fn a_picture_can_be_taken_again() {
+    let former = any_sight();
+    let wish = AimWish {
+        side: None, former: Some(former), goes_to_focus: false, right: 0, up: 0, closer: None, point: None, radius: None, cut: AimCutting::Same,
+    };
+    if let Some(cut) = former.cut { kani::assume(!cut.at.is_nan()) }
+    match aim_sight(wish, any_point(), kani::any(), any_aim()) {
+        AimAnswer::Seen { sight } => assert!(sight == former),
+        answer => assert!(answer == AimAnswer::OutOfReach),
+    }
+}

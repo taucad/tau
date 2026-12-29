@@ -265,6 +265,12 @@ enum HistoryDeed: String, CaseIterable {
     case putAway = "put_away"
 }
 
+/// What Rev0 does not make, in what a model is about to write (D178). A model can be long, so away from the main actor.
+@concurrent private nonisolated func unmade(in input: JSONValue) async -> Refusal? {
+    guard let text = try? JSONEncoder().encode(input) else { return nil }
+    return refusalOfInput(input: String(decoding: text, as: UTF8.self))
+}
+
 /// Searches a few megabytes of text, so away from the main actor.
 @concurrent private nonisolated func reference(for query: String) async -> String {
     libraryReference(query: query)
@@ -275,7 +281,7 @@ extension AppModel {
     func run(_ call: ToolCall, work: inout TurnWork, in session: AgentSession) async -> ToolResult {
         guard let tool = AgentTool(rawValue: call.name) else { return .failure("There is no tool named \(call.name).") }
         guard let input = call.input else { return .failure("The input was cut off. Send it again, shorter.") }
-        if let refusal = await Refusals.reason(forInput: input) { return .failure(refusal.brief) }
+        if let refusal = await unmade(in: input) { return .failure(refusalBrief(refusal: refusal)) }
 
         switch tool {
         case .createProject:
@@ -405,8 +411,8 @@ extension AppModel {
             }
             var result = await report(on: page, work: &work, withSource: false)
             if let part {
-                let size = zip(part.min, part.max).map { Literal.format($1 - $0) }.joined(separator: " × ")
-                let words = "\nThe part \(part.name) is \(size) mm, with its lowest corner at (\(part.min.map(Literal.format).joined(separator: ", ")))."
+                let size = zip(part.min, part.max).map { writtenNumber(number: $1 - $0) }.joined(separator: " × ")
+                let words = "\nThe part \(part.name) is \(size) mm, with its lowest corner at (\(part.min.map(writtenNumber).joined(separator: ", ")))."
                 result.text += words
                 result.measured?.text += words
             }
@@ -436,7 +442,7 @@ extension AppModel {
         if tool == .setParameters {
             var values: [String: String] = [:]
             for value in input["values"]?.array ?? [] {
-                if let name = value["name"]?.string { values[name] = value["value"]?.string ?? value["value"]?.number.map(Literal.format) }
+                if let name = value["name"]?.string { values[name] = value["value"]?.string ?? value["value"]?.number.map(writtenNumber) }
             }
             // A value that nobody has set was read from the files, with what it may be.
             let sources = Set(now.parameters.filter { values[$0.name] != nil && now.project.overrides[$0.name] == nil }.flatMap(\.readFrom))
@@ -585,7 +591,7 @@ extension AppModel {
         }
         var version: String?
         if let step = input["step"]?.number {
-            guard let place = Int(exactly: step), steps.indices.contains(place - 1) else { return .failure("There is no step \(Literal.format(step)).\n\(list())") }
+            guard let place = Int(exactly: step), steps.indices.contains(place - 1) else { return .failure("There is no step \(writtenNumber(number: step)).\n\(list())") }
             version = steps[place - 1].version
         }
         var idea: SceneViewed?
@@ -715,7 +721,7 @@ extension AppModel {
         switch await document.place(ScenePlacing(thing: placing, beside: other.item, side: side.side, gap: gap), in: page.view, by: work.author, while: { [work] in !work.isStopped }) {
         case .notWanted: return .failure(AgentTool.stopped)
         case .nowhere(.tooNarrow(let item, let lacks)):
-            return .failure("It does not fit there: “\(title(item))” is in the way, and \(Literal.format(lacks)) mm are missing. Nothing was changed. Take another side or a smaller gap, or move that thing first.")
+            return .failure("It does not fit there: “\(title(item))” is in the way, and \(writtenNumber(number: lacks)) mm are missing. Nothing was changed. Take another side or a smaller gap, or move that thing first.")
         case .nowhere(.noBox(let item, let trouble)):
             return .failure("“\(title(item))” \(trouble.map { "does not build. \($0)" } ?? "has nothing solid in it.")\nNothing was changed.")
         case .nowhere: return .failure("One of the two is gone. Nothing was changed.")
@@ -728,8 +734,8 @@ extension AppModel {
             if input["real_thing"] != nil, page.view == document.view { await document.showAll() }
             var result = await report(on: page, work: &work, withSource: !work.hasSeenAll(of: page.now))
             let name = there.map(now.title) ?? name
-            let measures = proposal.size.map(Literal.format).joined(separator: " × ")
-            let placed = ["“\(name)” stands \(side.phrase) “\(besides)”, \(Literal.format(max(gap, 0))) mm away. It is \(measures) mm."]
+            let measures = proposal.size.map(writtenNumber).joined(separator: " × ")
+            let placed = ["“\(name)” stands \(side.phrase) “\(besides)”, \(writtenNumber(number: max(gap, 0))) mm away. It is \(measures) mm."]
             let unseen = proposal.unseen.isEmpty ? [] : [
                 "NOT CHECKED against \(proposal.unseen.map { "“\($0)”" }.joined(separator: ", ")): it, or a part of it, has no shape now, so nobody can say where it stands."
             ]
@@ -786,7 +792,7 @@ extension AppModel {
         }
         var sources: [SceneThing] = []
         let values = (input["values"]?.array ?? []).compactMap { value -> SceneValue? in
-            guard let name = value["name"]?.string, let literal = value["value"]?.string ?? value["value"]?.number.map(Literal.format) else { return nil }
+            guard let name = value["name"]?.string, let literal = value["value"]?.string ?? value["value"]?.number.map(writtenNumber) else { return nil }
             return SceneValue(name: name, literal: literal)
         }
         if !values.isEmpty, whole == nil, input["take_away"]?.bool != true {
@@ -915,7 +921,7 @@ extension AppModel {
     /// A model tends to approve of its own work. Its expectation was written before it saw the picture, and the
     /// words beside the picture ask for the differences first.
     func look(
-        at page: ModelPage, _ steering: Steering = Steering(), asked: JSONValue? = nil, for author: SceneAuthor?, expecting: String
+        at page: ModelPage, _ steering: Steering? = nil, asked: JSONValue? = nil, for author: SceneAuthor?, expecting: String
     ) async -> ToolResult? {
         // While it is made the model can change, and the picture still shows the version that it says.
         guard !(await page.read()).isEmpty, let (still, version) = await page.still() else { return nil }
@@ -928,26 +934,35 @@ extension AppModel {
         guard UIApplication.shared.applicationState != .background else {
             return ToolResult(text: "There is no picture, because the person is in another app and the model cannot be drawn until they are back. Go by the measurements.")
         }
+        let steering = steering ?? Steering()
         let name = steering.focus?.name
         guard let renderer, let box = renderer.box(of: scene, in: steering.focus?.what) else {
             return name.map { .failure("Nothing of \($0) is solid, so there is nothing to look at.") }
         }
         let sight: Vantage
-        switch steering.vantage(of: version, around: box) {
-        case .success(let found): sight = found
-        case .failure(let refusal): return .failure(refusal.words)
+        switch aimSight(wish: steering.wish, target: AimPoint((box.low + box.high) / 2), radius: Vantage.radius(box.low, box.high), usual: ViewDirection.corner.aim) {
+        case .seen(let found): sight = Vantage(found, of: version, focus: name)
+        case .outOfReach: return .failure("That is too close or too far away to see anything.")
+        case .alongCut: return .failure("From there you look along that cut and would see nothing of it. Look from another side, or cut across another axis.")
         }
         guard let picture = await renderer.closeUp(of: scene, like: sight, focus: steering.focus?.what, size: 768) else { return nil }
         let content = SHA256.hash(data: picture).map { String(format: "%02x", $0) }.joined()
         let capture = Capture(view: page.view, sight: sight, asked: asked, by: author?.name, request: author?.request, content: content)
         let number = await store.record(capture, of: page.id)
         let subject = name.map { "\($0), with the rest faded," } ?? "The model"
-        var text = "\(number.map { "Picture \($0). " } ?? "")\(subject) \(sight.caption). The picture is \(Literal.format(Double(sight.width.rounded()))) mm wide at its middle."
+        var text = "\(number.map { "Picture \($0). " } ?? "")\(subject) \(sight.caption). The picture is \(writtenNumber(number: Double(sight.width.rounded()))) mm wide at its middle."
         if !expecting.isEmpty { text += " You expected: \(expecting)" }
         if !missing.isEmpty { text += "\n" + missing }
         for problem in scene.build.degradations { text += "\nPROBLEM, a shape in the picture is wrong: \(problem)" }
         text += "\nLook at it as an inspector who did not make it. Find what differs from the request first: missing or misplaced features, pieces that float or run into each other, wrong proportions, rough or broken surfaces."
         return ToolResult(text: text, image: picture, sight: sight)
+    }
+
+    /// Where a picture is wanted from, and what stays solid in it while the rest is faded.
+    struct Steering {
+        var wish = AimWish(side: nil, former: nil, goesToFocus: false, right: 0, up: 0, closer: nil, point: nil, radius: nil, cut: .same)
+        /// What it is called, which is kept with the picture.
+        var focus: (name: String, what: Focus)?
     }
 
     /// Where an agent wants to look from, in its own words.
@@ -957,16 +972,19 @@ extension AppModel {
             let found = input[name]?.array?.compactMap(\.number) ?? []
             return found.count == count && found.allSatisfy(\.isFinite) ? found : nil
         }
-        var steering = Steering(direction: input["from"]?.string.flatMap(ViewDirection.init(rawValue:)))
+        var steering = Steering()
+        steering.wish.side = input["from"]?.string.flatMap(ViewDirection.init(rawValue:))?.side
+        var former: Vantage?
         if let number = input["like"]?.number {
             guard let capture = await store.capture(Int(exactly: number) ?? 0, of: page.id) else {
-                return refused("There is no picture \(Literal.format(number)). Leave `like` out, or give the number of a picture that you were shown.")
+                return refused("There is no picture \(writtenNumber(number: number)). Leave `like` out, or give the number of a picture that you were shown.")
             }
-            steering.former = capture.sight
+            former = capture.sight
+            steering.wish.former = former?.sight
         }
         let part = input["part"]?.string.flatMap { $0.isEmpty ? nil : $0 }
-        steering.goesToFocus = part != nil
-        if let name = part ?? steering.former?.focus {
+        steering.wish.goesToFocus = part != nil
+        if let name = part ?? former?.focus {
             if let item = now.items.first(where: { now.title(of: $0).lowercased() == name.lowercased() }), now.items.count > 1 {
                 steering.focus = (now.title(of: item), .thing(item == now.items.first ? nil : item.item))
             } else {
@@ -978,19 +996,19 @@ extension AppModel {
         }
         if input["turn"] != nil {
             guard let turn = numbers("turn", 2), turn.allSatisfy({ abs($0) <= 360 }) else { return refused("`turn` is two numbers of degrees: to the right, then up.") }
-            (steering.right, steering.up) = (Int32((turn[0] * 100).rounded()), Int32((turn[1] * 100).rounded()))
+            (steering.wish.right, steering.wish.up) = (Int32((turn[0] * 100).rounded()), Int32((turn[1] * 100).rounded()))
         }
         if input["at"] != nil {
             guard let at = numbers("at", 3) else { return refused("`at` is a point: X, Y and Z in millimetres.") }
-            steering.point = SIMD3(Float(at[0]), Float(at[1]), Float(at[2]))
+            steering.wish.point = AimPoint(x: Float(at[0]), y: Float(at[1]), z: Float(at[2]))
         }
-        for (name, place) in [("closer", \Steering.closer), ("width", \Steering.width)] {
-            guard let number = input[name]?.number else { continue }
-            guard number > 0, number.isFinite else { return refused("`\(name)` must be more than 0.") }
-            steering[keyPath: place] = number
+        for name in ["closer", "width"] where input[name]?.number.map({ $0 > 0 && $0.isFinite }) == false {
+            return refused("`\(name)` must be more than 0.")
         }
+        steering.wish.closer = input["closer"]?.number
+        steering.wish.radius = input["width"]?.number.map(Vantage.radius)
         if let cut = input["cut"], let across = cut["across"]?.string {
-            steering.cut = .some(AimAxis(name: across).map { .init(axis: $0, at: cut["at"]?.number) })
+            steering.wish.cut = aimAxis(name: across).map { .across(axis: $0, at: cut["at"]?.number) } ?? .closed
         }
         return .success(steering)
     }
@@ -1020,11 +1038,11 @@ extension ModelInWords {
         if let failure {
             lines.append("It does not build. \(failure)" + (!showsOlder ? "" : "\nThe person still sees the last version that did."))
         } else if let build, let bounds = build.bounds {
-            let size = zip(bounds.min, bounds.max).map { Literal.format($1 - $0) }.joined(separator: " × ")
-            let low = bounds.min.map(Literal.format).joined(separator: ", ")
+            let size = zip(bounds.min, bounds.max).map { writtenNumber(number: $1 - $0) }.joined(separator: " × ")
+            let low = bounds.min.map(writtenNumber).joined(separator: ", ")
             lines.append("Built: \(size) mm, lowest corner at (\(low)), drawn in \(build.instances.count) pieces.")
             if !build.parts.isEmpty {
-                let parts = build.parts.prefix(60).map { $0.names.count == 1 ? Naming.words($0.title) : "\(Naming.words($0.title)) × \($0.names.count)" }
+                let parts = build.parts.prefix(60).map { $0.names.count == 1 ? nameWords(name: $0.title) : "\(nameWords(name: $0.title)) × \($0.names.count)" }
                 lines.append("Parts: \(parts.joined(separator: ", "))\(build.parts.count > 60 ? " and \(build.parts.count - 60) more kinds" : "").")
             }
             // A wrong boolean must never pass for a good one.
@@ -1084,10 +1102,10 @@ extension ModelInWords {
         var said = ""
         if let finish = item.finish {
             let colour = finish.colour.reduce(0) { $0 << 8 | Int(($1 * 255).rounded()) }
-            said += ", in #\(String(format: "%06lx", colour)) with metalness \(Literal.format(finish.metalness)) and roughness \(Literal.format(finish.roughness))"
+            said += ", in #\(String(format: "%06lx", colour)) with metalness \(writtenNumber(number: finish.metalness)) and roughness \(writtenNumber(number: finish.roughness))"
         }
         if let place = item.place, place.count == 12 {
-            said += ", with its own origin at (\([place[3], place[7], place[11]].map(Literal.format).joined(separator: ", ")))"
+            said += ", with its own origin at (\([place[3], place[7], place[11]].map(writtenNumber).joined(separator: ", ")))"
             if [place[0], place[5], place[10]].contains(where: { abs($0 - 1) > 1e-9 }) { said += " and turned" }
         }
         if !item.values.isEmpty { said += ", with \(item.values.map { "\($0.name) = \($0.literal)" }.joined(separator: "; "))" }

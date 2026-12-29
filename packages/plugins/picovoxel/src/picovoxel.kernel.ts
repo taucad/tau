@@ -38,7 +38,7 @@ import {
   parseStackTrace,
   quantityKinds,
   registerKernelModule,
-  registerParamsModule,
+  paramsKernelModule,
   resolveFileUrl,
   resolveSourcePath,
   toVmEntryPath,
@@ -731,7 +731,7 @@ const registerPicovoxelModules = async (
     import('picovoxel/shapekernel'),
     import('picovoxel/slicing'),
   ]);
-  registerParamsModule(runtime);
+  registerKernelModule(runtime, paramsKernelModule);
   for (const [index, exports] of [authorRoot(root, resources), ...subpaths].entries()) {
     registerKernelModule(runtime, {
       name: picovoxelBuiltinModuleNames[index]!,

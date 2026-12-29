@@ -30,7 +30,7 @@ import {
   parseStackTrace,
   portableKernelModuleCode,
   registerKernelModule,
-  registerParamsModule,
+  paramsKernelModule,
   resolveSourcePath,
   toVmEntryPath,
 } from '@taucad/runtime/kernel';
@@ -243,7 +243,7 @@ async function registerManifoldModules(
     only: recordDebugView(manifoldCad.only),
   };
 
-  registerParamsModule(services);
+  registerKernelModule(services, paramsKernelModule);
   registerKernelModule(services, {
     name: 'manifold-3d',
     exports: manifoldRoot,

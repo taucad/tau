@@ -4,11 +4,19 @@
 import type { SyntaxNode } from '@lezer/common';
 import { parser } from '@lezer/javascript';
 import { readCustomizer } from '#customizer.js';
-import { titleOf } from '#document.js';
-import type { Amount, FactReading, ParameterReading, Problem, Reading, TargetReading } from '#document.js';
+import { createParameterDocument, titleOf } from '#document.js';
+import type {
+  Amount,
+  FactReading,
+  ParameterDocument,
+  ParameterReading,
+  Problem,
+  Reading,
+  TargetReading,
+} from '#document.js';
 import { isMathName, isRule, measures } from '#facts.js';
 import type { BinaryOperator, Measure, Term } from '#facts.js';
-import { isUnitName, noUnit, unitOf } from '#units.js';
+import { isUnitName, noUnit, unitOf, units } from '#units.js';
 import type { UnitName } from '#units.js';
 
 /** How many expressions of one model are read before the rest is left to the running model. */
@@ -30,7 +38,7 @@ const operators = new Map<string, BinaryOperator>([
 ]);
 const wrappers = new Set(['as', 'satisfies']);
 
-type Function_ = { readonly parameters: readonly SyntaxNode[]; readonly body: SyntaxNode | undefined };
+type Callable = { readonly parameters: readonly SyntaxNode[]; readonly body: SyntaxNode | undefined };
 type Scope = ReadonlyMap<string, Term>;
 type Writable<T> = { -readonly [Key in keyof T]: T[Key] };
 
@@ -66,7 +74,7 @@ const bare = (node: SyntaxNode | undefined): SyntaxNode | undefined => {
   return isWrapped ? bare(partsOf(node)[0]) : node;
 };
 
-const functionOf = (node: SyntaxNode | undefined): Function_ | undefined => {
+const functionOf = (node: SyntaxNode | undefined): Callable | undefined => {
   if (node?.name !== 'ArrowFunction' && node?.name !== 'FunctionDeclaration' && node?.name !== 'FunctionExpression') {
     return undefined;
   }
@@ -417,7 +425,7 @@ const createReader = (source: string, dialect: string) => {
     addFacts(factsFunction);
   }
 
-  function addFacts({ parameters: names, body }: Function_): void {
+  function addFacts({ parameters: names, body }: Callable): void {
     const [settings, made] = names;
     const settingsName = settings?.name === 'VariableDefinition' ? text(settings) : undefined;
     const madeName = made?.name === 'VariableDefinition' ? text(made) : undefined;
@@ -493,7 +501,7 @@ const createReader = (source: string, dialect: string) => {
       return undefined;
     };
     /** The value a function gives back, with its own `const`s in scope. */
-    const resultOf = (called: Function_, inner: Map<string, Term>, depth: number): SyntaxNode | undefined => {
+    const resultOf = (called: Callable, inner: Map<string, Term>, depth: number): SyntaxNode | undefined => {
       const result = bare(called.body);
       if (result?.name !== 'Block') {
         return result;
@@ -686,4 +694,71 @@ export const readTypeScript = (source: string, fileName = 'main.ts'): TypeScript
     source,
     [isTyped ? 'ts' : '', /\.(?:[jt]sx|[cm]?js)$/u.test(fileName) ? 'jsx' : ''].join(' ').trim(),
   );
+};
+
+const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const isSame = (a: unknown, b: unknown): boolean =>
+  Object.is(a, b) || (Array.isArray(a) && Array.isArray(b) && JSON.stringify(a) === JSON.stringify(b));
+
+const saysNothing = ({ unit, range, step, choices, changes, maxLength, isWhole }: ParameterReading): boolean =>
+  [unit, range, step, choices, changes, maxLength, isWhole].every((said) => said === undefined);
+
+/** The values of the running model, each with what the source says about it when the source gives the same value. */
+const joined = (
+  reading: Reading,
+  defaults: Readonly<Record<string, unknown>>,
+  schema: Readonly<Record<string, unknown>>,
+): Reading => {
+  const read = new Map(reading.parameters.map((parameter) => [JSON.stringify(parameter.path), parameter]));
+  const parameters: ParameterReading[] = [];
+  const visit = (values: Readonly<Record<string, unknown>>, at: unknown, path: readonly string[]): void => {
+    const properties = isRecord(at) && isRecord(at['properties']) ? at['properties'] : {};
+    for (const [key, value] of Object.entries(values)) {
+      const inferred = isRecord(properties[key]) ? properties[key] : {};
+      const next = [...path, key];
+      if (isRecord(value) && Object.keys(value).length > 0) {
+        visit(value, inferred, next);
+        continue;
+      }
+      const said = read.get(JSON.stringify(next)) ?? { path: next, line: 1 };
+      const { path: _path, line, description, group, ...amount } = said;
+      const size = said.unit ? units[said.unit].size : 1;
+      const isRead =
+        said.value === undefined || isSame(typeof said.value === 'number' ? said.value * size : said.value, value);
+      const words = { path: next, line, ...(description && { description }), ...(group && { group }) };
+      parameters.push(
+        !isRead || saysNothing(said) || typeof value === 'object'
+          ? { ...words, value, schema: inferred }
+          : {
+              ...amount,
+              ...words,
+              value: said.value ?? (typeof value === 'number' ? value / size : value),
+              native: value,
+            },
+      );
+    }
+  };
+  visit(defaults, schema, []);
+  return { ...reading, parameters };
+};
+
+/**
+ * Reads a model that has run: the values are those of the run, each with what the source says about it.
+ * @param source - The model's source.
+ * @param model - Its file, the parameters as it ran, and the schema found from those values alone.
+ * @returns The document, or nothing for a model that says none of it.
+ * @public
+ */
+export const readRunningTypeScript = (
+  source: string,
+  model: Readonly<{
+    file: string;
+    defaults: Readonly<Record<string, unknown>>;
+    schema: Readonly<Record<string, unknown>>;
+  }>,
+): ParameterDocument | undefined => {
+  const { reading, isAuthored } = readTypeScript(source, model.file);
+  return isAuthored ? createParameterDocument(joined(reading, model.defaults, model.schema)) : undefined;
 };

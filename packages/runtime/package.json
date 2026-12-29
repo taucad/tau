@@ -318,7 +318,6 @@
     "@taucad/filesystem": "workspace:*",
     "@taucad/kinematics": "workspace:*",
     "@taucad/parameters": "workspace:*",
-    "@taucad/params": "workspace:*",
     "@taucad/project-core": "workspace:*",
     "@taucad/revisions": "workspace:*",
     "@taucad/rpc": "workspace:*",

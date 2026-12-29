@@ -42,6 +42,7 @@ export const seconds: Quantity = quantity(1);
 /** A force in newtons. @public */
 export const newtons: Quantity = quantity(1);
 /** A pressure or stress in megapascals. @public */
+// eslint-disable-next-line @typescript-eslint/naming-convention -- the unit's own spelling
 export const MPa: Quantity = quantity(1);
 /** A temperature in degrees Celsius. @public */
 export const celsius: Quantity = quantity(1);

@@ -76,7 +76,7 @@ import {
   jsonSchemaFromJson,
   parseStackTrace,
   registerKernelModule,
-  registerParamsModule,
+  paramsKernelModule,
   resolveSourcePath,
   sha256Bytes,
   sha256String,
@@ -1683,7 +1683,7 @@ export const tscircuitKernel = defineKernel({
     const { jsxRuntime } = jsxRuntimeModule;
     const tscircuitCore: Record<string, unknown> = { ...core };
     // `React` as a global lets the bundler's classic JSX transform resolve without an import.
-    registerParamsModule(runtime);
+    registerKernelModule(runtime, paramsKernelModule);
     registerKernelModule(runtime, {
       name: 'react',
       exports: { ...react },

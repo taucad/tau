@@ -11,6 +11,7 @@ Manifest source-file identities scale with the workspace and retain every file d
 - `@taucad/parameters/set-machine`: native XState workflow, a per-command subscription helper, and `createParameterSetActor`, which every host calls to start a target's actor over its `ParameterFiles` and a manifest `resolve`.
 - `@taucad/parameters/schema`: existing JSON Schema admission helpers.
 - `@taucad/parameters/json`: bounded JSON admission.
+- `@taucad/parameters/authored`: the declaration of a model that says its units and rules with `@taucad/params`.
 
 XState is an optional peer for the machine entry points. The pure entry point does not depend on XState or runtime.
 

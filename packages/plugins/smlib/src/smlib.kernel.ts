@@ -28,7 +28,7 @@ import {
   nonemptyExportFiles,
   parseStackTrace,
   registerKernelModule,
-  registerParamsModule,
+  paramsKernelModule,
   resolveSourcePath,
   toVmEntryPath,
 } from '@taucad/runtime/kernel';
@@ -154,7 +154,7 @@ const smlibLibraryTracePolicy = defineLibraryTracePolicy({
 const createLibraryFacade = (module: SmlibLibrary): SmlibLibrary => ({ ...module });
 
 function registerSmlibModule(runtime: KernelServices, library: SmlibLibrary): void {
-  registerParamsModule(runtime);
+  registerKernelModule(runtime, paramsKernelModule);
   registerKernelModule(runtime, {
     name: smlibModuleName,
     exports: library,

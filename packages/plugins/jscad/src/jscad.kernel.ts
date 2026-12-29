@@ -23,7 +23,7 @@ import {
   parseStackTrace,
   portableKernelModuleCode,
   registerKernelModule,
-  registerParamsModule,
+  paramsKernelModule,
   resolveSourcePath,
   toVmEntryPath,
 } from '@taucad/runtime/kernel';
@@ -211,7 +211,7 @@ export const jscadDetectPattern =
 // =============================================================================
 
 function registerJscadModules(runtime: KernelServices, modeling: JscadModeling): void {
-  registerParamsModule(runtime);
+  registerKernelModule(runtime, paramsKernelModule);
   registerKernelModule(runtime, {
     name: '@jscad/modeling',
     exports: modeling,

@@ -9,6 +9,7 @@ const baseConfig: UserConfig = {
     'src/schema-admission.ts',
     'src/bounded-json.ts',
     'src/authority.ts',
+    'src/authored-model.ts',
     'src/parameter-set.machine.ts',
   ],
   copy: [

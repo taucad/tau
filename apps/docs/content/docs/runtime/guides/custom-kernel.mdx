@@ -140,6 +140,13 @@ Entries and dependencies share the canonical, root-relative [runtime-path namesp
 
 `describe` returns a parameter declaration built by `createKernelParameterDeclaration(defaults, schema, identity)` and wrapped in `createKernelSuccess`; hosts generate parameter UI from the JSON Schema. Parse your format's parameter declarations however the engine defines them — the Replicad and JSCAD kernel sources show complete implementations.
 
+Models can say the unit, range and rules of a number with [`@taucad/params`](https://github.com/taucad/tau/tree/main/packages/params). A JavaScript kernel supports that with two calls:
+
+- `registerKernelModule(services, paramsKernelModule)` in `initialize` lets a model import the module.
+- `describeModuleParameters({ entryPath, defaults, schema, identity }, services)` as the result of `describe` adds what the source says to the values the model gave when it ran. A model that says nothing keeps its schema.
+
+A kernel for another language reads its source into a document with `createParameterDocument` of `@taucad/params/document` and returns `declareAuthoredParameters(document, { entryPath, identity })`. A mistake in what a model says becomes a warning on its line.
+
 ## Variations
 
 - **optionsSchema**: Add a Zod schema to validate kernel options; the inferred type flows to `initialize(options)`.

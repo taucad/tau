@@ -22,7 +22,7 @@ import {
   isRecordObject,
   extractDefaultParameters,
   registerKernelModule,
-  registerParamsModule,
+  paramsKernelModule,
   toVmEntryPath,
   convertRawIssuesToKernelIssues,
   loadBinaryFile,
@@ -437,7 +437,7 @@ async function loadTextFile(url: string): Promise<string | undefined> {
 // =============================================================================
 
 function registerReplicadModule(runtime: KernelServices, replicadLibrary: ReplicadLibrary): void {
-  registerParamsModule(runtime);
+  registerKernelModule(runtime, paramsKernelModule);
   registerKernelModule(runtime, {
     name: 'replicad',
     exports: replicadLibrary,

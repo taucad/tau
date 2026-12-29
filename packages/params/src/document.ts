@@ -554,6 +554,29 @@ export const createParameterDocument = (reading: Reading): ParameterDocument => 
   };
 };
 
+/**
+ * The document without its targets, for whatever cannot work them out.
+ * @param document - A document.
+ * @returns Its schema and defaults, with the parameters a person can set.
+ * @public
+ */
+export const withoutTargets = ({
+  schema,
+  defaults,
+  targets,
+}: ParameterDocument): Pick<ParameterDocument, 'defaults' | 'schema'> => {
+  const kept = (record: unknown): Record<string, unknown> =>
+    Object.fromEntries(Object.entries(record as Record<string, unknown>).filter(([name]) => !targets.includes(name)));
+  return {
+    schema: {
+      ...schema,
+      properties: kept(schema['properties']),
+      required: (schema['required'] as readonly string[]).filter((name) => !targets.includes(name)),
+    },
+    defaults: kept(defaults),
+  };
+};
+
 /** One circle among targets that all wait for another one of them. */
 const ringOf = (waits: ReadonlyMap<string, readonly string[]>, stuck: readonly string[]): string[] => {
   const path: string[] = [];

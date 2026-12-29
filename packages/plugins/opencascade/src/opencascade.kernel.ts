@@ -25,7 +25,7 @@ import {
   describeModuleParameters,
   nonemptyExportFiles,
   registerKernelModule,
-  registerParamsModule,
+  paramsKernelModule,
   createRealmGroup,
 } from '@taucad/runtime/kernel';
 import type { RealmHold, RuntimeLogger } from '@taucad/runtime/kernel';
@@ -698,7 +698,7 @@ export const opencascadeKernel = defineKernel({
         oc = wrapOcForExceptions(occt.value);
       }
 
-      registerParamsModule(runtime);
+      registerKernelModule(runtime, paramsKernelModule);
       registerKernelModule(runtime, { name: 'libcascade', exports: oc, version: '3.0.0' });
       logger.debug('OpenCascade kernel initialized');
 

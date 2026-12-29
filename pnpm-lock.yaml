@@ -8683,9 +8683,6 @@ importers:
       '@taucad/parameters':
         specifier: workspace:*
         version: link:../parameters
-      '@taucad/params':
-        specifier: workspace:*
-        version: link:../params
       '@taucad/project-core':
         specifier: workspace:*
         version: link:../core/project

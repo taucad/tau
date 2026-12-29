@@ -1,6 +1,12 @@
 import { isTerm } from '@taucad/params/facts';
-import type { Term } from '@taucad/params/facts';
 import { admitUnit } from '@taucad/units/unit';
+
+/**
+ * A formula: a `Term` of `@taucad/params/facts`, which `isTerm` there tells it to be. Not typed as one here, because a
+ * type that holds itself is more than a manifest's consumers can take apart.
+ * @public
+ */
+export type ParameterFormula = readonly unknown[];
 
 /** What a model says about one parameter besides its type, range and unit. @public */
 export type ParameterFieldAuthoring = Readonly<{
@@ -13,7 +19,7 @@ export type ParameterFieldAuthoring = Readonly<{
   /** What the author says it changes. Nothing has checked it. */
   changes?: 'count' | 'shape' | 'position' | 'look';
   /** It is a target: the parameter that may change to reach it, and what is measured. */
-  target?: Readonly<{ solve: string; value: Term }>;
+  target?: Readonly<{ solve: string; value: ParameterFormula }>;
 }>;
 
 /** A worked-out value, or a rule when `claim` is there. `runs` marks one that only the model's own code can work out. @public */
@@ -22,7 +28,7 @@ export type ParameterFact = Readonly<{
   claim?: true;
   /** UCUM code of a worked-out value. */
   unit?: string;
-  value?: Term;
+  value?: ParameterFormula;
   runs?: true;
 }>;
 

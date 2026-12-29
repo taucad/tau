@@ -37,7 +37,8 @@
     "./set-machine": "./src/parameter-set.machine.ts",
     "./authority": "./src/authority.ts",
     "./schema": "./src/schema-admission.ts",
-    "./json": "./src/bounded-json.ts"
+    "./json": "./src/bounded-json.ts",
+    "./authored": "./src/authored-model.ts"
   },
   "publishConfig": {
     "access": "public",
@@ -67,6 +68,11 @@
         "types": "./dist/bounded-json.d.mts",
         "import": "./dist/bounded-json.mjs",
         "default": "./dist/bounded-json.mjs"
+      },
+      "./authored": {
+        "types": "./dist/authored-model.d.mts",
+        "import": "./dist/authored-model.mjs",
+        "default": "./dist/authored-model.mjs"
       }
     },
     "imports": {}

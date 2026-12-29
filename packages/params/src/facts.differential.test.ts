@@ -20,7 +20,7 @@ const corpusDirectory = fileURLToPath(new URL('../specs/lean/corpus/', import.me
 const updating = process.env['FORMAL_UPDATE'] === '1';
 
 // ponytail: mulberry32; a new generator rewrites the corpus.
-/* eslint-disable no-bitwise -- mulberry32 is bit mixing */
+/* oxlint-disable no-bitwise -- mulberry32 is bit mixing */
 const randomOf = (seed: number) => {
   let state = seed >>> 0;
   return () => {
@@ -31,7 +31,7 @@ const randomOf = (seed: number) => {
     return ((t ^ (t >>> 14)) >>> 0) / 4_294_967_296;
   };
 };
-/* eslint-enable no-bitwise -- end of mulberry32 */
+/* oxlint-enable no-bitwise -- end of mulberry32 */
 
 type Parameter = { readonly dimension: Dimension | undefined; readonly value: number };
 type Case = {

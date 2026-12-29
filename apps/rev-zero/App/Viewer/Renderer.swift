@@ -52,6 +52,21 @@ nonisolated struct EarlierUniforms {
     var wasBent: UInt32 = 0
 }
 
+/// What a picture keeps solid while the rest is faded.
+nonisolated enum Focus: Sendable {
+    /// A part of the project's own model, as it was measured.
+    case part(InspectedPart)
+    /// A whole thing in the scene. `nil` is the project's own model.
+    case thing(String?)
+
+    func includes(_ instance: Instance) -> Bool {
+        switch self {
+        case .part(let part): instance.belongs(to: part)
+        case .thing(let item): instance.beside == item
+        }
+    }
+}
+
 /// Draws a model: lit surfaces, feature edges and a ground grid.
 ///
 /// Buffers never change once made. A new scene gets a new instance buffer, so a frame still on the GPU

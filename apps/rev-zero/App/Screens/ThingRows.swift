@@ -100,7 +100,7 @@ struct ThingRows: View {
         } else {
             ForEach(controls, id: \.name) { parameter in
                 ValueControl(
-                    title: Naming.parameter(parameter.name), detail: parameter.summary, control: parameter.control,
+                    title: parameterTitle(name: parameter.name), detail: parameter.summary, control: parameter.control,
                     literal: document.literal(of: parameter, in: item), original: parameter.literal,
                     set: { document.set(parameter, to: $0, of: item, gesture: "thing \(item.item) \(parameter.name)") }, end: document.endGesture
                 )

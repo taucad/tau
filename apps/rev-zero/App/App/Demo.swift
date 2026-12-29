@@ -1841,7 +1841,7 @@ enum Demo {
         let rows = sessions.rows.map { row in
             if case .session(_, let title) = row.who { "\(title) \(row.tokens)" } else { "\(row.who) \(row.tokens)" }
         }
-        print("use: \(sessions.count) sessions, \(use.tokens.total) tokens, rows \(sessions.rows.reduce(0) { $0 + $1.tokens }): \(rows.joined(separator: ", "))") // lint: allow read by CI
+        print("use: \(sessions.count) sessions, \(tokensTotal(tokens: use.tokens)) tokens, rows \(sessions.rows.reduce(0) { $0 + $1.tokens }): \(rows.joined(separator: ", "))") // lint: allow read by CI
     }
 
     /// The keys as CryptoKit has them, signing and checking. The files are for CI, which asks GnuPG and Git about them.
@@ -1885,8 +1885,8 @@ enum Demo {
 
     /// What the App Store would offer. The simulator has no products.
     static let packs = [
-        CreditStore.Pack(id: "500", credits: 500, price: "$5.99"), CreditStore.Pack(id: "1000", credits: 1000, price: "$10.99"),
-        CreditStore.Pack(id: "2500", credits: 2500, price: "$27.99"),
+        CreditStore.Pack(id: "500", credits: 5_000_000, price: "$5.99"), CreditStore.Pack(id: "1000", credits: 10_000_000, price: "$10.99"),
+        CreditStore.Pack(id: "2500", credits: 25_000_000, price: "$27.99"),
     ]
 
     /// The next scripted reply. Prints what the assistant was sent and keeps the pictures for CI.

@@ -43,3 +43,141 @@ pub fn aim_side(aim: Aim, axis: AimAxis) -> Option<bool> {
     };
     (aim.pitch.abs() != UPRIGHT && past % (TURN / 2) != 0).then_some(past < TURN / 2)
 }
+
+/// A point, in millimetres.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(not(kani), derive(uniffi::Record))]
+pub struct AimPoint {
+    pub x: f32,
+    pub y: f32,
+    pub z: f32,
+}
+
+impl AimPoint {
+    fn along(&self, axis: AimAxis) -> f32 {
+        match axis {
+            AimAxis::X => self.x,
+            AimAxis::Y => self.y,
+            AimAxis::Z => self.z,
+        }
+    }
+}
+
+/// A plane across an axis. What is past it, towards `side`, is taken away.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(not(kani), derive(uniffi::Record))]
+pub struct AimCut {
+    pub axis: AimAxis,
+    /// Whether the side that the axis points to is the one taken away.
+    pub side: bool,
+    /// Where on the axis it is.
+    pub at: f32,
+}
+
+/// What a picture shows: the ball round a point that fills it, from a side, cut open or whole.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(not(kani), derive(uniffi::Record))]
+pub struct AimSight {
+    pub aim: Aim,
+    pub target: AimPoint,
+    pub radius: f32,
+    pub cut: Option<AimCut>,
+}
+
+/// A side with a name. Some of them cut the model through its middle, with the near half taken away.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Record))]
+pub struct AimSide {
+    pub aim: Aim,
+    pub cut: Option<AimAxis>,
+}
+
+/// What is said of a cut.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(not(kani), derive(uniffi::Enum))]
+pub enum AimCutting {
+    /// Nothing, so it stays as it was.
+    Same,
+    Closed,
+    /// Without a place it goes through the middle of what is looked at.
+    Across { axis: AimAxis, at: Option<f64> },
+}
+
+/// Where a picture is wanted from. What it leaves out stays as in the picture it starts from, or shows everything from the
+/// usual side.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(not(kani), derive(uniffi::Record))]
+pub struct AimWish {
+    pub side: Option<AimSide>,
+    pub former: Option<AimSight>,
+    /// Whether the camera goes to what is in focus. It is there already when that comes from the picture before.
+    pub goes_to_focus: bool,
+    /// Hundredths of a degree.
+    pub right: i32,
+    pub up: i32,
+    /// How many times nearer.
+    pub closer: Option<f64>,
+    pub point: Option<AimPoint>,
+    /// The radius of the ball to show instead.
+    pub radius: Option<f64>,
+    pub cut: AimCutting,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(not(kani), derive(uniffi::Enum))]
+pub enum AimAnswer {
+    Seen { sight: AimSight },
+    /// Too close or too far away to see anything.
+    OutOfReach,
+    /// The camera looks along the cut and would see nothing of it.
+    AlongCut,
+}
+
+const NEAREST: f32 = 0.01;
+const FARTHEST: f32 = 1e7;
+
+/// Where the camera goes. `target` and `radius` are the ball around what is in focus, or around everything, and `usual` is
+/// the side to look from when nothing else says one.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn aim_sight(wish: AimWish, target: AimPoint, radius: f32, usual: Aim) -> AimAnswer {
+    let mut sight = wish.former.unwrap_or(AimSight { aim: usual, target, radius, cut: None });
+    if let Some(side) = wish.side {
+        sight.aim = side.aim;
+    }
+    // Another subject, so nothing of the old cut is left.
+    if wish.goes_to_focus {
+        (sight.target, sight.radius, sight.cut) = (target, radius, None);
+    }
+    if let Some(point) = wish.point {
+        sight.target = point;
+    }
+    if let Some(radius) = wish.radius {
+        sight.radius = radius as f32;
+    }
+    if let Some(closer) = wish.closer {
+        let closer = closer as f32;
+        if !(closer > 0.0 && closer.is_finite()) {
+            return AimAnswer::OutOfReach;
+        }
+        sight.radius /= closer;
+    }
+    let within = |place: f32| -FARTHEST < place && place < FARTHEST;
+    if !(NEAREST <= sight.radius && sight.radius <= FARTHEST && within(sight.target.x) && within(sight.target.y) && within(sight.target.z)) {
+        return AimAnswer::OutOfReach;
+    }
+    // The half that a named side takes away is the one that it looks at, however the camera is turned from there.
+    let named = wish.side.and_then(|side| side.cut);
+    if let Some((axis, side)) = named.and_then(|axis| Some((axis, aim_side(sight.aim, axis)?))) {
+        sight.cut = Some(AimCut { axis, side, at: sight.target.along(axis) });
+    }
+    sight.aim = aim_turned(sight.aim, wish.right, wish.up);
+    match wish.cut {
+        AimCutting::Same => {}
+        AimCutting::Closed => sight.cut = None,
+        AimCutting::Across { axis, at } => {
+            let Some(side) = aim_side(sight.aim, axis) else { return AimAnswer::AlongCut };
+            sight.cut = Some(AimCut { axis, side, at: at.map_or(sight.target.along(axis), |at| at as f32) });
+        }
+    }
+    AimAnswer::Seen { sight }
+}

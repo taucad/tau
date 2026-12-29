@@ -219,7 +219,7 @@ extension ModelInWords {
         for thing in things {
             let name = switch thing {
             case .file, .start: "Shape"
-            case .value(let name): Naming.parameter(name)
+            case .value(let name): parameterTitle(name: name)
             case .items: "What is there"
             case .item(let item, _): items.first { $0.item == item }.map(title(of:)) ?? "Something that is gone"
             }

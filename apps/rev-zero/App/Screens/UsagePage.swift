@@ -1,3 +1,4 @@
+import RevZeroCore
 import SwiftUI
 
 /// Reads what was used, and keeps it when a later reading fails.
@@ -15,14 +16,13 @@ final class UsageReader {
         problem = nil
         do {
             if let id {
-                let use = try await ProjectUse.read(of: id, for: app.account) { credits in
-                    if project == nil { project = ProjectUse() }
-                    project?.credits = credits
+                let use = try await app.account.use(of: id) { begun in
+                    if project == nil { project = begun } else { project?.credits = begun.credits }
                 }
-                sessions = UseBySession(use, among: await app.members(of: id))
+                sessions = useBySession(used: use, members: await app.members(of: id).filter { $0.role != .coordinator }.map(\.user))
                 project = use
             } else {
-                usage = try await Usage.read(for: app.account)
+                usage = try await app.account.usage()
             }
             needsSignIn = false
         } catch AccountError.signedOut {
@@ -38,6 +38,12 @@ extension AppModel {
     fileprivate func members(of project: UUID) async -> [TeamRecord.Member] {
         if let team = session(of: project)?.team, team.project == project { return team.members.map(\.record) }
         return await store.team(of: project)?.members ?? []
+    }
+}
+
+private extension TeamRecord.Member {
+    var user: UseMember {
+        UseMember(id: id, title: title, starter: starter, former: former ?? [], isHelper: role == .helper, isThread: role == .thread)
     }
 }
 
@@ -80,10 +86,10 @@ struct UsageSections: View {
         }
     }
 
-    private func left(_ balance: Usage.Balance, plan: String?) -> some View {
+    private func left(_ balance: CreditBalance, plan: String?) -> some View {
         Section("Credits left") {
             VStack(alignment: .leading, spacing: 2) {
-                Text(Usage.words(balance.left)).styled(.figure)
+                Text(Text.credits(creditLeft(balance: balance))).styled(.figure)
                 if let plan { Text("\(plan) plan").styled(.detail) }
             }
             .accessibilityElement(children: .combine)
@@ -95,21 +101,21 @@ struct UsageSections: View {
         }
     }
 
-    private func row(_ title: String, _ credits: Decimal) -> some View {
-        LabeledContent(title) { Text(Usage.words(credits)).monospacedDigit() }
+    private func row(_ title: String, _ credits: Int64) -> some View {
+        LabeledContent(title) { Text(Text.credits(credits)).monospacedDigit() }
     }
 
     @ViewBuilder private func spent(_ usage: Usage) -> some View {
         Section {
             if let used = usage.used {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("\(Usage.words(used)) credits").styled(.figure)
+                    Text("\(Text.credits(used)) credits").styled(.figure)
                     Text(usage.requests == 1 ? "In 1 step of the assistant" : "In \(usage.requests.formatted()) steps of the assistant")
                         .styled(.detail)
                 }
                 .accessibilityElement(children: .combine)
-                ForEach(usage.models) { model in
-                    bar(model.name ?? app.models.name(of: model.id), model.credits, of: used)
+                ForEach(usage.models, id: \.id) { model in
+                    bar(model.name ?? app.models.name(of: model.id), model.atoms, of: used)
                 }
             } else {
                 Text("Tau cannot say just now. Nothing is lost.").styled(.words, .back)
@@ -120,11 +126,10 @@ struct UsageSections: View {
     }
 
     /// How much of the whole one model took.
-    private func bar(_ name: String, _ credits: Decimal, of whole: Decimal) -> some View {
-        let share = whole > 0 ? min(1, NSDecimalNumber(decimal: credits / whole).doubleValue) : 0
-        return VStack(alignment: .leading, spacing: 8) {
-            LabeledContent(name) { Text(Usage.words(credits)).monospacedDigit() }
-            ProgressView(value: share).tint(Theme.accent).accessibilityHidden(true) // NATIVE
+    private func bar(_ name: String, _ credits: Int64, of whole: Int64) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            LabeledContent(name) { Text(Text.credits(credits)).monospacedDigit() }
+            ProgressView(value: Double(creditShare(part: credits, whole: whole)), total: 1_000).tint(Theme.accent).accessibilityHidden(true) // NATIVE
         }
         .padding(.vertical, 4)
         .accessibilityElement(children: .combine)

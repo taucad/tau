@@ -280,8 +280,8 @@ final class Team {
     func say(_ words: String, pictures: [Attachment] = [], to id: UInt32) {
         guard let member = member(id), member.role == .thread else { return }
         // The same words are refused here as in the project's own conversation.
-        if let refusal = Refusals.reason(for: words) {
-            member.chat.append(ChatEntry(role: .problem, text: refusal.plain))
+        if let refusal = refusalOfRequest(words: words) {
+            member.chat.append(ChatEntry(role: .problem, text: refusalWords(refusal: refusal)))
             return change()
         }
         let open = openQuestion(of: member)

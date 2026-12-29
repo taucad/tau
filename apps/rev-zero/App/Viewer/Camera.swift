@@ -35,6 +35,17 @@ nonisolated enum ViewDirection: String, CaseIterable, Codable, Sendable {
         return aimTurned(aim: Aim(yaw: hundredths(angles.yaw), pitch: pitch), right: 0, up: 0)
     }
 
+    /// The same for the core, which works out where a camera goes.
+    var side: AimSide {
+        let axis: AimAxis? = switch self {
+        case .insideFromFront: .y
+        case .insideFromRight: .x
+        case .insideFromTop: .z
+        case .corner, .front, .back, .left, .right, .top, .bottom: nil
+        }
+        return AimSide(aim: aim, cut: axis)
+    }
+
     /// Towards the viewer, for the views that cut the model open.
     var cut: SIMD3<Float>? {
         switch self {
@@ -82,6 +93,53 @@ nonisolated struct Vantage: Hashable, Sendable {
         target = (low + high) / 2
         radius = Self.radius(low, high)
         cut = direction.cut.map { [target] in SIMD4($0, dot($0, target)) }
+    }
+}
+
+nonisolated extension Vantage {
+    /// What the core worked out for a version.
+    init(_ sight: AimSight, of version: String, focus: String?) {
+        (self.version, self.focus) = (version, focus)
+        aim = sight.aim
+        target = SIMD3(sight.target.x, sight.target.y, sight.target.z)
+        radius = sight.radius
+        cut = sight.cut.map { $0.side ? SIMD4($0.axis.unit, $0.at) : SIMD4(-$0.axis.unit, -$0.at) }
+    }
+
+    var sight: AimSight {
+        AimSight(aim: aim, target: AimPoint(target), radius: radius, cut: cut.map { cut in
+            let axis: AimAxis = abs(cut.x) > 0.5 ? .x : abs(cut.y) > 0.5 ? .y : .z
+            let isPositive = cut.x + cut.y + cut.z > 0
+            return AimCut(axis: axis, side: isPositive, at: isPositive ? cut.w : -cut.w)
+        })
+    }
+
+    /// How wide the picture is at its target, in millimetres.
+    var width: Float { 2 * Camera().facing(aim).framing(target: target, radius: radius, aspect: 1).distance * tan(Camera.fieldOfView / 2) }
+
+    /// The ball that a picture of this width shows whole.
+    static func radius(showing width: Double) -> Double { width / 2 * Double(cos(Camera.fieldOfView / 2) / Camera.room) }
+
+    static func radius(_ low: SIMD3<Float>, _ high: SIMD3<Float>) -> Float { max(length(high - low) / 2, 0.5) }
+
+    /// Where the camera is and which way the axes run in the picture, after the subject of a sentence.
+    var caption: String {
+        let side = ViewDirection.allCases.first { $0.cut == nil && $0.aim == aim }?.caption ?? aimWords(aim: aim)
+        return side + (sight.cut.map(aimCutWords) ?? "")
+    }
+}
+
+nonisolated extension AimPoint {
+    init(_ point: SIMD3<Float>) { self.init(x: point.x, y: point.y, z: point.z) }
+}
+
+nonisolated extension AimAxis {
+    var unit: SIMD3<Float> {
+        switch self {
+        case .x: [1, 0, 0]
+        case .y: [0, 1, 0]
+        case .z: [0, 0, 1]
+        }
     }
 }
 

@@ -296,7 +296,7 @@ nonisolated enum TeamTool: String, CaseIterable, Sendable {
                 "question": ["type": "string", "description": "One question in one sentence, in the person's words, that names the part it is about."],
                 "why": ["type": "string", "description": "What the answer changes, in one short sentence. Leave out when the question or its choices say it."],
                 "kind": [
-                    "type": "string", "enum": .array(QuestionKind.allNamed.map { .string($0.name) }),
+                    "type": "string", "enum": .array(questionKinds().map { .string($0) }),
                     "description": "preference: what the person wants or likes. permission: something that costs, cannot be taken back or removes what they made. fact: a size or a fact that another agent may know. approach: how to do the work, where the result is the same for the person. When in doubt, preference.",
                 ],
                 "choices": ["type": "array", "items": choice, "description": "2 to 4 answers that differ. Leave out for an open question. Do not add one for something else."],

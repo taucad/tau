@@ -13,7 +13,7 @@ struct MacHome: View {
             MacSidebar()
                 .navigationSplitViewColumnWidth(min: 200, ideal: 250, max: 360)
         } detail: {
-            NavigationStack { screen } // NATIVE
+            NavigationStack { screen.toolbarBackgroundVisibility(.hidden, for: .windowToolbar) } // NATIVE
         }
         .environment(\.window, room)
         .environment(\.isPanelBeside, true)
@@ -70,6 +70,8 @@ struct MacSettings: View {
                     Section { ForEach(group) { Label($0.title, systemImage: $0.symbol).tag($0) } }
                 }
             }
+            // The window of the settings does not ask for the width of a column.
+            .frame(minWidth: 210)
             .navigationSplitViewColumnWidth(min: 210, ideal: 220, max: 280)
             .toolbar(removing: .sidebarToggle)
         } detail: {

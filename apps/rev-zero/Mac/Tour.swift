@@ -13,6 +13,10 @@ enum Tour {
         app.perform(.examples)
         await rest(3)
         await show("examples")
+        // What a page looks like under the bar once it has moved.
+        for view in NSApp.windows.compactMap(\.contentView) { scroll(in: view) }
+        await rest(1)
+        await show("examples-scrolled")
         do {
             guard let example = Example.with(id: "gearbox") ?? Example.all.first else { return }
             try await app.open(example)
@@ -66,6 +70,14 @@ enum Tour {
         say("tour \(name)")
         // For the script to take its own.
         await rest(4)
+    }
+
+    private static func scroll(in view: NSView) {
+        if let list = view as? NSScrollView, let page = list.documentView, page.frame.height > list.frame.height + 200 {
+            list.contentView.scroll(to: NSPoint(x: 0, y: list.contentView.bounds.minY + 160))
+            list.reflectScrolledClipView(list.contentView)
+        }
+        for part in view.subviews { scroll(in: part) }
     }
 
     private static func rest(_ seconds: Double) async { try? await Task.sleep(for: .seconds(seconds)) }

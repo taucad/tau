@@ -16,6 +16,12 @@ extension View {
             ToolbarItem(placement: .topBarLeading) { Button("Close", systemImage: "xmark", action: close) } // lint: allow this is the one place
             #endif
         }
+        #if os(macOS)
+        // The bars at its head and its foot are the same paper (D427).
+        .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+        .scrollEdgeEffectStyle(.soft, for: .all)
+        .presentationBackground(Theme.canvas)
+        #endif
     }
 }
 

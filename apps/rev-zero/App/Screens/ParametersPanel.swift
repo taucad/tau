@@ -8,9 +8,15 @@ struct ParametersPanel: View {
     var body: some View {
         List { // NATIVE
             ForEach(groups, id: \.name) { group in
+                #if os(macOS)
+                // A heading of the system's stands on a field of its own here, as high as a row, over the first group.
+                if !group.name.isEmpty { Text(group.name).styled(.detail).padding(.top, 8).listRowSeparator(.hidden).accessibilityAddTraits(.isHeader) }
+                ForEach(group.parameters, id: \.name) { ParameterRow(document: document, parameter: $0) }
+                #else
                 Section(group.name) {
                     ForEach(group.parameters, id: \.name) { ParameterRow(document: document, parameter: $0) }
                 }
+                #endif
             }
         }
         #if os(macOS)

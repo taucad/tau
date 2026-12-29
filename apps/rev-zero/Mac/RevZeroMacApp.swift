@@ -11,6 +11,7 @@ struct RevZeroMacApp: App {
         Window("Rev0", id: "main") {
             MacHome()
                 .looksRight()
+                .seamless()
                 .environment(app)
                 .tint(Theme.accent)
                 .preferredColorScheme(app.appearance.scheme)
@@ -49,6 +50,7 @@ struct RevZeroMacApp: App {
         Settings {
             MacSettings()
                 .looksRight()
+                .seamless()
                 .environment(app)
                 .tint(Theme.accent)
                 .preferredColorScheme(app.appearance.scheme)

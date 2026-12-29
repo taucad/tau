@@ -37,7 +37,11 @@ struct MacProject: View {
             }
         }
         .inspector(isPresented: Binding(get: { hasInspector }, set: { if !$0, hasInspector { close() } })) { // NATIVE
-            inspector.inspectorColumnWidth(min: 280, ideal: Theme.panelWidth, max: 560)
+            inspector
+                // A list has a white of its own.
+                .scrollContentBackground(.hidden)
+                .background(Theme.canvas)
+                .inspectorColumnWidth(min: 280, ideal: Theme.panelWidth, max: 560)
         }
         .navigationTitle(document.about.name)
         .navigationSubtitle(document.failure == nil ? document.idea ?? "" : "Not built")

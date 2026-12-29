@@ -23,3 +23,7 @@ Considered: the iPad app as it is, whose choices opened as sheets in the middle 
 ## D426: CI photographs the Mac app
 
 `scripts/photograph-mac.sh` opens the app, which goes through its screens (`Mac/Tour.swift`), in light and dark. macOS ends an app at once that asks for the associated domains without a profile from Apple, so the script signs its copy without them.
+
+## D427: The bar of a window is the page itself
+
+The system draws a bar in a colour of its own over a view that does not scroll, so the model had a white strip above it in light, a grey one in dark, and a line under both. Now the paper goes from the top edge to the bottom in every column and in the settings, and the panel beside the model and the sheets have the same paper. What scrolls beneath the bar fades out (`Mac/Seamless.swift`).

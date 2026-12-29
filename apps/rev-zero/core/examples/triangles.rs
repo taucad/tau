@@ -72,6 +72,11 @@ impl Trace {
         let faces = mesh.faces.iter().flatten().map(|corner| i64::from(*corner));
         writeln!(self.asked, "M {} {}", listed(mesh.corners.iter().flatten().copied()), listed(faces)).expect("a string can be written to");
         self.ask("C", yes(mesh.is_closed()));
+        // Just what it is, and a little beside it at either end.
+        let volume = mesh.volume6();
+        for (least, most) in [(volume, volume), (volume + 1, volume + 9), (volume - 9, volume - 1)] {
+            self.ask(&format!("V {least} {most}"), format!("{volume} {}", yes(mesh.is_closed() && mesh.weighs(least, most))));
+        }
     }
 }
 
@@ -519,7 +524,7 @@ fn main() {
         println!("answer {}: here {rust}, in Lean {lean}: {}", at + 1, asked[*at].chars().take(200).collect::<String>());
     }
     println!("{} answers, {} of them different from Lean's", trace.answered.len(), differ.len());
-    for kind in ["C", "N", "I", "W", "S free", "S full", "G", "T", "X"] {
+    for kind in ["C", "V", "N", "I", "W", "S free", "S full", "G", "T", "X"] {
         let of = || asked.iter().zip(&trace.answered).filter(|(line, _)| line.starts_with(kind)).map(|(_, answer)| answer);
         println!("{kind}: {} asked, {} times yes, {} times no", of().count(), of().filter(|a| *a == "yes").count(), of().filter(|a| *a == "no").count());
     }

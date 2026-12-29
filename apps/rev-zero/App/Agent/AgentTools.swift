@@ -228,7 +228,7 @@ enum AgentTool: String, CaseIterable {
                 "type": "object",
                 "properties": [
                     "name": ["type": "string", "description": "What it means to the person, in one short plain sentence without names from the model: “The M5 bolt goes through”."],
-                    "material": ["type": "string", "enum": ["none", "full", "all_within", "apart"], "description": "none: there is no material in the region, so something of that shape fits. full: the region is material all through. all_within: the whole model is within the region. Touching is allowed. apart: two parts keep a gap everywhere, so they do not touch or run into each other; give parts and gap, and no shape."],
+                    "material": ["type": "string", "enum": ["none", "full", "all_within", "apart", "volume"], "description": "none: there is no material in the region, so something of that shape fits. full: the region is material all through. all_within: the whole model is within the region. Touching is allowed. apart: two parts keep a gap everywhere, so they do not touch or run into each other; give parts and gap, and no shape. volume: the material of the whole model comes to between least and most; give those two, and no shape."],
                     "shape": ["type": "string", "enum": ["box", "bar", "ring", "ball"], "description": "bar is round, from one point to another that differs along one axis only. ring is a bar with a hole along it: the wall round a hole."],
                     "from": point, "to": point,
                     "center": ["type": "array", "items": ["type": "string"], "description": "For a ball, in place of from and to."],
@@ -236,6 +236,8 @@ enum AgentTool: String, CaseIterable {
                     "hole": ["type": "string", "description": "For a ring: how wide its hole is."],
                     "parts": ["type": "array", "items": ["type": "string"], "description": "For apart: the names of the two parts, as measure_model gives them. What is joined to a part goes with it."],
                     "gap": ["type": "string", "description": "For apart: the least distance between them in millimetres, a number or an expression with names from the model."],
+                    "least": ["type": "string", "description": "For volume: the least it may be in cubic millimetres."],
+                    "most": ["type": "string", "description": "For volume: the most it may be in cubic millimetres."],
                 ],
                 "required": ["name", "material"], "additionalProperties": false,
             ]

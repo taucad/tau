@@ -66,7 +66,7 @@ fn told(one: &CheckedClaim, to_agent: bool) -> String {
         ClaimKind::Free => format!("there is no material in {place}"),
         ClaimKind::Solid => format!("there is nothing but material in {place}"),
         ClaimKind::Within => format!("the whole model is within {place}"),
-        ClaimKind::Apart => place.clone(),
+        ClaimKind::Apart | ClaimKind::Weighs => place.clone(),
     };
     let rest = match &one.answer {
         ClaimAnswer::Kept => format!("{}{}.", claimed[..1].to_uppercase(), &claimed[1..]),
@@ -80,6 +80,10 @@ fn told(one: &CheckedClaim, to_agent: bool) -> String {
                     Some(left) if left > 1e-4 => format!("there is only {} mm between them at {at}", written_number(left)),
                     _ => format!("they touch or run into each other at {at}"),
                 },
+                ClaimKind::Weighs => {
+                    let end = usize::from(*by > 0.0);
+                    one.numbers.get(end).map_or_else(|| "it has another".to_owned(), |limit| format!("it has {} mm³", written_number(limit + by)))
+                }
             };
             let when = values.iter().map(|value| {
                 let name = if to_agent { value.name.clone() } else { plain_name(&value.name) };
@@ -87,7 +91,7 @@ fn told(one: &CheckedClaim, to_agent: bool) -> String {
             });
             let when: Vec<String> = when.collect();
             let when = if when.is_empty() { String::new() } else { format!(" when {}", listed(&when)) };
-            let by = if to_agent && *by > 0.0 && one.claim.kind != ClaimKind::Apart { format!(" It is off by about {} mm there.", written_number(*by)) } else { String::new() };
+            let by = if to_agent && *by > 0.0 && !matches!(one.claim.kind, ClaimKind::Apart | ClaimKind::Weighs) { format!(" It is off by about {} mm there.", written_number(*by)) } else { String::new() };
             format!("It says that {claimed}. But {fault}{when}.{by}")
         }
         ClaimAnswer::Open { reason } => format!("It says that {claimed}. {}.", reason.trim_end_matches('.')),
@@ -135,6 +139,10 @@ fn place(one: &CheckedClaim) -> String {
         ClaimRegion::Parts { one, other, gap } => {
             let gap = number(0).map_or_else(|| format!("“{gap}”"), written_number);
             format!("everywhere between {one} and {other} there is at least {gap} mm")
+        }
+        ClaimRegion::Volume { least, most } => {
+            let [least, most] = [(0, least), (1, most)].map(|(place, written)| number(place).map_or_else(|| format!("“{written}”"), written_number));
+            format!("the whole model has a volume between {least} and {most} mm³")
         }
         ClaimRegion::Ball { center, diameter } => format!("the ball {} across around {}", across(3, diameter), spot(0, center)),
     }

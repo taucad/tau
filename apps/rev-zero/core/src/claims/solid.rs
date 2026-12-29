@@ -117,7 +117,7 @@ impl Room {
                 let middle = [n[0], n[1], n[2]];
                 Self { zone: Zone { round: [true; 3], lo: middle, hi: middle, r: n[3] + grows }, hole: None }
             }
-            ClaimRegion::Parts { .. } => return nothing(),
+            ClaimRegion::Parts { .. } | ClaimRegion::Volume { .. } => return nothing(),
         };
         let Zone { round, lo, hi, r } = room.zone;
         let is_empty = (0..3).any(|axis| !round[axis] && hi[axis] - lo[axis] < 2) || (round.contains(&true) && r < 2);
@@ -418,6 +418,19 @@ pub(crate) fn decide(mesh: &Mesh, kind: ClaimKind, region: &ClaimRegion, numbers
         }
     }
     Ok(Found::Open)
+}
+
+/// Check that a closed mesh has a volume between the two, in cubic millimetres.
+pub(crate) fn weigh(mesh: &Mesh, [least, most]: [f64; 2]) -> Result<Found, String> {
+    if !(0.0..=1e12).contains(&least) || !(least..=1e12).contains(&most) {
+        return Err("The least and the most have to be volumes, the least first".to_owned());
+    }
+    let six = 6.0 * TICKS.powi(3);
+    if mesh.weighs((least * six).floor() as i128, (most * six).ceil() as i128) {
+        return Ok(Found::Kept);
+    }
+    let volume = mesh.volume6() as f64 / six;
+    Ok(Found::Broken { at: Vec::new(), by: if volume < least { volume - least } else { volume - most } })
 }
 
 /// Whether the claim is shown to be false at the point: it is material, or it is in a little room that is free.

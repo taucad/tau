@@ -76,6 +76,17 @@ impl Mesh {
         open.values().all(|count| *count == 0)
     }
 
+    /// Six times the volume. That of an open mesh depends on where the middle is. Below 2¹²⁰: `Geo.det_fits`, for as many
+    /// triangles as a model may have.
+    pub fn volume6(&self) -> i128 {
+        self.faces.iter().map(|face| self.corners_of(*face)).map(|[a, b, c]| det(a, b, c)).sum()
+    }
+
+    /// Whether that lies between the two. The mesh has to be closed.
+    pub fn weighs(&self, least: i128, most: i128) -> bool {
+        (least..=most).contains(&self.volume6())
+    }
+
     /// How often a ray from `p` along `d` leaves the model, less how often it enters. `None` when it cannot be counted fairly.
     pub fn winds(&self, d: P, p: P) -> Option<i64> {
         self.faces.iter().try_fold(0, |sum, face| {

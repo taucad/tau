@@ -93,6 +93,18 @@ theorem inverted_volume (m : Mesh) (o : P) : m.inverted.volume6 o = - m.volume6 
     | cons f l ih => simp only [List.map_cons, sumOf, ih]; simp only [det]; grind
   exact this m.faces
 
+/-- The six times of the volume lie between the two. A mesh that is open has none, and one inside out has less than none. -/
+def Mesh.weighs (m : Mesh) (least most : Int) : Bool := m.closed && decide (least ≤ m.volume6 ⟨0, 0, 0⟩) && decide (m.volume6 ⟨0, 0, 0⟩ ≤ most)
+/-- **What passes has that volume, from wherever it is added up.** -/
+theorem weighs_sound (m : Mesh) (least most : Int) (h : m.weighs least most = true) (o : P) : least ≤ m.volume6 o ∧ m.volume6 o ≤ most := by
+  simp only [Mesh.weighs, Bool.and_eq_true, decide_eq_true_eq] at h
+  rw [volume_anywhere m h.1.1 o]; exact ⟨h.1.2, h.2⟩
+/-- What is refused of a closed mesh is outside, from wherever it is added up. -/
+theorem weighs_refused (m : Mesh) (c : m.closed = true) (least most : Int) (h : m.weighs least most = false) (o : P) : m.volume6 o < least ∨ most < m.volume6 o := by
+  rw [volume_anywhere m c o]
+  simp only [Mesh.weighs, c, Bool.true_and, Bool.and_eq_false_iff, decide_eq_false_iff_not] at h
+  omega
+
 /-! ## What a mesh stands for -/
 variable {K : Type} [Number K]
 /-- A corner as seen from `p`. -/
@@ -200,6 +212,8 @@ end Geo
 #print axioms Geo.closed_cancels
 #print axioms Geo.volume_anywhere
 #print axioms Geo.inverted_volume
+#print axioms Geo.weighs_sound
+#print axioms Geo.weighs_refused
 #print axioms Geo.counted_solid
 #print axioms Geo.crosses_inverted
 #print axioms Geo.winds_inverted

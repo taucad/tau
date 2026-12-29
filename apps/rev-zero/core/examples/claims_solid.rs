@@ -84,6 +84,16 @@ fn pair(one: &str, other: &str, gap: &str) -> ClaimRegion {
     ClaimRegion::Parts { one: one.to_owned(), other: other.to_owned(), gap: gap.to_owned() }
 }
 
+fn volume(least: &str, most: &str) -> ClaimRegion {
+    ClaimRegion::Volume { least: least.to_owned(), most: most.to_owned() }
+}
+
+const BLOCKS: &str = "
+side = 10;
+cube(side);
+translate([20, 0, 0]) difference() { cube(side); translate([2, 2, 2]) cube(5); }
+";
+
 const STAR: &str = "
 points = 9; // [3:1:12]
 $fn = 200;
@@ -197,9 +207,14 @@ fn gather(root: &Path, folder: &Path, files: &mut Vec<ProjectFile>) {
 }
 
 fn main() {
-    use ClaimKind::{Apart, Free, Solid, Within};
+    use ClaimKind::{Apart, Free, Solid, Weighs, Within};
     let asked = std::env::args().nth(1).unwrap_or_default();
-    let models: [(&str, &str, Vec<(&str, ClaimKind, ClaimRegion, bool)>); 5] = [
+    let models: [(&str, &str, Vec<(&str, ClaimKind, ClaimRegion, bool)>); 6] = [
+        ("blocks", BLOCKS, vec![
+            ("its volume, with a hollow", Weighs, volume("2 * side * side * side - 125", "1875"), true),
+            ("a little more", Weighs, volume("1875.001", "1900"), false),
+            ("a little less", Weighs, volume("0", "1874.999"), false),
+        ]),
         ("bearing", BEARING, vec![
             ("a shaft fits", Free, rod("0 -10 high/2", "0 10 high/2", "bore - 0.02"), true),
             ("a shaft that is too thick", Free, rod("0 -10 high/2", "0 10 high/2", "bore + 0.1"), false),

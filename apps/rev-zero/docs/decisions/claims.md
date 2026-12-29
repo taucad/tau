@@ -90,3 +90,12 @@ Showing the place on the model itself is not built yet.
 Every pair of parts in the app's examples is decided, mostly in less than 50 ms on one core of a server, the slowest in 0.7 s.
 
 Not chosen: cutting space into boxes, of which each holds one of the parts at most. It is easier to prove, and between slanted or round walls it needs tens of thousands of boxes. Not chosen either: the least distance as a number that the app works out and shows, because then the person would have to know which gap is enough.
+
+## D500: A volume is claimed as a range, and is exact
+
+“It needs no more than 20 cm³ of plastic.” The volume of a closed mesh is added up in whole ticks, without rounding, and compared with a least and a most. Lean proves that it comes to the same from wherever it is added up (`weighs_sound`), which is not so for an open mesh.
+
+- It is the volume of the triangles. A round part made of flat pieces has a little less than its formula gives.
+- What two parts of an assembly share would be counted twice. When parts are in the same place, or that was not checked, the claim is left open.
+- Not proved: that this sum is the measure of the set of points that the mesh stands for. That needs integrals, so Mathlib.
+- A `.field` model has no such claim yet, because its claims are about its formula.

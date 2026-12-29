@@ -12,6 +12,7 @@ and compares its own answers with these.
 
 - `M <corners> <faces>`   the next questions are about these triangles
 - `C`   whether they are closed
+- `V <least> <most>`   six times their volume, and whether it lies between the two
 - `N <ray> <point>`   what the ray counts, `none` when it is not fair
 - `I <zone> <point>`   whether the zone holds the point, and has it
 - `S free|full <zone> <hole> <planes> <points and rays> <half>`   whether that shows the zone to be free, or full
@@ -112,6 +113,7 @@ def about (m o : Mesh) (line : String) : Option String :=
     | w :: _, e :: _ => some (yes (sharedAt m o (d.toInt?.getD 0) w e))
     | _, _ => some "no"
   | ["C"] => some (yes m.closed)
+  | ["V", l, h] => some (toString (m.volume6 ⟨0, 0, 0⟩) ++ " " ++ yes (m.weighs (l.toInt?.getD 0) (h.toInt?.getD 0)))
   | ["N", d, p] =>
     match pointsOf (ints d), pointsOf (ints p) with
     | d :: _, p :: _ => some (if m.fairAt d p then toString (m.windsAt d p) else "none")

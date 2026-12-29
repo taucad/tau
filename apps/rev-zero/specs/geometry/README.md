@@ -104,6 +104,7 @@ Any model of the app is triangles in the end. These files say what may be claime
 | `parts_apart`                             | Two closed parts keep their distance when their skins do, and the skin of neither is in the other                |
 | `gap_sound`                               | Two parts that pass keep that gap everywhere, so neither is in the other                                         |
 | `gap_refused`, `shared_refused`           | A gap that is refused is too small: here are two points that are closer, or one that is in both                  |
+| `weighs_sound`, `weighs_refused`          | A volume that passes is in the range, and one that is refused is not, from wherever it is added up               |
 | `det_fits`, `beyond_fits`, `ring_fits`, `apart_fits`, `tight_fits` | The numbers of the check fit in 128 bits                                                |
 
 `Air.lean` rests on a table of signs: when a ray turns, a triangle is entered or left only over its sides, for all 688 ways the signs can lie. On a closed mesh every side is there twice, once each way, so what is swept over cancels.

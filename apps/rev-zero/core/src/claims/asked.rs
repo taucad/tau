@@ -58,6 +58,10 @@ fn claim(input: &Value) -> Result<Claim, &'static str> {
         let region = ClaimRegion::Parts { one: part(0).ok_or(missing)?, other: part(1).ok_or(missing)?, gap: size("gap", "needs a “gap”")? };
         return Ok(Claim { name, kind: ClaimKind::Apart, region });
     }
+    if input["material"].as_str() == Some("volume") {
+        let region = ClaimRegion::Volume { least: size("least", "needs the “least” volume")?, most: size("most", "needs the “most” volume")? };
+        return Ok(Claim { name, kind: ClaimKind::Weighs, region });
+    }
     let region = match input["shape"].as_str() {
         Some("box") => ClaimRegion::Box { from: from()?, to: to()? },
         Some("bar") => ClaimRegion::Rod { from: from()?, to: to()?, diameter: diameter()? },
@@ -73,7 +77,7 @@ fn claim(input: &Value) -> Result<Claim, &'static str> {
         Some("none") => ClaimKind::Free,
         Some("full") => ClaimKind::Solid,
         Some("all_within") => ClaimKind::Within,
-        _ => return Err("needs “material”: none, full, all_within or apart"),
+        _ => return Err("needs “material”: none, full, all_within, apart or volume"),
     };
     Ok(Claim { name, kind, region })
 }

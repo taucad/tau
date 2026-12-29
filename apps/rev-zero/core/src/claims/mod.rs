@@ -39,6 +39,8 @@ pub enum ClaimKind {
     Within,
     /// Two parts keep their distance everywhere. For [`ClaimRegion::Parts`] only.
     Apart,
+    /// The whole model has a volume between two. For [`ClaimRegion::Volume`] only.
+    Weighs,
 }
 
 /// Where. Every number is a number, or an expression with the names that the model declares, such as `bore + 4`.
@@ -53,6 +55,8 @@ pub enum ClaimRegion {
     /// All that is between two parts, by their names, which are to be at least `gap` apart. A part goes with all that is
     /// joined to it.
     Parts { one: String, other: String, gap: String },
+    /// Between two volumes, in cubic millimetres.
+    Volume { least: String, most: String },
 }
 
 #[derive(uniffi::Record, Clone, Debug, PartialEq)]
@@ -68,7 +72,8 @@ pub enum ClaimAnswer {
     /// Proved.
     Kept,
     /// False, at this point and with these values of the sliders. `by` is about how far off it is, in millimetres where the
-    /// model's formula measures distance.
+    /// model's formula measures distance. A volume is off as a whole: it has no point, and `by` is below zero when there is too
+    /// little.
     Broken { at: Vec<f64>, by: f64, values: Vec<ParameterOverride> },
     /// Neither could be shown, and why.
     Open { reason: String },
@@ -117,6 +122,7 @@ impl ClaimRegion {
             Self::Tube { from, to, diameter, hole } => [&from[..], &to[..], &[half(diameter), half(hole)]].concat(),
             Self::Ball { center, diameter } => [&center[..], &[half(diameter)]].concat(),
             Self::Parts { gap, .. } => vec![gap.clone()],
+            Self::Volume { least, most } => vec![least.clone(), most.clone()],
         }
     }
 
@@ -128,6 +134,7 @@ impl ClaimRegion {
             Self::Tube { .. } => 8,
             Self::Ball { .. } => 4,
             Self::Parts { .. } => 1,
+            Self::Volume { .. } => 2,
         }
     }
 
@@ -159,6 +166,7 @@ impl ClaimRegion {
             }
             Self::Ball { .. } => Region::Ball { center: [n[0], n[1], n[2]], radius: n[3] },
             Self::Parts { .. } => return Err("The model is one formula, so it has no parts to keep apart".to_owned()),
+            Self::Volume { .. } => return Err("The volume of a model that is a formula cannot be proved yet".to_owned()),
         })
     }
 }
@@ -175,7 +183,7 @@ pub(crate) fn is_around(surface: &Surface, at: [f64; 3]) -> bool {
 }
 
 /// The assistant's tool never makes such a claim.
-const NOT_A_PAIR: &str = "Only two parts can be apart, and only that can be said of two parts";
+const NOT_A_PAIR: &str = "Two parts can only be apart, and a volume can only be weighed";
 
 /// Check claims about triangles, as they are. `number` says what one of a region's numbers comes to.
 pub(crate) fn check_solid(
@@ -200,7 +208,14 @@ pub(crate) fn check_solid(
                 let [one, other] = two_parts(measured, [one, other])?;
                 between::decide(solid::read(&one.verts, &one.tris)?, solid::read(&other.verts, &other.tris)?, numbers[0], stop, pieces)
             }
-            (ClaimRegion::Parts { .. }, _) | (_, ClaimKind::Apart) => Err(NOT_A_PAIR.to_owned()),
+            (ClaimRegion::Volume { .. }, ClaimKind::Weighs) => {
+                if !measured.clashes.is_empty() || measured.passed_over > 0 {
+                    return Err("Some of its parts are in the same place, or may be, and that would be counted twice".to_owned());
+                }
+                *pieces += mesh.faces.len();
+                solid::weigh(mesh, [numbers[0], numbers[1]])
+            }
+            (ClaimRegion::Parts { .. } | ClaimRegion::Volume { .. }, _) | (_, ClaimKind::Apart | ClaimKind::Weighs) => Err(NOT_A_PAIR.to_owned()),
             (region, kind) => solid::decide(mesh, kind, region, &numbers, stop, pieces),
         }
     };
@@ -240,7 +255,7 @@ pub(crate) fn check(
             ClaimKind::Free => Kind::Free,
             ClaimKind::Solid => Kind::Solid,
             ClaimKind::Within => Kind::Within,
-            ClaimKind::Apart => return (ClaimAnswer::Open { reason: NOT_A_PAIR.to_owned() }, 0),
+            ClaimKind::Apart | ClaimKind::Weighs => return (ClaimAnswer::Open { reason: NOT_A_PAIR.to_owned() }, 0),
         };
         if open.iter().any(|side| fit(side.lo.into(), side.hi.into()).is_none()) {
             return (ClaimAnswer::Open { reason: "A slider reaches too far to be checked".to_owned() }, 0);

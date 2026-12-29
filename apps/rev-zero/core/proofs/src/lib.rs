@@ -17,6 +17,8 @@
 mod analysis;
 #[path = "../../src/cubes.rs"]
 mod cubes;
+#[path = "../../analysis/src/look.rs"]
+mod look;
 #[path = "../../src/lines.rs"]
 mod lines;
 #[path = "../../src/measure.rs"]
@@ -53,6 +55,7 @@ mod link;
 mod send;
 mod lines_proofs;
 mod measure_proofs;
+mod look_proofs;
 mod memory;
 mod merging;
 mod offer;

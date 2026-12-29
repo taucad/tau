@@ -12,18 +12,29 @@
 //! An answer is an estimate. How far it is from the truth on this grid is for a check to say that trusts neither
 //! this crate nor a runner.
 
+mod closer;
 pub mod cube;
 mod grid;
 mod levels;
+pub mod look;
+mod part;
 mod problem;
 pub mod rules;
 mod runner;
+mod sharp;
 mod solve;
+mod surface;
+mod worst;
 
+pub use closer::Solved;
 pub use grid::{Fill, Grid, Mesh, SLIVER, Share, fill, join, spread};
+pub use part::{Body, Part, Touch};
 pub use problem::{Case, Film, Held, Load, Physics, Problem, Values, Warmth, grows, warmth, within};
 pub use runner::{Cpu, Level, NONE, Plan, Ready, Runner, Step};
+pub use sharp::sharpen;
 pub use solve::{Answer, Prepared, Solve, Stop, inside, solve};
+pub use surface::{Bit, bits, on_surface, pulls};
+pub use worst::{Spot, worst};
 
 /// Why there is no answer. Whoever shows it to a person finds the words.
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]

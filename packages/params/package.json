@@ -1,0 +1,89 @@
+{
+  "name": "@taucad/params",
+  "version": "0.1.0-beta.0",
+  "description": "Write what the numbers of a CAD model are: units, ranges, rules and targets",
+  "type": "module",
+  "sideEffects": false,
+  "private": false,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/taucad/tau.git",
+    "directory": "packages/params"
+  },
+  "homepage": "https://github.com/taucad/tau/tree/main/packages/params#readme",
+  "bugs": {
+    "url": "https://github.com/taucad/tau/issues"
+  },
+  "main": "./dist/index.mjs",
+  "types": "./dist/index.d.mts",
+  "files": [
+    "dist",
+    "LICENSE",
+    "README.md"
+  ],
+  "keywords": [
+    "cad",
+    "parameters",
+    "units",
+    "typescript"
+  ],
+  "author": "Richard Fontein",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./document": "./src/document.ts",
+    "./facts": "./src/facts.ts",
+    "./units": "./src/units.ts",
+    "./typescript": "./src/typescript.ts",
+    "./openscad": "./src/openscad.ts",
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.mts",
+        "import": "./dist/index.mjs",
+        "default": "./dist/index.mjs"
+      },
+      "./document": {
+        "types": "./dist/document.d.mts",
+        "import": "./dist/document.mjs",
+        "default": "./dist/document.mjs"
+      },
+      "./facts": {
+        "types": "./dist/facts.d.mts",
+        "import": "./dist/facts.mjs",
+        "default": "./dist/facts.mjs"
+      },
+      "./units": {
+        "types": "./dist/units.d.mts",
+        "import": "./dist/units.mjs",
+        "default": "./dist/units.mjs"
+      },
+      "./typescript": {
+        "types": "./dist/typescript.d.mts",
+        "import": "./dist/typescript.mjs",
+        "default": "./dist/typescript.mjs"
+      },
+      "./openscad": {
+        "types": "./dist/openscad.d.mts",
+        "import": "./dist/openscad.mjs",
+        "default": "./dist/openscad.mjs"
+      },
+      "./package.json": "./package.json"
+    },
+    "imports": {}
+  },
+  "imports": {
+    "#*.js": "./src/*.ts",
+    "#*": "./src/*"
+  },
+  "dependencies": {
+    "@lezer/common": "catalog:",
+    "@lezer/javascript": "catalog:"
+  }
+}

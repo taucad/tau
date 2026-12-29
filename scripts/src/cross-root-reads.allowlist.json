@@ -897,6 +897,11 @@
     "reason": "reads another project's source text to assert on or extract from it"
   },
   {
+    "file": "packages/plugins/zoo/src/kcl-parameters.conformance.test.ts",
+    "target": "packages/params/specs/documents/tray.json",
+    "reason": "compares its own reading with the one document every language must give"
+  },
+  {
     "file": "packages/revisions/src/chat-ref.test.ts",
     "target": "packages/agent-host/specs/lean/corpus/**",
     "reason": "conformance or recorded corpus read from another project's specs"

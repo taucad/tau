@@ -1,0 +1,212 @@
+{
+  "circular-targets.scad": [
+    {
+      "code": "GO_ROUND_IN_A_CIRCLE",
+      "line": 10,
+      "message": "These targets need each other's answers: wanted_inside → wanted_ratio → wanted_inside. Change another parameter for one of them, or make one of them a rule"
+    }
+  ],
+  "circular-targets.ts.txt": [
+    {
+      "code": "GO_ROUND_IN_A_CIRCLE",
+      "line": 7,
+      "message": "These targets need each other's answers: inside → ratio → inside. Change another parameter for one of them, or make one of them a rule"
+    }
+  ],
+  "circular-values.scad": [
+    {
+      "code": "GO_ROUND_IN_A_CIRCLE",
+      "line": 2,
+      "message": "These values need each other: a → b → a. Give one of them a number"
+    }
+  ],
+  "default-breaks-a-rule.scad": [
+    {
+      "code": "DEFAULT_BREAKS_A_RULE",
+      "line": 5,
+      "message": "The model starts by breaking its own rule “room for the hand”: width - 2 * wall >= 95, with width 100 mm and wall 3 mm"
+    }
+  ],
+  "default-breaks-a-rule.ts.txt": [
+    {
+      "code": "DEFAULT_BREAKS_A_RULE",
+      "line": 7,
+      "message": "The model starts by breaking its own rule “room for the hand”: width - 2 * wall >= 95, with width 100 mm and wall 3 mm"
+    }
+  ],
+  "default-not-a-choice.scad": [
+    {
+      "code": "NOT_A_CHOICE",
+      "line": 1,
+      "message": "finish starts as \"satin\", which is not one of its choices: matte, gloss"
+    }
+  ],
+  "default-not-a-choice.ts.txt": [
+    {
+      "code": "NOT_A_CHOICE",
+      "line": 3,
+      "message": "finish starts as \"satin\", which is not one of its choices: matte, gloss"
+    }
+  ],
+  "default-out-of-range.scad": [
+    {
+      "code": "DEFAULT_OUT_OF_RANGE",
+      "line": 2,
+      "message": "width starts at 200 mm, outside its range of 80 mm to 160 mm. Change the first number or the range"
+    }
+  ],
+  "default-out-of-range.ts.txt": [
+    {
+      "code": "DEFAULT_OUT_OF_RANGE",
+      "line": 3,
+      "message": "width starts at 200 mm, outside its range of 80 mm to 160 mm. Change the first number or the range"
+    }
+  ],
+  "degrees-given-to-sin.ts.txt": [
+    {
+      "code": "UNITS_DO_NOT_FIT",
+      "line": 7,
+      "message": "“rise” gives sin the degrees of lean, and it takes radians. Write sin(lean * PI / 180)"
+    }
+  ],
+  "free-parameter-changes-nothing.scad": [
+    {
+      "code": "CANNOT_BE_SOLVED",
+      "line": 10,
+      "message": "Changing bevel does not change “wanted_inside” (width - 2 * wall). Name one of: width, wall"
+    }
+  ],
+  "free-parameter-changes-nothing.ts.txt": [
+    {
+      "code": "CANNOT_BE_SOLVED",
+      "line": 8,
+      "message": "Changing bevel does not change “inside” (width - 2 * wall). Name one of: width, wall"
+    }
+  ],
+  "free-parameter-misspelt.scad": [
+    {
+      "code": "NO_SUCH_PARAMETER",
+      "line": 6,
+      "message": "“mass” is reached by changing wal, and there is no such parameter. Did you mean wall?"
+    }
+  ],
+  "free-parameter-misspelt.ts.txt": [
+    {
+      "code": "NO_SUCH_PARAMETER",
+      "line": 7,
+      "message": "“mass” is reached by changing wal, and there is no such parameter. Did you mean wall?"
+    }
+  ],
+  "range-backwards.scad": [
+    {
+      "code": "RANGE_BACKWARDS",
+      "line": 2,
+      "message": "The range of width is backwards: [160, 80]. Write [80, 160]"
+    }
+  ],
+  "range-backwards.ts.txt": [
+    {
+      "code": "RANGE_BACKWARDS",
+      "line": 3,
+      "message": "The range of width is backwards: [160, 80]. Write [80, 160]"
+    }
+  ],
+  "target-with-nothing-free.scad": [
+    {
+      "code": "NOTHING_FREE",
+      "line": 6,
+      "message": "“mass” is a target, but nothing may change to reach it. Name one parameter, as in “by changing wall”. There are: width, wall, mass"
+    }
+  ],
+  "target-with-nothing-free.ts.txt": [
+    {
+      "code": "NOTHING_FREE",
+      "line": 7,
+      "message": "“mass” is a target and needs three things: solve(p.wall, made.mass, grams(200)) – what may change, what is measured, and how much you want"
+    }
+  ],
+  "two-targets-one-parameter.scad": [
+    {
+      "code": "TWO_TARGETS_ONE_PARAMETER",
+      "line": 10,
+      "message": "“mass” and “wanted_inside” both change wall, so only one can be reached. Give one of them another parameter"
+    }
+  ],
+  "two-targets-one-parameter.ts.txt": [
+    {
+      "code": "TWO_TARGETS_ONE_PARAMETER",
+      "line": 8,
+      "message": "“mass” and “inside” both change wall, so only one can be reached. Give one of them another parameter"
+    }
+  ],
+  "unit-after-the-slider.scad": [
+    {
+      "code": "SLIDER_LOST",
+      "line": 1,
+      "message": "“mm” after the ] takes the slider away in OpenSCAD. Put it in the line above, as in // Width (mm)"
+    }
+  ],
+  "unit-round-a-result.ts.txt": [
+    {
+      "code": "UNIT_ROUND_A_RESULT",
+      "line": 7,
+      "message": "inch(…) is for a plain number. p.width - 2 * p.wall already has its unit, so leave inch out"
+    }
+  ],
+  "unit-we-do-not-have.scad": [
+    {
+      "code": "NO_SUCH_UNIT",
+      "line": 1,
+      "message": "There is no unit “lbs”. 3 lbs is 1.361 with (kg)"
+    }
+  ],
+  "unit-we-do-not-have.ts.txt": [
+    {
+      "code": "NO_SUCH_UNIT",
+      "line": 3,
+      "message": "There is no unit “lbs”. 3 lbs is kg(1.361)"
+    }
+  ],
+  "unknown-unit.scad": [
+    {
+      "code": "NO_SUCH_UNIT",
+      "line": 1,
+      "message": "There is no unit “mms”. Write 100 with (mm)"
+    }
+  ],
+  "unknown-unit.ts.txt": [
+    {
+      "code": "NO_SUCH_UNIT",
+      "line": 3,
+      "message": "There is no unit “millimeters”. Write mm(100)"
+    }
+  ],
+  "wrong-unit-adds-g-to-mm.scad": [
+    {
+      "code": "UNITS_DO_NOT_FIT",
+      "line": 8,
+      "message": "“sum” adds mm (width) and g (grams)"
+    }
+  ],
+  "wrong-unit-adds-g-to-mm.ts.txt": [
+    {
+      "code": "UNITS_DO_NOT_FIT",
+      "line": 7,
+      "message": "“sum” adds mm (width) and g (mass)"
+    }
+  ],
+  "wrong-unit-target-in-mm-measured-in-g.scad": [
+    {
+      "code": "UNITS_DO_NOT_FIT",
+      "line": 6,
+      "message": "“mass” wants 200 mm, but mass is in g"
+    }
+  ],
+  "wrong-unit-target-in-mm-measured-in-g.ts.txt": [
+    {
+      "code": "UNITS_DO_NOT_FIT",
+      "line": 7,
+      "message": "“mass” wants 200 mm, but mass is in g"
+    }
+  ]
+}

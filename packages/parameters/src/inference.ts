@@ -439,7 +439,13 @@ export const inferParameterManifest = async (
     return manifest;
   }
   return compileParameterManifest({
-    declaration: { schema: manifest.schema, resources: manifest.resources, defaults: manifest.defaults, bindings },
+    declaration: {
+      schema: manifest.schema,
+      resources: manifest.resources,
+      defaults: manifest.defaults,
+      bindings,
+      ...(manifest.authoring && { authoring: manifest.authoring }),
+    },
     scope: manifest.scope,
     source: manifest.source,
     dependency: manifest.identity.dependency,

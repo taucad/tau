@@ -168,6 +168,9 @@ catalogs:
     '@lezer/highlight':
       specifier: 1.2.5
       version: 1.2.5
+    '@lezer/javascript':
+      specifier: 1.5.6
+      version: 1.5.6
     '@lezer/lr':
       specifier: 1.4.11
       version: 1.4.11
@@ -7432,6 +7435,9 @@ importers:
       '@taucad/kinematics':
         specifier: workspace:*
         version: link:../kinematics
+      '@taucad/params':
+        specifier: workspace:*
+        version: link:../params
       '@taucad/project-core':
         specifier: workspace:*
         version: link:../core/project
@@ -7460,6 +7466,15 @@ importers:
       zod:
         specifier: 'catalog:'
         version: 4.4.3(patch_hash=d7585ce5c65a536c3bc4dc9d847622bd10ceed46b28fde35ddc0ff952b48e315)
+
+  packages/params:
+    dependencies:
+      '@lezer/common':
+        specifier: 'catalog:'
+        version: 1.5.4
+      '@lezer/javascript':
+        specifier: 'catalog:'
+        version: 1.5.6
 
   packages/plugins/assimp:
     dependencies:
@@ -7960,6 +7975,9 @@ importers:
       '@taucad/geometry-core':
         specifier: workspace:*
         version: link:../../core/geometry
+      '@taucad/params':
+        specifier: workspace:*
+        version: link:../../params
       '@taulabs/openrscad-engine':
         specifier: 'catalog:'
         version: 0.11.0-beta.6
@@ -8532,6 +8550,9 @@ importers:
       '@taucad/parameters':
         specifier: workspace:*
         version: link:../../parameters
+      '@taucad/params':
+        specifier: workspace:*
+        version: link:../../params
       deepmerge:
         specifier: 'catalog:'
         version: 4.3.1

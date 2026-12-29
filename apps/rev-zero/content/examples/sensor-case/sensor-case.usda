@@ -25,20 +25,36 @@ def Xform "SensorCase" (
         )
         {
         }
+
+        def Material "ABS" (
+            prepend references = @./surfaces/materials.usda@</Materials/ABS>
+        )
+        {
+        }
+
+        def Material "FR4" (
+            prepend references = @./surfaces/materials.usda@</Materials/FR4>
+        )
+        {
+        }
     }
 
     def Xform "Case" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
         prepend payload = @./case.ts@
     )
     {
+        rel material:binding:physics = </SensorCase/Looks/ABS>
         double tau:part:params:rounding = 6
         color3f[] primvars:displayColor = [(0.09, 0.11, 0.14)]
     }
 
     def Xform "Board" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
         prepend payload = @./board.circuit.json@
     )
     {
+        rel material:binding:physics = </SensorCase/Looks/FR4>
         double3 xformOp:translate = (0, 0, 7.8)
         uniform token[] xformOpOrder = ["xformOp:translate"]
     }

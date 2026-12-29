@@ -61,6 +61,7 @@ mod signing;
 mod source;
 mod spoken;
 mod store;
+mod study;
 mod usd;
 mod version;
 pub mod world;
@@ -97,6 +98,7 @@ pub use shared::*;
 pub use signing::*;
 pub use source::{Parameter, ParameterChoice, ParameterControl, ParameterOverride};
 pub use spoken::*;
+pub use study::*;
 pub use repository::*;
 pub use version::*;
 

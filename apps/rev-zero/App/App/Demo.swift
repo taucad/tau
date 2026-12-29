@@ -457,7 +457,7 @@ enum Demo {
             case "away": try await goAway(in: app)
             case "paused": try await pause(in: app)
             case "command": try await command(in: app)
-            case "settings", "settings-usage", "settings-assistant", "settings-models", "settings-account", "settings-privacy", "settings-about", "settings-flags", "settings-signatures", "settings-github", "settings-github-new", "settings-github-models":
+            case "settings", "settings-usage", "settings-assistant", "settings-models", "settings-account", "settings-privacy", "settings-about", "settings-notifications", "settings-flags", "settings-signatures", "settings-github", "settings-github-new", "settings-github-models":
                 await app.close()
                 if view == "settings-signatures" { try await sign(in: app) }
                 app.settingsPage = SettingsPage(rawValue: String(view.dropFirst("settings-".count).prefix { $0 != "-" }))
@@ -1409,7 +1409,12 @@ enum Demo {
         func ready(_ text: String) -> [Reply] { [Reply(content: [["type": "text", "text": .string(text)]], text: text, stopReason: "end_turn")] }
         // Each request is first taken for one the app could answer by itself.
         (picks, script, breaks) = (["None of these", "None of these"], ready("It has a lid now."), 1)
+        app.notices.left()
         try await play("Put a lid on the cup", in: app)
+        func told() -> String { app.notices.shown.values.map { "\($0.state.shown.map { "\($0)" } ?? "nothing"): \($0.words.text)" }.joined(separator: " / ") }
+        let done = told()
+        app.notices.returned()
+        print("notices: \(done), back: \(told().isEmpty)") // lint: allow read by CI
         print("away: left once: \(app.agent.reply)") // lint: allow read by CI
         (picks, script, breaks) = (["None of these", "None of these"], ready("It has a handle now."), 4)
         try await play("Put a handle on the cup", in: app)

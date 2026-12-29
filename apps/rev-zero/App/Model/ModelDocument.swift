@@ -9,13 +9,18 @@ import RevZeroCore
 /// of builds is decided by `buildScheduleStep`, which is proved in `core/proofs`.
 @Observable
 final class ModelDocument: Identifiable {
-    private(set) var project: Project
+    private(set) var project: Project { didSet { settleAbout() } }
+    /// The project without its values and the time of its last change, for whatever shows one of its other facts. A drag
+    /// changes `project` with every step, and a view that reads it is laid out again each time.
+    private(set) var about: Project
     /// The text of every file of the model, by path. Most models have one.
     private(set) var files: [String: String]
     /// While the newest text cannot be read these are the last that could be, like the geometry on screen.
     private(set) var parameters: [Parameter] = []
     private(set) var outline: [OutlineNode] = []
     private(set) var scene: ModelScene?
+    /// Whether there is one, for what need not follow each of them.
+    private(set) var hasModel = false
     /// What the viewer and the room show: `scene`, or the parts of it that are shown alone.
     private(set) var shown: ModelScene?
     /// The names of those parts. Empty while the whole model is shown.
@@ -50,7 +55,9 @@ final class ModelDocument: Identifiable {
     @ObservationIgnored private var resting: Task<Void, Never>?
     /// Whether the turning picture in the project list shows the model as it is now.
     @ObservationIgnored var isPictured: Bool
-    /// Called when the model has been left alone for a while and `isPictured` is false.
+    /// Whether the still picture of the project shows it as it is now.
+    @ObservationIgnored var isPhotographed: Bool
+    /// Called when the model has been left alone for a while and one of its pictures is of an earlier one.
     @ObservationIgnored var onRest: ((ModelDocument) async -> Void)?
     @ObservationIgnored private var waiting: [CheckedContinuation<Void, Never>] = []
 
@@ -77,9 +84,9 @@ final class ModelDocument: Identifiable {
         func isOf(_ document: ModelDocument) -> Bool { self.document === document }
     }
 
-    var id: UUID { project.id }
+    @ObservationIgnored let id: UUID
     /// The text of the file the model starts in.
-    var source: String { files[project.start] ?? "" }
+    var source: String { files[about.start] ?? "" }
     var isBuilding: Bool { schedule.building != nil }
     var isEmpty: Bool { source.allSatisfy(\.isWhitespace) }
     private(set) var canUndo = false
@@ -92,11 +99,15 @@ final class ModelDocument: Identifiable {
         project: Project, files: [ProjectFile], store: ProjectStore, device: any MTLDevice, measurements: Measurements,
         engine: EngineHost? = nil, scene: ModelScene? = nil
     ) {
+        id = project.id
         self.project = project
+        about = Self.about(project)
         self.store = store
         self.measurements = measurements
         keeper = VersionKeeper(of: project.id, in: store)
         isPictured = store.isPictured(project)
+        // Both are drawn from the same finished model.
+        isPhotographed = isPictured && store.isPhotographed(project)
         let texts = Self.texts(of: files, in: project)
         written = (texts, project)
         versions = Dictionary(uniqueKeysWithValues: (Array(texts.keys) + project.overrides.keys.map { "=\($0)" }).map { ($0, 1) })
@@ -114,6 +125,17 @@ final class ModelDocument: Identifiable {
             guard modelPath(path: file.path) == file.path || file.path == project.start else { return }
             texts[file.path] = file.bytes.flatMap { String(data: $0, encoding: .utf8) }
         }
+    }
+
+    private static func about(_ project: Project) -> Project {
+        var about = project
+        (about.overrides, about.updatedAt) = ([:], .distantPast)
+        return about
+    }
+
+    private func settleAbout() {
+        let new = Self.about(project)
+        if new != about { about = new }
     }
 
     /// Show the model. The engine answers from disk when nothing changed since it was last built.
@@ -228,6 +250,7 @@ final class ModelDocument: Identifiable {
             isolated = scene.hasMore(than: names) ? names : []
         }
         self.scene = scene
+        if !hasModel { hasModel = true }
         shown = scene.showing(isolated, after: shown)
     }
 
@@ -442,9 +465,9 @@ final class ModelDocument: Identifiable {
         project.start = snapshot.start
         project.overrides = snapshot.overrides
         project.updatedAt = .now
-        isPictured = false
-        canUndo = !undoSteps.isEmpty
-        canRedo = !redoSteps.isEmpty
+        (isPictured, isPhotographed) = (false, false)
+        if canUndo == undoSteps.isEmpty { canUndo.toggle() }
+        if canRedo == redoSteps.isEmpty { canRedo.toggle() }
         if textChanged {
             readSource()
             // Byte ranges moved with the text. A drag in the tree keeps its row, which has the same start.
@@ -477,7 +500,7 @@ final class ModelDocument: Identifiable {
         switch result {
         case .success(let scene) where step.show:
             take(scene)
-            failure = nil
+            if failure != nil { failure = nil }
         case .failure(let error): failure = message(for: error)
         default: break
         }
@@ -531,7 +554,7 @@ final class ModelDocument: Identifiable {
 
     /// Longer than the saves wait, because the picture is drawn dozens of times.
     private func rest() {
-        guard !isPictured, scene != nil, failure == nil else { return }
+        guard !isPictured || !isPhotographed, scene != nil, failure == nil else { return }
         resting = Task { [weak self] in
             do { try await Task.sleep(for: .seconds(1.5)) } catch { return }
             guard let self else { return }
@@ -592,12 +615,11 @@ final class ModelDocument: Identifiable {
         engine.stop()
     }
 
-    /// Save everything, including the picture for the project list and the finished geometry.
-    func close(thumbnail: Data?) async {
+    /// Save everything, including the finished geometry.
+    func close() async {
         gesture = nil
         await saveNow()
         await keeper.record()
-        if let thumbnail { try? await store.saveThumbnail(thumbnail, of: id) }
         savingGeometry?.cancel()
         await engine.save()
         await engine.tidy()

@@ -99,7 +99,7 @@ final class AgentSession {
     /// The agents of the open project. The assistant that talks with the person is one of them.
     private(set) var team: Team?
     /// Whether the person paused the project. Nothing begins here then.
-    var isPaused: Bool { self.document?.project.isPaused == true }
+    var isPaused: Bool { self.document?.about.isPaused == true }
 
     /// Values changed on the device, without the assistant.
     private struct Quick {
@@ -248,7 +248,7 @@ final class AgentSession {
     }
 
     /// Whose choice of a model counts: this session's project, also while another one is on screen.
-    private var own: Project? { self.document?.project }
+    private var own: Project? { self.document?.about }
 
     /// Whether the person can have it read at once. The project's agents would all have to stop for a message that may not
     /// go to them, and that is for the stop button.
@@ -999,19 +999,20 @@ final class AgentSession {
     // MARK: - Writing the reply
 
     /// The network brings words in lumps. They go on the screen at an even pace, faster while more of them wait, so the
-    /// reply is never far behind and never jumps.
+    /// reply is never far behind and never jumps. Each step reads the whole reply again to lay it out, so there are thirty in
+    /// a second and not as many as the screen has pictures.
     private func write(_ words: String) {
         arrived += words
         if progress == "Thinking" { progress = "Writing" }
         guard writing == nil else { return }
         writing = Task { [weak self] in
-            while !Task.isCancelled, self?.writeNext() == true { try? await Task.sleep(for: .milliseconds(16)) }
+            while !Task.isCancelled, self?.writeNext() == true { try? await Task.sleep(for: .milliseconds(33)) }
         }
     }
 
     /// Returns false when there is nothing left to write.
     private func writeNext() -> Bool {
-        let count = min(arrived.count, max(2, arrived.count / 8))
+        let count = min(arrived.count, max(4, arrived.count / 4))
         guard count > 0 else {
             writing = nil
             return false

@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import os
+import QuartzCore
 import RevZeroCore
 
 /// How fast this device really is: a tally of builds, pictures, memory, heat and models on the device.
@@ -17,6 +18,8 @@ final class Measurements {
     @ObservationIgnored private var building = 0
     @ObservationIgnored private var lastRoomPicture: Double?
     @ObservationIgnored private var lastPicture: (run: UUID, time: Double)?
+    /// What the app began last, in words, so that a long wait can be put down to it.
+    @ObservationIgnored private var latest: (what: String, time: Double)?
     /// The heat since when. `nil` while the app is away.
     @ObservationIgnored private var warmth: (state: ProcessInfo.ThermalState, since: ContinuousClock.Instant)?
     /// The system's own figure for the most memory cannot be set back, so after starting again only a higher one counts.
@@ -108,8 +111,23 @@ final class Measurements {
         guard time > 0 else { return }
         if let lastPicture, lastPicture.run == run {
             log.pictures[building > 0 ? "Model, while it is built" : "Model", default: Pictures()].add(after: time - lastPicture.time, rate: rate)
+            if time - lastPicture.time > 0.05 { waited(from: lastPicture.time, to: time) }
         }
         lastPicture = (run, time)
+    }
+
+    /// The app begins something that can hold up the pictures.
+    func began(_ what: String) { latest = (what, CACurrentMediaTime()) }
+
+    private func waited(from start: Double, to end: Double) {
+        // What began longer than a second before is over.
+        let cause = latest.flatMap { $0.time > start - 1 && $0.time < end ? $0.what : nil } ?? (building > 0 ? "building the model" : "nothing known")
+        log.waits[cause, default: Tally()].add((end - start) * 1_000)
+    }
+
+    /// The graphics processor finished a picture of the model. One that it gave up has no time.
+    func drew(in milliseconds: Double) {
+        if milliseconds > 0 { log.room["Outside the room", default: Tally()].add(milliseconds) }
     }
 
     /// A picture of the room, or work on one.
@@ -267,8 +285,10 @@ nonisolated struct MeasurementLog: Codable, Sendable {
     /// By kernel and by how much had to be made.
     var builds: [String: Tally] = [:]
     var pictures: [String: Pictures] = [:]
-    /// Work of the graphics processor on the room's pictures.
+    /// Work of the graphics processor on pictures of the model.
     var room: [String: Tally] = [:]
+    /// Waits of over 50 ms outside the room, by what the app had just begun.
+    var waits: [String: Tally] = [:]
     /// What became of the room's refreshes. Those that the system left out are in none of them.
     var refreshes: [String: Int] = [:]
     var models: [String: Tally] = [:]

@@ -15,7 +15,7 @@ final class Conversation {
     /// Whether Tau offers it to this person just now. Off everywhere until it is switched on in the API.
     private var isOffered = false
     /// Never beside a model that runs on this device: the voice is Tau's, and hears everything.
-    var isAvailable: Bool { isOffered && !app.models.isPrivate(app.content.pack, in: app.document?.project) }
+    var isAvailable: Bool { isOffered && !app.models.isPrivate(app.content.pack, in: app.document?.about) }
     /// What is being said, by either side.
     private(set) var caption = ""
     /// Loudness from 0 to 1, for the moving bars.

@@ -12,6 +12,9 @@ struct HomeScreen: View {
 
     // CUSTOM: the system's split view lies glass over the model, and its swipes would take the drags that turn it.
     var body: some View {
+        #if DEBUG
+        let _ = Stress.laysOut("home", Self._printChanges)
+        #endif
         @Bindable var app = app
         // One view for both, so that a window which changes its size does not start it again.
         SlideOver(

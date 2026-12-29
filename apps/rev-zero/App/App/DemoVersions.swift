@@ -27,6 +27,7 @@ enum DemoVersions {
         // Nothing waits when the project closes.
         app.rename(document, to: "\(name) twice")
         await app.close()
+        await app.pictured()
         say("on closing \(try newest() != released)")
         // The next run finds it by its name.
         try await app.open(app.projects.first { $0.id == document.id } ?? document.project)

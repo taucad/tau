@@ -20,6 +20,9 @@ struct ProjectScreen: View {
     @State private var isRefused = false
 
     var body: some View {
+        #if DEBUG
+        let _ = Stress.laysOut("project", Self._printChanges)
+        #endif
         @Bindable var app = app
         HStack(spacing: 0) {
             model
@@ -50,7 +53,7 @@ struct ProjectScreen: View {
         .animation(Theme.quick, value: app.panel)
         .animation(Theme.quick, value: app.isAtSessions)
         .animation(Theme.quick, value: document.keeper.question)
-        .navigationTitle(document.project.name)
+        .navigationTitle(document.about.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
         .alert("Rename project", isPresented: $isRenaming) {
@@ -93,6 +96,7 @@ struct ProjectScreen: View {
     private var isRoomBlind: Bool { visit.map { !$0.isOpen && $0.isBlind } ?? false }
 
     private func enterRoom() {
+        document.measurements.began("going to the room")
         if let visit { return visit.comeBack() }
         let visit = RoomVisit(viewpoint: viewpoint, isStill: isStill, measurements: document.measurements)
         self.visit = visit
@@ -114,6 +118,7 @@ struct ProjectScreen: View {
     }
 
     private func leaveRoom() {
+        document.measurements.began("coming back from the room")
         visit?.leave { visit = nil }
     }
 
@@ -124,7 +129,7 @@ struct ProjectScreen: View {
             if let renderer = app.renderer {
                 ModelView(
                     document: document, renderer: renderer, lines: app.showsLines, grid: app.showsGrid,
-                    isAway: visit?.needsViewer == false, isPictured: app.peek?.project == document.project.id,
+                    isAway: visit?.needsViewer == false, isPictured: app.peek?.project == document.id,
                     viewpoint: viewpoint, onSight: { [document] in document.isInSight = true }, bottomInset: covered
                 )
                 .ignoresSafeArea()
@@ -194,15 +199,15 @@ struct ProjectScreen: View {
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .principal) {
             ProjectTitle(
-                document: document, visit: isRoomOpen && !isTalking ? visit : nil, isBusy: document.isBuilding || isExporting, width: titleWidth,
+                document: document, visit: isRoomOpen && !isTalking ? visit : nil, isBusy: isExporting, width: titleWidth,
                 rename: {
-                    name = document.project.name
+                    name = document.about.name
                     isRenaming = true
                 },
                 showSettings: {
                     // On a phone the panel is a sheet too, and there is room for one.
                     if isCovered { app.panel = nil }
-                    app.projectInSettings = document.project
+                    app.projectInSettings = document.about
                 },
                 export: export
             )
@@ -234,12 +239,12 @@ struct ProjectScreen: View {
                     if app.isInRoom, !isRoomOpen { ProgressView() } else { Label("See it in the room", systemImage: "arkit") }
                 }
                 .accessibilityLabel("See it in the room")
-                .disabled(document.scene == nil && !app.isInRoom)
+                .disabled(!document.hasModel && !app.isInRoom)
             }
         }
     }
 
-    private var team: Team? { app.agent.team.flatMap { $0.project == document.id && !document.project.chat.isEmpty ? $0 : nil } }
+    private var team: Team? { app.agent.team.flatMap { $0.project == document.id && !document.about.chat.isEmpty ? $0 : nil } }
 
     private func export(_ format: ExportFormat) {
         isExporting = true
@@ -247,7 +252,7 @@ struct ProjectScreen: View {
             defer { isExporting = false }
             do {
                 let data = try await document.engine.export(source: document.source, overrides: document.overrideList, format: format)
-                exported = try ExportedFile(data: data, name: document.project.name, format: format)
+                exported = try await ExportedFile.write(data: data, name: document.about.name, format: format)
             } catch {
                 app.problem = message(for: error)
             }
@@ -271,11 +276,12 @@ private struct SideColumn: ViewModifier {
     }
 }
 
-struct ExportedFile: Identifiable {
+nonisolated struct ExportedFile: Identifiable, Sendable {
     let url: URL
     var id: URL { url }
 
-    init(data: Data, name: String, format: ExportFormat) throws {
+    /// Some models are many megabytes, and the screen goes on meanwhile.
+    @concurrent static func write(data: Data, name: String, format: ExportFormat) async throws -> ExportedFile {
         let kind = switch format {
         case .stl: "stl"
         case .threeMf: "3mf"
@@ -283,12 +289,13 @@ struct ExportedFile: Identifiable {
         case .step: "step"
         case .usdz: "usdz"
         }
-        url = .temporaryDirectory.appending(path: "\(Self.safe(name)).\(kind)")
+        let url = URL.temporaryDirectory.appending(path: "\(safe(name)).\(kind)")
         try data.write(to: url, options: .atomic)
+        return ExportedFile(url: url)
     }
 
     /// A project's name as that of a file.
-    nonisolated static func safe(_ name: String) -> String {
+    static func safe(_ name: String) -> String {
         let safe = name.replacing(/[^\p{L}\p{N} _-]/, with: "").trimmingCharacters(in: .whitespaces)
         return safe.isEmpty ? "Model" : safe
     }
@@ -380,7 +387,7 @@ struct PanelContent: View {
         Group {
             switch panel {
             case .parameters: ParametersPanel(document: document)
-            case .parts where document.project.isAssembly || !document.project.hasOutline && document.scene?.build.parts.isEmpty == false: AssemblyPanel(document: document)
+            case .parts where document.about.isAssembly || !document.about.hasOutline && document.scene?.build.parts.isEmpty == false: AssemblyPanel(document: document)
             case .parts: PartsPanel(document: document)
             case .conversation: ConversationPanel(document: document)
             }

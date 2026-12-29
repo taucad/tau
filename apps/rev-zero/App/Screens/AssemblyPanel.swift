@@ -112,7 +112,7 @@ struct PartRows: View {
         let (title, place) = Naming.part(name)
         let isSelected = document.parts == [name]
         return VStack(alignment: .leading, spacing: 1) {
-            Text(title ?? document.project.name)
+            Text(title ?? document.about.name)
             if !place.isEmpty { Text(place).styled(.detail) }
         }
         .padding(.leading, Theme.picture + Theme.gap)
@@ -141,7 +141,7 @@ struct PartRows: View {
         let pieces = Dictionary(grouping: build.instances) { $0.name ?? "" }
         return build.parts.compactMap { part in
             guard let first = part.names.first else { return nil }
-            let title = part.names.count > 1 ? Naming.words(part.title) : Naming.part(first).title ?? document.project.name
+            let title = part.names.count > 1 ? Naming.words(part.title) : Naming.part(first).title ?? document.about.name
             return Row(id: first, title: title, place: Naming.places(part.names), names: part.names, pieces: pieces[first] ?? [])
         }
     }

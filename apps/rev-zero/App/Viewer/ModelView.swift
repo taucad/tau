@@ -25,6 +25,7 @@ struct ModelView: UIViewRepresentable {
         let canvas = ModelCanvas(
             renderer: renderer,
             onShow: { [measurements = document.measurements] in measurements.showed(at: $0, run: $1, rate: $2) },
+            onDrawn: { [measurements = document.measurements] in measurements.drew(in: $0) },
             onSelect: { [document] in document.select($0) },
             onWork: { [document] control, position in
                 guard let parameter = document.parameters.first(where: { $0.name == control }) else { return }
@@ -41,7 +42,7 @@ struct ModelView: UIViewRepresentable {
         canvas.isAway = isAway
         guard !isAway else { return }
         canvas.isPictured = isPictured && !isCalm
-        canvas.accessibilityLabel = "Model of \(document.project.name)"
+        canvas.accessibilityLabel = "Model of \(document.about.name)"
         canvas.accessibilityValue = document.isolatedTitle.map { "\($0) shown alone" } ?? document.selectedTitle.map { "\($0) selected" }
         canvas.show(document.shown, selection: document.marked.selection, parts: document.marked.parts, look: document.look, palette: colorScheme == .dark ? .dark : .light, lines: lines, grid: grid)
         canvas.bottomInset = bottomInset
@@ -85,6 +86,8 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     private let renderer: Renderer
     /// A picture reached the screen: when, in which movement, and how many the screen can show in a second.
     private let onShow: @MainActor @Sendable (Double, UUID, Int) -> Void
+    /// How many milliseconds the graphics processor took for a picture.
+    private let onDrawn: @MainActor @Sendable (Double) -> Void
     private let onSelect: (Instance?) -> Void
     private let onWork: (String, Double) -> Void
     private let onLetGo: () -> Void
@@ -144,8 +147,10 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     private var lastFrame = CACurrentMediaTime()
     /// Seconds since the last frame that was drawn, for the motion of the model.
     private var glided = 0.0
-    /// The GPU has a frame of ours that it has not finished.
-    private var isDrawing = false
+    /// Frames of ours that the GPU has not finished. It gets the next one while it still draws the last: one at a time, a
+    /// frame that takes it longer than a refresh of 8 ms would halve the pace. With a third there is a wait for a drawable.
+    private var underway = 0
+    private static let mostUnderway = 2
     /// A new one each time drawing starts after a rest.
     private var run = UUID()
 
@@ -173,11 +178,12 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     }
 
     init(
-        renderer: Renderer, onShow: @escaping @MainActor @Sendable (Double, UUID, Int) -> Void, onSelect: @escaping (Instance?) -> Void,
-        onWork: @escaping (String, Double) -> Void, onLetGo: @escaping () -> Void
+        renderer: Renderer, onShow: @escaping @MainActor @Sendable (Double, UUID, Int) -> Void, onDrawn: @escaping @MainActor @Sendable (Double) -> Void,
+        onSelect: @escaping (Instance?) -> Void, onWork: @escaping (String, Double) -> Void, onLetGo: @escaping () -> Void
     ) {
         self.renderer = renderer
         self.onShow = onShow
+        self.onDrawn = onDrawn
         self.onSelect = onSelect
         self.onWork = onWork
         self.onLetGo = onLetGo
@@ -377,7 +383,7 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
 
         // Asking for a drawable while the GPU is behind would block every tap and slider until it catches up.
         // The next tick tries again.
-        guard !isDrawing, let drawable = currentDrawable else { return }
+        guard underway < Self.mostUnderway, let drawable = currentDrawable else { return }
         let (width, height) = (drawable.texture.width, drawable.texture.height)
         if targets?.width != width || targets?.height != height {
             targets = Renderer.Targets(device: renderer.device, width: width, height: height)
@@ -398,15 +404,15 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         let commands = renderer.draw(
             drawing, leaving: leaving, camera: camera, palette: palette, scale: Float(contentScaleFactor), targets: targets,
             into: drawable.texture, presenting: drawable, lines: lines, grid: grid,
-            onFinish: { [weak self, hasModel = !drawing.isEmpty] in
-                self?.isDrawing = false
+            onFinish: { [weak self, onDrawn, hasModel = !drawing.isEmpty] in
+                self?.underway -= 1
+                onDrawn($0)
                 guard hasModel, let onSight = self?.onSight else { return }
                 self?.onSight = nil
                 onSight()
             }
         )
-        isDrawing = commands != nil
-        if commands != nil { glided = 0 }
+        if commands != nil { (underway, glided) = (underway + 1, 0) }
         // Rest only after a second frame of the same thing, so the last change is never the one that was lost.
         if isResting, motion == nil, !isStale { isPaused = true }
         isStale = false

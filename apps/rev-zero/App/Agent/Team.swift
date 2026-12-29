@@ -126,7 +126,7 @@ final class Team {
     var choice: TeamChoice { app.team(in: session.document) }
 
     /// The project's own conversation.
-    var conversation: [ChatEntry] { session.document?.id == project ? session.document?.project.chat ?? [] : [] }
+    var conversation: [ChatEntry] { session.document?.id == project ? session.document?.about.chat ?? [] : [] }
 
     func member(_ id: UInt32) -> TeamMember? { members.first { $0.id == id } }
 
@@ -661,7 +661,7 @@ final class Team {
         }
         say(member.finding == nil ? "Thinking" : "Correcting the model", for: member)
         // The person chose a model on this device since the work began, and was told that nothing leaves it.
-        guard !app.models.isPrivate(app.content.pack, in: app.project(project)) else { return pause(.modelPaused, for: TeamError.keptHere) }
+        guard !app.models.isPrivate(app.content.pack, in: app.about(project)) else { return pause(.modelPaused, for: TeamError.keptHere) }
         // Also when somebody begins to wait for it in the middle of this answer: it is asked again for them.
         let isAside = origins != nil
         if !member.arrived.isEmpty {
@@ -784,7 +784,7 @@ final class Team {
             app.models.rest(member.pick.model)
             // Another model takes over only while this one has said nothing.
             let hasAnswered = member.messages.contains { $0["role"]?.string == "assistant" && $0["content"]?.array?.contains { $0["type"]?.string != "text" } == true }
-            if app.models.choice(app.content.pack, in: app.project(project)) != member.pick.model, !hasAnswered { member.pick = pick(for: member) }
+            if app.models.choice(app.content.pack, in: app.about(project)) != member.pick.model, !hasAnswered { member.pick = pick(for: member) }
             failed(code == 404 && hasAnswered ? .rejected : .transient)
         case let error as URLError where app.away.isAway || error.code == .notConnectedToInternet:
             pause(app.away.isAway ? .suspended : .offline, for: error)
@@ -924,7 +924,7 @@ final class Team {
                 return .failure("Give a role and a task.")
             }
             let asked = TeamRecord.Asked(model: input["model"]?.string, effort: input["effort"]?.string)
-            let offers = app.models.offers(app.content.pack, in: app.project(project))
+            let offers = app.models.offers(app.content.pack, in: app.about(project))
             if let model = asked.model, !offers.isEmpty, !offers.contains(where: { $0.model == model }) {
                 return .failure("You cannot name the model \(model). Leave it out, or take one of: \(offers.map(\.model).joined(separator: ", ")).")
             }
@@ -1290,7 +1290,7 @@ final class Team {
     /// what Auto takes for ordinary work. How hard it thinks goes the same way, but the core keeps those that lead the whole
     /// team at the least.
     func pick(for role: AgentRole, _ asked: TeamRecord.Asked = .init(), startedBy starter: AgentRole = .coordinator) -> ModelPick {
-        app.models.pick(for: role, startedBy: starter, in: topology, asked: asked, app.content.pack, in: app.project(project))
+        app.models.pick(for: role, startedBy: starter, in: topology, asked: asked, app.content.pack, in: app.about(project))
     }
 
     // MARK: - The coordinator's end

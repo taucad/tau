@@ -261,7 +261,7 @@ extension AppModel {
                 choose(model.id, for: session.document?.id)
             }
             if let choice = input["kernel"]?.string.flatMap(Kernel.init(rawValue:)) { kernel = choice }
-            let model = models.inUse(content.pack, in: session.document?.project)
+            let model = models.inUse(content.pack, in: session.document?.about)
             if let effort = input["effort"]?.string.flatMap(Effort.init(rawValue:)) {
                 guard models.levels(of: model).contains(effort) else {
                     return .failure("\(models.name(of: model)) takes \(models.levels(of: model).map(\.rawValue).joined(separator: ", ")).")
@@ -272,7 +272,7 @@ extension AppModel {
             if let debugging = input["debugging"]?.bool { turn(.debugging, on: debugging) }
             if let github = input["github"]?.bool { turn(.github, on: github) }
             if let grid = input["grid"]?.bool { showsGrid = grid }
-            let answers = models.choice(content.pack, in: session.document?.project) == nil ? "the model Auto picks for it" : models.name(of: model)
+            let answers = models.choice(content.pack, in: session.document?.about) == nil ? "the model Auto picks for it" : models.name(of: model)
             return ToolResult(text: "New models: \(kernel.title). The next request goes to \(answers) with \(models.effort(in: content.pack, for: model, of: session.document?.project).rawValue) effort. Lines are \(showsLines ? "on" : "off") and the grid is \(showsGrid ? "on" : "off").")
         case .setInstructions:
             guard let text = input["text"]?.string, text.count <= Self.longestInstructions else {
@@ -336,7 +336,7 @@ extension AppModel {
             case .success(let found): part = found
             case .failure(let refusal): return .failure(refusal.words)
             }
-            return look(at: document, from: direction, part: part, expecting: input["expecting"]?.string ?? "")
+            return await look(at: document, from: direction, part: part, expecting: input["expecting"]?.string ?? "")
                 ?? .failure("There is nothing to look at yet.")
         case .undo:
             // Beside others the newest change of all may be somebody else's, so each takes back only its own. What it changed
@@ -399,7 +399,7 @@ extension AppModel {
         guard !result.failed else { return result }
         if before == document.scene?.build.instances {
             result.text += "\nNothing visible changed: every shape, place and colour is the same as before."
-        } else if tool != .setParameters, !work.isBrief, let seen = look(at: document, from: .corner, part: nil, expecting: work.look) {
+        } else if tool != .setParameters, !work.isBrief, let seen = await look(at: document, from: .corner, part: nil, expecting: work.look) {
             // Sent along at once: asking for it would cost another round.
             result.text += "\n\n" + seen.text
             result.image = seen.image
@@ -489,13 +489,13 @@ extension AppModel {
     ///
     /// A model tends to approve of its own work. Its expectation was written before it saw the picture, and the
     /// words beside the picture ask for the differences first.
-    func look(at document: ModelDocument, from direction: ViewDirection, part: InspectedPart?, expecting: String) -> ToolResult? {
+    func look(at document: ModelDocument, from direction: ViewDirection, part: InspectedPart?, expecting: String) async -> ToolResult? {
         guard let scene = document.scene else { return nil }
         // The system takes the GPU away from an app that has left the screen.
         guard UIApplication.shared.applicationState != .background else {
             return ToolResult(text: "There is no picture, because the person is in another app and the model cannot be drawn until they are back. Go by the measurements.")
         }
-        guard let picture = renderer?.closeUp(of: scene, from: direction, part: part, size: 768) else { return nil }
+        guard let picture = await renderer?.closeUp(of: scene, from: direction, part: part, size: 768) else { return nil }
         let subject = part.map { "\($0.name), with the rest faded," } ?? "The whole model"
         var text = "\(subject) \(direction.caption). The picture is \(Literal.format(Double(picture.width.rounded()))) mm wide at its middle."
         if !expecting.isEmpty { text += " You expected: \(expecting)" }

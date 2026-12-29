@@ -41,16 +41,24 @@ enum Demo {
     }
 
     /// Pictures of every shape with the model on them: square, high as a phone's screen and dark, and wide.
-    static func photos(of app: AppModel, count: Int) -> [Data] {
-        (0..<count).compactMap { place in
+    static func photos(of app: AppModel, count: Int) async -> [Data] {
+        var photos: [Data] = []
+        for place in 0..<count {
             let size = [CGSize(width: 512, height: 512), CGSize(width: 590, height: 1_278), CGSize(width: 1_280, height: 640)][place % 3]
-            guard let model = app.document?.scene.flatMap({ app.renderer?.closeUp(of: $0, from: place < 3 ? .front : .corner, part: nil, size: 512)?.data }).flatMap(UIImage.init(data:)) else { return nil }
-            return UIGraphicsImageRenderer(size: size).jpegData(withCompressionQuality: 0.9) { context in
+            guard let model = await closeUp(in: app, from: place < 3 ? .front : .corner).flatMap(UIImage.init(data:)) else { continue }
+            photos.append(UIGraphicsImageRenderer(size: size).jpegData(withCompressionQuality: 0.9) { context in
                 UIColor(white: place % 3 == 1 ? 0.1 : 0.85, alpha: 1).setFill()
                 context.fill(CGRect(origin: .zero, size: size))
                 model.draw(in: CGRect(x: (size.width - 512) / 2, y: (size.height - 512) / 2, width: 512, height: 512))
-            }
+            })
         }
+        return photos
+    }
+
+    /// The open model, as the assistant sees it.
+    private static func closeUp(in app: AppModel, from direction: ViewDirection) async -> Data? {
+        guard let scene = app.document?.scene else { return nil }
+        return await app.renderer?.closeUp(of: scene, from: direction, part: nil, size: 512)?.data
     }
 
     /// Turn the screen, or make the window as small as beside another app. The system tells an app nothing else then.
@@ -232,7 +240,7 @@ enum Demo {
             if view == "team" { return try await DemoTeam.run(in: app) }
             if view.hasPrefix("questions-") { return try await DemoTeam.showQuestions(view, in: app) }
             if view.hasPrefix("threads-") { return try await DemoTeam.show(view, in: app) }
-            if ["projects", "sidebar", "preview", "tapped", "list-tapped", "turning"].contains(where: view.hasPrefix) { try await fillList(in: app) }
+            if ["projects", "sidebar", "preview", "tapped", "list-tapped", "turning", "leaving"].contains(where: view.hasPrefix) { try await fillList(in: app) }
             if view == "room-check" { return try await standInRoom(in: app) }
             if ["room", "room-entering", "room-left"].contains(view), let example = Example.with(id: "robot-arm") {
                 try await app.open(example)
@@ -325,6 +333,7 @@ enum Demo {
                 try await Task.sleep(for: .seconds(5))
                 await measureTurning()
             case "list-tapped": try await openFromList(in: app)
+            case "leaving": try await leaveForPages(in: app)
             case "sidebar-conversation": app.panel = .conversation
             case "models", "models-project", "more-models", "effort", "kernels", "teams", "context":
                 if view != "models-project" { await app.close() }
@@ -333,13 +342,13 @@ enum Demo {
                 prepared = Composer(chooser: view == "kernels" ? .kernel : view == "teams" ? .team : view == "context" ? .context : .model)
                 try await Task.sleep(for: .seconds(1))
             case "composer":
-                let picture = app.document?.scene.flatMap { app.renderer?.closeUp(of: $0, from: .front, part: nil, size: 512)?.data }
+                let picture = await closeUp(in: app, from: .front)
                 try await Task.sleep(for: .seconds(1))
                 prepared = Composer(draft: "Make the cup taller, like the one in this picture", pictures: [picture].compactMap(\.self))
                 try await Task.sleep(for: .seconds(2))
             case "composer-pictures":
                 try await Task.sleep(for: .seconds(1))
-                prepared = Composer(draft: "Make the cup taller, with a rim like the one in these pictures and a foot as wide as the tray", pictures: photos(of: app, count: 6))
+                prepared = Composer(draft: "Make the cup taller, with a rim like the one in these pictures and a foot as wide as the tray", pictures: await photos(of: app, count: 6))
                 try await Task.sleep(for: .seconds(3))
             case "photos":
                 try await Task.sleep(for: .seconds(1))
@@ -412,7 +421,7 @@ enum Demo {
                 await app.note(id) { $0.instructions = "It stands on a shelf 90 mm deep, so keep it shallow. Round every edge that a hand touches." }
                 let note = ContextItem(name: "Shelf sizes.txt", isPicture: false)
                 try await app.add(note, Data("The shelf is 90 mm deep and 240 mm wide.".utf8), to: id)
-                if let picture = app.document?.scene.flatMap({ app.renderer?.closeUp(of: $0, from: .front, part: nil, size: 512)?.data }) {
+                if let picture = await closeUp(in: app, from: .front) {
                     let new = try await ContextItem.picture(picture, name: "The old one")
                     try await app.add(new.item, new.data, to: id)
                 }
@@ -651,6 +660,56 @@ enum Demo {
         }
     }
 
+    private final class Moment { var time: ContinuousClock.Instant? }
+
+    /// Taps on “Projects” and “Examples” in the list while a project is open, as it was and with a change just made.
+    private static func leaveForPages(in app: AppModel) async throws {
+        await app.pictured()
+        let clock = ContinuousClock()
+        guard let arm = app.projects.first(where: { $0.name == "Robot arm" }) else { throw AppError.noExample }
+        for (page, isChanged) in [("projects", false), ("projects", true), ("examples", true), ("projects", false), ("projects", true)] {
+            try await app.open(arm)
+            await app.document?.settled()
+            // Until it has been left alone and drawn.
+            try await Task.sleep(for: .seconds(4))
+            if isChanged {
+                _ = app.document?.set(["Elbow.position": app.document?.project.overrides["Elbow.position"] == "-60" ? "-70" : "-60"])
+                await app.document?.settled()
+            }
+            _ = await app.go(to: .projects)
+            try await Task.sleep(for: .seconds(1.5))
+            let frames = FrameMeter()
+            let start = clock.now
+            // The moment the project lets go of the screen. What comes after that is the system's drawing.
+            let released = Moment()
+            withObservationTracking { _ = app.document } onChange: { MainActor.assumeIsolated { released.time = ContinuousClock.now } }
+            let leaving = Task { if page == "projects" { await app.showProjects() } else { await app.showExamples() } }
+            var there: Duration?, back: Duration?
+            while clock.now - start < .seconds(10), there == nil || back == nil {
+                // Its tiles have been laid out.
+                if there == nil, page == "projects" ? app.isAtProjects : app.isAtExamples, app.places.hasAny(in: .page) { there = clock.now - start }
+                if back == nil, !app.isDrawerOpen { back = clock.now - start }
+                try await Task.sleep(for: .milliseconds(2))
+            }
+            await leaving.value
+            let done = clock.now - start
+            // Until the list has slid away.
+            try await Task.sleep(for: .seconds(0.8))
+            let times = [released.time.map { $0 - start }, there, back, done].map { $0.map { "\(Int($0 / .milliseconds(1)))" } ?? "never" }
+            print("leaving: to \(page), \(isChanged ? "changed" : "as it was"): let go after \(times[0]) ms, there after \(times[1]) ms, the list goes after \(times[2]), done after \(times[3]); \(frames.stop())") // lint: allow read by CI
+        }
+        // Again and not timed, for the calls that CI writes down meanwhile. That starts a few seconds late.
+        print("leaving: once more") // lint: allow read by CI
+        for _ in 0..<6 {
+            try await app.open(arm)
+            await app.document?.settled()
+            _ = await app.go(to: .projects)
+            try await Task.sleep(for: .seconds(1))
+            await app.showProjects()
+            try await Task.sleep(for: .seconds(1))
+        }
+    }
+
     /// The pictures in sight come in one go, and not one after another.
     private static func watchStills(in app: AppModel) async {
         func count(_ isThere: (Piece.ID) -> Bool) -> Int { Example.all.count { isThere(.example($0.id)) } }
@@ -776,7 +835,7 @@ enum Demo {
         guard let document = app.document else { return }
         let data = try await document.engine.export(source: document.source, overrides: document.overrideList, format: .usdz)
         try data.write(to: .documentsDirectory.appending(path: "shared.usdz"))
-        let file = try ExportedFile(data: data, name: document.project.name, format: .usdz)
+        let file = try await ExportedFile.write(data: data, name: document.project.name, format: .usdz)
         let model = try await Entity(contentsOf: file.url)
         let bounds = model.visualBounds(relativeTo: nil)
         print("shared: \(data.count) bytes, \(bounds.extents.x) × \(bounds.extents.y) × \(bounds.extents.z) m") // lint: allow read by CI
@@ -993,10 +1052,10 @@ enum Demo {
             await app.document?.settled()
             guard let document = app.document else { continue }
             let build = document.scene?.build
-            if let scene = document.scene, let picture = app.renderer?.closeUp(of: scene, from: .corner, part: nil, size: 768) {
+            if let scene = document.scene, let picture = await app.renderer?.closeUp(of: scene, from: .corner, part: nil, size: 768) {
                 try picture.data.write(to: .documentsDirectory.appending(path: "sample-\(example.id).jpg"))
                 // What the page of examples shows, to be put in the example's folder when it has changed.
-                try app.renderer?.thumbnail(of: scene, size: 512)?.write(to: .documentsDirectory.appending(path: "sample-\(example.id).png"))
+                try await app.renderer?.thumbnail(of: scene, size: 512)?.write(to: .documentsDirectory.appending(path: "sample-\(example.id).png"))
             }
             if example.picture.flatMap({ UIImage(contentsOfFile: $0.path(percentEncoded: false)) }) == nil { broken.append("\(example.id) without a picture") }
             let problems = [document.failure].compactMap(\.self) + (build?.degradations ?? []) + (build?.warnings ?? [])

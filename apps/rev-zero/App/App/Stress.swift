@@ -25,6 +25,15 @@ enum Stress {
         return passed
     }
 
+    private static var layouts: [String: Int] = [:]
+
+    /// Counts how often a view is laid out, and has it say why a few times.
+    static func laysOut(_ view: String, _ why: () -> Void) {
+        layouts[view, default: 0] += 1
+        if isDragging, layouts[view, default: 0] < 8 { why() }
+    }
+    private static var isDragging = false
+
     // MARK: - Rounds
 
     /// A slider pulled back and forth, faster than the model can be built.
@@ -34,6 +43,9 @@ enum Stress {
         await app.document?.settled()
         let frames = FrameMeter()
         var memory: [Double] = []
+        layouts = [:]
+        isDragging = true
+        defer { isDragging = false }
         for round in 0..<12 {
             for step in 0..<60 {
                 set("cup_height", to: "\(40 + (step * 7 + round) % 100)", in: app, gesture: "drag")
@@ -45,9 +57,12 @@ enum Stress {
             memory.append(megabytes())
         }
         report("drags: \(frames.stop())")
+        // The slider moved 1,440 times. What only stands around the model has no reason to follow it.
+        let most = layouts.values.max() ?? 0
+        report("drags: laid out again: \(layouts.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }.joined(separator: ", "))")
         report("drags: one edit takes \(try await edits(of: "cup_height", from: 50, in: app))")
         let steady = isSteady("drags", memory, within: whileCaching)
-        return await closes("drags", app) && steady
+        return await closes("drags", app) && steady && most < 100
     }
 
     /// The same project opened and left again and again.
@@ -103,7 +118,8 @@ enum Stress {
         report("large: \(app.document?.scene?.build.triangleCount ?? 0) triangles, \(megabytes()) MB")
         let frames = FrameMeter()
         var memory: [Double] = []
-        for step in 0..<16 {
+        // More than the edits that caches keep, so that the later half shows whether they let go of the rest.
+        for step in 0..<40 {
             set("size", to: "\(20 + step)", in: app)
             await app.document?.settled()
             memory.append(megabytes())
@@ -197,7 +213,7 @@ enum Stress {
 }
 
 /// Counts the moments the main thread was too busy to draw.
-private final class FrameMeter: NSObject {
+final class FrameMeter: NSObject {
     private var link: CADisplayLink?
     private var last: CFTimeInterval?
     private var frames = 0

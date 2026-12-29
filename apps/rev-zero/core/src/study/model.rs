@@ -7,7 +7,7 @@ use super::on_grid::{bounds, empty_places, places_on};
 use super::{Study, StudyAgainst, StudyBound, StudyFault, StudyLimit, StudyName, StudyNamed, StudyPlace, StudyShape};
 use crate::analysis::{Fill, Grid, Mesh, Physics, Refusal, fill, join, within};
 use crate::materials::{Fluid, Material, fluid, material};
-use crate::protocol::{LimitSide, Met, StudyMet, met};
+use crate::protocol::{LimitSide, met};
 use crate::{PartMesh, fine_mesh};
 
 /// A placed part of the model.
@@ -223,12 +223,7 @@ pub fn study_against(value: f64, off: Option<f64>, limit: &StudyLimit) -> StudyA
         StudyBound::Above => LimitSide::Above,
         StudyBound::Below => LimitSide::Below,
     };
-    let met = match met(value, off, side, limit.value) {
-        Met::Yes => StudyMet::Yes,
-        Met::No => StudyMet::No,
-        Met::TooClose => StudyMet::TooClose,
-    };
-    StudyAgainst { bound: limit.bound, value: limit.value, met }
+    StudyAgainst { bound: limit.bound, value: limit.value, met: met(value, off, side, limit.value) }
 }
 
 /// Why the engine gave no answer, in a sentence for people.

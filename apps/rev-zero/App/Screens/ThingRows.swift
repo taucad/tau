@@ -54,7 +54,11 @@ struct ThingRows: View {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(title).styled(.name)
                         if document.older.contains(item.item) {
-                            Label { Text("Shows an older shape") } icon: { Image(systemName: "exclamationmark.triangle").warningSign(beside: .detail) }.styled(.detail)
+                            // A label in a list keeps a column free for its sign.
+                            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                                Image(systemName: "exclamationmark.triangle").warningSign(beside: .detail).accessibilityHidden(true)
+                                Text("Shows an older shape").styled(.detail)
+                            }
                         } else {
                             Text(item.finish == nil ? "Its own colours" : paint?.name ?? "A colour of its own").styled(.detail)
                         }

@@ -151,7 +151,7 @@ said() {
       done
       ;;
     things-turning) grep -Fxq 'things: turns: true, more than files: true' "$log" ;;
-    things-open) grep -Fxq 'things: values: Dollhouse , Vase , Box , Vase 2 40, older: Box, problem: none' "$log" || { grep '^things: values' "$log"; return 1; } ;;
+    things-open) grep -Fxq 'things: values: Dollhouse , Box , Vase , Vase 2 40, older: Box, problem: none' "$log" || { grep '^things: values' "$log"; return 1; } ;;
     history) grep -Fxq 'history: 1 views, in main, look: false, steps: you taken back, Assistant, you, you' "$log" ;;
     history-look) grep -Fxq 'history: 1 views, in main, look: true, steps: you taken back, Assistant, you, you' "$log" ;;
     history-picture)
@@ -668,7 +668,7 @@ if wants ipad; then
   views light threads-started threads-silent threads-gathered threads-lost threads-steps threads-marks threads-search threads-failed threads-stopped threads-unfinished threads-news
   views light questions-open questions-answered questions-own
   views light projects-working list-tapped formatting formatting-wide
-  views light things history-ideas
+  views light things-open history-ideas
   views dark projects sidebar
   # Beside another app: with room for one column, and as narrow as a phone.
   shape=678x900 prefix=ipad-678-

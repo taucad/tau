@@ -6,8 +6,8 @@
     upAxis = "Z"
 )
 
-# A sponge under a steel plate of 1.5 kg. It is 30 mm thick and loses about 5% of that.
-# A real sponge gives way more quickly once it is squeezed by a tenth or so. This one does not.
+# A sponge under a steel plate of 1 kg. It is 30 mm thick and loses about 4% of that.
+# A real sponge gives way more quickly beyond about 5%. This one does not, so keep the plate light.
 # Lengths are millimetres and masses kilograms, so a density is in kg/mm³, and a modulus or a strength in kilopascals.
 
 def Xform "PressedSponge" (
@@ -20,9 +20,11 @@ def Xform "PressedSponge" (
             prepend apiSchemas = ["PhysicsMaterialAPI"]
         )
         {
+            # Good up to a squeeze of about 5%. Beyond that the walls of a foam buckle and it gets much softer.
+            string tau:material:id = "polyurethane-foam"
             float physics:density = 3e-08
-            float physics:youngsModulus = 50
-            float physics:poissonsRatio = 0.05
+            float physics:youngsModulus = 37
+            float physics:poissonsRatio = 0.3
             float physics:dynamicFriction = 0.6
             token outputs:surface.connect = <Surface.outputs:surface>
 

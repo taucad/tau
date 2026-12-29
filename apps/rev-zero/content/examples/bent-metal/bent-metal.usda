@@ -22,6 +22,7 @@ def Xform "BentMetal" (
         )
         {
             # 5052-H32, the usual sheet for folding.
+            string tau:material:id = "aluminium-5052-h32"
             float physics:density = 2.68e-06
             float physics:youngsModulus = 7.03e+07
             float physics:poissonsRatio = 0.33
@@ -44,7 +45,7 @@ def Xform "BentMetal" (
             prepend apiSchemas = ["PhysicsMaterialAPI"]
         )
         {
-            # Mild steel wire, as in a paperclip.
+            # Drawn mild steel wire, as in a paperclip. Drawing makes it harder than bar steel; this strength is an estimate.
             float physics:density = 7.85e-06
             float physics:youngsModulus = 2e+08
             float physics:poissonsRatio = 0.3

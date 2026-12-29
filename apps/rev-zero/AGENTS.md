@@ -2,7 +2,7 @@
 
 A native iPhone and iPad app that turns a spoken request into a 3D model. Read [the charter](docs/charter.md) for decisions, [the design guide](DESIGN.md) before changing a screen or words, [the README](README.md) for commands.
 
-These rules win over the repository's here.
+These win over the repository's.
 
 ## How work is checked
 
@@ -11,7 +11,7 @@ These rules win over the repository's here.
 - Prove invariants by induction. Never narrow an assumption to make a proof pass, or delete one that fails.
 - In `specs/`, TLA+ is for rules across processes or devices, Lean for unbounded ones. [Which fits](../../docs/policy/formal-verification-policy.md#what-is-proved).
 - **The owner checks the app by hand before any production push or publication.** Nothing goes to the App Store, or beyond internal TestFlight, without their word for that build.
-- CI proves the rules, builds the app, photographs every screen and runs `App/App/Stress.swift`, which fails if memory grows. Look before calling it done.
+- CI proves the rules, builds, photographs every screen ([drafts](README.md#drafts): what you name) and runs `Stress.swift`, which fails if memory grows. Look first.
 
 ## Branches
 

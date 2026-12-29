@@ -77,3 +77,5 @@ What an answer rests on is the third (`stands_over` in `sessions.rs`). Proved: o
 Reading and writing words with marks is the fourth (`literals.rs`). Proved: words that are written between quotes in a model read back as they were, and no quote in them ends them early (four letters, each more repeats the step). A link to a session leads to the number it says, or nowhere when that is too large.
 
 What an agent may ask is the fifth (`asked_flaw` and `choice_place` in `question.rs`). Proved: a question that is put to somebody has words, and no choices or two to four that differ, one of them advised at most. The advised one comes first, none is lost, and the others keep their order.
+
+Replies are the sixth (`piece_place` and `block_keeps` in `wire.rs`). Proved: a piece of a call goes on only with the newest call of its own index, two calls with an id each are never put together (four calls, each more repeats the step), a call always goes back with the conversation, and an empty text never does.

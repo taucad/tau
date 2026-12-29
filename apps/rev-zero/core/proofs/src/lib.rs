@@ -13,6 +13,8 @@
 #![cfg(kani)]
 #![allow(dead_code)]
 
+#[path = "../../examples/physics/verdict.rs"]
+mod verdict;
 #[path = "../../src/cubes.rs"]
 mod cubes;
 #[path = "../../src/lines.rs"]
@@ -77,6 +79,7 @@ mod table;
 mod talk;
 mod trial;
 mod turns;
+mod verdict_proofs;
 mod visit;
 
 fn any_below(limit: usize) -> usize {

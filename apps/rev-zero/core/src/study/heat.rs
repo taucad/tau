@@ -141,6 +141,12 @@ impl StudyHeat {
 
     /// Answers a study that [`super::study_problems`] finds nothing wrong with.
     pub fn answer(&mut self, study: &Study, model: &StudyModel, runner: &dyn Runner, stop: &Stop) -> Result<StudyOutcome, StudyFault> {
+        let takes = |how| matches!(how, StudyHold::Temperature | StudyHold::Film | StudyHold::Radiates);
+        if study.seconds.is_none() && !study.held.iter().any(|held| takes(held.how)) {
+            return Err(StudyFault::one(
+                "Nothing takes the heat away, so it would get hotter for ever. Add a film, such as 20 °C and 10 W/(m²·K) for air in a room.",
+            ));
+        }
         let mut assumed = vec![];
         let stuff = stuff(study, model, &mut assumed)?;
         assume(study, model, &mut assumed);
@@ -277,6 +283,10 @@ fn assume(study: &Study, model: &StudyModel, assumed: &mut Vec<String>) {
     if !study.held.iter().any(is_rest) {
         assumed.push("No heat passes the surfaces that the study says nothing about.".into());
     }
+    let has_start = |part: usize| study.held.iter().any(|held| held.how == StudyHold::Starts && model.whole(&held.on).is_some_and(|parts| parts.contains(&part)));
+    if study.seconds.is_some() && !(0..model.looked.len()).all(has_start) {
+        assumed.push("What has no “starts” is as warm at the start as the coldest thing that the study names.".into());
+    }
     if study.held.iter().any(|held| held.how == StudyHold::Film) {
         assumed.push("Air or water takes away as much as the study says, everywhere alike.".into());
     }
@@ -373,9 +383,7 @@ impl OnGrid<'_> {
             };
             parts.iter().for_each(|part| starts[*part] = held.amount.first().copied());
         }
-        let Some(starts) = starts.into_iter().collect::<Option<Vec<f64>>>() else {
-            return Err(StudyFault::one("Some part has no “starts”. Leave “on” out for one that is for all of it.").into());
-        };
+        let starts: Vec<f64> = starts.into_iter().map(|start| start.unwrap_or(self.room)).collect();
         let region = |i: usize| usize::from(ready.problem.region[i]);
         let brings = |(part, share): &(usize, f64)| share * self.stuff[*part].stores * (starts[*part] - self.room);
         let stores = heat::lumped(&ready.problem, &ready.nodes, |i| ready.stores[region(i)])?;

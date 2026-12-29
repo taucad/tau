@@ -225,14 +225,11 @@ pub fn study_problems(study: &Study) -> Vec<String> {
     }
     if study.kind == StudyKind::Heat {
         let has = |how| study.held.iter().any(|held| held.how == how);
-        check(study.seconds.is_some() == has(StudyHold::Starts), &|| {
-            "“seconds” and “starts” belong together: how long to follow it, and how warm it is before.".into()
+        check(study.seconds.is_some() || !has(StudyHold::Starts), &|| {
+            "“starts” needs “seconds”: how long to follow it from there.".into()
         });
         check(study.seconds.is_none() || !has(StudyHold::Radiates), &|| {
             "“radiates” works only without “seconds”. With them, let a film take away about 6 W/(m²·K) more.".into()
-        });
-        check(study.seconds.is_some() || has(StudyHold::Temperature) || has(StudyHold::Film) || has(StudyHold::Radiates), &|| {
-            "Nothing takes the heat away, so it would get hotter for ever. Add a film, such as 20 °C and 10 W/(m²·K) for air in a room.".into()
         });
     }
     for (index, load) in study.loads.iter().enumerate() {

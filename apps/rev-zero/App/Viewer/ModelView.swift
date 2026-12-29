@@ -420,6 +420,13 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
 
     // MARK: - Gestures
 
+    /// The keyboard goes, and the composer closes, as the finger lands. A tap is known as one only after the time a second
+    /// tap could take, and then looks through the triangles for a part.
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        super.touchesBegan(touches, with: event)
+        window?.endEditing(true)
+    }
+
     func gestureRecognizer(_ one: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
         one is UIPinchGestureRecognizer || other is UIPinchGestureRecognizer
     }
@@ -427,7 +434,6 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     private func track(_ recognizer: UIGestureRecognizer) {
         switch recognizer.state {
         case .began:
-            window?.endEditing(true)
             isTouched = true
             spin = .zero
             wake()
@@ -481,7 +487,6 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     }
 
     @objc private func pick(_ recognizer: UITapGestureRecognizer) {
-        window?.endEditing(true)
         let ray = ray(at: recognizer.location(in: self))
         let hit = scene?.nearest(origin: ray.origin, direction: ray.direction)?.instance
         if hit != nil { UISelectionFeedbackGenerator().selectionChanged() }

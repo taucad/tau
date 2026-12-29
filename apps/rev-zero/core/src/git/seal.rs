@@ -96,6 +96,20 @@ impl Versions {
         place(device)?;
         self.repository.set(&format!("{THERE}{device}"), super::wire::id(seal)?)
     }
+
+    /// Learn from the cloud's list of branches (`info/refs?service=git-upload-pack`) which of this device's seals it has.
+    /// It may have taken one whose answer was lost, and then refuses the next until that one names it. Returns whether
+    /// this device knew of another one, or none.
+    pub fn seal_found(&self, device: &str, answer: &[u8]) -> Result<bool, HistoryError> {
+        let there = format!("{THERE}{device}");
+        let Some(seal) = super::wire::listed(answer, &place(device)?)? else { return Ok(false) };
+        // Only one that was made here has the next ones after it.
+        if self.repository.reference(&there)? == Some(seal) || self.repository.read(&seal)?.is_none() {
+            return Ok(false);
+        }
+        self.repository.set(&there, seal)?;
+        Ok(true)
+    }
 }
 
 /// The newest seals that the cloud has.

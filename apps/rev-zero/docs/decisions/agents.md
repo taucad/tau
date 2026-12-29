@@ -127,7 +127,7 @@ A tap on an answer that the session offered is not copied, because it belongs no
 
 ## D227: All work in a project is stopped by pausing the project, in its settings
 
-“Stop all” stood over the conversation and in the list of sessions. It ended everything for good, one tap from where people scroll, and the next report could start work again. Now the project's settings have “Pause project”, and both buttons are gone. The composer's own Stop still ends one answer, and each session still has its own.
+“Stop all” stood over the conversation and in the list of sessions. It ended everything for good, one tap from where people scroll, and the next report could start work again. Now the project's settings have “Pause project”, at the bottom of Setup because it is rarely used, and both buttons are gone. The composer's own Stop still ends one answer, and each session still has its own.
 
 While a project is paused nothing begins in it. A row with Resume takes the place of the composer, also in a session. The model can still be turned, measured and changed by hand. What was under way keeps where it was and goes on with Resume, also after the project or the app was closed. Pictures that were sent with a request to the assistant alone are not kept once the project is closed.
 
@@ -207,3 +207,9 @@ A project from before is carried over as it stands (`tree_carried`), also with a
 In Solo the assistant starts nobody, and for that it also had no tool to write to threads that the project already has. When a project has threads, a request in Solo now goes the way of the other teams: the assistant does the work itself, and can write to a thread, read it, wait for it, answer it and stop it. A worker that has finished is not reached, because writing to it would start it again.
 
 In a team nobody could undo, because the newest change may be somebody else's. Now `undo` there takes back the newest change of the agent that asks, also one from an earlier turn, because “take that back” begins a new one, and only while nobody has changed the same file or value since (the scene decides that, and it can no longer change between the check and the step). It puts back what that change wrote and leaves the rest, as a change of its own that the person can undo. When nobody else is at work and the agent has no change of its own left, the newest change of all is meant, as when a person asks for it.
+
+## D249: The way back from a thread leads to the conversation, not to the page of all threads
+
+D239 put the page of all threads beneath every thread, also when a name in the conversation was tapped. The person then had to go back twice, through a page they had not opened. The owner asked for the conversation, the thread, and straight back.
+
+On a phone the page is still there to choose from, but a thread that is opened on it takes its place (`AppModel.sessionScreens`), so back leads to the project from there too. The system's stack would show it without any motion, so `SessionScreen` slides it in. A worker still lies on top of the thread that started it, because that thread is what its work belongs to. Beside the model on a wide screen nothing is stacked: "All threads" there says where it leads, and the cross closes the thread. CI walks both ways and reads where back leads (`threads-hop`).

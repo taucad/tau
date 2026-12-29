@@ -59,6 +59,7 @@ final class VersionKeeper {
     /// This device's name on its seals, until a place does not take them.
     @ObservationIgnored private var seals: String?
     @ObservationIgnored private var sealing: Task<Void, Never>?
+    @ObservationIgnored private var sendingSeals: Task<Void, Never>?
     /// Saves on their way to the disk.
     @ObservationIgnored private var saves = 0
     /// While files of another version are written and shown. A save then would undo them.
@@ -156,6 +157,21 @@ final class VersionKeeper {
         return try? await store.linkName(versions)
     }
 
+    /// Bring in what others changed in a repository elsewhere. Every device of the person hears of it like of any version.
+    /// Returns whether both had changed the same, so that the person is asked.
+    func bring(_ news: Elsewhere) async throws -> Bool {
+        await record()
+        let before = running
+        let next = Task {
+            await before?.value
+            return try await take(news)
+        }
+        running = Task { _ = await next.result }
+        let asks = try await next.value
+        if place != nil { Task { await run(sends: true) } }
+        return asks
+    }
+
     /// The project is closed.
     func stop() {
         isClosed = true
@@ -242,6 +258,29 @@ final class VersionKeeper {
         }
     }
 
+    private func take(_ news: Elsewhere) async throws -> Bool {
+        try await open()
+        // What an earlier stop left is finished first, and what somebody is in the middle of is left alone.
+        while try await step(sends: false) {}
+        guard let versions, !isClosed, !isBusy(), saves == 0, edits == saved else { throw GitHubProjectError.busy }
+        var isWhole = false
+        if let (project, files) = try await store.together(news, in: versions, by: author()) { isWhole = await !works(project, files) }
+        guard !isClosed, !isBusy(), saves == 0, edits == saved else { throw GitHubProjectError.busy }
+        let bringing = Task {
+            defer { self.bringing = nil }
+            let clashes = try await store.bring(news, in: versions, by: author(), signing: signer(), whole: isWhole)
+            await onLanded()
+            return clashes
+        }
+        self.bringing = Task { _ = try await bringing.value }
+        let clashes = try await bringing.value
+        // What comes next follows from what is on the disk now, as when the project was opened.
+        work = nil
+        try await open()
+        recorded()
+        return clashes > 0 && question != nil
+    }
+
     private func exchange(with place: any VersionPlace, _ versions: Versions, _ work: Work) async -> Bool {
         let isSending = work.now() == .send
         _ = work.after(event: isSending ? .sendStarted : .fetchStarted)
@@ -323,24 +362,41 @@ final class VersionKeeper {
         guard let unsealed, let versions, let make = signer().seal else { return }
         let ago = { (time: ContinuousClock.Instant) in UInt64(max(0, time.duration(to: .now).components.seconds)) }
         guard isSealDue(first: ago(unsealed.first), newest: ago(unsealed.newest), isClosing: isClosed) else { return }
+        // Now, so that nobody makes a second one meanwhile, and a version recorded meanwhile still gets its own.
+        self.unsealed = nil
         do {
             seals = try await Self.work { try make(versions) }
-            self.unsealed = nil
             await sendSeals()
         } catch {
+            self.unsealed = (unsealed.first, self.unsealed?.newest ?? unsealed.newest)
             // The versions have signatures of their own, and the next seal is over all of them.
             log.error("Not sealed: \(error, privacy: .public)")
         }
     }
 
     /// Seals follow the versions they are on. A place that takes none has the versions all the same.
+    /// One sending waits for the one before it, and then has nothing to do if that sent the newest.
     private func sendSeals() async {
+        let before = sendingSeals
+        let next = Task {
+            await before?.value
+            await sendNewestSeal()
+        }
+        sendingSeals = next
+        await next.value
+    }
+
+    private func sendNewestSeal() async {
         guard let place, let versions, let device = seals else { return }
         do {
             guard let sending = try await Self.work({ try versions.sendSeal(device: device) }), let answer = try await place.ask(.receive, sending.body) else { return }
             switch try readSent(answer: answer) {
             case .done: try versions.sealSent(device: device, seal: sending.version)
             case .refused(let words):
+                // It may have taken an earlier seal whose answer was lost. This one then goes after that.
+                if let branches = try await place.ask(.upload, nil), try await Self.work({ try versions.sealFound(device: device, answer: branches) }) {
+                    return await sendNewestSeal()
+                }
                 log.notice("No seals there: \(words, privacy: .public)")
                 seals = nil
             }
@@ -433,9 +489,20 @@ extension ProjectStore {
         return try versions.land()
     }
 
+    /// The same with what others changed in a repository elsewhere. Returns how many changes of this device are asked about.
+    func bring(_ news: Elsewhere, in versions: Versions, by author: VersionAuthor, signing signer: VersionSigner, whole: Bool) throws -> Int {
+        guard try !versions.isLanding(), try versions.prepare(author: author, now: Self.now, answers: nil) == nil else { throw GitHubProjectError.busy }
+        guard case .merge(let content, let clashes) = try versions.meetElsewhere(news: news, whole: whole, author: author, now: Self.now) else { return 0 }
+        try versions.note(merge: signer.sign(content))
+        _ = try versions.land()
+        return clashes.count
+    }
+
     /// The project as `bring` would make it, if that is something no device has seen yet.
-    func together(in versions: Versions, by author: VersionAuthor) throws -> (Project, [ProjectFile])? {
-        guard try !versions.isLanding(), case .merge(let content, _) = try versions.meet(whole: false, author: author, now: Self.now) else { return nil }
+    func together(_ news: Elsewhere? = nil, in versions: Versions, by author: VersionAuthor) throws -> (Project, [ProjectFile])? {
+        guard try !versions.isLanding() else { return nil }
+        let meeting = try news.map { try versions.meetElsewhere(news: $0, whole: false, author: author, now: Self.now) } ?? versions.meet(whole: false, author: author, now: Self.now)
+        guard case .merge(let content, _) = meeting else { return nil }
         return try with(versions.wouldChange(content: content), in: URL(filePath: versions.folder(), directoryHint: .isDirectory))
     }
 

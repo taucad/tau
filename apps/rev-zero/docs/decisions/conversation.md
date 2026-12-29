@@ -24,7 +24,7 @@ Until it goes in, the message stands pale at the end of the conversation, and ca
 
 The parameters went away while agents worked, and at times came back only when the project was opened again. There were two reasons.
 
-- **The bar.** Its row gave up the button while the assistant worked, and gave up every button while an answer or a problem stood in it. That note stays until somebody dismisses it, or the project is left. Now the button for the parameters stays through both, and that for the conversation through work. The one for the parts does not, because the row has no room for a third on a phone.
+- **The bar.** Its row gave up the button while the assistant worked, and gave up every button while an answer or a problem stood in it. That note stays until somebody dismisses it, or the project is left. Now the button for the parameters stays through both, and that for the conversation through work. The one for the parts did not at first, because the row seemed to have no room for a third on a phone. The owner missed it beside a problem, so it now follows the same rule as the one for the parameters. For that the shortest problem became shorter, and in large text a note shrinks a little before it is cut.
 - **The list.** A TypeScript model or an assembly whose file was half written read as one without parameters, so the list was empty and the values the person had set were dropped. Text that cannot be read now says so (`Engine.controls`), and the last list and the values stay, like the last good shape does.
 
 ## D215: What can be done to a message is under a long hold on it, and a waiting message can be sent now
@@ -126,19 +126,21 @@ The same view draws the messages between sessions in their drawer.
 
 ## D239: One mark and one line for everything a session can be or do
 
-The owner asked for the state of the most unresolved task beside a thread's name instead of a speech bubble, for the full names of threads that are started, for one line about the messages between threads, and for no tool calls in the main conversation. They also asked for a page of threads between the model and a thread.
+The owner asked for the state of the most unresolved task beside a thread's name instead of a speech bubble, for the full names of threads that are started, for one line about the messages between threads, and for no tool calls in the main conversation. They also asked for a page of threads between the model and a thread. D249 took it out of the way back.
 
 **Three tables in the core.** `core/src/protocol/sessions.rs` says which mark a session has, under which heading it is listed, and in which form something that passed is told. The proofs say that a question to the person is never hidden, that nothing looks done while a task is left, that one more open task never makes a session look more settled, and that a start is always named.
 
 **A session has one mark.** The header, the page and every list show the same one. A session that rests while a task of its list is open is not done, whatever it says. Only what the person or its starter resolved stands above its tasks.
 
-**Messages are gathered.** Several in one answer are "3 messages from 2 threads, sent to Lid". They went out on an arc before, where they looked like threads that were started.
+**Messages are gathered.** Several in one answer are "3 messages from 2 threads, sent to Lid", and since D247 only "2 threads" in the main conversation. They went out on an arc before, where they looked like threads that were started.
 
 **The main conversation shows sessions and no work.** With sessions, "Worked for 8s, 1 step" between its messages said nothing that the person could use. The steps are under a long hold on the answer (D215), each as a sentence. A saved memory is also on the page of sessions, and a change to the model is seen in the model. An assistant that works alone keeps the line, because nothing else would say what it did.
 
 **No turn ends blank.** The assistant started four threads and rested without a word, and the person saw their own request with "4 threads" under it, also when the model was finished. The prompt asks for words now, but a model can forget. So the core counts what the person was not told (`closing.rs`): a request, a deed without words, and the last report of all. When the turn ends, or the assistant rests for threads, the model is asked once. If it stays silent the app says it from its own notes: "I started Lid and Clasp." The proofs say that no turn ends with something untold and that the model is asked once only. A report that comes while other threads are still at work may go without words, because more will follow. The same rule holds for the assistant alone, with Workers and with Threads, and for what a thread or a worker reports. An answer that is word for word the one just above it is not said again; its work joins that one's.
 
 **Started threads stand over the answer.** It tells what they are for, so they come first, as in the Claude app. They keep that place while the answer is still to come.
+
+**Names on one arc stand 4 points apart** (29 Dec 2026), where it was 8. The owner found the rows too loose. Each is 24 points high for the finger, which is the least that WCAG 2.2 asks for and below the 28 that was kept before. Closer than that, a tap would often open the name beside.
 
 **A message that does not arrive says so.** The assistant wrote to a thread by a number that no longer led anywhere, and the screen said "Wrote to the one that started it". A finished thread by now keeps its old numbers and goes on when it is written to. Now a title is understood too, the assistant is told whom it can write to so that it sends the words again, and the person reads "1 message did not arrive" unless they did arrive on the next try.
 
@@ -149,3 +151,25 @@ The owner asked for it, after the Claude app. The label was grey in black words,
 The label has the teal of the person's bubble, and its words a darker one, or a lighter one on dark. The core checks when it is compiled that they can be read (`LINK` in `core/src/protocol/style.rs`). The names on an arc over an answer stay plain, as the owner asked before.
 
 For consistency the session that asks a question has the same label on the card, and a link to somewhere else has the same teal with a line under it. The ticks of the task list stay blue (D208).
+
+## D247: Where sessions share the work, the app adds signs to the conversation and no sentences
+
+The owner saw "Sent 4 messages to 4 threads" under an answer that had just said the same, and asked for "4 threads", and for no such prose of the app's own anywhere at the top level: only small buttons and signs.
+
+**One rule in the core.** `line_form` in `core/src/protocol/sessions.rs` says for each line of the app's own whether it has words, is a sign, or is not there. The proofs say that in the project's conversation no line has words once sessions share the work, and that what goes on and what passed are never left out. `TalkPart.line` has no default, so a new kind of part does not build until somebody has said which line it is, and `scripts/lint.sh` refuses such a line outside the conversation.
+
+**What changed**
+
+- The line of messages has the name of the session, or how many there are. One that did not arrive keeps its sign of warning, and when it went to nobody the messages are counted, "2 messages", so that the sign does not stand at the name of a session that got its own. Which way each message went is in the drawer, and VoiceOver still hears the whole sentence.
+- That line hangs on an arc under the answer (29 Dec 2026), because the owner wants it to be the other way round of the arc over an answer: what it rests on comes in from above, what it sent goes out below. This takes back a part of D239. Threads that were started cannot be mistaken for it, because they stand over the answer. Where something came in, or no message stands right above, it stays a line.
+- The line of what goes on is the wheel and the time.
+- "The assistant was still at work here when you left…" did not fit into the bar and was cut off. It is "Paused", with Go on beside it, and a tap shows the sentence.
+
+**In a session the sender is named by what it is.** "From Land Rover" read as if the project had written. The owner asked for "From coordinator (Land Rover)" when the parent sends the message. That is the project's own assistant. A thread that started a worker is still named by its title, which already says who it is, and so is what a session sends back: "Sent to Land Rover".
+
+**What stays**
+
+- Words in a bubble are somebody's, also when the app has to close a turn that would end blank (D239).
+- A real problem is said in words, because the person has to do something about it.
+- "Forwarded from" under the person's own message, which the owner asked for (D232).
+- A session, and an assistant that works alone, keep their lines in words: nothing else there says what was done.

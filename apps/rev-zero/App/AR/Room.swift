@@ -26,6 +26,8 @@ final class Room {
     var holdsSize = UserDefaults.standard.bool(forKey: "holdsSize") {
         didSet { UserDefaults.standard.set(holdsSize, forKey: "holdsSize") }
     }
+    /// The slider for its light is open, until it is closed or the room is left.
+    var showsBrightness = false
     /// What went wrong with the newest scene, in words.
     private(set) var problem: String?
 
@@ -429,7 +431,6 @@ final class Room {
         guard sinceGlance >= 0.5 else { return }
         sinceGlance = 0
         if let picture = camera.surroundings(of: foot) { light.look(at: picture) }
-        camera.brighten(by: light.exposure)
     }
 
     /// Is there a surface to stand on, and is it where the model stands?

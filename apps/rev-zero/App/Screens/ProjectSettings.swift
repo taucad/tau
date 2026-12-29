@@ -13,7 +13,7 @@ struct ProjectSettings: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     #if DEBUG
-    @State private var tab = Demo.view.flatMap { Tab(rawValue: String($0.dropFirst("project-".count))) } ?? .general
+    @State private var tab = Demo.view.flatMap { Tab(rawValue: String($0.dropFirst("project-".count).prefix { $0 != "-" })) } ?? .general
     #else
     @State private var tab = Tab.general
     #endif
@@ -49,16 +49,37 @@ struct ProjectSettings: View {
                     }
                 }
                 .scrollDismissesKeyboard(.interactively)
+                #if DEBUG
+                .modifier(EndOfUsage(sessions: reader.sessions))
+                #endif
                 .page("Project settings")
                 .closes { dismiss() }
             }
         }
         .task(id: Reading(isWanted: tab == .usage, isSignedIn: app.account.isSignedIn)) {
-            if tab == .usage { await reader.read(of: id, for: app.account) }
+            if tab == .usage { await reader.read(of: id, in: app) }
         }
         .problemAlert()
     }
 }
+
+#if DEBUG
+/// Shows the end of the usage page for its photograph. A form does not stay at its end while rows arrive.
+private struct EndOfUsage: ViewModifier {
+    let sessions: UseBySession?
+
+    func body(content: Content) -> some View {
+        ScrollViewReader { page in
+            content.task(id: sessions) {
+                guard Demo.view == "threads-usage-list", let last = sessions?.rows.last else { return }
+                // The rows are there only after they are laid out.
+                try? await Task.sleep(for: .milliseconds(500))
+                page.scrollTo(last.id, anchor: .top)
+            }
+        }
+    }
+}
+#endif
 
 private struct ProjectPicture: View {
     let project: Project
@@ -121,13 +142,6 @@ private struct ProjectGeneral: View {
             LabeledContent("Last changed") { Text(project.updatedAt, format: .relative(presentation: .named)) }
         } footer: {
             if let trouble = app.trouble(in: project.id) { Text(trouble.words) }
-        }
-        Section {
-            Button(project.isPaused ? "Resume project" : "Pause project") {
-                Task { if project.isPaused { await app.resume(project.id) } else { await app.pause(project.id) } }
-            }
-        } footer: {
-            Text(project.isPaused ? "What was under way goes on from where it stopped." : "Stops all work in this project. Nothing starts here again until you resume it.")
         }
         if app.flags.contains(.debugging) {
             Section {
@@ -243,7 +257,7 @@ private struct GitHubSection: View {
     }
 }
 
-/// What the assistant gets with every request here.
+/// How work goes here: what the assistant gets with every request, and whether anything may start at all.
 private struct ProjectSetup: View {
     let project: Project
     @Environment(AppModel.self) private var app
@@ -315,6 +329,14 @@ private struct ProjectSetup: View {
             Text("Context")
         } footer: {
             Text("Pictures, notes or data sheets. The assistant gets all of them with every request here, so long ones use more credits. Models on this device read the words when there is room, and see no pictures.")
+        }
+        // Rarely wanted, so it comes last. A paused project has Resume where the composer was too.
+        Section {
+            Button(project.isPaused ? "Resume project" : "Pause project") {
+                Task { if project.isPaused { await app.resume(project.id) } else { await app.pause(project.id) } }
+            }
+        } footer: {
+            Text(project.isPaused ? "What was under way goes on from where it stopped." : "Stops all work in this project. Nothing starts here again until you resume it.")
         }
     }
 

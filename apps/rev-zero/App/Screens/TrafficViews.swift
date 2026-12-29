@@ -16,7 +16,7 @@ struct ArcRow: View {
     @Environment(AppModel.self) private var app
 
     /// Of the one session, or how many there are. Nothing else stands here: how a session is doing is in the list of them.
-    private var name: String { passed.count == 1 ? team.session(numbered: passed[0].other)?.title ?? passed[0].title : team.word.count(passed.count) }
+    private var name: String { passed.sign(in: team) }
 
     var body: some View {
         let sessions = passed.compactMap { team.session(numbered: $0.other) }
@@ -92,6 +92,8 @@ private struct ArcLine: View {
     /// The one at the message, and the one where the line ends.
     var isNearest = true
     var isFurthest = true
+    /// Something did not arrive.
+    var hasWarning = false
 
     /// Above and below a single name, in the part of the line that touches the message.
     private var usual: CGFloat { (Theme.talk.sessionsNear - Theme.talk.sessionsWords) / 2 }
@@ -101,10 +103,13 @@ private struct ArcLine: View {
     private var far: CGFloat { isFurthest ? usual + Theme.talk.sessionsFar : Theme.talk.sessionsBetween / 2 }
 
     var body: some View {
-        Text(words)
-            .multilineTextAlignment(isPersons ? .trailing : .leading)
-            .fixedSize(horizontal: false, vertical: true)
-            .styled(.words, .back)
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            if hasWarning { Image(systemName: "exclamationmark.triangle").warningSign(beside: .detail).accessibilityHidden(true) }
+            Text(words)
+                .multilineTextAlignment(isPersons ? .trailing : .leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .styled(.words, .back)
+        }
             // The name of a session, as in the list of them.
             .surface(.rows)
             .padding(isPersons ? .trailing : .leading, Theme.talk.arcWords)
@@ -141,7 +146,7 @@ private struct Arc: Shape {
         func height(_ y: CGFloat) -> CGFloat { side == .below ? area.minY + y : area.maxY - y }
         // Beside a name of several lines the round part keeps its size, and the straight one grows.
         let middle = near + (area.height - near - far) / 2
-        let (first, round) = (isNearest ? free : 0, middle - (CGFloat(Theme.talk.sessionsNear) / 2 - free))
+        let (first, round) = (isNearest ? free : 0, middle - CGFloat(isNearest ? Theme.talk.arcHeight : Theme.talk.armHeight))
         let edge = height(round)
         return Path { path in
             path.move(to: CGPoint(x: left, y: height(first)))
@@ -159,27 +164,55 @@ private struct Arc: Shape {
     }
 }
 
-/// What passed between this session and others, in one quiet line. A tap shows the messages.
+private extension AppModel {
+    /// The messages that one line or arc stands for.
+    func show(_ passed: [Passed]) {
+        // An answer that went to one other stands above. There is nothing more to show than the way there.
+        if passed.count == 1, passed[0].text.isEmpty { open(number: passed[0].other) } else { drawer = .messages(passed) }
+    }
+}
+
+/// The sessions that a message wrote to, on an arc down from it: the other way round than those an answer rests on. A tap
+/// shows the messages, and VoiceOver hears the whole of it.
+struct SentRow: View {
+    let team: Team
+    let passed: [Passed]
+    let isPersons: Bool
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        Button { app.show(passed) } label: {
+            ArcLine(words: passed.sign(in: team), side: .below, isPersons: isPersons, hasWarning: passed.contains { $0.kind == .lost })
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(passed.summary(in: team, main: app.document?.about.name))
+        .accessibilityHint(passed.count == 1 && passed[0].text.isEmpty ? "Opens the \(team.word.one)" : "Shows the messages")
+    }
+}
+
+/// What passed between this session and others, in one quiet line. A tap shows the messages. Where sessions share the work of
+/// the project it only names or counts them, and VoiceOver hears the rest.
 struct MessagesLine: View {
     let team: Team
     let passed: [Passed]
+    let form: LineForm
     @Environment(AppModel.self) private var app
 
     var body: some View {
         Button {
-            // An answer that went to one other stands above. There is nothing more to show than the way there.
-            if passed.count == 1, passed[0].text.isEmpty { app.open(number: passed[0].other) } else { app.drawer = .messages(passed) }
+            app.show(passed)
         } label: {
             HStack(spacing: 6) {
                 if passed.contains(where: { $0.kind == .lost }) {
                     Image(systemName: "exclamationmark.triangle").mark(beside: .detail).foregroundStyle(Theme.warning).accessibilityHidden(true)
                 }
-                Text(summary).multilineTextAlignment(.leading)
+                Text(form == .words ? summary : passed.sign(in: team)).multilineTextAlignment(.leading)
                 Image(systemName: "chevron.right").mark(beside: .detail)
             }
             .quietLine()
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(summary)
         .accessibilityHint(passed.count == 1 && passed[0].text.isEmpty ? "Opens the other side" : "Shows the messages")
     }
 
@@ -253,11 +286,23 @@ extension Passed {
 }
 
 extension [Passed] {
+    /// Only with whom: the name of one session, or how many there are, "4 threads". A message that went to nobody has no
+    /// session. Then the messages are counted, so that the sign of warning does not stand at the name of one that got its own.
+    @MainActor func sign(in team: Team) -> String {
+        guard !contains(where: { $0.kind == .lost && team.session(numbered: $0.other) == nil }) else { return count == 1 ? "1 message" : "\(count) messages" }
+        let others = team.once(self)
+        return switch others.count {
+        case 1: team.session(numbered: others[0].other)?.title ?? (others[0].title.isEmpty ? "1 \(team.word.one)" : others[0].title)
+        default: team.word.count(others.count)
+        }
+    }
+
     /// All of it in a few words. What happened once with one session has its name, and the rest is counted: "3 messages from
     /// 2 threads, sent to Lid". `main` is what the project's own conversation is called.
     @MainActor fileprivate func summary(in team: Team, main: String?) -> String {
         func name(_ item: Passed) -> String {
-            item.other == 0 ? main ?? "the main conversation" : team.session(numbered: item.other)?.title ?? (item.title.isEmpty ? "another \(team.word.one)" : item.title)
+            // What comes from there was sent by the one that leads, so it is named by what it is, with the project beside it.
+            item.other == 0 ? item.isSent ? main ?? "the main conversation" : main.map { "coordinator (\($0))" } ?? "the coordinator" : team.session(numbered: item.other)?.title ?? (item.title.isEmpty ? "another \(team.word.one)" : item.title)
         }
         /// `act` is said before the names, and `counted` before them when there are several messages.
         func say(_ act: String, _ counted: ((Int) -> String)?, _ holds: (Passed) -> Bool) -> String? {

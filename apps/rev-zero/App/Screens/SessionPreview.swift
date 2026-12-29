@@ -40,7 +40,10 @@ private struct HoldsPreview<Preview: View, Actions: View>: ViewModifier {
                 actions(app).environment(app)
             } preview: {
                 // The system shows it outside of the page, where nothing around the page reaches it.
-                preview().environment(app).frame(width: size.width, height: size.height).background(Theme.canvas)
+                // An iPad gives it less room than it asks for, and would cut a fixed size at every edge.
+                preview().environment(app)
+                    .frame(minWidth: 0, idealWidth: size.width, maxWidth: size.width, minHeight: 0, idealHeight: size.height, maxHeight: size.height)
+                    .background(Theme.canvas)
             }
             #if DEBUG
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { DemoHold.places[name] = $0 }

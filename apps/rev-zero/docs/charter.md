@@ -122,6 +122,7 @@ From D105 on, a decision goes in a file for its subject under [decisions/](decis
 - A damaged geometry file is refused without a crash.
 - A plan that is used again is the plan its program would give now, whichever files changed, appeared or went (`core/src/reuse.rs`).
 - Working out the shade in the room never costs one picture more than its share, whatever the model. What is shown is whole, a light that keeps turning does not hold it up, and it arrives 14 pictures after the model is drawn (`shade.rs`). The shaders that run for each pixel have no loops and a fixed number of reads and steps (`scripts/shader_budget.py`).
+- However dark the camera's picture of a room is, the model is lit within three quarters of a power of two of the same brightness. A new picture never makes the light jump, and a restless one changes nothing (`glow.rs`).
 - A model at rest in the room lies still: only a run of agreeing looks at a plane ARKit has found moves it, within its reach, and the same surface never moves it twice. A steady surface is found within eight looks, and only the person takes the model up again.
 - A picture that came in time is never counted as late, late ones add up to the time that passed, and a percentile covers the share it names (`core/src/measure.rs`).
 - The surface of a formula shape has no hole between any two cubes of the grid it is measured on (`core/src/cubes.rs`).

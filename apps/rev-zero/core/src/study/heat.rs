@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use super::{
     Study, StudyAnswer, StudyBody, StudyCheck, StudyFault, StudyField, StudyFinding, StudyHold, StudyKeep, StudyModel, StudyOff,
     StudyOn, StudyOutcome, StudyPart, StudyPoints, StudyPartField, StudyPlace, StudySolve, StudySolved, StudySolver, StudyStuff, StudyUnit, study_against,
-    study_bytes, study_inside, study_plan, study_plan_whole, study_refused, study_shares, study_spot,
+    study_bytes, study_flux_law, study_inside, study_plan, study_plan_whole, study_refused, study_shares, study_spot,
 };
 use crate::analysis::{Answer, Fill, Film, Grid, Load, Mesh, Physics, Problem, Refusal, Runner, Stop, Values};
 use crate::heat::{self, Bound, Keeps, Melts, Radiating, Work};
@@ -318,10 +318,7 @@ impl Warm {
 /// What each part is made of, and a sentence for whatever nobody has said.
 fn stuff(study: &Study, model: &StudyModel, assumed: &mut Vec<String>) -> Result<Vec<Stuff>, StudyFault> {
     // What the study says for itself comes before anything that a part is made of.
-    let law = match study.law[..] {
-        [a, b, c, d, e, f, g, h, i] => Some([[a, b, c], [d, e, f], [g, h, i]]),
-        _ => None,
-    };
+    let law = study_flux_law(study);
     let alike = |conducts: f64| law.unwrap_or(std::array::from_fn(|i| std::array::from_fn(|j| if i == j { conducts } else { 0.0 })));
     let of = |body: &StudyBody| -> Result<Stuff, StudyFault> {
         if let Some(fluid) = body.fluid {

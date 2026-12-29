@@ -1,5 +1,5 @@
 ---
-params: patch
+params: minor
 parameters: minor
 viewer: minor
 ---

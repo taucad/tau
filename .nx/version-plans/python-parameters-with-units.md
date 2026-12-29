@@ -1,5 +1,5 @@
 ---
-params: patch
+params: minor
 python-kernel-core: minor
 build123d: minor
 smlibpy: minor

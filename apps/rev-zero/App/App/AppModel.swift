@@ -1280,7 +1280,8 @@ final class AppModel {
     /// Open the conversation at what the assistant just said. The card over the bar has then done its work, unless it
     /// holds something to act on.
     func showReply() {
-        messageToShow = agent.isWorking ? nil : document?.project.chat.last { $0.role != .person }?.id
+        // Work that stands still is at the end, with the button that lets it go on.
+        messageToShow = agent.isWorking || agent.wasLeftOpen ? nil : document?.project.chat.last { $0.role != .person }?.id
         panel = .conversation
         if !agent.isWorking, agent.problem == nil { agent.dismiss() }
     }

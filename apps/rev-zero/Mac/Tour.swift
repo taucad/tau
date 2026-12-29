@@ -26,6 +26,13 @@ enum Tour {
             await rest(2)
             await show(act.title.lowercased().replacing(" ", with: "-"))
         }
+        app.perform(.parts)
+        await rest(1)
+        app.showsThings = true
+        await rest(2)
+        await show("real-things")
+        app.showsThings = false
+        await rest(1)
         app.perform(.history)
         for act in [Act.model, .kernel, .team] {
             app.perform(act)

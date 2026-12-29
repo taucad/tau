@@ -883,13 +883,18 @@ impl Reader<'_> {
         let is_plane = |shape: &Shape| matches!(shape.form, Form::Plane);
         let has_ground = self.world.bodies.iter().any(|body| body.shapes.iter().any(is_plane));
         if !has_ground && stands.contains(&false) {
-            self.world.floor = self.world.bodies.iter().filter_map(lowest).reduce(f64::min);
+            self.world.floor = floor(&self.world);
         }
     }
 }
 
 fn applies(prim: &Prim, schema: &str) -> Result<bool, EngineError> {
     Ok(prim.authored_api_schemas().map_err(failed)?.iter().any(|name| name == schema))
+}
+
+/// The height that the lowest of the bodies reaches down to.
+pub(crate) fn floor(world: &World) -> Option<f64> {
+    world.bodies.iter().filter_map(lowest).reduce(f64::min)
 }
 
 /// How deep a body reaches.

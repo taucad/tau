@@ -59,9 +59,11 @@ final class HoldTests: XCTestCase {
 
     /// What the viewer shows: its title and every button.
     private func tell(_ moment: String) {
-        let bar = app.navigationBars.allElementsBoundByIndex.map { "\($0.identifier) \($0.staticTexts.allElementsBoundByIndex.map(\.label))" }
-        print("TRIAL \(trial) \(moment) bars \(bar) buttons \(app.buttons.allElementsBoundByIndex.prefix(30).map(\.label))")
         keep(moment)
+        let lines = app.debugDescription.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+        for line in lines.filter({ $0.hasPrefix("Button") || $0.hasPrefix("NavigationBar") || $0.hasPrefix("StaticText") }).prefix(25) {
+            print("TRIAL \(trial) \(moment) \(line.prefix(140))")
+        }
     }
 
     private func look(_ total: Int, from first: String) {
@@ -69,7 +71,7 @@ final class HoldTests: XCTestCase {
         sleep(5)
         tell("opened")
         if !app.buttons["Done"].exists, !app.buttons["Close"].exists { point(201, 437); sleep(2); tell("tapped") }
-        app.swipeLeft()
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)))
         sleep(3)
         tell("next")
         let pencil = app.buttons["Markup"].firstMatch
@@ -101,7 +103,7 @@ final class HoldTests: XCTestCase {
         XCTAssertTrue(any("Picture 2 of 6").waitForExistence(timeout: 180))
         sleep(15)
         keep("before")
-        look(6, from: "Picture 2 of 6")
+        look(6, from: "Picture 4 of 6")
     }
 
     func testProjects() {

@@ -1461,14 +1461,14 @@ impl SceneHost {
         self.controls_of(page, item_of(&item)?)
     }
 
-    /// What takes the first item out of a version: the next one becomes the first, as it is and where it stands. `None`
-    /// when there is no other, because a project always starts with something.
-    pub fn without_first(&self, version: String) -> Option<SceneChange> {
+    /// What takes the first item out of a version: `next` becomes the first, as it is and where it stands. `None`
+    /// when that is not there, because a project always starts with something.
+    pub fn without_first(&self, version: String, next: String) -> Option<SceneChange> {
         let mut change = SceneChange { files: Vec::new(), start: None, values: Vec::new(), items: Vec::new() };
         let owner = self.owner();
         let page = owner.laid_over(&version, change.clone())?;
         let registers = page.registers();
-        let next = items(&registers).into_iter().find(|item| *item != Item::FIRST)?;
+        let next = item_of(&next).filter(|item| *item != Item::FIRST && items(&registers).contains(item))?;
         let first = item_text(Item::FIRST);
         for property in [Property::Model, Property::Place, Property::Material, Property::Name] {
             let value = page.value(&Register::Property { item: next, property });

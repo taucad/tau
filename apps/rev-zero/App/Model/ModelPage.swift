@@ -181,7 +181,7 @@ final class ModelPage {
     func controls(of item: SceneItem, in reading: Reading) async -> [Parameter] { await stage.controls(of: reading.version, item: item.item) }
 
     /// What takes the first thing out of a version, when there is another.
-    func withoutFirst(_ reading: Reading) async -> SceneChange? { await stage.withoutFirst(reading.version) }
+    func withoutFirst(_ reading: Reading) async -> SceneChange? { await stage.withoutFirst(reading.version, of: reading.items) }
 
     /// Which landing made a version, if it is one of the last.
     func revision(of version: String) -> UInt64? { passed.last { $0.version == version }?.revision }

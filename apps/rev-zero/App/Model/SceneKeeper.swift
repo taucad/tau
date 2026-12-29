@@ -297,8 +297,10 @@ actor SceneKeeper {
     /// What can be changed in one thing of a version, or of what is on the screen.
     func controls(of version: String? = nil, item: String) -> [Parameter] { host.controlsOfItem(item: item, version: version) ?? [] }
 
-    /// What takes the first thing out of a version, so that the project starts with the next one.
-    func withoutFirst(_ version: String) -> SceneChange? { host.withoutFirst(version: version) }
+    /// What takes the first thing out of a version, so that the project starts with the one listed after it.
+    func withoutFirst(_ version: String, of items: [SceneItem]) -> SceneChange? {
+        items.dropFirst().first.flatMap { host.withoutFirst(version: version, next: $0.item) }
+    }
 
     /// The model as it is on the screen.
     func plain() -> ScenePlain { plain(host.page()) }

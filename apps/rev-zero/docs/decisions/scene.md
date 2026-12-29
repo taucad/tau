@@ -210,7 +210,7 @@ An answer keeps the version after its work, and what the person says keeps the o
 
 ## D263: When the first thing is taken away, the next one takes its place
 
-A project starts with a file, and the first thing shows that file. So taking it away is one change: the project starts with the next thing's file, that thing's name, place, finish and values become those of the first, and its own entry goes. Nothing moves and nothing is built again, because shapes are named by what they are made from. `SceneHost::without_first` works the change out and `moves_up` says where each part of it goes, which is proved to give each a place of its own. The last thing cannot be taken away. After that the first thing goes by a name of its own, and no longer by the project's.
+A project starts with a file, and the first thing shows that file. So taking it away is one change: the project starts with the file of the thing that is listed next, that thing's name, place, finish and values become those of the first, and its own entry goes. Nothing moves and nothing is built again, because shapes are named by what they are made from. `SceneHost::without_first` works the change out and `moves_up` says where each part of it goes, which is proved to give each a place of its own. The last thing cannot be taken away. After that the first thing goes by a name of its own, and no longer by the project's.
 
 ## D264: Each thing has its own sizes, and the person adds things by hand
 

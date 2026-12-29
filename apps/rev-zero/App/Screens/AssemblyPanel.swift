@@ -11,7 +11,7 @@ struct AssemblyPanel: View {
             List { // NATIVE
                 ThingRows(document: document)
                 PartRows(document: document, shown: $shown)
-                ThingsRow(document: document)
+                AddThingRow(document: document)
             }
                 .listStyle(.plain)
                 .finds(partsOf: document, shown: $shown, in: reader)

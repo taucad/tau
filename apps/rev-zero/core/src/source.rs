@@ -35,6 +35,8 @@ pub struct Parameter {
     /// It chooses a variant, so what else there is to change goes by it.
     pub is_variant: bool,
     pub control: ParameterControl,
+    /// The files that it, its value and its ends were read from. Empty when only a text was read, whose file is not known.
+    pub read_from: Vec<String>,
 }
 
 /// A value that replaces a parameter's own without touching the source.
@@ -82,6 +84,7 @@ pub(crate) fn parameters(source: &str) -> Vec<Parameter> {
             name: p.name,
             group: p.group,
             summary: p.description,
+            read_from: Vec::new(),
         })
         .collect()
 }
@@ -105,7 +108,7 @@ pub(crate) fn plain(name: String, text: &str) -> Option<Parameter> {
         ParamValue::Text(_) => ParameterControl::Text { max_length: None },
         ParamValue::Vector(items) => ParameterControl::Vector { length: items.len() as u32 },
     };
-    Some(Parameter { name, group: String::new(), summary: None, literal: literal(&value), is_variant: false, control })
+    Some(Parameter { name, group: String::new(), summary: None, literal: literal(&value), is_variant: false, control, read_from: Vec::new() })
 }
 
 /// Whether two literals are one value. A file of values keeps the value and not how it was written.

@@ -55,10 +55,6 @@ rev-zero-physics = { path = "physics", optional = true }
 rustix = { version = "1", features = ["fs"] }
 
 [[example]]
-name = "trial"
-required-features = ["physics"]
-
-[[example]]
 name = "scripts"
 required-features = ["replicad"]
 
@@ -70,6 +66,14 @@ physics = ["dep:rev-zero-physics"]
 
 [[example]]
 name = "physics"
+required-features = ["physics"]
+
+[[example]]
+name = "trial"
+required-features = ["physics"]
+
+[[example]]
+name = "attempt"
 required-features = ["physics"]
 
 [profile.release]

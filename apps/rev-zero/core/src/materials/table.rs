@@ -21,7 +21,7 @@ const fn wood(color: [f32; 3], roughness: f32, tint: [f32; 3]) -> Look {
 const NO_ACROSS: Across = Across { young: None, tensile_strength: None };
 const NO_HEAT: Heat = Heat { conductivity: None, conductivity_along: None, specific_heat: None, expansion: None };
 const NO_ELECTRIC: Electric =
-    Electric { resistivity: None, permittivity: None, breakdown: None, permeability: None, remanence: None };
+    Electric { resistivity: None, permittivity: None, breakdown: None, permeability: None, remanence: None, saturation: None };
 
 /// What a row leaves out is not known. A row without a density, a name or a source does not build.
 const UNKNOWN: Material = Material {
@@ -88,8 +88,8 @@ pub(super) const MATERIALS: &[Material] = &[
         look: metal([0.55, 0.55, 0.56], 0.35),
         source: "Ovako, data sheet for S235JR after EN 10025-2, under 16 mm, 2025-01-31: steelnavigator.ovako.com/steel-grades/s235. Friction: engineeringtoolbox.com/friction-coefficients-d_778.html",
         heat: Heat { conductivity: Some(42.5), specific_heat: Some(470.0), expansion: Some(12e-6), ..NO_HEAT },
-        electric: Electric { resistivity: Some(2.25e-7), ..NO_ELECTRIC },
-        more_source: "The same data sheet, the middle of its ranges: conductivity 40 to 45 and resistivity at room temperature, specific heat at 50 to 100 °C, expansion from 20 to 300 °C",
+        electric: Electric { resistivity: Some(2.25e-7), permeability: Some(1700.0), saturation: Some(2.05), ..NO_ELECTRIC },
+        more_source: "The same data sheet, the middle of its ranges: conductivity 40 to 45 and resistivity at room temperature, specific heat at 50 to 100 °C, expansion from 20 to 300 °C. Permeability: the peak at 0.6 T measured on S235JR for the OPERA magnet, figure 5 of arxiv.org/pdf/physics/0409137; it starts near 500, and other batches peak from 1150 to 2000. Saturation: worked out from the end of the S235JRG2 curve in figure 4 of arxiv.org/pdf/1405.0957, B less B over the permeability",
         ..UNKNOWN
     },
     // Friction is that of plain steel.

@@ -1,0 +1,148 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+# A kilogram hangs in a loop of string that runs under its pulley, so half its weight holds it. Beside it are two more. The first
+# hangs on one string, and the second in two strands of it, which the divisor stands for.
+
+def Xform "World"
+{
+    def Xform "Load" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI"]
+    )
+    {
+        float physics:mass = 1
+        double3 xformOp:translate = (0, 0, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        def Cylinder "Pulley"
+        {
+            uniform token purpose = "guide"
+            uniform token axis = "Y"
+            double height = 20
+            double radius = 10
+            double3 xformOp:translate = (0, 0, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+
+        def Xform "Under" (
+            prepend apiSchemas = ["MjcSiteAPI"]
+        )
+        {
+            double3 xformOp:translate = (0, 0, -30)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+    }
+
+    def PhysicsPrismaticJoint "Lifts"
+    {
+        rel physics:body1 = </World/Load>
+        uniform token physics:axis = "Z"
+    }
+
+    def Xform "Left" (
+        prepend apiSchemas = ["MjcSiteAPI"]
+    )
+    {
+        double3 xformOp:translate = (-10, 0, 200)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Xform "Right" (
+        prepend apiSchemas = ["MjcSiteAPI"]
+    )
+    {
+        double3 xformOp:translate = (10, 0, 200)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def MjcTendon "Loop"
+    {
+        uniform token mjc:type = "spatial"
+        rel mjc:path = [</World/Left>, </World/Load/Pulley>, </World/Right>]
+        rel mjc:sideSites = </World/Load/Under>
+        int[] mjc:sideSites:indices = [-1, 0, -1]
+    }
+
+    def MjcActuator "Hand"
+    {
+        rel mjc:target = </World/Loop>
+        uniform double mjc:ctrlRange:min = 0
+        uniform double mjc:ctrlRange:max = 20
+        uniform double[] mjc:gear = [-1, 0, 0, 0, 0, 0]
+    }
+
+    def Xform "One" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI"]
+    )
+    {
+        float physics:mass = 1
+        double3 xformOp:translate = (100, 0, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        def Xform "Hook" (
+            prepend apiSchemas = ["MjcSiteAPI"]
+        )
+        {
+            double3 xformOp:translate = (0, 0, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+    }
+
+    def PhysicsPrismaticJoint "OneFalls"
+    {
+        rel physics:body1 = </World/One>
+        uniform token physics:axis = "Z"
+    }
+
+    def Xform "Two" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI"]
+    )
+    {
+        float physics:mass = 1
+        double3 xformOp:translate = (200, 0, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        def Xform "Hook" (
+            prepend apiSchemas = ["MjcSiteAPI"]
+        )
+        {
+            double3 xformOp:translate = (0, 0, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+    }
+
+    def PhysicsPrismaticJoint "TwoFalls"
+    {
+        rel physics:body1 = </World/Two>
+        uniform token physics:axis = "Z"
+    }
+
+    def Xform "OverOne" (
+        prepend apiSchemas = ["MjcSiteAPI"]
+    )
+    {
+        double3 xformOp:translate = (100, 0, 200)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Xform "OverTwo" (
+        prepend apiSchemas = ["MjcSiteAPI"]
+    )
+    {
+        double3 xformOp:translate = (200, 0, 200)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def MjcTendon "String"
+    {
+        uniform token mjc:type = "spatial"
+        rel mjc:path = [</World/OverOne>, </World/One/Hook>, </World/OverTwo>, </World/Two/Hook>]
+        int[] mjc:path:segments = [0, 0, 1, 1]
+        double[] mjc:path:divisors = [1, 0.5]
+        uniform double mjc:range:max = 600
+    }
+}

@@ -9,7 +9,7 @@ fn a_link_is_its_parts() {
     const DIGITS: usize = 3;
     let bytes: [u8; 10] = kani::any();
     let text = &bytes[..any_below(11)];
-    let Some(LinkParts { repository, version, folder }) = link_parts(text, DIGITS) else { return };
+    let Some(LinkParts { repository, version, folder }) = link_parts(text, LinkHost::GitHub, DIGITS) else { return };
     let dot = repository.len();
     assert!(dot > 0 && repository[0] != b'0' && text[dot] == b'.' && version.len() == DIGITS);
     // Each is a piece of the text, where it should be, and the last one ends it.
@@ -25,6 +25,43 @@ fn a_link_is_its_parts() {
     assert!(digit.is_ascii_digit() || (b'a'..=b'f').contains(&digit));
 }
 
+/// The same for a project kept in Tau, whose id has one length and no letter that means something in a link.
+#[kani::proof]
+#[kani::unwind(36)]
+fn a_link_to_tau_is_its_parts() {
+    const DIGITS: usize = 3;
+    let bytes: [u8; PROJECT_BYTES + 6] = kani::any();
+    let text = &bytes[..any_below(PROJECT_BYTES + 7)];
+    let Some(LinkParts { repository, version, folder }) = link_parts(text, LinkHost::Tau, DIGITS) else { return };
+    assert!(repository.len() == PROJECT_BYTES && repository.starts_with(b"proj_"));
+    assert!(core::ptr::eq(repository.as_ptr(), &text[0]) && text[PROJECT_BYTES] == b'.');
+    assert!(core::ptr::eq(version.as_ptr(), &text[PROJECT_BYTES + 1]) && version.len() == DIGITS);
+    let end = PROJECT_BYTES + 1 + DIGITS;
+    assert!(if folder.is_empty() { text.len() == end } else { text[end] == b'.' && text.len() == end + 1 + folder.len() });
+    let letter = repository[any_below(PROJECT_BYTES)];
+    assert!(letter.is_ascii_alphanumeric() || letter == b'_');
+}
+
+/// An object in Tau's answer lies inside the answer, and its head is spelt as Git hashes it. Each takes some bytes, so
+/// reading one after another ends.
+#[kani::proof]
+#[kani::unwind(12)]
+fn an_object_lies_in_its_answer() {
+    let bytes: [u8; 20] = kani::any();
+    let answer = &bytes[..any_below(21)];
+    let Some((kind, start, end)) = framed(answer) else { return };
+    assert!(0 < start && start <= end && end <= answer.len() && answer[start - 1] == 0);
+    let first = if kind == FramedKind::Commit { 7 } else { 5 };
+    assert!(answer[first - 1] == b' ');
+    let (mut length, mut at) = (0, first);
+    while at < start - 1 {
+        assert!(answer[at].is_ascii_digit());
+        length = length * 10 + usize::from(answer[at] - b'0');
+        at += 1;
+    }
+    assert!(length == end - start && (answer[first] != b'0' || start == first + 2));
+}
+
 /// Of the longest numbers only those are taken that the web can hold.
 #[kani::proof]
 #[kani::unwind(20)]
@@ -33,7 +70,7 @@ fn no_repository_is_too_large_for_the_web() {
     let digits: [u8; 16] = kani::any();
     text[..16].copy_from_slice(&digits);
     text[16] = b'.';
-    if let Some(parts) = link_parts(&text, 1) {
+    if let Some(parts) = link_parts(&text, LinkHost::GitHub, 1) {
         let mut number = 0u64;
         for digit in parts.repository {
             number = number * 10 + u64::from(digit - b'0');

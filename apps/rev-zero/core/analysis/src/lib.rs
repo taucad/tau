@@ -15,12 +15,14 @@
 pub mod cube;
 mod grid;
 mod levels;
+mod near;
 mod problem;
 pub mod rules;
 mod runner;
 mod solve;
 
 pub use grid::{Fill, Grid, Mesh, SLIVER, Share, fill, join, spread};
+pub use near::{near, under};
 pub use problem::{Case, Film, Held, Load, Physics, Problem, Values, Warmth, grows, warmth, within};
 pub use runner::{Cpu, Level, NONE, Plan, Ready, Runner, Step};
 pub use solve::{Answer, Prepared, Solve, Stop, inside, solve};

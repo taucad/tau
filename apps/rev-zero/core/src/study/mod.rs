@@ -9,6 +9,7 @@ mod json;
 mod keep;
 mod layer;
 mod names;
+mod on_grid;
 mod outcome;
 mod words;
 
@@ -16,6 +17,7 @@ use std::fmt;
 
 pub use json::{study_from_json, study_schema, study_to_json};
 pub use keep::*;
+pub use on_grid::*;
 pub use layer::{study_from_usd, study_to_usd};
 pub use outcome::*;
 pub use words::*;

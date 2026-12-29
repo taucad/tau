@@ -26,6 +26,7 @@ mod engine;
 mod features;
 mod field;
 mod git;
+pub mod heat;
 mod inspect;
 mod kernel;
 mod libraries;

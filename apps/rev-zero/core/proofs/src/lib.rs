@@ -17,6 +17,8 @@
 mod analysis;
 #[path = "../../src/cubes.rs"]
 mod cubes;
+#[path = "../../src/heat/rules.rs"]
+mod heat_rules;
 #[path = "../../src/lines.rs"]
 mod lines;
 #[path = "../../src/materials/mod.rs"]
@@ -49,6 +51,7 @@ mod gather;
 mod github;
 mod glide;
 mod glow;
+mod heat;
 mod install;
 mod kernel;
 mod link;

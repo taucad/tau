@@ -1,0 +1,66 @@
+//! Warming up and cooling down, step by step.
+
+use crate::analysis::{Answer, Film, Prepared, Problem, Refusal};
+
+use super::{Work, again, at, given, lumped, region};
+
+/// What a material keeps for each kelvin, in J/(m³ K): its density times its specific heat.
+pub type Stores = f64;
+
+#[derive(Debug, Clone)]
+pub struct Moment {
+    /// Since the start.
+    pub seconds: f64,
+    pub warm: Answer,
+}
+
+/// The steps for a time: short ones first, because a sudden change is fastest at its start. Four lots, each with steps
+/// twice as long as the one before. `many` is rounded up to a multiple of four.
+pub fn step_sizes(seconds: f64, many: usize) -> Vec<(f64, usize)> {
+    let each = many.div_ceil(4).max(1);
+    (0..4).map(|lot| (seconds * f64::from(1 << lot) / (15 * each) as f64, each)).collect()
+}
+
+/// Follows a part from `start`, which has the nodes of the problem. `each` sees every step.
+///
+/// Each step looks at the temperatures at its end and not at its start (backward Euler). So no step, however long, can
+/// make a place warmer than the warmest thing that touches it, or lose heat on the way: `specs/heat/Warm.lean`.
+pub fn follow(problem: &Problem, stores: &[Stores], start: Answer, steps: &[(f64, usize)], work: Work, each: &mut dyn FnMut(&Moment)) -> Result<Moment, Refusal> {
+    if stores.len() != problem.material.len() || !stores.iter().all(|s| *s > 0.0 && s.is_finite()) {
+        return Err(Refusal::Unusable("what a material stores"));
+    }
+    let nodes = problem.nodes();
+    if start.nodes != nodes || start.field.len() != nodes.len() {
+        return Err(Refusal::Unusable("the temperatures at the start"));
+    }
+    let holds = lumped(problem, &nodes, |i| stores[region(problem, i)])?;
+    let pushes = problem.films_on(&nodes)?.1;
+    let acts: Vec<f64> = problem.loads_on(&nodes)?.iter().zip(&pushes).map(|(l, p)| l + p).collect();
+    let given = given(problem, &nodes)?;
+    let mut now = Moment { seconds: 0.0, warm: start };
+    each(&now);
+    for (step, many) in steps {
+        if !(*step > 0.0 && step.is_finite()) {
+            return Err(Refusal::Unusable("a step in time"));
+        }
+        let mut p = problem.clone();
+        p.film.extend(nodes.iter().zip(&holds).map(|(node, holds)| Film { node: *node, axis: 0, pull: holds / step, toward: 0.0 }));
+        let (prepared, plan) = Prepared::new(&p)?;
+        let mut runner = work.runner.ready(plan)?;
+        for _ in 0..*many {
+            let acts = acts.iter().zip(&holds).zip(&now.warm.field).map(|((a, holds), t)| a + holds / step * t).collect();
+            let mut warm = again(&prepared, acts, &given, &now.warm, runner.as_mut(), work)?;
+            warm.steps += now.warm.steps;
+            now = Moment { seconds: now.seconds + step, warm };
+            each(&now);
+        }
+    }
+    Ok(now)
+}
+
+/// What the part holds more at one moment than at another, in joules.
+pub fn stored(problem: &Problem, stores: &[Stores], from: &Answer, to: &Answer) -> Result<f64, Refusal> {
+    let nodes = problem.nodes();
+    let holds = lumped(problem, &nodes, |i| stores[region(problem, i)])?;
+    Ok(nodes.iter().zip(holds).map(|(n, holds)| holds * (at(to, *n) - at(from, *n))).sum())
+}

@@ -1271,7 +1271,7 @@ final class AppModel {
         case .parts: panel = .parts
         case .conversation: panel = .conversation
         case .history: panel = .history
-        case .model, .room, .projects, .settings, .projectSettings: panel = nil
+        case .model, .room, .projects, .settings, .projectSettings, .reports: panel = nil
         }
         return true
     }

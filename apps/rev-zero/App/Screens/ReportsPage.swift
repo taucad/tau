@@ -10,7 +10,7 @@ struct ReportsSheet: View {
     var body: some View {
         NavigationStack {
             Group {
-                if let name = place.name { ReportPage(project: place.project, name: name) } else { ReportsPage(project: place.project) }
+                if let name = place.name { WrittenReportPage(project: place.project, name: name) } else { ReportsPage(project: place.project) }
             }
             .closes { dismiss() }
         }
@@ -27,7 +27,7 @@ struct ReportsPage: View {
     var body: some View {
         Form { // NATIVE
             ForEach(reports ?? []) { report in
-                NavigationLink { ReportPage(project: project, name: report.name) } label: {
+                NavigationLink { WrittenReportPage(project: project, name: report.name) } label: {
                     HStack(spacing: Theme.gap) {
                         ReportPicture(file: report.pictures.first?.file, side: 128)
                             .frame(width: 56, height: 56)
@@ -52,7 +52,7 @@ struct ReportsPage: View {
 }
 
 /// One report: its pictures, its PDF, what is handed over with it, and who can see it.
-struct ReportPage: View {
+struct WrittenReportPage: View {
     let project: UUID
     let name: String
     @Environment(AppModel.self) private var app

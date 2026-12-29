@@ -1,0 +1,56 @@
+name: Rev0 GPU probe
+
+# Temporary, on one branch: builds the app once and times an analysis in the simulator, on one Mac and not on thirty.
+on:
+  push:
+    branches: [claude/project-thread-1x78gf]
+    paths: [apps/rev-zero/App/Analysis/**, .github/workflows/rev-zero-gpu-probe.yml]
+
+concurrency:
+  group: rev-zero-gpu-probe
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  actions: read
+
+defaults:
+  run:
+    working-directory: apps/rev-zero
+
+jobs:
+  probe:
+    name: Probe
+    runs-on: xcode-27
+    timeout-minutes: 90
+    env:
+      RUSTUP_TOOLCHAIN: '1.98'
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            apps/rev-zero
+            libs/git-engine
+            .github/actions/rev-zero-core
+      - name: Build the core, or fetch it
+        uses: ./.github/actions/rev-zero-core
+        with:
+          target: simulator
+          token: ${{ github.token }}
+      - name: Fetch the kept packages
+        id: packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/kept.sh fetch packages simulator
+      - name: Build the app
+        run: |
+          xcodegen generate
+          set -o pipefail
+          xcodebuild build -project RevZero.xcodeproj -scheme RevZero -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build \
+            ARCHS=arm64 CODE_SIGNING_ALLOWED=NO -clonedSourcePackagesDirPath build/packages \
+            COMPILATION_CACHE_ENABLE_CACHING=YES COMPILATION_CACHE_CAS_PATH="$PWD/build/compiled" OTHER_SWIFT_FLAGS='-continue-building-after-errors' > build.log 2>&1 \
+            || { grep -E "(error|warning):" build.log | sort -u | head -80; tail -20 build.log; exit 1; }
+      - name: Time an analysis
+        run: scripts/screens.sh build/Build/Products/Debug-iphonesimulator/RevZero.app screens speed

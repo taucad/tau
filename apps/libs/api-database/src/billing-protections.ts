@@ -187,13 +187,14 @@ export async function installBillingProtections(client: postgres.Sql): Promise<v
         RETURN NEW;
       END $$`;
     await transaction`REVOKE ALL ON FUNCTION billing.protect_policy_cancellation() FROM PUBLIC`;
-    await transaction`DROP TRIGGER IF EXISTS protect_policy_cancellation ON billing.billing_policy_activation_cancellation`;
-    await transaction`CREATE TRIGGER protect_policy_cancellation BEFORE INSERT ON billing.billing_policy_activation_cancellation
+    await transaction`CREATE OR REPLACE TRIGGER protect_policy_cancellation BEFORE INSERT ON billing.billing_policy_activation_cancellation
       FOR EACH ROW EXECUTE FUNCTION billing.protect_policy_cancellation()`;
     await transaction`CREATE OR REPLACE FUNCTION billing.reject_immutable_change() RETURNS trigger
       LANGUAGE plpgsql SET search_path = pg_catalog AS $$ BEGIN
         RAISE EXCEPTION 'immutable billing fact' USING ERRCODE = '23514';
       END $$`;
+    /* Triggers are replaced in place, never dropped first: a replacement waits only for writers, but a drop waits for
+     * readers too and deadlocks with the billing worker, whose polling joins several of these tables. */
     await Promise.all(
       [
         'credit_transaction',
@@ -208,8 +209,7 @@ export async function installBillingProtections(client: postgres.Sql): Promise<v
         'billing_cash_scan_fact',
         'billing_tax_fact',
       ].map(async (table) => {
-        await transaction.unsafe(`DROP TRIGGER IF EXISTS immutable_billing_fact ON billing."${table}"`);
-        await transaction.unsafe(`CREATE TRIGGER immutable_billing_fact BEFORE UPDATE OR DELETE ON billing."${table}"
+        await transaction.unsafe(`CREATE OR REPLACE TRIGGER immutable_billing_fact BEFORE UPDATE OR DELETE ON billing."${table}"
         FOR EACH ROW EXECUTE FUNCTION billing.reject_immutable_change()`);
       }),
     );
@@ -256,8 +256,7 @@ export async function installBillingProtections(client: postgres.Sql): Promise<v
         IF NEW.generation < OLD.generation THEN RAISE EXCEPTION 'stale operation generation' USING ERRCODE = '23514'; END IF;
         RETURN NEW;
       END $$`;
-    await transaction`DROP TRIGGER IF EXISTS protect_operation ON billing.credit_operation`;
-    await transaction`CREATE TRIGGER protect_operation BEFORE UPDATE OR DELETE ON billing.credit_operation
+    await transaction`CREATE OR REPLACE TRIGGER protect_operation BEFORE UPDATE OR DELETE ON billing.credit_operation
       FOR EACH ROW EXECUTE FUNCTION billing.protect_operation()`;
     await transaction`CREATE OR REPLACE FUNCTION billing.protect_owner_binding() RETURNS trigger
       LANGUAGE plpgsql SET search_path = pg_catalog AS $$ BEGIN
@@ -268,8 +267,7 @@ export async function installBillingProtections(client: postgres.Sql): Promise<v
         IF NEW.auth_user_id IS NULL AND NEW.revoked_at IS NULL THEN NEW.revoked_at = transaction_timestamp(); END IF;
         RETURN NEW;
       END $$`;
-    await transaction`DROP TRIGGER IF EXISTS protect_owner_binding ON billing.billing_owner_binding`;
-    await transaction`CREATE TRIGGER protect_owner_binding BEFORE UPDATE ON billing.billing_owner_binding
+    await transaction`CREATE OR REPLACE TRIGGER protect_owner_binding BEFORE UPDATE ON billing.billing_owner_binding
       FOR EACH ROW EXECUTE FUNCTION billing.protect_owner_binding()`;
     await transaction`REVOKE ALL ON FUNCTION billing.protect_owner_binding() FROM PUBLIC`;
     await transaction`CREATE OR REPLACE FUNCTION billing.protect_route_pause() RETURNS trigger
@@ -280,8 +278,7 @@ export async function installBillingProtections(client: postgres.Sql): Promise<v
         THEN RAISE EXCEPTION 'a route pause is only ever resumed, once' USING ERRCODE = '23514'; END IF;
         RETURN NEW;
       END $$`;
-    await transaction`DROP TRIGGER IF EXISTS protect_route_pause ON billing.billing_route_pause`;
-    await transaction`CREATE TRIGGER protect_route_pause BEFORE UPDATE ON billing.billing_route_pause
+    await transaction`CREATE OR REPLACE TRIGGER protect_route_pause BEFORE UPDATE ON billing.billing_route_pause
       FOR EACH ROW EXECUTE FUNCTION billing.protect_route_pause()`;
     await transaction`REVOKE ALL ON FUNCTION billing.protect_route_pause() FROM PUBLIC`;
     await transaction`REVOKE ALL ON FUNCTION billing.reject_immutable_change(), billing.protect_operation() FROM PUBLIC`;
@@ -537,9 +534,8 @@ export async function installBillingProtections(client: postgres.Sql): Promise<v
         'subscription',
       ].map(async (table) => {
         const namespace = table === 'subscription' ? 'public' : 'billing';
-        await transaction.unsafe(`DROP TRIGGER IF EXISTS protect_payment_identity ON ${namespace}."${table}"`);
         await transaction.unsafe(
-          `CREATE TRIGGER protect_payment_identity BEFORE UPDATE OR DELETE ON ${namespace}."${table}" FOR EACH ROW EXECUTE FUNCTION billing.protect_payment_identity()`,
+          `CREATE OR REPLACE TRIGGER protect_payment_identity BEFORE UPDATE OR DELETE ON ${namespace}."${table}" FOR EACH ROW EXECUTE FUNCTION billing.protect_payment_identity()`,
         );
       }),
     );
@@ -558,8 +554,7 @@ export async function installBillingProtections(client: postgres.Sql): Promise<v
           WHERE b.auth_user_id = OLD.id AND c.account_id = b.account_id AND c.binding_id = b.id;
         RETURN OLD;
       END $$`;
-    await transaction`DROP TRIGGER IF EXISTS require_financial_closure ON public."user"`;
-    await transaction`CREATE TRIGGER require_financial_closure BEFORE DELETE ON public."user"
+    await transaction`CREATE OR REPLACE TRIGGER require_financial_closure BEFORE DELETE ON public."user"
       FOR EACH ROW EXECUTE FUNCTION billing.require_financial_closure()`;
     await transaction`REVOKE ALL ON FUNCTION billing.require_financial_closure() FROM PUBLIC`;
     await transaction`CREATE OR REPLACE FUNCTION billing.require_paid_receipt() RETURNS trigger

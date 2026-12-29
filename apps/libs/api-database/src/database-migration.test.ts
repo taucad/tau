@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import process from 'node:process';
 import { setTimeout as wait } from 'node:timers/promises';
 import postgres from 'postgres';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { runMigrationJob } from '#database-migration.js';
 
 /**
@@ -92,4 +92,80 @@ describe('runMigrationJob under a held lock', () => {
 
     expect(result.applied).toBe(0);
   }, 30_000);
+
+  it('should retry a lock timeout that the migrator reports as the cause of its own error', async () => {
+    const empty = new URL(target);
+    empty.pathname = `/${name}_empty`;
+    await owner.unsafe(`CREATE DATABASE "${name}_empty"`);
+    const holder = postgres(empty.toString(), { max: 1, ...quiet });
+    try {
+      await holder`CREATE SCHEMA drizzle`;
+      await holder`CREATE TABLE drizzle.__drizzle_migrations (id SERIAL PRIMARY KEY, hash text NOT NULL, created_at bigint)`;
+      let job: ReturnType<typeof runMigrationJob> | undefined;
+      await holder.begin(async (sql) => {
+        /* The job can read which migrations are applied, but not record one. */
+        await sql`LOCK TABLE drizzle.__drizzle_migrations IN SHARE MODE`;
+        job = runMigrationJob(empty.toString(), {
+          lockTimeoutMilliseconds: 200,
+          attempts: 20,
+          retryDelayMilliseconds: 50,
+        });
+        await Promise.race([job, wait(1500)]);
+      });
+
+      const result = await job;
+      expect(result?.applied).toBe(result?.head.count);
+    } finally {
+      await holder.end();
+      await owner.unsafe(`DROP DATABASE IF EXISTS "${name}_empty" WITH (FORCE)`);
+    }
+  }, 60_000);
+
+  it('should not wait for a transaction that reads and row-locks billing tables', async () => {
+    const reader = postgres(target.toString(), { max: 1, ...quiet });
+    try {
+      await reader.begin(async (sql) => {
+        /* The locks of the billing worker's poll for payment steps that are due. */
+        await sql`LOCK TABLE billing.billing_provider_leg IN ROW SHARE MODE`;
+        await sql`LOCK TABLE billing.billing_stripe_customer, billing.billing_purchase IN ACCESS SHARE MODE`;
+        await expect(
+          runMigrationJob(target.toString(), { lockTimeoutMilliseconds: 200, attempts: 1 }),
+        ).resolves.toMatchObject({ applied: 0 });
+      });
+    } finally {
+      await reader.end();
+    }
+  }, 30_000);
+
+  it('should retry after losing a deadlock', async () => {
+    const other = postgres(target.toString(), { max: 1, ...quiet });
+    let job: ReturnType<typeof runMigrationJob> | undefined;
+    try {
+      await other.begin(async (sql) => {
+        /* Waits as long as it takes, so the job is the one that gives way. */
+        await sql`SET LOCAL deadlock_timeout = '60s'`;
+        await sql`LOCK TABLE billing.credit_operation IN ROW EXCLUSIVE MODE`;
+        job = runMigrationJob(target.toString(), {
+          lockTimeoutMilliseconds: 20_000,
+          attempts: 2,
+          retryDelayMilliseconds: 10,
+        });
+        await vi.waitFor(
+          async () => {
+            const [row] = await owner<Array<{ waiting: number }>>`
+              SELECT count(*)::int AS waiting FROM pg_locks l JOIN pg_database d ON d.oid = l.database
+              WHERE d.datname = ${name} AND NOT l.granted`;
+            expect(row?.waiting).toBe(1);
+          },
+          { timeout: 15_000, interval: 20 },
+        );
+        /* The job replaced this table's trigger before it came to `credit_operation`. */
+        await sql`LOCK TABLE billing.billing_policy IN ROW EXCLUSIVE MODE`;
+      });
+
+      await expect(job).resolves.toMatchObject({ applied: 0 });
+    } finally {
+      await other.end();
+    }
+  }, 60_000);
 });

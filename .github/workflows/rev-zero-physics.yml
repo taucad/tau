@@ -4,8 +4,6 @@ name: Rev0 physics
 # for an iPhone. Linux also hands it thousands of broken worlds. It ships nothing.
 
 on:
-  push:
-    branches: [claude/project-thread-h56bvp]
   pull_request:
     branches: [rev-zero]
     paths:
@@ -92,8 +90,7 @@ jobs:
         run: |
           device="$(xcrun simctl list devices available --json | python3 -c 'import json, sys; print([d["udid"] for r, ds in json.load(sys.stdin)["devices"].items() if "iOS" in r for d in ds if d["name"].startswith("iPhone")][-1])')"
           xcrun simctl bootstatus "$device" -b > /dev/null
-          xcrun simctl spawn "$device" "$PWD/core/target/aarch64-apple-ios-sim/release/examples/worlds" 500 "$GITHUB_RUN_ID" "$PWD/core/physics/worlds/case.xml:-0.0118"
-          sysctl -n machdep.cpu.brand_string
+          xcrun simctl spawn "$device" "$PWD/core/target/aarch64-apple-ios-sim/release/examples/worlds" 500 "$GITHUB_RUN_ID"
           xcrun simctl shutdown "$device"
       - name: What went wrong
         if: failure()

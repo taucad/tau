@@ -13,6 +13,7 @@ fn main() -> Result<(), Error> {
     let place = match env::var("TARGET")?.as_str() {
         "aarch64-apple-ios" => "device",
         "aarch64-apple-ios-sim" => "simulator",
+        "aarch64-apple-darwin" => "mac",
         _ => "linux",
     };
     let native = root.join(place);

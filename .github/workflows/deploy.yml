@@ -14,10 +14,10 @@
 # (`FLY_STORAGE_API_TOKEN`, from HCP tau-repo `fly_storage_deploy_token_<env>`),
 # Flycast only (no Sentry upload, no CORS smoke); it must end with no public IP
 # and must leave every `tau-api` Machine as it found it.
-# The Rust Git server (`git-server`: `tau-git-staging`, Tau Brain
-# research/rev0-git-persistence-charter.md) is staging-only and held to the same checks
-# as `storage`, with its own Dockerfile and token (`FLY_GIT_SERVER_API_TOKEN`, from HCP
-# tau-repo `fly_git_server_deploy_token_staging`). It is never prebuilt.
+# The Rust Git server (`git-server`: `tau-git-staging` / `tau-git`, Tau Brain
+# research/rev0-git-persistence-charter.md) is held to the same checks as `storage`, with
+# its own Dockerfile and token (`FLY_GIT_SERVER_API_TOKEN`, from HCP tau-repo
+# `fly_git_server_deploy_token_<env>`). It is never prebuilt.
 #
 # Staging builds once: `fly-images.yml` builds every API-family image a push deploys
 # in one job (the shared `deps`/`build`/`pruned` stages once, one registry cache ref)

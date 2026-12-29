@@ -1,5 +1,6 @@
 import 'reflect-metadata'; // oxlint-disable-line import/no-unassigned-import -- Nest decorators on the storage driver need metadata
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
+import { createPublicKey } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
@@ -9,6 +10,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import process from 'node:process';
 import { pipeline } from 'node:stream/promises';
+import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { HttpException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -18,6 +20,7 @@ import { ObjectStorageService, TAU_DEFAULT_STORAGE_ACCOUNT_ID } from '@taucad/ap
 import { MetricsService } from '@taucad/api-observability/metrics';
 import { advertiseReferences } from '@taucad/api-git-core/advertisement';
 import { serviceAdvertisementPrefix } from '@taucad/api-git-core/git.constants';
+import { developmentSigningKeyJson } from '@taucad/api-git-core/forwarding/contract/development-keys';
 import { grantHeader, mintGrant, storagePath } from '@taucad/api-git-core/forwarding/contract/grant';
 import { parseSigningKey } from '@taucad/api-git-core/forwarding/contract/keys';
 import type { GrantFacts } from '@taucad/api-git-core/forwarding/git-executor';
@@ -33,7 +36,9 @@ import { S3RepositoryStore } from '@taucad/api-git-core/store/s3-repository-stor
 
 /**
  * `git-servers`: compares the two Git servers, `tau-storage` and `tau-git`, on the same repositories, and prepares
- * the way back. An operator runs it on an API Machine, which alone holds the grant key and can reach both.
+ * the way back. An operator runs it on an API Machine, which alone holds the grant key and can reach both. Where the
+ * API runs Git itself there is no old server to ask, so `--old here` starts one: the same worker, in a process of its
+ * own, on this Machine.
  *
  * Stock Git asks each server through a listener of this process, which does what the API does for a request: writes
  * the list of branches from the manifest, signs a grant and takes the receipt off the answer. Output carries ids of
@@ -55,6 +60,9 @@ const usage = `Usage: git-servers-command <command> --old <url> --new <url>
       through both at the same moment, and read every push back through the
       other server. Then store what its manifest carries as files, and read it
       again. Exits 1 when anything is lost.
+
+  --old here
+      Start tau-storage's worker on this Machine and use that as the old server.
 
   settle [--dry-run]
       Before the old server takes over again: store as files what the manifests
@@ -288,6 +296,55 @@ class Servers {
     }
   }
 }
+
+/** The old server on this Machine: `tau-storage`'s own worker, which trusts this command's grants and nobody else's. */
+const startOldServer = async (settings: Settings): Promise<{ readonly url: string; readonly stop: () => void }> => {
+  const { kid, key } = parseSigningKey(settings.TAU_STORAGE_GRANT_SIGNING_KEY, 'TAU_STORAGE_GRANT_SIGNING_KEY');
+  const publicKeyPem = createPublicKey(key).export({ type: 'spki', format: 'pem' });
+  const url = 'http://127.0.0.1:3190';
+  const worker = spawn(process.execPath, [path.join(import.meta.dirname, 'storage-worker.js')], {
+    /* Its log would name owners. */
+    stdio: 'ignore',
+    /* eslint-disable @typescript-eslint/naming-convention -- environment variable names */
+    env: {
+      PATH: process.env['PATH'],
+      NODE_ENV: 'production',
+      PORT: '3190',
+      OTEL_METRICS_PORT: '3191',
+      TAU_S3_ENDPOINT: settings.TAU_S3_ENDPOINT,
+      TAU_S3_REGION: settings.TAU_S3_REGION,
+      TAU_S3_ACCESS_KEY_ID: settings.TAU_S3_ACCESS_KEY_ID,
+      TAU_S3_SECRET_ACCESS_KEY: settings.TAU_S3_SECRET_ACCESS_KEY,
+      TAU_S3_FORCE_PATH_STYLE: settings.TAU_S3_FORCE_PATH_STYLE,
+      TAU_S3_PRIVATE_BUCKET: settings.TAU_S3_PRIVATE_BUCKET,
+      /* Required, and never read: the worker knows the private bucket alone. */
+      TAU_S3_BUCKET: 'unused',
+      TAU_S3_PUBLIC_BASE_URL: 'http://127.0.0.1:9',
+      TAU_STORAGE_GRANT_PUBLIC_KEYS: JSON.stringify([{ kid, alg: 'Ed25519', publicKeyPem }]),
+      /* Nobody takes its receipts: nothing listens at the address, and this command reads none. */
+      TAU_STORAGE_RECEIPT_SIGNING_KEY: developmentSigningKeyJson('receipt'),
+      TAU_STORAGE_RECEIPT_URL: 'http://127.0.0.1:9/',
+    } as unknown as NodeJS.ProcessEnv,
+    /* eslint-enable @typescript-eslint/naming-convention -- end environment variable names */
+  });
+  const stop = (): void => {
+    worker.kill('SIGKILL');
+  };
+  for (let attempt = 0; attempt < 120 && worker.exitCode === null; attempt += 1) {
+    /* oxlint-disable no-await-in-loop -- it is asked until it answers */
+    const ready = await fetch(`${url}/health/ready`).then(
+      ({ ok }) => ok,
+      () => false,
+    );
+    if (ready) {
+      return { url, stop };
+    }
+    await delay(500);
+    /* oxlint-enable no-await-in-loop -- end of the wait */
+  }
+  stop();
+  throw new Error('the old server did not start on this Machine');
+};
 
 /** Stock Git in a directory of its own, with no settings of the Machine's. */
 class Workspace {
@@ -613,8 +670,9 @@ const main = async (): Promise<void> => {
   const settings = environmentSchema.parse(process.env);
   const metrics = new MetricsService();
   const driver = privateBucket(settings, metrics);
+  const here = urls.old === 'here' ? await startOldServer(settings) : undefined;
   const servers = new Servers({
-    urls: { old: urls.old, new: urls.new },
+    urls: { old: here?.url ?? urls.old, new: urls.new },
     settings,
     store: new S3RepositoryStore(driver),
     metrics,
@@ -636,6 +694,7 @@ const main = async (): Promise<void> => {
     process.exitCode = good ? 0 : 1;
   } finally {
     servers.close();
+    here?.stop();
     await rm(workspace.root, { recursive: true, force: true });
   }
 };

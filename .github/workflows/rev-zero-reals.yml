@@ -9,6 +9,7 @@ on:
     paths:
       - apps/rev-zero/mathlib/**
       - apps/rev-zero/specs/geometry/**
+      - tools/formal/src/lean.ts
       - tools/formal/toolchain.lock
       - .github/workflows/rev-zero-reals.yml
   # GitHub starts runs by the clock only once this file is on `main`, where Rev0 is not yet.

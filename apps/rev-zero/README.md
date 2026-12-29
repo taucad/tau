@@ -34,6 +34,7 @@ open RevZero.xcodeproj
 | Prepare MuJoCo                    | `scripts/build-physics.sh linux`, or `device` or `simulator`                     |
 | Run the physics on its own        | `cd core && cargo run --release -p rev-zero-physics --example worlds`            |
 | Measure the quick decisions (Mac) | See [docs/decider.md](docs/decider.md)                                           |
+| Measure the real things           | `cd core && cargo run --release --example things -- ../content/things`           |
 | Run Replicad models               | `cd core && cargo run --release -p rev-zero-replicad --example run -- <main.ts>` |
 
 Each folder in `content/examples` holds a `thumbnail.png`, the picture on the page of examples. After changing an example or how models are drawn, take the new one from `samples/sample-<name>.png` in the `screens-long` artifact of the pull request's run. That part of CI fails when an example has none.
@@ -47,6 +48,8 @@ Photographs: composer threads-draft
 ```
 
 The names are those in `scripts/screens.sh`; a whole part, such as `room` or `work`, can stand there too. Mark it ready when you would merge it: that takes every photograph, and only then can it land.
+
+`content/things` holds the real things that can be put beside a model. [things.json](content/things/things.json) lists them with their published size, weight and where those are from, and `pictures/<id>.png` is what the page shows. The example `things` builds each and compares.
 
 The icon and the wordmark come from the `rev0-logo` example in `libs/tau-examples` on `main`. Change the drawing there and write them again with its `generate-logo.ts --app <folder>`: the three `icon` pictures go to `AppIcon.appiconset`, the two `wordmark` files to `Wordmark.imageset`, and `layers/` to `Icon/AppIcon.icon/Assets`. `Icon/AppIcon.icon` is an Icon Composer document, which Xcode uses in place of the pictures, so that the Home Screen can draw the letters in front of their sides. The app is black and white: its one accent is `AccentColor`, and what is written on it is `OnAccent`.
 

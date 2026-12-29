@@ -2,12 +2,14 @@ import RevZeroCore
 import SwiftUI
 
 /// The pictures that go with what is being written, above the words. The bar of the assistant and that of a session show
-/// them alike.
+/// them alike. A tap shows one as large as the screen, and the others are a swipe away.
 struct PictureStrip: View {
     @Binding var pictures: [Attachment]
     /// Chosen, and still loading.
     var arriving = 0
+    @Environment(AppModel.self) private var app
     @State private var width: CGFloat = 0
+    private static let corner: CGFloat = 32
 
     var body: some View {
         let talk = Theme.talk
@@ -17,8 +19,10 @@ struct PictureStrip: View {
             ScrollView(.horizontal) {
                 HStack(spacing: talk.pictureGap) {
                     ForEach(Array(pictures.enumerated()), id: \.element.id) { place, picture in
-                        PictureTile(picture: picture, side: side, radius: talk.pictureRadius)
+                        Button { Task { await app.show($pictures, from: picture) } } label: { PictureTile(picture: picture, side: side, radius: talk.pictureRadius) }
+                            .buttonStyle(.plain)
                             .accessibilityLabel(pictures.count == 1 ? "Picture to send" : "Picture \(place + 1) of \(pictures.count)")
+                            .accessibilityHint("Shows it larger")
                             .overlay(alignment: .topTrailing) { remove(picture, place) }
                             .transition(.scale(scale: 0.6).combined(with: .opacity))
                     }
@@ -47,7 +51,8 @@ struct PictureStrip: View {
         Button { pictures.removeAll { $0.id == picture.id } } label: {
             RemoveMark(size: Theme.talk.remove)
                 .padding(Theme.talk.removeInset)
-                .frame(width: Theme.target, height: Theme.target, alignment: .topTrailing)
+                // Less than a full target, which would reach over the middle of the picture: a tap there shows it.
+                .frame(width: Self.corner, height: Self.corner, alignment: .topTrailing)
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -56,10 +61,11 @@ struct PictureStrip: View {
 }
 
 /// Among the buttons under the words, because over a keyboard a low window has no height for a strip above them. A tap
-/// takes one out.
+/// takes one out, because a cross of its own would be too small for a finger, and a long hold offers to show it.
 struct SmallPictureStrip: View {
     @Binding var pictures: [Attachment]
     var arriving = 0
+    @Environment(AppModel.self) private var app
     /// As high as the buttons beside them look.
     private static let side: CGFloat = 36
 
@@ -74,6 +80,9 @@ struct SmallPictureStrip: View {
                             .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
+                    .contextMenu { // NATIVE
+                        Button("Show it larger", systemImage: "arrow.up.left.and.arrow.down.right") { Task { await app.show($pictures, from: picture) } }
+                    }
                     .accessibilityLabel("Remove the picture")
                 }
                 ForEach(0..<arriving, id: \.self) { _ in ArrivingTile(side: Self.side, radius: Theme.pictureRadius) }
@@ -99,6 +108,8 @@ private struct PictureTile: View {
         .frame(width: side, height: side)
         .clipShape(shape)
         .overlay { shape.strokeBorder(Theme.line) }
+        // What is cut off would still take a finger, and lies on the pictures beside it.
+        .contentShape(shape)
     }
 }
 

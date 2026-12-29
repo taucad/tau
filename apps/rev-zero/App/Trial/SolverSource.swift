@@ -1,0 +1,49 @@
+import Foundation
+import RevZeroCore
+import simd
+
+/// Frames from the core's solver (`core/src/trial_host.rs`).
+actor SolverSource: TrialSource {
+    /// A frame takes as long as it takes. On a thread of its own it holds up nobody else.
+    private let queue = DispatchSerialQueue(label: "com.taucad.revzero.trial", qos: .userInitiated)
+    nonisolated var unownedExecutor: UnownedSerialExecutor { queue.asUnownedSerialExecutor() }
+
+    private let model: @MainActor @Sendable () async -> TrialModel
+    private var run: TrialRun?
+
+    init(_ model: @escaping @MainActor @Sendable () async -> TrialModel) { self.model = model }
+
+    func read(_ scene: ModelScene) async throws -> TrialReading {
+        let model = await model()
+        try Task.checkCancellation()
+        let run = try TrialRun(files: model.files, things: model.things, instances: scene.build.instances)
+        self.run = run
+        return TrialReading(isLoose: run.loose())
+    }
+
+    func next() async throws -> TrialFrame {
+        guard let run else { throw CancellationError() }
+        let moment = try run.next()
+        let size = MemoryLayout<simd_float4x4>.size
+        let places = moment.places.withUnsafeBytes { bytes in
+            stride(from: 0, to: bytes.count, by: size).map { bytes.loadUnaligned(fromByteOffset: $0, as: simd_float4x4.self) }
+        }
+        return TrialFrame(places: places, force: moment.force, isStill: moment.isStill)
+    }
+
+    func hold(_ hand: TrialHand?) async {
+        guard let hand else { run?.letGo(); return }
+        func numbers(_ point: SIMD3<Float>) -> [Double] { [Double(point.x), Double(point.y), Double(point.z)] }
+        run?.hold(part: UInt32(hand.part), point: numbers(hand.point), target: numbers(hand.target))
+    }
+
+    func kept(in frame: TrialFrame) async -> TrialKept {
+        run?.kept(places: frame.places.withUnsafeBytes { Data($0) }) ?? TrialKept(changes: [], broken: [])
+    }
+}
+
+/// What a trial is made from: the files as they are in the view in front, and what stands in the scene.
+nonisolated struct TrialModel: Sendable {
+    var files: [ProjectFile]
+    var things: [TrialThing]
+}

@@ -10,15 +10,22 @@ enum DemoHop {
             return print("demo failed: no stack") // lint: allow read by CI
         }
         var (depths, slides, isSliding) = ([stack.viewControllers.count], 0, false)
+        var lefts: [CGFloat] = []
         jump()
         for _ in 0..<250 {
             try? await Task.sleep(for: .milliseconds(8))
             if depths.last != stack.viewControllers.count { depths.append(stack.viewControllers.count) }
-            // What takes the place of a screen is moved by the app and not by the stack.
-            let slidesNow = stack.transitionCoordinator != nil || depths.count == 1 && isComingIn(to: stack.view)
+            let slidesNow = stack.transitionCoordinator != nil
             if slidesNow, !isSliding { slides += 1 }
             isSliding = slidesNow
+            // What takes the place of a screen is moved by the app and not by the stack. As long as it only comes nearer it is one
+            // slide, also when a busy machine leaves out some of its pictures.
+            if !slidesNow, depths.count == 1, let left = leftEdge(in: stack.view) {
+                if left > (lefts.last ?? 0) + 1 { slides += 1 }
+                lefts.append(left)
+            }
         }
+        if !lefts.isEmpty { print("hop: came in at \(lefts.map { String(Int($0)) }.joined(separator: ", "))") } // lint: allow read by CI
         var back: [String] = []
         for _ in app.sessionScreens {
             // As the button at the top left does it.
@@ -29,17 +36,18 @@ enum DemoHop {
         print("hop: screens \(depths.map(String.init).joined(separator: ", ")), slides \(slides), back to \(back.joined(separator: ", "))") // lint: allow read by CI
     }
 
-    /// Something that scrolls and is as wide as the screen is on its way in from the right.
-    private static func isComingIn(to screen: UIView) -> Bool {
-        guard let front = screen.layer.presentation() else { return false }
-        func comes(_ view: UIView) -> Bool {
-            if view is UIScrollView, let layer = view.layer.presentation(), layer.bounds.width > front.bounds.width * 0.9 {
-                let left = layer.convert(layer.bounds, to: front).minX
-                if left > 1, left < front.bounds.width - 1 { return true }
+    /// Where something that scrolls and is as wide as the screen has its left edge, while it is on its way in from the right.
+    private static func leftEdge(in screen: UIView) -> CGFloat? {
+        guard let front = screen.layer.presentation() else { return nil }
+        let width = front.bounds.width
+        func lefts(_ view: UIView) -> [CGFloat] {
+            var all = view.subviews.flatMap(lefts)
+            if view is UIScrollView, let layer = view.layer.presentation(), layer.bounds.width > width * 0.9 {
+                all.append(layer.convert(layer.bounds, to: front).minX)
             }
-            return view.subviews.contains(where: comes)
+            return all
         }
-        return comes(screen)
+        return lefts(screen).filter { $0 > 1 && $0 < width - 1 }.max()
     }
 
     private static func find(in controller: UIViewController) -> UINavigationController? {

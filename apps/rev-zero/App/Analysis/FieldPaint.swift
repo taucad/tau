@@ -230,6 +230,14 @@ nonisolated final class FieldPaint: Sendable {
         return nearest?.spot
     }
 
+    /// Whether something is between the eye and a point of what is drawn, or the point is in the half that is cut away.
+    func hides(_ point: SIMD3<Float>, from origin: SIMD3<Float>, on scene: ModelScene, enlarged by: Float, cut: SIMD4<Float>?, size: Float) -> Bool {
+        if let cut, dot(point, cut.direction) > cut.w + 1e-3 { return true }
+        guard let first = read(origin: origin, direction: normalize(point - origin), on: scene, enlarged: by, cut: cut) else { return false }
+        // A little nearer is still the same place on a surface that is made of flat pieces.
+        return simd_distance(first.place(enlarged: by), origin) < simd_distance(point, origin) - 0.01 * size
+    }
+
     /// Of the cube that a point is in.
     private func value(at point: SIMD3<Float>) -> Float? {
         guard let inside = field.inside, inside.side > 0 else { return nil }

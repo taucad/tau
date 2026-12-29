@@ -4,7 +4,7 @@ import UIKit
 import simd
 
 /// Checks for CI to photograph: `--demo analysis`, `analysis-bending`, `analysis-cut`, `analysis-heat`, `analysis-flow`,
-/// `analysis-results`, `analysis-offered` and `analysis-again`.
+/// `analysis-results`, `analysis-slideshow`, `analysis-offered` and `analysis-again`.
 enum DemoCheck {
     static func run(_ view: String, in app: AppModel) async throws {
         let example: CheckedExample = view == "analysis-heat" ? .sink : view == "analysis-flow" ? .post : .bracket
@@ -29,7 +29,14 @@ enum DemoCheck {
             desk.show(1)
             try await DemoTrial.until { desk.paint?.field.name == "Bending" }
         case "analysis-cut": desk.toggleCut()
-        case "analysis-results": desk.showsFindings = true
+        case "analysis-results", "analysis-slideshow":
+            desk.showsFindings = true
+            try await DemoTrial.until { !desk.pictures.isEmpty && !desk.isPicturing }
+            for picture in desk.pictures {
+                print("analysis: picture: \(picture.caption)") // lint: allow read by CI
+                try Data(contentsOf: picture.file).write(to: .documentsDirectory.appending(path: "\(view)-\(picture.id + 1).jpg"))
+            }
+            if view == "analysis-slideshow", let last = desk.pictures.last { await app.show(desk.pictures.map(\.file), from: last.file) }
         case "analysis-again": try await again(document)
         default: break
         }

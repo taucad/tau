@@ -34,6 +34,7 @@ mod beat;
 mod behind;
 mod builds;
 mod check;
+mod check_row;
 mod choice;
 mod closing;
 mod columns;

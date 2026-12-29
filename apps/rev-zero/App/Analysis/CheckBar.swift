@@ -24,7 +24,7 @@ struct CheckRow: View {
             check.problem = nil
         }
         .sheet(isPresented: Binding(get: { check.showsFindings }, set: { check.showsFindings = $0 })) {
-            CheckFindings(desk: check).preferredColorScheme(app.appearance.scheme)
+            CheckFindings(desk: check).environment(app).preferredColorScheme(app.appearance.scheme)
         }
     }
 }
@@ -121,7 +121,6 @@ private struct CheckButton: View {
 // CUSTOM: the system has no scale of colours. `Gauge` has one value and no lines.
 private struct CheckScale: View {
     let desk: CheckDesk
-    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -130,7 +129,7 @@ private struct CheckScale: View {
                 Spacer(minLength: 8)
                 if let paint = desk.paint, paint.bends, paint.enlarged > 1 { bending(paint) }
             }
-            if let paint = desk.paint { scale(paint) }
+            if let paint = desk.paint { CheckBands(paint: paint) }
             if desk.isCut { cut }
         }
         .surface(.rows)
@@ -160,7 +159,25 @@ private struct CheckScale: View {
         .accessibilityHint(desk.isCut ? "" : "Changes between real size and larger")
     }
 
-    private func scale(_ paint: FieldPaint) -> some View {
+    private var cut: some View {
+        HStack(spacing: Theme.gap) {
+            Slider(value: Binding(get: { desk.cut?.share ?? 0.5 }, set: { desk.moveCut(to: $0) }), in: 0...1) { Text("Where it is cut") } // NATIVE
+            Button(action: desk.turnCut) {
+                Image(systemName: "rotate.3d").symbol(in: Theme.chip).frame(width: Theme.target, height: Theme.target).contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Cut from another side")
+        }
+        .frame(height: Theme.target)
+    }
+}
+
+/// The bands and the numbers at their ends, on the screen and on a picture.
+struct CheckBands: View {
+    let paint: FieldPaint
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    var body: some View {
         let bands = Int(paint.legend.bands)
         // As many numbers as there is room for, evenly spread, and always both ends.
         let most = textSize.isAccessibilitySize ? 1 : textSize > .large ? 4 : 7
@@ -178,7 +195,7 @@ private struct CheckScale: View {
             GeometryReader { room in
                 let width = room.size.width
                 ForEach(Array(stride(from: 0, through: bands, by: every)), id: \.self) { line in
-                    Text(number(line, paint))
+                    Text(number(line))
                         .styled(.count)
                         .fixedSize()
                         // The ends stand inside the card, and the others under their line.
@@ -189,28 +206,16 @@ private struct CheckScale: View {
             .frame(height: Self.numbers(textSize))
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(desk.field?.name ?? ""): from \(number(0, paint)) to \(number(bands, paint)) \(desk.field?.unit ?? "")\(paint.field.top == nil ? "" : " and more"), light to dark")
+        .accessibilityLabel("\(paint.field.name): from \(number(0)) to \(number(bands)) \(paint.field.unit)\(paint.field.top == nil ? "" : " and more"), light to dark")
     }
 
     private static func numbers(_ size: DynamicTypeSize) -> CGFloat { size.isAccessibilitySize ? 34 : size > .large ? 24 : 18 }
 
-    private func number(_ line: Int, _ paint: FieldPaint) -> String {
+    private func number(_ line: Int) -> String {
         // The step has one digit that is not nothing, and then two zeros or three.
         let digits = max(0, -(Int(paint.legend.tens) + (paint.legend.step >= 1_000 ? 3 : 2)))
         let isOpen = line == Int(paint.legend.bands) && paint.field.top != nil
         return paint.line(line).formatted(.number.precision(.fractionLength(digits))) + (isOpen ? "+" : "")
-    }
-
-    private var cut: some View {
-        HStack(spacing: Theme.gap) {
-            Slider(value: Binding(get: { desk.cut?.share ?? 0.5 }, set: { desk.moveCut(to: $0) }), in: 0...1) { Text("Where it is cut") } // NATIVE
-            Button(action: desk.turnCut) {
-                Image(systemName: "rotate.3d").symbol(in: Theme.chip).frame(width: Theme.target, height: Theme.target).contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Cut from another side")
-        }
-        .frame(height: Theme.target)
     }
 }
 
@@ -227,25 +232,42 @@ struct CheckMark: View {
 
     var body: some View {
         if desk.isShown, let mark = desk.mark, let place = desk.markPlace, let field = desk.field {
-            let amount = "\(mark.value.formatted(.number.precision(.significantDigits(1...3)))) \(field.unit)"
-            let isHidden = desk.isMarkHidden
+            let amount = field.amount(mark.value), isHidden = desk.isMarkHidden
             // The worst spot says so, or it would look like the value of whatever is in front of it.
             let words = desk.tapped != nil ? (isHidden ? "Behind: \(amount)" : amount) : isHidden ? "Most, behind: \(amount)" : "Most: \(amount)"
-            ZStack {
-                Circle().strokeBorder(.black, style: StrokeStyle(lineWidth: 2, dash: isHidden ? [2.5, 2.5] : [])).background { Circle().strokeBorder(.white, lineWidth: 4).padding(-1) }.frame(width: 12, height: 12)
-                Text(words)
-                    .styled(.count)
-                    .padding(.horizontal, 10)
-                    .frame(minHeight: Theme.chip)
-                    .glassEffect(.regular, in: .capsule) // NATIVE: Liquid Glass
-                    .fixedSize()
-                    // Above the spot, which it would hide.
-                    .offset(y: -34)
-            }
-            .surface(.bar)
-            .position(place)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(words)
+            CheckSpot(words: words, place: place, isHidden: isHidden)
         }
+    }
+}
+
+/// A ring at a point, and its words above it, or below where the top is near. They stay whole at the sides.
+struct CheckSpot: View {
+    let words: String
+    let place: CGPoint
+    var isHidden = false
+    @State private var size = CGSize(width: 150, height: 36)
+
+    var body: some View {
+        GeometryReader { room in
+            let half = size.width / 2 + 8, width = room.size.width, isLow = place.y - size.height - 16 < room.safeAreaInsets.top
+            Circle()
+                .strokeBorder(.black, style: StrokeStyle(lineWidth: 2, dash: isHidden ? [2.5, 2.5] : []))
+                .background { Circle().strokeBorder(.white, lineWidth: 4).padding(-1) }
+                .frame(width: 12, height: 12)
+                .position(place)
+            Text(words)
+                .styled(.count)
+                .padding(.horizontal, 10)
+                .frame(minHeight: Theme.chip)
+                // Not glass, which would take the colour beneath it and be hard to read.
+                .background(Theme.card, in: .capsule)
+                .overlay { Capsule().strokeBorder(Theme.line) }
+                .fixedSize()
+                .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
+                .position(x: min(max(place.x, half), max(half, width - half)), y: place.y + (isLow ? 1 : -1) * (size.height / 2 + 16))
+        }
+        .surface(.bar)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(words)
     }
 }

@@ -44,12 +44,16 @@ final class CheckDesk {
     /// Something is in front of it, or it is in the half that is cut away.
     private(set) var isMarkHidden = false
     var showsFindings = false
+    /// The result in pictures, from when somebody first looks at the results.
+    private(set) var pictures: [CheckPicture] = []
+    private(set) var isPicturing = false
     /// Why the last check ended by itself, until it has been said.
     var problem: String?
 
     @ObservationIgnored weak var document: ModelDocument?
     @ObservationIgnored private var work: Task<Void, Never>?
     @ObservationIgnored private var coloring: Task<Void, Never>?
+    @ObservationIgnored private var picturing: Task<Void, Never>?
 
     var isOn: Bool { stage != .off }
     var isShown: Bool { stage == .shown }
@@ -93,6 +97,23 @@ final class CheckDesk {
 
     /// A tap beside the model goes back to the worst spot.
     func tap(_ spot: FieldPaint.Spot?) { tapped = spot }
+
+    /// Draws the pictures once for each result.
+    func takePictures(with renderer: Renderer?) async {
+        guard picturing == nil, let renderer, let outcome, let scene = document?.scene else { return }
+        isPicturing = true
+        let task = Task { [weak self, run = state.run] in
+            do {
+                try await CheckPictures.make(of: outcome, on: scene, renderer: renderer) { picture in
+                    guard let self, self.state.run == run, self.isShown else { return }
+                    self.pictures.append(picture)
+                }
+            } catch is CancellationError { return } catch { self?.problem = "The pictures could not be drawn." }
+            if let self, state.run == run { isPicturing = false }
+        }
+        picturing = task
+        await task.value
+    }
 
     // MARK: - What the viewer asks
 
@@ -140,6 +161,9 @@ final class CheckDesk {
     private func clear() {
         work?.cancel()
         coloring?.cancel()
+        picturing?.cancel()
+        if !pictures.isEmpty { CheckPictures.forget() }
+        (picturing, pictures, isPicturing) = (nil, [], false)
         (work, coloring, outcome, paint, cut, tapped, markPlace) = (nil, nil, nil, nil, nil, nil, nil)
         (place, showsFindings, isEnlarged) = (0, false, true)
     }

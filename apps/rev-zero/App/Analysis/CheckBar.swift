@@ -169,12 +169,13 @@ private struct CheckScale: View {
             .frame(height: 12)
             .clipShape(.capsule)
             GeometryReader { room in
+                let width = room.size.width
                 ForEach(Array(stride(from: 0, through: bands, by: every)), id: \.self) { line in
                     Text(number(line, paint))
                         .styled(.count)
                         .fixedSize()
                         // The ends stand inside the card, and the others under their line.
-                        .alignmentGuide(HorizontalAlignment.leading) { $0.width * Double(line) / Double(bands) - room.size.width * Double(line) / Double(bands) }
+                        .alignmentGuide(HorizontalAlignment.leading) { $0.width * Double(line) / Double(bands) - width * Double(line) / Double(bands) }
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }

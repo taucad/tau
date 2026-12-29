@@ -144,6 +144,9 @@ final class Renderer {
         fileprivate var motion: Motion?
         /// Which part of the scene each of `uniforms` is.
         fileprivate var parts: [Int] = []
+        /// The colours of a result, and how many times as far as it does everything is drawn to bend.
+        fileprivate var paint: FieldPaint?
+        fileprivate var bending: Float = 0
         /// Where a trial has each part of the scene, instead of where the scene has it.
         var places: [simd_float4x4]?
         var low = SIMD3<Float>(-50, -50, 0)

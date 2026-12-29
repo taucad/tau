@@ -376,6 +376,7 @@ In CI every photographed conversation is measured on screen, and the job fails w
 - The room is another view of the same project, not another mode. The composer, parameters, parts and conversation are all there and work alike.
 - The object stays where it was put. It moves only when a person moves it.
 - It should look as though it stands there: right size, right light, a shadow where it touches.
+- It is lit from where the room's light comes, and always bright enough to see its colours, in a dim room too.
 - Controls are few, dark and clear of the edges. The picture is the screen.
 - There are no instructions over the picture. When the camera cannot see, the title says so in a few words.
 

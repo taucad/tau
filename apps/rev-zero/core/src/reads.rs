@@ -63,10 +63,10 @@ pub(crate) fn folder(path: &str) -> &str {
 }
 
 /// Materials and their pictures, which every project has unless it has a file of the same name.
-/// `scripts/surfaces.py` makes the pictures.
+/// The materials are the table in `materials`, and `scripts/surfaces.py` makes the pictures.
 pub(crate) fn surface(path: &str) -> Option<&'static [u8]> {
     match path {
-        "surfaces/materials.usda" => Some(include_bytes!("../surfaces/materials.usda")),
+        "surfaces/materials.usda" => Some(crate::materials::usd::library()),
         "surfaces/oak.jpg" => Some(include_bytes!("../surfaces/oak.jpg")),
         "surfaces/carbon.jpg" => Some(include_bytes!("../surfaces/carbon.jpg")),
         "surfaces/terrazzo.jpg" => Some(include_bytes!("../surfaces/terrazzo.jpg")),

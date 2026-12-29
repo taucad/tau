@@ -7,6 +7,7 @@ def Scope "Materials"
 {
     def Material "Graphite"
     {
+        custom string tau:material:id = "aluminium-a380"
         token outputs:surface.connect = <Surface.outputs:surface>
 
         def Shader "Surface"
@@ -21,6 +22,7 @@ def Scope "Materials"
 
     def Material "Aluminium"
     {
+        custom string tau:material:id = "aluminium-6061-t6"
         token outputs:surface.connect = <Surface.outputs:surface>
 
         def Shader "Surface"
@@ -35,6 +37,7 @@ def Scope "Materials"
 
     def Material "Orange"
     {
+        custom string tau:material:id = "aluminium-a380"
         token outputs:surface.connect = <Surface.outputs:surface>
 
         def Shader "Surface"
@@ -49,6 +52,7 @@ def Scope "Materials"
 
     def Material "Steel"
     {
+        custom string tau:material:id = "steel-s235"
         token outputs:surface.connect = <Surface.outputs:surface>
 
         def Shader "Surface"

@@ -24,7 +24,7 @@ open RevZero.xcodeproj
 | Check the house rules             | `scripts/lint.sh`                                                                |
 | Build the core for Xcode (Mac)    | `scripts/build-core.sh`                                                          |
 | Make the Xcode project (Mac)      | `xcodegen generate`                                                              |
-| Photograph the screens (Mac)      | `scripts/screens.sh <RevZero.app> <folder>`, and a part such as `dark` for a few |
+| Photograph the screens (Mac)      | `scripts/screens.sh <RevZero.app> <folder>`, and a part such as `text` for a few |
 | Build a folder and watch it       | `cd core && cargo run --release --example project -- <folder> <entry> --watch`   |
 | Say what a change would move      | `cd core && cargo run --release --example glide -- <folder> <name>=<from>:<to>`  |
 | Write a model for MuJoCo          | `cd core && cargo run --release --example world -- <folder> <entry> <to>`        |
@@ -34,10 +34,22 @@ open RevZero.xcodeproj
 | Prepare MuJoCo                    | `scripts/build-physics.sh linux`, or `device` or `simulator`                     |
 | Run the physics on its own        | `cd core && cargo run --release -p rev-zero-physics --example worlds`            |
 | Measure the quick decisions (Mac) | See [docs/decider.md](docs/decider.md)                                           |
-| Compare analyses with formulas    | `cd core && cargo run --release -p rev-zero-analysis --example known`            |
+| Measure the real things           | `cd core && cargo run --release --example things -- ../content/things`           |
 | Run Replicad models               | `cd core && cargo run --release -p rev-zero-replicad --example run -- <main.ts>` |
 
-Each folder in `content/examples` holds a `thumbnail.png`, the picture on the page of examples. After changing an example or how models are drawn, take the new one from `samples/sample-<name>.png` in the `screens-use` artifact of the pull request's run. That part of CI fails when an example has none.
+Each folder in `content/examples` holds a `thumbnail.png`, the picture on the page of examples. After changing an example or how models are drawn, take the new one from `samples/sample-<name>.png` in the `screens-long` artifact of the pull request's run. That part of CI fails when an example has none.
+
+### Drafts
+
+A pull request takes every photograph, about 500 on 21 Macs, and all of Tau has 50. So open it as a draft while you still change things. A draft is proved and built, and one Mac photographs the views that a line of its description names, in light, dark and large text:
+
+```text
+Photographs: composer threads-draft
+```
+
+The names are those in `scripts/screens.sh`; a whole part, such as `room` or `work`, can stand there too. Mark it ready when you would merge it: that takes every photograph, and only then can it land.
+
+`content/things` holds the real things that can be put beside a model. [things.json](content/things/things.json) lists them with their published size, weight and where those are from, and `pictures/<id>.png` is what the page shows. The example `things` builds each and compares.
 
 The icon and the wordmark come from the `rev0-logo` example in `libs/tau-examples` on `main`. Change the drawing there and write them again with its `generate-logo.ts --app <folder>`: the three `icon` pictures go to `AppIcon.appiconset`, the two `wordmark` files to `Wordmark.imageset`, and `layers/` to `Icon/AppIcon.icon/Assets`. `Icon/AppIcon.icon` is an Icon Composer document, which Xcode uses in place of the pictures, so that the Home Screen can draw the letters in front of their sides. The app is black and white: its one accent is `AccentColor`, and what is written on it is `OnAccent`.
 

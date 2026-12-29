@@ -49,8 +49,8 @@ nonisolated struct SceneAuthor: Sendable {
 /// Something that an agent wants to stand beside another thing.
 nonisolated struct ScenePlacing: Sendable {
     enum Thing: Sendable {
-        /// Without a text the file is in the project already.
-        case new(name: String, path: String, text: String?)
+        /// Without files its model is in the project already. `traits` is what else is said of it.
+        case new(name: String, path: String, files: [ProjectFile], traits: [SceneTrait])
         case there(item: String)
     }
 
@@ -299,18 +299,19 @@ actor SceneKeeper {
         case .there(let there):
             item = there
             former = [.place(rows: page.items.first { $0.item == there }?.place)]
-        case .new(let name, let path, let text):
+        case .new(let name, let path, let files, let traits):
             item = host.newItem()
             former = [.there(is: false)]
-            if let text {
-                let there = plain(page).files[path]
-                guard there == nil || there == text else { return .taken }
-                if there == nil { change.files = [ProjectFile(path: path, bytes: Data(text.utf8))] }
+            let (texts, others) = (plain(page).files, Set(page.files.map(\.path)))
+            for file in files {
+                if let there = texts[file.path], let bytes = file.bytes, there == String(data: bytes, encoding: .utf8) { continue }
+                guard !others.contains(file.path) else { return .taken }
+                change.files.append(file)
             }
             change.items = [
                 SceneItemChange(item: item, change: .there(is: true)), SceneItemChange(item: item, change: .model(path: path)),
                 SceneItemChange(item: item, change: .name(name: name)),
-            ]
+            ] + traits.map { SceneItemChange(item: item, change: $0) }
         }
         cameras += 1
         let camera = cameras

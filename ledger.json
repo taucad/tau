@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-29T04:32:37.932Z",
+  "updatedAt": "2026-12-29T04:53:33.440Z",
   "ingested": [
     {
       "run": 49455149236,
@@ -15,19 +15,6 @@
       "rejected": 0
     },
     {
-      "run": 49461115500,
-      "attempt": 1,
-      "event": "push",
-      "lineage": "push:main",
-      "sha": "bc6bcc3693d95cd0ae9a8e96c4616f9e85ac420b",
-      "at": "2026-12-15T04:35:47Z",
-      "conclusion": "failure",
-      "artifacts": 31,
-      "counted": 9202,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
       "run": 49463449781,
       "attempt": 1,
       "event": "workflow_run",
@@ -37,19 +24,6 @@
       "artifacts": 3,
       "counted": 238,
       "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 49464812173,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-3702",
-      "sha": "5ebdcd8bca1e6f59ec8880b9681bfdb1fb41bc9e",
-      "at": "2026-12-15T04:49:00Z",
-      "conclusion": "cancelled",
-      "artifacts": 25,
-      "counted": 11717,
-      "replayed": 48640,
       "rejected": 0
     },
     {
@@ -17153,6 +17127,19 @@
       "counted": 1,
       "replayed": 0,
       "rejected": 0
+    },
+    {
+      "run": 52450943992,
+      "attempt": 1,
+      "event": "merge_group",
+      "lineage": "pr-4273",
+      "sha": "2c9e60e8fa599860179aad604d27b394e0ba0ef6",
+      "at": "2026-12-29T04:53:14Z",
+      "conclusion": "success",
+      "artifacts": 3,
+      "counted": 1508,
+      "replayed": 0,
+      "rejected": 0
     }
   ],
   "tasks": {
@@ -17323,25 +17310,25 @@
       }
     },
     "api-e2e:test:git": {
-      "executions": 650,
-      "tests": 15600,
+      "executions": 651,
+      "tests": 15624,
       "failures": 1,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-29T04:08:20Z",
+      "lastSeen": "2026-12-29T04:53:14Z",
       "targets": {
-        "test:git linux-x64": 631
+        "test:git linux-x64": 632
       }
     },
     "api-e2e:test:server-modes": {
-      "executions": 674,
-      "tests": 1348,
+      "executions": 675,
+      "tests": 1350,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-29T04:08:20Z",
+      "lastSeen": "2026-12-29T04:53:14Z",
       "targets": {
-        "test:server-modes linux-x64": 654
+        "test:server-modes linux-x64": 655
       }
     },
     "api-email:test": {
@@ -17477,25 +17464,25 @@
       }
     },
     "api:test": {
-      "executions": 917,
-      "tests": 583725,
+      "executions": 919,
+      "tests": 585151,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-29T04:08:20Z",
+      "lastSeen": "2026-12-29T04:53:14Z",
       "targets": {
-        "test linux-x64": 895
+        "test linux-x64": 897
       }
     },
     "api:test:models": {
-      "executions": 661,
-      "tests": 3331,
+      "executions": 662,
+      "tests": 3336,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-29T04:08:20Z",
+      "lastSeen": "2026-12-29T04:53:14Z",
       "targets": {
-        "test:models linux-x64": 642
+        "test:models linux-x64": 643
       }
     },
     "apps-runtime-e2e:vitest": {
@@ -17543,14 +17530,14 @@
       }
     },
     "billing-e2e:test": {
-      "executions": 1176,
-      "tests": 59976,
+      "executions": 1177,
+      "tests": 60027,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-29T04:08:20Z",
+      "lastSeen": "2026-12-29T04:53:14Z",
       "targets": {
-        "test linux-x64": 1147
+        "test linux-x64": 1148
       }
     },
     "billing-ui:test": {
@@ -20426,18 +20413,18 @@
       "targetKey": "test",
       "file": "app/api/git/git.controller.test.ts",
       "firstSeen": "2026-12-02T05:13:04Z",
-      "lastSeen": "2026-12-29T04:08:20Z",
+      "lastSeen": "2026-12-29T04:53:14Z",
       "lastFailure": "2026-12-02T05:13:04Z",
-      "executions": 236,
+      "executions": 237,
       "failures": 0,
       "retriedPasses": 1,
-      "passStreak": 235,
+      "passStreak": 236,
       "variants": {
         "linux-x64": {
-          "executions": 236,
+          "executions": 237,
           "failures": 0,
           "events": 1,
-          "lastSeen": "2026-12-29T04:08:20Z",
+          "lastSeen": "2026-12-29T04:53:14Z",
           "stableBefore": 422
         }
       },
@@ -20458,14 +20445,14 @@
       ],
       "openFailures": [],
       "passHashes": [
-        "linux-x64 1039196240082158743",
         "linux-x64 8950586481162809252",
         "linux-x64 7132272750805488493",
         "linux-x64 12842660755551636211",
         "linux-x64 5734993732573967491",
         "linux-x64 3863277188460376269",
         "linux-x64 3871938604680793109",
-        "linux-x64 8197161403390351584"
+        "linux-x64 8197161403390351584",
+        "linux-x64 17964724704398358986"
       ],
       "failureShas": [],
       "aliases": [],
@@ -20477,18 +20464,18 @@
       "targetKey": "test",
       "file": "app/api/telemetry/runtime-ingest.controller.test.ts",
       "firstSeen": "2026-11-27T13:46:46Z",
-      "lastSeen": "2026-12-29T04:08:20Z",
+      "lastSeen": "2026-12-29T04:53:14Z",
       "lastFailure": "2026-11-27T13:46:46Z",
-      "executions": 350,
+      "executions": 351,
       "failures": 0,
       "retriedPasses": 1,
-      "passStreak": 349,
+      "passStreak": 350,
       "variants": {
         "linux-x64": {
-          "executions": 350,
+          "executions": 351,
           "failures": 0,
           "events": 1,
-          "lastSeen": "2026-12-29T04:08:20Z",
+          "lastSeen": "2026-12-29T04:53:14Z",
           "stableBefore": 196
         }
       },
@@ -20509,14 +20496,14 @@
       ],
       "openFailures": [],
       "passHashes": [
-        "linux-x64 1039196240082158743",
         "linux-x64 8950586481162809252",
         "linux-x64 7132272750805488493",
         "linux-x64 12842660755551636211",
         "linux-x64 5734993732573967491",
         "linux-x64 3863277188460376269",
         "linux-x64 3871938604680793109",
-        "linux-x64 8197161403390351584"
+        "linux-x64 8197161403390351584",
+        "linux-x64 17964724704398358986"
       ],
       "failureShas": [],
       "aliases": [],
@@ -20620,31 +20607,31 @@
       "targetKey": "test:git",
       "file": "src/git/tau-publish.spec.ts",
       "firstSeen": "2026-11-25T23:08:01Z",
-      "lastSeen": "2026-12-29T04:08:20Z",
+      "lastSeen": "2026-12-29T04:53:14Z",
       "lastFailure": "2026-11-25T23:08:01Z",
-      "executions": 639,
+      "executions": 640,
       "failures": 1,
       "retriedPasses": 0,
-      "passStreak": 638,
+      "passStreak": 639,
       "variants": {
         "linux-x64": {
-          "executions": 639,
+          "executions": 640,
           "failures": 1,
           "events": 0,
-          "lastSeen": "2026-12-29T04:08:20Z"
+          "lastSeen": "2026-12-29T04:53:14Z"
         }
       },
       "events": [],
       "openFailures": [],
       "passHashes": [
-        "linux-x64 14430963304316133852",
         "linux-x64 1264527948102443814",
         "linux-x64 6542830007327912865",
         "linux-x64 9975610743423344670",
         "linux-x64 7451638674416673243",
         "linux-x64 14551502816369381941",
         "linux-x64 1164426912938865666",
-        "linux-x64 1559503483682459396"
+        "linux-x64 1559503483682459396",
+        "linux-x64 15527520174386041043"
       ],
       "failureShas": [
         "ad6a2532d452cea0cafe2e483aa7b341f6f5c576"
@@ -26482,19 +26469,6 @@
       "events": [],
       "openFailures": [
         {
-          "run": 49461115500,
-          "attempt": 1,
-          "at": "2026-12-15T04:35:47Z",
-          "hash": "16670244588809248066",
-          "variant": "linux-x64",
-          "sha": "bc6bcc3693d95cd0ae9a8e96c4616f9e85ac420b",
-          "lineage": "push:main",
-          "execution": 44,
-          "variantExecution": 44,
-          "error": "TimeoutError: locator.waitFor: Timeout 120000ms exceeded.",
-          "shadow": true
-        },
-        {
           "run": 49481847259,
           "attempt": 1,
           "at": "2026-12-15T07:13:51Z",
@@ -29653,19 +29627,6 @@
       "events": [],
       "openFailures": [
         {
-          "run": 49461115500,
-          "attempt": 1,
-          "at": "2026-12-15T04:35:47Z",
-          "hash": "16670244588809248066",
-          "variant": "linux-x64",
-          "sha": "bc6bcc3693d95cd0ae9a8e96c4616f9e85ac420b",
-          "lineage": "push:main",
-          "execution": 44,
-          "variantExecution": 44,
-          "error": "TimeoutError: locator.textContent: Timeout 60000ms exceeded.",
-          "shadow": true
-        },
-        {
           "run": 49481847259,
           "attempt": 1,
           "at": "2026-12-15T07:13:51Z",
@@ -32823,19 +32784,6 @@
       },
       "events": [],
       "openFailures": [
-        {
-          "run": 49461115500,
-          "attempt": 1,
-          "at": "2026-12-15T04:35:47Z",
-          "hash": "16670244588809248066",
-          "variant": "linux-x64",
-          "sha": "bc6bcc3693d95cd0ae9a8e96c4616f9e85ac420b",
-          "lineage": "push:main",
-          "execution": 44,
-          "variantExecution": 44,
-          "error": "TimeoutError: locator.waitFor: Timeout 120000ms exceeded.",
-          "shadow": true
-        },
         {
           "run": 49481847259,
           "attempt": 1,
@@ -108911,19 +108859,6 @@
       ],
       "openFailures": [
         {
-          "run": 49461115500,
-          "attempt": 1,
-          "at": "2026-12-15T04:35:47Z",
-          "hash": "10179640680214813637",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "bc6bcc3693d95cd0ae9a8e96c4616f9e85ac420b",
-          "lineage": "push:main",
-          "execution": 654,
-          "variantExecution": 653,
-          "error": "AssertionError: expected [ 'tau-versions-v3' ] to deeply equal []",
-          "shadow": true
-        },
-        {
           "run": 49481847259,
           "attempt": 1,
           "at": "2026-12-15T07:13:51Z",
@@ -148294,7 +148229,6 @@
     }
   },
   "shadowTimedRuns": [
-    50901788426,
     50905659004,
     50908436806,
     50908899099,
@@ -148693,7 +148627,8 @@
     52441231703,
     52442057247,
     52445355272,
-    52446413367
+    52446413367,
+    52450943992
   ],
   "quarantineTracks": {
     "apps/cli-e2e/quarantine.json [\"src/commands/mcp.integration.test.ts > tau mcp with one thread per project > should stop every thread within the shutdown grace, even one running a model that never returns\",null,null,null] #346 2026-12-25": {
@@ -149413,9 +149348,9 @@
     },
     "api › app/api/git/git.controller.test.ts > GitController request budget (D22) > refuses an account cycling project ids once its account-wide window is spent": {
       "since": "2026-12-02T05:28:30Z",
-      "executions": 226,
+      "executions": 227,
       "failures": 0,
-      "streak": 2,
+      "streak": 3,
       "streakRuns": [
         {
           "run": 52426342443,
@@ -149427,15 +149362,21 @@
           "run": 52445355272,
           "attempt": 1,
           "at": "2026-12-29T04:00:36Z",
+          "passes": 1
+        },
+        {
+          "run": 52450943992,
+          "attempt": 1,
+          "at": "2026-12-29T04:44:02Z",
           "passes": 1
         }
       ]
     },
     "api › app/api/telemetry/runtime-ingest.controller.test.ts > POST /v1/telemetry/ingest (T10) > should key signed-out batches by day and network: one IPv4, one IPv6 /64, never the viewer hash": {
       "since": "2026-11-30T23:43:52Z",
-      "executions": 258,
+      "executions": 259,
       "failures": 0,
-      "streak": 2,
+      "streak": 3,
       "streakRuns": [
         {
           "run": 52426342443,
@@ -149447,6 +149388,12 @@
           "run": 52445355272,
           "attempt": 1,
           "at": "2026-12-29T04:00:36Z",
+          "passes": 1
+        },
+        {
+          "run": 52450943992,
+          "attempt": 1,
+          "at": "2026-12-29T04:44:02Z",
           "passes": 1
         }
       ]

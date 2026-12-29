@@ -7,6 +7,7 @@
 
 # Every part is written where it is when all joints are at 0: the arm straight up, the fingers closed.
 # Each joint is a slider. A joint carries everything beyond it, and one finger follows the other.
+# Its gears are stiff: the arm stays as it is until somebody pushes harder than mjc:frictionloss, in N m or N.
 
 def Xform "RobotArm" (
     kind = "assembly"
@@ -108,6 +109,7 @@ def Xform "RobotArm" (
         float physics:lowerLimit = -170
         float physics:upperLimit = 170
         double tau:joint:position = 20
+        double mjc:frictionloss = 0.05
     }
 
     def PhysicsRevoluteJoint "Shoulder"
@@ -118,6 +120,7 @@ def Xform "RobotArm" (
         float physics:lowerLimit = -60
         float physics:upperLimit = 60
         double tau:joint:position = -25
+        double mjc:frictionloss = 0.12
     }
 
     def PhysicsRevoluteJoint "Elbow"
@@ -128,6 +131,7 @@ def Xform "RobotArm" (
         float physics:lowerLimit = -110
         float physics:upperLimit = 110
         double tau:joint:position = 95
+        double mjc:frictionloss = 0.05
     }
 
     def PhysicsPrismaticJoint "Grip"
@@ -138,6 +142,7 @@ def Xform "RobotArm" (
         float physics:lowerLimit = 0
         float physics:upperLimit = 20
         double tau:joint:position = 8
+        double mjc:frictionloss = 0.5
     }
 
     # The axis is the finger's own, which is turned round, so the same way along it is outward too.

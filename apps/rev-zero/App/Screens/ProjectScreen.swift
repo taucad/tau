@@ -193,7 +193,7 @@ struct ProjectScreen: View {
     }
 
     private var canTry: Bool {
-        TrialDesk.makeSource != nil && document.hasModel && document.isolated.isEmpty && document.keeper.question == nil
+        document.hasModel && document.isolated.isEmpty && document.keeper.question == nil
             && !isTalking && !app.isInRoom && (document.trial.isOn || !document.isFixed)
     }
 

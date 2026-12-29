@@ -9,8 +9,6 @@ enum DemoCheck {
     static func run(_ view: String, in app: AppModel) async throws {
         let example: CheckedExample = view == "analysis-heat" ? .sink : view == "analysis-flow" ? .post : .bracket
         CheckDesk.makeSource = { example }
-        // The two buttons side by side.
-        if view == "analysis-offered" { TrialDesk.makeSource = { NoTrial() } }
         try await app.create(named: example.name)
         guard let document = app.document else { throw AppError.noExample }
         _ = await document.write(["main.scad": example.source], start: "main.scad")?.value
@@ -84,13 +82,6 @@ enum DemoCheck {
         try await DemoTrial.until { desk.stage == .off }
         print("analysis: after a change the colours are gone: \(desk.paint == nil), and it is offered again: \(desk.isOutdated)") // lint: allow read by CI
     }
-}
-
-private actor NoTrial: TrialSource {
-    func read(_ scene: ModelScene) async throws -> TrialReading { throw CancellationError() }
-    func next() async throws -> TrialFrame { throw CancellationError() }
-    func hold(_ hand: TrialHand?) async {}
-    func kept(in frame: TrialFrame) async -> [SceneItemChange] { [] }
 }
 
 /// Stands in for the solver with three results of the engine that was tried for the analyses charter, on cubes of 1 mm for

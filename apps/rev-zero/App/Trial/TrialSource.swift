@@ -36,6 +36,6 @@ nonisolated protocol TrialSource: Sendable {
     func next() async throws -> TrialFrame
     /// Pull with this hand from now on, or let go.
     func hold(_ hand: TrialHand?) async
-    /// Where the things in the scene stand in this frame.
-    func kept(in frame: TrialFrame) async -> [SceneItemChange]
+    /// What the scene has to be told to look like this frame.
+    func kept(in frame: TrialFrame) async -> TrialKept
 }

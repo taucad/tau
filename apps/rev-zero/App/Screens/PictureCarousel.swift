@@ -72,6 +72,8 @@ private struct SeenPicture: View {
         }
         .frame(width: side, height: side)
         .clipShape(shape)
+        // Its ground is that of the page, so without a line nobody sees where it ends.
+        .overlay { shape.strokeBorder(Theme.line) }
         .contentShape(shape)
         .task(id: name) {
             guard let project = app.document?.id else { return }

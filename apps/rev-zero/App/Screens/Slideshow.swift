@@ -33,7 +33,11 @@ final class Slideshow: QLPreviewController, QLPreviewControllerDataSource, QLPre
         marked.insert(place)
     }
 
-    func previewControllerDidDismiss(_ controller: QLPreviewController) { onClose(marked.sorted().map { files[$0] }) }
+    func previewControllerDidDismiss(_ controller: QLPreviewController) {
+        // Handed over once, however often the system says so.
+        defer { marked = [] }
+        onClose(marked.sorted().map { files[$0] })
+    }
 
     /// The copies have the project's name, which is what the viewer shows and what a shared picture is called. Those of the
     /// last time make room.

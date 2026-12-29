@@ -1,3 +1,4 @@
+import Foundation
 import Observation
 import RevZeroCore
 #if os(iOS)

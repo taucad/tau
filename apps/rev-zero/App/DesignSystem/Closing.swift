@@ -17,8 +17,7 @@ extension View {
                 Button("Done", action: close).keyboardShortcut(.cancelAction) // lint: allow this is the one place
             }
             .padding(.horizontal, Theme.pad).padding(.vertical, 12)
-            .background(Theme.canvas)
-            .overlay(alignment: .top) { PaperFade(to: .top).frame(height: PaperFade.height).offset(y: -PaperFade.height) }
+            .overPaper()
         }
         .environment(\.isCard, true)
         .presentationBackground(Theme.canvas)
@@ -26,6 +25,18 @@ extension View {
         toolbar {
             ToolbarItem(placement: .topBarLeading) { Button("Close", systemImage: "xmark", action: close) } // lint: allow this is the one place
         }
+        #endif
+    }
+
+    /// For a bar at the foot of a page that scrolls. The system blurs what is beneath it, and on a Mac it would draw a line
+    /// there, so the page fades into its own paper.
+    func overPaper() -> some View {
+        #if os(macOS)
+        frame(maxWidth: .infinity)
+            .background(Theme.canvas)
+            .overlay(alignment: .top) { PaperFade(to: .top).frame(height: PaperFade.height).offset(y: -PaperFade.height) }
+        #else
+        self
         #endif
     }
 

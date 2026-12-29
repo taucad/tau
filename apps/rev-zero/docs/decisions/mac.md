@@ -26,6 +26,6 @@ Considered: the iPad app as it is, whose choices opened as sheets in the middle 
 
 ## D427: The bar of a window is the page itself
 
-The system draws a bar in a colour of its own over a view that does not scroll, so the model had a white strip above it in light, a grey one in dark, and a line under both. Now the paper goes from the top edge to the bottom in every column and in the settings, and the panel beside the model and the sheets have the same paper. What scrolls beneath the bar fades into the paper before it reaches the title (`Mac/Seamless.swift`).
+The system draws a bar in a colour of its own over a view that does not scroll, so the model had a white strip above it in light, a grey one in dark, and a line under both. Now the paper goes from the top edge to the bottom in every column and in the settings, and the panel beside the model and the sheets have the same paper. What scrolls beneath the bar fades into the paper before it reaches the title (`Mac/Seamless.swift`), and before the bar at the foot (`overPaper`).
 
 A sheet had the same two strips, one for its title and one for its button, and no word of SwiftUI changes their colour. So on a Mac the app draws both itself, on the page's paper (`Closing.swift`).

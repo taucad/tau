@@ -49,7 +49,7 @@ struct PiecePage<Tiles: View, Bar: View>: View {
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { app.places.page = $0 }
         .background(Theme.canvas)
         .toolbarTitleDisplayMode(.inline)
-        .safeAreaBar(edge: .bottom) { bar }
+        .safeAreaBar(edge: .bottom) { bar.overPaper() }
     }
 
     private var isCovered: Bool { app.showsSettings || app.projectInSettings != nil }

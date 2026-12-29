@@ -10,10 +10,9 @@ extension View {
     }
 
     /// For each column of a window, which takes this only from its own view: what scrolls beneath the head fades out, and is
-    /// not cut off by a line.
+    /// not cut off by a line. A bar at the foot does the same with `overPaper`.
     func fadesAtHead() -> some View {
-        scrollEdgeEffectHidden(true, for: .top)
-            .scrollEdgeEffectStyle(.soft, for: .bottom)
+        scrollEdgeEffectHidden(true, for: .all)
             .overlay(alignment: .top) {
                 GeometryReader { page in
                     let head = page.safeAreaInsets.top

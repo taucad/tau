@@ -27,7 +27,7 @@ struct NewProject: View {
         .background(Theme.canvas)
         .navigationTitle("")
         .toolbarTitleDisplayMode(.inline)
-        .safeAreaBar(edge: .bottom) { AgentBar(placeholder: textSize.isAccessibilitySize ? "Describe it" : "What do you want to make?") }
+        .safeAreaBar(edge: .bottom) { AgentBar(placeholder: textSize.isAccessibilitySize ? "Describe it" : "What do you want to make?").overPaper() }
     }
 
     private var starters: some View {

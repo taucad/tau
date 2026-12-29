@@ -140,6 +140,8 @@ The owner asked for the state of the most unresolved task beside a thread's name
 
 **Started threads stand over the answer.** It tells what they are for, so they come first, as in the Claude app. They keep that place while the answer is still to come.
 
+**Names on one arc stand 4 points apart** (29 Dec 2026), where it was 8. The owner found the rows too loose. Each is 24 points high for the finger, which is the least that WCAG 2.2 asks for and below the 28 that was kept before. Closer than that, a tap would often open the name beside.
+
 **A message that does not arrive says so.** The assistant wrote to a thread by a number that no longer led anywhere, and the screen said "Wrote to the one that started it". A finished thread by now keeps its old numbers and goes on when it is written to. Now a title is understood too, the assistant is told whom it can write to so that it sends the words again, and the person reads "1 message did not arrive" unless they did arrive on the next try.
 
 ## D246: The name of a session in an answer is teal, with a speech bubble

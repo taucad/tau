@@ -157,9 +157,10 @@ const lockNotAvailable = '55P03';
 /** SQLSTATE `deadlock_detected`: PostgreSQL chose this transaction to give way, and rolled it back. */
 const deadlockDetected = '40P01';
 
+/** The migrator wraps PostgreSQL's error and keeps it as the `cause`. */
 const isLockConflict = (error: unknown): boolean => {
-  const code = (error as { code?: unknown } | undefined)?.code;
-  return code === lockNotAvailable || code === deadlockDetected;
+  const { code, cause } = (error ?? {}) as { code?: unknown; cause?: unknown };
+  return code === lockNotAvailable || code === deadlockDetected || (cause !== undefined && isLockConflict(cause));
 };
 
 export type MigrationJobOptions = {

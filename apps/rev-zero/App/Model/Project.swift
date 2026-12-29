@@ -35,6 +35,8 @@ nonisolated struct Project: Codable, Identifiable, Hashable, Sendable {
     var effort: String?
     /// Where it came from on GitHub, and where its changes go.
     var source: GitHubSource?
+    /// Whether its scene has more than its files say: something beside the model, or a place or finish of its own. Missing means no.
+    var isMoreThanFiles: Bool?
 
     init(name: String, entry: String? = nil) {
         id = UUID()
@@ -90,6 +92,8 @@ nonisolated struct ChatEntry: Codable, Identifiable, Hashable, Sendable {
     var author: String?
     /// What was done before this was said.
     var work: WorkLog?
+    /// The version of the scene that an answer was about. Missing in what is older than the scene.
+    var version: String?
     /// Answers to a question that the person can tap.
     var choices: [Choice]?
     /// Set when this is a question to be answered, and what became of it.

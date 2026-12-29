@@ -8,7 +8,10 @@ struct AssemblyPanel: View {
 
     var body: some View {
         ScrollViewReader { reader in
-            List { PartRows(document: document, shown: $shown) } // NATIVE
+            List { // NATIVE
+                ThingRows(document: document)
+                PartRows(document: document, shown: $shown)
+            }
                 .listStyle(.plain)
                 .finds(partsOf: document, shown: $shown, in: reader)
         }

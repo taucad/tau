@@ -1,6 +1,6 @@
 # Decisions: the live scene
 
-The scene that a person and several agents change at the same time. The models of it are in [`specs/scene`](../../specs/scene/README.md) and [`specs/scene-lean`](../../specs/scene-lean/Scene.lean). What is here so far is its core (the history, who may change what, and saving) and how its items are built. Nothing in the app uses it yet.
+The scene that a person and several agents change at the same time. The models of it are in [`specs/scene`](../../specs/scene/README.md) and [`specs/scene-lean`](../../specs/scene-lean/Scene.lean). Every project that is open in the app is one of these scenes.
 
 ## D110: The history of a scene is a line of changes that only grows, and everything on screen is worked out from it
 
@@ -24,23 +24,25 @@ The design has one, so that a start need not read everything. But a copy can dis
 
 ## D115: The events of an open project are in memory, and the contents they name are files
 
-An event takes a few hundred bytes. The design reads older ones from the disk, which makes every question about the past one that can fail. A hundred thousand changes would take tens of megabytes; the limit in `memory_plan` comes before that.
+An event takes a few hundred bytes. The design reads older ones from the disk, which makes every question about the past one that can fail. A hundred thousand changes would take tens of megabytes. A limit in `memory_plan` is still to come, and has to before anybody gets there. Many presses of Undo count too, and make a project slower to open.
 
 ## D116: What a start cannot use is kept beside the log, and a log it does not understand is left alone
 
-A record has its length and a digest in front. What is behind the last whole record is most often half a record from when the app was stopped. It is cut off, because nothing may follow half a record, and saved in a file of its own, in case it was more. A record that is whole and still cannot be taken in comes from another version of the app, so the project does not open and nothing is changed.
+A record has its length and a digest in front. What is behind the last whole record is most often half a record from when the app was stopped. It is cut off, because nothing may follow half a record, and saved in a file of its own, in case it was more. No such file is ever written over. When the disk has no room for it, nothing is cut, and it is saved before the next record is written. When whole records stood behind the damage, or the plain files were written from a version that the log no longer has, more was lost than an unfinished record, and the app says so. The first eight bytes are read the same way: only a mark that a later version of the app could have written closes the project, and not when the first record behind it is whole and in this one's form. A record that is whole and still cannot be taken in comes from another version of the app, so the project does not open and nothing is changed.
 
 ## D117: The drag that the app was stopped in is recorded once, when the project is opened again
 
 The view in front and what the hand is on are saved with each move, without waiting for the disk. A draft names a request that no other change has, so a start sees whether it was recorded already. It is dropped then, and also when what it was on reads differently now.
 
+A log that holds no event yet begins with the plain files, and the draft comes after them: a draft is never the first event of the main view (`keeps_draft`). Otherwise what came from outside (D135) is worked out first, against the scene as it was recorded before the drag. Then the drag is recorded, and then what came from outside on top of it, so both are in the history and the newer one is in force. Worked out after the drag, the file that the person did not touch would differ from the scene and look like somebody's work, which would take the drag back again. `specs/scene/SceneStart.tla` checks this order with a stop between any two writes.
+
 ## D118: The scene's proofs run on their own, over lists of four
 
 They take four minutes where the app's others take seconds (`scripts/scene.sh`), so the build runs them when a file they read has changed. A list that grows costs the prover more than the rules do, so in the proofs a list has room for four and a name is one byte. Of 32 mistakes put into the code on purpose, they caught all.
 
-## D119: A project opens on a full disk, with the drag it could not record still in the hand
+## D119: A project opens on a full disk, and what it could not record is written first when there is room
 
-The next thing the person does records it. Refusing to open would keep a person from looking at a project, or exporting it, until they had made room.
+The drag that the app was stopped in, the first change of a project, what another program did and contents that the disk had no room for are kept in memory and written before the next record. Until then the drag stays on the disk as it was saved, so a second stop does not lose it. A drag that finds the disk full while the project is open is recorded first by the next thing that anybody asks, an agent and the finger on another control included, because no hand is there to lift again. Only the table of rights does not wait for it: an agent can be stopped on a full disk. Refusing to open would keep a person from looking at a project, or exporting it, until they had made room.
 
 ## D120: The core refuses a value of the wrong kind, and any word about whether the first item is there
 
@@ -68,7 +70,7 @@ A panic, a stop, a file that could not be read and a lack of memory say nothing 
 
 ## D126: An export of several items is whole, or it is an error that names the item
 
-A file for a printer must not lack a part without a word. STL, 3MF and OBJ join the parts of all items. USDZ holds each item in its place, with only what stands under the default prim of its file. STEP needs a single exact model that nobody has moved. A single item that is as its file has it gives the file that the model alone would.
+A file for a printer must not lack a part without a word. STL, 3MF and OBJ join the parts of all items. USDZ holds each item in its place, with what stands under the default prim of its file. When the file draws anything beside that prim, the export is an error that names it. STEP needs a single exact model that nobody has moved. A single item that is as its file has it gives the file that the model alone would.
 
 ## D127: Two things of the design are still to come for building
 
@@ -76,7 +78,9 @@ The design has each control say which files it was read from, for an agent that 
 
 ## D128: The step for what the surfaces show is proved by taking it through every state of a small scene
 
-`Surfaces::step` (`core/src/protocol/scene/surface.rs`) is lists of surfaces, items and shapes in each other. Kani did not get as far as solving it in four minutes, even with room for two in each list. So Kani proves the rules it calls, for one item from any state, and `core/proofs/reach` runs the step itself, from the start of a small scene, through every state that it can reach. Counters are compared by their order only, so the states are finite in number and the run covers histories of every length. It says nothing about a scene with more items, surfaces or meshes than the five in it. This is what TLC does for the models, on the source that the app ships.
+`Surfaces::step` (`core/src/protocol/scene/surface.rs`) is lists of surfaces, items and shapes in each other. Kani did not get as far as solving it in four minutes, even with room for two in each list. So Kani proves the rules it calls, for one item from any state, and `core/proofs/reach` runs the step itself, from the start of a small scene, through every state that it can reach. Counters are compared by their order only, so the states are finite in number and the run covers histories of every length. It says nothing about a scene with more items, surfaces or meshes than the six in it. This is what TLC does for the models, on the source that the app ships.
+
+A mesh can also come from elsewhere: another project of the device writes to the same folder. No surface is told. It is noticed when a build would begin and finds nothing to make. Then every item that wants a shape that is there now takes it, as at the end of a build, and the next job is chosen again. The sixth scene has such a mesh.
 
 ## D129: The owner's store takes part in the step
 
@@ -106,13 +110,25 @@ A thing can be given a finish of its own (`SceneTrait::Finish`): a colour, how m
 
 ## D135: What another program did to the plain files comes in as a change
 
-The design lets the log win whenever the plain files differ from it. But a person can go back to an older version of the app, which knows only the plain files, and work there. Their changes would be gone without a word after the next update. So the scene keeps a list of what it last wrote to the plain files. When a project is opened and they differ from that list, the differences land as one change that Undo takes back. While they are being written there is no such list, so half a copy is never taken for somebody's change.
+The design lets the log win whenever the plain files differ from it. But a person can go back to an older version of the app, which knows only the plain files, and work there. Their changes would be gone without a word after the next update. So the scene keeps a list of what it last wrote to the plain files. When a project is opened and they differ from that list, the differences land as one change that Undo takes back. Before they are written again, the version that is about to be written is added to the list, and when all are written the list is made anew. So a save that was stopped leaves both, and a value that is in neither came from outside: half a copy is never taken for somebody's change, and somebody's change never for half a copy. A save that failed leaves the app without knowledge of what the folder holds, so the next one hands over everything the failed one touched.
 
-The list also names the version it was written from. When the log does not hold that version, it has lost its end, to damage or to an older backup, and the plain files know more than it does. Then everything in which they differ from the scene comes in as that one change.
+The list also names the version it was written from. When the log does not hold that version, or one that was begun, it has lost its end, to damage or to an older backup, and the plain files know more than it does. Then everything in which they differ from the scene comes in as that one change. The same holds when the list itself is missing or damaged: what the files say is compared with the main view as it is recorded. A new list that says so is written before anything else is recorded, or a stop right after that would make the project's own older files look like somebody's work at the next start. Every opening ends by writing down what the files hold then, also when nothing came in.
+
+A file of the scene whose content cannot be read is not a file that is gone. A copy never removes or replaces the plain file then, and when the plain file still has the bytes that the scene names, they become the content again.
 
 ## D136: A change that changes nothing is not recorded
 
 A step that changed nothing would make the next press of Undo seem to do nothing, and turn Redo off. So `step` leaves out each value that is there already, after everything else has been asked, and answers "unchanged" when none is left (law H45). It was first done in `SceneHost`, outside the proofs.
+
+## D137: The open project is shown before its scene has answered
+
+A change is on disk before the scene answers, and that wait does not belong on the main thread. So `ModelDocument` takes a change at once and hands it to the scene's owner (`App/Model/SceneKeeper.swift`), which does everything in the order it was asked. What the scene says wins. After an Undo, and after a change it could not keep, the document reads the scene's page. Undo is the only call that waits, because nobody but the scene knows what was there before.
+
+## D138: The old engine still reads the controls and measures
+
+`SceneHost` can do both. But the assistant's checks measure models with values that nobody set, and the controls are read on the main thread while somebody types. So an open project has both, and they share the memory that is proved for one: a quarter of it for the old one. A file is made by the scene, because the old engine knows the first item alone.
+
+The controls are read with the choices of variants that are in force, because a variant can bring values and joints of its own. So a change made with one of them says that it read those choices too. When somebody else turns the variant meanwhile, the change does not land on a control that is not there any more.
 
 ## D139: What a change was worked out from can be the list of the items
 
@@ -120,13 +136,23 @@ Two agents that each looked at a scene with only a dollhouse could put a vase an
 
 ## D140: A new thing is measured before it lands
 
-Where a candlestick has to stand depends on its own size, which nobody knows before it is built. So an agent's camera (`SceneHost::open_camera`) reads a version with the change that the agent means to propose laid over it. It draws nothing and records nothing. `SceneHost::spot` then gives the place for the same change, with what that was worked out from. Then the thing lands in its place in one change, with its shape built already. The rule for the place is `free` and `stand` (`core/src/protocol/scene/landmarks.rs`), in whole micrometres and with the box of each shape rounded outwards, so nothing is put into anything else by rounding. Boxes lie along the scene's axes: a thing that is turned by 45° gets more room than it needs.
+Where a candlestick has to stand depends on its own size, which nobody knows before it is built. So an agent's camera (`SceneHost::open_camera`) reads a version with the change that the agent means to propose laid over it. It draws nothing and records nothing. `SceneHost::spot` then gives the place for the same change, with what that was worked out from. Then the thing lands in its place in one change, with its shape built already. The rule for the place is `free` and `stand` (`core/src/protocol/scene/landmarks.rs`), in whole micrometres, to which the box of each shape is rounded. Rounded outwards instead, two things that touch would overlap by one, and a place right beside a thing would count as taken. Boxes lie along the scene's axes: a thing that is turned by 45° gets more room than it needs.
 
 ## D141: A camera that draws nothing takes the boxes in the step that builds the shape
 
 The step let such a camera count as drawing a shape without handing it anything, and the store could throw the shape away in the same step. `Owner::measure` hands it over before the store makes room, and `core/proofs/reach` stops when that comes too late or not at all.
 
 A picture has a camera of its own as well (`SceneHost::open_picture`). It reads one recorded version, so what the person or another agent does while it is being built changes nothing in it, and it never shows an older shape in place of one that cannot be built: that thing is left out and named. The app takes the picture once the camera's drawing is settled.
+
+## D142: The assistant says what stands beside what, and never where
+
+The tool `place_beside` takes a name, a side and a gap. The app builds the thing where nobody sees it, finds the place and lets it land with its shape, as one step of Undo (`ModelDocument.place`). A model that writes coordinates has to guess how large both things are, and a thing that shows up in the wrong place and is moved afterwards is what the person would see. When something changed between looking and landing, the app looks again by itself, three times at most. An error in the new file comes back with its line, and nothing lands. All agents of a project propose under one name for now, because the tree of agents already decides which of them may change the model.
+
+The tool `change_thing` gives a whole thing a colour, a finish or a name, or takes it away, and the person does the same in the parts panel, where the things are listed once there are two. It writes to the scene and to no file, so a file that two things share stays as it is. A thing that is taken away leaves its file behind, because another thing may show it. The first thing is the project's own model and cannot be taken away.
+
+## D143: What stands in the room stays where it is
+
+The room put the model down again after each change: on its lowest point, and over its middle when it had grown away from there. With one model nobody noticed. With two things, a candlestick beside the dollhouse would shift the dollhouse, and a thing that hangs lower than the rest would lift it. So the room keeps which point of the scene stands on the floor from when it is set down until somebody presses Place again. The price is that a single model that grows downwards grows into the floor.
 
 ## D144: Whatever the person asks names the view they saw
 
@@ -145,3 +171,19 @@ Three ideas that cannot be told apart after a restart cannot be chosen from. A r
 `SceneHost::look` turns the screen to a version. The page then says that it is a look, with Undo and Redo off, and the app switches its controls off. The rules are not told, because a look changes nothing. Whatever turns the screen to another view ends the look. Agents do not read the page on the screen but `SceneHost::page_in`, which is a view as it is recorded.
 
 What an agent sees drawn is a surface of its own, from `SceneHost::open_surface_in`. It stays with one view, whatever the person turns to, and shows nothing that their hand has not let go of. So several agents can each see the idea they work in while the screen shows another. The shapes are shared: what two ideas have in common is built once.
+
+## D148: The history is a panel, and a look lives as long as it is open
+
+A step, an idea and what can be done with them stand in one panel, opened from the project's title, so that the model stays in sight above it while the person taps through the steps. A tap looks and changes nothing. While an earlier version is on the screen every other control that changes the model is off, and only the panel has the way back, so closing it ends the look. What the person says ends it too: words are about a model that can be changed. An answer in the conversation keeps the version it was about, and its long-hold menu shows that version in the same panel.
+
+A picture that an agent took keeps the version, the side it was taken from and the box that filled it. A tap on it shows that again in the viewer, cut open in the same place, with everything else as in any look.
+
+An idea is what the design calls an alternative. A step that an agent made is titled with the words of the message it was made for, because those are what the person remembers.
+
+## D149: While the assistant works, the screen stays with the idea it works in
+
+The design lets the person turn to another idea while an agent goes on in the one its message was said in. `ModelDocument` is one page of the scene, for the screen and for every agent of the project, so turning the screen would turn the agents too. Until agents have a page of their own the panel says so, and looking, going to another idea, starting one and using one wait until the work is over or stopped. Undo, Redo and everything done by hand go on as before.
+
+The assistant turns the screen itself, with the tool `history`: it lists the steps and ideas, goes back to a step, starts an idea, goes to one, uses one and puts one away. What it does next lands in the idea it went to, which is the one the person sees. Several agents at once do not get the tool, because one of them would take the others along. In a conflict the assistant is told to ask, since only the person may use an idea over what they changed themselves.
+
+What another device made lands in the main idea, whatever is in front, because the project's files and the versions that are sent (`libs/git-engine`) are those of the main one. It is one step, which Undo takes back. The folder `.scene` is in no version: every device keeps its own steps and ideas, and things that stand beside the first one, so far, stay on the device they were placed on.

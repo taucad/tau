@@ -1,0 +1,523 @@
+import Foundation
+import Metal
+import RevZeroCore
+
+/// Something that is done to a project's scene, in the view that whoever asks has in front of them.
+nonisolated enum SceneAsk: Sendable {
+    /// The person's own.
+    case change(SceneChange)
+    /// An agent's, who was shown this version.
+    /// `reads` are things it goes by and does not change.
+    case write(SceneChange, at: String, reads: [SceneThing] = [], by: SceneAuthor)
+    /// The finger comes down on these, moves them, and lifts.
+    case hold([SceneThing]), drag(SceneChange), lift
+    /// The app names the version when it presses for the person: at any other the press does nothing.
+    case undo(at: String?), redo(at: String?)
+    case propose(SceneProposal, by: SceneAuthor?)
+    /// Back to an earlier version, as one step.
+    case restore(String)
+    /// The same for an agent, who was shown everything of the version `at`.
+    case takeBack(String, at: String, by: SceneAuthor)
+    /// Show another version, or the newest again. Nothing in the scene changes.
+    case look(String?)
+    /// An idea is an alternative to what it is started from. The screen stays where it is.
+    case fork(name: String, at: String?, by: SceneAuthor?)
+    case show, close(by: SceneAuthor?), adopt(regardless: Bool, by: SceneAuthor?)
+
+    /// Whether an agent asks. What the person holds then stays in their hand.
+    var isAgents: Bool {
+        switch self {
+        case .write, .takeBack: true
+        case .propose(_, let author), .fork(_, _, let author), .close(let author), .adopt(_, let author): author != nil
+        case .change, .hold, .drag, .lift, .undo, .redo, .restore, .look, .show: false
+        }
+    }
+}
+
+/// An agent that changes the scene, by the name people know it by, and the message of the person it does it for.
+nonisolated struct SceneAuthor: Sendable {
+    static let assistant = "Assistant"
+
+    var name: String
+    /// The message's `ChatEntry.id`.
+    var request: UUID
+
+    /// What the scene calls a message.
+    static func token(of request: UUID) -> String { request.uuidString.replacing("-", with: "").lowercased() }
+}
+
+/// Something that an agent wants to stand beside another thing.
+nonisolated struct ScenePlacing: Sendable {
+    enum Thing: Sendable {
+        /// Without a text the file is in the project already.
+        case new(name: String, path: String, text: String?)
+        case there(item: String)
+    }
+
+    var thing: Thing
+    var beside: String
+    var side: SceneSide
+    /// Between their boxes, in millimetres.
+    var gap: Double
+}
+
+/// A change that was measured and has not landed, with what it was worked out from.
+nonisolated struct SceneProposal: Sendable {
+    fileprivate var camera: UInt32
+    fileprivate(set) var version: String
+    fileprivate var read: [SceneThing]
+    fileprivate var change: SceneChange
+    /// The thing that is placed.
+    fileprivate(set) var item: String
+    /// What it was in that version, which takes the change back.
+    var former: [SceneTrait]
+    /// Of the thing that is placed, along the scene's axes in millimetres.
+    var size: [Double]
+    /// What the kernel said is wrong with its shape.
+    var wrong: [String]
+    /// The things that have no shape now, so nobody can say whether it stands in their way.
+    var unseen: [String]
+}
+
+nonisolated enum SceneSearch: Sendable {
+    case found(SceneProposal)
+    case nowhere(SceneSpot)
+    /// Another file has this path.
+    case taken
+    case impossible
+}
+
+/// A project's model in words: its files and values.
+nonisolated struct ScenePlain: Sendable {
+    var view: String
+    /// What the view is called. The main one has no name.
+    var name: String?
+    /// Whether it is another version than the newest, or one of an idea that is put away. Nothing can be changed there.
+    var isFixed: Bool
+    var isLook: Bool
+    var version: String
+    var files: [String: String]
+    /// The files that are no text of a model, such as pictures, each with the name of its content.
+    var others: [String: String]
+    /// Those whose content cannot be read. The project's folder may have it still.
+    var unread: Set<String>
+    var start: String
+    var overrides: [String: String]
+    var items: [SceneItem]
+    var canUndo: Bool
+    var canRedo: Bool
+}
+
+/// How a scene came to be what it is.
+nonisolated struct ScenePast: Sendable {
+    var views: [SceneViewed] = []
+    /// Of the view in front, the newest first.
+    var steps: [SceneStep] = []
+    /// Whether the version that the person looks at is one that this view has passed through.
+    var canGoBack = false
+}
+
+/// One version of a model, to take a picture of.
+nonisolated struct SceneStill: Sendable {
+    /// `nil` while nothing in it has a shape.
+    var scene: ModelScene?
+    /// Why things are left out, the first thing in front.
+    var missing: [String]
+}
+
+/// What is drawn now.
+nonisolated struct SceneNews: Sendable {
+    /// How many asks are in it.
+    var asks: Int
+    var scene: ModelScene?
+    /// Why the model is not drawn as it is now.
+    var failure: String?
+    /// Nothing more is coming until somebody asks for something.
+    var isSettled: Bool
+}
+
+/// Owns a project's scene and its copies on the GPU. Everything it is asked is done in turn and off the main thread,
+/// because a change is on disk before it is answered. Models are built on a thread of their own, so no change waits for one.
+actor SceneKeeper {
+    private let queue = DispatchSerialQueue(label: "com.taucad.revzero.scene", qos: .userInitiated)
+    nonisolated var unownedExecutor: UnownedSerialExecutor { queue.asUnownedSerialExecutor() }
+    private let jobs = DispatchQueue(label: "com.taucad.revzero.scene.jobs", qos: .userInitiated)
+
+    /// The viewer and the room draw what this one shows. A picture for an agent has a camera of its own.
+    private static let surface: UInt32 = 0
+
+    /// Only the newest is kept for whoever listens.
+    nonisolated let news: AsyncStream<SceneNews>
+    private let teller: AsyncStream<SceneNews>.Continuation
+    private let host: SceneHost
+    private let device: any MTLDevice
+    private var asks = 0
+    private var isShown = false
+    private var meshes: [UInt64: GPUMesh] = [:]
+    private var pictures: [UInt64: GPUPicture] = [:]
+    private var texts: [String: String] = [:]
+    private var last: ModelScene?
+    /// What the scene knows each agent by that has changed something since it was opened.
+    private var agents: [String: String] = [:]
+    private var cameras = SceneKeeper.surface
+    /// The cameras that pictures are taken with.
+    private var stills: Set<UInt32> = []
+    /// Those who wait for what a camera reads to be built.
+    private var waiting: [UInt32: CheckedContinuation<Void, Never>] = [:]
+    /// Those who wait for a file. They look again after each job.
+    private var exporting: [CheckedContinuation<Void, Never>] = []
+    private var hasLeft = false
+    /// How long the jobs of the model that is being made took so far.
+    private var worked = Duration.zero
+
+    /// Reads the scene in a project's folder, or starts one from its plain files.
+    @concurrent
+    static func open(_ project: Project, files: [ProjectFile], in folder: URL, device: any MTLDevice) async throws -> SceneKeeper {
+        try SceneKeeper(project, files: files, in: folder, device: device)
+    }
+
+    private init(_ project: Project, files: [ProjectFile], in folder: URL, device: any MTLDevice) throws {
+        var chance = SystemRandomNumberGenerator()
+        host = try SceneHost.open(
+            folder: folder.path(percentEncoded: false), geometry: EngineHost.folder()?.path(percentEncoded: false),
+            cacheBytes: EngineHost.cacheBytes(besideScene: false), project: project.id.uuidString,
+            seed: Data((0..<32).map { _ in UInt8.random(in: .min ... .max, using: &chance) }),
+            plainFiles: SceneChange(
+                files: files, start: project.start, values: project.overrides.map { SceneValue(name: $0.key, literal: $0.value) }, items: []
+            )
+        )
+        host.setTitle(title: project.name)
+        self.device = device
+        (news, teller) = AsyncStream.makeStream(bufferingPolicy: .bufferingNewest(1))
+    }
+
+    deinit { teller.finish() }
+
+    // MARK: - The model
+
+    func ask(_ ask: SceneAsk, in view: String) throws -> SceneAnswer {
+        // Also when it could not be kept: whoever waits for this one waits no longer.
+        asks += 1
+        defer { goOn() }
+        return switch ask {
+        case .change(let change): try host.change(view: view, change: change)
+        case .write(let change, let version, let reads, let author): try host.propose(by: agent(for: author), view: view, version: version, read: reads, change: change)
+        case .hold(let things): try host.hold(view: view, things: things)
+        case .drag(let change): try host.drag(view: view, change: change)
+        case .lift: try host.lift(view: view)
+        case .undo(let version): try host.undo(view: view, at: version)
+        case .redo(let version): try host.redo(view: view, at: version)
+        case .propose(let proposal, let author): try land(proposal, in: view, by: author)
+        case .restore(let version): try host.restore(by: nil, view: view, to: version, seen: nil)
+        case .takeBack(let version, let seen, let author): try host.restore(by: agent(for: author), view: view, to: version, seen: seen)
+        case .look(let version): try host.look(version: version)
+        case .fork(let name, let version, let author): try host.fork(by: author.map(agent(for:)), view: view, name: name, at: version)
+        case .show: try host.show(view: view)
+        case .close(let author): try host.close(by: author.map(agent(for:)), view: view)
+        case .adopt(let regardless, let author): try host.adopt(by: author.map(agent(for:)), view: view, regardless: regardless)
+        }
+    }
+
+    private func agent(for author: SceneAuthor) throws -> SceneAgent {
+        let agent = try agents[author.name] ?? host.admit(name: author.name)
+        if agents.updateValue(agent, forKey: author.name) == nil {
+            // What it may do is asked before a tool of its runs, so the scene itself holds it to nothing less.
+            // The assistant also starts ideas, uses them and puts them away, the person's too, when it is asked to.
+            for right in author.name == SceneAuthor.assistant ? [SceneRight.write, .fork, .close] : [.write] {
+                _ = try host.grant(agent: agent, right: right, view: nil)
+            }
+        }
+        return SceneAgent(agent: agent, request: SceneAuthor.token(of: author.request))
+    }
+
+    /// Its first thing goes by the project's name.
+    func call(_ name: String) { host.setTitle(title: name) }
+
+    func past() -> ScenePast { ScenePast(views: host.views(), steps: host.steps(view: host.page().view), canGoBack: host.canGoBack()) }
+
+    /// The model as it is on the screen.
+    func plain() -> ScenePlain { plain(host.page()) }
+
+    /// A view as it is recorded, without what the person's hand holds. That is what agents are shown.
+    func recorded(_ view: String) -> ScenePlain? { host.pageIn(view: view).map(plain) }
+
+    /// The main one as it is recorded, whatever is on the screen.
+    func main() -> ScenePlain? { host.views().first { $0.view == $0.from }.flatMap { host.pageIn(view: $0.view) }.map(plain) }
+
+    /// The model to write into the project's plain files. When that is done, say so with `copied`.
+    func copy() throws -> ScenePlain { plain(try host.copy()) }
+
+    func copied(_ version: String) throws { try host.copied(version: version) }
+
+    func content(_ name: String) -> Data? { host.content(content: name) }
+
+    /// Whether some of the project's history could not be read when it was opened.
+    func hasLost() -> Bool { host.hasLost() }
+
+    private func plain(_ page: ScenePage) -> ScenePlain {
+        var texts: [String: String] = [:], files: [String: String] = [:], others: [String: String] = [:], unread: Set<String> = []
+        for file in page.files {
+            guard Self.isText(file.path, startingIn: page.start) else {
+                others[file.path] = file.content
+                continue
+            }
+            let text = self.texts[file.content] ?? host.content(content: file.content).flatMap { String(data: $0, encoding: .utf8) }
+            texts[file.content] = text
+            files[file.path] = text
+            if text == nil { unread.insert(file.path) }
+        }
+        self.texts = texts
+        let viewed = host.views().first { $0.view == page.view }
+        return ScenePlain(
+            view: page.view, name: viewed?.name, isFixed: page.isLook || viewed?.end != nil, isLook: page.isLook, version: page.version,
+            files: files, others: others, unread: unread, start: page.start, overrides: Dictionary(page.values.map { ($0.name, $0.literal) }) { first, _ in first },
+            items: Self.sorted(page.items), canUndo: page.canUndo, canRedo: page.canRedo
+        )
+    }
+
+    /// Whether a file is the text of a model. Anything else is for the engine to read.
+    nonisolated static func isText(_ path: String, startingIn start: String) -> Bool { modelPath(path: path) == path || path == start }
+
+    /// The first is the project's own model. The others come in no order that says anything, so they go by their names.
+    private static func sorted(_ items: [SceneItem]) -> [SceneItem] {
+        func name(_ item: SceneItem) -> String { item.name ?? item.model }
+        return items.prefix(1) + items.dropFirst().sorted { one, other in
+            let order = name(one).localizedStandardCompare(name(other))
+            return order == .orderedSame ? one.item < other.item : order == .orderedAscending
+        }
+    }
+
+    // MARK: - Placing
+
+    /// Build a thing where nobody sees it, and find where it can stand. What is found has to be asked
+    /// for with `SceneAsk.propose`: until then its shape is kept.
+    func find(_ placing: ScenePlacing, in view: String) async -> SceneSearch {
+        guard let page = host.pageIn(view: view) else { return .impossible }
+        var change = SceneChange(files: [], start: nil, values: [], items: [])
+        let item: String, former: [SceneTrait]
+        switch placing.thing {
+        case .there(let there):
+            item = there
+            former = [.place(rows: page.items.first { $0.item == there }?.place)]
+        case .new(let name, let path, let text):
+            item = host.newItem()
+            former = [.there(is: false)]
+            if let text {
+                let there = plain(page).files[path]
+                guard there == nil || there == text else { return .taken }
+                if there == nil { change.files = [ProjectFile(path: path, bytes: Data(text.utf8))] }
+            }
+            change.items = [
+                SceneItemChange(item: item, change: .there(is: true)), SceneItemChange(item: item, change: .model(path: path)),
+                SceneItemChange(item: item, change: .name(name: name)),
+            ]
+        }
+        cameras += 1
+        let camera = cameras
+        guard host.openCamera(name: camera, version: page.version, laid: change) else { return .impossible }
+        goOn()
+        if host.landmarks(name: camera) == nil { await withCheckedContinuation { waiting[camera] = $0 } }
+        let spot = host.spot(name: camera, item: item, beside: placing.beside, side: placing.side, gap: placing.gap)
+        guard case .here(let rows, let read, let unseen) = spot else {
+            drop(camera)
+            return .nowhere(spot)
+        }
+        change.items.append(SceneItemChange(item: item, change: .place(rows: rows)))
+        let landmark = host.landmarks(name: camera)?.first { $0.item == item }
+        let size = landmark?.solid.map { zip($0.min, $0.max).map { $1 - $0 } } ?? []
+        return .found(
+            SceneProposal(camera: camera, version: page.version, read: read, change: change, item: item, former: former, size: size, wrong: landmark?.wrong ?? [], unseen: unseen)
+        )
+    }
+
+    /// Its shape is in the store until this is answered, so the thing is there at once in its place.
+    private func land(_ proposal: SceneProposal, in view: String, by author: SceneAuthor?) throws -> SceneAnswer {
+        defer { host.closeCamera(name: proposal.camera) }
+        return try host.propose(
+            by: author.map(agent(for:)), view: view, version: proposal.version, read: proposal.read, change: proposal.change
+        )
+    }
+
+    /// Nobody wants it any more.
+    func drop(_ proposal: SceneProposal) { drop(proposal.camera) }
+
+    private func drop(_ camera: UInt32) {
+        stills.remove(camera)
+        host.closeCamera(name: camera)
+        goOn()
+    }
+
+    /// Whoever waits for a camera whose shapes are all there.
+    private func wake() {
+        for camera in waiting.keys.filter(isReady) { waiting.removeValue(forKey: camera)?.resume() }
+        for continuation in exporting { continuation.resume() }
+        exporting = []
+    }
+
+    private func isReady(_ camera: UInt32) -> Bool {
+        stills.contains(camera) ? host.draw(name: camera).settled : host.landmarks(name: camera) != nil
+    }
+
+    // MARK: - Pictures
+
+    /// One version as it is recorded, whatever happens to the scene meanwhile. `nil` when there is no such version.
+    func still(of version: String) async -> SceneStill? {
+        cameras += 1
+        let camera = cameras
+        guard host.openPicture(name: camera, version: version) else { return nil }
+        stills.insert(camera)
+        defer { drop(camera) }
+        goOn()
+        if !isReady(camera) { await withCheckedContinuation { waiting[camera] = $0 } }
+        let drawing = fitted(camera)
+        guard drawing.now.settled else { return nil }
+        let scene = drawing.now.build.map { build in
+            ModelScene(build: build, meshes: meshes.filter { drawing.keys.contains($0.key) }, pictures: finishes(of: build))
+        }
+        return SceneStill(scene: scene, missing: drawing.now.troubles)
+    }
+
+    /// Everything on the screen as one file. It is an error when any of it would be missing.
+    func export(_ format: ExportFormat) async throws -> Data {
+        let name = host.export(format: format)
+        goOn()
+        while !hasLeft {
+            if let file = try host.takeExport(name: name) { return file }
+            await withCheckedContinuation { exporting.append($0) }
+        }
+        throw CancellationError()
+    }
+
+    // MARK: - Drawing
+
+    /// Begin to draw the model, and keep doing so.
+    func show() {
+        guard !isShown else { return }
+        isShown = true
+        host.openSurface(name: Self.surface)
+        goOn()
+    }
+
+    private func goOn() {
+        startJob()
+        wake()
+        guard isShown else { return }
+        tell()
+        // Going back to an older shape, or letting go of one, can begin work.
+        startJob()
+    }
+
+    private func startJob() {
+        guard let job = host.nextJob() else { return }
+        jobs.async { [weak self] in
+            let took = ContinuousClock().measure { job.run() }
+            Task { await self?.finished(job, in: took) }
+        }
+    }
+
+    private func finished(_ job: SceneJob, in took: Duration) {
+        worked += took
+        host.finish(job: job)
+        goOn()
+    }
+
+    private func tell() {
+        let drawing = fitted(Self.surface)
+        let now = drawing.now
+        if let build = now.build {
+            pictures = finishes(of: build)
+            if last.map({ !Self.looksSame($0.build, build) }) ?? true {
+                var next = ModelScene(build: build, meshes: meshes.filter { drawing.keys.contains($0.key) }, pictures: pictures)
+                next.build.milliseconds = worked / .milliseconds(1)
+                next.handover = Handover(last.map { Arrival(of: next, after: $0, device: device) })
+                last = next
+            }
+        } else if let shown = last, !shown.build.instances.isEmpty {
+            // The last thing that had a shape was taken away.
+            last = ModelScene(build: .nothing, meshes: [:], pictures: [:])
+        }
+        // A picture holds what it draws by itself, so an older one never misses a mesh that goes.
+        host.shows(name: Self.surface, turn: now.turn)
+        if now.settled { worked = .zero }
+        teller.yield(SceneNews(asks: asks, scene: last, failure: now.troubles.first, isSettled: now.settled))
+    }
+
+    /// A picture that cannot be read leaves the part in its plain colour.
+    private func finishes(of build: Build) -> [UInt64: GPUPicture] {
+        build.pictures.reduce(into: [:]) { kept, picture in
+            kept[picture.key] = pictures[picture.key] ?? host.picture(path: picture.path).flatMap { GPUPicture($0, device: device) }
+        }
+    }
+
+    /// What to draw. Each time there is no room, the surface goes back to a smaller or an older shape, or to none.
+    private func fitted(_ surface: UInt32) -> (now: SceneDrawing, keys: Set<UInt64>) {
+        while true {
+            let drawing = fetched(surface)
+            if drawing.refused.isEmpty { return (drawing.now, drawing.keys) }
+            host.didNotFit(meshes: drawing.refused)
+        }
+    }
+
+    /// What to draw, with every mesh of it that the GPU has room for.
+    private func fetched(_ surface: UInt32) -> (now: SceneDrawing, keys: Set<UInt64>, refused: [UInt64]) {
+        let now = host.draw(name: surface)
+        for key in host.takeGone() { meshes[key] = nil }
+        let keys = Set((now.build?.instances ?? []).map(\.meshKey))
+        var refused: [UInt64] = []
+        for key in keys where meshes[key] == nil {
+            guard let mesh = host.takeMesh(key: key) else { continue }
+            meshes[key] = GPUMesh(mesh, device: device)
+            if meshes[key] == nil { refused.append(key) }
+        }
+        return (now, keys, refused)
+    }
+
+    /// How a model was made says nothing about how it looks.
+    private static func looksSame(_ one: Build, _ other: Build) -> Bool {
+        var other = other
+        (other.milliseconds, other.rebuiltParts, other.reusedParts) = (one.milliseconds, one.rebuiltParts, one.reusedParts)
+        return one == other
+    }
+
+    // MARK: - Keeping
+
+    /// Put finished geometry on disk, a piece at a time, so a change never waits for more than one.
+    func save() async {
+        while !Task.isCancelled, host.saveNext() { await Task.yield() }
+    }
+
+    /// Delete the geometry used longest ago once there is more than the disk can spare.
+    func tidy() {
+        guard let free = EngineHost.free else { return }
+        host.tidy(free: free)
+    }
+
+    /// Give back everything except what is on screen.
+    func releaseMemory() { host.saveMemory() }
+
+    /// End the running job and refuse later ones. It does not wait its turn.
+    nonisolated func stop() { host.stop() }
+
+    /// Nobody listens any more.
+    func leave() {
+        hasLeft = true
+        teller.finish()
+        for continuation in waiting.values { continuation.resume() }
+        for continuation in exporting { continuation.resume() }
+        (waiting, exporting) = ([:], [])
+    }
+}
+
+nonisolated extension SceneChange {
+    /// Things to say of one item, and nothing else.
+    static func of(_ item: String, _ traits: [SceneTrait]) -> SceneChange {
+        SceneChange(files: [], start: nil, values: [], items: traits.map { SceneItemChange(item: item, change: $0) })
+    }
+}
+
+private extension Build {
+    nonisolated static let nothing = Build(
+        instances: [], parts: [], handles: [], pictures: [], bounds: nil, triangleCount: 0, warnings: [], degradations: [], echoes: [],
+        rebuiltParts: 0, reusedParts: 0, plannedFiles: 0, readFiles: [], milliseconds: 0
+    )
+}

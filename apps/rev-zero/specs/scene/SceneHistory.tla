@@ -192,8 +192,10 @@ Common(d, extra) ==
 
 \* The newest event on a device's screen, or 0.
 Newest(d) == Best(mat[d].of)
-\* A change of request `q` joins the step of the newest event when that is a change of `q` made here.
-Joins(d, q) == LET n == Newest(d) IN n # 0 /\ IsChange(n) /\ ev[n].by = d /\ ev[n].req = q
+\* A change of request `q` joins the step of the newest event when that is a change of `q` made here, and every other
+\* event on the screen came before it. What another device made beside it ends the step.
+Joins(d, q) == LET n == Newest(d)
+               IN n # 0 /\ IsChange(n) /\ ev[n].by = d /\ ev[n].req = q /\ (Steps # "newest" => Heads(mat[d].of) = {n})
 Unused(d) == [dev |-> d, n |-> IF Steps = "counter" THEN ctr[d] + 1 ELSE NewId]
 \* What the device writes on a change of request `q`. `gest` is the true step, for the properties.
 Named(d, q) ==
@@ -405,6 +407,11 @@ UnanimousIntent ==
 \* Changes that carry one step's name were made in one step.
 StepsAreGestures ==
   \A a, b \in Ids : IsChange(a) /\ IsChange(b) /\ SameStep(a, b) => ev[a].gest = ev[b].gest
+
+\* Nothing but a step's own changes follows one change of it and is followed by another.
+StepsAreWhole ==
+  \A x, z \in Ids : IsChange(x) /\ IsChange(z) /\ SameStep(x, z) =>
+    \A y \in Ids : x \in ev[y].anc /\ y \in ev[z].anc => SameStep(x, y)
 
 \* An event follows only what its author had on screen.
 FollowsOnlyShown == \A e \in Ids : ev[e].anc \subseteq ev[e].saw

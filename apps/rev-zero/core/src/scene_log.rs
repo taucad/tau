@@ -27,6 +27,8 @@ type SceneEvent = Event<Register, Value>;
 type SceneRecord = Record<Register, Value>;
 
 const MAGIC: &[u8; 8] = b"rev0log1";
+/// What a log begins with, whatever its version. The last byte says which.
+const LOG: &[u8] = MAGIC.split_at(7).0;
 /// In front of every record: its length and its digest.
 const HEADER: usize = 4 + 32;
 
@@ -85,6 +87,11 @@ fn unframed(bytes: &[u8]) -> Option<(&[u8], &[u8])> {
     let (digest, rest) = rest.split_first_chunk::<32>()?;
     let (inside, rest) = rest.split_at_checked(usize::try_from(u32::from_be_bytes(*length)).ok()?)?;
     (Sha256::digest(inside)[..] == digest[..]).then_some((inside, rest))
+}
+
+/// Whether a whole record is somewhere behind the first byte. Half a record has none, so then more than that was lost.
+fn holds_more(bytes: &[u8]) -> bool {
+    (1..bytes.len()).any(|at| unframed(&bytes[at..]).is_some_and(|(inside, _)| !inside.is_empty()))
 }
 
 /// Writes a file beside its place and renames it into it, so it is there whole or not at all.
@@ -298,10 +305,31 @@ pub struct Reply {
     pub touched: Vec<Register>,
 }
 
+/// What the plain files of a project were written from.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Copied {
+    /// The version that they were last written from in full, and what they held then. `None` when they never were.
+    pub done: Option<(Version, Vec<(Register, Value)>)>,
+    /// The versions that they were being written from since then, when that was not finished.
+    pub begun: Vec<Version>,
+}
+
+/// What the disk had no room for when the project was opened. It is written before anything else is.
+#[derive(Default)]
+struct Owed {
+    /// The end that the log could not be read past.
+    cut: Vec<u8>,
+    contents: Vec<Address>,
+    frames: Vec<u8>,
+    /// What the plain files hold.
+    copied: Option<Copied>,
+}
+
 /// A project's scene. There is one for a project at a time, and it answers one ask after the other.
 pub struct SceneLog {
     folder: PathBuf,
-    log: File,
+    /// `None` while the disk has no room to begin one.
+    log: Option<File>,
     /// Where the last whole record ends.
     end: u64,
     /// Whether something may be behind `end`, because a record could not be written.
@@ -313,19 +341,34 @@ pub struct SceneLog {
     actors: HashMap<Actor, String>,
     /// Contents that the draft names and no record does, by their addresses.
     texts: HashMap<Address, Vec<u8>>,
+    owed: Owed,
+    /// Whether records that were answered for could not be read when the project was opened.
+    lost: bool,
+    /// The hand has lifted, and what it did could not be recorded yet.
+    lifted: bool,
 }
 
 impl SceneLog {
-    /// Opens the scene in a folder, or starts one there. `fresh` is the name of a step, for a draft that the app left
-    /// behind when it was stopped.
-    pub fn open(folder: PathBuf, fresh: Step) -> Result<SceneLog, SceneError> {
-        fs::create_dir_all(folder.join("contents")).map_err(SceneError::Unreadable)?;
+    /// Opens the scene in a folder, or starts one there. What the person had under their hand when the app was stopped is
+    /// taken up by [`SceneLog::sit_down`], which is asked for once.
+    pub fn open(folder: PathBuf) -> Result<SceneLog, SceneError> {
         let path = folder.join("log");
-        if !path.try_exists().map_err(SceneError::Unreadable)? {
-            put(&path, MAGIC, true).map_err(SceneError::NotRecorded)?;
-        }
-        let bytes = fs::read(&path).map_err(SceneError::Unreadable)?;
-        let Some((MAGIC, mut rest)) = bytes.split_first_chunk::<8>() else { return Err(SceneError::Unknown) };
+        let bytes = match fs::read(&path) {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+            read => read.map_err(SceneError::Unreadable)?,
+        };
+        let mut rest = match bytes.split_first_chunk::<8>() {
+            // A later version of the app wrote it. Any other beginning than ours is damage, and the records say so themselves.
+            Some((magic, rest)) if magic != MAGIC && magic.starts_with(LOG) && magic[7].is_ascii_digit() => {
+                if unframed(rest).and_then(|(first, _)| read_all::<Entered>(first)).is_none() {
+                    return Err(SceneError::Unknown);
+                }
+                // The records are ours, so it is the mark that is damaged.
+                rest
+            }
+            Some((_, rest)) => rest,
+            None => &bytes,
+        };
         let (mut events, mut state) = (Events::default(), SceneState::default());
         let (mut views, mut actors) = (HashMap::new(), HashMap::new());
         while let Some((entered, behind)) = unframed(rest) {
@@ -348,37 +391,47 @@ impl SceneLog {
                 views.insert(started.name, name);
             }
         }
-        let end = (bytes.len() - rest.len()) as u64;
-        if !rest.is_empty() {
-            // Most often half a record that the app was stopped in. It is kept, in case it is more than that.
-            put(&folder.join(format!("cut-{end}")), rest, true).map_err(SceneError::NotRecorded)?;
-        }
-        let log = File::options().write(true).open(&path).map_err(SceneError::Unreadable)?;
-        let torn = !rest.is_empty();
-        let mut scene = SceneLog { folder, log, end, torn, events, state, views, actors, texts: HashMap::new() };
-        scene.mend().map_err(SceneError::NotRecorded)?;
-        scene.sit_down(fresh)?;
+        // Most often half a record that the app was stopped in. It is kept, in case it is more than that.
+        let owed = Owed { cut: rest.to_vec(), ..Owed::default() };
+        let (end, torn, lost) = ((bytes.len() - rest.len()) as u64, !rest.is_empty(), holds_more(rest));
+        let texts = HashMap::new();
+        let mut scene =
+            SceneLog { folder, log: None, end, torn, events, state, views, actors, texts, owed, lost, lifted: false };
+        // The project opens on a full disk as well. The next record tries all of this again before anything else.
+        let _ = scene.mend();
         Ok(scene)
     }
 
     /// Takes up what the person was doing when the app was stopped: the view in front, and the draft as one change.
-    fn sit_down(&mut self, fresh: Step) -> Result<(), SceneError> {
+    /// `fresh` is the name of a step for it.
+    pub fn sit_down(&mut self, fresh: Step) -> Result<(), SceneError> {
         let saved = fs::read(self.folder.join("sitting")).ok();
         let sitting = saved.as_deref().and_then(unframed).and_then(|(sitting, _)| read_all::<Sitting>(sitting));
         let Some(Sitting { front, draft, texts }) = sitting else { return Ok(()) };
         if find_view(&self.state.views, front).is_some() {
             self.state.front = front;
         }
-        let Some(draft) = draft.filter(|draft| keeps_draft(&self.state, &self.events, draft)) else { return Ok(()) };
+        let was_there = draft.is_some();
+        let Some(draft) = draft.filter(|draft| keeps_draft(&self.state, &self.events, draft)) else {
+            if was_there {
+                // Otherwise it would be judged again at the next start, when its registers can read as they did.
+                self.save_sitting();
+            }
+            return Ok(());
+        };
         let who = Who { actor: Actor::PERSON, request: draft.request, task: None };
         let view = draft.view;
         self.state.draft = Some(draft);
-        self.texts = texts.into_iter().map(|bytes| (address_of(&bytes), bytes)).collect();
-        match self.ask(who, Ask::Lift { view }, Vec::new(), None, Fresh { draft: fresh, step: fresh, view: View::MAIN }) {
-            // The project opens on a full disk as well. The draft stays, and whatever the person does next records it.
-            Err(SceneError::NotRecorded(_)) => Ok(()),
-            done => done.map(|_| ()),
-        }
+        self.texts.extend(texts.into_iter().map(|bytes| (address_of(&bytes), bytes)));
+        // The project opens on a full disk as well. Then the change is written before the next record, and until it is the
+        // draft stays on the disk as it was saved.
+        let fresh = Fresh { draft: fresh, step: fresh, view: View::MAIN };
+        self.answer(who, Ask::Lift { view }, Vec::new(), None, fresh, true).map(|_| ())
+    }
+
+    /// Whether the history had more in it than could be read. What the project's plain files have of it is not lost.
+    pub fn has_lost(&self) -> bool {
+        self.lost
     }
 
     pub fn state(&self) -> &SceneState {
@@ -456,6 +509,11 @@ impl SceneLog {
         Contents { folder: self.folder.clone(), texts: Arc::new(self.texts.clone()) }
     }
 
+    /// Whether the disk has the bytes that an address names.
+    fn is_kept(&self, address: Address) -> bool {
+        read_content(&self.folder, &HashMap::new(), address).is_some()
+    }
+
     fn content_path(&self, address: Address) -> PathBuf {
         content_path(&self.folder, address)
     }
@@ -471,24 +529,58 @@ impl SceneLog {
         find_view(&self.state.views, view).is_some_and(|shown| !redo_plan(&self.events, shown.newest).is_empty())
     }
 
-    /// What the plain files of the project held when they were last written from the scene, with the version that they
-    /// were written from, or `None` when that is not known or was not finished.
-    pub fn copied(&self) -> Option<(Version, Vec<(Register, Value)>)> {
+    /// What the plain files of the project were last written from, or `None` when that is not known.
+    pub fn copied(&self) -> Option<Copied> {
         let saved = fs::read(self.folder.join("copy")).ok()?;
-        read_all(unframed(&saved)?.0)
+        let (done, begun) = read_all(unframed(&saved)?.0)?;
+        Some(Copied { done, begun })
     }
 
-    /// Say that the plain files are about to be written, with `None`, or that they now hold this.
-    pub fn set_copied(&self, copied: Option<&(Version, Vec<(Register, Value)>)>) -> Result<(), SceneError> {
-        let path = self.folder.join("copy");
-        let done = match copied {
-            Some(copied) => framed(&bytes_of(copied)).and_then(|frame| put(&path, &frame, true)),
-            None => match fs::remove_file(&path) {
-                Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error),
-                _ => File::open(&self.folder).and_then(|folder| folder.sync_all()),
-            },
-        };
-        done.map_err(SceneError::NotRecorded)
+    /// Say that the plain files are about to be written from a version.
+    pub fn begin_copy(&mut self, version: Version) -> Result<(), SceneError> {
+        let mut copied = self.copied().unwrap_or_default();
+        if !copied.begun.contains(&version) {
+            copied.begun.push(version);
+        }
+        self.set_copied(copied)
+    }
+
+    /// Say what the plain files hold now, and which version that is. One that was begun after it can still be under way.
+    pub fn end_copy(&mut self, version: Version, held: Vec<(Register, Value)>) -> Result<(), SceneError> {
+        let mut begun = self.copied().unwrap_or_default().begun;
+        begun.drain(..begun.iter().position(|there| *there == version).map_or(begun.len(), |place| place + 1));
+        self.set_copied(Copied { done: Some((version, held)), begun })
+    }
+
+    /// Says what the plain files hold, now or before the next record is written.
+    pub fn owe_copied(&mut self, copied: Copied) {
+        if self.set_copied(copied.clone()).is_err() {
+            self.owed.copied = Some(copied);
+        }
+    }
+
+    pub fn set_copied(&mut self, copied: Copied) -> Result<(), SceneError> {
+        if !self.owed.frames.is_empty() {
+            // It would name a version that the log does not have.
+            self.write(Vec::new()).map_err(SceneError::NotRecorded)?;
+        }
+        self.owed.copied = None;
+        self.put_copied(copied).map_err(SceneError::NotRecorded)
+    }
+
+    fn put_copied(&self, copied: Copied) -> std::io::Result<()> {
+        put(&self.folder.join("copy"), &framed(&bytes_of(&(copied.done, copied.begun)))?, true)?;
+        // The name has to be on disk before the files that it speaks of.
+        File::open(&self.folder)?.sync_all()
+    }
+
+    /// Puts back a content that the scene names and does not have, or has damaged.
+    pub fn mend_content(&self, bytes: &[u8]) {
+        let address = address_of(bytes);
+        if self.content(address).is_none() {
+            // Without room for it the plain file has it still, and the next opening tries again.
+            let _ = put(&self.content_path(address), bytes, true);
+        }
     }
 
     /// Answers one ask. `contents` are the files and pictures that its values name and the scene may not have yet, and
@@ -502,6 +594,40 @@ impl SceneLog {
         contents: Vec<Vec<u8>>,
         name: Option<String>,
         fresh: Fresh,
+    ) -> Result<Reply, SceneError> {
+        let is_lift = matches!(ask, Ask::Lift { .. });
+        if let Some(draft) = self.state.draft.as_ref().filter(|_| self.lifted && !is_lift) {
+            // No hand is on it any more. So nobody waits for it, and it is not in the way of the next one.
+            let (view, who) = (draft.view, Who { actor: Actor::PERSON, request: draft.request, task: None });
+            let done = self.answer(who, Ask::Lift { view }, Vec::new(), None, fresh, false);
+            // An agent can be stopped on a full disk as well: the table of rights is not on it.
+            if !matches!(ask, Ask::Allow(_) | Ask::End(_)) {
+                done?;
+            }
+        }
+        self.answer(who, ask, contents, name, fresh, false)
+    }
+
+    /// Takes in what the plain files hold. Without room on the disk it is recorded with the next ask, and until then the
+    /// plain files have it.
+    pub fn take_in(
+        &mut self,
+        who: Who,
+        ask: Ask<Register, Value>,
+        contents: Vec<Vec<u8>>,
+        fresh: Fresh,
+    ) -> Result<Reply, SceneError> {
+        self.answer(who, ask, contents, None, fresh, true)
+    }
+
+    fn answer(
+        &mut self,
+        who: Who,
+        ask: Ask<Register, Value>,
+        contents: Vec<Vec<u8>>,
+        name: Option<String>,
+        fresh: Fresh,
+        can_wait: bool,
     ) -> Result<Reply, SceneError> {
         let sound = match &ask {
             Ask::Propose { writes, .. } => writes.iter().all(|(register, value)| register.takes(value.as_ref())),
@@ -525,7 +651,7 @@ impl SceneLog {
         }
         let drafted = state.draft.iter().flat_map(|draft| &draft.now);
         let drafted: Vec<Address> = drafted.filter_map(|(_, value)| contents_of(value.as_ref())).collect();
-        let there = |address: &Address| brought.contains_key(address) || self.content_path(*address).exists();
+        let there = |address: &Address| brought.contains_key(address) || self.is_kept(*address);
         if !lasting.iter().chain(&drafted).all(there) {
             // A value that names what nobody has.
             return Ok(Reply { answer: Answer::Refused(Refusal::Malformed), touched });
@@ -534,7 +660,19 @@ impl SceneLog {
         if !record.is_empty() {
             let name = name.filter(|_| record.started.is_some());
             let entered = Entered::Record { record, name };
-            self.keep(&lasting, &brought).and_then(|()| self.append(&entered)).map_err(SceneError::NotRecorded)?;
+            match self.keep(&lasting, &brought).and_then(|()| self.append(&entered)) {
+                Err(_) if can_wait => {
+                    self.owed.frames.extend(framed(&bytes_of(&entered)).map_err(SceneError::NotRecorded)?);
+                    self.owed.contents.extend(lasting.iter().filter(|address| brought.contains_key(address)));
+                }
+                Ok(()) => {}
+                Err(error) => {
+                // Whatever records the draft comes when the hand has lifted, and the hand does not come back.
+                let named = |draft: &Option<Draft<Register, Value>>| draft.as_ref().map(|draft| draft.request);
+                self.lifted |= self.state.draft.is_some() && named(&state.draft) != named(&self.state.draft);
+                    return Err(SceneError::NotRecorded(error));
+                }
+            }
             if let Entered::Record { record, name } = entered {
                 if let Some((started, name)) = record.started.zip(name) {
                     self.views.insert(started.name, name);
@@ -544,11 +682,15 @@ impl SceneLog {
                 }
             }
         }
-        brought.retain(|address, _| drafted.contains(address) && !self.content_path(*address).exists());
+        brought.retain(|address, _| {
+            self.owed.contents.contains(address) || drafted.contains(address) && !self.is_kept(*address)
+        });
         self.texts = brought;
         let moved = state.front != self.state.front || state.draft != self.state.draft;
         self.state = state;
-        if moved {
+        self.lifted &= self.state.draft.is_some();
+        // While a change waits for room the draft that it was may be all that the disk has of it.
+        if moved && self.owed.frames.is_empty() {
             self.save_sitting();
         }
         Ok(Reply { answer, touched })
@@ -558,9 +700,11 @@ impl SceneLog {
     fn keep(&self, named: &[Address], brought: &HashMap<Address, Vec<u8>>) -> std::io::Result<()> {
         let mut new = false;
         for address in named {
-            let path = self.content_path(*address);
-            if let Some(bytes) = brought.get(address).filter(|_| !path.exists()) {
-                put(&path, bytes, true)?;
+            // One that is there and damaged is written anew.
+            if !self.is_kept(*address) {
+                // A record never names what is nowhere.
+                let bytes = brought.get(address).ok_or(std::io::ErrorKind::NotFound)?;
+                put(&self.content_path(*address), bytes, true)?;
                 new = true;
             }
         }
@@ -568,29 +712,73 @@ impl SceneLog {
         if new { File::open(self.folder.join("contents"))?.sync_all() } else { Ok(()) }
     }
 
-    /// Cuts the log back to its last whole record.
-    fn mend(&mut self) -> std::io::Result<()> {
+    /// Makes the log what it is taken for: there, and with nothing behind its last whole record.
+    fn mend(&mut self) -> std::io::Result<&mut File> {
+        if self.log.is_none() {
+            fs::create_dir_all(self.folder.join("contents"))?;
+            let path = self.folder.join("log");
+            if self.end == 0 && self.owed.cut.is_empty() {
+                put(&path, MAGIC, true)?;
+                self.end = MAGIC.len() as u64;
+            }
+            self.log = Some(File::options().write(true).open(&path)?);
+        }
+        if !self.owed.cut.is_empty() {
+            // An end that was kept before is never written over.
+            let free = (0..).map(|count| self.folder.join(format!("cut-{}-{count}", self.end)));
+            let free = free.into_iter().find(|path| !path.exists());
+            put(&free.ok_or(std::io::ErrorKind::AlreadyExists)?, &self.owed.cut, true)?;
+            self.owed.cut = Vec::new();
+        }
+        let log = self.log.as_mut().ok_or(std::io::ErrorKind::NotFound)?;
         if self.torn {
-            self.log.set_len(self.end)?;
-            self.log.sync_all()?;
+            log.set_len(self.end)?;
+            if self.end == 0 {
+                // Not even its beginning was whole.
+                log.seek(SeekFrom::Start(0))?;
+                log.write_all(MAGIC)?;
+            }
+            log.sync_all()?;
+            self.end = self.end.max(MAGIC.len() as u64);
             self.torn = false;
         }
-        Ok(())
+        Ok(log)
     }
 
     fn append(&mut self, entered: &Entered) -> std::io::Result<()> {
-        let frame = framed(&bytes_of(entered))?;
+        self.write(framed(&bytes_of(entered))?)
+    }
+
+    /// Writes what is owed and then this.
+    fn write(&mut self, frame: Vec<u8>) -> std::io::Result<()> {
         // Nothing ever follows half a record.
         self.mend()?;
+        if let Some(copied) = self.owed.copied.clone().filter(|_| !frame.is_empty()) {
+            // The list goes between what it speaks of and what comes after it.
+            if !self.owed.frames.is_empty() {
+                self.write(Vec::new())?;
+            }
+            self.put_copied(copied)?;
+            self.owed.copied = None;
+        }
+        self.keep(&self.owed.contents, &self.texts)?;
+        // What was owed and this are one piece of writing, so there is no telling them apart when it fails.
+        let frames = [&self.owed.frames[..], &frame].concat();
+        let end = self.end;
         self.torn = true;
-        let written = self
-            .log
-            .seek(SeekFrom::Start(self.end))
-            .and_then(|_| self.log.write_all(&frame))
-            .and_then(|()| self.log.sync_data());
+        let written = self.log.as_mut().ok_or(std::io::ErrorKind::NotFound.into()).and_then(|log| {
+            log.seek(SeekFrom::Start(end))?;
+            log.write_all(&frames)?;
+            log.sync_data()
+        });
         if written.is_ok() {
-            self.end += frame.len() as u64;
+            self.end += frames.len() as u64;
             self.torn = false;
+            let owed = std::mem::take(&mut self.owed);
+            self.owed.copied = owed.copied;
+            if !owed.frames.is_empty() {
+                self.save_sitting();
+            }
         } else {
             // When this fails too, the next record tries it again before anything else.
             let _ = self.mend();
@@ -599,10 +787,14 @@ impl SceneLog {
     }
 
     /// Saved while a finger moves, so it does not wait for the disk. When it cannot be written, an app that is stopped
-    /// in the middle of a drag loses that drag, and nothing else.
+    /// in the middle of a drag loses that drag, and nothing else. An older one goes then, or a later start would take up a
+    /// draft that was recorded or given up long ago.
     fn save_sitting(&self) {
         let (front, draft) = (self.state.front, self.state.draft.clone());
         let sitting = Sitting { front, draft, texts: self.texts.values().cloned().collect() };
-        let _ = framed(&bytes_of(&sitting)).and_then(|frame| put(&self.folder.join("sitting"), &frame, false));
+        let path = self.folder.join("sitting");
+        if framed(&bytes_of(&sitting)).and_then(|frame| put(&path, &frame, false)).is_err() {
+            let _ = fs::remove_file(path);
+        }
     }
 }

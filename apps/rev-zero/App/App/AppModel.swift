@@ -1346,7 +1346,7 @@ final class AppModel {
             if isElsewhere { lines.append("They look at “\(document.idea ?? "Main")” at this moment. You work in “\(now?.idea ?? "Main")”, and what follows is about that one.") }
             if let idea = now == nil ? document.idea : now?.idea { lines.append("This is an idea of theirs, “\(idea)”, beside the main model. What you change is changed in the idea alone.") }
             if isComparing { lines.append("The main model and its open ideas stand side by side, and they can keep one of them.") }
-            if isInRoom { lines.append("The model stands in their room, seen through the camera.\(flags.contains(.debugging) ? " A slider over the picture sets how bright it is lit, which only they can move." : "")") }
+            if isInRoom { lines.append("The model stands in their room, seen through the camera.\(flags.contains(.debugging) ? " “Adjust brightness” in the menu at the top opens a slider for the light on it, which only they can move." : "")") }
             if !showsLines { lines.append("They have turned the lines on its edges off.") }
             if !showsGrid { lines.append("They have turned the grid under it off.") }
             lines.append(model?.summary(withSource: !isLeading) ?? "")

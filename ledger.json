@@ -1,19 +1,7 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-29T07:00:20.007Z",
+  "updatedAt": "2026-12-29T07:06:00.720Z",
   "ingested": [
-    {
-      "run": 49473548493,
-      "attempt": 1,
-      "event": "workflow_run",
-      "sha": "bbe3637bc4ba343ff4e6f57de89be391812301cc",
-      "at": "2026-12-15T07:00:29Z",
-      "conclusion": "failure",
-      "artifacts": 3,
-      "counted": 196,
-      "replayed": 0,
-      "rejected": 0
-    },
     {
       "run": 49481847259,
       "attempt": 1,
@@ -37,19 +25,6 @@
       "conclusion": "failure",
       "artifacts": 31,
       "counted": 9202,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 49482102383,
-      "attempt": 1,
-      "event": "push",
-      "lineage": "push:main",
-      "sha": "4466d7de83eee1ef8683a730fd59b10e4bab8690",
-      "at": "2026-12-15T07:00:47Z",
-      "conclusion": "success",
-      "artifacts": 1,
-      "counted": 1,
       "replayed": 0,
       "rejected": 0
     },
@@ -17139,6 +17114,32 @@
       "counted": 0,
       "replayed": 0,
       "rejected": 0
+    },
+    {
+      "run": 52468940104,
+      "attempt": 1,
+      "event": "merge_group",
+      "lineage": "pr-4283",
+      "sha": "bf970f603a7d1d4311998de5ecf219ff32817837",
+      "at": "2026-12-29T07:05:51Z",
+      "conclusion": "cancelled",
+      "artifacts": 1,
+      "counted": 16,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 52469660672,
+      "attempt": 1,
+      "event": "merge_group",
+      "lineage": "pr-4284",
+      "sha": "9246d0deda87fa10fc4e0b4164209ad4fea1c0ab",
+      "at": "2026-12-29T07:05:40Z",
+      "conclusion": "cancelled",
+      "artifacts": 0,
+      "counted": 0,
+      "replayed": 0,
+      "rejected": 0
     }
   ],
   "tasks": {
@@ -17320,14 +17321,14 @@
       }
     },
     "api-e2e:test:server-modes": {
-      "executions": 675,
-      "tests": 1350,
+      "executions": 676,
+      "tests": 1352,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-29T04:53:14Z",
+      "lastSeen": "2026-12-29T07:05:51Z",
       "targets": {
-        "test:server-modes linux-x64": 655
+        "test:server-modes linux-x64": 656
       }
     },
     "api-email:test": {
@@ -17474,14 +17475,14 @@
       }
     },
     "api:test:models": {
-      "executions": 662,
-      "tests": 3336,
+      "executions": 663,
+      "tests": 3350,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:23:35Z",
-      "lastSeen": "2026-12-29T04:53:14Z",
+      "lastSeen": "2026-12-29T07:05:51Z",
       "targets": {
-        "test:models linux-x64": 643
+        "test:models linux-x64": 644
       }
     },
     "apps-runtime-e2e:vitest": {
@@ -44796,16 +44797,6 @@
       "events": [],
       "openFailures": [
         {
-          "run": 49473548493,
-          "attempt": 1,
-          "at": "2026-12-15T07:00:29Z",
-          "variant": "win32-x64",
-          "sha": "bbe3637bc4ba343ff4e6f57de89be391812301cc",
-          "execution": 173,
-          "variantExecution": 173,
-          "error": "AssertionError: {\"type\":\"refused\",\"refusal\":{\"status\":\"sandbox-unavailable\",\"message\":\"the Windows shell sandbox is not set up for this Windows user (run setup for them)\"}}"
-        },
-        {
           "run": 49707767014,
           "attempt": 1,
           "at": "2026-12-16T03:30:01Z",
@@ -44861,16 +44852,6 @@
       },
       "events": [],
       "openFailures": [
-        {
-          "run": 49473548493,
-          "attempt": 1,
-          "at": "2026-12-15T07:00:29Z",
-          "variant": "win32-x64",
-          "sha": "bbe3637bc4ba343ff4e6f57de89be391812301cc",
-          "execution": 173,
-          "variantExecution": 173,
-          "error": "Error: the provider did not start the launch: {\"status\":\"sandbox-unavailable\",\"message\":\"the Windows shell sandbox is not set up for this Windows user (run setup for them)\"}"
-        },
         {
           "run": 51181282385,
           "attempt": 1,

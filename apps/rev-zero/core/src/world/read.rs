@@ -673,8 +673,8 @@ impl Reader<'_> {
             name: says.then(|| material.path().to_string()),
             density: density.or(row.map(|row| row.density)).unwrap_or(ASSUMED.density),
             friction: friction.or(row.map(|row| row.friction)).unwrap_or(ASSUMED.friction),
-            spin: read(names::SPIN_FRICTION)?,
-            roll: read(names::ROLL_FRICTION)?,
+            spin: read(names::SPIN_FRICTION)?.map(|length| length * self.units.metre),
+            roll: read(names::ROLL_FRICTION)?.map(|length| length * self.units.metre),
             bounce: bounce.or(row.map(|row| row.bounce)).unwrap_or(ASSUMED.bounce).min(1.0),
         })
     }

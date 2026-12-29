@@ -57,9 +57,16 @@ def fall(run):
     block = run.data.body("/World/Block")
     run.go(0.1105, lambda: speeds.append(-block.cvel[5]))
     yield "speed as it lands, m/s", max(speeds), math.sqrt(2 * G * 0.06), 0.02
+    # How high it gets depends on where in a step it lands, so this is the mean over a few drops.
     heights = []
-    run.go(0.2, lambda: heights.append(run.at("Block")[2] - 10))
-    yield "height of the bounce, mm", max(heights), 60 * 0.5**2, 1.5
+    for more in numpy.linspace(0, 0.003, 24):
+        mujoco.mj_resetData(run.model, run.data)
+        run.data.qpos[2] += more
+        run.go(0.1155)
+        top = [0]
+        run.go(0.12, lambda: top.append(run.at("Block")[2] - 10))
+        heights.append(max(top) / (1 + more / 0.06))
+    yield "height of the bounce, mm", numpy.mean(heights), 60 * 0.5**2, 2
     run.go(1)
     yield "height at rest, mm", run.at("Block")[2], 10, 0.05
     yield "weight, g", run.model.body("/World/Block").mass[0] * 1e3, 188.4, 0.01

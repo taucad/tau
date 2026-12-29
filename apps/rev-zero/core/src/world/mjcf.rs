@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use super::pose::{Pose, Vector, add, cross, length, less, times};
 use super::{
-    Body, BodyPoint, Drive, Form, Hold, Joint, Kind, Motion, Muscle, Pair, Pull, PullOn, Route, Shape, Guide, GuideKind, Surface, Tendon,
+    MILLIMETRE, Body, BodyPoint, Drive, Form, Hold, Joint, Kind, Motion, Muscle, Pair, Pull, PullOn, Route, Shape, Guide, GuideKind, Surface, Tendon,
     World,
 };
 
@@ -60,14 +60,31 @@ fn escaped(name: &str) -> String {
 /// How often a bounce is tried, from as many depths that the first step can end at.
 const TRIES: u32 = 16;
 
+/// The speed that a bounce is tuned for, in m/s: that of a fall from 115 mm. The surface gives way as far for any speed, so a
+/// slower one bounces a little higher and a faster one a little less.
+const USUAL: f64 = 1.5;
+
+/// How much of what a contact is off by is put right at this depth, in millimetres: MuJoCo's own curve between the two values
+/// of `solimp`.
+fn firmness(depth: f64) -> f64 {
+    let depth = depth.clamp(0.0, 1.0);
+    let share = if depth < 0.5 { 2.0 * depth * depth } else { 1.0 - 2.0 * (1.0 - depth) * (1.0 - depth) };
+    YIELDING + share * (HARD - YIELDING)
+}
+
 /// The share of the energy that a bounce keeps when each step takes `lost` of the speed. Speed is in depth to a step.
-fn kept(lost: f64) -> f64 {
+fn kept(lost: f64, step: f64) -> f64 {
+    let millimetres = USUAL * step / MILLIMETRE;
+    let weight = 9.81 * step / USUAL;
     let bounce = |start: u32| {
         let (mut depth, mut speed) = ((f64::from(start) + 0.5) / f64::from(TRIES), 1.0);
         // One that is over in time is over long before this.
         for _ in 0..100 {
-            // It pushes and never pulls, so a damped one lets go before it is all the way out.
-            speed -= (SWING * SWING * depth + lost * speed).max(0.0);
+            // It pushes and never pulls, so a damped one lets go before it is all the way out. What it does not put right is
+            // left to the weight.
+            let push = SWING * SWING * depth + lost * speed;
+            let firm = if push > 0.0 { firmness(depth * millimetres) } else { 0.0 };
+            speed += (1.0 - firm) * weight - firm * push / HARD;
             depth += speed;
             if depth <= 0.0 {
                 break;
@@ -85,7 +102,7 @@ fn contact(bounce: f64, step: f64) -> (f64, f64) {
     let (mut low, mut high) = (1e-3, 1.0);
     for _ in 0..30 {
         let middle = (low + high) / 2.0;
-        if kept(middle) > bounce * bounce { low = middle } else { high = middle }
+        if kept(middle, step) > bounce * bounce { low = middle } else { high = middle }
     }
     let time = 2.0 * step / (HARD * high);
     (time, step / (HARD * time * SWING))

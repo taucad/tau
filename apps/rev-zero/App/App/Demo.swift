@@ -214,6 +214,7 @@ enum Demo {
                 if view == "arm-broken" { try await breakOff(in: app) }
                 return print("demo ready: \(view) \(app.document?.summary(withSource: false) ?? "")") // lint: allow read by CI
             }
+            if view.hasPrefix("trial") { return try await DemoTrial.run(view, in: app) }
             if view.hasPrefix("device-models") { return try await showDeviceModels(in: app) }
             if view == "check" { return try await check(in: app) }
             if view == "offer" {
@@ -247,6 +248,10 @@ enum Demo {
                 try await app.open(example)
                 await app.document?.settled()
                 guard try await enterRoom(in: app) else { return }
+                if view == "room-bright" {
+                    Room.newest?.showsBrightness = true
+                    try await Task.sleep(for: .seconds(1))
+                }
                 if view == "room-left" {
                     _ = await app.go(to: .model)
                     try await Task.sleep(for: .seconds(2))

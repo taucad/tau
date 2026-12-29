@@ -1,32 +1,7 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-29T17:27:17.454Z",
+  "updatedAt": "2026-12-29T17:42:32.113Z",
   "ingested": [
-    {
-      "run": 49589076864,
-      "attempt": 1,
-      "event": "workflow_run",
-      "sha": "f7e04d371ce5218c17c07c97a9f5dc98b9ee3297",
-      "at": "2026-12-15T17:40:53Z",
-      "conclusion": "cancelled",
-      "artifacts": 3,
-      "counted": 238,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 49599277213,
-      "attempt": 1,
-      "event": "push",
-      "lineage": "push:main",
-      "sha": "9e4bba3d80ee6fc67ca628080749f74a316451f9",
-      "at": "2026-12-15T17:36:49Z",
-      "conclusion": "failure",
-      "artifacts": 31,
-      "counted": 9284,
-      "replayed": 0,
-      "rejected": 0
-    },
     {
       "run": 49600665701,
       "attempt": 1,
@@ -17277,6 +17252,19 @@
       "counted": 1895,
       "replayed": 0,
       "rejected": 0
+    },
+    {
+      "run": 52575587477,
+      "attempt": 1,
+      "event": "merge_group",
+      "lineage": "pr-4326",
+      "sha": "8525245c3f74a0bac3b2bc458ca2e1f9b154530d",
+      "at": "2026-12-29T17:42:12Z",
+      "conclusion": "success",
+      "artifacts": 0,
+      "counted": 0,
+      "replayed": 0,
+      "rejected": 0
     }
   ],
   "tasks": {
@@ -26752,19 +26740,6 @@
       "events": [],
       "openFailures": [
         {
-          "run": 49599277213,
-          "attempt": 1,
-          "at": "2026-12-15T17:36:49Z",
-          "hash": "16873019717026639828",
-          "variant": "linux-x64",
-          "sha": "9e4bba3d80ee6fc67ca628080749f74a316451f9",
-          "lineage": "push:main",
-          "execution": 58,
-          "variantExecution": 58,
-          "error": "TimeoutError: locator.waitFor: Timeout 120000ms exceeded.",
-          "shadow": true
-        },
-        {
           "run": 49612483704,
           "attempt": 1,
           "at": "2026-12-15T18:43:01Z",
@@ -29844,19 +29819,6 @@
       "events": [],
       "openFailures": [
         {
-          "run": 49599277213,
-          "attempt": 1,
-          "at": "2026-12-15T17:36:49Z",
-          "hash": "16873019717026639828",
-          "variant": "linux-x64",
-          "sha": "9e4bba3d80ee6fc67ca628080749f74a316451f9",
-          "lineage": "push:main",
-          "execution": 58,
-          "variantExecution": 58,
-          "error": "TimeoutError: locator.textContent: Timeout 60000ms exceeded.",
-          "shadow": true
-        },
-        {
           "run": 49612483704,
           "attempt": 1,
           "at": "2026-12-15T18:43:01Z",
@@ -32935,19 +32897,6 @@
       },
       "events": [],
       "openFailures": [
-        {
-          "run": 49599277213,
-          "attempt": 1,
-          "at": "2026-12-15T17:36:49Z",
-          "hash": "16873019717026639828",
-          "variant": "linux-x64",
-          "sha": "9e4bba3d80ee6fc67ca628080749f74a316451f9",
-          "lineage": "push:main",
-          "execution": 58,
-          "variantExecution": 58,
-          "error": "TimeoutError: locator.waitFor: Timeout 120000ms exceeded.",
-          "shadow": true
-        },
         {
           "run": 49612483704,
           "attempt": 1,
@@ -111511,19 +111460,6 @@
       ],
       "openFailures": [
         {
-          "run": 49599277213,
-          "attempt": 1,
-          "at": "2026-12-15T17:36:49Z",
-          "hash": "2343750109823971131",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "9e4bba3d80ee6fc67ca628080749f74a316451f9",
-          "lineage": "push:main",
-          "execution": 668,
-          "variantExecution": 667,
-          "error": "AssertionError: expected [ 'tau-versions-v3' ] to deeply equal []",
-          "shadow": true
-        },
-        {
           "run": 49612483704,
           "attempt": 1,
           "at": "2026-12-15T18:43:01Z",
@@ -151393,7 +151329,6 @@
     }
   },
   "shadowTimedRuns": [
-    51237738203,
     51238546912,
     51257600891,
     51260949943,
@@ -151792,7 +151727,8 @@
     52569087255,
     52569788512,
     52571771139,
-    52573267301
+    52573267301,
+    52575587477
   ],
   "quarantineTracks": {
     "apps/cli-e2e/quarantine.json [\"src/commands/mcp.integration.test.ts > tau mcp with one thread per project > should stop every thread within the shutdown grace, even one running a model that never returns\",null,null,null] #346 2026-12-25": {

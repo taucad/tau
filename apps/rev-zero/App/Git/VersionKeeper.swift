@@ -59,6 +59,7 @@ final class VersionKeeper {
     /// This device's name on its seals, until a place does not take them.
     @ObservationIgnored private var seals: String?
     @ObservationIgnored private var sealing: Task<Void, Never>?
+    @ObservationIgnored private var sendingSeals: Task<Void, Never>?
     /// Saves on their way to the disk.
     @ObservationIgnored private var saves = 0
     /// While files of another version are written and shown. A save then would undo them.
@@ -315,18 +316,31 @@ final class VersionKeeper {
         guard let unsealed, let versions, let make = signer().seal else { return }
         let ago = { (time: ContinuousClock.Instant) in UInt64(max(0, time.duration(to: .now).components.seconds)) }
         guard isSealDue(first: ago(unsealed.first), newest: ago(unsealed.newest), isClosing: isClosed) else { return }
+        // Now, so that nobody makes a second one meanwhile, and a version recorded meanwhile still gets its own.
+        self.unsealed = nil
         do {
             seals = try await Self.work { try make(versions) }
-            self.unsealed = nil
             await sendSeals()
         } catch {
+            self.unsealed = (unsealed.first, self.unsealed?.newest ?? unsealed.newest)
             // The versions have signatures of their own, and the next seal is over all of them.
             log.error("Not sealed: \(error, privacy: .public)")
         }
     }
 
     /// Seals follow the versions they are on. A place that takes none has the versions all the same.
+    /// One sending waits for the one before it, and then has nothing to do if that sent the newest.
     private func sendSeals() async {
+        let before = sendingSeals
+        let next = Task {
+            await before?.value
+            await sendNewestSeal()
+        }
+        sendingSeals = next
+        await next.value
+    }
+
+    private func sendNewestSeal() async {
         guard let place, let versions, let device = seals else { return }
         do {
             guard let sending = try await Self.work({ try versions.sendSeal(device: device) }), let answer = try await place.ask(.receive, sending.body) else { return }

@@ -126,7 +126,7 @@ The same view draws the messages between sessions in their drawer.
 
 ## D239: One mark and one line for everything a session can be or do
 
-The owner asked for the state of the most unresolved task beside a thread's name instead of a speech bubble, for the full names of threads that are started, for one line about the messages between threads, and for no tool calls in the main conversation. They also asked for a page of threads between the model and a thread.
+The owner asked for the state of the most unresolved task beside a thread's name instead of a speech bubble, for the full names of threads that are started, for one line about the messages between threads, and for no tool calls in the main conversation. They also asked for a page of threads between the model and a thread. D249 took it out of the way back.
 
 **Three tables in the core.** `core/src/protocol/sessions.rs` says which mark a session has, under which heading it is listed, and in which form something that passed is told. The proofs say that a question to the person is never hidden, that nothing looks done while a task is left, that one more open task never makes a session look more settled, and that a start is always named.
 

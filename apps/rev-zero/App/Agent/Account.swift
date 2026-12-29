@@ -282,6 +282,37 @@ final class Account {
     }
 }
 
+/// Tau's books, asked for here and read by the core (`books.rs`). Every amount is in atoms, as Tau counts.
+extension Account {
+    /// Of the whole account in the last 30 days.
+    func usage() async throws -> Usage {
+        async let spent = text(at: "v1/billing/usage", ["range": "last_30_days", "timezone": TimeZone.current.identifier])
+        async let credits = text(at: "v1/billing/credits", ["pageSize": "1"])
+        async let rights = text(at: "v1/billing/entitlements")
+        return try await readUsage(usage: spent, credits: try? await credits, rights: try? await rights)
+    }
+
+    /// Of one project since it began. `onBegun` gets what the first page has: all of the credits, but not yet all tokens.
+    func use(of project: UUID, onBegun: (ProjectUse) -> Void) async throws -> ProjectUse {
+        let label = projectLabel(id: project.uuidString)
+        let reader = UseReader(label: label)
+        // Tau goes on from a page only when it is asked the same again.
+        var query = ["range": "all_time", "projects": label, "pageSize": "100", "collection": "rows"]
+        while true {
+            let next = reader.take(page: try await text(at: "v1/billing/usage", query))
+            if query["cursor"] == nil { onBegun(reader.sum()) }
+            guard let next else { return reader.sum() }
+            try Task.checkCancellation()
+            query["cursor"] = next
+        }
+    }
+
+    /// An answer of Tau's as it came, for the core to read.
+    func text(at path: String, _ query: [String: String] = [:], sending body: JSONValue? = nil) async throws -> String {
+        String(decoding: try JSONEncoder().encode(await answer(to: path, query, sending: body)), as: UTF8.self)
+    }
+}
+
 nonisolated extension Data {
     var base64URL: String {
         base64EncodedString().replacing("+", with: "-").replacing("/", with: "_").replacing("=", with: "")

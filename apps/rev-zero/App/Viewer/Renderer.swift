@@ -364,7 +364,7 @@ final class Renderer {
         let extent = max(length(high - low), 20)
         let center = (low + high) / 2
         var frame = FrameUniforms(
-            viewProjection: camera.viewProjection(aspect: size.x / size.y), eye: SIMD4(camera.position, 1),
+            viewProjection: camera.viewProjection(aspect: size.x / size.y), eye: SIMD4(camera.position, drawing.paint == nil ? 1 : 0),
             background: palette.background, ink: palette.ink, accent: palette.accent, viewport: size,
             edgeWidth: 0.55 * scale,
             // Ten millimetre squares for something hand-sized, scaled in tens from there.

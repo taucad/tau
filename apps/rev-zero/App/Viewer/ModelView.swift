@@ -46,7 +46,7 @@ struct ModelView: UIViewRepresentable {
         canvas.isPictured = isPictured && !isCalm
         canvas.accessibilityLabel = "Model of \(document.about.name)"
         canvas.accessibilityValue = document.check.field.map { "Coloured by \($0.name)" } ?? document.isolatedTitle.map { "\($0) shown alone" } ?? document.selectedTitle.map { "\($0) selected" }
-        canvas.color(document.check.paint, bending: document.check.bending, cut: document.check.plane, from: document.check.cut?.side)
+        canvas.color(document.check.paint, bending: document.check.bending, cut: document.check.plane, from: document.check.cut?.side, around: document.check.surroundings)
         canvas.show(document.shown, selection: document.marked.selection, parts: document.marked.parts, look: document.look, sight: document.sight, palette: colorScheme == .dark ? .dark : .light, lines: lines, grid: grid)
         canvas.bottomInset = bottomInset
     }
@@ -155,6 +155,9 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     /// The cut through a result, and the side it is seen from.
     private var cut: SIMD4<Float>?
     private var cutSide: ViewDirection?
+    /// Whether the view was widened to what goes on around the model.
+    private var isAround = false
+    private var markSeen: (at: CFTimeInterval, spot: FieldPaint.Spot?, isHidden: Bool) = (0, nil, false)
     /// Where the trial had the parts in the last picture. The scene has them itself while there is none.
     private var places: [simd_float4x4]?
     private var held: Tug?
@@ -307,15 +310,23 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
     }
 
     /// What `show` draws from now on.
-    fileprivate func color(_ paint: FieldPaint?, bending: Float, cut: SIMD4<Float>?, from side: ViewDirection?) {
+    fileprivate func color(_ paint: FieldPaint?, bending: Float, cut: SIMD4<Float>?, from side: ViewDirection?, around box: (low: SIMD3<Float>, high: SIMD3<Float>)?) {
         (self.paint, self.bending, self.cut) = (paint, bending, cut)
         guard side != cutSide else { return }
         cutSide = side
         // Turned so that the face of the cut is in sight, and still seen a little from the side.
-        guard let side else { return }
+        guard let side else {
+            if isAround { frameModel(animated: true) }
+            isAround = false
+            return
+        }
         spin = .zero
         var turned = goal
         (turned.yaw, turned.pitch) = (side.angles.yaw - (side == .insideFromTop ? 0 : 0.35), max(min(side.angles.pitch, 1), 0.3))
+        if let box {
+            turned = turned.framing(low: box.low, high: box.high, aspect: shape)
+            isAround = true
+        }
         goal = turned.nearest(to: goal)
     }
 
@@ -470,7 +481,7 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
             compose()
             isStale = true
         }
-        if let check, check.isShown { check.marked(at: check.mark.flatMap { place(of: $0.place(enlarged: bending)) }) }
+        if let check, check.isShown { mark(for: check, isResting: isResting) }
         drawable.whenShown { [onShow, run, rate = preferredFramesPerSecond] in onShow($0, run, rate) }
         let commands = renderer.draw(
             drawing, leaving: leaving, camera: camera, palette: palette, scale: Float(contentScaleFactor), targets: targets,
@@ -562,6 +573,22 @@ final class ModelCanvas: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
         let seen = camera.viewProjection(aspect: aspect) * SIMD4(point, 1)
         guard seen.w > 0 else { return nil }
         return CGPoint(x: bounds.width * CGFloat(seen.x / seen.w + 1) / 2, y: bounds.height * CGFloat(1 - seen.y / seen.w) / 2)
+    }
+
+    /// Where the marked spot is in this picture, and whether something is in front of it.
+    private func mark(for check: CheckDesk, isResting: Bool) {
+        guard let paint, let scene, let spot = check.mark, motion == nil else { return check.marked(at: nil, isHidden: false) }
+        let now = CACurrentMediaTime(), point = spot.place(enlarged: bending)
+        // Every triangle is looked at, so while the model turns this is done a few times a second.
+        if isResting || spot != markSeen.spot || now - markSeen.at > 0.15 {
+            let origin = shownCamera.position, line = point - origin, box = (drawing.low, drawing.high)
+            let isCutAway = cut.map { dot(point, $0.direction) > $0.w + 1e-3 } ?? false
+            let first = paint.read(origin: origin, direction: normalize(line), on: scene, enlarged: bending, cut: cut)
+            // A little nearer is still the same place on a surface that is made of flat pieces.
+            let isBehind = first.map { length($0.place(enlarged: bending) - origin) < length(line) - 0.01 * length(box.1 - box.0) } ?? false
+            markSeen = (now, spot, isCutAway || isBehind)
+        }
+        check.marked(at: place(of: point), isHidden: markSeen.isHidden)
     }
 
     /// The value under a point of the view, for a finger and for CI.

@@ -16,7 +16,7 @@
 #   api_app (storage and git-server only), api_url and ui_origin (api only).
 # Names only: nothing here reads or prints a token.
 # Exit codes: 0 resolved, 1 unknown app or environment, or storage
-#   or git-server outside staging.
+#   outside staging.
 set -euo pipefail
 
 APP="${1:?app required}"
@@ -67,16 +67,12 @@ case "$APP" in
     api_app=tau-api-staging
     ;;
   git-server)
-    if [ "$ENVIRONMENT" != staging ]; then
-      echo "::error::Only staging deploys tau-git so far." >&2
-      exit 1
-    fi
-    fly_app=tau-git-staging
+    fly_app="tau-git$(suffix)"
     dockerfile=apps/git-server/Dockerfile
     docker_target=runtime
     token_secret=FLY_GIT_SERVER_API_TOKEN
     token_hcp=fly_git_server_deploy_token
-    api_app=tau-api-staging
+    api_app="tau-api$(suffix)"
     ;;
   *) echo "::error::Unknown Fly app: ${APP}" >&2; exit 1 ;;
 esac

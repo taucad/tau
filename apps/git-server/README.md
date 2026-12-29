@@ -12,7 +12,7 @@ and does what it says.
 
 | Request      | Steps                                                                                                                                                                                       |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Fetch        | Walk commits from both ends, copy the compressed objects the client lacks. From memory, or after reading the manifest                                                                       |
+| Fetch        | Walk commits from both ends, copy the compressed objects the client lacks. Reads the manifest first, unless it is set to answer from memory                                                 |
 | Push         | Name and check every object it brings, ask the rules, store the pack, then replace the manifest if it is still the one the push started from. Two writes to the bucket, one after the other |
 | After a push | List the files of the new version. If there are more than 8 packs, join the newest and delete what no manifest has needed for a while                                                       |
 
@@ -31,13 +31,14 @@ written at the same time and nobody waits for them. The next manifest leaves the
 stored. If the server dies in between, the next one that opens the repository writes the file. `tau-storage` takes such
 a pack from the manifest too. The operation `settle` stores the files and leaves a manifest that carries nothing.
 
-`node dist/git-servers-command.js` in `apps/api` compares this server with `tau-storage` on the same repositories. On
-staging, run it with the workflow `git-servers.yml`.
+`node dist/git-servers-command.js` in `apps/api` compares this server with `tau-storage` on the same repositories. The
+workflow `git-servers.yml` runs it on staging or production.
 
 A push starts from the manifest in memory. If another server has replaced it, the bucket refuses the write, and the
 push is decided again on the new one. A push that would be refused is always decided on what the bucket has.
 
-A fetch is answered from memory if everything it names is there and the API has recorded nothing newer: versions do not
+A fetch reads the manifest first. With `TAU_GIT_FETCH_FROM_MEMORY=true`, which only staging has until the rule is proved,
+it is answered from memory if everything it names is there and the API has recorded nothing newer: versions do not
 change, so the newest manifest would give the same. The one exception is a conflict's line that another
 server has just removed: until the API has recorded that, whoever may read the project can still fetch it by its commit. Anything else, a refusal too, is decided on what the bucket has. A
 client that does not know the newest version can ask for a branch by name, `want-ref refs/heads/<name>` in place of

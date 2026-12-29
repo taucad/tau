@@ -30,6 +30,7 @@ pub struct Service {
     /// Work that goes on after its answer, and changes that must not stop when a client goes away.
     pub tasks: TaskTracker,
     pub is_stopping: AtomicBool,
+    fetches_from_memory: bool,
     /// Pushes that are unpacked at once. Each may take a lot of memory.
     unpacking: Semaphore,
     /// Repositories that are being tidied, and whether another push came meanwhile.
@@ -73,13 +74,14 @@ const NAMED_BYTES: u64 = 64 << 20;
 const NAME_BYTES: u64 = 64;
 
 impl Service {
-    pub fn new(repositories: Repositories, receipts: Receipts) -> Self {
+    pub fn new(repositories: Repositories, receipts: Receipts, fetches_from_memory: bool) -> Self {
         let cores = std::thread::available_parallelism().map_or(1, usize::from);
         Self {
             tasks: repositories.filing.tasks.clone(),
             repositories,
             receipts,
             is_stopping: AtomicBool::new(false),
+            fetches_from_memory,
             unpacking: Semaphore::new(cores.clamp(2, 8)),
             tidying: Mutex::default(),
             listed: Mutex::new(Recent::new(LISTED_BYTES)),
@@ -128,6 +130,11 @@ impl Service {
             return Ok((open, true));
         }
         Ok((self.open(grant).await?, false))
+    }
+
+    /// The repository for a fetch: what the bucket has now, unless this server is set to answer from memory.
+    pub async fn open_to_read(&self, grant: &Grant) -> Result<(Snapshot, bool), Refusal> {
+        if self.fetches_from_memory { self.open_held(grant).await } else { Ok((self.open(grant).await?, false)) }
     }
 
     /// Answers a fetch. `is_held` says that `open` may be old: it then only gives an answer that the newest would give
@@ -697,7 +704,7 @@ impl Service {
             Some(open) => open,
             None => {
                 // A generation never changes, so the one asked for is as good from memory.
-                let (open, is_held) = self.open_held(grant).await?;
+                let (open, is_held) = self.open_to_read(grant).await?;
                 let is_it = open.manifest().is_some_and(|manifest| manifest.generation == generation);
                 Arc::new(if is_held && !is_it { self.open(grant).await? } else { open })
             }

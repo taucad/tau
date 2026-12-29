@@ -21,12 +21,16 @@ mod lines;
 mod materials;
 #[path = "../../src/measure.rs"]
 mod measure;
+#[path = "../../physics/src/rules.rs"]
+mod physics_rules;
 #[path = "../../src/protocol/mod.rs"]
 mod protocol;
 #[path = "../../src/usd/skin.rs"]
 mod skin;
 #[path = "../../src/reuse.rs"]
 mod reuse;
+#[path = "../../src/solids/rules.rs"]
+mod solids;
 
 mod adjust;
 #[cfg(feature = "agents")]
@@ -52,6 +56,7 @@ mod install;
 mod kernel;
 mod link;
 mod linkage;
+mod listing;
 mod send;
 mod lines_proofs;
 mod materials_proofs;
@@ -61,6 +66,7 @@ mod merging;
 mod notice;
 mod offer;
 mod partners;
+mod physics;
 mod question;
 mod model_memory;
 mod placing;
@@ -78,6 +84,7 @@ mod shade;
 mod sharpness;
 mod sign_in;
 mod skin_proofs;
+mod solids_proofs;
 mod spacing;
 mod spin;
 mod storage;

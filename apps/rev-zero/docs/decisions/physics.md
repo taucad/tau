@@ -12,7 +12,9 @@ Two sums for a tendon's spring (`mj_tendonCable`, `mj_tendonSpringDamper`) are n
 
 MuJoCo ends the program on a mistake unless its handler does not return. Ours jumps back to where the call began (`cpp/solver.cpp`), and the reason comes back as `Refusal` or `Health::Diverged`. What the failed call had made by then is not freed. Before MuJoCo reads a text, `src/check.rs` refuses what would read a file from the disk, need more memory than there is or never end. MuJoCo writes no log file and prints nothing.
 
-A run that goes out of reach stops there and names the body. MuJoCo would start again from the beginning on its own, and nobody would know. Going back to an earlier state makes the run usable again.
+A run that goes out of reach stops there and names the body. MuJoCo would start again from the beginning on its own, and nobody would know. Going back to an earlier state makes the run usable again, and nothing else does: until then `frame` fills in nothing and says so.
+
+What the crate decides itself is in `physics/src/rules.rs`, and `proofs/src/physics.rs` proves it. After a run went wrong it shows nothing until a saved state is reached. Letting go of a tie frees all of it and nothing of another. Only a saved state in which it held brings it back. No two ties share a constraint: a world that asks for that is refused. What MuJoCo works out is not proved. It is compared with known values.
 
 `examples/worlds.rs` runs in CI. It compares four worlds with known values and hands the solver thousands of broken ones, on a thread as small as those Apple gives an app.
 

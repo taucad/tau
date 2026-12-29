@@ -508,11 +508,71 @@ jobs:
           compression-level: 0
           overwrite: true
 
+  mac:
+    name: Mac app
+    needs: plan
+    if: github.event_name == 'pull_request' && needs.plan.outputs.app == 'true'
+    runs-on: xcode-27
+    timeout-minutes: 60
+    env:
+      RUSTUP_TOOLCHAIN: '1.98'
+    steps:
+      # Only the app's own folder: all of Tau takes four times as long.
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        timeout-minutes: 5
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            apps/rev-zero
+            libs/git-engine
+            .github/actions/rev-zero-core
+      - name: Build the core, or fetch it
+        uses: ./.github/actions/rev-zero-core
+        with:
+          target: mac
+          token: ${{ github.token }}
+      - name: Fetch the kept packages
+        id: packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/kept.sh fetch packages mac
+      - name: Build the app
+        run: |
+          xcodegen generate
+          set -o pipefail
+          xcodebuild build -project RevZero.xcodeproj -scheme RevZeroMac -configuration Debug \
+            -destination 'generic/platform=macOS' -derivedDataPath build \
+            ARCHS=arm64 CODE_SIGN_IDENTITY=- -clonedSourcePackagesDirPath build/packages \
+            COMPILATION_CACHE_ENABLE_CACHING=YES COMPILATION_CACHE_CAS_PATH="$PWD/build/compiled" OTHER_SWIFT_FLAGS='-continue-building-after-errors' > build.log 2>&1 \
+            || { grep -E "(error|warning):" build.log | sort -u | head -80; tail -20 build.log; exit 1; }
+      - name: Photograph it
+        run: scripts/photograph-mac.sh build/Build/Products/Debug/Rev0.app photographs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: mac
+          path: |
+            apps/rev-zero/photographs
+            apps/rev-zero/build.log
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Pack the packages
+        if: steps.packages.outputs.found != 'true'
+        run: scripts/kept.sh pack packages mac
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.packages.outputs.found != 'true'
+        with:
+          name: ${{ steps.packages.outputs.name }}
+          path: apps/rev-zero/kept.tar.zst
+          retention-days: 90
+          compression-level: 0
+          overwrite: true
+
   # The one answer the trunk's ruleset asks for (tau-cloud `stacks/repo/tau/rev-zero.tf`). A job with nothing to do is
   # skipped, and a job skipped because another failed is covered by that one's failure.
   checks:
     name: Rev0 checks
-    needs: [plan, proofs, specs, judges, features, systems, looks, app, building, screens, phone]
+    needs: [plan, proofs, specs, judges, features, systems, looks, app, building, screens, phone, mac]
     # A run that a newer push replaced says nothing, rather than that something failed.
     if: ${{ github.event_name == 'merge_group' && always() || github.event_name == 'pull_request' && !cancelled() }}
     runs-on: ubuntu-latest

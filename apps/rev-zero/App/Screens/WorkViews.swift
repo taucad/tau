@@ -60,10 +60,13 @@ struct LiveWork<Now: View>: View {
                             }
                         }
                         .styled(.detail)
-                        .frame(minHeight: 28)
-                        .contentShape(.rect)
+                        // Room for the finger, without moving the rows apart: 44 with the line of 20.
+                        .contentShape(Rectangle().inset(by: -12))
                     }
                     .buttonStyle(.plain)
+                    // Small words are nearer to the edge and to the steps they belong to than one step is to the next.
+                    .padding(.top, -4)
+                    .padding(.bottom, -6)
                 }
                 let shown = steps.suffix(Self.most)
                 let seen = shown.last { $0.picture != nil }?.id

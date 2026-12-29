@@ -6,6 +6,8 @@ import SwiftUI
 struct Talk<Now: View>: View {
     let parts: [TalkPart]
     let team: Team?
+    /// Sessions share the work of this conversation, so the app's own lines in it have no words.
+    var isLed = false
     /// A message to be read from its start.
     var message: Binding<ChatEntry.ID?> = .constant(nil)
     @ViewBuilder let now: () -> Now
@@ -130,7 +132,7 @@ struct Talk<Now: View>: View {
         case .sessions(let passed, let side): if let team { ArcRow(team: team, passed: passed, side: side, isPersons: part.isPersons) }
         case .started(let passed, let sources, let side): if let team { StartedRows(team: team, passed: passed, sources: sources, side: side, isPersons: part.isPersons) }
         case .forwarded(let origin): if let team { ForwardedRow(team: team, origin: origin) }
-        case .messages(let passed): if let team { MessagesLine(team: team, passed: passed) }
+        case .messages(let passed): if let team { MessagesLine(team: team, passed: passed, form: lineForm(line: .messages, isLed: isLed)) }
         case .work(let log): WorkLine(log: log)
         case .tasks(let tasks, let isMoving): TasksCard(tasks: tasks, isMoving: isMoving)
         case .note(let words): Text(words).quietLine()

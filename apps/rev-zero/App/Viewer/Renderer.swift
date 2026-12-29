@@ -471,14 +471,30 @@ final class Renderer {
     }
 
     /// What the assistant sees: a square JPEG, which uploads several times faster than a PNG, and the width it covers.
-    func closeUp(of scene: ModelScene, from direction: ViewDirection, part: InspectedPart?, size: Int) async -> (data: Data, width: Float)? {
+    func closeUp(of scene: ModelScene, from direction: ViewDirection, part: InspectedPart?, size: Int) async -> (data: Data, width: Float, low: SIMD3<Float>, high: SIMD3<Float>)? {
         let drawing = drawing(of: scene, selection: nil, palette: .light, focus: part)
-        let low = part.flatMap { SIMD3<Float>($0.min) } ?? drawing.low
-        let high = part.flatMap { SIMD3<Float>($0.max) } ?? drawing.high
+        // Where it is in the picture, because the whole model can stand somewhere else than where it was made.
+        let box = part.flatMap { part in box(of: scene) { $0.belongs(to: part) } }
+        let (low, high) = box ?? (drawing.low, drawing.high)
         let camera = Camera().facing(direction).framing(low: low, high: high, aspect: 1)
         let cut = direction.cut.map { SIMD4($0, dot($0, (low + high) / 2)) }
         guard let pixels = await drawn(drawing, camera: camera, size: size, isOpaque: true, cut: cut), let data = await Self.jpeg(pixels, size: size) else { return nil }
-        return (data, 2 * camera.distance * tan(Camera.fieldOfView / 2))
+        return (data, 2 * camera.distance * tan(Camera.fieldOfView / 2), low, high)
+    }
+
+    private func box(of scene: ModelScene, where isMeant: (Instance) -> Bool) -> (low: SIMD3<Float>, high: SIMD3<Float>)? {
+        var corners: [SIMD3<Float>] = []
+        for instance in scene.build.instances where isMeant(instance) {
+            guard let mesh = scene.meshes[instance.meshKey] else { continue }
+            let transform = simd_float4x4(columnMajor: instance.transform)
+            for corner in 0..<8 {
+                let point = SIMD4(corner & 1 == 0 ? mesh.low.x : mesh.high.x, corner & 2 == 0 ? mesh.low.y : mesh.high.y, corner & 4 == 0 ? mesh.low.z : mesh.high.z, 1)
+                let placed = transform * point
+                corners.append(SIMD3(placed.x, placed.y, placed.z))
+            }
+        }
+        guard let first = corners.first else { return nil }
+        return corners.dropFirst().reduce((first, first)) { (simd_min($0.0, $1), simd_max($0.1, $1)) }
     }
 
     @concurrent private nonisolated static func jpeg(_ pixels: Data, size: Int) async -> Data? {
@@ -549,6 +565,8 @@ private nonisolated final class Canvas: Sendable {
 nonisolated extension Instance {
     /// Made by the same statement. One in a loop makes several parts, which then stay solid together.
     func belongs(to part: InspectedPart) -> Bool {
+        // The parts that were measured are those of the project's own model.
+        guard !isBeside else { return false }
         // A part of an assembly has a name in place of a statement, without the assembly's own.
         if let name, sourceStart == nil { return name.split(separator: "/").dropFirst().joined(separator: "/") == part.name }
         return sourceStart == part.sourceStart && sourceEnd == part.sourceEnd

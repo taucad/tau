@@ -8,7 +8,10 @@
 //! A control is named after its prim and its value: `Core.cell`, or `Top/Cap.port_height`. The
 //! prim that holds everything goes by its own name, as in `HeatExchanger.view`.
 
+use std::collections::HashMap;
+
 use openrscad_syntax::customizer::{self, ParamValue};
+use openusd::pcp::SpecSiteRecord;
 use openusd::sdf::Path;
 use openusd::usd::{Prim, PrimPredicate, Stage};
 use openusd::vt::Value;
@@ -49,11 +52,20 @@ fn words(name: &str) -> String {
     words
 }
 
-fn written_here(stage: &Stage, path: &Path, field: &str) -> bool {
-    stage.root_layer().borrow().data().has_field(path, field)
+/// Whether the file itself writes a field of this path, also inside a variant that is chosen.
+fn written_here(stage: &Stage, sites: &[SpecSiteRecord], path: &Path, field: &str) -> bool {
+    let root = stage.root_layer();
+    let here = |site: &&SpecSiteRecord| site.layer == root && site.path.strip_variant_selections() == *path;
+    sites.iter().filter(here).any(|site| root.borrow().data().has_field(&site.path, field))
 }
 
-pub(super) fn list(stage: &Stage, files: &Recorder, kernels: &Kernels) -> Result<Vec<Parameter>, EngineError> {
+/// The controls, with the values that the file gives them. `written` has what it says of each choice that was made by hand.
+pub(super) fn list(
+    stage: &Stage,
+    files: &Recorder,
+    kernels: &Kernels,
+    written: &HashMap<String, String>,
+) -> Result<Vec<Parameter>, EngineError> {
     let Some(top) = top(stage) else { return Ok(Vec::new()) };
     let mut found = Vec::new();
     let root = stage.prim(top.clone()).map_err(failed)?;
@@ -61,16 +73,21 @@ pub(super) fn list(stage: &Stage, files: &Recorder, kernels: &Kernels) -> Result
         let prim = prim.map_err(failed)?;
         let Some(called) = called(prim.path(), &top) else { continue };
         let group = words(&called);
-        if written_here(stage, prim.path(), "variantSetNames") {
+        if written_here(stage, &prim.prim_stack().map_err(failed)?, prim.path(), "variantSetNames") {
             for name in prim.variant_sets().names().map_err(failed)? {
                 let set = prim.variant_set(name.clone());
                 let options = set.names().map_err(failed)?;
-                let quoted = |text: &str| literal(&ParamValue::Text(text.to_owned()));
+                let name = format!("{called}.{name}");
+                let literal = match written.get(&name) {
+                    Some(written) => written.clone(),
+                    None => quoted(&set.selection().map_err(failed)?.unwrap_or_default()),
+                };
                 found.push(Parameter {
-                    name: format!("{called}.{name}"),
+                    name,
                     group: group.clone(),
                     summary: None,
-                    literal: quoted(&set.selection().map_err(failed)?.unwrap_or_default()),
+                    literal,
+                    is_variant: true,
                     control: ParameterControl::Choice {
                         options: options.iter().map(|o| ParameterChoice { literal: quoted(o), label: words(o) }).collect(),
                     },
@@ -82,7 +99,7 @@ pub(super) fn list(stage: &Stage, files: &Recorder, kernels: &Kernels) -> Result
         let Ok(text) = std::str::from_utf8(&text) else { continue };
         for parameter in kernel.parameters(text) {
             let attribute = prim.attribute(format!("{PARAMETERS}{}", parameter.name));
-            if !written_here(stage, attribute.path(), "default") {
+            if !written_here(stage, &attribute.property_stack().map_err(failed)?, attribute.path(), "default") {
                 continue;
             }
             let value = attribute.get::<Value>().map_err(failed)?;
@@ -102,40 +119,89 @@ pub(super) fn list(stage: &Stage, files: &Recorder, kernels: &Kernels) -> Result
             group: words(&called),
             summary: None,
             literal: literal(&ParamValue::Number(position)),
+            is_variant: false,
             control: ParameterControl::Slider { min, max, step: joint.step() },
         });
     }
     Ok(found)
 }
 
+fn quoted(text: &str) -> String {
+    literal(&ParamValue::Text(text.to_owned()))
+}
+
+/// The prim and the value that a control's name means.
+fn meant<'a>(stage: &Stage, top: &Path, name: &'a str) -> Result<Option<(Prim, &'a str)>, EngineError> {
+    let Some((called, name)) = name.rsplit_once('.') else { return Ok(None) };
+    let path = if top.name() == Some(called) { Ok(top.clone()) } else { top.append_path(called) };
+    let Ok(path) = path else { return Ok(None) };
+    Ok(Some((stage.prim(path).map_err(failed)?, name)))
+}
+
+/// Choose the variants that are chosen by hand, whatever order they come in: one can bring the set of another. Returns
+/// what the file says of each that was chosen, by its name.
+pub(super) fn choose(stage: &Stage, overrides: &[ParameterOverride]) -> Result<HashMap<String, String>, EngineError> {
+    let mut written = HashMap::new();
+    let Some(top) = top(stage) else { return Ok(written) };
+    loop {
+        let before = written.len();
+        for entry in overrides {
+            let Some(ParamValue::Text(choice)) = customizer::parse_value(&entry.literal) else { continue };
+            if written.contains_key(&entry.name) {
+                continue;
+            }
+            let Some((prim, name)) = meant(stage, &top, &entry.name)? else { continue };
+            let set = prim.variant_set(name);
+            if set.names().map_err(failed)?.contains(&choice) {
+                written.insert(entry.name.clone(), quoted(&set.selection().map_err(failed)?.unwrap_or_default()));
+                set.set_selection(&choice).map_err(failed)?;
+            }
+        }
+        if written.len() == before {
+            return Ok(written);
+        }
+    }
+}
+
+/// The choices whose variant is not there any more once all are made, because another choice took it away.
+pub(super) fn stale(
+    stage: &Stage,
+    chosen: &HashMap<String, String>,
+    overrides: &[ParameterOverride],
+) -> Result<Vec<String>, EngineError> {
+    let Some(top) = top(stage) else { return Ok(Vec::new()) };
+    let mut stale = Vec::new();
+    for entry in overrides.iter().filter(|entry| chosen.contains_key(&entry.name)) {
+        let Some(ParamValue::Text(choice)) = customizer::parse_value(&entry.literal) else { continue };
+        let Some((prim, name)) = meant(stage, &top, &entry.name)? else { continue };
+        if !prim.variant_set(name).names().map_err(failed)?.contains(&choice) {
+            stale.push(entry.name.clone());
+        }
+    }
+    Ok(stale)
+}
+
+pub(super) fn unsettable(entry: &ParameterOverride) -> String {
+    format!("“{}” cannot be set to {}", entry.name, entry.literal)
+}
+
 /// Set controls by hand. The file on disk stays as it is. Returns what could not be set.
 pub(super) fn apply(stage: &Stage, overrides: &[ParameterOverride]) -> Result<Vec<String>, EngineError> {
     let Some(top) = top(stage) else { return Ok(Vec::new()) };
     let mut problems = Vec::new();
+    // What a variant brings is there once it is chosen.
+    let chosen = choose(stage, overrides)?;
     for entry in overrides {
-        if !set(stage, &top, entry)? {
-            problems.push(format!("“{}” cannot be set to {}", entry.name, entry.literal));
+        if !chosen.contains_key(&entry.name) && !set(stage, &top, entry)? {
+            problems.push(unsettable(entry));
         }
     }
     Ok(problems)
 }
 
 fn set(stage: &Stage, top: &Path, entry: &ParameterOverride) -> Result<bool, EngineError> {
-    let Some((called, name)) = entry.name.rsplit_once('.') else { return Ok(false) };
     let Some(value) = customizer::parse_value(&entry.literal) else { return Ok(false) };
-    let prim: Prim = if top.name() == Some(called) {
-        stage.prim(top.clone()).map_err(failed)?
-    } else {
-        let Ok(path) = top.append_path(called) else { return Ok(false) };
-        stage.prim(path).map_err(failed)?
-    };
-    if let ParamValue::Text(choice) = &value {
-        let set = prim.variant_set(name);
-        if set.names().map_err(failed)?.contains(choice) {
-            set.set_selection(choice).map_err(failed)?;
-            return Ok(true);
-        }
-    }
+    let Some((prim, name)) = meant(stage, top, &entry.name)? else { return Ok(false) };
     if let (JOINT, ParamValue::Number(position)) = (name, &value)
         && joints::list(stage)?.0.iter().any(|joint| joint.path == *prim.path() && joint.range().is_some())
     {

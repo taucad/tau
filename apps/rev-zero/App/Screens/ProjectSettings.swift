@@ -79,7 +79,7 @@ private struct ProjectPicture: View {
         .accessibilityHidden(true)
         .task(id: app.photos[project.id, default: 0]) {
             // The file is written when a project closes, so the open one is drawn as it is now.
-            if app.document?.id == project.id, let scene = app.document?.scene, let now = await app.renderer?.still(of: scene, size: 288) {
+            if app.document?.id == project.id, app.document?.isMain == true, let scene = app.document?.scene, let now = await app.renderer?.still(of: scene, size: 288) {
                 image = now
                 return
             }

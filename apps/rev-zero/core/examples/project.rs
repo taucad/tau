@@ -56,7 +56,7 @@ fn main() -> Result<(), Error> {
             engine.set_files(changes);
             let text = String::from_utf8(files.get(entry).ok_or("the entry file is missing")?.clone())?;
             if known.is_empty() {
-                for control in engine.controls(text.clone()).ok_or("the parameters cannot be read")? {
+                for control in engine.controls(text.clone(), Vec::new()).ok_or("the parameters cannot be read")? {
                     let about = control.summary.map(|text| format!(", {text}")).unwrap_or_default();
                     println!("  {} = {}: {:?}{about}", control.name, control.literal, control.control);
                 }
@@ -77,7 +77,7 @@ fn main() -> Result<(), Error> {
                 found.findings.iter().for_each(|f| println!("  {:?}: {}", f.weight, f.text));
             }
             if trials {
-                let controls = engine.controls(text.clone()).unwrap_or_default();
+                let controls = engine.controls(text.clone(), Vec::new()).unwrap_or_default();
                 let before = engine.inspect(text.clone(), set.clone(), None)?;
                 for trial in control_trials(controls.clone(), set.clone()) {
                     let mut values: Vec<_> = set.iter().filter(|value| value.name != trial.name).cloned().collect();

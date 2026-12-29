@@ -30,6 +30,7 @@ use crate::parts::DisplayMode;
 use crate::protocol::scene::*;
 use crate::protocol::storage_budget;
 use crate::reads::{Digest, Files, Planner, Recorder, surface};
+use crate::scene_draw::picture_path;
 use crate::saved::{
     color_in, finish_in, finish_out, handle_in, handle_out, mode_in, mode_out, picture_in, picture_out,
 };
@@ -81,6 +82,10 @@ impl Files for VersionFiles {
         digest[..16].copy_from_slice(&front.to_be_bytes());
         digest[16..].copy_from_slice(&back.to_be_bytes());
         Some(digest)
+    }
+
+    fn is_whole(&self) -> bool {
+        !self.lost.load(Ordering::Relaxed)
     }
 }
 
@@ -249,7 +254,7 @@ impl ItemLook {
 enum Key {
     Register(Register),
     /// Which controls a file offers. Their ends and choices are read when somebody asks for them.
-    Offer(String),
+    Offer(String, Vec<(String, String)>),
     /// What a model comes to with these values.
     Run(String, Vec<(String, String)>),
     Item(Item),
@@ -258,7 +263,7 @@ enum Key {
 #[derive(Debug)]
 enum Body {
     Register(Option<Value>),
-    Offer(Vec<String>),
+    Offer(Result<Vec<(String, bool)>, String>),
     Run(Result<Arc<Model>, String>),
     Item(ItemLook),
 }
@@ -312,6 +317,17 @@ fn result_in<T>(r: &mut Reader<'_>, each: impl FnOnce(&mut Reader<'_>) -> Option
     }
 }
 
+fn pairs_out(w: &mut Writer, pairs: &[(String, String)]) {
+    w.list(pairs, |w, (one, other)| {
+        w.bytes(one.as_bytes());
+        w.bytes(other.as_bytes());
+    });
+}
+
+fn pairs_in(r: &mut Reader<'_>) -> Option<Vec<(String, String)>> {
+    r.list(16, |r| Some((r.text()?, r.text()?)))
+}
+
 impl Key {
     fn encode(&self, w: &mut Writer) {
         match self {
@@ -319,17 +335,15 @@ impl Key {
                 w.u8(0);
                 written(w, register);
             }
-            Key::Offer(file) => {
+            Key::Offer(file, chosen) => {
                 w.u8(1);
                 w.bytes(file.as_bytes());
+                pairs_out(w, chosen);
             }
             Key::Run(file, values) => {
                 w.u8(2);
                 w.bytes(file.as_bytes());
-                w.list(values, |w, (name, literal)| {
-                    w.bytes(name.as_bytes());
-                    w.bytes(literal.as_bytes());
-                });
+                pairs_out(w, values);
             }
             Key::Item(item) => {
                 w.u8(3);
@@ -341,8 +355,8 @@ impl Key {
     fn decode(r: &mut Reader<'_>) -> Option<Key> {
         match r.u8()? {
             0 => thing(r).map(Key::Register),
-            1 => r.text().map(Key::Offer),
-            2 => Some(Key::Run(r.text()?, r.list(16, |r| Some((r.text()?, r.text()?)))?)),
+            1 => Some(Key::Offer(r.text()?, pairs_in(r)?)),
+            2 => Some(Key::Run(r.text()?, pairs_in(r)?)),
             3 => thing(r).map(Key::Item),
             _ => None,
         }
@@ -358,7 +372,12 @@ impl Body {
             }
             Body::Offer(names) => {
                 w.u8(1);
-                w.texts(names);
+                result_out(w, names, |w, names| {
+                    w.list(names, |w, (name, decides)| {
+                        w.bytes(name.as_bytes());
+                        w.u8(u8::from(*decides));
+                    });
+                });
             }
             Body::Run(model) => {
                 w.u8(2);
@@ -380,7 +399,7 @@ impl Body {
         let model = |r: &mut Reader<'_>| result_in(r, |r| Model::decode(r).map(Arc::new));
         match r.u8()? {
             0 => thing(r).map(Body::Register),
-            1 => r.texts().map(Body::Offer),
+            1 => result_in(r, |r| r.list(9, |r| Some((r.text()?, r.u8()? != 0)))).map(Body::Offer),
             2 => model(r).map(Body::Run),
             3 => Some(Body::Item(ItemLook {
                 file: r.text()?,
@@ -674,11 +693,12 @@ impl SceneEngine {
         reading: &Arc<dyn Reading>,
         items: &[Item],
         format: ExportFormat,
+        title: &str,
     ) -> Result<Vec<u8>, EngineError> {
         let done = on_deep_stack(|| {
             let mut exported = Vec::with_capacity(items.len());
             for item in items {
-                exported.push(self.exported(reading, *item)?);
+                exported.push(self.exported(reading, *item, title)?);
             }
             let version = Arc::new(VersionFiles { reading: Arc::clone(reading), lost: AtomicBool::new(false) });
             let files = Arc::clone(&version) as Arc<dyn Files>;
@@ -689,7 +709,7 @@ impl SceneEngine {
         done
     }
 
-    fn exported(&self, reading: &Arc<dyn Reading>, item: Item) -> Result<Exported, EngineError> {
+    fn exported(&self, reading: &Arc<dyn Reading>, item: Item, title: &str) -> Result<Exported, EngineError> {
         let property = |property| reading.value(&Register::Property { item, property });
         let looked = look(self, &Version { engine: self, reading }, &Key::Item(item));
         let Some(Body::Item(look)) = looked.as_ref().and_then(|looked| looked.value.body.as_deref()) else {
@@ -697,6 +717,7 @@ impl SceneEngine {
         };
         let name = match property(Property::Name) {
             Some(Value::Text(name)) => name,
+            _ if item == Item::FIRST && !title.is_empty() => title.to_owned(),
             _ => look.file.rsplit('/').next().unwrap_or_default().to_owned(),
         };
         if let Err(reason) = &look.model {
@@ -729,10 +750,16 @@ impl SceneEngine {
         Ok(Exported { name, file: look.file.clone(), values: look.values.clone(), place, material })
     }
 
-    /// What a person can change in a model file, with the ends and choices of each.
-    pub fn controls(&self, reading: &Arc<dyn Reading>, file: &str) -> Result<Vec<Parameter>, EngineError> {
+    /// What a person can change in a model file, with the ends and choices of each. Of `values` only those count that
+    /// choose a variant.
+    pub fn controls(
+        &self,
+        reading: &Arc<dyn Reading>,
+        file: &str,
+        values: &[ParameterOverride],
+    ) -> Result<Vec<Parameter>, EngineError> {
         self.reads_files(reading, |files| {
-            let input = Input { path: file, files, overrides: &[], planner: &self.planner };
+            let input = Input { path: file, files, overrides: values, planner: &self.planner };
             self.planner.kernel(file)?.controls(&input)
         })
     }
@@ -826,8 +853,11 @@ impl SceneEngine {
                 r.0.is_empty().then_some(facts)
             };
             let facts = self.store.as_ref()?.read(Kind::Facts, name, decode)?;
+            // The newest stands first, and stays the longest.
+            memory.clock += facts.len() as u64;
             let used = memory.clock;
-            let facts = facts.into_iter().map(|fact| StoredFact::new(name, fact, used)).collect();
+            let times = (0..=used).rev();
+            let facts = facts.into_iter().zip(times).map(|(fact, used)| StoredFact::new(name, fact, used)).collect();
             memory.facts.insert(name, Entry { facts, used, on_disk: true });
         }
         memory.facts.get_mut(&name)
@@ -835,10 +865,10 @@ impl SceneEngine {
 
     fn keep_fact(&self, name: ShapeKey, fact: KeptFact) {
         let mut memory = self.memory();
-        memory.clock += 1;
-        let used = memory.clock;
         // Those that are there already come in first, so that none is written over.
         let _ = self.entry(&mut memory, name, &fact.key);
+        memory.clock += 1;
+        let used = memory.clock;
         let new = StoredFact::new(name, fact, used);
         let entry = memory.facts.entry(name).or_default();
         entry.facts.retain(|other| other.name != new.name);
@@ -864,7 +894,9 @@ impl SceneEngine {
     }
 
     /// Makes room for what comes, between two looks or builds. Call it after each.
-    pub fn make_room(&self, in_use: &InUse) {
+    ///
+    /// `worked` says that kernels ran since the last call. Only then do the steps that they keep grow older.
+    pub fn make_room(&self, in_use: &InUse, worked: bool) {
         let mut writable = self.store.is_some();
         self.thin_out(in_use);
         loop {
@@ -886,7 +918,9 @@ impl SceneEngine {
                 break;
             }
         }
-        self.planner.trim(usize::try_from(self.cache_bytes.saturating_sub(self.in_memory())).unwrap_or(usize::MAX));
+        if worked {
+            self.planner.trim(usize::try_from(self.cache_bytes.saturating_sub(self.in_memory())).unwrap_or(usize::MAX));
+        }
     }
 
     /// Keeps the number of facts about one key within bounds.
@@ -1114,20 +1148,22 @@ impl Version<'_> {
         done.map_err(Trouble::from)
     }
 
-    fn offer(&self, file: &str, ask: &mut dyn FnMut(&Key) -> Told) -> Ran<Body> {
+    fn offer(&self, file: &str, chosen: &[(String, String)], ask: &mut dyn FnMut(&Key) -> Told) -> Ran<Body> {
         let planner = &self.engine.planner;
+        let chosen = overrides(chosen);
         let offered = self.guarded(ask, |book, _| {
-            planner.kernel(file)?.controls(&Input { path: file, files: book, overrides: &[], planner })
+            planner.kernel(file)?.controls(&Input { path: file, files: book, overrides: &chosen, planner })
         });
         match offered {
             Ok(controls) => {
                 let mut seen = HashSet::new();
-                let names = controls.into_iter().map(|control| control.name).filter(|name| seen.insert(name.clone()));
-                Ran::Answer(Body::Offer(names.collect()))
+                let names = controls.into_iter().map(|control| (control.name, control.is_variant));
+                let names = names.filter(|(name, _)| seen.insert(name.clone()));
+                Ran::Answer(Body::Offer(Ok(names.collect())))
             }
             // The run of the same file says what is wrong with it.
-            Err(Trouble::Answer(_)) => Ran::Answer(Body::Offer(Vec::new())),
-            Err(Trouble::Passing(_)) => Ran::Passing(Body::Offer(Vec::new())),
+            Err(Trouble::Answer(_)) => Ran::Answer(Body::Offer(Ok(Vec::new()))),
+            Err(Trouble::Passing(reason)) => Ran::Passing(Body::Offer(Err(reason))),
         }
     }
 
@@ -1142,7 +1178,17 @@ impl Version<'_> {
             }
             plan
         });
-        match ran.map(|plan| Model::of(&plan)) {
+        let model = ran.map(|plan| {
+            let mut model = Model::of(&plan)?;
+            for picture in &mut model.pictures {
+                // Whoever fetches it later looks at another version. A picture of the app's own keeps its path.
+                if let Some(Value::Content(content)) = self.reading.value(&Register::File(picture.path.clone())) {
+                    picture.path = picture_path(content);
+                }
+            }
+            Ok(model)
+        });
+        match model {
             Ok(model) => Ran::Answer(Body::Run(model.map(Arc::new))),
             Err(Trouble::Answer(reason)) => Ran::Answer(Body::Run(Err(reason))),
             Err(Trouble::Passing(reason)) => Ran::Passing(Body::Run(Err(reason))),
@@ -1156,18 +1202,35 @@ impl Version<'_> {
             let reason = "It shows no model".to_owned();
             return Body::Item(ItemLook { file: String::new(), values: Vec::new(), model: Err(reason) });
         };
-        let offer = ask(&Key::Offer(file.clone()));
-        let names = match offer.body.as_deref() {
-            Some(Body::Offer(names)) => names.as_slice(),
-            _ => &[],
-        };
-        let mut values = Vec::new();
-        for name in names {
-            // Every control is read, set or not, so the first move of a slider is a change like any other.
-            if let Some(literal) = text(&ask(&Key::Register(Register::Parameter { item, name: name.clone() }))) {
-                values.push((name.clone(), literal));
+        let mut chosen: Vec<(String, String)> = Vec::new();
+        let values = loop {
+            let offer = ask(&Key::Offer(file.clone(), chosen.clone()));
+            let names = match offer.body.as_deref() {
+                Some(Body::Offer(Ok(names))) => names.as_slice(),
+                // Without its controls nobody knows which values it is to have, and a model without them is another model.
+                Some(Body::Offer(Err(reason))) => {
+                    return Body::Item(ItemLook { file, values: Vec::new(), model: Err(reason.clone()) });
+                }
+                _ => return Body::Item(ItemLook { file, values: Vec::new(), model: Err(TOO_DEEP.to_owned()) }),
+            };
+            let before = chosen.len();
+            let mut values = Vec::new();
+            for (name, decides) in names {
+                // Every control is read, set or not, so the first move of a slider is a change like any other.
+                if let Some(literal) = text(&ask(&Key::Register(Register::Parameter { item, name: name.clone() }))) {
+                    if *decides && !chosen.iter().any(|(there, _)| there == name) {
+                        chosen.push((name.clone(), literal.clone()));
+                    }
+                    values.push((name.clone(), literal));
+                }
             }
-        }
+            // A variant can bring controls of its own, so the file is asked again with what was chosen. A choice is only
+            // ever added, and the file has so many, so this ends.
+            if chosen.len() == before {
+                // A file that answers nothing with its choices made is run with them, and the run says what is wrong.
+                break if names.is_empty() { chosen } else { values };
+            }
+        };
         let run = ask(&Key::Run(file.clone(), values.clone()));
         let model = match run.body.as_deref() {
             Some(Body::Run(model)) => model.clone(),
@@ -1192,7 +1255,7 @@ impl Tasks<Key, Told> for Version<'_> {
     fn run(&self, key: &Key, ask: &mut dyn FnMut(&Key) -> Told) -> Ran<Told> {
         let ran = match key {
             Key::Register(register) => Ran::Answer(Body::Register(self.reading.value(register))),
-            Key::Offer(file) => self.offer(file, ask),
+            Key::Offer(file, chosen) => self.offer(file, chosen, ask),
             Key::Run(file, values) => self.run_model(file, values, ask),
             Key::Item(item) => Ran::Answer(self.item(*item, ask)),
         };
@@ -1206,7 +1269,7 @@ impl Tasks<Key, Told> for Version<'_> {
     fn depth(&self, key: &Key) -> u32 {
         match key {
             Key::Register(_) => 0,
-            Key::Offer(_) | Key::Run(..) => 1,
+            Key::Offer(..) | Key::Run(..) => 1,
             Key::Item(_) => 2,
         }
     }

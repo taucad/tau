@@ -4,7 +4,7 @@ phone_length = 147.6;
 phone_depth = 7.8;
 corner = 10;
 edge = 1.5;
-gap = 0.1;
+gap = 0.2;
 
 module outline(grow) {
     offset(r = corner + grow, $fn = 64) square([phone_width - 2 * corner, phone_length - 2 * corner], center = true);

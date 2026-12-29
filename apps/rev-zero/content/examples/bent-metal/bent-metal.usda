@@ -166,8 +166,8 @@ def Xform "BentMetal" (
         point3f physics:localPos1 = (0, 0, 0)
         float physics:lowerLimit = -120
         float physics:upperLimit = 0
-        # Slow enough that the leaf does not run away from the wire when the strip gives way.
-        float drive:angular:physics:damping = 8750
+        # Slow enough that the wire is not thrown ahead of the leaf: a full fold takes about a second and a half.
+        float drive:angular:physics:damping = 35000
     }
 
     def MjcActuator "Fold"

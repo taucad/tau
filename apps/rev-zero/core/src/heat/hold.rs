@@ -56,7 +56,9 @@ pub fn kept(surface: &Mesh, problem: &Problem, value: f64) -> Result<Vec<Film>, 
             if rods.is_empty() {
                 // Through half of the wall to its middle, where what keeps the other side ends as well.
                 let deep = thick / 2.0;
-                let sunk = piece.map(|p| std::array::from_fn(|x| p[x] - facing[x] * deep));
+                // Beside an edge that is not square, straight in can lead out of the part and even of the grid.
+                let most: [f64; 3] = std::array::from_fn(|x| grid.origin[x] + f64::from(grid.cells[x]) * grid.side);
+                let sunk = piece.map(|p| std::array::from_fn(|x| (p[x] - facing[x] * deep).clamp(grid.origin[x], most[x])));
                 match spread(&Mesh { points: sunk.to_vec(), triangles: vec![[0, 1, 2]] }, &[0], grid, fill) {
                     Ok(shares) => films.extend(shares.iter().map(|s| Film { node: s.node, axis: 0, pull: through / area * s.area / deep, toward: value })),
                     Err(refusal) => failed = Some(refusal),

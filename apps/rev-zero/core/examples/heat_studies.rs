@@ -253,6 +253,20 @@ fn main() -> Result<ExitCode, Error> {
     table.row("H1 a pipe on coarse cubes, against much finer ones", rough - 20.0, fine - 20.0, "K", 0.03);
     table.must("    what it says of the grid covers that", off >= (rough - fine).abs());
 
+    // A quarter of a pipe, warm inside and cold outside. Straight in from its wall leads out of the part beside the cut.
+    let quarter = 24;
+    let outline: Vec<[f64; 2]> = (0..=quarter).map(|i| ring(outer, i)).chain((0..=quarter).rev().map(|i| ring(inner, i))).collect();
+    let last = 2 * quarter + 1;
+    let caps: Vec<[usize; 3]> = (0..quarter).flat_map(|i| [[i, i + 1, last - 1 - i], [i, last - 1 - i, last - i]]).collect();
+    let round = |name: &str, from: f64, to: f64| placed(name, "steel-s235", pulled(
+        &(0..=quarter).map(|i| ring(to, i)).chain((0..=quarter).rev().map(|i| ring(from, i))).collect::<Vec<_>>(), &caps, 0.0, long));
+    let parts = vec![placed("Quarter", "steel-s235", pulled(&outline, &caps, 0.0, long)), round("Inside", inner - 3.0, inner), round("Outside", outer, outer + 3.0)];
+    let text = r#"{ "name": "Quarter", "of": "Quarter", "kind": "heat", "held": [
+        { "how": "temperature", "on": "Inside", "amount": 80 }, { "how": "temperature", "on": "Outside", "amount": 20 }] }"#;
+    let outcome = StudyDesk::new(bytes).answer(study_from_json(text.into())?, parts)?;
+    let known = 60.0 * PI / 2.0 * long * 1e-3 * conducts("steel-s235")? / (outer / inner).ln();
+    table.row("H1 heat through a quarter of a pipe", value(&outcome, "gives_off"), known, "W", 0.03);
+
     // Q6. Water that seeps down through a column of sand, after Darcy.
     let desk = StudyDesk::new(bytes);
     let sand = vec![placed("Sand", "water-20", block([0.0, 20.0], [0.0, 20.0], [0.0, 50.0]))];

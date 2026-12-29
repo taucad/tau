@@ -88,6 +88,8 @@ nonisolated struct DebugZip: Sendable {
         let counts = [
             ("Model files", model.count),
             ("Parameters you changed", project.overrides.count),
+            // What Undo can bring back is in there too.
+            ("Earlier and present versions of its files", names("\(ProjectStore.scene)/contents").count),
             ("Messages in the conversation", project.chat.count),
             // The first is the conversation itself.
             ("Sessions, with their work", team?.members.count { $0.id != 0 } ?? 0),
@@ -116,11 +118,7 @@ extension ProjectStore {
     /// The whole folder but the turning picture, which is large and can be drawn again, and the earlier versions, which
     /// hold what the person took out. Nothing is saved meanwhile.
     func copy(_ id: UUID, to place: URL) throws {
-        try FileManager.default.copyItem(at: folder(id), to: place)
-        for name in [turntable(of: id).lastPathComponent, ".git"] {
-            let left = place.appending(path: name)
-            if FileManager.default.fileExists(atPath: left.path(percentEncoded: false)) { try FileManager.default.removeItem(at: left) }
-        }
+        try copy(id, to: place, without: [turntable(of: id).lastPathComponent, ".git"])
     }
 }
 

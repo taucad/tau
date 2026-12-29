@@ -1,7 +1,7 @@
 //! Where a thing can stand beside another, worked out from their boxes.
 //!
 //! Boxes lie along the scene's axes, in whole micrometres, so that nothing here rounds. The host rounds the box of a shape
-//! outwards. The sides are the scene's, however an item was turned: the front is the side towards -Y.
+//! to them. The sides are the scene's, however an item was turned: the front is the side towards -Y.
 
 use super::list::List;
 

@@ -27,6 +27,11 @@
 (* its own build is still tried. An item that gave up takes its shape as   *)
 (* soon as another build completes it.                                     *)
 (*                                                                         *)
+(* The folder on disk is shared by every project, so a mesh can also ARRIVE *)
+(* that another project made. No lane is told. When the next job would be  *)
+(* begun for a lane whose shape is held by then, nothing is begun: every   *)
+(* lane takes what it wants and is held, and the choice is made again.     *)
+(*                                                                         *)
 (* The store is what the engine has, in memory or on disk. A mesh that     *)
 (* could not be written is given back with the memory and one whose file   *)
 (* cannot be read is found missing: both are an Evict here.                *)
@@ -65,6 +70,9 @@ CONSTANTS Lanes,        \* a set of numbers
                         \* "stops": it ends there
           Keeps,        \* "for the job": what the card has when a job begins stays until the job ends
                         \* "what is drawn": a mesh leaves the card as soon as no lane draws it
+          MaxArrivals,  \* how many meshes come into the store from elsewhere
+          Arrived,      \* "taken": a lane whose shape came from elsewhere takes it when a job would be begun for it
+                        \* "left": no job is begun for it, and nothing else happens
           Need          \* "held": a lane needs a build when the shape its item wants is not held
                         \* "drawn": when the lane does not draw it
 
@@ -80,9 +88,11 @@ VARIABLES wants,    \* wants[l]: the shape lane l's item wants
           stays,    \* what stays on the card beyond what is drawn and what the job needs
           again,    \* whether a build was begun for a mesh that had failed before
           order,    \* the lanes, the one for which a job was begun longest ago first
-          turns, evictions, passing
+          turns, evictions, passing,
+          arrivals, \* how many meshes came from elsewhere
+          came      \* those of them that the lanes have not been told of
 
-vars == <<wants, draws, store, job, target, made, kept, failed, gaveUp, stays, again, order, turns, evictions, passing>>
+vars == <<wants, draws, store, job, target, made, kept, failed, gaveUp, stays, again, order, turns, evictions, passing, arrivals, came>>
 
 Meshes == UNION Shapes
 Together(l, m) == Cards = "one" \/ (l \in Second) = (m \in Second)
@@ -102,6 +112,7 @@ Init ==
   /\ failed = [mesh |-> {}, shape |-> {}] /\ again = FALSE /\ gaveUp = {} /\ stays = {}
   /\ order \in {s \in [1..Cardinality(Lanes) -> Lanes] : {s[i] : i \in 1..Cardinality(Lanes)} = Lanes}
   /\ turns = 0 /\ evictions = 0 /\ passing = 0
+  /\ arrivals = 0 /\ came = {}
 
 \* What was on the card and is drawn no more. With "at once" it is gone in this step.
 Lingers == stays' = IF Frees = "at once" THEN {}
@@ -115,7 +126,7 @@ Turn(l, shape) ==
   /\ draws' = IF Held(l, shape, store) THEN [draws EXCEPT ![l] = shape] ELSE draws
   /\ gaveUp' = gaveUp \ {l}
   /\ Lingers
-  /\ UNCHANGED <<store, job, target, made, kept, failed, again, order, evictions, passing>>
+  /\ UNCHANGED <<store, job, target, made, kept, failed, again, order, evictions, passing, arrivals, came>>
 
 \* What a build for lane l has to make.
 Lacks(l) == wants[l] \ (IF Makes = "lacking" THEN store \cup Card(l) ELSE store)
@@ -131,7 +142,7 @@ Start ==
        /\ kept' = IF Keeps = "for the job" THEN Card(l) ELSE {}
        /\ again' = (again \/ Lacks(l) \cap failed.mesh # {})
        /\ order' = Append(SelectSeq(order, LAMBDA x : x # l), l)
-  /\ UNCHANGED <<wants, draws, store, failed, gaveUp, stays, turns, evictions, passing>>
+  /\ UNCHANGED <<wants, draws, store, failed, gaveUp, stays, turns, evictions, passing, arrivals, came>>
 
 \* Every lane whose item wants a shape that is held now takes it. An item that gave up and takes its shape has it again.
 HandOut(inStore) ==
@@ -147,7 +158,7 @@ End ==
   /\ store' = store \cup made
   /\ HandOut(store')
   /\ job' = 0 /\ target' = {} /\ made' = {} /\ kept' = {}
-  /\ UNCHANGED <<wants, failed, again, order, turns, evictions, passing>>
+  /\ UNCHANGED <<wants, failed, again, order, turns, evictions, passing, arrivals>> /\ came' = {}
 
 \* A build that meets meshes it cannot make. One that stops at the first may have made any of the others before that.
 Fail ==
@@ -158,7 +169,7 @@ Fail ==
        /\ failed' = [mesh |-> failed.mesh \cup lost, shape |-> failed.shape \cup {target}]
   /\ IF AfterFailure = "held" THEN HandOut(store') ELSE UNCHANGED <<draws, gaveUp, stays>>
   /\ job' = 0 /\ target' = {} /\ made' = {} /\ kept' = {}
-  /\ UNCHANGED <<wants, again, order, turns, evictions, passing>>
+  /\ UNCHANGED <<wants, again, order, turns, evictions, passing, arrivals>> /\ came' = {}
 
 \* A build that fails in passing. It may have made any of its meshes. Every item that wants the shape it was for gives it
 \* up, on every surface, unless the shape is held.
@@ -174,19 +185,32 @@ FailInPassing ==
           /\ gaveUp' = {l \in Lanes : told(l) \/ (l \in gaveUp /\ ~Held(l, wants[l], store \cup good))}
   /\ Lingers
   /\ job' = 0 /\ target' = {} /\ made' = {} /\ kept' = {}
-  /\ UNCHANGED <<wants, failed, again, order, turns, evictions>>
+  /\ UNCHANGED <<wants, failed, again, order, turns, evictions, arrivals>> /\ came' = {}
+
+\* A mesh that somebody else made is in the store from now on.
+Arrive(m) ==
+  /\ arrivals < MaxArrivals /\ m \notin store /\ m \notin Broken
+  /\ arrivals' = arrivals + 1 /\ store' = store \cup {m} /\ came' = came \cup {m}
+  /\ UNCHANGED <<wants, draws, job, target, made, kept, failed, gaveUp, stays, again, order, turns, evictions, passing>>
+
+\* A lane that waits is found to have its shape when a job would be begun for it. Every lane is told.
+Take ==
+  /\ Arrived = "taken" /\ job = 0 /\ came # {}
+  /\ \E l \in Lanes : ~Lost(wants[l]) /\ l \notin gaveUp /\ draws[l] # wants[l] /\ Held(l, wants[l], store)
+  /\ HandOut(store) /\ came' = {}
+  /\ UNCHANGED <<wants, store, job, target, made, kept, failed, again, order, turns, evictions, passing, arrivals>>
 
 \* The mistake "later": what is drawn no more leaves the card in a step of its own, unless a job may need it.
 Free(m) ==
   /\ m \in stays \ kept
   /\ stays' = stays \ {m}
-  /\ UNCHANGED <<wants, draws, store, job, target, made, kept, failed, gaveUp, again, order, turns, evictions, passing>>
+  /\ UNCHANGED <<wants, draws, store, job, target, made, kept, failed, gaveUp, again, order, turns, evictions, passing, arrivals, came>>
 
 \* Between two jobs any mesh can be thrown out of the store. What is drawn stays on its graphics card.
 Evict(m) ==
   /\ job = 0 /\ evictions < MaxEvictions /\ m \in store
   /\ store' = store \ {m} /\ evictions' = evictions + 1
-  /\ UNCHANGED <<wants, draws, job, target, made, kept, failed, gaveUp, stays, again, order, turns, passing>>
+  /\ UNCHANGED <<wants, draws, job, target, made, kept, failed, gaveUp, stays, again, order, turns, passing, arrivals, came>>
 
 Next ==
   \/ \E l \in Lanes, s \in Shapes : Turn(l, s)
@@ -196,24 +220,27 @@ Next ==
   \/ FailInPassing
   \/ \E m \in Meshes : Free(m)
   \/ \E m \in Meshes : Evict(m)
+  \/ \E m \in Meshes : Arrive(m)
+  \/ Take
 
 Spec == Init /\ [][Next]_vars
-FairSpec == Spec /\ WF_vars(Start) /\ WF_vars(End) /\ WF_vars(Fail)
+FairSpec == Spec /\ WF_vars(Start) /\ WF_vars(End) /\ WF_vars(Fail) /\ WF_vars(Take)
 
 TypeOK ==
   /\ wants \in [Lanes -> Shapes] /\ draws \in [Lanes -> Shapes \cup {{}}]
   /\ gaveUp \subseteq Lanes /\ stays \subseteq Meshes
   /\ failed.mesh \subseteq Broken /\ failed.shape \subseteq Shapes /\ again \in BOOLEAN
+  /\ came \subseteq Meshes
   /\ store \subseteq Meshes \ Broken /\ made \subseteq Meshes /\ kept \subseteq Meshes /\ job \in Lanes \cup {0}
 
-\* Nothing held waits to be shown, whichever build completed it.
-ShowsWhatIsHeld == \A l \in Lanes : Held(l, wants[l], store) => draws[l] = wants[l]
+\* Nothing held waits to be shown, whichever build completed it, except for what came from elsewhere until that is noticed.
+ShowsWhatIsHeld == \A l \in Lanes : Held(l, wants[l], store) /\ wants[l] \cap came = {} => draws[l] = wants[l]
 
 \* A build that is begun has a mesh to make.
 NoEmptyBuild == job # 0 => made # {}
 
-\* A mesh that any surface draws is not made again.
-MakesNothingDrawn == job # 0 => made \cap UNION {draws[l] : l \in Lanes} = {}
+\* A mesh that any surface draws is not made again, unless it came from elsewhere while it was being made.
+MakesNothingDrawn == job # 0 => made \cap UNION {draws[l] : l \in Lanes} \subseteq came
 
 \* The card holds what is drawn and, while a job runs, what it held when that began, so it does not grow with the length
 \* of a drag. Between two jobs it holds what is drawn and nothing else.

@@ -28,8 +28,8 @@ export type ManifestPack = {
   /** Whether a `.idx` sits beside the pack, or hydration derives one. */
   readonly indexStored: boolean;
   /**
-   * The pack itself in base64, for as long as tau-git does not know that its file is stored. Nothing here reads it,
-   * but a successor keeps it: it can be the only copy.
+   * The pack itself in base64, for as long as tau-git does not know that its file is stored. A lease takes the pack
+   * from here, and a successor keeps it: it can be the only copy.
    */
   readonly carried?: string;
 };

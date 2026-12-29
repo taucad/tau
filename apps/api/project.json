@@ -171,6 +171,14 @@
         "cwd": "{projectRoot}"
       }
     },
+    "build:git-servers-command": {
+      "executor": "nx:run-commands",
+      "outputs": ["{projectRoot}/dist/git-servers-command.js", "{projectRoot}/dist/git-servers-command.js.map"],
+      "options": {
+        "command": "vite build --config vite.git-servers-command.config.ts",
+        "cwd": "{projectRoot}"
+      }
+    },
     "build:mirror-command": {
       "executor": "nx:run-commands",
       "outputs": ["{projectRoot}/dist/mirror-command.js", "{projectRoot}/dist/mirror-command.js.map"],

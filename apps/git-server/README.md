@@ -22,8 +22,11 @@ work them out again. Only what a branch or tag leads to is sent.
 
 A push of up to 64 KB is durable with one write: its pack travels in the manifest, in the field `carried`. Its files are
 written at the same time and nobody waits for them. The next manifest leaves the copy out once the file is known to be
-stored. If the server dies in between, the next one that opens the repository writes the file. A server that reads only
-files cannot serve the repository until then, so before such a server takes over, call `settle`.
+stored. If the server dies in between, the next one that opens the repository writes the file. `tau-storage` takes such
+a pack from the manifest too. The operation `settle` stores the files and leaves a manifest that carries nothing.
+
+`node dist/git-servers-command.js` in `apps/api` compares this server with `tau-storage` on the same repositories. On
+staging, run it with the workflow `git-servers.yml`.
 
 A push starts from the manifest in memory. If another server has replaced it, the bucket refuses the write, and the
 push is decided again on the new one. A push that would be refused is always decided on what the bucket has.

@@ -6,6 +6,7 @@
 
 mod drawn_in;
 mod pulls;
+mod soft;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Display;
@@ -20,9 +21,9 @@ use openusd_schemas::geom::XformCache;
 use openusd_schemas::shade::MaterialBindingAPI;
 
 use super::mass::Mass;
-use super::pose::{Pose, Vector, add, cross, dot, length, less, times, unit};
+use super::pose::{Pose, Vector, add, bounds, cross, dot, length, less, times, unit};
 use super::{
-    Body, Breaks, Drive, Form, Hold, Joint, Kind, MILLIMETRE, MaterialValues, Motion, Pair, STEP, Shape, Surface, Tie, TrialPart, World,
+    Body, Breaks, Drive, Form, Hold, Joint, Kind, MILLIMETRE, MaterialValues, Motion, Pair, STEP, Shape, Soft, SoftForm, Surface, Tie, TrialPart, World,
     names,
 };
 use crate::engine::EngineError;
@@ -34,9 +35,21 @@ use crate::usd;
 /// m/s².
 const GRAVITY: f64 = 9.81;
 /// Printed PLA, which is what a part is taken for when nobody says what it is made of. The values are those of its row in
-/// `materials`.
-const ASSUMED: MaterialValues =
-    MaterialValues { name: None, density: 1_240.0, friction: 0.35, spin: None, roll: None, bounce: 0.5 };
+/// `materials`. Nobody said that it bends, so it is not said how much.
+const ASSUMED: MaterialValues = MaterialValues {
+        name: None,
+        density: 1_240.0,
+        friction: 0.35,
+        spin: None,
+        roll: None,
+        bounce: 0.5,
+        young: None,
+        poisson: None,
+        yields: None,
+        damping: 0.02,
+    };
+/// USD's words for a part that is touched as something without hollows.
+const FILLED: [&str; 3] = ["convexHull", "boundingCube", "boundingSphere"];
 /// What a body weighs when nothing says so, in kilograms. The solver takes no body without a weight.
 const ALMOST_NOTHING: f64 = 1e-6;
 /// How far apart the two sides of a joint may be written, in metres.
@@ -123,6 +136,10 @@ impl Units {
     fn density(&self) -> f64 {
         self.kilogram / self.metre.powi(3)
     }
+
+    fn pressure(&self) -> f64 {
+        self.kilogram / self.metre
+    }
 }
 
 /// A joint as it is written, with its bodies found.
@@ -172,6 +189,9 @@ struct Reader<'a> {
     named: BTreeMap<Path, usize>,
     /// The joints of the world by the path of their prim.
     joints: HashMap<Path, usize>,
+    /// The soft parts that the file names, with what holds each.
+    softs: BTreeMap<Path, Vec<Path>>,
+    step_is_stated: bool,
     warnings: Vec<String>,
     world: World,
 }
@@ -191,12 +211,15 @@ pub(crate) fn read(stage: &Stage, to_ours: &Matrix, parts: &[TrialPart]) -> Resu
         prims,
         named: BTreeMap::new(),
         joints: HashMap::new(),
+        softs: BTreeMap::new(),
+        step_is_stated: false,
         warnings: Vec::new(),
         world: World::default(),
     };
     reader.scene()?;
     let joints = reader.bodies()?;
     reader.shapes(parts)?;
+    reader.soften(parts)?;
     reader.join(joints)?;
     reader.tendons()?;
     reader.pulls()?;
@@ -277,6 +300,7 @@ impl Reader<'_> {
         let origin = self.to_ours.apply([0.0; 3]);
         let down = direction.and_then(|way| unit(less(self.to_ours.apply(way), origin))).unwrap_or([0.0, 0.0, -1.0]);
         self.world.gravity = times(down, magnitude.map_or(GRAVITY, |value| value * self.units.metre));
+        self.step_is_stated = step.is_some();
         self.world.step = step.unwrap_or(STEP);
         Ok(())
     }
@@ -290,7 +314,9 @@ impl Reader<'_> {
     fn bodies(&mut self) -> Result<Vec<Written>, EngineError> {
         let (mut rigid, mut joints) = (BTreeSet::new(), Vec::new());
         for prim in &self.prims {
-            if applies(prim, names::RIGID_BODY)? {
+            if applies(prim, names::SOFT)? {
+                self.softs.insert(prim.path().clone(), Vec::new());
+            } else if applies(prim, names::RIGID_BODY)? {
                 rigid.insert(prim.path().clone());
             }
             let kind = match prim.type_name().map_err(failed)?.as_ref().map(|name| name.as_str()) {
@@ -316,6 +342,11 @@ impl Reader<'_> {
             };
             let sides = names::SIDES.map(|side| targets(&prim, side.body).map(|targets| targets.into_iter().next()));
             let [Ok(first), Ok(second)] = sides else { return Err(failed("a joint names no body")) };
+            let [first, second] = [first, second].map(|path| path.map(|path| self.soft(&path).unwrap_or(path)));
+            if [&first, &second].into_iter().flatten().any(|path| self.softs.contains_key(path)) {
+                self.hold(&prim, kind, first, second, &mut found);
+                continue;
+            }
             let mut is_whole = first.is_some() || second.is_some();
             for path in [&first, &second].into_iter().flatten() {
                 if !self.stage.prim(path.clone()).map_err(failed)?.is_valid().map_err(failed)? {
@@ -491,6 +522,9 @@ impl Reader<'_> {
         }
         for (index, part) in parts.iter().enumerate() {
             let path = Path::new(&part.name).map_err(failed)?;
+            if self.soft(&path).is_some() {
+                continue;
+            }
             // A tendon is drawn so that it can be seen. The solver has its own, which weighs nothing and touches nothing.
             if usd::is_tendon(&self.stage.prim(path.clone()).map_err(failed)?)? {
                 continue;
@@ -528,7 +562,8 @@ impl Reader<'_> {
             let body = &mut self.world.bodies[body];
             body.mass = body.mass.with(&own);
             if collides {
-                body.shapes.push(shape);
+                let is_filled = value(&prim, names::APPROXIMATION)?.is_some_and(|how| matches!(how, Value::Token(how) if FILLED.contains(&how.as_str())));
+                body.shapes.push(Shape { is_filled, ..shape });
             }
         }
         for (prim, (form, place)) in round {
@@ -547,7 +582,7 @@ impl Reader<'_> {
                 continue;
             }
             let name = prim.path().to_string();
-            self.world.bodies[body].shapes.push(Shape { name, form, place, material, sticks: 0.0 });
+            self.world.bodies[body].shapes.push(Shape { name, form, place, material, sticks: 0.0, is_filled: false, pieces: Vec::new() });
         }
         self.weigh()
     }
@@ -672,7 +707,9 @@ impl Reader<'_> {
         let density = read(names::DENSITY)?.filter(|density| *density > 0.0).map(|density| density * self.units.density());
         let friction = read(names::FRICTION)?.or(read(names::STATIC_FRICTION)?);
         let bounce = read(names::BOUNCE)?;
-        let says = row.is_some() || density.or(friction).or(bounce).is_some();
+        let young = positive(&material, names::YOUNG)?.map(|young| young * self.units.pressure());
+        let yields = positive(&material, names::YIELD_STRENGTH)?.map(|most| most * self.units.pressure());
+        let says = row.is_some() || density.or(friction).or(bounce).or(young).is_some();
         Ok(MaterialValues {
             name: says.then(|| material.path().to_string()),
             density: density.or(row.map(|row| row.density)).unwrap_or(ASSUMED.density),
@@ -680,6 +717,10 @@ impl Reader<'_> {
             spin: read(names::SPIN_FRICTION)?.map(|length| length * self.units.metre),
             roll: read(names::ROLL_FRICTION)?.map(|length| length * self.units.metre),
             bounce: bounce.or(row.map(|row| row.bounce)).unwrap_or(ASSUMED.bounce).min(1.0),
+            young: young.or(row.and_then(|row| row.young)),
+            poisson: read(names::POISSON)?.or(row.and_then(|row| row.poisson)),
+            yields: yields.or(row.and_then(|row| row.yield_strength)),
+            damping: read(names::DAMPING)?.or(row.map(|row| row.damping)).unwrap_or(ASSUMED.damping).min(1.0),
         })
     }
 
@@ -920,7 +961,9 @@ impl Reader<'_> {
         }
         let is_plane = |shape: &Shape| matches!(shape.form, Form::Plane);
         let has_ground = self.world.bodies.iter().any(|body| body.shapes.iter().any(is_plane));
-        if !has_ground && stands.contains(&false) {
+        let falls = |soft: &Soft| !soft.held.iter().any(|held| stands[held.body]);
+        // What is soft falls, or hangs down to where nobody knows.
+        if !has_ground && (stands.contains(&false) || self.world.softs.iter().any(falls)) {
             self.world.floor = floor(&self.world);
         }
     }
@@ -930,9 +973,17 @@ fn applies(prim: &Prim, schema: &str) -> Result<bool, EngineError> {
     Ok(prim.authored_api_schemas().map_err(failed)?.iter().any(|name| name == schema))
 }
 
-/// The height that the lowest of the bodies reaches down to.
+/// The height that the lowest of the bodies and soft parts reaches down to.
 pub(crate) fn floor(world: &World) -> Option<f64> {
-    world.bodies.iter().filter_map(lowest).reduce(f64::min)
+    let deep = |soft: &Soft| {
+        let half = match soft.form {
+            SoftForm::Solid { .. } => 0.0,
+            SoftForm::Sheet { thickness, .. } => thickness / 2.0,
+            SoftForm::Wire { radius } => radius,
+        };
+        soft.points.iter().map(|point| soft.place.apply(*point)[2] - half).reduce(f64::min)
+    };
+    world.bodies.iter().filter_map(lowest).chain(world.softs.iter().filter_map(deep)).reduce(f64::min)
 }
 
 /// How deep a body reaches.
@@ -1007,7 +1058,7 @@ impl Surfaces {
         };
         let (surface, solid) = made?;
         let place = body.inverse().after(&place);
-        let shape = Shape { name: part.name.to_string(), form: Form::Mesh(surface), place, material, sticks: 0.0 };
+        let shape = Shape { name: part.name.to_string(), form: Form::Mesh(surface), place, material, sticks: 0.0, is_filled: false, pieces: Vec::new() };
         Some((shape, solid.placed(&place)))
     }
 }

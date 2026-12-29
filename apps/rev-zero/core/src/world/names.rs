@@ -14,6 +14,8 @@ pub const BODY_ENABLED: &str = "physics:rigidBodyEnabled";
 pub const KINEMATIC: &str = "physics:kinematicEnabled";
 
 pub const MASS: &str = "physics:mass";
+/// How exactly the shape of a mesh is touched.
+pub const APPROXIMATION: &str = "physics:approximation";
 pub const DENSITY: &str = "physics:density";
 /// The row of `materials` that a material is.
 pub const MATERIAL: &str = "tau:material:id";
@@ -130,6 +132,13 @@ pub const STICKINESS: &str = "tau:body:stickiness";
 /// MuJoCo's way to let a joint follow another. Ours is [`FOLLOWS`].
 pub const JOINT_EQUALITY: &str = "MjcEqualityJointAPI";
 
+/// A part that bends, squeezes or stretches.
+pub const SOFT: &str = "PhysicsDeformableBodyAPI";
+/// `solid`, `sheet` or `wire`.
+pub const SOFT_FORM: &str = "tau:soft:form";
+/// Of a sheet or a wire, in the file's unit of length.
+pub const THICKNESSES: &str = "physics:thicknesses";
+
 pub const FRICTION: &str = "physics:dynamicFriction";
 pub const STATIC_FRICTION: &str = "physics:staticFriction";
 pub const BOUNCE: &str = "physics:restitution";
@@ -137,6 +146,13 @@ pub const BOUNCE: &str = "physics:restitution";
 pub const SPIN_FRICTION: &str = "mjc:torsionalfriction";
 /// Metres.
 pub const ROLL_FRICTION: &str = "mjc:rollingfriction";
+
+/// Pressures, in the file's units: a kilogram to a unit of length and second squared.
+pub const YOUNG: &str = "physics:youngsModulus";
+pub const YIELD_STRENGTH: &str = "tau:material:yieldStrength";
+/// How soon it stops to swing: the share of the damping with which it would not swing at all.
+pub const DAMPING: &str = "tau:material:damping";
+pub const POISSON: &str = "physics:poissonsRatio";
 
 pub struct Side {
     pub body: &'static str,

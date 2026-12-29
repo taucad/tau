@@ -156,6 +156,10 @@ jobs:
       - name: Refuse the broken ones
         working-directory: apps/rev-zero/core
         run: cargo run --release --example features -- --refused ../content/features/refused.jsonl
+      # What physics works with has to be as close to the part as it says.
+      - name: Make the shapes for physics
+        working-directory: apps/rev-zero/core
+        run: cargo run --release --example solids
       # Each has to be as large and as heavy as its source says.
       - name: Measure the real things
         working-directory: apps/rev-zero/core

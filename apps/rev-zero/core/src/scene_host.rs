@@ -286,6 +286,8 @@ pub struct SceneDrawing {
     pub troubles: Vec<String>,
     /// Those items.
     pub older: Vec<String>,
+    /// What the items are called that are still being worked out.
+    pub building: Vec<String>,
     /// Whether everything is as the scene says, or never will be, and nothing is being worked out.
     pub settled: bool,
 }
@@ -451,7 +453,7 @@ fn name_of(text: &str) -> Option<u128> {
     u128::from_str_radix(text, 16).ok().filter(|_| text.len() == 32)
 }
 
-fn item_text(item: Item) -> String {
+pub(crate) fn item_text(item: Item) -> String {
     name_text(item.0)
 }
 
@@ -1400,7 +1402,10 @@ impl SceneHost {
         owner.drew.entry(name).or_default().push((turn, drew));
         let older = drawings.iter().filter(|drawing| drawing.trouble.is_some()).map(|drawing| item_text(drawing.item));
         let older = older.collect();
-        SceneDrawing { turn, build, troubles, older, settled: owner.view.is_settled(name) }
+        let unsettled = owner.view.unsettled(name);
+        let page = owner.page_on(name);
+        let building = unsettled.iter().filter_map(|item| page.map(|page| owner.called(page, *item))).collect();
+        SceneDrawing { turn, build, troubles, older, building, settled: unsettled.is_empty() }
     }
 
     /// The surface's picture shows this drawing, and no older one can be seen in it any more.

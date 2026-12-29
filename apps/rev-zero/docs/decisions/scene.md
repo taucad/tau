@@ -219,3 +219,13 @@ A thing's values belong to it and not to its file, so two vases from one file ca
 "Add" in the parts panel puts in another one like a thing that is there, a file of the project, or the model that another project starts with. The files of another project are copied: one file under the project's name, and several into a folder of that name, because they name each other by path. Other things that stand in that project's scene do not come along. The new thing stands right of the last one, and on another side when there is no room.
 
 A thing whose file has a mistake keeps its last shape. Beside others it is drawn nearly grey and its row says that it shows an older shape, because the words about the mistake alone do not show which one is meant. One thing alone keeps its colours: the card over the bar already speaks of it.
+
+## D-next: A picture has a place of its own, which the next one can start from
+
+An agent could look from ten named sides only. To see the hinge of a lid from a little higher it had to take what a side happened to show. Now the place of a camera is numbers: where it looks, from which side, how wide, where the model is cut open and what the rest is faded for. `look_at_model` still begins with a named side, a part or a whole thing. From there the agent gives the number of an earlier picture and says only what is to change: turn, come closer, look at a point, move the cut. It never works out where a camera stands.
+
+The half that a cut takes away is always the one before the camera, or the cut would not be seen. `aim_side` says which that is, and an ask to cut along the line of sight is refused with words. Angles are whole hundredths of a degree, so the same picture can be taken again (`core/src/protocol/aim.rs`).
+
+Every picture is one line in the file `captures` of the scene: its number, its version, its place, what was asked for, by whom, and the hash of the picture. Lines are only added. A picture that could not be written down is shown without a number.
+
+An agent waits for a picture a minute at most. After that it is told what is still being built and can do something else; what is built stays.

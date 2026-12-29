@@ -109,6 +109,7 @@ final class ModelPage {
     private weak var document: ModelDocument?
     /// As it was called last, for whoever still reads when the project was closed.
     private var project: Project
+    var id: UUID { project.id }
     private var plain: ScenePlain
     private var parameters: [Parameter]
     private(set) var revision: UInt64 = 1
@@ -160,10 +161,13 @@ final class ModelPage {
         return reading
     }
 
+    /// How long an agent waits for the shapes of a picture. A hard model takes minutes, and it can do something else then.
+    static let patience = Duration.seconds(60)
+
     /// The version that it has now, to take a picture of.
     func still() async -> (still: SceneStill, version: String)? {
         let version = await read().version
-        return await stage.still(of: version).map { ($0, version) }
+        return await stage.still(of: version, within: Self.patience).map { ($0, version) }
     }
 
     /// Measure a version, with other values in place of its own, which nobody else sees.

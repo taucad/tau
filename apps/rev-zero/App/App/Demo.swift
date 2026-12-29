@@ -58,7 +58,7 @@ enum Demo {
     /// The open model, as the assistant sees it.
     private static func closeUp(in app: AppModel, from direction: ViewDirection) async -> Data? {
         guard let scene = app.document?.scene else { return nil }
-        return await app.renderer?.closeUp(of: scene, from: direction, part: nil, size: 512)?.data
+        return await app.renderer?.closeUp(of: scene, from: direction, size: 512)
     }
 
     /// Turn the screen, or make the window as small as beside another app. The system tells an app nothing else then.
@@ -544,7 +544,15 @@ enum Demo {
             let result = await app.run(ToolCall(id: "demo", name: AgentTool.lookAtModel.rawValue, input: input), work: &work, in: app.agent)
             _ = document.set(["cup_height": "60"])
             await document.settled()
-            guard let sight = result.sight else { return print("demo failed: \(result.text)") } // lint: allow read by CI
+            guard result.sight != nil else { return print("demo failed: \(result.text)") } // lint: allow read by CI
+            // On from there: round to the back right, closer, and cut across the other axis.
+            let next: JSONValue = ["like": 1, "turn": [45, 30], "closer": .number(1.25), "cut": ["across": "y"], "expecting": "The same wall from above."]
+            let moved = await app.run(ToolCall(id: "demo", name: AgentTool.lookAtModel.rawValue, input: next), work: &work, in: app.agent)
+            guard let sight = moved.sight else { return print("demo failed: \(moved.text)") } // lint: allow read by CI
+            let kept = await app.store.capture(2, of: document.id)?.sight == sight
+            print("history: a picture from a picture: \(moved.text.prefix { !$0.isNewline }), kept: \(kept)") // lint: allow read by CI
+            let along = await app.run(ToolCall(id: "demo", name: AgentTool.lookAtModel.rawValue, input: ["from": "front", "cut": ["across": "x"], "expecting": ""]), work: &work, in: app.agent)
+            print("history: along the cut: \(along.failed)") // lint: allow read by CI
             app.look(like: sight)
             try await Task.sleep(for: .seconds(1))
             await document.settled()
@@ -1231,7 +1239,7 @@ enum Demo {
             await app.document?.settled()
             guard let document = app.document else { continue }
             let build = document.scene?.build
-            if let scene = document.scene, let picture = await app.renderer?.closeUp(of: scene, from: .corner, part: nil, size: 768) {
+            if let scene = document.scene, let picture = await app.renderer?.closeUp(of: scene, from: .corner, size: 768) {
                 try picture.data.write(to: .documentsDirectory.appending(path: "sample-\(example.id).jpg"))
                 // What the page of examples shows, to be put in the example's folder when it has changed.
                 try await app.renderer?.thumbnail(of: scene, size: 512)?.write(to: .documentsDirectory.appending(path: "sample-\(example.id).png"))

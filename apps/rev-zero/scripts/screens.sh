@@ -151,7 +151,11 @@ said() {
     things-open) grep -Fxq 'things: values: Dollhouse , Vase , Box , Vase 2 40, older: Box, problem: none' "$log" || { grep '^things: values' "$log"; return 1; } ;;
     history) grep -Fxq 'history: 1 views, in main, look: false, steps: you taken back, Assistant, you, you' "$log" ;;
     history-look) grep -Fxq 'history: 1 views, in main, look: true, steps: you taken back, Assistant, you, you' "$log" ;;
-    history-picture) grep -Fxq 'history: a look like the picture: true, true, 110' "$log" ;;
+    history-picture)
+      grep '^history: ' "$log" || true
+      grep -Fxq 'history: a look like the picture: true, true, 110' "$log" && grep -Fxq 'history: along the cut: true' "$log" \
+        && grep -Eq '^history: a picture from a picture: Picture 2\. The model from the back right, 30° above: \+X runs left and towards you, \+Y right and towards you, \+Z up\. It is cut open at Y = .*, kept: true$' "$log"
+      ;;
     ideas-at-work)
       grep '^ideas: ' "$log" || true
       grep -Fxq 'ideas: thick: 10, thin: 3, on the screen: Main with 6, at work: Heavy foot, Light foot, problem: none' "$log" \

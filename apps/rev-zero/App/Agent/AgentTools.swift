@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import RevZeroCore
 import UIKit
@@ -91,7 +92,7 @@ enum AgentTool: String, CaseIterable {
         case .setParameters: "Set values of the open model's existing parameters, exactly as if the person had moved the sliders. Prefer it whenever a parameter already covers the request."
         case .readModel: "Read the open model's current text, parameter values and build result, or one file of an assembly."
         case .measureModel: "Measure the open model as it is now: its size, how many separate objects it is, whether it stands, and every fault the app finds. Name a part for the size and place of that part too. It is exact where a picture is not, and changes nothing."
-        case .lookAtModel: "See the open model from another side, close up on one part, or cut open. Use it for what the picture you already have cannot show: a hidden side, a small feature, a wall or hollow inside."
+        case .lookAtModel: "See the open model from another side, close up on one part, or cut open. Use it for what the picture you already have cannot show: a hidden side, a small feature, a wall or hollow inside. Every picture has a number. To go on from one, give its number in `like` and only what is to change: turn, come closer, or move the cut."
         case .history: "The steps of the open model and its ideas. An idea is a copy under a name of its own, in which you change what you like while the model it was started from stays as it is. Start one for each when the person wants several versions to compare or wants to try something, and otherwise change the model itself. What you do next lands in the idea you are in, which is also what the person sees, so say in your answer which one that is. Use an idea or put one away only when the person chose. `list` says what there is and changes nothing. To take back the last change, list the steps and go back to the one before it."
         case .undo: "Take back the last change to the model that you made yourself. It is refused when somebody has changed the same since."
         case .show: "Take the person to a view: the model, its parameters, its parts, the conversation, the room (augmented reality), the list of their projects, the app's settings or the settings of the open project."
@@ -174,10 +175,19 @@ enum AgentTool: String, CaseIterable {
         case .lookAtModel:
             let views = JSONValue.array(ViewDirection.allCases.map { .string($0.rawValue) })
             return object([
-                "from": ["type": "string", "enum": views, "description": "The inside views cut the model, or the part, through its middle and take the near half away. Cut material shows in orange."],
-                "part": ["type": "string", "description": "A part's name from the last result, for a close-up with everything else faded. Leave out for the whole model."],
+                "from": ["type": "string", "enum": views, "description": "The inside views cut the model, or the part, through its middle and take the near half away. Cut material shows in orange. Leave out for the corner, or to stay where the picture in `like` was taken from."],
+                "like": ["type": "integer", "description": "The number of an earlier picture to start from. Its place, its cut and what is in focus stay, and the model is as it is now."],
+                "turn": ["type": "array", "items": ["type": "number"], "description": "Degrees to go round the model from there: to the right, then up. [180, 0] is the other side."],
+                "closer": ["type": "number", "description": "2 comes twice as close, 0.5 goes twice as far away."],
+                "part": ["type": "string", "description": "A part's name from the last result, or a thing in the scene, for a close-up with everything else faded. Leave out for the whole model."],
+                "at": ["type": "array", "items": ["type": "number"], "description": "A point to look at, as X, Y and Z in millimetres. Leave out for the middle."],
+                "width": ["type": "number", "description": "How many millimetres the picture covers. Leave out to fit."],
+                "cut": object([
+                    "across": ["type": "string", "enum": ["x", "y", "z", "none"], "description": "The axis that the cut is across. The half towards you is taken away. none closes it."],
+                    "at": ["type": "number", "description": "Where on that axis, in millimetres. Leave out for the middle."],
+                ], required: ["across"]),
                 "expecting": ["type": "string", "description": "What this picture shows if the model is right."],
-            ], required: ["from", "expecting"])
+            ], required: ["expecting"])
         case .show:
             let views = JSONValue.array(Destination.allCases.map { .string($0.rawValue) })
             return object([
@@ -393,14 +403,12 @@ extension AppModel {
             }
             return result
         case .lookAtModel:
-            let direction = input["from"]?.string.flatMap(ViewDirection.init(rawValue:)) ?? .corner
-            let part: InspectedPart?
-            switch await inspected(input["part"]?.string, of: now, on: page) {
-            case .success(let found): part = found
+            switch await steering(input, of: now, on: page) {
+            case .success(let steering):
+                return await look(at: page, steering, asked: input, for: work.author, expecting: input["expecting"]?.string ?? "")
+                    ?? .failure("There is nothing to look at yet.")
             case .failure(let refusal): return .failure(refusal.words)
             }
-            return await look(at: page, from: direction, part: part, expecting: input["expecting"]?.string ?? "")
-                ?? .failure("There is nothing to look at yet.")
         case .placeBeside: return await place(input, in: document, on: page, now, work: &work)
         case .changeThing: return await changeThing(input, on: page, now, work: &work)
         case .history: return await goThroughHistory(input, in: document, now, work: &work)
@@ -464,7 +472,7 @@ extension AppModel {
         guard !result.failed else { return result }
         if let before = now.build?.instances, before == page.now.build?.instances {
             result.text += "\nNothing visible changed: every shape, place and colour is the same as before."
-        } else if tool != .setParameters, !work.isBrief, let seen = await look(at: page, from: .corner, part: nil, expecting: work.look) {
+        } else if tool != .setParameters, !work.isBrief, let seen = await look(at: page, for: work.author, expecting: work.look) {
             // Sent along at once: asking for it would cost another round.
             result.text += "\n\n" + seen.text
             (result.image, result.sight) = (seen.image, seen.sight)
@@ -708,7 +716,7 @@ extension AppModel {
                 "NOT CHECKED against \(proposal.unseen.map { "“\($0)”" }.joined(separator: ", ")): it, or a part of it, has no shape now, so nobody can say where it stands."
             ]
             result.text = (placed + unseen + proposal.wrong.map { "PROBLEM with its shape: \($0)" } + [result.text]).joined(separator: "\n")
-            if !result.failed, !work.isBrief, let seen = await look(at: page, from: .corner, part: nil, expecting: input["expecting"]?.string ?? "") {
+            if !result.failed, !work.isBrief, let seen = await look(at: page, for: work.author, expecting: input["expecting"]?.string ?? "") {
                 result.text += "\n\n" + seen.text
                 (result.image, result.sight) = (seen.image, seen.sight)
             }
@@ -880,24 +888,85 @@ extension AppModel {
     ///
     /// A model tends to approve of its own work. Its expectation was written before it saw the picture, and the
     /// words beside the picture ask for the differences first.
-    func look(at page: ModelPage, from direction: ViewDirection, part: InspectedPart?, expecting: String) async -> ToolResult? {
+    func look(
+        at page: ModelPage, _ steering: Steering = Steering(), asked: JSONValue? = nil, for author: SceneAuthor?, expecting: String
+    ) async -> ToolResult? {
         // While it is made the model can change, and the picture still shows the version that it says.
         guard !(await page.read()).isEmpty, let (still, version) = await page.still() else { return nil }
+        guard still.building.isEmpty else {
+            return ToolResult(text: "There is no picture yet, because this is still being built: \(still.building.joined(separator: ", ")). What is built is kept, so do something else and look again later.")
+        }
         let missing = still.missing.map { "NOT IN THE PICTURE, because it does not build: \($0)" }.joined(separator: "\n")
         guard let scene = still.scene else { return still.missing.isEmpty ? nil : ToolResult.failure("There is no picture.\n" + missing) }
         // The system takes the GPU away from an app that has left the screen.
         guard UIApplication.shared.applicationState != .background else {
             return ToolResult(text: "There is no picture, because the person is in another app and the model cannot be drawn until they are back. Go by the measurements.")
         }
-        guard let picture = await renderer?.closeUp(of: scene, from: direction, part: part, size: 768) else { return nil }
-        let subject = part.map { "\($0.name), with the rest faded," } ?? "The whole model"
-        var text = "\(subject) \(direction.caption). The picture is \(Literal.format(Double(picture.width.rounded()))) mm wide at its middle."
+        let name = steering.focus?.name
+        guard let renderer, let box = renderer.box(of: scene, in: steering.focus?.what) else {
+            return name.map { .failure("Nothing of \($0) is solid, so there is nothing to look at.") }
+        }
+        let sight: Vantage
+        switch steering.vantage(of: version, around: box) {
+        case .success(let found): sight = found
+        case .failure(let refusal): return .failure(refusal.words)
+        }
+        guard let picture = await renderer.closeUp(of: scene, like: sight, focus: steering.focus?.what, size: 768) else { return nil }
+        let content = SHA256.hash(data: picture).map { String(format: "%02x", $0) }.joined()
+        let capture = Capture(view: page.view, sight: sight, asked: asked, by: author?.name, request: author?.request, content: content)
+        let number = await store.record(capture, of: page.id)
+        let subject = name.map { "\($0), with the rest faded," } ?? "The model"
+        var text = "\(number.map { "Picture \($0). " } ?? "")\(subject) \(sight.caption). The picture is \(Literal.format(Double(sight.width.rounded()))) mm wide at its middle."
         if !expecting.isEmpty { text += " You expected: \(expecting)" }
         if !missing.isEmpty { text += "\n" + missing }
         for problem in scene.build.degradations { text += "\nPROBLEM, a shape in the picture is wrong: \(problem)" }
         text += "\nLook at it as an inspector who did not make it. Find what differs from the request first: missing or misplaced features, pieces that float or run into each other, wrong proportions, rough or broken surfaces."
-        let sight = Vantage(version: version, direction: direction, low: picture.low, high: picture.high)
-        return ToolResult(text: text, image: picture.data, sight: sight)
+        return ToolResult(text: text, image: picture, sight: sight)
+    }
+
+    /// Where an agent wants to look from, in its own words.
+    private func steering(_ input: JSONValue, of now: ModelPage.Reading, on page: ModelPage) async -> Result<Steering, NotWritten> {
+        func refused(_ words: String) -> Result<Steering, NotWritten> { .failure(.init(words: words)) }
+        func numbers(_ name: String, _ count: Int) -> [Double]? {
+            let found = input[name]?.array?.compactMap(\.number) ?? []
+            return found.count == count && found.allSatisfy(\.isFinite) ? found : nil
+        }
+        var steering = Steering(direction: input["from"]?.string.flatMap(ViewDirection.init(rawValue:)))
+        if let number = input["like"]?.number {
+            guard let capture = await store.capture(Int(exactly: number) ?? 0, of: page.id) else {
+                return refused("There is no picture \(Literal.format(number)). Leave `like` out, or give the number of a picture that you were shown.")
+            }
+            steering.former = capture.sight
+        }
+        let part = input["part"]?.string.flatMap { $0.isEmpty ? nil : $0 }
+        steering.goesToFocus = part != nil
+        if let name = part ?? steering.former?.focus {
+            if let item = now.items.first(where: { now.title(of: $0).lowercased() == name.lowercased() }), now.items.count > 1 {
+                steering.focus = (now.title(of: item), .thing(item == now.items.first ? nil : item.item))
+            } else {
+                switch await inspected(name, of: now, on: page) {
+                case .success(let found): steering.focus = found.map { ($0.name, .part($0)) }
+                case .failure(let refusal): return .failure(refusal)
+                }
+            }
+        }
+        if input["turn"] != nil {
+            guard let turn = numbers("turn", 2), turn.allSatisfy({ abs($0) <= 360 }) else { return refused("`turn` is two numbers of degrees: to the right, then up.") }
+            (steering.right, steering.up) = (Int32((turn[0] * 100).rounded()), Int32((turn[1] * 100).rounded()))
+        }
+        if input["at"] != nil {
+            guard let at = numbers("at", 3) else { return refused("`at` is a point: X, Y and Z in millimetres.") }
+            steering.point = SIMD3(Float(at[0]), Float(at[1]), Float(at[2]))
+        }
+        for (name, place) in [("closer", \Steering.closer), ("width", \Steering.width)] {
+            guard let number = input[name]?.number else { continue }
+            guard number > 0, number.isFinite else { return refused("`\(name)` must be more than 0.") }
+            steering[keyPath: place] = number
+        }
+        if let cut = input["cut"], let across = cut["across"]?.string {
+            steering.cut = .some(AimAxis(name: across).map { .init(axis: $0, at: cut["at"]?.number) })
+        }
+        return .success(steering)
     }
 }
 

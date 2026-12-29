@@ -125,6 +125,8 @@ nonisolated struct SceneStill: Sendable {
     var scene: ModelScene?
     /// Why things are left out, the first thing in front.
     var missing: [String]
+    /// What is still being built, when the time was over before all of it was there. Then there is no scene.
+    var building: [String] = []
 }
 
 /// What is drawn now.
@@ -438,8 +440,9 @@ actor SceneKeeper {
 
     // MARK: - Pictures
 
-    /// One version as it is recorded, whatever happens to the scene meanwhile. `nil` when there is no such version.
-    func still(of version: String) async -> SceneStill? {
+    /// One version as it is recorded, whatever happens to the scene meanwhile. `nil` when there is no such version. What was
+    /// built when the time is over stays, so the next one goes on from there.
+    func still(of version: String, within limit: Duration? = nil) async -> SceneStill? {
         cameras += 1
         let camera = cameras
         guard !hasLeft, host.openPicture(name: camera, version: version) else { return nil }
@@ -447,9 +450,18 @@ actor SceneKeeper {
         pictured[camera] = version
         defer { drop(camera) }
         goOn()
-        if !isReady(camera) { await withCheckedContinuation { waiting[camera] = $0 } }
+        if !isReady(camera) {
+            let patience = limit.map { limit in
+                Task { [weak self] in
+                    do { try await Task.sleep(for: limit) } catch { return }
+                    await self?.giveUp(camera)
+                }
+            }
+            await withCheckedContinuation { waiting[camera] = $0 }
+            patience?.cancel()
+        }
         let drawing = fitted(camera)
-        guard drawing.now.settled else { return nil }
+        guard drawing.now.settled else { return hasLeft || limit == nil ? nil : SceneStill(missing: [], building: drawing.now.building) }
         let scene = drawing.now.build.map { build in
             var build = build
             build.milliseconds = (took.last { $0.version == version }?.time ?? .zero) / .milliseconds(1)
@@ -457,6 +469,9 @@ actor SceneKeeper {
         }
         return SceneStill(scene: scene, missing: drawing.now.troubles)
     }
+
+    /// Whoever waits for this camera has waited long enough.
+    private func giveUp(_ camera: UInt32) { waiting.removeValue(forKey: camera)?.resume() }
 
     /// Everything on the screen as one file. It is an error when any of it would be missing.
     func export(_ format: ExportFormat) async throws -> Data {

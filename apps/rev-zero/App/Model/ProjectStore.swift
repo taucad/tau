@@ -37,6 +37,40 @@ actor ProjectStore {
         if !left.contains(Self.scene) { try copyScene(of: id, to: place) }
     }
 
+    /// Every picture that an agent took is one line of this file, which is only ever added to.
+    private nonisolated func captures(of id: UUID) -> URL { scene(of: id).appending(path: "captures") }
+
+    /// Write down a picture. It gets the next number, or none when it could not be written.
+    func record(_ capture: Capture, of id: UUID) -> Int? {
+        let place = captures(of: id)
+        var kept = Data()
+        do { kept = try Data(contentsOf: place) } catch CocoaError.fileReadNoSuchFile {} catch { return nil }
+        var capture = capture
+        capture.number = (Self.lines(kept).last?.number ?? 0) + 1
+        guard var line = try? JSONEncoder.line.encode(capture) else { return nil }
+        // The app may have ended in the middle of the last one.
+        if let last = kept.last, last != UInt8(ascii: "\n") { line.insert(UInt8(ascii: "\n"), at: 0) }
+        line.append(UInt8(ascii: "\n"))
+        do {
+            if kept.isEmpty { try line.write(to: place) } else {
+                let file = try FileHandle(forWritingTo: place)
+                defer { try? file.close() }
+                try file.seekToEnd()
+                try file.write(contentsOf: line)
+            }
+        } catch { return nil }
+        return capture.number
+    }
+
+    /// The picture with this number.
+    func capture(_ number: Int, of id: UUID) -> Capture? {
+        (try? Data(contentsOf: captures(of: id))).flatMap { Self.lines($0).last { $0.number == number } }
+    }
+
+    private static func lines(_ data: Data) -> [Capture] {
+        data.split(separator: UInt8(ascii: "\n")).compactMap { try? JSONDecoder().decode(Capture.self, from: $0) }
+    }
+
     /// Copy only the scene of a project, into the folder `place`.
     func copyScene(of id: UUID, to place: URL) throws {
         let files = FileManager.default
@@ -190,7 +224,25 @@ actor ProjectStore {
     nonisolated func folder(_ id: UUID) -> URL { root.appending(path: id.uuidString, directoryHint: .isDirectory) }
 }
 
+/// One picture that an agent took of a scene. The scene keeps its versions, so this is enough to take it again.
+nonisolated struct Capture: Codable, Sendable {
+    var number = 0
+    var view: String
+    var sight: Vantage
+    /// What the agent asked for, in its own words. Missing for a picture that comes with a change.
+    var asked: JSONValue?
+    /// Who asked, and for which message.
+    var by: String?
+    var request: UUID?
+    /// SHA-256 of the picture.
+    var content: String
+    var date = Date()
+}
+
 nonisolated extension JSONEncoder {
+    /// On one line, which none of its texts can break.
+    static var line: JSONEncoder { JSONEncoder() }
+
     /// Sorted and indented, so the same project is the same bytes and a later Git diff reads well.
     static var project: JSONEncoder {
         let encoder = JSONEncoder()

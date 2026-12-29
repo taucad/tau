@@ -5,7 +5,7 @@
  * The row is scripted through the one revision harness, so what is asserted is
  * what a person sees and what the row sends back — never a worker.
  */
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { RevisionDiffEntry } from '@taucad/revisions';
 import { render, screen, waitFor, within } from '@testing-library/react';
@@ -29,15 +29,17 @@ const projectRef = {
   subscribe: () => ({ unsubscribe: () => undefined }),
   getSnapshot: () => projectSnapshot,
 };
-vi.mock('#hooks/use-project.js', () => ({ useProject: () => ({ routeKey: 'p', projectRef }) }));
+vi.mock('#hooks/use-project.js', () => ({
+  useProject: () => ({ routeKey: 'p', cloudProjectId: 'proj_AAAAAAAAAAAAAAAAAAAAA', projectRef }),
+}));
 /* Tau's debug setting, off unless a row turns it on (B5). */
-const flags = vi.hoisted(() => ({ tauDebug: false }));
+const flags = vi.hoisted(() => ({ tauDebug: false, tauVersionLinks: false }));
 vi.mock('#flags/use-feature.js', async (importOriginal) => {
   const original = await importOriginal<typeof UseFeatureModule>();
   return {
     ...original,
     useFeature: (flag: Parameters<typeof original.useFeature>[0]) =>
-      flag === 'tauDebug' ? flags.tauDebug : original.useFeature(flag),
+      flag === 'tauDebug' || flag === 'tauVersionLinks' ? flags[flag] : original.useFeature(flag),
   };
 });
 vi.mock('#hooks/use-revision-status.js', async () => {
@@ -693,7 +695,7 @@ describe('RevisionMenu', () => {
       await waitFor(() => {
         expect(success).toHaveBeenCalledWith('Link copied', expect.anything());
       });
-      expect(createGitVersionLink).toHaveBeenCalledWith('42', 'rev-2');
+      expect(createGitVersionLink).toHaveBeenCalledWith({ host: 'github', repositoryId: 42 }, 'rev-2');
       expect(await navigator.clipboard.readText()).toBe('https://tau.new/s/git~one');
     });
 
@@ -706,6 +708,28 @@ describe('RevisionMenu', () => {
           description: 'This version is not on GitHub.',
         });
       });
+    });
+  });
+
+  it('should link to a version of a project kept in Tau where such links are on', async () => {
+    revisionStatusHarness.status = {
+      ...revisionStatusHarness.status,
+      remote: { ...revisionStatusHarness.status.remote, kind: 'tau', phase: 'connected' },
+    };
+    flags.tauVersionLinks = true;
+    onTestFinished(() => {
+      flags.tauVersionLinks = false;
+    });
+    createGitVersionLink.mockResolvedValue('https://tau.new/s/git~two');
+    const user = userEvent.setup();
+    renderMenu();
+    await user.click(screen.getByRole('button', { name: 'More' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Copy link to this version' }));
+    await waitFor(() => {
+      expect(createGitVersionLink).toHaveBeenCalledWith(
+        { host: 'tau', projectId: 'proj_AAAAAAAAAAAAAAAAAAAAA' },
+        'rev-2',
+      );
     });
   });
 

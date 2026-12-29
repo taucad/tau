@@ -813,6 +813,14 @@ fn is_solid(region: &Region) -> bool {
     region.mode != DisplayMode::Background
 }
 
+/// All of a shape that is of the model, as one surface.
+pub(super) fn whole(regions: &[Region]) -> Mesh {
+    regions.iter().filter(|region| is_solid(region)).fold(Mesh::new(), |mut all, region| {
+        append(&mut all, solid(&region.mesh));
+        all
+    })
+}
+
 /// The surfaces of the parts, each shape built once.
 #[derive(Default)]
 struct Placed(HashMap<ShapeKey, (Vec<Mesh>, Vec<String>)>);

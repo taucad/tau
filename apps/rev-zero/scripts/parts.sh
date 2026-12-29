@@ -12,8 +12,8 @@ set -euo pipefail
 
 draft="$1" title="$2"
 all=(
-  phone-{1..7}-of-7 text-{1..4}-of-4 ipad-{1..4}-of-4
-  room work use speed hard
+  phone-{1..6}-of-6 dark-{1..4}-of-4 text-{1..4}-of-4 ipad-{1..4}-of-4
+  room work long
 )
 views=()
 if [[ "$draft" == true ]]; then

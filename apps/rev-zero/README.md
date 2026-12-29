@@ -32,11 +32,11 @@ open RevZero.xcodeproj
 | Measure the quick decisions (Mac) | See [docs/decider.md](docs/decider.md)                                           |
 | Run Replicad models               | `cd core && cargo run --release -p rev-zero-replicad --example run -- <main.ts>` |
 
-Each folder in `content/examples` holds a `thumbnail.png`, the picture on the page of examples. After changing an example or how models are drawn, take the new one from `samples/sample-<name>.png` in the `screens-use` artifact of the pull request's run. That part of CI fails when an example has none.
+Each folder in `content/examples` holds a `thumbnail.png`, the picture on the page of examples. After changing an example or how models are drawn, take the new one from `samples/sample-<name>.png` in the `screens-long` artifact of the pull request's run. That part of CI fails when an example has none.
 
 ### Drafts
 
-A pull request takes every photograph, about 500 on 20 Macs, and all of Tau has 50. So open it as a draft while you still change things. A draft is proved and built, and one Mac photographs the views that a line of its description names, in light, dark and large text:
+A pull request takes every photograph, about 500 on 21 Macs, and all of Tau has 50. So open it as a draft while you still change things. A draft is proved and built, and one Mac photographs the views that a line of its description names, in light, dark and large text:
 
 ```text
 Photographs: composer threads-draft

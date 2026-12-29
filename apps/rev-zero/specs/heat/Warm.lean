@@ -5,7 +5,7 @@
 its cubes, with what the films take in `film`. Numbers are exact fractions here. What a computer rounds is added on the
 bad side by `core/src/heat/bound.rs`.
 -/
-namespace Heat
+namespace Warm
 
 /-! ## Sums -/
 
@@ -323,31 +323,31 @@ theorem Seen.rest (b : Rat) (i : N) : s.gives (fun _ => b) i = 0 := by
 above, are one. -/
 theorem same_count (e b gets : Rat) : e * (b - gets) = (e * b + (1 - e) * gets) - gets := by grind
 
-end Heat
+end Warm
 
-#print axioms Heat.total_nil
-#print axioms Heat.total_cons
-#print axioms Heat.total_add
-#print axioms Heat.total_scale
-#print axioms Heat.total_congr
-#print axioms Heat.total_mono
-#print axioms Heat.total_swap
-#print axioms Heat.highest
-#print axioms Heat.cube_passes_on
-#print axioms Heat.cube_rests
-#print axioms Heat.cube_mirrors
-#print axioms Heat.Part.warmest_gives
-#print axioms Heat.Part.nothing_lost
-#print axioms Heat.Part.Step.never_warmer
-#print axioms Heat.Part.Step.nothing_lost
-#print axioms Heat.Part.gives_less
-#print axioms Heat.Part.not_below
-#print axioms Heat.Part.off
-#print axioms Heat.Part.made_up
-#print axioms Heat.Melts.back
-#print axioms Heat.halved_is_both
-#print axioms Heat.Seen.nothing_lost
-#print axioms Heat.grey_at_rest
-#print axioms Heat.Seen.rest
-#print axioms Heat.same_count
-#print axioms Heat.Part.with
+#print axioms Warm.total_nil
+#print axioms Warm.total_cons
+#print axioms Warm.total_add
+#print axioms Warm.total_scale
+#print axioms Warm.total_congr
+#print axioms Warm.total_mono
+#print axioms Warm.total_swap
+#print axioms Warm.highest
+#print axioms Warm.cube_passes_on
+#print axioms Warm.cube_rests
+#print axioms Warm.cube_mirrors
+#print axioms Warm.Part.warmest_gives
+#print axioms Warm.Part.nothing_lost
+#print axioms Warm.Part.Step.never_warmer
+#print axioms Warm.Part.Step.nothing_lost
+#print axioms Warm.Part.gives_less
+#print axioms Warm.Part.not_below
+#print axioms Warm.Part.off
+#print axioms Warm.Part.made_up
+#print axioms Warm.Melts.back
+#print axioms Warm.halved_is_both
+#print axioms Warm.Seen.nothing_lost
+#print axioms Warm.grey_at_rest
+#print axioms Warm.Seen.rest
+#print axioms Warm.same_count
+#print axioms Warm.Part.with

@@ -18,7 +18,7 @@ pub use ends::End;
 use heat::Heat;
 use rayon::prelude::*;
 pub use rules::Side;
-pub use stream::{AIR, Fluid, Stream, Streamed, WATER};
+pub use stream::{AIR, Batch, Fluid, Stream, Streamed, Streaming, WATER};
 use rules::{SHARE, Source, WAYS, opposite, source};
 
 const LANES: usize = 16;
@@ -67,6 +67,7 @@ pub struct Setup<'a> {
     pub start: &'a (dyn Fn([usize; 3]) -> [f32; 3] + Sync),
 }
 
+#[derive(Clone)]
 pub struct Flow {
     pub size: [usize; 3],
     /// Of each cube: 1 free, 0 solid.

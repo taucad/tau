@@ -189,6 +189,25 @@ fn slow_ball(table: &mut Table) -> Result<(), Refusal> {
     Ok(())
 }
 
+/// Does the steps outside of the stream, as a graphics processor does, and hands back only what the links felt.
+fn led(stream: &Stream) -> Result<Streamed, Refusal> {
+    let mut run = stream.begin()?;
+    let mut elsewhere = run.flow().clone();
+    while let Some(batch) = run.next() {
+        let mut felt = vec![0.0f32; elsewhere.record().links.len()];
+        for _ in 0..batch.steps {
+            let r = elsewhere.record();
+            for (felt, l) in felt.iter_mut().zip(r.links) {
+                let [gone, second] = l.from.map(|place| r.now[place as usize]);
+                *felt += gone + l.mix[0] * gone + l.mix[1] * second + l.add;
+            }
+            elsewhere.step();
+        }
+        run.take(batch.steps, &felt)?;
+    }
+    run.finish(elsewhere.record().now.to_vec())
+}
+
 /// A box of 0.1 m in a wind of 15 m/s, face on. Measured: 1.05 (Hoerner, 1951).
 fn fast_cube(table: &mut Table) -> Result<(), Refusal> {
     let part = cube(0.1);
@@ -197,6 +216,9 @@ fn fast_cube(table: &mut Table) -> Result<(), Refusal> {
     table.row("a box in the wind, Reynolds number 100,000: drag", s.coefficient, 1.05, 0.20);
     let front = s.pressure_at(&[[0.0, 0.05, 0.05]])[0].map_or(0.0, f64::from);
     table.row("    pressure where the air comes to rest, of the wind's own", front / (0.5 * AIR.density * 225.0), 1.0, 0.10);
+    // Led from outside, as a graphics processor would: the same steps, and so the same drag.
+    let led = led(&Stream { part: &part, fluid: AIR, speed: [15.0, 0.0, 0.0], sharp: true, cubes: 260_000 })?;
+    table.row("    the same, with the steps done elsewhere", led.coefficient, s.coefficient, 1e-5);
     let known = 1.05 * 0.5 * AIR.density * 225.0 * 0.01;
     println!("  it says {:.2} to {:.2} N; measured {known:.2} N", s.drag[0], s.drag[2]);
     table.missed += usize::from(!(s.drag[0]..=s.drag[2]).contains(&known));

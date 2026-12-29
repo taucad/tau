@@ -156,3 +156,26 @@ fn a_run_ends_and_only_a_still_one_settles() {
         Next::Unsettled => assert!(!change.is_finite() || stretch >= most),
     }
 }
+
+/// A batch never runs past the end of its stretch and is never empty, so every stretch ends.
+#[kani::proof]
+fn a_batch_stays_in_its_stretch() {
+    let (stretch, done): (u32, u32) = (kani::any(), kani::any());
+    kani::assume(done < stretch);
+    let steps = plan::batch(stretch, done);
+    assert!(steps >= 1 && steps <= 100 && steps <= stretch - done);
+}
+
+/// Whenever a run settles, the last stretch and the one it was compared with were both worked out in single precision, and
+/// in fast flow so was every stretch of the mean, which leaves out the first.
+#[kani::proof]
+fn what_counts_is_exact() {
+    let (change, allowed): (f64, f64) = (kani::any(), kani::any());
+    let (count, fewest, most): (u32, u32, u32) = (kani::any(), kani::any(), kani::any());
+    kani::assume(count >= 2);
+    if plan::next(change, allowed, count, fewest, most) == Next::Settled {
+        assert!(plan::exact(Kind::Fine, count - 1, fewest) && plan::exact(Kind::Fine, count - 2, fewest));
+    }
+    let counted: u32 = kani::any();
+    assert!(plan::exact(Kind::Fast, counted, fewest) == (counted >= 1));
+}

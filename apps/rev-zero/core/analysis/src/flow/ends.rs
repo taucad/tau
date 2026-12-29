@@ -4,6 +4,7 @@ use super::{CS2, Flow, settled, sums};
 use rayon::prelude::*;
 
 /// An open side of the box, one cube deep.
+#[derive(Clone)]
 pub struct End {
     pub axis: usize,
     pub far: bool,

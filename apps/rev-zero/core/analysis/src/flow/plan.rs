@@ -96,6 +96,20 @@ pub const fn range(kind: Kind, sharp: bool) -> [u32; 2] {
     }
 }
 
+/// The next steps of a stretch of which so many are done.
+pub fn batch(stretch: u32, done: u32) -> u32 {
+    stretch.saturating_sub(done).clamp(1, 100)
+}
+
+/// Whether the stretch after so many counts towards the answer. In fast flow all but the first are part of the mean. Else
+/// only the last one is, and the one before that it is compared with.
+pub fn exact(kind: Kind, stretches: u32, fewest: u32) -> bool {
+    match kind {
+        Kind::Fast => stretches >= 1,
+        Kind::Fine => stretches.saturating_add(2) >= fewest,
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Next {
     More,

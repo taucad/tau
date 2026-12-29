@@ -1,7 +1,8 @@
 //! A part in a stream of air or water: what pushes on it, and how the air goes round it.
 
 use super::plan::{self, Ask, Choice, Kind, Next, Refused};
-use super::{Balance, Flow, Setup, Side};
+use super::rules::WAYS;
+use super::{Balance, Flow, Record, Setup, Side};
 use crate::{Fill, Grid, Mesh, Refusal, Stop, fill};
 use std::f64::consts::TAU;
 
@@ -117,8 +118,26 @@ impl Streamed {
 }
 
 impl Stream<'_> {
-    /// Works it out. It stops as soon as the drag has settled.
+    /// Works it out here. It ends as soon as the drag has settled.
     pub fn run(&self, stop: &Stop) -> Result<Streamed, Refusal> {
+        let mut run = self.begin()?;
+        while let Some(Batch { steps, .. }) = run.next() {
+            let mut sum = [0.0; 3];
+            for _ in 0..steps {
+                if stop.is_set() {
+                    return Err(Refusal::Stopped);
+                }
+                run.flow.step();
+                let force = run.flow.force.get(1).copied().unwrap_or_default();
+                sum = std::array::from_fn(|a| sum[a] + force[a]);
+            }
+            run.add(steps, sum)?;
+        }
+        run.end()
+    }
+
+    /// Makes everything ready, for whoever does the steps: see [`Streaming`].
+    pub fn begin(&self) -> Result<Streaming, Refusal> {
         let speed = long(self.speed);
         if !(speed.is_finite() && speed > 0.0) {
             return Err(Refusal::Unusable("the speed"));
@@ -204,7 +223,7 @@ impl Stream<'_> {
             [FAST as f32, (s * (x + 0.5 * z).sin()) as f32, (s * (0.8 * x + 0.4 * y + 1.0).sin()) as f32]
         };
         let even = |_: [usize; 3]| stream;
-        let mut flow = Flow::new(&Setup {
+        let flow = Flow::new(&Setup {
             size: sized,
             sides: [[Side::In, Side::Out], across_it(halved[0]), across_it(halved[1])],
             fill: Some(&solid),
@@ -222,41 +241,163 @@ impl Stream<'_> {
             (false, false) => (6.0, 3, 12, 0.01),
             (false, true) => (2.0, 4, 30, 0.004),
         };
-        let steps = (stretch * across / FAST) as u32;
-        let (mut mean, mut change, mut count) = ([0.0; 3], f64::NAN, 0);
-        let settled = loop {
-            let mut sum = [0.0; 3];
-            for _ in 0..steps {
-                if stop.is_set() {
-                    return Err(Refusal::Stopped);
-                }
-                flow.step();
-                let force = flow.force.get(1).copied().unwrap_or_default();
-                sum = std::array::from_fn(|a| sum[a] + force[a]);
+        Ok(Streaming {
+            flow,
+            choice,
+            fluid: self.fluid,
+            speed,
+            reynolds,
+            sharp: self.sharp,
+            shadow,
+            grid,
+            turn,
+            fill: filled,
+            halved,
+            skip,
+            whole,
+            stretch: (stretch * across / FAST) as u32,
+            fewest,
+            most,
+            allowed,
+            sum: [0.0; 3],
+            steps: 0,
+            count: 0,
+            mean: [0.0; 3],
+            settled: None,
+        })
+    }
+}
+
+/// So many steps to do next, at most a hundred.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Batch {
+    pub steps: u32,
+    /// Whether they count towards the answer, and need the state in single precision. Before that half precision will do.
+    pub exact: bool,
+}
+
+/// A stream whose steps are done elsewhere, such as on a graphics processor, a batch at a time, so that nobody waits.
+///
+/// Send off [`record`](Self::record) once. Then, while [`next`](Self::next) gives a batch, do its steps and hand what the
+/// links felt to [`take`](Self::take). At last hand the state to [`finish`](Self::finish), which does one step of its own
+/// and keeps the books: what another processor made is checked there. To give up, drop it.
+pub struct Streaming {
+    flow: Flow,
+    choice: Choice,
+    fluid: Fluid,
+    speed: f64,
+    reynolds: f64,
+    sharp: bool,
+    /// How many cubes across the part hides from the stream.
+    shadow: f64,
+    grid: Grid,
+    turn: [[f64; 3]; 3],
+    fill: Fill,
+    /// Whether the box ends at the middle of the part, along y and z, how many cubes that leaves out, and how many such
+    /// boxes make the whole.
+    halved: [bool; 2],
+    skip: [usize; 3],
+    whole: f64,
+    /// Steps in one stretch, and how many stretches there are.
+    stretch: u32,
+    fewest: u32,
+    most: u32,
+    /// By how much a stretch may differ from the one before, once settled.
+    allowed: f64,
+    /// Of the stretch under way: the push so far, after so many steps.
+    sum: [f64; 3],
+    steps: u32,
+    /// Stretches done, and the push they give.
+    count: u32,
+    mean: [f64; 3],
+    settled: Option<bool>,
+}
+
+impl Streaming {
+    /// What to do next, or nothing once it is done.
+    pub fn next(&self) -> Option<Batch> {
+        self.settled.is_none().then(|| Batch {
+            steps: plan::batch(self.stretch, self.steps),
+            exact: plan::exact(self.choice.kind, self.count, self.fewest),
+        })
+    }
+
+    /// The flow at the start, to be copied and stepped elsewhere on this processor.
+    pub fn flow(&self) -> &Flow {
+        &self.flow
+    }
+
+    /// The same for another processor.
+    pub fn record(&self) -> Record<'_> {
+        self.flow.record()
+    }
+
+    /// Takes in the batch that [`next`](Self::next) gave. For each link of the record, in its order: what it read and what
+    /// it gave, together, added up over the batch.
+    pub fn take(&mut self, steps: u32, felt: &[f32]) -> Result<(), Refusal> {
+        let links = self.flow.record().links;
+        if felt.len() != links.len() || self.next().map(|b| b.steps) != Some(steps) {
+            return Err(Refusal::Runner("not the batch that was asked for".into()));
+        }
+        let mut sum = [0.0; 3];
+        for (link, both) in links.iter().zip(felt).filter(|(l, _)| l.part == 1) {
+            for (sum, way) in sum.iter_mut().zip(WAYS[link.way as usize]) {
+                *sum -= f64::from(*both) * f64::from(way);
             }
-            // The other half pushes along the stream alike, and to the side against it.
-            let now: [f64; 3] = std::array::from_fn(|a| if a > 0 && halved[a - 1] { 0.0 } else { whole * sum[a] / f64::from(steps) });
-            count += 1;
-            if count > 1 {
-                change = (now[0] - mean[0]) / mean[0];
-            }
-            // Fast flow never stands still: from the third stretch on, all of them count.
-            let weight = if fast && count > 2 { 1.0 / f64::from(count - 1) } else { 1.0 };
-            mean = std::array::from_fn(|a| mean[a] + weight * (now[a] - mean[a]));
-            let change = if count == 1 { 1.0 } else { change };
-            match plan::next(change, allowed, count, fewest, most) {
-                Next::More => {}
-                Next::Settled => break true,
-                Next::Unsettled if mean[0].is_finite() => break false,
-                Next::Unsettled => return Err(Refusal::NotSettled(1.0)),
-            }
-        };
+        }
+        self.add(steps, sum)
+    }
+
+    fn add(&mut self, steps: u32, push: [f64; 3]) -> Result<(), Refusal> {
+        self.sum = std::array::from_fn(|a| self.sum[a] + push[a]);
+        self.steps += steps;
+        if self.steps < self.stretch {
+            return Ok(());
+        }
+        // The other half pushes along the stream alike, and to the side against it.
+        let now: [f64; 3] = std::array::from_fn(|a| {
+            if a > 0 && self.halved[a - 1] { 0.0 } else { self.whole * self.sum[a] / f64::from(self.steps) }
+        });
+        (self.sum, self.steps) = ([0.0; 3], 0);
+        self.count += 1;
+        let change = if self.count == 1 { 1.0 } else { (now[0] - self.mean[0]) / self.mean[0] };
+        // Fast flow never stands still: from the second stretch on, all of them count.
+        let weight = if self.choice.kind == Kind::Fast && self.count > 2 { 1.0 / f64::from(self.count - 1) } else { 1.0 };
+        self.mean = std::array::from_fn(|a| self.mean[a] + weight * (now[a] - self.mean[a]));
+        match plan::next(change, self.allowed, self.count, self.fewest, self.most) {
+            Next::More => {}
+            Next::Settled => self.settled = Some(true),
+            Next::Unsettled if self.mean[0].is_finite() => self.settled = Some(false),
+            Next::Unsettled => return Err(Refusal::NotSettled(1.0)),
+        }
+        Ok(())
+    }
+
+    /// The answer, from the state after the last batch: every number that left a cube, as [`Record`] counts them.
+    pub fn finish(mut self, now: Vec<f32>) -> Result<Streamed, Refusal> {
+        let steps = u64::from(self.stretch) * u64::from(self.count);
+        let force = self.flow.force.clone();
+        if !self.flow.resume(now, steps, force) {
+            return Err(Refusal::Runner("a state of another size".into()));
+        }
+        self.end()
+    }
+
+    fn end(self) -> Result<Streamed, Refusal> {
+        let Some(settled) = self.settled else { return Err(Refusal::NotSettled(1.0)) };
+        let Self { mut flow, choice, fluid, speed, reynolds, sharp, shadow, grid, turn, fill, skip, whole, mean, .. } = self;
+        let (density, side) = (fluid.density, grid.side);
+        let size = grid.cells.map(|n| n as usize);
+        let place = |c: usize| [c % size[0], c / size[0] % size[1], c / size[0] / size[1]];
         let Balance { mass, momentum } = flow.balance();
+        if !momentum[0].is_finite() {
+            return Err(Refusal::NotSettled(1.0));
+        }
 
         let pressing = density * speed * speed / (FAST * FAST);
         let newtons = |x: f64| x * pressing * side * side;
         let drag = newtons(mean[0]);
-        let [least, greatest] = plan::range(choice.kind, self.sharp).map(|x| f64::from(x) / 100.0 * drag);
+        let [least, greatest] = plan::range(choice.kind, sharp).map(|x| f64::from(x) / 100.0 * drag);
         let area = shadow * side * side;
         let force = mean.map(newtons);
         let cells = size[0] * size[1] * size[2];
@@ -288,7 +429,7 @@ impl Stream<'_> {
             turn,
             speeds: (0..cells).map(|c| seen(c).1.map(|x| x * faster)).collect(),
             pressure: (0..cells).map(|c| seen(c).0 / 3.0 * pressing as f32).collect(),
-            fill: filled,
+            fill,
         })
     }
 }

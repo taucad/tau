@@ -28,6 +28,7 @@ The two fast rows rest on one shape each. A box in the wind came out 3 to 12% be
 
 - A run ends when the drag has stopped changing. One whose time runs out says so.
 - Where a part is its own mirror image and the stream is slow, half or a quarter of the box is worked out.
+- The steps can be done elsewhere, a batch at a time (`Stream::begin`). Only what counts towards the answer needs single precision; before that half will do. The last step and the count of what is unaccounted for are always done here, so a graphics processor is checked and not trusted.
 - Faster than three tenths of the speed of sound is refused.
 - A perfectly even stream can go round a part alike on all sides for ever, with a fifth too little drag. So a stream fast enough for whirls begins slightly uneven.
 
@@ -41,7 +42,7 @@ Seven numbers in a cube carry the warmth, the flow takes them along, and they li
 | --- | --- |
 | What a cube sends off arrives exactly once, for every size of box and whatever stands at its sides | Kani, `core/proofs/src/flow_proofs.rs`, on the source that ships |
 | A collision loses no mass, no momentum and no stress, in whole numbers. The solver runs the same code in single precision | The same |
-| No grid is larger than allowed or finer than needed, nothing near the speed of sound gets an answer, and nothing that is no number counts as settled | The same |
+| No grid is larger than allowed or finer than needed, nothing near the speed of sound gets an answer, nothing that is no number counts as settled, and what an answer rests on was worked out in single precision | The same |
 | What pushed on the part is what the air lost | Every answer counts the air by itself and says what is unaccounted for: 0.2 to 0.3% of the drag so far |
 | A pipe, a post, whirls behind it, a ball, a box in the wind, a warm room | `core/analysis/examples/flow.rs`, which CI runs. Each has a band |
 

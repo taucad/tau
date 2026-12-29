@@ -108,15 +108,15 @@ impl<'a> StudyModel<'a> {
         Some(named.fold(Namer::new("place"), |namer, (i, body)| namer.count(usize::from(self.looked.contains(&i))).name(&body.key)).done())
     }
 
-    /// Finds each place on the outside of all the parts together, see [`super::study_places`]. Where two of them touch is
-    /// no outside. The name of one of them is all of its own outside, and the name of another part is where that touches.
+    /// Finds each place on the outside of all the parts together, see [`super::study_places`]. Where two of them touch,
+    /// or one lies inside another, is no outside. The name of one of them is all of its own outside, and the name of another part is where that touches.
     pub fn places(&self, places: &[&StudyPlace], called: &dyn Fn(usize) -> String, finest: f64) -> Result<Vec<Mesh>, StudyFault> {
         let whole = bounds(self.looks_at().flat_map(|body| &body.shape.surface.points));
         let others = self.others(places);
         let mut all = vec![Mesh::default(); places.len()];
         for at in &self.looked {
             let body = &self.bodies[*at];
-            let hidden: Vec<&StudyShape> = self.looked.iter().filter(|other| *other != at).map(|other| &self.bodies[*other].shape).collect();
+            let hidden: Vec<(&StudyShape, bool)> = self.looked.iter().filter(|other| *other != at).map(|other| (&self.bodies[*other].shape, other < at)).collect();
             let own: Vec<u32> = (0..body.shape.surface.triangles.len() as u32).collect();
             let named = |name: &str| {
                 if body.is_called(name) {

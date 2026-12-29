@@ -7,4 +7,4 @@ tall = 18;      // [5:1:40]
 
 translate([-wide / 2, -wide / 2, 0]) cube([wide, wide, base]);
 for (i = [0:fins - 1])
-    translate([-wide / 2 + i * (wide - thick) / (fins - 1), -wide / 2, 0]) cube([thick, wide, base + tall]);
+    translate([-wide / 2 + i * (wide - thick) / (fins - 1), -wide / 2, base]) cube([thick, wide, tall]);

@@ -123,13 +123,15 @@ impl StudySurfaceCut {
     }
 }
 
-/// The same for one part of several, whose box is `whole`. What touches one of `hidden` is no surface at all.
+/// The same for one part of several, whose box is `whole`. What touches one of `hidden` or lies inside it is no surface at
+/// all, so parts that reach into each other count as one piece. Where two of them end flush, the one whose `hidden` says so
+/// leaves that face to the other.
 pub(super) fn places_on<'a>(
     shape: &StudyShape,
     whole: [[f64; 3]; 2],
     places: &[&StudyPlace],
     named: &dyn Fn(&str) -> Option<StudyNamed<'a>>,
-    hidden: &[&StudyShape],
+    hidden: &[(&StudyShape, bool)],
     called: &dyn Fn(usize) -> String,
     finest: f64,
 ) -> (StudySurfaceCut, Vec<String>) {
@@ -152,7 +154,9 @@ pub(super) fn places_on<'a>(
             },
         })
         .collect();
-    looks.extend(hidden.iter().map(|other| Some(touching(other))));
+    looks.extend(hidden.iter().map(|(other, is_first)| {
+        Some(Look::Hidden(Box::new((Close::new(other, shape.bounds()), Inside::new(other, shape.bounds()), *is_first))))
+    }));
     let mut out = StudySurfaceCut::default();
     if problems.is_empty() {
         for (number, triangle) in shape.surface.triangles.iter().enumerate() {
@@ -222,6 +226,8 @@ enum Look {
     Side(usize, f64, f64),
     Face(Vec<u32>),
     Touches(Box<Close>),
+    /// Another part, and whether a face that both have counts as its own.
+    Hidden(Box<(Close, Inside, bool)>),
 }
 
 impl Look {
@@ -256,15 +262,16 @@ impl Look {
             // Flat but for what a drawing in single precision rounds.
             Self::Side(axis, way, end) => when(facing[*axis] * way > 0.999 && corners.iter().all(|c| (c[*axis] - end).abs() < 1e-5)),
             Self::Face(triangles) => when(triangles.contains(&number)),
-            Self::Touches(other) => {
-                if !other.may_reach(corners) {
-                    Has::Nothing
-                } else if is_small {
-                    when(other.touches(middle, facing))
-                } else {
-                    Has::Part
-                }
+            Self::Touches(other) if !other.may_reach(corners) => Has::Nothing,
+            Self::Touches(other) if is_small => when(other.touches(middle, facing)),
+            Self::Hidden(other) if !other.0.may_reach(corners) => Has::Nothing,
+            Self::Hidden(other) if is_small => {
+                let (close, inside, is_first) = &**other;
+                // A little ahead, where it is clear on which side of a shared face it is.
+                let ahead = std::array::from_fn(|x| middle[x] + BESIDE * facing[x]);
+                when(close.touches(middle, facing) || inside.has(ahead) || (*is_first && close.is_flush(middle, facing)))
             }
+            Self::Touches(_) | Self::Hidden(_) => Has::Part,
         }
     }
 }
@@ -320,6 +327,68 @@ impl Close {
         };
         self.cells.get(&cell).is_some_and(|all| all.iter().any(is_here))
     }
+
+    /// Whether the other part has a face in this very place that looks the same way.
+    fn is_flush(&self, at: [f64; 3], facing: [f64; 3]) -> bool {
+        let cell = at.map(|v| (v / self.side).floor() as i64);
+        let is_same = |(corners, other): &(Triangle, [f64; 3])| dot(*other, facing) > 0.99 && length(minus(nearest(*corners, at), at)) <= BESIDE;
+        self.cells.get(&cell).is_some_and(|all| all.iter().any(is_same))
+    }
+}
+
+/// The inside of another part: a line straight up from a place in it leaves its surface an odd number of times.
+struct Inside {
+    bounds: [[f64; 3]; 2],
+    side: f64,
+    /// By where a triangle is seen from above.
+    cells: HashMap<[i64; 2], Vec<Triangle>>,
+}
+
+impl Inside {
+    /// Only for places in the box `round`.
+    fn new(other: &StudyShape, round: [[f64; 3]; 2]) -> Self {
+        let [low, high] = other.bounds();
+        let side = ((high[0] - low[0]).max(high[1] - low[1]) / 32.0).max(TOUCHES);
+        let mut cells: HashMap<[i64; 2], Vec<Triangle>> = HashMap::new();
+        for triangle in &other.surface.triangles {
+            let corners = other.corners(*triangle);
+            let [from, to] = bounds(corners.iter());
+            if to[2] < round[0][2] - TOUCHES || (0..2).any(|x| from[x] > round[1][x] + TOUCHES || to[x] < round[0][x] - TOUCHES) {
+                continue;
+            }
+            let cell = |v: f64| (v / side).floor() as i64;
+            for i in cell(from[0])..=cell(to[0]) {
+                for j in cell(from[1])..=cell(to[1]) {
+                    cells.entry([i, j]).or_default().push(corners);
+                }
+            }
+        }
+        Self { bounds: [low, high], side, cells }
+    }
+
+    fn has(&self, at: [f64; 3]) -> bool {
+        if (0..3).any(|x| at[x] < self.bounds[0][x] || at[x] > self.bounds[1][x]) {
+            return false;
+        }
+        let cell = [0, 1].map(|x: usize| (at[x] / self.side).floor() as i64);
+        self.cells.get(&cell).is_some_and(|all| all.iter().filter(|corners| is_above(**corners, at)).count() % 2 == 1)
+    }
+}
+
+/// Whether a line straight up from `at` goes through a triangle. Of two triangles that share an edge exactly one says yes
+/// to a line through that edge, because both work the edge out from its same end.
+fn is_above(corners: Triangle, at: [f64; 3]) -> bool {
+    let crosses = |i: usize| {
+        let (a, b) = (corners[i], corners[(i + 1) % 3]);
+        let (a, b) = if (a[1], a[0]) <= (b[1], b[0]) { (a, b) } else { (b, a) };
+        (a[1] > at[1]) != (b[1] > at[1]) && at[0] < a[0] + (at[1] - a[1]) / (b[1] - a[1]) * (b[0] - a[0])
+    };
+    if (0..3).filter(|i| crosses(*i)).count() % 2 == 0 {
+        return false;
+    }
+    let facing = cross(minus(corners[1], corners[0]), minus(corners[2], corners[0]));
+    let lifts = dot(minus(corners[0], at), facing);
+    if facing[2] > 0.0 { lifts > 0.0 } else { lifts < 0.0 }
 }
 
 /// A place, to ask which points of the drawing are on it.

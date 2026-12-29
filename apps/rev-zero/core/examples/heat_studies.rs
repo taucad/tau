@@ -157,6 +157,14 @@ fn main() -> Result<ExitCode, Error> {
     table.row("    what it gives off", value(&outcome, "gives_off"), 20.0, "W", 0.001);
     table.must("    60 °C is kept", outcome.findings[0].limit.is_some_and(|limit| limit.met == StudyMet::Yes));
     table.sound(&desk, &outcome, 1, true, began);
+    // The same drawn as a base and fins that go right through it, as people draw. What lies inside another piece is no
+    // surface, and where a fin ends flush with the base that place counts once.
+    let whole = value(&outcome, "hottest") - 25.0;
+    let mut pieces = vec![placed("Sink", "aluminium-6061-t6", block([0.0, 4.0], [0.0, 56.0], [0.0, 50.0]))];
+    pieces.extend((0..10).map(|i| f64::from(i) * 6.0).map(|y| placed("Sink", "aluminium-6061-t6", block([0.0, 29.0], [y, y + 2.0], [0.0, 50.0]))));
+    let outcome = StudyDesk::new(bytes).answer(ask(20.0, 50.0)?, pieces)?;
+    table.row("    the same drawn as fins that go through a base", value(&outcome, "hottest") - 25.0, whole, "K", 0.01);
+    table.row("    what it gives off", value(&outcome, "gives_off"), 20.0, "W", 0.001);
     let solves = desk.heat_counts().0;
     let began = Instant::now();
     let outcome = desk.answer(ask(60.0, 50.0)?, parts.clone())?;

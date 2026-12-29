@@ -37,9 +37,24 @@ noncomputable def T.eval [Curves K] (p : Nat → K) : T → K
   | .sum l => total p l
   | .mn a b => lesser (a.eval p) (b.eval p)
   | .mx a b => greater (a.eval p) (b.eval p)
+def F.whole : F → Option Int
+  | .c n 0 => some n
+  | _ => none
+/-- Half of a number is written as a number, and half of anything else as `e / b`, where `b` is two. -/
+def F.half (b : F) : F → F
+  | .c n d => if n % 2 = 0 then .c (n / 2) d else .c n (d + 1)
+  | e => .div e b
+def mostTimes : Nat := 1099511627776
+def F.two : F := .c 2 0
+def F.few (n m : Int) : Bool := n.natAbs ≤ mostTimes && m.natAbs ≤ mostTimes
+/-- One more part of a sum. What is there already, as it is or as its half or its double, is counted together with it. -/
 def put (n : Int) (e : F) : List (Int × F) → List (Int × F)
   | [] => [(n, e)]
-  | (m, f) :: r => if e = f then (if n + m = 0 then r else (n + m, f) :: r) else (m, f) :: put n e r
+  | (m, f) :: r => 
+    if e = f then (if n + m = 0 then r else (n + m, f) :: r)
+    else if e = F.half .two f && F.few n m then (if n + 2 * m = 0 then r else (n + 2 * m, e) :: r)
+    else if f = F.half .two e && F.few n m then (if 2 * n + m = 0 then r else (2 * n + m, f) :: r)
+    else (m, f) :: put n e r
 def putAll : List (Int × F) → List (Int × F) → List (Int × F)
   | [], r => r
   | (n, e) :: l, r => putAll l (put n e r)
@@ -69,6 +84,15 @@ def T.each (f : F → F) : T → T
   | .sum l => .sum (l.map fun t => (t.1, f t.2))
   | .mn a b => .mn (a.each f) (b.each f)
   | .mx a b => .mx (a.each f) (b.each f)
+/-- One part of a sum divided by `b`. What was multiplied by it before is as it was, so `2 * r / 2` cancels with `r`. -/
+def F.over (b : F) (t : Int × F) : Int × F :=
+  match b.whole with
+  | some n => if t.1 % n = 0 then (t.1 / n, t.2) else if n = 2 then (t.1, F.half b t.2) else (t.1, .div t.2 b)
+  | none => (t.1, .div t.2 b)
+def T.over (b : F) : T → T
+  | .sum l => .sum (l.map (F.over b))
+  | .mn x y => .mn (x.over b) (y.over b)
+  | .mx x y => .mx (x.over b) (y.over b)
 def T.size : T → Nat
   | .sum _ => 1
   | .mn a b | .mx a b => a.size + b.size
@@ -78,10 +102,6 @@ def T.largest : T → Nat
 /-- More pieces than this are not taken apart, and no larger multiples. -/
 def mostPieces : Nat := 512
 def mostBranches : Nat := 1024
-def mostTimes : Nat := 1099511627776
-def F.whole : F → Option Int
-  | .c n 0 => some n
-  | _ => none
 def F.positive : F → Bool
   | .c n _ => 0 < n
   | _ => false
@@ -104,7 +124,7 @@ def F.norm (up : Bool) : F → T
     | none, some n => let x := a.norm (up == decide (0 ≤ n)); if n.natAbs * x.largest ≤ mostTimes then x.times n else (F.mul a b).alone
     | none, none =>
       if a.positive then (b.norm up).each (.mul a) else if b.positive then (a.norm up).each (.mul b) else (F.mul a b).alone
-  | .div a b => if b.positive then (a.norm up).each (.div · b) else (F.div a b).alone
+  | .div a b => if b.positive then (a.norm up).over b else (F.div a b).alone
   | .min a b => let x := a.norm up; let y := b.norm up; if x.size + y.size ≤ mostBranches then .mn x y else (F.min a b).alone
   | .max a b => let x := a.norm up; let y := b.norm up; if x.size + y.size ≤ mostBranches then .mx x y else (F.max a b).alone
   | .sqrt a =>
@@ -210,6 +230,38 @@ theorem F.range_holds (e : F) (b : Box) (p : Nat → K) (h : b.holds p) : ∀ r,
         · exact hull_left v c.2
         · exact hull_right u e.2
 
+theorem whole_eval (p : Nat → K) {e : F} {n : Int} (h : e.whole = some n) : e.eval p = (n : K) := by
+  unfold F.whole at h; split at h
+  · cases h; have : (((2 ^ 0 : Nat) : Int) : K) = 1 := cast_one
+    simp only [F.eval]; rw [this]; grind
+  · cases h
+theorem cast_two : ((2 : Int) : K) = 2 := by
+  have := cast_add (K := K) 1 1; rw [cast_one] at this; have e : (1 + 1 : Int) = 2 := rfl; rw [e] at this; grind
+theorem half_of (p : Nat → K) {b : F} (h : b.whole = some 2) (e : F) : (F.half b e).eval p = (b.eval p)⁻¹ * e.eval p := by
+  have two : b.eval p = (2 : K) := by rw [whole_eval p h]; exact cast_two
+  have t0 : (2 : K) ≠ 0 := by grind
+  rw [two]; unfold F.half; split
+  · rename_i n d
+    have k := cast_pos (K := K) (show (0 : Int) < (2 ^ d : Nat) by have := Nat.pow_pos (n := d) (show 0 < 2 by decide); omega)
+    have value (m : Int) (c : Nat) : (F.c m c).eval p = (m : K) / (((2 ^ c : Nat) : Int) : K) := by simp only [F.eval]
+    split
+    · rename_i q
+      have e : ((n : Int) : K) = (2 : K) * ((n / 2 : Int) : K) := by
+        rw [← cast_two (K := K), ← cast_mul]; congr 1; omega
+      rw [value, value, e]
+      generalize ((n / 2 : Int) : K) = m at *; generalize (((2 ^ d : Nat) : Int) : K) = s at *
+      have : s ≠ 0 := by grind
+      grind
+    · have e : (((2 ^ (d + 1) : Nat) : Int) : K) = (2 : K) * (((2 ^ d : Nat) : Int) : K) := by
+        rw [← cast_two (K := K), ← cast_mul]; congr 1; rw [Nat.pow_succ]; omega
+      rw [value, value, e]
+      generalize (n : K) = m at *; generalize (((2 ^ d : Nat) : Int) : K) = s at *
+      have : s ≠ 0 := by grind
+      grind
+  · simp only [F.eval, two]; grind
+theorem twice_half (p : Nat → K) (e : F) : e.eval p = (2 : K) * (F.half .two e).eval p := by
+  have := half_of p (b := .two) rfl e; have q : F.two.eval p = ((2 : Int) : K) := whole_eval p rfl
+  rw [this, q, cast_two]; grind
 theorem total_put (p : Nat → K) (n e) (r) : total p (put n e r) = (n : K) * e.eval p + total p r := by
   induction r with
   | nil => simp [put, total]
@@ -221,7 +273,21 @@ theorem total_put (p : Nat → K) (n e) (r) : total p (put n e r) = (n : K) * e.
         have : (n : K) + m = 0 := by rw [← cast_add, h0, cast_zero]
         simp only [total]; grind
       · simp only [total, cast_add]; grind
-    · simp only [total, ih]; grind
+    · split
+      · rename_i h; simp only [Bool.and_eq_true, decide_eq_true_eq] at h; have q := twice_half p f; rw [← h.1] at q
+        split
+        · rename_i h0
+          have : (n : K) + 2 * m = 0 := by rw [← cast_two, ← cast_mul, ← cast_add, h0, cast_zero]
+          simp only [total]; grind
+        · simp only [total, cast_add, cast_mul, cast_two]; grind
+      · split
+        · rename_i h; simp only [Bool.and_eq_true, decide_eq_true_eq] at h; have q := twice_half p e; rw [← h.1] at q
+          split
+          · rename_i h0
+            have : (2 : K) * n + m = 0 := by rw [← cast_two, ← cast_mul, ← cast_add, h0, cast_zero]
+            simp only [total]; grind
+          · simp only [total, cast_add, cast_mul, cast_two]; grind
+        · simp only [total, ih]; grind
 theorem total_putAll (p : Nat → K) (l) : ∀ r, total p (putAll l r) = total p l + total p r := by
   induction l with
   | nil => intro r; simp only [putAll, total]; grind
@@ -314,11 +380,29 @@ theorem positive_eval (p : Nat → K) {e : F} (h : e.positive = true) : 0 < e.ev
   · cases h
 theorem alone_eval (p : Nat → K) (e : F) : e.alone.eval p = e.eval p := by
   simp only [F.alone, T.eval, total, cast_one]; grind
-theorem whole_eval (p : Nat → K) {e : F} {n : Int} (h : e.whole = some n) : e.eval p = (n : K) := by
-  unfold F.whole at h; split at h
-  · cases h; have : (((2 ^ 0 : Nat) : Int) : K) = 1 := cast_one
-    simp only [F.eval]; rw [this]; grind
-  · cases h
+theorem part_over (p : Nat → K) {b : F} (h : 0 < b.eval p) (t : Int × F) :
+    ((F.over b t).1 : K) * (F.over b t).2.eval p = (b.eval p)⁻¹ * ((t.1 : K) * t.2.eval p) := by
+  unfold F.over; split
+  · rename_i n w; have v := whole_eval p w
+    split
+    · rename_i q
+      have e : ((t.1 : Int) : K) = (n : K) * ((t.1 / n : Int) : K) := by
+        rw [← cast_mul]; congr 1; have := Int.mul_ediv_add_emod t.1 n; omega
+      rw [e, v]; rw [v] at h; grind
+    · split
+      · rename_i q; subst q; simp only [half_of p w]; grind
+      · simp only [F.eval]; grind
+  · simp only [F.eval]; grind
+theorem over_eval (p : Nat → K) {b : F} (h : 0 < b.eval p) (a : T) : (a.over b).eval p = (b.eval p)⁻¹ * a.eval p := by
+  have g : (0 : K) ≤ (b.eval p)⁻¹ := by have := (Field.IsOrdered.inv_pos_iff (a := b.eval p)).2 h; grind
+  induction a with
+  | sum l =>
+    simp only [T.over, T.eval]
+    induction l with
+    | nil => simp only [List.map, total]; grind
+    | cons t l ih => simp only [List.map, total, ih]; rw [part_over p h t]; grind
+  | mn a c ha hc => simp only [T.over, T.eval, ha, hc]; exact lesser_up g
+  | mx a c ha hc => simp only [T.over, T.eval, ha, hc]; exact greater_up g
 theorem root_grows {a b : K} (h : 0 ≤ a) (g : a ≤ b) : Number.sqrt a ≤ Number.sqrt b :=
   le_of_sq_le (Number.sqrt_nonneg b) (by rw [Number.sqrt_sq a h, Number.sqrt_sq b (by grind)]; exact g)
 theorem greater_same {a b : K} (h : b ≤ a) : greater a b = a := by simp only [greater]; split <;> grind
@@ -364,8 +448,7 @@ theorem taken (p : Nat → K) (e : F) : (∀ up, (e.norm up).eval p = e.eval p) 
     refine ⟨fun up => ?_, fun h => by simp [F.squares] at h⟩
     simp only [F.norm]; split
     · rename_i h; have q := positive_eval p h
-      rw [each_eval p (.div · b) (k := (b.eval p)⁻¹) (by have := (Field.IsOrdered.inv_pos_iff (a := b.eval p)).2 q; grind)
-        (fun e => by simp only [F.eval]; grind), ha.1]; simp only [F.eval]; grind
+      rw [over_eval p q, ha.1]; simp only [F.eval]; grind
     · exact alone_eval p _
   | min a b ha hb | max a b ha hb =>
     refine ⟨fun up => ?_, fun h => by simp [F.squares] at h⟩
@@ -448,6 +531,10 @@ end Geo
 #print axioms Geo.holds_order
 #print axioms Geo.fit_holds
 #print axioms Geo.F.range_holds
+#print axioms Geo.whole_eval
+#print axioms Geo.cast_two
+#print axioms Geo.half_of
+#print axioms Geo.twice_half
 #print axioms Geo.total_put
 #print axioms Geo.total_putAll
 #print axioms Geo.total_times
@@ -467,7 +554,8 @@ end Geo
 #print axioms Geo.shared_out
 #print axioms Geo.positive_eval
 #print axioms Geo.alone_eval
-#print axioms Geo.whole_eval
+#print axioms Geo.part_over
+#print axioms Geo.over_eval
 #print axioms Geo.root_grows
 #print axioms Geo.greater_same
 #print axioms Geo.taken

@@ -15,6 +15,8 @@
 
 #[path = "../../src/claims/bounds.rs"]
 mod claims_bounds;
+#[path = "../../src/claims/outcome.rs"]
+mod claims_outcome;
 #[path = "../../analysis/src/rules.rs"]
 mod analysis;
 #[path = "../../src/cubes.rs"]

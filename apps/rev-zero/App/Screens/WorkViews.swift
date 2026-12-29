@@ -99,7 +99,9 @@ private struct StepRow: View {
     var all: [WorkStep] = []
     var leadsOn = false
     @Environment(AppModel.self) private var app
-    @State private var isOpen = false
+    /// `nil` until the person has opened or closed it.
+    @State private var opened: Bool?
+    private var isOpen: Bool { opened ?? (step.isResult == true) }
 
     var body: some View {
         let session = leadsOn ? session : nil
@@ -111,7 +113,7 @@ private struct StepRow: View {
         } words: {
             VStack(alignment: .leading, spacing: 6) {
                 if more != nil {
-                    Button { withAnimation(Theme.quick) { isOpen.toggle() } } label: { title("chevron.right", turned: isOpen) }
+                    Button { withAnimation(Theme.quick) { opened = !isOpen } } label: { title("chevron.right", turned: isOpen) }
                         .buttonStyle(.plain)
                         .accessibilityValue(isOpen ? "Open" : "Closed")
                 } else if let session {

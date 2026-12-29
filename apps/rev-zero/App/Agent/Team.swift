@@ -942,7 +942,7 @@ final class Team {
             if let document = session.document, document.id == project { member.recollection.take(result, work, since: began, in: document) }
             var picture: UUID?
             if let image = result.image { picture = await app.store.keep(picture: image, of: project) }
-            note(for: member) { $0.finish(call: call.id, as: result.failed ? "\(tool.progress) did not work" : tool.done, failed: result.failed, picture: picture, sight: result.sight) }
+            note(for: member) { $0.finish(call: call.id, as: result.failed ? "\(tool.progress) did not work" : result.told?.title ?? tool.done, failed: result.failed, picture: picture, sight: result.sight, detail: result.told?.words) }
             return keep(result, of: call, for: member)
         }
         member.running[call.id] = task

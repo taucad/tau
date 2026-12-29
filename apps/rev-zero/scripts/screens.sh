@@ -271,6 +271,15 @@ said() {
     threads-gathered | threads-marks | threads-search | threads-failed | threads-stopped | threads-unfinished | threads-news) grep '^threads: ' "$log" || true; grep -Fxq 'threads: messages that went by title: 3' "$log" && grep -Fxq 'threads: their line: 2 threads' "$log" ;;
     threads-lost | threads-steps) grep '^threads: ' "$log" || true; grep -Fxq 'threads: lost: 1, step: A message did not arrive' "$log" ;;
     # What was seen stands in rows, opens as large as the screen, and what was drawn on goes into the next message.
+    # What the assistant claims about a model, as the app proved or refused it.
+    claims)
+      grep '^claims: ' "$log" || true
+      local line
+      for line in '^claims: PROVED: The 20 mm shaft goes through' '^claims: NOT TRUE: A 20.5 mm shaft goes through' '^claims: PROVED: There is a wall' \
+        '^claims: PROVED: It fits a printer' '^claims: NOT DECIDED: The axle goes through'; do
+        grep -q "$line" "$log" || { echo "claims: not said: $line"; return 1; }
+      done
+      ;;
     pictures*)
       grep '^pictures: ' "$log" || true
       grep -Fxq 'pictures: rows of [3, 1], kept 4' "$log" || return 1
@@ -466,9 +475,9 @@ if wants dark; then
   views dark working-conversation working-list working-typing working-waiting
 fi
 # What the assistant saw: in the list of its work, as large as the screen, drawn on, and while it works.
-if wants phone; then views light pictures pictures-shown pictures-marked threads-looks; fi
-if wants dark; then views dark pictures pictures-shown threads-looks; fi
-if wants text; then prefix=large-text- views light pictures threads-looks; fi
+if wants phone; then views light pictures pictures-shown pictures-marked threads-looks claims; fi
+if wants dark; then views dark pictures pictures-shown threads-looks claims; fi
+if wants text; then prefix=large-text- views light pictures threads-looks claims; fi
 # A project picked up from the list, and its picture where the viewer takes over.
 if wants phone; then views light preview-list preview-landed tapped list-tapped turning leaving; fi
 if wants dark; then views dark preview-list preview-landed list-tapped turning; fi

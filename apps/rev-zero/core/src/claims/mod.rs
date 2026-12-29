@@ -4,12 +4,15 @@
 //! answer is never a guess. `Kept` and `Broken` are each proved in `specs/geometry/Promises.lean` to mean what they say;
 //! what is neither is said to be open.
 
+mod asked;
 pub(crate) mod bounds;
 pub(crate) mod form;
+mod outcome;
 pub(crate) mod promise;
 pub(crate) mod search;
 mod solid;
 mod triangles;
+mod words;
 
 use crate::kernel::Stop;
 use crate::source::ParameterOverride;
@@ -17,7 +20,10 @@ use bounds::{Bounds, ONE, fit};
 use promise::{Kind, Promise, Region};
 use search::Found;
 
+pub use asked::{ClaimsAsked, claims_asked};
+pub use outcome::ClaimsOutcome;
 pub(crate) use search::MOST_WORK;
+pub use words::{ClaimsTold, claims_told};
 
 /// What is said about the material in a region.
 #[derive(uniffi::Enum, Clone, Copy, Debug, PartialEq, Eq)]
@@ -68,6 +74,9 @@ pub struct CheckedClaim {
     pub sliders: Vec<String>,
     /// Pieces of space that were looked at.
     pub pieces: u64,
+    /// What the numbers of the region are with the sliders as they stand, in the order of [`ClaimRegion::numbers`]. Empty when
+    /// one of them is not a number.
+    pub numbers: Vec<f64>,
 }
 
 /// A slider that is left open.
@@ -118,7 +127,7 @@ impl ClaimRegion {
             return Err("A point needs three numbers".to_owned());
         }
         let written = self.numbers();
-        let known = |i: usize| numbers[i].ok_or_else(|| format!("“{}” is not a number in this model", written[i]));
+        let known = |i: usize| numbers[i].ok_or_else(|| unknown(&written[i]));
         let n = (0..wanted).map(known).collect::<Result<Vec<_>, _>>()?;
         let round = || {
             let along: Vec<usize> = (0..3).filter(|axis| n[*axis] != n[axis + 3]).collect();
@@ -143,6 +152,12 @@ impl ClaimRegion {
     }
 }
 
+/// Half a diameter is spoken of as the diameter that was written.
+fn unknown(text: &str) -> String {
+    let written = text.strip_prefix('(').and_then(|rest| rest.strip_suffix(") / 2")).unwrap_or(text);
+    format!("“{written}” is not a number in this model")
+}
+
 /// Check claims about triangles, as they are. `number` says what one of a region's numbers comes to.
 pub(crate) fn check_solid(
     surface: Option<(&[[f64; 3]], &[[u32; 3]])>,
@@ -156,7 +171,7 @@ pub(crate) fn check_solid(
     };
     let one = |claim: &Claim, pieces: &mut usize| {
         let mesh = mesh.as_ref().map_err(Clone::clone)?;
-        let known = |text: &String| number(text).ok_or_else(|| format!("“{text}” is not a number in this model"));
+        let known = |text: &String| number(text).ok_or_else(|| unknown(text));
         let numbers = claim.region.numbers().iter().map(known).collect::<Result<Vec<_>, _>>()?;
         if numbers.len() != claim.region.count() {
             return Err("A point needs three numbers".to_owned());
@@ -171,7 +186,7 @@ pub(crate) fn check_solid(
             Ok(Found::Open) => ClaimAnswer::Open { reason: "It is too close to call".to_owned() },
             Err(reason) => ClaimAnswer::Open { reason },
         };
-        CheckedClaim { claim: claim.clone(), answer, sliders: Vec::new(), pieces: pieces as u64 }
+        CheckedClaim { claim: claim.clone(), answer, sliders: Vec::new(), pieces: pieces as u64, numbers: Vec::new() }
     });
     checked.collect()
 }
@@ -242,6 +257,7 @@ pub(crate) fn check(
                 answer,
                 sliders: sliders.iter().map(|slider| slider.name.clone()).collect(),
                 pieces,
+                numbers: Vec::new(),
             }
         })
         .collect()

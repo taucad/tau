@@ -18,7 +18,7 @@ use openrscad_geom::Mesh;
 use sha2::{Digest, Sha256};
 
 use crate::bulk::Bulk;
-use crate::claims::{CheckedClaim, Claim, Slider};
+use crate::claims::{CheckedClaim, Claim, ClaimAnswer, Slider};
 use crate::engine::{EngineError, ExportFormat, Finish, Handle, Picture};
 use crate::inspect::Measured;
 use crate::matrix::Matrix;
@@ -182,7 +182,7 @@ pub(crate) trait Kernel: Send + Sync {
         &self,
         input: &Input<'_>,
         claims: &[Claim],
-        _sliders: &[Slider],
+        sliders: &[Slider],
         _most: usize,
         stop: &Stop,
     ) -> Result<Vec<CheckedClaim>, EngineError> {
@@ -191,7 +191,13 @@ pub(crate) trait Kernel: Send + Sync {
         let surface = measured.fused.as_ref().map(|surface| (&surface.verts[..], &surface.tris[..]));
         let texts: Vec<String> = claims.iter().flat_map(|claim| claim.region.numbers()).collect();
         let numbers: HashMap<&String, Option<f64>> = texts.iter().zip(crate::field::numbers(input, &self.controls(input)?, &texts)).collect();
-        Ok(crate::claims::check_solid(surface, claims, |text| numbers.get(&text.to_owned()).copied().flatten(), stop))
+        let mut checked = crate::claims::check_solid(surface, claims, |text| numbers.get(&text.to_owned()).copied().flatten(), stop);
+        // One position was looked at. A fault in it is a fault, but it says nothing good about the others.
+        for one in checked.iter_mut().filter(|one| !sliders.is_empty() && one.answer == ClaimAnswer::Kept) {
+            let reason = "It holds as the sliders stand, and the other positions cannot be looked at in a model of this kind";
+            one.answer = ClaimAnswer::Open { reason: reason.to_owned() };
+        }
+        Ok(checked)
     }
 
     // What a kernel keeps between builds to speed up the next one is its own affair, within

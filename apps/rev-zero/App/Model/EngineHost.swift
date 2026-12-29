@@ -132,6 +132,11 @@ actor EngineHost {
         try engine.inspect(source: source, overrides: overrides, expected: expected)
     }
 
+    /// Prove or refuse what is said about the model. With `everywhere`, for every position of its sliders.
+    func check(_ claims: [Claim], source: String, overrides: [ParameterOverride], everywhere: Bool) throws -> [CheckedClaim] {
+        try engine.checkClaims(source: source, overrides: overrides, claims: claims, everywhere: everywhere)
+    }
+
     /// End the running build and refuse later ones. It does not wait its turn behind that build.
     nonisolated func stop() { engine.stop() }
 

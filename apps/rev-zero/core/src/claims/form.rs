@@ -67,33 +67,47 @@ impl Apart {
         }
     }
 
-    fn plus(&self, other: &Self) -> Self {
+    fn plus(&self, other: &Self, steps: &[Step]) -> Self {
         let both = |a: &Rc<Self>, b: &Rc<Self>, f: &dyn Fn(&Self) -> Self| (Rc::new(f(a)), Rc::new(f(b)));
         match (self, other) {
             // The greatest goes outermost. It is the same number, but its bounds are closer: each part of a wall may then
             // be settled by another side of the region.
             (Self::Greatest(a, b), _) => {
-                let (a, b) = both(a, b, &|x| x.plus(other));
+                let (a, b) = both(a, b, &|x| x.plus(other, steps));
                 Self::Greatest(a, b)
             }
             (_, Self::Greatest(a, b)) => {
-                let (a, b) = both(a, b, &|x| self.plus(x));
+                let (a, b) = both(a, b, &|x| self.plus(x, steps));
                 Self::Greatest(a, b)
             }
             (Self::Least(a, b), _) => {
-                let (a, b) = both(a, b, &|x| x.plus(other));
+                let (a, b) = both(a, b, &|x| x.plus(other, steps));
                 Self::Least(a, b)
             }
             (_, Self::Least(a, b)) => {
-                let (a, b) = both(a, b, &|x| self.plus(x));
+                let (a, b) = both(a, b, &|x| self.plus(x, steps));
                 Self::Least(a, b)
             }
             (Self::Sum(a), Self::Sum(b)) => {
                 let mut sum = b.clone();
+                // What is there already, as it is or as its half or its double, is counted together.
                 for (n, step) in a {
-                    match sum.iter().position(|t| t.1 == *step) {
-                        Some(at) if sum[at].0 + n == 0 => drop(sum.remove(at)),
-                        Some(at) => sum[at].0 += n,
+                    let few = |m: i64| n.unsigned_abs().max(m.unsigned_abs()) as u128 <= MOST_TIMES;
+                    let found = sum.iter().enumerate().find_map(|(at, &(m, there))| {
+                        let together = if there == *step {
+                            (n + m, there)
+                        } else if few(m) && is_half(steps, *step, there) {
+                            (n + 2 * m, *step)
+                        } else if few(m) && is_half(steps, there, *step) {
+                            (2 * n + m, there)
+                        } else {
+                            return None;
+                        };
+                        Some((at, together))
+                    });
+                    match found {
+                        Some((at, (0, _))) => drop(sum.remove(at)),
+                        Some((at, together)) => sum[at] = together,
                         None => sum.push((*n, *step)),
                     }
                 }
@@ -103,13 +117,13 @@ impl Apart {
     }
 
     /// At most zero where one of the two is. Each part of a greatest may be settled in its own way.
-    fn or_else(self: &Rc<Self>, other: &Rc<Self>) -> Rc<Self> {
+    fn or_else(self: &Rc<Self>, other: &Rc<Self>, steps: &[Step]) -> Rc<Self> {
         Rc::new(match (&**self, &**other) {
-            (Self::Greatest(a, b), _) => Self::Greatest(a.or_else(other), b.or_else(other)),
-            (_, Self::Greatest(a, b)) => Self::Greatest(self.or_else(a), self.or_else(b)),
-            (_, Self::Least(a, b)) => Self::Least(self.or_else(a), self.or_else(b)),
-            (Self::Least(a, b), _) => Self::Least(a.or_else(other), b.or_else(other)),
-            _ => Self::Least(Rc::new(Self::Least(Rc::clone(self), Rc::clone(other))), Rc::new(self.plus(other))),
+            (Self::Greatest(a, b), _) => Self::Greatest(a.or_else(other, steps), b.or_else(other, steps)),
+            (_, Self::Greatest(a, b)) => Self::Greatest(self.or_else(a, steps), self.or_else(b, steps)),
+            (_, Self::Least(a, b)) => Self::Least(self.or_else(a, steps), self.or_else(b, steps)),
+            (Self::Least(a, b), _) => Self::Least(a.or_else(other, steps), b.or_else(other, steps)),
+            _ => Self::Least(Rc::new(Self::Least(Rc::clone(self), Rc::clone(other))), Rc::new(self.plus(other, steps))),
         })
     }
 
@@ -127,17 +141,34 @@ impl Apart {
 
     /// Every part of every sum changed by `scale`, which must scale by something not below zero.
     fn each(&self, scale: &mut impl FnMut(Id) -> Id) -> Self {
+        self.over(&mut |n, part| (n, scale(part)))
+    }
+
+    /// The same, where `scale` may change how many times a part is taken.
+    fn over(&self, scale: &mut impl FnMut(i64, Id) -> (i64, Id)) -> Self {
         match self {
-            Self::Sum(terms) => Self::Sum(terms.iter().map(|t| (t.0, scale(t.1))).collect()),
+            Self::Sum(terms) => Self::Sum(terms.iter().map(|t| scale(t.0, t.1)).collect()),
             Self::Least(a, b) => {
-                let a = a.each(scale);
-                Self::Least(Rc::new(a), Rc::new(b.each(scale)))
+                let a = a.over(scale);
+                Self::Least(Rc::new(a), Rc::new(b.over(scale)))
             }
             Self::Greatest(a, b) => {
-                let a = a.each(scale);
-                Self::Greatest(Rc::new(a), Rc::new(b.each(scale)))
+                let a = a.over(scale);
+                Self::Greatest(Rc::new(a), Rc::new(b.over(scale)))
             }
         }
+    }
+}
+
+/// Whether one is written as half of the other: see `Form::divided`.
+fn is_half(steps: &[Step], half: Id, of: Id) -> bool {
+    match (&steps[half as usize], &steps[of as usize]) {
+        (Step::Div(a, two), _) if *a == of => steps[*two as usize] == Step::Number(2.0_f64.to_bits()),
+        (Step::Number(half), Step::Number(of)) => {
+            let (half, of) = (f64::from_bits(*half), f64::from_bits(*of));
+            half * 2.0 == of && of / 2.0 == half
+        }
+        _ => false,
     }
 }
 
@@ -374,7 +405,7 @@ impl Form {
         if x.size() * y.size() > MOST_PIECES {
             return [plain, plain];
         }
-        let parts = x.or_else(&y);
+        let parts = x.or_else(&y, &self.steps);
         [plain, self.put_together(&parts)]
     }
 
@@ -418,11 +449,11 @@ impl Form {
         let apart = match self.steps[id as usize] {
             Step::Add(a, b) => {
                 let (x, y) = (self.take_apart(a, up), self.take_apart(b, up));
-                if x.size() * y.size() <= MOST_PIECES { x.plus(&y) } else { alone() }
+                if x.size() * y.size() <= MOST_PIECES { x.plus(&y, &self.steps) } else { alone() }
             }
             Step::Sub(a, b) => {
                 let (x, y) = (self.take_apart(a, up), self.take_apart(b, !up));
-                if x.size() * y.size() <= MOST_PIECES { x.plus(&y.times(-1)) } else { alone() }
+                if x.size() * y.size() <= MOST_PIECES { x.plus(&y.times(-1), &self.steps) } else { alone() }
             }
             Step::Mul(a, b) => match (self.whole(a), self.whole(b)) {
                 (Some(n), _) => {
@@ -442,7 +473,7 @@ impl Form {
                 (None, None) => alone(),
             },
             Step::Div(a, b) if self.is_positive(b) => {
-                self.take_apart(a, up).each(&mut |part| self.put(Step::Div(part, b)))
+                self.take_apart(a, up).over(&mut |n, part| self.divided(n, part, b))
             }
             Step::Min(a, b) => {
                 let (x, y) = (self.take_apart(a, up), self.take_apart(b, up));
@@ -461,6 +492,16 @@ impl Form {
         let apart = Rc::new(apart);
         self.apart.insert((id, up), Rc::clone(&apart));
         apart
+    }
+
+    /// One part of a sum divided by `by`, which is above zero. What was multiplied by it before is as it was, so `2 * r / 2`
+    /// cancels with `r`. Half of a number is a number.
+    fn divided(&mut self, times: i64, part: Id, by: Id) -> (i64, Id) {
+        match (self.whole(by), self.value(part)) {
+            (Some(n), _) if times % n == 0 => (times / n, part),
+            (Some(2), Some(value)) if value / 2.0 * 2.0 == value => (times, self.number(value / 2.0)),
+            _ => (times, self.put(Step::Div(part, by))),
+        }
     }
 
     fn put_together(&mut self, apart: &Apart) -> Id {

@@ -725,7 +725,14 @@ impl Engine {
                     _ => None,
                 })
                 .collect();
-            kernel.check(&input, &claims, &sliders, claims::MOST_WORK, &self.stop)
+            let mut checked = kernel.check(&input, &claims, &sliders, claims::MOST_WORK, &self.stop)?;
+            // As they stand now, for whoever reads the answer.
+            let controls = kernel.controls(&input)?;
+            for one in &mut checked {
+                let numbers = crate::field::numbers(&input, &controls, &one.claim.region.numbers());
+                one.numbers = numbers.into_iter().collect::<Option<_>>().unwrap_or_default();
+            }
+            Ok(checked)
         })
     }
 

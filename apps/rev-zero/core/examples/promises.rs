@@ -169,6 +169,16 @@ fn ranges(trace: &mut Trace, chance: &mut Chance) {
             _ if i < 16 || (45..53).contains(&i) => all.step(trace, chance.pick(&ONE_ARGUMENT), &of[..1]),
             _ if i % 19 == 0 => all.step(trace, chance.pick(&["pick", "either"]), &of),
             // Sums of the same few parts, in which something cancels.
+            // What was multiplied and is divided again.
+            _ if i >= 70 && i % 5 == 0 => {
+                let count = chance.between(2, 6);
+                let (many, by) = (all.number(trace, count, 0), chance.pick(&[7, 7, 8, 9]));
+                let times = all.step(trace, "mul", &[many, chance.pick(&recent[recent.len() - 12..])]);
+                let more = all.step(trace, "add", &[times, chance.pick(&recent)]);
+                let by = if by == 7 { all.number(trace, 2, 0) } else { many };
+                let made = all.step(trace, "div", &[more, by]);
+                all.step(trace, "sub", &[made, chance.pick(&recent[recent.len() - 12..])])
+            }
             _ if i >= 70 => all.step(trace, chance.pick(&["add", "sub", "sub", "min", "max", "abs"]), &{
                 let mut few = [0; 2].map(|_| chance.pick(&recent[recent.len() - 12..]));
                 few[1] = if chance.below(3) == 0 { chance.pick(&recent[..4]) } else { few[1] };
@@ -273,6 +283,12 @@ fn promises(trace: &mut Trace, chance: &mut Chance) {
         let radius = if chance.below(3) != 0 { axes[4] } else { half(&mut all, t, chance, 1, high.max(2)) };
         let wall = all.number(t, chance.between(1, 6), 1);
         let outer = all.step(t, "more", &[radius, wall]);
+        // As a person says it, half of what it is across.
+        let [radius, outer] = [radius, outer].map(|radius| {
+            let two = all.number(t, 2, 0);
+            let across = all.step(t, "mul", &[two, radius]);
+            if chance.below(2) == 0 { all.step(t, "div", &[across, two]) } else { radius }
+        });
         let (region, asked) = match chance.below(4) {
             0 => {
                 let sides = [from, to, from, to, from, to];

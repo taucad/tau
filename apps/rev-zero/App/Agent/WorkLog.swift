@@ -22,6 +22,8 @@ nonisolated struct WorkStep: Codable, Hashable, Identifiable, Sendable {
     var session: UInt32?
     /// `detail` is a piece of a model, and not a sentence.
     var isCode: Bool?
+    /// `detail` says what came of it, so it is read without a tap.
+    var isResult: Bool?
 
     /// `words` as the app says it now. What was written down earlier had other words, and kept a title in `detail`.
     var title: String {
@@ -78,11 +80,12 @@ nonisolated struct WorkLog: Codable, Hashable, Sendable {
         steps.removeFirst(max(0, steps.count - Self.limit))
     }
 
-    mutating func finish(call: String, as words: String, failed: Bool, picture: UUID? = nil, sight: Vantage? = nil, session: UInt32? = nil) {
+    mutating func finish(call: String, as words: String, failed: Bool, picture: UUID? = nil, sight: Vantage? = nil, detail: String? = nil, session: UInt32? = nil) {
         guard let place = steps.lastIndex(where: { $0.call == call }) else { return }
         (steps[place].words, steps[place].end, steps[place].picture, steps[place].call) = (words, .now, picture, nil)
         steps[place].sight = picture == nil ? nil : sight
         if failed { steps[place].failed = true }
+        if let detail { (steps[place].detail, steps[place].isResult) = (detail, true) }
         if let session { steps[place].session = session }
     }
 
@@ -159,6 +162,7 @@ extension AgentTool {
         case .setParameters: "Adjusted sizes"
         case .readModel: "Read the model"
         case .measureModel: "Measured the model"
+        case .checkClaims: "Checked what it says about the model"
         case .lookAtModel: "Looked at the model"
         case .history: "Went through the history"
         case .undo: "Took back a change"
@@ -173,7 +177,7 @@ extension AgentTool {
     var showsCode: Bool {
         switch self {
         case .writeModel, .writeExactModel, .editModel, .setParameters: true
-        case .writeAssembly, .writeFeatures, .placeBeside, .changeThing, .history, .undo, .lookUpLibrary, .readModel, .measureModel, .lookAtModel, .createProject, .openProject, .renameProject, .pinProject, .show, .setAppearance, .setChoices, .setInstructions: false
+        case .writeAssembly, .writeFeatures, .placeBeside, .changeThing, .history, .undo, .lookUpLibrary, .readModel, .measureModel, .checkClaims, .lookAtModel, .createProject, .openProject, .renameProject, .pinProject, .show, .setAppearance, .setChoices, .setInstructions: false
         }
     }
 
@@ -196,6 +200,7 @@ extension AgentTool {
         case .lookUpLibrary: input["query"]?.string
         case .readModel: input["file"]?.string
         case .measureModel: input["part"]?.string
+        case .checkClaims: input["claims"]?.array?.compactMap { $0["name"]?.string }.joined(separator: "\n")
         case .lookAtModel: input["expecting"]?.string
         // What they did says it all.
         case .createProject, .openProject, .renameProject, .pinProject, .writeFeatures, .undo, .show, .setAppearance, .setChoices, .setInstructions: nil

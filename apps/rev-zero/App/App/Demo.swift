@@ -85,6 +85,50 @@ enum Demo {
         return isOver ? log.closed : log
     }
 
+    /// Claims about a block with a bore, asked as the assistant asks them: some that hold, a shaft that is too thick, and one that
+    /// cannot be answered. The person reads them in the drawer of its work.
+    private static func claims(in app: AppModel) async throws {
+        try await app.create(named: "Bearing block")
+        guard let document = app.document else { return }
+        document.write(block)
+        await document.settled()
+        func bar(_ name: String, _ diameter: String) -> JSONValue {
+            ["name": .string(name), "material": "none", "shape": "bar", "from": ["0", "-20", "high / 2"], "to": ["0", "20", "high / 2"], "diameter": .string(diameter)]
+        }
+        let input: JSONValue = ["claims": [
+            bar("The 20 mm shaft goes through with a little play", "bore - 0.1"),
+            bar("A 20.5 mm shaft goes through", "20.5"),
+            ["name": "There is a wall of 3 mm all round the bore", "material": "full", "shape": "ring", "from": ["0", "-6", "high / 2"], "to": ["0", "6", "high / 2"], "diameter": "bore + 6", "hole": "bore + 0.1"],
+            ["name": "It fits a printer of 180 mm", "material": "all_within", "shape": "box", "from": ["-90", "-90", "0"], "to": ["90", "90", "180"]],
+            bar("The axle goes through", "axle"),
+        ]]
+        var work = TurnWork(base: document.revision)
+        let call = ToolCall(id: "demo", name: AgentTool.checkClaims.rawValue, input: input)
+        var log = WorkLog(start: .now.addingTimeInterval(-14))
+        log.begin(AgentTool.readModel.done, call: "read")
+        log.finish(call: "read", as: AgentTool.readModel.done, failed: false)
+        log.begin(AgentTool.checkClaims.progress, AgentTool.checkClaims.detail(of: input), call: call.id)
+        let result = await app.run(call, work: &work, in: app.agent)
+        log.finish(call: call.id, as: result.told?.title ?? "failed", failed: result.failed, detail: result.told?.words)
+        for line in result.text.split(separator: "\n") { print("claims: \(line)") } // lint: allow read by CI
+        app.panel = .conversation
+        try await Task.sleep(for: .seconds(1))
+        app.drawer = .work(log.closed ?? log)
+        try await Task.sleep(for: .seconds(2))
+    }
+
+    private static let block = """
+    bore = 20; // [16:0.5:24]
+    thick = 12; // [8:1:16]
+    /* [Hidden] */
+    high = bore + 16;
+    $fn = 96;
+    difference() {
+      translate([-40, -thick / 2, 0]) cube([80, thick, high]);
+      translate([0, 0, high / 2]) rotate([90, 0, 0]) cylinder(d = bore, h = 2 * thick, center = true);
+    }
+    """
+
     /// The pictures of the work in their rows, then as large as the screen, and one that was drawn on in the next message.
     private static func lookThrough(in app: AppModel) async throws {
         guard let log = await looks(in: app, isOver: true), let project = app.document?.id else { return }
@@ -432,6 +476,7 @@ enum Demo {
                 app.showReply()
                 try await Task.sleep(for: .seconds(2))
             case "pictures", "pictures-shown", "pictures-marked": try await lookThrough(in: app)
+            case "claims": try await claims(in: app)
             case "talk", "talk-working": try await talk(in: app)
             case "working", "working-conversation", "working-list", "working-parameters":
                 app.agent.send("Round every edge that a hand touches")

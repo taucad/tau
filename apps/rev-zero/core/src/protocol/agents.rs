@@ -403,6 +403,8 @@ pub enum ToolKind {
     LookUpLibrary,
     /// Sizes and findings in words, for every model, also one that cannot see.
     MeasureModel,
+    /// Prove or refuse what is said about the model.
+    CheckClaims,
     /// A picture.
     LookAtModel,
     WriteModel,
@@ -441,7 +443,7 @@ pub enum ToolKind {
 pub fn tool_needs(tool: ToolKind) -> u16 {
     match tool {
         ToolKind::CreateProject | ToolKind::OpenProject => MAY_STEER,
-        ToolKind::ReadModel | ToolKind::LookUpLibrary | ToolKind::MeasureModel => MAY_READ,
+        ToolKind::ReadModel | ToolKind::LookUpLibrary | ToolKind::MeasureModel | ToolKind::CheckClaims => MAY_READ,
         ToolKind::LookAtModel => MAY_LOOK,
         ToolKind::WriteModel
         | ToolKind::WriteExactModel

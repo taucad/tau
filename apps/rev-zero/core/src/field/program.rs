@@ -827,7 +827,7 @@ pub(crate) fn numbers(input: &Input<'_>, controls: &[Parameter], texts: &[String
     for control in controls {
         learn(&format!("{} = {};", control.name, control.literal));
     }
-    if input.path.ends_with(".scad")
+    if (input.path.ends_with(".scad") || input.path.ends_with(".field"))
         && let Ok(text) = input.text()
     {
         learn(&text);

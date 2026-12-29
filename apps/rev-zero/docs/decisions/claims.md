@@ -22,7 +22,7 @@ Sines and powers of e are sums of a few terms with a proved remainder. Angles an
 
 ## D492: Equal parts cancel before bounds are taken
 
-`bore / 2 - bore / 2` is zero, but bounds of the two halves do not know that. Most claims that matter touch in that way: a wall that ends where the bore begins. So both formulas are taken apart into sums under least and greatest, and what is equal cancels. A root of squares is no less than each of its sides, which is said aloud where it helps. Lean proves that none of this changes a value.
+`bore / 2 - bore / 2` is zero, but bounds of the two halves do not know that. Most claims that matter touch in that way: a wall that ends where the bore begins. So both formulas are taken apart into sums under least and greatest, and what is equal cancels. What is doubled and halved again is as it was, because a size is mostly said as a diameter and a formula mostly has the radius. A root of squares is no less than each of its sides, which is said aloud where it helps. Lean proves that none of this changes a value.
 
 Two shapes that only touch are not settled when the touching is hidden in a product of two sliders, or where two curves touch at a point. Such a claim stays open. A hundredth of play mostly settles it.
 
@@ -58,3 +58,21 @@ Not chosen: checking on a grid of points, which misses what is thinner than the 
 ## D496: Where no ray is fair, the points beside it decide
 
 A ray through a corner or along a side counts wrongly, so `Mesh.solid` counts only fair rays. A point in the plane of a face, or in line with a side, can have none to look along. It belongs to the solid when there are points right beside it, on every scale, that do. So the solid includes its skin, and triangles of no width, which kernels do make, change nothing.
+
+## D497: The assistant proves what it says, with a tool
+
+`check_claims` takes up to eight claims, each a short sentence and a region. It is a tool that reads, so every agent that works on a model has it. The assistant is told to use it before it says that something fits or holds, because a picture cannot show that and a model may believe it anyway.
+
+`claims_asked` in the core reads the input. A claim that lacks a number or a word is refused with what is missing, and then none of them is checked: proving something else than what was meant would be worse than no proof.
+
+Not chosen: free text or a formula as a claim, which nobody could read back to the person, and claims that the app thinks up by itself, which would be about what is easy to prove.
+
+## D498: The person reads what was looked at, not only what it was called
+
+In the list of the assistant's work the step says what came of it: “Proved 3 claims about the model”, “Found a claim that is not true” or “Could not decide every claim”. Under it, open without a tap, stands each claim: *proved*, *not true* or *not decided*.
+
+- The name of a claim is the assistant's own and proves nothing. Beside it always stands the region with its place and its size, in numbers and not in names of the model.
+- What is not true comes with the place where it is false, and with the values of the sliders when it was about all of them.
+- The whole is called proved only when there is a claim and each one is proved. One that is open or false is never told as a pass, which Kani proves (`nothing_open_or_false_is_told_as_proved`).
+
+Showing the place on the model itself is not built yet.

@@ -11,6 +11,8 @@ struct ToolResult {
     /// What was measured for it, which its agent recalls in later turns.
     var measured: Measured?
     var failed = false
+    /// What came of it, for the person, when that is more than the tool was asked for.
+    var told: (title: String, words: String)?
 
     static func failure(_ text: String) -> ToolResult { ToolResult(text: text, failed: true) }
 
@@ -41,6 +43,7 @@ enum AgentTool: String, CaseIterable {
     case setParameters = "set_parameters"
     case readModel = "read_model"
     case measureModel = "measure_model"
+    case checkClaims = "check_claims"
     case lookAtModel = "look_at_model"
     case history
     case undo
@@ -67,6 +70,7 @@ enum AgentTool: String, CaseIterable {
         case .setParameters: "Adjusting sizes"
         case .readModel: "Checking the model"
         case .measureModel: "Measuring the model"
+        case .checkClaims: "Checking what it says about the model"
         case .lookAtModel: "Looking at the model"
         case .history: "Going through the history"
         case .undo: "Taking back a change"
@@ -93,6 +97,7 @@ enum AgentTool: String, CaseIterable {
         case .setParameters: "Set values of the open model's existing parameters, exactly as if the person had moved the sliders. Prefer it whenever a parameter already covers the request."
         case .readModel: "Read the open model's current text, parameter values and build result, or one file of an assembly."
         case .measureModel: "Measure the open model as it is now: its size, how many separate objects it is, whether it stands, and every fault the app finds. Name a part for the size and place of that part too. It is exact where a picture is not, and changes nothing."
+        case .checkClaims: "Prove what you are about to say about the open model, or find where it is false: that a bolt, a shaft or a phone fits, that nothing stands in the way of a movement, that a wall round a hole is solid, that everything stays within a printer's size. Use it before you tell the person that something fits or holds; a picture or a measurement cannot show it. Each claim is about the material in one simple region. The answer is proved, not true with a place where it is false, or not decided, which is no pass. It changes nothing. A round hole made of flat pieces is a little narrower than its size, so claim a part with the play it needs, such as 19.8 for a shaft in a bore of 20."
         case .lookAtModel: "See the open model from another side, close up on one part, or cut open. Use it for what the picture you already have cannot show: a hidden side, a small feature, a wall or hollow inside."
         case .history: "The steps of the open model and its ideas. An idea is a copy under a name of its own, in which you change what you like while the model it was started from stays as it is. Start one for each when the person wants several versions to compare or wants to try something, and otherwise change the model itself. What you do next lands in the idea you are in, which is also what the person sees, so say in your answer which one that is. Use an idea or put one away only when the person chose. `list` says what there is and changes nothing. To take back the last change, list the steps and go back to the one before it."
         case .undo: "Take back the last change to the model that you made yourself. It is refused when somebody has changed the same since."
@@ -216,6 +221,30 @@ enum AgentTool: String, CaseIterable {
             ], required: ["do"])
         case .measureModel:
             return object(["part": ["type": "string", "description": "The name of one part. Leave out for the whole model."]], required: [])
+        case .checkClaims:
+            let point: JSONValue = ["type": "array", "items": ["type": "string"], "description": "X, Y and Z, each a number in millimetres or an expression with names from the model, such as bore / 2 + 4."]
+            let size: JSONValue = ["type": "string", "description": "A number in millimetres or an expression with names from the model."]
+            let claim: JSONValue = [
+                "type": "object",
+                "properties": [
+                    "name": ["type": "string", "description": "What it means to the person, in one short plain sentence without names from the model: “The M5 bolt goes through”."],
+                    "material": ["type": "string", "enum": ["none", "full", "all_within"], "description": "none: there is no material in the region, so something of that shape fits. full: the region is material all through. all_within: the whole model is within the region. Touching is allowed."],
+                    "shape": ["type": "string", "enum": ["box", "bar", "ring", "ball"], "description": "bar is round, from one point to another that differs along one axis only. ring is a bar with a hole along it: the wall round a hole."],
+                    "from": point, "to": point,
+                    "center": ["type": "array", "items": ["type": "string"], "description": "For a ball, in place of from and to."],
+                    "diameter": size,
+                    "hole": ["type": "string", "description": "For a ring: how wide its hole is."],
+                ],
+                "required": ["name", "material", "shape"], "additionalProperties": false,
+            ]
+            return [
+                "type": "object",
+                "properties": [
+                    "claims": ["type": "array", "items": claim, "description": "At most 8."],
+                    "every_position": ["type": "boolean", "description": "Prove it for every position of all sliders at once, which works for models in .field files only. Leave out for the sliders as they are now."],
+                ],
+                "required": ["claims"], "additionalProperties": false,
+            ]
         case .undo:
             return object([:], required: [])
         case .writeFeatures:
@@ -412,6 +441,7 @@ extension AppModel {
             }
             return await look(at: document, from: direction, part: part, expecting: input["expecting"]?.string ?? "")
                 ?? .failure("There is nothing to look at yet.")
+        case .checkClaims: return await checkClaims(input, in: document)
         case .placeBeside: return await place(input, in: document, work: &work)
         case .changeThing: return await changeThing(input, in: document, work: &work)
         case .history: return await goThroughHistory(input, in: document, work: &work)
@@ -490,6 +520,26 @@ extension AppModel {
             (result.image, result.sight) = (seen.image, seen.sight)
         }
         return result
+    }
+
+    /// The assistant says what it means to be true, and the core proves or refuses it (D490 to D497). The person reads what was
+    /// looked at beside the assistant's own words for it.
+    private func checkClaims(_ input: JSONValue, in document: ModelDocument) async -> ToolResult {
+        switch claimsAsked(input: input.text) {
+        case .unclear(let reason): return .failure(reason)
+        case .asked(let claims, let everywhere):
+            await document.settled()
+            await document.atRest()
+            guard !document.isEmpty else { return .failure("There is no model to check yet.") }
+            guard document.failure == nil else { return .failure("The model does not build, so nothing can be said about it.") }
+            do {
+                let checked = try await document.engine.check(claims, source: document.source, overrides: document.overrideList, everywhere: everywhere)
+                let told = claimsTold(checked: checked)
+                return ToolResult(text: told.agent, told: (told.title, told.person))
+            } catch {
+                return .failure("It could not be checked. \(message(for: error))")
+            }
+        }
     }
 
     /// The model is not what whoever asked had read. They get it as it is now.

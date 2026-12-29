@@ -1192,7 +1192,7 @@ final class AgentSession {
                 state = turnToolResult(state: state, failed: result.failed, changed: changed)
                 var picture: UUID?
                 if let image = result.image, let id = self.document?.id { picture = await app.store.keep(picture: image, of: id) }
-                if let tool { note { $0.finish(call: call.id, as: result.failed ? "\(tool.progress) did not work" : tool.done, failed: result.failed, picture: picture, sight: result.sight) } }
+                if let tool { note { $0.finish(call: call.id, as: result.failed ? "\(tool.progress) did not work" : result.told?.title ?? tool.done, failed: result.failed, picture: picture, sight: result.sight, detail: result.told?.words) } }
                 results.append(result.message(for: call))
             }
             guard asking == nil else {

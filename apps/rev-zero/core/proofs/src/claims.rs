@@ -84,3 +84,19 @@ fn products_and_quotients_fit() {
     let (a, b) = (any_bounds(), any_bounds());
     let _ = (mul(a, b), square(a), div(a, b));
 }
+
+/// Several claims pass together only when there are some and each one is proved, and they fail together exactly when one is
+/// false. So an answer that is open is never read as a pass, whatever stands beside it.
+#[kani::proof]
+#[kani::unwind(10)]
+fn nothing_open_or_false_is_told_as_proved() {
+    use crate::claims_outcome::*;
+    let all: [Verdict; 8] = kani::any();
+    let count: usize = kani::any();
+    kani::assume(count <= all.len());
+    let some = &all[..count];
+    let is = |wanted: Verdict| some.iter().any(|verdict| *verdict == wanted);
+    let told = outcome(some);
+    assert!((told == ClaimsOutcome::SomeRefused) == is(Verdict::Refused));
+    assert!((told == ClaimsOutcome::AllProved) == (count > 0 && !is(Verdict::Refused) && !is(Verdict::Undecided)));
+}

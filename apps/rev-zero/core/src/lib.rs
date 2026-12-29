@@ -17,6 +17,7 @@
 //! UniFFI from the same exports.
 
 mod adjust;
+mod asking;
 mod books;
 mod briefs;
 mod bulk;
@@ -65,11 +66,13 @@ mod spoken;
 mod store;
 mod talked;
 mod token_use;
+mod traffic;
 mod usd;
 mod version;
 mod wire;
 
 pub use adjust::*;
+pub use asking::*;
 pub use briefs::*;
 pub use command::*;
 pub use engine::*;
@@ -100,6 +103,7 @@ pub use spoken::*;
 pub use repository::*;
 pub use talked::*;
 pub use token_use::*;
+pub use traffic::*;
 pub use version::*;
 pub use wire::*;
 

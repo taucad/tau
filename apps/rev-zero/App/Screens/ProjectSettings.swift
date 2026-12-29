@@ -1,4 +1,5 @@
 import PhotosUI
+import RevZeroCore
 import SwiftUI
 
 /// The settings of one project, open or not: what it is, what the assistant should know, and what it has used.

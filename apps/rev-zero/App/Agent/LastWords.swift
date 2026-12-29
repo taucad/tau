@@ -74,36 +74,9 @@ private extension TeamTool {
 extension WorkLog {
     /// What was done, as the app itself can say it. Never empty.
     @MainActor func inWords(hasChanged: Bool, in team: Team?) -> String {
-        func others(_ holds: (Passed) -> Bool) -> [Passed] { team?.once((passed ?? []).filter(holds)) ?? [] }
-        /// Each name is a link that opens its session. Many are counted.
-        func names(_ items: [Passed]) -> String {
-            guard items.count <= 4 else { return team?.word.count(items.count) ?? "" }
-            return items.map { item in
-                let session = team?.session(numbered: item.other)
-                let title = session?.title ?? item.title
-                return session.map { "[\(title)](#\($0.id))" } ?? "“\(title)”"
-            }.formatted(.list(type: .and).locale(Locale(identifier: "en_GB")))
-        }
-        let started = others { $0.isSent && $0.kind == .task }
-        let written = others { $0.isSent && $0.kind == .words && $0.other != 0 }.filter { item in !started.contains { $0.other == item.other } }
-        let back = others { !$0.isSent && $0.kind == .report }
-        // Of those that it started just now, only that they have finished is news.
-        let finished = back.filter { item in started.contains { $0.other == item.other } }
-        let reports = back.filter { item in !started.contains { $0.other == item.other } }
-        var sentences: [String] = []
-        if !reports.isEmpty { sentences.append("\(names(reports)) \(reports.count == 1 ? "has" : "have") reported back.") }
-        if !started.isEmpty { sentences.append("I started \(names(started)).") }
-        if !finished.isEmpty {
-            let who = finished.count < started.count ? names(finished) : started.count == 1 ? "It" : started.count == 2 ? "Both" : "All of them"
-            sentences.append("\(who) \(finished.count == 1 ? "has" : "have") finished.")
-        }
-        if !written.isEmpty { sentences.append("I wrote to \(names(written)).") }
-        if hasChanged { sentences.append("I changed the model.") }
-        guard sentences.isEmpty else { return sentences.joined(separator: " ") }
-        var done: [String] = []
-        for step in steps where step.failed != true && !done.contains(step.title) { done.append(step.title) }
-        guard let first = done.first else { return steps.isEmpty ? "I did nothing for this. Ask me again in other words." : "That did not work, and nothing was changed." }
-        let rest = done.dropFirst().suffix(2).map { $0.prefix(1).lowercased() + $0.dropFirst() }
-        return ([first] + rest).joined(separator: ", ") + "."
+        workInWords(
+            passed: (passed ?? []).map(\.fact), sessions: team?.facts ?? [], steps: steps.map { StepFact(title: $0.title, hasFailed: $0.failed == true) },
+            hasChanged: hasChanged, called: team.map { TeamWords(one: $0.word.one, many: $0.word.many) }
+        )
     }
 }

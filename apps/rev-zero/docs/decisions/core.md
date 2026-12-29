@@ -50,3 +50,11 @@ Proved in `wire.rs`: a stream that broke off is never a whole reply, only a fini
 ## D308: The core tells an agent who does what
 
 `role_brief` writes it from the topology, which also decides which tools each role has. It gave the same words as the Swift code before it for every role in 960 topologies, the three that ship among them.
+
+## D309: The core says what an answer rests on, and tells of work that ended without a word
+
+`traffic` sorts what passed between sessions into what an answer rests on, what it started and what is summed up. `work_in_words` is what the app itself says when a turn ends without words. Both gave the same as the Swift code before them for 30,000 made-up teams, apart from a session's name that is written with separate accents in one place and joined ones in the other: it no longer counts as the same name.
+
+## D310: The core reads a question that an agent puts, and what its answer has to quote
+
+`read_asking` takes the tool's input apart or says what is wrong with it, and `holds_quote` says whether the person wrote what an agent quotes in their name. `question_step` keeps the proved rule of who may answer. Both gave the same as the Swift code before them for 20,000 made-up questions and quotes.

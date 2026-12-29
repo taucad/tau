@@ -22,6 +22,8 @@ mod circuit;
 mod codec;
 mod command;
 mod cubes;
+/// Charge, current, magnets and circuits (D396).
+pub mod electric;
 mod engine;
 mod features;
 mod field;

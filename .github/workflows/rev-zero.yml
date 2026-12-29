@@ -157,6 +157,10 @@ jobs:
       - name: Compare analyses with known answers
         working-directory: apps/rev-zero/core
         run: cargo run --locked --release -p rev-zero-analysis --example known
+      # The same for charge, current, magnets and circuits.
+      - name: Compare electricity with known answers
+        working-directory: apps/rev-zero/core
+        run: cargo run --locked --release --example electric
 
   # For the eye, and quick to fail: what needs a Mac but no build.
   looks:

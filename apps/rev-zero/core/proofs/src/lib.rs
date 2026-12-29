@@ -17,6 +17,8 @@
 mod analysis;
 #[path = "../../src/cubes.rs"]
 mod cubes;
+#[path = "../../src/electric/rules.rs"]
+mod electric;
 #[path = "../../src/lines.rs"]
 mod lines;
 #[path = "../../src/measure.rs"]
@@ -42,6 +44,7 @@ mod context;
 mod credit;
 mod cubes_proofs;
 mod dictate;
+mod electric_proofs;
 mod follow;
 mod gather;
 mod github;

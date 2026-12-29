@@ -26,3 +26,7 @@ Proved for every state: a key does one thing and never one of the system's; what
 ## D303: How a thing opens goes by the room there is, and choices open at their button
 
 `opens_as` in `core/src/protocol/opens.rs`. The owner tried the iPad app on a Mac, where the plus button opened a sheet in the middle of the window. Things to do are the system's menu, a short choice is a card at its button, and a list with pages is one too wherever a panel would stand beside the model. A place of its own, such as the settings, has a window where the system keeps windows for that. Proved: no choice takes the screen of a wide window, a card is never put where it does not fit, and a window that grows never turns a card into a sheet.
+
+## D304: The core reads what Tau's books say
+
+`books.rs` reads the answers about usage, credit and what is for sale, and says what is left and how an amount is written. The app sends the question and draws the answer. Amounts stay in Tau's own unit, ten thousand to a credit, so nothing is rounded before it is shown. The words of a refusal, and which words of a tool's input are read for one, are beside the lists they belong to in `refusal.rs`. Proved: whoever owes something is not told of credit to spend, a little is never written as nothing, and what is written is off by half a credit at most.

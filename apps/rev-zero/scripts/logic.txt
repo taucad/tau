@@ -15,7 +15,6 @@ App/Agent/Permission.swift
 App/Agent/PlannedRequest.swift
 App/Agent/Providers.swift
 App/Agent/Questions.swift
-App/Agent/Refusals.swift
 App/Agent/RoleBrief.swift
 App/Agent/Roster.swift
 App/Agent/Team.swift
@@ -24,7 +23,6 @@ App/Agent/TeamWord.swift
 App/Agent/ThreadState.swift
 App/Agent/Topology.swift
 App/Agent/Traffic.swift
-App/Agent/Usage.swift
 App/Agent/WorkLog.swift
 App/Git/GitHubKeys.swift
 App/Git/GitHubProjects.swift

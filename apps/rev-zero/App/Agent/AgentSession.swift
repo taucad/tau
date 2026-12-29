@@ -198,8 +198,8 @@ final class AgentSession {
             start(Request(words: message.words, pictures: message.pictures, answers: question, isForAssistant: question != nil))
             return true
         }
-        if let refusal = Refusals.reason(for: message.words) {
-            objection = refusal.plain
+        if let refusal = refusalOfRequest(words: message.words) {
+            objection = refusalWords(refusal: refusal)
             return false
         }
         if follow(.sent) == .wait { waiting.append(message) }
@@ -598,9 +598,9 @@ final class AgentSession {
     private func start(_ request: Request) {
         guard !isWorking, !isPaused else { return }
         // Before anything else reads it, on the device or outside.
-        if let refusal = Refusals.reason(for: request.words) {
+        if let refusal = refusalOfRequest(words: request.words) {
             dismiss()
-            problem = refusal.plain
+            problem = refusalWords(refusal: refusal)
             return
         }
         isWorking = true
@@ -829,7 +829,7 @@ final class AgentSession {
     /// `nil` for a hyphen, which says that nothing new is asked for, and for what cannot be a name.
     private static func name(in answer: String) -> String? {
         let name = answer.trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: "-–—.*`\"“”")))
-        guard !name.isEmpty, name.count <= 48, !name.contains(where: \.isNewline), Refusals.reason(for: name) == nil else { return nil }
+        guard !name.isEmpty, name.count <= 48, !name.contains(where: \.isNewline), refusalOfRequest(words: name) == nil else { return nil }
         return name
     }
 

@@ -17,6 +17,7 @@
 //! UniFFI from the same exports.
 
 mod adjust;
+mod books;
 mod bulk;
 mod circuit;
 mod codec;

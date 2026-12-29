@@ -250,6 +250,12 @@ enum HistoryDeed: String, CaseIterable {
     case putAway = "put_away"
 }
 
+/// What Rev0 does not make, in what a model is about to write (D178). A model can be long, so away from the main actor.
+@concurrent private nonisolated func refusal(in input: JSONValue) async -> Refusal? {
+    guard let text = try? JSONEncoder().encode(input) else { return nil }
+    return refusalOfInput(input: String(decoding: text, as: UTF8.self))
+}
+
 /// Searches a few megabytes of text, so away from the main actor.
 @concurrent private nonisolated func reference(for query: String) async -> String {
     libraryReference(query: query)
@@ -260,7 +266,7 @@ extension AppModel {
     func run(_ call: ToolCall, work: inout TurnWork, in session: AgentSession) async -> ToolResult {
         guard let tool = AgentTool(rawValue: call.name) else { return .failure("There is no tool named \(call.name).") }
         guard let input = call.input else { return .failure("The input was cut off. Send it again, shorter.") }
-        if let refusal = await Refusals.reason(forInput: input) { return .failure(refusal.brief) }
+        if let refusal = await refusal(in: input) { return .failure(refusalBrief(refusal: refusal)) }
 
         switch tool {
         case .createProject:

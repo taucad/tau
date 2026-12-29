@@ -275,6 +275,25 @@ final class Account {
     }
 }
 
+/// Tau's books, asked for here and read by the core (`books.rs`). Every amount is in atoms, as Tau counts.
+extension Account {
+    /// Of the whole account in the last 30 days, or of one project since it began.
+    func usage(of project: UUID?) async throws -> Usage {
+        guard let project else {
+            async let spent = text(at: "v1/billing/usage", ["range": "last_30_days", "timezone": TimeZone.current.identifier])
+            async let credits = text(at: "v1/billing/credits", ["pageSize": "1"])
+            async let rights = text(at: "v1/billing/entitlements")
+            return try await readUsage(usage: spent, credits: try? await credits, rights: try? await rights)
+        }
+        return try await readUsage(usage: text(at: "v1/billing/usage", ["range": "all_time", "projects": Gateway.label(of: project)]), credits: nil, rights: nil)
+    }
+
+    /// An answer of Tau's as it came, for the core to read.
+    func text(at path: String, _ query: [String: String] = [:], sending body: JSONValue? = nil) async throws -> String {
+        String(decoding: try JSONEncoder().encode(await answer(to: path, query, sending: body)), as: UTF8.self)
+    }
+}
+
 nonisolated extension Data {
     var base64URL: String {
         base64EncodedString().replacing("+", with: "-").replacing("/", with: "_").replacing("=", with: "")

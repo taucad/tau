@@ -1,0 +1,127 @@
+//! Reading what Tau's books answer. Amounts come as text, because they can outgrow a number of JavaScript's.
+
+use serde_json::Value;
+
+use crate::protocol::CreditBalance;
+
+/// What the assistant has used, and what is left.
+#[derive(Clone, Debug, Default, PartialEq, uniffi::Record)]
+pub struct Usage {
+    /// `None` when Tau could not say, which is not the same as nothing.
+    pub used: Option<i64>,
+    pub requests: u32,
+    /// The most used first.
+    pub models: Vec<UsageShare>,
+    /// For the whole account only.
+    pub balance: Option<CreditBalance>,
+    pub plan: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct UsageShare {
+    pub id: String,
+    /// Missing for a model Tau has no name for any more.
+    pub name: Option<String>,
+    pub atoms: i64,
+}
+
+/// What there is to spend, and what is owed.
+#[derive(Clone, Copy, Debug, Default, PartialEq, uniffi::Record)]
+pub struct CreditStanding {
+    pub left: Option<i64>,
+    pub owed: i64,
+}
+
+/// What Tau sells through Apple, and whom a purchase is for.
+#[derive(Clone, Debug, Default, PartialEq, uniffi::Record)]
+pub struct CreditOffers {
+    pub owner: Option<String>,
+    pub packs: Vec<CreditPack>,
+}
+
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct CreditPack {
+    pub product: String,
+    pub atoms: i64,
+}
+
+fn read(answer: &str) -> Value {
+    serde_json::from_str(answer).unwrap_or(Value::Null)
+}
+
+fn atoms(value: &Value) -> Option<i64> {
+    value.as_str()?.parse().ok()
+}
+
+fn text(value: &Value) -> Option<String> {
+    value.as_str().map(str::to_owned)
+}
+
+/// The three answers about an account. One that is missing takes only its own lines away.
+#[uniffi::export]
+pub fn read_usage(usage: String, credits: Option<String>, rights: Option<String>) -> Usage {
+    let answer = read(&usage);
+    let Some(used) = atoms(&answer["totals"]["netUsedCreditAtoms"]) else {
+        return Usage { balance: credits.as_deref().and_then(balance), plan: rights.as_deref().and_then(plan), ..Usage::default() };
+    };
+    let mut models: Vec<UsageShare> = answer["models"]["items"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|item| {
+            let atoms = atoms(&item["netUsedCreditAtoms"]).filter(|atoms| *atoms > 0)?;
+            Some(UsageShare { id: text(&item["modelId"])?, name: text(&item["modelDisplayName"]), atoms })
+        })
+        .collect();
+    models.sort_by_key(|model| std::cmp::Reverse(model.atoms));
+    Usage {
+        used: Some(used),
+        requests: answer["totals"]["eventCount"].as_str().and_then(|count| count.parse().ok()).unwrap_or(0),
+        models,
+        balance: credits.as_deref().and_then(balance),
+        plan: rights.as_deref().and_then(plan),
+    }
+}
+
+fn balance(answer: &str) -> Option<CreditBalance> {
+    let answer = read(answer);
+    let balance = &answer["balance"];
+    Some(CreditBalance {
+        monthly: atoms(&balance["planGrantCreditAtoms"])?,
+        bought: atoms(&balance["purchasedCreditAtoms"])?,
+        given: atoms(&balance["promoGrantCreditAtoms"]).unwrap_or(0),
+        owed: atoms(&balance["debtCreditAtoms"]).unwrap_or(0),
+    })
+}
+
+fn plan(answer: &str) -> Option<String> {
+    let tier = text(&read(answer)["tier"])?;
+    let words = tier.split(' ').map(|word| {
+        let mut letters = word.chars();
+        letters.next().map_or(String::new(), |first| first.to_uppercase().chain(letters.flat_map(char::to_lowercase)).collect())
+    });
+    Some(words.collect::<Vec<String>>().join(" "))
+}
+
+#[uniffi::export]
+pub fn read_credit_standing(answer: String) -> CreditStanding {
+    let answer = read(&answer);
+    let balance = &answer["balance"];
+    CreditStanding { left: atoms(&balance["eligibleAvailableCreditAtoms"]), owed: atoms(&balance["debtCreditAtoms"]).unwrap_or(0) }
+}
+
+/// The credit that a purchase brought. `None` when Tau has not added it.
+#[uniffi::export]
+pub fn read_credit_added(answer: String) -> Option<i64> {
+    atoms(&read(&answer)["netCreditAtoms"])
+}
+
+#[uniffi::export]
+pub fn read_credit_offers(answer: String) -> CreditOffers {
+    let answer = read(&answer);
+    let packs = answer["products"].as_array().into_iter().flatten();
+    CreditOffers {
+        owner: text(&answer["accountToken"]),
+        packs: packs.filter_map(|pack| Some(CreditPack { product: text(&pack["productId"])?, atoms: atoms(&pack["creditAtoms"])? })).collect(),
+    }
+}

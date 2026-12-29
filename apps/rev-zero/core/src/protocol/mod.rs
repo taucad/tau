@@ -53,6 +53,7 @@ mod style;
 mod table;
 mod talk;
 mod tap;
+mod trial;
 mod turns;
 mod visit;
 
@@ -100,5 +101,6 @@ pub use style::*;
 pub use table::*;
 pub use talk::*;
 pub use tap::*;
+pub use trial::*;
 pub use turns::*;
 pub use visit::*;

@@ -8,6 +8,8 @@ struct ToolResult {
     var image: Data?
     /// Where `image` was taken from.
     var sight: Vantage?
+    /// What was measured for it, which its agent recalls in later turns.
+    var measured: Measured?
     var failed = false
 
     static func failure(_ text: String) -> ToolResult { ToolResult(text: text, failed: true) }
@@ -391,7 +393,9 @@ extension AppModel {
             var result = await report(on: document, work: &work, withSource: false)
             if let part {
                 let size = zip(part.min, part.max).map { writtenNumber(number: $1 - $0) }.joined(separator: " × ")
-                result.text += "\nThe part \(part.name) is \(size) mm, with its lowest corner at (\(part.min.map(writtenNumber).joined(separator: ", ")))."
+                let words = "\nThe part \(part.name) is \(size) mm, with its lowest corner at (\(part.min.map(writtenNumber).joined(separator: ", ")))."
+                result.text += words
+                result.measured?.text += words
             }
             return result
         case .lookAtModel:
@@ -826,8 +830,10 @@ extension AppModel {
         var result = ToolResult(text: document.summary(isWhole ? .source : .values, of: recorded), failed: document.failure != nil)
         guard !result.failed, !document.isEmpty else { return result }
         do {
-            let expected = work.expected(at: document.revision)
-            result.text += "\n" + (try await document.engine.inspect(source: document.source, overrides: document.overrideList, expected: expected)).report
+            let (expected, before) = (work.expected(at: document.revision), document.stamp)
+            let found = try await document.engine.inspect(source: document.source, overrides: document.overrideList, expected: expected).report
+            result.text += "\n" + found
+            result.measured = Measured(text: found, before: before, after: document.stamp)
             if (document.scene?.build.milliseconds ?? 0) >= Self.slowBuild {
                 result.text += "\nNOT CHECKED: it builds too slowly to try its sliders at both ends."
             }

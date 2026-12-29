@@ -77,6 +77,8 @@ nonisolated struct Example: Identifiable, Hashable, Sendable {
         Group(name: "Moving parts", detail: "Take hold of a part and move it.", examples: [
             Example("robot-arm", "Robot arm", "gearshape.arrow.triangle.2.circlepath", "Four joints and a gripper", is: "a robotic arm with a gripper", entry: "robot-arm.usda"),
             Example("keepsake-box", "Keepsake box", "shippingbox", "Wood, stone and brass, with a hinged lid", is: "a small jewellery box with a hinged lid", entry: "keepsake-box.usda"),
+            Example("hand", "Hand", "hand.raised.fingers.spread", "Bones, and the 36 tendons that move them", is: "the bones and tendons of a human hand", entry: "hand.usda"),
+            Example("elbow", "Elbow", "figure.strengthtraining.traditional", "Seven muscles that swell as they shorten", is: "the bones and muscles of a human arm at the elbow", entry: "elbow.usda"),
         ]),
     ]
 

@@ -8,6 +8,7 @@
 //! 3. `passed_place` and `passed_form`: whether something that passed between two sessions is a line with the full name, a
 //!    source of the answer, or part of one line that sums up.
 //! 4. `line_form`: whether a line of the app's own between the messages has words, is only a sign, or is not there.
+//! 5. `resolves_by_itself`: whether a thread that nobody used for a week is put with those that are resolved.
 
 use crate::protocol::{Outcome, Phase};
 
@@ -135,6 +136,18 @@ pub fn session_group(own: SessionMark, inside: Option<SessionMark>) -> SessionMa
 #[cfg_attr(not(kani), uniffi::export)]
 pub fn most_unresolved(marks: &[SessionMark]) -> Option<SessionMark> {
     marks.iter().copied().max()
+}
+
+/// How long a thread rests before it is resolved without anybody saying so.
+pub const UNUSED_SECONDS: u64 = 7 * 24 * 60 * 60;
+
+/// Whether a thread that nobody wrote to, that said nothing and that was not looked at for `unused` seconds is resolved. Not
+/// while it, or one it started, is at work or waits for the person (`is_live`), and not while it `has_news` that they have
+/// not seen: somebody who was away for two weeks finds everything where it was.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn resolves_by_itself(stands: SessionStands, is_live: bool, has_news: bool, unused: u64) -> bool {
+    let rests = matches!(stands, SessionStands::AtRest | SessionStands::Stopped | SessionStands::Failed);
+    rests && !is_live && !has_news && unused >= UNUSED_SECONDS
 }
 
 /// What can pass between two sessions.

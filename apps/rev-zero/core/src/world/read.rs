@@ -491,6 +491,10 @@ impl Reader<'_> {
         }
         for (index, part) in parts.iter().enumerate() {
             let path = Path::new(&part.name).map_err(failed)?;
+            // A tendon is drawn so that it can be seen. The solver has its own, which weighs nothing and touches nothing.
+            if usd::is_tendon(&self.stage.prim(path.clone()).map_err(failed)?)? {
+                continue;
+            }
             let body = match (self.owner(&path), loose) {
                 (Some(body), _) | (None, Some(body)) => body,
                 (None, None) => {

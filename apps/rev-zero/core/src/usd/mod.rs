@@ -13,6 +13,8 @@ mod polygons;
 mod scene;
 mod tendons;
 
+pub(crate) use tendons::is_one as is_tendon;
+
 use std::collections::hash_map::Entry;
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;

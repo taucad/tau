@@ -1,0 +1,137 @@
+#usda 1.0
+(
+    defaultPrim = "BallHead"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+# A camera on a ball head. The ball turns every way, until the stem meets the rim of its socket: 33.7 degrees from
+# upright. The opening has a radius of 12 mm, 9 mm above the ball's centre, and the stem has one of 5 mm, so the limit
+# is acos(5 / 15) - atan(9 / 12).
+
+def Xform "BallHead" (
+    kind = "assembly"
+)
+{
+    def Scope "Looks"
+    {
+        def Material "Aluminium" (
+            prepend references = @./surfaces/materials.usda@</Materials/Aluminium>
+        )
+        {
+            custom string tau:material:id = "aluminium-6061-t6"
+        }
+
+        def Material "Steel" (
+            prepend references = @./surfaces/materials.usda@</Materials/Steel>
+        )
+        {
+            custom string tau:material:id = "steel-s235"
+        }
+
+        def Material "BlackOxide" (
+            prepend references = @./surfaces/materials.usda@</Materials/BlackOxide>
+        )
+        {
+            custom string tau:material:id = "steel-s235"
+        }
+
+        def Material "Body"
+        {
+            custom string tau:material:id = "abs"
+            token outputs:surface.connect = <Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.035, 0.036, 0.04)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.6
+                token outputs:surface
+            }
+        }
+
+        def Material "Glass"
+        {
+            custom string tau:material:id = "glass"
+            token outputs:surface.connect = <Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.02, 0.03, 0.06)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.05
+                token outputs:surface
+            }
+        }
+    }
+
+    # It is screwed to a tripod, so it stays where it is.
+    def Xform "Socket" (
+        prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+        prepend payload = @./socket.scad@
+    )
+    {
+        # Nothing touches it from inside, so it is taken without its hollows.
+        uniform token physics:approximation = "convexHull"
+        rel material:binding = </BallHead/Looks/BlackOxide>
+    }
+
+    # A camera is not solid plastic, so the weight of all that moves is stated.
+    def Xform "Head" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI"]
+    )
+    {
+        float physics:mass = 0.8
+        double3 xformOp:translate = (0, 0, 40)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        def Xform "Ball" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+            prepend payload = @./ball.scad@
+        )
+        {
+            rel material:binding = </BallHead/Looks/Steel>
+        }
+
+        def Xform "Plate" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+            prepend payload = @./plate.scad@
+        )
+        {
+            rel material:binding = </BallHead/Looks/Aluminium>
+            double3 xformOp:translate = (0, 0, 30)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+
+        def Xform "Camera" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+            prepend payload = @./camera.scad@
+        )
+        {
+            rel material:binding = </BallHead/Looks/Body>
+            double3 xformOp:translate = (0, 0, 36)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+
+        def Xform "Lens" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+            prepend payload = @./lens.scad@
+        )
+        {
+            rel material:binding = </BallHead/Looks/Glass>
+            double3 xformOp:translate = (0, 0, 36)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+    }
+
+    def PhysicsSphericalJoint "Ball_joint"
+    {
+        rel physics:body0 = </BallHead/Socket>
+        rel physics:body1 = </BallHead/Head>
+        uniform token physics:axis = "Z"
+        float physics:coneAngle0Limit = 33.66
+        float physics:coneAngle1Limit = 33.66
+    }
+}

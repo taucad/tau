@@ -1,8 +1,11 @@
-//! One exact version of a project, read straight from github.com.
+//! One exact version of a project, read straight from github.com or from Tau.
 //!
 //! [`VersionReader`] says what to ask GitHub for and takes the answers, and the app only carries both. An object is
 //! kept under the hash of its own bytes and used only when the version, or something the version names, asks for that
 //! hash. So whoever answers can leave something out, which is an error, and can never put in anything else.
+//!
+//! GitHub is asked in Git's protocol and names objects with SHA-1. Tau answers at once with all objects of the version,
+//! under their SHA-256 names ([`VersionReader::whole`]).
 //!
 //! What may be opened is decided by the rules in `protocol/link.rs`.
 
@@ -11,31 +14,43 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use tau_git_engine::object::{Commit, Mode, entries, is_unsafe_name};
 use tau_git_engine::pack::Ingest;
-use tau_git_engine::{Error, Kind, Limits, ObjectId, Sha1};
+use tau_git_engine::{Error, Kind, Limits, ObjectId, ObjectId256, Sha1};
 
 use crate::engine::ProjectFile;
 use crate::shared::{read_manifest, read_values, values_path};
 use crate::protocol::{
-    GITHUB_DIGITS, LinkEntry, LinkRefusal, LinkStep, LinkWalk, folder_bytes, folder_letters, link_parts, link_step, stays_inside,
+    FramedKind, LinkEntry, LinkHost, LinkRefusal, LinkStep, LinkWalk, folder_bytes, folder_letters, framed, link_parts, link_step, stays_inside,
+    version_digits,
 };
 
-/// Names one version of a project on GitHub.
+/// Who keeps a version that a link names.
+#[derive(uniffi::Enum, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum VersionHost {
+    GitHub,
+    Tau,
+}
+
+/// Names one version of a project.
 #[derive(uniffi::Record, Clone, Debug, PartialEq, Eq)]
 pub struct VersionLink {
-    /// GitHub's number for the repository, which stays when it is renamed.
+    pub host: VersionHost,
+    /// GitHub's number for the repository, which stays when it is renamed, or Tau's id of the project.
     pub repository: String,
-    /// The commit, in 40 hexadecimal digits.
+    /// The commit in hexadecimal digits: Git's 40 on GitHub, and the 64 of its SHA-256 name in Tau.
     pub version: String,
     /// The project's folder in it. Empty for the repository's own.
     pub folder: String,
 }
 
-const LINK: &str = "/s/git~github-";
+const LINK: &str = "/s/git~";
+const HOSTS: [(VersionHost, LinkHost, &str); 2] = [(VersionHost::GitHub, LinkHost::GitHub, "github-"), (VersionHost::Tau, LinkHost::Tau, "tau-")];
 
 /// The version that the path of an address names, or `None` when it is not such a link.
 #[uniffi::export]
 pub fn read_version_link(path: String) -> Option<VersionLink> {
-    let parts = link_parts(path.strip_prefix(LINK)?.as_bytes(), GITHUB_DIGITS)?;
+    let text = path.strip_prefix(LINK)?;
+    let (host, rule, rest) = HOSTS.iter().find_map(|(host, rule, name)| Some((*host, *rule, text.strip_prefix(name)?)))?;
+    let parts = link_parts(rest.as_bytes(), rule, version_digits(rule))?;
     let mut folder = Vec::new();
     for letters in parts.folder.chunks(4) {
         let (bytes, count) = folder_bytes(letters)?;
@@ -45,13 +60,14 @@ pub fn read_version_link(path: String) -> Option<VersionLink> {
         return None;
     }
     let text = |bytes: &[u8]| String::from_utf8(bytes.to_vec()).ok();
-    Some(VersionLink { repository: text(parts.repository)?, version: text(parts.version)?, folder: text(&folder)? })
+    Some(VersionLink { host, repository: text(parts.repository)?, version: text(parts.version)?, folder: text(&folder)? })
 }
 
 /// The path of the link to a version, or `None` when no link can name it.
 #[uniffi::export]
 pub fn version_link_path(link: VersionLink) -> Option<String> {
-    let mut path = format!("{LINK}{}.{}", link.repository, link.version);
+    let (_, _, host) = HOSTS.iter().find(|(host, ..)| *host == link.host)?;
+    let mut path = format!("{LINK}{host}{}.{}", link.repository, link.version);
     if !link.folder.is_empty() {
         path.push('.');
         for bytes in link.folder.as_bytes().chunks(3) {
@@ -101,7 +117,8 @@ pub struct VersionTree {
     pub version: String,
     /// The repository's own folder in that version.
     pub root: String,
-    /// All entries of each folder on the way to the project's folder, and all in it that belong to the model.
+    /// All entries of each folder on the way to the project's folder, and all in it that belong to the model. None for a
+    /// version from Tau, which nothing is made from.
     pub entries: Vec<VersionEntry>,
     /// When there are any, nothing is opened.
     pub findings: Vec<VersionFinding>,
@@ -186,6 +203,26 @@ impl VersionReader {
         Ok(Self { version, folder, reading: Mutex::default() })
     }
 
+    /// One version that Tau has sent as a whole: its objects one after another, with SHA-256 names in them. Nothing is
+    /// left to ask for.
+    #[uniffi::constructor]
+    pub fn whole(version: String, folder: String, answer: &[u8]) -> Result<Self, VersionError> {
+        let name = ObjectId256::from_hex(version.as_bytes()).ok_or(VersionError::Missing)?;
+        if !folder.is_empty() && !stays_inside(folder.as_bytes()) {
+            return Err(VersionError::NoFolder);
+        }
+        let mut objects = Numbered::read(answer)?;
+        let root = objects.top(name)?;
+        let (mut tree, files) = walk_from(&objects.held, root, &folder)?;
+        (tree.version, tree.entries) = (version, Vec::new());
+        tree.root.clear();
+        let mut reading = Reading { held: objects.held, tree: Some(tree), files };
+        let files: HashSet<ObjectId> = reading.files.iter().map(|file| file.object).collect();
+        reading.held.retain(|object, _| files.contains(object));
+        reading.arrived()?;
+        Ok(Self { version: ObjectId([0; 20]), folder, reading: Mutex::new(reading) })
+    }
+
     /// The next thing to send to GitHub, or `None` when all is here or nothing will be opened.
     pub fn request(&self) -> Option<Vec<u8>> {
         let reading = self.reading();
@@ -209,18 +246,7 @@ impl VersionReader {
             // Only the files are asked for from here on.
             reading.held.clear();
         } else {
-            if !reading.wanted().is_empty() {
-                return Err(VersionError::Damaged);
-            }
-            let large: Vec<VersionFinding> = reading
-                .files
-                .iter()
-                .filter(|file| reading.held.get(&file.object).is_some_and(|(_, bytes)| bytes.starts_with(POINTER)))
-                .map(|file| VersionFinding { path: file.path.clone(), obstacle: VersionObstacle::LargeFile })
-                .collect();
-            if let Some(tree) = &mut reading.tree {
-                tree.findings.extend(large);
-            }
+            reading.arrived()?;
         }
         Ok(())
     }
@@ -279,6 +305,25 @@ impl Reading {
         self.files.iter().map(|file| file.object).filter(|object| !self.held.contains_key(object) && seen.insert(*object)).collect()
     }
 
+    /// All that was asked for is here, or should be.
+    fn arrived(&mut self) -> Result<(), VersionError> {
+        let Some(tree) = &mut self.tree else { return Err(VersionError::Missing) };
+        // Of a version that is not opened the files do not matter.
+        if !tree.findings.is_empty() {
+            return Ok(());
+        }
+        for file in &self.files {
+            match self.held.get(&file.object) {
+                Some((Kind::Blob, bytes)) if bytes.starts_with(POINTER) => {
+                    tree.findings.push(VersionFinding { path: file.path.clone(), obstacle: VersionObstacle::LargeFile });
+                }
+                Some((Kind::Blob, _)) => {}
+                _ => return Err(VersionError::Damaged),
+            }
+        }
+        Ok(())
+    }
+
     fn check(&self) -> Result<(), VersionError> {
         let tree = self.tree.as_ref().ok_or(VersionError::Missing)?;
         if tree.findings.is_empty() { Ok(()) } else { Err(VersionError::Obstructed) }
@@ -322,9 +367,76 @@ fn need(held: &Held, object: ObjectId, kind: Kind) -> Result<&[u8], VersionError
     held.get(&object).filter(|(found, _)| *found == kind).map(|(_, bytes)| bytes.as_slice()).ok_or(VersionError::Damaged)
 }
 
+/// The objects of a version from Tau, under numbers in place of their SHA-256 names, which are longer than the names
+/// the walk goes by. An object gets the number of the hash of its own bytes, so a number stands for one name and holds
+/// nothing else.
+#[derive(Default)]
+struct Numbered {
+    numbers: HashMap<ObjectId256, ObjectId>,
+    held: Held,
+}
+
+impl Numbered {
+    fn read(mut answer: &[u8]) -> Result<Self, VersionError> {
+        let mut objects = Self::default();
+        while !answer.is_empty() {
+            let (kind, start, end) = framed(answer).ok_or(VersionError::Damaged)?;
+            let kind = match kind {
+                FramedKind::Commit => Kind::Commit,
+                FramedKind::Tree => Kind::Tree,
+                FramedKind::Blob => Kind::Blob,
+            };
+            let data = &answer[start..end];
+            let number = objects.number(ObjectId256::of(kind, data));
+            let data = if kind == Kind::Tree { objects.renamed(data)? } else { data.to_vec() };
+            objects.held.insert(number, (kind, data));
+            answer = &answer[end..];
+        }
+        Ok(objects)
+    }
+
+    fn number(&mut self, name: ObjectId256) -> ObjectId {
+        let next = self.numbers.len() as u64;
+        *self.numbers.entry(name).or_insert_with(|| {
+            let mut number = [0; ObjectId::LENGTH];
+            number[8..16].copy_from_slice(&next.to_le_bytes());
+            ObjectId(number)
+        })
+    }
+
+    /// A folder with numbers in place of names.
+    fn renamed(&mut self, mut folder: &[u8]) -> Result<Vec<u8>, VersionError> {
+        let mut out = Vec::with_capacity(folder.len());
+        while !folder.is_empty() {
+            let end = folder.iter().position(|&byte| byte == 0).ok_or(VersionError::Damaged)? + 1;
+            let (head, rest) = folder.split_at(end);
+            let (name, rest) = rest.split_first_chunk().ok_or(VersionError::Damaged)?;
+            out.extend_from_slice(head);
+            out.extend_from_slice(&self.number(ObjectId256(*name)).0);
+            folder = rest;
+        }
+        Ok(out)
+    }
+
+    /// The version's own folder.
+    fn top(&mut self, version: ObjectId256) -> Result<ObjectId, VersionError> {
+        let number = self.number(version);
+        let commit = need(&self.held, number, Kind::Commit)?;
+        let name = commit.strip_prefix(b"tree ").and_then(|rest| rest.split(|&byte| byte == b'\n').next());
+        let name = name.and_then(ObjectId256::from_hex).ok_or(VersionError::Damaged)?;
+        Ok(self.number(name))
+    }
+}
+
 pub(crate) fn walk(held: &Held, version: ObjectId, folder: &str) -> Result<(VersionTree, Vec<File>), VersionError> {
     let root = Commit::parse(need(held, version, Kind::Commit)?)?.tree;
-    let mut tree = VersionTree { version: version.to_string(), root: root.to_string(), ..VersionTree::default() };
+    let (mut tree, files) = walk_from(held, root, folder)?;
+    tree.version = version.to_string();
+    Ok((tree, files))
+}
+
+fn walk_from(held: &Held, root: ObjectId, folder: &str) -> Result<(VersionTree, Vec<File>), VersionError> {
+    let mut tree = VersionTree { root: root.to_string(), ..VersionTree::default() };
     let mut files = Vec::new();
 
     let (mut at, mut above) = (root, Vec::new());

@@ -1,0 +1,7 @@
+{
+  "extends": "../../replicad/js/tsconfig.json",
+  "compilerOptions": {
+    "paths": { "rev0/study": ["../../replicad/js/study.ts"] }
+  },
+  "files": ["shelf.ts", "damp-wall.ts"]
+}

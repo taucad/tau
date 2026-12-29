@@ -33,11 +33,14 @@ pub struct StudyPart {
     pub places: Vec<Option<StudyName>>,
     /// Strengths and other values that an answer is only compared with.
     pub judged_by: Vec<f64>,
+    /// The scripts of the study's own measures ([`super::study_script_name`]).
+    pub scripts: StudyName,
     /// Names, colours and the other parts.
     pub rest: StudyName,
 }
 
-/// A material, as one kind of study sees it.
+/// A material, as one kind of study sees it. For a law of the study's own `size` is its first number, and `ratios` are all
+/// of them divided by that.
 #[derive(Clone, Debug, PartialEq)]
 pub struct StudyStuff {
     /// What the whole matrix grows with: stiffness in MPa, or what it conducts.
@@ -56,8 +59,9 @@ pub enum StudySolve {
     /// The load at this place of the study's list, in this direction and of size 1, with nothing imposed. A density
     /// counts as the share of the first material's, and speed of turning as its square.
     Load { index: usize, direction: Vec<f64> },
-    /// The study as it stands, with its own sizes. For kinds where twice the load is not twice the answer.
-    Whole,
+    /// The study as it stands, with its own sizes and everything imposed, and each load so many times. For kinds where
+    /// twice the load is not twice the answer, so there is one for each mix.
+    Whole { times: Vec<f64> },
 }
 
 /// An answer, and what is known of it.
@@ -145,14 +149,14 @@ const MOST_ROUNDS: u32 = 3;
 const IDENTITY: Identity = Identity { id: "study", version: "1" };
 
 /// A hash that every device agrees on, over numbers and texts with their lengths.
-struct Namer(KeyHasher);
+pub(super) struct Namer(KeyHasher);
 
 impl Namer {
-    fn new(what: &str) -> Self {
+    pub(super) fn new(what: &str) -> Self {
         Self(KeyHasher::new(IDENTITY)).text(what)
     }
 
-    fn text(mut self, text: &str) -> Self {
+    pub(super) fn text(mut self, text: &str) -> Self {
         self.0.write_usize(text.len());
         self.0.write(text.as_bytes());
         self
@@ -170,7 +174,7 @@ impl Namer {
         self
     }
 
-    fn count(mut self, count: usize) -> Self {
+    pub(super) fn count(mut self, count: usize) -> Self {
         self.0.write_usize(count);
         self
     }
@@ -182,7 +186,7 @@ impl Namer {
         }
     }
 
-    fn done(self) -> StudyName {
+    pub(super) fn done(self) -> StudyName {
         self.0.key().0
     }
 }
@@ -224,9 +228,9 @@ fn sized(load: &StudyLoad) -> (f64, Vec<f64>) {
 /// [`super::study_problems`] finds nothing wrong with.
 pub fn study_plan(study: &Study, part: &StudyPart) -> StudyPlan {
     // Every field is named, so that a new one cannot be forgotten here. Whatever a solver sees is in a name below.
-    // The material and the grid are in `part`, as they turned out.
-    let Study { name, of, kind, material: _, held, loads, mixes, expect, accuracy, grid: _, seconds, pictures } = study;
-    let StudyPart { shape, grid, stuff, places, judged_by, rest } = part;
+    // The material, a law of the study's own and the grid are in `part`, as they turned out.
+    let Study { name, of, kind, material: _, law: _, held, loads, mixes, own, expect, accuracy, grid: _, seconds, pictures } = study;
+    let StudyPart { shape, grid, stuff, places, judged_by, scripts, rest } = part;
     let row = kind_row(*kind);
     let has_film = held.iter().any(|held| held.how == StudyHold::Film);
     // Over time the material also has to warm up, which does not grow with what it conducts.
@@ -282,7 +286,11 @@ pub fn study_plan(study: &Study, part: &StudyPart) -> StudyPlan {
         sizes = sizes.maybe(mix.as_deref(), Namer::text).numbers(times);
     }
     let sizes = sizes.done();
-    let mut limits = Namer::new("limits").numbers(judged_by).count(expect.len());
+    let mut limits = Namer::new("limits").numbers(judged_by).name(scripts).count(own.len());
+    for own in own {
+        limits = limits.text(&own.name).text(own.unit.sign()).text(&own.from);
+    }
+    limits = limits.count(expect.len());
     for limit in expect {
         limits = limits.text(&limit.what).count(limit.bound as usize).numbers(&[limit.value]);
     }
@@ -326,16 +334,23 @@ pub fn study_plan(study: &Study, part: &StudyPart) -> StudyPlan {
             plan.alike.insert(0, alike(""));
         }
     } else {
-        // One solve that sees everything, so everything is in its name.
-        let mut whole = Namer::new("whole").numbers(&[size, density]).name(&sizes).numbers(&densities);
-        for pull in plan.asked.loads.iter().chain(&plan.asked.imposed) {
-            whole = whole.name(pull);
+        // One solve for each mix. It sees everything but the other mixes, so all of that is in its name.
+        let count = taken.len();
+        let pulls = std::mem::take(&mut plan.asked.loads);
+        let imposed = plan.asked.imposed.take();
+        plan.solves.clear();
+        plan.alike.clear();
+        for (index, (mix, times)) in taken.into_iter().enumerate() {
+            let amounts: Vec<f64> = times.iter().zip(&factors).map(|(times, factor)| times * factor).collect();
+            let mut whole = Namer::new("whole").numbers(&[size, density]).numbers(&densities).numbers(&amounts);
+            for pull in pulls.iter().chain(&imposed) {
+                whole = whole.name(pull);
+            }
+            plan.asked.loads.push(whole.done());
+            plan.alike.push(alike(mix.as_deref().unwrap_or_default()));
+            plan.solves.push(StudySolve::Whole { times });
+            plan.mixes.push((mix, (0..count).map(|other| f64::from(other == index)).collect()));
         }
-        plan.asked.loads = vec![whole.done()];
-        plan.asked.imposed = None;
-        plan.solves = vec![StudySolve::Whole];
-        plan.mixes = vec![(None, vec![1.0])];
-        plan.alike = vec![alike("")];
     }
     plan
 }

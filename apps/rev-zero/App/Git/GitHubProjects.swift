@@ -350,7 +350,7 @@ nonisolated struct GitHubSource: Codable, Hashable, Sendable {
     /// Opens the version that was opened or sent last, for whoever may see the repository. Nothing where the person had
     /// to pick the model, because a link names a folder and not a file in it.
     var link: URL? {
-        guard picked == nil, let path = versionLinkPath(link: VersionLink(repository: "\(repository)", version: version, folder: folder)) else { return nil }
+        guard picked == nil, let path = versionLinkPath(link: VersionLink(host: .gitHub, repository: "\(repository)", version: version, folder: folder)) else { return nil }
         return URL(string: path, relativeTo: Configuration.web)?.absoluteURL
     }
 

@@ -39,7 +39,8 @@ void solver_hold(Solver*, int32_t constraint, bool held);
 // `still` is for how long nothing has moved, in seconds.
 void solver_frame(const Solver*, double* time, double* still, double* places, double* points, double* pulls, SolverStrain* ties,
                   SolverTendon* tendons, double* hand);
-// How many points all tendons' paths have now, and the points themselves, 3 numbers each.
+// How many points all tendons' paths have now, and the points themselves, 3 numbers each. Infinite ones
+// stand where a pulley divides a tendon.
 int32_t solver_path(const Solver*);
 void solver_paths(const Solver*, double* points);
 void solver_save(const Solver*, double* state);

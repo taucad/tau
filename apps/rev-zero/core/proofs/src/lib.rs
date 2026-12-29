@@ -50,6 +50,7 @@ mod glow;
 mod install;
 mod kernel;
 mod link;
+mod linkage;
 mod send;
 mod lines_proofs;
 mod measure_proofs;
@@ -77,6 +78,7 @@ mod storage;
 mod style;
 mod table;
 mod talk;
+mod trial;
 mod turns;
 mod visit;
 

@@ -1,0 +1,21 @@
+<!-- A weight of 2 kg on a tie to the ceiling, which carries it until it is undone. Beside it an arm of 1 kg on a hinge
+     of two points, with its weight beside the hinge along the pin. -->
+<mujoco model="hook">
+  <option timestep="0.002" integrator="discrete"/>
+  <worldbody>
+    <geom type="plane" size="1 1 .1"/>
+    <body name="weight" pos="0 0 1">
+      <freejoint/>
+      <geom type="sphere" size="0.05" mass="2"/>
+    </body>
+    <body name="arm" pos="1 0 1">
+      <freejoint/>
+      <geom type="box" size="0.02 0.02 0.02" pos="0 0.1 0" mass="1"/>
+    </body>
+  </worldbody>
+  <equality>
+    <connect name="hook" body1="weight" anchor="0 0 0.05"/>
+    <connect name="one end of the pin" body1="arm" anchor="0 -0.02 0"/>
+    <connect name="other end of the pin" body1="arm" anchor="0 0.02 0"/>
+  </equality>
+</mujoco>

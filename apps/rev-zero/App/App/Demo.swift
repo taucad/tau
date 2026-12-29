@@ -30,10 +30,17 @@ enum Demo {
         var pictures: [Data] = []
         var showsPhotos = false
     }
-    private static var prepared: Composer?
+    static var prepared: Composer?
+
+    /// Whether the bar of a session, or of the project or a page, is the one that this view writes in.
+    static func writes(toSession isSession: Bool, hasProject: Bool) -> Bool {
+        guard let view else { return false }
+        if view.hasPrefix("threads-") { return isSession }
+        return !isSession && ["composer", "composer-pictures", "photos", "working-typing", "models-project"].contains(view) == hasProject
+    }
 
     static func composer() async -> Composer? {
-        guard let view, ["composer", "composer-pictures", "photos", "working-typing", "models", "models-project", "more-models", "effort", "kernels", "teams", "context"].contains(view) else { return nil }
+        guard let view, ["composer", "composer-pictures", "photos", "working-typing", "models", "models-project", "more-models", "effort", "kernels", "teams", "context", "threads-writing", "threads-model"].contains(view) else { return nil }
         while prepared == nil {
             do { try await Task.sleep(for: .milliseconds(200)) } catch { return nil }
         }
@@ -588,7 +595,8 @@ enum Demo {
             await document.settled()
             guard let sight = result.sight else { return print("demo failed: \(result.text)") } // lint: allow read by CI
             app.look(like: sight)
-            try await Task.sleep(for: .seconds(1))
+            // The camera follows the version, which takes a busy Mac longer than a second.
+            for _ in 0..<120 where document.sight != sight { try await Task.sleep(for: .milliseconds(250)) }
             await document.settled()
             print("history: a look like the picture: \(document.isLook), \(document.sight == sight), \(document.parameters.first { $0.name == "cup_height" }.map(document.literal) ?? "none")") // lint: allow read by CI
             return

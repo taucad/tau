@@ -30,11 +30,9 @@ Before editing, read `AGENTS.md` from the root through each target parent, in or
 
 System, developer and current user instructions take precedence. [Design](docs/policy/design-policy.md) governs user-facing design. Applicable normative policies cannot be weakened by operational AGENTS files or skills. Local AGENTS narrow ancestor operation within their directory, consistently with those policies; skills implement that task contract. Resolve contradictions at the owning source.
 
-Codex and Claude read canonical `AGENTS.md` files directly. Shared skills live in [.agents/skills](.agents/skills); `.claude/skills` is a discovery alias. Native permissions, trust and tool availability are host responsibilities.
+Shared skills live in [.agents/skills](.agents/skills); `.claude/skills` is a discovery alias. Native permissions, trust and tool availability are host responsibilities.
 
 ## Architecture and owners
-
-Project configuration and exports define current interfaces.
 
 - [apps/ui](apps/ui): CAD workspace and browser composition; `app/workers/agent-host.impl.ts` wires the host/tools
 - [packages/agent-host](packages/agent-host): Portable CAD-agent execution and session log; `src/index.ts`, browser/node entrypoints
@@ -58,7 +56,8 @@ Project configuration and exports define current interfaces.
 Read the owners for each touched concern:
 
 - TS/JS/declarations: [lint](docs/policy/lint-policy.md), [TypeScript](docs/policy/typescript-policy.md), [JSDoc](docs/policy/jsdoc-policy.md); public APIs also [library API](docs/policy/library-api-policy.md)
-- Tests/specs/harnesses/CI failures: [testing](docs/policy/testing-policy.md); React/jsdom adds [React testing](docs/policy/react-testing-policy.md); TLA+/Lean specs add [formal verification](docs/policy/formal-verification-policy.md)
+- **New or changed logic is formally verified, not unit tested**, with Kani, Lean or TLA+: [formal verification](docs/policy/formal-verification-policy.md)
+- Tests/harnesses/CI failures: [testing](docs/policy/testing-policy.md); React/jsdom adds [React testing](docs/policy/react-testing-policy.md)
 - XState: [XState](docs/policy/xstate-policy.md); revision graphs/checkouts/machines/sync also [revisions](docs/policy/revisions-policy.md)
 - React/Tailwind/tokens/accessibility: [DESIGN](docs/policy/design-policy.md), [React](docs/policy/react-policy.md), [UI](docs/policy/ui-policy.md), [color](docs/policy/color-policy.md), [accessibility](docs/policy/accessibility-policy.md), [pages](docs/policy/page-composition-policy.md); [reuse first](docs/architecture/ui-components.md)
 - Agent capabilities/upgrades/telemetry: [observability](docs/policy/agent-observability-policy.md)

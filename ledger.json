@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-29T15:08:12.455Z",
+  "updatedAt": "2026-12-29T15:18:58.386Z",
   "ingested": [
     {
       "run": 49556206439,
@@ -15,19 +15,6 @@
       "rejected": 0
     },
     {
-      "run": 49568107916,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-3736",
-      "sha": "ef32ffb840eb67d167d27f2c01f8673b8a36b131",
-      "at": "2026-12-15T15:10:02Z",
-      "conclusion": "success",
-      "artifacts": 22,
-      "counted": 26140,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
       "run": 49572312495,
       "attempt": 1,
       "event": "push",
@@ -37,19 +24,6 @@
       "conclusion": "failure",
       "artifacts": 31,
       "counted": 9284,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 49572312528,
-      "attempt": 1,
-      "event": "push",
-      "lineage": "push:main",
-      "sha": "ef32ffb840eb67d167d27f2c01f8673b8a36b131",
-      "at": "2026-12-15T15:16:13Z",
-      "conclusion": "success",
-      "artifacts": 1,
-      "counted": 1,
       "replayed": 0,
       "rejected": 0
     },
@@ -17208,6 +17182,19 @@
       "conclusion": "cancelled",
       "artifacts": 28,
       "counted": 25711,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 52548616415,
+      "attempt": 1,
+      "event": "merge_group",
+      "lineage": "pr-4279",
+      "sha": "6ba34f044c466ad9992341cb432a2f73019318f5",
+      "at": "2026-12-29T15:18:38Z",
+      "conclusion": "success",
+      "artifacts": 0,
+      "counted": 0,
       "replayed": 0,
       "rejected": 0
     }
@@ -148454,7 +148441,6 @@
     }
   },
   "shadowTimedRuns": [
-    50990667255,
     51054326745,
     51054756594,
     51058050492,
@@ -148853,7 +148839,8 @@
     52523011790,
     52524333418,
     52537044746,
-    52538197359
+    52538197359,
+    52548616415
   ],
   "quarantineTracks": {
     "apps/cli-e2e/quarantine.json [\"src/commands/mcp.integration.test.ts > tau mcp with one thread per project > should stop every thread within the shutdown grace, even one running a model that never returns\",null,null,null] #346 2026-12-25": {

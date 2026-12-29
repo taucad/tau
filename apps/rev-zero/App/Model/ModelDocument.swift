@@ -26,7 +26,9 @@ final class ModelDocument: Identifiable {
     /// What stands in the scene. The first is the model that the project starts with.
     private(set) var items: [SceneItem]
     private(set) var outline: [OutlineNode] = []
-    private(set) var scene: ModelScene?
+    private(set) var scene: ModelScene? {
+        didSet { if scene?.id != oldValue?.id { check.drew() } }
+    }
     /// Whether there is one, for what need not follow each of them.
     private(set) var hasModel = false
     /// The view of the scene in front, what it is called when it is an idea, and the version on the screen.
@@ -44,6 +46,8 @@ final class ModelDocument: Identifiable {
     }
     /// The model with gravity on. The scene knows nothing of it until it is kept.
     let trial = TrialDesk()
+    /// What an analysis found, and its colours on the model.
+    let check = CheckDesk()
     /// The names of those parts. Empty while the whole model is shown.
     private(set) var isolated: Set<String> = []
     /// Why the newest text did not build. The last good geometry stays on screen.
@@ -193,6 +197,7 @@ final class ModelDocument: Identifiable {
             for await news in news { self?.hear(news) }
         }
         trial.document = self
+        check.document = self
     }
 
     /// Anything else in the folder is for the engine to read, and stays as it is.
@@ -1092,6 +1097,7 @@ final class ModelDocument: Identifiable {
     func stop() {
         resting?.cancel()
         trial.stop()
+        check.close()
         isLeaving = true
         keeper.stop()
         engine.stop()

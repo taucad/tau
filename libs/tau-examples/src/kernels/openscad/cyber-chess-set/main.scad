@@ -5,6 +5,8 @@ play_size = square_size * 8;
 frame = 10; // Width of the rim around the squares
 board_size = play_size + 2 * frame;
 rim = (play_size + frame) / 2; // Middle of the rim
+light_length = play_size * 90 / 224;
+light_place = play_size * 60 / 224; // From the middle of a side to that of a light
 board_top = 8.2;
 
 gunmetal = [0.07, 0.10, 0.14];
@@ -16,7 +18,7 @@ magenta = [1.00, 0.02, 0.48];
 cyan_body = [0.08, 0.34, 0.38];
 magenta_body = [0.40, 0.07, 0.21];
 
-assert(frame >= 8, "The rim has to be wide enough for the lights and the corner posts");
+assert(frame >= 9, "The rim has to be wide enough for the lights and the corner posts");
 assert(square_size >= 2 * 10);
 
 module torus(major, minor) {
@@ -45,10 +47,10 @@ module board() {
             }
 
     for (s = [-1, 1]) {
-        color(cyan) translate([s * rim, -60, 12.1]) cube([1.5, 90, 0.8], center = true);
-        color(magenta) translate([s * rim, 60, 12.1]) cube([1.5, 90, 0.8], center = true);
-        color(cyan) translate([-60, s * rim, 12.1]) cube([90, 1.5, 0.8], center = true);
-        color(magenta) translate([60, s * rim, 12.1]) cube([90, 1.5, 0.8], center = true);
+        color(cyan) translate([s * rim, -light_place, 12.1]) cube([1.5, light_length, 0.8], center = true);
+        color(magenta) translate([s * rim, light_place, 12.1]) cube([1.5, light_length, 0.8], center = true);
+        color(cyan) translate([-light_place, s * rim, 12.1]) cube([light_length, 1.5, 0.8], center = true);
+        color(magenta) translate([light_place, s * rim, 12.1]) cube([light_length, 1.5, 0.8], center = true);
     }
 
     for (x = [-rim + 1, rim - 1], y = [-rim + 1, rim - 1]) {

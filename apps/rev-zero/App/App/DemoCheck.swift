@@ -75,15 +75,19 @@ enum DemoCheck {
     private static func again(_ document: ModelDocument) async throws {
         let desk = document.check
         var after: [Double] = []
-        for _ in 0..<12 {
+        for _ in 0..<20 {
             desk.close()
             try await Task.sleep(for: .milliseconds(200))
             try await shows(desk)
             try await Task.sleep(for: .milliseconds(300))
             after.append(Footprint.read()?.now ?? 0)
         }
-        let growth = (after.last ?? 0) - after[5]
-        print("analysis: 12 checks, memory flat: \(growth < 6), \((growth * 10).rounded() / 10) MB more after the last than after the sixth") // lint: allow read by CI
+        // What a check leaves behind grows from each stretch to the next. The system adds 5 to 8 MB once in a while, and that
+        // comes once.
+        let least = [4, 10, 16].map { after[$0..<$0 + 4].min() ?? 0 }
+        let (first, second) = (least[1] - least[0], least[2] - least[1])
+        print("analysis: 20 checks, memory flat: \(min(first, second) < 2 && first + second < 12), \((first * 10).rounded() / 10) and then \((second * 10).rounded() / 10) MB more, six checks apart") // lint: allow read by CI
+        print("analysis: MB after each: \(after.map { Int($0.rounded()) })") // lint: allow read by CI
         _ = await document.write(["main.scad": CheckedExample.bracket.source.replacingOccurrences(of: "r=6", with: "r=8")], start: "main.scad")?.value
         await document.settled()
         try await DemoTrial.until { desk.stage == .off }

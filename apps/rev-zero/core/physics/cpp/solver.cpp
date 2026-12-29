@@ -297,8 +297,15 @@ int32_t solver_path(const Solver* s) {
 
 void solver_paths(const Solver* s, double* points) {
   for (int i = 0; i < s->model->ntendon; i++) {
-    mju_copy(points, s->data->wrap_xpos + 3 * s->data->ten_wrapadr[i], 3 * s->data->ten_wrapnum[i]);
-    points += 3 * s->data->ten_wrapnum[i];
+    const int first = s->data->ten_wrapadr[i];
+    for (int at = first; at < first + s->data->ten_wrapnum[i]; at++, points += 3) {
+      // Where a pulley divides the tendon, MuJoCo writes the point 0, 0, 0 and names it -2.
+      if (s->data->wrap_obj[at] == -2) {
+        points[0] = points[1] = points[2] = INFINITY;
+      } else {
+        mju_copy3(points, s->data->wrap_xpos + 3 * at);
+      }
+    }
   }
 }
 

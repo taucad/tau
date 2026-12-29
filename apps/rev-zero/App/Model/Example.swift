@@ -47,6 +47,8 @@ nonisolated struct Example: Identifiable, Hashable, Sendable {
             Example("desk-lamp", "Desk lamp", "lamp.desk", "A turned stand and a shade that tilts", is: "a lamp for a desk", entry: "desk-lamp.usda"),
         ]),
         Group(name: "Exact shapes", detail: "True curves, fillets and bevels. They can be shared as STEP.", examples: [
+            Example("dive-light", "Dive light", "flashlight.on.fill", "Machined, sealed and screwed, like a real one", is: "a torch to use under water", entry: "main.ts"),
+            Example("control-box", "Control box", "powerplug", "Bent sheet metal, with its flat pattern", is: "a metal case for electronics", entry: "main.ts"),
             Example("bearing-block", "Bearing block", "circle.circle", "Fillets, bevels and sunk holes", is: "a pillow block that holds a bearing", entry: "main.ts"),
             Example("duct", "Duct", "wind", "A loft from a rectangle to a circle, with an even wall", is: "an adapter from a square duct to a round pipe", entry: "main.ts"),
             Example("grab-handle", "Grab handle", "hand.raised", "A bar swept along a bent path", is: "a handle to hold on to", entry: "main.ts"),

@@ -27,6 +27,28 @@ private struct TopRow: ViewModifier {
     }
 }
 
+/// The title of a page in the top row: the project, a session, or all of them. It is a pill as high as the buttons beside it,
+/// and looks the same on every one of these pages (D252).
+extension View {
+    /// `answers` is for one that is a button, and gives under the finger as the others do.
+    func titlePill(answers: Bool = false) -> some View {
+        surface(.bar)
+            .padding(.horizontal, 12)
+            .frame(minHeight: Theme.target)
+            .contentShape(.capsule)
+            .glassEffect(.regular.interactive(answers), in: .capsule) // NATIVE: Liquid Glass
+    }
+}
+
+/// The pill of a page that has nothing to say but its name.
+struct PageTitle: View {
+    let words: String
+
+    var body: some View {
+        Text(words).styled(.title).lineLimit(1).titlePill().accessibilityAddTraits(.isHeader)
+    }
+}
+
 /// The name as our own raised letters: wherever it stands for the app and there is room for a wide mark.
 ///
 /// It is written by the generator of the R0 mark (`rev0-logo` in Tau's examples) from the same pixels. Its own size is

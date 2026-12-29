@@ -76,6 +76,14 @@ nonisolated struct ContentPack: Codable, Hashable, Sendable {
         var effort: String?
     }
 
+    /// What a design goal asks for.
+    struct Design: Codable, Hashable, Sendable {
+        /// What everyone reads who works on the model or leads those who do.
+        var aim: String
+        /// What only those read who write models.
+        var rules: String
+    }
+
     var schema: Int
     /// Higher wins. Raise it with every change.
     var version: Int
@@ -99,11 +107,13 @@ nonisolated struct ContentPack: Codable, Hashable, Sendable {
     var guides: [String: String]?
     var starters: [Starter]
     /// By the names of `AgentRole`. Without all of them the assistant works alone. Under `lead`, what the assistant reads in
-    /// place of `coordinator` where others do the work. Who does what is not in here: see `RoleBrief`.
+    /// place of `coordinator` where others do the work. Who does what is not in here: see `role_brief` in the core.
     var roles: [String: Role]?
     /// What the one that leads reads besides, by the name of the team the person chose (`AgentTopology`).
     /// Under `tasks`, what all others read about their list of tasks. An older app has no such list and passes this over.
     var teams: [String: String]?
+    /// By the names of `DesignGoal`. An older app passes this over.
+    var designs: [String: Design]?
     /// Only models on the device have one. Without it such a model is not offered.
     var profiles: [Profile]?
 

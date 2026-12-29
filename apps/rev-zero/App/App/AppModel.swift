@@ -86,6 +86,8 @@ final class AppModel {
     var path: [TeamMember] = []
     var session: TeamMember? { path.last }
     var isAtSessions: Bool { showsSessions || !path.isEmpty }
+    /// The person is asked for its new name.
+    var sessionToRename: TeamMember?
     /// A part of a session that is looked at for a moment.
     var drawer: SessionDrawer?
     /// The message the conversation goes to next.
@@ -194,6 +196,19 @@ final class AppModel {
         set { if let document { document.note { $0.team = newValue } } else { usualTeam = newValue } }
     }
     func team(in document: ModelDocument?) -> TeamChoice { document?.about.team ?? usualTeam }
+
+    /// What models are designed for where a project does not say otherwise.
+    var usualDesign = DesignGoal(rawValue: UserDefaults.standard.string(forKey: "design") ?? "") ?? .realistic {
+        didSet { UserDefaults.standard.set(usualDesign.rawValue, forKey: "design") }
+    }
+    /// What they are designed for now. A choice made in an open project is that project's own.
+    var design: DesignGoal {
+        get { design(in: document) }
+        set { if let id = document?.id { choose(newValue, for: id) } else { usualDesign = newValue } }
+    }
+    func design(in document: ModelDocument?) -> DesignGoal { document?.about.design ?? usualDesign }
+    /// `nil` lets the project follow the settings.
+    func choose(_ design: DesignGoal?, for project: UUID) { change(project) { $0.design = design } }
 
     /// The person picks a model for one project, or with no project for all that have none of their own. `nil` is Auto.
     func choose(_ model: String?, for project: UUID?) {
@@ -1156,6 +1171,7 @@ final class AppModel {
         projects[index].instructions = project.instructions
         projects[index].context = project.context
         projects[index].team = project.team
+        projects[index].design = project.design
         projects[index].model = project.model
         projects[index].effort = project.effort
         projects[index].cloudAccount = project.cloudAccount
@@ -1379,6 +1395,14 @@ final class AppModel {
     /// How a new model is to be written, for whoever writes it. The person's choice comes before what was picked for them.
     func kernelBrief(in session: AgentSession) -> String? { kernel.brief ?? session.making.brief }
 
+    /// What models are to be designed for, for everyone who works on them. The rules for it are in the content pack.
+    func designBrief(in session: AgentSession) -> String {
+        let design = design(in: session.document)
+        let open = session.document.flatMap { $0.isEmpty ? nil : $0.project.kernel }
+        guard !designSuits(design: design.rule, made: (open ?? kernel) == .openscad ? .solids : .either) else { return design.brief }
+        return "\(design.brief) OpenSCAD has no bends that can be laid flat and no STEP file for a workshop. Keep to one even thickness, and tell the person once that Replicad is what a part to be bent has to be made with."
+    }
+
     /// What the person is looking at, for the assistant. One that leads others gets the model's sizes, parts and parameters,
     /// and not its text.
     func screenDescription(for pick: ModelPick, in session: AgentSession, isLeading: Bool = false) -> String {
@@ -1429,6 +1453,7 @@ final class AppModel {
         }
         // A model on the device has steps of its own and no tool for exact shapes.
         if !isLeading, let brief = ModelCatalog.isOnDevice(pick.model) ? kernel.brief : kernelBrief(in: session) { lines.append(brief) }
+        if !ModelCatalog.isOnDevice(pick.model) { lines.append(designBrief(in: session)) }
         lines.append("The assistant's model is \(models.name(of: pick.model))\(models.choice(content.pack, in: document?.about) == nil ? ", which Auto picked for this request" : ""), with \(pick.effort.title.lowercased()) effort.")
         guard isInSight else { return "<screen>\n\(lines.joined(separator: "\n"))\n</screen>" }
         if showsSettings {

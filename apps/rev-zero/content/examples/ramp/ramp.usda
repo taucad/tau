@@ -1,0 +1,117 @@
+#usda 1.0
+(
+    defaultPrim = "Ramp"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+# A motor lifts the board by 3 degrees a second. Each block holds on until the slope is as steep as its friction on oak
+# allows: nylon goes first, then oak, then rubber.
+
+def Xform "Ramp" (
+    kind = "assembly"
+)
+{
+    def Scope "Looks"
+    {
+        def Material "Oak" (
+            prepend references = @./surfaces/materials.usda@</Materials/Oak>
+            prepend apiSchemas = ["PhysicsMaterialAPI"]
+        )
+        {
+            float physics:dynamicFriction = 0.48
+        }
+
+        def Material "Nylon" (
+            prepend apiSchemas = ["PhysicsMaterialAPI"]
+        )
+        {
+            float physics:dynamicFriction = 0.2
+            token outputs:surface.connect = <Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.82, 0.8, 0.74)
+                float inputs:roughness = 0.5
+                token outputs:surface
+            }
+        }
+
+        def Material "Rubber" (
+            prepend references = @./surfaces/materials.usda@</Materials/Rubber>
+            prepend apiSchemas = ["PhysicsMaterialAPI"]
+        )
+        {
+            float physics:dynamicFriction = 1.16
+        }
+
+        def Material "CastIron" (
+            prepend references = @./surfaces/materials.usda@</Materials/BlackOxide>
+            prepend apiSchemas = ["PhysicsMaterialAPI"]
+        )
+        {
+            float physics:dynamicFriction = 0.4
+        }
+    }
+
+    def Xform "Base" (
+        prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"]
+        prepend payload = @./base.scad@
+    )
+    {
+        rel material:binding = </Ramp/Looks/CastIron>
+    }
+
+    def Xform "Board" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI", "MaterialBindingAPI"]
+        prepend payload = @./board.scad@
+    )
+    {
+        rel material:binding = </Ramp/Looks/Oak>
+    }
+
+    def Xform "Nylon" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI", "MaterialBindingAPI"]
+        prepend payload = @./block.scad@
+    )
+    {
+        rel material:binding = </Ramp/Looks/Nylon>
+        double3 xformOp:translate = (-240, -46, 5)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Xform "Oak" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI", "MaterialBindingAPI"]
+        prepend payload = @./block.scad@
+    )
+    {
+        rel material:binding = </Ramp/Looks/Oak>
+        double3 xformOp:translate = (-240, 0, 5)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Xform "Rubber" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI", "MaterialBindingAPI"]
+        prepend payload = @./block.scad@
+    )
+    {
+        rel material:binding = </Ramp/Looks/Rubber>
+        double3 xformOp:translate = (-240, 46, 5)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def PhysicsRevoluteJoint "Tilt" (
+        prepend apiSchemas = ["PhysicsDriveAPI:angular"]
+    )
+    {
+        uniform token physics:axis = "Y"
+        rel physics:body0 = </Ramp/Base>
+        rel physics:body1 = </Ramp/Board>
+        float physics:lowerLimit = 0
+        float physics:upperLimit = 45
+        float drive:angular:physics:damping = 50000000
+        float drive:angular:physics:targetVelocity = 3
+        uniform token drive:angular:physics:type = "force"
+    }
+}

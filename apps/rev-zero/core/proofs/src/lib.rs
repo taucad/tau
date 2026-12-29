@@ -17,6 +17,8 @@
 mod analysis;
 #[path = "../../src/cubes.rs"]
 mod cubes;
+#[path = "../../src/heat/rules.rs"]
+mod heat_rules;
 #[path = "../../src/lines.rs"]
 mod lines;
 #[path = "../../src/materials/mod.rs"]
@@ -42,6 +44,8 @@ mod away;
 mod beat;
 mod behind;
 mod builds;
+mod check;
+mod check_row;
 mod choice;
 mod closing;
 mod columns;
@@ -55,8 +59,12 @@ mod gather;
 mod github;
 mod glide;
 mod glow;
+mod heat;
 mod install;
 mod kernel;
+mod fine;
+mod legend;
+mod limits;
 mod link;
 mod linkage;
 mod listing;
@@ -100,6 +108,7 @@ mod trial;
 mod turns;
 mod verdict_proofs;
 mod visit;
+mod weight;
 
 fn any_below(limit: usize) -> usize {
     let value = kani::any();

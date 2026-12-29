@@ -7,10 +7,12 @@
 //! The compiler checks every row ([`is_sound`]): a table that breaks a rule does not build.
 
 mod fluid;
+mod made_of;
 mod table;
 pub(crate) mod usd;
 
-pub use fluid::{Fluid, fluid, fluids};
+pub use fluid::{Fluid, Frozen, fluid, fluids};
+pub(crate) use made_of::MadeOf;
 
 /// A material as it can be bought, in the condition its name states.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -137,6 +139,11 @@ pub struct Grain {
     pub file: &'static str,
     /// What the picture is multiplied by.
     pub tint: [f32; 3],
+}
+
+/// The id as the tables have it, of a material or of a fluid.
+pub(crate) fn known_id(id: &str) -> Option<&'static str> {
+    material(id).map(|row| row.id).or_else(|| fluid(id).map(|row| row.id))
 }
 
 pub fn material(id: &str) -> Option<&'static Material> {

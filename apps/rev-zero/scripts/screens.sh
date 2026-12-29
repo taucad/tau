@@ -331,6 +331,24 @@ said() {
         && grep -Fxq 'trial: kept as one step: true, one undo: true' "$log" \
         && grep -Eq '^trial: 16 trials, memory flat: true' "$log"
       ;;
+    # The value under a finger is the one of the result, another model has none of its colours, and nothing is left behind.
+    analysis)
+      grep '^analysis: ' "$log" || true
+      grep -Eq '^analysis: values are read, .*: true$' "$log" \
+        && grep -Fxq 'analysis: beside the model the worst spot is marked: true' "$log"
+      ;;
+    # Each result on the model, then in cuts.
+    analysis-results)
+      grep '^analysis: ' "$log" || true
+      cp "$(xcrun simctl get_app_container "$device" "$bundle" data)"/Documents/analysis-results-*.jpg "$out/" || return 1
+      (("$(grep -c '^analysis: picture: ' "$log")" == 3)) \
+        && grep -Fxq 'analysis: picture: Stress with 300 N on the front of the shelf. The most is 11.5 MPa. Bending is drawn 200 times larger.' "$log"
+      ;;
+    analysis-again)
+      grep '^analysis: ' "$log" || true
+      grep -Eq '^analysis: 12 checks, memory flat: true' "$log" \
+        && grep -Fxq 'analysis: after a change the colours are gone: true, and it is offered again: true' "$log"
+      ;;
     trial-pulled) grep -Fxq 'trial: a finger holds a part' "$log" ;;
     # Half a file takes neither the parameters nor their values away.
     arm-broken)
@@ -430,9 +448,11 @@ if wants phone; then
   views light working-list
 fi
 if wants work; then
-  views light assembly assembly-parameters assembly-parts assembly-copies assembly-shared alone alone-parts alone-copy alone-script engine-parts chess-parts chess-copies chess-steps quadcopter-parts arm arm-moved arm-parameters arm-broken arm-hand trial trial-pulled trial-stopped box box-shared vase-shared link link-refused link-private repository
+  views light assembly assembly-parameters assembly-parts assembly-copies assembly-shared alone alone-parts alone-copy alone-script engine-parts chess-parts chess-copies chess-steps quadcopter-parts arm arm-moved arm-parameters arm-broken arm-hand trial trial-pulled trial-stopped analysis analysis-offered analysis-bending analysis-cut analysis-heat analysis-flow analysis-results analysis-slideshow analysis-again box box-shared vase-shared link link-refused link-private repository
   # Copies of a part are one row with their number, from an assembly and from a script.
   grep -Fq 'Parts: Cap × 2, Bolt × 8, Housing, Core.' "$out/assembly-parts-light.log" || failed=1
+  # Every part of it says what it is made of, so its weight has no reservation (D338).
+  grep -Eq '^weight: Weight: [0-9]+ g\. Every part is counted' "$out/assembly-parts-light.log" || failed=1
   grep -Fq 'demo ready: engine-parts Piston × 8 selected' "$out/engine-parts-light.log" || failed=1
   # A tap on a row shows its parts alone, and the button brings the rest back.
   for line in 'a row: 2, Cap × 2 alone' 'one copy: 1, Cap alone' 'the same again: everything, nothing alone' 'the button: everything, nothing alone'; do
@@ -471,6 +491,7 @@ if wants dark; then views dark pictures pictures-shown threads-looks; fi
 if wants text; then prefix=large-text- views light pictures threads-looks; fi
 # A project picked up from the list, and its picture where the viewer takes over.
 if wants phone; then views light preview-list preview-landed tapped list-tapped turning leaving; fi
+if wants dark; then views dark analysis analysis-cut analysis-heat analysis-results; fi
 if wants dark; then views dark preview-list preview-landed list-tapped turning; fi
 # The steps of a model and its ideas.
 if wants phone; then views light history history-look history-picture history-ideas things real-things real-things-page; fi
@@ -527,6 +548,7 @@ if wants text; then
   prefix=
   prefix=large-text- views light projects-search projects-pick
   prefix=large-text- views light alone alone-parameters
+  prefix=large-text- views light analysis analysis-cut analysis-results
   xcrun simctl ui "$device" content_size large
   # Button Shapes, where the system draws a shape of its own behind a button that has no style.
   xcrun simctl spawn "$device" defaults write com.apple.Accessibility ButtonShapesEnabled -bool true
@@ -698,6 +720,7 @@ if wants ipad; then
   views light questions-open questions-answered questions-own
   views light projects-working list-tapped formatting formatting-wide
   views light things real-things real-things-page history-ideas
+  views light analysis analysis-cut analysis-results
   views dark projects sidebar
   views light threads-held threads-held-main
   # Beside another app: with room for one column, and as narrow as a phone.

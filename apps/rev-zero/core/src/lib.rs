@@ -25,7 +25,9 @@ mod cubes;
 mod engine;
 mod features;
 mod field;
+mod fine;
 mod git;
+pub mod heat;
 mod inspect;
 mod kernel;
 mod libraries;
@@ -65,7 +67,11 @@ mod study;
 mod trial_host;
 mod usd;
 mod version;
+mod weigh;
 pub mod world;
+
+/// What happens inside a part at rest: strength, heat, charge (D360).
+pub use rev_zero_analysis as analysis;
 
 /// How things move, fall and bend (D324).
 #[cfg(feature = "physics")]
@@ -78,6 +84,7 @@ pub use adjust::*;
 pub use command::*;
 pub use engine::*;
 pub use features::*;
+pub use fine::fine_mesh;
 pub use git::*;
 pub use inspect::*;
 pub use kernel::ShapeKey;
@@ -103,5 +110,6 @@ pub use repository::*;
 #[cfg(feature = "physics")]
 pub use trial_host::*;
 pub use version::*;
+pub use weigh::*;
 
 uniffi::setup_scaffolding!();

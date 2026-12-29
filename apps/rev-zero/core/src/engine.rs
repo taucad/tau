@@ -26,6 +26,7 @@ use crate::saved::{Saved, build_key};
 use crate::source::{self, Parameter, ParameterOverride};
 use crate::store::{Kind, Store};
 use crate::usd::{self, Usd};
+use crate::weigh::{self, Weighing};
 
 /// Placed parts before a model is refused, so a runaway loop cannot fill the draw list.
 pub(crate) const MAXIMUM_PARTS: usize = 20_000;
@@ -69,6 +70,8 @@ pub struct Instance {
     pub color: Option<Vec<f32>>,
     pub finish: Finish,
     pub mode: DisplayMode,
+    /// What it is made of, as an id of the materials table. `None` when nobody has said, or for one that is not in it.
+    pub material: Option<String>,
     /// Whether it is of a thing that stands beside the project's own model.
     pub is_beside: bool,
     /// Byte range of the statement that made the part.
@@ -401,6 +404,7 @@ impl State {
                     color: color.map(Vec::from),
                     finish: part.finish,
                     mode,
+                    material: part.made_of.as_ref().and_then(|made_of| made_of.id).map(str::to_owned),
                     is_beside: false,
                     source_start: part.span.map(|s| s.0),
                     source_end: part.span.map(|s| s.1),
@@ -693,6 +697,21 @@ impl Engine {
                 self.planner.kernel(&project.entry)?.measure(&input, inspect::MAXIMUM_TRIANGLES, &self.stop);
             self.planner.trim(self.cache_bytes.saturating_sub(self.lock().trim()));
             Ok(inspect::inspect(measured?, expected.as_ref()))
+        })
+    }
+
+    /// What each part weighs, and all of them. Like [`Engine::inspect`], never part of a build. It fails when
+    /// some of the model could not be made, since a part that is wrong on screen has no weight worth telling.
+    pub fn weigh(&self, source: String, overrides: Vec<ParameterOverride>) -> Result<Weighing, EngineError> {
+        let project = self.snapshot(&source);
+        on_deep_stack(|| {
+            let files: Arc<dyn Files> = Arc::new(project.files);
+            let planned = self.planner.plan(&project.entry, &overrides, &files, &self.stop)?;
+            let weighing = weigh::weigh(&planned.plan, self.store.as_ref(), &self.stop);
+            // As after a build, or every place that a slider rested at would leave a plan behind.
+            self.planner.end_build();
+            self.planner.trim(self.cache_bytes.saturating_sub(self.lock().trim()));
+            weighing
         })
     }
 

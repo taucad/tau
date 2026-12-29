@@ -16,6 +16,7 @@ struct PartsPanel: View {
         ScrollViewReader { reader in
             List { // NATIVE
                 ThingRows(document: document)
+                if document.hasModel { WeightRow(document: document) }
                 if hasCopies {
                     Section {
                         if !hidesParts { PartRows(document: document, shown: $shown) }
@@ -30,6 +31,7 @@ struct PartsPanel: View {
             }
             .listStyle(.plain)
             .finds(partsOf: document, shown: $shown, in: reader)
+            .weighs(document)
             .onChange(of: document.selection, initial: true) {
                 guard let index = selected, index != opened else { return }
                 withAnimation(Theme.quick) {

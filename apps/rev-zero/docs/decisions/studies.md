@@ -8,12 +8,13 @@ The assistant's tool, "Check it" and a script all make the same `Study`: the par
 
 - **One word for each question a person has**, 13 kinds, and not one for each row of the charter. Pressure and spinning are loads of `strength`, and a printed part is a material.
 - **The words stand in one table** (`words.rs`), each with its unit. The JSON, its schema, the USD and the messages follow from it, and the compiler checks that the tables fit together. A lane that works out something new adds its row there.
-- **A kind is offered to the assistant only when it works** (`is_ready`), so that it cannot promise the others. Nothing is ready yet.
+- **A kind is offered to the assistant only when it works** (`is_ready`), so that it cannot promise the others.
 - **What is wrong is said in sentences, all of it at once**, because the assistant reads them and corrects itself.
 
 - **A script gives the same data and nothing else** (`script.rs`). `export default study({ … })` runs once, its data goes through the same checks as the JSON, and what runs later does not know that there was a script. The helpers are in `core/replicad/js/study.ts`. Studies stand in `studies/`, one to a file.
 - **A project can measure something of its own.** `measure('slope', 'mm', ({ bend }) => …)` is a function that turns a result into one number, and a study puts a limit on it by its name. It cannot be data, so the study names the script it is in, and the words of the app keep their one meaning. A change to the script costs a judgement and no solve. Nobody knows how far off such a number is, and the result says so.
 - **A study can bring the law of its material, and with it an equation of its own.** `flows((u, v) => 0.2 * dot(grad(u), grad(v)))` is an energy in TypeScript, and what the study keeps of it is a small matrix, so it can stand in JSON and USD like the rest. The kind `equation` is for anything that flows from high to low and has no word here. The core looks at the matrix with exact fractions and refuses one that gives energy from nothing. `specs/study-law/OwnLaw.lean` proves that what it lets through is sound. An energy that is no matrix, such as one that grows with the fourth power, cannot be said this way.
+- **An equation of its own is solved as heat at rest is** (`equation.rs`), because it is the same equation: the number stands for the temperature and a source for watts. A law that is the same in every direction has heat's proved bound. For one that is not, no bound is proved, and the result says so. Lengths count in metres there, so a law is what flows through a square metre for a slope of 1 in a metre.
 - **Scripts run where Replicad's run**, so they are off in the app until its licence question is settled. The JSON and the assistant's tool do not need them.
 
 ## D366: Studies are written as our own JSON and as a USD layer, and nothing is written that would read back as another study

@@ -170,8 +170,10 @@ enum Demo {
         print("demo ready: repository") // lint: allow read by CI
     }
 
+    private static var hasRun = false
     static func run(in app: AppModel) async {
-        guard let view else { return }
+        guard let view, !hasRun else { return }
+        hasRun = true
         await takeShape()
         // Kept between runs, so set for each.
         (app.showsLines, app.showsGrid) = (view != "plain", view != "plain")

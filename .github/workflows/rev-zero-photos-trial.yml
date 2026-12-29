@@ -26,10 +26,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - part: asis
-            looks: Composer
           - part: fixed
-            looks: Composer Projects
+            looks: Projects
     env:
       RUSTUP_TOOLCHAIN: '1.98'
     steps:
@@ -48,8 +46,6 @@ jobs:
         run: scripts/kept.sh fetch packages simulator
       - name: Hold and tap
         run: |
-          if [ "${{ matrix.part }}" = fixed ]; then cp Trial/Slideshow.fixed App/Screens/Slideshow.swift; fi
-          mv Trial/Slideshow.fixed /tmp/
           xcodegen generate
           device="$(xcrun simctl list devices available --json | python3 -c '
           import json, sys

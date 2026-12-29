@@ -86,12 +86,16 @@ final class HoldTests: XCTestCase {
         from.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.55)))
         sleep(2)
         tell("drawn")
-        for _ in 0..<3 {
+        // Saving can take long on a simulator.
+        let begun = Date()
+        for _ in 0..<30 where count(of: total) < total {
             for name in ["Done", "done", "close", "Close"] {
                 let button = app.navigationBars.buttons[name].firstMatch
-                if button.exists { button.tap(); sleep(5); keep("after-\(name)"); break }
+                if button.exists, button.isHittable { button.tap(); print("TRIAL \(trial) tapped \(name) at \(Int(-begun.timeIntervalSinceNow))"); break }
             }
+            sleep(4)
         }
+        print("TRIAL \(trial) back after \(Int(-begun.timeIntervalSinceNow))")
         sleep(5)
         tell("closed")
         XCTAssertGreaterThanOrEqual(count(of: total), total, "all are still in the request")

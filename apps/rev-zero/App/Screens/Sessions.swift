@@ -156,7 +156,7 @@ struct SessionPage: View {
         .background(Theme.canvas)
         .safeAreaBar(edge: .bottom) { // NATIVE: blurs the messages that scroll beneath
             VStack(spacing: 0) {
-                if session.role == .thread, !app.agent.isPaused, team.state(of: session) == .resolved { closed.padding(.horizontal, 8).padding(.top, Theme.gap) }
+                if session.role == .thread, !app.agent.isPaused, team.state(of: session) == .resolved { closed.padding(.horizontal, Theme.pad).padding(.top, Theme.gap) }
                 // The same card as everywhere. While the project is paused it says so, also to a worker.
                 if session.role == .thread || app.agent.isPaused {
                     AgentBar(placeholder: "Reply in \(session.title)", recipient: .init(team: team, session: session))

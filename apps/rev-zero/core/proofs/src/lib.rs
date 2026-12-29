@@ -95,6 +95,7 @@ mod style;
 mod table;
 mod talk;
 mod tap;
+mod tendons;
 mod trial;
 mod turns;
 mod visit;

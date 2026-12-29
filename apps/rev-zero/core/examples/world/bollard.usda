@@ -1,0 +1,164 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+# Two weights on a rope over a post that does not turn. Half a turn at a friction of 0.3 holds e^(0.3 π) = 2.57 times as
+# much, so 1 kg holds 2 kg and does not hold 3.
+
+def Xform "World"
+{
+    def Xform "HoldsLight" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI"]
+    )
+    {
+        float physics:mass = 1
+        double3 xformOp:translate = (-20, 0, -100)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        def Xform "Hook" (
+            prepend apiSchemas = ["MjcSiteAPI"]
+        )
+        {
+            double3 xformOp:translate = (0, 0, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+    }
+
+    def PhysicsPrismaticJoint "HoldsLightFalls"
+    {
+        rel physics:body1 = </World/HoldsLight>
+        uniform token physics:axis = "Z"
+    }
+
+    def Xform "HoldsHeavy" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI"]
+    )
+    {
+        float physics:mass = 2
+        double3 xformOp:translate = (20, 0, -100)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        def Xform "Hook" (
+            prepend apiSchemas = ["MjcSiteAPI"]
+        )
+        {
+            double3 xformOp:translate = (0, 0, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+    }
+
+    def PhysicsPrismaticJoint "HoldsHeavyFalls"
+    {
+        rel physics:body1 = </World/HoldsHeavy>
+        uniform token physics:axis = "Z"
+    }
+
+    def Cylinder "HoldsPost"
+    {
+        uniform token purpose = "guide"
+        uniform token axis = "Y"
+        double height = 20
+        double radius = 20
+        double3 xformOp:translate = (0, 0, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Xform "HoldsOver" (
+        prepend apiSchemas = ["MjcSiteAPI"]
+    )
+    {
+        double3 xformOp:translate = (0, 0, 40)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def MjcTendon "HoldsRope"
+    {
+        uniform token mjc:type = "spatial"
+        rel mjc:path = [</World/HoldsLight/Hook>, </World/HoldsPost>, </World/HoldsHeavy/Hook>]
+        rel mjc:sideSites = </World/HoldsOver>
+        int[] mjc:sideSites:indices = [-1, 0, -1]
+        float[] tau:tendon:bendFriction = [0.3]
+        uniform double[] mjc:springlength = [0, 262.83185]
+        uniform double mjc:stiffness = 100000
+        uniform double mjc:damping = 100
+    }
+
+    def Xform "SlipsLight" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI"]
+    )
+    {
+        float physics:mass = 1
+        double3 xformOp:translate = (180, 0, -100)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        def Xform "Hook" (
+            prepend apiSchemas = ["MjcSiteAPI"]
+        )
+        {
+            double3 xformOp:translate = (0, 0, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+    }
+
+    def PhysicsPrismaticJoint "SlipsLightFalls"
+    {
+        rel physics:body1 = </World/SlipsLight>
+        uniform token physics:axis = "Z"
+    }
+
+    def Xform "SlipsHeavy" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI"]
+    )
+    {
+        float physics:mass = 3
+        double3 xformOp:translate = (220, 0, -100)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        def Xform "Hook" (
+            prepend apiSchemas = ["MjcSiteAPI"]
+        )
+        {
+            double3 xformOp:translate = (0, 0, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+    }
+
+    def PhysicsPrismaticJoint "SlipsHeavyFalls"
+    {
+        rel physics:body1 = </World/SlipsHeavy>
+        uniform token physics:axis = "Z"
+    }
+
+    def Cylinder "SlipsPost"
+    {
+        uniform token purpose = "guide"
+        uniform token axis = "Y"
+        double height = 20
+        double radius = 20
+        double3 xformOp:translate = (200, 0, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Xform "SlipsOver" (
+        prepend apiSchemas = ["MjcSiteAPI"]
+    )
+    {
+        double3 xformOp:translate = (200, 0, 40)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def MjcTendon "SlipsRope"
+    {
+        uniform token mjc:type = "spatial"
+        rel mjc:path = [</World/SlipsLight/Hook>, </World/SlipsPost>, </World/SlipsHeavy/Hook>]
+        rel mjc:sideSites = </World/SlipsOver>
+        int[] mjc:sideSites:indices = [-1, 0, -1]
+        float[] tau:tendon:bendFriction = [0.3]
+        uniform double[] mjc:springlength = [0, 262.83185]
+        uniform double mjc:stiffness = 100000
+        uniform double mjc:damping = 100
+    }
+}

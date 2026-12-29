@@ -382,6 +382,8 @@ said() {
     # A link opens the version it names, straight from GitHub, and one that names nothing says so.
     # Where not everybody may read, the person's own account opens it.
     link | link-private) grep '^link: ' "$log" || true; grep -Fxq 'link: opened Fluted Vase, built' "$log" ;;
+    # A project that Tau Cloud has all of can be shared by a link to exactly that version.
+    project-linked) grep -Fxq 'link: names the project' "$log" ;;
     link-refused) grep '^link: ' "$log" || true; grep -Fxq 'link: This version is not on GitHub, or its repository is private.' "$log" ;;
     # A repository's models are found and one opens as a project, straight from GitHub. The link to it opens the same.
     repository) grep -E '^(repository|shared): ' "$log" || true; grep -Fxq 'repository: opened Fluted Vase from main, built' "$log" && grep -Fxq 'shared: opened Fluted Vase, built' "$log" ;;
@@ -558,6 +560,9 @@ if wants speed; then
   cat "$out/speed-light.log"
   grep -Eq '^speed: ([0-9]+) of \1 timed, 0 failed' "$out/speed-light.log" || failed=1
 fi
+# A link to a project that Tau Cloud keeps, in its settings.
+if wants phone; then views light project-linked; fi
+if wants dark; then views dark project-linked; fi
 # The flag, the row it adds to a project's settings, and what the zip says about itself.
 if wants phone; then views light settings-flags project-debug project-zip project-before project-versions project-question project-brought settings-github settings-github-new settings-github-models project-github; fi
 if wants dark; then views dark project-zip project-question settings-github; fi

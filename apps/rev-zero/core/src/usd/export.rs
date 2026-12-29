@@ -11,7 +11,7 @@ use std::io::Cursor;
 use std::sync::Arc;
 
 use openrscad_geom::{Kernel as _, Mesh};
-use openusd::gf::{Mat4d, Vec2f, Vec3d, Vec3f, vec2f, vec3f};
+use openusd::gf::{Mat4d, Quatd, Quatf, Vec2f, Vec3d, Vec3f, quatd, vec2f, vec3f};
 use openusd::sdf::{self, ChildrenKey, Data, LayerOffset, ListOp, Path, Reference, SpecType, Specifier};
 use openusd::tf::Token;
 use openusd::usd::{PrimPredicate, Stage};
@@ -32,6 +32,7 @@ use crate::mesh::PartMesh;
 use crate::parts::DisplayMode;
 use crate::reads::{Digest, Files, Planner, Recorder};
 use crate::source::ParameterOverride;
+use crate::world::names;
 
 /// The assembly written around a model that is not one.
 const WRAPPER: &str = "#export.usda";
@@ -790,6 +791,40 @@ impl Writer<'_> {
             {
                 let [x, y, z] = <[f32; 3]>::from(*direction);
                 spec.add("default", Value::Vec3f(vec3f(x, z, -y)));
+            }
+        }
+        self.turn_ground()
+    }
+
+    /// A joint between a part and the ground says where it is in the world, which now has another way up.
+    fn turn_ground(&mut self) -> Result<(), EngineError> {
+        let kind = |name: &Token| name.starts_with("Physics") && name.ends_with("Joint");
+        let joints = self.data.iter().filter(|(_, spec)| matches!(spec.get("typeName"), Some(Value::Token(name)) if kind(name)));
+        let joints: Vec<Path> = joints.map(|(path, _)| path.clone()).collect();
+        for joint in joints {
+            for side in names::SIDES {
+                let known = |name: &str| self.data.spec(&joint.append_property(name).ok()?);
+                let is_on_ground = match known(side.body).and_then(|spec| spec.get("targetPaths")) {
+                    Some(Value::PathListOp(targets)) => {
+                        targets.explicit_items().is_empty() && targets.prepended_items().is_empty()
+                    }
+                    _ => true,
+                };
+                if !is_on_ground {
+                    continue;
+                }
+                let [x, y, z] = match known(side.at).and_then(|spec| spec.get("default")) {
+                    Some(Value::Vec3f(at)) => <[f32; 3]>::from(*at),
+                    _ => [0.0; 3],
+                };
+                let turn = match known(side.turn).and_then(|spec| spec.get("default")) {
+                    Some(Value::Quatf(turn)) => *turn,
+                    _ => Quatf::IDENTITY,
+                };
+                let half = std::f64::consts::FRAC_1_SQRT_2;
+                let turn = (quatd(half, -half, 0.0, 0.0) * Quatd::from(turn)).to_f32();
+                self.attribute(&joint, side.at, "point3f", Value::Vec3f(vec3f(x, z, -y)))?;
+                self.attribute(&joint, side.turn, "quatf", Value::Quatf(turn))?;
             }
         }
         Ok(())

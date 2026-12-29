@@ -1,0 +1,56 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+# Two balls under a plate, each with a stickiness of 5 N. One weighs 2 N and stays, and the other weighs 6 N and falls.
+
+def Xform "World"
+{
+    def Cube "Plate" (
+        prepend apiSchemas = ["PhysicsCollisionAPI"]
+    )
+    {
+        uniform token purpose = "guide"
+        double size = 1
+        double3 xformOp:translate = (0, 0, 5)
+        float3 xformOp:scale = (200, 100, 10)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Plane "Ground" (
+        prepend apiSchemas = ["PhysicsCollisionAPI"]
+    )
+    {
+        uniform token purpose = "guide"
+        uniform token axis = "Z"
+        double3 xformOp:translate = (0, 0, -300)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Sphere "Light" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsCollisionAPI", "PhysicsMassAPI"]
+    )
+    {
+        uniform token purpose = "guide"
+        float physics:mass = 0.2
+        float tau:body:stickiness = 5000
+        double radius = 10
+        double3 xformOp:translate = (-40, 0, -9.99)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Sphere "Heavy" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsCollisionAPI", "PhysicsMassAPI"]
+    )
+    {
+        uniform token purpose = "guide"
+        float physics:mass = 0.6
+        float tau:body:stickiness = 5000
+        double radius = 10
+        double3 xformOp:translate = (40, 0, -9.99)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+}

@@ -984,6 +984,8 @@ final class AppModel {
                 await document.settled()
                 await keep(document)
                 setAside(document)
+                // First, because from then on the list says how the project is.
+                relist(document.filed)
                 session.letGo(ofPlace: false)
                 await reload()
                 session.closing = nil

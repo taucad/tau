@@ -10,11 +10,11 @@ scripts/specs.sh quick
 
 ## What holds
 
-| Theorem                                 | In plain words                                                                       |
-| --------------------------------------- | ------------------------------------------------------------------------------------ |
-| `nearest_is_nearest`                    | Rounding is off by half a tick at most                                               |
-| `only_one_is_nearest`                   | No other whole number is that near                                                   |
-| `no_creeping`                           | What is shown, typed back as it stands and shown again, is the same, however often   |
+| Theorem                                  | In plain words                                                                       |
+| ---------------------------------------- | ------------------------------------------------------------------------------------ |
+| `nearest_is_nearest`                     | Rounding is off by half a tick at most                                               |
+| `only_one_is_nearest`                    | No other whole number is that near                                                   |
+| `no_creeping`                            | What is shown, typed back as it stands and shown again, is the same, however often   |
 | `own_unit_is_exact` and `whole_is_exact` | A number in the model's own unit, or one that comes out whole, is not changed at all |
 
 ## What it assumes

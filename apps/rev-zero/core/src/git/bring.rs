@@ -15,8 +15,12 @@ use tau_git_engine::{Kind, MemoryObjects, ObjectId, Objects, history};
 
 use super::HistoryError;
 use super::merge::{SetAside, Files, Leave, merge};
-use super::record::{Change, START, VersionAuthor, Versions, is_own};
+use super::record::{Change, START, State, VersionAuthor, Versions, is_own};
 use super::repository::write_new;
+use crate::engine::ProjectFile;
+use crate::protocol::common;
+use crate::shared::{read_manifest, write_manifest};
+use crate::version::MANIFEST;
 
 /// Goes before a clash in the message of the version that has it. The version it was set aside from is a parent.
 pub(super) const ASIDE: &str = "Set-aside: ";
@@ -29,6 +33,24 @@ pub enum Meeting {
     Take,
     /// Both changed. This is the version of both, which lacks only a signature.
     Merge { content: Vec<u8>, clashes: Vec<SetAside> },
+}
+
+/// A project as a repository elsewhere has it in one version.
+#[derive(Clone, Debug, uniffi::Record)]
+pub struct Found {
+    pub files: Vec<ProjectFile>,
+    /// The file the model starts in.
+    pub start: String,
+}
+
+/// What others changed in a repository elsewhere.
+#[derive(Clone, Debug, uniffi::Record)]
+pub struct Elsewhere {
+    /// The last version there that the project's own work contains.
+    pub before: Found,
+    pub now: Found,
+    /// What the project sent since, if that went to another branch. It may have been taken in from there.
+    pub sent: Option<Found>,
 }
 
 #[derive(Clone, Debug, uniffi::Record)]
@@ -53,34 +75,61 @@ impl Versions {
         if self.holds(cloud, head)? {
             return Ok(Meeting::Take);
         }
-        let base = self.shared(self.bases(head, cloud)?)?;
-        let theirs = self.files_of(cloud)?;
-        let (files, clashes) = if whole {
-            let paths: BTreeSet<&Vec<u8>> = base.keys().chain(state.files.keys()).collect();
-            let mine = paths.into_iter().filter(|path| state.files.get(*path) != base.get(*path) && state.files.get(*path) != theirs.get(*path));
-            (theirs.clone(), mine.map(|path| SetAside { path: String::from_utf8_lossy(path).into_owned(), value: None }).collect())
-        } else {
-            merge(&self.repository, &base, &theirs, &state.files, Leave::Cloud)?
+        self.both(&state, head, cloud, whole, author, now)
+    }
+
+    /// What this project and a repository elsewhere become together, whose history is not this one's. The version of both is
+    /// noted and written like any other. What the repository had and has goes into this history, so that a question about
+    /// it can be asked and answered as any other.
+    pub fn meet_elsewhere(&self, news: &Elsewhere, whole: bool, author: &VersionAuthor, now: u64) -> Result<Meeting, HistoryError> {
+        let mut state = self.state();
+        let head = self.catch_up(&mut state)?;
+        let mine = state.files.get(MANIFEST.as_bytes()).map(|side| self.repository.need_kind(&side.id, Kind::Blob)).transpose()?;
+        let manifest = mine.as_ref().and_then(|bytes| read_manifest(bytes.clone()));
+        let take = |found: &Found| -> Result<Files, HistoryError> {
+            let mut files = Files::new();
+            for file in &found.files {
+                let Some(bytes) = &file.bytes else { continue };
+                if !is_own(file.path.as_bytes()) {
+                    files.insert(file.path.clone().into_bytes(), Side { mode: Mode::File, id: self.repository.store(Kind::Blob, bytes)? });
+                }
+            }
+            // Rev0 describes every project, and the repository may not have it. It says the same then, but for where it starts.
+            let is_described = found.files.iter().any(|file| file.path == MANIFEST && file.bytes.clone().and_then(read_manifest).is_some());
+            if let Some(manifest) = manifest.as_ref().filter(|_| !is_described) {
+                let bytes = write_manifest(manifest.name.clone(), found.start.clone(), mine.clone());
+                files.insert(MANIFEST.into(), Side { mode: Mode::File, id: self.repository.store(Kind::Blob, &bytes)? });
+            }
+            Ok(files)
         };
-        let commit = self.repository.need_kind(&cloud, Kind::Commit)?;
-        let paths: BTreeSet<&Vec<u8>> = files.keys().chain(theirs.keys()).collect();
-        let edits: Vec<(Vec<u8>, Option<Side>)> =
-            paths.into_iter().filter(|path| files.get(*path) != theirs.get(*path)).map(|path| (path.clone(), files.get(path).copied())).collect();
-        let mut made = MemoryObjects::default();
-        made.insert(Kind::Tree, Vec::new());
-        let (tree, _) = edit(&self.repository, &mut made, Some(Commit::parse(&commit)?.tree), edits)?;
-        for (_, object) in made.iter() {
-            self.repository.store(object.kind, &object.data)?;
+        let (mut before, theirs) = (take(&news.before)?, take(&news.now)?);
+        if let Some(sent) = &news.sent {
+            let sent = take(sent)?;
+            let paths: BTreeSet<Vec<u8>> = before.keys().chain(sent.keys()).cloned().collect();
+            for path in paths {
+                match common(before.get(&path), sent.get(&path), theirs.get(&path)).copied() {
+                    Some(side) => drop(before.insert(path, side)),
+                    None => drop(before.remove(&path)),
+                }
+            }
         }
-        let mut message = String::from("Bring together what two devices changed\n");
-        for (at, clash) in clashes.iter().enumerate() {
-            message += if at == 0 { "\n" } else { "" };
-            message += &format!("{ASIDE}{}\n", json!([clash.path, clash.value]));
-        }
-        let person = Person { name: &author.name, mail: &author.mail, time: now, zone: author.zone };
-        // The cloud's line goes on, and this device's joins it.
-        let content = Draft { tree, parents: &[cloud, head], author: person, committer: person, message: &message }.write()?;
-        Ok(Meeting::Merge { content, clashes })
+        let person = Person { name: "GitHub", mail: "noreply@github.com", time: now, zone: 0 };
+        let keep = |tree: ObjectId, parents: &[ObjectId], message: &str| -> Result<ObjectId, HistoryError> {
+            self.repository.store(Kind::Commit, &Draft { tree, parents, author: person, committer: person, message }.write()?)
+        };
+        let start = self.repository.store(Kind::Commit, &START.write()?)?;
+        let before = keep(self.tree(&before)?, &[start], "What the repository had\n")?;
+        let theirs = keep(self.tree(&theirs)?, &[before], "What the repository has now\n")?;
+        // Nothing in it is new. It says that the project began from there.
+        let tree = Commit::parse(&self.repository.need_kind(&head, Kind::Commit)?)?.tree;
+        let mine = keep(tree, &[head, before], "Begin from what the repository had\n")?;
+        let meeting = self.both(&state, mine, theirs, whole, author, now)?;
+        // It was brought in before, and the app ended before it wrote that down.
+        let is_known = match &meeting {
+            Meeting::Merge { content, clashes } => clashes.is_empty() && Commit::parse(content)?.tree == tree,
+            _ => false,
+        };
+        Ok(if is_known { Meeting::Nothing } else { meeting })
     }
 
     /// Note what the files become next: the version of both, or without one the cloud's newest.
@@ -149,6 +198,48 @@ impl Versions {
 }
 
 impl Versions {
+    /// The version of both. `mine` has the files that `state` says.
+    fn both(&self, state: &State, mine: ObjectId, cloud: ObjectId, whole: bool, author: &VersionAuthor, now: u64) -> Result<Meeting, HistoryError> {
+        let base = self.shared(self.bases(mine, cloud)?)?;
+        let theirs = self.files_of(cloud)?;
+        let (files, clashes) = if whole {
+            let paths: BTreeSet<&Vec<u8>> = base.keys().chain(state.files.keys()).collect();
+            let mine = paths.into_iter().filter(|path| state.files.get(*path) != base.get(*path) && state.files.get(*path) != theirs.get(*path));
+            (theirs.clone(), mine.map(|path| SetAside { path: String::from_utf8_lossy(path).into_owned(), value: None }).collect())
+        } else {
+            merge(&self.repository, &base, &theirs, &state.files, Leave::Cloud)?
+        };
+        let commit = self.repository.need_kind(&cloud, Kind::Commit)?;
+        let paths: BTreeSet<&Vec<u8>> = files.keys().chain(theirs.keys()).collect();
+        let edits: Vec<(Vec<u8>, Option<Side>)> =
+            paths.into_iter().filter(|path| files.get(*path) != theirs.get(*path)).map(|path| (path.clone(), files.get(path).copied())).collect();
+        let tree = self.edited(Commit::parse(&commit)?.tree, edits)?;
+        let mut message = String::from("Bring together what two devices changed\n");
+        for (at, clash) in clashes.iter().enumerate() {
+            message += if at == 0 { "\n" } else { "" };
+            message += &format!("{ASIDE}{}\n", json!([clash.path, clash.value]));
+        }
+        let person = Person { name: &author.name, mail: &author.mail, time: now, zone: author.zone };
+        // The cloud's line goes on, and this device's joins it.
+        let content = Draft { tree, parents: &[cloud, mine], author: person, committer: person, message: &message }.write()?;
+        Ok(Meeting::Merge { content, clashes })
+    }
+
+    /// The folder with these files and no others.
+    fn tree(&self, files: &Files) -> Result<ObjectId, HistoryError> {
+        self.edited(START.tree, files.iter().map(|(path, side)| (path.clone(), Some(*side))).collect())
+    }
+
+    fn edited(&self, tree: ObjectId, edits: Vec<(Vec<u8>, Option<Side>)>) -> Result<ObjectId, HistoryError> {
+        let mut made = MemoryObjects::default();
+        made.insert(Kind::Tree, Vec::new());
+        let (tree, _) = edit(&self.repository, &mut made, Some(tree), edits)?;
+        for (_, object) in made.iter() {
+            self.repository.store(object.kind, &object.data)?;
+        }
+        Ok(tree)
+    }
+
     /// Whether everything in the older version is in the newer one's history. That is so of the empty start: a project
     /// that was not made in Rev0 begins with something else, and a device that opens it has nothing of its own yet.
     fn holds(&self, newer: ObjectId, older: ObjectId) -> Result<bool, HistoryError> {

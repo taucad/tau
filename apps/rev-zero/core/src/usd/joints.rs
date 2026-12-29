@@ -20,10 +20,8 @@ use super::failed;
 use crate::engine::EngineError;
 
 /// Degrees for a joint that turns, the assembly's unit of length for one that slides.
-pub(super) const POSITION: &str = "tau:joint:position";
-const FOLLOWS: &str = "tau:joint:follows";
-/// How far this joint goes for each step of the one it follows.
-const RATIO: &str = "tau:joint:ratio";
+pub(super) use crate::world::names::POSITION;
+use crate::world::names::{CLOSES_LOOP, FOLLOWS, RATIO};
 
 #[derive(Clone, Copy, PartialEq)]
 enum Kind {
@@ -98,12 +96,18 @@ pub(super) fn list(stage: &Stage) -> Result<(Vec<Joint>, Vec<String>), EngineErr
             Some("PhysicsRevoluteJoint") => Kind::Turns,
             Some("PhysicsPrismaticJoint") => Kind::Slides,
             Some("PhysicsFixedJoint") => Kind::Holds,
-            Some("PhysicsSphericalJoint" | "PhysicsDistanceJoint" | "PhysicsJoint") => {
-                problems.push(format!("{}: only revolute, prismatic and fixed joints move parts here", prim.path()));
+            // These have no position to set. They hold once the model is tried (`world`).
+            Some("PhysicsSphericalJoint" | "PhysicsDistanceJoint") => continue,
+            Some("PhysicsJoint") => {
+                problems.push(format!("{}: only joints of a kind move parts here, such as revolute ones", prim.path()));
                 continue;
             }
             _ => continue,
         };
+        // The joint that closes a loop follows from the others, which only a solver works out.
+        if matches!(prim.attribute(CLOSES_LOOP).get::<Value>().map_err(failed)?, Some(Value::Bool(true))) {
+            continue;
+        }
         let path = prim.path().clone();
         let mut wrong = |problem: &str| problems.push(format!("{path}: {problem}"));
         let carrier = target(&prim, "physics:body0")?;

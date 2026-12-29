@@ -33,9 +33,10 @@ pub const PERSON_FREE: u32 = 36;
 /// the rest is room for the finger at the side away from it.
 pub const SESSIONS_NEAR: u32 = 36;
 pub const SESSIONS_FAR: u32 = 8;
-/// One line of such a name is this high. Several names on one arc belong together like the parts of one message.
+/// One line of such a name is this high. Several names on one arc are read as one list, so they stand closer than the parts
+/// of a message.
 pub const SESSIONS_WORDS: u32 = 20;
-pub const SESSIONS_BETWEEN: u32 = WITHIN;
+pub const SESSIONS_BETWEEN: u32 = WITHIN / 2;
 /// A quiet line is as high as a finger needs, and its small words leave this much of it empty above and below them.
 pub const LINE_AIR: u32 = 12;
 /// The arc at the bubble to those words, from the side of the bubble: an even quarter of a round, a little wider than high.
@@ -46,6 +47,8 @@ pub const ARC_WORDS: u32 = 32;
 pub const ARC_FREE: u32 = 5;
 /// It ends at the middle of the words.
 pub const ARC_HEIGHT: u32 = SESSIONS_NEAR / 2 - ARC_FREE;
+/// The same for each further name on it.
+pub const ARM_HEIGHT: u32 = 12;
 
 /// The card to write in, and a card of the conversation.
 pub const CARD_RADIUS: u32 = 26;
@@ -98,12 +101,13 @@ const _: () = assert!(ARC_FREE >= 4 && ARC_FREE < SESSIONS_NEAR / 2);
 // It is wider than high, and by so little that it looks round.
 const _: () = assert!(ARC_HEIGHT <= ARC_END - ARC_START && ARC_END - ARC_START <= ARC_HEIGHT + 2);
 const _: () = assert!(SESSIONS_NEAR + SESSIONS_FAR >= TARGET);
-// Names on one arc stand closer than a finger likes, but no closer than the 28 that Apple allows, and as wide as the
+// Names on one arc stand closer than a finger likes, but no closer than the 24 that WCAG 2.2 asks for, and as wide as the
 // conversation. The first one still stands further from the bubble than from the next name, or as far.
-const _: () = assert!(SESSIONS_WORDS + SESSIONS_BETWEEN >= 28 && SESSIONS_BETWEEN % 2 == 0);
+const _: () = assert!(SESSIONS_WORDS + SESSIONS_BETWEEN >= 24 && SESSIONS_BETWEEN % 2 == 0);
 const _: () = assert!((SESSIONS_NEAR - SESSIONS_WORDS) % 2 == 0 && (SESSIONS_NEAR - SESSIONS_WORDS) / 2 >= SESSIONS_BETWEEN);
-// The round part of an arm begins below the name before it.
-const _: () = assert!(ARC_HEIGHT <= (SESSIONS_WORDS + SESSIONS_BETWEEN) / 2);
+// The round part of the next arm begins where its row does, or lower, and it looks as round as the first one.
+const _: () = assert!(ARM_HEIGHT <= (SESSIONS_WORDS + SESSIONS_BETWEEN) / 2);
+const _: () = assert!(ARM_HEIGHT <= ARC_END - ARC_START && ARC_END - ARC_START <= ARM_HEIGHT + 2);
 // One line of footnote is 18 high.
 const _: () = assert!(LINE_AIR * 2 + 18 <= TARGET);
 // A message of one line has round ends, and no larger corners than it is high.
@@ -281,6 +285,8 @@ pub struct Spacing {
     pub arc_end: f64,
     pub arc_words: f64,
     pub arc_free: f64,
+    pub arc_height: f64,
+    pub arm_height: f64,
     pub card_radius: f64,
     pub card_side: f64,
     pub option_inset: f64,
@@ -320,6 +326,8 @@ pub fn spacing() -> Spacing {
         arc_end: ARC_END.into(),
         arc_words: ARC_WORDS.into(),
         arc_free: ARC_FREE.into(),
+        arc_height: ARC_HEIGHT.into(),
+        arm_height: ARM_HEIGHT.into(),
         card_radius: CARD_RADIUS.into(),
         card_side: CARD_SIDE.into(),
         option_inset: OPTION_INSET.into(),

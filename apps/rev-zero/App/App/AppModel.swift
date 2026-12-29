@@ -636,6 +636,23 @@ final class AppModel {
         TauPlace(project: TauPlace.id(of: project), name: project.name, cloud: TauCloud(account: account))
     }
 
+    /// Bring what others changed on GitHub into a project, open or not. Returns whether the person is asked about something.
+    func bring(_ news: Elsewhere, into id: UUID) async throws -> Bool {
+        await saved(id)
+        if let document = session(of: id)?.document {
+            let asks = try await document.keeper.bring(news)
+            await document.saveNow()
+            return asks
+        }
+        let keeper = VersionKeeper(of: id, in: store)
+        (keeper.author, keeper.signer) = ({ [account] in VersionAuthor(account) }, { [weak self] in self?.signer() ?? VersionSigner() })
+        keeper.works = { [weak self] project, files in await self?.tryOut(project, files) != nil }
+        defer { keeper.stop() }
+        let asks = try await keeper.bring(news)
+        await reload()
+        return asks
+    }
+
     /// Somebody signed in or out, or changed their mind about it.
     func syncAll() async {
         // Versions have the account's name in them, which older versions of the app did not keep.
@@ -971,6 +988,8 @@ final class AppModel {
                 await document.settled()
                 await keep(document)
                 setAside(document)
+                // First, because from then on the list says how the project is.
+                relist(document.filed)
                 session.letGo(ofPlace: false)
                 await reload()
                 session.closing = nil
@@ -1310,7 +1329,7 @@ final class AppModel {
             lines.append("The person has the project “\(document.project.name)” open and sees \(view).")
             if let session = self.session { lines.append("The \((agent.team?.word ?? .session).one) “\(session.title)” is open beside it.") }
             if let idea = document.idea { lines.append("This is an idea of theirs, “\(idea)”, beside the main model. What you change is changed in the idea alone.") }
-            if isInRoom { lines.append("The model stands in their room, seen through the camera.\(flags.contains(.debugging) ? " A slider over the picture sets how bright it is lit, which only they can move." : "")") }
+            if isInRoom { lines.append("The model stands in their room, seen through the camera.\(flags.contains(.debugging) ? " “Adjust brightness” in the menu at the top opens a slider for the light on it, which only they can move." : "")") }
             if !showsLines { lines.append("They have turned the lines on its edges off.") }
             if !showsGrid { lines.append("They have turned the grid under it off.") }
             lines.append(document.summary(withSource: !isLeading))

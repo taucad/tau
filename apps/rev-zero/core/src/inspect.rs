@@ -12,6 +12,7 @@ use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::ops::Range;
 
+use crate::printing;
 use crate::protocol::Verdict;
 use crate::source::{Parameter, ParameterControl, ParameterOverride};
 
@@ -62,6 +63,8 @@ pub struct Inspection {
     pub bodies: u32,
     /// Of all bodies, without sealed hollows, in cubic millimetres. `None` when it was not measured.
     pub volume: Option<f64>,
+    /// What would go wrong on a 3D printer, for a model that is meant for one. No verdict counts it.
+    pub printing: Vec<String>,
     /// The measurements, one a line.
     pub summary: String,
 }
@@ -145,7 +148,7 @@ impl Inspection {
             Verdict::Unchecked | Verdict::Sound => 2,
         });
         let verdict = findings.first().map_or(Verdict::Sound, |f| f.weight);
-        Self { verdict, findings, parts, bodies, volume: None, summary }
+        Self { verdict, findings, parts, bodies, volume: None, printing: Vec::new(), summary }
     }
 }
 
@@ -173,6 +176,18 @@ fn find(parent: &mut [u32], mut index: u32) -> u32 {
         index = parent[index as usize];
     }
     index
+}
+
+impl Body {
+    pub fn min(&self, axis: usize) -> f64 {
+        self.min[axis]
+    }
+
+    /// The box around it seen from above, in square millimetres.
+    pub fn foot(&self) -> f64 {
+        let [x, y, _] = size(self.min, self.max);
+        x * y
+    }
 }
 
 /// The connected pieces of a welded mesh, and the piece each vertex belongs to.
@@ -419,6 +434,15 @@ pub(crate) fn inspect(measured: Measured, expected: Option<&Expectation>) -> Ins
             bodies[id].parts.push(index);
         }
     }
+    let names = |body: &Body| {
+        let mut names: Vec<&str> = body.parts.iter().map(|i| inspected[*i].name.as_str()).collect();
+        let more = names.len().saturating_sub(6);
+        names.truncate(6);
+        let list = if names.is_empty() { "a loose piece".to_owned() } else { names.join(" + ") };
+        if more > 0 { format!("{list} and {more} more") } else { list }
+    };
+    let printing = printing::troubles(&mesh, &owner, &bodies);
+    let printing: Vec<String> = printing.into_iter().map(|(body, text)| format!("{} {text}", names(&bodies[body]))).collect();
     let (mut solids, hollows): (Vec<Body>, Vec<Body>) = bodies.into_iter().partition(|b| b.volume > 0.0);
     if solids.is_empty() && !measured.is_flat {
         note(
@@ -429,13 +453,6 @@ pub(crate) fn inspect(measured: Measured, expected: Option<&Expectation>) -> Ins
         return Inspection::new(findings, inspected, 0, String::new());
     }
     solids.sort_by(|a, b| b.volume.total_cmp(&a.volume).then(a.min[0].total_cmp(&b.min[0])));
-    let names = |body: &Body| {
-        let mut names: Vec<&str> = body.parts.iter().map(|i| inspected[*i].name.as_str()).collect();
-        let more = names.len().saturating_sub(6);
-        names.truncate(6);
-        let list = if names.is_empty() { "a loose piece".to_owned() } else { names.join(" + ") };
-        if more > 0 { format!("{list} and {more} more") } else { list }
-    };
 
     let mut min = mesh.verts.first().copied().unwrap_or_default();
     let mut max = min;
@@ -568,7 +585,7 @@ pub(crate) fn inspect(measured: Measured, expected: Option<&Expectation>) -> Ins
     let count = solids.len() as u32;
     // A hollow is wound inwards, so its volume is negative.
     let volume = solids.iter().chain(&hollows).map(|body| body.volume).sum();
-    Inspection { volume: Some(volume), ..Inspection::new(findings, inspected, count, rows.join("\n")) }
+    Inspection { volume: Some(volume), printing, ..Inspection::new(findings, inspected, count, rows.join("\n")) }
 }
 
 /// Four parts called `leg` become `leg 1` to `leg 4`.

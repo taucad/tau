@@ -30,10 +30,11 @@ pub struct Mjcf {
 const SWING: f64 = 0.3;
 /// How much of what a contact is off by the solver puts right, at a millimetre and more.
 const HARD: f64 = 0.99;
-/// The same for the end of a joint or a tendon. With less, a light part that is pressed against its end goes past it.
-const RIGID: f64 = 0.9999;
 /// The same where two things only just touch. Were that as hard, a box that bounces would rock from corner to corner for ever.
 const YIELDING: f64 = 0.5;
+/// How much of what pushes against a limit it takes up. By MuJoCo's own value a light part goes far past its limit: a jaw of
+/// a clothes peg that its spring presses shut went 1.4 degrees too far.
+const RIGID: f64 = 0.9999;
 /// How many steps the solver takes to put right what a limit or a tie is off by. Two is the least it can.
 const STEPS_TO_SETTLE: f64 = 4.0;
 /// Half the distance between the two points that make a hinge of a tie, in metres.
@@ -239,10 +240,11 @@ impl Writer<'_> {
         self.line(1, "<default>");
         self.line(2, &format!("<geom solimp=\"{YIELDING} {HARD} 0.001\"/>"));
         // Dry friction holds as hard as a contact. By its own values a joint at rest would creep.
+        let stop = format!("solreflimit=\"{settle} 1\" solimplimit=\"{RIGID} {RIGID} 0.001\"");
         let grip = format!("solreffriction=\"{settle} 1\" solimpfriction=\"{HARD} {HARD} 0.001\"");
-        self.line(2, &format!("<joint solreflimit=\"{settle} 1\" solimplimit=\"{RIGID} {RIGID} 0.001\" {grip}/>"));
+        self.line(2, &format!("<joint {stop} {grip}/>"));
         self.line(2, &format!("<equality solref=\"{settle} 1\"/>"));
-        self.line(2, &format!("<tendon solreflimit=\"{settle} 1\" solimplimit=\"{RIGID} {RIGID} 0.001\" {grip}/>"));
+        self.line(2, &format!("<tendon {stop} {grip}/>"));
         // What stands on it says how it slides and bounces, as if the floor were of the same material.
         self.line(2, "<default class=\"floor\"><geom type=\"plane\" size=\"0 0 1\" priority=\"-1\"/></default>");
         // Tendons run over it, and nothing touches it.

@@ -42,6 +42,8 @@ pub struct Part {
     pub name: [u8; 16],
     /// Red, green, blue and opacity as the screen shows them, from 0 to 1.
     pub color: Option<[f64; 4]>,
+    /// How metallic and how rough it is, from 0 to 1.
+    pub finish: Option<[f64; 2]>,
     /// What the model calls it. Empty when it does not.
     pub title: String,
     /// The shape it is a copy of.
@@ -63,6 +65,7 @@ pub struct Piece {
 pub struct Model {
     pub parts: Vec<Part>,
     pub echoes: Vec<String>,
+    flat: String,
 }
 
 /// A model's modules, ready to run.
@@ -173,9 +176,19 @@ impl Default for Engine {
 impl Engine {
     /// `values` is a JSON object that replaces the model's own default values.
     pub fn run(&self, program: &Program, values: &str, stop: Asked<'_>) -> Result<Model, Error> {
+        self.start(program, values, false, stop)
+    }
+
+    /// The flat patterns of the model's sheet metal as a DXF file, in millimetres: what is cut, and each bend on a layer
+    /// of its own.
+    pub fn flat(&self, program: &Program, values: &str, stop: Asked<'_>) -> Result<String, Error> {
+        self.start(program, values, true, stop).map(|model| model.flat)
+    }
+
+    fn start(&self, program: &Program, values: &str, flat: bool, stop: Asked<'_>) -> Result<Model, Error> {
         // Every function of Replicad that writes text has the word in its name.
         let writes = program.modules.values().any(|it| it.code.contains("text") || it.code.contains("Text"));
-        self.0.run(program, values, if writes { FONT } else { "" }, stop)
+        self.0.run(program, values, if writes { FONT } else { "" }, flat, stop)
     }
 
     /// Runs a study ([`Program::study`]). `asked` is JSON: what its measures should look at, or `null` for the study

@@ -1,0 +1,7 @@
+{
+  "lean": {
+    "modules": ["Geo", "Space", "Claims", "Rules", "Carry", "Cases"],
+    "axioms": ["propext", "Quot.sound", "Classical.choice"],
+    "oracle": ""
+  }
+}

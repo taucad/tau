@@ -47,6 +47,15 @@ jobs:
           set -o pipefail
           xcodebuild build -project RevZero.xcodeproj -scheme RevZeroMac -configuration Debug \
             -destination 'generic/platform=macOS' -derivedDataPath build/derived \
-            ARCHS=arm64 CODE_SIGNING_ALLOWED=NO -clonedSourcePackagesDirPath build/packages \
+            ARCHS=arm64 CODE_SIGN_IDENTITY=- -clonedSourcePackagesDirPath build/packages \
             COMPILATION_CACHE_ENABLE_CACHING=YES COMPILATION_CACHE_CAS_PATH="$PWD/build/compiled" OTHER_SWIFT_FLAGS='-continue-building-after-errors' > build.log 2>&1 \
             || { grep -E "(error|warning):" build.log | sed "s#$PWD/##" | sort -u | head -200; tail -20 build.log; exit 1; }
+      - run: scripts/photograph-mac.sh build/derived/Build/Products/Debug/Rev0.app photographs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: mac
+          path: |
+            apps/rev-zero/photographs
+            apps/rev-zero/build.log
+          if-no-files-found: ignore

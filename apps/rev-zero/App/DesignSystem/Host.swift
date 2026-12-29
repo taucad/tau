@@ -8,6 +8,15 @@ import AppKit
 /// What the app asks of the system it runs on, where a phone and a Mac have different words for it. Everything else calls
 /// this, so no screen has to know which of the two it is on.
 enum Host {
+    /// What a menu lifts from the page when it opens. A Mac opens it beside the pointer and lifts nothing.
+    static var menuShape: ContentShapeKinds {
+        #if os(iOS)
+        .contextMenuPreview
+        #else
+        .interaction
+        #endif
+    }
+
     /// The app may use the graphics processor and is seen.
     static var isActive: Bool {
         #if os(iOS)

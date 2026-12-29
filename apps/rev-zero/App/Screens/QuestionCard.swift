@@ -67,7 +67,7 @@ struct QuestionCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.card, in: .rect(cornerRadius: Theme.talk.cardRadius))
         .overlay { RoundedRectangle(cornerRadius: Theme.talk.cardRadius).strokeBorder(Theme.line) }
-        .contentShape(.contextMenuPreview, .rect(cornerRadius: Theme.talk.cardRadius))
+        .contentShape(Host.menuShape, .rect(cornerRadius: Theme.talk.cardRadius))
         .contextMenu { menu(shown, session) } // NATIVE
         .sensoryFeedback(.selection, trigger: question?.answer) // NATIVE
         .animation(Theme.quick, value: question?.state)

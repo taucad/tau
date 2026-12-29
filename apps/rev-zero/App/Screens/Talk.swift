@@ -210,7 +210,7 @@ extension View {
             .background(colour)
             // A wide table goes to the very edge.
             .clipShape(.rect(cornerRadius: Theme.talk.bubbleRadius))
-            .contentShape([.interaction, .contextMenuPreview], .rect(cornerRadius: Theme.talk.bubbleRadius))
+            .contentShape([.interaction, Host.menuShape], .rect(cornerRadius: Theme.talk.bubbleRadius))
     }
 
     func placed(isPersons: Bool = false) -> some View {

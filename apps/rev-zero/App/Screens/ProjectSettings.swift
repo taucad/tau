@@ -1,4 +1,5 @@
 import PhotosUI
+import RevZeroCore
 import SwiftUI
 
 /// The settings of one project, open or not: what it is, what the assistant should know, and what it has used.
@@ -74,7 +75,7 @@ private struct EndOfUsage: ViewModifier {
                 guard Demo.view == "threads-usage-list", let last = sessions?.rows.last else { return }
                 // The rows are there only after they are laid out.
                 try? await Task.sleep(for: .milliseconds(500))
-                page.scrollTo(last.id, anchor: .top)
+                page.scrollTo(last.who, anchor: .top)
             }
         }
     }
@@ -285,6 +286,14 @@ private struct ProjectSetup: View {
             .sheet(isPresented: $picksModel) { ModelChooser(project: project.id) { picksModel = false }.environment(app) } // NATIVE
         } footer: {
             Text(answers)
+        }
+        Section {
+            Picker("Design for", selection: Binding(get: { project.design }, set: { app.choose($0, for: project.id) })) {
+                Text("As in the settings (\(app.usualDesign.title))").tag(DesignGoal?.none)
+                ForEach(DesignGoal.allCases) { Text($0.title).tag(DesignGoal?.some($0)) }
+            }
+        } footer: {
+            Text("\((project.design ?? app.usualDesign).detail). It counts from your next request on.")
         }
         Section {
             Picker("Team", selection: Binding(get: { project.team }, set: { team in Task { await app.note(project.id) { $0.team = team } } })) {

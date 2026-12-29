@@ -1,3 +1,4 @@
+import RevZeroCore
 import SwiftUI
 
 /// What one project has used: its totals, its tokens by kind, and who used them.
@@ -14,7 +15,7 @@ struct ProjectUseSections: View {
 
     private struct Kind: Identifiable {
         let name: String
-        let tokens: Int
+        let tokens: UInt64
         let color: Color
         var id: String { name }
     }
@@ -24,25 +25,25 @@ struct ProjectUseSections: View {
         Section {
             if let sessions {
                 row(word.titles, sessions.count.formatted())
-                row("Total tokens", TokenUse.words(use.tokens.total))
-                if let hit = use.tokens.hit { row("Cache hit", TokenUse.share(hit)) }
+                row("Total tokens", Self.words(total))
+                if let hit = cacheHit(tokens: use.tokens) { row("Cache hit", Self.share(hit)) }
             } else if isCounting {
                 LabeledContent("Total tokens") { ProgressView().accessibilityLabel("Adding up") }
             }
-            row("Credits used", use.credits.map(Usage.words) ?? "Tau cannot say just now")
+            row("Credits used", use.credits.map(Text.credits) ?? "Tau cannot say just now")
         } footer: {
             // Without a session there is no list below to say it under.
             if sessions?.count == 0 { Text(note(word)) }
         }
-        if let sessions, use.tokens.total > 0 {
+        if let sessions, total > 0 {
             Section("Breakdown") { breakdown }
             if sessions.count > 0 {
                 Section {
-                    ForEach(sessions.rows) { row in
+                    ForEach(sessions.rows, id: \.who) { row in
                         LabeledContent {
                             HStack(spacing: 0) {
-                                Text(TokenUse.words(row.tokens))
-                                Text(TokenUse.share(Double(row.tokens) / Double(use.tokens.total))).frame(minWidth: shareWidth, alignment: .trailing)
+                                Text(Self.words(row.tokens))
+                                Text(Self.share(Double(row.tokens) / Double(total))).frame(minWidth: shareWidth, alignment: .trailing)
                             }
                             .monospacedDigit()
                         } label: {
@@ -58,6 +59,13 @@ struct ProjectUseSections: View {
             }
         }
     }
+
+    private var total: UInt64 { tokensTotal(tokens: use.tokens) }
+
+    /// "190.7M"
+    private static func words(_ tokens: UInt64) -> String { tokens.formatted(.number.notation(.compactName).precision(.fractionLength(0...1))) }
+    /// "77%"
+    private static func share(_ part: Double) -> String { part.formatted(.percent.precision(.fractionLength(0))) }
 
     private func row(_ title: String, _ value: String) -> some View {
         LabeledContent(title) { Text(value).monospacedDigit() }
@@ -77,7 +85,7 @@ struct ProjectUseSections: View {
             GeometryReader { room in
                 HStack(spacing: 0) {
                     ForEach(kinds) { kind in
-                        kind.color.frame(width: room.size.width * CGFloat(kind.tokens) / CGFloat(max(1, use.tokens.total)))
+                        kind.color.frame(width: room.size.width * CGFloat(kind.tokens) / CGFloat(max(1, total)))
                     }
                 }
             }
@@ -86,7 +94,7 @@ struct ProjectUseSections: View {
             .accessibilityHidden(true)
             ForEach(kinds) { kind in
                 LabeledContent {
-                    Text(TokenUse.words(kind.tokens)).monospacedDigit()
+                    Text(Self.words(kind.tokens)).monospacedDigit()
                 } label: {
                     HStack(spacing: 6) {
                         Circle().fill(kind.color).frame(width: dot, height: dot).accessibilityHidden(true)
@@ -99,7 +107,7 @@ struct ProjectUseSections: View {
         .padding(.vertical, 6)
     }
 
-    private func name(of who: UseBySession.Who, _ word: TeamWord) -> String {
+    private func name(of who: UseWho, _ word: TeamWord) -> String {
         switch who {
         case .main: "Main conversation"
         case .session(_, let title): title.isEmpty ? word.title : title
@@ -111,7 +119,7 @@ struct ProjectUseSections: View {
     /// What the numbers leave out.
     private func note(_ word: TeamWord) -> String {
         var words: [String] = []
-        if let sessions, sessions.count > 0, use.untold.total > 0 { words.append("Rev0 did not always count by \(word.one). What came before that is one row.") }
+        if let sessions, sessions.count > 0, tokensTotal(tokens: use.untold) > 0 { words.append("Rev0 did not always count by \(word.one). What came before that is one row.") }
         if use.uncounted > 0 { words.append("Tau has no token count for \(use.uncounted == 1 ? "1 request" : "\(use.uncounted.formatted()) requests").") }
         words.append("A request that starts a new project is counted for the account only, until the project is there.")
         return words.joined(separator: " ")

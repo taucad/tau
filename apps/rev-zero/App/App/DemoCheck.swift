@@ -1,4 +1,6 @@
 #if DEBUG
+import MachO
+import Metal
 import RevZeroCore
 import UIKit
 import simd
@@ -9,6 +11,7 @@ enum DemoCheck {
     static func run(_ view: String, in app: AppModel) async throws {
         let example: CheckedExample = view == "analysis-heat" ? .sink : view == "analysis-flow" ? .post : .bracket
         CheckDesk.makeSource = { example }
+        _ = started // PROBE
         try await app.create(named: example.name)
         guard let document = app.document else { throw AppError.noExample }
         _ = await document.write(["main.scad": example.source], start: "main.scad")?.value
@@ -18,6 +21,9 @@ enum DemoCheck {
         try await Task.sleep(for: .seconds(1))
         guard let canvas = DemoTrial.canvas() else { throw AppError.noExample }
         let desk = document.check
+        if view == "analysis-offered" { // PROBE
+            for _ in 0..<30 { try await Task.sleep(for: .seconds(3)); probe() }
+        }
         if view == "analysis-offered" { return print("demo ready: \(view)") } // lint: allow read by CI
         try await shows(desk)
         print("analysis: \(desk.field?.name ?? "nothing"), \(desk.paint?.legend.bands ?? 0) bands, bending \(desk.paint?.enlarged ?? 0) times") // lint: allow read by CI
@@ -48,6 +54,21 @@ enum DemoCheck {
         // The camera is on its way to a cut.
         try await Task.sleep(for: .seconds(1))
         print("demo ready: \(view)") // lint: allow read by CI
+    }
+
+    // PROBE
+    private static let started = Date.now
+    private static func probe() {
+        var info = task_vm_info_data_t()
+        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size)
+        _ = withUnsafeMutablePointer(to: &info) { pointer in
+            pointer.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count) }
+        }
+        var heap = malloc_statistics_t()
+        malloc_zone_statistics(nil, &heap)
+        func mb(_ bytes: some BinaryInteger) -> String { String(format: "%.1f", Double(bytes) / 1_048_576) }
+        let device = MTLCreateSystemDefaultDevice()
+        print("probe: \(Int(-started.timeIntervalSinceNow)) s, all \(mb(info.phys_footprint)), internal \(mb(info.internal)), compressed \(mb(info.compressed)), reusable \(mb(info.reusable)), external \(mb(info.external)), nonvolatile \(mb(info.ledger_purgeable_nonvolatile)), graphics \(mb(info.ledger_tag_graphics_footprint)), media \(mb(info.ledger_tag_media_footprint)), neural \(mb(info.ledger_tag_neural_footprint)), heap used \(mb(heap.size_in_use)) of \(mb(heap.size_allocated)), metal \(mb(device?.currentAllocatedSize ?? 0)), images \(_dyld_image_count())") // lint: allow read by CI
     }
 
     private static func shows(_ desk: CheckDesk) async throws {
@@ -81,6 +102,7 @@ enum DemoCheck {
             try await shows(desk)
             try await Task.sleep(for: .milliseconds(300))
             after.append(Footprint.read()?.now ?? 0)
+            probe()
         }
         // What a check leaves behind grows from each stretch to the next. The system adds 5 to 8 MB once in a while, and that
         // comes once.

@@ -82,6 +82,7 @@ take() {
     sleep 0.5
   done
   ready=$((SECONDS - began))
+  grep '^probe: ' "$log" || true # PROBE
   sleep 2
   xcrun simctl io "$device" screenshot "$out/$prefix$view-$look.png" > /dev/null || return 2
   echo "$prefix$view ($look): ready after $ready s, photographed after $((SECONDS - began)) s"
@@ -119,7 +120,7 @@ views() {
   for view in "$@"; do
     ((place++ % shares == share - 1)) || continue
     # Twenty checks one after the other take a slow Mac a while.
-    [[ "$view" == analysis-again ]] && patience=480 || patience=240
+    [[ "$view" == analysis-again || "$view" == analysis-offered ]] && patience=480 || patience=240
     shoot "$view" "$look" "$patience" || failed=1
     # What was seen on the way from the list to the viewer.
     if [[ "$view" == list-tapped ]]; then

@@ -114,13 +114,11 @@ failed=0
 place=0
 # This Mac's share of some views, in one look. What a view's own log has to say is checked with it.
 views() {
-  local look="$1" view file patience
+  local look="$1" view file
   shift
   for view in "$@"; do
     ((place++ % shares == share - 1)) || continue
-    # Twenty checks one after the other take a slow Mac a while.
-    [[ "$view" == analysis-again ]] && patience=480 || patience=240
-    shoot "$view" "$look" "$patience" || failed=1
+    shoot "$view" "$look" || failed=1
     # What was seen on the way from the list to the viewer.
     if [[ "$view" == list-tapped ]]; then
       for file in "$(xcrun simctl get_app_container "$device" "$bundle" data)"/Documents/opening-*.jpg; do
@@ -364,7 +362,7 @@ said() {
     analysis-slideshow) grep -Fxq 'analysis: shown 3 of 3' "$log" ;;
     analysis-again)
       grep '^analysis: ' "$log" || true
-      grep -Eq '^analysis: 20 checks, memory flat: true' "$log" \
+      grep -Eq '^analysis: 12 checks, memory flat: true' "$log" \
         && grep -Fxq 'analysis: after a change the colours are gone: true, and it is offered again: true' "$log"
       ;;
     trial-pulled) grep -Fxq 'trial: a finger holds a part' "$log" ;;

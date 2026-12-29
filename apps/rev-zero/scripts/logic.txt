@@ -1,5 +1,4 @@
 # Swift files that still decide something, each to be moved into the core (D300). This list only gets shorter.
-# Made-up projects and answers for the photographs. They stay.
 App/Agent/Activity.swift
 App/Agent/AgentSession.swift
 App/Agent/Choices.swift
@@ -22,12 +21,6 @@ App/Agent/ThreadState.swift
 App/Agent/Topology.swift
 App/Agent/Traffic.swift
 App/Agent/WorkLog.swift
-App/App/DemoBefore.swift
-App/App/DemoTeam.swift
-App/App/DemoTogether.swift
-App/App/DemoVersions.swift
-App/App/DemoWords.swift
-App/App/DemoZip.swift
 App/Git/GitHubKeys.swift
 App/Git/GitHubProjects.swift
 App/Git/GitHubVersion.swift
@@ -50,3 +43,10 @@ App/Trial/TrialDesk.swift
 App/Trial/TrialSource.swift
 App/Viewer/Camera.swift
 App/Viewer/Grasp.swift
+# Made-up projects and answers for the photographs. They stay.
+App/App/DemoBefore.swift
+App/App/DemoTeam.swift
+App/App/DemoTogether.swift
+App/App/DemoVersions.swift
+App/App/DemoWords.swift
+App/App/DemoZip.swift

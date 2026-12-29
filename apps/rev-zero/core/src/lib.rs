@@ -31,6 +31,7 @@ mod kernel;
 mod libraries;
 mod lines;
 mod listing;
+mod machining;
 pub mod materials;
 mod matrix;
 mod measure;
@@ -43,6 +44,7 @@ mod outline;
 mod parts;
 mod printing;
 mod protocol;
+mod rays;
 mod reads;
 #[cfg(feature = "replicad")]
 mod replicad;

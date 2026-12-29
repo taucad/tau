@@ -277,7 +277,7 @@ impl Kernel for Replicad {
             let origin = &part.whole;
             let mesh = match meshes.entry(origin.name) {
                 Entry::Occupied(known) => known.into_mut(),
-                Entry::Vacant(new) => new.insert(mesh(&self.engine, &[&origin.shape], CHECKED, stop)?),
+                Entry::Vacant(new) => new.insert(mesh(&self.engine, &[&origin.shape], CHECKED, stop)?.welded(CONTACT)),
             };
             if mesh.is_empty() {
                 measured.empty.push(place);
@@ -286,7 +286,7 @@ impl Kernel for Replicad {
             triangles += mesh.tris.len();
             let to = placed_at(origin);
             let points = mesh.verts.iter().map(|point| to.apply(*point)).collect();
-            measured.parts.push(MeasuredPart { place, points, own: None });
+            measured.parts.push(MeasuredPart { place, points, own: None, tris: Some(mesh.tris.clone()) });
         }
         if triangles <= most {
             let shapes: Vec<_> = model.parts.iter().map(|part| &part.shape).collect();

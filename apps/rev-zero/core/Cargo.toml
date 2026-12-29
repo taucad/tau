@@ -53,6 +53,10 @@ rev-zero-analysis = { path = "analysis" }
 rev-zero-physics = { path = "physics", optional = true }
 
 [[example]]
+name = "trial"
+required-features = ["physics"]
+
+[[example]]
 name = "scripts"
 required-features = ["replicad"]
 

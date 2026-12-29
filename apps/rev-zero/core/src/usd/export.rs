@@ -962,7 +962,7 @@ pub(crate) fn measured(plan: &Plan, most: usize, stop: &Stop) -> Result<Measured
         });
         let start = whole.verts.len();
         let own = Some(start..start + mesh.verts.len());
-        measured.parts.push(MeasuredPart { place, points: mesh.verts.clone(), own });
+        measured.parts.push(MeasuredPart { place, points: mesh.verts.clone(), own, tris: None });
         append(&mut whole, mesh.clone());
         solids.push(mesh);
     }

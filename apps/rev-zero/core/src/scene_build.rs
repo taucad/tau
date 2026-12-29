@@ -783,7 +783,7 @@ impl SceneEngine {
             self.planner.kernel(&look.file)?.measure(&input, inspect::MAXIMUM_TRIANGLES, &self.stop)
         });
         self.planner.end_build();
-        Ok(inspect::inspect(measured?, expected))
+        Ok(inspect::inspect(measured?, expected, None))
     }
 
     /// Runs a kernel over the files of a version for an answer that is not kept.

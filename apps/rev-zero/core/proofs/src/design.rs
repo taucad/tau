@@ -1,10 +1,12 @@
 use crate::protocol::*;
 
 fn any_design() -> Design {
-    match kani::any::<u8>() % 3 {
+    match kani::any::<u8>() % 5 {
         0 => Design::Realistic,
         1 => Design::Printing,
-        _ => Design::SheetMetal,
+        2 => Design::Resin,
+        3 => Design::SheetMetal,
+        _ => Design::Machining,
     }
 }
 
@@ -66,4 +68,27 @@ fn a_larger_foot_still_sticks() {
     kani::assume(more >= contact);
     assert!(!sticks_to_bed(contact, foot) || sticks_to_bed(more, foot));
     assert!(sticks_to_bed(foot, foot));
+}
+
+/// A finished part never holds more than its shape, and never more than was bought for it. Every one of them is made of
+/// something, unless it is printed without walls.
+#[kani::proof]
+fn a_part_holds_no_more_than_its_shape_or_what_was_bought() {
+    let (design, volume, area) = (any_design(), kani::any::<u32>(), kani::any::<u32>());
+    let sides = Sides { x: kani::any(), y: kani::any(), z: kani::any() };
+    let filling = Filling { walls: kani::any(), infill: kani::any() };
+    let needed = material_needed(design, volume, area, sides, filling);
+    assert!(needed.in_part <= u64::from(volume));
+    assert!(needed.in_part <= needed.bought);
+    assert!(design == Design::Printing || needed.in_part == u64::from(volume));
+}
+
+/// Another cubic millimetre of wall never makes a print lighter, whatever is inside, and neither does more inside it.
+#[kani::proof]
+fn more_plastic_never_weighs_less() {
+    let (walls, solid) = (u64::from(kani::any::<u16>() % 1_024), u64::from(kani::any::<u16>() % 1_024));
+    let infill = kani::any::<u8>();
+    kani::assume(walls < solid && infill < 100);
+    assert!(printed(walls, solid, infill) <= printed(walls + 1, solid, infill));
+    assert!(printed(walls, solid, infill) <= printed(walls, solid, infill + 1));
 }

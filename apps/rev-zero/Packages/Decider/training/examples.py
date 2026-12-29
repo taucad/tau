@@ -16,6 +16,8 @@ SAID={
 "desk-lamp":"desk lamp|table lamp|bedside lamp|study lamp|reading lamp|lamp for my desk|desk light|lamp with a tilting shade",
 "keepsake-box":"keepsake box|jewellery box|jewelry box|memory box|trinket box|box for rings with a hinged lid|small wooden box with a hinge|treasure box with a lid",
 "dive-light":"dive light|diving torch|underwater torch|underwater flashlight|dive torch|torch for scuba diving|waterproof flashlight for diving",
+"bike-stem":"bike stem|bicycle stem|handlebar stem|handlebar clamp for a bike|stem for a mountain bike|bike handlebar mount|milled bicycle stem",
+"keycaps":"moon keycap|keycap|keyboard key|key for a mechanical keyboard|artisan keycap|custom keycap|resin keycap",
 "control-box":"control box|metal box for electronics|sheet metal enclosure|metal enclosure for electronics|electronics enclosure in sheet metal|steel case for electronics|metal instrument case",
 "bearing-block":"bearing block|pillow block|plummer block|bearing housing|bearing mount|block that holds a bearing|bearing holder|mount for a shaft bearing",
 "duct":"duct|duct adapter|square to round duct|vent adapter|air duct transition|rectangular to round adapter|duct transition|vent to hose adapter",

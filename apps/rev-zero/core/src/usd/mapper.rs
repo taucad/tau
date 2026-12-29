@@ -33,7 +33,7 @@ pub(super) const LAYERS: &[&str] = &["usda", "usdc", "usd", "usdz"];
 /// Added to a model's path to say that the layer is ours. USD picks its reader by the ending.
 const MAPPED: &str = "#model.usda";
 
-pub(super) fn is_layer(path: &str) -> bool {
+pub(crate) fn is_layer(path: &str) -> bool {
     let ending = path.rsplit_once('.').map_or("", |(_, ending)| ending);
     LAYERS.iter().any(|known| known.eq_ignore_ascii_case(ending))
 }

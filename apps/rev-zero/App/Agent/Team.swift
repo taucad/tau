@@ -274,9 +274,15 @@ final class Team {
         session.sent.keep(pictures, of: entry.id)
         session.savePictures(of: entry, in: project)
         member.chat.append(entry)
+        member.cause = entry.id
         member.changedAt = .now
         member.arrived.append(["type": "text", "text": .string(words)])
         member.arrived += pictures.map(\.block)
+        if let document = session.document, document.id == project {
+            // As with a request to the assistant: what they hold is let go, and it is about a model that can be changed.
+            document.endGesture()
+            if document.isFixed { Task { await document.goOn() } }
+        }
         resume(passing)
         step(.said(to: member.id))
     }
@@ -619,6 +625,20 @@ final class Team {
 
     private func isCurrent(_ seat: UInt8, _ ticket: UInt32) -> Bool { tree.phase == .running && tree.agents[Int(seat)].ticket == ticket }
 
+    /// Whoever was started by another works for the message that the first of them was started for.
+    private func author(for member: TeamMember) -> SceneAuthor? {
+        guard let document = session.document else { return nil }
+        let name = member.id == 0 ? SceneAuthor.assistant : member.title
+        if member.id != 0, let cause = member.cause { return SceneAuthor(name: name, request: cause) }
+        var first = member
+        // Nobody is started by one that came later.
+        while first.id != 0, !document.project.chat.contains(where: { $0.id == first.request }), let starter = self.member(first.starter), starter.id < first.id {
+            first = starter
+        }
+        guard let request = first.id == 0 ? document.newestRequest : first.request else { return nil }
+        return SceneAuthor(name: name, request: request)
+    }
+
     private func perform(_ owed: Owed, for member: TeamMember, in seat: UInt8, _ ticket: UInt32) async {
         switch owed {
         case .nothing: break
@@ -711,7 +731,12 @@ final class Team {
             let start = await session.opening(for: member)
             member.messages = start.earlier + [["role": "user", "content": .array(start.blocks + member.arrived)]]
             // It has read the model as it is now.
-            if start.showsModel, let document = session.document { member.work = TurnWork(base: document.revision, seen: document.versions, own: member.work.own) }
+            if start.showsModel, let document = session.document {
+                var work = TurnWork(base: 0, seen: [:])
+                work.own = member.work.own
+                work.saw(document, withText: !roleLeads(topology: topology, role: member.role.rawValue))
+                member.work = work
+            }
             member.arrived = []
             return
         }
@@ -865,7 +890,9 @@ final class Team {
     /// is not run a second time when the agent goes on. Returns `nil` when nobody waits for it any more.
     private func run(_ call: ToolCall, by member: TeamMember, _ seat: UInt8, _ ticket: UInt32) async -> ToolResult? {
         guard let tool = AgentTool(rawValue: call.name) else { return keep(.failure("There is no tool named \(call.name)."), of: call, for: member) }
-        guard AgentTool.offered(to: member.role, in: topology, sees: app.models.canSee(member.pick.model)).contains(tool),
+        let sees = app.models.canSee(member.pick.model)
+        // Somebody may have begun or ended since it was told what it has.
+        guard [hasOthers, !hasOthers].contains(where: { AgentTool.offered(to: member.role, in: topology, sees: sees, others: $0).contains(tool) }),
               treeAllows(topology: topology, tree: tree, agent: seat, ticket: ticket, needs: toolNeeds(tool: tool.kind))
         else { return keep(.failure(Denial.notPermitted.words), of: call, for: member) }
         if tool == .createProject || tool == .openProject, tree.agents.dropFirst().contains(where: { $0.phase != .free && $0.phase != .resting }) {
@@ -873,14 +900,22 @@ final class Team {
         }
         say(tool.progress, for: member)
         note(for: member) { $0.begin(tool.progress, tool.detail(of: call.input), isCode: tool.showsCode, call: call.id) }
+        let isPutDown: @MainActor () -> Bool = { [weak self] in
+            guard let self else { return true }
+            return !treeAllows(topology: topology, tree: tree, agent: seat, ticket: ticket, needs: toolNeeds(tool: tool.kind))
+        }
         let task = member.running[call.id] ?? Task {
-            var work = member.work
+            let began = member.work
+            var work = began
+            work.author = author(for: member)
+            work.isPutDown = isPutDown
             work.isAlone = !members.contains { $0.id != member.id && isAtWork($0.id) }
             let result = await app.run(call, work: &work, in: session)
-            member.work = work
+            // An agent that was stopped and asked something new meanwhile was shown the model anew. This saw another one.
+            if member.running[call.id] != nil { member.work = work } else { member.work.own += work.own(since: began) }
             var picture: UUID?
             if let image = result.image { picture = await app.store.keep(picture: image, of: project) }
-            note(for: member) { $0.finish(call: call.id, as: result.failed ? "\(tool.progress) did not work" : tool.done, failed: result.failed, picture: picture) }
+            note(for: member) { $0.finish(call: call.id, as: result.failed ? "\(tool.progress) did not work" : tool.done, failed: result.failed, picture: picture, sight: result.sight) }
             return keep(result, of: call, for: member)
         }
         member.running[call.id] = task
@@ -966,6 +1001,7 @@ final class Team {
             let message = words.isEmpty ? "" : "<message from=\"\(member.id)\" title=\"\(member.title)\">\n\(words)\n</message>"
             let answer = hand(message + question, after: passedOn.flatMap(\.blocks), to: reader, from: member, seat, ticket)
             guard answer == .delivered || answer == .woke else { return said(answer, "") }
+            if reader.starter == member.id { reader.cause = author(for: member)?.request }
             if member.id == 0, !isAwaited, origins?.contains(where: { $0 === reader }) == true { reader.isToldAside = true }
             reader.chat += passedOn.map(\.entry)
             let all = (passedOn.map(\.entry.text) + [words]).filter { !$0.isEmpty }.joined(separator: "\n\n")

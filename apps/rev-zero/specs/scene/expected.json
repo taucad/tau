@@ -48,6 +48,14 @@
       "kind": "witness",
       "ref": "README.md, Mistakes it catches"
     },
+    "SceneHistory.mistake-step-around-another.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "StepsAreWhole"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
     "SceneHistory.mistake-step-counter.cfg": {
       "tier": "pr",
       "expect": {
@@ -168,6 +176,14 @@
       "tier": "pr",
       "expect": {
         "violated": "CarefulIsFresh"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "SceneCommit.mistake-adopt-ignores-writes.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "CarefulKeepsNewer"
       },
       "kind": "witness",
       "ref": "README.md, Mistakes it catches"
@@ -650,6 +666,14 @@
       "expect": "pass",
       "ref": "Three lanes, so a lane can be passed over by two others, with two changes of value"
     },
+    "SceneParts.mistake-arrival-unnoticed.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "AllDrawn"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
     "SceneParts.mistake-build-with-nothing-to-make.cfg": {
       "tier": "pr",
       "expect": {
@@ -751,6 +775,11 @@
       "expect": "pass",
       "ref": "Three lanes on two surfaces, four shapes that share three meshes, two turns and one mesh thrown out: every order"
     },
+    "SceneParts.target-arrives.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "A mesh that another project made comes into the store at any moment, beside one turn and one mesh thrown out"
+    },
     "SceneParts.target-fails-in-passing.cfg": {
       "tier": "pr",
       "expect": "pass",
@@ -781,6 +810,11 @@
       "expect": "pass",
       "ref": "Liveness: every lane comes to draw what its item wants, also where another lane's build completed it"
     },
+    "SceneParts.target-settles-arrives.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "Liveness: a lane whose shape was completed from elsewhere comes to draw it"
+    },
     "SceneParts.target-settles-fails-in-passing.cfg": {
       "tier": "pr",
       "expect": "pass",
@@ -790,6 +824,78 @@
       "tier": "pr",
       "expect": "pass",
       "ref": "Liveness with one mesh that cannot be made: every other shape is drawn and the worker rests"
+    },
+    "SceneStart.mistake-compare-with-the-drag.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NothingInvented"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "SceneStart.mistake-drag-first.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "BeginsWithThePlainFiles"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "SceneStart.mistake-dropped-drag-stays.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NoOldDrag"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "SceneStart.mistake-ignore-without-list.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "OutsideLands"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "SceneStart.mistake-list-kept.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NothingInvented"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "SceneStart.mistake-renew-last.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NothingInvented"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "SceneStart.mistake-save-forgets.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NothingInvented"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "SceneStart.target.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "Two registers, an edit, a drag, one change from outside, a lost list and three stops between any two writes, in every order"
+    },
+    "SceneStart.target-both.cfg": {
+      "tier": "nightly",
+      "heapGigabytes": 4,
+      "expect": "pass",
+      "ref": "One register with two edits, a drag, two changes from outside, a lost list, a log that loses its end and four stops"
+    },
+    "SceneStart.target-loses-end.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "The same where the log loses its end, up to all of it, in place of the list"
     }
   }
 }

@@ -50,6 +50,10 @@ pub fn step(before: &State, happened: Happened<World>, mut world: World) -> Resu
     let mut surfaces = before.surfaces.clone();
     let ends = matches!(happened, Happened::LookEnded(_) | Happened::BuildEnded | Happened::ExportEnded);
     let runs_on = surfaces.job.is_some() && !ends;
+    let built = match &surfaces.job {
+        Some(Job::Build { shape }) if ends => Some(*shape),
+        _ => None,
+    };
     let looked = match &surfaces.job {
         Some(Job::Look { surface, item }) if ends => Some((*surface, *item)),
         _ => None,
@@ -65,7 +69,16 @@ pub fn step(before: &State, happened: Happened<World>, mut world: World) -> Resu
     check!(world.room.is_none(), "The store was not asked to make room");
 
     check_card(&surfaces, &world)?;
-    check_lanes(&surfaces, &world)?;
+    // What came from elsewhere is noticed when a build ends or a job would be begun for it, so not later than when the
+    // worker rests.
+    check_lanes(&surfaces, &world, world.arrives && surfaces.job.is_some())?;
+    if built.is_some_and(|shape| stands(&before.surfaces, &world, shape) == Standing::Built) {
+        for (name, placed) in lanes(&before.surfaces).filter(|(_, placed)| placed.lane.kind == Kind::Screen) {
+            let shows = lanes(&surfaces).any(|(other, placed)| other == name && placed.lane.draws.is_some());
+            let waits = placed.lane.draws.is_none() && world.asked.contains(&name);
+            check!(!waits || shows, "`EveryBuildShows`");
+        }
+    }
     check!(order.is_some() == (!runs_on && surfaces.job.is_some()), "A job is given out when it begins, and once");
     let waits =
         !surfaces.exports.is_empty() || lanes(&surfaces).any(|(name, placed)| needs_job(placed, name.0, &world));
@@ -73,6 +86,16 @@ pub fn step(before: &State, happened: Happened<World>, mut world: World) -> Resu
     if let Some(order) = &order {
         check_order(before, &surfaces, &world, order, looked)?;
     }
+
+    if !runs_on {
+        world.asked.clear();
+    }
+    if let Some(Job::Build { shape }) = &surfaces.job {
+        let wants = lanes(&surfaces).filter(|(_, placed)| placed.lane.wanted().is_some_and(|named| named.shape == *shape));
+        world.asked.extend(wants.map(|(name, _)| name));
+    }
+    world.asked.sort_unstable();
+    world.asked.dedup();
 
     // Only the boxes of what is drawn count, so that the states are few. The app keeps them all.
     for surface in 0..world.boxes.len() {
@@ -102,7 +125,7 @@ fn check_card(surfaces: &Surfaces<World>, world: &World) -> Result<(), String> {
     Ok(())
 }
 
-fn check_lanes(surfaces: &Surfaces<World>, world: &World) -> Result<(), String> {
+fn check_lanes(surfaces: &Surfaces<World>, world: &World, came: bool) -> Result<(), String> {
     for surface in &surfaces.surfaces {
         let items: Vec<u8> = surface.items.iter().map(|placed| placed.watched.item).collect();
         check!(items == world.items(&surface.name), "`NothingElseIsDrawn`");
@@ -128,10 +151,11 @@ fn check_lanes(surfaces: &Surfaces<World>, world: &World) -> Result<(), String> 
             );
         }
         if let (true, Some(wanted)) = (lane.needs_build(), lane.wanted()) {
-            check!(stands(surfaces, world, wanted.shape) == Standing::Missing, "`ShowsWhatIsHeld`");
+            check!(came || stands(surfaces, world, wanted.shape) == Standing::Missing, "`ShowsWhatIsHeld`");
         }
         if let Want::GaveUp(named) = &lane.want {
-            check!(stands(surfaces, world, named.shape) != Standing::Built, "A shape that was completed is taken");
+            let is_there = stands(surfaces, world, named.shape) == Standing::Built;
+            check!(world.arrives || !is_there, "A shape that was completed is taken");
         }
         if let (Kind::Measure, Some(drawn)) = (lane.kind, &lane.draws) {
             let boxes = world.boxes[usize::from(surface)];
@@ -222,6 +246,7 @@ fn in_order(mut state: State) -> State {
     // Nothing counts from later than now.
     place(&mut surfaces.clock);
     surfaces.card.sort_unstable();
+    surfaces.went.sort_by_key(|(surface, item, _)| (*surface, *item));
     surfaces.relied.sort_unstable();
     state.world.card.sort_unstable();
     state

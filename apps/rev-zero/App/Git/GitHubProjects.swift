@@ -131,7 +131,7 @@ final class GitHubProjects {
         do {
             if app.document?.id == id { await app.document?.saveNow() }
             for session in app.behind where session.document?.id == id { await session.document?.saveNow() }
-            guard let project = app.project(id) else { return }
+            guard let project = app.filed(id) else { return }
             let changed = ChangedProject(
                 name: project.name, files: try await app.store.files(of: project), entry: project.start,
                 isEntryNew: project.start != source.entry, overrides: project.overrides

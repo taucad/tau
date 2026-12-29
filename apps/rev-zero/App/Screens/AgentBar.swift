@@ -244,8 +244,8 @@ struct AgentBar: View {
         if let problem = app.dictation.problem ?? app.conversation.problem { return .init(text: problem, isProblem: true) }
         // The rest is about a request that is over.
         guard !app.agent.isWorking else { return nil }
-        // Nothing went wrong, and the button beside it says what to do. A tap says the rest.
-        if app.agent.wasLeftOpen, let whole = app.agent.problem { return .init(text: "Paused", isProblem: false, whole: whole) }
+        // Nothing went wrong. The conversation shows how far it came and has Go on at its end, so there the bar is free to write in.
+        if app.agent.wasLeftOpen, let whole = app.agent.problem { return app.panel == .conversation ? nil : .init(text: "Paused", isProblem: false, whole: whole, open: open) }
         if let problem = app.agent.problem { return .init(text: problem, isProblem: true, open: open) }
         if let failure = app.document?.failure, failure != seenFailure { return .init(text: failure, isProblem: true) }
         guard !app.agent.reply.isEmpty, app.panel != .conversation else { return nil }
@@ -731,7 +731,7 @@ struct AgentNote: View {
     struct Content {
         let text: String
         let isProblem: Bool
-        /// The sentence that `text` is short for.
+        /// The sentence that `text` is short for, for VoiceOver. With it the note says that something stands still.
         var whole: String?
         /// Go to it in the conversation.
         var open: (() -> Void)?
@@ -766,8 +766,8 @@ struct AgentNote: View {
                 .contentShape(.rect)
                 .onTapGesture(perform: open)
                 .accessibilityLabel(Text(LocalizedStringKey(content.whole ?? content.text)))
-                .accessibilityAddTraits(.isButton)
-                .accessibilityHint(content.open == nil ? "Shows all of it" : "Opens the conversation")
+                .accessibilityAddTraits(leadsOn ? .isButton : [])
+                .accessibilityHint(content.open != nil ? "Opens the conversation" : leadsOn ? "Shows all of it" : "")
                 .accessibilityAction(.default, open)
             help
                 .styled(.action)
@@ -784,7 +784,7 @@ struct AgentNote: View {
                 .accessibilityShowsLargeContentViewer { Label("Dismiss", systemImage: "xmark") }
         }
         .padding(.leading, Theme.pad)
-        .alert(content.whole != nil ? content.text : content.isProblem ? "What went wrong" : "Answer", isPresented: $isWhole) {} message: { Text(content.whole ?? content.text) }
+        .alert(content.isProblem ? "What went wrong" : "Answer", isPresented: $isWhole) {} message: { Text(content.text) }
         .sheet(isPresented: Binding(get: { isSigningIn && app.agent.needsSignIn }, set: { isSigningIn = $0 })) { // NATIVE
             SignInButton().padding(Theme.pad * 2).presentationDetents([.medium]).environment(app)
         }
@@ -796,7 +796,10 @@ struct AgentNote: View {
         }
     }
 
-    private func open() { if let open = content.open { open() } else { isWhole = true } }
+    /// That something stands still is never a reason to cover the screen.
+    private var leadsOn: Bool { content.open != nil || content.whole == nil }
+
+    private func open() { if let open = content.open { open() } else if leadsOn { isWhole = true } }
 
     /// The one thing to do about it.
     @ViewBuilder private var help: some View {

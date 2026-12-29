@@ -127,12 +127,26 @@ fn the_end_is_left_and_reached_once() {
 /// The list putting its own place right never turns the person round, and so never takes the way back away or brings it.
 #[kani::proof]
 fn only_the_person_turns_round() {
-    let (is_offered, before, step, has_left, has_previous): (bool, i32, i32, bool, bool) = kani::any();
-    assert!(moved_by(before, step, true) == before);
-    let offers = offers_previous(is_offered, before, has_left, has_previous);
-    assert!(offers_previous(offers, moved_by(before, step, true), has_left, has_previous) == offers);
-    // What they do scroll always counts in its own direction.
-    let moved = moved_by(before, step, false);
-    assert!(step == 0 || (moved < 0) == (step < 0));
-    assert!(step == 0 || moved.unsigned_abs() >= step.unsigned_abs());
+    let (is_offered, before, step, drawn, has_left, has_previous): (bool, i32, i32, i32, bool, bool) = kani::any();
+    let moved = moved_by(before, step, drawn);
+    let agree = step != 0 && drawn != 0 && (step < 0) == (drawn < 0);
+    if agree {
+        // It goes their way, by no more than either says, and by all of it once they have turned.
+        assert!((moved < 0) == (step < 0));
+        assert!(moved.abs_diff(before) <= step.unsigned_abs().min(drawn.unsigned_abs()) || (before < 0) != (step < 0));
+        assert!(moved.unsigned_abs() >= step.unsigned_abs().min(drawn.unsigned_abs()));
+    } else {
+        assert!(moved == before);
+        let offers = offers_previous(is_offered, before, has_left, has_previous);
+        assert!(offers_previous(offers, moved, has_left, has_previous) == offers);
+    }
+}
+
+/// A list is only brought back when there is empty room under it, and never out of a hand.
+#[kani::proof]
+fn a_list_is_left_alone_before_its_end() {
+    let (below, is_held, can_go_up): (i32, bool, bool) = kani::any();
+    let is_past = is_past_end(below, is_held, can_go_up);
+    assert!(!is_past || (below < 0 && !is_held && can_go_up));
+    assert!(is_past || below >= -1 || is_held || !can_go_up);
 }

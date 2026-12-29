@@ -223,18 +223,28 @@ pub fn has_left_end(had_left: bool, behind: u32) -> bool {
     behind > if had_left { AT_END } else { LEFT_BEHIND }
 }
 
-/// How far the list has moved since the person last turned round, after one more `step`, below zero on the way up. A list
-/// that is `resized` puts its place right at the same time, by as much as what came above is higher than it had guessed.
-/// Nobody scrolled that, so it does not count.
+/// How far the person has moved the list since they last turned round, below zero on the way up. The list says that it went
+/// by `step`, and what is drawn in it went by `drawn`. While somebody scrolls the two agree. A list that finds out how high
+/// a message is puts its own place right, by hundreds of points and either way, and then they do not. So only what both say
+/// counts.
 #[cfg_attr(not(kani), uniffi::export)]
-pub fn moved_by(moved: i32, step: i32, resized: bool) -> i32 {
-    if resized || step == 0 {
-        moved
-    } else if (step < 0) == (moved < 0) {
-        moved.saturating_add(step)
-    } else {
-        step
+pub fn moved_by(moved: i32, step: i32, drawn: i32) -> i32 {
+    if step == 0 || drawn == 0 || (step < 0) != (drawn < 0) {
+        return moved;
     }
+    let both = if step < 0 { step.max(drawn) } else { step.min(drawn) };
+    if (both < 0) == (moved < 0) {
+        moved.saturating_add(both)
+    } else {
+        both
+    }
+}
+
+/// Whether a list has to be brought back to its end. It got lower than it had guessed, and nobody who holds it would let it
+/// spring back. `below` is how far its end is below what is seen, less than zero when there is empty room under it.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn is_past_end(below: i32, is_held: bool, can_go_up: bool) -> bool {
+    below < -1 && !is_held && can_go_up
 }
 
 /// Whether the way to the start of the message before is offered. `moved` is from `moved_by` and `has_left` from

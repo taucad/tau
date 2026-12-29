@@ -39,15 +39,16 @@ struct Talk<Now: View>: View {
                 .frame(maxWidth: Theme.barWidth)
                 .frame(maxWidth: .infinity)
                 .id(TalkEnd.end)
-                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { ends.said = $0; look() }
             }
             .defaultScrollAnchor(.bottom)
-            .onScrollGeometryChange(for: Stand.self) { Stand(place: $0.contentOffset.y, height: $0.contentSize.height, room: $0.containerSize.height) } action: { turn(from: $0, to: $1) }
-            .onScrollPhaseChange { if $1 == .interacting { ends.isTaken = true } }
+            .onScrollGeometryChange(for: Stand.self) { Stand($0) } action: { turn(from: $0, to: $1, in: list) }
+            .onScrollPhaseChange {
+                ends.isMoving = $1 != .idle
+                if $1 == .interacting { ends.isTaken = true }
+            }
             .scrollDismissesKeyboard(.interactively)
             .overlay {
                 Color.clear.allowsHitTesting(false)
-                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { ends.seen = $0; look() }
                     .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { ends.top = $0 }
             }
             // The start of a long message is far away once its end has been read.
@@ -85,26 +86,33 @@ struct Talk<Now: View>: View {
         list.scrollTo(part, anchor: .top)
     }
 
-    /// The list moved. The core says how much of that the person did, and when the way to the start before is offered.
-    private func turn(from before: Stand, to stand: Stand) {
-        let isResized = before.height != stand.height || before.room != stand.room
-        // Whole points only. What is left of one counts with the next step, or a slow finger would never get anywhere.
-        let step = Int32(clamping: Int(stand.place - ends.counted))
-        ends.moved = movedBy(moved: ends.moved, step: step, resized: isResized)
-        ends.counted = isResized ? stand.place : ends.counted + CGFloat(step)
+    /// The list moved, or its height did. The core says how much of that the person did, whether the end is left, and when the
+    /// way to the start before is offered.
+    private func turn(from before: Stand, to stand: Stand, in list: ScrollViewProxy) {
+        // All parts move alike, and in hundredths a slow finger is seen too.
+        let guide = ends.starts.keys.first { ends.before[$0] != nil }
+        let drawn = guide.map { (ends.before[$0] ?? 0) - (ends.starts[$0] ?? 0) } ?? 0
+        ends.before = ends.starts
+        ends.moved = movedBy(moved: ends.moved, step: Int32(clamping: Int((stand.place - before.place) * 100)), drawn: Int32(clamping: Int(drawn * 100)))
+        let below = Int(min(max(stand.below, -1_000_000), 1_000_000))
+        let isFar = hasLeftEnd(hadLeft: isBehind, behind: UInt32(max(below, 0)))
         // For a moment nothing may be drawn that has a place. That says nothing about what is above.
         let above = ends.starts.isEmpty ? previous : ends.moved < 0 || previous != nil ? start(above: ends.top) : nil
-        let offers = offersPrevious(
-            isOffered: previous != nil, moved: ends.moved, hasLeft: isBehind, hasPrevious: above != nil
-        )
+        let offers = offersPrevious(isOffered: previous != nil, moved: ends.moved / 100, hasLeft: isFar, hasPrevious: above != nil)
         let now = offers ? above : nil
         // Once it has gone it takes a new way up to bring it back, not one more point of the same.
         if previous != nil, now == nil { ends.moved = 0 }
         #if DEBUG
         let starts = parts.indices.compactMap { place in ends.starts[parts[place].id].map { "\(place):\(Int($0 - ends.top))" } }
-        Ruler.moved("\(Int(stand.place)),\(Int(stand.height)),\(Int(ends.said - ends.seen)),\(ends.moved),\(now == nil ? 0 : 1),\(starts.joined(separator: "/"))")
+        Ruler.moved("\(Int(stand.place)),\(Int(stand.height)),\(below),\(ends.moved / 100),\(now == nil ? 0 : 1),\(isFar ? 1 : 0),\(Int(stand.room)),\(Int(stand.top)),\(Int(stand.bottom)),\(starts.joined(separator: "/"))")
         #endif
         if now != previous { previous = now }
+        if isFar != isBehind { isBehind = isFar }
+        // Once for each height, so that a list that will not go there is not sent for ever.
+        if ends.righted != stand.height, isPastEnd(below: Int32(below), isHeld: ends.isMoving, canGoUp: stand.place > 1 - stand.top) {
+            ends.righted = stand.height
+            list.scrollTo(TalkEnd.end, anchor: .bottom)
+        }
     }
 
     /// Where the last message begins that has its start above `top`. Only what is drawn has a place, and the parts before it
@@ -117,11 +125,6 @@ struct Talk<Now: View>: View {
         return parts[..<end].indices.last { place in
             said.contains(parts[place].id.message) && (place == 0 || parts[place - 1].id.message != parts[place].id.message)
         }.map { parts[$0].id }
-    }
-
-    private func look() {
-        let isFar = hasLeftEnd(hadLeft: isBehind, behind: UInt32(clamping: Int(min(max(ends.said - ends.seen, 0), 1_000_000))))
-        if isFar != isBehind { isBehind = isFar }
     }
 
     @ViewBuilder private func view(of part: TalkPart) -> some View {
@@ -173,9 +176,17 @@ struct Talk<Now: View>: View {
 
 private nonisolated enum TalkEnd { case end }
 
-/// Where a list stands, and how high it and what is seen of it are.
+/// Where a list stands, how high it and its room are, and how much of that room the bars above and below it cover.
 private nonisolated struct Stand: Equatable {
-    let place, height, room: CGFloat
+    let place, height, room, top, bottom: CGFloat
+
+    init(_ list: ScrollGeometry) {
+        (place, height, room) = (list.contentOffset.y, list.contentSize.height, list.containerSize.height)
+        (top, bottom) = (list.contentInsets.top, list.contentInsets.bottom)
+    }
+
+    /// How far the end is below what is seen. What the list itself says of its height may be a guess from before.
+    var below: CGFloat { height + bottom - room - place }
 }
 
 /// A button over the conversation that comes and goes. Only it moves then: an animation on the list as well would let the
@@ -213,17 +224,19 @@ private struct PreviousButton: View {
     }
 }
 
-/// Where the conversation ends, and where what is in sight begins and ends: below the top row, and above the bar or the
-/// keyboard. Not observed, because it changes with every point that is scrolled.
+/// Where what is in sight begins, below the top row, and what is drawn there. Not observed, because it changes with every point that is scrolled.
 private final class Ends {
-    var said: CGFloat = 0
-    var seen = CGFloat.infinity
     var top: CGFloat = 0
     /// Where each part that is drawn begins.
     var starts: [TalkPart.ID: CGFloat] = [:]
-    /// How far the person has moved the list since they last turned round, and where it stood then.
+    /// And began when the list last moved.
+    var before: [TalkPart.ID: CGFloat] = [:]
+    /// How far the person has moved the list since they last turned round, in hundredths of a point.
     var moved: Int32 = 0
-    var counted: CGFloat = 0
+    /// The list is held, or still on its way.
+    var isMoving = false
+    /// The height with which the list was last brought back to its end.
+    var righted: CGFloat?
     /// A finger has taken hold of the list since it was last sent somewhere.
     var isTaken = false
 }

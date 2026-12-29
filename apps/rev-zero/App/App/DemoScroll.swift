@@ -27,6 +27,15 @@ enum DemoScroll {
         await go(list, to: end(of: list), by: 40)
         await measure("up") { await go(list, to: nil, by: 12) }
         await measure("down") { await go(list, to: .infinity, by: 12) }
+        // Changing the look lays everything out again, and the list has to stay at its end.
+        for look in [UIUserInterfaceStyle.dark, .light] {
+            await go(list, to: end(of: list), by: 40)
+            list.window?.overrideUserInterfaceStyle = look
+            await settle()
+            let gap = Int((list.contentOffset.y - end(of: list)).rounded())
+            print("scroll: \(look == .dark ? "to dark" : "to light"): \(gap) past the end, steady: \(abs(gap) <= 2)") // lint: allow read by CI
+        }
+        list.window?.overrideUserInterfaceStyle = .unspecified
         // For the photograph, somewhere between.
         await go(list, to: end(of: list) - 600, by: 12)
     }

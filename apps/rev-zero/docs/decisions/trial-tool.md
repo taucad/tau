@@ -16,13 +16,13 @@ There is one tool with a `kind`, not one for each question, because every tool c
 
 **The words of the family.** What the assistant checks with other physics, such as strength or heat, is a second tool, `check_model` (D378). The two have to read as one, so that the assistant learns how to ask once:
 
-| Word | In both tools |
-| --- | --- |
-| `kind` | The question, as one plain word. A new question is a new word here, and no new tool |
-| `part` | The part it is about, by the name that people see. Left out when there is only one |
-| `towards` | A side, from `left`, `right`, `front`, `behind`, `up` and `down`, as in `place_beside` |
-| `most` | How far to go, in the unit that the kind names: degrees, newtons |
-| `with` | Real things that are there for the question only |
+| Word        | In both tools                                                                           |
+| ----------- | --------------------------------------------------------------------------------------- |
+| `kind`      | The question, as one plain word. A new question is a new word here, and no new tool     |
+| `part`      | The part it is about, by the name that people see. Left out when there is only one      |
+| `towards`   | A side, from `left`, `right`, `front`, `behind`, `up` and `down`, as in `place_beside`  |
+| `most`      | How far to go, in the unit that the kind names: degrees, newtons                        |
+| `with`      | Real things that are there for the question only                                        |
 | `expecting` | What comes of it if the model is right, with numbers. It is said back beside the answer |
 
 The answer has the same order in both, one line for each: first what came of it, beginning with capitals (IT STAYS, IT GOES, NOT KNOWN); then what was measured; then ASSUMED, with what nobody had said; then NOT CHECKED, with what the answer does not cover; and last that it is an estimate. A refusal names what there is to choose from. A picture of the end comes with it where there is something to see.

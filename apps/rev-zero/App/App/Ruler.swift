@@ -61,10 +61,10 @@ enum Ruler {
     static var turns = (up: 0, down: 0)
     static var steps: [String] = []
 
-    /// `step` is the place and height of the list, how far below its end is, how far the person moved it since they turned
+    /// `step`, kept with its time in milliseconds, is the place and height of the list, how far below its end is, how far the person moved it since they turned
     /// round, whether the way up is offered, and where each part that is drawn begins on the screen.
     static func moved(_ step: @autoclosure () -> String) {
-        if view == "scrolling" { steps.append(step()) }
+        if view == "scrolling" { steps.append("\(Int(CACurrentMediaTime() * 1000) % 1_000_000),\(step())") }
     }
     private static let view = Demo.view
 

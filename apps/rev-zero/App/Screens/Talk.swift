@@ -259,54 +259,87 @@ extension View {
 /// Long words, the first lines of them until the person wants the rest. The last line fades, so that nobody takes it for
 /// the end.
 // CUSTOM: the system cuts words with three dots and offers no way to the rest.
+///
+/// It has its height from the first moment. One that is drawn whole and folded afterwards would move everything below it
+/// while somebody scrolls.
 struct FoldedWords<Words: View>: View {
     let lines: Int
     @State var isOpen = false
     @ViewBuilder let words: () -> Words
-    /// The lines to show, as many as are too few to be folded, and all there is.
-    @State private var folded: CGFloat = 0
-    @State private var short: CGFloat = 0
-    @State private var whole: CGFloat = 0
     @ScaledMetric(relativeTo: .callout) private var line = 21
 
     var body: some View {
-        let isLong = whole > short + 1
-        let isFolded = isLong && !isOpen
-        VStack(alignment: .leading, spacing: 4) {
-            words()
-                .fixedSize(horizontal: false, vertical: true)
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { whole = $0 }
-                // Cut, not shortened: the system would put three dots into the line that fades.
-                .frame(height: isFolded ? folded : nil, alignment: .top)
-                .mask {
-                    VStack(spacing: 0) {
-                        Color.black
-                        LinearGradient(colors: [.black, .black.opacity(isFolded ? 0.1 : 1)], startPoint: .top, endPoint: .bottom).frame(height: line)
+        RoomLayout {
+            ruler(lines + Int(Theme.talk.foldLeast) - 1)
+            ViewThatFits(in: .vertical) { // NATIVE
+                whole
+                VStack(alignment: .leading, spacing: 4) {
+                    CutLayout(isCut: !isOpen) {
+                        ruler(lines)
+                        whole
                     }
-                }
-                .background(alignment: .top) {
-                    ZStack(alignment: .top) {
-                        measure(lines) { folded = $0 }
-                        measure(lines + Int(Theme.talk.foldLeast) - 1) { short = $0 }
+                    // Cut, not shortened: the system would put three dots into the line that fades.
+                    .mask {
+                        VStack(spacing: 0) {
+                            Color.black
+                            LinearGradient(colors: [.black, .black.opacity(isOpen ? 1 : 0.1)], startPoint: .top, endPoint: .bottom).frame(height: line)
+                        }
                     }
+                    Text(isOpen ? "Show less" : "Show more")
+                        .underline().styled(.detail)
+                        .accessibilityAddTraits(.isButton)
                 }
-            if isLong {
-                Text(isOpen ? "Show less" : "Show more")
-                    .underline().styled(.detail)
-                    .accessibilityAddTraits(.isButton)
+                .contentShape(.rect)
+                // All of it, because the two words alone are a small thing to hit.
+                .onTapGesture { withAnimation(Theme.quick) { isOpen.toggle() } }
             }
         }
-        .contentShape(.rect)
-        // All of it, because the two words alone are a small thing to hit.
-        .onTapGesture { if isLong { withAnimation(Theme.quick) { isOpen.toggle() } } }
     }
 
-    private func measure(_ lines: Int, _ keep: @escaping (CGFloat) -> Void) -> some View {
+    private var whole: some View { words().fixedSize(horizontal: false, vertical: true) }
+
+    /// As high as so many lines, and never seen.
+    private func ruler(_ lines: Int) -> some View {
         Text(Array(repeating: "M", count: lines).joined(separator: "\n"))
             .fixedSize()
             .hidden()
             .accessibilityHidden(true)
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { keep($0) }
+    }
+}
+
+/// Offers the second view as much height as the first one has, and takes the height it then wants.
+private nonisolated struct RoomLayout: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache _: inout ()) -> CGSize {
+        guard subviews.count == 2 else { return .zero }
+        return subviews[1].sizeThatFits(offer(proposal.width, subviews))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache _: inout ()) {
+        guard subviews.count == 2 else { return }
+        subviews[0].place(at: bounds.origin, proposal: .unspecified)
+        subviews[1].place(at: bounds.origin, proposal: offer(proposal.width, subviews))
+    }
+
+    /// The one point is for sums that come back a hair larger than they were.
+    private func offer(_ width: CGFloat?, _ subviews: Subviews) -> ProposedViewSize {
+        ProposedViewSize(width: width, height: subviews[0].sizeThatFits(.unspecified).height + 1)
+    }
+}
+
+/// The second view, no higher than the first one while it is cut.
+private nonisolated struct CutLayout: Layout {
+    let isCut: Bool
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache _: inout ()) -> CGSize {
+        guard subviews.count == 2 else { return .zero }
+        let whole = subviews[1].sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
+        return CGSize(width: whole.width, height: isCut ? min(whole.height, subviews[0].sizeThatFits(.unspecified).height) : whole.height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache _: inout ()) {
+        guard subviews.count == 2 else { return }
+        subviews[0].place(at: bounds.origin, proposal: .unspecified)
+        subviews[1].place(at: bounds.origin, proposal: ProposedViewSize(width: proposal.width, height: nil))
     }
 }
 

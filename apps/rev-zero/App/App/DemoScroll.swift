@@ -15,6 +15,8 @@ enum DemoScroll {
         guard let list = longest() else { return print("demo failed: no list to scroll") } // lint: allow read by CI
         // Back and forth over the line where the end is left.
         await go(list, to: end(of: list), by: 40)
+        await settle()
+        await go(list, to: end(of: list), by: 40)
         await measure("at the end") {
             await go(list, to: end(of: list) - 168, by: 8)
             for _ in 0..<12 {
@@ -30,11 +32,11 @@ enum DemoScroll {
     }
 
     private static func measure(_ way: String, _ scroll: () async -> Void) async {
-        await pause(400)
+        await settle()
         Ruler.turns = (0, 0)
         Ruler.steps = []
         await scroll()
-        await pause(400)
+        await settle()
         let (up, down) = Ruler.turns
         print("scroll steps: \(way): \(Ruler.steps.joined(separator: " "))") // lint: allow read by CI
         // On the way up the first message has none before it, so there that button comes and goes again. Without a step nothing was measured.
@@ -55,6 +57,16 @@ enum DemoScroll {
 
     private static func end(of list: UIScrollView) -> CGFloat {
         list.contentSize.height + list.adjustedContentInset.bottom - list.bounds.height
+    }
+
+    /// Until the list has said nothing new for a while. A busy Mac is late to say where it stands.
+    private static func settle() async {
+        var (known, calm) = (Ruler.steps.count, 0)
+        for _ in 0..<50 where calm < 4 {
+            await pause(200)
+            calm = Ruler.steps.count == known ? calm + 1 : 0
+            known = Ruler.steps.count
+        }
     }
 
     private static func pause(_ milliseconds: Int) async { try? await Task.sleep(for: .milliseconds(milliseconds)) }

@@ -234,6 +234,7 @@ jobs:
       seen: ${{ steps.seen.outputs.seen }}
       parts: ${{ steps.parts.outputs.parts }}
       views: ${{ steps.parts.outputs.views }}
+      change: ${{ steps.touched.outputs.change }}
     steps:
       # In a pull request and in the queue the commit before is what the change lands on.
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
@@ -250,15 +251,17 @@ jobs:
         run: |
           app=true
           # What is only read or proved needs no Mac.
-          if git diff --quiet HEAD^1 HEAD -- \
-            apps/rev-zero libs/git-engine .github/workflows/rev-zero.yml .github/actions/rev-zero-core \
-            ':!apps/rev-zero/docs' ':!apps/rev-zero/specs' ':!apps/rev-zero/core/proofs' \
-            ':!apps/rev-zero/README.md' ':!apps/rev-zero/AGENTS.md'; then app=false; fi
+          paths=(apps/rev-zero libs/git-engine .github/workflows/rev-zero.yml .github/actions/rev-zero-core
+            ':!apps/rev-zero/docs' ':!apps/rev-zero/specs' ':!apps/rev-zero/core/proofs'
+            ':!apps/rev-zero/README.md' ':!apps/rev-zero/AGENTS.md')
+          if git diff --quiet HEAD^1 HEAD -- "${paths[@]}"; then app=false; fi
+          # What the change itself does to the app, with the lines around it, wherever in a file the trunk has moved it.
+          change="$(git diff --binary --full-index HEAD^1 HEAD -- "${paths[@]}" | sed -E '/^(index|@@) /d' | sha256sum | cut -c1-32)"
           specs=true
           if git diff --quiet HEAD^1 HEAD -- \
             apps/rev-zero/specs 'apps/rev-zero/*.tla' 'apps/rev-zero/*.lean' apps/rev-zero/scripts/specs.sh \
             tools/formal; then specs=false; fi
-          printf '%s\n' "app=$app" "specs=$specs" | tee -a "$GITHUB_OUTPUT"
+          printf '%s\n' "app=$app" "specs=$specs" "change=$change" | tee -a "$GITHUB_OUTPUT"
       - id: seen
         if: github.event_name == 'merge_group' && steps.touched.outputs.app == 'true'
         env:
@@ -272,6 +275,7 @@ jobs:
           NUMBER: ${{ github.event.pull_request.number }}
           DRAFT: ${{ github.event.pull_request.draft }}
           TITLE: ${{ github.event.pull_request.title }}
+          CHANGE: ${{ steps.touched.outputs.change }}
         run: |
           gh api "repos/$GITHUB_REPOSITORY/pulls/$NUMBER" --jq '.body // ""' > "$RUNNER_TEMP/description"
           scripts/parts.sh "$DRAFT" "$TITLE" < "$RUNNER_TEMP/description"
@@ -523,6 +527,18 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      # For a later push that does the same to the app (scripts/parts.sh).
+      - name: Note that this change has its photographs
+        if: ${{ needs.screens.result == 'success' && !github.event.pull_request.draft }}
+        working-directory: .
+        run: echo "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" > photographed.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ needs.screens.result == 'success' && !github.event.pull_request.draft }}
+        with:
+          name: photographed-${{ needs.plan.outputs.change }}
+          path: photographed.txt
+          retention-days: 14
+          overwrite: true
       - name: Require every job
         working-directory: .
         env:

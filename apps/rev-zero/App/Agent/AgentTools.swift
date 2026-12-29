@@ -669,6 +669,7 @@ extension AppModel {
         case .done(let proposal, let answer):
             work.wrote(document, after: revision, answer, on: proposal.version, files: files.map(\.path))
             work.landed(answer, on: proposal.version, of: document, undoneBy: .of(proposal.item, proposal.former))
+            if input["real_thing"] != nil { await document.showAll() }
             var result = await report(on: document, work: &work, withSource: !work.hasSeenAll(of: document))
             let name = there.map(document.title) ?? name
             let measures = proposal.size.map(Literal.format).joined(separator: " × ")

@@ -36,9 +36,11 @@ struct ThingsPage: View {
                         Text(thing.detail).styled(.detail)
                         Text(Self.measures(of: thing)).monospacedDigit().styled(.detail)
                     }
+                    // A button would centre the lines.
+                    .multilineTextAlignment(.leading)
                     Spacer(minLength: 0)
                     ZStack {
-                        if coming == thing.id { ProgressView() } else { Image(systemName: "plus.circle.fill").mark(beside: .name) }
+                        if coming == thing.id { ProgressView() } else { Image(systemName: "plus.circle.fill").mark(beside: .heading) }
                     }
                     .frame(width: 28)
                 }
@@ -62,7 +64,7 @@ struct ThingsPage: View {
 
     /// Along the longest side first, as people say it.
     private static func measures(of thing: RealThing) -> String {
-        let sides = thing.size.sorted(by: >).map { $0.formatted(.number.precision(.fractionLength(0...1))) }.joined(separator: " × ")
+        let sides = thing.size.sorted(by: >).map { $0.formatted(.number.precision(.fractionLength(0...2))) }.joined(separator: " × ")
         return "\(sides) mm, \(thing.grams.formatted(.number.precision(.significantDigits(1...3)))) g"
     }
 

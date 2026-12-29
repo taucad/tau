@@ -596,7 +596,17 @@ final class ModelDocument: Identifiable {
     /// A real thing at its own size. Its files are copied into the project, once for however many of it stand there.
     func add(_ thing: RealThing) async -> String? {
         guard let files = await thing.files() else { return "“\(thing.name)” could not be read." }
-        return await add(named: thing.name, path: thing.path, files: files, traits: [])
+        if let problem = await add(named: thing.name, path: thing.path, files: files, traits: []) { return problem }
+        await showAll()
+        return nil
+    }
+
+    /// The view moves back until everything in the scene can be seen, because something new stands at its edge.
+    func showAll() async {
+        await settled()
+        showWhole()
+        select(nil)
+        look += 1
     }
 
     private static let taken = "Files with these names are here already."

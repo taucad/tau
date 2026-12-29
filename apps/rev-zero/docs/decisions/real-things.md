@@ -10,6 +10,6 @@ A thing is an assembly of its own, so that it can state its weight. What is one 
 
 ## D352: Bringing one in is placing it
 
-A tap on "Bring in a real thing", at the end of the list of parts, opens the page, and a tap there puts one to the right of the last thing, or on another side when there is no room. The assistant does the same with `place_beside` and `real_thing`, so it need not draw a phone from memory, and it can put one on top of something too. It is the same step in the scene as any other thing: Undo takes it back, and it can be renamed, coloured, moved and taken away.
+A tap on "Bring in a real thing", at the end of the list of parts, opens the page, and a tap there puts one to the right of the last thing, or on another side when there is no room. Then the view moves back until all of the scene is in it, since the new thing stands at its edge. The assistant does the same with `place_beside` and `real_thing`, so it need not draw a phone from memory, and it can put one on top of something too. It is the same step in the scene as any other thing: Undo takes it back, and it can be renamed, coloured, moved and taken away.
 
 Its files are copied into the project, in the folder `things`, once for however many of it stand there. So a project stays whole when it is shared, and does not change when the app has a better phone. If the person or the assistant has changed those files, the thing is not brought in over them.

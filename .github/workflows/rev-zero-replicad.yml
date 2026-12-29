@@ -71,7 +71,7 @@ jobs:
           compression-level: 0
           overwrite: true
       - name: Build the kernel
-        run: cargo +1.98 build --locked --release --manifest-path core/Cargo.toml --target ${{ matrix.triple }} --workspace --features replicad --lib --examples
+        run: cargo +1.98 build --locked --release --manifest-path core/Cargo.toml --target ${{ matrix.triple }} -p rev-zero-core -p rev-zero-replicad --features rev-zero-core/replicad --lib --examples
       - name: Run models in the simulator
         if: matrix.target == 'simulator'
         run: |

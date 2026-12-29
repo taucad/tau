@@ -278,6 +278,7 @@ In Rev0:
 - Every row does something or says something true. A part with nothing in it is not listed.
 - Changes count at once. There is nothing to save, so closing never loses anything.
 - What most people never need is behind a switch in Feature flags, off at first, and adds nothing anywhere until it is on (D224).
+- Outside the app a project has one notice at most: done, stopped, or a question. It comes only while the person is away and goes when they are back (D286).
 - What belongs to one project is in that project's settings, under its picture and name: General, Setup and Usage.
 - A project's usage is its totals, one bar of its tokens by kind, and its sessions, the largest first (D256). The four colours of the bar are used nowhere else, and each stands beside its name.
 - All work in a project is stopped by pausing it there, not by a button over the conversation (D227). While it is paused, one row with Resume takes the place of the composer.
@@ -345,7 +346,7 @@ The app's own lines between messages have a form that depends on whose conversat
 | What was done          | Not there. Under Show steps              | "Worked for 8s, 3 steps"                    |
 | Where a session stands | Not there                                | "Desk tidy › Lid"                           |
 
-Work that was left open when the app was closed is "Paused" in the bar, with Go on beside it. A tap says why.
+Work that was left open when the app was closed is "Paused" in the bar, with Go on beside it. A tap opens the conversation at its end, where the pause mark and Go on stand in the place of what goes on now, and the bar is free to write in. No message covers the screen for it.
 
 Names on one arc belong together, so 4 points lie between them (`SESSIONS_BETWEEN`), and the line beside them is one line without marks where the rows meet. Each name can be tapped over the whole width, 24 points high, which is the least that WCAG 2.2 asks for.
 

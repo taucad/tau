@@ -24,6 +24,12 @@ def Xform "LightBracket" (
         )
         {
         }
+
+        def Material "PLA" (
+            prepend references = @./surfaces/materials.usda@</Materials/PLA>
+        )
+        {
+        }
     }
 
     def Xform "Frame" (
@@ -35,9 +41,11 @@ def Xform "LightBracket" (
     }
 
     def Xform "Infill" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
         prepend payload = @./infill.field@
     )
     {
+        rel material:binding:physics = </LightBracket/Looks/PLA>
         double tau:part:params:cell = 12
         double tau:part:params:wall = 1.4
         color3f[] primvars:displayColor = [(0.95, 0.42, 0.12)]

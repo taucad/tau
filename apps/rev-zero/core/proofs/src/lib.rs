@@ -17,6 +17,8 @@
 mod cubes;
 #[path = "../../src/lines.rs"]
 mod lines;
+#[path = "../../src/materials/mod.rs"]
+mod materials;
 #[path = "../../src/measure.rs"]
 mod measure;
 #[path = "../../src/protocol/mod.rs"]
@@ -51,15 +53,19 @@ mod link;
 mod linkage;
 mod send;
 mod lines_proofs;
+mod materials_proofs;
 mod measure_proofs;
 mod memory;
 mod merging;
+mod notice;
 mod offer;
 mod partners;
 mod question;
 mod model_memory;
 mod placing;
+mod recall;
 mod refusal;
+mod remember;
 mod replay;
 mod reuse_proofs;
 mod room;

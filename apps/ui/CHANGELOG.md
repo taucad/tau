@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.20.0 (2026-12-29)
+
+### Features
+
+- feat(desktop): Offer to update out-of-date agent CLIs (#4248) (8e4362abc)
+- feat(share): open links to versions in private GitHub repositories (#4222) (032ccfb85)
+- feat(share): open one version of a project kept in Tau, and prove what a link opens (#4209) (079272cb4)
+- feat(api-auth): Add Sign in with Claude and ChatGPT (#4190) (6f90620aa)
+- feat(api): Time each stage of a Git request (#4191) (7566e2ae7)
+- feat(share): open one exact version of a public GitHub project from a link (#4174) (11132d753)
+- feat(api): Let Rev0 connect GitHub from its sign-in sheet (#4172) (00148b84a)
+
+### Fixes
+
+- fix(desktop): Refresh external agent models without a restart (#4239) (09de8d403)
+
+### Other changes
+
+- test(host): Quarantine 1 flaky test (#4256) (81f1f6cc5)
+- test(host): Expire 1 quarantined test (#4255) (9e6b342ac)
+- ci(formal): Repeat recorded TLA+ verdicts with tlx at the release gate (#4170) (1e426be79)
+- test(root): Quarantine 2 flaky tests in 2 projects (#4164) (1acf77c50)
+- test(root): Expire 2 quarantined tests in 2 projects (#4160) (6f88b4f5b)
+
 ## 0.19.0 (2026-12-27)
 
 ### Features

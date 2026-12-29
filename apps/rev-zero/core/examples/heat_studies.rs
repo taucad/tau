@@ -191,6 +191,19 @@ fn main() -> Result<ExitCode, Error> {
     table.must("    warmer than if it came in everywhere, and less than if it did not spread", warmer > least && warmer < least * 4.0 / 3.0);
     println!("      {warmer:.3} K, from {least:.3}; {:.2} s", began.elapsed().as_secs_f64());
 
+    // A part is often drawn as several pieces with one name. All of them touch the foot.
+    let pieces = vec![parts[0].clone(), placed("Pad", "pla", block([5.0, 20.0], [0.0, 40.0], [10.0, 12.0])), placed("Pad", "pla", block([20.0, 35.0], [0.0, 40.0], [10.0, 12.0]))];
+    let whole = value(&outcome, "hottest");
+    let outcome = StudyDesk::new(bytes).answer(study_from_json(alone.into())?, pieces)?;
+    table.row("    the same with the pad drawn in two pieces", value(&outcome, "hottest") - 20.0, whole - 20.0, "K", 0.001);
+
+    // Only one of the pieces: the kept answer no longer holds.
+    let half = desk.answer(study_from_json(alone.into())?, vec![parts[0].clone(), placed("Pad", "pla", block([5.0, 20.0], [0.0, 40.0], [10.0, 12.0]))])?;
+    table.must("    half of the pad makes the foot warmer at once", value(&half, "hottest") - 20.0 > 1.3 * (whole - 20.0));
+
+    let colder = desk.answer(study_from_json(alone.replace("\"amount\": 20", "\"amount\": 5"))?, parts.clone())?;
+    table.row("    the same on a plate of 5 °C in place of 20 °C", value(&colder, "hottest") - 5.0, whole - 20.0, "K", 0.001);
+
     // H2. A block of steel out of the oven, in air.
     let desk = StudyDesk::new(bytes);
     let parts = vec![placed("Block", "steel-s235", block([0.0, 20.0], [0.0, 20.0], [0.0, 20.0]))];
@@ -280,6 +293,59 @@ fn main() -> Result<ExitCode, Error> {
     let round = PI * (0.012_f64.powi(2) + 0.012_f64.powi(2) - 0.005_f64.powi(2));
     table.row("a round spot on two large triangles", 1e6 * area(&found[0]), 1e6 * round, "mm²", 0.01);
     table.row("    and the rest", 1e6 * area(&found[1]), 1e6 * (0.022 - round), "mm²", 0.01);
+
+    // Whatever changes from one question to the next, a desk that has kept answers says the same as a new one.
+    let desk = StudyDesk::new(bytes);
+    let foot = placed("Foot", "steel-s235", block([0.0, 40.0], [0.0, 40.0], [0.0, 10.0]));
+    let pad = |id: &str, to: f64| placed("Pad", id, block([5.0, to], [0.0, 40.0], [10.0, 14.0]));
+    let study = |of: &str, more: &str, held: &str, loads: &str| format!(r#"{{ "name": "a", "kind": "heat", "grid": 2, {of} {more} "held": [{held}], "loads": {{{loads}}} }}"#);
+    let air = |degrees: f64, takes: f64| format!(r#"{{ "how": "film", "amount": [{degrees}, {takes}] }}"#);
+    let warm = |on: &str, watts: f64| format!(r#""w": {{ "what": "warmth", "on": {on}, "amount": {watts} }}"#);
+    let plate = |side: &str, degrees: f64| format!(r#"{{ "how": "temperature", "on": {{ "side": "{side}" }}, "amount": {degrees} }}"#);
+    let rays = |degrees: f64| format!(r#"{{ "how": "radiates", "amount": [{degrees}, 0.9] }}"#);
+    let starts = |degrees: f64| format!(r#"{{ "how": "starts", "amount": {degrees} }}, {}"#, air(20.0, 30.0));
+    let (top, bottom, only) = (r#"{ "side": "top" }"#, r#"{ "side": "bottom" }"#, r#""of": "Foot","#);
+    let questions = [
+        (study("", "", &air(20.0, 30.0), &warm(top, 10.0)), "pla", 35.0),
+        (study("", "", &air(5.0, 30.0), &warm(top, 10.0)), "pla", 35.0),
+        (study("", "", &air(5.0, 60.0), &warm(top, 10.0)), "pla", 35.0),
+        (study("", "", &air(5.0, 60.0), &warm(bottom, 10.0)), "pla", 35.0),
+        (study("", "", &air(5.0, 60.0), &warm(r#""Pad""#, 10.0)), "pla", 35.0),
+        (study("", "", &air(5.0, 60.0), &warm(r#""Pad""#, 10.0)), "copper-c110", 35.0),
+        (study("", "", &air(5.0, 60.0), &warm(r#""Pad""#, 10.0)), "copper-c110", 25.0),
+        (study("", "", &plate("bottom", 20.0), &warm(top, 10.0)), "copper-c110", 25.0),
+        (study("", "", &plate("bottom", 60.0), &warm(top, 10.0)), "copper-c110", 25.0),
+        (study("", "", &plate("top", 60.0), &warm(bottom, 10.0)), "copper-c110", 25.0),
+        (study(only, "", &plate("bottom", 60.0), &warm(r#""Pad""#, 10.0)), "copper-c110", 25.0),
+        (study(only, "", &plate("bottom", 60.0), &warm(r#""Pad""#, 10.0)), "copper-c110", 35.0),
+        (study("", "", &rays(20.0), &warm(top, 10.0)), "copper-c110", 35.0),
+        (study("", "", &rays(50.0), &warm(top, 10.0)), "copper-c110", 35.0),
+        (study("", "", &rays(50.0), &warm(bottom, 10.0)), "copper-c110", 35.0),
+        (study("", r#""seconds": 600,"#, &starts(200.0), ""), "copper-c110", 35.0),
+        (study("", r#""seconds": 600,"#, &starts(90.0), ""), "copper-c110", 35.0),
+        (study("", r#""seconds": 60,"#, &starts(90.0), ""), "copper-c110", 35.0),
+        (study("", r#""seconds": 60,"#, &starts(90.0), ""), "water-20", 35.0),
+        (study("", r#""seconds": 60,"#, &starts(90.0).replace("[20,", "[-20,"), ""), "water-20", 35.0),
+        (study("", r#""seconds": 60,"#, &starts(90.0).replace("[20,", "[-40,"), ""), "water-20", 35.0),
+        (study("", "", &air(20.0, 30.0), &warm(top, 10.0)), "pla", 35.0),
+    ];
+    let mut before = f64::NAN;
+    let mut agree = true;
+    for (i, (text, id, to)) in questions.iter().enumerate() {
+        let parts = vec![foot.clone(), pad(id, *to)];
+        let ask = |desk: &StudyDesk| -> Result<[f64; 3], Error> {
+            let outcome = desk.answer(study_from_json(text.clone())?, parts.clone())?;
+            Ok(["hottest", "coldest", "gives_off"].map(|name| value(&outcome, name)))
+        };
+        let (kept, new) = (ask(&desk)?, ask(&StudyDesk::new(bytes))?);
+        let is_same = kept.iter().zip(&new).all(|(kept, new)| (kept - new).abs() <= 0.01 * new.abs().max(1.0));
+        if !is_same || kept[0] == before {
+            println!("      question {}: {kept:?}, and a new desk says {new:?}", i + 1);
+            agree = false;
+        }
+        before = kept[0];
+    }
+    table.must("  22 questions one after another, each as a new desk answers it", agree);
 
     // Questions that have no answer.
     let desk = StudyDesk::new(bytes);

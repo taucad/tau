@@ -112,6 +112,7 @@ impl<'a> StudyModel<'a> {
     /// no outside. The name of one of them is all of its own outside, and the name of another part is where that touches.
     pub fn places(&self, places: &[&StudyPlace], called: &dyn Fn(usize) -> String, finest: f64) -> Result<Vec<Mesh>, StudyFault> {
         let whole = bounds(self.looks_at().flat_map(|body| &body.shape.surface.points));
+        let others = self.others(places);
         let mut all = vec![Mesh::default(); places.len()];
         for at in &self.looked {
             let body = &self.bodies[*at];
@@ -122,7 +123,7 @@ impl<'a> StudyModel<'a> {
                     return Some(StudyNamed::Face(&own));
                 }
                 let is_here = self.looks_at().any(|other| other.is_called(name));
-                let beside = || self.bodies.iter().find(|other| other.is_called(name)).map(|other| StudyNamed::Part(&other.shape));
+                let beside = || others.get(name).map(StudyNamed::Part);
                 // Of two that are looked at, one has nothing of the other on its outside.
                 if is_here { Some(StudyNamed::Face(&[])) } else { beside() }
             };
@@ -134,6 +135,24 @@ impl<'a> StudyModel<'a> {
         }
         let problems = empty_places(places, &all, called);
         if problems.is_empty() { Ok(all) } else { Err(StudyFault::Problems { problems }) }
+    }
+
+    /// The parts that places name, each with all the pieces that it is drawn as.
+    fn others(&self, places: &[&StudyPlace]) -> BTreeMap<String, StudyShape> {
+        let mut others = BTreeMap::new();
+        for place in places {
+            let StudyPlace::Named { name } = place else { continue };
+            let mut pieces = self.bodies.iter().filter(|body| body.is_called(name)).peekable();
+            if pieces.peek().is_some() {
+                let mut all = StudyShape::default();
+                pieces.for_each(|piece| {
+                    add(&mut all.surface, &piece.shape.surface);
+                    all.facing.extend(&piece.shape.facing);
+                });
+                others.insert(name.clone(), all);
+            }
+        }
+        others
     }
 
     /// Lays the parts on a grid with cubes of `side` metres.

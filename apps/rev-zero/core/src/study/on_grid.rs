@@ -91,7 +91,9 @@ pub fn study_surface<'a>(
     finest: f64,
 ) -> Result<StudySurfaceCut, StudyFault> {
     let (cut, mut problems) = places_on(shape, shape.bounds(), places, named, &[], called, finest);
-    problems.extend(empty_places(places, &cut.places(places.len()), called));
+    if problems.is_empty() {
+        problems = empty_places(places, &cut.places(places.len()), called);
+    }
     if problems.is_empty() { Ok(cut) } else { Err(StudyFault::Problems { problems }) }
 }
 

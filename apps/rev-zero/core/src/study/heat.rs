@@ -1,6 +1,7 @@
 //! Works out a study of heat: its places become films, sources and surfaces that radiate, on one grid after the other
 //! until the next one would hardly change the answer.
 
+use std::cell::OnceCell;
 use std::ops::Range;
 use std::sync::{Mutex, PoisonError};
 
@@ -62,7 +63,7 @@ struct Stuff {
 }
 
 struct Ready {
-    /// Temperatures are in °C. What conducts is divided by the plan's size where the plan says so.
+    /// Its films have no temperature yet, see [`OnGrid::films`]. What conducts is divided by the plan's size where the plan says so.
     problem: Problem,
     /// See [`super::StudyGridded`].
     made_of: Vec<Vec<(usize, f64)>>,
@@ -71,10 +72,9 @@ struct Ready {
     nodes: Vec<u32>,
     /// The films of each hold.
     films: Vec<Range<usize>>,
-    /// Where each load goes in. `None` for one that is made inside.
-    loads: Vec<Option<Mesh>>,
     radiating: Vec<(Mesh, f64)>,
-    kept: Vec<(StudyOn, f64)>,
+    /// Surfaces kept at a temperature, each with its place among the holds.
+    kept: Vec<(StudyOn, usize)>,
     limits: Mutex<Option<Bound>>,
 }
 
@@ -117,6 +117,8 @@ struct OnGrid<'a> {
     room: f64,
     runner: &'a dyn Runner,
     stop: &'a Stop,
+    /// Where each load is on the surface, `None` inside. It is not in [`Ready`], which is kept when only a load moves.
+    sources: OnceCell<Vec<Option<Mesh>>>,
 }
 
 /// A part as the picture shows it, with points close enough for the grid.
@@ -198,7 +200,7 @@ impl StudyHeat {
             // Half of the accuracy is for the grid.
             plan.be_within(study.accuracy / 4.0);
             let size = if plan.asked.divides { part.stuff[0].size } else { 1.0 };
-            let solver = OnGrid { study, model, stuff: &stuff, size, side: *side, steps: STEPS[level], room, runner, stop };
+            let solver = OnGrid { study, model, stuff: &stuff, size, side: *side, steps: STEPS[level], room, runner, stop, sources: OnceCell::new() };
             let keep = &mut self.keeps[level];
             let answers = match keep.answers(&plan, &solver) {
                 Ok(answers) => answers,
@@ -427,10 +429,26 @@ impl OnGrid<'_> {
         Ok((holds, sources))
     }
 
+    /// The films with the temperatures that this study says.
+    fn films(&self, ready: &Ready) -> Vec<Film> {
+        let mut films = ready.problem.film.clone();
+        for (held, range) in self.study.held.iter().zip(&ready.films) {
+            films[range.clone()].iter_mut().for_each(|film| film.toward = held.amount[0]);
+        }
+        films
+    }
+
     /// 1 W at a load's place, or times `watts`.
     fn source(&self, ready: &Ready, load: usize, watts: f64) -> Result<Vec<Load>, Failed> {
         let problem = &ready.problem;
-        if let Some(place) = &ready.loads[load] {
+        let sources = match self.sources.get() {
+            Some(sources) => sources,
+            None => {
+                let found = self.places()?.1;
+                self.sources.get_or_init(|| found)
+            }
+        };
+        if let Some(place) = &sources[load] {
             return Ok(heat::warmed(&study_shares(place, &problem.grid, &problem.fill)?, watts));
         }
         let inside = self.model.whole(&self.study.loads[load].on).unwrap_or_default();
@@ -561,8 +579,9 @@ impl OnGrid<'_> {
             None => 1.0,
         };
         let put_in: f64 = self.study.loads.iter().map(|load| times(load) * load.amount[0]).sum();
+        let films = self.films(ready);
         let film = |film: &Film| ready.nodes.binary_search(&film.node).map_or(0.0, |i| film.pull * self.size * (last[i] + self.room - film.toward));
-        let flows: Vec<f64> = ready.films.iter().map(|range| problem.film[range.clone()].iter().map(film).sum()).chain(warm.radiates.iter().copied()).collect();
+        let flows: Vec<f64> = ready.films.iter().map(|range| films[range.clone()].iter().map(film).sum()).chain(warm.radiates.iter().copied()).collect();
         let gives: f64 = flows.iter().map(|flow| flow.max(0.0)).sum();
         let most: f64 = ready.films.iter().flat_map(|range| &problem.film[range.clone()]).map(|film| film.pull * self.size).sum();
         let flowing: f64 = if self.study.seconds.is_some() { most * warm.size() } else { 0.0 };
@@ -576,7 +595,8 @@ impl OnGrid<'_> {
         let one = |body: &usize| {
             let shape = self.model.bodies[*body].drawn(self.longest());
             let mut kept = vec![];
-            for (place, degrees) in &ready.kept {
+            for (place, held) in &ready.kept {
+                let degrees = self.study.held[*held].amount[0];
                 let points = shape.surface.points.iter().zip(&shape.facing).enumerate();
                 kept.extend(points.filter(|(_, (at, facing))| place.has(**at, **facing)).map(|(i, _)| (i, degrees - self.room)));
             }
@@ -664,7 +684,8 @@ impl StudySolver for OnGrid<'_> {
     type Error = Failed;
 
     fn prepare(&self) -> Result<Ready, Failed> {
-        let (holds, loads) = self.places()?;
+        let (holds, sources) = self.places()?;
+        self.sources.get_or_init(|| sources);
         let gridded = self.model.on_grid(self.side)?;
         // Where two parts meet in a cube, heat goes through one and then the other, so what holds it back adds up.
         let conducts = |of: &Vec<(usize, f64)>| match of[..] {
@@ -676,14 +697,14 @@ impl StudySolver for OnGrid<'_> {
         let (grid, fill, region) = (gridded.grid, gridded.fill, gridded.region);
         let mut problem = Problem { grid, fill, region, physics: Physics::Flux, material, held: vec![], loads: vec![], film: vec![] };
         let (mut films, mut kept, mut radiating) = (vec![], vec![], vec![]);
-        for (held, place) in self.study.held.iter().zip(holds) {
+        for (i, (held, place)) in self.study.held.iter().zip(holds).enumerate() {
             let first = problem.film.len();
             match (held.how, held.amount.as_slice()) {
                 _ if place.triangles.is_empty() => {}
                 (StudyHold::Temperature, [degrees]) => {
                     let more = heat::kept(&place, &problem, *degrees)?;
                     problem.film.extend(more);
-                    kept.push((StudyOn::new(place), *degrees));
+                    kept.push((StudyOn::new(place), i));
                 }
                 (StudyHold::Film, [degrees, takes]) => {
                     let shares = study_shares(&place, &problem.grid, &problem.fill)?;
@@ -692,16 +713,19 @@ impl StudySolver for OnGrid<'_> {
                 (StudyHold::Radiates, [_, share]) => radiating.push((place, *share)),
                 _ => {}
             }
+            // Another temperature is no reason to prepare all of this again, so none may stay in it.
+            problem.film[first..].iter_mut().for_each(|film| film.toward = 0.0);
             films.push(first..problem.film.len());
         }
         let is_steady = self.study.seconds.is_none() && radiating.is_empty();
         let limits = if is_steady { heat::bound(&problem, self.work(1e-3))? } else { None };
         let nodes = problem.nodes();
-        Ok(Ready { problem, made_of: gridded.made_of, stores, nodes, films, loads, radiating, kept, limits: Mutex::new(limits) })
+        Ok(Ready { problem, made_of: gridded.made_of, stores, nodes, films, radiating, kept, limits: Mutex::new(limits) })
     }
 
     fn solve(&self, ready: &Ready, what: &StudySolve, from: Option<&Warm>, good: f64) -> Result<StudySolved<Warm>, Failed> {
         let mut problem = ready.problem.clone();
+        problem.film = self.films(ready);
         // Everything counts from the coldest thing named, so that a load alone finds 0 all around it.
         let toward = |film: &mut Film, is_imposed: bool| film.toward = if is_imposed { film.toward - self.room } else { 0.0 };
         let mut start = vec![0.0; ready.nodes.len()];

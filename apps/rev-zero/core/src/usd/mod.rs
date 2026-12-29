@@ -4,6 +4,7 @@
 //! reads it, so one assembly can hold a printed core from one kernel and a machined housing from
 //! another. [`mapper`] is what lets a USD reference name a model file directly.
 
+mod coil;
 mod controls;
 mod export;
 mod joints;
@@ -207,7 +208,8 @@ impl Usd {
             name: Some(Arc::clone(&name)),
             transform: at.then_inside(&part.transform),
             color: look.color.or(part.color),
-            finish: look.finish,
+            // What the assembly says about it wins, and what it leaves open is the part's own.
+            finish: if look.color.is_some() { look.finish } else { part.finish },
             // Spans are of the entry file, and this part's statement is in another.
             span: None,
             ..part.clone()

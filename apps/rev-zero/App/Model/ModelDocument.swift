@@ -279,6 +279,16 @@ final class ModelDocument: Identifiable {
         }
     }
 
+    /// Select, and get what takes it back, for when the tap turns out to be the first of two.
+    func selectForNow(_ instance: Instance?) -> () -> Void {
+        let (oldParts, oldSelection) = (parts, selection)
+        select(instance)
+        return { [weak self] in
+            self?.parts = oldParts
+            self?.selection = oldSelection
+        }
+    }
+
     /// The selected part in plain words.
     var selectedTitle: String? {
         if !parts.isEmpty { return title(of: parts) }

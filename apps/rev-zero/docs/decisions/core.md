@@ -55,10 +55,10 @@ Proved in `wire.rs`: a stream that broke off is never a whole reply, only a fini
 
 `traffic` sorts what passed between sessions into what an answer rests on, what it started and what is summed up. `work_in_words` is what the app itself says when a turn ends without words. Both gave the same as the Swift code before them for 30,000 made-up teams, apart from a session's name that is written with separate accents in one place and joined ones in the other: it no longer counts as the same name.
 
-## D310: The core reads a question that an agent puts, and what its answer has to quote
+## D420: The core reads a question that an agent puts, and what its answer has to quote
 
 `read_asking` takes the tool's input apart or says what is wrong with it, and `holds_quote` says whether the person wrote what an agent quotes in their name. `question_step` keeps the proved rule of who may answer. Both gave the same as the Swift code before them for 20,000 made-up questions and quotes.
 
-## D311: Where a session stands is proved
+## D421: Where a session stands is proved
 
 `thread_state` and `session_stands` say from a session's seat, its outcome and its question whether it waits for the person, works, rests or is resolved. The proofs hold that it waits for the person exactly when it asked them and nobody else has the question, and that its mark never says something else than its words. All 256 cases gave the same as the Swift code before them.

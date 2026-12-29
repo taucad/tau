@@ -177,10 +177,11 @@ said() {
       ;;
     # A request that is under way when the app is left goes on afterwards, and asks first when that happened too often.
     away)
-      grep '^away: ' "$log" || true
+      grep -E '^(away|notices): ' "$log" || true
       grep -Fxq 'away: left once: It has a lid now.' "$log" \
         && grep -Fxq 'away: left too often: This stopped while you were away. What was done so far is kept.' "$log" \
-        && grep -Fxq 'away: went on: It has a handle now.' "$log"
+        && grep -Fxq 'away: went on: It has a handle now.' "$log" \
+        && grep -Fxq 'notices: done: It has a lid now., back: true' "$log"
       ;;
     # A project that is paused keeps what was asked, takes nothing new, and goes on when it is resumed after it was closed.
     paused)
@@ -189,6 +190,8 @@ said() {
         && grep -Fxq 'paused: closed, still paused: true' "$log" \
         && grep -Fxq 'paused: resumed: The cup has a handle now.' "$log"
       ;;
+    # The app was closed while threads were at work. The bar and the end of the conversation offer to go on.
+    threads-left | threads-left-chat | threads-left-open) grep -Fxq 'left: waits to go on: true' "$log" ;;
     # Every session stands still while the project is paused, and goes on from there.
     threads-paused) grep -Fxq 'paused: Paused, then Waiting for “Spring”, then Paused' "$log" ;;
     # Git and GnuPG accept a version that the device's key signed. The Macs of CI have no GnuPG, and then only the app checks.
@@ -257,6 +260,13 @@ said() {
     threads-silent) grep '^threads: ' "$log" || true; grep -Eq '^threads: answers: ([2-9]), by the app: \1, blank: 0$' "$log" ;;
     threads-gathered | threads-marks | threads-search | threads-failed | threads-stopped | threads-unfinished | threads-news) grep '^threads: ' "$log" || true; grep -Fxq 'threads: messages that went by title: 3' "$log" && grep -Fxq 'threads: their line: 2 threads' "$log" ;;
     threads-lost | threads-steps) grep '^threads: ' "$log" || true; grep -Fxq 'threads: lost: 1, step: A message did not arrive' "$log" ;;
+    # What was seen stands in rows, opens as large as the screen, and what was drawn on goes into the next message.
+    pictures*)
+      grep '^pictures: ' "$log" || true
+      grep -Fxq 'pictures: rows of [3, 1], kept 4' "$log" || return 1
+      [[ "$1" == pictures ]] || grep -Fxq 'pictures: shown 2 of 4' "$log" || return 1
+      [[ "$1" != pictures-marked ]] || grep -Fxq 'pictures: in the message 1, over it: nothing' "$log"
+      ;;
     # From the conversation to a worker of a thread: one slide, and the way back leads through the thread. From the page of all
     # threads to one: one slide, and the way back leads to the project and not to the page.
     threads-hop)
@@ -301,6 +311,15 @@ said() {
       ;;
     # The parameters open while the assistant works.
     working-parameters) grep -q '^working: true, over the model: parameters$' "$log" ;;
+    # Stop puts every part back, a change starts it again, and sixteen trials leave nothing behind.
+    trial-stopped)
+      grep '^trial: ' "$log" || true
+      grep -Fxq 'trial: it came to rest, and after Stop every part is back' "$log" \
+        && grep -Fxq 'trial: after a change it starts again' "$log" \
+        && grep -Fxq 'trial: kept as one step: true, one undo: true' "$log" \
+        && grep -Eq '^trial: 16 trials, memory flat: true' "$log"
+      ;;
+    trial-pulled) grep -Fxq 'trial: a finger holds a part' "$log" ;;
     # Half a file takes neither the parameters nor their values away.
     arm-broken)
       grep '^broken: ' "$log" || true
@@ -345,6 +364,11 @@ said() {
       ;;
     # Two devices changed one line: the other device's is shown, and a card has a picture of each.
     project-question) grep -Fxq "versions: asked true, shows the other device's true" "$log" ;;
+    # What others changed on GitHub comes into the project, and only what both changed is asked about.
+    project-brought)
+      grep '^versions: ' "$log" || true
+      grep -Fxq 'versions: brought in true, asked false' "$log" && grep -Fxq 'versions: brought in again true, saved true, asked true' "$log"
+      ;;
     # A link opens the version it names, straight from GitHub, and one that names nothing says so.
     # Where not everybody may read, the person's own account opens it.
     link | link-private) grep '^link: ' "$log" || true; grep -Fxq 'link: opened Fluted Vase, built' "$log" ;;
@@ -383,13 +407,15 @@ said() {
 
 if wants phone; then
   views light welcome projects preview sidebar examples examples-held examples-tapped model plain composer photos models effort kernels teams selection quick command away paused offer reply reply-parameters reply-conversation talk talk-working working working-parameters working-conversation working-typing working-waiting follow parameters parts conversation settings settings-usage settings-assistant settings-models settings-account settings-privacy settings-about settings-signatures project-general project-setup project-usage threads-usage threads-usage-list permission credit no-credit refused licences threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved threads-working threads-paused "${downloads[@]}"
+  views light settings-notifications
   views light composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft threads-pictures threads-forwarded threads-previous
   views light threads-hop threads-started threads-silent threads-gathered threads-lost threads-steps threads-marks threads-search threads-failed threads-stopped threads-unfinished threads-news
+  views light threads-left threads-left-chat threads-left-open
   views light questions-open questions-answered questions-opened questions-agent questions-forwarded questions-passed questions-own
   views light working-list
 fi
 if wants work; then
-  views light assembly assembly-parameters assembly-parts assembly-copies assembly-shared alone alone-parts alone-copy alone-script engine-parts chess-parts chess-copies chess-steps quadcopter-parts arm arm-moved arm-parameters arm-broken arm-hand box box-shared vase-shared link link-refused link-private repository
+  views light assembly assembly-parameters assembly-parts assembly-copies assembly-shared alone alone-parts alone-copy alone-script engine-parts chess-parts chess-copies chess-steps quadcopter-parts arm arm-moved arm-parameters arm-broken arm-hand trial trial-pulled trial-stopped box box-shared vase-shared link link-refused link-private repository
   # Copies of a part are one row with their number, from an assembly and from a script.
   grep -Fq 'Parts: Cap × 2, Bolt × 8, Housing, Core.' "$out/assembly-parts-light.log" || failed=1
   grep -Fq 'demo ready: engine-parts Piston × 8 selected' "$out/engine-parts-light.log" || failed=1
@@ -416,11 +442,17 @@ if wants work; then
 fi
 if wants dark; then
   views dark welcome projects preview sidebar examples examples-held model composer photos models effort kernels quick command away paused offer reply talk parameters parts assembly-parts alone conversation settings settings-usage project-setup threads-usage permission credit no-credit teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved "${downloads[@]}"
+  views dark settings-notifications
   views dark composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft threads-pictures threads-forwarded threads-previous
   views dark threads-started threads-silent threads-gathered threads-lost threads-steps threads-marks threads-search threads-failed threads-stopped threads-unfinished threads-news
+  views dark threads-left-chat
   views dark questions-open questions-answered questions-own
   views dark working-conversation working-list working-typing working-waiting
 fi
+# What the assistant saw: in the list of its work, as large as the screen, drawn on, and while it works.
+if wants phone; then views light pictures pictures-shown pictures-marked threads-looks; fi
+if wants dark; then views dark pictures pictures-shown threads-looks; fi
+if wants text; then prefix=large-text- views light pictures threads-looks; fi
 # A project picked up from the list, and its picture where the viewer takes over.
 if wants phone; then views light preview-list preview-landed tapped list-tapped turning leaving; fi
 if wants dark; then views dark preview-list preview-landed list-tapped turning; fi
@@ -461,9 +493,11 @@ if wants text; then
   views light styles
   views light formatting formatting-lists formatting-wide
   views light welcome projects examples model composer models quick command away offer reply-parameters talk-working working-conversation working-typing working-waiting follow parameters parts alone-parts conversation settings settings-usage project-setup threads-usage permission credit no-credit teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved "${downloads[@]}"
+  views light settings-notifications
   views light things history-look history-ideas
   views light composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft threads-pictures threads-forwarded threads-previous
   views light threads-started threads-silent threads-gathered threads-lost threads-steps threads-marks threads-search threads-failed threads-stopped threads-unfinished threads-news
+  views light threads-left-chat
   views light questions-open questions-answered questions-own
   views light working-list projects-working
   views light settings-flags project-zip settings-github project-github
@@ -510,7 +544,7 @@ if wants speed; then
   grep -Eq '^speed: ([0-9]+) of \1 timed, 0 failed' "$out/speed-light.log" || failed=1
 fi
 # The flag, the row it adds to a project's settings, and what the zip says about itself.
-if wants phone; then views light settings-flags project-debug project-zip project-before project-versions project-question settings-github settings-github-new settings-github-models project-github; fi
+if wants phone; then views light settings-flags project-debug project-zip project-before project-versions project-question project-brought settings-github settings-github-new settings-github-models project-github; fi
 if wants dark; then views dark project-zip project-question settings-github; fi
 # The second page of the model list, and the list for one project.
 if wants phone; then views light more-models models-project; fi
@@ -555,6 +589,10 @@ if wants work; then
   # Solo reaches the threads there are, nobody takes back what another agent changed after them, and a thread that is asked
   # to take something back later still can.
   grep -Fxq 'team: alone beside a thread: took back its own: true, left what came after: true, the thread: The rim fits., took back its own later: true' "$out/team-light.log" || failed=1
+  # A thread knows what it did in its last turn, one that nobody uses is resolved, and a full memory says what it drops.
+  grep -Fxq 'team: a thread recalls its file: true, its measurement: true' "$out/team-light.log" || failed=1
+  grep -Fxq 'team: after a week: unseen stays: true, seen is resolved: true, reopened stays: true' "$out/team-light.log" || failed=1
+  grep -Fxq 'team: full memory: says what went: true, pinned stays: true, entries: 32' "$out/team-light.log" || failed=1
   grep -Fxq 'team: both parts changed: true, workers left: 0, answer: The stand has thicker feet and taller posts.' "$out/team-light.log" || failed=1
   grep -Fxq 'team: after the answer: The lid is round, as you asked.' "$out/team-light.log" || failed=1
   # A closed thread and a finished worker go on when they are written to, and no second session appears.
@@ -629,6 +667,7 @@ if wants ipad; then
   views light kernels reply-parameters parameters parts conversation settings settings-usage settings-assistant settings-models project-setup threads-usage permission credit "${downloads[@]}" assembly-parts alone-parts room room-parameters sidebar sidebar-conversation teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved threads-working threads-paused
   views light composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft threads-pictures threads-forwarded threads-previous
   views light threads-started threads-silent threads-gathered threads-lost threads-steps threads-marks threads-search threads-failed threads-stopped threads-unfinished threads-news
+  views light threads-left threads-left-chat threads-left-open
   views light questions-open questions-answered questions-own
   views light projects-working list-tapped formatting formatting-wide
   views light things history-ideas

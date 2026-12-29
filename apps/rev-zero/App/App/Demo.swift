@@ -61,6 +61,49 @@ enum Demo {
         return await app.renderer?.closeUp(of: scene, from: direction, part: nil, size: 512)?.data
     }
 
+    /// What was seen in some work: three pictures in one row, and one more after a change.
+    static func looks(in app: AppModel, isOver: Bool) async -> WorkLog? {
+        guard let project = app.document?.id else { return nil }
+        var log = WorkLog(start: .now.addingTimeInterval(-997))
+        func add(_ words: String, _ direction: ViewDirection? = nil) async {
+            var picture: UUID?
+            if let direction, let data = await closeUp(in: app, from: direction) { picture = await app.store.keep(picture: data, of: project) }
+            log.begin(words, call: words)
+            log.finish(call: words, as: words, failed: false, picture: picture)
+        }
+        await add(AgentTool.readModel.done)
+        for direction in [ViewDirection.front, .corner, .top] { await add(AgentTool.lookAtModel.done, direction) }
+        await add(AgentTool.setParameters.done)
+        await add(AgentTool.lookAtModel.done, .right)
+        return isOver ? log.closed : log
+    }
+
+    /// The pictures of the work in their rows, then as large as the screen, and one that was drawn on in the next message.
+    private static func lookThrough(in app: AppModel) async throws {
+        guard let log = await looks(in: app, isOver: true), let project = app.document?.id else { return }
+        app.panel = .conversation
+        try await Task.sleep(for: .seconds(1))
+        app.drawer = .work(log)
+        try await Task.sleep(for: .seconds(2))
+        let files = log.looks.compactMap(\.picture).map { app.store.seenPicture($0, of: project) }
+        print("pictures: rows of \(log.steps.indices.map { log.looks(under: $0).count }.filter { $0 > 0 }), kept \(await app.store.there(files).count)") // lint: allow read by CI
+        guard view != "pictures" else { return }
+        await app.show(files, from: files[1])
+        try await Task.sleep(for: .seconds(3))
+        var front = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow?.rootViewController }.first
+        while let next = front?.presentedViewController { front = next }
+        guard let show = front as? Slideshow else { return print("pictures: no slideshow") } // lint: allow read by CI
+        print("pictures: shown \(show.currentPreviewItemIndex + 1) of \(show.numberOfPreviewItems(in: show))") // lint: allow read by CI
+        guard view == "pictures-marked", let item = show.currentPreviewItem else { return }
+        // As the system does it once somebody has drawn on a slide. That it was closed the system says by itself.
+        show.previewController(show, didUpdateContentsOf: item)
+        show.dismiss(animated: true)
+        for _ in 0..<40 where app.agent.draft.pictures.isEmpty { try await Task.sleep(for: .milliseconds(500)) }
+        // Time for a second one, which there must not be.
+        try await Task.sleep(for: .seconds(2))
+        print("pictures: in the message \(app.agent.draft.pictures.count), over it: \(app.drawer == nil ? "nothing" : "the drawer")") // lint: allow read by CI
+    }
+
     /// Turn the screen, or make the window as small as beside another app. The system tells an app nothing else then.
     private static func takeShape() async {
         guard let shape, let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first, let window = scene.keyWindow else { return }
@@ -201,6 +244,7 @@ enum Demo {
             if view == "project-before" { return try await DemoBefore.run(in: app) }
             if view == "project-versions" { return try await DemoVersions.run(in: app) }
             if view == "project-question" { return try await DemoVersions.ask(in: app) }
+            if view == "project-brought" { return try await DemoVersions.bring(in: app) }
             if view == "library" { return try await showLibrary(in: app) }
             if view.hasPrefix("arm") || view.hasPrefix("box"),
                let example = Example.with(id: view.hasPrefix("arm") ? "robot-arm" : "keepsake-box") {
@@ -214,6 +258,7 @@ enum Demo {
                 if view == "arm-broken" { try await breakOff(in: app) }
                 return print("demo ready: \(view) \(app.document?.summary(withSource: false) ?? "")") // lint: allow read by CI
             }
+            if view.hasPrefix("trial") { return try await DemoTrial.run(view, in: app) }
             if view.hasPrefix("device-models") { return try await showDeviceModels(in: app) }
             if view == "check" { return try await check(in: app) }
             if view == "offer" {
@@ -379,6 +424,7 @@ enum Demo {
                 app.agent.send("Which sliders are there?")
                 app.showReply()
                 try await Task.sleep(for: .seconds(2))
+            case "pictures", "pictures-shown", "pictures-marked": try await lookThrough(in: app)
             case "talk", "talk-working": try await talk(in: app)
             case "working", "working-conversation", "working-list", "working-parameters":
                 app.agent.send("Round every edge that a hand touches")
@@ -411,7 +457,7 @@ enum Demo {
             case "away": try await goAway(in: app)
             case "paused": try await pause(in: app)
             case "command": try await command(in: app)
-            case "settings", "settings-usage", "settings-assistant", "settings-models", "settings-account", "settings-privacy", "settings-about", "settings-flags", "settings-signatures", "settings-github", "settings-github-new", "settings-github-models":
+            case "settings", "settings-usage", "settings-assistant", "settings-models", "settings-account", "settings-privacy", "settings-about", "settings-notifications", "settings-flags", "settings-signatures", "settings-github", "settings-github-new", "settings-github-models":
                 await app.close()
                 if view == "settings-signatures" { try await sign(in: app) }
                 app.settingsPage = SettingsPage(rawValue: String(view.dropFirst("settings-".count).prefix { $0 != "-" }))
@@ -1361,7 +1407,12 @@ enum Demo {
         func ready(_ text: String) -> [Reply] { [Reply(content: [["type": "text", "text": .string(text)]], text: text, stopReason: "end_turn")] }
         // Each request is first taken for one the app could answer by itself.
         (picks, script, breaks) = (["None of these", "None of these"], ready("It has a lid now."), 1)
+        app.notices.left()
         try await play("Put a lid on the cup", in: app)
+        func told() -> String { app.notices.shown.values.map { "\($0.state.shown.map { "\($0)" } ?? "nothing"): \($0.words.text)" }.joined(separator: " / ") }
+        let done = told()
+        app.notices.returned()
+        print("notices: \(done), back: \(told().isEmpty)") // lint: allow read by CI
         print("away: left once: \(app.agent.reply)") // lint: allow read by CI
         (picks, script, breaks) = (["None of these", "None of these"], ready("It has a handle now."), 4)
         try await play("Put a handle on the cup", in: app)

@@ -150,9 +150,6 @@ jobs:
       - name: Build what the lists describe
         working-directory: apps/rev-zero/core
         run: cargo run --release --example features -- --check ../content/features/*.json
-      - name: Refuse the broken ones
-        working-directory: apps/rev-zero/core
-        run: cargo run --release --example features -- --refused ../content/features/refused.jsonl
       # Bending, stress and heat, from surfaces of triangles, against formulas. Each has a band that it may not leave.
       - name: Compare analyses with known answers
         working-directory: apps/rev-zero/core
@@ -161,6 +158,13 @@ jobs:
       - name: Compare electricity with known answers
         working-directory: apps/rev-zero/core
         run: cargo run --locked --release --example electric
+      - name: Refuse the broken ones
+        working-directory: apps/rev-zero/core
+        run: cargo run --release --example features -- --refused ../content/features/refused.jsonl
+      # Counts the solves that each change to a study takes, and compares what was put together with what is solved afresh.
+      - name: Spare the solves that nothing asks for
+        working-directory: apps/rev-zero/core
+        run: cargo run --release --example studies -- examples/study-files
 
   # For the eye, and quick to fail: what needs a Mac but no build.
   looks:

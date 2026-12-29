@@ -244,7 +244,7 @@ private struct ComparedModel: UIViewRepresentable {
     @Environment(\.colorScheme) private var colorScheme
 
     func makeUIView(context: Context) -> ModelCanvas {
-        let canvas = ModelCanvas(renderer: renderer, onShow: { _, _, _ in }, onDrawn: { _ in }, onSelect: { _ in }, onWork: { _, _ in }, onLetGo: {})
+        let canvas = ModelCanvas(renderer: renderer, onShow: { _, _, _ in }, onDrawn: { _ in }, onSelect: { _ in {} }, onWork: { _, _ in }, onLetGo: {})
         canvas.isOnlyTurned = true
         turning.join(canvas)
         return canvas

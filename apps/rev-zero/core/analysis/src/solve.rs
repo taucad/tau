@@ -9,7 +9,7 @@ use std::sync::{
 use rayon::prelude::*;
 
 use crate::{
-    Physics, Problem, Refusal, Values, cube,
+    Case, Physics, Problem, Refusal, Values, Warmth, cube,
     levels::{self, Mapped},
     rules::{self, Next, Standing},
     runner::{Cubes, Plan, Ready, Runner, Step},
@@ -137,30 +137,35 @@ impl Prepared {
     /// What is missing of `load`, and nothing where a value is held.
     fn missing(&self, load: &[f64], field: &[f64]) -> Vec<f64> {
         let mut out = self.acting(field);
-        out.par_iter_mut().zip(load).zip(&self.push).zip(&self.map.held).for_each(|(((o, l), p), held)| *o = if *held { 0.0 } else { l + p - *o });
+        out.par_iter_mut().zip(load).zip(&self.map.held).for_each(|((o, l), held)| *o = if *held { 0.0 } else { l - *o });
         out
     }
 
     /// Solves for a load on each value, with a runner that has this problem's plan.
     pub fn solve(self: &Arc<Self>, load: Vec<f64>, from: Option<&Answer>, good: f64, runner: &mut dyn Ready, stop: &Stop) -> Result<Answer, Refusal> {
-        let mut solve = self.begin(load, from, good, stop)?;
-        let mut found = vec![0.0; self.given.len()];
-        while let Some(right) = solve.right() {
-            let steps = runner.correct(right, solve.bring(), solve.is_fresh(), stop, &mut found)?;
-            solve.take(&found, steps)?;
-        }
-        solve.answer()
+        self.begin(load, from, good, stop)?.run(runner)
     }
 
     /// The same by hand, for a runner that nobody should wait for.
     pub fn begin(self: &Arc<Self>, load: Vec<f64>, from: Option<&Answer>, good: f64, stop: &Stop) -> Result<Solve, Refusal> {
+        let acts = load.iter().zip(&self.push).map(|(l, p)| l + p).collect();
+        self.begin_case(Case { acts, given: self.given.clone() }, from, good, stop)
+    }
+
+    /// The same for any load and any held values: with this, one that is held at 1 or a film that draws to 1 can be a
+    /// solve of its own, to be added to others later. Which values are held and how hard films pull stays.
+    pub fn begin_case(self: &Arc<Self>, case: Case, from: Option<&Answer>, good: f64, stop: &Stop) -> Result<Solve, Refusal> {
+        let Case { acts: load, given } = case;
+        if given.len() != self.given.len() || !given.iter().all(|g| g.is_finite()) {
+            return Err(Refusal::Unusable("a value that is given"));
+        }
         if load.len() != self.given.len() || !load.iter().all(|l| l.is_finite()) {
             return Err(Refusal::Unusable("a load"));
         }
         if !(good > 0.0 && good < 1.0) {
             return Err(Refusal::Unusable("the accuracy asked for"));
         }
-        let mut field = self.given.clone();
+        let mut field: Vec<f64> = given.iter().zip(&self.map.held).map(|(g, held)| if *held { *g } else { 0.0 }).collect();
         let asked = length(&self.missing(&load, &field));
         if let Some(from) = from {
             let start = |i: usize| from.at(self.map.nodes[i / self.values])?.get(i % self.values).copied();
@@ -203,6 +208,16 @@ pub struct Solve {
 }
 
 impl Solve {
+    /// Leaves all of it to a runner that has the plan of this solve's problem.
+    pub fn run(mut self, runner: &mut dyn Ready) -> Result<Answer, Refusal> {
+        let mut found = vec![0.0; self.field.len()];
+        while let Some(right) = &self.right {
+            let steps = runner.correct(right, self.bring(), self.fresh, &self.stop, &mut found)?;
+            self.take(&found, steps)?;
+        }
+        self.answer()
+    }
+
     /// What is still missing, for [`Ready::correct`]. None when the answer is good enough.
     pub fn right(&self) -> Option<&[f32]> {
         self.right.as_deref()
@@ -288,10 +303,15 @@ fn length(v: &[f64]) -> f64 {
 /// [`Physics::Solid`]. For [`Physics::Flux`], what flows along x, y and z, for heat in W/m², and three zeros.
 ///
 /// It is that of the material, however full the cube is. A cube cut by the surface tells little about the surface.
-pub fn inside(problem: &Problem, answer: &Answer) -> Result<Vec<[f64; 6]>, Refusal> {
+///
+/// With `warmth`, the part's own growth is not counted as stress.
+pub fn inside(problem: &Problem, answer: &Answer, warmth: Option<&Warmth>) -> Result<Vec<[f64; 6]>, Refusal> {
     problem.check()?;
     if answer.field.len() != answer.nodes.len() * problem.physics.values() {
         return Err(Refusal::Unusable("an answer to another question"));
+    }
+    if warmth.is_some_and(|w| problem.physics != Physics::Solid || w.growth.len() != problem.material.len()) {
+        return Err(Refusal::Unusable("a temperature"));
     }
     let slopes: [[f64; 3]; 8] = std::array::from_fn(|c| cube::slope(c, [0.0; 3]).map(|v| v / problem.grid.side));
     problem
@@ -314,6 +334,12 @@ pub fn inside(problem: &Problem, answer: &Answer) -> Result<Vec<[f64; 6]>, Refus
                 }
             }
             let region = problem.region.get(i).map_or(0, |r| usize::from(*r));
+            if let Some(warmth) = warmth {
+                let mean = warmth.corners(problem, *cube)?.iter().sum::<f64>() / 8.0;
+                for (f, g) in felt.iter_mut().zip(&warmth.growth[region]) {
+                    *f -= g * mean;
+                }
+            }
             Ok(match &problem.material[region] {
                 Values::Solid(stiffness) => cube::times(stiffness, &felt),
                 Values::Flux(conductivity) => {

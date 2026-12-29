@@ -2,7 +2,7 @@
 
 use rayon::prelude::*;
 
-use crate::{Fill, Grid, Refusal};
+use crate::{Answer, Fill, Grid, Mesh, Refusal, cube, fill};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Physics {
@@ -127,14 +127,82 @@ pub struct Problem {
     pub film: Vec<Film>,
 }
 
+/// Bytes for a grid with so many nodes that count, see [`Problem::needs`].
+fn needs(nodes: usize, physics: Physics) -> u64 {
+    // Measured at up to 511 and 272. The lists of the fill and an answer to begin from are the caller's.
+    let each = match physics {
+        Physics::Solid => 560,
+        Physics::Flux => 300,
+    };
+    each * nodes as u64 + 100_000
+}
+
+/// The finest grid on which a solve keeps to `bytes`, with its fill, but no finer than `finest` metres for a cube.
+/// Parts in one assembly share a grid, so give all their surfaces at once.
+pub fn within(mesh: &Mesh, physics: Physics, bytes: u64, finest: f64) -> Result<(Grid, Fill), Refusal> {
+    if !(finest > 0.0 && finest.is_finite()) {
+        return Err(Refusal::Unusable("the size of a cube"));
+    }
+    let bound = |pick: fn(f64, f64) -> f64, from: f64| {
+        mesh.points.iter().fold([from; 3], |b, p| std::array::from_fn(|x| pick(b[x], p[x])))
+    };
+    let (low, high) = (bound(f64::min, f64::INFINITY), bound(f64::max, f64::NEG_INFINITY));
+    let size = (0..3).map(|x| high[x] - low[x]).fold(0.0, f64::max);
+    if !size.is_finite() || size <= 0.0 {
+        return Err(Refusal::Empty);
+    }
+    // From coarse to fine, so that no try is much larger than the one that fits.
+    let mut best = None;
+    let mut side = size / 2.0;
+    loop {
+        side = side.max(finest);
+        let grid = Grid::round(low, high, side)?;
+        // A part may be thinner than a coarse cube is worth.
+        match fill(mesh, &grid) {
+            Ok(filled) => {
+                if needs(nodes_of(&grid, &filled).len(), physics) > bytes {
+                    break;
+                }
+                best = Some((grid, filled));
+            }
+            Err(Refusal::Empty) => {}
+            Err(other) => return Err(other),
+        }
+        if side <= finest {
+            break;
+        }
+        side *= 0.8;
+    }
+    best.ok_or(Refusal::TooLarge)
+}
+
+/// The nodes that cubes of a fill touch, in the order of their numbers.
+pub(crate) fn nodes_of(grid: &Grid, fill: &Fill) -> Vec<u32> {
+    let mut nodes: Vec<u32> = fill.cubes.par_iter().flat_map_iter(|c| grid.corners(*c)).collect();
+    nodes.par_sort_unstable();
+    nodes.dedup();
+    nodes
+}
+
+/// What a solve starts from: what acts on each value of [`Problem::nodes`], and the value of each held one.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Case {
+    pub acts: Vec<f64>,
+    /// Values that are not held are passed over.
+    pub given: Vec<f64>,
+}
+
 impl Problem {
     /// The nodes that cubes of the fill touch, in the order of their numbers. Every list with a value for each node
     /// follows this one, and a [`Physics::Solid`] has its three values side by side.
     pub fn nodes(&self) -> Vec<u32> {
-        let mut nodes: Vec<u32> = self.fill.cubes.par_iter().flat_map_iter(|c| self.grid.corners(*c)).collect();
-        nodes.par_sort_unstable();
-        nodes.dedup();
-        nodes
+        nodes_of(&self.grid, &self.fill)
+    }
+
+    /// How many bytes a solve on the processor takes at most, all grids and lists together. `examples/known.rs` holds it
+    /// to that for a block, a sheet and a rod.
+    pub fn needs(&self) -> u64 {
+        needs(self.nodes().len(), self.physics)
     }
 
     /// What acts on each value of `nodes`, without the films.
@@ -197,4 +265,65 @@ impl Problem {
             None => Ok(()),
         }
     }
+}
+
+/// How warm a part is, and how each of its materials grows.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Warmth {
+    /// Kelvin above the temperature at which the part has no stress. An answer to a heat problem on the same fill has
+    /// this form.
+    pub above: Answer,
+    /// For each entry of [`Problem::material`], the strain for each kelvin (xx, yy, zz, yz, zx, xy).
+    pub growth: Vec<[f64; 6]>,
+}
+
+impl Warmth {
+    /// Alike everywhere.
+    pub fn even(problem: &Problem, kelvin: f64, growth: Vec<[f64; 6]>) -> Self {
+        let nodes = problem.nodes();
+        Self { above: Answer { field: vec![kelvin; nodes.len()], nodes, steps: 0, residual: 0.0 }, growth }
+    }
+
+    /// How warm the corners of a cube are.
+    pub(crate) fn corners(&self, problem: &Problem, cube: u32) -> Result<[f64; 8], Refusal> {
+        let mut warm = [0.0; 8];
+        for (w, node) in warm.iter_mut().zip(problem.grid.corners(cube)) {
+            *w = *self.above.at(node).and_then(|v| v.first()).ok_or(Refusal::Unusable("a temperature"))?;
+        }
+        Ok(warm)
+    }
+}
+
+/// Alike in all directions: the strain for each kelvin.
+pub fn grows(evenly: f64) -> [f64; 6] {
+    [evenly, evenly, evenly, 0.0, 0.0, 0.0]
+}
+
+/// What warmth pushes with, as loads for a [`Physics::Solid`] problem.
+pub fn warmth(problem: &Problem, warmth: &Warmth) -> Result<Vec<Load>, Refusal> {
+    problem.check()?;
+    if warmth.growth.len() != problem.material.len() || warmth.above.field.len() != warmth.above.nodes.len() {
+        return Err(Refusal::Unusable("a temperature"));
+    }
+    let mut pushes = vec![];
+    for (material, growth) in problem.material.iter().zip(&warmth.growth) {
+        let Values::Solid(stiffness) = material else { return Err(Refusal::Unusable("a material")) };
+        pushes.push(cube::warmth(stiffness, growth));
+    }
+    let nodes = problem.nodes();
+    let mut all = vec![0.0; nodes.len() * 3];
+    // A cube's faces are `side` squared, and what is above is for a side of 1.
+    let area = problem.grid.side * problem.grid.side;
+    for (i, cube) in problem.fill.cubes.iter().enumerate() {
+        let push = &pushes[problem.region.get(i).map_or(0, |r| usize::from(*r))];
+        let warm = warmth.corners(problem, *cube)?;
+        for (c, node) in problem.grid.corners(*cube).into_iter().enumerate() {
+            let at = nodes.binary_search(&node).map_err(|_| Refusal::Outside)?;
+            for axis in 0..3 {
+                all[at * 3 + axis] += area * f64::from(problem.fill.full[i]) * cube::dot(&push[(c * 3 + axis) * 8..][..8], &warm);
+            }
+        }
+    }
+    let load = |(i, amount): (usize, f64)| Load { node: nodes[i / 3], axis: (i % 3) as u8, amount };
+    Ok(all.into_iter().enumerate().filter(|(_, v)| *v != 0.0).map(load).collect())
 }

@@ -3,9 +3,37 @@
 //!
 //! `cargo run --release -p rev-zero-analysis --example known`
 
-use std::{f64::consts::PI, time::Instant};
+use std::{
+    alloc::{GlobalAlloc, Layout, System},
+    f64::consts::PI,
+    sync::atomic::{AtomicUsize, Ordering},
+    time::Instant,
+};
 
-use rev_zero_analysis::{Answer, Cpu, Film, Fill, Grid, Held, Load, Mesh, Physics, Prepared, Problem, Refusal, Runner, Stop, Values, fill, inside, solve, spread};
+use rev_zero_analysis::{Answer, Case, Cpu, Film, Fill, Grid, Held, Load, Mesh, Physics, Prepared, Problem, Refusal, Runner, Stop, Values, Warmth, fill, grows, inside, join, solve, spread, warmth, within};
+
+/// Counts what is in use, and the most that ever was.
+struct Counted;
+
+static NOW: AtomicUsize = AtomicUsize::new(0);
+static MOST: AtomicUsize = AtomicUsize::new(0);
+
+// SAFETY: hands everything on to the system's own allocator, and only adds up the sizes.
+#[allow(unsafe_code)]
+unsafe impl GlobalAlloc for Counted {
+    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        MOST.fetch_max(NOW.fetch_add(layout.size(), Ordering::Relaxed) + layout.size(), Ordering::Relaxed);
+        unsafe { System.alloc(layout) }
+    }
+
+    unsafe fn dealloc(&self, block: *mut u8, layout: Layout) {
+        NOW.fetch_sub(layout.size(), Ordering::Relaxed);
+        unsafe { System.dealloc(block, layout) }
+    }
+}
+
+#[global_allocator]
+static MEMORY: Counted = Counted;
 
 const STEEL: (f64, f64) = (210e9, 0.3);
 /// By how much a hole a fifth as wide as its plate raises the stress (Howland, 1930; lane N13 checks the source).
@@ -156,7 +184,7 @@ fn hole(table: &mut Table, side: f64, bands: [f64; 2]) -> Result<(), Refusal> {
     p.held = [hold([0; 3], &[0, 1, 2]), hold([last[0], 0, 0], &[1, 2]), hold([0, last[1], 0], &[2])].concat();
     let answer = solve(&p, None, 1e-6, &Cpu, &Stop::default())?;
     let time = start.elapsed().as_secs_f64();
-    let stress = inside(&p, &answer)?;
+    let stress = inside(&p, &answer, None)?;
     // Up to the edge of the hole, in the middle of the plate's length and thickness.
     let row: Vec<f64> = (0..last[1] / 2)
         .filter_map(|j| p.fill.cubes.binary_search(&grid.cube([last[0] / 2, j, last[2] / 2])).ok())
@@ -212,6 +240,62 @@ fn fin(table: &mut Table) -> Result<(), Refusal> {
     Ok(())
 }
 
+/// Aluminium, warmed: held at both ends it cannot grow, and warmer on one side it bends.
+fn warmed(table: &mut Table) -> Result<(), Refusal> {
+    let (young, poisson, growth) = (68.9e9, 0.33, 23.6e-6);
+    let mesh = bar(0.04, 0.008, 0.002);
+    let grid = grid(&mesh, 0.002)?;
+    let mut p = blank(grid, fill(&mesh, &grid)?, Physics::Solid, Values::stiff(young, poisson));
+    let nodes = p.nodes();
+    let slides = |axis: u8, on: fn([f64; 3]) -> bool| nodes.iter().filter(move |n| on(grid.at(**n))).map(move |n| Held { node: *n, axis, value: 0.0 });
+    p.held = slides(0, |p| p[0] < 1e-9 || p[0] > 0.0399).chain(slides(1, |p| p[1] < 1e-9)).chain(slides(2, |p| p[2] < 1e-9)).collect();
+    let even = Warmth::even(&p, 50.0, vec![grows(growth)]);
+    p.loads = warmth(&p, &even)?;
+    let answer = solve(&p, None, 1e-9, &Cpu, &Stop::default())?;
+    let stress = inside(&p, &answer, Some(&even))?;
+    let mean = -stress.iter().map(|s| s[0]).sum::<f64>() / stress.len() as f64;
+    table.row("a held bar, 50 K warmer, is pressed", mean / 1e6, young * growth * 50.0 / 1e6, "MPa", 1e-5);
+
+    // One cube thick, and held only as far as it takes to stay in place, so nothing presses on it: 50 K from its lower to its upper side.
+    let mut across = even.clone();
+    across.above.field = nodes.iter().map(|n| 50.0 * (grid.at(*n)[2] / 0.002 - 0.5)).collect();
+    p.held = slides(0, |p| p[0] < 1e-9).chain(slides(1, |p| p[1] < 1e-9 && p[0] < 1e-9)).chain(slides(2, |p| p.iter().all(|v| *v < 1e-9))).collect();
+    p.loads = warmth(&p, &across)?;
+    let answer = solve(&p, None, 1e-9, &Cpu, &Stop::default())?;
+    let tip = -answer.at(grid.node([20, 0, 0])).map_or(0.0, |v| v[2]);
+    table.row("a strip one cube thick, 50 K from side to side, bends", tip * 1e3, growth * 50.0 / 0.002 * 0.04 * 0.04 / 2.0 * 1e3, "mm", 1e-5);
+    Ok(())
+}
+
+/// Two walls against each other, the second a tenth as good at conducting. They meet inside a cube.
+fn layers(table: &mut Table) -> Result<(), Refusal> {
+    let (near, mut far) = (bar(0.0104, 0.004, 0.004), bar(0.0096, 0.004, 0.004));
+    far.points.iter_mut().for_each(|p| p[0] += 0.0104);
+    let grid = Grid::round([0.0; 3], [0.02, 0.004, 0.004], 0.001)?;
+    let (both, region) = join(&[fill(&near, &grid)?, fill(&far, &grid)?])?;
+    table.must("two parts side by side fill each cube once", both.full.iter().all(|f| (f - 1.0).abs() < 1e-6));
+    let mut p = blank(grid, both, Physics::Flux, Values::conducting(10.0));
+    (p.region, p.material) = (region, vec![Values::conducting(10.0), Values::conducting(1.0)]);
+    let end = |n: &u32| (grid.at(*n)[0] / 0.02).round() * 100.0;
+    p.held = p.nodes().iter().filter(|n| grid.at(**n)[0] < 1e-9 || grid.at(**n)[0] > 0.01999).map(|n| Held { node: *n, axis: 0, value: end(n) }).collect();
+    let answer = solve(&p, None, 1e-9, &Cpu, &Stop::default())?;
+    let flows = -inside(&p, &answer, None)?[0][0];
+    table.row("heat through two walls that meet inside a cube", flows, 100.0 / (0.0104 / 10.0 + 0.0096 / 1.0), "W/m2", 0.05);
+
+    // Each end held at 1 is a case of its own, and the two add up to any mix of temperatures.
+    let (prepared, plan) = Prepared::new(&p)?;
+    let mut runner = Cpu.ready(plan)?;
+    let mut one = |far: bool| {
+        let given = prepared.nodes().iter().map(|n| if (grid.at(*n)[0] > 0.01) == far { 1.0 } else { 0.0 }).collect::<Vec<_>>();
+        prepared.begin_case(Case { acts: vec![0.0; given.len()], given }, None, 1e-9, &Stop::default())?.run(runner.as_mut())
+    };
+    let (near, far) = (one(false)?, one(true)?);
+    let added = near.field.iter().zip(&far.field).map(|(n, f)| 0.0 * n + 100.0 * f);
+    table.must("two cases add up to the answer for both", added.zip(&answer.field).all(|(a, b)| (a - b).abs() < 1e-6));
+    table.must("both ends at 1 leave every place at 1", near.field.iter().zip(&far.field).all(|(n, f)| (n + f - 1.0).abs() < 1e-7));
+    Ok(())
+}
+
 /// A wall bracket of aluminium, 60 x 40 x 60 mm and 6 mm thick, with 300 N on its shelf.
 fn bracket(table: &mut Table) -> Result<(), Refusal> {
     let outline = |shelf: f64| vec![[0.0, 0.0], [0.06, 0.0], [0.06, shelf], [0.006, shelf], [0.006, 0.06], [0.0, 0.06]];
@@ -256,6 +340,29 @@ fn bracket(table: &mut Table) -> Result<(), Refusal> {
     Ok(())
 }
 
+/// Shapes of all kinds take no more memory than they said they would, and the finest grid for a budget keeps to it.
+fn memory(table: &mut Table) -> Result<(), Refusal> {
+    for (what, mesh, side) in [("a block", bar(0.04, 0.04, 0.04), 0.001), ("a sheet", bar(0.15, 0.15, 0.001), 0.001), ("a rod", bar(0.002, 0.002, 2.0), 0.001)] {
+        for physics in [Physics::Solid, Physics::Flux] {
+            let grid = grid(&mesh, side)?;
+            let material = if physics == Physics::Solid { Values::stiff(STEEL.0, STEEL.1) } else { Values::conducting(1.0) };
+            let mut p = blank(grid, fill(&mesh, &grid)?, physics, material);
+            p.film = p.nodes().iter().flat_map(|n| (0..physics.values()).map(|a| Film { node: *n, axis: a as u8, pull: 1.0, toward: 1.0 })).collect();
+            p.held = p.nodes().iter().filter(|n| grid.at(**n)[2] < 1e-9).flat_map(|n| (0..physics.values()).map(|a| Held { node: *n, axis: a as u8, value: 0.0 })).collect();
+            let before = NOW.load(Ordering::Relaxed);
+            MOST.store(before, Ordering::Relaxed);
+            solve(&p, None, 1e-2, &Cpu, &Stop::default())?;
+            let took = MOST.load(Ordering::Relaxed) - before;
+            table.must(&format!("{what}, {physics:?}: {} bytes for each of {} nodes", took / p.nodes().len(), p.nodes().len()), took as u64 <= p.needs());
+        }
+        let budget = 20_000_000;
+        let (grid, filled) = within(&mesh, Physics::Solid, budget, 0.0002)?;
+        let p = blank(grid, filled, Physics::Solid, Values::stiff(STEEL.0, STEEL.1));
+        table.must(&format!("    for {} MB, cubes of {:.2} mm take {:.1} MB", budget / 1_000_000, grid.side * 1e3, p.needs() as f64 / 1e6), p.needs() <= budget);
+    }
+    Ok(())
+}
+
 /// What cannot be answered is refused, and with the right reason.
 fn refused(table: &mut Table) -> Result<(), Refusal> {
     let mesh = bar(0.01, 0.01, 0.01);
@@ -297,7 +404,10 @@ fn main() -> Result<(), Refusal> {
     pipe(&mut table, 0.001)?;
     pipe(&mut table, 0.0005)?;
     fin(&mut table)?;
+    warmed(&mut table)?;
+    layers(&mut table)?;
     bracket(&mut table)?;
+    memory(&mut table)?;
     refused(&mut table)?;
     if table.failed {
         eprintln!("An answer left its band (marked with !).");

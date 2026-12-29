@@ -77,6 +77,7 @@ mod traffic;
 mod trial_host;
 mod usd;
 mod version;
+mod weigh;
 mod wire;
 pub mod world;
 
@@ -124,6 +125,7 @@ pub use traffic::*;
 #[cfg(feature = "physics")]
 pub use trial_host::*;
 pub use version::*;
+pub use weigh::*;
 pub use wire::*;
 
 uniffi::setup_scaffolding!();

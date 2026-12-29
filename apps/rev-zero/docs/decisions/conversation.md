@@ -158,7 +158,7 @@ The owner saw "Sent 4 messages to 4 threads" under an answer that had just said 
 
 **What changed**
 
-- The line of messages has the name of the session, or how many there are. One that did not arrive keeps its sign of warning. Which way each message went is in the drawer, and VoiceOver still hears the whole sentence.
+- The line of messages has the name of the session, or how many there are. One that did not arrive keeps its sign of warning, and when it went to nobody the messages are counted, "2 messages", so that the sign does not stand at the name of a session that got its own. Which way each message went is in the drawer, and VoiceOver still hears the whole sentence.
 - The line of what goes on is the wheel and the time.
 - "The assistant was still at work here when you left…" did not fit into the bar and was cut off. It is "Paused", with Go on beside it, and a tap shows the sentence.
 

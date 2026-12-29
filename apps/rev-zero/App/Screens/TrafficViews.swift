@@ -257,11 +257,11 @@ extension Passed {
 
 extension [Passed] {
     /// Only with whom: the name of one session, or how many there are, "4 threads". A message that went to nobody has no
-    /// session, so alone it is counted itself.
+    /// session. Then the messages are counted, so that the sign of warning does not stand at the name of one that got its own.
     @MainActor func sign(in team: Team) -> String {
-        let others = team.once(filter { $0.kind != .lost || team.session(numbered: $0.other) != nil })
+        guard !contains(where: { $0.kind == .lost && team.session(numbered: $0.other) == nil }) else { return count == 1 ? "1 message" : "\(count) messages" }
+        let others = team.once(self)
         return switch others.count {
-        case 0: count == 1 ? "1 message" : "\(count) messages"
         case 1: team.session(numbered: others[0].other)?.title ?? (others[0].title.isEmpty ? "1 \(team.word.one)" : others[0].title)
         default: team.word.count(others.count)
         }

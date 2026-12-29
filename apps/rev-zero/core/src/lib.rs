@@ -66,6 +66,7 @@ mod token_use;
 mod usd;
 mod version;
 mod wire;
+pub mod world;
 
 pub use adjust::*;
 pub use command::*;

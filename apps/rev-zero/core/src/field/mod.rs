@@ -61,6 +61,7 @@ impl Kernel for Fields {
             color: None,
             finish: Finish::PLAIN,
             mode: DisplayMode::Solid,
+            made_of: None,
             span: None,
         };
         Ok(Plan { parts: vec![part], warnings, ..Plan::default() })

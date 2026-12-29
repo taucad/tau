@@ -68,6 +68,7 @@ pub(crate) mod tendons;
 mod trial;
 mod turns;
 mod visit;
+mod weight;
 mod wire;
 
 pub use action::*;
@@ -127,4 +128,5 @@ pub use tap::*;
 pub use trial::*;
 pub use turns::*;
 pub use visit::*;
+pub use weight::*;
 pub use wire::*;

@@ -113,6 +113,7 @@ mod trial;
 mod turns;
 mod verdict_proofs;
 mod visit;
+mod weight;
 mod wire;
 
 fn any_below(limit: usize) -> usize {

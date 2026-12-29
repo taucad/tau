@@ -1,0 +1,35 @@
+#usda 1.0
+(
+    defaultPrim = "Screw"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Screw" (
+    kind = "component"
+    prepend apiSchemas = ["PhysicsRigidBodyAPI"]
+)
+{
+    def Material "Substance"
+    {
+        custom string tau:material:id = "steel-12-9"
+        token outputs:surface.connect = </Screw/Substance/Surface.outputs:surface>
+
+        def Shader "Surface"
+        {
+            uniform token info:id = "UsdPreviewSurface"
+            color3f inputs:diffuseColor = (0.12, 0.13, 0.14)
+            float inputs:metallic = 1
+            float inputs:roughness = 0.42
+            token outputs:surface
+        }
+    }
+
+    def Xform "Shape" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+        prepend payload = @./screw.scad@
+    )
+    {
+        rel material:binding = </Screw/Substance>
+    }
+}

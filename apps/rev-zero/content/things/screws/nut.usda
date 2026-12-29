@@ -1,0 +1,35 @@
+#usda 1.0
+(
+    defaultPrim = "Nut"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Nut" (
+    kind = "component"
+    prepend apiSchemas = ["PhysicsRigidBodyAPI"]
+)
+{
+    def Material "Substance"
+    {
+        custom string tau:material:id = "steel-s235"
+        token outputs:surface.connect = </Nut/Substance/Surface.outputs:surface>
+
+        def Shader "Surface"
+        {
+            uniform token info:id = "UsdPreviewSurface"
+            color3f inputs:diffuseColor = (0.45, 0.46, 0.48)
+            float inputs:metallic = 1
+            float inputs:roughness = 0.32
+            token outputs:surface
+        }
+    }
+
+    def Xform "Shape" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+        prepend payload = @./nut.scad@
+    )
+    {
+        rel material:binding = </Nut/Substance>
+    }
+}

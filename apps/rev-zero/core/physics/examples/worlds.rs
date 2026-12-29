@@ -1,4 +1,4 @@
-//! Runs three worlds and says what it measures and how long a step takes. It fails when a value is outside its band.
+//! Runs four worlds and says what it measures and how long a step takes. It fails when a value is outside its band.
 //! With a number behind it, it also hands the solver that many broken worlds, and none may end the program.
 //!
 //! Given files, it runs each for 0.4 seconds, while its first pull grows to the number behind the name, and says how
@@ -14,6 +14,7 @@ use rev_zero_physics::{Frame, Grip, Hand, Health, Mjcf, Refusal, Simulation};
 const FINGER: &str = include_str!("../worlds/finger.xml");
 const CLAY: &str = include_str!("../worlds/clay.xml");
 const HOOK: &str = include_str!("../worlds/hook.xml");
+const CASE: &str = include_str!("../worlds/case.xml");
 
 type Outcome = Result<(), Box<dyn std::error::Error>>;
 
@@ -24,6 +25,7 @@ fn main() -> ExitCode {
         told(finger())?;
         told(clay())?;
         told(hook())?;
+        told(case())?;
         told(refused())?;
         let mut numbers = std::env::args().skip(1).filter_map(|word| word.parse::<u64>().ok());
         if let Some(count) = numbers.next() {
@@ -154,6 +156,38 @@ fn hook() -> Outcome {
     // It has lain there for about 1.5 of the 2 seconds.
     near("still for, s", frame.still, 1.5, 0.4)?;
     near("height after it let go, m", frame.bodies[1].at[2], 0.05, 0.002)
+}
+
+/// The force it takes to slide a phone into its case and out again.
+fn case() -> Outcome {
+    println!("A phone case that clips on and off");
+    // The pull drives the phone's height with a spring of 200,000 N/m, and a step of 2 ms adds a part of its own.
+    const STIFF: f64 = 200_000.0;
+    const STEP: f64 = 0.002;
+    const DEEP: f64 = 0.0118;
+    let mut case = world(CASE)?;
+    let mut frame = Frame::default();
+    let phone = case.bodies().iter().position(|name| name == "phone").ok_or("there is no phone")?;
+    case.frame(&mut frame);
+    let (seat, mut before) = (frame.bodies[phone].at[2] - DEEP, frame.bodies[phone].at[2]);
+    let (mut on, mut off) = (Vec::new(), Vec::new());
+    let clock = Instant::now();
+    for step in 1..=200 {
+        let time = f64::from(step) * STEP;
+        case.pull(0, if time < 0.2 { -DEEP * (time / 0.18).min(1.0) } else { -DEEP + (DEEP + 0.003) * ((time - 0.2) / 0.18).min(1.0) });
+        run(&mut case, STEP)?;
+        case.frame(&mut frame);
+        let height = frame.bodies[phone].at[2];
+        let force = frame.pulls[0] - STIFF * (height - before);
+        before = height;
+        if (0.003..0.006).contains(&(height - seat)) {
+            if time < 0.2 { on.push(-force) } else { off.push(force) }
+        }
+    }
+    println!("  {:.1} times as long as life", clock.elapsed().as_secs_f64() / 0.4);
+    let mean = |forces: &[f64]| forces.iter().sum::<f64>() / forces.len() as f64;
+    near("force to slide it on, N", mean(&on), 5.8, 0.6)?;
+    near("force to slide it off, N", mean(&off), 5.8, 0.6)
 }
 
 fn timed(word: &str) -> Outcome {

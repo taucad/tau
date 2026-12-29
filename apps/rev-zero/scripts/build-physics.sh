@@ -22,7 +22,7 @@ esac
 if [[ "$target" != linux ]]; then
   # A bundle would need a place to be installed to, which Qhull's own tools do not name.
   apple=(-DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT="$sdk" -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=26.0
-    -DCMAKE_MACOSX_BUNDLE=OFF)
+    -DCMAKE_MACOSX_BUNDLE=OFF -DMUJOCO_ENABLE_AVX=OFF -DMUJOCO_ENABLE_AVX_INTRINSICS=OFF)
 fi
 [[ -d "$out/lib" ]] && exit 0
 mkdir -p "$work"
@@ -34,7 +34,7 @@ rm -rf "$out"
 mkdir -p "$out"
 # Code left for the linker to finish could only be linked by the very compiler that made it.
 off=(-DMUJOCO_BUILD_EXAMPLES=OFF -DMUJOCO_BUILD_SIMULATE=OFF -DMUJOCO_BUILD_TESTS=OFF -DMUJOCO_TEST_PYTHON_UTIL=OFF
-  -DMUJOCO_ENABLE_AVX=OFF -DMUJOCO_ENABLE_AVX_INTRINSICS=OFF -DMUJOCO_ENABLE_LTO=OFF -DCMAKE_INTERPROCEDURAL_OPTIMIZATION=OFF)
+  -DMUJOCO_ENABLE_LTO=OFF -DCMAKE_INTERPROCEDURAL_OPTIMIZATION=OFF)
 # `${a[@]+...}`: the shell on a Mac treats an empty list as unset.
 cmake -S "$work/source" -B "$out/objects" -G Ninja -DCMAKE_BUILD_TYPE=Release "${off[@]}" ${apple[@]+"${apple[@]}"} \
   > "$out.log" 2>&1 || { tail -40 "$out.log"; exit 1; }

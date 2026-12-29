@@ -14,7 +14,7 @@ MuJoCo ends the program on a mistake unless its handler does not return. Ours ju
 
 A run that goes out of reach stops there and names the body. MuJoCo would start again from the beginning on its own, and nobody would know. Going back to an earlier state makes the run usable again.
 
-`examples/worlds.rs` runs in CI. It compares three worlds with known values and hands the solver thousands of broken ones, on a thread as small as those Apple gives an app.
+`examples/worlds.rs` runs in CI. It compares four worlds with known values and hands the solver thousands of broken ones, on a thread as small as those Apple gives an app.
 
 ## D326: A hand is a spring that never pulls harder than it may, and is softer for light things
 

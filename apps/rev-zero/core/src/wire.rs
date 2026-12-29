@@ -27,6 +27,12 @@ pub fn project_label(id: String) -> String {
     format!("rz_{}", id.to_lowercase())
 }
 
+/// One of its agents there. Its title stays on the device.
+#[uniffi::export]
+pub fn agent_label(id: String, agent: u32) -> String {
+    format!("{}_{agent}", project_label(id))
+}
+
 /// Where a request goes, what goes with it, and how it is written.
 pub(crate) fn form(wire: Wire, model: &str, body: Value) -> (String, HashMap<String, String>, Value) {
     match wire {

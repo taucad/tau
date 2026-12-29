@@ -64,6 +64,7 @@ mod source;
 mod spoken;
 mod store;
 mod talked;
+mod token_use;
 mod usd;
 mod version;
 mod wire;
@@ -98,6 +99,7 @@ pub use source::{Parameter, ParameterChoice, ParameterControl, ParameterOverride
 pub use spoken::*;
 pub use repository::*;
 pub use talked::*;
+pub use token_use::*;
 pub use version::*;
 pub use wire::*;
 

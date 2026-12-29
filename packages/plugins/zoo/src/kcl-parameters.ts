@@ -104,6 +104,9 @@ const annotationOf = (item: Node<Record<string, unknown>>): { said: Map<string, 
   return { said, description: descriptionOf(comments) };
 };
 
+/** How many expressions of one model are read before the rest is left to the running model. */
+const maximumSteps = 20_000;
+
 const annotationWords = ['min', 'max', 'step', 'choices', 'group', 'unit', 'solve'];
 
 /** A KCL model as read, and whether it says in what its numbers are measured. */
@@ -146,7 +149,13 @@ export const readKclParameters = (program: Program, source: string): KclParamete
       ? termOf(declaration.declaration.init, [...path, name])
       : ['opaque', name];
   };
+  // Values made of values made of values double at every step, so the whole reading has an end.
+  let steps = 0;
   const termOf = (expression: Expr, path: readonly string[] = []): Term => {
+    steps++;
+    if (steps > maximumSteps || path.length > 60) {
+      return ['opaque', textAt(expression)];
+    }
     const next = (inner: Expr): Term => termOf(inner, path);
     switch (expression.type) {
       case 'Literal': {

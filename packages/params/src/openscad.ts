@@ -62,6 +62,9 @@ const textOfString = (token: string): string => {
   }
 };
 
+/** How many names of one model are followed before the rest is left to the running model. */
+const maximumSteps = 5000;
+
 /** One expression as the shared tree. Names that are not parameters are followed. */
 const parseTerm = (
   code: readonly Token[],
@@ -322,6 +325,7 @@ export const readOpenScad = (source: string): OpenScadReading => {
     }
   }
 
+  let steps = 0;
   const follow =
     (path: readonly string[]) =>
     (name: string): Term => {
@@ -339,7 +343,11 @@ export const readOpenScad = (source: string): OpenScadReading => {
       if (path.includes(name)) {
         throw new Circle([...path.slice(path.indexOf(name)), name]);
       }
-      return parseTerm(code, assignment.at, follow([...path, name])).term;
+      // Values made of values made of values double at every step, so the whole reading has an end.
+      steps++;
+      return steps > maximumSteps || path.length > 60
+        ? ['opaque', name]
+        : parseTerm(code, assignment.at, follow([...path, name])).term;
     };
   const circles = new Set<string>();
   const termAt = (

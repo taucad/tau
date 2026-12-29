@@ -11,6 +11,9 @@ import type { BinaryOperator, Measure, Term } from '#facts.js';
 import { isUnitName, noUnit, unitOf } from '#units.js';
 import type { UnitName } from '#units.js';
 
+/** How many expressions of one model are read before the rest is left to the running model. */
+const maximumSteps = 20_000;
+
 /** The module a model imports its units from. @public */
 export const paramsModule = '@taucad/params';
 
@@ -181,9 +184,13 @@ const createReader = (source: string, dialect: string) => {
     return operator && text(operator);
   };
 
+  // Values made of values made of values double at every step, so the whole reading has an end.
+  let steps = 0;
+  const isSpent = (): boolean => ++steps > maximumSteps;
+
   const literal = (node: SyntaxNode | undefined, depth = 0): unknown => {
     const it = bare(node);
-    if (!it || depth > 20) {
+    if (!it || depth > 20 || isSpent()) {
       return undefined;
     }
     switch (it.name) {
@@ -553,8 +560,8 @@ const createReader = (source: string, dialect: string) => {
     };
     const termOf = (node: SyntaxNode | undefined, local: Scope, depth = 0): Term => {
       const it = bare(node);
-      if (!it) {
-        return ['opaque', ''];
+      if (!it || isSpent()) {
+        return ['opaque', it ? text(it) : ''];
       }
       const next = (child: SyntaxNode | undefined): Term => termOf(child, local, depth + 1);
       if (depth > 60) {

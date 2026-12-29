@@ -107,8 +107,11 @@ impl Reader<'_> {
         let key = pieces[0] as u64;
         let (points, form) = match form.as_str() {
             "sheet" => {
-                // Regular triangles of 3 mm or more, and about 3000 of them. Wider ones cut the round corners of a small case.
-                let spacing = (solid.kilograms / MILLIMETRE.powi(3) / stated.map_or(1.0, |t| t / MILLIMETRE) / 1_500.0).sqrt();
+                // Regular triangles of 3 mm or more: wider ones cut the round corners of a small case. A cloth needs more of
+                // them to hang over an edge as far as it should.
+                let thick = stated.unwrap_or(MILLIMETRE);
+                let points = if material.is_limp(thick) { 1_500.0 } else { 800.0 };
+                let spacing = (solid.kilograms / MILLIMETRE.powi(2) / thick / points).sqrt();
                 match solids.sheet(key, &shape, spacing.max(3.0)) {
                     Ok(sheet) => {
                         let found = sheet.thickness * MILLIMETRE;

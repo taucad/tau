@@ -175,10 +175,7 @@ pub enum SoftForm {
 impl Soft {
     /// Whether it hangs like a cloth.
     pub(crate) fn is_limp(&self) -> bool {
-        let SoftForm::Sheet { thickness, .. } = self.form else { return false };
-        let young = self.material.young.unwrap_or(0.0);
-        let stiffness = young * thickness.powi(3) / 12.0 / (1.0 - self.poisson().powi(2));
-        (stiffness / (self.material.density * thickness * 9.81)).cbrt() < LIMP
+        matches!(self.form, SoftForm::Sheet { thickness, .. } if self.material.is_limp(thickness))
     }
 
     /// Whether it needs contacts that let nothing pass, which cost more.
@@ -188,7 +185,20 @@ impl Soft {
     }
 
     pub(crate) fn poisson(&self) -> f64 {
-        self.material.poisson.unwrap_or(0.3).min(0.49)
+        self.material.solid_poisson()
+    }
+}
+
+impl MaterialValues {
+    /// Whether a sheet of it that is so many metres thick hangs like a cloth.
+    fn is_limp(&self, thickness: f64) -> bool {
+        let stiffness = self.young.unwrap_or(0.0) * thickness.powi(3) / 12.0 / (1.0 - self.solid_poisson().powi(2));
+        (stiffness / (self.density * thickness * 9.81)).cbrt() < LIMP
+    }
+
+    /// A solver cannot take what keeps its volume altogether.
+    fn solid_poisson(&self) -> f64 {
+        self.poisson.unwrap_or(0.3).min(0.49)
     }
 }
 

@@ -11,6 +11,9 @@ use crate::analysis::{Fill, Grid, Mesh, Refusal, Share, near, spread};
 const MM: f64 = 1e3;
 /// What is nearer than this touches, in metres: a pad, a gap that paint fills.
 const TOUCHES: f64 = 0.2e-3;
+/// How far beside the other part a place may be and still touch it, for what a round part drawn with flat faces leaves
+/// out. If this were as much as the gap, a peg of 3 mm would stand on a third more than it does.
+const BESIDE: f64 = 0.01e-3;
 
 /// A placed part of the drawing, in metres of the model.
 #[derive(Clone, Debug, Default)]
@@ -308,7 +311,13 @@ impl Close {
     /// Whether the other part is here, and faces this one.
     fn touches(&self, at: [f64; 3], facing: [f64; 3]) -> bool {
         let cell = at.map(|v| (v / self.side).floor() as i64);
-        let is_here = |(corners, other): &(Triangle, [f64; 3])| dot(*other, facing) < -0.5 && length(minus(nearest(*corners, at), at)) <= TOUCHES;
+        let is_here = |(corners, other): &(Triangle, [f64; 3])| {
+            let gap = minus(nearest(*corners, at), at);
+            let ahead = dot(gap, facing);
+            // Between two slanted faces the way over leans as much as they do.
+            let leans = ahead.abs() * length(cross(*other, facing));
+            dot(*other, facing) < -0.5 && length(gap) <= TOUCHES && length(std::array::from_fn(|x| gap[x] - ahead * facing[x])) <= BESIDE + 2.0 * leans
+        };
         self.cells.get(&cell).is_some_and(|all| all.iter().any(is_here))
     }
 }

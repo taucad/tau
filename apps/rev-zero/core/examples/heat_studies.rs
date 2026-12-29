@@ -361,6 +361,24 @@ fn main() -> Result<ExitCode, Error> {
     }
     table.must("  22 questions one after another, each as a new desk answers it", agree);
 
+    // Where a thin peg stands on a plate, a little above it, as drawings often have it.
+    let post = StudyShape::new(&block([48.5, 51.5], [48.5, 51.5], [5.1, 20.0]), &parts[0].transform);
+    let peg = StudyPlace::Named { name: "Peg".into() };
+    let found = study_places(&shape, &[&peg], &|_| Some(StudyNamed::Part(&post)), &|_| String::new(), 0.1e-3)?;
+    table.row("where a peg of 3 by 3 mm stands on a plate", 1e6 * area(&found[0]), 9.0, "mm²", 0.05);
+
+    // A pin in a hole, each drawn with a number of flat faces of its own.
+    let tube = |inner: f64, outer: f64, sides: usize| {
+        let ring = |r: f64, i: usize| { let a = 2.0 * PI * i as f64 / sides as f64; [r * a.cos(), r * a.sin()] };
+        let outline: Vec<[f64; 2]> = (0..=sides).map(|i| ring(outer, i % sides)).chain((0..=sides).rev().map(|i| ring(inner, i % sides))).collect();
+        let caps: Vec<[usize; 3]> = (0..sides).flat_map(|i| { let (a, b) = (2 * sides + 1 - i, 2 * sides - i); [[i, i + 1, b], [i, b, a]] }).collect();
+        StudyShape::new(&pulled(&outline, &caps, 0.0, 10.0), &parts[0].transform)
+    };
+    let (pin, hole) = (tube(1.0, 6.0, 100), tube(6.0, 12.0, 37));
+    let named = StudyPlace::Named { name: "Hole".into() };
+    let found = study_places(&pin, &[&named], &|_| Some(StudyNamed::Part(&hole)), &|_| String::new(), 0.3e-3)?;
+    table.row("where a round pin touches its hole", 1e6 * area(&found[0]), 2.0 * PI * 6.0 * 10.0, "mm²", 0.02);
+
     // Questions that have no answer.
     let desk = StudyDesk::new(bytes);
     for (text, says) in [

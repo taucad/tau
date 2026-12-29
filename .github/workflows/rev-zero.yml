@@ -172,6 +172,10 @@ jobs:
       - name: Compare heat with known answers
         working-directory: apps/rev-zero/core
         run: cargo run --release --example heat && cargo run --release --example heat_studies && cargo run --release --example content_studies -- ../content/examples
+      # Also those that nothing runs in CI.
+      - name: Check that every example compiles
+        working-directory: apps/rev-zero/core
+        run: cargo check --locked --release --examples
 
   # For the eye, and quick to fail: what needs a Mac but no build.
   looks:

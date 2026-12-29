@@ -73,8 +73,9 @@ jobs:
           retention-days: 90
           compression-level: 0
           overwrite: true
+      # Only the two that run below. Each one links the whole core once more, which takes minutes.
       - name: Build the kernel
-        run: cargo +1.98 build --locked --release --manifest-path core/Cargo.toml --target ${{ matrix.triple }} -p rev-zero-core -p rev-zero-replicad --features rev-zero-core/replicad --lib --examples
+        run: cargo +1.98 build --locked --release --manifest-path core/Cargo.toml --target ${{ matrix.triple }} -p rev-zero-core -p rev-zero-replicad --features rev-zero-core/replicad --lib --example run --example scripts
       - name: Run models in the simulator
         if: matrix.target == 'simulator'
         run: |

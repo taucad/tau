@@ -5,6 +5,8 @@ import RevZeroCore
 protocol ModelInWords {
     var project: Project { get }
     var files: [String: String] { get }
+    /// The text of the file it starts in. The document says it without reading `project`, which every step of a drag changes.
+    var source: String { get }
     var items: [SceneItem] { get }
     var parameters: [Parameter] { get }
     var build: Build? { get }
@@ -15,7 +17,6 @@ protocol ModelInWords {
 }
 
 extension ModelInWords {
-    /// The text of the file it starts in.
     var source: String { files[project.start] ?? "" }
     /// Something can stand beside a model that has no text yet.
     var isEmpty: Bool { items.count < 2 && source.allSatisfy(\.isWhitespace) }

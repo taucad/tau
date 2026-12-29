@@ -11,3 +11,18 @@ Rev0 had two lists of materials, and both held only looks. Weight, physics and s
 - **Printed plastics have the values of printed pieces**, not of the raw plastic, for a load along the layers.
 
 The compiler checks the table and not a test: `is_sound` runs over every row while the core is built. It catches a density in g/cm³, a strength in the wrong unit, a material that breaks before it yields, a missing source and two rows with one name. A table that breaks one of these rules does not build. It cannot tell whether a number was copied correctly, so the source stands beside it.
+
+## D321: The library for assemblies is written from the table
+
+`surfaces/materials.usda` was a file with ten looks, kept by hand. The core now writes it from the table while the app runs, one USD material for each row, and a project reads it at the same path as before.
+
+- **A material says which row it is**, as `tau:material:id`, and gives no density. USD wants a density in the units of the file that uses it, and one library cannot know them: 2700 is right in metres and a billion times too much in millimetres. The core looks up the row and converts.
+- **A density written in the project wins** over the row, because its author may know better.
+- **The old names still work.** `Aluminium` and `BlackOxide` point at a row, so that no saved project loses its look.
+- **A part can look like one thing and be another.** `material:binding:physics` says what a painted case is made of and leaves its colour alone.
+
+Each part of the assembly examples now names its material. An exported assembly with a rigid body gets its weight from the table.
+
+## D322: What the table promises is proved
+
+`core/proofs/src/materials_proofs.rs` includes the shipped table and shows with Kani that a name leads to the one row that has it, or to none, for any name at all. It shows too that no row has a weight or a stiffness of 0 or less, that none grows when it is squeezed or breaks before it gives way, and that each old name in the library for assemblies still stands for a row. The checks of D320 run on every build and stop a bad row at once. The proofs cover the lookup as well, which those checks cannot.

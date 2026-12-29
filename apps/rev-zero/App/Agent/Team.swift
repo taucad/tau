@@ -107,6 +107,7 @@ final class Team {
         bringToPerson()
         // What the person was told is over, unless somebody was at work.
         if tree.phase == .idle { resume([.suspended]) }
+        resolveUnused()
     }
 
     // MARK: - What the app asks
@@ -356,6 +357,7 @@ final class Team {
     private func show(_ entry: ChatEntry, of member: TeamMember) {
         guard let document = session.document, document.id == project, !document.project.chat.contains(where: { $0.asks?.entry == entry.id }) else { return }
         document.say(ChatEntry(role: .assistant, text: entry.text, author: entry.author, asks: QuestionLink(session: member.id, title: member.title, entry: entry.id)))
+        app.tellOfQuestion(entry, of: member, in: document.about)
     }
 
     /// Whoever has a question and rests, waits or is gone will not answer it, so the person gets it.
@@ -428,10 +430,27 @@ final class Team {
         change()
     }
 
+    /// Threads that nobody used for a week are put with the resolved ones. The core says which (`resolves_by_itself`). Nothing
+    /// is lost: one goes on as soon as somebody writes to it.
+    func resolveUnused() {
+        for member in threads where openQuestion(of: member) == nil {
+            let unused = max(0, Date.now.timeIntervalSince(max(member.changedAt, member.seenAt)))
+            guard resolvesByItself(stands: stands(of: member), isLive: isLive(member), hasNews: hasNews(member), unused: UInt64(unused)) else { continue }
+            if member.aside == nil { release(member.id) }
+            guard member.aside != nil else { continue }
+            member.aside?.isResolved = true
+            member.aside?.isByTime = true
+            change()
+        }
+    }
+
     /// The person takes that back. It gets its seat again when somebody writes to it.
     func reopen(_ member: TeamMember) {
         member.aside?.isResolved = false
         member.aside?.isByPerson = nil
+        member.aside?.isByTime = nil
+        // Used now, or it would be resolved again at once.
+        member.seenAt = .now
         change()
     }
 
@@ -440,6 +459,13 @@ final class Team {
         let hadNews = hasNews(member)
         member.seenAt = .now
         if hadNews { change() }
+    }
+
+    /// The person says that an entry never makes room for a newer one, or that it may.
+    func keep(_ entry: MemoryEntry, _ isKept: Bool) {
+        guard let place = memory.firstIndex(where: { $0.id == entry.id }) else { return }
+        memory[place].isKept = isKept ? true : nil
+        change()
     }
 
     /// The person takes an entry out of the memory.
@@ -913,6 +939,7 @@ final class Team {
             let result = await app.run(call, work: &work, in: session)
             // An agent that was stopped and asked something new meanwhile was shown the model anew. This saw another one.
             if member.running[call.id] != nil { member.work = work } else { member.work.own += work.own(since: began) }
+            if let document = session.document, document.id == project { member.recollection.take(result, work, since: began, in: document) }
             var picture: UUID?
             if let image = result.image { picture = await app.store.keep(picture: image, of: project) }
             note(for: member) { $0.finish(call: call.id, as: result.failed ? "\(tool.progress) did not work" : tool.done, failed: result.failed, picture: picture, sight: result.sight) }
@@ -1107,7 +1134,7 @@ final class Team {
             return ToolResult(text: "Kept.")
         case .writeMemory, .readMemory:
             // The tree is saved with the memory when the tool's answer goes in.
-            return tool == .readMemory ? ToolResult(text: remembered) : write(input, by: member.title)
+            return tool == .readMemory ? ToolResult(text: remembered) : write(input, by: member)
         }
     }
 
@@ -1130,13 +1157,13 @@ final class Team {
     /// The assistant alone reads or writes it.
     func useMemory(_ tool: TeamTool, _ input: JSONValue) -> ToolResult {
         guard tool == .writeMemory else { return ToolResult(text: remembered) }
-        let result = write(input, by: "")
+        let result = write(input, by: nil)
         if !result.failed { change() }
         return result
     }
 
     private var remembered: String {
-        memory.isEmpty ? "The project memory is empty." : memory.map { "\($0.title) (from \($0.author)): \($0.text)" }.joined(separator: "\n")
+        memory.isEmpty ? "The project memory is empty." : memory.map { "\($0.title) (from \($0.author)\($0.isKept == true ? ", always kept" : "")): \($0.text)" }.joined(separator: "\n")
     }
 
     /// Only what it is about. Who needs an entry reads it.
@@ -1174,17 +1201,40 @@ final class Team {
         "The person stopped “\(member.title)”. Leave that work, and do not give it to another agent, until they ask for it."
     }
 
-    /// `author` is the title of the session that writes, and empty for the assistant.
-    private func write(_ input: JSONValue, by author: String) -> ToolResult {
+    /// `member` is the agent that writes, and `nil` for the assistant alone. When the memory is full, the core says which
+    /// entry makes room, and both the agent and the person are told.
+    private func write(_ input: JSONValue, by member: TeamMember?) -> ToolResult {
         func words(_ key: String) -> String { (input[key]?.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
         let (title, text) = (words("title"), words("text"))
         guard !title.isEmpty, title.count <= 80 else { return .failure("Give a title of at most 80 characters.") }
         guard text.count <= MemoryEntry.longest else { return .failure("That is \(text.count) characters. An entry has at most \(MemoryEntry.longest).") }
-        memory.removeAll { $0.title.lowercased() == title.lowercased() }
-        guard !text.isEmpty else { return ToolResult(text: "Taken away.") }
-        memory.append(MemoryEntry(title: title, text: text, author: author.isEmpty ? "the assistant" : author))
-        memory.removeFirst(max(0, memory.count - MemoryEntry.limit))
-        return ToolResult(text: "Kept.")
+        let before = memory.first { $0.title.lowercased() == title.lowercased() }
+        var others = memory.filter { $0.id != before?.id }
+        guard !text.isEmpty else {
+            memory = others
+            return ToolResult(text: "Taken away.")
+        }
+        let author = member.map(\.title).flatMap { $0.isEmpty ? nil : $0 } ?? "the assistant"
+        // Only the person lets go of what is kept.
+        let new = MemoryEntry(title: title, text: text, author: author, isKept: input["keep"]?.bool == true || before?.isKept == true ? true : nil)
+        let kept = others.prefix(Int(mostRemembered())).enumerated().reduce(UInt32(0)) { $1.element.isKept == true ? $0 | 1 << UInt32($1.offset) : $0 }
+        switch memoryRoom(count: UInt32(others.count), kept: kept) {
+        case .free:
+            memory = others + [new]
+            return ToolResult(text: "Kept.")
+        case .drops(let place):
+            let old = others.remove(at: Int(place))
+            memory = others + [new]
+            let words = "“\(old.title)” made room in the project memory"
+            let tell: (inout WorkLog) -> Void = { log in
+                log.begin(words, old.text, call: old.title)
+                log.finish(call: old.title, as: words, failed: false)
+            }
+            if let member { note(for: member, tell) } else { session.note(tell) }
+            return ToolResult(text: "Kept. The memory was full, so its oldest entry made room and is gone: “\(old.title)”: \(old.text)\nIf that still matters, save it again and take away something that does not.")
+        case .full:
+            return .failure("Nothing was saved. The memory has \(mostRemembered()) entries, and all of them are always kept. Take one away that no longer matters, by writing it without text, or add this to an entry about the same thing.")
+        }
     }
 
     /// Write down what an agent did. The coordinator's work belongs to the project's own conversation.

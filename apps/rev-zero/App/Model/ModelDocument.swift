@@ -715,6 +715,22 @@ final class ModelDocument: Identifiable, ModelInWords {
         return "There is no room beside “\(title(of: last))”."
     }
 
+    /// A real thing at its own size. Its files are copied into the project, once for however many of it stand there.
+    func add(_ thing: RealThing) async -> String? {
+        guard let copies = await thing.copies(for: files) else { return "“\(thing.name)” could not be read." }
+        if let problem = await add(named: thing.name, path: copies.path, files: copies.files, traits: []) { return problem }
+        await showAll()
+        return nil
+    }
+
+    /// The view moves back until everything in the scene can be seen, because something new stands at its edge.
+    func showAll() async {
+        await settled()
+        showWhole()
+        select(nil)
+        look += 1
+    }
+
     func rename(_ name: String) {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { return }

@@ -1,0 +1,141 @@
+//! Reads and names the reports of a project by the rules in `protocol/report.rs`.
+
+use std::collections::HashSet;
+
+use crate::names::name_words;
+use crate::protocol::{FolderName, REPORT_PDF, REPORT_WORDS, ReportFault, folder_name_step, free_number, is_report_file, picture_line, report_fault};
+
+const FOLDER: &str = "reports";
+/// Goes before the number of a picture, in the place where it stood. No keyboard has it.
+const SIGN: char = '\u{E002}';
+
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct ReportPicture {
+    /// Beside the words, in the report's own folder.
+    pub file: String,
+    pub caption: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct ReportWords {
+    /// Each picture has left a line with a sign and its number, which `report_picture` reads.
+    pub words: String,
+    /// In the order they were written, and as often.
+    pub pictures: Vec<ReportPicture>,
+}
+
+/// Take the pictures out of the words, because what reads them as an answer keeps none.
+#[uniffi::export]
+pub fn read_report(markdown: &str) -> ReportWords {
+    let (mut words, mut pictures) = (Vec::new(), Vec::new());
+    for line in markdown.lines() {
+        let found = picture_line(line.as_bytes()).and_then(|(caption, file)| Some((line.get(caption)?, line.get(file)?)));
+        match found {
+            Some((caption, file)) => {
+                words.push(format!("\n{SIGN}{}\n", pictures.len()));
+                pictures.push(ReportPicture { file: without_percents(file), caption: caption.into() });
+            }
+            // Nobody but this writes the sign.
+            None => words.push(line.replace(SIGN, "")),
+        }
+    }
+    ReportWords { words: words.join("\n"), pictures }
+}
+
+/// The number of the picture that stood on this line.
+#[uniffi::export]
+pub fn report_picture(line: &str) -> Option<u32> {
+    line.strip_prefix(SIGN)?.parse().ok()
+}
+
+/// A file as an address writes it: `%20` is a space.
+fn without_percents(file: &str) -> String {
+    let (bytes, mut read, mut place) = (file.as_bytes(), Vec::new(), 0);
+    while let Some(sign) = bytes.get(place) {
+        let written = (*sign == b'%').then(|| file.get(place + 1..place + 3)).flatten().filter(|digits| digits.bytes().all(|digit| digit.is_ascii_hexdigit()));
+        read.push(written.and_then(|digits| u8::from_str_radix(digits, 16).ok()).unwrap_or(*sign));
+        place += if written.is_some() { 3 } else { 1 };
+    }
+    String::from_utf8(read).unwrap_or_else(|_| file.into())
+}
+
+/// Why a report cannot be kept.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum ReportTrouble {
+    Missing { name: String },
+    BadName { name: String },
+    Twice,
+    TooLarge,
+}
+
+/// `shown` is what the words show, and `bytes` all that is in the pictures and files.
+#[uniffi::export]
+pub fn report_trouble(shown: Vec<String>, pictures: Vec<String>, files: Vec<String>, bytes: u64) -> Option<ReportTrouble> {
+    let count = pictures.len();
+    let names: Vec<String> = pictures.into_iter().chain(files).collect();
+    let fault = report_fault(&shown, &names, count, bytes, |name| is_report_file(name.as_bytes()), |one, other| one.eq_ignore_ascii_case(other))?;
+    let named = |list: &[String], place: usize| list.get(place).cloned().unwrap_or_default();
+    Some(match fault {
+        ReportFault::Missing(place) => ReportTrouble::Missing { name: named(&shown, place) },
+        ReportFault::Name(place) => ReportTrouble::BadName { name: named(&names, place) },
+        ReportFault::Twice => ReportTrouble::Twice,
+        ReportFault::TooLarge => ReportTrouble::TooLarge,
+    })
+}
+
+/// A title in letters that every device and address can write, for a folder or a file. The title comes in Latin letters
+/// without accents, which the system knows how to do. `None` when nothing of it can be written so.
+#[uniffi::export]
+pub fn plain_name(title: &str) -> Option<String> {
+    let (mut state, mut name) = (FolderName::default(), String::new());
+    for sign in title.bytes() {
+        let (after, dash, kept) = folder_name_step(state, sign);
+        state = after;
+        if dash {
+            name.push('-');
+        }
+        name.extend(kept.map(char::from));
+    }
+    (!name.is_empty()).then_some(name)
+}
+
+/// The folder for a new report, beside those there are. Disks may take large and small letters for the same.
+#[uniffi::export]
+pub fn report_folder(title: &str, taken: Vec<String>) -> String {
+    let plain = plain_name(title).unwrap_or_else(|| "report".into());
+    let numbers: Vec<u32> = taken
+        .iter()
+        .filter_map(|other| {
+            let other = other.to_ascii_lowercase();
+            let rest = other.strip_prefix(&plain)?;
+            if rest.is_empty() { Some(1) } else { rest.strip_prefix('-')?.parse().ok() }
+        })
+        .collect();
+    match free_number(&numbers) {
+        1 => plain,
+        number => format!("{plain}-{number}"),
+    }
+}
+
+/// Which folder of reports a file of a project is in. `None` for a file that is in none.
+#[uniffi::export]
+pub fn report_of_file(path: &str) -> Option<String> {
+    let mut names = path.split('/').filter(|name| !name.is_empty());
+    let (top, folder, _) = (names.next()?, names.next()?, names.next()?);
+    (top == FOLDER).then(|| folder.into())
+}
+
+/// What is handed over with a report: all that is in its folder but its words, its PDF and the pictures among the words.
+#[uniffi::export]
+pub fn report_files(all: Vec<String>, pictures: Vec<String>) -> Vec<String> {
+    let shown: HashSet<String> = pictures.into_iter().collect();
+    let mut files: Vec<String> = all.into_iter().filter(|name| name != REPORT_WORDS && name != REPORT_PDF && !shown.contains(name)).collect();
+    files.sort();
+    files
+}
+
+/// What a report is called whose words begin with no title.
+#[uniffi::export]
+pub fn report_title(folder: &str) -> String {
+    name_words(&folder.replace('-', "_"))
+}

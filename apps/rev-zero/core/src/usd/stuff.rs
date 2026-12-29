@@ -1,0 +1,49 @@
+//! What a prim is made of, from the materials bound to it.
+
+use openusd::usd::{Prim, SchemaBase as _, Stage};
+use openusd::vt::Value;
+use openusd_schemas::SchemaError;
+use openusd_schemas::shade::MaterialBindingAPI;
+
+use crate::materials::{self, MadeOf};
+
+/// What turns a density of the table, in kg/m³, into the stage's own units of mass and length. `cubic_millimetres` is how
+/// many of them one cube of its unit of length has.
+pub(super) fn density_unit(stage: &Stage, cubic_millimetres: f64) -> Result<f64, SchemaError> {
+    let kilograms = stage.prim("/")?.metadata::<f64>("kilogramsPerUnit")?.filter(|unit| *unit > 0.0).unwrap_or(1.0);
+    Ok(cubic_millimetres * 1e-9 / kilograms)
+}
+
+/// The material bound for physics goes before the ordinary one, by USD's own rules. If the one that wins there is only a
+/// finish, the nearest one that says what it is counts, because painted steel is steel.
+pub(super) fn of(prim: &Prim, unit: f64) -> Result<Option<MadeOf>, SchemaError> {
+    let bound = MaterialBindingAPI::from_prim_unchecked(prim.clone()).bound_material("physics", true)?;
+    if let Some(bound) = bound
+        && let Some(found) = read(bound.prim(), unit)?
+    {
+        return Ok(Some(found));
+    }
+    for holder in prim.ancestors() {
+        for binding in ["material:binding:physics", "material:binding"] {
+            let Some(target) = holder.relationship(binding).targets()?.into_iter().next() else { continue };
+            if let Some(found) = read(&prim.stage().prim(target)?, unit)? {
+                return Ok(Some(found));
+            }
+        }
+    }
+    Ok(None)
+}
+
+fn read(material: &Prim, unit: f64) -> Result<Option<MadeOf>, SchemaError> {
+    let stated = match material.attribute("physics:density").get::<Value>()? {
+        Some(Value::Float(density)) => Some(f64::from(density) / unit),
+        Some(Value::Double(density)) => Some(density / unit),
+        _ => None,
+    };
+    let row = match material.attribute(materials::usd::ID).get::<Value>()? {
+        Some(Value::String(id)) => materials::material(&id),
+        Some(Value::Token(id)) => materials::material(id.as_str()),
+        _ => None,
+    };
+    Ok(MadeOf::new(row, material.path().name(), stated))
+}

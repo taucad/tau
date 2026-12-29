@@ -175,11 +175,16 @@ Fields a spec reads are strings, booleans or 32-bit integers. Validation reads a
 
 ### 9. Lean Uses the Core Only
 
-Lean files import `Init` and `Std` only: no Mathlib, Lake, `sorry` or `native_decide`. Axioms stay within `propext`, `Quot.sound` and `Classical.choice`. A counterexample is a `decide` theorem.
+Lean files import `Init` and `Std` only: no Mathlib or Lake but as below, and never `sorry` or `native_decide`. Axioms stay within `propext`, `Quot.sound` and `Classical.choice`. A counterexample is a `decide` theorem.
 
-State a theorem about geometry over integers or rationals, which `Init` has. One that needs the real numbers needs Mathlib, and so a change to this rule: propose it with its build time in CI, and do not import it quietly.
+State a theorem over integers or rationals where that says what is meant; `Init` has both. One that needs the real numbers, such as a derivative or a distance between curved surfaces, may use Mathlib under these conditions:
 
-**Why**: A proof that depends on Mathlib, Lake or `native_decide` either cannot build in CI's pinned core or trusts the compiler instead of the kernel.
+- It sits in a Lake project of its own, `mathlib/` beside the owner's `specs/`, with `lean-toolchain`, the Mathlib commit and `lake-manifest.json` committed. It uses Mathlib's prebuilt cache; CI never builds Mathlib.
+- A workflow of its own checks it when the folder changes and once a week. `formal:lean`, the app's checks and the release gate never need it.
+- The bans and the axiom list above hold there too, with `#print axioms` for each main theorem.
+- Nothing that ships is generated from it or compared with it. When such a theorem justifies a check the app runs, the checker is proved with Kani or in the core setup, and the theorem says why passing it means the claim.
+
+**Why**: The core setup checks in seconds with one pinned download, so every pull request can afford it. Mathlib is large, and a rule the code runs must not wait for it. `native_decide` trusts the compiler instead of the kernel.
 
 ### 10. Differential Tests Compare With Goldens
 
@@ -272,7 +277,7 @@ INCORRECT:
 - A bug fixed without the property it broke.
 - A spec generated from a machine config.
 - A property checked only in a configuration that violates another property.
-- `native_decide`, `sorry`, or a Lean import beyond `Init` and `Std`.
+- `native_decide`, `sorry`, or a Lean import beyond `Init` and `Std` outside a `mathlib/` project.
 - `getSimplePaths` on a dense region, `toDirectedGraph`, or random simulation as the source of implementation paths; use shortest paths.
 - Trace order taken from inspection time rather than release points.
 - A gate that parsed nothing and passed.

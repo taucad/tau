@@ -67,9 +67,10 @@ enum DemoTrial {
             try await Task.sleep(for: .milliseconds(400))
             after.append(Footprint.read()?.now ?? 0)
         }
-        // What stays is in every reading. The least of four leaves out what the system holds for a moment.
-        let growth = (after[12...].min() ?? 0) - (after[4..<8].min() ?? 0)
-        print("trial: 16 trials, memory flat: \(growth < 4), \((growth * 10).rounded() / 10) MB more after the last four than after the fifth to the eighth") // lint: allow read by CI
+        // Once, about seven seconds in, the system now and then keeps 5 to 8 MB more, whatever the app does. Trials that lose
+        // memory grow from nearly every one to the next, and the middle one of the differences says so.
+        let growth = zip(after.dropFirst(), after).map { $0 - $1 }.sorted()[7]
+        print("trial: 16 trials, memory flat: \(growth < 0.5), \((growth * 10).rounded() / 10) MB more from one to the next") // lint: allow read by CI
         print("trial: MB after each: \(after.map { Int($0.rounded()) })") // lint: allow read by CI
     }
 

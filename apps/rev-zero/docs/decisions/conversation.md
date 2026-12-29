@@ -144,6 +144,16 @@ The owner asked for the state of the most unresolved task beside a thread's name
 
 **A message that does not arrive says so.** The assistant wrote to a thread by a number that no longer led anywhere, and the screen said "Wrote to the one that started it". A finished thread by now keeps its old numbers and goes on when it is written to. Now a title is understood too, the assistant is told whom it can write to so that it sends the words again, and the person reads "1 message did not arrive" unless they did arrive on the next try.
 
+## D250: A long hold on a thread shows its conversation before anybody goes there
+
+The owner asked for sensible options under a long hold on the list of threads, and for a preview of the conversation, to decide where to go. A row has one line, and "Paused" under four names does not say which of them to open.
+
+The preview is the conversation itself (`SessionTalk`), at its end, so nothing in it can differ from the page. A thread that is at work goes on in it. It does not count as seen: the dot stays until the thread is opened or marked as seen, because a glance at the last messages is not reading them.
+
+Below it stands what the menu of an open thread offers, from one list (`SessionActions`), so that the two cannot drift apart. What does not fit how the thread stands is left out: only one at work can be stopped, and only one that rests can be resolved.
+
+This is the system's menu, where a project has a card of our own (D186). That card exists because its picture flies on to the viewer, and a conversation has no such way. The system does not say when somebody taps its preview, so "Open" is the first thing in the menu.
+
 ## D246: The name of a session in an answer is teal, with a speech bubble
 
 The owner asked for it, after the Claude app. The label was grey in black words, so it looked like emphasis more than like something to open. It had no speech bubble because a picture among words is no part of their link (D230). Now the bubble is drawn over spaces that belong to the link, so a tap on it opens the session too.

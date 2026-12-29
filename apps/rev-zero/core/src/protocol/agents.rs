@@ -537,6 +537,7 @@ pub fn tool_offered(topology: &Topology, role: u8, sees: bool, others: bool, too
 /// Where one agent is. All but the first and the last are *at work*.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(not(kani), derive(uniffi::Enum))]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
 pub enum Phase {
     /// The seat is empty. It still says how the agent that last sat in it ended.
     Free,
@@ -563,6 +564,7 @@ fn at_work(phase: Phase) -> bool {
 /// How an agent's work ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(not(kani), derive(uniffi::Enum))]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
 pub enum Outcome {
     /// Finished, and nothing is wrong that its model was not told about.
     Done,

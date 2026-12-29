@@ -32,6 +32,7 @@ open RevZero.xcodeproj
 | List the licences                 | `scripts/licences.sh`, which `build-core.sh` runs                                |
 | Prepare OpenCascade, Replicad     | `scripts/build-replicad.sh linux`, or `device` or `simulator`                    |
 | Prepare MuJoCo                    | `scripts/build-physics.sh linux`, or `device` or `simulator`                     |
+| Measure the examples of physics   | `cd core && cargo run --release --features physics --example physics`            |
 | Run the physics on its own        | `cd core && cargo run --release -p rev-zero-physics --example worlds`            |
 | Measure the quick decisions (Mac) | See [docs/decider.md](docs/decider.md)                                           |
 | Measure the real things           | `cd core && cargo run --release --example things -- ../content/things`           |
@@ -47,7 +48,7 @@ A pull request takes every photograph, about 500 on 21 Macs, and all of Tau has 
 Photographs: composer threads-draft
 ```
 
-The names are those in `scripts/screens.sh`; a whole part, such as `room` or `work`, can stand there too. Mark it ready when you would merge it: that takes every photograph, and only then can it land.
+The names are those in `scripts/screens.sh`; a whole part, such as `room` or `work`, can stand there too. Mark it ready when you would merge it: that takes every photograph, and only then can it land. A later push takes them again only if it alters what the change does to the app.
 
 `content/things` holds the real things that can be put beside a model. [things.json](content/things/things.json) lists them with their published size, weight and where those are from, and `pictures/<id>.png` is what the page shows. The example `things` builds each and compares.
 

@@ -34,17 +34,15 @@ struct ProjectTitle: View {
                 }
                 Text(title)
                     .monospacedDigit()
+                    // With Button Shapes on, the system draws a line under the words of a menu. The pill is its shape.
+                    .underline(false)
                     .styled(.title)
                     .lineLimit(1)
                     .contentTransition(.numericText())
                 Image(systemName: "chevron.down").mark(beside: .detail).accessibilityHidden(true)
             }
-            .surface(.bar)
-            .padding(.horizontal, visit == nil ? 0 : 14)
-            .frame(minHeight: Theme.target)
-            // Over the camera's picture the words need something behind them, like the buttons. The menu that comes out of it is
-            // the system's and moves by itself, so this does not answer to the finger as well.
-            .glassEffect(visit == nil ? .identity : .regular, in: .capsule) // NATIVE: Liquid Glass
+            // The menu that comes out of it is the system's and moves by itself, so this does not answer to the finger as well.
+            .titlePill()
             .frame(maxWidth: width)
             .contentShape(.rect)
         }
@@ -103,6 +101,7 @@ struct ProjectTitle: View {
                 Button("For 3D printing (3MF)") { export(.threeMf) }
                 Button("For most other apps (STL)") { export(.stl) }
                 if document.about.isExact { Button("For other CAD programs (STEP)") { export(.step) } }
+                if document.hasFlatPattern { Button("For a sheet metal workshop (DXF)") { export(.dxf) } }
                 Button("For Apple’s viewers and AR (USDZ)") { export(.usdz) }
                 Button("For drawing and animation (OBJ)") { export(.obj) }
             }

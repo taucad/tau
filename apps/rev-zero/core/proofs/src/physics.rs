@@ -60,3 +60,44 @@ fn no_two_ties_share_a_constraint() {
     }
     assert!(claimed == (constraint < SOME && (before[constraint].is_none() || before[constraint] == Some(tie))));
 }
+
+/// A product is exact, or it is known to be too large. It never wraps to a small one.
+#[kani::proof]
+fn a_product_is_exact_or_too_large() {
+    let (a, b): (u64, u64) = (kani::any(), kani::any());
+    let product = times(a, b);
+    let (a, b) = (a.max(1), b.max(1));
+    if product <= PIECES {
+        assert!(a <= PIECES && b <= PIECES && product == a * b);
+    } else {
+        assert!(a > PIECES || b > PIECES || a * b > PIECES);
+    }
+}
+
+/// While a world fits, every part in it with all its repetitions is within the limit.
+#[kani::proof]
+fn a_world_that_fits_has_no_part_that_is_too_large() {
+    let (size, said): (Size, Said) = (kani::any(), kani::any());
+    kani::assume(size.most >= 1 && size.repeats >= 1);
+    let next = size.with(said);
+    // What was assumed holds at the start, and stays.
+    assert!(Size::START.most >= 1 && Size::START.repeats >= 1 && next.most >= 1 && next.repeats >= 1);
+    if next.fits() {
+        match said {
+            Said::Pieces(count) => assert!(count <= next.most && next.repeats == size.repeats),
+            Said::Side(long) => assert!(long <= PIECES && long * long / 16 <= next.most && next.repeats == size.repeats),
+            Said::Repeat(count) => assert!(next.repeats == times(size.repeats, count) && next.most == size.most),
+        }
+        assert!(next.most <= PIECES && next.repeats <= PIECES && next.most * next.repeats <= PIECES);
+    }
+}
+
+/// Once a world is too large, nothing it says later makes it fit.
+#[kani::proof]
+fn a_world_that_is_too_large_stays_so() {
+    let (size, said): (Size, Said) = (kani::any(), kani::any());
+    kani::assume(size.most >= 1 && size.repeats >= 1);
+    if !size.fits() {
+        assert!(!size.with(said).fits());
+    }
+}

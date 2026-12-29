@@ -29,6 +29,8 @@ final class ModelDocument: Identifiable {
     private(set) var scene: ModelScene?
     /// Whether there is one, for what need not follow each of them.
     private(set) var hasModel = false
+    /// Whether some of it is sheet metal, which can be laid flat.
+    private(set) var hasFlatPattern = false
     /// The view of the scene in front, what it is called when it is an idea, and the version on the screen.
     private(set) var view: String
     private(set) var idea: String?
@@ -288,13 +290,13 @@ final class ModelDocument: Identifiable {
     var selectedTitle: String? {
         if !parts.isEmpty { return title(of: parts) }
         guard let selection else { return nil }
-        return outline.last { $0.start <= selection.lowerBound && selection.upperBound <= $0.end }.map { Naming.operation($0).title }
+        return outline.last { $0.start <= selection.lowerBound && selection.upperBound <= $0.end }.map { operationTitle(name: $0.name) }
     }
 
     private func title(of names: Set<String>) -> String? {
         // An edit can take the part away.
         guard let name = names.first, let line = scene?.build.parts.first(where: { $0.names.contains(name) }) else { return nil }
-        return names.count == 1 ? Naming.part(name).title ?? project.name : "\(Naming.words(line.title)) × \(names.count)"
+        return names.count == 1 ? partPlace(name: name).title ?? project.name : "\(nameWords(name: line.title)) × \(names.count)"
     }
 
     /// The parts list has rows that can be shown alone. A model written as steps lists its parts only if it repeats one.
@@ -328,7 +330,7 @@ final class ModelDocument: Identifiable {
     }
 
     /// What the rows of the parts list are called.
-    var listedTitles: [String] { (scene?.build.parts ?? []).map { Naming.words($0.title) } }
+    var listedTitles: [String] { (scene?.build.parts ?? []).map { nameWords(name: $0.title) } }
 
     /// The same as a tap in the list, for the assistant. No name is the whole model. False when there is no such part.
     func showAlone(partTitled title: String) -> Bool {
@@ -360,6 +362,8 @@ final class ModelDocument: Identifiable {
         }
         self.scene = scene
         if !hasModel { hasModel = true }
+        let isSheet = project.isExact && scene.build.readFiles.contains("workshop/sheet-metal.ts")
+        if hasFlatPattern != isSheet { hasFlatPattern = isSheet }
         shown = scene.showing(isolated, after: shown)
     }
 
@@ -614,7 +618,7 @@ final class ModelDocument: Identifiable {
     func title(of item: SceneItem) -> String {
         if let name = item.name { return name }
         if item == items.first { return project.name }
-        return Naming.words(URL(filePath: item.model).deletingPathExtension().lastPathComponent)
+        return nameWords(name: URL(filePath: item.model).deletingPathExtension().lastPathComponent)
     }
 
     /// A real thing at its own size. Its files are copied into the project, once for however many of it stand there.

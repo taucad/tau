@@ -1,0 +1,62 @@
+name: Rev0 examples of physics
+
+# Runs each example that shows a kind of physics with the real solver, and holds what it does against a formula or a
+# published value (apps/rev-zero/docs/physics-examples.md). It needs no Mac and ships nothing.
+
+on:
+  pull_request:
+    branches: [rev-zero]
+    paths:
+      - apps/rev-zero/content/examples/**
+      - apps/rev-zero/core/Cargo.lock
+      - apps/rev-zero/core/examples/physics/**
+      - apps/rev-zero/core/physics/**
+      - apps/rev-zero/core/src/materials/**
+      - apps/rev-zero/core/src/usd/**
+      - apps/rev-zero/core/src/world/**
+      - apps/rev-zero/scripts/build-physics.sh
+      - .github/workflows/rev-zero-examples.yml
+
+concurrency:
+  group: rev-zero-examples-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: apps/rev-zero
+
+env:
+  RUSTUP_TOOLCHAIN: '1.98'
+
+jobs:
+  examples:
+    name: Examples of physics
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            apps/rev-zero
+            libs/git-engine
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            apps/rev-zero/core/physics/native/linux
+            apps/rev-zero/core/target
+          key: rev-zero-examples-${{ runner.os }}-${{ hashFiles('apps/rev-zero/scripts/build-physics.sh', 'apps/rev-zero/core/physics/mujoco/**') }}-${{ hashFiles('apps/rev-zero/core/**/*.rs', 'apps/rev-zero/core/Cargo.lock') }}
+          # Never a solver of another version.
+          restore-keys: rev-zero-examples-${{ runner.os }}-${{ hashFiles('apps/rev-zero/scripts/build-physics.sh', 'apps/rev-zero/core/physics/mujoco/**') }}-
+      - name: Toolchain
+        run: rustup toolchain install 1.98 --profile minimal
+      - name: Prepare MuJoCo
+        run: CC=clang CXX=clang++ scripts/build-physics.sh linux
+      - name: Measure them
+        working-directory: apps/rev-zero/core
+        run: cargo run --locked --release --features physics --example physics

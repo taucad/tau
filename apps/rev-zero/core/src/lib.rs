@@ -25,6 +25,8 @@ mod circuit;
 mod codec;
 mod command;
 mod cubes;
+/// Charge, current, magnets and circuits (D396).
+pub mod electric;
 mod engine;
 mod features;
 mod field;
@@ -76,6 +78,7 @@ mod traffic;
 mod trial_host;
 mod usd;
 mod version;
+mod weigh;
 mod wire;
 pub mod world;
 
@@ -124,6 +127,7 @@ pub use traffic::*;
 #[cfg(feature = "physics")]
 pub use trial_host::*;
 pub use version::*;
+pub use weigh::*;
 pub use wire::*;
 
 uniffi::setup_scaffolding!();

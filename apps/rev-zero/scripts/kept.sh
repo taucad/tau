@@ -32,7 +32,7 @@ case "$what" in
     paths=(lib include)
     ;;
   core)
-    key="$({ echo "$compiler"; committed core ../../libs/git-engine scripts/build-core.sh scripts/build-replicad.sh scripts/licences.sh | grep -v 'core/proofs/'; } | short)"
+    key="$({ echo "$compiler"; committed core ../../libs/git-engine scripts/build-core.sh scripts/build-replicad.sh scripts/licences.sh | grep -vE 'core/proofs/|proofs\.json$'; } | short)"
     root=.
     paths=(Packages/RevZeroCore/RevZeroCoreFFI.xcframework Packages/RevZeroCore/Sources/RevZeroCore App/Resources/Licences.json)
     ;;

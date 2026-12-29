@@ -162,4 +162,6 @@ What the assistant saw stood one under another, so four looks at a model were fo
 - **Copies**: the viewer gets copies with the project's name, because drawing changes the file, and because a shared picture should not be called by a number. They last until the next time.
 - **What was drawn on** is added to the draft when the viewer closes, because a circle around something is nearly always the start of a request. It is not sent. The person takes it out as any other picture. In a thread it goes into the thread's draft, and from a worker, which is not written to, into the assistant's.
 
+In CI's simulator the viewer opens on the picture alone, without its buttons. So does SwiftUI's `quickLookPreview`, and other ways of presenting it made no difference. In a navigation bar of ours it had buttons, but no picture and no pencil. How it opens on a phone has to be looked at by hand.
+
 A picture of the assistant's is 512 pixels square, as the model gets it, so zooming in shows no more than the assistant saw.

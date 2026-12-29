@@ -2,7 +2,6 @@
 import Decider
 import Foundation
 import RealityKit
-import QuickLook
 import RevZeroCore
 import SwiftUI
 
@@ -79,36 +78,6 @@ enum Demo {
         return isOver ? log.closed : log
     }
 
-    /// To be taken out again: which way of opening the system's viewer shows its buttons.
-    private static func tryViewer(_ way: String, _ files: [URL]) async throws {
-        let copies = try await Slideshow.copies(of: files, named: "Desk tidy")
-        var front = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow?.rootViewController }.first
-        while let next = front?.presentedViewController { front = next }
-        let show = Slideshow(files: copies, start: way == "first" ? 0 : 1) { _ in }
-        switch way {
-        case "plain":
-            show.modalPresentationStyle = .automatic
-            front?.present(show, animated: true)
-        case "still": front?.present(show, animated: false)
-        case "nav":
-            let page = UINavigationController(rootViewController: show)
-            page.modalPresentationStyle = .fullScreen
-            front?.present(page, animated: true)
-        case "system": front?.present(UIHostingController(rootView: SystemViewer(files: copies)), animated: false)
-        default: front?.present(show, animated: true)
-        }
-        try await Task.sleep(for: .seconds(4))
-        print("pictures: \(way): bar hidden \(show.navigationController?.isNavigationBarHidden.description ?? "no bar"), children \(show.children.map { "\(type(of: $0))" })") // lint: allow read by CI
-    }
-
-    private struct SystemViewer: View {
-        let files: [URL]
-        @State private var opened: URL?
-        var body: some View {
-            Color.clear.quickLookPreview($opened, in: files).task { opened = files[1] }
-        }
-    }
-
     /// The pictures of the work in their rows, then as large as the screen, and one that was drawn on in the next message.
     private static func lookThrough(in app: AppModel) async throws {
         guard let log = await looks(in: app, isOver: true), let project = app.document?.id else { return }
@@ -119,7 +88,6 @@ enum Demo {
         let files = log.pictures.map { app.store.seenPicture($0, of: project) }
         print("pictures: rows of \(log.steps.indices.map { log.pictures(under: $0).count }.filter { $0 > 0 }), kept \(await app.store.there(files).count)") // lint: allow read by CI
         guard view != "pictures" else { return }
-        if let way = view?.split(separator: "-").last, view?.hasPrefix("pictures-try-") == true { return try await tryViewer(String(way), files) }
         await app.show(files, from: files[1])
         try await Task.sleep(for: .seconds(3))
         var front = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow?.rootViewController }.first
@@ -130,7 +98,9 @@ enum Demo {
         // As the system does it once somebody has drawn on a slide. That it was closed the system says by itself.
         show.previewController(show, didUpdateContentsOf: item)
         show.dismiss(animated: true)
-        try await Task.sleep(for: .seconds(3))
+        for _ in 0..<40 where app.agent.draft.pictures.isEmpty { try await Task.sleep(for: .milliseconds(500)) }
+        // Time for a second one, which there must not be.
+        try await Task.sleep(for: .seconds(2))
         print("pictures: in the message \(app.agent.draft.pictures.count), over it: \(app.drawer == nil ? "nothing" : "the drawer")") // lint: allow read by CI
     }
 
@@ -446,7 +416,7 @@ enum Demo {
                 app.agent.send("Which sliders are there?")
                 app.showReply()
                 try await Task.sleep(for: .seconds(2))
-            case "pictures", "pictures-shown", "pictures-marked", "pictures-try-plain", "pictures-try-still", "pictures-try-first", "pictures-try-nav", "pictures-try-system": try await lookThrough(in: app)
+            case "pictures", "pictures-shown", "pictures-marked": try await lookThrough(in: app)
             case "talk", "talk-working": try await talk(in: app)
             case "working", "working-conversation", "working-list", "working-parameters":
                 app.agent.send("Round every edge that a hand touches")

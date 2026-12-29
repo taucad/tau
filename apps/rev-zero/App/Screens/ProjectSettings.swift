@@ -121,6 +121,11 @@ private struct ProjectGeneral: View {
     var body: some View {
         if let source = project.source { GitHubSection(project: project, source: source) }
         if project.source == nil, project.cloudAccount != nil { LinkSection(project: project) }
+        Section {
+            NavigationLink("Reports") { ReportsPage(project: project.id) }
+        } footer: {
+            Text("Findings that the assistant wrote down here, with pictures, a PDF and files for a shop.")
+        }
         Section("Name") {
             TextField("Name", text: $name)
                 .focused($isNaming)

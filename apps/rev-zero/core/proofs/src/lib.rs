@@ -54,6 +54,7 @@ mod measure_proofs;
 mod memory;
 mod merging;
 mod offer;
+mod pages;
 mod partners;
 mod question;
 mod model_memory;

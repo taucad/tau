@@ -420,6 +420,10 @@ pub enum ToolKind {
     Undo,
     /// Only for a model on the device, which has a list of tools of its own.
     WriteFeatures,
+    /// Write findings down in the project, with a PDF of them.
+    WriteReport,
+    /// Show a report to everybody who has a link, or to nobody any more.
+    ShareReport,
     StartAgent,
     MessageAgent,
     ListAgents,
@@ -464,7 +468,9 @@ pub fn tool_needs(tool: ToolKind) -> u16 {
         | ToolKind::Show
         | ToolKind::SetAppearance
         | ToolKind::SetChoices
-        | ToolKind::SetInstructions => MAY_NOTE,
+        | ToolKind::SetInstructions
+        | ToolKind::WriteReport
+        | ToolKind::ShareReport => MAY_NOTE,
     }
 }
 
@@ -510,7 +516,10 @@ pub fn offers(rules: &Rules, role: u8, sees: bool, others: bool, tool: ToolKind)
             | ToolKind::Show
             | ToolKind::SetAppearance
             | ToolKind::SetChoices
-            | ToolKind::SetInstructions => !only_explores(this),
+            | ToolKind::SetInstructions
+            | ToolKind::WriteReport => !only_explores(this),
+            // Only the one the person talks to hears whether they want that.
+            ToolKind::ShareReport => role == 0,
             ToolKind::History => is_alone,
             ToolKind::Undo => !is_alone,
             ToolKind::SetTasks => role != 0,

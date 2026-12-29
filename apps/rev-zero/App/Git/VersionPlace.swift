@@ -26,6 +26,8 @@ nonisolated enum PlaceError: LocalizedError, Equatable {
     case unknown
     /// It takes no more, in its own words.
     case full(String)
+    /// What was asked cannot be done, in its own words.
+    case refused(String)
     /// The account may not send there, or its plan has no syncing.
     case notAllowed(String)
 
@@ -34,7 +36,7 @@ nonisolated enum PlaceError: LocalizedError, Equatable {
         case .later: "Tau Cloud cannot be reached now. Try again in a moment."
         case .deleted: "This project was deleted on another device."
         case .unknown: "This project is not in your account any more."
-        case .full(let words), .notAllowed(let words): words
+        case .full(let words), .refused(let words), .notAllowed(let words): words
         }
     }
 }
@@ -178,6 +180,7 @@ nonisolated struct TauCloud: Sendable {
             let problem = try? JSONDecoder().decode(JSONValue.self, from: data)
             // The project is known, and nothing was ever sent.
             if problem?["code"]?.string == "GIT_REPOSITORY_NOT_FOUND" { return nil }
+            if status != 404, problem?["code"]?.string?.hasPrefix("ARTIFACT") == true { throw PlaceError.refused(problem?["message"]?.string ?? "") }
             throw Self.error(status, problem?["message"]?.string ?? "", wait: answer?.value(forHTTPHeaderField: "Retry-After").flatMap(Int.init))
         }
         throw PlaceError.later(.seconds(60))

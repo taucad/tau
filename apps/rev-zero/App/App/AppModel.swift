@@ -8,6 +8,7 @@ import SwiftUI
 enum Destination: String, CaseIterable {
     case model, parameters, parts, conversation, history, room, projects, settings
     case projectSettings = "project_settings"
+    case reports
 }
 
 /// What can be open about a model. The conversation lies over it. The others cover its lower half, or stand beside it on
@@ -95,6 +96,12 @@ final class AppModel {
     var settingsPage: SettingsPage?
     /// The project whose settings are open. It need not be the open project.
     var projectInSettings: Project?
+    /// The reports of a project that are open on top, or one of them.
+    var reportsInSight: ReportsInSight?
+    /// Goes up when a report was written or removed, so that the pages of them read again.
+    private(set) var reportChanges = 0
+    /// Where reports are shown to others. A demo has its own.
+    @ObservationIgnored lazy var artifactPlace: any ArtifactPlace = TauCloud(account: account)
     /// What a long hold has picked up.
     private(set) var peek: Peek?
     @ObservationIgnored let places = ProjectPlaces()
@@ -1229,12 +1236,18 @@ final class AppModel {
     func go(to destination: Destination) async -> Bool {
         showsSettings = false
         projectInSettings = nil
+        reportsInSight = nil
         if destination != .conversation { closeSessions() }
         if destination == .settings || destination == .projectSettings {
             // Without its panel: one sheet at a time.
             if panel != .conversation { panel = nil }
             if destination == .settings { showsSettings = true } else { projectInSettings = document?.about }
             return destination == .settings || document != nil
+        }
+        if destination == .reports {
+            guard let document else { return false }
+            showReports(of: document.id)
+            return true
         }
         if destination == .projects {
             // The page of them, or the list where a project is open, so that the answer is still in sight.
@@ -1314,6 +1327,14 @@ final class AppModel {
         if !agent.isWorking, agent.problem == nil { agent.dismiss() }
     }
 
+    /// Open a project's reports, or one of them.
+    func showReports(of project: UUID, at name: String? = nil) {
+        if panel != .conversation { panel = nil }
+        reportsInSight = ReportsInSight(project: project, name: name)
+    }
+
+    func reportsChanged() { reportChanges += 1 }
+
     /// How a new model is to be written, for whoever writes it. The person's choice comes before what was picked for them.
     func kernelBrief(in session: AgentSession) -> String? { kernel.brief ?? session.making.brief }
 
@@ -1371,6 +1392,9 @@ final class AppModel {
         }
         if showsSettings, settingsPage == .github { lines.append("There they connect their GitHub account and see its repositories. A tap on a repository opens the model in it as a project. Only they can connect it, disconnect it or open one.") }
         if let projectInSettings { lines.append("The settings of the project “\(projectInSettings.name)” are open on top: its name, your instructions and context for it, and what it has used.\(flags.contains(.debugging) ? " Under General is a debug zip of it, which only they can save or share." : "")\(projectInSettings.source == nil ? "" : " It came from GitHub, and under General they send their changes back and share a link to it. Only they can do that.")") }
+        if let reportsInSight, let project = project(reportsInSight.project) {
+            lines.append("The reports of the project “\(project.name)” are open on top\(reportsInSight.name.map { ", at the one called \($0)" } ?? ""): its pictures, its PDF, the files with it, and a switch that lets anyone with the link see it.")
+        }
         if showsCredit { lines.append("The page where they buy credit is open on top. Only they can buy; you cannot do it for them.") }
         return "<screen>\n\(lines.joined(separator: "\n"))\n</screen>"
     }

@@ -32,8 +32,6 @@ const char* solver_name(const Solver*, int32_t kind, int32_t index);
 void solver_soft(const Solver*, int32_t soft, int32_t* first, int32_t* count);
 SolverHealth solver_step(Solver*, int32_t steps, const SolverHand* hand);
 void solver_pull(Solver*, int32_t pull, double amount);
-// Which way things fall from now on, and how fast: 3 numbers, in m/s².
-void solver_fall(Solver*, const double* gravity);
 // Whether a constraint holds now.
 bool solver_held(const Solver*, int32_t constraint);
 void solver_hold(Solver*, int32_t constraint, bool held);

@@ -11,7 +11,6 @@
 mod action;
 mod adjust;
 mod agents;
-mod attempt;
 mod away;
 mod beat;
 mod behind;
@@ -76,7 +75,6 @@ mod wire;
 pub use action::*;
 pub use adjust::*;
 pub use agents::*;
-pub use attempt::*;
 pub use away::*;
 pub use beat::*;
 pub use behind::*;

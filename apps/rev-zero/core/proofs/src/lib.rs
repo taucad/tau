@@ -40,7 +40,6 @@ mod adjust;
 mod agents;
 mod analysis_proofs;
 mod away;
-mod attempt;
 mod beat;
 mod behind;
 mod books;

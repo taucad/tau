@@ -1,0 +1,30 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+# A body that says what it weighs, how it is balanced and how hard it is to turn. It has no shape.
+
+def Xform "World"
+{
+    def Material "Steel" (
+        prepend apiSchemas = ["PhysicsMaterialAPI"]
+    )
+    {
+        float physics:density = 0.00000785
+        float physics:dynamicFriction = 0.4
+        float physics:restitution = 0.5
+    }
+
+    def Xform "Body" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI"]
+    )
+    {
+        float physics:mass = 0.25
+        point3f physics:centerOfMass = (0, 0, 10)
+        float3 physics:diagonalInertia = (100, 200, 250)
+        quatf physics:principalAxes = (0.70710678, 0, 0, 0.70710678)
+    }
+}

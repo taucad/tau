@@ -1,0 +1,197 @@
+#!/usr/bin/env python3
+"""Reads each file of core/examples/world, runs it in MuJoCo and compares what it does with a formula.
+
+    pip install mujoco==4.2.0
+    scripts/world.py            every file
+    scripts/world.py hinge      one of them
+"""
+import math
+import pathlib
+import subprocess
+import sys
+import tempfile
+import warnings
+
+import mujoco
+import numpy
+
+core = pathlib.Path(__file__).resolve().parent.parent / "core"
+folder = core / "examples/world"
+G = 9.81
+
+
+class Run:
+    def __init__(self, name, out):
+        self.model = mujoco.MjModel.from_xml_path(str(out / "model.xml"))
+        self.data = mujoco.MjData(self.model)
+        mujoco.mj_forward(self.model, self.data)
+
+    def go(self, seconds, watch=None):
+        end = self.data.time + seconds
+        while self.data.time < end - 1e-9:
+            mujoco.mj_step(self.model, self.data)
+            if watch:
+                watch()
+        return self
+
+    def at(self, body):
+        return self.data.body(f"/World/{body}").xpos * 1e3
+
+    def joint(self, name):
+        return self.data.joint(f"/World/{name}")
+
+    def degrees(self, name):
+        return math.degrees(self.joint(name).qpos[0])
+
+
+def fall(run):
+    speeds = [0]
+    block = run.data.body("/World/Block")
+    run.go(0.1105, lambda: speeds.append(-block.cvel[5]))
+    yield "speed as it lands, m/s", max(speeds), math.sqrt(2 * G * 0.06), 0.02
+    heights = []
+    run.go(0.2, lambda: heights.append(run.at("Block")[2] - 10))
+    yield "height of the bounce, mm", max(heights), 60 * 0.5**2, 1.5
+    run.go(1)
+    yield "height at rest, mm", run.at("Block")[2], 10, 0.05
+    yield "weight, g", run.model.body("/World/Block").mass[0] * 1e3, 188.4, 0.01
+
+
+def hinge(run):
+    fastest = [0]
+    run.go(1, lambda: fastest.append(abs(run.joint("Hinge").qvel[0])))
+    # The bar is 10 mm thick, which adds a little to what a thin rod has.
+    yield "greatest speed, rad/s", max(fastest), math.sqrt(G * 0.2 / ((0.2**2 + 0.01**2) / 12 + 0.01)), 0.02
+
+
+def stop(run):
+    run.go(3)
+    yield "angle at rest, degrees", run.degrees("Hinge"), 30, 0.1
+
+
+def spring(run):
+    run.go(6)
+    mass = 0.05**3 * 7850
+    yield "travel, mm", run.joint("Spring").qpos[0] * 1e3, -mass * G / 1000 * 1e3, 0.02
+
+
+def motor(run):
+    run.go(2)
+    yield "speed, degrees/s", math.degrees(run.joint("Turns").qvel[0]), 90, 0.5
+    yield "angle of the weak one, degrees", run.degrees("Lifts"), 45, 0.1
+
+
+def ball(run):
+    run.joint("Ball").qvel[0] = 0.5
+    run.go(4)
+    up = run.data.body("/World/Bar").xmat.reshape(3, 3)[2, 2]
+    yield "lean, degrees", math.degrees(math.acos(up)), 40, 0.5
+
+
+def fixed(run):
+    before = run.at("Far") - run.at("Near")
+    run.go(2)
+    yield "drop of the far block, mm", 30 - run.at("Far")[2], 0, 0.1
+    yield "shift between the two, mm", numpy.linalg.norm(run.at("Far") - run.at("Near") - before), 0, 0.001
+
+
+def distance(run):
+    run.go(3)
+    yield "depth, mm", -numpy.linalg.norm(run.at("Block")), -100, 0.2
+
+
+def gears(run):
+    run.go(2)
+    crank, output = run.joint("Crank").qpos[0], run.joint("Output").qpos[0]
+    yield "turned by the small one, degrees", math.degrees(crank), 360, 4
+    yield "ratio", output / crank, -0.5, 0.0005
+
+
+def loop(run):
+    run.go(2)
+    # Where the spring and the weight of the bars are even: two of them at half the height, and the top one at all of it.
+    lean = math.radians(30)
+    for _ in range(50):
+        lean = math.radians(30) + 2 * 0.0785 * G * 0.1 * math.sin(lean) / (0.1 * math.degrees(1))
+    yield "lean of the first, degrees", run.degrees("A"), math.degrees(lean), 0.2
+    top = run.data.body("/World/Top").xmat.reshape(3, 3)
+    yield "slope of the top, degrees", math.degrees(math.asin(top[2, 0])), 0, 0.1
+    yield "length of the closing hinge, mm", numpy.linalg.norm(run.at("Right") - run.at("Left")), 100, 0.1
+
+
+def breaks(run):
+    run.go(1)
+    yield "constraints that hold it", run.model.neq, 1, 0
+    yield "force in the clip, N", numpy.linalg.norm(run.data.efc_force[:3]), 0.05**3 * 7850 * G, 0.05
+
+
+def slope(run):
+    start = {name: run.at(f"Tilted/{name}").copy() for name in ("Slides", "Stays", "Passes")}
+    gone = lambda name: numpy.linalg.norm(run.at(f"Tilted/{name}") - start[name])
+    run.go(0.5)
+    lean = math.radians(20)
+    # Its own friction and that of the slope count alike.
+    pull = math.sin(lean) - math.sqrt(0.3 * 0.4) * math.cos(lean)
+    yield "way of the slippery one, mm", gone("Slides"), 0.5 * G * pull * 0.25 * 1e3, 1
+    yield "way of the other, mm", gone("Stays"), 0, 0.1
+    run.go(9.5)
+    yield "way of the other in 10 s, mm", gone("Stays"), 0, 1
+    yield "the third is through", float(run.at("Tilted/Passes")[2] < run.at("Tilted/Stays")[2] - 10), 1, 0
+
+
+def mass(run):
+    body = run.model.body("/World/Body")
+    yield "weight, g", body.mass[0] * 1e3, 250, 0.001
+    yield "centre, mm", body.ipos[2] * 1e3, 10, 0.001
+    turned = numpy.zeros(9)
+    mujoco.mju_quat2Mat(turned, body.iquat)
+    whole = turned.reshape(3, 3) @ numpy.diag(body.inertia) @ turned.reshape(3, 3).T * 1e6
+    for axis, value in zip("xyz", (200, 100, 250)):
+        yield f"inertia about {axis}, kg mm²", whole["xyz".index(axis)]["xyz".index(axis)], value, 0.001
+
+
+def units(run):
+    run.go(3)
+    yield "weight of the bar, g", run.model.body("/World/Bar").mass[0] * 1e3, 157, 0.01
+    lean = 0
+    for _ in range(50):
+        lean = 0.157 * G * 0.1 * math.cos(lean)
+    # The wall turns against the bar as far as the bar does against the wall, the other way.
+    yield "angle of the hinge, degrees", run.degrees("Hinge"), math.degrees(lean), 0.1
+    yield "height of the bar's middle, mm", run.at("Bar")[2], -100 * math.sin(lean), 0.1
+    yield "speed of the block, m/s", run.data.body("/World/Block").cvel[5], -0.05**3 * 7850 * G / 20, 0.001
+
+
+def main():
+    subprocess.run(["cargo", "build", "--quiet", "--example", "world"], cwd=core, check=True)
+    said = []
+    mujoco.set_mju_user_warning(lambda text: said.append(text.decode() if isinstance(text, bytes) else text))
+    warnings.simplefilter("always")
+    failed = False
+    for file in sorted(folder.glob("*.usda")):
+        name = file.stem
+        if sys.argv[1:] and name not in sys.argv[1:]:
+            continue
+        said.clear()
+        with tempfile.TemporaryDirectory() as out, warnings.catch_warnings(record=True) as heard:
+            made = subprocess.run(
+                [core / "target/debug/examples/world", folder, file.name, out], capture_output=True, text=True, check=False
+            )
+            print(name)
+            problems = [line.strip() for line in made.stdout.splitlines() if line.startswith("  !")]
+            if made.returncode:
+                failed = True
+                print(f"  WRONG  {made.stderr.strip()}")
+                continue
+            for what, found, wanted, band in globals()[name](Run(name, pathlib.Path(out))):
+                is_right = band < 0 or abs(found - wanted) <= band
+                failed |= not is_right
+                print(f"  {'' if is_right else 'WRONG  '}{what}: {found:.4g}, and by the formula {wanted:.4g}")
+            for problem in problems + said + [str(entry.message) for entry in heard]:
+                failed = True
+                print(f"  WRONG  {problem}")
+    sys.exit(failed)
+
+
+if __name__ == "__main__":
+    main()

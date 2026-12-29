@@ -636,6 +636,23 @@ final class AppModel {
         TauPlace(project: TauPlace.id(of: project), name: project.name, cloud: TauCloud(account: account))
     }
 
+    /// Bring what others changed on GitHub into a project, open or not. Returns whether the person is asked about something.
+    func bring(_ news: Elsewhere, into id: UUID) async throws -> Bool {
+        await saved(id)
+        if let document = session(of: id)?.document {
+            let asks = try await document.keeper.bring(news)
+            await document.saveNow()
+            return asks
+        }
+        let keeper = VersionKeeper(of: id, in: store)
+        (keeper.author, keeper.signer) = ({ [account] in VersionAuthor(account) }, { [weak self] in self?.signer() ?? VersionSigner() })
+        keeper.works = { [weak self] project, files in await self?.tryOut(project, files) != nil }
+        defer { keeper.stop() }
+        let asks = try await keeper.bring(news)
+        await reload()
+        return asks
+    }
+
     /// Somebody signed in or out, or changed their mind about it.
     func syncAll() async {
         // Versions have the account's name in them, which older versions of the app did not keep.
@@ -971,6 +988,8 @@ final class AppModel {
                 await document.settled()
                 await keep(document)
                 setAside(document)
+                // First, because from then on the list says how the project is.
+                relist(document.filed)
                 session.letGo(ofPlace: false)
                 await reload()
                 session.closing = nil

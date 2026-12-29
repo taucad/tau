@@ -246,7 +246,8 @@ SolverHealth solver_step(Solver* s, int32_t steps, const SolverHand* hand) {
 }
 
 void solver_pull(Solver* s, int32_t pull, double amount) { s->data->ctrl[s->model->actuator_ctrladr[pull]] = amount; }
-void solver_release(Solver* s, int32_t tie) { s->data->eq_active[tie] = 0; }
+bool solver_held(const Solver* s, int32_t constraint) { return s->data->eq_active[constraint]; }
+void solver_hold(Solver* s, int32_t constraint, bool held) { s->data->eq_active[constraint] = held; }
 
 void solver_frame(const Solver* s, double* time, double* still, double* places, double* points, double* pulls, SolverStrain* ties,
                   SolverTendon* tendons, double* hand) {

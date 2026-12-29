@@ -32,7 +32,9 @@ const char* solver_name(const Solver*, int32_t kind, int32_t index);
 void solver_soft(const Solver*, int32_t soft, int32_t* first, int32_t* count);
 SolverHealth solver_step(Solver*, int32_t steps, const SolverHand* hand);
 void solver_pull(Solver*, int32_t pull, double amount);
-void solver_release(Solver*, int32_t tie);
+// Whether a constraint holds now.
+bool solver_held(const Solver*, int32_t constraint);
+void solver_hold(Solver*, int32_t constraint, bool held);
 // `places` has 7 numbers a body, `points` 3 a point, `pulls` one each.
 // `still` is for how long nothing has moved, in seconds.
 void solver_frame(const Solver*, double* time, double* still, double* places, double* points, double* pulls, SolverStrain* ties,

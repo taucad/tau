@@ -1,0 +1,28 @@
+#usda 1.0
+(
+    defaultPrim = "Mug"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Mug" (
+    kind = "component"
+    prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI"]
+)
+{
+    # Weighed as a whole, in kilograms.
+    float physics:mass = 0.34
+
+    def Material "Substance"
+    {
+        custom string tau:material:id = "stoneware"
+    }
+
+    def Xform "Shape" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+        prepend payload = @./mug.scad@
+    )
+    {
+        rel material:binding:physics = </Mug/Substance>
+    }
+}

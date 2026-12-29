@@ -4,12 +4,49 @@ import SwiftUI
 /// Something the composer can open a list of.
 enum Chooser { case model, kernel, team, context }
 
+/// Whom a model is chosen for: every project, one project, or one thread in it.
+struct ModelScope {
+    let app: AppModel
+    /// `nil` for every project without a choice of its own.
+    let project: UUID?
+    var recipient: AgentBar.Recipient?
+
+    var own: Project? { project.flatMap { app.about($0) } }
+    /// Whether what is chosen was chosen here, and not a step further up.
+    var isOwn: Bool { recipient.map { $0.session.asked.model != nil } ?? (own == nil || own?.model != nil) }
+    /// `nil` is Auto.
+    var choice: String? { recipient?.session.asked.model ?? app.models.choice(app.content.pack, in: own) }
+    var inUse: String { recipient.map { $0.team.pick(for: $0.session).model } ?? app.models.inUse(app.content.pack, in: own) }
+    var effort: Effort { recipient.map { $0.team.pick(for: $0.session).effort } ?? app.models.effort(in: app.content.pack, for: inUse, of: own) }
+    /// What the composer calls it.
+    var title: String { choice == nil ? "Auto" : app.models.name(of: recipient == nil ? choice ?? "" : inUse) }
+    /// A thread goes nowhere the person did not allow, and does not run on this device.
+    var models: [AssistantModel] { recipient == nil ? app.models.models : app.models.models.filter { app.models.mayReceive($0.id) } }
+
+    func choose(_ model: String?) {
+        guard let recipient else { return app.choose(model, for: project) }
+        recipient.team.choose(.init(model: model, effort: recipient.session.asked.effort), for: recipient.session)
+    }
+
+    func choose(_ effort: Effort) {
+        guard let recipient else { return app.choose(effort, for: project) }
+        recipient.team.choose(.init(model: recipient.session.asked.model, effort: effort.rawValue), for: recipient.session)
+    }
+
+    /// No choice of its own any more.
+    func follow() {
+        if let recipient { recipient.team.choose(.init(), for: recipient.session) } else if let own { app.followSettings(own.id) }
+    }
+}
+
 /// The models that can answer, how hard they think, and the older models a page further.
 struct ModelChooser: View {
     private enum Page: Hashable { case effort, more, device(String) }
 
     /// The project it chooses for. `nil` for every project without a choice of its own.
     let project: UUID?
+    /// The thread it chooses for.
+    var recipient: AgentBar.Recipient?
     let done: () -> Void
     @Environment(AppModel.self) private var app
     #if DEBUG
@@ -21,34 +58,37 @@ struct ModelChooser: View {
     var body: some View {
         NavigationStack(path: $path) {
             List { // NATIVE
-                if let own {
+                if scope.own != nil {
                     Section {
-                        ChoiceRow(title: "As in the settings", detail: usual, symbol: "gearshape", isOn: own.model == nil) {
-                            app.followSettings(own.id)
+                        ChoiceRow(title: recipient == nil ? "As in the settings" : "As in the project", detail: usual, symbol: "gearshape", isOn: !scope.isOwn) {
+                            scope.follow()
                             done()
                         }
                         .listRowInsets(EdgeInsets())
                     }
                 }
-                Section {
-                    ChoiceRow(title: "Auto", detail: automatic, symbol: "sparkles", isOn: isOwn && app.models.choice(app.content.pack, in: own) == nil) {
-                        app.choose(nil as String?, for: project)
-                        done()
+                // The project says for its threads whether one is picked for them.
+                if recipient == nil {
+                    Section {
+                        ChoiceRow(title: "Auto", detail: automatic, symbol: "sparkles", isOn: scope.isOwn && scope.choice == nil) {
+                            scope.choose(nil as String?)
+                            done()
+                        }
+                        .listRowInsets(EdgeInsets())
+                    } footer: {
+                        // Offline since the app was installed.
+                        if app.models.models.isEmpty { Text("Tau’s models appear when you are online.") }
                     }
-                    .listRowInsets(EdgeInsets())
-                } footer: {
-                    // Offline since the app was installed.
-                    if app.models.models.isEmpty { Text("Tau’s models appear when you are online.") }
                 }
-                ModelRows(project: project, models: app.models.models.filter { $0.recommended == true || $0.id == inUse }, done: done)
+                ModelRows(scope: scope, models: scope.models.filter { $0.recommended == true || $0.id == inUse }, done: done)
                 if !app.models.levels(of: inUse).isEmpty {
                     Section {
                         NavigationLink(value: Page.effort) {
                             HStack {
                                 Text("Effort")
                                 Spacer()
-                                if effort == app.models.usualEffort(app.content.pack) { Badge("Recommended") }
-                                Text(effort.title).styled(.words, .back)
+                                if scope.effort == app.models.usualEffort(app.content.pack) { Badge("Recommended") }
+                                Text(scope.effort.title).styled(.words, .back)
                             }
                         }
                     }
@@ -56,14 +96,14 @@ struct ModelChooser: View {
                 if !others.isEmpty {
                     Section { NavigationLink("More models", value: Page.more) }
                 }
-                DeviceModelGroup(project: project, done: done) { path.append(.device($0)) }
+                if recipient == nil { DeviceModelGroup(project: project, done: done) { path.append(.device($0)) } }
             }
-            .choices(project == nil ? "Select model" : "Model in this project")
+            .choices(recipient.map { "Model in this \($0.team.word.one)" } ?? (project == nil ? "Select model" : "Model in this project"))
             .closes(done)
             .navigationDestination(for: Page.self) { page in
                 switch page {
-                case .effort: EffortChooser(project: project)
-                case .more: List { ModelRows(project: project, models: others, done: done) }.choices("More models") // NATIVE
+                case .effort: EffortChooser(scope: scope)
+                case .more: List { ModelRows(scope: scope, models: others, done: done) }.choices("More models") // NATIVE
                 case .device(let id): DeviceModelsPage(focus: id)
                 }
             }
@@ -74,36 +114,30 @@ struct ModelChooser: View {
         }
     }
 
-    private var own: Project? { project.flatMap { app.about($0) } }
-    /// Whether what is chosen was chosen here, and not in the settings.
-    private var isOwn: Bool { own == nil || own?.model != nil }
-    private var usual: String { app.models.choice(app.content.pack, in: nil).map(app.models.name(of:)) ?? "Auto" }
+    private var scope: ModelScope { ModelScope(app: app, project: project, recipient: recipient) }
+    /// What it has without a choice of its own.
+    private var usual: String { app.models.choice(app.content.pack, in: recipient == nil ? nil : scope.own).map(app.models.name(of:)) ?? "Auto" }
     private var automatic: String {
         "Picks a model for each request" + (app.models.last.map { ". Last: \(app.models.name(of: $0))" } ?? "")
     }
-    private var inUse: String { app.models.inUse(app.content.pack, in: own) }
-    private var effort: Effort { app.models.effort(in: app.content.pack, for: inUse, of: own) }
-    private var others: [AssistantModel] { app.models.models.filter { $0.recommended != true && $0.id != inUse } }
+    private var inUse: String { scope.inUse }
+    private var others: [AssistantModel] { scope.models.filter { $0.recommended != true && $0.id != inUse } }
 }
 
 /// One section for each maker.
 private struct ModelRows: View {
-    let project: UUID?
+    let scope: ModelScope
     let models: [AssistantModel]
     let done: () -> Void
     @Environment(AppModel.self) private var app
 
-    private var own: Project? { project.flatMap { app.about($0) } }
-
     var body: some View {
-        let inUse = app.models.inUse(app.content.pack, in: own)
-        let isOwn = own == nil || own?.model != nil
-        ForEach(makers(first: inUse), id: \.self) { maker in
+        ForEach(makers(first: scope.inUse), id: \.self) { maker in
             Section(maker) {
                 ForEach(models.filter { $0.provider.name == maker }) { model in
                     let pause = app.content.pack.pause(of: model.id)
-                    ChoiceRow(title: model.name, detail: pause?.reason ?? model.line, isOn: isOwn && model.id == app.models.choice(app.content.pack, in: own), isPaused: pause != nil) {
-                        app.choose(model.id, for: project)
+                    ChoiceRow(title: model.name, detail: pause?.reason ?? model.line, isOn: scope.isOwn && model.id == scope.choice, isPaused: pause != nil) {
+                        scope.choose(model.id)
                         done()
                     }
                     .listRowInsets(EdgeInsets())
@@ -126,21 +160,19 @@ private struct ModelRows: View {
 
 /// How hard the model in use thinks. Only what it accepts is listed.
 private struct EffortChooser: View {
-    let project: UUID?
+    let scope: ModelScope
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
 
-    private var own: Project? { project.flatMap { app.about($0) } }
-    private var isAutomatic: Bool { app.models.choice(app.content.pack, in: own) == nil }
+    private var isAutomatic: Bool { scope.choice == nil }
 
     var body: some View {
         let pack = app.content.pack
-        let model = app.models.inUse(pack, in: own)
         List { // NATIVE
             Section {
-                ForEach(app.models.levels(of: model)) { level in
+                ForEach(app.models.levels(of: scope.inUse)) { level in
                     Button {
-                        app.choose(level, for: project)
+                        scope.choose(level)
                         dismiss()
                     } label: {
                         HStack {
@@ -148,12 +180,12 @@ private struct EffortChooser: View {
                             if level == app.models.usualEffort(pack) { Badge("Recommended") }
                             if level == .max { Badge("Uses much more", isWarning: true) }
                             Spacer()
-                            if level == app.models.effort(in: pack, for: model, of: own) { Image(systemName: "checkmark").styled(.action) }
+                            if level == scope.effort { Image(systemName: "checkmark").styled(.action) }
                         }
                         .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityAddTraits(level == app.models.effort(in: pack, for: model, of: own) ? .isSelected : [])
+                    .accessibilityAddTraits(level == scope.effort ? .isSelected : [])
                 }
             } footer: {
                 Text("Higher effort means more thorough answers, but takes longer and uses your limits faster." + (isAutomatic ? " Until you pick another level, Auto asks for less when the work is quick." : ""))

@@ -1,11 +1,12 @@
 //! How sessions show where they stand, and how what passes between them is told in a conversation.
 //!
-//! Three small tables, so that every screen says the same thing in the same way:
+//! Small tables, so that every screen says the same thing in the same way:
 //!
 //! 1. `session_mark`: the one mark beside a session's name, wherever that name stands.
 //! 2. `session_group`: under which heading the page of all sessions has it.
 //! 3. `passed_place` and `passed_form`: whether something that passed between two sessions is a line with the full name, a
 //!    source of the answer, or part of one line that sums up.
+//! 4. `resolves_by_itself`: whether a thread that nobody used for a week is put with those that are resolved.
 
 /// The mark of a session, the most settled first. The order is the rule: of all that could be shown, the last one is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -73,6 +74,18 @@ pub fn session_group(own: SessionMark, inside: Option<SessionMark>) -> SessionMa
         Some(inside @ (SessionMark::Waiting | SessionMark::Working)) => own.max(inside),
         _ => own,
     }
+}
+
+/// How long a thread rests before it is resolved without anybody saying so.
+pub const UNUSED_SECONDS: u64 = 7 * 24 * 60 * 60;
+
+/// Whether a thread that nobody wrote to, that said nothing and that was not looked at for `unused` seconds is resolved. Not
+/// while it, or one it started, is at work or waits for the person (`is_live`), and not while it `has_news` that they have
+/// not seen: somebody who was away for two weeks finds everything where it was.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn resolves_by_itself(stands: SessionStands, is_live: bool, has_news: bool, unused: u64) -> bool {
+    let rests = matches!(stands, SessionStands::AtRest | SessionStands::Stopped | SessionStands::Failed);
+    rests && !is_live && !has_news && unused >= UNUSED_SECONDS
 }
 
 /// What can pass between two sessions.

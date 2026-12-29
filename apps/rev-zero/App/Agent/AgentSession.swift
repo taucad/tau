@@ -595,6 +595,7 @@ final class AgentSession {
 
     private func start(_ request: Request) {
         guard !isWorking, !isPaused else { return }
+        if let id = self.document?.id { app.notices.goesOn(id) }
         // Before anything else reads it, on the device or outside.
         if let refusal = Refusals.reason(for: request.words) {
             dismiss()
@@ -1372,6 +1373,7 @@ final class AgentSession {
         }
         var blocks: [JSONValue] = screen.map { [["type": "text", "text": .string($0)]] } ?? []
         if let titles = team?.memoryTitles { blocks.append(titles) }
+        if let earlier = self.document.flatMap({ member.recollection.words(in: $0) }) { blocks.append(["type": "text", "text": .string(earlier)]) }
         // It has not seen their numbers before: earlier turns are only what was said.
         if let sessions = team?.roster(for: member) { blocks.append(["type": "text", "text": .string(sessions)]) }
         return (turns(of: chat, toTau: true), blocks, screen != nil)
@@ -1381,6 +1383,7 @@ final class AgentSession {
     func ask(
         for member: TeamMember, in topology: Topology, onText: @escaping @MainActor @Sendable (String) -> Void
     ) async throws -> Reply {
+        if let id = self.document?.id { app.notices.goesOn(id) }
         away.begin(for: self) { [weak self] in await self?.cutShort() }
         #if DEBUG
         if member.role == .coordinator { try await Demo.linger(onText) }

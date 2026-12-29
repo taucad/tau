@@ -67,3 +67,17 @@ fn a_line_names_one_and_counts_several() {
     assert!((form == PassedForm::Counts) == (others > 1));
     assert!((form == PassedForm::Name) == (times == 1));
 }
+
+/// Time alone never hides what waits for the person, what is at work, or what they have not seen.
+#[kani::proof]
+fn only_what_nobody_needs_resolves_by_itself() {
+    let (stands, is_live, has_news, unused): (SessionStands, bool, bool, u64) = kani::any();
+    if resolves_by_itself(stands, is_live, has_news, unused) {
+        assert!(!matches!(stands, SessionStands::Asks | SessionStands::AtWork | SessionStands::Resolved));
+        assert!(!is_live && !has_news && unused >= UNUSED_SECONDS);
+        // Waiting longer changes nothing about that.
+        let longer: u64 = kani::any();
+        kani::assume(longer >= unused);
+        assert!(resolves_by_itself(stands, is_live, has_news, longer));
+    }
+}

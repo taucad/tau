@@ -2,7 +2,7 @@
 
 ## D160: The settings are a list of parts, each a page. On a wide screen the list and the page stand side by side. One `SettingsPage` case adds a part everywhere
 
-A part is there only when it holds something that works. Notifications and a choice of accounts are left out, because Rev0 has neither.
+A part is there only when it holds something that works. A choice of accounts is left out, because Rev0 has none. Notifications came with D286.
 
 ## D161: The person can write instructions for every project and for one, and give a project up to eight pictures or texts. They go with every request
 

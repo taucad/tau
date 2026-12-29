@@ -29,6 +29,8 @@ struct RevZeroApp: App {
                     switch phase {
                     case .active:
                         app.away.returned()
+                        app.notices.returned()
+                        app.agent.team?.resolveUnused()
                         app.language.enterForeground()
                         app.measurements.resume()
                         Task { await app.credit.offerOpen() }
@@ -40,6 +42,7 @@ struct RevZeroApp: App {
                         }
                     case .background:
                         app.away.left()
+                        app.notices.left()
                         Task { await app.enterBackground() }
                     default: break
                     }

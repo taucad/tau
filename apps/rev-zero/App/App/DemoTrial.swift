@@ -67,8 +67,10 @@ enum DemoTrial {
             try await Task.sleep(for: .milliseconds(400))
             after.append(Footprint.read()?.now ?? 0)
         }
-        let growth = (after.last ?? 0) - after[7]
-        print("trial: 16 trials, memory flat: \(growth < 4), \((growth * 10).rounded() / 10) MB more after the last than after the eighth") // lint: allow read by CI
+        // What stays is in every reading. The least of four leaves out what the system holds for a moment.
+        let growth = (after[12...].min() ?? 0) - (after[4..<8].min() ?? 0)
+        print("trial: 16 trials, memory flat: \(growth < 4), \((growth * 10).rounded() / 10) MB more after the last four than after the fifth to the eighth") // lint: allow read by CI
+        print("trial: MB after each: \(after.map { Int($0.rounded()) })") // lint: allow read by CI
     }
 
     private static func reaches(_ stage: TrialStage, _ desk: TrialDesk) async throws {

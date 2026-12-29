@@ -11,6 +11,7 @@ use super::surface::Surface;
 use crate::kernel::Stop;
 
 const ROUNDS: usize = 8;
+const JOININGS: usize = 6;
 /// More triangles than this take longer to bend than anybody waits.
 const MOST: usize = 400_000;
 /// Faces that meet at more than about 30° keep the edge between them.
@@ -55,6 +56,60 @@ impl Mesh {
             }
         }
         edges
+    }
+
+    /// Leave at every edge the two largest of its triangles. Whether there were more.
+    pub fn open_up(&mut self) -> bool {
+        let mut gone: HashSet<u32> = HashSet::new();
+        for (_, mut around) in self.edges().into_iter().filter(|(_, around)| around.len() > 2) {
+            let area = |t: &u32| length(self.cross(&self.triangles[*t as usize]));
+            around.sort_by(|a, b| area(b).total_cmp(&area(a)).then(a.cmp(b)));
+            gone.extend(&around[2..]);
+        }
+        let mut name = 0;
+        self.triangles.retain(|_| {
+            name += 1;
+            !gone.contains(&(name - 1))
+        });
+        !gone.is_empty()
+    }
+
+    /// How many surfaces there are that hang together by edges.
+    pub fn count(&self) -> usize {
+        self.groups(|_, _| true).iter().max().map_or(0, |last| last + 1)
+    }
+
+    /// Which flat part of the surface every triangle is of.
+    pub fn flats(&self) -> Vec<usize> {
+        let normals: Vec<P> = self.triangles.iter().map(|t| unit(self.cross(t))).collect();
+        self.groups(|a, b| dot(normals[a as usize], normals[b as usize]) > 0.9999)
+    }
+
+    /// The triangles that are joined by edges across which `goes` is true have the same number, from zero.
+    fn groups(&self, goes: impl Fn(u32, u32) -> bool) -> Vec<usize> {
+        let mut beside: Vec<Vec<u32>> = vec![Vec::new(); self.triangles.len()];
+        for around in self.edges().values() {
+            for pair in around.windows(2).filter(|pair| goes(pair[0], pair[1])) {
+                beside[pair[0] as usize].push(pair[1]);
+                beside[pair[1] as usize].push(pair[0]);
+            }
+        }
+        let mut names = vec![usize::MAX; beside.len()];
+        let mut count = 0;
+        for start in 0..beside.len() {
+            if names[start] != usize::MAX {
+                continue;
+            }
+            let mut waiting = vec![start as u32];
+            while let Some(t) = waiting.pop() {
+                if names[t as usize] == usize::MAX {
+                    names[t as usize] = count;
+                    waiting.extend(&beside[t as usize]);
+                }
+            }
+            count += 1;
+        }
+        names
     }
 
     fn around(&self) -> Vec<Vec<u32>> {
@@ -135,15 +190,20 @@ impl Mesh {
 
     /// Join the ends of edges shorter than `least`, where that turns no triangle over and makes no edge longer than `most`.
     fn collapse(&mut self, least: f64, most: f64, kept: &mut HashSet<(u32, u32)>, bends: &Bends) {
-        loop {
+        // What is still short after that is met again in the next round.
+        for _ in 0..JOININGS {
             let around = self.around();
             let mut short: Vec<(f64, (u32, u32))> =
                 self.edges().into_keys().map(|edge| (self.long(edge), edge)).filter(|(long, _)| *long < least).collect();
             short.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
             let mut busy = vec![false; self.points.len()];
             let mut gone: HashMap<u32, u32> = HashMap::new();
-            let near = |v: u32| -> HashSet<u32> {
-                around[v as usize].iter().flat_map(|t| self.triangles[*t as usize]).filter(|w| *w != v).collect()
+            let near = |v: u32| -> Vec<u32> {
+                let mut near: Vec<u32> =
+                    around[v as usize].iter().flat_map(|t| self.triangles[*t as usize]).filter(|w| *w != v).collect();
+                near.sort_unstable();
+                near.dedup();
+                near
             };
             for (_, (a, b)) in short {
                 let along = kept.contains(&(a, b));
@@ -157,7 +217,7 @@ impl Mesh {
                 };
                 let (from, to) = (near(goes), near(stays));
                 let shared = around[goes as usize].iter().filter(|t| self.triangles[**t as usize].contains(&stays)).count();
-                if from.intersection(&to).count() != shared || from.iter().chain(&to).any(|v| busy[*v as usize]) {
+                if from.iter().filter(|v| to.contains(v)).count() != shared || from.iter().chain(&to).any(|v| busy[*v as usize]) {
                     continue;
                 }
                 let target = self.points[stays as usize];
@@ -305,6 +365,8 @@ impl Mesh {
             self.turn(&kept, 0.7);
             self.smooth(&kept, &bends, surface, lines);
         }
+        // Two points that ended up close to each other make a needle.
+        self.collapse(5.0 * off, f64::INFINITY, &mut kept, &bends);
     }
 
     /// The share of the points inside the outline that have six neighbours.

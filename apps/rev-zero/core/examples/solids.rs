@@ -1,7 +1,7 @@
 //! Makes the shapes that physics works with, measures them, and fails when one does not fit.
 //!
 //! `cargo run --release --example solids`                            a mug, a phone case, a sheet, a wire and others
-//! `cargo run --release --example solids -- <folder> <entry> ...`    and the parts of these projects, with the time each took
+//! `cargo run --release --example solids -- <folder> <entry> ...`    only the parts of these projects, with the time each took
 //! With `--write <folder>`, what was made is written there for other programs.
 
 use std::collections::BTreeMap;
@@ -31,6 +31,10 @@ difference() {
 const TRAY: &str = "
 module plate(x, y, z, r) { hull() for (i = [-1, 1], j = [-1, 1]) translate([i * (x / 2 - r), j * (y / 2 - r), 0]) cylinder(r = r, h = z, $fn = 64); }
 difference() { plate(150, 74.5, 10.5, 11.5); translate([0, 0, 1.5]) plate(147, 71.5, 20, 10); }";
+/// The same with a hole for a plug, and over it a bridge as thin as the wall.
+const SLOT: &str = "
+module plate(x, y, z, r) { hull() for (i = [-1, 1], j = [-1, 1]) translate([i * (x / 2 - r), j * (y / 2 - r), 0]) cylinder(r = r, h = z, $fn = 64); }
+difference() { plate(150, 74.5, 10.5, 11.5); translate([0, 0, 1.5]) plate(147, 71.5, 20, 10); translate([70, -6, 3.5]) cube([10, 12, 5.5]); }";
 const HOOK: &str = "difference() { cylinder(d=40, h=8, $fn=72); translate([0, 0, -1]) cylinder(d=28, h=10, $fn=72); translate([0, 0, -1]) cube(40); }";
 const BRACKET: &str = "difference() { cube([60, 30, 40]); translate([2, -1, 2]) cube([60, 32, 40]); }";
 const DISH: &str = "difference() { sphere(d=60, $fn=64); sphere(d=57, $fn=64); translate([-50, -50, 0]) cube(100); }";
@@ -112,7 +116,9 @@ fn left_out(hulls: &Hulls, shape: &Shape) -> f64 {
     let middles = shape.triangles.iter().map(|t| -> P {
         std::array::from_fn(|axis| t.iter().map(|i| shape.points[*i as usize][axis]).sum::<f64>() / 3.0)
     });
-    shape.points.iter().copied().chain(middles).map(|p| nearest(hulls, p)).fold(0.0, f64::max)
+    // Of a very fine shape every so many, or the check would take longer than the work.
+    let step = 1 + shape.triangles.len() / 20_000;
+    shape.points.iter().copied().chain(middles).step_by(step).map(|p| nearest(hulls, p)).fold(0.0, f64::max)
 }
 
 struct Checks {
@@ -149,12 +155,50 @@ fn hulls(solids: &Solids, part: &Part, within: f64, most: usize) -> Result<(std:
     Ok((made?, time))
 }
 
+/// How long the parts of the projects take, and how close their hulls come.
+fn projects(solids: &Solids, arguments: &[String]) -> Result<(), Error> {
+    for pair in arguments.chunks_exact(2) {
+        let parts = project(&pair[0], &pair[1])?;
+        let name = Path::new(&pair[0]).file_name().unwrap_or_default().to_string_lossy();
+        println!("{name}: {} different parts", parts.len());
+        let mut whole = 0.0;
+        for part in &parts {
+            // A hundredth of the part, and never coarser than a millimetre.
+            let within = (size(&part.shape) / 100.0).clamp(0.1, 1.0);
+            let (made, time) = timed(|| solids.hulls(part.key, &part.shape, within, 64));
+            whole += time;
+            let rough = made.as_ref().is_ok_and(|made| made.within > within * 1.01);
+            match made {
+                Ok(made) => println!(
+                    "    {}: {} triangles, {} hulls within {:.2} mm (asked {within:.2}) in {time:.0} ms, {:.4} mm left out",
+                    part.name,
+                    part.shape.triangles.len(),
+                    made.pieces.len(),
+                    made.within,
+                    left_out(&made, &part.shape)
+                ),
+                Err(reason) => println!("    {}: {reason}", part.name),
+            }
+            if rough {
+                let (made, time) = timed(|| solids.hulls(part.key, &part.shape, within, 256));
+                let made = made?;
+                println!("      with 256 allowed: {} hulls within {:.2} mm in {time:.0} ms", made.pieces.len(), made.within);
+            }
+        }
+        println!("  {name} took {whole:.0} ms");
+    }
+    Ok(())
+}
+
 fn main() -> Result<(), Error> {
     let mut arguments: Vec<String> = std::env::args().skip(1).collect();
     let to = arguments.iter().position(|a| a == "--write").map(|at| arguments.drain(at..).nth(1));
     let to = to.map(|folder| folder.ok_or("name a folder to write to")).transpose()?;
     let to = to.as_deref();
     let solids = Solids::new(BUDGET);
+    if !arguments.is_empty() {
+        return projects(&solids, &arguments);
+    }
     let mut checks = Checks { failed: 0 };
 
     // For a thing to go in, what is inside must stay empty: `room` is a box or a round hole, from and to.
@@ -209,10 +253,12 @@ fn main() -> Result<(), Error> {
     }
 
     let pi = std::f64::consts::PI;
+    let tray = 148.5 * 73.0 - (4.0 - pi) * 10.75 * 10.75 + (2.0 * (127.0 + 51.5) + 2.0 * pi * 10.75) * 9.75;
     for (name, source, spacing, thickness, area, band) in [
         ("cloth", "cube([300, 200, 0.5]);", 12.0, 0.5, 60_000.0, 0.01),
         ("tilted plate", "rotate([20, 35, 50]) cube([60, 60, 1.2]);", 4.0, 1.2, 3_600.0, 0.01),
-        ("tray", TRAY, 4.0, 1.5, 148.5 * 73.0 - (4.0 - pi) * 10.75 * 10.75 + (2.0 * (127.0 + 51.5) + 2.0 * pi * 10.75) * 9.75, 1.0),
+        ("tray", TRAY, 4.0, 1.5, tray, 1.0),
+        ("tray with a slot", SLOT, 3.0, 1.5, tray - 12.0 * 5.5, 1.0),
         ("bracket", BRACKET, 4.0, 2.0, 30.0 * (59.0 + 39.0), 0.5),
         ("dish", DISH, 4.0, 1.5, 2.0 * pi * 29.25 * 29.25, 1.0),
         (
@@ -262,31 +308,6 @@ fn main() -> Result<(), Error> {
     let ring = model("rotate_extrude($fn=48) translate([20, 0]) circle(d=3, $fn=24);")?;
     let wire = solids.wire(ring.key, &ring.shape, 2.0);
     checks.say("a ring as a wire", wire.is_err(), format!("{:?}", wire.err()));
-
-    for pair in arguments.chunks_exact(2) {
-        let parts = project(&pair[0], &pair[1])?;
-        let name = Path::new(&pair[0]).file_name().unwrap_or_default().to_string_lossy();
-        println!("{name}: {} different parts", parts.len());
-        let mut whole = 0.0;
-        for part in &parts {
-            // A hundredth of the part, and never coarser than a millimetre.
-            let within = (size(&part.shape) / 100.0).clamp(0.1, 1.0);
-            let (made, time) = timed(|| solids.hulls(part.key, &part.shape, within, 64));
-            whole += time;
-            match made {
-                Ok(made) => println!(
-                    "    {}: {} triangles, {} hulls within {:.2} mm (asked {within:.2}) in {time:.0} ms, {:.4} mm left out",
-                    part.name,
-                    part.shape.triangles.len(),
-                    made.pieces.len(),
-                    made.within,
-                    left_out(&made, &part.shape)
-                ),
-                Err(reason) => println!("    {}: {reason}", part.name),
-            }
-        }
-        println!("  {name} took {whole:.0} ms");
-    }
     if checks.failed > 0 { Err(format!("{} checks failed", checks.failed).into()) } else { Ok(()) }
 }
 

@@ -55,9 +55,9 @@ pub fn hulls(shape: &Shape, within: f64, most: usize, stop: &Stop) -> Result<Hul
     let surface = Surface::new(&shape.points, &shape.triangles);
     let within = if within.is_finite() { within.max(FINEST) } else { FINEST };
     let most = most.max(1);
-    let mut allowed = within;
+    let mut is_close = true;
     // The pieces are joined afterwards, and a cut makes more of them than it needs.
-    let budget = most.saturating_mul(4).max(64);
+    let budget = most.saturating_mul(8).max(64);
     let mut done: Vec<Mesh> = Vec::new();
     let mut waiting: Vec<(Piece, Stray)> = Vec::new();
     let mut new: Vec<Piece> = Piece::whole(shape, &surface).into_iter().collect();
@@ -72,20 +72,27 @@ pub fn hulls(shape: &Shape, within: f64, most: usize, stop: &Stop) -> Result<Hul
         }
         // The worst first, so that what is left when there are enough is as good as it can be.
         waiting.sort_by(|a, b| a.1.at_most.total_cmp(&b.1.at_most));
-        let Some((_, worst)) = waiting.last() else { break };
+        if waiting.is_empty() {
+            break;
+        }
         if done.len() + waiting.len() >= budget {
-            allowed = worst.at_most;
+            is_close = false;
             done.extend(waiting.into_iter().map(|(piece, _)| piece.hull));
             break;
         }
         let worst = waiting.split_off(waiting.len().saturating_sub(CUTS));
         new = in_parallel(&worst, |(piece, stray)| piece.cut(stray, &surface)).into_iter().flatten().collect();
     }
-    let mut pieces = join(done, &surface, allowed, stop)?;
-    while pieces.len() > most {
+    let mut pieces = if is_close { join(done, &surface, Until::Beyond(within), stop)? } else { done };
+    let mut allowed = within;
+    if pieces.len() > most || !is_close {
+        // It takes more than are allowed, so what is left is to join those that fill the least, and to say how far off it is.
+        for gap in [within, f64::INFINITY] {
+            pieces = join(pieces, &surface, Until::Few(most, gap), stop)?;
+        }
         stop.check()?;
-        allowed *= 1.5;
-        pieces = join(pieces, &surface, allowed, stop)?;
+        let strays = in_parallel(&pieces, |hull| strays(hull, &surface, within, Care::ToCut));
+        allowed = strays.into_iter().flatten().fold(within, |allowed, stray| allowed.max(stray.at_most));
     }
     if pieces.is_empty() {
         return Err(Unfit::Flat);
@@ -573,14 +580,27 @@ impl Joined {
     }
 }
 
-/// Join neighbours as long as their common hull stays within `most`, those that add the least first.
-fn join(pieces: Vec<Mesh>, surface: &Surface, most: f64, stop: &Stop) -> Result<Vec<Mesh>, Unfit> {
+/// How long pieces are joined.
+#[derive(Clone, Copy)]
+enum Until {
+    /// Until every common hull of two would reach further than this from the shape.
+    Beyond(f64),
+    /// Until there are no more than this many, however far their hulls reach. Only those are joined that are this near.
+    Few(usize, f64),
+}
+
+/// Join the two that add the least to what is filled, again and again.
+fn join(pieces: Vec<Mesh>, surface: &Surface, until: Until, stop: &Stop) -> Result<Vec<Mesh>, Unfit> {
     let mut pieces: Vec<Option<Joined>> = pieces.into_iter().map(|hull| Some(Joined::new(hull))).collect();
     let mut pairs: Vec<(f64, usize, usize)> = Vec::new();
+    let near = |a: &Joined, b: &Joined| match until {
+        Until::Beyond(most) => a.touches(b, most),
+        Until::Few(_, gap) => a.touches(b, gap),
+    };
     let costs = |pieces: &[Option<Joined>], pairs: &[(usize, usize)]| -> Vec<(f64, usize, usize)> {
         let cost = |&(a, b): &(usize, usize)| {
             let (first, second) = (pieces[a].as_ref()?, pieces[b].as_ref()?);
-            first.touches(second, most).then(|| (first.with(second).bulk - first.bulk - second.bulk, a, b))
+            near(first, second).then(|| (first.with(second).bulk - first.bulk - second.bulk, a, b))
         };
         in_parallel(pairs, cost).into_iter().flatten().collect()
     };
@@ -590,13 +610,21 @@ fn join(pieces: Vec<Mesh>, surface: &Surface, most: f64, stop: &Stop) -> Result<
         stop.check()?;
         // The lowest cost last.
         pairs.sort_by(|x, y| y.0.total_cmp(&x.0).then((y.1, y.2).cmp(&(x.1, x.2))));
-        let batch = pairs.split_off(pairs.len().saturating_sub(BATCH));
+        let over = match until {
+            Until::Beyond(_) => BATCH,
+            Until::Few(most, _) => pieces.iter().flatten().count().saturating_sub(most).min(BATCH),
+        };
+        let batch = pairs.split_off(pairs.len().saturating_sub(over));
         if batch.is_empty() {
             break;
         }
         let tried = in_parallel(&batch, |&(_, a, b)| {
             let joined = pieces[a].as_ref()?.with(pieces[b].as_ref()?);
-            strays(&joined.hull, surface, most, Care::ToJoin).is_none().then_some(joined)
+            let fits = match until {
+                Until::Beyond(most) => strays(&joined.hull, surface, most, Care::ToJoin).is_none(),
+                Until::Few(..) => true,
+            };
+            fits.then_some(joined)
         });
         // Every one that fits, as long as neither of its two was joined just now.
         let mut changed = HashSet::new();

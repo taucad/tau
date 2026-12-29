@@ -1,5 +1,8 @@
 //! Finds the middle of a thin part: a cloth, a can, a folded bracket.
 
+use std::cmp::Reverse;
+use std::collections::BinaryHeap;
+
 use super::even::{Mesh, even};
 use super::regular::{axes, regular};
 use super::space::{P, add, cross, dot, length, mix, scale, unit};
@@ -35,8 +38,7 @@ pub fn sheet(shape: &Shape, spacing: f64, stop: &Stop) -> Result<Sheet, Unfit> {
     let whole = Surface::new(&shape.points, &shape.triangles);
     let mesh = Mesh { points: shape.points.clone(), triangles: shape.triangles.clone() };
     // A triangle of a side has the other side right behind it. One of the rim has the length of the sheet there.
-    let behind: Vec<Option<(f64, usize)>> =
-        (0..mesh.triangles.len()).map(|t| behind(&mesh, t, &whole).filter(|(far, _)| *far < 3.0 * about)).collect();
+    let behind = behind(&mesh, &whole, 3.0 * about);
     stop.check()?;
     let (names, areas) = sides(&mesh, &behind);
     let mut order: Vec<usize> = (0..areas.len()).collect();
@@ -59,6 +61,10 @@ pub fn sheet(shape: &Shape, spacing: f64, stop: &Stop) -> Result<Sheet, Unfit> {
         let sum = sides.filter_map(|t| Some((behind[t]?.0 * of(t), of(t)))).fold((0.0, 0.0), |s, one| (s.0 + one.0, s.1 + one.1));
         sum.0 / sum.1
     };
+    // The rim of a sheet has little of its surface, but that of a block has much.
+    if thickness > 1.5 * about {
+        return Err(Unfit::NotASheet);
+    }
     let side = Mesh { points: mesh.points.clone(), triangles: only(first) }.tidied();
     let other = Surface::new(&shape.points, &only(second));
     let along = axes(&whole);
@@ -111,13 +117,55 @@ fn middle(side: &Mesh, other: &Surface, thickness: f64) -> Mesh {
     Mesh { points: moved.collect(), triangles: side.triangles.clone() }
 }
 
-/// The far side seen from a triangle through the solid: how far away, and which triangle. Only one that looks about the
-/// opposite way. Next to a wall some places of a triangle see all of the wall, so seven are asked and the nearest counts.
-fn behind(mesh: &Mesh, triangle: usize, surface: &Surface) -> Option<(f64, usize)> {
+/// What every triangle of a side has right behind it: how far away, and which triangle. The rim has nothing, even where a
+/// hole close to it makes it see something: what a flat part of the surface is, most of it decides.
+fn behind(mesh: &Mesh, surface: &Surface, most: f64) -> Vec<Option<(f64, usize)>> {
+    let area = |t: usize| length(mesh.cross(&mesh.triangles[t])) / 2.0;
+    let mut seen: Vec<Vec<(f64, usize)>> = (0..mesh.triangles.len()).map(|t| through(mesh, t, surface)).collect();
+    seen.iter_mut().for_each(|seen| seen.retain(|(far, _)| *far < most));
+    // As thick as half of the surface is, and not much thicker.
+    let of = |(t, seen): (usize, &Vec<(f64, usize)>)| seen.iter().map(|(far, _)| (*far, area(t))).collect::<Vec<_>>();
+    let mut deep: Vec<(f64, f64)> = seen.iter().enumerate().flat_map(of).collect();
+    deep.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut left = deep.iter().map(|(_, area)| area).sum::<f64>() / 2.0;
+    let mut is_half = |(_, area): &&(f64, f64)| {
+        left -= area;
+        left <= 0.0
+    };
+    let usual = deep.iter().find(&mut is_half).map_or(0.0, |(far, _)| *far);
+    seen.iter_mut().for_each(|seen| seen.retain(|(far, _)| *far < 2.0 * usual));
+    let flats = mesh.flats();
+    let count = flats.iter().max().map_or(0, |last| last + 1);
+    let mut is_side = vec![true; count];
+    loop {
+        let mut shares = vec![(0.0, 0.0); count];
+        for (t, seen) in seen.iter().enumerate() {
+            let there = seen.iter().filter(|(_, other)| is_side[flats[*other]]).count();
+            let share = &mut shares[flats[t]];
+            *share = (share.0 + area(t) * there as f64 / LOOKS as f64, share.1 + area(t));
+        }
+        let now: Vec<bool> = shares.iter().zip(&is_side).map(|((there, whole), before)| *before && *there > 0.5 * whole).collect();
+        if now == is_side {
+            break;
+        }
+        is_side = now;
+    }
+    let nearest = |(t, seen): (usize, &Vec<(f64, usize)>)| {
+        let there = seen.iter().filter(|(_, other)| is_side[flats[t]] && is_side[flats[*other]]);
+        there.min_by(|a, b| a.0.total_cmp(&b.0)).copied()
+    };
+    seen.iter().enumerate().map(nearest).collect()
+}
+
+/// From how many places of a triangle its other side is looked for.
+const LOOKS: usize = 7;
+
+/// The far side seen from places of a triangle through the solid. Only what looks about the opposite way.
+fn through(mesh: &Mesh, triangle: usize, surface: &Surface) -> Vec<(f64, usize)> {
     let corners = mesh.triangles[triangle].map(|i| mesh.points[i as usize]);
     let inwards = scale(unit(mesh.cross(&mesh.triangles[triangle])), -1.0);
     if inwards == [0.0; 3] {
-        return None;
+        return Vec::new();
     }
     let middle = scale(corners.iter().fold([0.0; 3], |sum, p| add(sum, *p)), 1.0 / 3.0);
     let beside = (0..3).map(|i| mix(corners[i], corners[(i + 1) % 3], 0.5));
@@ -133,33 +181,51 @@ fn behind(mesh: &Mesh, triangle: usize, surface: &Surface) -> Option<(f64, usize
         let face = &surface.faces()[face];
         (dot(face.normal, inwards) > 0.8).then_some((far, face.name))
     };
-    from.filter_map(see).min_by(|a, b| a.0.total_cmp(&b.0))
+    from.filter_map(see).collect()
 }
 
-/// Which connected side every triangle is of, and the area of each.
+/// Which connected side every triangle is of, and the area of each. A triangle and what is behind it are never of the same
+/// side: the edge of a narrow bridge sees its other edge, and would else join the two sides. What is as thick as the
+/// largest triangles goes first, so that such edges come last.
 fn sides(mesh: &Mesh, behind: &[Option<(f64, usize)>]) -> (Vec<Option<usize>>, Vec<f64>) {
     let mut names: Vec<Option<usize>> = vec![None; mesh.triangles.len()];
     let mut areas = Vec::new();
     let edges = mesh.edges();
-    for start in 0..mesh.triangles.len() {
-        if names[start].is_some() || behind[start].is_none() {
+    let mut seen_from: Vec<Vec<usize>> = vec![Vec::new(); mesh.triangles.len()];
+    for (t, other) in behind.iter().enumerate() {
+        if let Some((_, other)) = other {
+            seen_from[*other].push(t);
+        }
+    }
+    let area = |t: usize| length(mesh.cross(&mesh.triangles[t])) / 2.0;
+    let mut starts: Vec<usize> = (0..mesh.triangles.len()).filter(|t| behind[*t].is_some()).collect();
+    starts.sort_by(|a, b| area(*b).total_cmp(&area(*a)).then(a.cmp(b)));
+    let usual = starts.first().and_then(|t| behind[*t]).map_or(1.0, |(far, _)| far);
+    // How unlike the rest, in thousandths.
+    let odd = |t: usize| behind[t].map_or(0, |(far, _)| ((far / usual - 1.0).abs() * 1e3) as u64);
+    for start in starts {
+        if names[start].is_some() {
             continue;
         }
         let side = areas.len();
         areas.push(0.0);
-        names[start] = Some(side);
-        let mut waiting = vec![start];
-        while let Some(t) = waiting.pop() {
+        let mut waiting = BinaryHeap::from([Reverse((odd(start), start))]);
+        while let Some(Reverse((_, t))) = waiting.pop() {
+            let faces_itself = behind[t].is_some_and(|(_, other)| names[other] == Some(side))
+                || seen_from[t].iter().any(|other| names[*other] == Some(side));
+            if names[t].is_some() || faces_itself {
+                continue;
+            }
+            names[t] = Some(side);
             let corners = mesh.triangles[t];
-            areas[side] += length(mesh.cross(&corners)) / 2.0;
+            areas[side] += area(t);
             for i in 0..3 {
                 let (a, b) = (corners[i], corners[(i + 1) % 3]);
                 for next in edges.get(&(a.min(b), a.max(b))).into_iter().flatten().map(|next| *next as usize) {
                     // One that is all beside a wall sees nothing, and is of the side it lies flat with.
                     let is_flat = || dot(unit(mesh.cross(&mesh.triangles[next])), unit(mesh.cross(&corners))) > 0.9999;
                     if names[next].is_none() && (behind[next].is_some() || is_flat()) {
-                        names[next] = Some(side);
-                        waiting.push(next);
+                        waiting.push(Reverse((odd(next), next)));
                     }
                 }
             }

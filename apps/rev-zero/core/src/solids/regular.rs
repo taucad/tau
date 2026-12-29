@@ -23,7 +23,8 @@ pub fn regular(mesh: &Mesh, along: &[P; 3], spacing: f64, stop: &Stop) -> Result
     // The points are to be in the middle of the boxes.
     let middles: [Vec<f64>; 3] = std::array::from_fn(|axis| levels(&mesh, axis, spacing));
     let lines = middles.clone().map(|middles| {
-        let step = |i: usize| middles.get(i + 1).zip(middles.get(i)).map_or(spacing, |(b, a)| b - a);
+        // A flat sheet has one level across it, and so no step there.
+        let step = |i: usize| middles.get(i.wrapping_add(1)).zip(middles.get(i)).map_or(spacing, |(b, a)| b - a);
         let (first, last) = (middles[0], middles[middles.len() - 1]);
         let mut lines = vec![first - step(0) / 2.0];
         lines.extend(middles.windows(2).map(|pair| (pair[0] + pair[1]) / 2.0));
@@ -98,8 +99,11 @@ pub fn regular(mesh: &Mesh, along: &[P; 3], spacing: f64, stop: &Stop) -> Result
             }
         }
     }
-    if made.edges().values().any(|around| around.len() > 2) {
-        // Two layers in one box: a finer grid tells them apart.
+    // Two layers in one box give edges with more than two triangles, and a finer grid tells the layers apart. Only at a
+    // bridge narrower than a box it is a few, and there the largest two are enough, unless that takes something off.
+    let before = made.triangles.len();
+    while made.open_up() {}
+    if before - made.triangles.len() > before / 200 || made.count() != mesh.count() {
         return Err(Unfit::TooCoarse);
     }
     // Where a round part only just comes into a box, its point is close to the next.

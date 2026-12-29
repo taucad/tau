@@ -93,6 +93,7 @@ fn neighbours_split_their_face_the_same_way() {
 /// inside exactly: with every crossing half-way, their volumes add up to that of the part.
 #[kani::proof]
 #[kani::unwind(5)]
+#[kani::solver(cadical)]
 fn pieces_fill_what_is_inside() {
     // Which number a corner has decides how faces are split, so every order of the four is tried.
     let mut ids = [0u32, 1, 2, 3];

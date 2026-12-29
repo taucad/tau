@@ -38,6 +38,7 @@ forbid '[^A-Za-z]Button\(.*systemImage: "xmark"|RoundButton\(.*symbol: "xmark"|p
 forbid 'waitUntilCompleted' 'The main thread never waits for the graphics processor: take onFinish (App/Viewer/Renderer.swift).' "${swift[@]}"
 forbid '(document|document\?)\.project\.' 'Every step of a slider changes the project, and lays out again what read it: take document.about.' --include=*.swift App/Screens App/Viewer App/AR
 forbid 'in: [a-z.]*document\?\.project\)' 'Views ask this too, and would follow every step of a slider: take document.about.' "${swift[@]}"
+forbid 'quietLine\(\)|ActivityRow\(|LiveWork\(' 'A line of the app between messages is a TalkPart with a TalkLine, and line_form in the core says whether it may have words (DESIGN.md, Marks and lines of sessions).' "${swift[@]}" --exclude=Talk.swift --exclude=TrafficViews.swift --exclude=WorkViews.swift --exclude=ConversationPanel.swift --exclude=Sessions.swift
 forbid 'Rev[ ]Zero' 'The name is written Rev0.' App content project.yml docs README.md AGENTS.md
 
 # A text says what it is for, and the core picks its size, weight and colour.

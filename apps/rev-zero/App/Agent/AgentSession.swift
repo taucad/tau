@@ -34,6 +34,8 @@ final class AgentSession {
     /// The reply as it arrives, and the last one until it is dismissed.
     private(set) var reply = ""
     private(set) var problem: String?
+    /// `problem` is only that the app was closed while agents were at work.
+    var wasLeftOpen: Bool { problem == TeamError.leftOpen.errorDescription }
     /// True when `problem` is that nobody is signed in.
     private(set) var needsSignIn = false
     /// True when `problem` is that the account has too little credit.

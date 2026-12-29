@@ -33,9 +33,9 @@ final class LiveStage: RoomStage {
     }
 
     var view: UIView { screen }
-    var exposure: Float {
-        get { screen.lighting.intensityExponent }
-        set { screen.lighting.intensityExponent = newValue }
+    var brightness: Double {
+        get { around.brightness }
+        set { around.brightness = newValue }
     }
 
     func start(onFrame: @escaping (TimeInterval) -> Void, moment: @escaping () -> RoomMoment, report: @escaping (RoomReport) -> Void) {
@@ -46,8 +46,7 @@ final class LiveStage: RoomStage {
             self?.light(after: time)
             onFrame(time)
         }
-        around.onLight = { [weak self] in self?.screen.lighting.resource = $0 }
-        around.beginPlain()
+        around.begin(on: screen)
     }
 
     func stop() {
@@ -107,12 +106,13 @@ final class LiveStage: RoomStage {
     // MARK: - Light
 
     private func light(after time: TimeInterval) {
+        around.advance(by: time)
         sinceLight += time
         guard sinceLight >= 1 else { return }
         sinceLight = 0
         let probes = session.currentFrame?.anchors.compactMap { $0 as? AREnvironmentProbeAnchor } ?? []
-        // The one that sees the whole room, or the nearest: the model is close to the phone.
-        guard let here = screen.shot?.camera.columns.3 else { return }
+        // The nearest to the model, not to the phone: walking round a model must not change its light.
+        let here = SIMD4(screen.moment().middle, 1)
         func distance(_ probe: AREnvironmentProbeAnchor) -> Float { simd_distance(probe.transform.columns.3, here) }
         guard let seen = probes.filter({ $0.environmentTexture != nil }).min(by: { distance($0) < distance($1) })?.environmentTexture else { return }
         around.look(at: seen)
@@ -126,12 +126,18 @@ extension RoomCamera {
         screen.newest = { still.shot() }
         screen.moment = { [weak camera] in camera?.moment() ?? RoomMoment() }
         screen.report = { [weak camera] in camera?.onReport?($0) }
-        screen.onFrame = { [weak camera] time in
+        #if DEBUG
+        let dim = Demo.view == "room-dim" ? StillCamera.dimRoom() : nil
+        #else
+        let dim: (any MTLTexture)? = nil
+        #endif
+        screen.onFrame = { [weak camera, weak around] time in
             guard let camera else { return }
+            if let dim { around?.look(at: dim) }
+            around?.advance(by: time)
             camera.onFrame(camera, time)
         }
-        around.onLight = { [weak screen] in screen?.lighting.resource = $0 }
-        around.beginPlain()
+        around.begin(on: screen)
         camera.screen = screen
         camera.around = around
         return camera
@@ -157,6 +163,22 @@ final class StillCamera {
         chroma.replace(region: MTLRegionMake2D(0, 0, 8, 6), mipmapLevel: 0, withBytes: all.flatMap { [$0.y, $0.z] }, bytesPerRow: 16)
         self.luma = luma
         self.chroma = chroma
+    }
+
+    /// All round, a room that is almost dark but for one small lamp, as ARKit's picture of an evening is.
+    static func dimRoom() -> (any MTLTexture)? {
+        let side = 64
+        let descriptor = MTLTextureDescriptor.textureCubeDescriptor(pixelFormat: .rgba16Float, size: side, mipmapped: false)
+        guard let room = MTLCreateSystemDefaultDevice()?.makeTexture(descriptor: descriptor) else { return nil }
+        for face in 0..<6 {
+            var texels = [SIMD4<Float16>](repeating: [0.03, 0.03, 0.03, 1], count: side * side)
+            // On the side that faces up.
+            if face == 2 { for row in 40..<44 { for column in 40..<44 { texels[row * side + column] = [50, 50, 50, 1] } } }
+            room.replace(
+                region: MTLRegionMake2D(0, 0, side, side), mipmapLevel: 0, slice: face, withBytes: texels, bytesPerRow: side * 8, bytesPerImage: side * side * 8
+            )
+        }
+        return room
     }
 
     func shot() -> RoomShot {

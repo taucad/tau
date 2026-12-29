@@ -1,0 +1,199 @@
+[
+  {
+    "name": "Phones",
+    "things": [
+      {
+        "id": "phone-6-1",
+        "name": "Phone, 6.1 inch",
+        "detail": "The size of an iPhone 14 Pro",
+        "entry": "phone/phone-6-1.usda",
+        "files": ["phone/phone-6-1.scad", "phone/phone.scad"],
+        "size": [71.45, 147.46, 7.85],
+        "over": [1.05, 0, 4.18],
+        "grams": 206,
+        "sources": [
+          "https://developer.apple.com/accessories/dimensional-drawings/",
+          "https://support.apple.com/en-gb/111849"
+        ]
+      },
+      {
+        "id": "phone-6-3",
+        "name": "Phone, 6.3 inch",
+        "detail": "The size of an iPhone 17",
+        "entry": "phone/phone-6-3.usda",
+        "files": ["phone/phone-6-3.scad", "phone/phone.scad"],
+        "size": [71.45, 149.61, 7.95],
+        "over": [0.9, 0, 3.45],
+        "grams": 177,
+        "sources": [
+          "https://developer.apple.com/accessories/dimensional-drawings/",
+          "https://support.apple.com/en-gb/125089"
+        ]
+      },
+      {
+        "id": "phone-6-3-pro",
+        "name": "Phone, 6.3 inch, with a camera bar",
+        "detail": "The size of an iPhone 18 Pro",
+        "entry": "phone/phone-6-3-pro.usda",
+        "files": ["phone/phone-6-3-pro.scad", "phone/phone.scad"],
+        "size": [71.85, 150.01, 8.75],
+        "over": [0.9, 0, 4.89],
+        "grams": 211,
+        "sources": [
+          "https://developer.apple.com/accessories/dimensional-drawings/",
+          "https://support.apple.com/en-gb/148590"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "From a pocket or a desk",
+    "things": [
+      {
+        "id": "card",
+        "name": "Bank card",
+        "detail": "ISO/IEC 7810, as licences and passes too",
+        "entry": "card/card.usda",
+        "files": ["card/card.scad"],
+        "size": [85.6, 53.98, 0.76],
+        "over": [0, 0, 0],
+        "grams": 5,
+        "sources": [
+          "https://en.wikipedia.org/wiki/ISO/IEC_7810",
+          "https://store.entrust.com/default/718360-card-pvc-composite-cr80-030-white-166786.html"
+        ]
+      },
+      {
+        "id": "euro-1",
+        "name": "1 euro coin",
+        "detail": "As the European Central Bank gives it",
+        "entry": "coins/euro-1.usda",
+        "files": ["coins/euro-1-ring.scad", "coins/euro-1-core.scad", "coins/coin.scad"],
+        "size": [23.25, 23.25, 2.33],
+        "over": [0, 0, 0],
+        "grams": 7.5,
+        "sources": ["https://www.ecb.europa.eu/euro/coins/common/html/index.en.html"]
+      },
+      {
+        "id": "euro-2",
+        "name": "2 euro coin",
+        "detail": "As the European Central Bank gives it",
+        "entry": "coins/euro-2.usda",
+        "files": ["coins/euro-2-ring.scad", "coins/euro-2-core.scad", "coins/coin.scad"],
+        "size": [25.75, 25.75, 2.2],
+        "over": [0, 0, 0],
+        "grams": 8.5,
+        "sources": ["https://www.ecb.europa.eu/euro/coins/common/html/index.en.html"]
+      },
+      {
+        "id": "quarter",
+        "name": "US quarter",
+        "detail": "25 cents",
+        "entry": "coins/quarter.usda",
+        "files": ["coins/quarter.scad", "coins/coin.scad"],
+        "size": [24.26, 24.26, 1.75],
+        "over": [0, 0, 0],
+        "grams": 5.67,
+        "sources": ["https://en.wikipedia.org/wiki/Quarter_(United_States_coin)"]
+      },
+      {
+        "id": "pencil",
+        "name": "Pencil",
+        "detail": "New, with six sides",
+        "entry": "pencil/pencil.usda",
+        "files": ["pencil/pencil.scad"],
+        "size": [173, 7.5, 6.5],
+        "over": [0, 0, 0],
+        "grams": 5,
+        "sources": ["https://www.jetpens.com/Faber-Castell-9000-Graphite-Pencil-B/pd/18400"]
+      },
+      {
+        "id": "battery",
+        "name": "AA battery",
+        "detail": "Alkaline, LR6",
+        "entry": "battery/battery.usda",
+        "files": ["battery/battery.scad"],
+        "size": [14.5, 14.5, 50.5],
+        "over": [0, 0, 0],
+        "grams": 23,
+        "sources": ["https://data.energizer.com/pdfs/E91_Max_NA.pdf"]
+      }
+    ]
+  },
+  {
+    "name": "From the kitchen",
+    "things": [
+      {
+        "id": "mug",
+        "name": "Mug",
+        "detail": "Empty, holds 330 ml. Its size is without the handle",
+        "entry": "mug/mug.usda",
+        "files": ["mug/mug.scad"],
+        "size": [83, 83, 95],
+        "over": [27.03, 0, 0],
+        "grams": 340,
+        "sources": ["https://shop.printequipment.de/en/ceramic-mug-rim-handle-11oz-orca-coating-various-colours/RH-K"]
+      },
+      {
+        "id": "bottle",
+        "name": "Wine bottle",
+        "detail": "Empty, holds 750 ml",
+        "entry": "bottle/bottle.usda",
+        "files": ["bottle/bottle.scad"],
+        "size": [75.2, 75.2, 300.5],
+        "over": [0, 0, 0],
+        "grams": 395,
+        "sources": ["https://creopack.se/en/products/korkar-och-lock-vinflaska-bordeaux-kork-serie"]
+      }
+    ]
+  },
+  {
+    "name": "Screws and tools",
+    "things": [
+      {
+        "id": "screw",
+        "name": "Screw",
+        "detail": "M5 × 20 with a hexagon socket",
+        "entry": "screws/screw.usda",
+        "files": ["screws/screw.scad"],
+        "size": [8.5, 8.5, 25],
+        "over": [0, 0, 0],
+        "grams": 4.01,
+        "sources": ["https://fasten.it/en/Norms/Norm/DIN%20912"]
+      },
+      {
+        "id": "nut",
+        "name": "Nut",
+        "detail": "M5, for an 8 mm spanner",
+        "entry": "screws/nut.usda",
+        "files": ["screws/nut.scad"],
+        "size": [8, 8.79, 4],
+        "over": [0, 0.36, 0],
+        "grams": 1.23,
+        "sources": ["https://www.globalfastener.com/standards/detail_264.html"]
+      },
+      {
+        "id": "spanner",
+        "name": "Spanner",
+        "detail": "For a 13 mm nut",
+        "entry": "tools/spanner.usda",
+        "files": ["tools/spanner.scad"],
+        "size": [160, 30, 8.5],
+        "over": [0, 0, 0],
+        "grams": 57,
+        "sources": ["https://docs.rs-online.com/8963/A700000014361312.pdf"]
+      },
+      {
+        "id": "hex-key",
+        "name": "Hex key",
+        "detail": "5 mm, for an M6 screw",
+        "entry": "tools/hex-key.usda",
+        "files": ["tools/hex-key.scad"],
+        "size": [85, 33, 5],
+        "over": [0, 0, 0],
+        "grams": 19,
+        "sources": ["https://fasten.it/en/norms/norm/din_iso_2936"]
+      }
+    ]
+  }
+]

@@ -1,0 +1,28 @@
+#usda 1.0
+(
+    defaultPrim = "Bottle"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Bottle" (
+    kind = "component"
+    prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI"]
+)
+{
+    # Weighed as a whole, in kilograms.
+    float physics:mass = 0.395
+
+    def Material "Substance"
+    {
+        custom string tau:material:id = "glass"
+    }
+
+    def Xform "Shape" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+        prepend payload = @./bottle.scad@
+    )
+    {
+        rel material:binding:physics = </Bottle/Substance>
+    }
+}

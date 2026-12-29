@@ -4,6 +4,8 @@ use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::sync::Arc;
 
+use crate::protocol::tendons::group;
+
 use super::pose::{Pose, Vector, add, cross, length, less, times};
 use super::{
     MILLIMETRE, Body, BodyPoint, Drive, Form, Hold, Joint, Kind, Motion, Muscle, Pair, Pull, PullOn, Route, Shape, Guide, GuideKind, Surface, Tendon,
@@ -506,9 +508,9 @@ impl Writer<'_> {
             let other = second.map_or(String::new(), |body| format!(" body2=\"{}\"", name(body)));
             Some((format!("body1=\"{}\"{other}", name(first)), first, second))
         };
-        let mut ties = Vec::with_capacity(self.world.ties.len());
+        let mut starts = Vec::with_capacity(self.world.ties.len());
         for tie in &self.world.ties {
-            let start = lines.len();
+            starts.push(lines.len());
             let name = escaped(&tie.name);
             match &tie.hold {
                 Hold::Follow { joint, leader, ratio } => {
@@ -537,9 +539,8 @@ impl Writer<'_> {
                 }
                 Hold::Reach { .. } => {}
             }
-            ties.push((start..lines.len()).collect());
         }
-        self.out.ties = ties;
+        self.out.ties = (0..starts.len()).map(|tie| group(&starts, lines.len(), tie).collect()).collect();
         lines
     }
 

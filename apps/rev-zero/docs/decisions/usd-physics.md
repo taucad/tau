@@ -41,6 +41,9 @@ What moves freely has its origin at its centre of mass. Around an origin far fro
 - Without a length at rest, a tendon rests at the length it has as drawn.
 - MuJoCo has friction round a bend only for a tendon that pulls by itself. Any other loses it, with a warning.
 - A pull has the same number in the MuJoCo file as in the world.
+- A tendon or a pull that cannot be taken is left out with a warning that says why. The reader gets either what it read or a reason, so none can go missing silently.
+
+**Rules that are proved.** `core/src/protocol/tendons.rs` divides the path of a tendon into pieces and says which of the solver's constraints belong to which tie. Kani proves, for paths of up to six steps and up to six ties, that no step is lost or out of order, that every piece runs from a point to a point, that a good path is never refused, and that each constraint belongs to exactly one tie, so that breaking one joint cannot loosen another.
 
 **Sharing.** `mjcf_file` puts everything in one file that needs no other. In a USDZ, both ends of a joint are written, and turned along when the model is stood up, because other programs do not fill in what is missing.
 

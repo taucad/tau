@@ -53,6 +53,7 @@ mod storage;
 mod style;
 mod table;
 mod talk;
+pub(crate) mod tendons;
 mod trial;
 mod turns;
 mod visit;

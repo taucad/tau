@@ -73,6 +73,9 @@ pub mod world;
 #[cfg(feature = "physics")]
 pub use rev_zero_physics as physics;
 
+/// What happens inside a part at rest: strength, heat, charge (D360).
+pub use rev_zero_analysis as analysis;
+
 pub use adjust::*;
 pub use command::*;
 pub use engine::*;

@@ -1,0 +1,336 @@
+#usda 1.0
+(
+    defaultPrim = "ScissorLift"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+# A scissor lift with two storeys. A cable pulls the lower rollers inward and the platform rises. Nothing but the
+# closed loops of its arms keeps the platform level.
+# Every part is written where it is when the lift is flat, with all arms on one line. The arms are 180 mm from pin to pin.
+
+def Xform "ScissorLift" (
+    kind = "assembly"
+)
+{
+    def Scope "Looks"
+    {
+        def Material "Aluminium" (
+            prepend references = @./surfaces/materials.usda@</Materials/Aluminium>
+        )
+        {
+            custom string tau:material:id = "aluminium-6061-t6"
+        }
+
+        def Material "Steel" (
+            prepend references = @./surfaces/materials.usda@</Materials/Steel>
+        )
+        {
+            custom string tau:material:id = "steel-s235"
+        }
+
+        # Painted steel.
+        def Material "Orange"
+        {
+            custom string tau:material:id = "steel-s235"
+            token outputs:surface.connect = <Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.86, 0.17, 0.02)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.4
+                token outputs:surface
+            }
+        }
+
+        # A roller turns on its bearing instead of rubbing.
+        def Material "Rolls"
+        {
+            custom string tau:material:id = "steel-s235"
+            float physics:dynamicFriction = 0
+            float physics:restitution = 0
+        }
+    }
+
+    # It is bolted down, so it stays where it is.
+    def Xform "Base" (
+        prepend apiSchemas = ["MaterialBindingAPI", "PhysicsRigidBodyAPI"]
+        prepend payload = @./base.scad@
+    )
+    {
+        bool physics:kinematicEnabled = 1
+        rel material:binding = </ScissorLift/Looks/Aluminium>
+
+        # What the rollers touch: the plate and the two rails.
+        def Cube "Deck" (
+            prepend apiSchemas = ["PhysicsCollisionAPI"]
+        )
+        {
+            uniform token purpose = "guide"
+            double size = 1
+            double3 xformOp:translate = (92.5, 0, 7)
+            float3 xformOp:scale = (225, 120, 6)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+
+        def Cube "Left_rail" (
+            prepend apiSchemas = ["PhysicsCollisionAPI"]
+        )
+        {
+            uniform token purpose = "guide"
+            double size = 1
+            double3 xformOp:translate = (140, -53, 23.7)
+            float3 xformOp:scale = (130, 14, 3)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+
+        def Cube "Right_rail" (
+            prepend apiSchemas = ["PhysicsCollisionAPI"]
+        )
+        {
+            uniform token purpose = "guide"
+            double size = 1
+            double3 xformOp:translate = (140, 53, 23.7)
+            float3 xformOp:scale = (130, 14, 3)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+    }
+
+    def Xform "Lower" (
+        prepend apiSchemas = ["MaterialBindingAPI", "PhysicsRigidBodyAPI", "PhysicsCollisionAPI"]
+        prepend payload = @./lower.scad@
+    )
+    {
+        bool physics:collisionEnabled = 0
+        rel material:binding = </ScissorLift/Looks/Orange>
+        double3 xformOp:translate = (0, 0, 16)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Xform "Lower_cross" (
+        prepend apiSchemas = ["MaterialBindingAPI", "PhysicsRigidBodyAPI"]
+        prepend payload = @./lower-cross.scad@
+    )
+    {
+        rel material:binding = </ScissorLift/Looks/Orange>
+        double3 xformOp:translate = (180, 0, 16)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        def Xform "Cable_eye" (
+            prepend apiSchemas = ["MjcSiteAPI"]
+        )
+        {
+        }
+
+        # What rolls. It stands on its bearing, so it does not rub.
+        def Cylinder "Roller" (
+            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+        )
+        {
+            uniform token purpose = "guide"
+            uniform token axis = "Y"
+            double radius = 6
+            double height = 109
+            rel material:binding:physics = </ScissorLift/Looks/Rolls>
+            double3 xformOp:translate = (0, 0, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+    }
+
+    def Xform "Upper" (
+        prepend apiSchemas = ["MaterialBindingAPI", "PhysicsRigidBodyAPI"]
+        prepend payload = @./upper.scad@
+    )
+    {
+        rel material:binding = </ScissorLift/Looks/Orange>
+        double3 xformOp:translate = (0, 0, 16)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        # What rolls. It stands on its bearing, so it does not rub.
+        def Cylinder "Roller" (
+            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+        )
+        {
+            uniform token purpose = "guide"
+            uniform token axis = "Y"
+            double radius = 6
+            double height = 109
+            rel material:binding:physics = </ScissorLift/Looks/Rolls>
+            double3 xformOp:translate = (180, 0, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+    }
+
+    def Xform "Upper_cross" (
+        prepend apiSchemas = ["MaterialBindingAPI", "PhysicsRigidBodyAPI", "PhysicsCollisionAPI"]
+        prepend payload = @./upper-cross.scad@
+    )
+    {
+        bool physics:collisionEnabled = 0
+        rel material:binding = </ScissorLift/Looks/Orange>
+        double3 xformOp:translate = (180, 0, 16)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Xform "Platform" (
+        prepend apiSchemas = ["MaterialBindingAPI", "PhysicsRigidBodyAPI"]
+        prepend payload = @./platform.scad@
+    )
+    {
+        rel material:binding = </ScissorLift/Looks/Aluminium>
+        double3 xformOp:translate = (0, 0, 16)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        # What the rollers touch: the plate and the two rails.
+        def Cube "Deck" (
+            prepend apiSchemas = ["PhysicsCollisionAPI"]
+        )
+        {
+            uniform token purpose = "guide"
+            double size = 1
+            double3 xformOp:translate = (92.5, 0, 9)
+            float3 xformOp:scale = (225, 120, 6)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+
+        def Cube "Left_rail" (
+            prepend apiSchemas = ["PhysicsCollisionAPI"]
+        )
+        {
+            uniform token purpose = "guide"
+            double size = 1
+            double3 xformOp:translate = (140, -53, -7.7)
+            float3 xformOp:scale = (130, 14, 3)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+
+        def Cube "Right_rail" (
+            prepend apiSchemas = ["PhysicsCollisionAPI"]
+        )
+        {
+            uniform token purpose = "guide"
+            double size = 1
+            double3 xformOp:translate = (140, 53, -7.7)
+            float3 xformOp:scale = (130, 14, 3)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+    }
+
+    def Xform "Weight" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+        prepend payload = @./weight.scad@
+    )
+    {
+        rel material:binding = </ScissorLift/Looks/Steel>
+        double3 xformOp:translate = (90, 0, 28)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def PhysicsFixedJoint "Weight_on_platform"
+    {
+        rel physics:body0 = </ScissorLift/Platform>
+        rel physics:body1 = </ScissorLift/Weight>
+    }
+
+    # How steep the arms are. The damping, 1 N m to a radian a second, stands for what rubs in all the pins.
+    def PhysicsRevoluteJoint "Raise" (
+        prepend apiSchemas = ["PhysicsDriveAPI:angular"]
+    )
+    {
+        rel physics:body0 = </ScissorLift/Base>
+        rel physics:body1 = </ScissorLift/Lower>
+        uniform token physics:axis = "Y"
+        quatf physics:localRot1 = (0, 0, 0, 1)
+        point3f physics:localPos1 = (0, 0, 0)
+        float physics:lowerLimit = 8
+        float physics:upperLimit = 50
+        double tau:joint:position = 25
+        float drive:angular:physics:damping = 17453
+    }
+
+    # The other joints follow it only because the loops make them.
+    def PhysicsRevoluteJoint "Lower_pin"
+    {
+        rel physics:body0 = </ScissorLift/Lower>
+        rel physics:body1 = </ScissorLift/Lower_cross>
+        uniform token physics:axis = "Y"
+        quatf physics:localRot1 = (0, 0, 0, 1)
+        point3f physics:localPos1 = (-90, 0, 0)
+        rel tau:joint:follows = </ScissorLift/Raise>
+        double tau:joint:ratio = -2
+        bool tau:joint:byLoop = 1
+    }
+
+    def PhysicsRevoluteJoint "Right_pin"
+    {
+        rel physics:body0 = </ScissorLift/Lower>
+        rel physics:body1 = </ScissorLift/Upper_cross>
+        uniform token physics:axis = "Y"
+        quatf physics:localRot1 = (0, 0, 0, 1)
+        point3f physics:localPos1 = (0, 0, 0)
+        rel tau:joint:follows = </ScissorLift/Raise>
+        double tau:joint:ratio = -2
+        bool tau:joint:byLoop = 1
+    }
+
+    def PhysicsRevoluteJoint "Left_pin"
+    {
+        rel physics:body0 = </ScissorLift/Lower_cross>
+        rel physics:body1 = </ScissorLift/Upper>
+        uniform token physics:axis = "Y"
+        quatf physics:localRot1 = (0, 0, 0, 1)
+        point3f physics:localPos1 = (0, 0, 0)
+        rel tau:joint:follows = </ScissorLift/Raise>
+        double tau:joint:ratio = 2
+        bool tau:joint:byLoop = 1
+    }
+
+    def PhysicsRevoluteJoint "Platform_pin"
+    {
+        rel physics:body0 = </ScissorLift/Upper_cross>
+        rel physics:body1 = </ScissorLift/Platform>
+        uniform token physics:axis = "Y"
+        quatf physics:localRot1 = (0, 0, 0, 1)
+        point3f physics:localPos1 = (0, 0, 0)
+        rel tau:joint:follows = </ScissorLift/Raise>
+        double tau:joint:ratio = 1
+        bool tau:joint:byLoop = 1
+    }
+
+    # It closes the loop of the four arms.
+    def PhysicsRevoluteJoint "Upper_pin"
+    {
+        rel physics:body0 = </ScissorLift/Upper>
+        rel physics:body1 = </ScissorLift/Upper_cross>
+        uniform token physics:axis = "Y"
+        quatf physics:localRot1 = (0, 0, 0, 1)
+        point3f physics:localPos1 = (-90, 0, 0)
+        bool physics:excludeFromArticulation = 1
+    }
+
+    def Xform "Cable_end" (
+        prepend apiSchemas = ["MjcSiteAPI"]
+    )
+    {
+        double3 xformOp:translate = (0, 0, 16)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def MjcTendon "Cable"
+    {
+        uniform token mjc:type = "spatial"
+        rel mjc:path = [</ScissorLift/Cable_end>, </ScissorLift/Lower_cross/Cable_eye>]
+        float tau:tendon:area = 3
+    }
+
+    # Newtons in the cable.
+    def MjcActuator "Winch"
+    {
+        rel mjc:target = </ScissorLift/Cable>
+        uniform double mjc:ctrlRange:min = 0
+        uniform double mjc:ctrlRange:max = 400
+        uniform double[] mjc:gear = [-1, 0, 0, 0, 0, 0]
+    }
+}

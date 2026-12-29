@@ -13,6 +13,8 @@
 #![cfg(kani)]
 #![allow(dead_code)]
 
+#[path = "../../analysis/src/rules.rs"]
+mod analysis;
 #[path = "../../src/cubes.rs"]
 mod cubes;
 #[path = "../../src/lines.rs"]
@@ -25,6 +27,8 @@ mod measure;
 mod physics_rules;
 #[path = "../../src/protocol/mod.rs"]
 mod protocol;
+#[path = "../../examples/physics/verdict.rs"]
+mod verdict;
 #[path = "../../src/reuse.rs"]
 mod reuse;
 #[path = "../../src/solids/rules.rs"]
@@ -33,6 +37,7 @@ mod solids;
 mod adjust;
 #[cfg(feature = "agents")]
 mod agents;
+mod analysis_proofs;
 mod away;
 mod beat;
 mod behind;
@@ -94,6 +99,7 @@ mod tap;
 mod tendons;
 mod trial;
 mod turns;
+mod verdict_proofs;
 mod visit;
 mod weight;
 

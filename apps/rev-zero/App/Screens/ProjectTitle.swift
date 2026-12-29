@@ -34,17 +34,15 @@ struct ProjectTitle: View {
                 }
                 Text(title)
                     .monospacedDigit()
+                    // With Button Shapes on, the system draws a line under the words of a menu. The pill is its shape.
+                    .underline(false)
                     .styled(.title)
                     .lineLimit(1)
                     .contentTransition(.numericText())
                 Image(systemName: "chevron.down").mark(beside: .detail).accessibilityHidden(true)
             }
-            .surface(.bar)
-            .padding(.horizontal, visit == nil ? 0 : 14)
-            .frame(minHeight: Theme.target)
-            // Over the camera's picture the words need something behind them, like the buttons. The menu that comes out of it is
-            // the system's and moves by itself, so this does not answer to the finger as well.
-            .glassEffect(visit == nil ? .identity : .regular, in: .capsule) // NATIVE: Liquid Glass
+            // The menu that comes out of it is the system's and moves by itself, so this does not answer to the finger as well.
+            .titlePill()
             .frame(maxWidth: width)
             .contentShape(.rect)
         }

@@ -143,7 +143,7 @@ enum Demo {
         let first = view == "link-private" ? "nobody" : token
         app.links.token = { first }
         let digits = "dea74ba02d354316ddeba0755db052ac29cd0a1", folder = "libs/tau-examples/src/kernels/openscad/fluted-vase"
-        let link = VersionLink(repository: "911881422", version: digits + (view == "link-refused" ? "5" : "4"), folder: folder)
+        let link = VersionLink(host: .gitHub, repository: "911881422", version: digits + (view == "link-refused" ? "5" : "4"), folder: folder)
         guard let path = versionLinkPath(link: link), let address = URL(string: path, relativeTo: Configuration.web), app.links.open(address.absoluteURL, in: app) else {
             return print("demo failed: not a link") // lint: allow read by CI
         }
@@ -515,6 +515,15 @@ enum Demo {
                 }
                 app.projectInSettings = app.project(id)
                 try await Task.sleep(for: .seconds(1))
+            case "project-linked":
+                guard let document = app.document else { break }
+                await app.note(document.id) { $0.cloudAccount = "one" }
+                document.keeper.use(DemoVersions.Taker())
+                let link = await app.link(to: document.project)
+                let named = link.flatMap { readVersionLink(path: $0.path(percentEncoded: false)) }
+                print("link: \(named?.host == .tau && named?.repository == TauPlace.id(of: document.project) ? "names the project" : "none")") // lint: allow read by CI
+                app.projectInSettings = app.project(document.id)
+                try await Task.sleep(for: .seconds(2))
             case "project-debug":
                 app.projectInSettings = app.document?.project
                 try await Task.sleep(for: .seconds(1))

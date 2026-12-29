@@ -10,6 +10,8 @@ on:
   # No paths here: the queue requires `Rev0 checks` of every change, and a run that never starts never answers.
   pull_request:
     branches: [rev-zero]
+    # A draft takes only the photographs it names (scripts/parts.sh), so it is checked in full once it is ready.
+    types: [opened, synchronize, reopened, ready_for_review]
   merge_group:
     types: [checks_requested]
   push:
@@ -24,9 +26,10 @@ on:
       ]
 
 # A newer push to a pull request replaces its older run. A run on the trunk is never cancelled: its
-# upload below waits its turn.
+# upload below waits its turn. A draft that becomes ready keeps its commit, and one commit may not have a replaced run
+# beside the one that counts: a job skipped in the older would answer for the newer.
 concurrency:
-  group: rev-zero-${{ github.event_name == 'push' && github.run_id || github.ref }}
+  group: rev-zero-${{ github.event_name == 'push' && github.run_id || github.ref }}${{ github.event.pull_request.draft && '-draft' || '' }}
   cancel-in-progress: ${{ github.event_name != 'push' }}
 
 permissions:
@@ -237,6 +240,8 @@ jobs:
       app: ${{ steps.touched.outputs.app }}
       specs: ${{ steps.touched.outputs.specs }}
       seen: ${{ steps.seen.outputs.seen }}
+      parts: ${{ steps.parts.outputs.parts }}
+      views: ${{ steps.parts.outputs.views }}
     steps:
       # In a pull request and in the queue the commit before is what the change lands on.
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
@@ -267,6 +272,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: scripts/kept.sh seen archive device
+      # The description as it is now, so that a run started again follows a changed one.
+      - id: parts
+        if: github.event_name == 'pull_request' && steps.touched.outputs.app == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.pull_request.number }}
+          DRAFT: ${{ github.event.pull_request.draft }}
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$NUMBER" --jq '.body // ""' > "$RUNNER_TEMP/description"
+          scripts/parts.sh "$DRAFT" "$TITLE" < "$RUNNER_TEMP/description"
 
   app:
     name: App
@@ -339,13 +355,13 @@ jobs:
           compression-level: 0
           overwrite: true
 
-  # Ends when Xcode starts on the app. A simulator takes longer to start than the app then takes to build, so the
+  # Ends when the core is there. A simulator takes as long to start as the app then takes to build, so the
   # photographs can take their Macs from here on. Not earlier: many changes at once would otherwise fill every Mac with
   # simulators that wait for an app nobody can build, and a core that has to be built again takes many minutes.
   building:
     name: App under way
     needs: plan
-    if: github.event_name == 'pull_request' && needs.plan.outputs.app == 'true'
+    if: github.event_name == 'pull_request' && needs.plan.outputs.app == 'true' && needs.plan.outputs.parts != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -359,7 +375,7 @@ jobs:
             state="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" --jq '.jobs[]
               | select(.name == "App")
               | if .conclusion then .conclusion
-                elif any(.steps[]?; .name == "Build the app" and .status != "queued" and .status != "pending") then "building"
+                elif any(.steps[]?; .name == "Fetch the kept packages" and .status != "queued" and .status != "pending") then "building"
                 else "waiting" end')" || state=unknown
             case "$state" in
               building | success) exit 0 ;;
@@ -371,36 +387,13 @@ jobs:
   # Each part on a Mac of its own. It fetches the app when that is built (scripts/bring-app.sh).
   screens:
     name: Screens (${{ matrix.part }})
-    needs: building
+    needs: [plan, building]
     runs-on: xcode-27
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        part:
-          - phone-1-of-4
-          - phone-2-of-4
-          - phone-3-of-4
-          - phone-4-of-4
-          - dark-1-of-3
-          - dark-2-of-3
-          - dark-3-of-3
-          - text-1-of-3
-          - text-2-of-3
-          - text-3-of-3
-          - ipad-1-of-3
-          - ipad-2-of-3
-          - ipad-3-of-3
-          - room
-          - work
-          - use
-          - speed
-          - hard
-          - store
-        # The pictures for the App Store are wanted now and then: only a pull request with "store pictures" in its
-        # title takes them.
-        exclude:
-          - part: ${{ contains(github.event.pull_request.title, 'store pictures') && 'nothing' || 'store' }}
+        part: ${{ fromJSON(needs.plan.outputs.parts) }}
     steps:
       # Only the app's own folder: all of Tau takes four times as long.
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
@@ -415,6 +408,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           BRING_APP: scripts/bring-app.sh
+          VIEWS: ${{ needs.plan.outputs.views }}
         run: scripts/screens.sh RevZero.app screens ${{ matrix.part }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         # Not when cancelled: a Mac that is starting a simulator needs minutes for it, and the newer run waits.
@@ -425,11 +419,12 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  # The very build a merge uploads, made while the change is checked. It is unsigned: no key is in reach here.
+  # The very build a merge uploads, made while the change is checked. It is unsigned: no key is in reach here. A draft
+  # is not merged and needs none.
   phone:
     name: Phone build
     needs: plan
-    if: needs.plan.outputs.app == 'true' && needs.plan.outputs.seen != 'true'
+    if: github.event.pull_request.draft != true && needs.plan.outputs.app == 'true' && needs.plan.outputs.seen != 'true'
     runs-on: xcode-27
     timeout-minutes: 90
     env:
@@ -487,7 +482,8 @@ jobs:
   # The one answer the trunk's ruleset asks for (tau-cloud `stacks/repo/tau/rev-zero.tf`). A job with nothing to do is
   # skipped, and a job skipped because another failed is covered by that one's failure.
   checks:
-    name: Rev0 checks
+    # A draft answers under another name, so that the trunk goes on waiting for the run with every photograph.
+    name: Rev0 checks${{ github.event.pull_request.draft && ' of a draft' || '' }}
     needs: [plan, proofs, specs, judges, features, looks, app, building, screens, phone]
     # A run that a newer push replaced says nothing, rather than that something failed.
     if: ${{ github.event_name == 'merge_group' && always() || github.event_name == 'pull_request' && !cancelled() }}

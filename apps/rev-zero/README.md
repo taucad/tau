@@ -24,7 +24,7 @@ open RevZero.xcodeproj
 | Check the house rules             | `scripts/lint.sh`                                                                |
 | Build the core for Xcode (Mac)    | `scripts/build-core.sh`                                                          |
 | Make the Xcode project (Mac)      | `xcodegen generate`                                                              |
-| Photograph the screens (Mac)      | `scripts/screens.sh <RevZero.app> <folder>`, and a part such as `dark` for a few |
+| Photograph the screens (Mac)      | `scripts/screens.sh <RevZero.app> <folder>`, and a part such as `text` for a few |
 | Build a folder and watch it       | `cd core && cargo run --release --example project -- <folder> <entry> --watch`   |
 | Say what a change would move      | `cd core && cargo run --release --example glide -- <folder> <name>=<from>:<to>`  |
 | Write a model for MuJoCo          | `cd core && cargo run --release --example world -- <folder> <entry> <to>`        |
@@ -37,7 +37,17 @@ open RevZero.xcodeproj
 | Compare analyses with formulas    | `cd core && cargo run --release -p rev-zero-analysis --example known`            |
 | Run Replicad models               | `cd core && cargo run --release -p rev-zero-replicad --example run -- <main.ts>` |
 
-Each folder in `content/examples` holds a `thumbnail.png`, the picture on the page of examples. After changing an example or how models are drawn, take the new one from `samples/sample-<name>.png` in the `screens-use` artifact of the pull request's run. That part of CI fails when an example has none.
+Each folder in `content/examples` holds a `thumbnail.png`, the picture on the page of examples. After changing an example or how models are drawn, take the new one from `samples/sample-<name>.png` in the `screens-long` artifact of the pull request's run. That part of CI fails when an example has none.
+
+### Drafts
+
+A pull request takes every photograph, about 500 on 21 Macs, and all of Tau has 50. So open it as a draft while you still change things. A draft is proved and built, and one Mac photographs the views that a line of its description names, in light, dark and large text:
+
+```text
+Photographs: composer threads-draft
+```
+
+The names are those in `scripts/screens.sh`; a whole part, such as `room` or `work`, can stand there too. Mark it ready when you would merge it: that takes every photograph, and only then can it land.
 
 The icon and the wordmark come from the `rev0-logo` example in `libs/tau-examples` on `main`. Change the drawing there and write them again with its `generate-logo.ts --app <folder>`: the three `icon` pictures go to `AppIcon.appiconset`, the two `wordmark` files to `Wordmark.imageset`, and `layers/` to `Icon/AppIcon.icon/Assets`. `Icon/AppIcon.icon` is an Icon Composer document, which Xcode uses in place of the pictures, so that the Home Screen can draw the letters in front of their sides. The app is black and white: its one accent is `AccentColor`, and what is written on it is `OnAccent`.
 

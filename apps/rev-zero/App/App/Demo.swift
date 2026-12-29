@@ -964,7 +964,8 @@ enum Demo {
     private static func followWayBack(in app: AppModel) async throws {
         let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
         guard let window = scene?.keyWindow else { return }
-        func follow(_ what: String) async throws {
+        /// Whether it was seen between its two ends. A slow Mac can miss all of the way there.
+        func follow(_ what: String) async throws -> Bool {
             var places: [String] = []
             for number in 0..<12 {
                 try await Task.sleep(for: .milliseconds(30))
@@ -978,14 +979,21 @@ enum Demo {
             let turned = Set(places).count > 2
             print("way back: \(what): \(turned ? "moved" : "did not move"), \(app.wayBack.isFlying ? "still going" : "landed")") // lint: allow read by CI
             print("way back: \(what): \(places.joined(separator: "; "))") // lint: allow read by CI
+            return turned
         }
-        app.panel = nil
-        try await follow("closed")
-        app.panel = .parts
-        try await follow("opened")
+        /// What was missed is done again. What jumps is missed every time.
+        func watch(_ what: String, from panel: Panel?, move: () -> Void) async throws {
+            for _ in 0..<3 {
+                app.panel = panel
+                try await Task.sleep(for: .seconds(1.5))
+                move()
+                if try await follow(what) { return }
+            }
+        }
+        try await watch("closed", from: .parts) { app.panel = nil }
+        try await watch("opened", from: nil) { app.panel = .parts }
         // As by a finger that pulls the sheet down: the system closes it, and the app hears of it afterwards.
-        window.rootViewController?.presentedViewController?.dismiss(animated: true)
-        try await follow("pulled")
+        try await watch("pulled", from: .parts) { window.rootViewController?.presentedViewController?.dismiss(animated: true) }
         app.panel = .parts
         try await Task.sleep(for: .seconds(1))
     }

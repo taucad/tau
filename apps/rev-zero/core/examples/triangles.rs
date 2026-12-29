@@ -153,7 +153,7 @@ fn made(chance: &mut Chance) -> Mesh {
     }
     if chance.one_in(6) {
         let place = chance.below(mesh.faces.len() as u64) as usize;
-        if chance.one_in(2) { mesh.faces[place].swap(1, 2) } else { drop(mesh.faces.swap_remove(place)) }
+        if chance.one_in(2) { mesh.faces[place].swap(1, 2) } else { mesh.faces.swap_remove(place); }
     }
     mesh
 }
@@ -423,7 +423,7 @@ fn gaps(trace: &mut Trace, chance: &mut Chance) {
         }
         if chance.one_in(12) {
             let place = chance.below(mesh.faces.len() as u64) as usize;
-            if chance.one_in(2) { mesh.faces[place].swap(1, 2) } else { drop(mesh.faces.swap_remove(place)) }
+            if chance.one_in(2) { mesh.faces[place].swap(1, 2) } else { mesh.faces.swap_remove(place); }
         }
         mesh.corners.iter_mut().for_each(|corner| *corner = corner.map(|x| x * scale));
     }

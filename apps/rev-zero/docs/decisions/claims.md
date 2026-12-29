@@ -76,3 +76,17 @@ In the list of the assistant's work the step says what came of it: “Proved 3 c
 - The whole is called proved only when there is a claim and each one is proved. One that is open or false is never told as a pass, which Kani proves (`nothing_open_or_false_is_told_as_proved`).
 
 Showing the place on the model itself is not built yet.
+
+## D499: The gap between two parts is measured between their triangles
+
+“The pin has 0.2 mm of play in its hole.” The claim names two parts, as the measurements name them, and a gap. It is proved for every point of both, so it also says that they are two pieces and that neither is in the other.
+
+- **How it is proved.** A plane between two groups of triangles keeps all of them apart at once. Where the parts are close, it goes on down to single pairs. Then one ray from each connected piece of the skin tells that it is not inside the other part. That this is enough is `gap_sound`.
+- **How it is refused.** With the two closest points of the skins, so the answer says how much gap there is and where. When one part is inside the other, with a point that is in both.
+- **A part goes with what is joined to it.** Parts that a kernel has made one piece have no gap between them. The claim is then left open with that reason, and the assistant learns that its hinge will not turn. A hollow goes with the piece it is in.
+- The gap may be 8 ticks (0.00003 mm) smaller than was said, because a kernel's corners are rounded. The smallest gap that can be claimed is 0.001 mm.
+- It is about the parts as they stand. A hinge that is turned further is another claim.
+
+Every pair of parts in the app's examples is decided, mostly in less than 50 ms on one core of a server, the slowest in 0.7 s.
+
+Not chosen: cutting space into boxes, of which each holds one of the parts at most. It is easier to prove, and between slanted or round walls it needs tens of thousands of boxes. Not chosen either: the least distance as a number that the app works out and shows, because then the person would have to know which gap is enough.

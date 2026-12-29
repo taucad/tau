@@ -21,6 +21,8 @@ mod claims_outcome;
 mod analysis;
 #[path = "../../src/cubes.rs"]
 mod cubes;
+#[path = "../../src/electric/rules.rs"]
+mod electric;
 #[path = "../../src/lines.rs"]
 mod lines;
 #[path = "../../src/materials/mod.rs"]
@@ -58,6 +60,7 @@ mod credit;
 mod cubes_proofs;
 mod design;
 mod dictate;
+mod electric_proofs;
 mod follow;
 mod gather;
 mod github;

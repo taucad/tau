@@ -101,16 +101,21 @@ Any model of the app is triangles in the end. These files say what may be claime
 | `wall_full`, `wall_free`                  | The same for the wall round a hole, which is looked at from a ring of points                                      |
 | `within_sound`                            | When all corners are within a region, all of the solid is                                                        |
 | `not_free`, `not_full`, `not_within`      | What is refused is false, and here is where                                                                      |
-| `det_fits`, `beyond_fits`, `ring_fits`    | The numbers of the check fit in 128 bits                                                                         |
+| `parts_apart`                             | Two closed parts keep their distance when their skins do, and the skin of neither is in the other                |
+| `gap_sound`                               | Two parts that pass keep that gap everywhere, so neither is in the other                                         |
+| `gap_refused`, `shared_refused`           | A gap that is refused is too small: here are two points that are closer, or one that is in both                  |
+| `det_fits`, `beyond_fits`, `ring_fits`, `apart_fits`, `tight_fits` | The numbers of the check fit in 128 bits                                                |
 
 `Air.lean` rests on a table of signs: when a ray turns, a triangle is entered or left only over its sides, for all 688 ways the signs can lie. On a closed mesh every side is there twice, once each way, so what is swept over cancels.
+
+`Meet.lean` shows that a point in both of two parts leads to a place where the skin of the one is in the other: the first skin that a ray from there meets. So it is enough to keep the skins apart and to look from one point of each connected piece, which `Gap.lean` does.
 
 `Cases.lean`, `SettingCases.lean` and `ShapeCases.lean` hold a true case for each check that is accepted, beside a false one that is refused. Most of the false ones are proved false; the others are refused outright, such as a length added to an angle or a mesh with a hole in it.
 
 ## What is assumed or not proved
 
 - **A proof about a formula is about the formula.** Nothing here says yet that a mesh stands for its formula. `Represents` says what that means, and a check of real meshes has to show it.
-- **The check that ships is Rust, and it is compared, not proved.** It follows `Kind.check` and, for triangles, `Mesh.freeAt`, `fullAt`, `wallAt` and `withinAt`, and both answer the same made-up questions alike. Kani proves that its numbers are wide enough.
+- **The check that ships is Rust, and it is compared, not proved.** It follows `Kind.check` and, for triangles, `Mesh.freeAt`, `fullAt`, `wallAt`, `withinAt` and `gapAt`, and both answer the same made-up questions alike. Kani proves that its numbers are wide enough.
 - **A claim about triangles is about the triangles**, taken to 2⁻¹⁸ mm. Whether they are the shape that was meant is the business of `Represents`.
 - **`check` for `E` has no counterpart in the app.** The app checks claims with `Kind.check`.
 - **A check of units does not see a wrong meaning**: a radius for a diameter passes. An author's formula is only as good as `agrees` says.

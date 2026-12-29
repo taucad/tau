@@ -1,3 +1,4 @@
+import RevZeroCore
 import SwiftUI
 
 /// What was asked and what changed. Words only; the model shows the rest.
@@ -10,8 +11,8 @@ struct ConversationPanel: View {
     @Environment(\.accessibilityReduceTransparency) private var isOpaque
 
     var body: some View {
-        Talk(parts: parts, team: team, message: Bindable(app).messageToShow) {
-            if let activity = app.activity(in: document.id) { LiveWork(log: showsWork ? app.agent.log : nil) { ActivityRow(activity: activity) } }
+        Talk(parts: parts, team: team, isLed: isLed, message: Bindable(app).messageToShow) {
+            if let activity = app.activity(in: document.id) { LiveWork(log: isLed ? nil : app.agent.log) { ActivityRow(activity: activity, form: lineForm(line: .now, isLed: isLed)) } }
         }
         // CUSTOM: a veil of the canvas, not glass, which would blur the model away. It leaves the words a contrast of at
         // least 4.5 to 1 over a black part in light and over a white one in dark.
@@ -31,7 +32,7 @@ struct ConversationPanel: View {
         let (chat, agent) = (document.about.chat.withoutRepeats, app.agent)
         let unnamed = team?.unnamed(in: chat, and: agent.log, of: 0) ?? [:]
         let heard = team?.heard(in: chat) ?? [:]
-        var parts = chat.flatMap { [TalkPart].message($0, in: team, place: 0, unnamed: unnamed[$0.id], heard: heard[$0.id], showsWork: showsWork) }
+        var parts = chat.flatMap { [TalkPart].message($0, in: team, place: 0, unnamed: unnamed[$0.id], heard: heard[$0.id]) }
         let (passed, answer) = agent.isWorking ? (agent.log?.passed, agent.reply) : (nil, "")
         parts.add(
             (answer.isEmpty ? team?.traffic(passed, of: 0) : team?.traffic(passed, of: 0, saying: answer, after: heard[TalkPart.live] ?? [])) ?? Traffic(),
@@ -39,12 +40,12 @@ struct ConversationPanel: View {
             isWorking: app.activity(in: document.id) != nil
         )
         parts += agent.waiting.map { TalkPart(id: .init(message: $0.id, place: .words), content: .waiting($0), isPersons: true) }
-        return parts.joined
+        return parts.shown(isLed: isLed).joined
     }
 
-    /// Once sessions share the work, only they stand between the messages. What the assistant did beside that is under a long
-    /// hold on its answer. An assistant that works alone has nobody else to show.
-    private var showsWork: Bool { team?.sessions(of: 0).isEmpty != false }
+    /// Sessions share the work. Then only signs of them stand between the messages (`line_form`), and what the assistant did
+    /// beside that is under a long hold on its answer. An assistant that works alone has nobody else to show.
+    private var isLed: Bool { team?.sessions(of: 0).isEmpty == false }
 
     private var team: Team? { app.agent.team.flatMap { $0.project == document.id ? $0 : nil } }
 }

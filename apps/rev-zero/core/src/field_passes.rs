@@ -45,7 +45,7 @@ pub const SIDE: u8 = 3;
 pub const BOTTOM: u8 = 40;
 
 pub fn is_proved(levels: u8, smooth: u8, coarsest: u8) -> bool {
-    levels >= 1 && levels <= GRIDS && smooth == SIDE && coarsest == BOTTOM
+    (1..=GRIDS).contains(&levels) && smooth == SIDE && coarsest == BOTTOM
 }
 
 /// One step: down to the coarsest grid and back, smoothing `smooth` times on each side and `coarsest` times there, then
@@ -55,12 +55,12 @@ pub fn passes(levels: u8, smooth: u8, coarsest: u8, mut out: impl FnMut(Pass)) {
     let smoothing = |out: &mut dyn FnMut(Pass), level, times: u8, is_fresh| {
         out(Pass { is_fresh, ..Pass::new(Kernel::First, level) });
         for step in 1..times {
-            out(Pass { step, is_swapped: step % 2 == 0, ..Pass::new(Kernel::Turn, level) });
+            out(Pass { step, is_swapped: step.is_multiple_of(2), ..Pass::new(Kernel::Turn, level) });
         }
     };
     for level in 0..last {
         smoothing(&mut out, level, smooth, true);
-        out(Pass { is_swapped: smooth % 2 == 0, ..Pass::new(Kernel::Rest, level) });
+        out(Pass { is_swapped: smooth.is_multiple_of(2), ..Pass::new(Kernel::Rest, level) });
         out(Pass::new(Kernel::Down, level + 1));
     }
     smoothing(&mut out, last, coarsest, true);

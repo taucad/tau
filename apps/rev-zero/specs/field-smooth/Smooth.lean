@@ -40,3 +40,6 @@ theorem bounded_with_film (most film : Rat) (cubes : List Share) (one : 1 ≤ mo
   grind
 
 end Smooth
+
+#print axioms Smooth.bounded
+#print axioms Smooth.bounded_with_film

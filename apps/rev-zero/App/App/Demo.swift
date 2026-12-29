@@ -549,8 +549,6 @@ enum Demo {
             var work = await seen(in: app)
             let input: JSONValue = ["from": "inside_from_right", "expecting": "A cup with a floor."]
             let result = await app.run(ToolCall(id: "demo", name: AgentTool.lookAtModel.rawValue, input: input), work: &work, in: app.agent)
-            _ = document.set(["cup_height": "60"])
-            await document.settled()
             guard result.sight != nil else { return print("demo failed: \(result.text)") } // lint: allow read by CI
             // On from there: round to the back right, closer, and cut across the other axis.
             let next: JSONValue = ["like": 1, "turn": [45, 30], "closer": .number(1.25), "cut": ["across": "y"], "expecting": "The same wall from above."]
@@ -560,6 +558,8 @@ enum Demo {
             print("history: a picture from a picture: \(moved.text.prefix { !$0.isNewline }), kept: \(kept)") // lint: allow read by CI
             let along = await app.run(ToolCall(id: "demo", name: AgentTool.lookAtModel.rawValue, input: ["from": "front", "cut": ["across": "x"], "expecting": ""]), work: &work, in: app.agent)
             print("history: along the cut: \(along.failed)") // lint: allow read by CI
+            _ = document.set(["cup_height": "60"])
+            await document.settled()
             app.look(like: sight)
             try await Task.sleep(for: .seconds(1))
             await document.settled()

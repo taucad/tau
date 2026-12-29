@@ -1,0 +1,29 @@
+#usda 1.0
+(
+    defaultPrim = "Pencil"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Pencil" (
+    kind = "component"
+    prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI"]
+)
+{
+    # Weighed as a whole, in kilograms.
+    float physics:mass = 0.005
+
+    def Material "Substance"
+    {
+        # What a hand and a table touch. The lead is inside.
+        custom string tau:material:id = "cedar"
+    }
+
+    def Xform "Shape" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+        prepend payload = @./pencil.scad@
+    )
+    {
+        rel material:binding:physics = </Pencil/Substance>
+    }
+}

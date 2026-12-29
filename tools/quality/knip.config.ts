@@ -13,8 +13,8 @@ const config: KnipConfig = {
   // fields into `dist/`, so a built tree reports every emitted file and export
   // as unused (~970 phantom issues locally). CI checks out fresh and never
   // builds before the knip job, so this only ever bit local runs.
-  // `apps/rev-zero/content` holds models the app opens at run time, and `core/workshop` files those import. Nothing
-  // here imports them.
+  // `apps/rev-zero/content` holds models the app opens at run time, and `core/workshop` files those import; nothing here
+  // imports them. The Rust core reads the scripts below `apps/rev-zero/core` the same way.
   ignore: [
     '**/dist/**',
     '**/build/**',
@@ -22,6 +22,8 @@ const config: KnipConfig = {
     'docs/research/**',
     '.claude/**',
     'apps/rev-zero/content/**',
+    'apps/rev-zero/core/examples/**',
+    'apps/rev-zero/core/replicad/js/{ask,study}.ts',
     'apps/rev-zero/core/workshop/**',
   ],
 

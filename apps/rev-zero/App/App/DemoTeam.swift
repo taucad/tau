@@ -527,6 +527,11 @@ enum DemoTeam {
             open("Lid")
             for data in await Demo.photos(of: app, count: 2) { if let picture = await Attachment.make(from: data) { app.session?.draft.pictures.append(picture) } }
             app.session?.draft.words = "On a hinge, like the one here"
+        case "threads-writing", "threads-model":
+            open("Lid")
+            try await Task.sleep(for: .seconds(1))
+            Demo.prepared = .init(chooser: view == "threads-model" ? .model : nil)
+            try await Task.sleep(for: .seconds(2))
         case "threads-pictures", "threads-forwarded":
             // They are files by now, or nobody would see them after the app was closed.
             guard let project = app.document?.id, pictures.count == count, pictures.allSatisfy({ (try? Data(contentsOf: app.store.sentPicture($0.id, of: project))) == $0.data }) else { return print("demo failed: the pictures were not kept") } // lint: allow read by CI

@@ -15,6 +15,7 @@ use crate::engine::{EngineError, ExportFormat, Finish};
 use crate::inspect::{self, CONTACT, Measured, MeasuredPart, Place, Surface};
 use crate::kernel::{
     Identity, Input, Kernel, KeyHasher, Part, Plan, Recipe, Region, Shape, ShapeKey, Stop, no_exact_surfaces,
+    no_flat_pattern,
 };
 use crate::matrix::Matrix;
 use crate::parts::DisplayMode;
@@ -67,6 +68,9 @@ fn placed(error: Error, input: &Input<'_>, read: &dyn Fn(&str) -> Option<String>
             let line = source::line_of(&read(&path).unwrap_or_default(), at);
             if path == input.path {
                 EngineError::Source { line, reason }
+            } else if crate::reads::surface(&path).is_some() {
+                // A file that comes with the app. What it says is about the model and not about a line of its own.
+                EngineError::Geometry { reason }
             } else {
                 EngineError::Geometry { reason: format!("{path}, line {line}: {reason}") }
             }
@@ -108,12 +112,15 @@ fn title(part: &replicad::Part, unnamed: &str) -> String {
     if part.title.is_empty() { unnamed.to_owned() } else { part.title.clone() }
 }
 
+/// How the script side begins a line that is a warning.
+const WARNING: &str = "Warning: ";
+
 /// Most pieces that compounds are taken apart into. Each is drawn by itself.
 const MOST_PIECES: usize = 2_000;
 
 /// What to make triangles for. A compound is taken apart if any of its pieces is in the model again, so that eight springs
 /// in one part need the triangles of one.
-fn pieces(parts: Vec<replicad::Part>) -> Vec<(Vec<replicad::Piece>, Option<[f64; 4]>)> {
+fn pieces(parts: Vec<replicad::Part>) -> Vec<(Vec<replicad::Piece>, Option<[f64; 4]>, Finish)> {
     let mut uses: HashMap<[u8; 16], usize> = HashMap::new();
     let mut total = 0;
     for piece in parts.iter().flat_map(|part| &part.pieces) {
@@ -125,9 +132,23 @@ fn pieces(parts: Vec<replicad::Part>) -> Vec<(Vec<replicad::Piece>, Option<[f64;
         .into_iter()
         .map(|part| {
             let pieces = if part.pieces.iter().any(repeats) { part.pieces } else { vec![part.whole] };
-            (pieces, part.color)
+            (pieces, part.color, finish(part.finish))
         })
         .collect()
+}
+
+fn finish(given: Option<[f64; 2]>) -> Finish {
+    given.map_or(Finish::PLAIN, |[metalness, roughness]| Finish {
+        metalness: metalness as f32,
+        roughness: roughness as f32,
+        texture: None,
+    })
+}
+
+/// What a script says with `console.warn` is for whoever wrote it, and the rest it writes is not.
+fn told(echoes: Vec<String>) -> (Vec<String>, Vec<String>) {
+    let (warnings, echoes): (Vec<_>, Vec<_>) = echoes.into_iter().partition(|line| line.starts_with(WARNING));
+    (warnings.into_iter().map(|line| line[WARNING.len()..].to_owned()).collect(), echoes)
 }
 
 fn placed_at(piece: &replicad::Piece) -> Matrix {
@@ -137,6 +158,15 @@ fn placed_at(piece: &replicad::Piece) -> Matrix {
 
 impl Replicad {
     fn run(&self, input: &Input<'_>, stop: &Stop) -> Result<(replicad::Model, Vec<String>), EngineError> {
+        self.start(input, |program, values| self.engine.run(program, values, &|| stop.check().is_err()))
+    }
+
+    /// Runs the model with the person's values, and says which of those were left out.
+    fn start<T>(
+        &self,
+        input: &Input<'_>,
+        run: impl FnOnce(&Program, &str) -> Result<T, Error>,
+    ) -> Result<(T, Vec<String>), EngineError> {
         let read = |path: &str| Some(std::str::from_utf8(&input.files.read(path)?).ok()?.to_owned());
         let program = Program::load(input.path, &read).map_err(|error| placed(error, input, &read))?;
         let mut warnings = Vec::new();
@@ -147,10 +177,8 @@ impl Replicad {
                 None => warnings.push(format!("{} has a value that is not a plain literal", entry.name)),
             }
         }
-        let values = format!("{{{}}}", values.join(","));
-        let model = self.engine.run(&program, &values, &|| stop.check().is_err());
-        let model = model.map_err(|error| placed(error, input, &read))?;
-        Ok((model, warnings))
+        let made = run(&program, &format!("{{{}}}", values.join(",")));
+        Ok((made.map_err(|error| placed(error, input, &read))?, warnings))
     }
 
     /// For all the parts together, as Tau has it.
@@ -180,11 +208,13 @@ impl Kernel for Replicad {
     }
 
     fn plan(&self, input: &Input<'_>, stop: &Stop) -> Result<Plan, EngineError> {
-        let (model, warnings) = self.run(input, stop)?;
+        let (mut model, mut warnings) = self.run(input, stop)?;
+        let (said, echoes) = told(std::mem::take(&mut model.echoes));
+        warnings.extend(said);
         let fineness = self.fineness(&model)?;
         let names = names(&model.parts);
         let mut parts = Vec::new();
-        for ((pieces, color), name) in pieces(model.parts).into_iter().zip(names) {
+        for ((pieces, color, finish), name) in pieces(model.parts).into_iter().zip(names) {
             parts.extend(pieces.into_iter().map(|piece| {
                 let mut hasher = KeyHasher::new(IDENTITY);
                 hasher.write(&piece.name);
@@ -199,17 +229,21 @@ impl Kernel for Replicad {
                         engine: Arc::clone(&self.engine),
                     }),
                     color: color.map(|color| color.map(|channel| channel as f32)),
-                    finish: Finish::PLAIN,
+                    finish,
                     mode: DisplayMode::Solid,
                     made_of: None,
                     span: None,
                 }
             }));
         }
-        Ok(Plan { parts, warnings, echoes: model.echoes, ..Plan::default() })
+        Ok(Plan { parts, warnings, echoes, ..Plan::default() })
     }
 
     fn export(&self, input: &Input<'_>, format: ExportFormat, stop: &Stop) -> Result<Vec<u8>, EngineError> {
+        if format == ExportFormat::Dxf {
+            let flat = |program: &Program, values: &str| self.engine.flat(program, values, &|| stop.check().is_err());
+            return self.start(input, flat).map(|(file, _)| file.into_bytes());
+        }
         let (model, _) = self.run(input, stop)?;
         if format == ExportFormat::Step && !model.parts.is_empty() {
             let file = self.engine.step(&model.parts, &|| stop.check().is_err()).map_err(failed)?;
@@ -227,6 +261,7 @@ impl Kernel for Replicad {
             ExportFormat::ThreeMf => mesh.to_3mf(),
             ExportFormat::Obj => mesh.to_obj().into_bytes(),
             ExportFormat::Step => return Err(no_exact_surfaces()),
+            ExportFormat::Dxf => return Err(no_flat_pattern()),
             ExportFormat::Usdz => return Err(EngineError::Internal { reason: "USDZ is packaged from the plan".to_owned() }),
         })
     }

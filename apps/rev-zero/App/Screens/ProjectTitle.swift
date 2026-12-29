@@ -101,6 +101,7 @@ struct ProjectTitle: View {
                 Button("For 3D printing (3MF)") { export(.threeMf) }
                 Button("For most other apps (STL)") { export(.stl) }
                 if document.about.isExact { Button("For other CAD programs (STEP)") { export(.step) } }
+                if document.hasFlatPattern { Button("For a sheet metal workshop (DXF)") { export(.dxf) } }
                 Button("For Apple’s viewers and AR (USDZ)") { export(.usdz) }
                 Button("For drawing and animation (OBJ)") { export(.obj) }
             }

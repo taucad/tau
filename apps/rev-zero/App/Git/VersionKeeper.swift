@@ -347,6 +347,10 @@ final class VersionKeeper {
             switch try readSent(answer: answer) {
             case .done: try versions.sealSent(device: device, seal: sending.version)
             case .refused(let words):
+                // It may have taken an earlier seal whose answer was lost. This one then goes after that.
+                if let branches = try await place.ask(.upload, nil), try await Self.work({ try versions.sealFound(device: device, answer: branches) }) {
+                    return await sendNewestSeal()
+                }
                 log.notice("No seals there: \(words, privacy: .public)")
                 seals = nil
             }

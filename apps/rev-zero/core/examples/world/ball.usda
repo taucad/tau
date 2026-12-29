@@ -1,0 +1,54 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+# A bar on a ball joint that leans 40 degrees at most, standing up on a post. It falls over as far as that.
+
+def Xform "World"
+{
+    def Material "Steel" (
+        prepend apiSchemas = ["PhysicsMaterialAPI"]
+    )
+    {
+        float physics:density = 0.00000785
+        float physics:dynamicFriction = 0.4
+        float physics:restitution = 0.5
+    }
+
+    def Cube "Post" (
+        prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"]
+    )
+    {
+        uniform token purpose = "guide"
+        rel material:binding = </World/Steel>
+        double size = 1
+        double3 xformOp:translate = (0, 0, 50)
+        float3 xformOp:scale = (20, 20, 100)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "Bar" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsCollisionAPI", "MaterialBindingAPI"]
+    )
+    {
+        uniform token purpose = "guide"
+        rel material:binding = </World/Steel>
+        double size = 1
+        double3 xformOp:translate = (0, 0, 152)
+        float3 xformOp:scale = (10, 10, 100)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def PhysicsSphericalJoint "Ball"
+    {
+        rel physics:body0 = </World/Post>
+        rel physics:body1 = </World/Bar>
+        uniform token physics:axis = "Z"
+        point3f physics:localPos1 = (0, 0, -0.52)
+        float physics:coneAngle0Limit = 40
+        float physics:coneAngle1Limit = 40
+    }
+}

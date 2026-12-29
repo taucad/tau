@@ -2,7 +2,7 @@
 
 ## D341: Each kind of spring and cable is a thing that people know, and is held against its formula
 
-Six examples in `content/examples`, all assemblies with real materials. The check of physics (taucad/tau#4327) runs them in the solver and fails when a value is outside its band.
+Six examples in `content/examples`, all assemblies with real materials. `core/examples/physics/springs.rs` runs them in the solver and fails when a value is outside its band.
 
 | #   | Example              | What is measured                                               | By the formula                                    | Band |
 | --- | -------------------- | -------------------------------------------------------------- | ------------------------------------------------- | ---- |

@@ -141,9 +141,11 @@ const kernelOptions = {
     'native_materials.py',
     'mechanisms.py',
     'tau_kernel/analyzer.py',
+    'tau_kernel/authoring.py',
     'tau_kernel/glb.py',
     'tau_kernel/model.py',
     'tau_kernel/protocol.py',
+    'taucad/params.py',
   ].map((path) => ({ path: `/${path}`, sha256: 'c'.repeat(64) })),
 };
 

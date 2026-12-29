@@ -54,7 +54,7 @@ Keep this file limited to verified local entrypoints, invariants and checks. Put
 
 - The authoring form and the six `x-tau-` words are fixed in Tau Brain's `differentiable-provable-kernels-charter` (G13, G18). Change them there first: models in the world and Rev0 use them.
 - `src/facts.ts` is tied to `specs/lean/Params.lean`. Change both, then `FORMAL_UPDATE=1` on `facts.differential.test.ts`, then the oracle for the new golden (`docs/policy/formal-verification-policy.md`).
-- `specs/documents/` holds one tray in every language with the one document it gives, and one file for each mistake a person makes with the one message it gets. KCL's tray is in `packages/plugins/zoo/specs/`. A reader that changes the document changes all of them.
+- `specs/documents/` holds one tray in every language with the one document it gives, and one file for each mistake a person makes with the one message it gets. KCL's tray is in `packages/plugins/zoo/specs/`, Python's and its mistakes in `packages/core/python-kernel/python/tests/documents/`. A reader that changes the document changes all of them.
 - A reader never runs a model and never throws on one. What is wrong is a problem with its line, and the rest of the document stays usable.
 - Kernel-neutral: no import from `@taucad/runtime` or `@taucad/parameters`; both import this package.
 

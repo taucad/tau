@@ -827,6 +827,11 @@
     "reason": "reads workspace-root configuration or inventory"
   },
   {
+    "file": "packages/core/python-kernel/src/python-parameters.conformance.test.ts",
+    "target": "packages/params/specs/documents/tray.json",
+    "reason": "compares its own reading with the one document every language must give"
+  },
+  {
     "file": "packages/host/src/agent-tools.integration.test.ts",
     "target": "libs/tau-examples/**",
     "reason": "reads a Tau example from tau-examples as a fixture or source"

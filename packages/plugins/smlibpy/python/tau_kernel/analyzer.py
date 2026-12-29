@@ -9,6 +9,9 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Any
 
+from taucad.params import SIZES
+from tau_kernel.authoring import AuthoringReader
+
 MAX_AST_DEPTH = 100
 MAX_COLLECTION_ITEMS = 1_000
 MAX_STRING_LENGTH = 65_536
@@ -322,9 +325,19 @@ def _metadata(tree: ast.Module) -> dict[str, Any]:
     return value
 
 
+def _authored_default(reader: AuthoringReader, name: str, node: ast.expr) -> tuple[Any, dict[str, Any]]:
+    """The value the running model has, and what `mm(100, (80, 160))` says beside it."""
+    amount = reader.amount(node, name)
+    value = amount["value"]
+    if value is None:
+        raise _issue(node, f"Parameter '{name}' needs a value that is known without running the model")
+    is_number = isinstance(value, (int, float)) and not isinstance(value, bool)
+    return value * SIZES.get(amount.get("unit"), 1) if is_number else value, amount
+
+
 def _parameters(
-    tree: ast.Module, metadata: dict[str, Any], identity: ParameterSchemaIdentity
-) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
+    tree: ast.Module, metadata: dict[str, Any], identity: ParameterSchemaIdentity, reader: AuthoringReader
+) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any], list[dict[str, Any]]]:
     classes = [
         node
         for node in tree.body
@@ -337,6 +350,8 @@ def _parameters(
         )
     fields: dict[str, Any] = {}
     defaults: dict[str, Any] = {}
+    readings: list[dict[str, Any]] = []
+    group: str | None = None
     for statement in classes[0].body:
         if not isinstance(statement, ast.AnnAssign) or not isinstance(statement.target, ast.Name):
             continue
@@ -345,7 +360,25 @@ def _parameters(
         type_name, choices = _annotation(statement.annotation)
         if statement.target.id in fields:
             raise _issue(statement, f"Define parameter '{statement.target.id}' only once")
-        default = _literal(statement.value)
+        if reader.is_authored:
+            default, amount = _authored_default(reader, statement.target.id, statement.value)
+            description, named = reader.words(statement.lineno)
+            group = named or group
+            readings.append(
+                {
+                    "path": [statement.target.id],
+                    "line": statement.lineno,
+                    **({"isWhole": True} if type_name == "int" else {}),
+                    **({"choices": [{"value": choice} for choice in choices]} if choices else {}),
+                    **amount,
+                    **({"description": description} if description else {}),
+                    **({"group": group} if group else {}),
+                }
+            )
+            # The reading says that the default is no choice; the model still runs.
+            choices = choices if choices and default in choices else None
+        else:
+            default = _literal(statement.value)
         if not _matches_type(default, type_name):
             raise _issue(statement.value, f"Default for '{statement.target.id}' does not match {type_name}")
         _validate_numeric_literal(statement.target.id, "default", default)
@@ -365,6 +398,10 @@ def _parameters(
     hints = metadata.get("parameters", {})
     if not isinstance(hints, dict):
         raise AnalysisIssue("__tau__.parameters must be a dictionary", "PYTHON_PARAMETERS")
+    if hints and reader.is_authored:
+        raise AnalysisIssue(
+            "Say units and ranges with taucad.params or in __tau__.parameters, not in both", "PYTHON_PARAMETERS"
+        )
     unknown_fields = set(hints) - set(fields)
     if unknown_fields:
         raise AnalysisIssue(f"Parameter hints reference unknown fields: {', '.join(sorted(unknown_fields))}", "PYTHON_PARAMETERS")
@@ -412,7 +449,8 @@ def _parameters(
         "defaults": defaults,
         **({"bindings": bindings} if bindings else {}),
     }
-    return defaults, {"type": "object", "properties": fields, "additionalProperties": False}, declaration
+    schema = {"type": "object", "properties": fields, "additionalProperties": False}
+    return defaults, schema, declaration, readings
 
 
 def _imports(tree: ast.Module) -> list[ast.Import | ast.ImportFrom]:
@@ -439,7 +477,9 @@ def analyze_source(source: str, identity: ParameterSchemaIdentity) -> dict[str, 
 
     tree = _parse(source)
     metadata = _metadata(tree)
-    defaults, schema, declaration = _parameters(tree, metadata, identity)
+    reader = AuthoringReader(tree, source)
+    defaults, schema, declaration, readings = _parameters(tree, metadata, identity, reader)
+    facts, targets = reader.facts()
     dependencies = metadata.get("dependencies", [])
     if not isinstance(dependencies, list) or any(not isinstance(path, str) for path in dependencies):
         raise AnalysisIssue("__tau__.dependencies must be a list of paths", "PYTHON_DEPENDENCIES")
@@ -447,6 +487,19 @@ def analyze_source(source: str, identity: ParameterSchemaIdentity) -> dict[str, 
         "defaultParameters": defaults,
         "jsonSchema": schema,
         "declaration": declaration,
+        **(
+            {
+                "reading": {
+                    "parameters": readings,
+                    "facts": facts,
+                    "targets": targets,
+                    "problems": reader.problems,
+                    "notes": reader.notes,
+                }
+            }
+            if reader.is_authored
+            else {}
+        ),
         "dependencies": dependencies,
         "imports": _imports(tree),
     }
@@ -541,6 +594,7 @@ def analyze_project(
         "defaultParameters": entry_analysis["defaultParameters"],
         "jsonSchema": entry_analysis["jsonSchema"],
         "declaration": entry_analysis["declaration"],
+        **({"reading": entry_analysis["reading"]} if "reading" in entry_analysis else {}),
         "resolved": sorted(resolved),
         "unresolved": sorted(unresolved),
     }

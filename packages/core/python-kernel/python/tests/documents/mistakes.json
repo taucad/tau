@@ -1,0 +1,114 @@
+{
+  "circular-targets.py": [
+    {
+      "code": "GO_ROUND_IN_A_CIRCLE",
+      "line": 9,
+      "message": "These targets need each other's answers: inside → ratio → inside. Change another parameter for one of them, or make one of them a rule"
+    }
+  ],
+  "default-breaks-a-rule.py": [
+    {
+      "code": "DEFAULT_BREAKS_A_RULE",
+      "line": 9,
+      "message": "The model starts by breaking its own rule “room for the hand”: width - 2 * wall >= 95, with width 100 mm and wall 3 mm"
+    }
+  ],
+  "default-not-a-choice.py": [
+    {
+      "code": "NOT_A_CHOICE",
+      "line": 6,
+      "message": "finish starts as \"satin\", which is not one of its choices: matte, gloss"
+    }
+  ],
+  "default-out-of-range.py": [
+    {
+      "code": "DEFAULT_OUT_OF_RANGE",
+      "line": 5,
+      "message": "width starts at 200 mm, outside its range of 80 mm to 160 mm. Change the first number or the range"
+    }
+  ],
+  "degrees-given-to-sin.py": [
+    {
+      "code": "UNITS_DO_NOT_FIT",
+      "line": 10,
+      "message": "“rise” gives sin the degrees of lean, and it takes radians. Write sin(lean * PI / 180)"
+    }
+  ],
+  "free-parameter-changes-nothing.py": [
+    {
+      "code": "CANNOT_BE_SOLVED",
+      "line": 10,
+      "message": "Changing bevel does not change “inside” (width - 2 * wall). Name one of: width, wall"
+    }
+  ],
+  "free-parameter-misspelt.py": [
+    {
+      "code": "NO_SUCH_PARAMETER",
+      "line": 9,
+      "message": "“mass” is reached by changing wal, and there is no such parameter. Did you mean wall?"
+    }
+  ],
+  "range-backwards.py": [
+    {
+      "code": "RANGE_BACKWARDS",
+      "line": 5,
+      "message": "The range of width is backwards: [160, 80]. Write [80, 160]"
+    }
+  ],
+  "target-with-nothing-free.py": [
+    {
+      "code": "NOTHING_FREE",
+      "line": 9,
+      "message": "“mass” is a target and needs three things: solve(p.wall, made.mass, grams(200)) – what may change, what is measured, and how much you want"
+    }
+  ],
+  "two-targets-one-parameter.py": [
+    {
+      "code": "TWO_TARGETS_ONE_PARAMETER",
+      "line": 10,
+      "message": "“mass” and “inside” both change wall, so only one can be reached. Give one of them another parameter"
+    }
+  ],
+  "unit-of-a-choice.py": [
+    {
+      "code": "NO_SUCH_UNIT",
+      "line": 5,
+      "message": "There is no unit “bananas”"
+    }
+  ],
+  "unit-round-a-result.py": [
+    {
+      "code": "UNIT_ROUND_A_RESULT",
+      "line": 9,
+      "message": "inch(…) is for a plain number. p.width - 2 * p.wall already has its unit, so leave inch out"
+    }
+  ],
+  "unit-we-do-not-have.py": [
+    {
+      "code": "NO_SUCH_UNIT",
+      "line": 5,
+      "message": "There is no unit “lbs”. 3 lbs is kg(1.361)"
+    }
+  ],
+  "unknown-unit.py": [
+    {
+      "code": "NO_SUCH_UNIT",
+      "line": 5,
+      "message": "There is no unit “millimeters”. Write mm(100)"
+    }
+  ],
+  "wrong-unit-adds-g-to-mm.py": [
+    {
+      "code": "UNITS_DO_NOT_FIT",
+      "line": 9,
+      "message": "“sum” adds mm (width) and g (mass)"
+    }
+  ],
+  "wrong-unit-target-in-mm-measured-in-g.py": [
+    {
+      "code": "UNITS_DO_NOT_FIT",
+      "line": 9,
+      "message": "“mass” wants 200 mm, but mass is in g"
+    }
+  ]
+}

@@ -72,9 +72,11 @@ describe('desktop native kernels', () => {
       { path: `${build123dRoot}/tau-worker/native_materials.py`, sha256: 'b'.repeat(64) },
       { path: `${build123dRoot}/tau-worker/mechanisms.py`, sha256: 'c'.repeat(64) },
       { path: `${build123dRoot}/tau-worker/tau_kernel/analyzer.py`, sha256: '2'.repeat(64) },
+      { path: `${build123dRoot}/tau-worker/tau_kernel/authoring.py`, sha256: '2'.repeat(64) },
       { path: `${build123dRoot}/tau-worker/tau_kernel/glb.py`, sha256: '3'.repeat(64) },
       { path: `${build123dRoot}/tau-worker/tau_kernel/model.py`, sha256: 'd'.repeat(64) },
       { path: `${build123dRoot}/tau-worker/tau_kernel/protocol.py`, sha256: 'e'.repeat(64) },
+      { path: `${build123dRoot}/tau-worker/taucad/params.py`, sha256: 'e'.repeat(64) },
     ]);
     expect(picogkBound).toMatchObject({
       closureRoot: picogkRoot,

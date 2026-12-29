@@ -9,7 +9,7 @@ Say what the numbers of a CAD model are: millimetres or degrees, how far each ma
 ## Why @taucad/params?
 
 - **A number stays a number.** `mm(100, [80, 160])` is `100` when the model runs, in Tau or anywhere else. The unit and the range are read from the source.
-- **One document for every language.** TypeScript, OpenSCAD and KCL models give the same JSON Schema 2020-12, so an app or an agent reads one thing.
+- **One document for every language.** TypeScript, OpenSCAD, KCL and Python models give the same JSON Schema 2020-12, so an app or an agent reads one thing.
 - **Mistakes are said once, in words.** A range written backwards, a mass compared with a length or a misspelt parameter gives one sentence with the line and what to write.
 - **Proved.** The rules for units, limits and order are proved in Lean (`specs/lean/Params.lean`), and the code is checked against the proved model.
 
@@ -80,10 +80,27 @@ inside = width - 10;
 assert(inside > 40, "the bolts fit");
 ```
 
+A Python model imports the same words from `taucad.params`, which Tau's Python kernels have:
+
+```python
+from dataclasses import dataclass
+from taucad.params import mm
+
+
+@dataclass(frozen=True)
+class Params:
+    # Outer width
+    width: float = mm(120, (60, 200), step=1)
+
+
+def facts(p, made):
+    return {"room inside": p.width - 10}
+```
+
 ## Entries
 
 - `@taucad/params`: what a model imports.
-- `@taucad/params/typescript`, `@taucad/params/openscad`: the readers. KCL's is in `@taucad/zoo`, beside KCL's own parser.
+- `@taucad/params/typescript`, `@taucad/params/openscad`: the readers. KCL's is in `@taucad/zoo` and Python's in `@taucad/python-kernel-core`, each beside its language's own parser.
 - `@taucad/params/document`: builds the document from what a reader found.
 - `@taucad/params/facts`: works out a formula's unit, its value, and how far one parameter may go before a rule breaks.
 - `@taucad/params/units`: the units and their names.

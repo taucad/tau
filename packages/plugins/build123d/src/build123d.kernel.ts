@@ -1,5 +1,5 @@
 import { withNativeDeployment } from '@taucad/native-process-core/adopter';
-import { asBuffer, createKernelError, createKernelSuccess, defineKernel } from '@taucad/runtime/kernel';
+import { asBuffer, createKernelError, defineKernel } from '@taucad/runtime/kernel';
 import type { ComputeAnnouncement, KernelIssue, KernelServices } from '@taucad/runtime/kernel';
 import { createExportFile } from '@taucad/runtime/types';
 import { actionDigest, canonicalizeComputeAction, contentDigest } from '@taucad/cache-core';
@@ -12,6 +12,7 @@ import {
   bindPythonKernel,
   createPythonSession,
   createPythonWorkspaceMirror,
+  declarePythonParameters,
   pyprojectPath,
   PythonWorkerError,
 } from '@taucad/python-kernel-core';
@@ -316,7 +317,10 @@ const build123dKernelDefinition = defineKernel({
       if (!analysis.declaration) {
         throw new Error('Build123d analyzer omitted its parameter declaration.');
       }
-      return createKernelSuccess({ parameters: analysis.declaration });
+      return declarePythonParameters(
+        { declaration: analysis.declaration, reading: analysis.reading },
+        { entryPath, identity: { id: 'urn:taucad:build123d:parameters', name: 'Build123dParameters' } },
+      );
     } catch (error) {
       return createKernelError(issuesFrom(error, entryPath));
     }

@@ -7127,6 +7127,12 @@ importers:
       '@taucad/native-process-core':
         specifier: workspace:*
         version: link:../native-process
+      '@taucad/parameters':
+        specifier: workspace:*
+        version: link:../../parameters
+      '@taucad/params':
+        specifier: workspace:*
+        version: link:../../params
     devDependencies:
       '@anthropic-ai/sandbox-runtime':
         specifier: 'catalog:'

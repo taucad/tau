@@ -17,6 +17,7 @@ import { ChevronDown, ChevronRight, SearchX, Trash2 } from 'lucide-react';
 import { createContext, memo, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import type { ReactElement } from 'react';
 import { projectParameterField } from '@taucad/parameters';
+import type { ParameterManifest } from '@taucad/parameters';
 import { Button } from '@taucad/ui/components/button';
 import { ButtonBase } from '@taucad/ui/components/button-base';
 import { ComboBoxResponsive } from '@taucad/ui/components/combobox-responsive';
@@ -42,6 +43,12 @@ import {
   ParameterSection,
   useCanPushParameterPages,
 } from '#parameters/parameter-group-card.jsx';
+import {
+  ParameterFactRow,
+  ParameterRulesContext,
+  useParameterFacts,
+  useParameterRules,
+} from '#parameters/parameter-authoring.jsx';
 import { ParameterLevelInfo } from '#parameters/parameter-level-info.jsx';
 import { drawerGroupCardClass } from '@taucad/ui/components/drawer';
 import { FieldLabelContext, ParametersWidget, useFieldLabel } from '#parameters/parameters-widget.jsx';
@@ -670,6 +677,7 @@ function ObjectFieldTemplate(
   const [isOpen, setIsOpen] = useParameterDisclosure(formContext, fieldPathId.$id);
   const isRoot = fieldPathId.$id === formContext.idPrefix;
   const isPushNesting = useIsPushNesting();
+  const rules = useParameterRules(formContext.parameterManifest, isRoot ? formData : undefined);
 
   // Check if the group should be visible by checking:
   // 1. If the group title itself matches the search term, OR
@@ -704,13 +712,14 @@ function ObjectFieldTemplate(
         formData={formData}
         registry={registry}
         title={prettyTitle}
+        isRoot
       />
     );
     if (formContext.rootPresentation === 'embedded') {
-      return page;
+      return <ParameterRulesContext.Provider value={rules}>{page}</ParameterRulesContext.Provider>;
     }
     return (
-      <div>
+      <ParameterRulesContext.Provider value={rules}>
         {/* Hidden while the page after it shows a field or a section. */}
         <PanelEmptyState
           icon={SearchX}
@@ -718,20 +727,32 @@ function ObjectFieldTemplate(
           className='no-params break-all [&:has(~.properties_[data-slot=parameter-field])]:hidden [&:has(~.properties_[data-slot=parameter-section])]:hidden'
         />
         {page}
-      </div>
+      </ParameterRulesContext.Provider>
     );
   }
 
   if (isRoot) {
+    const { ungrouped, groups } = groupProperties(properties, schema, formContext.parameterManifest);
+    const body = (
+      <>
+        <ParameterPropertyList
+          properties={ungrouped}
+          schema={schema}
+          searchTerm={formContext.searchTerm}
+          title={prettyTitle}
+        />
+        {groups.map((group) => (
+          <AuthoredGroup key={group.title} group={group} schema={schema} formContext={formContext} />
+        ))}
+        {formContext.rootPresentation === 'catalog' ? (
+          <ParameterFactsGroup formContext={formContext} formData={formData} />
+        ) : null}
+      </>
+    );
     if (formContext.rootPresentation === 'embedded') {
       return (
         <div data-slot='embedded-form-root' className='properties empty:hidden'>
-          <ParameterPropertyList
-            properties={properties}
-            schema={schema}
-            searchTerm={formContext.searchTerm}
-            title={prettyTitle}
-          />
+          <ParameterRulesContext.Provider value={rules}>{body}</ParameterRulesContext.Provider>
         </div>
       );
     }
@@ -748,12 +769,7 @@ function ObjectFieldTemplate(
           data-slot='parameter-catalog'
           className='properties m-2 overflow-hidden rounded-md border border-border bg-card p-1 empty:hidden max-md:m-0 max-md:border-0 max-md:bg-transparent max-md:p-0 max-md:pb-4'
         >
-          <ParameterPropertyList
-            properties={properties}
-            schema={schema}
-            searchTerm={formContext.searchTerm}
-            title={prettyTitle}
-          />
+          <ParameterRulesContext.Provider value={rules}>{body}</ParameterRulesContext.Provider>
         </div>
       </div>
     );
@@ -1063,6 +1079,143 @@ const ParameterPropertyList = memo(function ParameterPropertyList({
   );
 });
 
+type ParameterPropertyGroup = Readonly<{ title: string; properties: ParameterProperty[] }>;
+
+/*
+ * A manifest sorts the keys of its objects, so the order the model was written in is left only in `required`, which
+ * names every parameter of a model.
+ */
+const inModelOrder = (properties: ParameterProperty[], { required = [] }: RJSFSchema): ParameterProperty[] =>
+  properties.every(({ name }) => required.includes(name))
+    ? properties.toSorted((a, b) => required.indexOf(a.name) - required.indexOf(b.name))
+    : properties;
+
+/** The root's fields under the headings the model gives them, each where it is first named; the rest stay above. */
+const groupProperties = (
+  written: ParameterProperty[],
+  schema: RJSFSchema,
+  manifest: ParameterManifest,
+): Readonly<{ ungrouped: ParameterProperty[]; groups: readonly ParameterPropertyGroup[] }> => {
+  const properties = inModelOrder(written, schema);
+  const fields = manifest.authoring?.fields;
+  if (fields === undefined) {
+    return { ungrouped: properties, groups: [] };
+  }
+  const ungrouped: ParameterProperty[] = [];
+  const groups = new Map<string, ParameterProperty[]>();
+  for (const property of properties) {
+    const title = fields[toInstancePointer([property.name])]?.group;
+    if (title === undefined) {
+      ungrouped.push(property);
+    } else {
+      groups.set(title, [...(groups.get(title) ?? []), property]);
+    }
+  }
+  return { ungrouped, groups: [...groups].map(([title, members]) => ({ title, properties: members })) };
+};
+
+/** A group in its viewport's shape: a disclosure card, or a labelled section of a phone page. */
+function RootGroup({
+  title,
+  trailing,
+  formContext,
+  children,
+}: {
+  readonly title: string;
+  readonly trailing: React.ReactNode;
+  readonly formContext: RJSFContext;
+  readonly children: React.ReactNode;
+}): React.JSX.Element {
+  const isPushNesting = useIsPushNesting();
+  const [isOpen, setIsOpen] = useParameterDisclosure(formContext, `group:${title}`);
+  const isFiltering = formContext.searchTerm.trim().length > 0;
+  return isPushNesting ? (
+    <ParameterSection title={title} searchTerm={formContext.searchTerm} trailing={trailing}>
+      <rjsfLayoutContext.Provider value={sectionLevelLayout}>{children}</rjsfLayoutContext.Provider>
+    </ParameterSection>
+  ) : (
+    <ParameterGroupCard
+      title={title}
+      searchTerm={formContext.searchTerm}
+      trailing={trailing}
+      isOpen={isOpen || isFiltering}
+      onOpenChange={setIsOpen}
+    >
+      {children}
+    </ParameterGroupCard>
+  );
+}
+
+/** The fields under one heading of the model. A filter keeps the heading while one of them matches. */
+function AuthoredGroup({
+  group: { title, properties },
+  schema,
+  formContext,
+}: {
+  readonly group: ParameterPropertyGroup;
+  readonly schema: RJSFSchema;
+  readonly formContext: RJSFContext;
+}): React.ReactNode {
+  const isPushNesting = useIsPushNesting();
+  const { searchTerm } = formContext;
+  const matching = properties.filter(({ name, hidden }) => {
+    const child = schema.properties?.[name];
+    return !hidden && typeof child === 'object' && isSchemaMatchingSearch(child as RJSFSchema, searchTerm.trim(), name);
+  });
+  if (matching.length === 0) {
+    return null;
+  }
+  return (
+    <RootGroup
+      title={title}
+      formContext={formContext}
+      trailing={
+        isPushNesting ? null : (
+          <span className='shrink-0 text-xs text-muted-foreground tabular-nums'>
+            ({matching.length === properties.length ? '' : `${matching.length}/`}
+            {properties.length})
+          </span>
+        )
+      }
+    >
+      <ParameterPropertyList properties={matching} schema={schema} searchTerm='' title={title} />
+    </RootGroup>
+  );
+}
+
+/** What the model works out from the values above it, and whether its rules are kept. */
+function ParameterFactsGroup({
+  formContext,
+  formData,
+}: {
+  readonly formContext: RJSFContext;
+  readonly formData: unknown;
+}): React.ReactNode {
+  const facts = useParameterFacts(formContext.parameterManifest, formData, formContext.units);
+  const searchTerm = formContext.searchTerm.trim();
+  const matching = facts.filter(({ name }) => name.toLowerCase().includes(searchTerm.toLowerCase()));
+  if (matching.length === 0) {
+    return null;
+  }
+  const broken = facts.filter((fact) => fact.kind === 'rule' && !fact.holds).length;
+  return (
+    <RootGroup
+      title='Worked out'
+      formContext={formContext}
+      trailing={
+        /* Said by the heading too, so a closed group does not hide it. */
+        <span role='status' className='shrink-0 text-xs text-foreground'>
+          {broken === 0 ? null : broken === 1 ? '1 rule broken' : `${broken} rules broken`}
+        </span>
+      }
+    >
+      {matching.map((fact) => (
+        <ParameterFactRow key={fact.name} fact={fact} searchTerm={searchTerm} className={phoneRowClassName} />
+      ))}
+    </RootGroup>
+  );
+}
+
 /**
  * The fields of a phone parameter page (the form's root, or a group's pushed page): each run of plain fields is one
  * unlabelled card and each group is a labelled section, in the schema's order ({@link ParameterPageSections}).
@@ -1074,6 +1227,7 @@ function ParameterPageProperties({
   registry,
   title,
   className,
+  isRoot = false,
 }: {
   readonly properties: ParameterProperty[];
   readonly schema: RJSFSchema;
@@ -1081,20 +1235,26 @@ function ParameterPageProperties({
   readonly registry: ObjectFieldTemplateProps<Record<string, unknown>, RJSFSchema, RJSFContext>['registry'];
   readonly title: string;
   readonly className?: string;
+  /** The page is the form's root: the model's own groups and what it works out are sections of it. */
+  readonly isRoot?: boolean;
 }): React.JSX.Element {
   const { arrayDisclosure } = useRjsfLayoutContext();
   const layout = useMemo<RjsfLayoutContextValue>(
     () => (arrayDisclosure ? { ...pageLevelLayout, arrayDisclosure } : pageLevelLayout),
     [arrayDisclosure],
   );
-  const { searchTerm } = registry.formContext;
+  const { formContext } = registry;
+  const { searchTerm } = formContext;
+  const { ungrouped, groups } = isRoot
+    ? groupProperties(properties, schema, formContext.parameterManifest)
+    : { ungrouped: properties, groups: [] };
   const values = typeof formData === 'object' && formData !== null ? (formData as Record<string, unknown>) : {};
   const runs: Array<{
     key: string;
     isGroup: boolean;
     properties: ParameterProperty[];
   }> = [];
-  for (const property of properties) {
+  for (const property of ungrouped) {
     if (property.hidden) {
       continue;
     }
@@ -1116,15 +1276,36 @@ function ParameterPageProperties({
     <rjsfLayoutContext.Provider value={layout}>
       <ParameterPageSections
         className={className}
-        items={runs.map((run) => ({
-          key: run.key,
-          isGroup: run.isGroup,
-          content: run.isGroup ? (
-            run.properties[0]!.content
-          ) : (
-            <ParameterPropertyList properties={run.properties} schema={schema} searchTerm={searchTerm} title={title} />
-          ),
-        }))}
+        items={[
+          ...runs.map((run) => ({
+            key: run.key,
+            isGroup: run.isGroup,
+            content: run.isGroup ? (
+              run.properties[0]!.content
+            ) : (
+              <ParameterPropertyList
+                properties={run.properties}
+                schema={schema}
+                searchTerm={searchTerm}
+                title={title}
+              />
+            ),
+          })),
+          ...groups.map((group) => ({
+            key: `group:${group.title}`,
+            isGroup: true,
+            content: <AuthoredGroup group={group} schema={schema} formContext={formContext} />,
+          })),
+          ...(isRoot && formContext.rootPresentation === 'catalog'
+            ? [
+                {
+                  key: 'facts',
+                  isGroup: true,
+                  content: <ParameterFactsGroup formContext={formContext} formData={formData} />,
+                },
+              ]
+            : []),
+        ]}
       />
     </rjsfLayoutContext.Provider>
   );

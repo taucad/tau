@@ -13,7 +13,7 @@ export {
   resolveParameterBindingPointer,
 } from '#manifest.js';
 export { projectJsonSchemaToParameterDeclaration } from '#json-schema-adapter.js';
-export { projectParameterField } from '#projection.js';
+export { projectParameterFacts, projectParameterField } from '#projection.js';
 export {
   parameterRecordInputValues,
   resolveEffectiveParameterBinding,
@@ -23,7 +23,7 @@ export {
 } from '#values.js';
 export { readParameterRecord, requireParameterRecord, sameRecordBytes, serializeParameterRecord } from '#record.js';
 export type { JsonSchemaParameterDeclarationInput } from '#json-schema-adapter.js';
-export type { ParameterFieldDisplay, ParameterFieldProjection } from '#projection.js';
+export type { ParameterFieldDisplay, ParameterFactProjection, ParameterFieldProjection } from '#projection.js';
 export type { ParameterRecordRead } from '#record.js';
 export type {
   CompileParameterManifestInput,

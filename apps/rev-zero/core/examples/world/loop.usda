@@ -1,0 +1,107 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+# Four bars in a square with hinges at the corners. The one at the bottom is fixed, so the others lean over together and
+# the top one stays level. The last hinge closes the loop. A spring in the first one leans them over.
+
+def Xform "World"
+{
+    def Material "Steel" (
+        prepend apiSchemas = ["PhysicsMaterialAPI"]
+    )
+    {
+        float physics:density = 0.00000785
+        float physics:dynamicFriction = 0.4
+        float physics:restitution = 0.5
+    }
+
+    def Cube "Ground" (
+        prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"]
+    )
+    {
+        uniform token purpose = "guide"
+        rel material:binding = </World/Steel>
+        double size = 1
+        double3 xformOp:translate = (0, 0, 0)
+        float3 xformOp:scale = (100, 10, 10)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "Left" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsCollisionAPI", "MaterialBindingAPI"]
+    )
+    {
+        uniform token purpose = "guide"
+        rel material:binding = </World/Steel>
+        double size = 1
+        double3 xformOp:translate = (-50, 0, 50)
+        float3 xformOp:scale = (10, 10, 100)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "Top" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsCollisionAPI", "MaterialBindingAPI"]
+    )
+    {
+        uniform token purpose = "guide"
+        rel material:binding = </World/Steel>
+        double size = 1
+        double3 xformOp:translate = (0, 0, 100)
+        float3 xformOp:scale = (100, 10, 10)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "Right" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsCollisionAPI", "MaterialBindingAPI"]
+    )
+    {
+        uniform token purpose = "guide"
+        rel material:binding = </World/Steel>
+        double size = 1
+        double3 xformOp:translate = (50, 0, 50)
+        float3 xformOp:scale = (10, 10, 100)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def PhysicsRevoluteJoint "A"
+    {
+        rel physics:body0 = </World/Ground>
+        rel physics:body1 = </World/Left>
+        uniform token physics:axis = "Y"
+        point3f physics:localPos1 = (0, 0, -0.5)
+        float physics:lowerLimit = -60
+        float physics:upperLimit = 60
+        float drive:angular:physics:stiffness = 100000
+        float drive:angular:physics:damping = 5000
+        float drive:angular:physics:targetPosition = 30
+    }
+
+    def PhysicsRevoluteJoint "B"
+    {
+        rel physics:body0 = </World/Left>
+        rel physics:body1 = </World/Top>
+        uniform token physics:axis = "Y"
+        point3f physics:localPos1 = (-0.5, 0, 0)
+    }
+
+    def PhysicsRevoluteJoint "C"
+    {
+        rel physics:body0 = </World/Top>
+        rel physics:body1 = </World/Right>
+        uniform token physics:axis = "Y"
+        point3f physics:localPos1 = (0, 0, 0.5)
+    }
+
+    def PhysicsRevoluteJoint "D"
+    {
+        rel physics:body0 = </World/Ground>
+        rel physics:body1 = </World/Right>
+        uniform token physics:axis = "Y"
+        point3f physics:localPos1 = (0, 0, -0.5)
+        uniform bool physics:excludeFromArticulation = 1
+    }
+}

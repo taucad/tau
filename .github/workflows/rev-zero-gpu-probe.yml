@@ -4,7 +4,7 @@ name: Rev0 GPU probe
 on:
   push:
     branches: [claude/project-thread-1x78gf]
-    paths: [apps/rev-zero/gpu-probe/**, .github/workflows/rev-zero-gpu-probe.yml]
+    paths: [apps/rev-zero/gpu-probe/**, apps/rev-zero/App/Analysis/Metal/**, .github/workflows/rev-zero-gpu-probe.yml]
 
 concurrency:
   group: rev-zero-gpu-probe
@@ -34,7 +34,8 @@ jobs:
           { cat $m/Field.h; grep -hv '#include "Field.h"' $m/Field.metal $m/FlowSpeed.metal; } | grep -v '#pragma once' > all.metal
           xcrun swiftc -O -swift-version 6 -target arm64-apple-macos26.0 main.swift $m/FieldRunner.swift $m/FlowSpeed.swift -o host
           cargo build --release
-      - name: Measure
-        run: |
-          target/release/gpu-check ./host all.metal
-          ./host all.metal flow
+      - name: Measure the solver
+        run: target/release/gpu-check ./host all.metal
+      - name: Measure the flow
+        if: always()
+        run: ./host all.metal flow

@@ -12,6 +12,7 @@
 //! An answer is an estimate. How far it is from the truth on this grid is for a check to say that trusts neither
 //! this crate nor a runner.
 
+mod bars;
 pub mod cube;
 mod grid;
 mod levels;
@@ -22,6 +23,7 @@ pub mod rules;
 mod runner;
 mod solve;
 
+pub use bars::{Bar, Bars, Laid, bars};
 pub use grid::{Fill, Grid, Mesh, SLIVER, Share, fill, join, spread};
 pub use lighter::{Light, Lighter, lighter};
 pub use problem::{Case, Film, Held, Load, Physics, Problem, Values, Warmth, grows, warmth, within};

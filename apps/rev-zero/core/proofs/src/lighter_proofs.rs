@@ -43,3 +43,12 @@ fn a_search_ends() {
     assert!(over || round < most);
     assert!(!over || round >= most || (full && settled));
 }
+
+/// A bar never turns inside out or runs away: whatever the sums say, even no number, it changes by a fifth at most, and a
+/// better one never gets less than a worse one.
+#[kani::proof]
+fn a_bar_changes_a_little_at_a_time() {
+    let (best, other): (f64, f64) = (kani::any(), kani::any());
+    assert!((0.8..=1.2).contains(&rules::growth(best)));
+    assert!(!(best >= other) || rules::growth(best) >= rules::growth(other));
+}

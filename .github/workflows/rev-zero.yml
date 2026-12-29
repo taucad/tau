@@ -161,6 +161,10 @@ jobs:
       - name: Compare lighter shapes with known answers
         working-directory: apps/rev-zero/core
         run: cargo run --locked --release -p rev-zero-analysis --example lighter
+      # A block becomes a model of bars. The surface that the app draws has to carry the load as well as it was sized to.
+      - name: Check a lighter part as a finished model
+        working-directory: apps/rev-zero/core
+        run: cargo run --release --example shaping
       - name: Refuse the broken ones
         working-directory: apps/rev-zero/core
         run: cargo run --release --example features -- --refused ../content/features/refused.jsonl

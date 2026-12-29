@@ -11,9 +11,9 @@ use rayon::prelude::*;
 use crate::{Answer, Grid, Held, Load, Prepared, Problem, Refusal, Runner, Stop, Values, cube, lighter_rules as rules};
 
 /// What an empty cube still carries. With nothing at all, what hangs in the air would have no place to be.
-const AIR: f64 = 1e-6;
+pub(crate) const AIR: f64 = 1e-6;
 /// What part of the load a round may leave unanswered. The next one goes on from there.
-const ROUGH: f64 = 1e-2;
+pub(crate) const ROUGH: f64 = 1e-2;
 /// The same for the last one, whose numbers are shown.
 const FINE: f64 = 1e-6;
 
@@ -86,36 +86,19 @@ pub fn lighter(problem: &Problem, cases: &[Vec<Load>], ask: &Lighter, runner: &d
     let even = if free > 0.0 { (budget - fixed) / free } else { 1.0 };
     let mut stays: Vec<f64> = (0..many).map(|i| if kept(i) { 1.0 } else { even }).collect();
 
-    let matrices: Vec<Vec<f64>> = problem
-        .material
-        .iter()
-        .map(|m| match m {
-            Values::Solid(stiffness) => cube::solid(stiffness),
-            Values::Flux(conductivity) => cube::flux(conductivity),
-        })
-        .collect();
+    let matrices = matrices(problem);
     let near = Near::new(&problem.grid, &problem.fill.cubes, ask.radius);
     let mut answers: Vec<Option<Answer>> = vec![None; cases.len()];
     let (mut steps, mut least, mut round) = (0, 0.0f64, 0);
-    let mut solve = |stays: &[f64], dear: f64, good: f64, answers: &mut Vec<Option<Answer>>| -> Result<(Vec<f64>, f64), Refusal> {
-        now.fill.full.par_iter_mut().zip(&whole).zip(stays).for_each(|((f, w), s)| *f = (w * strength(*s, dear)) as f32);
-        let (prepared, plan) = Prepared::new(&now)?;
-        let mut ready = runner.ready(plan)?;
-        let (mut each, mut work) = (vec![0.0; many], 0.0);
-        for (case, answer) in cases.iter().zip(answers) {
-            let load = Problem { loads: case.clone(), ..blank(&now) }.loads_on(prepared.nodes())?;
-            let found = prepared.solve(load.clone(), answer.as_ref(), good, ready.as_mut(), stop)?;
-            steps += found.steps;
-            work += found.field.iter().zip(&load).map(|(u, l)| u * l).sum::<f64>();
-            energies(problem, &matrices, &found, &mut each);
-            *answer = Some(found);
-        }
-        Ok((each, work))
+    let mut solve = |stays: &[f64], dear: f64, good: f64, answers: &mut [Option<Answer>]| -> Result<Round, Refusal> {
+        let round = work_in_cubes(problem, &mut now, cases, &matrices, answers, good, runner, stop, |i| whole[i] * strength(stays[i], dear))?;
+        steps += round.steps;
+        Ok(round)
     };
-    let (_, before) = solve(&vec![1.0; many], 1.0, FINE, &mut answers)?;
+    let before = solve(&vec![1.0; many], 1.0, FINE, &mut answers)?.work;
     let work = loop {
         let dear = ask.dear[(round as usize).min(ask.dear.len() - 1)];
-        let (each, work) = solve(&stays, dear, ROUGH, &mut answers)?;
+        let Round { each, work, .. } = solve(&stays, dear, ROUGH, &mut answers)?;
         least = least.max(bound(&each, &whole, &ask.keep, budget, work));
         round += 1;
         let is_last = round as usize >= ask.dear.len();
@@ -127,10 +110,54 @@ pub fn lighter(problem: &Problem, cases: &[Vec<Load>], ask: &Lighter, runner: &d
         let moved = next.par_iter().zip(&stays).map(|(a, b)| (a - b).abs()).reduce(|| 0.0, f64::max);
         stays = next;
         if rules::is_over(round, ask.rounds, is_last, moved <= ask.settled) {
-            break solve(&stays, dear, FINE, &mut answers)?.1;
+            break solve(&stays, dear, FINE, &mut answers)?.work;
         }
     };
     Ok(Light { stays, before, work, least: least.min(work), rounds: round, steps })
+}
+
+/// The matrix of a full cube of each material.
+pub(crate) fn matrices(problem: &Problem) -> Vec<Vec<f64>> {
+    let each = |m: &Values| match m {
+        Values::Solid(stiffness) => cube::solid(stiffness),
+        Values::Flux(conductivity) => cube::flux(conductivity),
+    };
+    problem.material.iter().map(each).collect()
+}
+
+pub(crate) struct Round {
+    /// The work done in each cube, had it all its material.
+    pub each: Vec<f64>,
+    pub work: f64,
+    pub steps: u32,
+}
+
+/// Solves for each case with the cubes as full as `full` says, going on from the answers of the round before.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn work_in_cubes(
+    problem: &Problem,
+    now: &mut Problem,
+    cases: &[Vec<Load>],
+    matrices: &[Vec<f64>],
+    answers: &mut [Option<Answer>],
+    good: f64,
+    runner: &dyn Runner,
+    stop: &Stop,
+    full: impl Fn(usize) -> f64 + Sync,
+) -> Result<Round, Refusal> {
+    now.fill.full.par_iter_mut().enumerate().for_each(|(i, f)| *f = full(i) as f32);
+    let (prepared, plan) = Prepared::new(now)?;
+    let mut ready = runner.ready(plan)?;
+    let mut round = Round { each: vec![0.0; problem.fill.cubes.len()], work: 0.0, steps: 0 };
+    for (case, answer) in cases.iter().zip(answers) {
+        let load = Problem { loads: case.clone(), ..blank(now) }.loads_on(prepared.nodes())?;
+        let found = prepared.solve(load.clone(), answer.as_ref(), good, ready.as_mut(), stop)?;
+        round.steps += found.steps;
+        round.work += found.field.iter().zip(&load).map(|(u, l)| u * l).sum::<f64>();
+        energies(problem, matrices, &found, &mut round.each);
+        *answer = Some(found);
+    }
+    Ok(round)
 }
 
 fn blank(of: &Problem) -> Problem {

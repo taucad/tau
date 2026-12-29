@@ -26,3 +26,14 @@ pub fn next_share(now: f64, best: f64, keeps: bool) -> f64 {
 pub fn is_over(round: u32, most: u32, is_full_charge: bool, is_settled: bool) -> bool {
     round >= most || (is_full_charge && is_settled)
 }
+
+/// By how many times a bar gets thicker in a round: near what would be best, but from a fifth less to a fifth more.
+pub fn growth(best: f64) -> f64 {
+    if best >= 1.2 {
+        1.2
+    } else if best > 0.8 {
+        best
+    } else {
+        0.8
+    }
+}

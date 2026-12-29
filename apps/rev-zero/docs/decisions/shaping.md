@@ -1,6 +1,6 @@
 # Decisions: lighter and better shapes
 
-Which material in a part carries the load, and which could go. The charter is `research/rev0-analyses-charter.md` in Tau Brain, rows B1 to B5. `cargo run --release -p rev-zero-analysis --example lighter`, in `core`, compares it with a published beam.
+Which material in a part carries the load, and which could go. The charter is `research/rev0-analyses-charter.md` in Tau Brain, rows B1 to B5. `cargo run --release -p rev-zero-analysis --example lighter`, in `core`, compares it with a published beam. `cargo run --release --example shaping` checks a finished model.
 
 ## D400: Material moves to where the most work is done
 
@@ -29,11 +29,30 @@ The search may end in a shape that is good and not the best. So it also gives `l
 
 It is a floor, and not always near: it allows shares in between, which a real shape cannot have. For the beam it is 0.3% below what can be reached with shares in between, and 25% below the final shape. So the app may say "no shape of this weight can be more than so many times stiffer". It may not say "this is the best".
 
+## D402: A lighter part comes back as bars between points, in a model with sliders
+
+A cloud of shares can be looked at and not changed. So `bars` (`core/analysis/src/bars.rs`) lays round bars where the material was left, and the engine sizes them and moves their ends: a bar whose surface does more work for its weight gets thicker, and one that does little is taken out. `bars_model` (`core/src/shaping.rs`) writes them as a `.field` file, one line for each point and each bar, with a slider for the thickness and one for how softly they grow together. A person moves the sliders, and the assistant can take out a bar or move a point.
+
+- **The finished model is what counts.** `cargo run --release --example shaping` builds it as the app does, and asks the engine about that surface on a grid twice as fine as the one it was found on.
+- **A part that is the same on both sides stays so**, with the same bars left and right.
+- **It gives a frame of bars, not plates.** Where a thin sheet would be best, bars are a detour. How much that costs is seen beside the number of D401.
+- **Bars stay in the box round the part, not inside a part of another shape.** Holes and rounded outsides have to be cut by whoever goes on with the model.
+
+An arm of 48 x 24 x 16 mm, pushed down and sideways, asked to keep 15% of its material:
+
+| What                                               | Gives way, against the whole block |
+| -------------------------------------------------- | ---------------------------------- |
+| No shape of this weight can do better than         | 4.0 times                          |
+| The finished model, 34 bars and 14.5% of the block | 8.2 times                          |
+| A plain bar of that weight, by the formula         | 48 times                           |
+
+Rejected: a smooth surface round the cloud. It follows the sheets better, and nobody could change it but by starting again.
+
 ## What is proved, and what is compared
 
-| What                                                                                                                                                  | How                                                                                                                        |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| A cube never has less than nothing or more than it holds, moves a little at a time, keeps what it must; a higher price never buys more; a search ends | Kani, `core/proofs/src/lighter_proofs.rs`, on the source that ships                                                        |
-| No shape of the weight beats `least`                                                                                                                  | Lean, `specs/analysis/Lighter.lean`, for exact numbers. The code sums in double precision and is not rounded safely yet    |
-| The code gives that formula                                                                                                                           | Not proved. `examples/lighter.rs` tries every way to leave out half of twelve cubes, and none that holds together beats it |
-| How stiff the result is                                                                                                                               | Compared with the published program, within 2%                                                                             |
+| What                                                                                                                                                                                | How                                                                                                                        |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| A cube never has less than nothing or more than it holds, moves a little at a time, keeps what it must; a higher price never buys more; a search ends; a bar never turns inside out | Kani, `core/proofs/src/lighter_proofs.rs`, on the source that ships                                                        |
+| No shape of the weight beats `least`                                                                                                                                                | Lean, `specs/analysis/Lighter.lean`, for exact numbers. The code sums in double precision and is not rounded safely yet    |
+| The code gives that formula                                                                                                                                                         | Not proved. `examples/lighter.rs` tries every way to leave out half of twelve cubes, and none that holds together beats it |
+| How stiff the result is                                                                                                                                                             | Compared with the published program, within 2%                                                                             |

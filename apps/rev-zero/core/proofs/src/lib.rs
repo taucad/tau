@@ -82,6 +82,7 @@ mod sign_in;
 mod spacing;
 mod spin;
 mod storage;
+mod study;
 mod style;
 mod table;
 mod talk;

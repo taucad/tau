@@ -15,6 +15,13 @@
 
 #[path = "../../analysis/src/rules.rs"]
 mod analysis;
+#[path = "../../analysis/src/flow"]
+mod flow {
+    pub mod exchange;
+    pub mod plan;
+    pub mod rules;
+    pub mod water;
+}
 #[path = "../../src/cubes.rs"]
 mod cubes;
 #[path = "../../src/electric/rules.rs"]
@@ -41,6 +48,7 @@ mod adjust;
 #[cfg(feature = "agents")]
 mod agents;
 mod analysis_proofs;
+mod flow_proofs;
 mod away;
 mod beat;
 mod behind;

@@ -1,0 +1,60 @@
+#usda 1.0
+(
+    defaultPrim = "Coin"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Coin" (
+    kind = "component"
+    prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI"]
+)
+{
+    # Weighed as a whole, in kilograms.
+    float physics:mass = 0.0085
+
+    def Material "CopperNickel"
+    {
+        custom string tau:material:id = "cupronickel"
+        token outputs:surface.connect = </Coin/CopperNickel/Surface.outputs:surface>
+
+        def Shader "Surface"
+        {
+            uniform token info:id = "UsdPreviewSurface"
+            color3f inputs:diffuseColor = (0.6, 0.6, 0.6)
+            float inputs:metallic = 1
+            float inputs:roughness = 0.35
+            token outputs:surface
+        }
+    }
+
+    def Material "NickelBrass"
+    {
+        token outputs:surface.connect = </Coin/NickelBrass/Surface.outputs:surface>
+
+        def Shader "Surface"
+        {
+            uniform token info:id = "UsdPreviewSurface"
+            color3f inputs:diffuseColor = (0.68, 0.5, 0.2)
+            float inputs:metallic = 1
+            float inputs:roughness = 0.35
+            token outputs:surface
+        }
+    }
+
+    def Xform "Ring" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+        prepend payload = @./euro-2-ring.scad@
+    )
+    {
+        rel material:binding = </Coin/CopperNickel>
+    }
+
+    def Xform "Core" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+        prepend payload = @./euro-2-core.scad@
+    )
+    {
+        rel material:binding = </Coin/NickelBrass>
+    }
+}

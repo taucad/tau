@@ -1,0 +1,159 @@
+#usda 1.0
+(
+    defaultPrim = "BreakawayClip"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+# The clip of a neck strap, which lets go before it can hurt anybody. Its two halves hold together up to 25 N. It hangs
+# on a stand, and a cord pulls at the keys below.
+
+def Xform "BreakawayClip" (
+    kind = "assembly"
+)
+{
+    def Scope "Looks"
+    {
+        def Material "Steel" (
+            prepend references = @./surfaces/materials.usda@</Materials/Steel>
+        )
+        {
+            custom string tau:material:id = "steel-s235"
+        }
+
+        def Material "Brass" (
+            prepend references = @./surfaces/materials.usda@</Materials/Brass>
+        )
+        {
+            custom string tau:material:id = "brass-c360"
+        }
+
+        def Material "Walnut" (
+            prepend references = @./surfaces/materials.usda@</Materials/Walnut>
+        )
+        {
+            custom string tau:material:id = "walnut"
+        }
+
+        def Material "Clip"
+        {
+            custom string tau:material:id = "abs"
+            token outputs:surface.connect = <Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.02, 0.16, 0.42)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.45
+                token outputs:surface
+            }
+        }
+    }
+
+    def Xform "Stand"
+    {
+        # These stay where they are.
+        def Xform "Board" (
+            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+            prepend payload = @./board.scad@
+        )
+        {
+            rel material:binding = </BreakawayClip/Looks/Walnut>
+        }
+
+        def Xform "Post" (
+            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+            prepend payload = @./post.scad@
+        )
+        {
+            rel material:binding = </BreakawayClip/Looks/Steel>
+        }
+
+        def Xform "Upper_half" (
+            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+            prepend payload = @./upper.scad@
+        )
+        {
+            rel material:binding = </BreakawayClip/Looks/Clip>
+            double3 xformOp:translate = (0, 0, 160)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+    }
+
+    def Xform "Keys" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI"]
+    )
+    {
+        double3 xformOp:translate = (0, 0, 160)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        def Xform "Lower_half" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+            prepend payload = @./lower.scad@
+        )
+        {
+            rel material:binding = </BreakawayClip/Looks/Clip>
+        }
+
+        def Xform "Ring" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+            prepend payload = @./ring.scad@
+        )
+        {
+            rel material:binding = </BreakawayClip/Looks/Steel>
+            double3 xformOp:translate = (0, 0, -33)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+
+        def Xform "Key" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+            prepend payload = @./key.scad@
+        )
+        {
+            rel material:binding = </BreakawayClip/Looks/Brass>
+            double3 xformOp:translate = (0, 0, -53)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+
+        def Xform "Cord_eye" (
+            prepend apiSchemas = ["MjcSiteAPI"]
+        )
+        {
+            double3 xformOp:translate = (0, 0, -103)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+    }
+
+    def Xform "Cord_end" (
+        prepend apiSchemas = ["MjcSiteAPI"]
+    )
+    {
+        double3 xformOp:translate = (0, 0, 10)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def MjcTendon "Cord"
+    {
+        uniform token mjc:type = "spatial"
+        rel mjc:path = [</BreakawayClip/Keys/Cord_eye>, </BreakawayClip/Cord_end>]
+        float tau:tendon:area = 1.5
+    }
+
+    def PhysicsFixedJoint "Clip"
+    {
+        rel physics:body0 = </BreakawayClip/Stand/Upper_half>
+        rel physics:body1 = </BreakawayClip/Keys>
+        # 25 N, in the units of the file.
+        float physics:breakForce = 25000
+    }
+
+    # Newtons in the cord.
+    def MjcActuator "Pull"
+    {
+        rel mjc:target = </BreakawayClip/Cord>
+        uniform double mjc:ctrlRange:min = 0
+        uniform double mjc:ctrlRange:max = 40
+        uniform double[] mjc:gear = [-1, 0, 0, 0, 0, 0]
+    }
+}

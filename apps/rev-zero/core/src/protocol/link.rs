@@ -1,8 +1,9 @@
 //! A link to one exact version of a project: which text is one, and what of that version may be opened.
 //!
-//! The link is `/s/git~github-<repository>.<version>[.<folder>]`, as Tau writes it on the web. The version is Git's own
-//! hash of it, so whatever arrives is compared with the link itself, and the place it names is only where to ask. Each
-//! version has one spelling. The folder is in base64url, and is missing for the repository's own.
+//! The link is `/s/git~<place>-<repository>.<version>[.<folder>]`, as Tau writes it on the web. The version is a hash of
+//! it: Git's own name for it on GitHub, and in Tau the SHA-256 name that Git defines for the same content. So whatever
+//! arrives is compared with the link itself, and the place it names is only where to ask. Each version has one spelling.
+//! The folder is in base64url, and is missing for the repository's own.
 
 /// The most bytes a folder's path may have, and the most names in it. Tau's limits on the web are the same.
 pub const FOLDER_BYTES: usize = 1024;
@@ -11,9 +12,25 @@ pub const FOLDER_DEPTH: usize = 32;
 pub const LINK_FILES: u32 = 200;
 pub const LINK_FOLDERS: u32 = 800;
 
+/// Who keeps the version.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LinkHost {
+    GitHub,
+    Tau,
+}
+
+/// How many digits the name of a version has.
+pub const fn version_digits(host: LinkHost) -> usize {
+    match host {
+        LinkHost::GitHub => 40,
+        LinkHost::Tau => 64,
+    }
+}
+
 /// The parts of a link, as it spells them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LinkParts<'a> {
+    /// GitHub's number for it, or Tau's id of the project.
     pub repository: &'a [u8],
     /// In hexadecimal digits.
     pub version: &'a [u8],
@@ -21,17 +38,19 @@ pub struct LinkParts<'a> {
     pub folder: &'a [u8],
 }
 
-/// How many digits the name of a version on GitHub has.
-pub const GITHUB_DIGITS: usize = 40;
-
-/// Take what stands after `github-` apart. `None` when it does not name a version, whose name has `digits` digits.
-pub fn link_parts(text: &[u8], digits: usize) -> Option<LinkParts<'_>> {
+/// Take what stands after `github-` or `tau-` apart. `None` when it does not name a version, whose name has `digits`
+/// digits.
+pub fn link_parts(text: &[u8], host: LinkHost, digits: usize) -> Option<LinkParts<'_>> {
     let mut dot = 0;
-    while dot < text.len() && text[dot].is_ascii_digit() {
+    while dot < text.len() && text[dot] != b'.' && dot <= PROJECT_BYTES {
         dot += 1;
     }
+    let is_there = match host {
+        LinkHost::GitHub => is_repository(&text[..dot]),
+        LinkHost::Tau => is_project(&text[..dot]),
+    };
     let end = dot + 1 + digits;
-    if !is_repository(&text[..dot]) || text.len() < end || text[dot] != b'.' {
+    if !is_there || text.len() < end || text[dot] != b'.' {
         return None;
     }
     let version = &text[dot + 1..end];
@@ -47,8 +66,18 @@ pub fn link_parts(text: &[u8], digits: usize) -> Option<LinkParts<'_>> {
     Some(LinkParts { repository: &text[..dot], version, folder })
 }
 
-/// Whether digits are a number as GitHub gives one to each repository, no larger than the web can hold exactly.
+/// How long Tau's id of a project is: `proj_` and 21 letters or digits.
+pub const PROJECT_BYTES: usize = 26;
+
+fn is_project(id: &[u8]) -> bool {
+    id.len() == PROJECT_BYTES && id.starts_with(b"proj_") && id[5..].iter().all(u8::is_ascii_alphanumeric)
+}
+
+/// Whether it is a number as GitHub gives one to each repository, no larger than the web can hold exactly.
 fn is_repository(digits: &[u8]) -> bool {
+    if !digits.iter().all(u8::is_ascii_digit) {
+        return false;
+    }
     const LARGEST: &[u8; 16] = b"9007199254740991";
     match digits.len() {
         0 => false,
@@ -175,4 +204,36 @@ pub fn link_step(walk: LinkWalk, entry: LinkEntry, path: &[u8], is_private: bool
         LinkEntry::Folder if walk.folders < LINK_FOLDERS => LinkStep::Take(LinkWalk { folders: walk.folders + 1, ..walk }),
         _ => LinkStep::Refuse(LinkRefusal::TooMany),
     }
+}
+
+/// Where the next object ends in what Tau answers, and where its content starts and what kind it is. Objects come one
+/// after another, each in the form Git hashes: `<kind> <length>`, a zero byte and the content. `None` when there is no
+/// whole object, or its length is not spelt as Git spells it.
+pub fn framed(bytes: &[u8]) -> Option<(FramedKind, usize, usize)> {
+    let (kind, mut at) = match bytes {
+        [b'c', b'o', b'm', b'm', b'i', b't', b' ', ..] => (FramedKind::Commit, 7),
+        [b't', b'r', b'e', b'e', b' ', ..] => (FramedKind::Tree, 5),
+        [b'b', b'l', b'o', b'b', b' ', ..] => (FramedKind::Blob, 5),
+        _ => return None,
+    };
+    let first = at;
+    let mut length = 0usize;
+    // Nine digits are more than anything that is opened, and never too many for a number.
+    while at < bytes.len() && at < first + 9 && bytes[at].is_ascii_digit() {
+        length = length * 10 + usize::from(bytes[at] - b'0');
+        at += 1;
+    }
+    if at == first || at >= bytes.len() || bytes[at] != 0 || bytes[first] == b'0' && at > first + 1 {
+        return None;
+    }
+    let start = at + 1;
+    if length > bytes.len() - start { None } else { Some((kind, start, start + length)) }
+}
+
+/// The kinds of object that a version in a link consists of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FramedKind {
+    Commit,
+    Tree,
+    Blob,
 }

@@ -231,20 +231,21 @@ jobs:
   # implicit `success()`, which is false when any job up the `needs` chain was
   # skipped. Keep `needs.plan.result` before `fromJSON`: a `plan` that failed before
   # its output step leaves `deploy-apps` empty and `fromJSON('')` errors.
-  # The API waits for the storage deploy when that runs (DC1, FR12): tau-storage
-  # verifies the grants the API signs, and a key or contract change deploys the
-  # verifier first. A skipped storage deploy (nothing of it changed) does not hold
-  # the API back; a failed one does.
+  # The API waits for the deploys of both Git servers when they run (DC1, FR12): the
+  # server verifies the grants the API signs, and a key or contract change deploys the
+  # verifier first. A skipped deploy (nothing of it changed) does not hold the API
+  # back; a failed one does.
   deploy-api-staging:
     name: Deploy API (Staging)
-    needs: [plan, ci, build-fly-images-staging, deploy-storage-staging]
+    needs: [plan, ci, build-fly-images-staging, deploy-storage-staging, deploy-git-server-staging]
     if: >-
       !cancelled() && needs.plan.result == 'success' && contains(fromJSON(needs.plan.outputs.deploy-apps), 'api') &&
       needs.build-fly-images-staging.result == 'success' &&
       needs.ci.outputs.workspace == 'success' && needs.ci.outputs.affected == 'success' &&
       (needs.ci.outputs.api == 'success' || needs.ci.outputs.api == 'not-affected' || needs.ci.outputs.api == 'reused') &&
       (needs.ci.outputs.billing-e2e == 'success' || needs.ci.outputs.billing-e2e == 'not-affected' || needs.ci.outputs.billing-e2e == 'reused') &&
-      (needs.deploy-storage-staging.result == 'success' || needs.deploy-storage-staging.result == 'skipped')
+      (needs.deploy-storage-staging.result == 'success' || needs.deploy-storage-staging.result == 'skipped') &&
+      (needs.deploy-git-server-staging.result == 'success' || needs.deploy-git-server-staging.result == 'skipped')
     # `actions: read` lets the deploy see whether a newer run already deployed.
     permissions:
       contents: read
@@ -308,9 +309,8 @@ jobs:
   # The Rust Git server (`tau-git-staging`, Tau Brain
   # research/rev0-git-persistence-charter.md W8): the `git-server` project, listed by the
   # plan once it carries the `deploy:staging` tag. It has its own Dockerfile, so this job
-  # builds it rather than `fly-images.yml`. No deploy waits for it: `tau-api` sends it
-  # nothing until repositories move (W9), which then puts it before the API deploy as
-  # `deploy-storage-staging` is.
+  # builds it rather than `fly-images.yml`. `tau-api` sends it every Git request
+  # (`TAU_STORAGE_URL`), so it runs before the API deploy, as `deploy-storage-staging` does.
   # `needs.plan.result` stays before `fromJSON`; see `deploy-api-staging`.
   deploy-git-server-staging:
     name: Deploy git-server (Staging)

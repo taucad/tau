@@ -34,7 +34,7 @@ import {
 import { Skeleton } from '@taucad/ui/components/skeleton';
 import { cn } from '@taucad/ui/utils/cn';
 import { generatedSetupPaths } from '@taucad/revisions';
-import type { GithubRepositoryId, RevisionDiffEntry } from '@taucad/revisions';
+import type { RevisionDiffEntry } from '@taucad/revisions';
 import type { RevisionComparisonNotice } from '@taucad/revisions/algorithms';
 import { toast } from '@taucad/ui/components/sonner';
 import { copyText } from '@taucad/ui/utils/clipboard';
@@ -57,6 +57,7 @@ import {
 import { resolveHighlightLanguageForPath } from '@taucad/editor-ui/lib/code-language-resolution';
 import { useFeature } from '#flags/use-feature.js';
 import { useProject } from '#hooks/use-project.js';
+import type { GitVersionPlace } from '#lib/git-version-link.js';
 import { useRevisionChanges, useRevisionChangesSince, useRevisionFileComparison } from '#hooks/use-revisions.js';
 import type { RevisionCard } from '@taucad/revisions-ui/hooks/use-revisions';
 import { useProjectRole, useRevisionCommands, useRevisionStatus } from '#hooks/use-revision-status.js';
@@ -482,13 +483,13 @@ function RevisionDiagnostics({ revision }: { readonly revision: RevisionCard }):
 export const nextVersionNumber = (revisions: readonly RevisionCard[]): number =>
   Math.max(1, ...revisions.flatMap((revision) => (revision.versions ?? []).map((version) => version.number))) + 1;
 
-const copyVersionLink = async (repositoryId: GithubRepositoryId, revisionId: RevisionId): Promise<void> => {
+const copyVersionLink = async (place: GitVersionPlace, revisionId: RevisionId): Promise<void> => {
   const link = async (): Promise<string> => {
     const { createGitVersionLink } = await loadCode(async () => {
       const { createGitVersionLink } = await import('#lib/git-version-link.js');
       return { createGitVersionLink };
     });
-    return createGitVersionLink(repositoryId, revisionId);
+    return createGitVersionLink(place, revisionId);
   };
   try {
     const { text, isCopied } = await copyText(link());
@@ -505,10 +506,26 @@ const copyVersionLink = async (repositoryId: GithubRepositoryId, revisionId: Rev
 };
 
 /**
+ * Where a link to a version of this project would lead, or `undefined` where there is nothing to link to: a project
+ * on this device alone, or one in Tau while those links are off.
+ */
+const useVersionPlace = (): GitVersionPlace | undefined => {
+  const { cloudProjectId } = useProject();
+  const isTauLinked = useFeature('tauVersionLinks');
+  const remote = useRevisionStatus()?.remote;
+  if (remote?.repositoryId !== undefined) {
+    return { host: 'github', repositoryId: Number(remote.repositoryId) };
+  }
+  return isTauLinked && remote?.kind === 'tau' && remote.phase === 'connected' && cloudProjectId !== undefined
+    ? { host: 'tau', projectId: cloudProjectId }
+    : undefined;
+};
+
+/**
  * An entry's More, one menu on its History row and in the chat marker:
  * Create version… (Rename version… on a version) and New branch from
  * here…, each opening the one naming form under this menu's button, and
- * Copy link to this version on a project kept on GitHub. There is
+ * Copy link to this version on a project kept on GitHub or in Tau. There is
  * no way to remove a version (Q13) and no Publish: Share owns publishing.
  *
  * @param props - The entry, its branch, and the number a new version takes.
@@ -527,7 +544,7 @@ export function RevisionMenu({
 }): React.JSX.Element | null {
   const role = useProjectRole();
   const commands = useRevisionCommands();
-  const repositoryId = useRevisionStatus()?.remote.repositoryId;
+  const place = useVersionPlace();
   const moreRef = useRef<HTMLButtonElement>(null);
   /* A menu item opens its form once the menu has closed, so the menu's focus trap neither keeps focus from it nor takes it back. */
   const opens = useRef<'name' | 'branch'>(undefined);
@@ -620,10 +637,10 @@ export function RevisionMenu({
           <GitBranch aria-hidden />
           New branch from here…
         </DropdownMenuItem>
-        {repositoryId === undefined ? null : (
+        {place === undefined ? null : (
           <DropdownMenuItem
             onSelect={() => {
-              void copyVersionLink(repositoryId, revision.revisionId);
+              void copyVersionLink(place, revision.revisionId);
             }}
           >
             <Link2 aria-hidden />

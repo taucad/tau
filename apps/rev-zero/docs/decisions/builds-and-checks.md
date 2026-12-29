@@ -20,4 +20,8 @@ tlx is a checker in Rust that takes TLC's options and speaks its words. It check
 
 The trunk takes a change only through GitHub's merge queue. A pull request is photographed in full; the queue then puts it on top of the changes ahead of it, proves and builds that exact commit, and lands it when the checks pass. So nobody has to agree on an order, a change need not be brought up to date and checked again because another landed first, and two changes that are good apart but not together do not both land. What the queue built is what goes to TestFlight. When the files are exactly the ones the pull request built and photographed, the queue does not build them again. Neither the queue nor the trunk takes photographs: with many changes at once those Macs are what every pull request waits for, and the next pull request photographs the trunk together with its own change. A change to documents, specifications or proofs alone uses no Mac.
 
+A draft cannot land, so it takes only the photographs its description names ([README](../../README.md#drafts)). Marking it ready starts the full run. A draft's answer has another name than the one the ruleset waits for. On 28 December 2026 three tenths of all Mac time went into full sets that a newer push replaced.
+
+A dark picture is taken right after the light one, of the same start of the app, which turns dark as it stands there. One screen of each kind, and what moves by itself, still starts in the dark.
+
 The ruleset requires one answer, `Rev0 checks`, together with Tau's own `Validate workspace` and `Run affected tasks`. Two changes to the same lines still conflict, and the later one has to be brought up to date by hand.

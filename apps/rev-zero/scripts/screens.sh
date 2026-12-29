@@ -1,22 +1,23 @@
 #!/usr/bin/env bash
-# Runs a debug build in the simulator and photographs each screen in light and dark.
+# Runs a debug build in the simulator and photographs each screen in light, dark and large text.
 #
 # Usage: scripts/screens.sh <RevZero.app> <output directory> [part]
 #
-# A part is one of phone, dark, text (large text), room, use, speed, hard (hard use), work and ipad. CI takes them side
-# by side, each on its own Mac, where BRING_APP names a command that brings the app. A part that is mostly a list of
-# views can be shared out: phone-2-of-3 is every third view of phone, from the second. A new view needs only a place in
-# a list. `store` is not in `all`: it takes the App Store's pictures, in the two sizes that Apple asks for.
+# A part is one of phone, text (large text), room, use, speed, hard (hard use), work and ipad. CI takes them side by
+# side (scripts/parts.sh), each on its own Mac, where BRING_APP names a command that brings the app. A part that is mostly
+# a list of views can be shared out: phone-2-of-3 is every third view of phone, from the second. A new view needs only a
+# place in a list. Two parts are not in `all`: `store` takes the App Store's pictures, in the two sizes that Apple asks
+# for, and `named` the views in VIEWS.
 set -euo pipefail
 
 app="$1"
 out="$2"
 part="${3:-all}"
 share=1 shares=1
-if [[ "$part" =~ ^(phone|dark|text|ipad)-([1-9])-of-([1-9])$ ]] && ((BASH_REMATCH[2] <= BASH_REMATCH[3])); then
+if [[ "$part" =~ ^(phone|text|ipad)-([1-9])-of-([1-9])$ ]] && ((BASH_REMATCH[2] <= BASH_REMATCH[3])); then
   part="${BASH_REMATCH[1]}" share="${BASH_REMATCH[2]}" shares="${BASH_REMATCH[3]}"
 fi
-[[ "$part" =~ ^(all|phone|dark|text|room|use|speed|hard|work|ipad|store)$ ]] || { echo "There is no part called $part" >&2; exit 2; }
+[[ "$part" =~ ^(all|phone|text|room|use|speed|hard|work|ipad|store|named)$ ]] || { echo "There is no part called $part" >&2; exit 2; }
 wants() { [[ "$part" == all || "$part" == "$1" ]]; }
 bundle=com.taucad.revzero
 mkdir -p "$out"
@@ -50,11 +51,26 @@ boot() {
 
 device=
 shown=
+# The app that was started last.
+process=
 trap 'xcrun simctl shutdown "$device"' EXIT
 # Models on this device in every state of a download.
 downloads=(device-models device-models-arriving device-models-waiting device-models-offline device-models-ready device-models-chooser)
 # Goes before the names of the files.
 prefix=
+# Views whose light picture is followed by a dark one of the same start of the app, which turns dark as it stands there.
+# What moves by itself, and one screen of each kind, starts in the dark instead (`views dark`, below).
+turned=(
+  preview sidebar examples examples-held composer photos models effort kernels quick command away paused offer reply
+  talk parameters parts assembly-parts alone settings-usage project-setup permission credit no-credit teams
+  threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved
+  "${downloads[@]}" composer-pictures threads-asked threads-status threads-behind threads-messages threads-message
+  threads-draft threads-pictures threads-forwarded threads-previous threads-started threads-silent threads-gathered
+  threads-lost threads-steps threads-marks threads-search threads-failed threads-stopped threads-unfinished
+  threads-news questions-open questions-answered questions-own working-conversation working-list working-typing
+  working-waiting history-look things projects-search projects-pick started projects-working projects-working-list
+  formatting formatting-lists formatting-wide styles styles-more project-zip project-question settings-github
+)
 # The shape to stand in, when it is not the device's own: `sideways`, or on an iPad, which does not turn, a window such as 507x900.
 shape=
 [[ "$part" == ipad ]] || start iPhone Pro
@@ -68,13 +84,15 @@ take() {
   # Only the views that ask GitHub get the job's token, which can only read and ends with the job.
   case "$view" in link* | repository | settings-github-models) token="${GH_TOKEN:-}" ;; esac
   started="$(SIMCTL_CHILD_GITHUB_TOKEN="$token" xcrun simctl launch --terminate-running-process --stdout="$PWD/$log" --stderr="$PWD/$log" "$device" "$bundle" --demo "$view" ${shape:+--shape "$shape"})" || return 2
+  # `launch` answers with the process, which is one of the Mac's own.
+  process="${started##* }"
   # The app says when the view is ready, which takes a stalled machine over half a minute. The wait after it is for
   # the transition.
   for _ in $(seq "$patience"); do
     grep -q '^demo ' "$log" 2> /dev/null && break
     # A page that should be at rest, or the way to one: the calls of each of its threads say what goes on.
     if grep -qE '^(page: busy|leaving: once more)' "$log" 2> /dev/null && [[ ! -e "$log.calls.txt" ]]; then
-      sample "${started##* }" 6 -file "$log.calls.txt" > /dev/null 2>&1 || touch "$log.calls.txt"
+      sample "$process" 6 -file "$log.calls.txt" > /dev/null 2>&1 || touch "$log.calls.txt"
     fi
     sleep 0.5
   done
@@ -87,8 +105,7 @@ take() {
   { grep -q '^demo ready' "$log" && ! grep -q '^demo failed' "$log"; } || { echo "$view ($look) never became ready"; cat "$log"; return 1; }
   # Every conversation is measured against the core's rules, whatever view it is in.
   ! grep '^layout off' "$log" || { echo "$view ($look) breaks a rule of the layout"; return 1; }
-  # `launch` answers with the process, which is one of the Mac's own.
-  kill -0 "${started##* }" 2> /dev/null || { echo "$view ($look) is no longer running"; return 1; }
+  kill -0 "$process" 2> /dev/null || { echo "$view ($look) is no longer running"; return 1; }
 }
 
 # A busy machine can lose its simulator service, and every later view with it. Then the phone is started again,
@@ -105,6 +122,17 @@ shoot() {
     take "$@" || result=$?
   fi
   return "$result"
+}
+
+# The view that stands there turns dark. Only when the simulator gives up does the app start in the dark for it.
+darken() {
+  local view="$1" began=$SECONDS
+  xcrun simctl ui "$device" appearance dark || { shoot "$view" dark; return; }
+  shown=dark
+  sleep 2
+  xcrun simctl io "$device" screenshot "$out/$prefix$view-dark.png" > /dev/null || { shoot "$view" dark; return; }
+  kill -0 "$process" 2> /dev/null || { echo "$view stopped when it turned dark"; return 1; }
+  echo "$prefix$view (dark): turned and photographed after $((SECONDS - began)) s"
 }
 
 failed=0
@@ -124,6 +152,7 @@ views() {
       done
     fi
     if [[ "$look" == light && -z "$prefix" ]]; then said "$view" || { echo "$view did not say what it has to"; failed=1; }; fi
+    if [[ "$look" == light && -z "$prefix" && " ${turned[*]} " == *" $view "* ]]; then darken "$view" || failed=1; fi
   done
 }
 
@@ -407,28 +436,18 @@ if wants work; then
   cp "$(xcrun simctl get_app_container "$device" "$bundle" data)/Documents/shared.usdz" "$out/" || failed=1
   usdchecker --arkit "$out/shared.usdz" 2>&1 | tee "$out/shared-check.txt" || true
 fi
-if wants dark; then
-  views dark welcome projects preview sidebar examples examples-held model composer photos models effort kernels quick command away paused offer reply talk parameters parts assembly-parts alone conversation settings settings-usage project-setup permission credit no-credit teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved "${downloads[@]}"
-  views dark composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft threads-pictures threads-forwarded threads-previous
-  views dark threads-started threads-silent threads-gathered threads-lost threads-steps threads-marks threads-search threads-failed threads-stopped threads-unfinished threads-news
-  views dark questions-open questions-answered questions-own
-  views dark working-conversation working-list working-typing working-waiting
-fi
+# Started in the dark: one screen of each kind, and what moves by itself.
+if wants phone; then views dark welcome projects model conversation settings threads-conversation preview-list preview-landed list-tapped turning; fi
 # A project picked up from the list, and its picture where the viewer takes over.
 if wants phone; then views light preview-list preview-landed tapped list-tapped turning leaving; fi
-if wants dark; then views dark preview-list preview-landed list-tapped turning; fi
 # The steps of a model and its ideas.
 if wants phone; then views light history history-look history-picture history-ideas things; fi
-if wants dark; then views dark history-look things; fi
 # The search, the filter and the picking of several on the page of projects.
 if wants phone; then views light projects-search projects-nothing projects-filter projects-pick; fi
-if wants dark; then views dark projects-search projects-pick; fi
 # A project the assistant has just made, while it goes on.
 if wants phone; then views light started; fi
-if wants dark; then views dark started; fi
 # Several projects at work at the same time.
 if wants phone; then views light together projects-working projects-working-list named named-working; fi
-if wants dark; then views dark projects-working projects-working-list; fi
 if wants phone; then
   # A phone on its side, where there is hardly any height.
   shape=sideways prefix=sideways-
@@ -443,10 +462,8 @@ if wants phone; then
   views light formatting-wide
   shape= prefix=
 fi
-if wants dark; then views dark formatting formatting-lists formatting-wide; fi
 # Every style of text on every surface.
 if wants phone; then views light styles styles-more; fi
-if wants dark; then views dark styles styles-more; fi
 if wants text; then
   # One of the sizes for people who need large text.
   xcrun simctl ui "$device" content_size accessibility-extra-large
@@ -504,7 +521,6 @@ if wants speed; then
 fi
 # The flag, the row it adds to a project's settings, and what the zip says about itself.
 if wants phone; then views light settings-flags project-debug project-zip project-before project-versions project-question settings-github settings-github-new settings-github-models project-github; fi
-if wants dark; then views dark project-zip project-question settings-github; fi
 # The second page of the model list, and the list for one project.
 if wants phone; then views light more-models models-project; fi
 if wants hard; then
@@ -635,6 +651,20 @@ if wants ipad; then
   shape=507x900 prefix=ipad-507-
   views light composer parameters
   xcrun simctl terminate "$device" "$bundle" || true
+fi
+# What a draft pull request asks for. A name that is in no list would be photographed as the model, so it is a mistake.
+if [[ "$part" == named ]]; then
+  read -ra named <<< "${VIEWS:-}"
+  known=" $(grep -E '^ *(if wants [a-z]+; then )?(prefix=[a-z-]+ )?(views|shoot) |^downloads=' "$0" | tr -c 'a-z0-9-' ' ') "
+  turned=("${named[@]}")
+  for view in "${named[@]}"; do
+    [[ "$known" == *" $view "* ]] || { echo "There is no view called $view"; exit 1; }
+  done
+  views light "${named[@]}"
+  xcrun simctl ui "$device" content_size accessibility-extra-large
+  prefix=large-text-
+  views light "${named[@]}"
+  prefix=
 fi
 if [[ "$part" == store ]]; then
   # A few more than the App Store page needs. A new iPad starts slowly, so the list stays short.

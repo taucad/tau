@@ -34,7 +34,7 @@ struct KnownAnswersPage: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(answer.name).styled(.name)
                     if let comparison = answer.comparison { Text(comparison).monospacedDigit().styled(.detail) }
-                    Text("At most \(answer.band.formatted(.percent)) off. \(answer.source)").styled(.detail)
+                    Text("May be \(answer.band.formatted(.percent)) off. \(answer.source)").styled(.detail)
                 }
                 // A button would centre the lines.
                 .multilineTextAlignment(.leading)

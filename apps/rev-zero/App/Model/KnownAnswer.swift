@@ -38,7 +38,7 @@ nonisolated struct KnownAnswer: Identifiable, Hashable, Codable, Sendable {
     /// “Worked out 8.937 W, known 8.939 W”.
     var comparison: String? {
         guard let measured, let known, let unit else { return nil }
-        let digits = FloatingPointFormatStyle<Double>.number.precision(.significantDigits(1...4))
+        let digits = FloatingPointFormatStyle<Double>.number.precision(.significantDigits(4))
         return "Worked out \(measured.formatted(digits)) \(unit), known \(known.formatted(digits)) \(unit)"
     }
 }

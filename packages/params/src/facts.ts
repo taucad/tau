@@ -350,19 +350,14 @@ const compute = (op: BinaryOperator, a: number, b: number): number | boolean => 
 };
 
 /**
- * Works a formula out.
+ * Works a formula out. `sin` takes radians, whatever the model's own language takes.
  * @param term - The formula.
  * @param settings - The value of each parameter.
- * @param trigonometry - Whether `sin` takes degrees or radians.
  * @returns The value, or nothing when it needs the finished model or the model's own code.
  * @public
  */
-export const valueOf = (
-  term: Term,
-  settings: Settings,
-  trigonometry: Reading['trigonometry'] = 'radians',
-): number | boolean | undefined => {
-  const at = (child: Term): number | boolean | undefined => valueOf(child, settings, trigonometry);
+export const valueOf = (term: Term, settings: Settings): number | boolean | undefined => {
+  const at = (child: Term): number | boolean | undefined => valueOf(child, settings);
   switch (term[0]) {
     case 'n': {
       return term[1] * (term[2] ? units[term[2]].size : 1);
@@ -392,8 +387,7 @@ export const valueOf = (
       if (!mathNames.has(name) || !values.every((value) => typeof value === 'number')) {
         return undefined;
       }
-      const turn = trigonometry === 'degrees' && ['sin', 'cos', 'tan'].includes(name) ? Math.PI / 180 : 1;
-      return math[name]!(...values.map((value) => value * turn));
+      return math[name]!(...values);
     }
     default: {
       const [op, left, right] = term;
@@ -468,6 +462,50 @@ export const limitsOf = (rule: Term, name: string, settings: Settings): Limit[] 
   const slope = one - zero;
   const end = -zero / slope;
   return slope === 0 || !Number.isFinite(end) ? [] : [{ side: slope > 0 ? 'max' : 'min', at: end }];
+};
+
+/** How far a parameter can go, and the names of the rules that end it before its range does. @public */
+export type Room = {
+  readonly min?: number;
+  readonly max?: number;
+  readonly minRule?: string;
+  readonly maxRule?: string;
+};
+
+/**
+ * How far a parameter can go with the others as they are: its range, less what breaks a rule. An end that a rule sets
+ * lies on a step. When nothing in the range keeps every rule, the whole range is left.
+ * @param rules - The rules by name.
+ * @param name - The parameter.
+ * @param settings - The value of each parameter.
+ * @param field - The parameter's own range and step.
+ * @returns Where its slider ends.
+ * @public
+ */
+// oxlint-disable-next-line max-params -- As `limitsOf`, with the field it is about.
+export const roomOf = (
+  rules: ReadonlyArray<Readonly<{ name: string; value: Term }>>,
+  name: string,
+  settings: Settings,
+  field: Readonly<{ min?: number; max?: number; step?: number }>,
+): Room => {
+  const { min, max, step } = field;
+  const whole: Room = { ...(min !== undefined && { min }), ...(max !== undefined && { max }) };
+  let room = whole;
+  for (const rule of rules) {
+    for (const { side, at } of limitsOf(rule.value, name, settings)) {
+      // The nearest float may be a hair to the wrong side of a step.
+      const steps = step === undefined ? 0 : at / step;
+      if (side === 'max') {
+        const end = step === undefined ? at : Math.min(at, Math.floor(steps + 1e-9) * step);
+        room = room.max === undefined || end < room.max ? { ...room, max: end, maxRule: rule.name } : room;
+      } else {
+        const end = step === undefined ? at : Math.max(at, Math.ceil(steps - 1e-9) * step);
+        room = room.min === undefined || end > room.min ? { ...room, min: end, minRule: rule.name } : room;
+      }
+    }
+  }
+  return room.min !== undefined && room.max !== undefined && room.min > room.max ? whole : room;
 };
 
 /** The order in which targets are worked out, or those that wait for each other. @public */

@@ -2,7 +2,17 @@
  * The one builder for every language: takes what a reader found, says what is wrong with it, and writes the one
  * document, a JSON Schema 2020-12 with units. Whatever is wrong is said and left out, so the document is always usable.
  */
-import { alike, isMeasured, isOpaque, measuredIn, orderOf, parametersIn, valueOf } from '#facts.js';
+import {
+  alike,
+  isMeasured,
+  isOpaque,
+  isPlain,
+  measuredIn,
+  orderOf,
+  parametersIn,
+  sameDimension,
+  valueOf,
+} from '#facts.js';
 import type { Dimension, Measured, Reading as Units, Term } from '#facts.js';
 import { nearest, saying, show, unitFor, units } from '#units.js';
 import type { UnitName } from '#units.js';
@@ -292,6 +302,17 @@ export const createParameterDocument = (reading: Reading): ParameterDocument => 
     return unit && units[unit].dimension;
   };
   const said = (term: Term): string => textOf(term);
+  /** The formula as the document has it: `sin` of radians, whatever the language takes. */
+  const written = (term: Term): Term => {
+    if (trigonometry === 'radians') {
+      return term;
+    }
+    const isTurned = term[0] === 'call' && ['sin', 'cos', 'tan'].includes(term[1]);
+    return term.map((part): unknown => {
+      const inner = Array.isArray(part) ? written(part as unknown as Term) : part;
+      return isTurned && Array.isArray(part) ? ['*', inner, ['/', ['pi'], ['n', 180]]] : inner;
+    }) as unknown as Term;
+  };
 
   const sayFailure = (name: string, line: number, measured: Exclude<Measured, { status: 'is' | 'unknown' }>): void => {
     const { why, left, right } = measured;
@@ -377,13 +398,18 @@ export const createParameterDocument = (reading: Reading): ParameterDocument => 
         }
         unit = fact.unit;
       } else if (measured.status === 'is' && !(measured.loose && unitFor(measured.dimension) === 'count')) {
-        unit = unitFor(measured.dimension);
+        // Without a conversion a result is in the unit of the parameters it is made of.
+        const own = converts || reading.language === 'kcl' ? [] : parametersIn(term).map((one) => known.get(one)?.unit);
+        unit =
+          !isPlain(measured.dimension) && own.some((one) => one && units[one].size !== 1)
+            ? own.find((one) => one && sameDimension(units[one].dimension, measured.dimension))
+            : unitFor(measured.dimension);
       }
       if (!unit && !isRun) {
         notes.push({
           code: 'NO_UNIT',
           line,
-          message: `“${name}” (${said(term)}) is shown without a unit, because ${measured.status === 'is' && measured.loose ? 'a plain number in it may be a size' : 'something in it has no unit'}`,
+          message: `“${name}” (${said(term)}) is shown without a unit, because ${measured.status === 'is' ? (measured.loose ? 'a plain number in it may be a size' : 'nothing here has its unit') : 'something in it has no unit'}`,
         });
       }
     }
@@ -391,9 +417,9 @@ export const createParameterDocument = (reading: Reading): ParameterDocument => 
       name,
       ...(fact.isRule && { claim: true }),
       ...(unit && unit !== 'count' && { unit: units[unit].ucum }),
-      ...(isRun ? { runs: true } : { value: term }),
+      ...(isRun ? { runs: true } : { value: written(term) }),
     });
-    if (fact.isRule && valueOf(term, settings, trigonometry) === false) {
+    if (fact.isRule && valueOf(written(term), settings) === false) {
       const now = parametersIn(term).map((parameter) => {
         const { unit: own, noun } = known.get(parameter)!;
         const value = settings(parameter);
@@ -512,7 +538,7 @@ export const createParameterDocument = (reading: Reading): ParameterDocument => 
         .get(free)!
         .path.map((key) => key.replaceAll('~', '~0').replaceAll('/', '~1'))
         .join('/')}`,
-      value: term,
+      value: written(term),
     };
   };
   for (const target of reading.targets) {

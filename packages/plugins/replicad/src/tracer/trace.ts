@@ -79,10 +79,12 @@ const reasonOrder: readonly ScalarReason[] = [
 /** A 4 by 3 transform as the table writes it: x axis, y axis, z axis, translation. */
 type Transform = ReadonlyArray<Scalar | number>;
 
-/** One argument resolved at the seam, and the parameters it carried. */
-type SeamUse = {
+/** One argument resolved at the seam, and the parameters it carried. @internal */
+export type SeamUse = {
   readonly site: ResolveSite;
   readonly parameters: ReadonlySet<number>;
+  /** The argument as the script gave it; undefined for what a callback returned. */
+  readonly value?: unknown;
 };
 
 /** A test of a scalar at a rewritten site: which parameters it involved. */
@@ -133,6 +135,8 @@ export type ReplicadTrace = {
   /** Instances in delivered order (shapes `main` returned). */
   readonly instances: number;
   readonly report?: ScalarTraceReport;
+  /** Every argument with a parameter in it, for the units of the parameters. */
+  readonly uses?: readonly SeamUse[];
   /** The shapes the replay delivered (aliases of the build's entries), for parity checks. */
   readonly delivered?: readonly unknown[];
 };
@@ -557,7 +561,7 @@ const createTracerCache = (
       }
       const parameters = parametersIn(value, new Set());
       if (parameters.size > 0) {
-        uses.push({ site, parameters });
+        uses.push({ site, parameters, value: snapshotOf(value) });
       }
       return tracer.resolve(value, site);
     },
@@ -1363,6 +1367,7 @@ export const traceReplicadBuild = async (input: ReplicadTraceInput): Promise<Rep
     })),
     instances: delivered.length,
     report,
+    uses,
     delivered,
   };
 };

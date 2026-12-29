@@ -25,9 +25,11 @@ describe('pythonSupportModules', () => {
     expect(pythonSupportModules({ workerModules: ['worker.py', 'helpers.py'] })).toEqual([
       'helpers.py',
       'tau_kernel/analyzer.py',
+      'tau_kernel/authoring.py',
       'tau_kernel/glb.py',
       'tau_kernel/model.py',
       'tau_kernel/protocol.py',
+      'taucad/params.py',
     ]);
   });
 });
@@ -72,7 +74,7 @@ describe('pythonClosureSchema', () => {
     );
     expect(missing.success).toBe(false);
     expect(missing.error?.issues[0]?.message).toBe(
-      'Support files must contain helpers.py, tau_kernel/analyzer.py, tau_kernel/glb.py, tau_kernel/model.py, tau_kernel/protocol.py',
+      'Support files must contain helpers.py, tau_kernel/analyzer.py, tau_kernel/authoring.py, tau_kernel/glb.py, tau_kernel/model.py, tau_kernel/protocol.py, taucad/params.py',
     );
     expect(schema.safeParse(options(coreFiles)).success).toBe(false);
     expect(

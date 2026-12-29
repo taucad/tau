@@ -404,6 +404,89 @@ theorem limits_sound (u : Rule) (i : Nat) (p : Nat → Rat) (x : Rat) (h : u.hol
     exact m.elim (ha h.1 l) (hb h.2 l)
   | eq | not | or => intro l m; simp [Rule.limits] at m
 
+/-! ## Room: where a slider ends -/
+
+/-- A setting that a slider with this step can stand on. -/
+def OnStep (step x : Rat) : Prop := ∃ k : Int, x = k * step
+
+/-- The last step before an end. -/
+def Limit.snap (step : Rat) (l : Limit) : Limit :=
+  ⟨l.isMost, (if l.isMost then (l.at' / step).floor else (l.at' / step).ceil) * step⟩
+
+theorem snap_sound (step : Rat) (s : 0 < step) (l : Limit) (x : Rat) (g : OnStep step x) (h : l.allows x) :
+    (l.snap step).allows x := by
+  obtain ⟨k, rfl⟩ := g
+  have c : step * step⁻¹ = 1 := Rat.mul_inv_cancel step (by grind)
+  have e : step * (l.at' / step) = l.at' := by rw [Rat.div_def]; grind
+  cases m : l.isMost
+  · simp only [Limit.allows, Limit.snap, m] at h ⊢
+    have h : l.at' / step ≤ (k : Rat) := (scaled_le step _ _ s).1 (by grind)
+    have := (scaled_le step _ _ s).2 (Rat.intCast_le_intCast.2 (Rat.ceil_le_iff.2 h)); grind
+  · simp only [Limit.allows, Limit.snap, m, ite_true] at h ⊢
+    have h : (k : Rat) ≤ l.at' / step := (scaled_le step _ _ s).1 (by grind)
+    have := (scaled_le step _ _ s).2 (Rat.intCast_le_intCast.2 (Rat.le_floor_iff.2 h)); grind
+
+/-- The ends of a slider, where it has them. -/
+structure Room where
+  low : Option Rat
+  high : Option Rat
+deriving DecidableEq, Repr
+
+def Room.has (r : Room) (x : Rat) : Prop := (∀ a ∈ r.low, a ≤ x) ∧ ∀ b ∈ r.high, x ≤ b
+
+def Room.narrow (r : Room) (l : Limit) : Room :=
+  if l.isMost then { r with high := some (match r.high with | some b => min b l.at' | none => l.at') }
+  else { r with low := some (match r.low with | some a => max a l.at' | none => l.at') }
+
+theorem narrow_has (r : Room) (l : Limit) (x : Rat) : (r.narrow l).has x ↔ r.has x ∧ l.allows x := by
+  obtain ⟨low, high⟩ := r
+  cases m : l.isMost <;> cases low <;> cases high <;>
+    simp only [Room.narrow, Room.has, Limit.allows, m, ite_true, Bool.false_eq_true, ite_false, Option.mem_def,
+      Option.some.injEq, reduceCtorEq, false_implies, implies_true, forall_eq', true_and, and_true] <;> grind
+
+/-- The range, less what breaks a rule; the whole range when that leaves nothing. -/
+def Rule.room (u : Rule) (i : Nat) (p : Nat → Rat) (step : Option Rat) (whole : Room) : Room :=
+  let ends := (u.limits i p).map fun l => match step with | some s => l.snap s | none => l
+  let r := ends.foldl Room.narrow whole
+  match r.low, r.high with
+  | some a, some b => if b < a then whole else r
+  | _, _ => r
+
+theorem foldl_has (ends : List Limit) (r : Room) (x : Rat) :
+    (ends.foldl Room.narrow r).has x ↔ r.has x ∧ ∀ l ∈ ends, l.allows x := by
+  induction ends generalizing r with
+  | nil => simp
+  | cons l ls ih => simp only [List.foldl_cons, ih, narrow_has, List.forall_mem_cons]; exact and_assoc
+
+/-- **A slider still reaches every setting in the range, on a step, that keeps the rules.** -/
+theorem room_sound (u : Rule) (i : Nat) (p : Nat → Rat) (step : Option Rat) (whole : Room) (x : Rat)
+    (s : ∀ s ∈ step, 0 < s ∧ OnStep s x) (w : whole.has x) (h : u.holds (set p i x) = true) :
+    (u.room i p step whole).has x := by
+  have k := (foldl_has ((u.limits i p).map fun l => match step with | some s => l.snap s | none => l) whole x).2
+    ⟨w, by
+      intro _ m
+      obtain ⟨l, n, rfl⟩ := List.mem_map.1 m
+      have a := limits_sound u i p x h l n
+      cases step with
+      | none => exact a
+      | some t => exact snap_sound t (s t rfl).1 l x (s t rfl).2 a⟩
+  simp only [Rule.room]
+  split
+  · split
+    · exact w
+    · exact k
+  · exact k
+
+/-- **A slider never leaves the parameter's own range.** -/
+theorem room_inside (u : Rule) (i : Nat) (p : Nat → Rat) (step : Option Rat) (whole : Room) (x : Rat)
+    (h : (u.room i p step whole).has x) : whole.has x := by
+  simp only [Rule.room] at h
+  split at h
+  · split at h
+    · exact h
+    · exact ((foldl_has _ _ _).1 h).1
+  · exact ((foldl_has _ _ _).1 h).1
+
 /-! ## Targets: which is worked out first -/
 
 /-- Work out, again and again, the first target that waits for none of those left. `error` gives those that are stuck. -/
@@ -528,6 +611,11 @@ end Params
 #print axioms Params.degree_one
 #print axioms Params.limit_exact
 #print axioms Params.limits_sound
+#print axioms Params.snap_sound
+#print axioms Params.narrow_has
+#print axioms Params.foldl_has
+#print axioms Params.room_sound
+#print axioms Params.room_inside
 #print axioms Params.settle_sound
 #print axioms Params.order_sound
 #print axioms Params.settle_stuck

@@ -29,6 +29,32 @@ Route TypeScript PicoGK requests here; native C# `main.cs` uses desktop `cad-pic
 
 Check a missing default export, a wrong return type and a non-positive `voxelSize` first. `PICO_OUT_OF_MEMORY` means the model cannot be built at this `voxelSize` and bounds: first free intermediates the model leaves alive, then coarsen `voxelSize` only while the thinnest wall still spans about three voxels, or shrink the bounds to the part, and tell the author. A GeoSpec limit is different: keep the model and report the claim as not decided.
 
+## Parameters
+
+```ts
+import { count, mm, oneOf } from '@taucad/params';
+
+export const defaultParams = {
+  // Outer width
+  width: mm(80, [40, 160], { step: 1 }),
+  // Wall thickness
+  wall: mm(3, [1.2, 6]),
+  // Number of holes
+  holes: count(4, [0, 8]),
+  /* [Look] */
+  // Finish
+  finish: oneOf('matte', ['matte', 'gloss']),
+};
+
+// Shown with the sliders. A line with a comparison is a rule that has to hold.
+export const facts = (p = defaultParams) => ({
+  'room inside': p.width - 2 * p.wall,
+  'holes fit': p.holes * mm(12) <= p.width - 2 * p.wall,
+});
+```
+
+Give every dimension its unit and range: `mm`, `cm`, `inch`, `deg`, `count`, `share` (0 to 1), `grams` and others. The comment above is the label, `/* [Look] */` starts a group. The helpers return plain numbers in mm, degrees and grams, so the rest of the model stays as it is. Give a fixed length its unit too (`p.rows * mm(42)`), work sizes out from other parameters instead of adding bare millimetres, and declare no parameter that the model does not read. `facts` is optional and only calculates: no geometry in it.
+
 ## Part names
 
 Name final parts with `{ shape, name }` after transforms, booleans or clones. Import
@@ -427,31 +453,6 @@ declare class BaseCylinder extends BaseShape implements MeshBaseShape, SurfaceBa
   setLengthSteps(steps: number): void;
   voxConstruct(pk: Pico): Voxels;
   // … 13 more members in the API reference: lengthSteps, polarSteps, radialSteps, radiusModulation, frames, mshConstruct, addTopSurface, addBottomSurface, addOuterMantle, radiusRatioFromStep, phiRatioFromStep, lengthRatioFromStep, surfacePoint
-
-declare class Frames implements Spline
-  // Tangential Z along the spline, X aligned to a const target direction, then NURBS…
-  static withTargetX(points: readonly Vec3[], targetX: Vec3, reparametrisationSpacing?: number): Frames;
-  // Tangential Z along the spline, X from a coordinate-system-dependent target — incl
-  static ofType(points: readonly Vec3[], frameType: FrameType, reparametrisationSpacing?: number): Frames;
-  // Spine position at a length ratio 0..1 (C# `vecGetSpineAlongLength`)
-  spineAt(lengthRatio: number): Vec3;
-  // The full local frame at a length ratio (C# `oGetLocalFrame`)
-  frameAt(lengthRatio: number): Frame;
-  // The spine points (C# `aGetPoints()`)
-  points(samples?: number): Vec3[];
-  // … 8 more members in the API reference: alongLine, alongSpline, applyToFrame, alignWithTargetX, targetXFor, localXAt, localYAt, localZAt
-
-FrameType: 'cylindrical' | 'spherical' | 'z' | 'minRotation'
-
-// BSpline-based control point spline, open or closed ends (C# `ControlPointSpline`)
-declare class ControlPointSpline implements Spline
-  constructor(controlPoints: readonly Vec3[], degree?: number, ends?: SplineEnds);
-  // Render with the given sample count (C# `aGetPoints`)
-  points(samples?: number): Vec3[];
-  // Sample dynamically at a length ratio (C# `vecGetPointAt`)
-  pointAt(lengthRatio: number): Vec3;
-
-SplineEnds: 'open' | 'closed'
 ```
 
 ### `picovoxel/numerics`

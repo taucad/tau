@@ -15,13 +15,14 @@
  */
 
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, readFileSync, readdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { relative, resolve } from 'node:path';
 import process from 'node:process';
 
 import { nativeSandboxRefusal } from '@taucad/native-process-core';
 import { createPreparationHost, parsePluginDeployment } from '@taucad/runtime/preparation/node';
 
+import { pythonKernelModules } from '#python-kernel.js';
 // oxlint-disable-next-line no-restricted-imports -- The scripts' shared package reader; scripts have no `#` alias.
 import { coreRoot, readPythonKernelPackage, takePackageArgument } from './python-kernel-package.mjs';
 // oxlint-disable-next-line no-restricted-imports -- The scripts' shared package reader; scripts have no `#` alias.
@@ -112,9 +113,7 @@ export const runTestPython = async (args: readonly string[]): Promise<void> => {
   let interpreter: Interpreter;
   if (packageDirectory === undefined) {
     pythonRoot = resolve(coreRoot, 'python');
-    measured = readdirSync(resolve(pythonRoot, 'tau_kernel'))
-      .filter((name) => name.endsWith('.py'))
-      .map((name) => resolve(pythonRoot, 'tau_kernel', name));
+    measured = pythonKernelModules.map((module) => resolve(pythonRoot, ...module.split('/')));
     interpreter =
       python === undefined
         ? [

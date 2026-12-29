@@ -249,6 +249,14 @@ def sticks(run):
     run.go(0.3)
     yield "way of the light one, mm", run.at("Light")[2] + 9.99, 0, 0.1
     yield "the heavy one is gone", float(run.at("Heavy")[2] < -100), 1, 0
+    # Then a slowly growing pull, on top of its weight.
+    pull = 0
+    ball = run.model.body("/World/Light").id
+    while run.at("Light")[2] > -11 and pull < 10:
+        pull += 0.02
+        run.data.xfrc_applied[ball][2] = -pull
+        run.go(0.01)
+    yield "force that pulls the light one off, N", pull + 0.2 * G, 5, 0.5
 
 
 def shared(out):

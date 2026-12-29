@@ -35,8 +35,8 @@ const HINGE: f64 = 0.02;
 /// How far from its centre the lean of a ball joint is measured, in metres.
 const LEAN: f64 = 0.1;
 /// How far what sticks is stretched before it lets go, in metres. Without this a contact ends where it stops pushing, and
-/// cannot pull.
-const LETS_GO: f64 = 1e-4;
+/// cannot pull. With less than a fifth of a millimetre it lets go before it has pulled with all its force.
+const LETS_GO: f64 = 5e-4;
 /// Square metres. MuJoCo refuses a mesh with a smaller triangle.
 const SMALLEST_TRIANGLE: f64 = 1e-13;
 

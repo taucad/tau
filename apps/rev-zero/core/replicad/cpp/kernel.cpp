@@ -47,7 +47,7 @@ struct RzEngine {
 struct RzShape { Ref<State> state; };
 struct Piece { RzShape shape; gp_Trsf move; };
 struct RzPlan {
-  struct Part { RzShape shape; double color[4]; bool painted; std::string title; Piece whole; std::vector<Piece> pieces; };
+  struct Part { RzShape shape; double color[4]; bool painted; double finish[2]; bool finished; std::string title; Piece whole; std::vector<Piece> pieces; };
   RzError error = RzFine; std::string message, trace;
   std::vector<Part> parts; std::vector<std::string> echoes;
   int looks = 0;
@@ -204,11 +204,15 @@ static void execute(RzEngine* e, RzPlan* p, const RzModule* modules, size_t coun
       JSObjectRef part = object(c, JSObjectGetPropertyAtIndex(c, parts, i, nullptr));
       Box* b = part ? boxOf(c, get(c, part, "shape")) : nullptr;
       if (!b || !b->state) { ex = error(c, "The model gave something that is not a shape"); break; }
-      RzPlan::Part made{{b->state}, {}, false, text(c, get(c, part, "name")), origin(b->state), {}};
+      RzPlan::Part made{{b->state}, {}, false, {}, false, text(c, get(c, part, "name")), origin(b->state), {}};
       open(made.whole, made.pieces);
       if (JSObjectRef color = object(c, get(c, part, "color"))) {
         for (unsigned k = 0; k < 3; k++) made.color[k] = JSValueToNumber(c, JSObjectGetPropertyAtIndex(c, color, k, nullptr), nullptr);
         made.color[3] = JSValueToNumber(c, get(c, part, "opacity"), nullptr); made.painted = true;
+      }
+      if (JSObjectRef finish = object(c, get(c, part, "finish"))) {
+        for (unsigned k = 0; k < 2; k++) made.finish[k] = JSValueToNumber(c, JSObjectGetPropertyAtIndex(c, finish, k, nullptr), nullptr);
+        made.finished = true;
       }
       p->parts.push_back(std::move(made));
     }
@@ -300,10 +304,11 @@ RzPlan* rz_run(RzEngine* e, const RzModule* modules, size_t count, RzText entry,
 }
 RzError rz_plan_error(const RzPlan* p, RzText* m, RzText* t) { *m = view(p->message); *t = view(p->trace); return p->error; }
 size_t rz_plan_parts(const RzPlan* p) { return p->parts.size(); }
-const RzShape* rz_plan_part(const RzPlan* p, size_t i, uint8_t name[16], double color[4], bool* painted, RzText* title) {
+const RzShape* rz_plan_part(const RzPlan* p, size_t i, uint8_t name[16], double color[4], bool* painted, double finish[2], bool* finished, RzText* title) {
   auto& part = p->parts[i]; const Name& n = part.shape.state->name;
   for (int b = 0; b < 8; b++) { name[b] = uint8_t(n.a >> (8 * b)); name[8 + b] = uint8_t(n.b >> (8 * b)); }
-  std::copy(part.color, part.color + 4, color); *painted = part.painted; *title = view(part.title); return &part.shape;
+  std::copy(part.color, part.color + 4, color); *painted = part.painted;
+  std::copy(part.finish, part.finish + 2, finish); *finished = part.finished; *title = view(part.title); return &part.shape;
 }
 RzPiece rz_plan_whole(const RzPlan* p, size_t i) { return view(p->parts[i].whole); }
 size_t rz_plan_pieces(const RzPlan* p, size_t i) { return p->parts[i].pieces.size(); }

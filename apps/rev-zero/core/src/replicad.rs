@@ -108,12 +108,15 @@ fn title(part: &replicad::Part, unnamed: &str) -> String {
     if part.title.is_empty() { unnamed.to_owned() } else { part.title.clone() }
 }
 
+/// How the script side begins a line that is a warning.
+const WARNING: &str = "Warning: ";
+
 /// Most pieces that compounds are taken apart into. Each is drawn by itself.
 const MOST_PIECES: usize = 2_000;
 
 /// What to make triangles for. A compound is taken apart if any of its pieces is in the model again, so that eight springs
 /// in one part need the triangles of one.
-fn pieces(parts: Vec<replicad::Part>) -> Vec<(Vec<replicad::Piece>, Option<[f64; 4]>)> {
+fn pieces(parts: Vec<replicad::Part>) -> Vec<(Vec<replicad::Piece>, Option<[f64; 4]>, Finish)> {
     let mut uses: HashMap<[u8; 16], usize> = HashMap::new();
     let mut total = 0;
     for piece in parts.iter().flat_map(|part| &part.pieces) {
@@ -125,9 +128,23 @@ fn pieces(parts: Vec<replicad::Part>) -> Vec<(Vec<replicad::Piece>, Option<[f64;
         .into_iter()
         .map(|part| {
             let pieces = if part.pieces.iter().any(repeats) { part.pieces } else { vec![part.whole] };
-            (pieces, part.color)
+            (pieces, part.color, finish(part.finish))
         })
         .collect()
+}
+
+fn finish(given: Option<[f64; 2]>) -> Finish {
+    given.map_or(Finish::PLAIN, |[metalness, roughness]| Finish {
+        metalness: metalness as f32,
+        roughness: roughness as f32,
+        texture: None,
+    })
+}
+
+/// What a script says with `console.warn` is for whoever wrote it, and the rest it writes is not.
+fn told(echoes: Vec<String>) -> (Vec<String>, Vec<String>) {
+    let (warnings, echoes): (Vec<_>, Vec<_>) = echoes.into_iter().partition(|line| line.starts_with(WARNING));
+    (warnings.into_iter().map(|line| line[WARNING.len()..].to_owned()).collect(), echoes)
 }
 
 fn placed_at(piece: &replicad::Piece) -> Matrix {
@@ -180,11 +197,13 @@ impl Kernel for Replicad {
     }
 
     fn plan(&self, input: &Input<'_>, stop: &Stop) -> Result<Plan, EngineError> {
-        let (model, warnings) = self.run(input, stop)?;
+        let (mut model, mut warnings) = self.run(input, stop)?;
+        let (said, echoes) = told(std::mem::take(&mut model.echoes));
+        warnings.extend(said);
         let fineness = self.fineness(&model)?;
         let names = names(&model.parts);
         let mut parts = Vec::new();
-        for ((pieces, color), name) in pieces(model.parts).into_iter().zip(names) {
+        for ((pieces, color, finish), name) in pieces(model.parts).into_iter().zip(names) {
             parts.extend(pieces.into_iter().map(|piece| {
                 let mut hasher = KeyHasher::new(IDENTITY);
                 hasher.write(&piece.name);
@@ -199,13 +218,13 @@ impl Kernel for Replicad {
                         engine: Arc::clone(&self.engine),
                     }),
                     color: color.map(|color| color.map(|channel| channel as f32)),
-                    finish: Finish::PLAIN,
+                    finish,
                     mode: DisplayMode::Solid,
                     span: None,
                 }
             }));
         }
-        Ok(Plan { parts, warnings, echoes: model.echoes, ..Plan::default() })
+        Ok(Plan { parts, warnings, echoes, ..Plan::default() })
     }
 
     fn export(&self, input: &Input<'_>, format: ExportFormat, stop: &Stop) -> Result<Vec<u8>, EngineError> {

@@ -1123,8 +1123,8 @@ enum Demo {
 
     /// Ask for something that is among the examples, and wait until it is offered.
     private static func ask(for example: String, in app: AppModel) async throws {
-        // It is no command, then the kernel is asked about, and then the examples.
-        picks = ["None of these", "From simple solids", example]
+        // It is no command, and then the examples are asked about. A realistic design has settled the kernel.
+        picks = ["None of these", example]
         app.agent.send("Make me a vase with a twist")
         while app.agent.example == nil, app.agent.isWorking { try await Task.sleep(for: .milliseconds(50)) }
         print("offer: \(app.agent.example?.name ?? "nothing")") // lint: allow read by CI
@@ -1306,7 +1306,8 @@ enum Demo {
                 text: "The mug is ready, with its handle joined on.", stopReason: "end_turn"
             ),
         ]
-        // It is no command, and then the kernel is asked about.
+        // It is no command, and then the kernel is asked about, which only a design for printing leaves open.
+        app.usualDesign = .printing
         picks = ["None of these", "From simple solids"]
         try await play("Make a mug", in: app)
         print("kernel: \(app.agent.making)") // lint: allow read by CI

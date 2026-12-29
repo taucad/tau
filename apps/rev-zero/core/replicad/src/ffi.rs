@@ -106,6 +106,8 @@ unsafe extern "C" {
         name: *mut u8,
         color: *mut f64,
         painted: *mut bool,
+        finish: *mut f64,
+        finished: *mut bool,
         title: *mut Text,
     ) -> *const RawShape;
     fn rz_plan_whole(plan: *const RawPlan, part: usize) -> RawPiece;
@@ -214,19 +216,23 @@ impl Engine {
             outcome(code, message).map_err(|error| program.place(error, &trace.read()))?;
             let parts = (0..rz_plan_parts(raw)).map(|index| {
                 let (mut name, mut color, mut painted, mut title) = ([0; 16], [0.0; 4], false, Text::EMPTY);
+                let (mut finish, mut finished) = ([0.0; 2], false);
                 let shape = rz_plan_part(
                     raw,
                     index,
                     name.as_mut_ptr(),
                     color.as_mut_ptr(),
                     &raw mut painted,
+                    finish.as_mut_ptr(),
+                    &raw mut finished,
                     &raw mut title,
                 );
                 let shape = Shape(Owned::new(rz_shape_share(shape), rz_shape_free)?);
                 let whole = rz_plan_whole(raw, index).share()?;
                 let pieces = (0..rz_plan_pieces(raw, index)).map(|piece| rz_plan_piece(raw, index, piece).share());
                 let pieces = pieces.collect::<Result<_, Error>>()?;
-                Ok(Part { shape, name, color: painted.then_some(color), title: title.read(), whole, pieces })
+                let (color, finish) = (painted.then_some(color), finished.then_some(finish));
+                Ok(Part { shape, name, color, finish, title: title.read(), whole, pieces })
             });
             Ok(Model {
                 parts: parts.collect::<Result<_, Error>>()?,

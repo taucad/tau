@@ -23,7 +23,7 @@ RzPlan* rz_run(RzEngine*, const RzModule* modules, size_t count, RzText entry, R
 // `modules[n]` is called `module:n` there, and its lines count from 1.
 RzError rz_plan_error(const RzPlan*, RzText* message, RzText* trace);
 size_t rz_plan_parts(const RzPlan*);
-const RzShape* rz_plan_part(const RzPlan*, size_t, uint8_t name[16], double color[4], bool* painted, RzText* title);
+const RzShape* rz_plan_part(const RzPlan*, size_t, uint8_t name[16], double color[4], bool* painted, double finish[2], bool* finished, RzText* title);
 // What a part is a copy of. Copies of one shape have one name, wherever they are.
 struct RzPiece { const RzShape* shape; uint8_t name[16]; double move[12]; };  // `move` is three rows of four
 RzPiece rz_plan_whole(const RzPlan*, size_t part);

@@ -54,7 +54,9 @@ for (const name of ['eval', 'Function']) {
   Object.defineProperty(globalThis, name, { value: refuse });
 }
 delete globalThis.WebAssembly;
-globalThis.console = Object.fromEntries(['log', 'info', 'warn', 'error', 'debug'].map((name) => [name, echo]));
+globalThis.console = Object.fromEntries(['log', 'info', 'error', 'debug'].map((name) => [name, echo]));
+// The app tells a warning from what a model only writes down by how it begins.
+globalThis.console.warn = (...said) => echo(`Warning: ${said.join(' ')}`);
 
 const libraries = { replicad };
 const modules = {};
@@ -99,6 +101,15 @@ const paint = ({ color, material }) => {
   }
   return found && [found.r, found.g, found.b];
 };
+/** How metallic and how rough it is, from 0 to 1, or nothing. */
+const finish = ({ metalness, roughness, material }) => {
+  const { metallicFactor = metalness, roughnessFactor = roughness } = material?.pbrMetallicRoughness ?? {};
+  if (metallicFactor === undefined && roughnessFactor === undefined) {
+    return undefined;
+  }
+  const share = (value, usual) => (Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : usual);
+  return [share(metallicFactor, 0), share(roughnessFactor, 0.5)];
+};
 const outcome = {};
 const settle = async (value) => {
   try {
@@ -108,7 +119,8 @@ const settle = async (value) => {
   }
 };
 const part = (entry) => {
-  const { shape = entry, opacity = 1 } = entry;
+  // Replicad's own name for it is `alpha`.
+  const { shape = entry, alpha = 1, opacity = alpha } = entry;
   const name = shape === entry ? '' : String(entry.name ?? '');
   if (typeof shape.toSVGPaths === 'function') {
     throw new TypeError('The model is a flat drawing. Extrude it to make a part');
@@ -116,7 +128,8 @@ const part = (entry) => {
   if (!shape.wrapped) {
     throw new Error('The model gave something that is not a shape');
   }
-  return { shape: shape.wrapped, color: shape === entry ? undefined : paint(entry), opacity, name };
+  const color = shape === entry ? undefined : paint(entry);
+  return { shape: shape.wrapped, color, opacity, finish: shape === entry ? undefined : finish(entry), name };
 };
 Object.assign(globalThis, {
   __module(path, code) {

@@ -57,7 +57,8 @@ pub(crate) fn folder(path: &str) -> &str {
     path.rsplit_once('/').map_or("", |(folder, _)| folder)
 }
 
-/// Materials and their pictures, which every project has unless it has a file of the same name.
+/// Materials and their pictures, and what exact models are helped with. Every project has them unless it has a file of the
+/// same name.
 /// `scripts/surfaces.py` makes the pictures.
 pub(crate) fn surface(path: &str) -> Option<&'static [u8]> {
     match path {
@@ -65,6 +66,9 @@ pub(crate) fn surface(path: &str) -> Option<&'static [u8]> {
         "surfaces/oak.jpg" => Some(include_bytes!("../surfaces/oak.jpg")),
         "surfaces/carbon.jpg" => Some(include_bytes!("../surfaces/carbon.jpg")),
         "surfaces/terrazzo.jpg" => Some(include_bytes!("../surfaces/terrazzo.jpg")),
+        "workshop/sheet-metal.ts" => Some(include_bytes!("../workshop/sheet-metal.ts")),
+        "workshop/hardware.ts" => Some(include_bytes!("../workshop/hardware.ts")),
+        "workshop/materials.ts" => Some(include_bytes!("../workshop/materials.ts")),
         _ => None,
     }
 }

@@ -242,6 +242,14 @@ private struct ProjectSetup: View {
             Text(answers)
         }
         Section {
+            Picker("Design for", selection: Binding(get: { project.design }, set: { app.choose($0, for: project.id) })) {
+                Text("As in the settings (\(app.usualDesign.title))").tag(DesignGoal?.none)
+                ForEach(DesignGoal.allCases) { Text($0.title).tag(DesignGoal?.some($0)) }
+            }
+        } footer: {
+            Text("\((project.design ?? app.usualDesign).detail). It counts from your next request on.")
+        }
+        Section {
             Picker("Team", selection: Binding(get: { project.team }, set: { team in Task { await app.note(project.id) { $0.team = team } } })) {
                 Text("As in the settings (\(app.usualTeam.title))").tag(TeamChoice?.none)
                 ForEach(TeamChoice.allCases) { Text($0.title).tag(TeamChoice?.some($0)) }

@@ -37,6 +37,8 @@ pub struct Part {
     pub name: [u8; 16],
     /// Red, green, blue and opacity as the screen shows them, from 0 to 1.
     pub color: Option<[f64; 4]>,
+    /// How metallic and how rough it is, from 0 to 1.
+    pub finish: Option<[f64; 2]>,
     /// What the model calls it. Empty when it does not.
     pub title: String,
     /// The shape it is a copy of.

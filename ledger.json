@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-29T00:13:54.724Z",
+  "updatedAt": "2026-12-29T00:16:57.889Z",
   "ingested": [
     {
       "run": 49422624139,
@@ -11,32 +11,6 @@
       "conclusion": "cancelled",
       "artifacts": 2,
       "counted": 140,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 49424663593,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-3701",
-      "sha": "659b75d29dc670599c5dd91e44219a92ae6c8b05",
-      "at": "2026-12-15T00:16:42Z",
-      "conclusion": "success",
-      "artifacts": 39,
-      "counted": 44235,
-      "replayed": 18816,
-      "rejected": 0
-    },
-    {
-      "run": 49426362560,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-3706",
-      "sha": "11d69653a1cc8ee5165969a3bc7bda8f4f527ecc",
-      "at": "2026-12-15T00:14:23Z",
-      "conclusion": "success",
-      "artifacts": 0,
-      "counted": 0,
       "replayed": 0,
       "rejected": 0
     },
@@ -17350,6 +17324,19 @@
       "lineage": "pr-4253",
       "sha": "42b06c05ac1aaa6d716262982f4aafe0d00cb936",
       "at": "2026-12-29T00:08:04Z",
+      "conclusion": "success",
+      "artifacts": 0,
+      "counted": 0,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 52413677449,
+      "attempt": 1,
+      "event": "merge_group",
+      "lineage": "pr-4250",
+      "sha": "849e367ee2f73dd2a26d0a060bab5c4c3a46d407",
+      "at": "2026-12-29T00:16:39Z",
       "conclusion": "success",
       "artifacts": 0,
       "counted": 0,
@@ -148138,7 +148125,6 @@
     }
   },
   "shadowTimedRuns": [
-    50728227015,
     50729033506,
     50730487073,
     50733420134,
@@ -148537,6 +148523,7 @@
     52407841010,
     52408855478,
     52412715322,
+    52413677449,
     52414353502
   ],
   "quarantineTracks": {
@@ -148839,63 +148826,6 @@
         "run": 52398567743,
         "attempt": 1,
         "at": "2026-12-28T22:24:21Z"
-      }
-    },
-    "packages/host/quarantine.json [\"src/revisions.release.test.ts > should refuse release when the pending queue cannot be written and keep the root usable\",null,\"win32\",null] #356 2026-12-15": {
-      "path": "packages/host/quarantine.json",
-      "id": "host › src/revisions.release.test.ts > should refuse release when the pending queue cannot be written and keep the root usable",
-      "since": "2026-12-15T00:34:57.769Z",
-      "executions": 194,
-      "failures": 3,
-      "streak": 7,
-      "streakRuns": [
-        {
-          "run": 52247578075,
-          "attempt": 1,
-          "at": "2026-12-28T07:24:59Z",
-          "passes": 1
-        },
-        {
-          "run": 52277822789,
-          "attempt": 1,
-          "at": "2026-12-28T10:40:17Z",
-          "passes": 1
-        },
-        {
-          "run": 52366836867,
-          "attempt": 1,
-          "at": "2026-12-28T19:17:17Z",
-          "passes": 1
-        },
-        {
-          "run": 52394535580,
-          "attempt": 1,
-          "at": "2026-12-28T22:00:00Z",
-          "passes": 1
-        },
-        {
-          "run": 52398567743,
-          "attempt": 1,
-          "at": "2026-12-28T22:24:21Z",
-          "passes": 1
-        },
-        {
-          "run": 52399310796,
-          "attempt": 1,
-          "at": "2026-12-28T22:29:02Z",
-          "passes": 1
-        },
-        {
-          "run": 52403219533,
-          "attempt": 1,
-          "at": "2026-12-28T22:54:06Z",
-          "passes": 1
-        }
-      ],
-      "lastFailure": {
-        "run": 51597254242,
-        "attempt": 1,
-        "at": "2026-12-24T13:43:20Z"
       }
     },
     "packages/host/quarantine.json [\"src/revisions.sync-telemetry.test.ts > the disk host sync attempt reporter follows the Node host consent (runtime observability PR-7) > should send no sync attempt while the host consent is unknown (the account preference is loading), and send once it is granted\",null,\"win32\",null] #393 2026-12-23": {

@@ -34,9 +34,9 @@ use crate::scene_draw::picture_path;
 use crate::saved::{
     color_in, finish_in, finish_out, handle_in, handle_out, mode_in, mode_out, picture_in, picture_out,
 };
-use crate::source::{Parameter, ParameterOverride};
+use crate::source::{Parameter, ParameterControl, ParameterOverride};
 use crate::store::{Kind, Store};
-use crate::usd::{Exported, Material, Pictured, package_scene};
+use crate::usd::{Exported, Material, Pictured, is_layer, package_scene};
 
 /// Facts that are kept about one key. Undo of a change to a file that many read finds the older one.
 const FACTS_FOR_A_KEY: usize = 8;
@@ -254,7 +254,7 @@ impl ItemLook {
 enum Key {
     Register(Register),
     /// Which controls a file offers. Their ends and choices are read when somebody asks for them.
-    Offer(String),
+    Offer(String, Vec<(String, String)>),
     /// What a model comes to with these values.
     Run(String, Vec<(String, String)>),
     Item(Item),
@@ -263,7 +263,7 @@ enum Key {
 #[derive(Debug)]
 enum Body {
     Register(Option<Value>),
-    Offer(Result<Vec<String>, String>),
+    Offer(Result<Vec<(String, bool)>, String>),
     Run(Result<Arc<Model>, String>),
     Item(ItemLook),
 }
@@ -317,6 +317,17 @@ fn result_in<T>(r: &mut Reader<'_>, each: impl FnOnce(&mut Reader<'_>) -> Option
     }
 }
 
+fn pairs_out(w: &mut Writer, pairs: &[(String, String)]) {
+    w.list(pairs, |w, (one, other)| {
+        w.bytes(one.as_bytes());
+        w.bytes(other.as_bytes());
+    });
+}
+
+fn pairs_in(r: &mut Reader<'_>) -> Option<Vec<(String, String)>> {
+    r.list(16, |r| Some((r.text()?, r.text()?)))
+}
+
 impl Key {
     fn encode(&self, w: &mut Writer) {
         match self {
@@ -324,17 +335,15 @@ impl Key {
                 w.u8(0);
                 written(w, register);
             }
-            Key::Offer(file) => {
+            Key::Offer(file, chosen) => {
                 w.u8(1);
                 w.bytes(file.as_bytes());
+                pairs_out(w, chosen);
             }
             Key::Run(file, values) => {
                 w.u8(2);
                 w.bytes(file.as_bytes());
-                w.list(values, |w, (name, literal)| {
-                    w.bytes(name.as_bytes());
-                    w.bytes(literal.as_bytes());
-                });
+                pairs_out(w, values);
             }
             Key::Item(item) => {
                 w.u8(3);
@@ -346,8 +355,8 @@ impl Key {
     fn decode(r: &mut Reader<'_>) -> Option<Key> {
         match r.u8()? {
             0 => thing(r).map(Key::Register),
-            1 => r.text().map(Key::Offer),
-            2 => Some(Key::Run(r.text()?, r.list(16, |r| Some((r.text()?, r.text()?)))?)),
+            1 => Some(Key::Offer(r.text()?, pairs_in(r)?)),
+            2 => Some(Key::Run(r.text()?, pairs_in(r)?)),
             3 => thing(r).map(Key::Item),
             _ => None,
         }
@@ -363,7 +372,12 @@ impl Body {
             }
             Body::Offer(names) => {
                 w.u8(1);
-                result_out(w, names, |w, names| w.texts(names));
+                result_out(w, names, |w, names| {
+                    w.list(names, |w, (name, decides)| {
+                        w.bytes(name.as_bytes());
+                        w.u8(u8::from(*decides));
+                    });
+                });
             }
             Body::Run(model) => {
                 w.u8(2);
@@ -385,7 +399,7 @@ impl Body {
         let model = |r: &mut Reader<'_>| result_in(r, |r| Model::decode(r).map(Arc::new));
         match r.u8()? {
             0 => thing(r).map(Body::Register),
-            1 => result_in(r, |r| r.texts()).map(Body::Offer),
+            1 => result_in(r, |r| r.list(9, |r| Some((r.text()?, r.u8()? != 0)))).map(Body::Offer),
             2 => model(r).map(Body::Run),
             3 => Some(Body::Item(ItemLook {
                 file: r.text()?,
@@ -1123,15 +1137,20 @@ impl Version<'_> {
         done.map_err(Trouble::from)
     }
 
-    fn offer(&self, file: &str, ask: &mut dyn FnMut(&Key) -> Told) -> Ran<Body> {
+    fn offer(&self, file: &str, chosen: &[(String, String)], ask: &mut dyn FnMut(&Key) -> Told) -> Ran<Body> {
         let planner = &self.engine.planner;
+        let chosen = overrides(chosen);
         let offered = self.guarded(ask, |book, _| {
-            planner.kernel(file)?.controls(&Input { path: file, files: book, overrides: &[], planner })
+            planner.kernel(file)?.controls(&Input { path: file, files: book, overrides: &chosen, planner })
         });
         match offered {
             Ok(controls) => {
                 let mut seen = HashSet::new();
-                let names = controls.into_iter().map(|control| control.name).filter(|name| seen.insert(name.clone()));
+                let decides = |control: &Parameter| {
+                    is_layer(file) && matches!(control.control, ParameterControl::Choice { .. })
+                };
+                let names = controls.into_iter().map(|control| (decides(&control), control.name));
+                let names = names.filter(|(_, name)| seen.insert(name.clone())).map(|(decides, name)| (name, decides));
                 Ran::Answer(Body::Offer(Ok(names.collect())))
             }
             // The run of the same file says what is wrong with it.
@@ -1175,22 +1194,34 @@ impl Version<'_> {
             let reason = "It shows no model".to_owned();
             return Body::Item(ItemLook { file: String::new(), values: Vec::new(), model: Err(reason) });
         };
-        let offer = ask(&Key::Offer(file.clone()));
-        let names = match offer.body.as_deref() {
-            Some(Body::Offer(Ok(names))) => names.as_slice(),
-            // Without its controls nobody knows which values it is to have, and a model without them is another model.
-            Some(Body::Offer(Err(reason))) => {
-                return Body::Item(ItemLook { file, values: Vec::new(), model: Err(reason.clone()) });
+        let mut chosen: Vec<(String, String)> = Vec::new();
+        let values = loop {
+            let offer = ask(&Key::Offer(file.clone(), chosen.clone()));
+            let names = match offer.body.as_deref() {
+                Some(Body::Offer(Ok(names))) => names.as_slice(),
+                // Without its controls nobody knows which values it is to have, and a model without them is another model.
+                Some(Body::Offer(Err(reason))) => {
+                    return Body::Item(ItemLook { file, values: Vec::new(), model: Err(reason.clone()) });
+                }
+                _ => return Body::Item(ItemLook { file, values: Vec::new(), model: Err(TOO_DEEP.to_owned()) }),
+            };
+            let before = chosen.len();
+            let mut values = Vec::new();
+            for (name, decides) in names {
+                // Every control is read, set or not, so the first move of a slider is a change like any other.
+                if let Some(literal) = text(&ask(&Key::Register(Register::Parameter { item, name: name.clone() }))) {
+                    if *decides && !chosen.iter().any(|(there, _)| there == name) {
+                        chosen.push((name.clone(), literal.clone()));
+                    }
+                    values.push((name.clone(), literal));
+                }
             }
-            _ => return Body::Item(ItemLook { file, values: Vec::new(), model: Err(TOO_DEEP.to_owned()) }),
+            // A variant can bring controls of its own, so the file is asked again with what was chosen. A choice is only
+            // ever added, and the file has so many, so this ends.
+            if chosen.len() == before {
+                break values;
+            }
         };
-        let mut values = Vec::new();
-        for name in names {
-            // Every control is read, set or not, so the first move of a slider is a change like any other.
-            if let Some(literal) = text(&ask(&Key::Register(Register::Parameter { item, name: name.clone() }))) {
-                values.push((name.clone(), literal));
-            }
-        }
         let run = ask(&Key::Run(file.clone(), values.clone()));
         let model = match run.body.as_deref() {
             Some(Body::Run(model)) => model.clone(),
@@ -1215,7 +1246,7 @@ impl Tasks<Key, Told> for Version<'_> {
     fn run(&self, key: &Key, ask: &mut dyn FnMut(&Key) -> Told) -> Ran<Told> {
         let ran = match key {
             Key::Register(register) => Ran::Answer(Body::Register(self.reading.value(register))),
-            Key::Offer(file) => self.offer(file, ask),
+            Key::Offer(file, chosen) => self.offer(file, chosen, ask),
             Key::Run(file, values) => self.run_model(file, values, ask),
             Key::Item(item) => Ran::Answer(self.item(*item, ask)),
         };
@@ -1229,7 +1260,7 @@ impl Tasks<Key, Told> for Version<'_> {
     fn depth(&self, key: &Key) -> u32 {
         match key {
             Key::Register(_) => 0,
-            Key::Offer(_) | Key::Run(..) => 1,
+            Key::Offer(..) | Key::Run(..) => 1,
             Key::Item(_) => 2,
         }
     }

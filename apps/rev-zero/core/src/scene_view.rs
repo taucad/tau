@@ -157,7 +157,7 @@ impl Owner for Holder {
     }
 
     fn make_room(&mut self, surfaces: &Vec<Surface<Self>>) {
-        let in_use = in_use(surfaces);
+        let in_use = self.in_use(surfaces);
         self.engine.make_room(&in_use, std::mem::take(&mut self.worked));
         if let Some(free) = self.tidies.take() {
             self.engine.tidy(free, &in_use);
@@ -165,17 +165,30 @@ impl Owner for Holder {
     }
 }
 
-/// What the lanes rest on: what each item wants, and what it draws meanwhile.
-fn in_use(surfaces: &[Surface<Holder>]) -> InUse {
-    let mut in_use = InUse::default();
-    for lane in surfaces.iter().flat_map(|surface| &surface.items).map(|placed| &placed.lane) {
-        let drawn = lane.draws.iter().chain(&lane.seen).map(|drawn| &drawn.named);
-        for named in lane.wanted().into_iter().chain(drawn) {
-            in_use.facts.extend(&named.beside.looked.facts);
-            in_use.shapes.extend(named.shape.0.shapes());
+impl Holder {
+    /// What the lanes rest on: what the last look at each item came to, and what is drawn meanwhile.
+    fn in_use(&self, surfaces: &[Surface<Holder>]) -> InUse {
+        let mut in_use = InUse::default();
+        for (surface, placed) in surfaces.iter().flat_map(|surface| surface.items.iter().map(move |item| (surface, item))) {
+            let lane = &placed.lane;
+            let named = match &lane.want {
+                Want::Shape(named) | Want::Lost(named) | Want::GaveUp(named) | Want::Refused(named) => Some(named),
+                Want::Unknown => None,
+                Want::Nothing => {
+                    // The store has the mistake, and says it for as long as it is there.
+                    let shown = self.shown.get(&surface.name);
+                    let looked = shown.and_then(|shown| self.engine.check(&shown.reading, placed.watched.item));
+                    in_use.facts.extend(looked.into_iter().flat_map(|looked| looked.facts));
+                    None
+                }
+            };
+            for named in named.into_iter().chain(lane.draws.iter().chain(&lane.seen).map(|drawn| &drawn.named)) {
+                in_use.facts.extend(&named.beside.looked.facts);
+                in_use.shapes.extend(named.shape.0.shapes());
+            }
         }
+        in_use
     }
-    in_use
 }
 
 /// What the worker does next.
@@ -307,6 +320,15 @@ impl SceneView {
     /// An earlier shape of an item cannot be seen any more.
     pub fn left_picture(&mut self, surface: SurfaceName, item: Item, parts: Arc<Model>) -> Option<Work> {
         self.step(Happened::LeftPicture(surface, item, Parts(parts)))
+    }
+
+    /// The earlier shapes that the lanes of a surface take to be in its picture still.
+    pub fn seen(&self, name: SurfaceName) -> Vec<(Item, Arc<Model>)> {
+        let surface = self.state.surfaces.iter().find(|surface| surface.name == name);
+        let items = surface.into_iter().flat_map(|surface| &surface.items);
+        items
+            .flat_map(|placed| placed.lane.seen.iter().map(|drawn| (placed.watched.item, Arc::clone(&drawn.named.shape.0))))
+            .collect()
     }
 
     /// The graphics card had no room for these shapes.

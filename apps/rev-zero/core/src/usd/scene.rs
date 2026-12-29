@@ -1,6 +1,6 @@
 //! Writes a scene of several items for other programs: each item from a stage of its own, where the scene has it.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::io::Cursor;
 use std::sync::Arc;
@@ -83,7 +83,7 @@ pub(crate) fn package(
     stop: &Stop,
 ) -> Result<Vec<u8>, EngineError> {
     let mut whole = Plan::default();
-    let mut solid = Vec::new();
+    let mut solid: Vec<(&Exported, BTreeSet<Arc<str>>)> = Vec::new();
     for item in items {
         let planned = planner.plan(&item.file, &item.values, files, stop).map_err(of_item(&item.name))?;
         let plan = &planned.plan;
@@ -94,7 +94,8 @@ pub(crate) fn package(
         if drawn.peek().is_none() {
             continue;
         }
-        solid.push(item);
+        let prims = plan.parts.iter().filter(|part| part.mode != DisplayMode::Background);
+        solid.push((item, prims.filter_map(|part| part.name.clone()).collect()));
         // The place of the item stands for what its file gives its own root.
         let moved = match (item.place, plan.root) {
             (Some(place), Some(root)) => root.inverse().map_or(place, |back| place.then_inside(&back)),
@@ -135,16 +136,16 @@ pub(crate) fn package(
 fn composed(
     planner: &Planner,
     files: &Arc<dyn Files>,
-    items: &[&Exported],
+    items: &[(&Exported, BTreeSet<Arc<str>>)],
     stop: &Stop,
 ) -> Result<Vec<u8>, EngineError> {
     let mut ours = BTreeMap::new();
     let mut spaces = Spaces { all: Matrix::IDENTITY, items: Vec::new() };
     let (mut prims, mut looks) = (String::new(), String::new());
-    for (index, item) in items.iter().enumerate() {
+    for (index, (item, drawn)) in items.iter().enumerate() {
         stop.check()?;
         let (payload, op, from_ours, values) = if mapper::is_layer(&item.file) {
-            let layer = layer(planner, files, item).map_err(of_item(&item.name))?;
+            let layer = layer(planner, files, item, drawn).map_err(of_item(&item.name))?;
             let path = format!("{OURS}/item-{index}.usdc");
             ours.insert(path.clone(), layer.bytes.into());
             let op = match item.place {
@@ -204,20 +205,30 @@ struct ItemLayer {
     placed: Matrix,
 }
 
-fn layer(planner: &Planner, files: &Arc<dyn Files>, item: &Exported) -> Result<ItemLayer, EngineError> {
+/// `drawn` are the prims that its parts come from.
+fn layer(
+    planner: &Planner,
+    files: &Arc<dyn Files>,
+    item: &Exported,
+    drawn: &BTreeSet<Arc<str>>,
+) -> Result<ItemLayer, EngineError> {
     let stage = open(&item.file, &Recorder::new(files), &planner.kernels)?;
     controls::apply(&stage, &item.values)?;
     joints::complete(&stage)?;
     joints::pose(&stage)?;
     let space = Space::of(&stage)?;
     let top = controls::top(&stage).ok_or_else(|| failed("there is nothing in it"))?;
+    // A payload brings in the default prim and nothing beside it.
+    let inside = |prim: &str| prim.strip_prefix(top.as_str()).is_some_and(|rest| rest.is_empty() || rest.starts_with('/'));
+    if let Some(beside) = drawn.iter().find(|prim| !inside(prim)) {
+        return Err(EngineError::Geometry { reason: format!("“{beside}” would be missing, because it is outside “{top}”") });
+    }
     let world = openusd_schemas::geom::XformCache::default()
         .local_to_world_transform(&stage.prim(top.clone()).map_err(failed)?)
         .map_err(failed)?;
     let placed = space.to_ours.then_inside(&super::matrix(world));
     let flat = stage.flatten().map_err(failed)?;
     let mut data = Data::from_abstract(flat.data()).map_err(failed)?;
-    // A payload brings in the default prim and nothing beside it.
     if let (Some(spec), Some(name)) = (data.spec_mut(&Path::abs_root()), top.name()) {
         spec.add("defaultPrim", Value::Token(name.into()));
     }

@@ -472,15 +472,14 @@ pub(crate) fn on_deep_stack<T: Send>(work: impl FnOnce() -> Result<T, EngineErro
             .spawn_scoped(scope, work)
             .map_err(|e| EngineError::Internal { reason: e.to_string() })?
             .join()
-            .unwrap_or_else(|panic| {
-                let reason = panic
-                    .downcast_ref::<String>()
-                    .cloned()
-                    .or_else(|| panic.downcast_ref::<&str>().map(|s| (*s).to_owned()))
-                    .unwrap_or_else(|| "unknown".to_owned());
-                Err(EngineError::Internal { reason })
-            })
+            .unwrap_or_else(|panic| Err(panicked(panic.as_ref())))
     })
+}
+
+/// What a panic said.
+pub(crate) fn panicked(panic: &(dyn std::any::Any + Send)) -> EngineError {
+    let text = panic.downcast_ref::<String>().map(String::as_str).or_else(|| panic.downcast_ref::<&str>().copied());
+    EngineError::Internal { reason: text.unwrap_or("unknown").to_owned() }
 }
 
 impl Engine {

@@ -306,11 +306,12 @@ pub struct Reply {
 }
 
 /// What the plain files of a project were written from.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Copied {
-    pub version: Version,
-    /// What they held when that was done, or `None` when it was not finished.
-    pub held: Option<Vec<(Register, Value)>>,
+    /// The version that they were last written from in full, and what they held then. `None` when they never were.
+    pub done: Option<(Version, Vec<(Register, Value)>)>,
+    /// The versions that they were being written from since then, when that was not finished.
+    pub begun: Vec<Version>,
 }
 
 /// What the disk had no room for when the project was opened. It is written before anything else is.
@@ -341,6 +342,8 @@ pub struct SceneLog {
     owed: Owed,
     /// Whether records that were answered for could not be read when the project was opened.
     lost: bool,
+    /// The hand has lifted, and what it did could not be recorded yet.
+    lifted: bool,
 }
 
 impl SceneLog {
@@ -354,8 +357,12 @@ impl SceneLog {
         };
         let mut rest = match bytes.split_first_chunk::<8>() {
             // A later version of the app wrote it. Any other beginning than ours is damage, and the records say so themselves.
-            Some((magic, _)) if magic != MAGIC && magic.starts_with(LOG) && magic[7].is_ascii_digit() => {
-                return Err(SceneError::Unknown);
+            Some((magic, rest)) if magic != MAGIC && magic.starts_with(LOG) && magic[7].is_ascii_digit() => {
+                if unframed(rest).and_then(|(first, _)| read_all::<Entered>(first)).is_none() {
+                    return Err(SceneError::Unknown);
+                }
+                // The records are ours, so it is the mark that is damaged.
+                rest
             }
             Some((_, rest)) => rest,
             None => &bytes,
@@ -386,7 +393,8 @@ impl SceneLog {
         let owed = Owed { cut: rest.to_vec(), ..Owed::default() };
         let (end, torn, lost) = ((bytes.len() - rest.len()) as u64, !rest.is_empty(), holds_more(rest));
         let texts = HashMap::new();
-        let mut scene = SceneLog { folder, log: None, end, torn, events, state, views, actors, texts, owed, lost };
+        let mut scene =
+            SceneLog { folder, log: None, end, torn, events, state, views, actors, texts, owed, lost, lifted: false };
         // The project opens on a full disk as well. The next record tries all of this again before anything else.
         let _ = scene.mend();
         scene.sit_down(fresh)?;
@@ -407,7 +415,7 @@ impl SceneLog {
         self.state.draft = Some(draft);
         self.texts = texts.into_iter().map(|bytes| (address_of(&bytes), bytes)).collect();
         match self.ask(who, Ask::Lift { view }, Vec::new(), None, Fresh { draft: fresh, step: fresh, view: View::MAIN }) {
-            // The project opens on a full disk as well. The draft stays, and whatever the person does next records it.
+            // The project opens on a full disk as well. The draft stays, and whatever is asked next records it first.
             Err(SceneError::NotRecorded(_)) => Ok(()),
             done => done.map(|_| ()),
         }
@@ -493,6 +501,11 @@ impl SceneLog {
         Contents { folder: self.folder.clone(), texts: Arc::new(self.texts.clone()) }
     }
 
+    /// Whether the disk has the bytes that an address names.
+    fn is_kept(&self, address: Address) -> bool {
+        read_content(&self.folder, &HashMap::new(), address).is_some()
+    }
+
     fn content_path(&self, address: Address) -> PathBuf {
         content_path(&self.folder, address)
     }
@@ -511,17 +524,30 @@ impl SceneLog {
     /// What the plain files of the project were last written from, or `None` when that is not known.
     pub fn copied(&self) -> Option<Copied> {
         let saved = fs::read(self.folder.join("copy")).ok()?;
-        let (version, held) = read_all(unframed(&saved)?.0)?;
-        Some(Copied { version, held })
+        let (done, begun) = read_all(unframed(&saved)?.0)?;
+        Some(Copied { done, begun })
     }
 
-    /// Say that the plain files are about to be written from a version, or that they hold it now.
-    pub fn set_copied(&mut self, copied: Copied) -> Result<(), SceneError> {
+    /// Say that the plain files are about to be written from a version.
+    pub fn begin_copy(&mut self, version: Version) -> Result<(), SceneError> {
+        let mut copied = self.copied().unwrap_or_default();
+        if !copied.begun.contains(&version) {
+            copied.begun.push(version);
+        }
+        self.set_copied(copied)
+    }
+
+    /// Say what the plain files hold now, and which version that is.
+    pub fn end_copy(&mut self, version: Version, held: Vec<(Register, Value)>) -> Result<(), SceneError> {
+        self.set_copied(Copied { done: Some((version, held)), begun: Vec::new() })
+    }
+
+    fn set_copied(&mut self, copied: Copied) -> Result<(), SceneError> {
         if !self.owed.frames.is_empty() {
             // It would name a version that the log does not have.
             self.write(Vec::new()).map_err(SceneError::NotRecorded)?;
         }
-        let written = framed(&bytes_of(&(copied.version, copied.held)));
+        let written = framed(&bytes_of(&(copied.done, copied.begun)));
         let written = written.and_then(|frame| put(&self.folder.join("copy"), &frame, true));
         // The name has to be on disk before the files that it speaks of.
         written.and_then(|()| File::open(&self.folder)?.sync_all()).map_err(SceneError::NotRecorded)
@@ -548,7 +574,16 @@ impl SceneLog {
         name: Option<String>,
         fresh: Fresh,
     ) -> Result<Reply, SceneError> {
-        self.answer(who, ask, contents, name, fresh, false)
+        let is_lift = matches!(ask, Ask::Lift { .. });
+        if let Some(draft) = self.state.draft.as_ref().filter(|_| self.lifted && !is_lift) {
+            // No hand is on it any more. So nobody waits for it, and it is not in the way of the next one.
+            let (view, who) = (draft.view, Who { actor: Actor::PERSON, request: draft.request, task: None });
+            self.answer(who, Ask::Lift { view }, Vec::new(), None, fresh, false)?;
+            self.lifted = false;
+        }
+        let came = self.answer(who, ask, contents, name, fresh, false);
+        self.lifted = self.state.draft.is_some() && (self.lifted || is_lift && came.is_err());
+        came
     }
 
     /// Takes in what the plain files hold. Without room on the disk it is recorded with the next ask, and until then the
@@ -594,7 +629,7 @@ impl SceneLog {
         }
         let drafted = state.draft.iter().flat_map(|draft| &draft.now);
         let drafted: Vec<Address> = drafted.filter_map(|(_, value)| contents_of(value.as_ref())).collect();
-        let there = |address: &Address| brought.contains_key(address) || self.content_path(*address).exists();
+        let there = |address: &Address| brought.contains_key(address) || self.is_kept(*address);
         if !lasting.iter().chain(&drafted).all(there) {
             // A value that names what nobody has.
             return Ok(Reply { answer: Answer::Refused(Refusal::Malformed), touched });
@@ -620,7 +655,7 @@ impl SceneLog {
             }
         }
         brought.retain(|address, _| {
-            self.owed.contents.contains(address) || drafted.contains(address) && !self.content_path(*address).exists()
+            self.owed.contents.contains(address) || drafted.contains(address) && !self.is_kept(*address)
         });
         self.texts = brought;
         let moved = state.front != self.state.front || state.draft != self.state.draft;
@@ -635,9 +670,9 @@ impl SceneLog {
     fn keep(&self, named: &[Address], brought: &HashMap<Address, Vec<u8>>) -> std::io::Result<()> {
         let mut new = false;
         for address in named {
-            let path = self.content_path(*address);
-            if let Some(bytes) = brought.get(address).filter(|_| !path.exists()) {
-                put(&path, bytes, true)?;
+            // One that is there and damaged is written anew.
+            if let Some(bytes) = brought.get(address).filter(|_| !self.is_kept(*address)) {
+                put(&self.content_path(*address), bytes, true)?;
                 new = true;
             }
         }

@@ -42,8 +42,9 @@ pub enum SceneSide {
 /// Where a thing can stand beside another.
 #[derive(uniffi::Enum, Clone, Debug, PartialEq)]
 pub enum SceneSpot {
-    /// The place to propose, and what it was worked out from.
-    Here { rows: Vec<f64>, read: Vec<SceneThing> },
+    /// The place to propose, and what it was worked out from. Of `unseen`, by the names that people know them by, nobody
+    /// can say where they are, because they have no shape.
+    Here { rows: Vec<f64>, read: Vec<SceneThing>, unseen: Vec<String> },
     /// This item is in the way. The room would have to be longer by this much, in millimetres.
     TooNarrow { item: String, lacks: f64 },
     /// The item has no box, because nothing of it is solid or for the trouble it has.
@@ -240,7 +241,9 @@ impl SceneHost {
                 for placed in [thing, other].into_iter().chain(ends) {
                     owner.behind(camera, placed, &mut read);
                 }
-                SceneSpot::Here { rows: rows[..3].concat(), read: read.iter().map(thing_of).collect() }
+                let unseen = all.iter().filter(|placed| placed.drawing.trouble.is_some());
+                let unseen = unseen.map(|placed| called(&camera.page, placed.drawing.item)).collect();
+                SceneSpot::Here { rows: rows[..3].concat(), read: read.iter().map(thing_of).collect(), unseen }
             }
         }
     }

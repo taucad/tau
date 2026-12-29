@@ -566,6 +566,18 @@ fn is_plain(register: &Register) -> bool {
     matches!(register, Register::File(_) | Register::Start | Register::Parameter { item: Item::FIRST, .. })
 }
 
+/// What people call an item: its name, or else its file.
+fn called(page: &Page, item: Item) -> String {
+    let text = |register| match page.value(&register) {
+        Some(Value::Text(text)) => Some(text),
+        _ => None,
+    };
+    let property = |property| text(Register::Property { item, property });
+    let file = || if item == Item::FIRST { text(Register::Start) } else { property(Property::Model) };
+    let file = || file().map(|file| file.rsplit('/').next().unwrap_or_default().to_owned());
+    property(Property::Name).or_else(file).unwrap_or_default()
+}
+
 fn plain(entries: impl Iterator<Item = (Register, Value)>) -> Vec<(Register, Value)> {
     let mut plain: Vec<_> = entries.filter(|(register, _)| is_plain(register)).collect();
     plain.sort_by(|(one, _), (other, _)| one.cmp(other));
@@ -1256,7 +1268,9 @@ impl SceneHost {
         let mut troubles = Vec::new();
         for drawing in &drawings {
             if let (Some(trouble), Some(page)) = (drawing.trouble, owner.page_on(name)) {
-                troubles.push(self.trouble(page, drawing.item, trouble));
+                let told = self.trouble(page, drawing.item, trouble);
+                // One thing alone needs no name.
+                troubles.push(if drawings.len() == 1 { told } else { format!("“{}”: {told}", called(page, drawing.item)) });
             }
         }
         let drew: Drew = drawings
@@ -1284,8 +1298,9 @@ impl SceneHost {
     pub fn shows(&self, name: u32, turn: u64) {
         let mut owner = self.owner();
         let Some(drew) = owner.drew.get_mut(&name) else { return };
-        let older: Vec<(u64, Drew)> = drew.extract_if(.., |(there, _)| *there < turn).collect();
-        for (item, model) in older.into_iter().flat_map(|(_, drew)| drew) {
+        drew.retain(|(there, _)| *there >= turn);
+        // Also one that was taken and replaced between two drawings, so that none ever had it.
+        for (item, model) in owner.view.seen(name) {
             let still = owner.drew.get(&name).into_iter().flatten().flat_map(|(_, drew)| drew);
             if !still.into_iter().any(|(there, shown)| *there == item && shown.same_shape(&model)) {
                 let work = owner.view.left_picture(name, item, model);
@@ -1358,11 +1373,11 @@ impl SceneHost {
     // Saving
 
     /// The recorded project, to write into its plain files. Until [`SceneHost::copied`] is called with its version, the
-    /// next opening takes no notice of what they hold.
+    /// next opening takes a file for the app's own work when it is as this version has it or as it was before.
     pub fn copy(&self) -> Result<ScenePage, SceneFault> {
         let mut owner = self.owner();
         let version = owner.newest(View::MAIN);
-        owner.log.set_copied(Copied { version, held: None })?;
+        owner.log.begin_copy(version)?;
         let page = owner.recorded_page(View::MAIN);
         Ok(owner.page_of(View::MAIN, None, &page))
     }
@@ -1374,7 +1389,7 @@ impl SceneHost {
             return Ok(());
         };
         let held = owner.values_in(Some(version));
-        Ok(owner.log.set_copied(Copied { version: Some(version), held: Some(plain(held.into_iter())) })?)
+        Ok(owner.log.end_copy(Some(version), plain(held.into_iter()))?)
     }
 
     /// Puts one piece of finished geometry on disk. Call it in quiet moments until it answers false.
@@ -1476,8 +1491,9 @@ impl Owner {
     fn take_in(&mut self, found: SceneChange) -> Result<(), SceneFault> {
         let Some((found, contents)) = writes(found) else { return Ok(()) };
         let base = self.newest(View::MAIN);
-        let copied = if base.is_none() {
-            // The scene begins with them.
+        let copies = if base.is_none() {
+            // The scene begins with them, unless there was one and all of it is gone.
+            self.has_lost |= self.log.copied().is_some();
             Vec::new()
         } else {
             for (address, bytes) in contents.iter().map(|bytes| (address_of(bytes), bytes)) {
@@ -1487,19 +1503,28 @@ impl Owner {
                     self.log.mend_content(bytes);
                 }
             }
-            let Some(Copied { version, held }) = self.log.copied() else { return Ok(()) };
+            let Some(Copied { done, begun }) = self.log.copied() else { return Ok(()) };
             // A log that lost its end, to damage or to an older backup, knows less than the files that were written from it.
-            let is_held = version.is_none_or(|version| self.log.event(version).is_some());
-            self.has_lost |= !is_held;
-            match held {
-                Some(held) if is_held => held,
-                // They were being written. The scene is right about everything that the app did itself.
-                None if is_held => return Ok(()),
-                _ => plain(self.recorded(View::MAIN).into_iter()),
+            let is_held = |version: &Version| version.is_none_or(|version| self.log.event(version).is_some());
+            let is_whole = done.iter().map(|(version, _)| version).chain(&begun).all(is_held);
+            self.has_lost |= !is_whole;
+            if is_whole {
+                let begun = begun.into_iter().map(|version| plain(self.values_in(version).into_iter()));
+                done.into_iter().map(|(_, held)| held).chain(begun).collect()
+            } else {
+                vec![plain(self.recorded(View::MAIN).into_iter())]
             }
         };
         let found = plain(found.into_iter().filter_map(|(register, value)| Some((register, value?))));
-        let mut writes = outside(&copied, &found);
+        let (before, begun) = copies.split_first().map_or((&[][..], &[][..]), |(before, begun)| (before, begun));
+        let mut writes = outside(before, &found);
+        // Where the app was stopped while it wrote them, some are as they were and some are written already.
+        writes.retain(|(register, value)| {
+            !begun.iter().any(|copy| {
+                let there = copy.iter().find(|(there, _)| there == register).map(|(_, there)| there);
+                value.as_ref().map_or(there.is_none(), |value| holds(register, there, value))
+            })
+        });
         writes.retain(|(register, value)| {
             let held = self.log.read_at(base, register);
             value.as_ref().map_or(held.is_some(), |value| !holds(register, held.as_ref(), value))
@@ -1513,7 +1538,7 @@ impl Owner {
         // From here on the scene is what counts, so a later opening does not take the same in again. When this cannot be
         // written nothing else can, and the files are as they are.
         let version = self.newest(View::MAIN);
-        let _ = self.log.set_copied(Copied { version, held: Some(found) });
+        let _ = self.log.end_copy(version, found);
         Ok(())
     }
 }

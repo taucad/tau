@@ -6,11 +6,12 @@
 //! depends on what.
 
 use std::collections::BTreeMap;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use sha2::{Digest as _, Sha256};
 
-use crate::engine::EngineError;
+use crate::engine::{EngineError, panicked};
 use crate::kernel::{Input, Kernel, Plan, Stop};
 use crate::protocol::names_model_file;
 use crate::reuse;
@@ -273,7 +274,9 @@ impl Planner {
         // Not locked while a kernel runs: an assembly asks for its parts from inside its own plan.
         let recorder = Recorder::new(files);
         let input = Input { path, files: &recorder, overrides, planner: self };
-        let plan = stop.check().and_then(|()| self.kernel(path)?.plan(&input, stop)).map(Arc::new);
+        // What was read for it is known also when a kernel panics, so mending one of those files is a change.
+        let plan = catch_unwind(AssertUnwindSafe(|| stop.check().and_then(|()| self.kernel(path)?.plan(&input, stop))));
+        let plan = plan.unwrap_or_else(|panic| Err(panicked(panic.as_ref()))).map(Arc::new);
         let reads = Arc::new(recorder.reads());
         let mut memo = lock(&self.memo);
         memo.planned += 1;

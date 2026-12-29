@@ -37,7 +37,7 @@ struct ComparePage: View {
                 .scrollDisabled(height * CGFloat(rows) <= size.height)
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                Text(isBusy ? "The assistant is at work on one of these. You can keep one when it is done." : "Keep one to go on with it. The others are put away, and stay in the history.")
+                Text(isBusy ? "\(workers.formatted(.list(type: .and))) \(workers.count == 1 ? "is" : "are") at work here. You can keep one when that is done, or when you stop it." : "Keep one to go on with it. The others are put away, and stay in the history.")
                     .styled(.detail)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: .infinity)
@@ -48,7 +48,7 @@ struct ComparePage: View {
             .navigationBarTitleDisplayMode(.inline)
             .closes { app.isComparing = false }
         }
-        .task(id: document.version + document.view) { await load() }
+        .task(id: document.landings) { await load() }
         .confirmationDialog("Both were changed", isPresented: Binding(get: { clash != nil }, set: { if !$0 { clash = nil } }), titleVisibility: .visible, presenting: clash) { clash in // NATIVE
             Button("Keep the idea’s") { keep(clash.view, asked: clash.things) }
             Button("Cancel", role: .cancel) {}
@@ -58,7 +58,9 @@ struct ComparePage: View {
         .problemAlert()
     }
 
-    private var isBusy: Bool { app.agent.isAtWork }
+    /// Those who change one of these now.
+    private var workers: [String] { open.flatMap { app.agent.workers(in: $0.view) } }
+    private var isBusy: Bool { !workers.isEmpty }
     private var open: [SceneViewed] { past.views.filter { $0.end == nil } }
     private func title(of view: SceneViewed) -> String { view.name ?? "Main" }
 

@@ -238,6 +238,7 @@ enum Demo {
             if view == "glide" { return try await Glides.run(in: app) }
             if view == "build" { return try await buildAssembly(in: app) }
             if view == "ideas-at-work" { return try await DemoTeam.workInIdeas(in: app) }
+            if view.hasPrefix("variants-") { return try await DemoTeam.makeVariants(view, in: app) }
             if view == "team" { return try await DemoTeam.run(in: app) }
             if view.hasPrefix("questions-") { return try await DemoTeam.showQuestions(view, in: app) }
             if view.hasPrefix("threads-") { return try await DemoTeam.show(view, in: app) }

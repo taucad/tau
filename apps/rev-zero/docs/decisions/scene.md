@@ -212,4 +212,4 @@ Keep takes one idea in where it was started, and puts the others away that were 
 
 `compare_tiles` shares out the window: every model is as large as it can be with all in sight, and from the point where that is too small to see anything the page scrolls. `passed_over` says which ideas are put away. Both are in `compare.rs`, and the proofs say that no tile is ever smaller than can be read, that no other arrangement shows the models larger, that nothing unseen is put away, and that what is left of what was seen is one line from the main model to the kept one.
 
-The assistant opens the page with the tool `show`, and waits for the person to choose. While it works nothing can be kept, for the reason in D149.
+The assistant opens the page with the tool `show`, and waits for the person to choose. While somebody works in one of them nothing can be kept, because that work would be lost or go on somewhere else.

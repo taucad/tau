@@ -158,6 +158,16 @@ said() {
         grep -Fxq "$line" "$log" || { echo "compare: not said: $line"; return 1; }
       done
       ;;
+    variants-*)
+      local line
+      grep '^variants: ' "$log" || true
+      for line in 'variants: at once: Main 6, Thick foot 10, Thin foot 3, at work: Thick foot, Thin foot, problem: none' \
+        'variants: chosen: Main 10, Thick foot used, Thin foot 3, answer: The thick one is your model now. The thin one is still there.' \
+        'variants: went on: Main 10, Thick foot 2 8, Thick foot used, Thin foot 3'; do
+        grep -Fxq "$line" "$log" || { echo "variants: not said: $line"; return 1; }
+        [[ "$1" == variants-chosen ]] || break
+      done
+      ;;
     history-picture) grep -Fxq 'history: a look like the picture: true, true, 110' "$log" ;;
     ideas-at-work)
       grep '^ideas: ' "$log" || true
@@ -432,8 +442,8 @@ fi
 if wants phone; then views light preview-list preview-landed tapped list-tapped turning leaving; fi
 if wants dark; then views dark preview-list preview-landed list-tapped turning; fi
 # The steps of a model and its ideas.
-if wants phone; then views light history history-look history-picture history-ideas ideas-at-work compare compare-two compare-kept things; fi
-if wants dark; then views dark history-look compare things; fi
+if wants phone; then views light history history-look history-picture history-ideas ideas-at-work compare compare-two compare-kept variants-at-work variants-made variants-chosen things; fi
+if wants dark; then views dark history-look compare variants-at-work things; fi
 # The search, the filter and the picking of several on the page of projects.
 if wants phone; then views light projects-search projects-nothing projects-filter projects-pick; fi
 if wants dark; then views dark projects-search projects-pick; fi

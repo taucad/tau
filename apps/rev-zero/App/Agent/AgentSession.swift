@@ -1429,7 +1429,7 @@ final class AgentSession {
         let words = words(for: member.role, in: topology, pack)
         return try await send(
             Self.with(member.added ?? [], member.messages), to: member.pick, as: system(pack, words, for: tools),
-            with: .array(tools.map(\.definition) + TeamTool.definitions(of: member.role, in: topology, others: team?.hasThreads == true, naming: app.models.offers(pack, in: own))), onText: onText
+            with: .array(tools.map(member.role.starts(in: topology).contains(.thread) ? \.definitionAmongVariants : \.definition) + TeamTool.definitions(of: member.role, in: topology, others: team?.hasThreads == true, naming: app.models.offers(pack, in: own))), onText: onText
         )
     }
 

@@ -66,7 +66,7 @@ private extension TeamTool {
         switch self {
         case .wait, .setTasks, .askPerson: .rests
         case .listAgents, .readAgent, .readMemory: .looks
-        case .startAgent, .messageAgent, .stopAgent, .resolveThread, .renameAgent, .answerQuestion, .passQuestion, .writeMemory: .acts
+        case .startAgent, .messageAgent, .stopAgent, .resolveThread, .renameAgent, .chooseVariant, .answerQuestion, .passQuestion, .writeMemory: .acts
         }
     }
 }

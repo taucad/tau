@@ -45,6 +45,7 @@ struct LiveWork<Now: View>: View {
 
     /// More would push what was said off the screen.
     private static var most: Int { 4 }
+    private static var inset: CGFloat { 14 }
 
     var body: some View {
         // The one that goes on is what `now` says.
@@ -69,11 +70,16 @@ struct LiveWork<Now: View>: View {
                     .padding(.bottom, -6)
                 }
                 let shown = steps.suffix(Self.most)
-                let seen = shown.last { $0.picture != nil }?.id
-                ForEach(shown) { StepRow(step: $0, showsPicture: $0.id == seen) }
+                ForEach(shown) { StepRow(step: $0) }
+                // In a place of its own, so that it stays where the person moved it while steps are added.
+                if !log.looks.isEmpty {
+                    Marked { Color.clear } words: {
+                        PictureCarousel(looks: log.looks, all: log.looks, edge: Self.inset + Theme.talk.markWords, startsAtNewest: true).layoutPriority(1)
+                    }
+                }
                 now()
             }
-            .padding(14)
+            .padding(Self.inset)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Theme.card, in: .rect(cornerRadius: Theme.talk.bubbleRadius))
             .overlay { RoundedRectangle(cornerRadius: Theme.talk.bubbleRadius).strokeBorder(Theme.line) }
@@ -84,11 +90,13 @@ struct LiveWork<Now: View>: View {
     }
 }
 
-/// One step: what was done, and what was seen. In the drawer a tap on it leads on: to the session it is about, or to what
+/// One step: what was done, and what was seen in it and in those just before it. In the drawer a tap on it leads on: to the session it is about, or to what
 /// exactly was said, saved or written, which nobody has to read past to see the next step.
 private struct StepRow: View {
     let step: WorkStep
-    let showsPicture: Bool
+    var looks: [WorkStep] = []
+    /// Everything that was seen in the same work.
+    var all: [WorkStep] = []
     var leadsOn = false
     @Environment(AppModel.self) private var app
     @State private var isOpen = false
@@ -114,8 +122,9 @@ private struct StepRow: View {
                     title(nil)
                 }
                 if isOpen, let more { detail(more, session) }
-                if showsPicture, let picture = step.picture { StepPicture(name: picture, sight: step.sight) }
+                if !looks.isEmpty { PictureCarousel(looks: looks, all: all, edge: Theme.pad + Theme.talk.markWords) }
             }
+            .layoutPriority(1)
         }
         .surface(.talk)
     }
@@ -153,38 +162,6 @@ private struct StepRow: View {
         guard let team = app.agent.team, step.failed != true else { return nil }
         if let id = step.session { return team.session(numbered: id) }
         return team.members.first { !$0.title.isEmpty && step.title.hasSuffix("“\($0.title)”") && step.more == nil }
-    }
-}
-
-/// What the agent saw. An old one may be gone. A tap shows the model as it was then, from the same side.
-private struct StepPicture: View {
-    let name: UUID
-    let sight: Vantage?
-    @Environment(AppModel.self) private var app
-    @State private var picture: UIImage?
-    @State private var isGone = false
-
-    var body: some View {
-        Group {
-            if let picture {
-                let image = Image(uiImage: picture).resizable().scaledToFit().clipShape(.rect(cornerRadius: Theme.pictureRadius))
-                if let sight {
-                    Button { app.look(like: sight) } label: { image }.buttonStyle(.plain).accessibilityHint("Shows the model as it was, from the same side")
-                } else {
-                    image
-                }
-            } else if !isGone {
-                // Room for it, so that nothing jumps when it comes.
-                RoundedRectangle(cornerRadius: Theme.pictureRadius).fill(Theme.fill).aspectRatio(4 / 3, contentMode: .fit)
-            }
-        }
-        .frame(maxWidth: 220, alignment: .leading)
-        .accessibilityLabel("What it saw")
-        .task(id: name) {
-            guard let project = app.document?.id else { return }
-            picture = await app.store.picture(name, of: project).flatMap(UIImage.init(data:))
-            isGone = picture == nil
-        }
     }
 }
 
@@ -268,7 +245,9 @@ private struct DrawerContent: View {
     private func steps(_ log: WorkLog) -> some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 16) {
-                ForEach(log.steps) { StepRow(step: $0, showsPicture: true, leadsOn: true) }
+                ForEach(Array(log.steps.enumerated()), id: \.element.id) { place, step in
+                    StepRow(step: step, looks: log.looks(under: place), all: log.looks, leadsOn: true)
+                }
             }
             .padding(Theme.pad)
         }

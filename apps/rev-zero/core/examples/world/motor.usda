@@ -1,0 +1,67 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+# A bar that a motor turns at 90 degrees a second, and one whose motor is too weak to lift it.
+
+def Xform "World"
+{
+    def Material "Steel" (
+        prepend apiSchemas = ["PhysicsMaterialAPI"]
+    )
+    {
+        float physics:density = 0.00000785
+        float physics:dynamicFriction = 0.4
+        float physics:restitution = 0.5
+    }
+
+    def Cube "Bar" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsCollisionAPI", "MaterialBindingAPI"]
+    )
+    {
+        uniform token purpose = "guide"
+        rel material:binding = </World/Steel>
+        double size = 1
+        double3 xformOp:translate = (100, 0, 0)
+        float3 xformOp:scale = (200, 10, 10)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "Weak" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsCollisionAPI", "MaterialBindingAPI"]
+    )
+    {
+        uniform token purpose = "guide"
+        rel material:binding = </World/Steel>
+        double size = 1
+        double3 xformOp:translate = (100, 300, 0)
+        float3 xformOp:scale = (200, 10, 10)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def PhysicsRevoluteJoint "Turns"
+    {
+        rel physics:body1 = </World/Bar>
+        uniform token physics:axis = "Z"
+        point3f physics:localPos1 = (-0.5, 0, 0)
+        float drive:angular:physics:damping = 100000
+        float drive:angular:physics:targetVelocity = 90
+    }
+
+    def PhysicsRevoluteJoint "Lifts"
+    {
+        rel physics:body1 = </World/Weak>
+        uniform token physics:axis = "Y"
+        point3f physics:localPos1 = (-0.5, 0, 0)
+        float physics:lowerLimit = -90
+        float physics:upperLimit = 45
+        float drive:angular:physics:stiffness = 100000
+        float drive:angular:physics:damping = 1000
+        float drive:angular:physics:targetPosition = -30
+        # 0.05 N m. The bar needs 0.154.
+        float drive:angular:physics:maxForce = 50000
+    }
+}

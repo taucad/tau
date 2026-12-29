@@ -440,7 +440,8 @@ if wants phone; then
   # A phone on its side, where there is hardly any height.
   shape=sideways prefix=sideways-
   views light welcome composer photos parameters sidebar-conversation
-  views light composer-pictures threads-status threads-draft threads-writing threads-model threads-pictures
+  views light composer-pictures threads-status threads-draft threads-pictures
+  views light threads-writing threads-model
   shape= prefix=
 fi
 # Tables, lists and all else that an answer can have in it, also in a session and before all of it is there.
@@ -462,7 +463,8 @@ if wants text; then
   views light formatting formatting-lists formatting-wide
   views light welcome projects examples model composer models quick command away offer reply-parameters talk-working working-conversation working-typing working-waiting follow parameters parts alone-parts conversation settings settings-usage project-setup threads-usage permission credit no-credit teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved "${downloads[@]}"
   views light things history-look history-ideas
-  views light composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft threads-writing threads-model threads-pictures threads-forwarded threads-previous
+  views light composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft threads-pictures threads-forwarded threads-previous
+  views light threads-writing threads-model
   views light threads-started threads-silent threads-gathered threads-lost threads-steps threads-marks threads-search threads-failed threads-stopped threads-unfinished threads-news
   views light questions-open questions-answered questions-own
   views light working-list projects-working

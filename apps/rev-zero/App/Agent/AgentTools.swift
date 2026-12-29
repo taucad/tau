@@ -42,6 +42,7 @@ enum AgentTool: String, CaseIterable {
     case readModel = "read_model"
     case measureModel = "measure_model"
     case lookAtModel = "look_at_model"
+    case tryModel = "try_model"
     case history
     case undo
     case show
@@ -68,6 +69,7 @@ enum AgentTool: String, CaseIterable {
         case .readModel: "Checking the model"
         case .measureModel: "Measuring the model"
         case .lookAtModel: "Looking at the model"
+        case .tryModel: "Trying the model"
         case .history: "Going through the history"
         case .undo: "Taking back a change"
         case .show: "Moving to another view"
@@ -94,6 +96,7 @@ enum AgentTool: String, CaseIterable {
         case .readModel: "Read the open model's current text, parameter values and build result, or one file of an assembly."
         case .measureModel: "Measure the open model as it is now: its size, how many separate objects it is, whether it stands, and every fault the app finds. Name a part for the size and place of that part too. It is exact where a picture is not, and changes nothing."
         case .lookAtModel: "See the open model from another side, close up on one part, or cut open. Use it for what the picture you already have cannot show: a hidden side, a small feature, a wall or hollow inside."
+        case .tryModel: Self.trySummary
         case .history: "The steps of the open model and its ideas. An idea is a copy under a name of its own, in which you change what you like while the model it was started from stays as it is. Start one for each when the person wants several versions to compare or wants to try something, and otherwise change the model itself. What you do next lands in the idea you are in, which is also what the person sees, so say in your answer which one that is. Use an idea or put one away only when the person chose. `list` says what there is and changes nothing. To take back the last change, list the steps and go back to the one before it."
         case .undo: "Take back the last change to the model that you made yourself. It is refused when somebody has changed the same since."
         case .show: "Take the person to a view: the model, its parameters, its parts, the conversation, the room (augmented reality), the list of their projects, the app's settings or the settings of the open project."
@@ -180,6 +183,7 @@ enum AgentTool: String, CaseIterable {
                 "part": ["type": "string", "description": "A part's name from the last result, for a close-up with everything else faded. Leave out for the whole model."],
                 "expecting": ["type": "string", "description": "What this picture shows if the model is right."],
             ], required: ["from", "expecting"])
+        case .tryModel: return Self.tryInput
         case .show:
             let views = JSONValue.array(Destination.allCases.map { .string($0.rawValue) })
             return object([
@@ -402,6 +406,7 @@ extension AppModel {
             }
             return await look(at: document, from: direction, part: part, expecting: input["expecting"]?.string ?? "")
                 ?? .failure("There is nothing to look at yet.")
+        case .tryModel: return await tryModel(input, in: document, work: work)
         case .placeBeside: return await place(input, in: document, work: &work)
         case .changeThing: return await changeThing(input, in: document, work: &work)
         case .history: return await goThroughHistory(input, in: document, work: &work)

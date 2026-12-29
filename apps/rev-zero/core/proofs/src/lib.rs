@@ -33,6 +33,7 @@ mod solids;
 mod adjust;
 #[cfg(feature = "agents")]
 mod agents;
+mod attempt;
 mod away;
 mod beat;
 mod behind;

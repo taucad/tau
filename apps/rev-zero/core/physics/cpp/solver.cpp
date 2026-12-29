@@ -246,6 +246,7 @@ SolverHealth solver_step(Solver* s, int32_t steps, const SolverHand* hand) {
 }
 
 void solver_pull(Solver* s, int32_t pull, double amount) { s->data->ctrl[s->model->actuator_ctrladr[pull]] = amount; }
+void solver_fall(Solver* s, const double* gravity) { mju_copy3(s->model->opt.gravity, gravity); }
 bool solver_held(const Solver* s, int32_t constraint) { return s->data->eq_active[constraint]; }
 void solver_hold(Solver* s, int32_t constraint, bool held) { s->data->eq_active[constraint] = held; }
 

@@ -26,3 +26,27 @@ Proved for every state: a key does one thing and never one of the system's; what
 ## D303: How a thing opens goes by the room there is, and choices open at their button
 
 `opens_as` in `core/src/protocol/opens.rs`. The owner tried the iPad app on a Mac, where the plus button opened a sheet in the middle of the window. Things to do are the system's menu, a short choice is a card at its button, and a list with pages is one too wherever a panel would stand beside the model. A place of its own, such as the settings, has a window where the system keeps windows for that. Proved: no choice takes the screen of a wide window, a card is never put where it does not fit, and a window that grows never turns a card into a sheet.
+
+## D304: The core reads what Tau's books say
+
+`books.rs` reads the answers about usage, credit and what is for sale, and says what is left and how an amount is written. The app sends the question and draws the answer. Amounts stay in Tau's own unit, ten thousand to a credit, so nothing is rounded before it is shown. The words of a refusal, and which words of a tool's input are read for one, are beside the lists they belong to in `refusal.rs`. Proved: whoever owes something is not told of credit to spend, a little is never written as nothing, and what is written is off by half a credit at most.
+
+A project's use is read in `token_use.rs`: it adds up the pages of Tau's record by kind of token and by agent, counts a helper for the session it helped, and ranks the sessions. On 6,000 made-up records it gave the same as the Swift code before it.
+
+## D305: The core writes each request and reads each reply
+
+The app composes every request in one form, Anthropic's. `seal_request` puts the conversation right (D242), writes it the way the model's supplier takes it, and says where it goes and with what headers. Nothing else in the core can make a request, so none skips the rules. `ReplyReader` takes the lines that arrive and gives back new words and, at the end, one reply in the one form. The app holds the connection and nothing more, so an app for another system needs only that.
+
+Proved in `wire.rs`: a stream that broke off is never a whole reply, only a finished answer runs its calls, two calls are never put together, and a thought is never shown. What Swift did before was compared with this on 24,000 made-up conversations and streams, and nothing differed.
+
+## D306: The core has the words for a model's names and values
+
+`names.rs` turns a name in a model's text into words, says what a step or an argument is called, and reads and writes the literals that a control changes. The symbol beside a step stays in the app, because it is a name in Apple's library. Compared with the Swift code before it on 20,000 made-up texts, one thing differs: a tiny negative number is written as 0 and not as -0.
+
+## D307: The core keeps what was said aloud
+
+`TalkedWords` takes the pieces of a conversation by voice and says what is being said now, what the person's newest words are, and what of it all becomes the request. The app holds the sound and the connection. Proved in `said.rs`: no word is lost or written down as somebody else's, and an empty piece never cuts in two what the other one says. On 20,000 made-up conversations it gave the same as the Swift code before it.
+
+## D308: The core tells an agent who does what
+
+`role_brief` writes it from the topology, which also decides which tools each role has. It gave the same words as the Swift code before it for every role in 960 topologies, the three that ship among them.

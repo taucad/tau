@@ -198,8 +198,8 @@ final class AgentSession {
             start(Request(words: message.words, pictures: message.pictures, answers: question, isForAssistant: question != nil))
             return true
         }
-        if let refusal = Refusals.reason(for: message.words) {
-            objection = refusal.plain
+        if let refusal = refusalOfRequest(words: message.words) {
+            objection = refusalWords(refusal: refusal)
             return false
         }
         if follow(.sent) == .wait { waiting.append(message) }
@@ -598,9 +598,9 @@ final class AgentSession {
     private func start(_ request: Request) {
         guard !isWorking, !isPaused else { return }
         // Before anything else reads it, on the device or outside.
-        if let refusal = Refusals.reason(for: request.words) {
+        if let refusal = refusalOfRequest(words: request.words) {
             dismiss()
-            problem = refusal.plain
+            problem = refusalWords(refusal: refusal)
             return
         }
         isWorking = true
@@ -829,7 +829,7 @@ final class AgentSession {
     /// `nil` for a hyphen, which says that nothing new is asked for, and for what cannot be a name.
     private static func name(in answer: String) -> String? {
         let name = answer.trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: "-–—.*`\"“”")))
-        guard !name.isEmpty, name.count <= 48, !name.contains(where: \.isNewline), Refusals.reason(for: name) == nil else { return nil }
+        guard !name.isEmpty, name.count <= 48, !name.contains(where: \.isNewline), refusalOfRequest(words: name) == nil else { return nil }
         return name
     }
 
@@ -1330,14 +1330,14 @@ final class AgentSession {
             ) { [weak self] text in self?.write(text) }
         }
         return try await send(
-            Self.with(added, messages), to: pick, as: system(pack, pack.instructions + [AgentRole.coordinator.brief(in: AgentTopology.solo.rules)]),
+            Self.with(added, messages), to: pick, as: system(pack, pack.instructions + [roleBrief(topology: AgentTopology.solo.rules, role: AgentRole.coordinator.rawValue)]),
             with: .array(tools.map(\.definition) + TeamTool.alone)
         ) { [weak self] text in self?.write(text) }
     }
 
     /// Every request that leaves the device passes here, so none goes out unasked.
     private func send(
-        _ messages: [JSONValue], to pick: ModelPick, as system: [JSONValue], with tools: JSONValue, atMost limit: Int? = nil,
+        _ messages: [JSONValue], to pick: ModelPick, as system: [JSONValue], with tools: JSONValue, by agent: UInt32 = 0, atMost limit: Int? = nil,
         onText: @escaping @MainActor @Sendable (String) -> Void
     ) async throws -> Reply {
         guard let company = app.models.recipient(of: pick.model) else { throw PermissionError.unnamed }
@@ -1352,7 +1352,7 @@ final class AgentSession {
             "tools": tools,
             "messages": .array(Self.marked(app.models.canSee(pick.model) ? messages : messages.map(\.withoutPictures))),
         ]
-        let origin = RequestOrigin(project: self.document?.id, kernel: app.kernelLabel(in: self))
+        let origin = RequestOrigin(project: self.document?.id, agent: agent, kernel: app.kernelLabel(in: self))
         return try await app.providers.provider(for: pick.model).reply(to: body, for: origin, onText: onText)
     }
 
@@ -1397,7 +1397,7 @@ final class AgentSession {
         let words = words(for: member.role, in: topology, pack)
         return try await send(
             Self.with(member.added ?? [], member.messages), to: member.pick, as: system(pack, words, for: tools),
-            with: .array(tools.map(\.definition) + TeamTool.definitions(of: member.role, in: topology, others: team?.hasThreads == true, naming: app.models.offers(pack, in: own))), onText: onText
+            with: .array(tools.map(\.definition) + TeamTool.definitions(of: member.role, in: topology, others: team?.hasThreads == true, naming: app.models.offers(pack, in: own))), by: member.id, onText: onText
         )
     }
 
@@ -1409,7 +1409,7 @@ final class AgentSession {
         let named = isLead ? "lead" : role == .thread ? "workingThread" : role.name
         let own = pack.roles?[named] ?? pack.roles?[role.name]
         var words = (own?.blocks ?? []).filter(pack.instructions.indices.contains).map { pack.instructions[$0] }
-        words.append(role.brief(in: topology))
+        words.append(roleBrief(topology: topology, role: role.rawValue))
         words += own?.words ?? []
         if role != .coordinator { return words + [pack.teams?["tasks"]].compactMap(\.self) }
         let team = AgentTopology.allCases.first { $0.rules == topology }

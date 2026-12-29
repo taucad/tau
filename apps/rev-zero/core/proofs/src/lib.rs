@@ -31,6 +31,7 @@ mod agents;
 mod away;
 mod beat;
 mod behind;
+mod books;
 mod builds;
 mod choice;
 mod closing;
@@ -64,6 +65,7 @@ mod refusal;
 mod replay;
 mod reuse_proofs;
 mod room;
+mod said;
 mod saving;
 #[cfg(feature = "scene")]
 mod scene;
@@ -79,6 +81,7 @@ mod table;
 mod talk;
 mod turns;
 mod visit;
+mod wire;
 
 fn any_below(limit: usize) -> usize {
     let value = kani::any();

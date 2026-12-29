@@ -45,7 +45,7 @@ struct ModelView: ViewOfSystem {
             onSelect: { [document] in document.select($0) },
             onWork: { [document] control, position in
                 guard let parameter = document.parameters.first(where: { $0.name == control }) else { return }
-                document.set(parameter, to: Literal.format(position), gesture: "hand on \(control)")
+                document.set(parameter, to: writtenNumber(number: position), gesture: "hand on \(control)")
             },
             onLetGo: { [document] in document.endGesture() }
         )
@@ -575,6 +575,13 @@ final class ModelCanvas: MTKView, MTKViewDelegate {
         track(recognizer)
         goal.zoom(by: Float(recognizer.scale))
         recognizer.scale = 1
+    }
+
+    /// The keyboard goes, and the composer closes, as the finger lands. A tap is known as one only after the time a second
+    /// tap could take, and then looks through the triangles for a part.
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        super.touchesBegan(touches, with: event)
+        endWriting()
     }
 
     @objc private func fit(_ recognizer: UITapGestureRecognizer) {

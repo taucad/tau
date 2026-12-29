@@ -218,6 +218,11 @@ pub(crate) fn mesh(prim: &Prim) -> Result<Option<Mesh>, EngineError> {
     Ok(polygons::recipe(prim).map_err(failed)?.map(|recipe| recipe.mesh))
 }
 
+/// What the slider of a joint is called, from the joint's path inside the assembly.
+pub(crate) fn joint_control(inside: &str) -> String {
+    format!("{inside}.{}", controls::JOINT)
+}
+
 /// A model as physics sees it, and what is wrong with it. An assembly says what it is made of and how it moves; any
 /// other model is one thing.
 pub(crate) fn world(

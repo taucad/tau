@@ -186,16 +186,16 @@ The system's own secondary grey is not used: measured on a phone it had 2.9 to 3
 
 The [open composer](#2-quiet-until-touched) in the Claude app measures as follows on a phone 393 points wide. These are sizes to feel at home with, not a drawing to trace.
 
-| Part                | Measured                                                                    |
-| ------------------- | --------------------------------------------------------------------------- |
-| Card                | 8 points from the sides of the screen and from the keyboard                 |
-| Row below the words | Discs of 36 points, about 9 apart and about 9 from the card's edge          |
-| Words to the row    | 23 points from the foot of the letters to the discs                         |
-| Model's name        | 13 points, two sizes smaller than the words                                 |
-| Order               | Plus, model, then a gap, then conversation, dictation and send              |
-| Colour              | Pale grey behind each control, near-black behind send alone                 |
+| Part                | Measured                                                                                                                                      |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| Card                | 8 points from the sides of the screen and from the keyboard                                                                                   |
+| Row below the words | Discs of 36 points, about 9 apart and about 9 from the card's edge                                                                            |
+| Words to the row    | 23 points from the foot of the letters to the discs                                                                                           |
+| Model's name        | 13 points, two sizes smaller than the words                                                                                                   |
+| Order               | Plus, model, then a gap, then conversation, dictation and send                                                                                |
+| Colour              | Pale grey behind each control, near-black behind send alone                                                                                   |
 | Pictures            | 80 points, 4 apart, 8 from the card's edge, each with its own remove button, whose target is 32 so that a tap on the middle shows the picture |
-| Plus menu           | Rows about 52 points high, a symbol and one word, opening over the card     |
+| Plus menu           | Rows about 52 points high, a symbol and one word, opening over the card                                                                       |
 
 In Rev0:
 

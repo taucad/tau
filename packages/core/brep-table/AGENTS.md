@@ -15,6 +15,7 @@ Kernel-neutral BRep face table: reader, writer, validator, structure signature a
 
 - `src/index.ts`
 - `src/validated/index.ts` (`./validated`: opens a table without validating it; the viewer's BRep table loader only)
+- `src/rates/index.ts` (`./rates`: `massRates`, how volume, mass and balance change with each parameter)
 - `package.json`
 - `project.json`
 

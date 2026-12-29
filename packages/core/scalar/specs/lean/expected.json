@@ -1,0 +1,7 @@
+{
+  "lean": {
+    "modules": ["Rates"],
+    "axioms": ["propext", "Quot.sound", "Classical.choice"],
+    "oracle": "RatesOracle.lean"
+  }
+}

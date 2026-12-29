@@ -4,6 +4,7 @@ import SwiftUI
 /// The sizes and choices the model offers, in its own groups.
 struct ParametersPanel: View {
     let document: ModelDocument
+    @Environment(\.isPanelBeside) private var isPanelBeside
 
     var body: some View {
         List { // NATIVE
@@ -22,6 +23,8 @@ struct ParametersPanel: View {
         #if os(macOS)
         .listStyle(.plain)
         #endif
+        // Beside the model it lies on the same paper as the head above it. A list has a grey of the system's.
+        .scrollContentBackground(isPanelBeside ? .hidden : .automatic)
         .overlay {
             if document.parameters.isEmpty {
                 ContentUnavailableView("No parameters yet", systemImage: "slider.horizontal.3", description: Text("Ask for a size you want to change."))

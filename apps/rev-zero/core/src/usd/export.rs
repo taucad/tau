@@ -25,6 +25,7 @@ use super::{Space, failed, joints, look, open_set};
 use crate::engine::{EngineError, ExportFormat};
 use crate::inspect::{Clash, Measured, MeasuredPart, Place, Point, Surface};
 use crate::kernel::{Part, Plan, Region, ShapeKey, Stop, no_exact_surfaces};
+use crate::materials;
 use crate::matrix::Matrix;
 use crate::memo::{Memo, Steps};
 use crate::mesh::PartMesh;
@@ -599,9 +600,17 @@ impl Writer<'_> {
                 let binding = path.append_property(name).ok()?;
                 if let Some(Value::PathListOp(targets)) = self.data.spec(&binding).and_then(|spec| spec.get("targetPaths")) {
                     let material = targets.explicit_items().first().or(targets.prepended_items().first())?;
-                    let density = material.append_property("physics:density").ok()?;
-                    return match self.data.spec(&density)?.get("default")? {
-                        Value::Float(density) if *density > 0.0 => Some(f64::from(*density)),
+                    let value = |name: &str| {
+                        let path = material.append_property(name).ok()?;
+                        self.data.spec(&path)?.get("default").cloned()
+                    };
+                    return match (value("physics:density"), value(materials::usd::ID)) {
+                        (Some(Value::Float(density)), _) if density > 0.0 => Some(f64::from(density)),
+                        // The table has it for a cubic metre.
+                        (_, Some(Value::String(id))) => {
+                            let cubic_millimetre = self.spaces.from_ours(prim).determinant().abs();
+                            materials::material(&id).map(|known| known.density * 1e-9 / cubic_millimetre)
+                        }
                         _ => None,
                     };
                 }

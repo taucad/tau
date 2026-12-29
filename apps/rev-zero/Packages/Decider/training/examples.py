@@ -42,7 +42,9 @@ SAID={
 "scissor-lift":"scissor lift|lifting platform|scissor jack platform|lift table|scissor lift table|platform on crossed arms",
 "screw-jack":"screw jack|jack with a screw|bottle jack|lifting screw|jack that lifts by turning|small screw jack",
 "breakaway-clip":"breakaway clip|safety clip for a lanyard|lanyard clip|quick release clip for a lanyard|clip that lets go|breakaway buckle",
-"robot-arm":"robot arm|robotic arm|robot arm with a gripper|mechanical arm|articulated robot arm|robotic gripper arm|desktop robot arm"}
+"robot-arm":"robot arm|robotic arm|robot arm with a gripper|mechanical arm|articulated robot arm|robotic gripper arm|desktop robot arm",
+"hand":"human hand|hand skeleton|skeleton hand|anatomical hand|bones of a hand|hand with tendons|hand with all its tendons|anatomy model of a hand",
+"elbow":"human elbow|elbow joint|anatomical elbow|elbow with biceps and triceps|bones and muscles of an arm|anatomy model of an elbow|arm muscles"}
 SAID={k:v.split("|") for k,v in SAID.items()}
 # What could be two of them. Only one of the two is among the options then.
 PLAIN={"vase":["twisted-vase","fluted-vase"],"flower vase":["twisted-vase","fluted-vase"],"circuit board":["led-board","two-sided-board"],"PCB":["led-board","two-sided-board"],"lamp":["desk-lamp","copper-lamp"],"light":["desk-lamp","copper-lamp","lantern"],"box with a lid":["keepsake-box"],"gear":["helical-gear","gears-and-screws"],"shelf bracket":["light-bracket"],"box":["storage-box","keepsake-box"],"handle":["grab-handle"],"engine":["v8-engine"],"tube":["lattice-tube"]}

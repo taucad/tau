@@ -90,6 +90,13 @@ def Xform "KeepsakeBox" (
         }
     }
 
+    # The barrel is screwed to the box.
+    def PhysicsFixedJoint "Screws"
+    {
+        rel physics:body0 = </KeepsakeBox/Box>
+        rel physics:body1 = </KeepsakeBox/Hinge>
+    }
+
     def PhysicsRevoluteJoint "Opening"
     {
         rel physics:body0 = </KeepsakeBox/Box>

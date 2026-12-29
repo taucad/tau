@@ -161,10 +161,10 @@ private extension ModelDocument {
 
     /// `nil` for a part with no name of its own, such as a plain box.
     func title(of instance: Instance) -> String? {
-        if let name = instance.name, instance.sourceStart == nil { return Naming.part(name).title }
+        if let name = instance.name, instance.sourceStart == nil { return partPlace(name: name).title }
         guard let start = instance.sourceStart, let end = instance.sourceEnd else { return nil }
         let own = Set(outline.filter { $0.kind == .definition }.map(\.name))
-        return outline.first { $0.kind == .operation && start <= $0.start && $0.end <= end && own.contains($0.name) }.map { Naming.words($0.name) }
+        return outline.first { $0.kind == .operation && start <= $0.start && $0.end <= end && own.contains($0.name) }.map { nameWords(name: $0.name) }
     }
 
     /// The same for a measured part. Four parts called `leg` are measured as `leg 1` to `leg 4`.
@@ -172,7 +172,7 @@ private extension ModelDocument {
         let words = part.name.split(separator: " ")
         let name = words.count > 1 && words.last.flatMap { UInt($0) } != nil ? words.dropLast().joined(separator: " ") : part.name
         // Measured names leave out the assembly's own.
-        return project.isAssembly ? Naming.part("/Assembly/\(name)").title ?? name : Naming.words(name)
+        return project.isAssembly ? partPlace(name: "/Assembly/\(name)").title ?? name : nameWords(name: name)
     }
 
     /// Select a part and bring it closer. Returns false when it is not there.

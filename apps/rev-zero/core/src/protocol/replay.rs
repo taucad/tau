@@ -8,7 +8,6 @@
 
 /// How a supplier keeps what its model thought.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(not(kani), derive(uniffi::Enum))]
 #[cfg_attr(kani, derive(kani::Arbitrary))]
 pub enum ThoughtKind {
     /// Signed or sealed, and good only in the conversation it was made in: Anthropic. OpenAI and xAI also take it elsewhere,
@@ -22,7 +21,6 @@ pub enum ThoughtKind {
 
 /// What becomes of a thought.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(not(kani), derive(uniffi::Enum))]
 pub enum Replayed {
     Sent,
     LeftOut,
@@ -33,7 +31,6 @@ pub enum Replayed {
 /// Whether a thought goes back. `same_model`: the model that is asked had it. `fits`: everything before it, with the
 /// instructions and the tools, is as it was then. `whole`: it was not cut off. `needed`: it belongs to the first call of an
 /// answer in the turn that goes on.
-#[cfg_attr(not(kani), uniffi::export)]
 pub fn replay_thought(kind: ThoughtKind, same_model: bool, fits: bool, whole: bool, needed: bool) -> Replayed {
     let sent = whole && same_model && (fits || kind == ThoughtKind::Plain);
     match kind {
@@ -45,7 +42,6 @@ pub fn replay_thought(kind: ThoughtKind, same_model: bool, fits: bool, whole: bo
 
 /// Who spoke last in what is sent so far.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(not(kani), derive(uniffi::Enum))]
 #[cfg_attr(kani, derive(kani::Arbitrary))]
 pub enum Spoke {
     Nobody,
@@ -58,7 +54,6 @@ pub enum Spoke {
 
 /// What comes next.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(not(kani), derive(uniffi::Enum))]
 #[cfg_attr(kani, derive(kani::Arbitrary))]
 pub enum Speaks {
     Person,
@@ -69,7 +64,6 @@ pub enum Speaks {
 
 /// What the app puts in before it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(not(kani), derive(uniffi::Enum))]
 pub enum Fill {
     Nothing,
     /// A result that says the tool did not run, for each call that has none.
@@ -78,7 +72,6 @@ pub enum Fill {
     Words,
 }
 
-#[cfg_attr(not(kani), uniffi::export)]
 pub fn replay_fill(last: Spoke, next: Speaks) -> Fill {
     match (last, next) {
         (Spoke::ModelWaits, _) => Fill::Results,
@@ -89,7 +82,6 @@ pub fn replay_fill(last: Spoke, next: Speaks) -> Fill {
 
 /// Where a call stands in what is sent so far.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(not(kani), derive(uniffi::Enum))]
 #[cfg_attr(kani, derive(kani::Arbitrary))]
 pub enum CallStands {
     Unknown,
@@ -99,14 +91,12 @@ pub enum CallStands {
 }
 
 /// Whether a result goes back. One that nobody waits for is left out: suppliers refuse a second, a late and a stray one.
-#[cfg_attr(not(kani), uniffi::export)]
 pub fn replay_keeps_result(call: CallStands) -> bool {
     call == CallStands::Waits
 }
 
 /// Whether a call keeps its name. It gets a new one when another call has it, when it has none, or when another model made
 /// it, because each supplier names calls in a form that others refuse.
-#[cfg_attr(not(kani), uniffi::export)]
 pub fn replay_keeps_name(same_model: bool, call: CallStands, is_empty: bool) -> bool {
     same_model && !is_empty && call == CallStands::Unknown
 }

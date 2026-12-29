@@ -2,7 +2,7 @@
 
 use rayon::prelude::*;
 
-use crate::{Fill, Grid, Refusal, cube, rules, runner::{Level, NONE}};
+use crate::{Fill, Grid, Refusal, cube, problem::nodes_of, rules, runner::{Level, NONE}};
 
 /// A grid that is no finer than this is solved by smoothing alone.
 const FEW: usize = 64;
@@ -56,9 +56,7 @@ impl Mapped {
             fill.full.push((all / 8.0 / weight[most]) as f32);
             region.push(most as u8);
         }
-        let mut nodes: Vec<u32> = fill.cubes.par_iter().flat_map_iter(|c| grid.corners(*c)).collect();
-        nodes.par_sort_unstable();
-        nodes.dedup();
+        let nodes = nodes_of(&grid, &fill);
 
         let parents: Vec<[u32; 8]> = self
             .nodes

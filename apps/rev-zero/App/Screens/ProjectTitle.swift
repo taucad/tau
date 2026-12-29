@@ -56,7 +56,7 @@ struct ProjectTitle: View {
     }
 
     private var title: String {
-        guard let visit else { return document.about.name }
+        guard let visit else { return document.idea.map { "\($0) · \(document.about.name)" } ?? document.about.name }
         if visit.isBlind { return "No picture" }
         switch visit.camera?.sense {
         case .lost: return "Lost its place"
@@ -74,8 +74,8 @@ struct ProjectTitle: View {
             Toggle("Lock size", systemImage: "lock", isOn: Binding(get: { room.holdsSize }, set: { room.holdsSize = $0 }))
         }
         Section {
-            Button("Undo", systemImage: "arrow.uturn.backward") { document.undo() }.disabled(!document.canUndo)
-            Button("Redo", systemImage: "arrow.uturn.forward") { document.redo() }.disabled(!document.canRedo)
+            Button("Undo", systemImage: "arrow.uturn.backward") { Task { await document.undo() } }.disabled(!document.canUndo)
+            Button("Redo", systemImage: "arrow.uturn.forward") { Task { await document.redo() } }.disabled(!document.canRedo)
         }
     }
 
@@ -91,6 +91,7 @@ struct ProjectTitle: View {
     private var projectItems: some View {
         Section(document.about.name) {
             Button("Rename", systemImage: "pencil", action: rename)
+            Button("History and ideas", systemImage: Panel.history.symbol) { app.panel = .history }
             Button("Project settings", systemImage: "gearshape", action: showSettings)
             Menu("Share", systemImage: "square.and.arrow.up") {
                 Button("For 3D printing (3MF)") { export(.threeMf) }

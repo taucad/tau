@@ -70,6 +70,15 @@ pub(crate) fn weigh(plan: &Plan, store: Option<&Store>, stop: &Stop) -> Result<W
     let mut parts = Vec::with_capacity(groups.len());
     for group in groups {
         stop.check()?;
+        let first = group.first().and_then(|part| part.made_of.as_ref());
+        // One name for pieces of two materials would be wrong for one of them.
+        let made_of = first.filter(|made_of| group.iter().all(|part| part.made_of.as_ref() == Some(made_of)));
+        let name = group.first().and_then(|part| part.name.as_deref()).map(str::to_owned);
+        // Without a material there is nothing to work out, and uniting pieces can take seconds.
+        let Some(made_of) = made_of else {
+            parts.push(WeighedPart { name, material: None, weight: PartWeight::Unknown, gap: Some(WeightGap::NoMaterial) });
+            continue;
+        };
         let alone = match group.as_slice() {
             [only] => Some((only.recipe.key(), only.transform.determinant().to_bits())),
             _ => None,
@@ -99,17 +108,13 @@ pub(crate) fn weigh(plan: &Plan, store: Option<&Store>, stop: &Stop) -> Result<W
         if volume == Ok(0.0) {
             continue;
         }
-        let first = group.first().and_then(|part| part.made_of.as_ref());
-        // One name for pieces of two materials would be wrong for one of them.
-        let made_of = first.filter(|made_of| group.iter().all(|part| part.made_of.as_ref() == Some(made_of)));
-        let (weight, gap) = match (volume, made_of) {
-            (Err(gap), _) => (None, Some(gap)),
-            (Ok(_), None) => (None, Some(WeightGap::NoMaterial)),
-            (Ok(volume), Some(made_of)) => (micrograms(volume, made_of.density), None),
+        let (weight, gap) = match volume {
+            Ok(volume) => (micrograms(volume, made_of.density), None),
+            Err(gap) => (None, Some(gap)),
         };
         parts.push(WeighedPart {
-            name: group.first().and_then(|part| part.name.as_deref()).map(str::to_owned),
-            material: made_of.and_then(|made_of| made_of.name.as_deref()).map(str::to_owned),
+            name,
+            material: made_of.name.as_deref().map(str::to_owned),
             weight: weight.map_or(PartWeight::Unknown, |micrograms| PartWeight::Stated { micrograms }),
             gap,
         });

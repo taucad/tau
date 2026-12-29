@@ -18,6 +18,9 @@ struct Talk<Now: View>: View {
     /// The message whose start is the nearest one above what is in sight, while the person is on the way up.
     @State private var previous: TalkPart.ID?
     @State private var column = UUID()
+    // Which way to hold the end is best is being measured.
+    @State private var hold = Hold.wanted
+    @State private var position = ScrollPosition(edge: .bottom)
     @Environment(AppModel.self) private var app
 
     var body: some View {
@@ -40,7 +43,7 @@ struct Talk<Now: View>: View {
                 .frame(maxWidth: .infinity)
                 .id(TalkEnd.end)
             }
-            .defaultScrollAnchor(.bottom)
+            .modifier(Hold(way: hold, list: list, position: $position))
             .onScrollGeometryChange(for: Stand.self) { Stand($0) } action: { turn(from: $0, to: $1, in: list) }
             .onScrollPhaseChange {
                 ends.isMoving = $1 != .idle
@@ -108,6 +111,7 @@ struct Talk<Now: View>: View {
         #endif
         if now != previous { previous = now }
         if isFar != isBehind { isBehind = isFar }
+        if hold.staysByItself, before.below <= 1, stand.height > before.height, !ends.isMoving { list.scrollTo(TalkEnd.end, anchor: .bottom) }
         // Once for each height, so that a list that will not go there is not sent for ever.
         if ends.righted != stand.height, isPastEnd(below: Int32(below), isHeld: ends.isMoving, canGoUp: stand.place > 1 - stand.top) {
             ends.righted = stand.height
@@ -188,6 +192,30 @@ private nonisolated struct Stand: Equatable {
 
     /// How far the end is below what is seen. The place is that of the screen's top, and the room is without the bars.
     var below: CGFloat { height - room - top - place }
+}
+
+/// How a list begins at its end and stays there.
+struct Hold: ViewModifier {
+    enum Way: String, CaseIterable { case whole, start, sizes, position, own, startOwn }
+    static var wanted = Way.whole
+
+    let way: Way
+    let list: ScrollViewProxy
+    @Binding var position: ScrollPosition
+
+    func body(content: Content) -> some View {
+        switch way {
+        case .whole: content.defaultScrollAnchor(.bottom)
+        case .start, .startOwn: content.defaultScrollAnchor(.bottom, for: .initialOffset)
+        case .sizes: content.defaultScrollAnchor(.bottom, for: .sizeChanges).onAppear { list.scrollTo(TalkEnd.end, anchor: .bottom) }
+        case .position: content.scrollPosition($position)
+        case .own: content.onAppear { list.scrollTo(TalkEnd.end, anchor: .bottom) }
+        }
+    }
+}
+
+private extension Hold.Way {
+    var staysByItself: Bool { self == .own || self == .startOwn }
 }
 
 /// A button over the conversation that comes and goes. Only it moves then: an animation on the list as well would let the

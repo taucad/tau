@@ -10,6 +10,10 @@ enum DemoScroll {
             // Every second one is long enough to be folded.
             try await Demo.play(Array(repeating: "Which sliders are there, and how do I print it?", count: turn.isMultiple(of: 2) ? 1 : 9).joined(separator: " "), in: app)
         }
+        for way in Hold.Way.allCases { try await compare(way, in: app) }
+        Hold.wanted = .whole
+        app.panel = nil
+        try await Task.sleep(for: .seconds(1))
         app.showReply()
         try await Task.sleep(for: .seconds(1))
         guard let list = longest() else { return print("demo failed: no list to scroll") } // lint: allow read by CI
@@ -38,6 +42,36 @@ enum DemoScroll {
         list.window?.overrideUserInterfaceStyle = .unspecified
         // For the photograph, somewhere between.
         await go(list, to: end(of: list) - 600, by: 12)
+    }
+
+    /// Opens the conversation anew, scrolls up a little, and lets something be said while the list is up and while it is at its end.
+    private static func compare(_ way: Hold.Way, in app: AppModel) async throws {
+        app.panel = nil
+        try await Task.sleep(for: .seconds(1))
+        Hold.wanted = way
+        app.panel = .conversation
+        try await Task.sleep(for: .seconds(1))
+        guard let list = longest() else { return print("demo failed: no list to compare") } // lint: allow read by CI
+        func below() -> Int { Int((end(of: list) - list.contentOffset.y).rounded()) }
+        func say(_ words: String) async throws {
+            Demo.script = [Reply(content: [["type": "text", "text": .string(words)]], text: words, stopReason: "end_turn")]
+            try await Demo.play("And now?", in: app)
+            await settle()
+        }
+        let start = below()
+        Ruler.steps = []
+        // Fewer steps than it takes to get there would mean that the list was pulled back.
+        for _ in 0..<50 { list.contentOffset.y -= 8; await pause(8) }
+        await settle()
+        let (up, place, steps) = (below(), list.contentOffset.y, Ruler.steps)
+        try await say("It is lighter now.")
+        let (moved, later) = (Int(list.contentOffset.y - place), below())
+        await go(list, to: end(of: list), by: 40)
+        await settle()
+        let back = below()
+        try await say("It is a little taller now, and it stands on four feet.")
+        print("hold steps: \(way.rawValue): \(steps.joined(separator: " "))") // lint: allow read by CI
+        print("hold: \(way.rawValue): begins \(start), 400 up is \(up), while up it moved \(moved) and is \(later), at the end \(back), and after more \(below())") // lint: allow read by CI
     }
 
     private static func measure(_ way: String, _ scroll: () async -> Void) async {

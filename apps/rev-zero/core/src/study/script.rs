@@ -225,7 +225,7 @@ mod run {
                     };
                     let off = StudyOff { solver: None, grid: None };
                     let mix = (*mix).clone();
-                    findings.push(StudyFinding { name: own.name.clone(), mix, value, unit: own.unit, off, at: None, limit: None });
+                    findings.push(StudyFinding { name: own.name.clone(), mix, value, unit: own.unit, off, range: None, at: None, limit: None });
                 }
             }
         }

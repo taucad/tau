@@ -85,6 +85,37 @@ fn times(m: &[[f64; 3]; 3], v: [f64; 3]) -> [f64; 3] {
     m.map(|row| (0..3).map(|a| row[a] * v[a]).sum())
 }
 
+impl Streamed {
+    /// The pressure at points on the surface, given in metres in the part's own drawing: in pascals, over that of the
+    /// stream, at the end of the run. It is the mean of the air in the cubes around, the nearest counting most. A point with
+    /// no air near it has none.
+    pub fn pressure_at(&self, points: &[[f64; 3]]) -> Vec<Option<f32>> {
+        let n = self.grid.cells.map(i64::from);
+        let solid = self.fill.everywhere(&self.grid);
+        let at = |p: &[f64; 3]| {
+            let p = times(&self.turn, *p);
+            // Counted from the middle of the first cube.
+            let p: [f64; 3] = std::array::from_fn(|a| (p[a] - self.grid.origin[a]) / self.grid.side - 0.5);
+            let (mut sum, mut all) = (0.0, 0.0);
+            for step in 0..64 {
+                let c: [i64; 3] = std::array::from_fn(|a| p[a].floor() as i64 - 1 + (step >> (2 * a) & 3));
+                if (0..3).any(|a| c[a] < 0 || c[a] >= n[a]) {
+                    continue;
+                }
+                let cube = (c[0] + n[0] * (c[1] + n[1] * c[2])) as usize;
+                let away = (0..3).map(|a| (c[a] as f64 - p[a]).powi(2)).sum::<f64>();
+                if solid[cube] < 0.5 && away < 2.25 {
+                    let weight = (2.25 - away).powi(2);
+                    sum += weight * f64::from(self.pressure[cube]);
+                    all += weight;
+                }
+            }
+            (all > 0.0).then(|| (sum / all) as f32)
+        };
+        points.iter().map(at).collect()
+    }
+}
+
 impl Stream<'_> {
     /// Works it out. It stops as soon as the drag has settled.
     pub fn run(&self, stop: &Stop) -> Result<Streamed, Refusal> {

@@ -4,12 +4,12 @@ use super::{CS2, Flow, settled, sums};
 use rayon::prelude::*;
 
 /// An open side of the box, one cube deep.
-pub(super) struct End {
+pub struct End {
     pub axis: usize,
     pub far: bool,
     /// Whether the speed is given there, or the pressure.
     pub speed: bool,
-    /// How fast the air outside goes, for each place.
+    /// How fast the air outside goes, for each place: the axis after `axis` runs fastest, then the one after that.
     pub outside: Vec<[f32; 3]>,
 }
 

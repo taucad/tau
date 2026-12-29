@@ -14,7 +14,7 @@ pub mod heat;
 mod surface;
 
 use collide::{Lanes, collide};
-use ends::End;
+pub use ends::End;
 use heat::Heat;
 use rayon::prelude::*;
 pub use rules::Side;
@@ -23,7 +23,7 @@ use rules::{SHARE, Source, WAYS, opposite, source};
 
 const LANES: usize = 16;
 /// A link that belongs to no surface, such as a mirror's.
-const NOBODY: u8 = u8::MAX;
+pub const NOBODY: u8 = u8::MAX;
 const W: [f32; 19] = {
     let mut w = [0.0; 19];
     let mut q = 0;
@@ -36,17 +36,17 @@ const W: [f32; 19] = {
 /// Speed of sound squared.
 const CS2: f64 = 1.0 / 3.0;
 
-/// Air that does not simply come from the next cube: two places it is mixed from, and what a moving wall adds.
+/// Air that does not simply come from the next cube: `mix[0] * now[from[0]] + mix[1] * now[from[1]] + add`.
 #[derive(Clone, Copy, Debug)]
-struct Link {
-    /// Along its row.
-    at: u32,
-    way: u8,
+pub struct Link {
+    /// Along its row. [`Record`] has the row.
+    pub at: u32,
+    pub way: u8,
     /// The part whose surface it hits, 0 for a wall of the box, or `NOBODY`.
-    part: u8,
-    from: [u32; 2],
-    mix: [f32; 2],
-    add: f32,
+    pub part: u8,
+    pub from: [u32; 2],
+    pub mix: [f32; 2],
+    pub add: f32,
 }
 
 pub struct Setup<'a> {
@@ -360,6 +360,50 @@ impl Flow {
 fn is_open(sides: [[Side; 2]; 3], size: [usize; 3], p: [usize; 3]) -> bool {
     let open = |s: Side| matches!(s, Side::In | Side::Out);
     (0..3).any(|a| open(sides[a][0]) && p[a] == 0 || open(sides[a][1]) && p[a] + 1 == size[a])
+}
+
+/// All that a step needs, for another processor to do the same.
+///
+/// The number that left the cube `[i, j, k]` by `way` is at `((j + ny * k) * 19 + way) * nx + i` in `now`.
+///
+/// A step: (1) each cube takes for each way what left the cube behind it by that way, `at - WAYS[way]`, going round at the
+/// sides of the box. (2) The links replace what they name, and read only the state before the step. A surface is pushed by
+/// minus `WAYS[way]` times what the link gave and what it read at `from[0]` together. (3) All cubes collide, and solid ones
+/// hold 0. (4) The open sides are renewed in the order of `ends`, one after the other: where two meet the later one wins, and
+/// may read what the earlier one wrote.
+#[derive(Clone, Copy)]
+pub struct Record<'a> {
+    pub size: [usize; 3],
+    /// 1 for a free cube, 0 for a solid one.
+    pub free: &'a [f32],
+    pub now: &'a [f32],
+    /// Sorted by row, then along it, then by way.
+    pub links: &'a [Link],
+    /// The links of row `j + ny * k` begin at `rows[j + ny * k]` and end where those of the next row begin.
+    pub rows: &'a [u32],
+    pub ends: &'a [End],
+    pub tau: f32,
+    pub push: [f32; 3],
+    pub whirls: f32,
+}
+
+impl Flow {
+    pub fn record(&self) -> Record<'_> {
+        let Self { size, free, now, links, rows, ends, tau, push, whirls, .. } = self;
+        Record { size: *size, free, now, links, rows, ends, tau: *tau, push: *push, whirls: *whirls }
+    }
+
+    /// Goes on from a state that another processor reached with so many steps, and the force it felt in the last one. A state
+    /// of another size is not taken.
+    pub fn resume(&mut self, now: Vec<f32>, steps: u64, force: Vec<[f64; 3]>) -> bool {
+        let fits = now.len() == self.now.len() && force.len() == self.force.len();
+        if fits {
+            self.now = now;
+            self.force = force;
+            self.steps += steps;
+        }
+        fits
+    }
 }
 
 /// What a step loses that nothing accounts for.

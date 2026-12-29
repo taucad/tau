@@ -195,6 +195,8 @@ fn fast_cube(table: &mut Table) -> Result<(), Refusal> {
     let s = Stream { part: &part, fluid: AIR, speed: [15.0, 0.0, 0.0], sharp: true, cubes: 260_000 }.run(&Stop::default())?;
     told("the box", &s);
     table.row("a box in the wind, Reynolds number 100,000: drag", s.coefficient, 1.05, 0.20);
+    let front = s.pressure_at(&[[0.0, 0.05, 0.05]])[0].map_or(0.0, f64::from);
+    table.row("    pressure where the air comes to rest, of the wind's own", front / (0.5 * AIR.density * 225.0), 1.0, 0.10);
     let known = 1.05 * 0.5 * AIR.density * 225.0 * 0.01;
     println!("  it says {:.2} to {:.2} N; measured {known:.2} N", s.drag[0], s.drag[2]);
     table.missed += usize::from(!(s.drag[0]..=s.drag[2]).contains(&known));

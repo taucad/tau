@@ -110,8 +110,8 @@ impl Service {
         self.repositories.open(&folder, known).await
     }
 
-    /// The repository for a push. Without asking the bucket if this machine holds it, which [`Self::push`] is told.
-    pub async fn open_to_write(&self, grant: &Grant) -> Result<(Snapshot, bool), Refusal> {
+    /// The repository without asking the bucket, if this machine holds it. Says whether it did, and so may be old.
+    pub async fn open_held(&self, grant: &Grant) -> Result<(Snapshot, bool), Refusal> {
         let folder = grant.folder();
         if let Some(held) = self.repositories.held(&folder, grant.recorded_generation)
             && let Ok(open) = self.repositories.open(&folder, Some(held)).await
@@ -121,11 +121,26 @@ impl Service {
         Ok((self.open(grant).await?, false))
     }
 
-    pub async fn fetch(self: &Arc<Self>, grant: &Grant, body: Bytes, open: Snapshot) -> Result<Fetched, Refusal> {
+    /// Answers a fetch. `is_held` says that `open` may be old: it then only gives an answer that the newest would give
+    /// too, and everything else is asked again of what the bucket has.
+    pub async fn fetch(
+        self: &Arc<Self>,
+        grant: &Grant,
+        body: Bytes,
+        (open, is_held): (Snapshot, bool),
+    ) -> Result<Fetched, Refusal> {
+        let ask = |open: &Arc<Snapshot>| {
+            let (open, body) = (open.clone(), body.clone());
+            tokio::task::spawn_blocking(move || fetch::answer(&open, &body))
+        };
+        let mut open = Arc::new(open);
+        let mut answer = ask(&open).await?;
+        if is_held && !answer.as_ref().is_ok_and(|answer| answer.is_lasting) {
+            open = Arc::new(self.open(grant).await?);
+            answer = ask(&open).await?;
+        }
+        let answer = answer?;
         let receipt = self.repair(grant, &open).await;
-        let open = Arc::new(open);
-        let repository = open.clone();
-        let answer = tokio::task::spawn_blocking(move || fetch::answer(&repository, &body)).await??;
         let Some(sending) = answer.pack else { return Ok(Fetched { receipt, head: answer.head, pack: None }) };
         // Few parts wait for a slow client. The rest stays where it is, on disk.
         let (send, receive) = mpsc::channel(16);
@@ -671,7 +686,12 @@ impl Service {
         });
         let open = match held {
             Some(open) => open,
-            None => Arc::new(self.open(grant).await?),
+            None => {
+                // A generation never changes, so the one asked for is as good from memory.
+                let (open, is_held) = self.open_held(grant).await?;
+                let is_it = open.manifest().is_some_and(|manifest| manifest.generation == generation);
+                Arc::new(if is_held && !is_it { self.open(grant).await? } else { open })
+            }
         };
         if open.manifest().map_or(0, |manifest| manifest.generation) != generation {
             let message = "The repository moved while it was being read; retry.";

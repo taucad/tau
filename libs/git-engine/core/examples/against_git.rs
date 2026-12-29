@@ -111,6 +111,16 @@ fn main() -> Any<()> {
         .sum::<Result<_, _>>()?;
     report.line("read objects, write and read them loose", format!("about {read}"));
 
+    let mut lengths = 0;
+    for pack in &packs.0 {
+        for row in (0..pack.index().len()).step_by(7) {
+            let (said, is) = (pack.size(row)?, pack.read_row(row)?.data.len() as u64);
+            ensure(said == is, || format!("{}: {said} bytes are {is}", pack.index().id(row)))?;
+            lengths += 1;
+        }
+    }
+    report.line("lengths without unpacking", format!("{lengths} equal"));
+
     // Only commits whose content is all here: a partial clone has others.
     let listed = ids(&git(&folder, &["rev-list", &format!("-n{}", commits * 4), "HEAD"], None)?)?;
     let mut line = Vec::new();

@@ -161,6 +161,17 @@ impl<D: AsRef<[u8]>> Pack<D> {
         }
         Err(Error::TooLarge("delta depth"))
     }
+
+    /// How long the object is, from its header or the start of its delta. Unlike a read, this does not check its hash.
+    pub fn size(&self, row: usize) -> Result<u64> {
+        let (base, size, data) = self.entry(self.index.offset(row)?)?;
+        if matches!(base, Base::None(_)) {
+            return Ok(size);
+        }
+        // Two lengths of at most nine bytes each: the base's and the object's.
+        let start = zlib::inflate_start(data, 18)?;
+        Ok(delta::sizes(&start)?.1)
+    }
 }
 
 const BAD_BASE: Error = Error::Malformed("delta base");

@@ -176,7 +176,7 @@ impl Server {
         match operation {
             "git-upload-pack" => {
                 let read = self.read(request, limits::NEGOTIATION_BYTES, operation);
-                let ((body, is_over), open) = tokio::try_join!(read, service.open(&grant))?;
+                let ((body, is_over), open) = tokio::try_join!(read, service.open_held(&grant))?;
                 if is_over {
                     return Err(Refusal::new(413, "GIT_READ_REFUSED", "The request body is too large."));
                 }
@@ -193,7 +193,7 @@ impl Server {
             "git-receive-pack" => {
                 let most = grant.remaining_bytes.min(limits::REPOSITORY_BYTES) + limits::OVERRUN_BYTES;
                 let read = self.read(request, most, operation);
-                let ((body, is_over), open) = tokio::try_join!(read, service.open_to_write(&grant))?;
+                let ((body, is_over), open) = tokio::try_join!(read, service.open_held(&grant))?;
                 let length = body.len();
                 service.repositories.metrics.pack_bytes.with_label_values(&["push"]).observe(length as f64);
                 let done = service.push(grant, body, is_over, open).await?;

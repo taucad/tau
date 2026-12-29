@@ -2,7 +2,7 @@
 
 use crate::analysis::{Answer, Film, Prepared, Problem, Refusal};
 
-use super::{Work, again, at, given, lumped, region};
+use super::{Work, again, at, bound, given, lumped, region};
 
 /// What a material keeps for each kelvin, in J/(m³ K): its density times its specific heat.
 pub type Stores = f64;
@@ -12,6 +12,9 @@ pub struct Moment {
     /// Since the start.
     pub seconds: f64,
     pub warm: Answer,
+    /// How many kelvin any node can be off the exact answer to these steps. `None` when nobody asked, or when there is no
+    /// bound for this part, see [`bound`].
+    pub off: Option<f64>,
 }
 
 /// The steps for a time: short ones first, because a sudden change is fastest at its start. Four lots, each with steps
@@ -24,8 +27,9 @@ pub fn step_sizes(seconds: f64, many: usize) -> Vec<(f64, usize)> {
 /// Follows a part from `start`, which has the nodes of the problem. `each` sees every step.
 ///
 /// Each step looks at the temperatures at its end and not at its start (backward Euler). So no step, however long, can
-/// make a place warmer than the warmest thing that touches it, or lose heat on the way: `specs/heat/Warm.lean`.
-pub fn follow(problem: &Problem, stores: &[Stores], start: Answer, steps: &[(f64, usize)], work: Work, each: &mut dyn FnMut(&Moment)) -> Result<Moment, Refusal> {
+/// make a place warmer than the warmest thing that touches it, or lose heat on the way: `specs/heat/Warm.lean`. For the
+/// same reason an error never grows from one step to the next, so with `is_bounded` those of all steps are added.
+pub fn follow(problem: &Problem, stores: &[Stores], start: Answer, steps: &[(f64, usize)], is_bounded: bool, work: Work, each: &mut dyn FnMut(&Moment)) -> Result<Moment, Refusal> {
     if stores.len() != problem.material.len() || !stores.iter().all(|s| *s > 0.0 && s.is_finite()) {
         return Err(Refusal::Unusable("what a material stores"));
     }
@@ -37,7 +41,7 @@ pub fn follow(problem: &Problem, stores: &[Stores], start: Answer, steps: &[(f64
     let pushes = problem.films_on(&nodes)?.1;
     let acts: Vec<f64> = problem.loads_on(&nodes)?.iter().zip(&pushes).map(|(l, p)| l + p).collect();
     let given = given(problem, &nodes)?;
-    let mut now = Moment { seconds: 0.0, warm: start };
+    let mut now = Moment { seconds: 0.0, warm: start, off: is_bounded.then_some(0.0) };
     each(&now);
     for (step, many) in steps {
         if !(*step > 0.0 && step.is_finite()) {
@@ -45,13 +49,27 @@ pub fn follow(problem: &Problem, stores: &[Stores], start: Answer, steps: &[(f64
         }
         let mut p = problem.clone();
         p.film.extend(nodes.iter().zip(&holds).map(|(node, holds)| Film { node: *node, axis: 0, pull: holds / step, toward: 0.0 }));
-        let (prepared, plan) = Prepared::new(&p)?;
-        let mut runner = work.runner.ready(plan)?;
+        let mut limits = if is_bounded { bound(&p, work)? } else { None };
+        let mut plain = match limits {
+            Some(_) => None,
+            None => {
+                let (prepared, plan) = Prepared::new(&p)?;
+                Some((prepared, work.runner.ready(plan)?))
+            }
+        };
         for _ in 0..*many {
-            let acts = acts.iter().zip(&holds).zip(&now.warm.field).map(|((a, holds), t)| a + holds / step * t).collect();
-            let mut warm = again(&prepared, acts, &given, &now.warm, runner.as_mut(), work)?;
+            let acts: Vec<f64> = acts.iter().zip(&holds).zip(&now.warm.field).map(|((a, holds), t)| a + holds / step * t).collect();
+            let (mut warm, off) = match (&mut limits, &mut plain) {
+                (Some(limits), _) => {
+                    let warm = limits.steady(acts.clone(), Some(&now.warm), work)?;
+                    let more = limits.off(&acts, &warm, work)?.into_iter().fold(0.0, f64::max);
+                    (warm, now.off.map(|off| (off + more) * (1.0 + 1e-15)))
+                }
+                (_, Some((prepared, runner))) => (again(prepared, acts, &given, &now.warm, runner.as_mut(), work)?, None),
+                _ => return Err(Refusal::Unusable("a step in time")),
+            };
             warm.steps += now.warm.steps;
-            now = Moment { seconds: now.seconds + step, warm };
+            now = Moment { seconds: now.seconds + step, warm, off };
             each(&now);
         }
     }

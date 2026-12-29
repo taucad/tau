@@ -78,17 +78,33 @@ pub fn study_places<'a>(
     called: &dyn Fn(usize) -> String,
     finest: f64,
 ) -> Result<Vec<Mesh>, StudyFault> {
+    let (out, mut problems) = places_on(shape, shape.bounds(), places, named, &[], called, finest);
+    problems.extend(empty_places(places, &out, called));
+    if problems.is_empty() { Ok(out) } else { Err(StudyFault::Problems { problems }) }
+}
+
+/// The same for one part of several, whose box is `whole`. What touches one of `hidden` is no surface at all.
+pub(super) fn places_on<'a>(
+    shape: &StudyShape,
+    whole: [[f64; 3]; 2],
+    places: &[&StudyPlace],
+    named: &dyn Fn(&str) -> Option<StudyNamed<'a>>,
+    hidden: &[&StudyShape],
+    called: &dyn Fn(usize) -> String,
+    finest: f64,
+) -> (Vec<Mesh>, Vec<String>) {
     let mut problems = vec![];
-    let looks: Vec<Option<Look>> = places
+    let touching = |other: &StudyShape| Look::Touches(Box::new(Close::new(other, shape.bounds())));
+    let mut looks: Vec<Option<Look>> = places
         .iter()
         .enumerate()
         .map(|(i, place)| match place {
             StudyPlace::All => None,
             StudyPlace::Near { x, y, z, within } => Some(Look::Near([x / MM, y / MM, z / MM], within / MM)),
-            StudyPlace::Side { side } => Some(Look::side(shape, *side)),
+            StudyPlace::Side { side } => Some(Look::side(whole, *side)),
             StudyPlace::Named { name } => match named(name) {
                 Some(StudyNamed::Face(triangles)) => Some(Look::Face(triangles.to_vec())),
-                Some(StudyNamed::Part(other)) => Some(Look::Touches(Box::new(Close::new(other, shape.bounds())))),
+                Some(StudyNamed::Part(other)) => Some(touching(other)),
                 None => {
                     problems.push(format!("{}: the model has no part or face called “{name}”.", called(i)));
                     None
@@ -96,25 +112,24 @@ pub fn study_places<'a>(
             },
         })
         .collect();
-    if !problems.is_empty() {
-        return Err(StudyFault::Problems { problems });
-    }
+    looks.extend(hidden.iter().map(|other| Some(touching(other))));
     let mut out = vec![Mesh::default(); places.len()];
-    for (number, triangle) in shape.surface.triangles.iter().enumerate() {
-        let corners = shape.corners(*triangle);
-        let facing = unit(cross(minus(corners[1], corners[0]), minus(corners[2], corners[0])));
-        if facing == [0.0; 3] {
-            continue;
-        }
-        share_out(corners, facing, number as u32, &looks, finest, &mut out);
-    }
-    for (i, (place, mesh)) in places.iter().zip(&out).enumerate() {
-        // Everything may be taken by others, and then there is no rest to speak of.
-        if mesh.triangles.is_empty() && **place != StudyPlace::All {
-            problems.push(format!("{}: nothing of the part's surface is there.", called(i)));
+    if problems.is_empty() {
+        for (number, triangle) in shape.surface.triangles.iter().enumerate() {
+            let corners = shape.corners(*triangle);
+            let facing = unit(cross(minus(corners[1], corners[0]), minus(corners[2], corners[0])));
+            if facing != [0.0; 3] {
+                share_out(corners, facing, number as u32, &looks, finest, &mut out);
+            }
         }
     }
-    if problems.is_empty() { Ok(out) } else { Err(StudyFault::Problems { problems }) }
+    (out, problems)
+}
+
+/// A sentence for each place with nothing in it. Everything may be taken by others, and then there is no rest to speak of.
+pub(super) fn empty_places(places: &[&StudyPlace], found: &[Mesh], called: &dyn Fn(usize) -> String) -> Vec<String> {
+    let is_empty = |i: &usize| found[*i].triangles.is_empty() && *places[*i] != StudyPlace::All;
+    (0..found.len()).filter(is_empty).map(|i| format!("{}: nothing of the part's surface is there.", called(i))).collect()
 }
 
 /// Shares a place out among the nodes of the grid, see [`spread`].
@@ -122,7 +137,8 @@ pub fn study_shares(place: &Mesh, grid: &Grid, fill: &Fill) -> Result<Vec<Share>
     spread(place, &(0..place.triangles.len() as u32).collect::<Vec<_>>(), grid, fill)
 }
 
-/// Halves a triangle until each part of it is wholly in or out of every place, or too small to matter.
+/// Halves a triangle until each part of it is wholly in or out of every place, or too small to matter. What is taken by a
+/// place that `out` does not have is dropped.
 fn share_out(corners: Triangle, facing: [f64; 3], number: u32, looks: &[Option<Look>], finest: f64, out: &mut [Mesh]) {
     let is_small = longest(corners).1 <= finest;
     let mut taken = vec![];
@@ -139,6 +155,9 @@ fn share_out(corners: Triangle, facing: [f64; 3], number: u32, looks: &[Option<L
             }
             Some(Has::Nothing) | None => {}
         }
+    }
+    if taken.iter().any(|i| *i >= out.len()) {
+        return;
     }
     if taken.is_empty() {
         taken = (0..looks.len()).filter(|i| looks[*i].is_none()).collect();
@@ -167,7 +186,7 @@ enum Look {
 }
 
 impl Look {
-    fn side(shape: &StudyShape, side: StudySide) -> Self {
+    fn side(whole: [[f64; 3]; 2], side: StudySide) -> Self {
         let (axis, way) = match side {
             StudySide::Left => (0, -1.0),
             StudySide::Right => (0, 1.0),
@@ -176,8 +195,7 @@ impl Look {
             StudySide::Bottom => (2, -1.0),
             StudySide::Top => (2, 1.0),
         };
-        let bounds = shape.bounds();
-        Self::Side(axis, way, bounds[usize::from(way > 0.0)][axis])
+        Self::Side(axis, way, whole[usize::from(way > 0.0)][axis])
     }
 
     fn has(&self, corners: Triangle, facing: [f64; 3], number: u32, is_small: bool) -> Has {
@@ -259,6 +277,20 @@ impl Close {
     }
 }
 
+/// A place, to ask which points of the drawing are on it.
+pub struct StudyOn(Close);
+
+impl StudyOn {
+    pub fn new(place: Mesh) -> Self {
+        let round = bounds(place.points.iter());
+        Self(Close::new(&StudyShape { surface: place, facing: vec![] }, round))
+    }
+
+    pub fn has(&self, at: [f64; 3], facing: [f64; 3]) -> bool {
+        self.0.touches(at, facing.map(|v| -v))
+    }
+}
+
 /// One value for each point of the drawing, from one for each of the grid's `nodes`, which are in order. [`study_bytes`]
 /// makes of them what a [`super::StudyPartField`] holds.
 pub fn study_on_points(shape: &StudyShape, grid: &Grid, fill: &Fill, nodes: &[u32], values: &[f64]) -> Vec<f64> {
@@ -292,7 +324,7 @@ pub fn study_spot(at: [f64; 3]) -> StudySpot {
     StudySpot { x, y, z }
 }
 
-fn bounds<'a>(points: impl Iterator<Item = &'a [f64; 3]>) -> [[f64; 3]; 2] {
+pub(super) fn bounds<'a>(points: impl Iterator<Item = &'a [f64; 3]>) -> [[f64; 3]; 2] {
     points.fold([[f64::INFINITY; 3], [f64::NEG_INFINITY; 3]], |[low, high], p| {
         [std::array::from_fn(|x| low[x].min(p[x])), std::array::from_fn(|x| high[x].max(p[x]))]
     })

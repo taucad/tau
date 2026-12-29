@@ -25,17 +25,17 @@ pub struct Bound {
     gives: Vec<f64>,
     /// The largest number that a node's sum can have in it, for a temperature of 1.
     size: Vec<f64>,
-    pushes: Vec<f64>,
 }
 
 /// Works out `high` with one solve. `None` when a material does not conduct alike in all directions, or when nothing
 /// takes heat away.
+/// Loads and `toward` of the problem do not matter here.
 pub fn bound(problem: &Problem, work: Work) -> Result<Option<Bound>, Refusal> {
     if !problem.held.is_empty() || !problem.material.iter().all(is_even) {
         return Ok(None);
     }
     let nodes = problem.nodes();
-    let (pull, pushes) = problem.films_on(&nodes)?;
+    let pull = problem.films_on(&nodes)?.0;
     // The diagonal is a third of what a cube conducts, and all other entries of a row add up to no more than it.
     let conducts: Vec<f64> = problem.material.iter().map(|m| super::conducts(m, [1.0, 0.0, 0.0])).collect::<Result<_, _>>()?;
     let through = super::lumped(problem, &nodes, |i| conducts[super::region(problem, i)])?;
@@ -47,25 +47,28 @@ pub fn bound(problem: &Problem, work: Work) -> Result<Option<Bound>, Refusal> {
     let high = absorbs(&prepared, runner.as_mut(), vec![1.0; nodes.len()], work)?;
     let gives = surely(&prepared, &high, &size);
     let is_sound = high.iter().all(|v| *v > 0.0) && gives.iter().all(|v| *v > 0.0);
-    Ok(is_sound.then_some(Bound { prepared, runner, high, gives, size, pushes }))
+    Ok(is_sound.then_some(Bound { prepared, runner, high, gives, size }))
 }
 
 impl Bound {
-    /// How many kelvin each node of `answer` can be off. `loads` is what acts on each node besides the films.
+    /// Where the temperature comes to rest when this acts on each node: loads, and films by their pull times `toward`.
+    pub fn steady(&mut self, acts: Vec<f64>, from: Option<&Answer>, work: Work) -> Result<Answer, Refusal> {
+        let given = vec![0.0; acts.len()];
+        self.prepared.begin_case(Case { acts, given }, from, work.good, work.stop)?.run(self.runner.as_mut())
+    }
+
+    /// How many kelvin each node of `answer` can be off. `acts` is what it is the answer to, as in [`Bound::steady`].
     ///
     /// What the answer still owes at each node is taken as heat that comes in everywhere, and one rough solve says how
     /// warm that would make the part. Where that guess gives off too little, `high` makes up for it.
-    pub fn off(&mut self, loads: &[f64], answer: &Answer, work: Work) -> Result<Vec<f64>, Refusal> {
-        if answer.field.len() != self.high.len() || loads.len() != self.high.len() || answer.nodes != self.prepared.nodes() {
+    pub fn off(&mut self, acts: &[f64], answer: &Answer, work: Work) -> Result<Vec<f64>, Refusal> {
+        if answer.field.len() != self.high.len() || acts.len() != self.high.len() || answer.nodes != self.prepared.nodes() {
             return Err(Refusal::Unusable("an answer to another question"));
         }
         let most = largest(&answer.field);
         let acting = self.prepared.acting(&answer.field);
         let owes: Vec<f64> = (0..acting.len())
-            .map(|i| {
-                let acts = loads[i] + self.pushes[i];
-                (acts - acting[i]).abs() + ROUNDING * (self.size[i] * most + loads[i].abs() + self.pushes[i].abs())
-            })
+            .map(|i| (acts[i] - acting[i]).abs() + ROUNDING * (self.size[i] * most + acts[i].abs()))
             .collect();
         if !owes.iter().all(|o| o.is_finite()) {
             return Ok(vec![f64::INFINITY; owes.len()]);

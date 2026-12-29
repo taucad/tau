@@ -66,6 +66,10 @@ pub enum StudyHold {
     Open,
     /// The number of an equation of one's own is kept at this.
     Value,
+    /// It gives off heat rays, and gets some back.
+    Radiates,
+    /// It is this warm when the time begins.
+    Starts,
 }
 
 /// What pulls, warms or pushes.
@@ -109,6 +113,13 @@ pub(crate) const HOLDS: &[Row<StudyHold>] = &[
     row(StudyHold::Voltage, "voltage", &["V"], "is kept at this voltage"),
     row(StudyHold::Open, "open", &[], "fluid can leave or enter here"),
     row(StudyHold::Value, "value", &["×"], "the number of your equation is kept at this"),
+    row(
+        StudyHold::Radiates,
+        "radiates",
+        &["°C", "×"],
+        "gives off heat rays in a room of this temperature, as this share of a black surface: about 0.9 for plastic, paint, wood and glass, 0.05 to 0.2 for bare metal",
+    ),
+    row(StudyHold::Starts, "starts", &["°C"], "is this warm at the start, inside too; on a part by its name, or on all of it"),
 ];
 
 pub(crate) const CAUSES: &[Row<StudyCause>] = &[
@@ -122,7 +133,7 @@ pub(crate) const CAUSES: &[Row<StudyCause>] = &[
         &["1/min", "1/min", "1/min"],
         "turns this fast about x, y and z, through the middle of the place or, without one, of the part",
     ),
-    row(StudyCause::Warmth, "warmth", &["W"], "heat that goes in here"),
+    row(StudyCause::Warmth, "warmth", &["W"], "heat that goes in here; on a part by its name, or on all of it, it is made inside"),
     row(StudyCause::Amperes, "current", &["A"], "current that goes in here"),
     towards(StudyCause::Stream, "stream", &["m/s", "m/s", "m/s"], "fluid that comes in here, or at the part from far away"),
     row(StudyCause::Source, "source", &["×"], "how much of what your equation moves goes in here"),
@@ -244,6 +255,7 @@ pub(crate) const MEASURES: &[Measure] = &[
     measure("lowest_tone", StudyUnit::Hertz, "the lowest tone it rings at"),
     measure("hottest", StudyUnit::Celsius, "the highest temperature in it"),
     measure("coldest", StudyUnit::Celsius, "the lowest temperature in it"),
+    measure("gives_off", StudyUnit::Watt, "the heat that leaves it"),
     measure("drag", StudyUnit::Newton, "the push of the stream along its own way"),
     measure("lift", StudyUnit::Newton, "the push of the stream across its way"),
     measure("pressure_loss", StudyUnit::Pascal, "the pressure that the way through costs"),
@@ -292,10 +304,10 @@ pub(crate) const KINDS: &[KindRow] = &[
         StudyKind::Heat,
         "heat",
         true,
-        &[StudyHold::Temperature, StudyHold::Film],
+        &[StudyHold::Temperature, StudyHold::Film, StudyHold::Radiates, StudyHold::Starts],
         &[StudyCause::Warmth],
-        &["hottest", "coldest"],
-        "how hot it gets",
+        &["hottest", "coldest", "gives_off"],
+        "how hot it gets, in the end or after “seconds”",
     ),
     kind(
         StudyKind::Flow,
@@ -419,6 +431,6 @@ const _: () = {
     assert!(StudyUnit::Tesla as usize + 1 == StudyUnit::ALL.len());
     // A name that is one more than the last row would read past the table.
     assert!(StudyKind::Equation as usize + 1 == KINDS.len());
-    assert!(StudyHold::Value as usize + 1 == HOLDS.len());
+    assert!(StudyHold::Starts as usize + 1 == HOLDS.len());
     assert!(StudyCause::Source as usize + 1 == CAUSES.len());
 };

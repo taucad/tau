@@ -68,9 +68,10 @@ pub enum StudySolve {
 pub struct StudySolved<A> {
     pub answer: A,
     pub bytes: u64,
-    /// How far off it can be: the root of the energy of its error, as its check bounds it.
+    /// How far off it can be, as its check bounds it: the root of the energy of its error, or another measure for which a
+    /// sum is never more than its parts together, such as the largest error anywhere.
     pub off: f64,
-    /// The root of its own energy.
+    /// The same of the answer itself.
     pub size: f64,
 }
 
@@ -89,7 +90,7 @@ pub trait StudySolver {
         from: Option<&Self::Answer>,
         good: f64,
     ) -> Result<StudySolved<Self::Answer>, Self::Error>;
-    /// Each answer times its number, all added, and the root of the energy of that.
+    /// Each answer times its number, all added, and the size of that.
     fn add(&self, ready: &Self::Ready, parts: &[(&Self::Answer, f64)]) -> Result<(Self::Answer, f64), Self::Error>;
 }
 
@@ -162,14 +163,20 @@ impl Namer {
         self
     }
 
-    fn numbers(mut self, values: &[f64]) -> Self {
+    pub(super) fn bytes(mut self, bytes: &[u8]) -> Self {
+        self.0.write_usize(bytes.len());
+        self.0.write(bytes);
+        self
+    }
+
+    pub(super) fn numbers(mut self, values: &[f64]) -> Self {
         self.0.write_usize(values.len());
         // There is one zero.
         values.iter().for_each(|value| self.0.write_u64((value + 0.0).to_bits()));
         self
     }
 
-    fn name(mut self, name: &StudyName) -> Self {
+    pub(super) fn name(mut self, name: &StudyName) -> Self {
         self.0.write(name);
         self
     }
@@ -179,7 +186,7 @@ impl Namer {
         self
     }
 
-    fn maybe<T>(self, value: Option<T>, with: impl FnOnce(Self, T) -> Self) -> Self {
+    pub(super) fn maybe<T>(self, value: Option<T>, with: impl FnOnce(Self, T) -> Self) -> Self {
         match value {
             Some(value) => with(self.count(1), value),
             None => self.count(0),
@@ -207,6 +214,8 @@ fn name_place(namer: Namer, place: &StudyPlace, came_to: Option<&StudyName>) -> 
 fn split(held: &StudyHeld) -> (&[f64], &[f64]) {
     match held.how {
         // The heat that a film takes away for each degree is in the matrix. Its temperature is not.
+        // What a surface radiates is in every round of its solve.
+        StudyHold::Radiates => (&held.amount, &[]),
         StudyHold::Film => held.amount.split_at_checked(1).map_or((&[], &[]), |(degrees, rest)| (rest, degrees)),
         _ => (&[], &held.amount),
     }
@@ -233,8 +242,10 @@ pub fn study_plan(study: &Study, part: &StudyPart) -> StudyPlan {
     let StudyPart { shape, grid, stuff, places, judged_by, scripts, rest } = part;
     let row = kind_row(*kind);
     let has_film = held.iter().any(|held| held.how == StudyHold::Film);
+    // Twice as warm is sixteen times the radiation.
+    let is_linear = row.is_linear && held.iter().all(|held| held.how != StudyHold::Radiates);
     // Over time the material also has to warm up, which does not grow with what it conducts.
-    let divides = study_size_divides(row.is_linear && seconds.is_none(), has_film);
+    let divides = study_size_divides(is_linear && seconds.is_none(), has_film);
     let first = stuff.first();
     let size = first.map_or(1.0, |stuff| stuff.size);
     let density = first.map_or(1.0, |stuff| stuff.density);
@@ -323,7 +334,7 @@ pub fn study_plan(study: &Study, part: &StudyPart) -> StudyPlan {
     };
     let alike = |load: &str| Namer::new("alike").text(row.word).maybe(of.as_deref(), Namer::text).text(load).done();
     plan.alike = loads.iter().map(|load| alike(&load.name)).collect();
-    if row.is_linear {
+    if is_linear {
         for (mix, times) in taken {
             let parts = times.iter().zip(&factors).map(|(times, factor)| times * factor);
             // What is imposed is there once, whatever the material.

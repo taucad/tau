@@ -50,11 +50,13 @@ A fine grid can need more memory than an app is given. `within` goes from coarse
 
 ## D370: The graphics processor does a whole correction by itself, in single precision
 
-`App/Analysis/Metal/` is the runner for a phone's graphics processor. All steps of one correction run there, with their trips through the coarser grids and their sums. The core is asked only for what is really left in double precision (D361). For a bracket that is three to six times in a solve, and not after each of some forty steps.
+`App/Analysis/Metal/` is the runner for a phone's graphics processor. All steps of one correction run there, with their trips through the coarser grids and their sums. The core is asked for what is really left in double precision (D361), and in each step for how the lumps go. For a bracket what is left is worked out three to six times in a solve.
 
 - **The shaders do the sums and decide nothing.** `core/src/field_passes.rs` says which pass runs on which grid in which order, and `core/src/field_work.rs` checks every list before it lays it out as bytes. A place outside its buffer would be undefined behaviour in a shader.
 - **The smoother needs to know how stiff a point can be at most, and one cube tells.** The bound of a single cube holds for every grid made of such cubes, however full each is and with a film on it. So nothing is measured on the part first. Lean proves it (`specs/field-smooth`).
 - **One set of kernels serves both kinds of field**: three values at a point for how a solid moves, one for heat and the like.
+
+- **The lumps of a solid are solved in the core** (`Plan::lumps`). In each step the shaders add up what is missing on each lump, the core works out in double precision how the lumps go, and the shaders move them. That is one short wait in a step. A rod of 300 x 4 x 4 cubes, which bends by a fifth of its length, then takes 40 steps to a millionth.
 
 If the graphics processor fails or gets nowhere, `Cpu` can do the same work.
 

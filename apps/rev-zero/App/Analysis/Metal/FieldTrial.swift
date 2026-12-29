@@ -82,7 +82,7 @@ nonisolated enum FieldTrial {
         try bench.begin(good: good)
         while let round = try bench.round() {
             let before = await watch.steps
-            let found = try await watch.correct(round.right, isFresh: round.isFresh, to: round.share, on: runner)
+            let found = try await watch.correct(round.right, isFresh: round.isFresh, to: round.share, on: runner) { try bench.moves(missing: $0) }
             try bench.take(correction: found, steps: UInt32(await watch.steps - before))
             one.rounds += 1
         }
@@ -117,7 +117,8 @@ nonisolated extension FieldPlan {
             },
             passes: lists.passes.compactMap { pass in
                 Kernel(rawValue: pass.kernel).map { Pass(kernel: $0, level: Int(pass.level), a: pass.a, b: pass.b, isSwapped: pass.isSwapped, isBreak: pass.isBreak) }
-            }
+            },
+            lumps: lists.lumps.map { Lumps(count: Int($0.count), of: $0.of, away: $0.away, order: $0.order, starts: $0.starts) }
         )
     }
 }

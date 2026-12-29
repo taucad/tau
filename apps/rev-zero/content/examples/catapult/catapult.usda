@@ -1,0 +1,294 @@
+#usda 1.0
+(
+    defaultPrim = "Catapult"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+# A catapult with its arm drawn back. A stretched cord of rubber pulls it up to the padded bar, and the ball flies on alone.
+# What the cord held goes into the arm and the ball: half its stiffness times the square of how far it was stretched.
+# The arm is written where it stands upright, and its joint draws it back. The frame touches with four simple boxes, because
+# the ball flies through the middle of it.
+
+def Xform "Catapult" (
+    kind = "assembly"
+)
+{
+    def Scope "Materials"
+    {
+        def Material "Oak" (
+            prepend references = @./surfaces/materials.usda@</Materials/Oak>
+        )
+        {
+        }
+
+        def Material "Ash" (
+            prepend references = @./surfaces/materials.usda@</Materials/Ash>
+        )
+        {
+        }
+
+        def Material "Steel" (
+            prepend references = @./surfaces/materials.usda@</Materials/Steel>
+        )
+        {
+        }
+
+        def Material "Leather" (
+            prepend references = @./surfaces/materials.usda@</Materials/Leather>
+        )
+        {
+        }
+
+        def Material "Rubber"
+        {
+            custom string tau:material:id = "rubber"
+            token outputs:surface.connect = <Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.42, 0.05, 0.03)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.7
+                token outputs:surface
+            }
+        }
+
+        def Material "Ball"
+        {
+            custom string tau:material:id = "beech"
+            token outputs:surface.connect = <Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.75, 0.04, 0.02)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.4
+                token outputs:surface
+            }
+        }
+    }
+
+    def Xform "Frame" (
+        prepend apiSchemas = ["PhysicsCollisionAPI"]
+    )
+    {
+        def Xform "Wood" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+            prepend payload = @./frame.scad@
+        )
+        {
+            rel material:binding = </Catapult/Materials/Oak>
+        }
+
+        def Xform "Pad" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+            prepend payload = @./pad.scad@
+        )
+        {
+            rel material:binding = </Catapult/Materials/Leather>
+            double3 xformOp:translate = (15, 0, 128)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+
+        def Xform "Pins" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+            prepend payload = @./pins.scad@
+        )
+        {
+            rel material:binding = </Catapult/Materials/Steel>
+        }
+
+        def Cube "Left" (
+            prepend apiSchemas = ["PhysicsCollisionAPI"]
+        )
+        {
+            uniform token purpose = "guide"
+            double size = 1
+            double3 xformOp:translate = (10, -40, 14)
+            float3 xformOp:scale = (230, 14, 28)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+
+        def Cube "Right" (
+            prepend apiSchemas = ["PhysicsCollisionAPI"]
+        )
+        {
+            uniform token purpose = "guide"
+            double size = 1
+            double3 xformOp:translate = (10, 40, 14)
+            float3 xformOp:scale = (230, 14, 28)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+
+        def Cube "Bar" (
+            prepend apiSchemas = ["PhysicsCollisionAPI"]
+        )
+        {
+            uniform token purpose = "guide"
+            double size = 1
+            double3 xformOp:translate = (21, 0, 128)
+            float3 xformOp:scale = (12, 94, 14)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+
+        def Cube "Front" (
+            prepend apiSchemas = ["PhysicsCollisionAPI"]
+        )
+        {
+            uniform token purpose = "guide"
+            double size = 1
+            double3 xformOp:translate = (112, 0, 38)
+            float3 xformOp:scale = (14, 66, 24)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+
+        def Xform "Peg" (
+            prepend apiSchemas = ["MjcSiteAPI"]
+        )
+        {
+            double3 xformOp:translate = (112, 0, 54)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+    }
+
+    def Xform "Arm" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI"]
+    )
+    {
+        double3 xformOp:translate = (0, 0, 34)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        def Xform "Wood" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+            prepend payload = @./arm.scad@
+        )
+        {
+            rel material:binding = </Catapult/Materials/Ash>
+        }
+
+        def Xform "Hook" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+            prepend payload = @./hook.scad@
+        )
+        {
+            rel material:binding = </Catapult/Materials/Steel>
+            double3 xformOp:translate = (6, 0, 80)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+
+        def Cube "Beam" (
+            prepend apiSchemas = ["PhysicsCollisionAPI"]
+        )
+        {
+            uniform token purpose = "guide"
+            double size = 1
+            double3 xformOp:translate = (0, 0, 86)
+            float3 xformOp:scale = (10, 13, 190)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+
+        def Cube "Seat" (
+            prepend apiSchemas = ["PhysicsCollisionAPI"]
+        )
+        {
+            uniform token purpose = "guide"
+            double size = 1
+            double3 xformOp:translate = (4.5, 0, 160)
+            float3 xformOp:scale = (3, 34, 34)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+
+        def Cube "Top" (
+            prepend apiSchemas = ["PhysicsCollisionAPI"]
+        )
+        {
+            uniform token purpose = "guide"
+            double size = 1
+            double3 xformOp:translate = (9, 0, 175)
+            float3 xformOp:scale = (8, 34, 4)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+
+        def Cube "Bottom" (
+            prepend apiSchemas = ["PhysicsCollisionAPI"]
+        )
+        {
+            uniform token purpose = "guide"
+            double size = 1
+            double3 xformOp:translate = (9, 0, 145)
+            float3 xformOp:scale = (8, 34, 4)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+
+        def Cube "One" (
+            prepend apiSchemas = ["PhysicsCollisionAPI"]
+        )
+        {
+            uniform token purpose = "guide"
+            double size = 1
+            double3 xformOp:translate = (9, -15, 160)
+            float3 xformOp:scale = (8, 4, 34)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+
+        def Cube "Two" (
+            prepend apiSchemas = ["PhysicsCollisionAPI"]
+        )
+        {
+            uniform token purpose = "guide"
+            double size = 1
+            double3 xformOp:translate = (9, 15, 160)
+            float3 xformOp:scale = (8, 4, 34)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+
+        def Xform "Eye" (
+            prepend apiSchemas = ["MjcSiteAPI"]
+        )
+        {
+            double3 xformOp:translate = (8, 0, 80)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+    }
+
+    def Xform "Ball" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI"]
+    )
+    {
+        double3 xformOp:translate = (-149.268224, 0, 95.115934)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        def Xform "Wood" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+            prepend payload = @./ball.scad@
+        )
+        {
+            rel material:binding = </Catapult/Materials/Ball>
+        }
+    }
+
+    def PhysicsRevoluteJoint "Swing"
+    {
+        rel physics:body0 = </Catapult/Frame>
+        rel physics:body1 = </Catapult/Arm>
+        uniform token physics:axis = "Y"
+        float physics:lowerLimit = -80
+        float physics:upperLimit = 0
+        double tau:joint:position = -75
+    }
+
+    def MjcTendon "Cord" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        uniform token mjc:type = "spatial"
+        rel mjc:path = [</Catapult/Arm/Eye>, </Catapult/Frame/Peg>]
+        uniform double[] mjc:springlength = [0, 115]
+        uniform double mjc:stiffness = 60
+        float tau:tendon:area = 7
+        rel material:binding = </Catapult/Materials/Rubber>
+    }
+}

@@ -110,6 +110,12 @@ git -C ../shallow fetch -q --deepen 1
 same deepen "$(git -C ../shallow rev-list --count HEAD)" 3 && ok deepen
 git -C ../shallow fetch -q --unshallow && whole ../shallow
 same unshallow "$(git -C ../shallow rev-list --count HEAD)" 6 && ok unshallow
+# Another branch that the client has cut short is not asked for, so its end must stay where it is.
+git push -q "$FIRST/ends.git" main~4:refs/heads/main main:refs/heads/other
+git clone -q --depth 1 "$FIRST/ends.git" ../ends && git -C ../ends fetch -q --depth 1 origin other:other
+git -C ../ends fetch -q --deepen 1 origin main && whole ../ends
+same 'the branch asked for' "$(git -C ../ends rev-list --count origin/main)" 2
+same 'the other branch' "$(git -C ../ends rev-list --count other)" 1 && ok 'deepen one branch of two'
 git tag -am note noted && git tag light && git push -q "$P" noted light
 echo two >>short.txt && git commit -qam two && git push -q "$P" main
 git -C ../b fetch -q && whole ../b

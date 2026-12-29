@@ -105,7 +105,12 @@ pub fn boundary(
     let (mut inside, mut ends) = (HashSet::new(), Vec::new());
     if let Some(count) = depth.commits {
         let (starts, count) = match depth.is_relative {
-            true => (ends_now.iter().copied().collect(), count.saturating_add(1)),
+            // Only the ends of what is asked for. No more is sent, so the client's other ends stay where they are.
+            true => {
+                let asked = nodes.behind(wants)?;
+                let starts: Vec<_> = ends_now.iter().filter(|id| asked.contains(id)).copied().collect();
+                (starts, count.saturating_add(1))
+            }
             false => (wants, count),
         };
         let mut queue: VecDeque<(ObjectId, u32)> = starts.into_iter().map(|id| (id, 1)).collect();

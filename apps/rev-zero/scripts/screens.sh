@@ -361,6 +361,11 @@ said() {
       ;;
     # Two devices changed one line: the other device's is shown, and a card has a picture of each.
     project-question) grep -Fxq "versions: asked true, shows the other device's true" "$log" ;;
+    # What others changed on GitHub comes into the project, and only what both changed is asked about.
+    project-brought)
+      grep '^versions: ' "$log" || true
+      grep -Fxq 'versions: brought in true, asked false' "$log" && grep -Fxq 'versions: brought in again true, saved true, asked true' "$log"
+      ;;
     # A link opens the version it names, straight from GitHub, and one that names nothing says so.
     # Where not everybody may read, the person's own account opens it.
     link | link-private) grep '^link: ' "$log" || true; grep -Fxq 'link: opened Fluted Vase, built' "$log" ;;
@@ -530,7 +535,7 @@ if wants speed; then
   grep -Eq '^speed: ([0-9]+) of \1 timed, 0 failed' "$out/speed-light.log" || failed=1
 fi
 # The flag, the row it adds to a project's settings, and what the zip says about itself.
-if wants phone; then views light settings-flags project-debug project-zip project-before project-versions project-question settings-github settings-github-new settings-github-models project-github; fi
+if wants phone; then views light settings-flags project-debug project-zip project-before project-versions project-question project-brought settings-github settings-github-new settings-github-models project-github; fi
 if wants dark; then views dark project-zip project-question settings-github; fi
 # The second page of the model list, and the list for one project.
 if wants phone; then views light more-models models-project; fi

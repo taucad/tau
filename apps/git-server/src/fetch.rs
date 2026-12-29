@@ -114,11 +114,6 @@ pub fn answer(repository: &Snapshot, body: &[u8]) -> Result<Answer> {
     let Some(haves) = negotiate(repository, &request, &mut head)? else {
         return Ok(Answer { is_lasting, head: head.freeze(), pack: None });
     };
-    if !request.named.is_empty() && !request.depth.is_set() && request.wants.iter().all(|want| haves.contains(want)) {
-        // It could not know that it has them all.
-        head.extend_from_slice(FLUSH);
-        return Ok(Answer { is_lasting, head: head.freeze(), pack: None });
-    }
     let what = select(repository, &request, &haves, &shallow)?;
     Ok(Answer { is_lasting, head: head.freeze(), pack: Some(Sending { bands: request.bands, what }) })
 }

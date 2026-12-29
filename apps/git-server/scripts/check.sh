@@ -139,7 +139,7 @@ grep --text --byte-offset --only-matching --max-count=1 PACK "$WORK/named" | cut
 tail -c +$(($(cat "$WORK/at") + 1)) "$WORK/named" | git -C ../old unpack-objects -q
 same 'what came with it' "$(git -C ../old rev-parse "$(git rev-parse HEAD)^{tree}")" "$(git rev-parse 'HEAD^{tree}')"
 by_name "$S/git-upload-pack" refs/heads/main "$(git rev-parse HEAD)" >"$WORK/named"
-grep -q --text PACK "$WORK/named" && fail 'a pack for a client that has everything'
+same 'a pack with nothing in it' "$(grep --text --count PACK "$WORK/named") $(wc -c <"$WORK/named")" "1 $((61 + 49 + 32))"
 same 'a branch that is not there' "$(by_name "$S/git-upload-pack" refs/heads/none "$(git rev-parse HEAD)")" 0000
 ok 'gives a branch by its name'
 

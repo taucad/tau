@@ -34,8 +34,7 @@ push is decided again on the new one. A push that would be refused is always dec
 A fetch is answered from memory if everything it names is there and the API has recorded nothing newer: versions do not
 change, so the newest manifest would give the same. Anything else, a refusal too, is decided on what the bucket has. A
 client that does not know the newest version can ask for a branch by name, `want-ref refs/heads/<name>` in place of
-`want <version>`. The answer then begins with the version and the name, and has no pack if the client has it all. This
-always reads the manifest.
+`want <version>`. The answer then begins with the version and the name. This always reads the manifest.
 
 What a machine holds in memory and on disk is a copy, which it can lose at any time.
 

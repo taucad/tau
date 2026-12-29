@@ -40,7 +40,8 @@ struct ConversationPanel: View {
             isWorking: app.activity(in: document.id) != nil
         )
         parts += agent.waiting.map { TalkPart(id: .init(message: $0.id, place: .words), content: .waiting($0), isPersons: true) }
-        return parts.shown(isLed: isLed).joined
+        let shown = parts.shown(isLed: isLed).joined
+        return isLed ? shown.withArcs : shown
     }
 
     /// Sessions share the work. Then only signs of them stand between the messages (`line_form`), and what the assistant did

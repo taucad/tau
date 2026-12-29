@@ -186,16 +186,16 @@ The system's own secondary grey is not used: measured on a phone it had 2.9 to 3
 
 The [open composer](#2-quiet-until-touched) in the Claude app measures as follows on a phone 393 points wide. These are sizes to feel at home with, not a drawing to trace.
 
-| Part                | Measured                                                                    |
-| ------------------- | --------------------------------------------------------------------------- |
-| Card                | 8 points from the sides of the screen and from the keyboard                 |
-| Row below the words | Discs of 36 points, about 9 apart and about 9 from the card's edge          |
-| Words to the row    | 23 points from the foot of the letters to the discs                         |
-| Model's name        | 13 points, two sizes smaller than the words                                 |
-| Order               | Plus, model, then a gap, then conversation, dictation and send              |
-| Colour              | Pale grey behind each control, near-black behind send alone                 |
-| Pictures            | 80 points, 4 apart, 8 from the card's edge, each with its own remove button |
-| Plus menu           | Rows about 52 points high, a symbol and one word, opening over the card     |
+| Part                | Measured                                                                                                                                      |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| Card                | 8 points from the sides of the screen and from the keyboard                                                                                   |
+| Row below the words | Discs of 36 points, about 9 apart and about 9 from the card's edge                                                                            |
+| Words to the row    | 23 points from the foot of the letters to the discs                                                                                           |
+| Model's name        | 13 points, two sizes smaller than the words                                                                                                   |
+| Order               | Plus, model, then a gap, then conversation, dictation and send                                                                                |
+| Colour              | Pale grey behind each control, near-black behind send alone                                                                                   |
+| Pictures            | 80 points, 4 apart, 8 from the card's edge, each with its own remove button, whose target is 32 so that a tap on the middle shows the picture |
+| Plus menu           | Rows about 52 points high, a symbol and one word, opening over the card                                                                       |
 
 In Rev0:
 
@@ -239,6 +239,7 @@ In Rev0:
 - Buttons that belong together share one capsule. In a navigation bar the system draws it around a `ToolbarItemGroup`; in a row of our own it is a `ButtonGroup` of `GroupButton`s, such as those at the left of the bar over a model. What is on is a filled disc inside the capsule. A button that stands alone, such as the way out, is a `RoundButton`.
 - Between the two rows there is only the model. Nothing is stacked below the top row or above the bottom one: no hint, no second row of buttons, no card. The one exception is the way back from a part shown alone (`WholeModelButton`), because without it the rest of the model would seem lost.
 - What a row holds follows what is going on. Over the drawn model the top row has the name and what was done, in the room the size and "Place again". Over a conversation, which covers the model, it has the name and one button for all sessions, with a dot when one waits for the person. Undo, redo and the room come back with the model. The bottom row has the composer, and in its place what is heard, what is being done, what the assistant answered or what went wrong.
+- The title of a page in a project is a pill in the middle of the top row (`titlePill`), as high as the buttons: the project's name over the model, over the conversation and in the room, a session's name, and "Threads" (D252). No page writes its title large over its content. A sheet and a panel are not pages, and have plain words.
 - What does not fit goes into the title's menu (`ProjectTitle`). The buttons that stay are those that are pressed often, and the way out.
 - Words in a row are two lines at most, and a tap shows all of them.
 
@@ -310,7 +311,7 @@ In Rev0:
 - An answer with headings has a bubble for each, so that "Done", "Still working" and "Needs you" are seen before they are read. In a list the words stand in line and the marks beside them.
 - Pictures that were sent stand over the words of their message, large when there are few.
 - What the assistant saw stands in one row that moves under a finger: under the last of the steps that follow one another, and while it works under all of them, with the newest in sight. The next picture is always cut at the edge.
-- A tap on any picture shows it as large as the screen, with the others of its message or work a swipe away (`Slideshow`). The system's viewer zooms, shares and draws on it. What was drawn on goes into the message that is written next, and the original stays as it was. A long hold on what the assistant saw shows the model as it was then.
+- A tap on any picture shows it as large as the screen, with the others of its message or work a swipe away (`Slideshow`). This also goes for a message that is still being written, where a picture that was drawn on is changed in its place. The system's viewer zooms, shares and draws on it. What was drawn on goes into the message that is written next, and the original stays as it was. A long hold on what the assistant saw shows the model as it was then.
 - On the way up "Previous message" leads to the start of the message above. On the way down it is gone.
 - Answers are read as Markdown by the system, and `SaidWords` draws all that a model commonly writes: tables, lists in lists, numbers, boxes to tick, quotes, code, lines across, links and words that are struck out. No sign of it is ever seen, also while the answer is still coming in (D235).
 - [A table](#where-things-stand) keeps its short columns whole and breaks the lines of the long ones. One that is still too wide moves under a finger, to the edge of its bubble. VoiceOver hears a row at a time, each value with the name of its column.
@@ -356,6 +357,7 @@ Names on one arc belong together, so 4 points lie between them (`SESSIONS_BETWEE
 
 - The way back from a session leads straight to the project's conversation, or to where else the person was, and never to the page of all sessions (D249). The page is a place to choose from: a session opened there takes its place. A session that another one started lies on top of that one. A jump past it, such as from the conversation to a worker of a thread, is one slide, and the way back still leads through the thread. On a wide screen the page stands beside the model, and at the left while a session is open.
 - It has a heading for each mark, and a session is under the one of its most unresolved part. A dot says that there is something new. What is resolved is folded, and so is what the project remembers, because the sessions need it more often than the person does.
+- A long hold on a row of that page shows the end of its conversation, with its mark and where it stands, over what can be done to it: open it, mark it as seen, rename it, resolve or reopen it, stop it (D250). It is the same conversation as on its page, without the place to write, and what is new there stays new. The project's own conversation has the same.
 - No screen shows what a tool was given. Each tool has its words in `words(for:)`, or the app does not build, and a tap leads to the session or unfolds what was said.
 
 ### Questions

@@ -13,6 +13,8 @@ mod polygons;
 mod scene;
 mod tendons;
 
+pub(crate) use tendons::is_one as is_tendon;
+
 use std::collections::hash_map::Entry;
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
@@ -217,6 +219,11 @@ impl Usd {
 /// The triangles of a mesh that is written in the file. `None` when it does not hold together.
 pub(crate) fn mesh(prim: &Prim) -> Result<Option<Mesh>, EngineError> {
     Ok(polygons::recipe(prim).map_err(failed)?.map(|recipe| recipe.mesh))
+}
+
+/// What the slider of a joint is called, from the joint's path inside the assembly.
+pub(crate) fn joint_control(inside: &str) -> String {
+    format!("{inside}.{}", controls::JOINT)
 }
 
 /// A model as physics sees it, and what is wrong with it. An assembly says what it is made of and how it moves; any

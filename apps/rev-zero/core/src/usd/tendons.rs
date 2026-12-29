@@ -302,7 +302,7 @@ fn indices(prim: &Prim, name: &str) -> Result<Option<Vec<i32>>, EngineError> {
 }
 
 /// Whether this is a tendon that runs through space. One that only ties joints together has no path to show.
-pub(super) fn is_one(prim: &Prim) -> Result<bool, EngineError> {
+pub(crate) fn is_one(prim: &Prim) -> Result<bool, EngineError> {
     let named = prim.type_name().map_err(failed)?.is_some_and(|name| name.as_str() == "MjcTendon");
     let fixed = matches!(prim.attribute("mjc:type").get::<Value>().map_err(failed)?, Some(Value::Token(kind)) if kind == "fixed");
     Ok(named && !fixed)

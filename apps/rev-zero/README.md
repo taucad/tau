@@ -28,10 +28,11 @@ open RevZero.xcodeproj
 | Build a folder and watch it       | `cd core && cargo run --release --example project -- <folder> <entry> --watch`   |
 | Say what a change would move      | `cd core && cargo run --release --example glide -- <folder> <name>=<from>:<to>`  |
 | Write a model for MuJoCo          | `cd core && cargo run --release --example world -- <folder> <entry> <to>`        |
-| Check physics against formulas    | `scripts/world.py`, with `pip install mujoco==4.2.0`                             |
+| Check physics against formulas    | `scripts/world.py`, with `pip install mujoco==4.2.0 usd-core`                    |
 | List the licences                 | `scripts/licences.sh`, which `build-core.sh` runs                                |
 | Prepare OpenCascade, Replicad     | `scripts/build-replicad.sh linux`, or `device` or `simulator`                    |
 | Prepare MuJoCo                    | `scripts/build-physics.sh linux`, or `device` or `simulator`                     |
+| Measure the examples of physics   | `cd core && cargo run --release --features physics --example physics`            |
 | Run the physics on its own        | `cd core && cargo run --release -p rev-zero-physics --example worlds`            |
 | Measure the quick decisions (Mac) | See [docs/decider.md](docs/decider.md)                                           |
 | Measure the real things           | `cd core && cargo run --release --example things -- ../content/things`           |

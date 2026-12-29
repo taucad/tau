@@ -29,8 +29,12 @@ mod measure;
 mod physics_rules;
 #[path = "../../src/protocol/mod.rs"]
 mod protocol;
+#[path = "../../examples/physics/verdict.rs"]
+mod verdict;
 #[path = "../../src/reuse.rs"]
 mod reuse;
+#[path = "../../src/solids/rules.rs"]
+mod solids;
 
 mod adjust;
 #[cfg(feature = "agents")]
@@ -86,6 +90,7 @@ mod sessions;
 mod shade;
 mod sharpness;
 mod sign_in;
+mod solids_proofs;
 mod spacing;
 mod spin;
 mod storage;
@@ -94,8 +99,10 @@ mod style;
 mod table;
 mod talk;
 mod tap;
+mod tendons;
 mod trial;
 mod turns;
+mod verdict_proofs;
 mod visit;
 
 fn any_below(limit: usize) -> usize {

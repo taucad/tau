@@ -263,7 +263,7 @@ final class RoomScreen: UIView {
     /// A Mac draws the simulator's room at its own pace, and CI compares its pictures point by point.
     private var settles: Bool {
         #if DEBUG && targetEnvironment(simulator)
-        Demo.view == "room-camera"
+        ["room-camera", "room-dim"].contains(Demo.view)
         #else
         true
         #endif

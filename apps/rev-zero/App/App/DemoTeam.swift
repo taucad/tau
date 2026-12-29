@@ -362,6 +362,7 @@ enum DemoTeam {
             try await play("The wheels touch the engine", in: app)
             let line = passed().count { $0.isSent && $0.kind == .words }
             print("threads: messages that went by title: \(line)") // lint: allow read by CI
+            print("threads: their line: \(team.traffic(passed(), of: 0).beside.sign(in: team))") // lint: allow read by CI
         }
         if ["threads-lost", "threads-steps"].contains(view) {
             script[""] = [says(memory, write("Gearbox", "Go ahead: build the gearbox as you proposed, with five gears."), write("Cabin controls", "Leave room for the gear stick."), wait), says("The cabin leaves room for the gear stick.")]
@@ -458,13 +459,22 @@ enum DemoTeam {
             print("paused: \(paused), then \(resumed), then \(team.status(of: clasp))") // lint: allow read by CI
             open("Clasp")
         case "threads-list": app.showSessions()
+        case "threads-usage", "threads-usage-list":
+            guard let id = app.document?.id else { break }
+            await Demo.tellUse(of: id, in: app)
+            app.projectInSettings = app.project(id)
         case "threads-open": open("Lid")
         case "threads-working": open("Clasp")
         case "threads-looks":
             open("Clasp")
             app.session?.log = await Demo.looks(in: app, isOver: false)
         case "threads-nested": open("Spring")
-        case "threads-hop": await DemoHop.run(in: app) { open("Spring") }
+        case "threads-hop":
+            await DemoHop.run(in: app) { open("Spring") }
+            // The same from the page of all of them.
+            app.showSessions()
+            try await Task.sleep(for: .seconds(1))
+            await DemoHop.run(in: app) { open("Lid") }
         case "threads-messages", "threads-message":
             open("Clasp")
             try await Task.sleep(for: .seconds(1))

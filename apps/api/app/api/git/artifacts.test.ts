@@ -7,6 +7,7 @@ import { examplePrefixedId } from '@taucad/ids/testing';
 import { idPrefix } from '@taucad/ids';
 import { redactUrlQuery } from '@taucad/api-observability/logger-factory';
 import type { GitExecutor, GrantFacts } from '@taucad/api-git-core/forwarding/git-executor';
+import { artifactIdSchema } from '@taucad/api-git-core/git-ids';
 import type { PublicationRateLimiterService } from '@taucad/api-redis';
 import { projectIdSchema } from '@taucad/project-core/project-id';
 import { testUserId } from '@taucad/types/testing/user-id.fixture';
@@ -16,7 +17,7 @@ import type { GitAccess, GitRepositoryService } from '#api/git/git.service.js';
 
 const projectId = projectIdSchema.parse(examplePrefixedId(idPrefix.project, 'artifacts'));
 const userId = testUserId('user_maker');
-const id = 'a1'.repeat(16);
+const id = artifactIdSchema.parse('a1'.repeat(16));
 const key = 'b2'.repeat(16);
 const ip = '192.0.2.1';
 const held = { id, title: 'Bracket', path: 'reports/bracket', commit: 'c'.repeat(40), number: 1, publishedAt: 'now' };
@@ -142,10 +143,7 @@ describe('a file of an artifact', () => {
     expect(reply.header).toHaveBeenCalledWith('content-security-policy', "default-src 'none'; sandbox");
     expect(reply.header).toHaveBeenCalledWith('x-content-type-options', 'nosniff');
     expect(reply.header).toHaveBeenCalledWith('cache-control', 'private, no-cache');
-    expect(reply.header).toHaveBeenCalledWith(
-      'content-disposition',
-      "attachment; filename*=UTF-8''it%27s%20front.png",
-    );
+    expect(reply.header).toHaveBeenCalledWith('content-disposition', "attachment; filename*=UTF-8''it%27s%20front.png");
     expect(reply.send).toHaveBeenCalledWith(Buffer.from([1, 2]));
   });
 

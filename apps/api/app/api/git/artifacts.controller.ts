@@ -18,24 +18,27 @@ import type { PipeTransform } from '@nestjs/common';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { hostDeviceOf, PublicAuth, UseAuth, User } from '@taucad/api-auth';
 import type { ArtifactFile } from '@taucad/api-git-core/forwarding/git-executor';
+import { artifactIdSchema } from '@taucad/api-git-core/git-ids';
+import type { ArtifactId } from '@taucad/api-git-core/git-ids';
 import { projectIdPipe } from '@taucad/api-projects/id-pipes';
 import { ifNoneMatchSatisfied } from '@taucad/api-projects/publications/publications.controller';
 import type { ProjectId } from '@taucad/project-core/project-id';
 import type { UserId } from '@taucad/types/user-id';
-import { artifactIdSchema, PublishArtifactDto } from '#api/git/artifacts.dto.js';
+import { PublishArtifactDto } from '#api/git/artifacts.dto.js';
 import type { ArtifactFiles, ArtifactView, VisitedArtifact } from '#api/git/artifacts.dto.js';
 import { ArtifactsService } from '#api/git/artifacts.service.js';
 import type { ArtifactCaller } from '#api/git/artifacts.service.js';
 
-const artifactIdPipe: PipeTransform<string, string> = {
+const artifactIdPipe: PipeTransform<string, ArtifactId> = {
   transform(value) {
-    if (!artifactIdSchema.safeParse(value).success) {
+    const parsed = artifactIdSchema.safeParse(value);
+    if (!parsed.success) {
       throw new BadRequestException({
         code: 'ARTIFACT_ID_INVALID',
-        message: 'An artifact id is 32 lowercase hexadecimal digits.',
+        message: 'Not an artifact id.',
       });
     }
-    return value;
+    return parsed.data;
   },
 };
 
@@ -55,7 +58,11 @@ const callerOf = (projectId: ProjectId, userId: UserId, request: FastifyRequest)
  * nor run anything in it, it is offered to be saved under its own name, and it is asked for again every time, so that a
  * link that was taken back shows nothing more.
  */
-const sendFile = (reply: FastifyReply, request: FastifyRequest, file: ArtifactFile, path: string): void => {
+const sendFile = (
+  { reply, request }: { readonly reply: FastifyReply; readonly request: FastifyRequest },
+  file: ArtifactFile,
+  path: string,
+): void => {
   const name = path.slice(path.lastIndexOf('/') + 1);
   void reply
     .header('etag', file.etag)
@@ -95,7 +102,7 @@ export class ArtifactsController {
   @Get(':artifactId')
   public async open(
     @Param('projectId', projectIdPipe) projectId: ProjectId,
-    @Param('artifactId', artifactIdPipe) artifactId: string,
+    @Param('artifactId', artifactIdPipe) artifactId: ArtifactId,
     @User('id') userId: UserId,
     @Req() request: FastifyRequest,
   ): Promise<ArtifactView & ArtifactFiles> {
@@ -107,14 +114,14 @@ export class ArtifactsController {
   // oxlint-disable-next-line max-params -- NestJS parameter decorators bind independent request facets.
   public async file(
     @Param('projectId', projectIdPipe) projectId: ProjectId,
-    @Param('artifactId', artifactIdPipe) artifactId: string,
+    @Param('artifactId', artifactIdPipe) artifactId: ArtifactId,
     @Query('path', textPipe) path: string,
     @User('id') userId: UserId,
     @Req() request: FastifyRequest,
     @Res() reply: FastifyReply,
   ): Promise<void> {
     const file = await this.artifacts.file(callerOf(projectId, userId, request), { id: artifactId, path });
-    sendFile(reply, request, file, path);
+    sendFile({ reply, request }, file, path);
   }
 
   /** Publishes a file or folder of a version under an id the client made up, or its next number. It starts private. */
@@ -123,7 +130,7 @@ export class ArtifactsController {
   // oxlint-disable-next-line max-params -- NestJS parameter decorators bind independent request facets.
   public async publish(
     @Param('projectId', projectIdPipe) projectId: ProjectId,
-    @Param('artifactId', artifactIdPipe) artifactId: string,
+    @Param('artifactId', artifactIdPipe) artifactId: ArtifactId,
     @Body() body: PublishArtifactDto,
     @User('id') userId: UserId,
     @Req() request: FastifyRequest,
@@ -131,12 +138,12 @@ export class ArtifactsController {
     return this.artifacts.publish(callerOf(projectId, userId, request), artifactId, body);
   }
 
+  // eslint-disable-next-line max-params-no-constructor/max-params-no-constructor -- NestJS parameter decorators bind independent request facets
   @Delete(':artifactId')
   @HttpCode(HttpStatus.NO_CONTENT)
-  // eslint-disable-next-line max-params-no-constructor/max-params-no-constructor -- NestJS parameter decorators bind independent request facets
   public async remove(
     @Param('projectId', projectIdPipe) projectId: ProjectId,
-    @Param('artifactId', artifactIdPipe) artifactId: string,
+    @Param('artifactId', artifactIdPipe) artifactId: ArtifactId,
     @User('id') userId: UserId,
     @Req() request: FastifyRequest,
   ): Promise<void> {
@@ -148,7 +155,7 @@ export class ArtifactsController {
   @Put(':artifactId/link')
   public async share(
     @Param('projectId', projectIdPipe) projectId: ProjectId,
-    @Param('artifactId', artifactIdPipe) artifactId: string,
+    @Param('artifactId', artifactIdPipe) artifactId: ArtifactId,
     @User('id') userId: UserId,
     @Req() request: FastifyRequest,
   ): Promise<ArtifactView> {
@@ -160,7 +167,7 @@ export class ArtifactsController {
   @Delete(':artifactId/link')
   public async takeBack(
     @Param('projectId', projectIdPipe) projectId: ProjectId,
-    @Param('artifactId', artifactIdPipe) artifactId: string,
+    @Param('artifactId', artifactIdPipe) artifactId: ArtifactId,
     @User('id') userId: UserId,
     @Req() request: FastifyRequest,
   ): Promise<ArtifactView> {
@@ -183,7 +190,7 @@ export class ArtifactVisitsController {
   // oxlint-disable-next-line max-params -- NestJS parameter decorators bind independent request facets.
   public async visit(
     @Param('projectId', projectIdPipe) projectId: ProjectId,
-    @Param('artifactId', artifactIdPipe) id: string,
+    @Param('artifactId', artifactIdPipe) id: ArtifactId,
     @Query('key', textPipe) key: string,
     @Ip() ip: string,
     @Res({ passthrough: true }) reply: FastifyReply,
@@ -198,7 +205,7 @@ export class ArtifactVisitsController {
   // oxlint-disable-next-line max-params -- NestJS parameter decorators bind independent request facets.
   public async file(
     @Param('projectId', projectIdPipe) projectId: ProjectId,
-    @Param('artifactId', artifactIdPipe) id: string,
+    @Param('artifactId', artifactIdPipe) id: ArtifactId,
     @Query('key', textPipe) key: string,
     @Query('path', textPipe) path: string,
     @Ip() ip: string,
@@ -206,6 +213,6 @@ export class ArtifactVisitsController {
     @Res() reply: FastifyReply,
   ): Promise<void> {
     const file = await this.artifacts.visitFile({ projectId, id, key, ip }, path);
-    sendFile(reply, request, file, path);
+    sendFile({ reply, request }, file, path);
   }
 }

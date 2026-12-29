@@ -45,3 +45,11 @@ export type GitInstanceId = Id<'GitInstanceId'>;
 export const gitInstanceIdSchema: IdSchema<GitInstanceId> = idSchema(
   opaqueIdFormat({ noun: 'git instance id', maxLength: anyText, alphabet: 'any' }),
 );
+
+/**
+ * One artifact of a project: a file or folder of one version, with a title. The client that publishes it makes the id
+ * up, so that asking twice is the same as once. It is no secret: what opens a link is its key.
+ */
+export type ArtifactId = Id<'ArtifactId'>;
+/** Validates and brands an artifact id. tau-git holds it to 32 lowercase hexadecimal digits. */
+export const artifactIdSchema: IdSchema<ArtifactId> = idSchema(opaqueIdFormat({ noun: 'artifact id', maxLength: 32 }));

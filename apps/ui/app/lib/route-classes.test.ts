@@ -506,6 +506,7 @@ type OfflineAnswer = 'document' | 'shell' | 'notice';
  */
 const offlineAnswers: Readonly<Record<string, OfflineAnswer>> = {
   $: 'notice',
+  'a.$projectId.$artifactId': 'notice',
   'auth.cli': 'notice',
   'auth.desktop': 'notice',
   community: 'document',

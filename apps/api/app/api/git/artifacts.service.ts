@@ -4,6 +4,7 @@ import { ConfigService } from '@nestjs/config';
 import type { z } from 'zod';
 import type { ArtifactFile, ArtifactQuestion } from '@taucad/api-git-core/forwarding/git-executor';
 import type { ArtifactOperation } from '@taucad/api-git-core/forwarding/contract/grant';
+import type { ArtifactId } from '@taucad/api-git-core/git-ids';
 import { PublicationRateLimiterService } from '@taucad/api-redis';
 import type { ProjectId } from '@taucad/project-core/project-id';
 import {
@@ -29,7 +30,7 @@ export type ArtifactCaller = Omit<GitAccessRequest, 'mode'>;
 /** A link as a visitor's request names it. */
 export type ArtifactLink = {
   readonly projectId: ProjectId;
-  readonly id: string;
+  readonly id: ArtifactId;
   readonly key: string;
   readonly ip: string;
 };
@@ -74,7 +75,7 @@ export class ArtifactsService {
    * @param id - The artifact.
    * @returns It and the list of its files.
    */
-  public async open(caller: ArtifactCaller, id: string): Promise<ArtifactView & ArtifactFiles> {
+  public async open(caller: ArtifactCaller, id: ArtifactId): Promise<ArtifactView & ArtifactFiles> {
     const access = await this.#reader(caller);
     const { files, ...held } = await this.#ask(
       { access, operation: 'artifact-open', question: { id } },
@@ -90,7 +91,7 @@ export class ArtifactsService {
    * @param question.path - The file.
    * @returns The file.
    */
-  public async file(caller: ArtifactCaller, question: { id: string; path: string }): Promise<ArtifactFile> {
+  public async file(caller: ArtifactCaller, question: { id: ArtifactId; path: string }): Promise<ArtifactFile> {
     const access = await this.#reader(caller);
     return this.repositories.askArtifacts(access, false, async (executor, facts) =>
       executor.artifactFile(facts, 'artifact-file', question),
@@ -105,7 +106,7 @@ export class ArtifactsService {
    * @param asked - What to publish.
    * @returns The artifact. A new one is private.
    */
-  public async publish(caller: ArtifactCaller, id: string, asked: PublishArtifactDto): Promise<ArtifactView> {
+  public async publish(caller: ArtifactCaller, id: ArtifactId, asked: PublishArtifactDto): Promise<ArtifactView> {
     /* It adds no files, so a full allowance does not stand in its way. */
     const access = await this.repositories.authorize({ ...caller, mode: 'finalize' });
     return this.#change(access, 'artifact-publish', { id, ...asked });
@@ -116,7 +117,7 @@ export class ArtifactsService {
    * @param id - The artifact.
    * @returns It with its link, which stays the same until it is taken back.
    */
-  public async share(caller: ArtifactCaller, id: string): Promise<ArtifactView> {
+  public async share(caller: ArtifactCaller, id: ArtifactId): Promise<ArtifactView> {
     const access = await this.repositories.authorize({ ...caller, mode: 'finalize' });
     return this.#change(access, 'artifact-share', { id, share: true });
   }
@@ -128,7 +129,7 @@ export class ArtifactsService {
    * @param id - The artifact.
    * @returns It, private again.
    */
-  public async takeBack(caller: ArtifactCaller, id: string): Promise<ArtifactView> {
+  public async takeBack(caller: ArtifactCaller, id: ArtifactId): Promise<ArtifactView> {
     return this.#change(await this.#closer(caller), 'artifact-share', { id, share: false });
   }
 
@@ -138,7 +139,7 @@ export class ArtifactsService {
    * @param caller - Who asks.
    * @param id - The artifact.
    */
-  public async remove(caller: ArtifactCaller, id: string): Promise<void> {
+  public async remove(caller: ArtifactCaller, id: ArtifactId): Promise<void> {
     const access = await this.#closer(caller);
     await this.repositories.askArtifacts(access, true, async (executor, facts) =>
       executor.artifact(facts, 'artifact-remove', { id }),

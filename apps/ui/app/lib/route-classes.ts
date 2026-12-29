@@ -273,6 +273,7 @@ export const routeClasses: readonly RouteClass[] = [
     delivery: 'function',
     routes: [
       '$',
+      'a.$projectId.$artifactId',
       'auth.cli',
       'auth.desktop',
       'community',

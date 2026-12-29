@@ -1,8 +1,6 @@
 import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
-
-/** The id a client chose for an artifact. tau-git checks everything else about it. */
-export const artifactIdSchema = z.string().regex(/^[0-9a-f]{32}$/u);
+import { artifactIdSchema } from '@taucad/api-git-core/git-ids';
 
 /** An artifact as tau-git has it. The key stays in the API, which makes the link of it. */
 export const heldArtifactSchema = z.object({

@@ -338,6 +338,7 @@ enum Demo {
                 guard try await enterRoom(in: app) else { return }
                 return print("demo ready: room-house in the room: \(app.isInRoom)") // lint: allow read by CI
             }
+            if view.hasPrefix("room-tried") { return try await DemoTrial.inRoom(view, in: app) }
             if view == "room-beside" { return try await placeBeside(in: app) }
             if ["room-gliding", "room-glided"].contains(view), let example = Example.with(id: "bearing-block") {
                 try await app.open(example)
@@ -903,7 +904,7 @@ enum Demo {
     private static func list(_ numbers: [Int]) -> String { numbers.map(String.init).joined(separator: " ") }
 
     /// The first room of a run starts RealityKit, which takes a stalled machine a while.
-    private static func enterRoom(in app: AppModel) async throws -> Bool {
+    static func enterRoom(in app: AppModel) async throws -> Bool {
         _ = await app.go(to: .room)
         for _ in 0..<120 where app.roomPicture == nil { try await Task.sleep(for: .milliseconds(500)) }
         guard app.roomPicture != nil else {

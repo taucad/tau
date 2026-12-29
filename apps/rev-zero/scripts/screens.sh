@@ -276,6 +276,12 @@ said() {
         && grep -Eq '^beside: moved: “Second candlestick” stands in front of “Candlestick”, 10 mm away\.' "$log" \
         && grep -Fxq 'beside: at the end: 3 and 2 files' "$log"
       ;;
+    # A phone falls onto its stand on the table, and a finger lifts it off.
+    room-tried*)
+      grep '^room-tried: ' "$log" || true
+      grep -Eq '^room-tried: the phone came down by [0-9]+ mm and rests on its stand: true$' "$log" || return 1
+      [[ "$1" == room-tried ]] || grep -Fxq 'room-tried: a finger lifts it: true, and the model stands where it stood: true' "$log"
+      ;;
     # Messages find their thread by its title, and one for nobody is told as lost.
     # The model said nothing at first, and in the second one never.
     threads-started) grep '^threads: ' "$log" || true; grep -Eq '^threads: answers: [2-9], by the app: 0, blank: 0$' "$log" ;;
@@ -342,6 +348,17 @@ said() {
         && grep -Fxq 'trial: after a change it starts again' "$log" \
         && grep -Fxq 'trial: kept as one step: true, one undo: true' "$log" \
         && grep -Eq '^trial: 16 trials, memory flat: true' "$log"
+      ;;
+    # The assistant's own trials: a short stand falls over with the phone, a longer one holds it, and the model stays as it is.
+    trial-asked)
+      grep '^asked: ' "$log" || true
+      cp "$(xcrun simctl get_app_container "$device" "$bundle" data)"/Documents/asked-*.jpg "$out/" || return 1
+      grep -q '^asked: short: IT DOES NOT STAY when it is let go: ' "$log" \
+        && grep -Fxq 'asked: nothing changed: true' "$log" \
+        && grep -q '^asked: longer: IT STAYS: ' "$log" \
+        && grep -Eq '^asked: leaning: IT GOES when the ground leans (19|2[0-3])(\.[0-9]+)?° to the front\.' "$log" \
+        && grep -Eq '^asked: pulled: IT GOES at [0-9.]+ N on “Phone, 6\.1 inch”, up\.' "$log" \
+        && grep -q '^asked: a wrong name: failed, .*Nothing that moves by itself is called' "$log"
       ;;
     trial-pulled) grep -Fxq 'trial: a finger holds a part' "$log" ;;
     # Half a file takes neither the parameters nor their values away.
@@ -442,7 +459,7 @@ if wants phone; then
   views light working-list
 fi
 if wants work; then
-  views light assembly assembly-parameters assembly-parts assembly-copies assembly-shared alone alone-parts alone-copy alone-script engine-parts chess-parts chess-copies chess-steps quadcopter-parts arm arm-moved arm-parameters arm-broken arm-hand trial trial-pulled trial-stopped box box-shared vase-shared link link-refused link-private repository
+  views light assembly assembly-parameters assembly-parts assembly-copies assembly-shared alone alone-parts alone-copy alone-script engine-parts chess-parts chess-copies chess-steps quadcopter-parts arm arm-moved arm-parameters arm-broken arm-hand trial trial-pulled trial-stopped trial-asked box box-shared vase-shared link link-refused link-private repository
   # Copies of a part are one row with their number, from an assembly and from a script.
   grep -Fq 'Parts: Cap × 2, Bolt × 8, Housing, Core.' "$out/assembly-parts-light.log" || failed=1
   grep -Fq 'demo ready: engine-parts Piston × 8 selected' "$out/engine-parts-light.log" || failed=1
@@ -694,7 +711,7 @@ if wants room; then
   stands 'pinched with the size locked' "$((east + 10)) $((up - 20)) $south" 100
   stands 'hardly pinched' "$((east + 10)) $((up - 20)) $south" 100
   stands pinched "$((east + 10)) $((up - 20)) $south" 200
-  views light room room-bright room-entering room-left room-parameters room-parts room-house room-beside room-gliding room-glided
+  views light room room-bright room-entering room-left room-parameters room-parts room-house room-beside room-tried room-tried-pulled room-gliding room-glided
   # Stopped first: a simulator that shuts down takes the graphics away while RealityKit draws, then kills the app for
   # not answering and writes that down as a crash.
   xcrun simctl terminate "$device" "$bundle" || true

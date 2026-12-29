@@ -332,6 +332,17 @@ actor SceneKeeper {
 
     func copied(_ version: String) throws { try host.copied(version: version) }
 
+    /// What a trial of a page starts from. `names` are what its things are called.
+    func trial(of page: ScenePlain, names: [String]) -> TrialModel {
+        var files = page.files.map { ProjectFile(path: $0.key, bytes: Data($0.value.utf8)) }
+        for (path, name) in page.others { files.append(ProjectFile(path: path, bytes: content(name))) }
+        let things = zip(page.items, names).map { item, name in
+            let values = item.values.map { ParameterOverride(name: $0.name, literal: $0.literal) }.sorted { $0.name < $1.name }
+            return TrialThing(item: item.item, name: name, model: item.model, values: values, place: item.place)
+        }
+        return TrialModel(files: files, things: things)
+    }
+
     func content(_ name: String) -> Data? { host.content(content: name) }
 
     /// Whether some of the project's history could not be read when it was opened.
@@ -733,9 +744,14 @@ final class ModelPage {
 
     /// The version that it has now, to take a picture of.
     func still() async -> (still: SceneStill, version: String)? {
-        let version = await read().version
-        return await stage.still(of: version, within: Self.patience).map { ($0, version) }
+        let now = await read()
+        return await still(of: now).map { ($0, now.version) }
     }
+
+    func still(of reading: Reading) async -> SceneStill? { await stage.still(of: reading.version, within: Self.patience) }
+
+    /// What a trial of a version starts from.
+    func tried(_ reading: Reading) async -> TrialModel { await stage.trial(of: reading.plain, names: reading.items.map(reading.title)) }
 
     /// Measure a version, with other values in place of its own, which nobody else sees.
     func measure(_ reading: Reading, with values: [ParameterOverride] = [], expected: Expectation? = nil) async throws -> Inspection {

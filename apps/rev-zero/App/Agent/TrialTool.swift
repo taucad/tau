@@ -1,0 +1,141 @@
+import Foundation
+import RevZeroCore
+import UIKit
+
+/// `try_model`: the assistant asks physics about its own model, and corrects it (D353, D354).
+///
+/// Its words are those of a family, which `docs/decisions/trial-tool.md` has: a `kind`, a `part`, what it is `expecting`,
+/// and an answer that begins with what came of it.
+extension AgentTool {
+    static let trySummary = "Try the open model with real physics, and get numbers. `stand` lets everything go: does it stay where it was put? `tilt` then leans the ground further and further: at what angle does something slide or tip? `pull` then pulls or pushes a part harder and harder: at how many newtons does it go? Use it before you say that a stand, a hook, a case, a lid or a foot does its work, and again after a change that was to mend it. Put the thing that it is made for into the trial with `with`, such as the phone on its stand. That thing is there for the trial only. It changes nothing in the model and does not disturb what the person sees. The result says what came of it, where things went, what they weigh and what was assumed, with a picture of the end."
+
+    static var tryInput: JSONValue {
+        func three(_ description: String) -> JSONValue {
+            ["type": "array", "items": ["type": "number"], "minItems": 3, "maxItems": 3, "description": .string(description)]
+        }
+        let guest: JSONValue = [
+            "type": "object",
+            "properties": [
+                "real_thing": ["type": "string", "enum": .array(RealThing.all.map { .string($0.id) }), "description": "The same as in place_beside, at its real size and weight. As it comes, it lies or stands on its underside with its front to -Y."],
+                "turned": three("Degrees about X, then Y, then Z. [70, 0, 0] stands a phone up on its lower edge, leaning back by 20°. Leave out for as it comes."),
+                "at": three("Where the middle of what it then stands on goes, in the model's millimetres: X, Y and the height. For a phone that leans it is the middle of its lower edge. Leave about half a millimetre of air to everything, because things that begin inside each other throw each other away."),
+            ],
+            "required": ["real_thing", "at"], "additionalProperties": false,
+        ]
+        return [
+            "type": "object",
+            "properties": [
+                "kind": ["type": "string", "enum": .array(TrialQuestion.kinds.map { .string($0.word) })],
+                "part": ["type": "string", "description": "For pull: the thing or the part to pull, by its name. Leave out when there is only one."],
+                "towards": ["type": "string", "enum": .array(TrialQuestion.sides.map { .string($0.word) }), "description": "For tilt, the side of the ground that goes down; front if left out. For pull, which way; up if left out. The front faces -Y."],
+                "most": ["type": "number", "exclusiveMinimum": 0, "description": "How far to go: degrees for tilt, 45 if left out and 80 at most; newtons for pull, 20 if left out. A finger gives about 10, a hand 50."],
+                "with": ["type": "array", "items": guest, "maxItems": 4, "description": "Real things to try the model with."],
+                "expecting": ["type": "string", "description": "What comes of it if the model is right, with numbers."],
+            ],
+            "required": ["kind", "expecting"], "additionalProperties": false,
+        ]
+    }
+}
+
+/// What the assistant asked, in the core's words.
+enum TrialQuestion {
+    static let kinds: [(kind: AttemptKind, word: String)] = [(.stand, "stand"), (.tilt, "tilt"), (.pull, "pull")]
+    static let sides: [(side: AttemptSide, word: String)] = [
+        (.left, "left"), (.right, "right"), (.front, "front"), (.behind, "behind"), (.up, "up"), (.down, "down"),
+    ]
+
+    /// `nil` when the words are not known.
+    static func ask(in input: JSONValue) -> AttemptAsk? {
+        guard let kind = kinds.first(where: { $0.word == input["kind"]?.string })?.kind else { return nil }
+        let named = input["towards"]?.string
+        guard let side = named.map({ name in sides.first { $0.word == name }?.side }) ?? (kind == .pull ? .up : .front) else { return nil }
+        let most = input["most"]?.number ?? (kind == .tilt ? 45 : 20)
+        return AttemptAsk(kind: kind, part: input["part"]?.string, towards: side, most: min(most, kind == .tilt ? 80 : 10_000))
+    }
+}
+
+/// Runs one question on a thread of its own, so that it holds up nobody.
+private actor TrialAsker {
+    private let queue = DispatchSerialQueue(label: "com.taucad.revzero.attempt", qos: .userInitiated)
+    nonisolated var unownedExecutor: UnownedSerialExecutor { queue.asUnownedSerialExecutor() }
+
+    private var attempt: Attempt?
+
+    func begin(_ model: TrialModel, instances: [Instance], ask: AttemptAsk) throws {
+        attempt = try Attempt(files: model.files, things: model.things, instances: instances, ask: ask)
+    }
+
+    func guest(_ files: [ProjectFile], model: String, instances: [Instance], turned: [Double], at: [Double]) throws -> AttemptGuest {
+        try attemptGuest(files: files, model: model, instances: instances, turned: turned, at: at)
+    }
+
+    /// A tenth of a second of work. The answer, once there is one.
+    func goOn() -> AttemptAnswer? {
+        guard let attempt, attempt.goOn() else { return nil }
+        return attempt.answer()
+    }
+}
+
+extension AppModel {
+    func tryModel(_ input: JSONValue, on page: ModelPage, work: TurnWork) async -> ToolResult {
+        guard let ask = TrialQuestion.ask(in: input) else {
+            return .failure("Say what to try: \(TrialQuestion.kinds.map(\.word).joined(separator: ", ")), and towards one of \(TrialQuestion.sides.map(\.word).joined(separator: ", ")).")
+        }
+        // It is told what is recorded, never what a hand still holds.
+        let now = await page.read()
+        guard !now.isEmpty else { return .failure("There is nothing to try yet. Make the model first.") }
+        guard let still = await page.still(of: now) else { return .failure("The model could not be finished. Try again.") }
+        guard still.building.isEmpty else { return .failure("It cannot be tried yet, because this is still being built: \(still.building.joined(separator: ", ")). What is built is kept, so do something else and try it again later.") }
+        guard still.missing.isEmpty, var scene = still.scene else { return .failure("The model does not build, so it cannot be tried. \(still.missing.first ?? "")") }
+        var model = await page.tried(now)
+        let asker = TrialAsker()
+        do {
+            for (number, wanted) in (input["with"]?.array ?? []).prefix(4).enumerated() {
+                guard !work.isStopped else { return .failure(AgentTool.stopped) }
+                let name = wanted["real_thing"]?.string ?? ""
+                guard let thing = RealThing.with(id: name), let at = wanted["at"]?.array?.compactMap(\.number), at.count == 3 else {
+                    return .failure("There is no real thing “\(name)”, or nothing says where it goes.")
+                }
+                let texts = Dictionary(model.files.compactMap { file in file.bytes.flatMap { String(data: $0, encoding: .utf8) }.map { (file.path, $0) } }) { first, _ in first }
+                guard let copies = await thing.copies(for: texts), let device = renderer?.device else { return .failure("“\(thing.name)” could not be read.") }
+                model.files += copies.files
+                let project = Project(name: thing.name, entry: copies.path)
+                guard let drawn = await EngineHost.model(of: project, files: model.files, on: device) else { return .failure("“\(thing.name)” could not be made.") }
+                let turned = wanted["turned"]?.array?.compactMap(\.number) ?? [0, 0, 0]
+                let guest = try await asker.guest(model.files, model: copies.path, instances: drawn.build.instances, turned: turned, at: at)
+                model.things.append(TrialThing(item: "with \(number)", name: thing.name, model: copies.path, values: [], place: guest.place))
+                scene.build.instances += guest.instances
+                scene.meshes.merge(drawn.meshes) { first, _ in first }
+                scene.pictures.merge(drawn.pictures) { first, _ in first }
+            }
+            try await asker.begin(model, instances: scene.build.instances, ask: ask)
+            var answer: AttemptAnswer?
+            while answer == nil {
+                guard !work.isStopped else { return .failure(AgentTool.stopped) }
+                answer = await asker.goOn()
+            }
+            guard let answer else { return .failure(AgentTool.stopped) }
+            return await told(answer, of: scene, expecting: input["expecting"]?.string ?? "", sees: !work.isBrief)
+        } catch {
+            return .failure("It could not be tried. \(message(for: error))")
+        }
+    }
+
+    /// The answer in words, and a picture of how it ended.
+    private func told(_ answer: AttemptAnswer, of scene: ModelScene, expecting: String, sees: Bool) async -> ToolResult {
+        var result = ToolResult(text: answer.report)
+        if !expecting.isEmpty { result.text += "\nYou expected: \(expecting)" }
+        result.text += "\nIf that is not what came of it, change the model and try again before you say that it is done."
+        // The system takes the GPU away from an app that has left the screen.
+        guard sees, UIApplication.shared.applicationState != .background else { return result }
+        var end = scene
+        (end.id, end.build.instances, end.build.bounds) = (UUID(), answer.instances, answer.bounds)
+        // What fell far away is not in the box.
+        guard let low = SIMD3<Float>(answer.bounds.min), let high = SIMD3<Float>(answer.bounds.max) else { return result }
+        let sight = Vantage(version: "", direction: .corner, low: low, high: high)
+        guard let picture = await renderer?.closeUp(of: end, like: sight, focus: nil, size: 768) else { return result }
+        result.image = picture
+        result.text += "\nThe picture shows how it ended, \(ViewDirection.corner.caption). It is \(writtenNumber(number: Double(sight.width.rounded()))) mm wide at its middle."
+        return result
+    }
+}

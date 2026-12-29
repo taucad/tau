@@ -102,7 +102,7 @@ actor FieldRunner {
         let length = finest.points * stride
         (answer, missing, way, pushes) = (try room(length), try room(length), try room(length), try room(length))
         sums = try room((finest.points / Self.group + 1) * MemoryLayout<SIMD2<Float>>.stride)
-        tally = try room(MemoryLayout<Tally>.stride)
+        tally = try room(MemoryLayout<FieldTally>.stride)
         self.size = size
         self.plan = plan
         self.queue = queue
@@ -121,20 +121,21 @@ actor FieldRunner {
             }
             return bytes.bindMemory(to: Float.self).reduce(0.0) { $0 + Double($1) * Double($1) }
         }
-        let last = tally.contents().load(as: Tally.self)
-        tally.contents().storeBytes(of: Tally(work: isFresh ? 0 : last.work), as: Tally.self)
+        let last = tally.contents().load(as: FieldTally.self)
+        tally.contents().storeBytes(of: FieldTally(work: isFresh ? 0 : last.work), as: FieldTally.self)
         var progress = FieldProgress()
         while first > 0 {
             let count = try await next(progress)
             guard count > 0 else { break }
             guard let commands = queue.makeCommandBuffer(), let encoder = commands.makeComputeCommandEncoder() else { throw FieldError.noGraphics }
             encoder.setThreadgroupMemoryLength(Self.group * MemoryLayout<SIMD2<Float>>.stride, index: 0)
-            for _ in 0..<count { plan.passes.forEach { encode($0, in: encoder) } }
+            for _ in 0..<count {
+                for pass in plan.passes { encode(pass, in: encoder) }
+            }
             encoder.endEncoding()
-            commands.commit()
-            await commands.completed()
+            await commands.run()
             if let error = commands.error { throw FieldError.stopped(error.localizedDescription) }
-            let now = tally.contents().load(as: Tally.self)
+            let now = tally.contents().load(as: FieldTally.self)
             progress = FieldProgress(
                 steps: Int(now.steps), missing: (Double(now.missing) / first).squareRoot(), time: commands.gpuEndTime - commands.gpuStartTime, count: count
             )
@@ -144,7 +145,7 @@ actor FieldRunner {
 
     private func encode(_ pass: FieldPlan.Pass, in encoder: any MTLComputeCommandEncoder) {
         let grid = grids[pass.level]
-        var turn = Turn(a: pass.a, b: pass.b)
+        var turn = FieldTurn(a: pass.a, b: pass.b)
         // What most of them take. The numbers are those in Field.metal.
         var taken: [(any MTLBuffer)?] = [
             grid.around, grid.cubes, nil, grid.missing, grid.inverse, grid.answer,
@@ -168,7 +169,7 @@ actor FieldRunner {
         }
         encoder.setComputePipelineState(pipelines[Int(pass.kernel.rawValue)])
         for (index, buffer) in taken.enumerated() where buffer != nil { encoder.setBuffer(buffer, offset: 0, index: index) }
-        if pass.kernel != .go { encoder.setBytes(&turn, length: MemoryLayout<Turn>.stride, index: 2) }
+        if pass.kernel != .go { encoder.setBytes(&turn, length: MemoryLayout<FieldTurn>.stride, index: 2) }
         if pass.kernel == .total {
             var groups = UInt32((grid.points + Self.group - 1) / Self.group)
             encoder.setBytes(&groups, length: MemoryLayout<UInt32>.stride, index: 0)
@@ -179,13 +180,23 @@ actor FieldRunner {
     }
 }
 
-/// Laid out like the structs of the same names in Field.h.
-private nonisolated struct Turn {
+extension MTLCommandBuffer {
+    /// Hands it over and comes back when it is done.
+    nonisolated(nonsending) func run() async {
+        await withCheckedContinuation { answer in
+            addCompletedHandler { @Sendable _ in answer.resume() }
+            commit()
+        }
+    }
+}
+
+/// Laid out like the `Tally` and `Turn` in Field.h.
+private nonisolated struct FieldTurn {
     var a: Float
     var b: Float
 }
 
-private nonisolated struct Tally {
+private nonisolated struct FieldTally {
     /// What the last direction took. The next correction of the same solve goes on from it.
     var work: Float = 0
     var keep: Float = 0

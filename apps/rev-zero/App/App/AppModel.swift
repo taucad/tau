@@ -75,7 +75,7 @@ final class AppModel {
     /// The button that leads back from parts shown alone, on its way between the bar and the panel.
     let wayBack = WayBack()
     /// The page of the project's sessions is open: beside the model, or as a screen of its own where there is no room for
-    /// that. An open session lies on top of it.
+    /// that. An open session has its place.
     var showsSessions = false
     /// The session that is open, after those it was started by.
     var path: [TeamMember] = []
@@ -1259,7 +1259,7 @@ final class AppModel {
     /// Open a session on top of those it was started by, so that the way back leads up through them.
     func open(_ session: TeamMember) {
         path = agent.team?.path(to: session) ?? [session]
-        // The page of all of them lies beneath, so that the way back leads to the others.
+        // Beside the model "All threads" leads to the page of them. As screens the page is not beneath (`sessionScreens`).
         showsSessions = true
         drawer = nil
     }

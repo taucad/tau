@@ -469,10 +469,19 @@ enum DemoTeam {
             if view != "threads-left" { app.showReply() }
             if view == "threads-left-open" { app.agent.team?.members.first { $0.title == "Clasp" }.map(app.open) }
         case "threads-list": app.showSessions()
+        case "threads-usage", "threads-usage-list":
+            guard let id = app.document?.id else { break }
+            await Demo.tellUse(of: id, in: app)
+            app.projectInSettings = app.project(id)
         case "threads-open": open("Lid")
         case "threads-working": open("Clasp")
         case "threads-nested": open("Spring")
-        case "threads-hop": await DemoHop.run(in: app) { open("Spring") }
+        case "threads-hop":
+            await DemoHop.run(in: app) { open("Spring") }
+            // The same from the page of all of them.
+            app.showSessions()
+            try await Task.sleep(for: .seconds(1))
+            await DemoHop.run(in: app) { open("Lid") }
         case "threads-messages", "threads-message":
             open("Clasp")
             try await Task.sleep(for: .seconds(1))

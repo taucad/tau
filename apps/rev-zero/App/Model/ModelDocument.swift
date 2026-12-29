@@ -584,6 +584,20 @@ final class ModelDocument: Identifiable {
         return await ask(work.map { .write(change, at: $0.seen, by: $0.author) } ?? .change(change)).value
     }
 
+    /// What a trial starts from: the newest that is recorded, once it is drawn.
+    func tried() async -> TrialModel {
+        await settled()
+        let page = await stage.plain()
+        var files = page.files.map { ProjectFile(path: $0.key, bytes: Data($0.value.utf8)) }
+        for (path, content) in page.others { files.append(ProjectFile(path: path, bytes: await stage.content(content))) }
+        let values = page.overrides.map { ParameterOverride(name: $0.key, literal: $0.value) }.sorted { $0.name < $1.name }
+        let things = page.items.map { item in
+            // Only the first has values of its own.
+            TrialThing(item: item.item, name: title(of: item), model: item.model, values: item == page.items.first ? values : [], place: item.place)
+        }
+        return TrialModel(files: files, things: things)
+    }
+
     /// Take over where a trial left things, as one step.
     func keep(_ changes: [SceneItemChange]) async -> Bool {
         guard !isFixed else { return false }

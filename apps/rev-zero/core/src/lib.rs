@@ -69,6 +69,8 @@ mod study;
 mod talked;
 mod token_use;
 mod traffic;
+#[cfg(feature = "physics")]
+mod trial_host;
 mod usd;
 mod version;
 mod wire;
@@ -112,6 +114,8 @@ pub use repository::*;
 pub use talked::*;
 pub use token_use::*;
 pub use traffic::*;
+#[cfg(feature = "physics")]
+pub use trial_host::*;
 pub use version::*;
 pub use wire::*;
 

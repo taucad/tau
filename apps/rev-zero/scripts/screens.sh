@@ -512,6 +512,9 @@ if wants phone; then
   shape= prefix=
 fi
 if wants dark; then views dark formatting formatting-lists formatting-wide; fi
+# The choice of what models are designed for.
+if wants phone; then views light designs; fi
+if wants dark; then views dark designs; fi
 # Every style of text on every surface.
 if wants phone; then views light styles styles-more; fi
 if wants dark; then views dark styles styles-more; fi
@@ -540,6 +543,7 @@ if wants text; then
   # Button Shapes, where the system draws a shape of its own behind a button that has no style.
   xcrun simctl spawn "$device" defaults write com.apple.Accessibility ButtonShapesEnabled -bool true
   prefix=button-shapes-
+  views light designs
   views light projects-search projects-pick
   views light projects model composer photos kernels reply parameters parts settings
   views light composer-pictures threads-status conversation threads-list threads-open
@@ -697,6 +701,7 @@ if wants ipad; then
   start iPad Pro
   shown=
   prefix=ipad-
+  views light designs
   views light projects-search projects-pick settings-github
   views light welcome projects examples model composer photos models context
   views light kernels reply-parameters parameters parts conversation settings settings-usage settings-assistant settings-models project-setup threads-usage permission credit "${downloads[@]}" assembly-parts alone-parts room room-parameters sidebar sidebar-conversation teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved threads-working threads-paused

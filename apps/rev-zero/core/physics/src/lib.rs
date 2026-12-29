@@ -107,17 +107,19 @@ pub struct Frame {
     pub pulls: Vec<f64>,
     pub ties: Vec<Strain>,
     pub tendons: Vec<Tendon>,
-    /// The points all tendons go through, round what they bend about. [`Frame::path`] has one tendon's.
-    pub paths: Vec<[f64; 3]>,
+    /// The points all tendons go through, round what they bend about. An infinite one parts two branches.
+    paths: Vec<[f64; 3]>,
     /// How hard the hand pulls, in newtons.
     pub hand: f64,
     strains: Vec<ffi::RawStrain>,
 }
 
 impl Frame {
-    /// The points a tendon goes through now, in order.
-    pub fn path(&self, tendon: usize) -> &[[f64; 3]] {
-        self.tendons.get(tendon).and_then(|at| self.paths.get(at.first..at.first + at.points)).unwrap_or_default()
+    /// The lines a tendon runs along now, each as the points it goes through, in order. There is one, or one for each
+    /// branch where a pulley divides it.
+    pub fn branches(&self, tendon: usize) -> impl Iterator<Item = &[[f64; 3]]> {
+        let path = self.tendons.get(tendon).and_then(|at| self.paths.get(at.first..at.first + at.points)).unwrap_or_default();
+        path.split(|point| point[0].is_infinite()).filter(|branch| !branch.is_empty())
     }
 }
 

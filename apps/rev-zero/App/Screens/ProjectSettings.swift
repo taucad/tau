@@ -183,7 +183,13 @@ private struct GitHubSection: View {
                 }
                 .disabled(projects.sending != nil)
             }
-            if let outcome = projects.outcomes[project.id] { Text(outcome).styled(.words, .back) }
+            if let outcome = projects.outcomes[project.id] {
+                Text(outcome).styled(.words, .back)
+                if app.gitHubKeys.marks[source.connection] == .permission, !app.gitHubKeys.declined.contains(source.connection) {
+                    Text("GitHub can mark your changes as Verified.").styled(.words, .back)
+                    MarkButton(connection: GitHub.Connection(id: source.connection, login: source.login, subject: source.subject), mark: .permission)
+                }
+            }
             if let page = source.page { Link("See it on GitHub", destination: page) }
             if let link = source.link { ShareLink("Share a link", item: link) } // NATIVE
         } header: {

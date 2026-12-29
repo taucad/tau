@@ -8,6 +8,7 @@
 //! this reads only finished meshes.
 
 use std::collections::{BTreeMap, HashMap};
+use std::time::{Duration, Instant};
 
 use crate::mesh::PartMesh;
 use crate::protocol::{PartMark, unchanged_parts};
@@ -34,6 +35,8 @@ const WORTH: f32 = 0.7;
 const FEW: usize = 2_000;
 /// More would take the cores that draw.
 const MAXIMUM_THREADS: usize = 4;
+/// Points worked out between two looks at the clock.
+const BETWEEN_LOOKS: usize = 256;
 const NONE: u32 = u32::MAX;
 
 fn sub(a: V3, b: V3) -> V3 {
@@ -56,20 +59,49 @@ fn length(a: V3) -> f32 {
     dot(&a, &a).sqrt()
 }
 
-/// What `work` gives for every number below `count`, in order, worked out on a few threads.
-fn spread<T: Send>(count: usize, work: impl Fn(u32) -> T + Sync) -> Vec<T> {
+/// When the picture can wait no longer.
+#[derive(Clone, Copy)]
+pub struct Deadline(Option<Instant>);
+
+impl Deadline {
+    pub fn after(microseconds: u32) -> Self {
+        Self(Instant::now().checked_add(Duration::from_micros(microseconds.into())))
+    }
+
+    /// `None` once it has passed, so that a `?` gives up.
+    fn left(self) -> Option<()> {
+        self.0.is_none_or(|end| Instant::now() < end).then_some(())
+    }
+}
+
+/// What `work` gives for every number below `count`, in order, worked out on a few threads. `None` when it is not done
+/// in time.
+fn spread<T: Send>(count: usize, by: Deadline, work: impl Fn(u32) -> T + Sync) -> Option<Vec<T>> {
+    let run = |from: usize, to: usize| {
+        let mut part = Vec::with_capacity(to - from);
+        for start in (from..to).step_by(BETWEEN_LOOKS) {
+            by.left()?;
+            part.extend((start as u32..(start + BETWEEN_LOOKS).min(to) as u32).map(&work));
+        }
+        Some(part)
+    };
     let threads = std::thread::available_parallelism().map_or(1, usize::from).min(MAXIMUM_THREADS);
     if count < FEW || threads < 2 {
-        return (0..count as u32).map(work).collect();
+        return run(0, count);
     }
     let size = count.div_ceil(threads);
-    let run = |from: usize| (from as u32..(from + size).min(count) as u32).map(&work).collect::<Vec<T>>();
+    let run = |from: usize| run(from, (from + size).min(count));
     std::thread::scope(|scope| {
         let others: Vec<_> = (size..count).step_by(size).map(|from| scope.spawn(move || run(from))).collect();
         let mut all = run(0);
         for other in others {
             match other.join() {
-                Ok(part) => all.extend(part),
+                Ok(part) => {
+                    all = all.zip(part).map(|(mut all, part)| {
+                        all.extend(part);
+                        all
+                    });
+                }
                 Err(panic) => std::panic::resume_unwind(panic),
             }
         }
@@ -91,15 +123,16 @@ pub struct Passage {
 const MOST_UNLIKE: [f32; 2] = [0.06, 0.12];
 
 /// Where each vertex of `new` was on `old`. `None` when they have too little in common for a glide between them to
-/// look like the change it stands for.
+/// look like the change it stands for, or when it is not found `within` so many microseconds.
 #[uniffi::export]
-pub fn trace_passage(new: PartMesh, old: PartMesh) -> Option<Passage> {
+pub fn trace_passage(new: PartMesh, old: PartMesh, within: u32) -> Option<Passage> {
+    let by = Deadline::after(within);
     let (to, from) = std::thread::scope(|scope| {
-        let from = scope.spawn(|| Surface::new(&old));
-        (Surface::new(&new), from.join().ok().flatten())
+        let from = scope.spawn(|| Surface::new(&old, by));
+        (Surface::new(&new, by), from.join().ok().flatten())
     });
     let (to, from) = (to?, from?);
-    let found = origins(&to, &from)?;
+    let found = origins(&to, &from, by)?;
     if found.unlike.iter().zip(MOST_UNLIKE).any(|(is, most)| !(*is <= most)) {
         return None;
     }
@@ -248,7 +281,7 @@ fn grouped(owners: usize, pairs: impl Iterator<Item = (u32, u32)> + Clone) -> (V
 }
 
 impl Surface {
-    pub fn new(mesh: &PartMesh) -> Option<Self> {
+    pub fn new(mesh: &PartMesh, by: Deadline) -> Option<Self> {
         let indices: Vec<u32> =
             mesh.indices.chunks_exact(4).map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect();
         let triangles: Vec<[u32; 3]> = indices.chunks_exact(3).map(|t| [t[0], t[1], t[2]]).collect();
@@ -268,6 +301,7 @@ impl Surface {
             point_of.push(point);
             normals.push(vertex[1]);
         }
+        by.left()?;
         let creases: Vec<[u32; 2]> = triples(&mesh.edges)
             .chunks_exact(2)
             .filter_map(|e| Some([*known.get(&name(e[0]))?, *known.get(&name(e[1]))?]))
@@ -283,6 +317,7 @@ impl Surface {
         }
         sides.extend(creases.iter().map(|[a, b]| (*a.min(b), *a.max(b), NONE)));
         sides.sort_unstable();
+        by.left()?;
         let mut parent: Vec<u32> = (0..triangles.len() as u32).collect();
         for edge in sides.chunk_by(|x, y| (x.0, x.1) == (y.0, y.1)) {
             if edge.last().is_some_and(|last| last.2 != NONE) {
@@ -325,6 +360,7 @@ impl Surface {
         if faces.len() > MAXIMUM_FACES {
             return None;
         }
+        by.left()?;
         for face in &mut faces {
             let share = 1.0 / face.area.max(1e-12);
             face.normal = face.normal.map(|c| c * share);
@@ -630,23 +666,25 @@ pub struct Origins {
     pub unlike: [f32; 2],
 }
 
-/// `None` when no part of the new mesh changed but for solids that came or went.
-pub fn origins(new: &Surface, old: &Surface) -> Option<Origins> {
+/// `None` when no part of the new mesh changed but for solids that came or went, or when time ran out before every
+/// point had a place. After that, what there is only gets better, and the best so far is taken.
+pub fn origins(new: &Surface, old: &Surface, by: Deadline) -> Option<Origins> {
     // The usual case of a small change: the same triangles in other places.
     if new.triangles == old.triangles && new.point_of == old.point_of {
         let places = (0..new.vertex_count() as u32).map(Place::at).collect();
         return Some(Origins { places, unlike: [0.0; 2] });
     }
     let to_old = partners(new, old)?;
+    by.left()?;
     let mut matched = Matcher { turn: TURN, new, old, to_old: &to_old, insides: BTreeMap::new(), curves: BTreeMap::new(), corners: BTreeMap::new(), kept: HashMap::new() };
     matched.keep();
     matched.index();
-    let mut found = spread(new.points.len(), |point| matched.point(point));
+    let mut found = spread(new.points.len(), by, |point| matched.point(point))?;
     let before = size(old, |v| old.position(v));
     let mut best: Option<(Vec<Place>, [f32; 2])> = None;
     for round in 0..=SETTLINGS {
-        if round > 0 {
-            matched.settle(&mut found);
+        if round > 0 && matched.settle(&mut found, by).is_none() {
+            break;
         }
         let mut whole = found.clone();
         matched.grow(&mut whole);
@@ -828,8 +866,8 @@ impl Matcher<'_> {
     /// Matching each point by itself puts some neighbours in the wrong order, which folds the surface where it is
     /// smooth and one place looks much like the next. So let each follow the points around it, and look again near
     /// there. A stretched or moved surface keeps its shape in this, because every point is midway between its
-    /// neighbours already. Corners stay, as they are sure.
-    fn settle(&mut self, found: &mut [Option<Found>]) {
+    /// neighbours already. Corners stay, as they are sure. `None` when time ran out, with nothing changed.
+    fn settle(&mut self, found: &mut [Option<Found>], by: Deadline) -> Option<()> {
         let new = self.new;
         let faces: Vec<Vec<u32>> = (0..new.points.len() as u32).map(|p| new.faces_at(p)).collect();
         let kept = &self.kept;
@@ -850,6 +888,7 @@ impl Matcher<'_> {
             }
         }
         for _ in 0..ROUNDS {
+            by.left()?;
             let mut sums = vec![([0.0; 3], 0.0f32); moves.len()];
             for &(a, b) in &links {
                 let near = 1.0 / length(sub(new.points[a as usize], new.points[b as usize])).max(1e-6);
@@ -868,7 +907,7 @@ impl Matcher<'_> {
         self.turn = NEAR_TURN;
         self.index();
         let near = &*self;
-        let again = spread(found.len(), |point| {
+        let again = spread(found.len(), by, |point| {
             let p = point as usize;
             if found[p].is_none() || faces[p].len() > 2 || near.kept.contains_key(&point) {
                 return None;
@@ -881,10 +920,11 @@ impl Matcher<'_> {
                 [one, other] => near.along(point, guess, [one, other]).map(|f| f.1),
                 _ => None,
             }
-        });
+        })?;
         for (found, again) in found.iter_mut().zip(again) {
             *found = again.or(*found);
         }
+        Some(())
     }
 
     fn along(&self, point: u32, guess: V3, pair: [(u32, u32); 2]) -> Option<(f32, Found)> {

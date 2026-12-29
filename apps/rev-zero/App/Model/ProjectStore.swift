@@ -38,7 +38,10 @@ actor ProjectStore {
         guard !left.contains(Self.scene), files.fileExists(atPath: scene.path(percentEncoded: false)) else { return }
         let contents = "contents"
         try files.createDirectory(at: place.appending(path: "\(Self.scene)/\(contents)"), withIntermediateDirectories: true)
-        for name in try inside(scene) where name != contents && !name.hasSuffix(".part") {
+        // This one says that the files beside the scene are as it wrote them, and here they may be older. Without it the scene
+        // is right about them.
+        let written = "copy"
+        for name in try inside(scene) where name != contents && name != written && !name.hasSuffix(".part") {
             try files.copyItem(at: scene.appending(path: name), to: place.appending(path: "\(Self.scene)/\(name)"))
         }
         for name in try inside(scene.appending(path: contents)) where !name.hasSuffix(".part") {

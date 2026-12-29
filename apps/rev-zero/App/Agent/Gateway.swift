@@ -7,12 +7,14 @@ nonisolated struct ToolCall: Codable, Sendable {
     var input: JSONValue?
 }
 
-/// One finished reply. `content` goes back to the model as it came, thinking signatures included.
+/// One finished reply. `content` is what goes back to the model, in the one form of `SealedRequest`.
 nonisolated struct Reply: Sendable {
     var content: [JSONValue] = []
     var text = ""
     var calls: [ToolCall] = []
     var stopReason: String?
+    /// `nil` when the reply did not come from Tau.
+    var made: Made?
 }
 
 nonisolated enum GatewayError: LocalizedError {
@@ -57,24 +59,33 @@ nonisolated enum Wire {
         }
     }
 
-    func request(_ body: JSONValue) -> JSONValue {
-        switch self {
-        case .messages: Self.leavingOutStaleThinking(body)
-        case .responses: OpenAIWire.request(body)
-        case .completions: CompletionsWire.request(body)
+    static func request(_ request: SealedRequest) -> JSONValue {
+        switch request.wire {
+        case .messages: anthropic(request.body)
+        case .responses: OpenAIWire.request(request)
+        case .completions: CompletionsWire.request(request)
         }
     }
 
-    /// The beta that `leavingOutStaleThinking` needs.
+    /// The beta that `block_binding` needs.
     static let thinkingControls = "thinking-binding-controls-2026-08-01"
 
     /// Anthropic ties each thinking block to the instructions, tools and messages it was written under, and by default
-    /// refuses a request in which any of them changed. They do change in the middle of a turn, such as when the assistant
-    /// goes on in a new project as the lead of its team. So a block that no longer fits is left out, and the rest is read.
-    private static func leavingOutStaleThinking(_ body: JSONValue) -> JSONValue {
-        guard case .object(var members) = body, case .object(var thinking) = members["thinking"] else { return body }
-        thinking["block_binding"] = ["prefix_mismatch_behavior": "drop_block"]
-        members["thinking"] = .object(thinking)
+    /// refuses a request in which any of them changed. `SealedRequest` has left such blocks out. Should Anthropic ever
+    /// compare more than it does now, it leaves out the block itself.
+    private static func anthropic(_ body: JSONValue) -> JSONValue {
+        guard case .object(var members) = body else { return body }
+        if case .object(var thinking) = members["thinking"] {
+            thinking["block_binding"] = ["prefix_mismatch_behavior": "drop_block"]
+            members["thinking"] = .object(thinking)
+        }
+        members["messages"] = .array((members["messages"]?.array ?? []).map { message in
+            // Only the fields the gateway accepts.
+            ["role": message["role"] ?? "user", "content": .array((message["content"]?.array ?? []).map { block in
+                guard case .object(let call) = block, block["type"]?.string == "tool_use" else { return block }
+                return .object(call.filter { ["type", "id", "name", "input", "cache_control"].contains($0.key) })
+            })]
+        })
         return .object(members)
     }
 
@@ -88,7 +99,7 @@ nonisolated enum Wire {
 }
 
 /// Tau's model gateway, streamed and billed to the signed-in account. `body` is composed for Anthropic's Messages wire,
-/// and `Wire` puts it in the form the model takes.
+/// `SealedRequest` puts its conversation right, and `Wire` puts it in the form the model takes.
 nonisolated enum Gateway {
     /// Whether the app can put a request in the form this model takes.
     static func speaks(to model: String) -> Bool { Wire(for: model) != nil }
@@ -99,7 +110,8 @@ nonisolated enum Gateway {
     static func reply(
         to body: JSONValue, token: String, project: UUID?, kernel: String, onText: @MainActor @Sendable (String) -> Void
     ) async throws -> Reply {
-        let wire = Wire(for: body["model"]?.string ?? "") ?? .messages
+        let sealed = SealedRequest(body)
+        let wire = sealed.wire
         var request = URLRequest(url: Configuration.api.appending(path: wire.path))
         request.httpMethod = "POST"
         request.timeoutInterval = 300
@@ -116,7 +128,7 @@ nonisolated enum Gateway {
         // Sorted, so that what was sent before is sent the same way again and the provider's cache holds.
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
-        request.httpBody = try encoder.encode(wire.request(body))
+        request.httpBody = try encoder.encode(Wire.request(sealed))
 
         let (bytes, response) = try await URLSession.shared.bytes(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
@@ -127,6 +139,11 @@ nonisolated enum Gateway {
             throw GatewayError.status(status, answer?["error"]?["message"]?.string ?? answer?["message"]?.string)
         }
 
+        func finished(_ assembler: any Assembler) -> Reply {
+            var reply = assembler.reply
+            reply.made = sealed.made
+            return reply
+        }
         var assembler = wire.assembler
         for try await line in bytes.lines where line.hasPrefix("data:") {
             let data = line.dropFirst(5).trimmingCharacters(in: .whitespaces)
@@ -134,10 +151,10 @@ nonisolated enum Gateway {
             if data == "[DONE]" { break }
             let event = try JSONDecoder().decode(JSONValue.self, from: Data(data.utf8))
             if let text = try assembler.take(event) { await onText(text) }
-            if assembler.isFinished { return assembler.reply }
+            if assembler.isFinished { return finished(assembler) }
         }
         // Chat completions count their tokens after the reason to stop, so they are read to the end.
-        if wire == .completions, assembler.reply.stopReason != nil { return assembler.reply }
+        if wire == .completions, assembler.reply.stopReason != nil { return finished(assembler) }
         throw GatewayError.unfinished
     }
 }

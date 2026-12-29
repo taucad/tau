@@ -65,6 +65,8 @@ final class Team {
     @ObservationIgnored private var speaking: Task<Reply, any Error>?
     @ObservationIgnored private var spoken = ""
     @ObservationIgnored private var isBrokenOff = false
+    /// The seats of those that wait for a free place, in the middle of their tools.
+    @ObservationIgnored private var queue: Set<UInt8> = []
     /// Set when the coordinator went on to another project.
     @ObservationIgnored private var moved: [JSONValue]?
     @ObservationIgnored private unowned let app: AppModel
@@ -85,11 +87,13 @@ final class Team {
         members = record.members.map(TeamMember.init)
         // Two reasons to pause are gone: they asked whether a request may cost more. A project saved during one goes on
         // when the person says so, as after any time away.
-        var saved = record.tree
+        // A project from before a worker and a helper took the places of three roles keeps everybody it had.
+        let kept = topologyCarried(topology: record.topology)
+        var saved = treeCarried(topology: record.topology, tree: record.tree)
         // The person's own pause has one of their bits now. It is written in the project, and `AgentSession.meet` gives it again.
         if saved.why >> 8 != 0 { saved.why = saved.why & 0xFF | pauseBit(why: .suspended) }
         // The same roles may have other limits by now.
-        let rules = AgentTopology.allCases.map(\.rules).first { $0.roles == record.topology.roles } ?? record.topology
+        let rules = AgentTopology.allCases.map(\.rules).first { $0.roles == kept.roles } ?? kept
         if topologyIsSound(topology: rules), treeFits(topology: rules, tree: saved) {
             (tree, topology) = (saved, rules)
             // Nothing is owed while the rest is put right, and nothing is asked before the person says so.
@@ -722,7 +726,7 @@ final class Team {
             let start = await session.opening(for: member)
             member.messages = start.earlier + [["role": "user", "content": .array(start.blocks + member.arrived)]]
             // It has read the model as it is now.
-            if start.showsModel, let document = session.document { member.work = TurnWork(base: document.revision, seen: document.versions) }
+            if start.showsModel, let document = session.document { member.work = TurnWork(base: document.revision, seen: document.versions, own: member.work.own) }
             member.arrived = []
             return
         }
@@ -754,8 +758,7 @@ final class Team {
         case "refusal": .refused
         default: .done
         }
-        // The supplier refuses an empty message.
-        member.messages.append(["role": "assistant", "content": .array(reply.content.isEmpty ? [["type": "text", "text": "Done."]] : reply.content)])
+        member.messages.append(reply.message)
         if !reply.text.isEmpty { member.said = reply.text }
         member.lastWords.hear(reply)
         if ending == .done, owesWords(member, isLast: member.id != 0 || isLast) {
@@ -794,7 +797,7 @@ final class Team {
         case GatewayError.status(let code, _):
             guard code == 404 || code == 429 || code >= 500 else { return failed(.rejected) }
             app.models.rest(member.pick.model)
-            // Another model can take over while this one has said nothing: each supplier has its own form for what was said.
+            // Another model takes over only while this one has said nothing.
             let hasAnswered = member.messages.contains { $0["role"]?.string == "assistant" && $0["content"]?.array?.contains { $0["type"]?.string != "text" } == true }
             if app.models.choice(app.content.pack, in: app.project(project)) != member.pick.model, !hasAnswered { member.pick = pick(for: member) }
             failed(code == 404 && hasAnswered ? .rejected : .transient)
@@ -877,8 +880,8 @@ final class Team {
     /// is not run a second time when the agent goes on. Returns `nil` when nobody waits for it any more.
     private func run(_ call: ToolCall, by member: TeamMember, _ seat: UInt8, _ ticket: UInt32) async -> ToolResult? {
         guard let tool = AgentTool(rawValue: call.name) else { return keep(.failure("There is no tool named \(call.name)."), of: call, for: member) }
-        guard AgentTool.offered(to: member.role, in: topology).contains(tool),
-              treeAllows(topology: topology, tree: tree, agent: seat, ticket: ticket, needs: permissionBit(permission: tool.needs))
+        guard AgentTool.offered(to: member.role, in: topology, sees: app.models.canSee(member.pick.model)).contains(tool),
+              treeAllows(topology: topology, tree: tree, agent: seat, ticket: ticket, needs: toolNeeds(tool: tool.kind))
         else { return keep(.failure(Denial.notPermitted.words), of: call, for: member) }
         if tool == .createProject || tool == .openProject, tree.agents.dropFirst().contains(where: { $0.phase != .free && $0.phase != .resting }) {
             return keep(.failure("Other agents are at work in this project. Wait for them or stop them first."), of: call, for: member)
@@ -888,7 +891,7 @@ final class Team {
         let task = member.running[call.id] ?? Task {
             var work = member.work
             work.author = author(for: member)
-            work.isLeading = roleLeads(topology: topology, role: member.role.rawValue)
+            work.isAlone = !members.contains { $0.id != member.id && isAtWork($0.id) }
             let result = await app.run(call, work: &work, in: session)
             member.work = work
             var picture: UUID?
@@ -924,11 +927,14 @@ final class Team {
             let known = reach(of: member).map { "\($0.id) “\($0.title)”" }.joined(separator: ", ")
             return .failure("\(Denial.noSuchAgent.words) Nothing was delivered. " + (known.isEmpty ? "You have started nobody yet." : "You can write to: \(known). Send it again to the right one, also when that one has finished: it goes on with it."))
         }
+        guard TeamTool.offered(to: member.role, in: topology, others: hasThreads).contains(tool),
+              treeAllows(topology: topology, tree: tree, agent: seat, ticket: ticket, needs: toolNeeds(tool: tool.kind))
+        else { return .failure(Denial.notPermitted.words) }
         switch tool {
         case .wait:
             // One that waits for nobody would ask its model again at once, for as long as there is credit.
-            let isAlone = tree.agents[Int(seat)].inbox == 0 && !members.contains { $0.id != member.id && $0.starter == member.id && isAtWork($0.id) }
-            return isAlone ? .failure("Nobody you started is at work, so nothing will arrive. Go on by yourself, or finish.") : ToolResult(text: "Whatever arrived follows.")
+            guard treeWaitEnds(tree: tree, seat: seat) else { return .failure("Nobody at work reports to you, so nothing will arrive. Go on by yourself, or finish. To hear from a thread that works for the person, write to it.") }
+            return ToolResult(text: "Whatever arrived follows.")
         case .startAgent:
             guard let role = input["role"]?.string.flatMap(AgentRole.init(name:)), let task = input["task"]?.string, !task.isEmpty else {
                 return .failure("Give a role and a task.")
@@ -989,7 +995,6 @@ final class Team {
             let goesOn = answer == .woke ? " “\(reader.title)” goes on with it." : ""
             return ToolResult(text: "Delivered.\(goesOn)" + (reader.id == number ? "" : " Its number is \(reader.id) now."))
         case .listAgents, .readAgent:
-            guard treeAllows(topology: topology, tree: tree, agent: seat, ticket: ticket, needs: permissionBit(permission: tool.needs)) else { return .failure(Denial.notPermitted.words) }
             if tool == .listAgents {
                 let state = input["state"]?.string
                 let lines = reach(of: member).filter { state == nil || self.state(of: $0).name == state }.map(line(naming:))
@@ -1001,7 +1006,6 @@ final class Team {
             }
             return ToolResult(text: transcript(of: named, last: input["last"]?.number.flatMap { Int(exactly: $0) } ?? Self.usuallyRead))
         case .renameAgent:
-            guard treeAllows(topology: topology, tree: tree, agent: seat, ticket: ticket, needs: permissionBit(permission: tool.needs)) else { return .failure(Denial.notPermitted.words) }
             guard let named else { return .failure(Denial.noSuchAgent.words) }
             guard sessions(of: member.id).contains(where: { $0 === named }) else { return .failure(Denial.notAllowed.words) }
             let title = (input["title"]?.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1083,7 +1087,6 @@ final class Team {
             (member.tasks, member.tasksPlace) = (tasks, nil)
             return ToolResult(text: "Kept.")
         case .writeMemory, .readMemory:
-            guard treeAllows(topology: topology, tree: tree, agent: seat, ticket: ticket, needs: permissionBit(permission: tool.needs)) else { return .failure(Denial.notPermitted.words) }
             // The tree is saved with the memory when the tool's answer goes in.
             return tool == .readMemory ? ToolResult(text: remembered) : write(input, by: member.title)
         }
@@ -1201,21 +1204,23 @@ final class Team {
 
     private static let nothingToForward = "The person has written nothing here that can be passed on. Say it in your own words."
 
-    /// One that leads can do nothing for the model by itself. When every place is taken and nobody it started is at work, it
-    /// waits here for a place, because its model could only ask again. A worker always ends, so one becomes free, unless
-    /// everybody at work leads: then the model hears that there is no room.
+    /// One that leads cannot do the work by itself. When every place is taken and nobody will report to it, it waits here for
+    /// a place, because its model could only ask again. The core says whether one can still become free. If not, the model
+    /// hears that there is no room, so this wait always ends. Everybody else can go on without, and hears that at once.
     private func placeIsFree(for tool: TeamTool, _ input: JSONValue, by member: TeamMember, _ seat: UInt8, _ ticket: UInt32) async {
+        guard roleLeads(topology: topology, role: member.role.rawValue) else { return }
         let role: AgentRole? = switch tool {
         case .startAgent: input["role"]?.string.flatMap(AgentRole.init(name:))
         case .messageAgent: input["agent"]?.number.flatMap { UInt32(exactly: $0) }.flatMap(session(numbered:)).flatMap { $0.aside != nil && $0.role != .thread ? $0.role : nil }
         default: nil
         }
         guard let role else { return }
+        defer { queue.remove(seat) }
         while isCurrent(seat, ticket) {
+            queue.insert(seat)
             let event = TreeEvent.start(by: seat, ticket: ticket, role: role.rawValue, own: false, local: false)
             guard case .refused(let why) = treeStep(topology: topology, tree: tree, event: event).answer, why == .tooManyAtOnce || why == .noRoom && idlest == nil,
-                  !members.contains(where: { $0.id != member.id && $0.starter == member.id && isAtWork($0.id) }),
-                  members.contains(where: { isAtWork($0.id) && !roleLeads(topology: topology, role: $0.role.rawValue) })
+                  !treeWaitEnds(tree: tree, seat: seat), treePlaceComes(tree: tree, queue: Data(queue))
             else { return }
             say("Waiting for its turn", for: member)
             do { try await Task.sleep(for: .milliseconds(500)) } catch { return }

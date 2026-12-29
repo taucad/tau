@@ -201,13 +201,14 @@ said() {
       grep '^page: ' "$log" || true
       grep -q '^page: at rest' "$log"
       ;;
-    # One model turns under a finger, and nothing is drawn once it is let go. A picture
+    # The model that was touched last turns, and nothing is drawn once the page is covered. A picture
     # may take the main thread no longer than a screen shows it, at 120 a second.
     turning)
       grep '^spin: ' "$log" || true
       awk '/^spin: seen after/ { ok = $4 < 5000 && $6 > 10 && $13 <= 8000 } END { exit !ok }' "$log" \
         && grep -Eq '^spin: the next one after [0-9]+ ms, first gone: true$' "$log" \
-        && grep -Fxq 'spin: at rest: true, 0 pictures drawn' "$log"
+        && grep -Fxq 'spin: goes on: true' "$log" \
+        && grep -Fxq 'spin: covered, at rest: true, 0 pictures drawn' "$log"
       ;;
     # A project from the list. The screen is never empty and never comes back with the old model, and the last tap wins.
     list-tapped)
@@ -534,14 +535,17 @@ if wants work; then
   # Two workers change different files of one assembly at the same time, and a thread asks the person.
   shoot team light || failed=1
   grep '^team: ' "$out/team-light.log" || failed=1
-  # Whoever leads has no tool for the model and thinks as little as it can. The core proves the rule, and this is the app.
-  grep -Fxq 'team: the assistant has tools for the model: false, was refused one: true, effort: low' "$out/team-light.log" || failed=1
-  grep -Fxq 'team: every agent has the memory: true, every session has a task list: true' "$out/team-light.log" || failed=1
+  # The assistant of a team measures the model and leaves its change to the others. The core proves the rule, and this is the app.
+  grep -Fxq 'team: the assistant of a team can change the model: false, was refused it: true, measures it: true, effort: low' "$out/team-light.log" || failed=1
+  grep -Fxq 'team: every agent reads the memory and all but helpers write it: true, every session has a task list: true' "$out/team-light.log" || failed=1
   grep -Fxq 'team: the assistant alone remembers: Green like moss, as the person chose.' "$out/team-light.log" || failed=1
+  # Solo reaches the threads there are, nobody takes back what another agent changed after them, and a thread that is asked
+  # to take something back later still can.
+  grep -Fxq 'team: alone beside a thread: took back its own: true, left what came after: true, the thread: The rim fits., took back its own later: true' "$out/team-light.log" || failed=1
   grep -Fxq 'team: both parts changed: true, workers left: 0, answer: The stand has thicker feet and taller posts.' "$out/team-light.log" || failed=1
   grep -Fxq 'team: after the answer: The lid is round, as you asked.' "$out/team-light.log" || failed=1
   # A closed thread and a finished worker go on when they are written to, and no second session appears.
-  grep -Fxq 'team: went on: Lid, Plate, Posts, lid: It is 4 mm thick., plate: The plate is 10 mm thick., answer: Both are thicker.' "$out/team-light.log" || failed=1
+  grep -Fxq 'team: went on: Lid, Plate, Posts, lid: It is 4 mm thick., plate: The plate is 10 mm thick., answer: The lid is thicker too.' "$out/team-light.log" || failed=1
   # A question goes to whoever can answer it, and what the person wants is never decided for them.
   grep '^question: ' "$out/team-light.log" || failed=1
   grep -Fxq 'question: a fact: 3 mm, shown to the person: false' "$out/team-light.log" || failed=1

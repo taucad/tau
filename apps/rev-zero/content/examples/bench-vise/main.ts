@@ -42,8 +42,9 @@ function roundedBlock(x: number, y: number, z: number, dx: number, dy: number, d
 
 // Actual helical trapezoid, clipped at both ends; the nut uses the same
 // profile with explicit radial and axial running allowance. `runout` stops the
-// ridge short of the shank so its crest never meets the equal-radius neck.
-function thread(length: number, clearance = 0, runout = 0): Shape3D {
+// ridge short of the shank so its crest never meets the equal-radius neck. A
+// `shank` joins the plain root first, so the ridge is cut into the bar once.
+function thread(length: number, clearance = 0, runout = 0, shank: Shape3D[] = []): Shape3D {
   const root = 8 + clearance;
   const crest = 10 + clearance;
   // The flanks run from the root diameter to the crest. The profile continues
@@ -60,7 +61,9 @@ function thread(length: number, clearance = 0, runout = 0): Shape3D {
     .close()
     .sketchOnPlane('XZ') as Sketch;
   const ridge = genericSweep(profile.wire, makeHelix(4, length + 4, root, [0, 0, -2]), { frenet: true });
-  return makeCylinder(root, length).fuse(ridge.intersect(box(-11, -11, 0, 22, 22, length - runout)));
+  return makeCylinder(root, length)
+    .fuseAll(shank)
+    .fuse(ridge.intersect(box(-11, -11, 0, 22, 22, length - runout)));
 }
 
 // From the origin along X. Each repeated part is modelled in one place and moved to where it is needed, so that its
@@ -198,9 +201,10 @@ export default function main(input: Partial<typeof defaultParams> = defaultParam
   }
 
   add('Spindle', steel, () => {
-    const threaded = thread(171, 0, 0.5).rotate(90, [0, 0, 0], [0, 1, 0]).translate([-171, 0, 50]);
+    const shank = [makeCylinder(10, 62, [0, 0, 171]), makeCylinder(17, 3, [0, 0, 171])];
+    const threaded = thread(171, 0, 0.5, shank).rotate(90, [0, 0, 0], [0, 1, 0]).translate([-171, 0, 50]);
     const pinHole = turn(makeCylinder(2.1, 24, [58, -12, 50], [0, 1, 0]), -90 * 55);
-    const spindle = threaded.fuseAll([xCylinder(10, 0, 62), xCylinder(17, 0, 3)]).cut(pinHole);
+    const spindle = threaded.cut(pinHole);
     return slide(turn(spindle, 90 * g));
   });
   add('Drive nut', bronze, () => {

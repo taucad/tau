@@ -67,6 +67,10 @@ fn main() -> Result<(), Error> {
         println!("nothing changed");
         return Ok(());
     };
+    assert!(change.finish(b"tree 1\n\nAnother".to_vec()).is_err(), "only the version itself may be sent");
+    // No real key: Git only has to take the form. Whether it holds is GnuPG's to say, in `libs/git-engine/signing`.
+    let key = AccountKey::new(1, &[7; 64])?;
+    let change = change.finish(key.version(change.content(), 1).finish(&[9; 64])?)?;
     println!("{name}: {} in {} bytes", change.version, change.pack.len());
     let send = |from: Option<String>, change: PreparedChange| -> Result<PushAnswer, Error> {
         Ok(read_push(post(address, "git-receive-pack", &push_request(name.clone(), from, change.version, Some(change.pack))?)?)?)

@@ -78,10 +78,26 @@ final class ModelDocument: Identifiable {
     /// What the disk holds, so that only what changed is written.
     @ObservationIgnored private var written: (files: [String: String], project: Project)
 
-    private struct Snapshot {
+    struct Snapshot {
         var files: [String: String]
         var start: String
         var overrides: [String: String]
+    }
+
+    /// What one agent among several changed at once, so that it can take back this and nothing else.
+    struct OwnChange {
+        fileprivate weak var document: ModelDocument?
+        fileprivate var before: Snapshot
+        /// The files and values it wrote, as `versions` names them.
+        fileprivate(set) var names: [String]
+        /// Their versions before it and after it.
+        var was: [String: UInt64]
+        var became: [String: UInt64]
+        /// The version of the scene right after it, for a thing in the scene, which goes back only as the newest step.
+        fileprivate(set) var step: String?
+
+        /// Whether it was made since this document was opened. Another one of the same project counts versions anew.
+        func isOf(_ document: ModelDocument) -> Bool { self.document === document }
     }
 
     var id: UUID { project.id }
@@ -347,7 +363,8 @@ final class ModelDocument: Identifiable {
 
     /// Take back the last step, whatever made it. The model is the earlier one when this returns. A press that the app makes
     /// for the person names the version it is for, and does nothing when somebody has changed the model since.
-    func undo(at version: String? = nil) async { await step(.undo(at: version)) }
+    @discardableResult
+    func undo(at version: String? = nil) async -> SceneAnswer? { await step(.undo(at: version)) }
     func redo(at version: String? = nil) async { await step(.redo(at: version)) }
 
     @discardableResult
@@ -543,7 +560,7 @@ final class ModelDocument: Identifiable {
     /// Whether a finger is on a control.
     var isHeld: Bool { gesture != nil }
 
-    private var snapshot: Snapshot { Snapshot(files: files, start: project.start, overrides: project.overrides) }
+    var snapshot: Snapshot { Snapshot(files: files, start: project.start, overrides: project.overrides) }
 
     /// The files and values that are not the same in both.
     private static func differences(_ one: Snapshot, _ other: Snapshot) -> (files: [String], values: [String]) {
@@ -559,6 +576,32 @@ final class ModelDocument: Identifiable {
             start: new.start == old.start ? nil : new.start,
             values: things.values.map { SceneValue(name: $0, literal: new.overrides[$0]) }, items: []
         )
+    }
+
+    /// What has changed since `before`, when nobody else came in between.
+    func change(since before: Snapshot, _ versions: [String: UInt64]) -> OwnChange {
+        let things = Self.differences(before, snapshot)
+        let names = things.files + things.values.map { "=\($0)" }
+        return OwnChange(document: self, before: before, names: names, was: versions.filter { names.contains($0.key) }, became: self.versions.filter { names.contains($0.key) })
+    }
+
+    /// A thing that was just put into the scene or changed there. The files and values do not say how it stood before.
+    func changeOfThing() -> OwnChange { OwnChange(document: self, before: snapshot, names: [], was: [:], became: [:], step: version) }
+
+    /// Put back what one change wrote, and leave everything else as it is now. It is a change like any other, which the
+    /// person can undo.
+    func takeBack(_ change: OwnChange, by author: SceneAuthor? = nil) {
+        var next = snapshot
+        for name in change.names {
+            if name.hasPrefix("=") {
+                let value = String(name.dropFirst())
+                next.overrides[value] = change.before.overrides[value]
+            } else {
+                next.files[name] = change.before.files[name]
+            }
+        }
+        if next.files[next.start] == nil { next.start = change.before.start }
+        self.change(files: next.files, start: next.start, overrides: next.overrides, by: author)
     }
 
     /// Whether files, or values, can be written by somebody who read what `seen` says: nobody has changed any of them since.

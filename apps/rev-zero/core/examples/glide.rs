@@ -29,7 +29,7 @@ fn points(mesh: &PartMesh) -> Vec<[f32; 3]> {
 
 /// How far the points of a part are from their places when the glide starts, for those that move at all.
 fn moved(new: &PartMesh, old: &PartMesh) -> Option<Vec<([f32; 3], f32)>> {
-    let passage = trace_passage(new.clone(), old.clone())?;
+    let passage = trace_passage(new.clone(), old.clone(), u32::MAX)?;
     let before = points(old);
     let at = |c: &[u8]| [c[0], c[1], c[2], c[3]];
     let far = points(new).into_iter().zip(passage.origins.chunks_exact(24)).filter_map(|(end, origin)| {

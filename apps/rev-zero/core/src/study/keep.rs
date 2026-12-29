@@ -236,6 +236,15 @@ fn sized(load: &StudyLoad) -> (f64, Vec<f64>) {
 /// What has to be solved for a study of this part, and under which names. `study` is one that
 /// [`super::study_problems`] finds nothing wrong with.
 pub fn study_plan(study: &Study, part: &StudyPart) -> StudyPlan {
+    plan(study, part, true)
+}
+
+/// The same for a part whose material makes twice the load not twice the answer, such as water that freezes.
+pub fn study_plan_whole(study: &Study, part: &StudyPart) -> StudyPlan {
+    plan(study, part, false)
+}
+
+fn plan(study: &Study, part: &StudyPart, may_add: bool) -> StudyPlan {
     // Every field is named, so that a new one cannot be forgotten here. Whatever a solver sees is in a name below.
     // The material, a law of the study's own and the grid are in `part`, as they turned out.
     let Study { name, of, kind, material: _, law: _, held, loads, mixes, own, expect, accuracy, grid: _, seconds, pictures } = study;
@@ -243,7 +252,7 @@ pub fn study_plan(study: &Study, part: &StudyPart) -> StudyPlan {
     let row = kind_row(*kind);
     let has_film = held.iter().any(|held| held.how == StudyHold::Film);
     // Twice as warm is sixteen times the radiation.
-    let is_linear = row.is_linear && held.iter().all(|held| held.how != StudyHold::Radiates);
+    let is_linear = may_add && row.is_linear && held.iter().all(|held| held.how != StudyHold::Radiates);
     // Over time the material also has to warm up, which does not grow with what it conducts.
     let divides = study_size_divides(is_linear && seconds.is_none(), has_film);
     let first = stuff.first();

@@ -11,7 +11,7 @@ mod made_of;
 mod table;
 pub(crate) mod usd;
 
-pub use fluid::{Fluid, fluid, fluids};
+pub use fluid::{Fluid, Frozen, fluid, fluids};
 pub(crate) use made_of::MadeOf;
 
 /// A material as it can be bought, in the condition its name states.

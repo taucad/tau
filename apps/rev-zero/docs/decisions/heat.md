@@ -8,7 +8,7 @@ A curved surface does not go through the nodes of the grid. Holding the nodes ro
 
 - **Where two parts meet inside a cube**, heat goes through one and then through the other, so what holds it back adds up. Counting the cube as the part it has most of gave 15% too much heat through a pad of 2 mm between two metals. Now it is 1%.
 - **Radiation is counted by rays**, 128 from each piece of surface. A ray counts for both ends alike, so what one surface gives another one gets, however few rays there are. Its fourth power is replaced by its tangent, round after round.
-- **Melting follows the heat in each node and not its temperature**, because at the melting point the temperature does not say how much has melted.
+- **Melting follows the heat in each node and not its temperature**, because at the melting point the temperature does not say how much has melted. A cube conducts like the solid until more than half of it has melted, and the front may move on while a step is being solved. Counting half-melted cubes as a mixture, one step behind, gave 4 to 13% too much ice. Now it is 0.6%.
 - **Temperatures count from the coldest thing that the study names.** So a load that is solved alone finds zero all round it, and loads can be added.
 
 ## D386: Every answer says how many kelvin it can be off
@@ -25,4 +25,7 @@ In a part that conducts alike in all directions no cube ever passes heat the wro
 - **Steps are short at first and then longer**, because a sudden change is fastest at its start. A study runs with some steps and again with twice as many, and takes the difference off once more. A block out of the oven came out 1.0% off with 16 and 32 steps on a coarse grid, and 2.4% off with 96 on a grid with fifty times the nodes, which took thirty times as long.
 - **What is taken for granted is said in sentences**: a material that nobody has named, a specific heat that no source gives, surfaces that nothing is said about, and that parts which touch are as good as one piece.
 
-What is not in it: heat that moves with air or water (that is a film with a number that the study gives, or the flow lane), ice and other things that melt in a study (the sum is there, the table of materials has no heat of melting), and seepage as a study (the table has no grain sizes).
+- **Water that seeps is asked as heat** (`study/seepage.rs`): pressure for temperature, and what flows for watts. So it has the same bound. The study says as `law` how easily water gets through, because the table of materials has no grains.
+- **Water freezes in a study over time that names something colder than 0 °C.** It is solved whole. No bound is proved for it, so a limit on `frozen` is never called kept.
+
+What is not in it: heat that moves with air or water (that is a film with a number that the study gives, or the flow lane), water that swells as it freezes, things other than water that melt (the table has no heat of melting for them), and parts that let water through unequally in one study.

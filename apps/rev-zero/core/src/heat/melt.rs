@@ -5,7 +5,7 @@
 
 use crate::analysis::{Answer, Film, Prepared, Problem, Refusal, Values};
 
-use super::{Work, again, given, lumped};
+use super::{Work, again, given, lumped, region};
 
 /// How a material melts. Everything for a volume that stays the same, so a part does not grow as it freezes.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -20,20 +20,30 @@ pub struct Melts {
     pub liquid: f64,
 }
 
+/// What a material of the problem keeps. One that two things share by halves has half of what each of them keeps.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Keeps {
+    /// J/(m³ K), of all in it that does not melt.
+    pub stores: f64,
+    pub melts: Option<Melts>,
+}
+
 #[derive(Debug, Clone)]
 pub struct Melting {
     pub seconds: f64,
     pub warm: Answer,
-    /// The share of each node that is liquid, from 0 to 1.
+    /// The share that is liquid of what can melt at each node, from 0 to 1.
     pub liquid: Vec<f64>,
+    /// What each node holds more than when all in it had just begun to melt, in joules.
+    pub heat: Vec<f64>,
     /// Rounds that the steps took in all.
     pub rounds: u32,
 }
 
 /// Between solid and liquid the temperature rises by this much, in kelvin. Too little to see, and enough to go on.
 const WIDTH: f64 = 0.02;
-/// Steps of how well a half-melted cube conducts.
-const BLENDS: usize = 16;
+/// Rounds of a step in which a cube can still turn from solid to liquid or back.
+const TURNS: usize = 6;
 /// Rounds for one step in time.
 const ROUNDS: usize = 60;
 
@@ -61,83 +71,120 @@ impl Melts {
     }
 }
 
-/// Follows a part of one material that melts or freezes, from `start` through steps of `step` seconds.
-pub fn melt(problem: &Problem, melts: Melts, start: &Answer, step: f64, many: usize, work: Work, each: &mut dyn FnMut(&Melting)) -> Result<Melting, Refusal> {
-    let sound = [melts.takes, melts.stores[0], melts.stores[1], melts.liquid, step];
-    let [Values::Flux(solid)] = problem.material[..] else { return Err(Refusal::Unusable("a material that melts")) };
-    if !melts.at.is_finite() || !sound.iter().all(|v| *v > 0.0 && v.is_finite()) {
+/// Follows a part that melts or freezes, or some of it, from `start` through steps of `step` seconds. `keeps` has a row for
+/// each material of the problem, whose own conductivity is that of the solid. All that melts does so at one temperature.
+pub fn melt(problem: &Problem, keeps: &[Keeps], start: &Answer, step: f64, many: usize, work: Work, each: &mut dyn FnMut(&Melting)) -> Result<Melting, Refusal> {
+    let is_sound = |keeps: &Keeps| {
+        let melts = keeps.melts.iter().all(|m| m.at.is_finite() && [m.takes, m.stores[0], m.stores[1], m.liquid].iter().all(|v| *v > 0.0 && v.is_finite()));
+        melts && keeps.stores >= 0.0 && keeps.stores.is_finite() && (keeps.stores > 0.0 || keeps.melts.is_some())
+    };
+    let mut points = keeps.iter().filter_map(|k| k.melts.map(|m| m.at));
+    let melts_at = points.next().unwrap_or(0.0);
+    if keeps.len() != problem.material.len() || !keeps.iter().all(is_sound) || points.any(|at| at != melts_at) || !(step > 0.0 && step.is_finite()) {
         return Err(Refusal::Unusable("a material that melts"));
     }
     let nodes = problem.nodes();
     if start.nodes != nodes {
         return Err(Refusal::Unusable("the temperatures at the start"));
     }
-    let volume = lumped(problem, &nodes, |_| 1.0)?;
+    let sum = |of: &dyn Fn(&Keeps) -> f64| lumped(problem, &nodes, |i| of(&keeps[region(problem, i)]));
+    let still = sum(&|k| k.stores)?;
+    let takes = sum(&|k| k.melts.map_or(0.0, |m| m.takes))?;
+    let stores = [0, 1].map(|phase| sum(&|k| k.melts.map_or(0.0, |m| m.stores[phase])));
+    let [solid, liquid] = stores;
+    let (solid, liquid) = (solid?, liquid?);
+    // What a whole node holds, in J and J/K. One where nothing melts has a straight line, in three pieces that are alike.
+    let curves: Vec<Melts> = (0..nodes.len())
+        .map(|i| Melts { at: melts_at, takes: takes[i] + still[i] * WIDTH, stores: [still[i] + solid[i], still[i] + liquid[i]], liquid: 0.0 })
+        .collect();
     // Temperatures count from the melting point here, so that the small differences near it are not lost.
     let from_there = |answer: &Answer, by: f64| Answer { field: answer.field.iter().map(|t| t + by).collect(), ..answer.clone() };
     let (pull, pushes) = problem.films_on(&nodes)?;
     let loads = problem.loads_on(&nodes)?;
-    let acts: Vec<f64> = (0..nodes.len()).map(|i| loads[i] + pushes[i] - pull[i] * melts.at).collect();
-    let given: Vec<f64> = given(problem, &nodes)?.iter().map(|g| g - melts.at).collect();
+    let acts: Vec<f64> = (0..nodes.len()).map(|i| loads[i] + pushes[i] - pull[i] * melts_at).collect();
+    let given: Vec<f64> = given(problem, &nodes)?.iter().map(|g| g - melts_at).collect();
     let mut p = problem.clone();
-    // From solid to liquid, by the share that is melted.
-    p.material = (0..=BLENDS)
-        .map(|b| {
-            let share = b as f64 / BLENDS as f64;
-            Values::Flux(std::array::from_fn(|i| std::array::from_fn(|j| (1.0 - share) * solid[i][j] + if i == j { share * melts.liquid } else { 0.0 })))
-        })
-        .collect();
+    // Each material that melts is there twice, solid and then liquid.
+    p.material.clear();
+    let mut first = vec![];
+    for (values, keeps) in problem.material.iter().zip(keeps) {
+        first.push(p.material.len());
+        p.material.push(values.clone());
+        if let Some(melts) = keeps.melts {
+            p.material.push(Values::Flux(std::array::from_fn(|i| std::array::from_fn(|j| if i == j { melts.liquid } else { 0.0 }))));
+        }
+    }
+    if p.material.len() > 256 {
+        return Err(Refusal::Unusable("so many things that melt"));
+    }
     let films = p.film.len();
-    let mut heat: Vec<f64> = start.field.iter().map(|t| melts.heat(t - melts.at)).collect();
-    let mut over = from_there(start, -melts.at);
-    let share = |heat: &[f64]| heat.iter().map(|h| (h / melts.takes).clamp(0.0, 1.0)).collect::<Vec<_>>();
-    let mut now = Melting { seconds: 0.0, warm: start.clone(), liquid: share(&heat), rounds: 0 };
+    let mut heat: Vec<f64> = start.field.iter().zip(&curves).map(|(t, curve)| curve.heat(t - melts_at)).collect();
+    let mut over = from_there(start, -melts_at);
+    let share = |heat: &[f64]| heat.iter().zip(&curves).map(|(h, curve)| (h / curve.takes).clamp(0.0, 1.0)).collect::<Vec<_>>();
+    let mut now = Melting { seconds: 0.0, warm: start.clone(), liquid: share(&heat), heat: heat.clone(), rounds: 0 };
     each(&now);
     for _ in 0..many {
         let old = heat.clone();
-        p.region = blends(&p, &nodes, &now.liquid)?;
         let mut settled = false;
-        for _ in 0..ROUNDS {
+        for round in 0..ROUNDS {
             now.rounds += 1;
+            // The front moves within a step too. After some rounds the cubes stay what they are, or two answers could take
+            // turns for ever.
+            let is_open = round < TURNS;
+            if is_open {
+                let region = phases(problem, keeps, &first, &nodes, &share(&heat))?;
+                settled = settled && region == p.region;
+                p.region = region;
+            }
+            if settled {
+                break;
+            }
             // Each node follows the line that touches its curve where it is now.
-            let lines: Vec<(f64, f64)> = heat.iter().map(|h| melts.warm(*h)).collect();
-            let pulls: Vec<f64> = volume.iter().zip(&lines).map(|(v, (_, steep))| v / (step * steep)).collect();
+            let lines: Vec<(f64, f64)> = heat.iter().zip(&curves).map(|(h, curve)| curve.warm(*h)).collect();
+            let pulls: Vec<f64> = lines.iter().map(|(_, steep)| 1.0 / (step * steep)).collect();
             p.film.truncate(films);
             p.film.extend(nodes.iter().zip(&pulls).map(|(node, pull)| Film { node: *node, axis: 0, pull: *pull, toward: 0.0 }));
             let (prepared, plan) = Prepared::new(&p)?;
-            let right = (0..nodes.len()).map(|i| acts[i] + pulls[i] * lines[i].0 - volume[i] * (heat[i] - old[i]) / step).collect();
+            let right = (0..nodes.len()).map(|i| acts[i] + pulls[i] * lines[i].0 - (heat[i] - old[i]) / step).collect();
             let warm = again(&prepared, right, &given, &over, work.runner.ready(plan)?.as_mut(), work)?;
             let mut moved = 0.0_f64;
             for i in 0..heat.len() {
                 let more = (warm.field[i] - lines[i].0) / lines[i].1;
                 heat[i] += more;
-                moved = moved.max(more.abs());
+                // Against what melting takes, or a kelvin where nothing melts.
+                moved = moved.max(more.abs() / curves[i].takes.max(curves[i].stores[0]));
             }
-            over = Answer { field: heat.iter().map(|h| melts.warm(*h).0).collect(), steps: over.steps + warm.steps, ..warm };
-            if moved <= 1e-4 * melts.takes {
-                settled = true;
+            over = Answer { field: heat.iter().zip(&curves).map(|(h, curve)| curve.warm(*h).0).collect(), steps: over.steps + warm.steps, ..warm };
+            settled = moved <= 1e-4;
+            if settled && !is_open {
                 break;
             }
         }
         if !settled {
             return Err(Refusal::NotSettled(1.0));
         }
-        now.warm = from_there(&over, melts.at);
+        now.warm = from_there(&over, melts_at);
         now.liquid = share(&heat);
+        now.heat.clone_from(&heat);
         now.seconds += step;
         each(&now);
     }
     Ok(now)
 }
 
-/// Which blend each cube is, by how much of its corners has melted.
-fn blends(problem: &Problem, nodes: &[u32], liquid: &[f64]) -> Result<Vec<u8>, Refusal> {
-    let of = |cube: &u32| {
+/// Which material each cube is now, solid or liquid. A node that melts is at the front, so the cube on its solid side, of
+/// which at most half has melted, conducts like the solid, and the one on its other side like the liquid.
+fn phases(problem: &Problem, keeps: &[Keeps], first: &[usize], nodes: &[u32], liquid: &[f64]) -> Result<Vec<u8>, Refusal> {
+    let of = |(i, cube): (usize, &u32)| {
+        let own = region(problem, i);
+        if keeps[own].melts.is_none() {
+            return Ok(first[own] as u8);
+        }
         let mut sum = 0.0;
         for node in problem.grid.corners(*cube) {
             sum += liquid[nodes.binary_search(&node).map_err(|_| Refusal::Outside)?];
         }
-        Ok((sum / 8.0 * BLENDS as f64).round() as u8)
+        Ok((first[own] + usize::from(sum > 4.0)) as u8)
     };
-    problem.fill.cubes.iter().map(of).collect()
+    problem.fill.cubes.iter().enumerate().map(of).collect()
 }

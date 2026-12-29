@@ -4,6 +4,7 @@
 //! `cargo run --release --example content_studies -- ../content/examples [name…]`
 
 use std::path::Path;
+use std::collections::BTreeMap;
 use std::process::ExitCode;
 use std::time::Instant;
 
@@ -47,11 +48,17 @@ fn main() -> Result<ExitCode, Error> {
         engine.set_files(files);
         let build = engine.build(String::from_utf8(source)?, vec![], vec![])?;
         build.warnings.iter().chain(&build.degradations).for_each(|problem| println!("  {problem}"));
-        let part = |instance: &Instance| -> Option<StudyPlacedPart> {
+        // A mesh is handed out once, and parts that are alike share it.
+        let mut meshes: BTreeMap<_, PartMesh> = BTreeMap::new();
+        let mut parts = vec![];
+        for instance in &build.instances {
+            if let Some(mesh) = engine.take_mesh(instance.mesh_key) {
+                meshes.insert(instance.mesh_key, mesh);
+            }
+            let mesh = meshes.get(&instance.mesh_key).ok_or("a part has no mesh")?.clone();
             let (transform, name, material) = (instance.transform.clone(), instance.name.clone(), instance.material.clone());
-            Some(StudyPlacedPart { mesh: engine.take_mesh(instance.mesh_key)?, transform, name, material })
-        };
-        let parts: Vec<StudyPlacedPart> = build.instances.iter().filter_map(part).collect();
+            parts.push(StudyPlacedPart { mesh, transform, name, material });
+        }
         let desk = StudyDesk::new(600_000_000);
         for (path, text) in studies {
             let study = study_from_json(String::from_utf8(text)?)?;

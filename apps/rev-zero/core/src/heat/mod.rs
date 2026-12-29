@@ -15,7 +15,7 @@ mod time;
 
 pub use bound::{Bound, bound};
 pub use hold::{films, kept, made, seeps, warmed};
-pub use melt::{Melting, Melts, melt};
+pub use melt::{Keeps, Melting, Melts, melt};
 pub use radiate::{Radiating, Radiation, radiate};
 pub use time::{Moment, Stores, follow, step_sizes, stored};
 

@@ -343,7 +343,7 @@ fn ice(table: &mut Table) -> Done {
     let seconds = 600.0;
     let mut start = even(&p, 0.03);
     start.field.iter_mut().for_each(|t| *t = 0.02);
-    let end = heat::melt(&p, water, &start, seconds / 60.0, 60, table.work(1e-7), &mut |_| {})?;
+    let end = heat::melt(&p, &[heat::Keeps { stores: 0.0, melts: Some(water) }], &start, seconds / 60.0, 60, table.work(1e-7), &mut |_| {})?;
     let ice: f64 = end.warm.nodes.iter().zip(&end.liquid).map(|(n, l)| {
         let edges = if p.grid.node_place(*n)[0] == 0 || p.grid.node_place(*n)[0] == p.grid.cells[0] { 0.5 } else { 1.0 };
         edges * (1.0 - l)

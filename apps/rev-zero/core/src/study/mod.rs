@@ -16,6 +16,7 @@ mod names;
 mod on_grid;
 mod outcome;
 mod script;
+mod seepage;
 mod words;
 
 use std::fmt;

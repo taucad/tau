@@ -7,10 +7,10 @@ use std::sync::{Mutex, PoisonError};
 use super::{
     Study, StudyAnswer, StudyBody, StudyCheck, StudyFault, StudyField, StudyFinding, StudyHold, StudyKeep, StudyModel, StudyOff,
     StudyOn, StudyOutcome, StudyPart, StudyPoints, StudyPartField, StudyPlace, StudySolve, StudySolved, StudySolver, StudyStuff, StudyUnit, study_against,
-    study_bytes, study_inside, study_plan, study_refused, study_shares, study_spot,
+    study_bytes, study_inside, study_plan, study_plan_whole, study_refused, study_shares, study_spot,
 };
 use crate::analysis::{Answer, Film, Load, Mesh, Physics, Problem, Refusal, Runner, Stop, Values};
-use crate::heat::{self, Bound, Radiating, Work};
+use crate::heat::{self, Bound, Keeps, Melts, Radiating, Work};
 use crate::materials::{Family, material};
 
 /// What a part is taken to be made of when nobody has said.
@@ -46,6 +46,8 @@ struct Warm {
     radiates: Vec<f64>,
     steps: u32,
     residual: f64,
+    /// The share of the water that is ice at the end. `None` when there is none that could freeze.
+    frozen: Option<f64>,
     /// Whether `off` is a proved bound.
     is_proved: bool,
 }
@@ -55,6 +57,8 @@ struct Stuff {
     conducts: [[f64; 3]; 3],
     /// J/(m³·K). 0 when time does not matter.
     stores: f64,
+    /// For water, when the study has something cold enough. Then `conducts` and `stores` are those of ice.
+    melts: Option<Melts>,
 }
 
 struct Ready {
@@ -141,6 +145,9 @@ struct Found {
     hottest: ([f64; 3], f64),
     coldest: ([f64; 3], f64),
     gives: f64,
+    /// What a flow is compared with to see whether the grid is fine enough. At the end of a study over time next to nothing
+    /// may be left of it, so there it is what the air would take from the warmest that anything ever was.
+    flows: f64,
     imbalance: f64,
 }
 
@@ -173,6 +180,7 @@ impl StudyHeat {
         let stuff = stuff(study, model, &mut assumed)?;
         assume(study, model, &mut assumed);
         let part = part(study, model, &stuff);
+        let planned = if stuff.iter().any(|stuff| stuff.melts.is_some()) { study_plan_whole } else { study_plan };
         let sides = match study.grid {
             Some(side) => vec![side / 500.0, side / 1e3],
             None => {
@@ -185,7 +193,7 @@ impl StudyHeat {
         let mut last: Option<OneGrid> = None;
         for (level, side) in sides.iter().enumerate() {
             let is_last = level + 1 == sides.len();
-            let mut plan = study_plan(study, &StudyPart { grid: side * 1e3, ..part.clone() });
+            let mut plan = planned(study, &StudyPart { grid: side * 1e3, ..part.clone() });
             // Half of the accuracy is for the grid.
             plan.be_within(study.accuracy / 4.0);
             let size = if plan.asked.divides { part.stuff[0].size } else { 1.0 };
@@ -212,7 +220,7 @@ impl StudyHeat {
             if !is_whole {
                 return Err(StudyFault::one("One of the parts is too thin to be seen on the finest grid. Look at it alone, with “of”."));
             }
-            let name = study_plan(study, &StudyPart { grid: study.grid.unwrap_or(0.0), ..part }).name();
+            let name = planned(study, &StudyPart { grid: study.grid.unwrap_or(0.0), ..part }).name();
             return Ok(solver.outcome(name, last.ok_or_else(|| StudyFault::one("There is no answer."))?, moved, assumed));
         }
         Err(StudyFault::one("The part is too thin for the finest grid."))
@@ -230,6 +238,7 @@ struct Moved {
     hottest: f64,
     coldest: f64,
     gives: f64,
+    frozen: f64,
     /// The most of them, as a share of all the warmth there is.
     share: f64,
 }
@@ -241,8 +250,9 @@ fn moved(before: &[Found], now: &[Found]) -> Vec<Moved> {
         .map(|(before, now)| {
             let (hottest, coldest) = ((now.hottest.1 - before.hottest.1).abs(), (now.coldest.1 - before.coldest.1).abs());
             let gives = (now.gives - before.gives).abs();
-            let share = (hottest.max(coldest) / now.warm.size().max(f64::MIN_POSITIVE)).max(gives / now.gives.max(f64::MIN_POSITIVE));
-            Moved { hottest, coldest, gives, share: if hottest + coldest + gives == 0.0 { 0.0 } else { share } }
+            let frozen = (now.warm.frozen.unwrap_or(0.0) - before.warm.frozen.unwrap_or(0.0)).abs();
+            let share = (hottest.max(coldest) / now.warm.size().max(f64::MIN_POSITIVE)).max(gives / now.flows.max(f64::MIN_POSITIVE)).max(frozen);
+            Moved { hottest, coldest, gives, frozen, share: if hottest + coldest + gives + frozen == 0.0 { 0.0 } else { share } }
         })
         .collect()
 }
@@ -260,12 +270,27 @@ impl Warm {
 
 /// What each part is made of, and a sentence for whatever nobody has said.
 fn stuff(study: &Study, model: &StudyModel, assumed: &mut Vec<String>) -> Result<Vec<Stuff>, StudyFault> {
+    // What the study says for itself comes before anything that a part is made of.
+    let law = match study.law[..] {
+        [a, b, c, d, e, f, g, h, i] => Some([[a, b, c], [d, e, f], [g, h, i]]),
+        _ => None,
+    };
+    let alike = |conducts: f64| law.unwrap_or(std::array::from_fn(|i| std::array::from_fn(|j| if i == j { conducts } else { 0.0 })));
     let of = |body: &StudyBody| -> Result<Stuff, StudyFault> {
         if let Some(fluid) = body.fluid {
             assumed.push(format!("{} stirs itself, so it was taken to be nearly equally warm everywhere inside.", body.called()));
-            let conducts = STIRS * fluid.conductivity;
-            let conducts = std::array::from_fn(|i| std::array::from_fn(|j| if i == j { conducts } else { 0.0 }));
-            return Ok(Stuff { conducts, stores: if study.seconds.is_some() { fluid.density * fluid.specific_heat } else { 0.0 } });
+            let conducts = alike(STIRS * fluid.conductivity);
+            let coldest = study.held.iter().filter_map(|held| held.amount.first()).fold(f64::INFINITY, |least, v| least.min(*v));
+            if let Some(ice) = fluid.frozen
+                && study.seconds.is_some()
+                && coldest < ice.at
+            {
+                assumed.push(format!("{} keeps its volume when it freezes.", body.called()));
+                let stores = [ice.specific_heat, fluid.specific_heat].map(|heat| heat * fluid.density);
+                let melts = Melts { at: ice.at, takes: ice.takes * fluid.density, stores, liquid: STIRS * fluid.conductivity };
+                return Ok(Stuff { conducts: alike(ice.conductivity), stores: stores[0], melts: Some(melts) });
+            }
+            return Ok(Stuff { melts: None, conducts, stores: if study.seconds.is_some() { fluid.density * fluid.specific_heat } else { 0.0 } });
         }
         let made_of = match &study.material {
             Some(id) => material(id).ok_or_else(|| StudyFault::one(format!("There is no material “{id}” in the table.")))?,
@@ -279,14 +304,14 @@ fn stuff(study: &Study, model: &StudyModel, assumed: &mut Vec<String>) -> Result
             },
         };
         let lacks = |what: &str| StudyFault::one(format!("Nobody knows {what} of {}. Name another material with “material”.", made_of.name));
-        let conducts = match study.law[..] {
-            [a, b, c, d, e, f, g, h, i] => [[a, b, c], [d, e, f], [g, h, i]],
-            _ => {
+        let conducts = match law {
+            Some(law) => law,
+            None => {
                 let conducts = made_of.heat.conductivity.ok_or_else(|| lacks("how well heat goes through"))?;
                 if made_of.heat.conductivity_along.is_some() {
                     assumed.push(format!("{} conducts better along its grain or fibres. What it conducts across them was taken for all directions.", made_of.name));
                 }
-                std::array::from_fn(|i| std::array::from_fn(|j| if i == j { conducts } else { 0.0 }))
+                alike(conducts)
             }
         };
         let stores = match (study.seconds, made_of.heat.specific_heat) {
@@ -298,7 +323,7 @@ fn stuff(study: &Study, model: &StudyModel, assumed: &mut Vec<String>) -> Result
             }
             _ => return Err(lacks("how much heat a gram holds")),
         };
-        Ok(Stuff { conducts, stores })
+        Ok(Stuff { conducts, stores, melts: None })
     };
     let stuff = model.looks_at().map(of).collect();
     let mut said = std::collections::BTreeSet::new();
@@ -328,7 +353,7 @@ fn part(study: &Study, model: &StudyModel, stuff: &[Stuff]) -> StudyPart {
     // How well it conducts along x stands for its size, and the rest is told by its ratios to that.
     let of = |stuff: &Stuff| {
         let size = stuff.conducts[0][0];
-        let ratios = stuff.conducts.iter().flatten().map(|v| v / size).chain([stuff.stores]).collect();
+        let ratios = stuff.conducts.iter().flatten().map(|v| v / size).chain([stuff.stores, stuff.melts.map_or(0.0, |melts| melts.takes)]).collect();
         StudyStuff { size, ratios, density: 1.0 }
     };
     // The rest of the surface ends where a load begins, so that place is in the name of whatever holds the rest.
@@ -445,7 +470,7 @@ impl OnGrid<'_> {
                 None => 10.0 * now.residual * size,
             };
             if off <= good * size || ask <= LEAST {
-                return Ok(Warm { off, is_proved: limits.is_some(), keeps: 0.0, radiates: vec![], steps, residual: now.residual, frames: vec![now.field] });
+                return Ok(Warm { off, is_proved: limits.is_some(), frozen: None, keeps: 0.0, radiates: vec![], steps, residual: now.residual, frames: vec![now.field] });
             }
             ask = (ask * (0.3 * good * size / off).clamp(1e-3, 0.3)).max(LEAST);
             from = Some(now);
@@ -490,7 +515,7 @@ impl OnGrid<'_> {
                 before = (now.seconds, now.warm.field.clone());
             }
         })?;
-        let mut warm = Warm { off: 0.0, is_proved: end.off.is_some(), keeps, radiates: vec![], steps: end.warm.steps, residual: end.warm.residual, frames };
+        let mut warm = Warm { off: 0.0, is_proved: end.off.is_some(), frozen: None, keeps, radiates: vec![], steps: end.warm.steps, residual: end.warm.residual, frames };
         warm.off = end.off.unwrap_or_else(|| 10.0 * end.warm.residual * warm.size());
         Ok(warm)
     }
@@ -522,10 +547,12 @@ impl OnGrid<'_> {
         let put_in: f64 = self.study.loads.iter().map(|load| times(load) * load.amount[0]).sum();
         let film = |film: &Film| ready.nodes.binary_search(&film.node).map_or(0.0, |i| film.pull * self.size * (last[i] + self.room - film.toward));
         let flows: Vec<f64> = ready.films.iter().map(|range| problem.film[range.clone()].iter().map(film).sum()).chain(warm.radiates.iter().copied()).collect();
-        let gives = flows.iter().map(|flow| flow.max(0.0)).sum();
+        let gives: f64 = flows.iter().map(|flow| flow.max(0.0)).sum();
+        let most: f64 = ready.films.iter().flat_map(|range| &problem.film[range.clone()]).map(|film| film.pull * self.size).sum();
+        let flowing: f64 = if self.study.seconds.is_some() { most * warm.size() } else { 0.0 };
         let through = (put_in.abs() + warm.keeps.abs() + flows.iter().map(|flow| flow.abs()).sum::<f64>()) / 2.0;
         let left = put_in - warm.keeps - flows.iter().sum::<f64>();
-        Ok(Found { mix, share_off, hottest, coldest, gives, imbalance: if through > 0.0 { (left / through).abs() } else { 0.0 }, warm })
+        Ok(Found { mix, share_off, hottest, coldest, gives, flows: flowing.max(gives), imbalance: if through > 0.0 { (left / through).abs() } else { 0.0 }, warm })
     }
 
     fn drawn(&self, ready: &Ready) -> Vec<Drawn> {
@@ -574,6 +601,9 @@ impl OnGrid<'_> {
             findings.extend(row("coldest", found.coldest.1 + self.room, StudyUnit::Celsius, kelvin, moved.map(|m| m.coldest), Some(found.coldest.0)));
             // No bound is proved for a flow.
             findings.extend(row("gives_off", found.gives, StudyUnit::Watt, None, moved.map(|m| m.gives), None));
+            if let Some(frozen) = found.warm.frozen {
+                findings.extend(row("frozen", frozen, StudyUnit::Times, None, moved.map(|m| m.frozen), None));
+            }
             fields.push(self.field(&ready, found, &drawn));
         }
         let most = |of: &dyn Fn(&Found) -> f64| found.iter().map(of).fold(0.0, f64::max);
@@ -676,14 +706,17 @@ impl StudySolver for OnGrid<'_> {
                         problem.loads.extend(self.source(ready, index, load.amount[0] * times)?);
                     }
                 }
-                let warm = self.radiating(ready, &problem)?;
+                let warm = match self.study.seconds {
+                    Some(seconds) => self.freezing(ready, &problem, seconds)?,
+                    None => self.radiating(ready, &problem)?,
+                };
                 return Ok(self.solved(warm));
             }
         }
         let is_nothing = start.iter().all(|v| *v == 0.0) && problem.loads.is_empty() && problem.film.iter().all(|film| film.toward == 0.0);
         let frames = if self.study.seconds.is_some() { MOMENTS + 1 } else { 1 };
         let warm = match self.study.seconds {
-            _ if is_nothing => Warm { frames: vec![start; frames], off: 0.0, is_proved: true, keeps: 0.0, radiates: vec![], steps: 0, residual: 0.0 },
+            _ if is_nothing => Warm { frames: vec![start; frames], off: 0.0, is_proved: true, frozen: None, keeps: 0.0, radiates: vec![], steps: 0, residual: 0.0 },
             None => self.steady(ready, &problem, from, good)?,
             Some(seconds) => self.over_time(ready, &problem, start, seconds, good)?,
         };
@@ -692,7 +725,7 @@ impl StudySolver for OnGrid<'_> {
 
     fn add(&self, ready: &Ready, parts: &[(&Warm, f64)]) -> Result<(Warm, f64), Failed> {
         let frames = parts.iter().map(|(warm, _)| warm.frames.len()).max().unwrap_or(1);
-        let mut sum = Warm { frames: vec![vec![0.0; ready.nodes.len()]; frames], off: 0.0, is_proved: true, keeps: 0.0, radiates: vec![], steps: 0, residual: 0.0 };
+        let mut sum = Warm { frames: vec![vec![0.0; ready.nodes.len()]; frames], off: 0.0, is_proved: true, frozen: None, keeps: 0.0, radiates: vec![], steps: 0, residual: 0.0 };
         for (warm, times) in parts.iter().filter(|(_, times)| *times != 0.0) {
             for (sum, frame) in sum.frames.iter_mut().zip(&warm.frames) {
                 sum.iter_mut().zip(frame).for_each(|(sum, value)| *sum += times * value);
@@ -702,6 +735,7 @@ impl StudySolver for OnGrid<'_> {
             sum.keeps += times * warm.keeps;
             sum.steps += warm.steps;
             sum.residual = sum.residual.max(warm.residual);
+            sum.frozen = sum.frozen.or(warm.frozen);
             if !warm.radiates.is_empty() {
                 sum.radiates.clone_from(&warm.radiates);
             }
@@ -721,7 +755,60 @@ impl OnGrid<'_> {
         }
         let found = heat::radiate(problem, &surfaces, room, None, self.work(1e-7))?;
         let field = found.warm.field.iter().map(|v| v - self.room).collect();
-        Ok(Warm { frames: vec![field], off: found.moved, is_proved: false, keeps: 0.0, radiates: found.gives, steps: found.warm.steps, residual: found.warm.residual })
+        Ok(Warm { frames: vec![field], off: found.moved, is_proved: false, frozen: None, keeps: 0.0, radiates: found.gives, steps: found.warm.steps, residual: found.warm.residual })
+    }
+
+    /// Water that freezes, and what is round it. Temperatures are in °C here.
+    fn freezing(&self, ready: &Ready, problem: &Problem, seconds: f64) -> Result<Warm, Failed> {
+        let keeps = |of: &Vec<(usize, f64)>| {
+            let mut keeps = Keeps { stores: 0.0, melts: None };
+            for (part, share) in of {
+                match self.stuff[*part].melts {
+                    None => keeps.stores += share * self.stuff[*part].stores,
+                    Some(melts) => {
+                        let before = keeps.melts.map_or((0.0, [0.0; 2]), |melts| (melts.takes, melts.stores));
+                        let stores = [0, 1].map(|phase| before.1[phase] + share * melts.stores[phase]);
+                        // In a cube that something else shares, heat goes through both one after the other.
+                        let holds_back: f64 = of
+                            .iter()
+                            .map(|(part, share)| share / self.stuff[*part].melts.map_or(self.stuff[*part].conducts[0][0], |melts| melts.liquid))
+                            .sum();
+                        keeps.melts = Some(Melts { takes: before.0 + share * melts.takes, stores, liquid: 1.0 / holds_back, ..melts });
+                    }
+                }
+            }
+            keeps
+        };
+        let keeps: Vec<Keeps> = ready.made_of.iter().map(keeps).collect();
+        let start: Vec<f64> = self.start(ready)?.iter().map(|v| v + self.room).collect();
+        // As many steps between two pictures each time.
+        let each = (2 * self.steps).div_ceil(MOMENTS);
+        let step = seconds / (each * MOMENTS) as f64;
+        let mut frames = vec![];
+        let (mut count, mut held, mut stored) = (0, 0.0, 0.0);
+        let end = heat::melt(problem, &keeps, &answer(ready, &start), step, each * MOMENTS, self.work(1e-6), &mut |now| {
+            if count % each == 0 {
+                frames.push(now.warm.field.iter().map(|v| v - self.room).collect());
+            }
+            let heat = now.heat.iter().sum::<f64>();
+            stored = (heat - held) / step;
+            held = heat;
+            count += 1;
+        })?;
+        let water = |i: usize| keeps[usize::from(problem.region[i])].melts.map_or(0.0, |melts| melts.takes);
+        let water = heat::lumped(problem, &ready.nodes, water)?;
+        let ice: f64 = water.iter().zip(&end.liquid).map(|(water, liquid)| water * (1.0 - liquid)).sum();
+        let all: f64 = water.iter().sum();
+        Ok(Warm {
+            frames,
+            off: 0.0,
+            is_proved: false,
+            frozen: (all > 0.0).then(|| ice / all),
+            keeps: stored,
+            radiates: vec![],
+            steps: end.warm.steps,
+            residual: end.warm.residual,
+        })
     }
 
     fn solved(&self, warm: Warm) -> StudySolved<Warm> {

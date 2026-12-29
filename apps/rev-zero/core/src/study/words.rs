@@ -255,6 +255,7 @@ pub(crate) const MEASURES: &[Measure] = &[
     measure("lowest_tone", StudyUnit::Hertz, "the lowest tone it rings at"),
     measure("hottest", StudyUnit::Celsius, "the highest temperature in it"),
     measure("coldest", StudyUnit::Celsius, "the lowest temperature in it"),
+    measure("frozen", StudyUnit::Times, "the share of the water in it that is ice; 1 is all of it"),
     measure("gives_off", StudyUnit::Watt, "the heat that leaves it"),
     measure("drag", StudyUnit::Newton, "the push of the stream along its own way"),
     measure("lift", StudyUnit::Newton, "the push of the stream across its way"),
@@ -312,7 +313,7 @@ pub(crate) const KINDS: &[KindRow] = &[
         true,
         &[StudyHold::Temperature, StudyHold::Film, StudyHold::Radiates, StudyHold::Starts],
         &[StudyCause::Warmth],
-        &["hottest", "coldest", "gives_off"],
+        &["hottest", "coldest", "gives_off", "frozen"],
         "how hot it gets, in the end or after “seconds”",
     )),
     kind(
@@ -324,7 +325,7 @@ pub(crate) const KINDS: &[KindRow] = &[
         &["drag", "lift", "pressure_loss", "fastest"],
         "air or water that flows through or round it",
     ),
-    kind(
+    ready(kind(
         StudyKind::Seepage,
         "seepage",
         true,
@@ -332,7 +333,7 @@ pub(crate) const KINDS: &[KindRow] = &[
         &[StudyCause::Stream],
         &["pressure_loss"],
         "water that seeps through sand, foam or a filter",
-    ),
+    )),
     kind(
         StudyKind::Charge,
         "charge",

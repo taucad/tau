@@ -205,6 +205,34 @@ fn main() -> Result<ExitCode, Error> {
     table.must("    a picture for each of 13 moments", outcome.fields[0].frames == 13);
     table.sound(&desk, &outcome, 1, true, began);
 
+    // H6. Water that freezes from one side: how far the ice has come, by Stefan's formula.
+    let desk = StudyDesk::new(bytes);
+    let water = vec![placed("Water", "water-20", block([0.0, 24.0], [0.0, 6.0], [0.0, 6.0]))];
+    let text = r#"{ "name": "Freezing", "kind": "heat", "seconds": 600,
+        "held": [{ "how": "temperature", "on": { "side": "left" }, "amount": -20 }, { "how": "starts", "amount": 0.05 }] }"#;
+    let began = Instant::now();
+    let outcome = desk.answer(study_from_json(text.into())?, water)?;
+    let (stores, takes) = (2050.0, 334e3);
+    let l = {
+        // l exp(l²) erf(l), with the first terms of the series, is what cooling takes compared with freezing.
+        let of = |l: f64| l * (l * l).exp() * 2.0 / PI.sqrt() * (l - l.powi(3) / 3.0 + l.powi(5) / 10.0 - l.powi(7) / 42.0);
+        (0..60).fold((0.0, 1.0), |(a, b), _| if of((a + b) / 2.0) < 20.0 * stores / takes / PI.sqrt() { ((a + b) / 2.0, b) } else { (a, (a + b) / 2.0) }).0
+    };
+    let known = 2.0 * l * (2.22 / (stores * 998.2) * 600.0_f64).sqrt() * 1e3;
+    table.row("H6 water frozen from one side for ten minutes", value(&outcome, "frozen") * 24.0, known, "mm of ice", 0.05);
+    table.sound(&desk, &outcome, 1, false, began);
+
+    // Q6. Water that seeps down through a column of sand, after Darcy.
+    let desk = StudyDesk::new(bytes);
+    let sand = vec![placed("Sand", "water-20", block([0.0, 20.0], [0.0, 20.0], [0.0, 50.0]))];
+    let text = r#"{ "name": "Seeping", "kind": "seepage", "law": [1.6e-7, 0, 0, 0, 1.6e-7, 0, 0, 0, 1.6e-7],
+        "held": [{ "how": "open", "on": { "side": "bottom" } }],
+        "loads": { "rain": { "what": "stream", "on": { "side": "top" }, "amount": [0, 0, -0.0003] } } }"#;
+    let began = Instant::now();
+    let outcome = desk.answer(study_from_json(text.into())?, sand)?;
+    table.row("Q6 water through a column of sand", value(&outcome, "pressure_loss"), 0.0003 * 0.05 / 1.6e-7, "Pa", 0.03);
+    table.sound(&desk, &outcome, 1, true, began);
+
     // H5. A thin plate that only radiates.
     let desk = StudyDesk::new(bytes);
     let parts = vec![placed("Plate", "aluminium-6061-t6", block([0.0, 100.0], [0.0, 100.0], [0.0, 5.0]))];

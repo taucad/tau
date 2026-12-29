@@ -52,6 +52,40 @@ nonisolated struct EarlierUniforms {
     var wasBent: UInt32 = 0
 }
 
+/// Laid out like `Scale` in Shaders.metal.
+nonisolated struct ScaleUniforms {
+    var first: Float
+    var step: Float
+    var bands: Float
+    var unused: Float = 0
+    var colors: (SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>)
+
+    init(_ legend: Legend) {
+        let unit = pow(10, Float(legend.tens))
+        (first, step, bands) = (Float(legend.first) * unit, Float(legend.step) * unit, Float(legend.bands))
+        func color(_ band: UInt32) -> SIMD4<Float> { SIMD4(shade: legendShade(band: band, bands: legend.bands)) }
+        colors = (color(0), color(1), color(2), color(3), color(4), color(5), color(6), color(7), color(8), color(9))
+    }
+}
+
+/// Laid out like `Slice` in Shaders.metal.
+nonisolated struct SliceUniforms {
+    var corners: (SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>)
+    var low: SIMD4<Float>
+    var high: SIMD4<Float>
+
+    /// The face of a cut through a grid of values, large enough for all of the grid.
+    init(_ cut: SIMD4<Float>, through inside: CheckField.Inside) {
+        let from = inside.origin, size = SIMD3<Float>(Float(inside.cells.x), Float(inside.cells.y), Float(inside.cells.z)) * inside.side
+        let normal = cut.direction, middle = from + size / 2
+        let across = normalize(cross(normal, abs(normal.z) < 0.9 ? [0, 0, 1] : [0, 1, 0])), up = cross(normal, across)
+        let foot = middle + normal * (cut.w - dot(middle, normal)), reach = length(size) / 2
+        func corner(_ x: Float, _ y: Float) -> SIMD4<Float> { SIMD4(foot + across * (x * reach) + up * (y * reach), 1) }
+        corners = (corner(-1, -1), corner(1, -1), corner(-1, 1), corner(1, 1))
+        (low, high) = (SIMD4(from, 1), SIMD4(from + size, 1))
+    }
+}
+
 /// Draws a model: lit surfaces, feature edges and a ground grid.
 ///
 /// Buffers never change once made. A new scene gets a new instance buffer, so a frame still on the GPU
@@ -73,6 +107,9 @@ final class Renderer {
     /// Surfaces that come or go, on a share of the samples of each pixel.
     private let fading: any MTLRenderPipelineState
     private let edge: any MTLRenderPipelineState
+    /// Surfaces in the colours of what an analysis found, and the face of a cut through it.
+    private let painted: any MTLRenderPipelineState
+    private let slice: any MTLRenderPipelineState
     /// Finds how far each point of a new mesh is from where it was drawn.
     private let bend: any MTLComputePipelineState
     private let ground: any MTLRenderPipelineState
@@ -94,6 +131,7 @@ final class Renderer {
         var isClear: Bool
         var bend: Bend?
         var isArriving = false
+        var values: (any MTLBuffer)?
     }
 
     /// A scene ready to draw.
@@ -145,6 +183,7 @@ final class Renderer {
         }
         guard let surface = pipeline("surface"), let fading = pipeline("surface", fragment: "fading_fragment"),
               let bend = library.makeFunction(name: "bend").flatMap({ try? device.makeComputePipelineState(function: $0) }), let edge = pipeline("edge"), let ground = pipeline("ground"),
+              let painted = pipeline("painted"), let slice = pipeline("slice"),
               let writesDepth = depth(writes: true), let readsDepth = depth(writes: false),
               let blank = device.makeTexture(descriptor: .texture2DDescriptor(pixelFormat: .bgra8Unorm_srgb, width: 1, height: 1, mipmapped: false))
         else { return nil }
@@ -153,6 +192,8 @@ final class Renderer {
         self.bend = bend
         self.edge = edge
         self.ground = ground
+        self.painted = painted
+        self.slice = slice
         self.writesDepth = writesDepth
         self.readsDepth = readsDepth
         self.blank = blank
@@ -166,18 +207,21 @@ final class Renderer {
         var picture: UInt64
         var bend: ObjectIdentifier?
         var isArriving = false
-        static func < (one: Kind, other: Kind) -> Bool { (one.mesh, one.picture) < (other.mesh, other.picture) }
+        /// One part with colours of its own.
+        var painted: Int?
+        static func < (one: Kind, other: Kind) -> Bool { (one.mesh, one.picture, one.painted ?? -1) < (other.mesh, other.picture, other.painted ?? -1) }
     }
 
     /// `held` are the names of parts in a hand. `focus` keeps one part solid and fades the others. With `motion` the
-    /// parts are on their way, and `only` leaves out the rest.
+    /// parts are on their way, and `only` leaves out the rest. `paint` colours the solid parts by a field, bent `bending`
+    /// times as far as they are.
     func drawing(
         of scene: ModelScene?, selection: Range<UInt32>?, parts: Set<String> = [], held: Set<String> = [], palette: Palette, focus: InspectedPart? = nil,
-        motion: Motion? = nil, only: Set<Int>? = nil
+        motion: Motion? = nil, only: Set<Int>? = nil, paint: FieldPaint? = nil, bending: Float = 0
     ) -> Drawing {
         guard let scene else { return Drawing() }
         typealias Placed = (index: Int, uniforms: InstanceUniforms)
-        var groups: [Kind: (mesh: GPUMesh, bend: Bend?, solid: [Placed], clear: [Placed])] = [:]
+        var groups: [Kind: (mesh: GPUMesh, bend: Bend?, values: (any MTLBuffer)?, solid: [Placed], clear: [Placed])] = [:]
         for (index, instance) in scene.build.instances.enumerated() where only?.contains(index) != false {
             guard let mesh = scene.meshes[instance.meshKey] else { continue }
             // One that could not be read counts as none.
@@ -189,16 +233,18 @@ final class Renderer {
                 look: [isMarked ? 1 : 0, instance.finish.metalness, instance.finish.roughness, texture == nil ? 0 : 1],
                 laid: texture.map { SIMD4($0.acrossS, $0.acrossT, $0.upS, $0.upT) } ?? .zero
             )
-            let bend = motion?.bends[index]
+            if let focus, !instance.belongs(to: focus) { uniforms.color.w = min(uniforms.color.w, 0.1) }
+            // Only what is solid and at rest has values: they belong to its own points.
+            let part = motion == nil && uniforms.color.w >= 1 && instance.mode != .background ? paint?.part(index, of: scene) : nil
+            let bend = motion?.bends[index] ?? (bending > 0 ? part?.moves.map { Bend(offsets: $0, passage: nil, edges: part?.edges) } : nil)
             let kind = Kind(
                 mesh: instance.meshKey, picture: texture?.key ?? 0, bend: bend.map(ObjectIdentifier.init),
-                isArriving: motion?.arriving.contains(index) == true
+                isArriving: motion?.arriving.contains(index) == true, painted: part == nil ? nil : index
             )
-            if let focus, !instance.belongs(to: focus) { uniforms.color.w = min(uniforms.color.w, 0.1) }
             if uniforms.color.w < 1 {
-                groups[kind, default: (mesh, bend, [], [])].clear.append((index, uniforms))
+                groups[kind, default: (mesh, bend, nil, [], [])].clear.append((index, uniforms))
             } else {
-                groups[kind, default: (mesh, bend, [], [])].solid.append((index, uniforms))
+                groups[kind, default: (part?.surface ?? mesh, bend, part?.values, [], [])].solid.append((index, uniforms))
             }
         }
         var drawing = Drawing()
@@ -207,7 +253,7 @@ final class Renderer {
             for (list, isClear) in [(group.solid, false), (group.clear, true)] where !list.isEmpty {
                 drawing.batches.append(Batch(
                     mesh: group.mesh, picture: scene.pictures[kind.picture], first: drawing.uniforms.count, count: list.count, isClear: isClear,
-                    bend: group.bend, isArriving: kind.isArriving
+                    bend: group.bend, isArriving: kind.isArriving, values: isClear ? nil : group.values
                 ))
                 for (index, uniforms) in list {
                     if let path = motion?.paths[index] { drawing.paths.append((drawing.uniforms.count, path)) }
@@ -217,6 +263,7 @@ final class Renderer {
             }
         }
         drawing.motion = motion
+        if motion == nil { (drawing.paint, drawing.bending) = (paint, bending) }
         drawing.instances = buffer(drawing.uniforms)
         drawing.foot = scene.foot
         if let bounds = scene.build.bounds, let low = SIMD3<Float>(bounds.min), let high = SIMD3<Float>(bounds.max) {
@@ -326,6 +373,18 @@ final class Renderer {
         encoder.setFragmentBytes(&frame, length: MemoryLayout<FrameUniforms>.stride, index: 2)
         let layers: [(Drawing, (any MTLBuffer)?, Bool)] = [(drawing, placed(drawing), false)] + (leaving.map { [($0, placed($0), true)] } ?? [])
         let arrived = drawing.motion?.arrived ?? 1
+        if let paint = drawing.paint {
+            var scale = ScaleUniforms(paint.legend)
+            encoder.setFragmentBytes(&scale, length: MemoryLayout<ScaleUniforms>.stride, index: 6)
+            if let cut, let inside = paint.field.inside, let texture = paint.inside {
+                var face = SliceUniforms(cut, through: inside)
+                encoder.setDepthStencilState(writesDepth)
+                encoder.setRenderPipelineState(slice)
+                encoder.setVertexBytes(&face, length: MemoryLayout<SliceUniforms>.stride, index: 0)
+                encoder.setFragmentTexture(texture, index: 1)
+                encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
+            }
+        }
 
         for isClear in [false, true] {
             if isClear, grid {
@@ -338,7 +397,7 @@ final class Renderer {
                 let shares = drawing.motion?.shares
                 let batches = drawing.batches.filter { $0.isClear == isClear }
                 func uniforms(_ batch: Batch) -> MoveUniforms {
-                    var move = MoveUniforms(offset: shares?.offset ?? 0, speed: shares?.speed ?? 0, isBent: batch.bend == nil ? 0 : 1)
+                    var move = MoveUniforms(offset: shares?.offset ?? drawing.bending, speed: shares?.speed ?? 0, isBent: batch.bend == nil ? 0 : 1)
                     if isLeaving {
                         (move.opacity, move.from) = (1 - arrived, arrived)
                     } else if batch.isArriving {
@@ -359,7 +418,8 @@ final class Renderer {
                     // A solid part keeps its samples whole, so that what is behind it stays hidden.
                     let isFading = !isClear && (isLeaving || batch.isArriving)
                     if !isClear { move.opacity = 1 }
-                    encoder.setRenderPipelineState(isFading ? fading : surface)
+                    encoder.setRenderPipelineState(isFading ? fading : batch.values == nil ? surface : painted)
+                    if let values = batch.values { encoder.setVertexBuffer(values, offset: 0, index: 6) }
                     bind(batch, move)
                     encoder.setVertexBuffer(batch.mesh.vertices, offset: 0, index: 0)
                     encoder.setFragmentTexture(batch.picture?.texture ?? blank, index: 0)
@@ -617,6 +677,11 @@ nonisolated extension simd_float4x4 {
             SIMD4(v[8], v[9], v[10], v[11]), SIMD4(v[12], v[13], v[14], v[15])
         ))
     }
+}
+
+nonisolated extension SIMD4<Float> {
+    /// From `0xRRGGBB`.
+    init(shade: UInt32) { self.init(Float(shade >> 16 & 0xFF) / 255, Float(shade >> 8 & 0xFF) / 255, Float(shade & 0xFF) / 255, 1) }
 }
 
 nonisolated extension SIMD3<Float> {

@@ -28,7 +28,7 @@ private struct TopRow: ViewModifier {
 }
 
 /// The title of a page in the top row: the project, a session, or all of them. It is a pill as high as the buttons beside it,
-/// and looks the same on every one of these pages (D250).
+/// and looks the same on every one of these pages (D252).
 extension View {
     /// `answers` is for one that is a button, and gives under the finger as the others do.
     func titlePill(answers: Bool = false) -> some View {

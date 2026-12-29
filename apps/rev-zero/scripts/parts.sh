@@ -8,6 +8,9 @@
 # whole parts. Without such a line it takes none.
 #
 #   Photographs: composer threads-draft room
+#
+# When an earlier run of the same branch took every photograph and the pull request still does the same to the app
+# ($CHANGE), it takes none: only the trunk or a document moved. The queue lands a change on a newer trunk in the same way.
 set -euo pipefail
 
 draft="$1" title="$2"
@@ -27,6 +30,18 @@ if [[ "$draft" == true ]]; then
 else
   parts=("${all[@]}")
   # The pictures for the App Store are wanted now and then.
-  [[ "$title" != *'store pictures'* ]] || parts+=(store)
+  if [[ "$title" == *'store pictures'* ]]; then
+    parts+=(store)
+  elif [[ -n "${CHANGE:-}" ]]; then
+    # Not this run's own, so that a run started again takes them again. A question that fails means all are taken.
+    before="$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=photographed-$CHANGE&per_page=100" --jq '[.artifacts[]
+      | select((.expired | not) and .workflow_run.head_repository_id == .workflow_run.repository_id
+        and .workflow_run.head_branch == env.GITHUB_HEAD_REF and "\(.workflow_run.id)" != env.GITHUB_RUN_ID)
+      | .workflow_run.id][0] // empty')" || before=
+    if [[ -n "$before" ]]; then
+      echo "::notice::The photographs of this change are in $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$before"
+      parts=()
+    fi
+  fi
 fi
 printf '%s\n' "parts=$(jq -cn '$ARGS.positional | unique' --args -- "${parts[@]}")" "views=${views[*]}" | tee -a "${GITHUB_OUTPUT:-/dev/null}"

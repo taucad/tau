@@ -75,3 +75,5 @@ Speech is the second (`said.rs`). Proved: what the person says is always kept an
 What an answer rests on is the third (`stands_over` in `sessions.rs`). Proved: over an answer stands each session once, every one that something came in from does, and none that the answer itself started (four that it tells of, each more repeats the step). “Both” and “All of them” have finished only when they have. How a title is found in its words is still to be proved, so `traffic.rs` stays on the list.
 
 Reading and writing words with marks is the fourth (`literals.rs`). Proved: words that are written between quotes in a model read back as they were, and no quote in them ends them early (four letters, each more repeats the step). A link to a session leads to the number it says, or nowhere when that is too large.
+
+What an agent may ask is the fifth (`asked_flaw` and `choice_place` in `question.rs`). Proved: a question that is put to somebody has words, and no choices or two to four that differ, one of them advised at most. The advised one comes first, none is lost, and the others keep their order.

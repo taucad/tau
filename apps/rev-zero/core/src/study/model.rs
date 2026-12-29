@@ -228,15 +228,20 @@ pub fn study_against(value: f64, off: Option<f64>, limit: &StudyLimit) -> StudyA
 
 /// Why the engine gave no answer, in a sentence for people.
 pub fn study_refused(refusal: &Refusal) -> StudyFault {
+    let place = |at: [f64; 3]| {
+        let [x, y, z] = at.map(|v| (v * 1e4).round() / 10.0);
+        format!("{x}, {y}, {z} mm")
+    };
     StudyFault::one(match refusal {
         Refusal::Empty => "The part is too thin for this grid. Leave “grid” out, or make it finer.".into(),
         Refusal::TooLarge => "The grid is too fine for the memory there is. Leave “grid” out, or make it coarser.".into(),
         Refusal::Open => "The part's surface has a hole, so it has no inside.".into(),
         Refusal::Outside => "A place lies outside the part.".into(),
-        Refusal::Loose(at) => {
-            let [x, y, z] = at.map(|v| (v * 1e4).round() / 10.0);
-            format!("Nothing holds the piece at {x}, {y}, {z} mm.")
-        }
+        Refusal::Loose(at) => format!("Nothing holds the piece at {}.", place(*at)),
+        Refusal::TooFast => "The flow is so fast that it would squeeze the air, which this cannot work out.".into(),
+        Refusal::Blocked => "Nothing can flow, because the way between the openings is closed.".into(),
+        Refusal::Leaks(at) => format!("The flow gets out at {}, where the study names no opening.", place(*at)),
+        Refusal::Thin => "A wall is thinner than the cubes of this grid. Leave “grid” out, or make it finer.".into(),
         Refusal::Stopped => "Stopped.".into(),
         Refusal::Unusable(what) => format!("The engine cannot use {what}."),
         Refusal::NotSettled(_) => "The sum did not settle, so there is no answer.".into(),

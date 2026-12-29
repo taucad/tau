@@ -187,3 +187,13 @@ The design lets the person turn to another idea while an agent goes on in the on
 The assistant turns the screen itself, with the tool `history`: it lists the steps and ideas, goes back to a step, starts an idea, goes to one, uses one and puts one away. What it does next lands in the idea it went to, which is the one the person sees. Several agents at once do not get the tool, because one of them would take the others along. In a conflict the assistant is told to ask, since only the person may use an idea over what they changed themselves.
 
 What another device made lands in the main idea, whatever is in front, because the project's files and the versions that are sent (`libs/git-engine`) are those of the main one. It is one step, which Undo takes back. The folder `.scene` is in no version: every device keeps its own steps and ideas, and things that stand beside the first one, so far, stay on the device they were placed on.
+
+## D265: Ideas are compared side by side, to one scale, and one is kept
+
+Going from one idea to another shows one at a time, and a difference of a few millimetres is not remembered from one screen to the next. Compare, beside the heading of the ideas once two or more are open, puts the main model and every open idea on one page. All are framed by the box around all of them, so what looks larger is larger, and one finger turns them together. Nothing can be picked or worked there: the page is for looking and choosing.
+
+Keep takes one idea in where it was started, and puts the others away that were on the page. Those that the kept idea goes into stay, and so does an idea that was started meanwhile, because the person has not seen it. Keeping the main one only puts the others away. If the idea and what it goes into changed at the same place, nothing is done before the person has been told what, and one Undo brings theirs back. Ideas that are put away stay in the history.
+
+`compare_tiles` shares out the window: every model is as large as it can be with all in sight, and from the point where that is too small to see anything the page scrolls. `passed_over` says which ideas are put away. Both are in `compare.rs`, and the proofs say that no tile is ever smaller than can be read, that no other arrangement shows the models larger, that nothing unseen is put away, and that what is left of what was seen is one line from the main model to the kept one.
+
+The assistant opens the page with the tool `show`, and waits for the person to choose. While it works nothing can be kept, for the reason in D149.

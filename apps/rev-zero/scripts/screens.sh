@@ -148,6 +148,16 @@ said() {
       ;;
     history) grep -Fxq 'history: 1 views, in main, look: false, steps: you taken back, Assistant, you, you' "$log" ;;
     history-look) grep -Fxq 'history: 1 views, in main, look: true, steps: you taken back, Assistant, you, you' "$log" ;;
+    compare) grep -Fxq 'compare: opened: true' "$log" ;;
+    compare-kept)
+      local line
+      grep '^compare: ' "$log" || true
+      for line in 'compare: asked about Cup height, so far: Main open, Low and wide open, Tall open, As it is open' \
+        'compare: kept: true, in main: true, height 140, then: Main open, Low and wide put away, Tall used, As it is open' \
+        'compare: after one undo: height 95'; do
+        grep -Fxq "$line" "$log" || { echo "compare: not said: $line"; return 1; }
+      done
+      ;;
     history-picture) grep -Fxq 'history: a look like the picture: true, true, 110' "$log" ;;
     history-ideas)
       local line
@@ -418,8 +428,8 @@ fi
 if wants phone; then views light preview-list preview-landed tapped list-tapped turning leaving; fi
 if wants dark; then views dark preview-list preview-landed list-tapped turning; fi
 # The steps of a model and its ideas.
-if wants phone; then views light history history-look history-picture history-ideas things; fi
-if wants dark; then views dark history-look things; fi
+if wants phone; then views light history history-look history-picture history-ideas compare compare-two compare-kept things; fi
+if wants dark; then views dark history-look compare things; fi
 # The search, the filter and the picking of several on the page of projects.
 if wants phone; then views light projects-search projects-nothing projects-filter projects-pick; fi
 if wants dark; then views dark projects-search projects-pick; fi
@@ -433,7 +443,7 @@ if wants phone; then
   # A phone on its side, where there is hardly any height.
   shape=sideways prefix=sideways-
   views light welcome composer photos parameters sidebar-conversation
-  views light composer-pictures threads-status threads-draft threads-pictures
+  views light composer-pictures threads-status threads-draft threads-pictures compare
   shape= prefix=
 fi
 # Tables, lists and all else that an answer can have in it, also in a session and before all of it is there.
@@ -454,7 +464,7 @@ if wants text; then
   views light styles
   views light formatting formatting-lists formatting-wide
   views light welcome projects examples model composer models quick command away offer reply-parameters talk-working working-conversation working-typing working-waiting follow parameters parts alone-parts conversation settings settings-usage project-setup permission credit no-credit teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved "${downloads[@]}"
-  views light things history-look history-ideas
+  views light things history-look history-ideas compare
   views light composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft threads-pictures threads-forwarded threads-previous
   views light threads-started threads-silent threads-gathered threads-lost threads-steps threads-marks threads-search threads-failed threads-stopped threads-unfinished threads-news
   views light questions-open questions-answered questions-own
@@ -619,7 +629,7 @@ if wants ipad; then
   views light threads-started threads-silent threads-gathered threads-lost threads-steps threads-marks threads-search threads-failed threads-stopped threads-unfinished threads-news
   views light questions-open questions-answered questions-own
   views light projects-working list-tapped formatting formatting-wide
-  views light things history-ideas
+  views light things history-ideas compare
   views dark projects sidebar
   # Beside another app: with room for one column, and as narrow as a phone.
   shape=678x900 prefix=ipad-678-

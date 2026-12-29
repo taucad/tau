@@ -868,6 +868,12 @@ final class ModelDocument: Identifiable {
         return await stage.still(of: version).map { ($0, version) }
     }
 
+    /// Any version there is, in the same way.
+    func still(of version: String) async -> SceneStill? {
+        await caughtUp()
+        return await stage.still(of: version)
+    }
+
     /// The values that the model has a parameter for.
     var overrideList: [ParameterOverride] {
         let names = Set(parameters.map(\.name))

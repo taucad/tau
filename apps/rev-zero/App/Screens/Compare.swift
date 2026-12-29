@@ -1,0 +1,242 @@
+import RevZeroCore
+import simd
+import SwiftUI
+
+/// The main model and every idea that is still open, side by side, to keep one of them.
+///
+/// All of them are drawn to one scale and turn together under one finger, so that what differs is the model and never the
+/// view. `compareTiles` in the core shares out the window, and `passedOver` says what becomes of those that are not kept.
+struct ComparePage: View {
+    let document: ModelDocument
+    @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var textSize
+    @State private var past = ScenePast()
+    /// Each version as it is drawn. A model holds what it is drawn with by itself.
+    @State private var stills: [String: SceneStill] = [:]
+    /// Those that could not be drawn at all.
+    @State private var lost: Set<String> = []
+    @State private var turning = Together()
+    /// The idea that was to be kept, and what it and the one it goes into have both changed.
+    @State private var clash: (view: SceneViewed, things: [SceneThing])?
+    @State private var isKeeping = false
+
+    var body: some View {
+        NavigationStack {
+            GeometryReader { room in
+                let size = room.size
+                let tiles = compareTiles(count: UInt32(open.count), width: UInt32(max(size.width, 0)), height: UInt32(max(size.height, 0)))
+                let columns = Int(tiles.columns)
+                // Large words take more of a tile, and the model keeps its part.
+                let height = max(CGFloat(tiles.height), textSize.isAccessibilitySize ? 340 : 0)
+                let rows = (open.count + columns - 1) / columns
+                ScrollView { // NATIVE
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: columns), spacing: 0) {
+                        ForEach(open, id: \.view) { tile($0).frame(height: height) }
+                    }
+                }
+                .scrollDisabled(height * CGFloat(rows) <= size.height)
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                Text(isBusy ? "The assistant is at work on one of these. You can keep one when it is done." : "Keep one to go on with it. The others are put away, and stay in the history.")
+                    .styled(.detail)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, Theme.pad).padding(.vertical, 8)
+            }
+            .background(Theme.canvas)
+            .navigationTitle("Compare")
+            .navigationBarTitleDisplayMode(.inline)
+            .closes { app.isComparing = false }
+        }
+        .task(id: document.version + document.view) { await load() }
+        .confirmationDialog("Both were changed", isPresented: Binding(get: { clash != nil }, set: { if !$0 { clash = nil } }), titleVisibility: .visible, presenting: clash) { clash in // NATIVE
+            Button("Keep the idea’s") { keep(clash.view, asked: clash.things) }
+            Button("Cancel", role: .cancel) {}
+        } message: { clash in
+            Text("\(document.words(for: clash.things)) changed in “\(title(of: clash.view))” and in what it was started from. Undo brings yours back.")
+        }
+        .problemAlert()
+    }
+
+    private var isBusy: Bool { app.agent.isAtWork }
+    private var open: [SceneViewed] { past.views.filter { $0.end == nil } }
+    private func title(of view: SceneViewed) -> String { view.name ?? "Main" }
+
+    /// The box around all of them, by which each is framed.
+    private var box: (low: SIMD3<Float>, high: SIMD3<Float>)? {
+        var box: (low: SIMD3<Float>, high: SIMD3<Float>)?
+        for view in open {
+            guard let bounds = stills[view.newest]?.scene?.build.bounds, let low = SIMD3<Float>(bounds.min), let high = SIMD3<Float>(bounds.max) else { continue }
+            box = (simd_min(box?.low ?? low, low), simd_max(box?.high ?? high, high))
+        }
+        return box
+    }
+
+    private func load() async {
+        past = await document.past()
+        let versions = Set(open.map(\.newest))
+        stills = stills.filter { versions.contains($0.key) }
+        lost = []
+        for version in open.map(\.newest) where stills[version] == nil {
+            let still = await document.still(of: version)
+            // Something has changed meanwhile, and this begins again.
+            guard !Task.isCancelled else { return }
+            if let still { stills[version] = still } else { lost.insert(version) }
+        }
+    }
+
+    // MARK: - One of them
+
+    private func tile(_ view: SceneViewed) -> some View {
+        let still = stills[view.newest]
+        return VStack(spacing: 0) {
+            ZStack {
+                if let scene = still?.scene, let renderer = app.renderer {
+                    ComparedModel(scene: scene, title: title(of: view), box: box, renderer: renderer, turning: turning, lines: app.showsLines, grid: app.showsGrid)
+                } else if still == nil, !lost.contains(view.newest) {
+                    ProgressView()
+                } else {
+                    Image(systemName: "cube").placeholder(in: Theme.target).accessibilityHidden(true)
+                }
+            }
+            .frame(maxWidth: .infinity, minHeight: 80, maxHeight: .infinity)
+            // Beside each other while there is room for the words.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) {
+                    words(for: view, still).fixedSize(horizontal: true, vertical: false)
+                    Spacer(minLength: 0)
+                    keepButton(view)
+                }
+                HStack(spacing: 8) {
+                    words(for: view, still)
+                    Spacer(minLength: 0)
+                    keepButton(view)
+                }
+            }
+            .surface(.rows)
+            .padding(.horizontal, Theme.gap).padding(.bottom, 8)
+            .layoutPriority(1)
+        }
+        .overlay { Rectangle().strokeBorder(Theme.line, lineWidth: 0.5).allowsHitTesting(false) }
+        .accessibilityElement(children: .contain)
+    }
+
+    private func words(for view: SceneViewed, _ still: SceneStill?) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(title(of: view)).styled(.name).lineLimit(textSize.isAccessibilitySize ? 2 : 1)
+            if let trouble = still?.missing.first ?? (lost.contains(view.newest) ? "It cannot be shown now." : nil) {
+                Text(trouble).styled(.detail, .problem).lineLimit(2)
+            } else {
+                Text(details(of: view, still)).styled(.detail).lineLimit(1)
+            }
+        }
+    }
+
+    private func details(of view: SceneViewed, _ still: SceneStill?) -> String {
+        if view.name != nil, view.newest == view.start { return "Nothing changed yet" }
+        guard let bounds = still?.scene?.build.bounds else { return " " }
+        return zip(bounds.min, bounds.max).map { ($1 - $0).formatted(.number.precision(.fractionLength(0...1))) }.joined(separator: " × ") + " mm"
+    }
+
+    private func keepButton(_ view: SceneViewed) -> some View {
+        Button("Keep") { keep(view) }
+            .buttonStyle(.bordered) // NATIVE
+            .frame(minHeight: Theme.target)
+            .fixedSize()
+            .disabled(isBusy || isKeeping)
+            .accessibilityLabel("Keep \(title(of: view))")
+    }
+
+    // MARK: - Keeping
+
+    /// `asked` is what the person was told of and takes the idea's for.
+    private func keep(_ view: SceneViewed, asked: [SceneThing] = []) {
+        let seen = Set(open.map(\.view))
+        isKeeping = true
+        Task {
+            defer { isKeeping = false }
+            switch await document.keep(view, of: past.views, seen: seen, asked: asked) {
+            case .kept: app.isComparing = false
+            case .clash(let things): clash = (view, things)
+            case .failed: app.problem = "“\(title(of: view))” could not be kept, and nothing was changed. Try again."
+            }
+        }
+    }
+}
+
+extension ModelDocument {
+    enum Kept {
+        case kept, failed
+        /// These changed in the idea and in what it goes into.
+        case clash([SceneThing])
+    }
+
+    /// Take one idea in, put the others away that were `seen` beside it, and go on where it went. Keeping the main one only
+    /// puts the others away. In a conflict nothing is done before the person has said so: `asked` is what they were told of.
+    func keep(_ view: SceneViewed, of views: [SceneViewed], seen: Set<String>, asked: [SceneThing] = []) async -> Kept {
+        var place = view.view
+        if view.name != nil {
+            var answer = await use(view.view)
+            if case .conflict(let things) = answer {
+                guard things.allSatisfy(asked.contains) else { return .clash(things) }
+                answer = await use(view.view, regardless: true)
+            }
+            switch answer {
+            case .landed(let into, _, _), .unchanged(let into, _): place = into
+            case .started, .done, .closed, .outOfDate, .conflict, .held, .refused, nil: return .failed
+            }
+        }
+        let places = Dictionary(uniqueKeysWithValues: views.enumerated().map { ($1.view, UInt32($0)) })
+        let all = views.map { Candidate(from: places[$0.from] ?? 0, isOpen: $0.end == nil, isSeen: seen.contains($0.view)) }
+        for idea in passedOver(all: all, kept: places[view.view] ?? 0) { await putAway(views[Int(idea)].view) }
+        await show(place)
+        return .kept
+    }
+}
+
+/// Those that are looked at together: whoever is under the finger leads, and the others follow.
+final class Together {
+    private var canvases: [Weak] = []
+    /// Where the leader looks from, for one that comes later.
+    private var last: Camera?
+
+    private struct Weak { weak var canvas: ModelCanvas? }
+
+    func join(_ canvas: ModelCanvas) {
+        canvases.removeAll { $0.canvas == nil }
+        canvases.append(Weak(canvas: canvas))
+        if let last { canvas.begin(like: last) }
+        canvas.onLead = { [weak self, weak canvas] camera in
+            guard let self else { return }
+            last = camera
+            for other in canvases where other.canvas !== canvas { other.canvas?.follow(camera) }
+        }
+    }
+}
+
+/// One of several models that are looked at together. A finger turns it, and nothing in it can be picked or changed.
+private struct ComparedModel: UIViewRepresentable {
+    let scene: ModelScene
+    let title: String
+    let box: (low: SIMD3<Float>, high: SIMD3<Float>)?
+    let renderer: Renderer
+    let turning: Together
+    let lines: Bool
+    let grid: Bool
+    @Environment(\.colorScheme) private var colorScheme
+
+    func makeUIView(context: Context) -> ModelCanvas {
+        let canvas = ModelCanvas(renderer: renderer, onShow: { _, _, _ in }, onDrawn: { _ in }, onSelect: { _ in }, onWork: { _, _ in }, onLetGo: {})
+        canvas.isOnlyTurned = true
+        turning.join(canvas)
+        return canvas
+    }
+
+    func updateUIView(_ canvas: ModelCanvas, context: Context) {
+        canvas.accessibilityLabel = "Model of \(title)"
+        canvas.box = box
+        canvas.show(scene, selection: nil, parts: [], look: 0, sight: nil, palette: colorScheme == .dark ? .dark : .light, lines: lines, grid: grid)
+    }
+
+    static func dismantleUIView(_ canvas: ModelCanvas, coordinator: ()) { canvas.stop() }
+}

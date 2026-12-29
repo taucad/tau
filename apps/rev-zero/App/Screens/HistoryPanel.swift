@@ -21,7 +21,14 @@ struct HistoryPanel: View {
                 Section {
                     ForEach(open, id: \.view, content: idea)
                 } header: {
-                    Text("Ideas")
+                    HStack {
+                        Text("Ideas")
+                        Spacer()
+                        if open.count > 1 {
+                            Button("Compare", systemImage: "rectangle.split.2x1") { app.isComparing = true }
+                                .styled(.action).textCase(nil).frame(minHeight: Theme.target)
+                        }
+                    }
                 } footer: {
                     if isBusy { Text("The assistant is at work here. When it is done, or when you stop it, you can go to another idea.") }
                 }
@@ -46,6 +53,7 @@ struct HistoryPanel: View {
         .surface(.rows)
         // What is on the screen, and every change of it, wherever it came from.
         .task(id: document.version + document.view) { past = await document.past() }
+        .fullScreenCover(isPresented: Bindable(app).isComparing) { ComparePage(document: document).environment(app).preferredColorScheme(app.appearance.scheme) } // NATIVE
         .alert("Start an idea", isPresented: $isNaming) {
             TextField("Name", text: $name)
             Button("Cancel", role: .cancel) {}

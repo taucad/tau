@@ -8,6 +8,8 @@ import SwiftUI
 enum Destination: String, CaseIterable {
     case model, parameters, parts, conversation, history, room, projects, settings
     case projectSettings = "project_settings"
+    /// The model and its ideas side by side.
+    case compare
 }
 
 /// What can be open about a model. The conversation lies over it. The others cover its lower half, or stand beside it on
@@ -91,6 +93,8 @@ final class AppModel {
     /// Takes a picture of the room with the model in it, while the room is open.
     var roomPicture: (() async -> UIImage?)?
     var showsSettings = false
+    /// The ideas stand side by side, over the history.
+    var isComparing = false
     /// The open page of the settings. Without one a phone shows the list of them.
     var settingsPage: SettingsPage?
     /// The project whose settings are open. It need not be the open project.
@@ -839,6 +843,7 @@ final class AppModel {
 
     private func closeViews() {
         panel = nil
+        isComparing = false
         closeSessions()
         isInRoom = false
     }
@@ -1196,6 +1201,7 @@ final class AppModel {
     func go(to destination: Destination) async -> Bool {
         showsSettings = false
         projectInSettings = nil
+        isComparing = false
         if destination != .conversation { closeSessions() }
         if destination == .settings || destination == .projectSettings {
             // Without its panel: one sheet at a time.
@@ -1225,6 +1231,12 @@ final class AppModel {
         case .parts: panel = .parts
         case .conversation: panel = .conversation
         case .history: panel = .history
+        case .compare:
+            guard await document?.past().views.filter({ $0.end == nil }).count ?? 0 > 1 else { return false }
+            panel = .history
+            // It lies over the panel, which has to be there first.
+            try? await Task.sleep(for: .seconds(0.6))
+            isComparing = true
         case .model, .room, .projects, .settings, .projectSettings: panel = nil
         }
         return true
@@ -1306,6 +1318,7 @@ final class AppModel {
             lines.append("The person has the project “\(document.project.name)” open and sees \(view).")
             if let session = self.session { lines.append("The \((agent.team?.word ?? .session).one) “\(session.title)” is open beside it.") }
             if let idea = document.idea { lines.append("This is an idea of theirs, “\(idea)”, beside the main model. What you change is changed in the idea alone.") }
+            if isComparing { lines.append("The main model and its open ideas stand side by side, and they can keep one of them.") }
             if isInRoom { lines.append("The model stands in their room, seen through the camera.") }
             if !showsLines { lines.append("They have turned the lines on its edges off.") }
             if !showsGrid { lines.append("They have turned the grid under it off.") }

@@ -19,3 +19,11 @@ The screens moved over in steps, because others were at work on them. The conver
 **A symbol alone takes its size from what it stands in** (`symbol_in`), added with the second group of screens: two fifths of the side, at most 34 points, and four ninths where a button is seen smaller than 44. Below the size of any words it is semibold, as marks are. It gives the 17 that the round buttons already had, and leaves more than half of the button free. The symbol does not grow with the text, because the button does not. The system shows a large one when such a button is held.
 
 **Corners, lines and fills** came third (`Corner` and `Shade`). There were six radii and eight strengths of ink, among them 0.06 and 0.07, and 0.25, 0.3 and 0.4 for lines that mean the same. Now there are four radii and five strengths. A line that says something by itself is as strong as a mark, because it has to be seen at 3 to 1, and the edge of a card is that strong when the person asks for more contrast. The dot and the signs of a problem have an orange of their own, not the system's, which has 2.2 to 1 on white. For a day they had that of the words, which looked brown on a small dot. A mark needs 3 to 1 where words need 4.5, so it can be livelier, and the core checks both.
+
+## D250: The title of every page in a project is the same pill
+
+The owner asked for the pill of a thread's page on the project's page too, and for "Threads" in the bar instead of large over the list. The project's name was bare words with an arrow, except in the room, where it had a pill of its own with other margins. With Button Shapes on, the system also drew a line under it.
+
+There is one pill now, `titlePill` in `App/DesignSystem/Rows.swift`. The page of all sessions has it on a phone and beside the model. It is not a button there, so it does not give under a finger. The titles of sheets, and of the panels that are sheets on a phone, stay plain words, because the system writes them.
+
+CI photographs the project and the threads with Button Shapes on, because the line is only seen then.

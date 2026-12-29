@@ -347,11 +347,7 @@ private struct SessionTitle: View {
                 Text("\(session.tasks.count { $0.state == .done })/\(session.tasks.count)").styled(.count)
             }
         }
-        .surface(.bar)
-        .padding(.horizontal, 12)
-        .frame(minHeight: Theme.target)
-        .contentShape(.capsule)
-        .glassEffect(.regular.interactive(!session.tasks.isEmpty), in: .capsule) // NATIVE
+        .titlePill(answers: !session.tasks.isEmpty)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
     }
@@ -406,7 +402,7 @@ struct SessionsSide: View {
     var body: some View {
         SessionsList(team: team, isSide: true)
             .safeAreaBar(edge: .top) { // NATIVE: blurs the rows that scroll beneath
-                PanelHeader(team.word.titles, close: app.closeSessions) {}.topRow()
+                PanelHeader(close: app.closeSessions) { PageTitle(words: team.word.titles) } actions: {}.topRow()
             }
     }
 }
@@ -425,7 +421,7 @@ struct SessionsColumn: View {
                     }
                     SessionTitle(team: team, session: session)
                 } else {
-                    PanelTitle(words: team.word.titles)
+                    PageTitle(words: team.word.titles)
                 }
             } actions: {
                 if let session = app.session {
@@ -469,7 +465,8 @@ struct SessionScreens: ViewModifier {
                     SessionsList(team: team)
                         .background(Theme.canvas)
                         .navigationTitle(team.word.titles)
-                        .navigationBarTitleDisplayMode(.large)
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbar { ToolbarItem(placement: .principal) { PageTitle(words: team.word.titles) } }
                 }
             }
         }

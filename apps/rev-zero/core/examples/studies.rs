@@ -262,6 +262,45 @@ fn round_trips(folder: &str) -> Result<bool, Error> {
     Ok(is_fine)
 }
 
+/// Laws of a study's own, and whether they may be used.
+fn laws() -> bool {
+    let steel = |young: f64, poisson: f64| -> Vec<f64> {
+        let across = young * poisson / ((1.0 + poisson) * (1.0 - 2.0 * poisson));
+        let shear = young / (2.0 * (1.0 + poisson));
+        let value = |i, j| match (i == j, i < 3 && j < 3) {
+            (true, true) => across + 2.0 * shear,
+            (true, false) => shear,
+            (false, true) => across,
+            (false, false) => 0.0,
+        };
+        (0..36).map(|at| value(at / 6, at % 6)).collect()
+    };
+    // The third row is the sum of the others, but for `more`. So one direction costs only what `more` gives it.
+    let thin = |more: f64| vec![2.0, 1.0, 3.0, 1.0, 2.0, 3.0, 3.0, 3.0, 6.0 + more];
+    let rows: [(&str, &str, Vec<f64>, bool); 9] = [
+        ("Wood that carries heat along its grain", "heat", vec![0.1, 0.0, 0.0, 0.0, 0.1, 0.0, 0.0, 0.0, 0.3], true),
+        ("Steel", "strength", steel(210_000.0, 0.3), true),
+        ("Steel that gets thicker when it is pulled, too much", "strength", steel(210_000.0, -1.1), false),
+        ("Steel that grows when it is pressed", "strength", steel(210_000.0, 0.6), false),
+        ("A direction that costs nothing", "heat", thin(0.0), false),
+        ("A direction that costs a tenth of a millionth", "heat", thin(6e-7), false),
+        ("A direction that costs a hundredth", "heat", thin(0.06), true),
+        ("Heat that goes round in circles", "heat", vec![1.0, 0.5, 0.0, -0.5, 1.0, 0.0, 0.0, 0.0, 1.0], false),
+        ("Six rows where three belong", "heat", steel(1.0, 0.3), false),
+    ];
+    let mut is_fine = true;
+    for (what, kind, law, may) in rows {
+        let study = study_from_json(format!(r#"{{ "name": "a", "kind": "{kind}" }}"#));
+        let problems = study.map(|study| study_problems(&Study { law: law.clone(), ..study })).unwrap_or_default();
+        let is_right = problems.is_empty() == may && !(may && law.is_empty());
+        is_fine &= is_right;
+        let said = problems.first().map_or("may be used", String::as_str);
+        println!("{what:<52} {said}{}", if is_right { "" } else { "  WRONG" });
+    }
+    println!();
+    is_fine
+}
+
 fn run() -> Result<bool, Error> {
     let shelf = counted(
         "A bracket under two loads, in two mixes",
@@ -319,7 +358,7 @@ fn run() -> Result<bool, Error> {
         ],
     )?;
     let folder = std::env::args().nth(1).ok_or("Which folder has the studies?")?;
-    Ok(shelf & sink & leg & round_trips(&folder)?)
+    Ok(shelf & sink & leg & laws() & round_trips(&folder)?)
 }
 
 fn main() -> ExitCode {

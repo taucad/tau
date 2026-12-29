@@ -26,11 +26,14 @@ export type Amount = number | readonly number[];
 export type Held = { readonly how: string; readonly on?: Place; readonly amount?: Amount };
 export type Load = { readonly what: string; readonly on?: Place; readonly amount: Amount };
 export type Limit = { readonly above?: number; readonly below?: number };
+export type Law = ReadonlyArray<readonly number[]>;
 export type Study = {
   readonly name: string;
   readonly of?: string;
   readonly kind: string;
   readonly material?: string;
+  /** What the material does, in place of what the table says. See `flows` and `pulls`. */
+  readonly law?: Law;
   readonly held?: readonly Held[];
   readonly loads?: Readonly<Record<string, Load>>;
   readonly mixes?: Readonly<Record<string, Readonly<Record<string, number>>>>;
@@ -77,6 +80,8 @@ export const hold = {
   }),
   voltage: (on: Place | undefined, volts: number): Held => ({ how: 'voltage', on, amount: volts }),
   open: (on?: Place): Held => ({ how: 'open', on }),
+  /** For an equation of your own. */
+  value: (on: Place | undefined, value: number): Held => ({ how: 'value', on, amount: value }),
 };
 
 export const push = (on: Place, force: Direction): Load => ({ what: 'push', on, amount: towards(force) });
@@ -90,6 +95,50 @@ export const spin = (turns: Point, on?: Place): Load => ({ what: 'spin', on, amo
 export const warmth = (on: Place, watts: number): Load => ({ what: 'warmth', on, amount: watts });
 export const current = (on: Place, amperes: number): Load => ({ what: 'current', on, amount: amperes });
 export const stream = (speed: Direction, on?: Place): Load => ({ what: 'stream', on, amount: towards(speed) });
+
+/** For an equation of your own. */
+export const source = (on: Place, amount: number): Load => ({ what: 'source', on, amount });
+
+/** What you look for, at one place: only how it changes from there. */
+export type Change = { readonly rates: readonly number[] };
+/** How fast it grows along x, y and z. */
+export const grad = (of: Change): readonly number[] => of.rates;
+/** How the part is stretched: xx, yy, zz, yz, zx, xy. The last three count both ways. */
+export const strain = (of: Change): readonly number[] => of.rates;
+export const dot = (a: readonly number[], b: readonly number[]): number =>
+  a.reduce((sum, value, index) => sum + value * (b[index] ?? 0), 0);
+
+type Energy = (u: Change, v: Change) => number;
+const law = (size: number, energy: Energy): Law => {
+  const ways = Array.from({ length: size }, (_, index) => index);
+  const along = (way: number): Change => ({ rates: ways.map((other) => (other === way ? 1 : 0)) });
+  const rows = ways.map((row) => ways.map((column) => energy(along(column), along(row))));
+  // The numbers above say everything about an energy that doubles when u or v does. This one is tried, in two places.
+  for (const [a, b] of [
+    [3, 5],
+    [-2, 7],
+  ] as const) {
+    const u = ways.map((way) => ((way * a + 1) % 7) - 3);
+    const v = ways.map((way) => ((way * b + 2) % 7) - 3);
+    const wanted = dot(
+      v,
+      rows.map((row) => dot(row, u)),
+    );
+    const size = Math.max(...rows.flat().map((value) => Math.abs(value)));
+    const found = energy({ rates: u }, { rates: v });
+    if (!(Math.abs(found - wanted) <= 1e-9 * 100 * size)) {
+      throw new Error('The energy has to double when u doubles, and when v does');
+    }
+  }
+  return rows;
+};
+/**
+ * A law for something that flows from high to low, such as heat, written as an energy:
+ * `flows((u, v) => 0.2 * dot(grad(u), grad(v)))`. `u` is what you look for and `v` any small change of it.
+ */
+export const flows = (energy: Energy): Law => law(3, energy);
+/** A law for something that is stretched, in MPa: `pulls((u, v) => …)` with `strain(u)` and `strain(v)`. */
+export const pulls = (energy: Energy): Law => law(6, energy);
 
 export const above = (value: number): Limit => ({ above: value });
 export const below = (value: number): Limit => ({ below: value });

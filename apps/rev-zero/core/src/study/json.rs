@@ -16,7 +16,7 @@ use serde_json::{Map, Value, json};
 
 use super::{
     CAUSES, HOLDS, KINDS, MEASURES, Row, SIDES, Study, StudyBound, StudyCause, StudyFault, StudyHeld, StudyHold,
-    StudyLimit, StudyLoad, StudyMix, StudyOwn, StudyPlace, StudyPortion, StudyUnit, USUAL_ACCURACY, cause_row, checked, hold_row, kind_row,
+    StudyLimit, StudyLoad, StudyMix, StudyOwn, StudyPlace, StudyPortion, StudyUnit, USUAL_ACCURACY, cause_row, checked, hold_row, kind_row, law_size,
 };
 
 /// Raise it when an older app would misread what is written.
@@ -120,7 +120,7 @@ impl Reader<'_> {
 
     fn study(&mut self, value: &Value) -> Option<Study> {
         const FIELDS: &[&str] = &[
-            "study", "name", "of", "kind", "material", "held", "loads", "mixes", "own", "expect", "accuracy", "grid", "seconds",
+            "study", "name", "of", "kind", "material", "law", "held", "loads", "mixes", "own", "expect", "accuracy", "grid", "seconds",
             "pictures",
         ];
         let object = self.object(value, "A study", FIELDS)?;
@@ -137,6 +137,8 @@ impl Reader<'_> {
         let mut optional = |key: &str| object.get(key).and_then(|value| self.number(value, &format!("“{key}”")));
         let (accuracy, grid, seconds) = (optional("accuracy"), optional("grid"), optional("seconds"));
 
+        let law = self.list(object, "law").iter();
+        let law = law.filter_map(|row| self.amount(Some(row), "“law”")).flatten().collect();
         let held = self.list(object, "held").iter().enumerate();
         let held = held.filter_map(|(index, value)| self.held(value, &format!("held {}", index + 1))).collect();
         let loads = self.named(object, "loads").into_iter();
@@ -150,7 +152,7 @@ impl Reader<'_> {
         let pictures = self.list(object, "pictures").iter();
         let pictures = pictures.filter_map(|value| self.text(value, "Each of “pictures”")).collect();
         let accuracy = accuracy.unwrap_or(USUAL_ACCURACY);
-        Some(Study { name: name?, of, kind: kind?, material, held, loads, mixes, own, expect, accuracy, grid, seconds, pictures })
+        Some(Study { name: name?, of, kind: kind?, material, law, held, loads, mixes, own, expect, accuracy, grid, seconds, pictures })
     }
 
     fn held(&mut self, value: &Value, place: &str) -> Option<StudyHeld> {
@@ -272,7 +274,7 @@ fn act(key: &str, word: &str, on: &StudyPlace, values: &[f64]) -> Value {
 
 fn written(study: &Study) -> Value {
     // Every field is named, so that a new one cannot be forgotten here.
-    let Study { name, of, kind, material, held, loads, mixes, own, expect, accuracy, grid, seconds, pictures } = study;
+    let Study { name, of, kind, material, law, held, loads, mixes, own, expect, accuracy, grid, seconds, pictures } = study;
     let mut out = Map::new();
     out.insert("study".into(), VERSION.into());
     out.insert("name".into(), name.as_str().into());
@@ -280,6 +282,8 @@ fn written(study: &Study) -> Value {
     put("of", of.as_deref().map(Value::from));
     put("kind", Some(kind_row(*kind).word.into()));
     put("material", material.as_deref().map(Value::from));
+    let rows = law.chunks(law_size(*kind).max(1)).map(|row| row.iter().copied().map(number).collect::<Value>());
+    put("law", (!law.is_empty()).then(|| rows.collect()));
     let all: Vec<Value> = held.iter().map(|it| act("how", hold_row(it.how).word, &it.on, &it.amount)).collect();
     put("held", (!all.is_empty()).then(|| all.into()));
     let all = loads.iter().map(|it| (it.name.clone(), act("what", cause_row(it.what).word, &it.on, &it.amount)));
@@ -370,6 +374,10 @@ pub fn study_schema(all: bool) -> String {
                 about(kinds.iter().map(|row| format!("{}: {}", row.word, row.about)).collect()),
             ),
             "material": { "type": "string", "description": "An id of the materials table. Left out: what the part is made of" },
+            "law": {
+                "type": "array", "items": { "type": "array", "items": { "type": "number" } },
+                "description": "What the material does in place of the table: 3 rows of 3 numbers that turn a slope into what flows, or 6 of 6 that turn a strain (xx, yy, zz, yz, zx, xy) into MPa. Leave it out",
+            },
             "held": {
                 "type": "array",
                 "items": {

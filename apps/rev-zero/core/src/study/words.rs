@@ -31,6 +31,8 @@ pub enum StudyKind {
     Printing,
     /// Balance, floating and tipping.
     Balance,
+    /// An equation of the project's own, for one number at every place.
+    Equation,
 }
 
 /// A kind, and what may stand in a study of it.
@@ -62,6 +64,8 @@ pub enum StudyHold {
     Voltage,
     /// Fluid can leave or enter, at no pressure.
     Open,
+    /// The number of an equation of one's own is kept at this.
+    Value,
 }
 
 /// What pulls, warms or pushes.
@@ -75,6 +79,8 @@ pub enum StudyCause {
     Warmth,
     Amperes,
     Stream,
+    /// What an equation of one's own gets here.
+    Source,
 }
 
 /// How many numbers something takes, and what they are.
@@ -102,6 +108,7 @@ pub(crate) const HOLDS: &[Row<StudyHold>] = &[
     row(StudyHold::Film, "film", &["°C", "W/(m²·K)"], "air or water of this temperature passes it and takes away this much heat"),
     row(StudyHold::Voltage, "voltage", &["V"], "is kept at this voltage"),
     row(StudyHold::Open, "open", &[], "fluid can leave or enter here"),
+    row(StudyHold::Value, "value", &["×"], "the number of your equation is kept at this"),
 ];
 
 pub(crate) const CAUSES: &[Row<StudyCause>] = &[
@@ -118,6 +125,7 @@ pub(crate) const CAUSES: &[Row<StudyCause>] = &[
     row(StudyCause::Warmth, "warmth", &["W"], "heat that goes in here"),
     row(StudyCause::Amperes, "current", &["A"], "current that goes in here"),
     towards(StudyCause::Stream, "stream", &["m/s", "m/s", "m/s"], "fluid that comes in here, or at the part from far away"),
+    row(StudyCause::Source, "source", &["×"], "how much of what your equation moves goes in here"),
 ];
 
 /// Something a study can put a limit on.
@@ -247,6 +255,8 @@ pub(crate) const MEASURES: &[Measure] = &[
     measure("flux", StudyUnit::Tesla, "the strongest magnetic field"),
     measure("warp", StudyUnit::Millimetre, "how far it bends when it cools"),
     measure("tips_at", StudyUnit::Degree, "the slope at which it falls over"),
+    measure("highest", StudyUnit::Times, "the highest number of your equation"),
+    measure("lowest", StudyUnit::Times, "the lowest number of your equation"),
 ];
 
 const SOLID: &[StudyHold] = &[StudyHold::Fixed, StudyHold::Slides];
@@ -335,6 +345,15 @@ pub(crate) const KINDS: &[KindRow] = &[
     ),
     kind(StudyKind::Printing, "printing", false, &[], &[], &["warp"], "the warping that printing leaves"),
     kind(StudyKind::Balance, "balance", false, &[], &[], &["tips_at", "mass"], "balance, floating and tipping"),
+    kind(
+        StudyKind::Equation,
+        "equation",
+        true,
+        &[StudyHold::Value],
+        &[StudyCause::Source],
+        &["highest", "lowest"],
+        "an equation of your own, for something that flows from high to low; it needs “law”",
+    ),
 ];
 
 pub(crate) fn kind_row(kind: StudyKind) -> &'static KindRow {
@@ -399,7 +418,7 @@ const _: () = {
     }
     assert!(StudyUnit::Tesla as usize + 1 == StudyUnit::ALL.len());
     // A name that is one more than the last row would read past the table.
-    assert!(StudyKind::Balance as usize + 1 == KINDS.len());
-    assert!(StudyHold::Open as usize + 1 == HOLDS.len());
-    assert!(StudyCause::Stream as usize + 1 == CAUSES.len());
+    assert!(StudyKind::Equation as usize + 1 == KINDS.len());
+    assert!(StudyHold::Value as usize + 1 == HOLDS.len());
+    assert!(StudyCause::Source as usize + 1 == CAUSES.len());
 };

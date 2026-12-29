@@ -39,7 +39,8 @@ pub struct StudyPart {
     pub rest: StudyName,
 }
 
-/// A material, as one kind of study sees it.
+/// A material, as one kind of study sees it. For a law of the study's own `size` is its first number, and `ratios` are all
+/// of them divided by that.
 #[derive(Clone, Debug, PartialEq)]
 pub struct StudyStuff {
     /// What the whole matrix grows with: stiffness in MPa, or what it conducts.
@@ -227,8 +228,8 @@ fn sized(load: &StudyLoad) -> (f64, Vec<f64>) {
 /// [`super::study_problems`] finds nothing wrong with.
 pub fn study_plan(study: &Study, part: &StudyPart) -> StudyPlan {
     // Every field is named, so that a new one cannot be forgotten here. Whatever a solver sees is in a name below.
-    // The material and the grid are in `part`, as they turned out.
-    let Study { name, of, kind, material: _, held, loads, mixes, own, expect, accuracy, grid: _, seconds, pictures } = study;
+    // The material, a law of the study's own and the grid are in `part`, as they turned out.
+    let Study { name, of, kind, material: _, law: _, held, loads, mixes, own, expect, accuracy, grid: _, seconds, pictures } = study;
     let StudyPart { shape, grid, stuff, places, judged_by, scripts, rest } = part;
     let row = kind_row(*kind);
     let has_film = held.iter().any(|held| held.how == StudyHold::Film);

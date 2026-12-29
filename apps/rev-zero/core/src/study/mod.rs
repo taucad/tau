@@ -7,6 +7,7 @@
 
 mod json;
 mod keep;
+mod law;
 mod layer;
 mod names;
 mod outcome;
@@ -17,6 +18,7 @@ use std::fmt;
 
 pub use json::{study_from_json, study_schema, study_to_json};
 pub use keep::*;
+pub use law::*;
 pub use layer::{study_from_usd, study_to_usd};
 pub use outcome::*;
 pub use script::*;
@@ -39,6 +41,10 @@ pub struct Study {
     pub kind: StudyKind,
     /// An id of the materials table, to try the part in another material. `None` is what the part is made of.
     pub material: Option<String>,
+    /// What the material does, in place of what the table says: the rows of a matrix after each other. It turns a slope
+    /// into what flows (3 by 3, in the unit of the kind), or a strain into a stress (6 by 6, in MPa; xx, yy, zz, yz, zx,
+    /// xy, and the last three count both ways). Empty for what the table says.
+    pub law: Vec<f64>,
     pub held: Vec<StudyHeld>,
     pub loads: Vec<StudyLoad>,
     /// Which loads act together. Without any, all of them do.
@@ -187,6 +193,9 @@ pub fn study_problems(study: &Study) -> Vec<String> {
     });
     for (what, value) in [("grid", study.grid), ("seconds", study.seconds)] {
         check(value.is_none_or(|value| value.is_finite() && value > 0.0), &|| format!("“{what}” has to be more than 0."));
+    }
+    if let Err(problem) = checked_law(study.kind, &study.law) {
+        check(false, &|| problem.clone());
     }
     for (index, held) in study.held.iter().enumerate() {
         let row = hold_row(held.how);

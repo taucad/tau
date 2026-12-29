@@ -306,11 +306,22 @@ fn seal(versions: &Versions, cloud: &Path, times: u32) -> Result<(), Failure> {
         let content = write_seal(&seal, "Device <a@example.com>", time).map_err(|_| "Not written")?;
         versions.seal(DEVICE, &content)?;
         assert!(versions.unsealed(DEVICE)?.is_none());
-        let sending = versions.send_seal(DEVICE)?.ok_or("Nothing to send")?;
-        let answer = git(cloud, &["receive-pack", "--stateless-rpc", "."], &sending.body)?;
+        let mut sending = versions.send_seal(DEVICE)?.ok_or("Nothing to send")?;
+        let mut answer = git(cloud, &["receive-pack", "--stateless-rpc", "."], &sending.body)?;
+        let branches = git(cloud, &["upload-pack", "--stateless-rpc", "--advertise-refs", "."], &[])?;
+        // The one before was taken and this device does not know it.
+        if time % 3 == 2 {
+            assert!(matches!(read_sent(&answer)?, SendAnswer::Refused { .. }));
+            assert!(versions.seal_found(DEVICE, &branches)?);
+            sending = versions.send_seal(DEVICE)?.ok_or("Nothing to send")?;
+            answer = git(cloud, &["receive-pack", "--stateless-rpc", "."], &sending.body)?;
+        }
         assert_eq!(read_sent(&answer)?, SendAnswer::Done);
-        versions.seal_sent(DEVICE, &sending.version)?;
-        assert!(versions.send_seal(DEVICE)?.is_none());
+        // Every third answer is lost on its way, and another version is sealed before the device asks again.
+        if time % 3 != 1 {
+            versions.seal_sent(DEVICE, &sending.version)?;
+            assert!(versions.send_seal(DEVICE)?.is_none());
+        }
         // One more version, for the next seal. It changes nothing.
         if time + 1 < times {
             let next = versions.prepare(&author, 100, Some("nothing".into()))?.ok_or("No version")?;
@@ -405,7 +416,7 @@ fn round(place: &Path, seed: u64, counts: &mut Counts) -> Result<(), Failure> {
             return Err(format!("seed {seed}: {} = {} is gone, and {:?} is shown", edit.cell, edit.value, shown.get(&edit.cell)).into());
         }
     }
-    seal(&devices[luck.below(3)].versions, &cloud, 2)?;
+    seal(&devices[luck.below(3)].versions, &cloud, 4)?;
     let offered = answer(&mut devices, &cloud, &mut luck, counts)?;
     for edit in edits.iter().filter(|edit| !edit.is_replaced && shown.get(&edit.cell) != Some(&edit.value)) {
         if !offered.contains(&edit.value) {

@@ -1296,7 +1296,7 @@ enum Demo {
             guard let document = app.document else { continue }
             let build = document.scene?.build
             if let scene = document.scene, let picture = await app.renderer?.closeUp(of: scene, from: .corner, size: 768) {
-                try picture.data.write(to: .documentsDirectory.appending(path: "sample-\(example.id).jpg"))
+                try picture.write(to: .documentsDirectory.appending(path: "sample-\(example.id).jpg"))
                 // What the page of examples shows, to be put in the example's folder when it has changed.
                 try await app.renderer?.thumbnail(of: scene, size: 512)?.write(to: .documentsDirectory.appending(path: "sample-\(example.id).png"))
             }

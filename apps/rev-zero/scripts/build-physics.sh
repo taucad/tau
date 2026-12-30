@@ -2,7 +2,7 @@
 # Prepares what core/physics compiles against: MuJoCo as static libraries, without its windows, drawing and plugins.
 # It takes a few minutes the first time and is then kept in core/physics/native.
 #
-# Usage: scripts/build-physics.sh <linux|device|simulator>
+# Usage: scripts/build-physics.sh <linux|device|simulator|mac>
 set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/../core/physics"
@@ -15,14 +15,16 @@ out="$work/$target"
 apple=()
 case "$target" in
   linux) ;;
+  mac) sdk=macosx ;;
   device) sdk=iphoneos ;;
   simulator) sdk=iphonesimulator ;;
-  *) echo "usage: $0 <linux|device|simulator>" >&2; exit 2 ;;
+  *) echo "usage: $0 <linux|device|simulator|mac>" >&2; exit 2 ;;
 esac
 if [[ "$target" != linux ]]; then
   # A bundle would need a place to be installed to, which Qhull's own tools do not name.
-  apple=(-DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT="$sdk" -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=26.0
+  apple=(-DCMAKE_OSX_SYSROOT="$sdk" -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=26.0
     -DCMAKE_MACOSX_BUNDLE=OFF -DMUJOCO_ENABLE_AVX=OFF -DMUJOCO_ENABLE_AVX_INTRINSICS=OFF)
+  [[ "$target" == mac ]] || apple+=(-DCMAKE_SYSTEM_NAME=iOS)
 fi
 [[ -d "$out/lib" ]] && exit 0
 mkdir -p "$work"

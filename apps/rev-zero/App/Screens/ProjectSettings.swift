@@ -57,6 +57,8 @@ struct ProjectSettings: View {
                 .closes { dismiss() }
             }
         }
+        // For the pages that open from it, too.
+        .environment(\.isCard, ThisDevice.isMac)
         .task(id: Reading(isWanted: tab == .usage, isSignedIn: app.account.isSignedIn)) {
             if tab == .usage { await reader.read(of: id, in: app) }
         }

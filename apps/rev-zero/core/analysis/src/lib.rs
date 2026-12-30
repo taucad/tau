@@ -70,3 +70,15 @@ pub enum Refusal {
     #[error("the runner failed: {0}")]
     Runner(String),
 }
+
+// How a part is best made.
+pub mod balance;
+mod bars;
+pub mod fits;
+mod lighter;
+pub mod lighter_rules;
+pub mod printed;
+mod printed_rules;
+
+pub use bars::{Bar, Bars, Laid, bars};
+pub use lighter::{Light, Lighter, lighter};

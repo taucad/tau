@@ -441,6 +441,11 @@ said() {
         grep -Fxq "checks: $line" "$log" || { echo "checks: not said: $line"; return 1; }
       done
       ;;
+    # Nothing made up: the app's own tests of each part, run by themselves.
+    checks-real)
+      grep '^checks: ' "$log" || true
+      grep -Eq '^checks: 18 of 20 checks pass' "$log"
+      ;;
     checks-held) grep -Fxq 'hold: Weighs at most 1 kg, menu shown: true' "$log" ;;
     checks-ran)
       grep '^checks: ' "$log" || true
@@ -629,7 +634,7 @@ if wants phone; then views light preview-list preview-landed tapped list-tapped 
 if wants dark; then views dark analysis analysis-cut analysis-heat analysis-results analysis-live; fi
 if wants dark; then views dark preview-list preview-landed list-tapped turning; fi
 # Every check of a model, and the signs in its list of parts.
-if wants phone; then views light checks checks-part checks-test checks-held checks-parts checks-ran checks-shown checks-shared checks-none; fi
+if wants phone; then views light checks checks-real checks-part checks-test checks-held checks-parts checks-ran checks-shown checks-shared checks-none; fi
 if wants dark; then views dark checks checks-test checks-held checks-parts; fi
 # The steps of a model and its ideas.
 if wants phone; then views light history history-look history-picture history-ideas ideas-at-work compare compare-two compare-kept variants-at-work variants-made variants-chosen things things-open things-turning real-things real-things-page; fi

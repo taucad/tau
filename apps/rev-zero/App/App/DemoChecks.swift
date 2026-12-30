@@ -4,18 +4,20 @@ import UIKit
 
 /// The checks of an assembly for CI to photograph: `--demo checks`, `checks-part`, `checks-test`, `checks-held`, `checks-parts`,
 /// `checks-ran`, `checks-shown`, `checks-shared` and `checks-none`. The results are made up. Which of them stand, what is due
-/// and what is complete is worked out by the core as for real ones.
+/// and what is complete is worked out by the core as for real ones. In `checks-real` nothing is made up.
 enum DemoChecks {
     static func run(_ view: String, in app: AppModel) async throws {
+        if view == "checks-real" { return try await runReal(in: app) }
         let hasField = view == "checks-shown" || view == "checks-shared"
+        // Before a model is there, or the page follows the app's own tests.
+        let source = try MadeUpChecks(isBracket: hasField, isEmpty: view == "checks-none")
+        ChecksDesk.makeSource = { _ in source }
         if hasField {
             try await app.create(named: CheckedExample.bracket.name)
             _ = await app.document?.write(["main.scad": CheckedExample.bracket.source], start: "main.scad")?.value
         } else if let example = Example.with(id: "heat-exchanger") { try await app.open(example) }
         guard let document = app.document else { throw AppError.noExample }
         await document.settled()
-        let source = try MadeUpChecks(isBracket: hasField, isEmpty: view == "checks-none")
-        ChecksDesk.makeSource = { _ in source }
         let desk = document.checks
         // The screen is there already, so it is not told that there is something to follow now.
         Task { await desk.follow() }
@@ -63,6 +65,21 @@ enum DemoChecks {
         }
         try await Task.sleep(for: .seconds(2))
         print("demo ready: \(view)") // lint: allow read by CI
+    }
+
+    /// The app's own tests of the parts, which run by themselves.
+    private static func runReal(in app: AppModel) async throws {
+        guard let example = Example.with(id: "heat-exchanger") else { throw AppError.noExample }
+        try await app.open(example)
+        guard let document = app.document else { throw AppError.noExample }
+        await document.settled()
+        let desk = document.checks
+        Task { await desk.follow() }
+        try await DemoTrial.until { desk.isCurrent && desk.answer?.list.count.notRun == 0 && desk.answer?.running.isEmpty == true }
+        say("\(desk.said.words). \(desk.answer?.list.count.openWords ?? "Nothing is open")")
+        desk.open()
+        try await Task.sleep(for: .seconds(2))
+        print("demo ready: checks-real") // lint: allow read by CI
     }
 
     /// Runs what is due and nothing else. Then a part changes, and only what reads it is due again.

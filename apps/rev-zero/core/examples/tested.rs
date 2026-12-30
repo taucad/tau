@@ -115,6 +115,12 @@ fn main() -> Result<(), Error> {
         }
         assert!(bench.work(&drawn)?.is_empty(), "something runs twice");
 
+        // Copies of a part stand in one group, and there no two tests may read the same.
+        let mut titles: Vec<&str> = list.parts.iter().flat_map(|part| &part.tests).filter(|one| one.test.id.starts_with("clear/")).map(|one| one.test.title.as_str()).filter(|title| !title.starts_with("It ")).collect();
+        println!("  copies: {:?}", titles.iter().take(3).collect::<Vec<_>>());
+        titles.sort_unstable();
+        assert!(titles.windows(2).all(|two| two[0] != two[1]), "two copies cannot be told apart");
+
         // Designed for another way of making it, only the question about that way is new.
         for (design, rule) in [(Design::Resin, "resin/"), (Design::Machining, "cut/")] {
             bench.design = design;

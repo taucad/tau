@@ -216,6 +216,17 @@ pub(super) fn rule_name(rule: &str, part: &Whole<'_>, pairs: &[Pair<'_, '_>]) ->
     Some(namer.done().to_vec())
 }
 
+/// The shortest end of a part's name that none of its copies has. `None` when it has no copies.
+fn told_apart<'a>(wholes: &[Whole<'a>], at: usize) -> Option<&'a str> {
+    let name = wholes[at].name?;
+    let copies: Vec<&str> = wholes.iter().filter(|one| one.shape == wholes[at].shape).filter_map(|one| one.name).filter(|one| *one != name).collect();
+    if copies.is_empty() {
+        return None;
+    }
+    let ends = name.rmatch_indices('/').map(|(slash, _)| &name[slash + 1..]).filter(|end| !end.is_empty());
+    Some(ends.into_iter().find(|end| !copies.iter().any(|copy| copy.strip_suffix(*end).is_some_and(|rest| rest.is_empty() || rest.ends_with('/')))).unwrap_or(name))
+}
+
 /// For each part, the places of those that can clash with it.
 pub(super) fn neighbours(wholes: &[Whole<'_>]) -> Vec<Vec<usize>> {
     let mut order: Vec<usize> = (0..wholes.len()).collect();
@@ -301,7 +312,9 @@ pub fn needed_tests(pieces: &[TestPiece], is_assembly: bool, design: Design, stu
             Design::SheetMetal => rule(FLAT, leader, "It can be cut from one flat sheet", None),
         }
         if !pairs.is_empty() {
-            rule(CLEAR, part.name, "It is not inside another part", named(CLEAR));
+            // Copies stand in one group, so each says which one it is.
+            let title = told_apart(&wholes, at).map_or("It is not inside another part".to_owned(), |name| format!("{name} is not inside another part"));
+            rule(CLEAR, part.name, &title, named(CLEAR));
         }
     }
     for AskedStudy { file, study, reads } in studies {

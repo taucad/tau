@@ -40,6 +40,11 @@ if [[ "$action" == archive ]]; then
     -clonedSourcePackagesDirPath build/packages \
     COMPILATION_CACHE_ENABLE_CACHING=YES COMPILATION_CACHE_CAS_PATH="$PWD/build/compiled"
   entitle
+  # Apple refuses an app that holds the raw property list of another one, and says so only after an upload.
+  if raw="$(grep -rlF '$(PRODUCT_' --include=Info.plist "$bundle")"; then
+    echo "::error::A property list went into the app as it is in the project: $raw"
+    exit 1
+  fi
   # Seen in every pull request, so that a fault here is not first met by an upload.
   codesign --display --entitlements - "$bundle" | grep "$needed" > /dev/null
   exit 0

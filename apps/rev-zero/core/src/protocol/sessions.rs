@@ -324,3 +324,38 @@ pub fn work_told(kind: PassedKind, is_sent: bool, is_main: bool, was_started: bo
 pub fn stands_alone(before: Option<bool>, after: Option<bool>) -> bool {
     before != Some(true) && after != Some(true)
 }
+
+/// Whether a project calls the agents beside the assistant threads, and not sessions. `chosen`: whether the team that the
+/// person chose is made of threads. `None` is Auto, which takes another team for each request, so the word stays the same
+/// once a project has a thread.
+pub fn says_threads(chosen: Option<bool>, has_threads: bool) -> bool {
+    chosen.unwrap_or(has_threads)
+}
+
+/// What a project is doing now, for every place that shows it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Enum))]
+pub enum Doing {
+    Nothing,
+    /// The assistant itself is done, and those it started go on.
+    OthersWork,
+    /// The model on the device is being read in.
+    GetsReady,
+    /// What the assistant says that it does.
+    AsTold,
+}
+
+/// `is_at_work`: somebody of the project is. `is_answering`: the assistant itself is. `is_open`: the project is, so those
+/// that go on are in sight. `is_loading`: the model on the device is not ready. `is_told`: the assistant has said what it
+/// does.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn doing(is_at_work: bool, is_answering: bool, is_open: bool, is_loading: bool, is_told: bool) -> Doing {
+    match (is_at_work, is_answering) {
+        (false, _) => Doing::Nothing,
+        (true, false) if is_open => Doing::Nothing,
+        (true, false) => Doing::OthersWork,
+        (true, true) if is_loading => Doing::GetsReady,
+        (true, true) if is_told => Doing::AsTold,
+        (true, true) => Doing::Nothing,
+    }
+}

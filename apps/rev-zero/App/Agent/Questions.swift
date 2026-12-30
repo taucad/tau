@@ -102,15 +102,7 @@ nonisolated extension ChatEntry {
     /// A question as other models read it, with what became of it.
     var questionInWords: String {
         guard let question else { return text }
-        let offered = choices.map { "\n(Offered: \($0.map(\.title).joined(separator: "; ")).)" } ?? ""
-        let end = switch question.state.phase {
-        case .open: question.isWithPerson ? "The person has not answered yet." : "“\(question.agent ?? "Somebody else")” has it and has not answered yet."
-        case .byPerson: "The person answered: \(question.answer ?? "")"
-        case .forPerson: "Answered with the person's words: \(question.answer ?? "")"
-        case .byAgent: "“\(question.agent ?? "Somebody else")” answered: \(question.answer ?? "")"
-        case .withdrawn: "It went on without an answer."
-        }
-        return "\(text)\(offered)\n(\(end))"
+        return RevZeroCore.questionInWords(text: text, choices: choices?.map(\.title) ?? [], state: question.state, answer: question.answer, agent: question.agent)
     }
 }
 
@@ -126,6 +118,6 @@ extension Team {
 
     /// To whom the person can give a question to decide. `nil` stands for the main conversation.
     func deciders(for member: TeamMember) -> [TeamMember] {
-        sessions(of: member.starter).filter { $0.role == .thread && $0 !== member && state(of: $0) != .resolved && $0.halt == nil }
+        sessions(of: member.starter).filter { mayDecide(isThread: $0.role == .thread, isAsker: $0 === member, state: state(of: $0), isHalted: $0.halt != nil) }
     }
 }

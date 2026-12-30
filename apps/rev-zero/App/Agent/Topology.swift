@@ -195,7 +195,7 @@ nonisolated enum TeamTool: String, CaseIterable, Sendable {
 
     /// What it did, in the person's words. `nil` for what shows elsewhere: the tasks, a question, and the waiting. `other` is
     /// what the session is called that it is about. Every tool has its words here, or the app does not build.
-    func words(for input: JSONValue?, as word: TeamWord, about other: String?, failed: Bool = false) -> String? {
+    func words(for input: JSONValue?, as word: TeamWords, about other: String?, failed: Bool = false) -> String? {
         let name = other.map { "“\($0)”" } ?? "a \(word.one)"
         let title = input?["title"]?.string ?? ""
         return switch self {
@@ -279,7 +279,7 @@ nonisolated enum TeamTool: String, CaseIterable, Sendable {
         case .messageAgent: 
             return object(["agent": agent, "text": ["type": "string", "description": "Your own words. Leave out when a message you forward says it all."], "forward": forward], ["agent"])
         case .listAgents:
-            let states = ThreadState.allCases.map { JSONValue.string($0.name) }
+            let states = threadStates().map { JSONValue.string($0.name) }
             return object(["state": ["type": "string", "enum": .array(states), "description": "Only those in this state. Leave out for all."]], [])
         case .readAgent:
             return object([

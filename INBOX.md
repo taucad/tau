@@ -1,6 +1,6 @@
 # Flake inbox
 
-Rendered by `.github/workflows/flake-ledger.yml` from `ledger.json` and the `quarantine.json` files on `main`, 2026-12-30T22:58:44.909Z. Do not edit: the next run rewrites it.
+Rendered by `.github/workflows/flake-ledger.yml` from `ledger.json` and the `quarantine.json` files on `main`, 2026-12-30T23:17:09.952Z. Do not edit: the next run rewrites it.
 
 ## Quarantined (18 of 20)
 
@@ -33,6 +33,7 @@ Rendered by `.github/workflows/flake-ledger.yml` from `ledger.json` and the `qua
 | `revisions › src/object-store/object-store.integrity.test.ts > a pack whose index is whole but whose bytes are not (W2 PR review) > heals a pack refused for a bad index when the same pack arrives agai…` | in the never-quarantine set (data integrity): it keeps gating (testing policy § 16.4) | none yet |
 | `desktop-services-host › src/services-host.terminal.conformance.test.ts > desktop terminal conformance > T04: Ctrl-Z stops the foreground job and fg resumes it (job control)` | in the never-quarantine set (formal model): it keeps gating (testing policy § 16.4) | none yet |
 | `ui › app/components/select-alignment.browser.test.tsx > should align the shipping Who can open the link select at 320 px in dark` | the workspace holds 20 entries, the most it may: the quarantine debt is full | none yet |
+| `revisions › src/revision-effects.memos.test.ts > a head the store could not answer for (X2 O2, fix round 1) > should ask again for a head whose listing failed` | the workspace holds 20 entries, the most it may: the quarantine debt is full | none yet |
 | `viewer › src/graphics/svg/svg-viewer.test.tsx > SvgViewer electrical document (I4) > renders the picture and leaves the document absent for a 20 MiB block, with one warning` | the workspace holds 20 entries, the most it may: the quarantine debt is full | none yet |
 
 ## Broken, not flaky
@@ -73,10 +74,10 @@ A test whose first attempt failed in its last 20 executions running fails; the r
 | `desktop-e2e › src/two-client.spec.ts > backup by default and one library > should keep an opted-out project on this device across a reload` | 65 | 2026-12-09 | 2026-12-16 (overdue) |
 | `desktop-e2e › src/two-client.spec.ts > a project on the browser client > should open a system skill link as read-only on desktop` | 63 | 2026-12-09 | 2026-12-16 (overdue) |
 | `ui-e2e › src/mobile-shell.spec.ts > gives the sheet grabber a 44px target that covers no header control nor the viewer bar at 390×844` | 85 | 2026-12-11 | 2026-12-18 (overdue) |
-| `desktop-e2e › src/two-client-shared-folder.spec.ts > two clients on one shared folder > should converge Make a separate project chosen in one client in the other, with no second hold` | 309 | 2026-12-14 | 2026-12-21 (overdue) |
-| `desktop-e2e › src/two-client-shared-folder.spec.ts > two clients on one shared folder > should hold the copy in both clients when each opens it, and sync it from neither` | 309 | 2026-12-14 | 2026-12-21 (overdue) |
-| `desktop-e2e › src/two-client-shared-folder.spec.ts > two clients on one shared folder > should honour Keep in sync chosen in one client in the other` | 309 | 2026-12-14 | 2026-12-21 (overdue) |
-| `ui-e2e › src/usage-offline.spec.ts > Offline usage contract > should keep the session and the usage payload out of CacheStorage` | 281 | 2026-12-15 | 2026-12-22 (overdue) |
+| `desktop-e2e › src/two-client-shared-folder.spec.ts > two clients on one shared folder > should converge Make a separate project chosen in one client in the other, with no second hold` | 310 | 2026-12-14 | 2026-12-21 (overdue) |
+| `desktop-e2e › src/two-client-shared-folder.spec.ts > two clients on one shared folder > should hold the copy in both clients when each opens it, and sync it from neither` | 310 | 2026-12-14 | 2026-12-21 (overdue) |
+| `desktop-e2e › src/two-client-shared-folder.spec.ts > two clients on one shared folder > should honour Keep in sync chosen in one client in the other` | 310 | 2026-12-14 | 2026-12-21 (overdue) |
+| `ui-e2e › src/usage-offline.spec.ts > Offline usage contract > should keep the session and the usage payload out of CacheStorage` | 282 | 2026-12-15 | 2026-12-22 (overdue) |
 | `ui-e2e › src/remote-host.spec.ts > remote host browser transport > renders through the production runtime host and both relayed WebSocket routes` | 60 | 2026-12-16 | 2026-12-23 (overdue) |
 | `desktop-e2e › src/sync-refusals.spec.ts > a free-tier owner (W8) > should include 1 GB of Tau Cloud, connect, and read the figure on both clients after a reopen` | 40 | 2026-12-20 | 2026-12-27 (overdue) |
 | `desktop-e2e › src/sync-refusals.spec.ts > a free-tier owner (W8) > should refuse a non-LFS push over the allowance on the wire and on the desktop as quota` | 40 | 2026-12-20 | 2026-12-27 (overdue) |
@@ -103,7 +104,7 @@ A test whose first attempt failed in its last 20 executions running fails; the r
 | `viewer › src/graphics/three/transparent-surface-ao.browser.test.tsx > should leave blended surfaces out of ambient occlusion: node-webgl2` | 29 | 2026-12-21 | 2026-12-28 (overdue) |
 | `ui-e2e › src/page-shell-consistency.spec.ts > mobile Preview at 320×720 (HDR-12) > should put a 52px bar with Back to the project over the stage, and the phone shell's bar below it` | 36 | 2026-12-22 | 2026-12-29 (overdue) |
 | `ui-e2e › src/page-shell-consistency.spec.ts > mobile Preview at 390×844 (HDR-12) > should put a 52px bar with Back to the project over the stage, and the phone shell's bar below it` | 36 | 2026-12-22 | 2026-12-29 (overdue) |
-| `viewer › src/parameters/parameter-marks.browser.test.tsx > parameter marks > should show an instant row its marker on hover and on focus, and a rebuilt row always` | 91 | 2026-12-25 | 2027-01-01 |
+| `viewer › src/parameters/parameter-marks.browser.test.tsx > parameter marks > should show an instant row its marker on hover and on focus, and a rebuilt row always` | 92 | 2026-12-25 | 2027-01-01 |
 | `desktop-e2e › src/desktop-arrange-workbench.spec.ts > opens a named view through the desktop utility MCP endpoint and renders its native card` | 30 | 2026-12-25 | 2027-01-01 |
 | `ui-e2e › src/editor-squircle-theme.spec.ts > should apply the shared squircle curve while preserving semantic circles` | 30 | 2026-12-25 | 2027-01-01 |
 | `ui-e2e › src/community-page.spec.ts > Community explorer > should give each card three tab stops: its link, the eye and Remix` | 26 | 2026-12-27 | 2027-01-03 |
@@ -137,8 +138,8 @@ A test whose first attempt failed in its last 20 executions running fails; the r
 | `ui-e2e › src/measure-tool.spec.ts > resolves CAD occurrence minimum through the browser AP242 worker` | 24 | 2026-12-28 | 2027-01-04 |
 | `ui-e2e › src/revision-sync-offline.spec.ts > shows independent GitHub connections and repository approval at desktop and mobile widths` | 25 | 2026-12-28 | 2027-01-04 |
 | `ui-e2e › src/workbench-records.spec.ts > adopts a valid external WebAccess layout edit without a reload` | 24 | 2026-12-28 | 2027-01-04 |
-| `ui-e2e › src/service-worker.test.ts > the web app’s service worker on a built app (PL7) > F3: should store the rest of a batch the server cut in later batches, fetching no stored file again` | 37 | 2026-12-29 | 2027-01-05 |
-| `ui-e2e › src/service-worker.test.ts > the web app’s service worker on a built app (PL7) > should store exactly the generated catalogue, S4 wasm included and no pack, and keep no API or data response …` | 37 | 2026-12-29 | 2027-01-05 |
+| `ui-e2e › src/service-worker.test.ts > the web app’s service worker on a built app (PL7) > F3: should store the rest of a batch the server cut in later batches, fetching no stored file again` | 38 | 2026-12-29 | 2027-01-05 |
+| `ui-e2e › src/service-worker.test.ts > the web app’s service worker on a built app (PL7) > should store exactly the generated catalogue, S4 wasm included and no pack, and keep no API or data response …` | 38 | 2026-12-29 | 2027-01-05 |
 | `ui-e2e › src/filesystem-projection-live.spec.ts > renders distinct held current-turn chunks and qualifies actual delivery without navigation` | 20 | 2026-12-30 | 2027-01-06 |
 | `ui-e2e › src/filesystem-projection-live.spec.ts > replays physical nonwriter replacement in order and rewinds the admitted chat through its real gesture` | 20 | 2026-12-30 | 2027-01-06 |
 | `ui-e2e › src/graphics-backend.spec.ts > Graphics backend regression guard > 0.1-degree webgl keeps nearby rear GLTF edges occluded behind the front slab` | 20 | 2026-12-30 | 2027-01-06 |

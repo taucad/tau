@@ -24,12 +24,33 @@ fn only_a_finished_answer_runs_its_calls() {
     assert!(ended != Ended::Filtered || stopped == Stopped::Refusal);
 }
 
-/// Two calls with an id each are never put together, and a piece never goes on with a call that is not there.
+/// A piece goes on only with a call of its own index, the newest of them, and two calls with an id each are never put
+/// together. A piece without an id always finds the call that it belongs to. For up to four calls; each more repeats the
+/// step.
 #[kani::proof]
+#[kani::unwind(6)]
 fn two_calls_are_never_one() {
-    let (known, differs): (bool, bool) = kani::any();
-    assert!(!(piece_goes_on(known, differs) && (differs || !known)));
-    assert!(piece_goes_on(true, false));
+    let calls: [(u64, Option<u8>); 4] = kani::any();
+    let count: usize = kani::any_where(|count| *count <= 4);
+    let calls = &calls[..count];
+    let (index, id): (u64, Option<u8>) = kani::any();
+    let place = piece_place(calls, index, id);
+    let other: usize = kani::any_where(|other| *other < 4);
+    if let Some(place) = place {
+        assert!(place < count && calls[place].0 == index);
+        assert!(id.is_none() || calls[place].1.is_none() || calls[place].1 == id);
+        assert!(other >= count || other <= place || calls[other].0 != index);
+    } else if other < count && calls[other].0 == index {
+        assert!(id.is_some());
+    }
+}
+
+/// A call is never left out, no more is what the model thought, and an empty text never goes back.
+#[kani::proof]
+fn a_call_always_goes_back() {
+    let (kind, has_words): (BlockKind, bool) = kani::any();
+    let is_kept = block_keeps(kind, has_words).is_some();
+    assert!(is_kept == (kind != BlockKind::Unknown && (kind != BlockKind::Text || has_words)));
 }
 
 /// What the supplier marks as thought is never shown, a tagged thought stays hidden until its end, and what follows the end

@@ -92,6 +92,8 @@ What passed between sessions is now proved to the end (`session_meant`, `work_to
 
 Reading a reply and a question is proved to the end (`wire.rs` and `question.rs`), so `reply.rs` and `asking.rs` are off the list. Proved: an answer that was cut off or taken away stays that, also when "done" follows, so its calls never run (before, the last word counted), a call runs only with a whole input, no call or thought is left out of what goes back to OpenAI, missing credit is always named, a question of an unknown kind goes to the person, and an agent never answers for them without words of theirs. Assumed, not proved: that `serde_json` reads JSON as it is, and that Unicode's small letters are right.
 
+So are writing a request and naming what a model holds: `wire.rs` and `names.rs` are off the list. Proved: each supplier gets the limit of an answer under a name of its own form, only Google is asked to mark its thoughts, and the places of copies are counted from three on. The spelling of each form's members is read from the supplier's documents and not proved.
+
 ## D429: What sessions know and say of each other is decided in the core
 
 `protocol/roster.rs` has four rules that were spread over the views' own files, and each is proved for every input it can have.

@@ -113,3 +113,17 @@ fn missing_credit_is_always_named() {
     assert!((told == GatewayTold::Reason) == (status != 402 && has_reason));
     assert!(told != GatewayTold::TooMany || status == 429);
 }
+
+/// Each supplier gets the limit under a name of its own form, and is never asked for marks in a form that has none.
+#[kani::proof]
+fn a_request_is_in_one_form() {
+    let supplier: Supplier = kani::any();
+    let (wire, limit) = (wire_for(supplier), limit_name(supplier));
+    let fits = match wire {
+        Wire::Messages => limit == LimitName::Plain,
+        Wire::Responses => limit == LimitName::Output,
+        Wire::Completions => limit != LimitName::Output,
+    };
+    assert!(fits);
+    assert!(!is_asked_to_mark(supplier) || wire == Wire::Completions);
+}

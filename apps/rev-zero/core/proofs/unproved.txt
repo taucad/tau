@@ -37,7 +37,6 @@ memo.rs
 mesh.rs
 modules.rs
 morph.rs
-names.rs
 openrscad.rs
 outline.rs
 parts.rs
@@ -92,7 +91,6 @@ usd/stuff.rs
 usd/tendons.rs
 version.rs
 weigh.rs
-wire.rs
 world/mass.rs
 world/mjcf.rs
 world/mod.rs

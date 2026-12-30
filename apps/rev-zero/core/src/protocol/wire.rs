@@ -192,3 +192,52 @@ pub fn gateway_told(status: u16, has_reason: bool) -> GatewayTold {
         _ => GatewayTold::Number,
     }
 }
+
+/// The suppliers that Tau passes a request on to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
+pub enum Supplier {
+    Anthropic,
+    OpenAi,
+    Xai,
+    Google,
+    Together,
+    Moonshot,
+    Cerebras,
+    Morph,
+}
+
+/// The form that a supplier's models take a request in.
+pub fn wire_for(supplier: Supplier) -> Wire {
+    match supplier {
+        Supplier::Anthropic => Wire::Messages,
+        Supplier::OpenAi | Supplier::Xai => Wire::Responses,
+        Supplier::Google | Supplier::Together | Supplier::Moonshot | Supplier::Cerebras | Supplier::Morph => Wire::Completions,
+    }
+}
+
+/// The names that the limit of an answer goes by.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LimitName {
+    /// `max_tokens`.
+    Plain,
+    /// `max_output_tokens`.
+    Output,
+    /// `max_completion_tokens`.
+    Completion,
+}
+
+/// The one name that a supplier knows the limit by.
+pub fn limit_name(supplier: Supplier) -> LimitName {
+    match supplier {
+        Supplier::Anthropic | Supplier::Together | Supplier::Moonshot => LimitName::Plain,
+        Supplier::OpenAi | Supplier::Xai => LimitName::Output,
+        Supplier::Google | Supplier::Cerebras | Supplier::Morph => LimitName::Completion,
+    }
+}
+
+/// Whether a supplier has to be asked to send what its model thinks, and to mark it. Without the marks it would be shown as
+/// a part of the answer.
+pub fn is_asked_to_mark(supplier: Supplier) -> bool {
+    supplier == Supplier::Google
+}

@@ -47,3 +47,21 @@ fn a_numbered_item_keeps_its_number() {
     let (numbered, dots): (bool, usize) = kani::any();
     assert!((item_sign(numbered, dots) == ItemSign::Number) == numbered);
 }
+
+/// Four letters, each more repeats the step: an address never ends with the mark of a sentence or a bracket that was opened
+/// before it, and it goes on for as long as it can.
+#[kani::proof]
+#[kani::unwind(6)]
+fn an_address_ends_before_the_sentence_does() {
+    let letters: [u8; 4] = kani::any();
+    let count: usize = kani::any();
+    kani::assume(count <= 4);
+    let letters = &letters[..count];
+    let end = address_length(letters);
+    assert!(end <= count);
+    let is_mark = |letter: u8| matches!(letter, b'?' | b'!' | b'.' | b',' | b':' | b'*' | b'_' | b'~' | b'\'' | b'"' | b';');
+    assert!(end == 0 || !is_mark(letters[end - 1]));
+    for place in end..count {
+        assert!(is_mark(letters[place]) || letters[place] == b')');
+    }
+}

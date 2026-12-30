@@ -55,3 +55,24 @@ pub fn open_sign(signs: usize, is_last: bool, is_code: bool) -> OpenSign {
         _ => OpenSign::Leave,
     }
 }
+
+/// How long an address is that stands in words without a sign of its own. `letters` go up to the next space or `<`. A mark that
+/// ends the sentence is no part of it, and neither is a bracket that was opened before it.
+pub fn address_length(letters: &[u8]) -> usize {
+    let mut end = letters.len();
+    while end > 0 {
+        let is_part = match letters[end - 1] {
+            b'?' | b'!' | b'.' | b',' | b':' | b'*' | b'_' | b'~' | b'\'' | b'"' | b';' => false,
+            b')' => {
+                let count = |sign: u8| letters[..end].iter().filter(|letter| **letter == sign).count();
+                count(b')') <= count(b'(')
+            }
+            _ => true,
+        };
+        if is_part {
+            break;
+        }
+        end -= 1;
+    }
+    end
+}

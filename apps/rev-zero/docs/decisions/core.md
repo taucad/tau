@@ -140,6 +140,6 @@ The words around a message that is passed on, or that comes while an agent works
 
 `said_bubbles` in `bubbles.rs` splits an answer into bubbles with headings, lists, tables, quotes and code, with the crate `pulldown-cmark`. Foundation did it before, and no other platform has Foundation. The app only turns the core's words into the system's. The same file says an answer aloud, finds the words for a small card, and hides what is only half there while an answer is being given.
 
-`protocol/bubbles.rs` is proved: only lines across at the edges of a bubble are left out (four blocks, each more repeats the step), a heading in a list or a quote begins no bubble, a numbered item keeps its number, and no sign for bold words or code waits for its partner. Not proved: that the crate reads Markdown as it is meant.
+`protocol/bubbles.rs` is proved: only lines across at the edges of a bubble are left out (four blocks, each more repeats the step), a heading in a list or a quote begins no bubble, a numbered item keeps its number, and no sign for bold words or code waits for its partner, and an address ends before the mark that ends its sentence (four letters, each more repeats the step). `addresses.rs` finds addresses without a sign of their own, as GitHub does. Not proved: that the crate reads Markdown as it is meant.
 
 Two faults are gone. A heading in a quote is bold, as one in a list was. A `•` in code stays what it is.

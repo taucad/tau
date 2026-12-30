@@ -154,6 +154,9 @@ mod lighter_proofs;
 #[path = "../../analysis/src/printed_rules.rs"]
 mod printed;
 mod printed_proofs;
+#[path = "../../analysis/src/size_rules.rs"]
+mod size;
+mod size_proofs;
 
 fn any_below(limit: usize) -> usize {
     let value = kani::any();

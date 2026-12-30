@@ -129,7 +129,6 @@ impl StudyFlow {
         let plan = study_plan(study, &part);
         let answers = self.keep.answers(&plan, &solver)?;
         let mut outcome = StudyOutcome {
-            found: vec![],
             study: plan.name(),
             findings: vec![],
             longest,

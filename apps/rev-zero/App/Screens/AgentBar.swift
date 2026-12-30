@@ -123,7 +123,7 @@ struct AgentBar: View {
                 guard isMain, app.wantsRequest, app.document == nil else { return }
                 app.wantsRequest = false
                 // The field is not there while a note has its place.
-                if note != nil { dismissNote() }
+                if note != nil { dismissNote(forGood: true) }
                 isTyping = true
             }
             .onDisappear {
@@ -133,7 +133,11 @@ struct AgentBar: View {
             }
             #if DEBUG
             .task {
-                // For the photographs: the open card over a model, and the two lists.
+                // For the photographs: the keyboard under what went wrong, the open card over a model, and the two lists.
+                if Demo.view == "no-credit-typing", isMain {
+                    while Demo.prepared == nil { do { try await Task.sleep(for: .milliseconds(200)) } catch { return } }
+                    return isTyping = true
+                }
                 guard Demo.writes(toSession: !isMain, hasProject: app.document != nil), let wanted = await Demo.composer() else { return }
                 chooser = wanted.chooser
                 draft = wanted.draft
@@ -183,11 +187,18 @@ struct AgentBar: View {
     /// With the photos: in a drawer under the words, or on a wide or low screen, which has no room for one, alone.
     private var picking: some View {
         VStack(spacing: 0) {
+            if let remedy {
+                RemedyCard(matter: remedy) { dismissNote(forGood: true) }
+                    .padding(.horizontal, isOpen ? 8 : Theme.pad).padding(.top, Theme.gap)
+                    .frame(maxWidth: Theme.barWidth)
+                    .transition(.opacity)
+            }
             row
             // Where the drawer comes to lie. The row's own margin stays between them.
             if source == .photos { Color.clear.frame(height: PhotoDrawer.low(in: window)) }
         }
         .animation(Theme.quick, value: source)
+        .animation(Theme.quick, value: remedy?.words)
         .onChange(of: source) { old, new in
             if new == .photos {
                 withAnimation(Theme.quick) { app.photoTray = tray }
@@ -224,7 +235,7 @@ struct AgentBar: View {
             #endif
             // All of the question has to be read, and two lines would cut it.
             .alert(PermissionError.question, isPresented: Binding(get: { isMain && app.agent.needsPermission }, set: { _ in })) { // NATIVE
-                Button("Not now", role: .cancel) { app.agent.dismiss() }
+                Button("Not now", role: .cancel) { app.agent.putAway() }
                 if let model = app.agent.standIn {
                     Button("Ask \(app.models.name(of: model)) on this \(ThisDevice.name)") { app.agent.askHere() }
                 }
@@ -274,46 +285,62 @@ struct AgentBar: View {
     /// A list or a picker takes the keyboard away and must not close the card beneath it.
     private var isOpen: Bool { !isBusy && !app.agent.isPaused && (isTyping || source != nil || chooser != nil || !pictures.isEmpty || arriving > 0) }
 
-    /// What there is to say. At rest it takes the place of the hint, because a card above the bar would cover the model.
-    private var note: AgentNote.Content? {
+    /// What went wrong or stands still, for this card.
+    private var matter: Matter? {
         // The question has the screen to itself.
         if app.agent.needsPermission { return nil }
-        if !isMain {
-            // Beside the model the assistant's own bar says what stopped them all, and that they only stand still is said above this one.
-            return (app.dictation.problem(for: recipient?.id) ?? (isPanelBeside || app.agent.wasLeftOpen ? nil : app.agent.problem)).map { .init(text: $0, isProblem: true) }
+        if isMain, let objection = app.agent.objection { return .told(objection) }
+        if let problem = app.dictation.problem(for: recipient?.id) { return .told(problem) }
+        if isMain, let problem = app.conversation.problem {
+            guard app.conversation.needsCredit else { return .told(problem) }
+            return Matter(words: problem, trouble: Trouble(cause: .noCredit, waits: false, isShared: false, isCleared: app.credit.added != nil, hasOther: false))
         }
-        if let objection = app.agent.objection { return .init(text: objection, isProblem: true) }
-        // Only what is in the conversation can be found there.
-        let open: (() -> Void)? = app.document == nil ? nil : { [app] in app.showReply() }
-        if let problem = app.dictation.problem(for: nil) ?? app.conversation.problem { return .init(text: problem, isProblem: true) }
+        // Beside the model the assistant's own bar says what stopped them all.
+        guard isMain || !isPanelBeside else { return nil }
+        if let matter = Matter.agent(of: app) { return matter }
         // The rest is about a request that is over.
-        guard !app.agent.isWorking else { return nil }
-        // Nothing went wrong. The conversation shows how far it came and has Go on at its end, so there the bar is free to write in.
-        if app.agent.wasLeftOpen, let whole = app.agent.problem { return app.panel == .conversation ? nil : .init(text: "Paused", isProblem: false, whole: whole, open: open) }
-        if let problem = app.agent.problem { return .init(text: problem, isProblem: true, open: open) }
-        if let failure = app.document?.failure, failure != seenFailure { return .init(text: failure, isProblem: true) }
-        guard !app.agent.reply.isEmpty, app.panel != .conversation else { return nil }
-        return .init(text: app.agent.reply.opening, isProblem: false, open: open)
+        guard isMain, !app.agent.isWorking, let failure = app.document?.failure, failure != seenFailure else { return nil }
+        return Matter(words: failure, trouble: Trouble(cause: .notBuilt, waits: false, isShared: false, isCleared: false, hasOther: false))
     }
 
-    private func dismissNote() {
-        guard isMain else {
-            if app.dictation.problem(for: recipient?.id) == nil { app.agent.dismiss() } else { app.dictation.problem = nil }
-            return
+    /// In the conversation, or where there is none yet, all of it stands over the bar.
+    private var place: TroublePlace { troublePlace(isOpen: !isMain || app.panel == .conversation, hasOne: app.document != nil) }
+
+    /// On a phone on its side the keyboard leaves no room for it.
+    private var remedy: Matter? { place == .here && !(isLow && isOpen) ? matter : nil }
+
+    /// What there is to say. At rest it takes the place of the hint, because a card above the bar would cover the model.
+    private var note: AgentNote.Content? {
+        if app.agent.needsPermission || remedy != nil { return nil }
+        if let matter, place == .here || !matter.isRead {
+            return .init(text: matter.isPause ? "Paused" : matter.words, matter: matter) {
+                isTyping = false
+                if place == .conversation { app.showReply() }
+            }
         }
-        app.agent.dismissObjection()
-        if !app.agent.isWorking {
-            seenFailure = app.document?.failure
-            app.agent.dismiss()
-        }
+        guard isMain, !app.agent.isWorking, !app.agent.reply.isEmpty, app.panel != .conversation else { return nil }
+        // Only what is in the conversation can be found there.
+        return .init(text: app.agent.reply.opening, open: app.document == nil ? nil : { [app] in app.showReply() })
+    }
+
+    /// Over the model it is put away, and the conversation keeps what can still go on. There it is dismissed `forGood`.
+    private func dismissNote(forGood: Bool) {
+        let hasSaid = app.dictation.problem(for: recipient?.id) != nil
         app.dictation.problem = nil
-        app.conversation.problem = nil
+        guard isMain || !hasSaid else { return }
+        if isMain {
+            app.agent.dismissObjection()
+            app.conversation.problem = nil
+        }
+        guard !app.agent.isWorking else { return }
+        if isMain { seenFailure = app.document?.failure }
+        if forGood { app.agent.dismiss() } else { app.agent.putAway() }
     }
 
     private var card: some View {
         let shape = RoundedRectangle(cornerRadius: Theme.cardRadius)
         return Group {
-            if app.agent.isPaused { PausedRow() } else if isTalking { TalkRow() } else if dictation != .idle { listening } else if let note, !isOpen, !isMain || !isWorking { AgentNote(content: note, dismiss: dismissNote) } else { composer }
+            if app.agent.isPaused { PausedRow() } else if isTalking { TalkRow() } else if dictation != .idle { listening } else if let note, !isOpen, !isMain || !isWorking { AgentNote(content: note) { dismissNote(forGood: false) } } else { composer }
         }
         // At rest a disc stands as far from the end of the card as from its top. Open, the row of controls sees to it.
         .padding(.trailing, isOpen ? 0 : Theme.rowInset)
@@ -329,7 +356,7 @@ struct AgentBar: View {
     private var composer: some View {
         VStack(alignment: .leading, spacing: 0) {
             // Over the words that are being written only a problem is worth the room.
-            if isOpen, let note, note.isProblem { AgentNote(content: note, dismiss: dismissNote) }
+            if isOpen, let note, note.isProblem { AgentNote(content: note) { dismissNote(forGood: false) } }
             if !pictures.isEmpty || arriving > 0, !isLow { PictureStrip(pictures: strip, arriving: arriving) }
             HStack(spacing: 0) {
                 if isWorkShown {
@@ -601,7 +628,7 @@ struct AgentBar: View {
 
     private func listen() {
         prepare()
-        if isMain, !app.agent.isWorking { app.agent.dismiss() }
+        if isMain, !app.agent.isWorking { app.agent.putAway() }
         app.dictation.start(for: recipient?.id) { words, sends in
             // Words said on top of a written request join it. Alone they are the request, once the person has said to send.
             if sends, !isReady, arriving == 0, say(words) { return }
@@ -800,15 +827,16 @@ struct PausedRow: View {
 
 /// What the assistant just said or what went wrong, in the row of the bar, until it is dismissed.
 ///
-/// Two lines and one button at most. All of it is a tap away.
+/// Two lines and one button at most. A tap leads to the conversation, which has all of it and what can be done about it.
 struct AgentNote: View {
     struct Content {
         let text: String
-        let isProblem: Bool
-        /// The sentence that `text` is short for, for VoiceOver. With it the note says that something stands still.
-        var whole: String?
-        /// Go to it in the conversation.
+        /// What went wrong or stands still. `nil` for an answer.
+        var matter: Matter?
+        /// Go to where all of it stands.
         var open: (() -> Void)?
+
+        var isProblem: Bool { matter.map { !$0.isPause } ?? false }
     }
 
     let content: Content
@@ -816,8 +844,6 @@ struct AgentNote: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dynamicTypeSize) private var textSize
     @State private var isWhole = false
-    @State private var isSigningIn = false
-    @State private var isAddingCredit = false
 
     var body: some View {
         HStack(spacing: 0) {
@@ -827,7 +853,7 @@ struct AgentNote: View {
                     // In large text it would take the room of the words.
                     .dynamicTypeSize(...DynamicTypeSize.xxLarge)
                     .accessibilityLabel("Problem")
-            } else if content.whole != nil {
+            } else if content.matter != nil {
                 Image(systemName: "pause.fill").mark(beside: .choice).padding(.trailing, 8).accessibilityHidden(true)
             }
             Text(LocalizedStringKey(content.text.replacing(/\s*\n\s*/, with: " ")))
@@ -839,9 +865,9 @@ struct AgentNote: View {
                 .frame(maxWidth: .infinity, minHeight: Theme.target, alignment: .leading)
                 .contentShape(.rect)
                 .onTapGesture(perform: open)
-                .accessibilityLabel(Text(LocalizedStringKey(content.whole ?? content.text)))
-                .accessibilityAddTraits(leadsOn ? .isButton : [])
-                .accessibilityHint(content.open != nil ? "Opens the conversation" : leadsOn ? "Shows all of it" : "")
+                .accessibilityLabel(Text(LocalizedStringKey(content.matter?.words ?? content.text)))
+                .accessibilityAddTraits(.isButton)
+                .accessibilityHint(content.open != nil ? "Opens the conversation" : "Shows all of it")
                 .accessibilityAction(.default, open)
             help
                 .styled(.action)
@@ -858,72 +884,31 @@ struct AgentNote: View {
                 .accessibilityShowsLargeContentViewer { Label("Dismiss", systemImage: "xmark") }
         }
         .padding(.leading, Theme.pad)
-        .alert(content.isProblem ? "What went wrong" : "Answer", isPresented: $isWhole) {} message: { Text(content.text) }
-        .sheet(isPresented: Binding(get: { isSigningIn && app.agent.needsSignIn }, set: { isSigningIn = $0 })) { // NATIVE
-            SignInButton().padding(Theme.pad * 2).presentationDetents([.medium]).environment(app)
-        }
-        .sheet(isPresented: $isAddingCredit) { // NATIVE
-            NavigationStack {
-                CreditPage().page("Credit").closes { isAddingCredit = false }
-            }
-            .environment(app)
-        }
+        // Only for an answer that was given where there is no conversation. A problem never covers the screen (D545).
+        .alert("Answer", isPresented: $isWhole) {} message: { Text(content.text) }
     }
 
-    /// That something stands still is never a reason to cover the screen.
-    private var leadsOn: Bool { content.open != nil || content.whole == nil }
+    private func open() { if let open = content.open { open() } else if content.matter == nil { isWhole = true } }
 
-    private func open() { if let open = content.open { open() } else if leadsOn { isWhole = true } }
-
-    /// The one thing to do about it.
+    /// The one thing to do about it that needs nothing more to be read or chosen. The rest is in the conversation.
     @ViewBuilder private var help: some View {
-        if app.agent.needsSignIn {
-            goOn("Sign in", symbol: "person") { isSigningIn = true }
-        } else if app.agent.canGoOn {
-            Button("Go on") { app.agent.goOn() }
-        } else if app.agent.needsCredit {
-            // First a way to add some, then a way to ask again.
-            if app.credit.added == nil {
-                goOn("Add credit", symbol: "plus") { isAddingCredit = true }
-            } else {
-                goOn("Ask again", symbol: "arrow.clockwise") { app.agent.askAgain() }
+        if let matter = content.matter {
+            if matter.remedy.first == .resume {
+                Button("Resume") { app.agent.goOn() }
+            } else if matter.remedy.first != nil {
+                Image(systemName: "chevron.right").mark(beside: .choice).accessibilityHidden(true)
             }
-        } else if app.conversation.needsCredit {
-            goOn("Add credit", symbol: "plus") { isAddingCredit = true }
-        } else if app.agent.canTakeBack, !content.isProblem {
+        } else if app.agent.canTakeBack {
             // For a change made without the assistant, which can have read the words wrongly.
             Menu("Undo") {
                 Button("Undo", systemImage: "arrow.uturn.backward") { Task { await app.agent.takeBack() } }
                 Button("Ask the assistant instead", systemImage: "text.bubble") { app.agent.askInstead() }
             }
-        } else if app.agent.canAskInstead, !app.agent.isWorking, !content.isProblem {
+        } else if app.agent.canAskInstead, !app.agent.isWorking {
             // For an answer or a command, which can have been read wrongly too.
             Menu("Wrong?") {
                 Button("Ask the assistant instead", systemImage: "text.bubble") { app.agent.askInstead() }
             }
-        } else if app.agent.alternative != nil || app.agent.standIn != nil {
-            Menu("Try again") {
-                if let other = app.agent.alternative { Button("With \(app.models.name(of: other))") { app.agent.retry() } }
-                askHere
-            }
-        }
-    }
-
-    /// What Tau needs first, beside asking a model on this device when there is one.
-    @ViewBuilder private func goOn(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
-        if app.agent.standIn == nil {
-            Button(title, action: action)
-        } else {
-            Menu("Go on") {
-                Button(title, systemImage: symbol, action: action)
-                askHere
-            }
-        }
-    }
-
-    @ViewBuilder private var askHere: some View {
-        if let model = app.agent.standIn {
-            Button("Ask \(app.models.name(of: model)) on this \(ThisDevice.name)", systemImage: "cpu") { app.agent.askHere() }
         }
     }
 }
@@ -933,15 +918,7 @@ struct SignInButton: View {
 
     var body: some View {
         Button {
-            Task {
-                do {
-                    try await app.account.signIn()
-                    app.agent.dismiss()
-                } catch {
-                    // Closing the sheet is a choice, not a fault.
-                    if (error as NSError).domain != "com.apple.AuthenticationServices.WebAuthenticationSession" { app.problem = message(for: error) }
-                }
-            }
+            Task { await app.signIn() }
         } label: {
             Text("Sign in with Tau").styled(.action, .filled).frame(maxWidth: .infinity, minHeight: 32)
         }

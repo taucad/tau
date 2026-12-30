@@ -551,6 +551,19 @@ enum Demo {
                 present(UIHostingController(rootView: NavigationStack { SettingsPage.credit.content.page("Credit") }.environment(app)))
             case "no-credit", "permission":
                 try await play("Make the cup taller", in: app)
+            case "no-credit-chat", "no-credit-typing":
+                try await play("Make the cup taller", in: app)
+                // The app was closed since, and the last thing that was said is that there was too little.
+                guard let document = app.agent.document else { break }
+                await app.agent.leave()
+                await app.agent.meet(document)
+                print("credit: opened again, waits to go on: \(app.agent.waitsToGoOn), needs credit: \(app.agent.needsCredit)") // lint: allow read by CI
+                app.showReply()
+                if view == "no-credit-typing" {
+                    try await Task.sleep(for: .seconds(1))
+                    prepared = Composer()
+                    try await Task.sleep(for: .seconds(2))
+                }
             case "refused":
                 app.agent.send("Make a silencer for my rifle")
                 await app.agent.finished()

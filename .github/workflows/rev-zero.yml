@@ -607,6 +607,8 @@ jobs:
             ARCHS=arm64 CODE_SIGN_IDENTITY=- -clonedSourcePackagesDirPath build/packages \
             COMPILATION_CACHE_ENABLE_CACHING=YES COMPILATION_CACHE_CAS_PATH="$PWD/build/compiled" OTHER_SWIFT_FLAGS='-continue-building-after-errors' > build.log 2>&1 \
             || { grep -E "(error|warning):" build.log | sort -u | head -80; tail -20 build.log; exit 1; }
+      - name: Look for what Apple would refuse
+        run: scripts/whole.sh build/Build/Products/Debug/Rev0.app
       - name: Photograph it
         run: scripts/photograph-mac.sh build/Build/Products/Debug/Rev0.app photographs
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -54,6 +54,7 @@ nonisolated struct ExportedFile: Identifiable, Sendable {
         case .step: "step"
         case .dxf: "dxf"
         case .usdz: "usdz"
+        case .mjcf: "xml"
         }
         let url = URL.temporaryDirectory.appending(path: "\(safe(name)).\(kind)")
         try data.write(to: url, options: .atomic)

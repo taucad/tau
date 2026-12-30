@@ -37,7 +37,7 @@ use crate::reads::{Files, Kernels, Planner, Recorder};
 use crate::source::{Parameter, ParameterOverride};
 use crate::world::{self, TrialPart, World};
 
-pub(crate) use export::{Placed, fused, measured, package};
+pub(crate) use export::{Placed, fused, measured, package, simulated};
 pub(crate) use look::COVERS as PICTURE_COVERS;
 pub(crate) use scene::{Exported, Material, Pictured, live, package as package_scene};
 use mapper::{Mapper, PARAMETERS, SOURCE};

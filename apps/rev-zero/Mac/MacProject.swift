@@ -153,7 +153,7 @@ struct MacProject: View {
         [("For 3D printing (3MF)", .threeMf), ("For most other apps (STL)", .stl)]
             + (document.about.isExact ? [("For other CAD programs (STEP)", .step)] : [])
             + (document.hasFlatPattern ? [("For a sheet metal workshop (DXF)", .dxf)] : [])
-            + [("For Apple’s viewers and AR (USDZ)", .usdz), ("For drawing and animation (OBJ)", .obj)]
+            + [("For Apple’s viewers and AR (USDZ)", .usdz), ("For drawing and animation (OBJ)", .obj), ("For robot simulators (MuJoCo)", .mjcf)]
     }
 
     /// Made first and then saved where the person says, as every app on a Mac does.

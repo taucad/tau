@@ -113,19 +113,26 @@ pub(crate) fn package(
         }
     }
     if let [only] = items
-        // Where a sheet stands does not matter to its flat pattern.
-        && (format == ExportFormat::Dxf || (only.place.is_none() && only.material.is_none()))
+        // Where a sheet stands does not matter to its flat pattern, nor a finish to how a thing moves.
+        && (format == ExportFormat::Dxf
+            || (only.place.is_none() && (only.material.is_none() || format == ExportFormat::Mjcf)))
     {
-        if format == ExportFormat::Usdz {
-            return export::package(planner, files, &only.file, &only.values, stop);
+        match format {
+            ExportFormat::Usdz => return export::package(planner, files, &only.file, &only.values, stop),
+            ExportFormat::Mjcf => return export::simulated(planner, files, &only.file, &only.values, stop),
+            _ => {}
         }
         let files = Recorder::new(files);
         let input = Input { path: &only.file, files: &files, overrides: &only.values, planner };
         return planner.kernel(&only.file)?.export(&input, format, stop);
     }
-    if format == ExportFormat::Step {
-        let reason = "Only a single exact model that has not been moved can be shared as STEP".to_owned();
-        return Err(EngineError::Geometry { reason });
+    let alone = match format {
+        ExportFormat::Step => Some("Only a single exact model that has not been moved can be shared as STEP"),
+        ExportFormat::Mjcf => Some("Only a single model that has not been moved can be shared for MuJoCo"),
+        _ => None,
+    };
+    if let Some(reason) = alone {
+        return Err(EngineError::Geometry { reason: reason.to_owned() });
     }
     if format != ExportFormat::Usdz {
         return export::fused(&whole, format, stop);

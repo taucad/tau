@@ -15,6 +15,7 @@ mod gap;
 mod outcome;
 mod parts;
 pub(crate) mod promise;
+mod reads;
 pub(crate) mod search;
 mod slopes;
 mod solid;
@@ -24,10 +25,10 @@ mod words;
 
 use std::cell::LazyCell;
 
-use crate::inspect::{Measured, Surface};
+use crate::inspect::{Claimed, Measured, Surface};
 use crate::engine::EngineError;
-use crate::kernel::{Input, Stop};
-use crate::source::{ParameterControl, ParameterOverride};
+use crate::kernel::{Identity, Input, KeyHasher, ShapeKey, Stop};
+use crate::source::{Parameter, ParameterControl, ParameterOverride};
 use bounds::{Bounds, ONE, fit};
 use promise::{Kind, Promise, Region};
 use search::Found;
@@ -38,7 +39,7 @@ use search::MOST_WORK;
 pub use words::{ClaimsTold, claims_told};
 
 /// What is said about the material in a region.
-#[derive(uniffi::Enum, Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(uniffi::Enum, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ClaimKind {
     /// There is none in it, so something of that shape fits or passes. Touching is allowed.
     Free,
@@ -193,20 +194,31 @@ pub(crate) fn of_model(input: &Input, claims: &[Claim], everywhere: bool, stop: 
     let kernel = input.planner.kernel(input.path)?;
     // As they stand now, for whoever reads the answer too.
     let controls = kernel.controls(input)?;
-    let sliders: Vec<Slider> = controls
-        .iter()
-        .filter(|_| everywhere)
-        .filter_map(|control| match control.control {
-            ParameterControl::Slider { min, max, step } => Some(Slider { name: control.name.clone(), from: min, to: max, step }),
-            _ => None,
-        })
-        .collect();
+    let sliders = if everywhere { sliders(&controls) } else { Vec::new() };
     let mut checked = kernel.check(input, claims, &sliders, MOST_WORK, stop)?;
     for one in &mut checked {
         let numbers = crate::field::numbers(input, &controls, &one.claim.region.numbers());
         one.numbers = numbers.into_iter().collect::<Option<_>>().unwrap_or_default();
     }
     Ok(checked)
+}
+
+/// For each claim a name for all that [`of_model`] would read of the model for it.
+pub(crate) fn names_of_model(input: &Input, claims: &[Claim], everywhere: bool, stop: &Stop) -> Result<Vec<ShapeKey>, EngineError> {
+    let kernel = input.planner.kernel(input.path)?;
+    let sliders = if everywhere { sliders(&kernel.controls(input)?) } else { Vec::new() };
+    let names = kernel.name_claims(input, claims, &sliders, stop)?;
+    // One that was stopped half-way is no name of what is there.
+    stop.check()?;
+    Ok(names)
+}
+
+fn sliders(controls: &[Parameter]) -> Vec<Slider> {
+    let slider = |control: &Parameter| match control.control {
+        ParameterControl::Slider { min, max, step } => Some(Slider { name: control.name.clone(), from: min, to: max, step }),
+        _ => None,
+    };
+    controls.iter().filter_map(slider).collect()
 }
 
 /// Half a diameter is spoken of as the diameter that was written.
@@ -223,6 +235,63 @@ pub(crate) fn is_around(surface: &Surface, at: [f64; 3]) -> bool {
 /// The assistant's tool never makes such a claim.
 const NOT_A_PAIR: &str = "Two parts can only be apart, a volume can only be weighed, and only a surface can follow a formula";
 
+const NO_FORMULA: &str = "Only a model that is made from one formula can be compared with it";
+
+/// The surface that claims are about and its triangles, or for each why there is none.
+fn read_whole(measured: &Measured) -> (Result<&Claimed, String>, Result<triangles::Mesh, String>) {
+    let whole = measured.claimed.as_ref().ok_or("The model has too much detail, or parts that cannot be joined, so it cannot be checked".to_owned());
+    let mesh = whole.clone().and_then(|whole| solid::read(&whole.mesh.verts, &whole.mesh.tris));
+    (whole, mesh)
+}
+
+/// What the numbers of a claim's region come to.
+fn known_numbers(claim: &Claim, number: &impl Fn(&str) -> Option<f64>) -> Result<Vec<f64>, String> {
+    let known = |text: &String| number(text).ok_or_else(|| unknown(text));
+    let numbers = claim.region.numbers().iter().map(known).collect::<Result<Vec<_>, _>>()?;
+    if numbers.len() == claim.region.count() { Ok(numbers) } else { Err("A point needs three numbers".to_owned()) }
+}
+
+fn counted_once(measured: &Measured) -> Result<(), String> {
+    if measured.clashes.is_empty() && measured.passed_over == 0 {
+        return Ok(());
+    }
+    Err("Some of its parts are in the same place, or may be, and that would be counted twice".to_owned())
+}
+
+/// A name for all that a claim reads, and for the code that checks it.
+pub(crate) fn named(read: &impl std::hash::Hash) -> ShapeKey {
+    let mut hasher = KeyHasher::new(Identity { id: "claim", version: "1" });
+    read.hash(&mut hasher);
+    hasher.key()
+}
+
+/// For each claim a name for what [`check_solid`] reads of the model for it. When it is the same for two models, an answer for
+/// the one is true of the other. A claim that cannot be checked is named by the reason.
+pub(crate) fn name_solid(measured: &Measured, claims: &[Claim], number: impl Fn(&str) -> Option<f64>, stop: &Stop) -> Vec<ShapeKey> {
+    let (whole, mesh) = read_whole(measured);
+    let read = |claim: &Claim| {
+        let mesh = mesh.as_ref().map_err(Clone::clone)?;
+        let numbers = known_numbers(claim, &number)?;
+        match (&claim.region, claim.kind) {
+            (ClaimRegion::Parts { one, other, .. }, ClaimKind::Apart) => {
+                let [one, other] = parts::two_parts(whole.clone()?, [one, other])?;
+                let parts = [solid::read(&one.verts, &one.tris)?, solid::read(&other.verts, &other.tris)?];
+                Ok(solid::Read::Gap { gap: numbers[0].to_bits(), parts: parts.map(|part| reads::all(&part)) })
+            }
+            (ClaimRegion::Volume { .. }, ClaimKind::Weighs) => {
+                counted_once(measured)?;
+                let [least, most] = solid::limits([numbers[0], numbers[1]])?;
+                Ok(solid::Read::Volume { least, most, is: mesh.volume6() })
+            }
+            (ClaimRegion::Surface { .. }, ClaimKind::Follows) => Err(NO_FORMULA.to_owned()),
+            (ClaimRegion::Parts { .. } | ClaimRegion::Volume { .. } | ClaimRegion::Surface { .. }, _)
+            | (_, ClaimKind::Apart | ClaimKind::Weighs | ClaimKind::Follows) => Err(NOT_A_PAIR.to_owned()),
+            (region, kind) => solid::read_by(mesh, kind, region, &numbers, stop),
+        }
+    };
+    claims.iter().map(|claim| named(&read(claim))).collect()
+}
+
 /// Check claims about triangles, as they are. `number` says what one of a region's numbers comes to.
 pub(crate) fn check_solid(
     measured: &Measured,
@@ -230,28 +299,21 @@ pub(crate) fn check_solid(
     number: impl Fn(&str) -> Option<f64>,
     stop: &Stop,
 ) -> Vec<CheckedClaim> {
-    let whole = measured.claimed.as_ref().ok_or("The model has too much detail, or parts that cannot be joined, so it cannot be checked".to_owned());
-    let mesh = whole.clone().and_then(|whole| solid::read(&whole.mesh.verts, &whole.mesh.tris));
+    let (whole, mesh) = read_whole(measured);
     let one = |claim: &Claim, pieces: &mut usize| {
         let mesh = mesh.as_ref().map_err(Clone::clone)?;
-        let known = |text: &String| number(text).ok_or_else(|| unknown(text));
-        let numbers = claim.region.numbers().iter().map(known).collect::<Result<Vec<_>, _>>()?;
-        if numbers.len() != claim.region.count() {
-            return Err("A point needs three numbers".to_owned());
-        }
+        let numbers = known_numbers(claim, &number)?;
         match (&claim.region, claim.kind) {
             (ClaimRegion::Parts { one, other, .. }, ClaimKind::Apart) => {
                 let [one, other] = parts::two_parts(whole.clone()?, [one, other])?;
                 between::decide(solid::read(&one.verts, &one.tris)?, solid::read(&other.verts, &other.tris)?, numbers[0], stop, pieces)
             }
             (ClaimRegion::Volume { .. }, ClaimKind::Weighs) => {
-                if !measured.clashes.is_empty() || measured.passed_over > 0 {
-                    return Err("Some of its parts are in the same place, or may be, and that would be counted twice".to_owned());
-                }
+                counted_once(measured)?;
                 *pieces += mesh.faces.len();
                 solid::weigh(mesh, [numbers[0], numbers[1]])
             }
-            (ClaimRegion::Surface { .. }, ClaimKind::Follows) => Err("Only a model that is made from one formula can be compared with it".to_owned()),
+            (ClaimRegion::Surface { .. }, ClaimKind::Follows) => Err(NO_FORMULA.to_owned()),
             (ClaimRegion::Parts { .. } | ClaimRegion::Volume { .. } | ClaimRegion::Surface { .. }, _)
             | (_, ClaimKind::Apart | ClaimKind::Weighs | ClaimKind::Follows) => Err(NOT_A_PAIR.to_owned()),
             (region, kind) => solid::decide(mesh, kind, region, &numbers, stop, pieces),
@@ -272,6 +334,11 @@ fn answered(found: Result<Found, String>) -> ClaimAnswer {
         Ok(Found::Open) => ClaimAnswer::Open { reason: "It is too close to call".to_owned() },
         Err(reason) => ClaimAnswer::Open { reason },
     }
+}
+
+/// Whether a claim about a formula is one about the triangles that it was turned into.
+pub(crate) fn is_about_triangles(claim: &Claim) -> bool {
+    matches!(claim.region, ClaimRegion::Volume { .. } | ClaimRegion::Surface { .. })
 }
 
 /// Check a claim about the triangles that a formula was turned into.
@@ -331,7 +398,7 @@ pub(crate) fn check(
         .map(|slider| Bounds { lo: (slider.from * ONE as f64).floor() as i64, hi: (slider.to * ONE as f64).ceil() as i64 })
         .collect();
     let mut one = |claim: &Claim, numbers: &[Option<form::Id>]| {
-        if matches!(claim.region, ClaimRegion::Volume { .. } | ClaimRegion::Surface { .. }) {
+        if is_about_triangles(claim) {
             let mut pieces = 0;
             let answer = on_mesh(form, model, claim, numbers, sliders, &mesh, stop, &mut pieces);
             return (answered(answer), pieces as u64);

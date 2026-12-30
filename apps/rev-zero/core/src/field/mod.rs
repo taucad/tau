@@ -18,6 +18,7 @@ mod program;
 pub(crate) use program::numbers;
 mod surface;
 
+use std::cell::LazyCell;
 use std::hash::Hash as _;
 use std::sync::Arc;
 
@@ -91,6 +92,22 @@ impl Kernel for Fields {
         Ok(claims::check(&mut claimed.form, claimed.model, claims, &claimed.numbers, sliders, most, stop, || {
             self.measure(input, Depth::Claims, stop).ok()
         }))
+    }
+
+    fn name_claims(&self, input: &Input<'_>, claims: &[Claim], sliders: &[Slider], _stop: &Stop) -> Result<Vec<ShapeKey>, EngineError> {
+        let free: Vec<String> = sliders.iter().map(|slider| slider.name.clone()).collect();
+        let reach: Vec<_> = sliders.iter().map(|slider| (slider.from.to_bits(), slider.to.to_bits(), slider.step.map(f64::to_bits))).collect();
+        // The grid is no step of the formula, and yet the triangles go by it.
+        let mesh = LazyCell::new(|| program::compile(input).and_then(|(program, _)| Solid::new(program)).ok().map(|solid| solid.key));
+        let name = |claim: &Claim| {
+            // Each by itself: the numbers of the others are steps of the same formula.
+            let program::Claimed { form, model, numbers } = program::claimed(input, &free, &claim.region.numbers())?;
+            // Which region it is: a rod and a tube may have the same numbers. The names of sliders are part of the answer.
+            let formula = (form.steps, form.is_too_long, model.field, model.bounds);
+            let triangles = if claims::is_about_triangles(claim) { Some(*mesh) } else { None };
+            Ok(claims::named(&(formula, numbers, claim.kind, std::mem::discriminant(&claim.region), &free, &reach, triangles)))
+        };
+        claims.iter().map(name).collect()
     }
 
     // Nothing is kept between builds.

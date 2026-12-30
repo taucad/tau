@@ -15,7 +15,7 @@ struct TrialBar: View {
                     .styled(.detail)
                     .padding(.horizontal, 12)
                     .frame(minHeight: Theme.chip)
-                    .glassEffect(.regular, in: .capsule) // NATIVE: Liquid Glass
+                    .glass(in: .capsule)
                     .transition(.opacity)
             }
             if !(isLow && isTyping) {
@@ -29,7 +29,7 @@ struct TrialBar: View {
                     }
                 }
                 .padding(.horizontal, 6)
-                .glassEffect(.regular.interactive(), in: .capsule) // NATIVE: Liquid Glass
+                .glass(.regular.interactive(), in: .capsule)
                 .transition(.scale(scale: 0.8).combined(with: .opacity))
             }
         }
@@ -75,7 +75,7 @@ struct TrialForce: View {
                 .styled(.count)
                 .padding(.horizontal, 10)
                 .frame(minHeight: Theme.chip)
-                .glassEffect(.regular, in: .capsule) // NATIVE: Liquid Glass
+                .glass(in: .capsule)
                 .fixedSize()
                 // Above the finger, which would hide it.
                 .position(x: pull.finger.x, y: max(pull.finger.y - 56, 24))

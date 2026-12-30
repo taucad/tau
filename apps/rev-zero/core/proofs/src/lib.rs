@@ -84,6 +84,7 @@ mod install;
 mod kernel;
 mod fine;
 mod legend;
+mod lift;
 mod limits;
 mod link;
 mod linkage;

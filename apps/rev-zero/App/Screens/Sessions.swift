@@ -361,7 +361,7 @@ struct SessionsColumn: View {
                             .labelStyle(.iconOnly)
                             .foregroundStyle(.primary)
                             .frame(width: Theme.target, height: Theme.target)
-                            .glassEffect(.regular.interactive(), in: .circle) // NATIVE: Liquid Glass
+                            .glass(.regular.interactive(), in: .circle)
                     }
                 }
                 .padding(.top, 8).padding(.bottom, Theme.gap)

@@ -151,7 +151,7 @@ struct Talk<Now: View>: View {
         case .person:
             FoldedWords(lines: Int(Theme.talk.foldPerson)) { Text(entry.text) }
                 .filled(Theme.personBubble)
-                .contextMenu { // NATIVE
+                .holdMenu(in: .rect(cornerRadius: Theme.talk.bubbleRadius)) {
                     Button("Copy", systemImage: "doc.on.doc") { Host.copy(entry.text) }
                     if let work = entry.work, !work.steps.isEmpty { Button("Show steps", systemImage: "list.bullet") { app.drawer = .work(work) } }
                 }
@@ -179,7 +179,7 @@ private struct PreviousButton: View {
                 .contentShape(.capsule)
         }
         .buttonStyle(.plain)
-        .glassEffect(.regular.interactive(), in: .capsule) // NATIVE: Liquid Glass
+        .glass(.regular.interactive(), in: .capsule)
         .surface(.bar)
     }
 }
@@ -215,7 +215,7 @@ extension View {
             .background(colour)
             // A wide table goes to the very edge.
             .clipShape(.rect(cornerRadius: Theme.talk.bubbleRadius))
-            .contentShape([.interaction, Host.menuShape], .rect(cornerRadius: Theme.talk.bubbleRadius))
+            .contentShape(.rect(cornerRadius: Theme.talk.bubbleRadius))
     }
 
     func placed(isPersons: Bool = false) -> some View {
@@ -290,7 +290,7 @@ private struct Answer: View {
             ForEach(Array(groups.enumerated()), id: \.offset) { _, group in
                 SaidWords(group: group, isOneOfSeveral: groups.count > 1)
                     .filled(Theme.assistantBubble)
-                    .contextMenu { // NATIVE
+                    .holdMenu(in: .rect(cornerRadius: Theme.talk.bubbleRadius)) {
                         Section(author) {
                             Button("Copy", systemImage: "doc.on.doc") { Host.copy(entry.text.withoutSessionLinks) }
                             if let version = entry.version, app.agent.document?.about.chat.contains(where: { $0.id == entry.id }) == true {

@@ -23,7 +23,7 @@ Until now the card changed only after a purchase in the app, on the word that so
 - **On its way**, with something turning: Apple has taken the payment and Tau is adding it. "Add credit" gives way to "Check again", so that nobody pays twice.
 - **Waiting for approval**, where somebody else has to say yes. It may never come, so "Add credit" stays.
 - **Not enough yet**, with what there is and what the request needs.
-- **Added**, with a tick, how much came and how much there is. When nothing was added and there is enough all the same, because credit that was set aside came back, it says "There is enough credit now". Resume is then the main button. The page for buying closes by itself, and the note over the model comes back if it was put away, because this is news.
+- **Added**, with a tick, how much came and how much there is. When nothing was added and there is enough all the same, because credit that was set aside came back, it says "Enough credit". Resume is then the main button. The page for buying closes by itself, and the note over the model comes back if it was put away, because this is news.
 
 **Tau's number decides, not the purchase.** A refusal says what the request would have set aside. The app keeps that number, also when it is closed, and compares it with what can be spent. That makes credit from the web count, and a purchase that is too small not. Until the number has been read, a purchase that was added is still "on its way". It is the price of the request that was refused. Threads that go on together can need more, and then they take turns (D458).
 

@@ -10,6 +10,8 @@ enum DemoTeam {
 
     /// The sessions whose models never answer, so that they can be photographed at work. The coordinator has no title.
     private static var held: Set<String> = []
+    /// Whether one of them has asked and gets no answer.
+    private static var isHolding = false
 
     /// Agents that answer nothing more while they have this many answers left.
     private static var gates: [String: Int] = [:]
@@ -28,6 +30,8 @@ enum DemoTeam {
         if member.title == "Lid", let words = told.last(where: { $0.hasPrefix("<your_earlier_work>") }) { recalled = words }
         // It is seen after its first step.
         if held.contains(member.title), member.title.isEmpty ? script[""]?.count == 1 : member.messages.count > 1 {
+            isHolding = true
+            defer { isHolding = false }
             while !unpaid.contains(member.title) { try await Task.sleep(for: .milliseconds(200)) }
         }
         if unpaid.contains(member.title) { throw GatewayError.credit(needs: Demo.price) }
@@ -643,9 +647,10 @@ enum DemoTeam {
         case "threads-no-credit", "threads-no-credit-open":
             Demo.balance = 0
             func runOut() async throws {
+                // The spring's request is out, and may bring credit back. So the next one waits, and stops nobody.
+                for _ in 0..<400 where !isHolding { try await Task.sleep(for: .milliseconds(50)) }
                 unpaid = [""]
                 app.agent.send("Make the lid lower")
-                // The spring's request is out, and may bring credit back. So this one waits, and stops nobody.
                 for _ in 0..<200 where app.credit.line.line.waiting == 0 { try await Task.sleep(for: .milliseconds(50)) }
                 print("credit: \(app.credit.line.line.waiting) waits, at work: \(team.isMoving), \(app.agent.problem ?? "no problem")") // lint: allow read by CI
                 unpaid = ["", "Spring"]

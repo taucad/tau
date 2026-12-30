@@ -279,7 +279,7 @@ said() {
     # and going on asks for no words (D458, D459).
     threads-no-credit*)
       grep '^credit: ' "$log" || true
-      grep -Fxq 'credit: 1 waits, at work: true, no problem' "$log" && grep -Fxq 'credit: put away, waits to go on: true' "$log" \
+      [[ "$(grep -Fxc 'credit: 1 waits, at work: true, no problem' "$log")" == 2 ]] && grep -Fxq 'credit: put away, waits to go on: true' "$log" \
         && grep -Fxq 'credit: resumed, at work: true, no problem' "$log" && grep -Fxq 'credit: paused and resumed, new words: 0' "$log"
       ;;
     threads-paused) grep -Fxq 'paused: Paused, then Waiting for “Spring”, then Paused' "$log" ;;

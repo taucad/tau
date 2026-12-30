@@ -4,6 +4,8 @@
 //! wrong way. So more heat at one place makes no place colder. If a guess `high` takes at least as much heat out at every
 //! node as the answer still owes there, then the true temperature lies within `high` of it. `specs/heat/Warm.lean`
 //! proves that; the sums here are rounded to the bad side.
+//!
+//! Nothing here decides: whether there is a bound at all, and that it never shrinks, is in [`rules`].
 
 use std::sync::Arc;
 
@@ -46,7 +48,7 @@ pub fn bound(problem: &Problem, work: Work) -> Result<Option<Bound>, Refusal> {
     // It need not be good: whatever it gives off is worked out below.
     let high = absorbs(&prepared, runner.as_mut(), vec![1.0; nodes.len()], 1e-3, work)?;
     let gives = surely(&prepared, &high, &size);
-    let is_sound = high.iter().all(|v| *v > 0.0) && gives.iter().all(|v| *v > 0.0);
+    let is_sound = high.iter().zip(&gives).all(|(high, gives)| rules::can_bound(*high, *gives));
     Ok(is_sound.then_some(Bound { prepared, runner, high, gives, size }))
 }
 
@@ -100,6 +102,5 @@ fn largest(all: &[f64]) -> f64 {
 }
 
 fn is_even(values: &Values) -> bool {
-    let Values::Flux(k) = values else { return false };
-    (0..3).all(|i| (0..3).all(|j| k[i][j] == if i == j { k[0][0] } else { 0.0 }))
+    matches!(values, Values::Flux(k) if rules::is_alike(k))
 }

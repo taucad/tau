@@ -1,8 +1,11 @@
 //! Warming up and cooling down, step by step.
+//!
+//! Nothing here decides: that a step is sound however long it is, is proved in `specs/heat/Warm.lean`, and how many there are
+//! is in [`rules`].
 
 use crate::analysis::{Answer, Film, Prepared, Problem, Refusal};
 
-use super::{Work, again, at, bound, given, lumped, region};
+use super::{Work, again, at, bound, given, lumped, region, rules};
 
 /// What a material keeps for each kelvin, in J/(m³ K): its density times its specific heat.
 pub type Stores = f64;
@@ -20,7 +23,7 @@ pub struct Moment {
 /// The steps for a time: short ones first, because a sudden change is fastest at its start. Four lots, each with steps
 /// twice as long as the one before. `many` is rounded up to a multiple of four.
 pub fn step_sizes(seconds: f64, many: usize) -> Vec<(f64, usize)> {
-    let each = many.div_ceil(4).max(1);
+    let each = rules::steps_of_each(many);
     (0..4).map(|lot| (seconds * f64::from(1 << lot) / (15 * each) as f64, each)).collect()
 }
 
@@ -62,7 +65,7 @@ pub fn follow(problem: &Problem, stores: &[Stores], start: Answer, steps: &[(f64
             let (mut warm, off) = match (&mut limits, &mut plain) {
                 (Some(limits), _) => {
                     let warm = limits.steady(acts.clone(), Some(&now.warm), work)?;
-                    let more = limits.off(&acts, &warm, work)?.into_iter().fold(0.0, f64::max);
+                    let more = limits.off(&acts, &warm, work)?.into_iter().fold(0.0, rules::worse);
                     (warm, now.off.map(|off| (off + more) * (1.0 + 1e-15)))
                 }
                 (_, Some((prepared, runner))) => (again(prepared, acts, &given, &now.warm, runner.as_mut(), work)?, None),

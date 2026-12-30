@@ -2,8 +2,10 @@
 //! number, and nothing is lost on the way. That is the equation of heat at rest, so it is asked as one: the
 //! number stands for the temperature, and what a source puts in for watts. The bound of heat holds here too, for a law
 //! that is the same in every direction.
+//!
+//! Nothing here decides: it gives numbers other names, and when there is an answer is in [`rules`].
 
-use super::{Study, StudyCause, StudyFault, StudyHeat, StudyHeld, StudyHold, StudyKind, StudyLimit, StudyLoad, StudyModel, StudyOutcome, StudyUnit};
+use super::{Study, StudyCause, StudyFault, StudyHeat, StudyHeld, StudyHold, StudyKind, StudyLimit, StudyLoad, StudyModel, StudyOutcome, StudyUnit, rules};
 use crate::analysis::{Runner, Stop};
 
 /// How each measure is called in the study, and in the study of heat that stands for it.
@@ -14,7 +16,7 @@ pub(super) fn equation(heat: &mut StudyHeat, study: &Study, model: &StudyModel, 
     if study.seconds.is_some() {
         return Err(StudyFault::one("An equation of your own is about what it comes to in the end, so it takes no “seconds”."));
     }
-    if study.held.is_empty() {
+    if !rules::has_answer(false, !study.held.is_empty()) {
         return Err(StudyFault::one("Nothing keeps the number anywhere, so there is no one answer. Say with “value” where it is kept, and at what."));
     }
     let limit = |limit: &StudyLimit| {

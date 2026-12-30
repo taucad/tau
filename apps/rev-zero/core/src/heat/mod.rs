@@ -4,13 +4,16 @@
 //! surface is kept at a temperature, how a step in time and a surface that radiates become such a problem, and a bound
 //! on how many kelvin an answer can be off ([`bound`]).
 //!
+//! Nothing here decides: these are sums, and `examples/heat.rs` compares them with known answers. What is chosen on the way
+//! is in [`rules`].
+//!
 //! SI units throughout: metres, watts, seconds. Temperatures may count from anywhere, except where something radiates.
 
 mod bound;
 mod hold;
 mod melt;
 mod radiate;
-mod rules;
+pub(crate) mod rules;
 mod time;
 
 pub use bound::{Bound, bound};

@@ -1,9 +1,13 @@
 //! What a study looks at: one part of the model or several that touch, on one grid.
+//!
+//! Nothing here decides: it adds up what each cube is made of. How cubes are shared and numbered is in [`rules`], and whether a limit is
+//! kept is in `protocol/limits.rs`.
 
 use std::collections::BTreeMap;
 
 use super::keep::Namer;
 use super::on_grid::{bounds, empty_places, places_on};
+use super::rules::{self, BLENDS};
 use super::{Study, StudyAgainst, StudyBound, StudyFault, StudyLimit, StudyName, StudyNamed, StudyPlace, StudyShape};
 use crate::analysis::{Fill, Grid, Mesh, Physics, Refusal, fill, join, within};
 use crate::materials::{Fluid, Material, fluid, material};
@@ -53,9 +57,6 @@ pub struct StudyModel<'a> {
     /// Which of them the study looks at.
     pub looked: Vec<usize>,
 }
-
-/// Steps from a cube of one part to a cube that two parts share evenly, times two.
-const BLENDS: usize = 16;
 
 /// Parts on one grid.
 pub struct StudyGridded {
@@ -180,19 +181,18 @@ impl<'a> StudyModel<'a> {
         for (cube, mut parts) in shares.into_iter().filter(|(_, parts)| parts.len() > 1) {
             parts.sort_by(|a, b| b.1.total_cmp(&a.1));
             let [(one, much), (other, less), ..] = parts[..] else { continue };
-            let step = (BLENDS as f64 * less / (much + less)).round() as usize;
+            let step = rules::blend(much, less);
             let Ok(at) = fill.cubes.binary_search(&cube) else { continue };
             if step == 0 {
                 continue;
             }
             let number = match blends.get(&(one, other, step)) {
                 Some(number) => *number,
-                // There are more kinds than can be numbered. The part that it has most of will do for the rest.
-                None if made_of.len() > usize::from(u8::MAX) => continue,
                 None => {
+                    // There can be more kinds than numbers. The part that it has most of will do for the rest.
+                    let Some(number) = rules::next_kind(made_of.len()) else { continue };
                     let share = step as f64 / BLENDS as f64;
                     made_of.push(vec![(one, 1.0 - share), (other, share)]);
-                    let number = (made_of.len() - 1) as u8;
                     blends.insert((one, other, step), number);
                     number
                 }

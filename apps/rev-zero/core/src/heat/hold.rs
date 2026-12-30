@@ -1,7 +1,10 @@
 //! What touches a surface: air that passes it, something that keeps it at a temperature, heat that goes in.
+//!
+//! Nothing here decides: these are sums over a surface. How long a rod is, and when a wall is too thin for rods, is in [`rules`].
 
 use crate::analysis::{Film, Fill, Grid, Load, Mesh, Problem, Refusal, Share, spread};
 
+use super::rules::{self, SHORTEST, THIN};
 use super::conducts;
 
 /// Air or water of a temperature that takes `per_kelvin` W/(m² K) from a surface.
@@ -74,12 +77,6 @@ pub fn kept(surface: &Mesh, problem: &Problem, value: f64) -> Result<Vec<Film>, 
     }
 }
 
-/// A rod is at least this long, in cubes, and at most one cube longer. A shorter one would ask for more exactness than
-/// a triangle has.
-const SHORTEST: f64 = 0.3;
-/// Below this many cubes the rods from both sides of a wall would pass each other.
-const THIN: f64 = 2.0 * (SHORTEST + 1.0);
-
 /// The nodes that a piece of surface is joined to, on the four lines of the grid next to it that lead inwards most
 /// straight: each with its share and its distance from the plane of the piece.
 fn rods(grid: &Grid, nodes: &[u32], middle: [f64; 3], facing: [f64; 3]) -> Vec<(u32, f64, f64)> {
@@ -96,7 +93,7 @@ fn rods(grid: &Grid, nodes: &[u32], middle: [f64; 3], facing: [f64; 3]) -> Vec<(
         // Where the plane of the piece crosses this line, and the first node that is far enough inside.
         let crossing = at[main] - (facing[u] * (pu - at[u]) + facing[v] * (pv - at[v])) / facing[main];
         let least = (SHORTEST - 1e-9) / facing[main].abs();
-        let place = if facing[main] > 0.0 { (crossing - least).floor() } else { (crossing + least).ceil() };
+        let place = rules::rod_end(crossing, least, facing[main] > 0.0);
         let mut spot = [0.0; 3];
         (spot[main], spot[u], spot[v]) = (place, pu, pv);
         if (0..3).any(|x| spot[x] < 0.0 || spot[x] > f64::from(grid.cells[x])) {

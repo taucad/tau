@@ -16,6 +16,7 @@ mod model;
 mod names;
 mod on_grid;
 mod outcome;
+mod rules;
 mod script;
 mod seepage;
 mod words;

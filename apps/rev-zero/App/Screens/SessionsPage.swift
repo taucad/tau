@@ -48,16 +48,19 @@ struct SessionsList: View {
         .surface(.rows)
         .animation(Theme.quick, value: sessions.map(team.group))
         .safeAreaBar(edge: .bottom) { // NATIVE: blurs the rows that scroll beneath
-            if isSearching {
-                SearchBar(hint: "Search \(team.word.many)", words: $words, isTyping: $isTyping) { (isSearching, words) = (false, "") }
-            } else if !isSide, team.members.count > Self.worthSearching {
-                HStack {
-                    Spacer(minLength: 0)
-                    RoundButton("Search \(team.word.many)", symbol: "magnifyingglass", side: Theme.row) { isSearching = true }
+            Group {
+                if isSearching {
+                    SearchBar(hint: "Search \(team.word.many)", words: $words, isTyping: $isTyping) { (isSearching, words) = (false, "") }
+                } else if !isSide, team.members.count > Self.worthSearching {
+                    HStack {
+                        Spacer(minLength: 0)
+                        RoundButton("Search \(team.word.many)", symbol: "magnifyingglass", side: Theme.row) { isSearching = true }
+                    }
+                    .padding(.horizontal, Theme.pad)
+                    .bottomRow()
                 }
-                .padding(.horizontal, Theme.pad)
-                .bottomRow()
             }
+            .overPaper()
         }
         #if DEBUG
         .onAppear {

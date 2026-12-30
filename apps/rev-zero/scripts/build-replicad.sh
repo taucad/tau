@@ -2,7 +2,7 @@
 # Prepares what core/replicad compiles against: OpenCascade as static libraries, and Replicad as one
 # script. OpenCascade takes a while the first time and is then kept in core/replicad/native.
 #
-# Usage: scripts/build-replicad.sh <linux|device|simulator>
+# Usage: scripts/build-replicad.sh <linux|device|simulator|mac>
 set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/../core/replicad"
@@ -17,10 +17,12 @@ case "$target" in
   linux) ;;
   device) sdk=iphoneos ;;
   simulator) sdk=iphonesimulator ;;
-  *) echo "usage: $0 <linux|device|simulator>" >&2; exit 2 ;;
+  mac) sdk=macosx ;;
+  *) echo "usage: $0 <linux|device|simulator|mac>" >&2; exit 2 ;;
 esac
 if [[ "$target" != linux ]]; then
-  apple=(-DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT="$sdk" -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=26.0)
+  apple=(-DCMAKE_OSX_SYSROOT="$sdk" -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=26.0)
+  [[ "$target" == mac ]] || apple+=(-DCMAKE_SYSTEM_NAME=iOS)
 fi
 mkdir -p "$work/packages"
 

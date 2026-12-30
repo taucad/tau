@@ -160,6 +160,7 @@ struct SessionPage: View {
                     }
                 }
                 .frame(maxWidth: Theme.barWidth)
+                .overPaper()
             }
             .modifier(SessionDrawers(isInFront: app.session === session))
             .onAppear { team.saw(session) }

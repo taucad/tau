@@ -79,6 +79,8 @@ fi
 # CI has the commit before, and with it the list as it was.
 if before="$(git show HEAD^1:./scripts/logic.txt 2> /dev/null)"; then
   added="$(comm -13 <(grep -v '^#' <<< "$before" | sort) <(echo "$known"))"
+  # One that was there before, and has given up its last service of the system, was never seen to decide until now.
+  added="$(while IFS= read -r file; do [[ -z "$file" ]] || git cat-file -e "HEAD^1:./$file" 2> /dev/null || echo "$file"; done <<< "$added")"
   if [[ -n "$added" ]]; then
     printf 'scripts/logic.txt only gets shorter. These are new in it:\n%s\n\n' "$added"
     failed=1

@@ -1,6 +1,7 @@
 #if TOUR
 import AppKit
 import RevZeroCore
+import SwiftUI
 
 /// Goes through the screens for `scripts/photograph-mac.sh`, which reads what is printed here. It says when a screen is at
 /// rest, and draws each window itself too, because a Mac may not let a script see its screen.
@@ -48,6 +49,7 @@ enum Tour {
             await rest(2)
             await show(act.title.lowercased())
         }
+        await showMarks(in: app)
         app.perform(.projectSettings)
         await rest(2)
         await show("project-settings")
@@ -78,6 +80,36 @@ enum Tour {
             await show("settings-\(page.rawValue)")
         }
         say("tour-end")
+    }
+
+    /// Every mark before a line of words, in a window of its own: nobody works for the tour, so its conversation has none.
+    private static func showMarks(in app: AppModel) async {
+        var log = WorkLog(start: .now)
+        for (words, end) in [("Checked the model", StepEnd.failed("It took too long.")), ("Read the project memory", .done), ("Read the model", .done)] {
+            log.begin(words, call: words)
+            log.finish(call: words, as: words, end)
+        }
+        let tasks = [
+            SessionTask(title: "Read the project", state: .done),
+            SessionTask(title: "Fix the shared dimensions and the fits of all the parts", state: .doing),
+            SessionTask(title: "Measure the clearances", state: .open),
+        ]
+        let rows = VStack(spacing: Theme.gap) {
+            TasksCard(tasks: tasks, isMoving: true)
+            TasksCard(tasks: tasks)
+            LiveWork(log: log) { ActivityRow(activity: Activity(words: "Thinking", start: .now)) }
+        }
+        .surface(.talk)
+        .padding(Theme.pad)
+        .frame(width: 380)
+        .background(Theme.canvas)
+        .environment(app)
+        let window = NSWindow(contentViewController: NSHostingController(rootView: rows))
+        window.isReleasedWhenClosed = false
+        window.orderFront(nil)
+        await rest(2)
+        await show("marks")
+        window.close()
     }
 
     private static func show(_ name: String) async {

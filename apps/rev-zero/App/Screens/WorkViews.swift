@@ -6,15 +6,32 @@ import SwiftUI
 struct Marked<Mark: View, Words: View>: View {
     @ViewBuilder let mark: () -> Mark
     @ViewBuilder let words: () -> Words
-    /// As high as a line of the words, so that the mark stands beside the first one.
     @ScaledMetric(relativeTo: .callout) private var side = Theme.talk.mark
 
     var body: some View {
-        HStack(alignment: .top, spacing: Theme.talk.markWords) {
-            mark().frame(width: side, height: side)
+        HStack(alignment: .firstTextBaseline, spacing: Theme.talk.markWords) {
+            MarkInLine(side: side, mark: mark)
             words()
             Spacer(minLength: 0)
         }
+    }
+}
+
+/// A mark in the middle of the first line of the words beside it, in a row that is aligned to `.firstTextBaseline`. A line has
+/// another height on a phone, on a Mac and in large text, so the mark stands on a line of its own that has no words, and not
+/// at the top of the row.
+private struct MarkInLine<Mark: View>: View {
+    let side: CGFloat
+    @ViewBuilder let mark: () -> Mark
+
+    var body: some View {
+        Text(verbatim: " ")
+            .styled(.words)
+            .hidden()
+            .frame(width: side)
+            .frame(minHeight: side)
+            // Over the line, so that the row takes the baseline of that and not of a symbol.
+            .overlay { mark().frame(width: side, height: side) }
     }
 }
 
@@ -259,15 +276,14 @@ private struct DrawerContent: View {
 /// What a session has done and has yet to do, in its own words, as Claude shows it.
 private struct TasksList: View {
     let tasks: [SessionTask]
-    /// As high as a line of the words, so that a mark stands beside the first one.
     @ScaledMetric(relativeTo: .subheadline) private var mark = 20
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(Array(tasks.enumerated()), id: \.offset) { place, task in
-                    HStack(alignment: .top, spacing: 12) {
-                        TaskMark(state: task.state).frame(width: mark, height: mark)
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        MarkInLine(side: mark) { TaskMark(state: task.state) }
                         Text(task.title)
                             .strikethrough(task.state == .done)
                             // The colour alone tells the one that goes on, so no line breaks elsewhere when its turn comes.

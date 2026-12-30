@@ -113,6 +113,7 @@ mod placing;
 mod pointer;
 mod recall;
 mod refusal;
+mod remedy;
 mod report;
 mod remember;
 mod replay;

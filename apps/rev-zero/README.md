@@ -37,6 +37,7 @@ open RevZero.xcodeproj
 | Measure the quick decisions (Mac) | See [docs/decider.md](docs/decider.md)                                           |
 | Measure the real things           | `cd core && cargo run --release --example things -- ../content/things`           |
 | Run Replicad models               | `cd core && cargo run --release -p rev-zero-replicad --example run -- <main.ts>` |
+| Check how sliders move surfaces   | `cd core && cargo run -rp rev-zero-replicad --example moves -- <main.ts>`        |
 
 Each folder in `content/examples` holds a `thumbnail.png`, the picture on the page of examples. After changing an example or how models are drawn, take the new one from `samples/sample-<name>.png` in the `screens-long` artifact of the pull request's run. That part of CI fails when an example has none.
 

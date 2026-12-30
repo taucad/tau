@@ -164,7 +164,8 @@ struct Talk<Now: View>: View {
         ends.isFollowed = followsEnd(followed: ends.isFollowed && !ends.isSent, below: below, step: step, isHeld: isTheirs)
         ends.stand = stand
         #if DEBUG
-        Ruler.rests[column] = (stand.below, ends.isFollowed)
+        // One without any room is on a page that is not open.
+        Ruler.rests[column] = stand.room < 1 ? nil : (stand.below, ends.isFollowed)
         #endif
         follow(in: list)
         drawEarlier()

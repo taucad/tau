@@ -52,7 +52,8 @@ struct TrialBar: View {
 
     private func note(_ words: String) -> some View {
         Text(words)
-            .styled(.detail)
+            // As dark as the buttons: over the camera's picture a quiet grey is hard to read.
+            .styled(.choice)
             .multilineTextAlignment(.center)
             .padding(.horizontal, 12)
             .padding(.vertical, 4)

@@ -40,11 +40,20 @@ final class FieldWatch {
     }
 
     /// A correction that leaves at most `share` of `right` missing, or a little more when the core sees that no more can be had.
-    func correct(_ right: Data, isFresh: Bool, to share: Double, on runner: FieldRunner) async throws -> Data {
+    func correct(_ right: Data, isFresh: Bool, to share: Double, on runner: FieldRunner, moves: @escaping @Sendable (Data) throws -> Data) async throws -> Data {
         let goal = UInt32((share * 1_000_000).rounded(.up))
-        return try await withTaskCancellationHandler {
+        return try await watched { try await runner.correct(right, isFresh: isFresh, moves: moves) { try await self.next(after: $0, goal: goal) } }
+    }
+
+    /// So many steps of a flow, at most a hundred: what is missing is those still to do, and the goal is none.
+    func flow(_ steps: Int, on runner: FlowRunner) async throws -> Data {
+        try await watched { try await runner.run(steps) { try await self.next(after: $0, goal: 0) } }
+    }
+
+    private func watched(_ work: () async throws -> Data) async throws -> Data {
+        try await withTaskCancellationHandler {
             do {
-                return try await runner.correct(right, isFresh: isFresh) { try await self.next(after: $0, goal: goal) }
+                return try await work()
             } catch FieldError.stopped(let reason) {
                 // Its batch is gone, so there is nothing left to wait for.
                 take(.failed)

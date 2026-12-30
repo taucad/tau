@@ -32,14 +32,16 @@ mod edge;
 mod electric;
 #[path = "../../src/field_passes.rs"]
 mod field_passes;
-#[path = "../../src/faces/near.rs"]
-mod near;
+#[path = "../../src/flow_places.rs"]
+mod flow_places;
 #[path = "../../src/lines.rs"]
 mod lines;
 #[path = "../../src/materials/mod.rs"]
 mod materials;
 #[path = "../../src/measure.rs"]
 mod measure;
+#[path = "../../src/faces/near.rs"]
+mod near;
 #[path = "../../physics/src/rules.rs"]
 mod physics_rules;
 #[path = "../../src/protocol/mod.rs"]
@@ -79,6 +81,7 @@ mod electric_proofs;
 mod faces;
 mod field_passes_proofs;
 mod field_run;
+mod flow_places_proofs;
 mod follow;
 mod gather;
 mod github;
@@ -141,6 +144,14 @@ mod verdict_proofs;
 mod visit;
 mod weight;
 mod wire;
+
+// How a part is best made.
+#[path = "../../analysis/src/lighter_rules.rs"]
+mod lighter;
+mod lighter_proofs;
+#[path = "../../analysis/src/printed_rules.rs"]
+mod printed;
+mod printed_proofs;
 
 fn any_below(limit: usize) -> usize {
     let value = kani::any();

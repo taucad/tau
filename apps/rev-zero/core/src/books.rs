@@ -120,6 +120,12 @@ pub fn read_credit_added(answer: String) -> Option<i64> {
     atoms(&read(&answer)["netCreditAtoms"])
 }
 
+/// What a request that was refused for want of credit would have set aside.
+#[uniffi::export]
+pub fn read_credit_needed(answer: String) -> Option<i64> {
+    atoms(&read(&answer)["error"]["details"]["requiredCreditAtoms"])
+}
+
 #[uniffi::export]
 pub fn read_credit_offers(answer: String) -> CreditOffers {
     let answer = read(&answer);

@@ -169,6 +169,10 @@ jobs:
         run: |
           cargo run --locked --release -p rev-zero-analysis --example printed
           cargo run --locked --release -p rev-zero-analysis --example balance
+      # What a thicker rib does, from one answer, against the difference of two.
+      - name: Compare the effect of a size with two solves
+        working-directory: apps/rev-zero/core
+        run: cargo run --locked --release -p rev-zero-analysis --example size
       # The check of an answer counts as its proof counts, and keeps the truth between its bounds when an answer is spoiled.
       - name: Compare the check of an analysis with its proof
         working-directory: apps/rev-zero/core
@@ -206,6 +210,10 @@ jobs:
       - name: Test nothing twice
         working-directory: apps/rev-zero/core
         run: cargo run --release --example checklist
+      # The checks of a model as USD and as JSON: neither may lose anything, and a file that says "passed" may pass nothing.
+      - name: Write checks into USD and back
+        working-directory: apps/rev-zero/core
+        run: cargo run --release --example checks -- ../content/examples/kitchen-scale kitchen-scale.usda
       # Air and water: pipes, posts, a box in the wind, warm air, a breaking dam and propellers, against formulas and published measurements.
       - name: Compare flows with known answers
         working-directory: apps/rev-zero/core

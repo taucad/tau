@@ -1,4 +1,5 @@
 {
   "kani": "../proofs",
-  "open": "All but src/rules.rs and, in src/flow, rules.rs, plan.rs, exchange.rs and water.rs. The solver itself is not proved: what it leaves unanswered is worked out afresh in double precision, examples/known.rs and examples/flow.rs compare it with known answers, and the proved check of an answer is still to come (docs/decisions/analyses.md, D362)."
+  "lean": "../../specs/analysis",
+  "open": "All but src/rules.rs and, in src/flow, rules.rs, plan.rs, exchange.rs and water.rs, which are proved with Kani. The count in src/check.rs is compared with its Lean definition. The solvers themselves are not proved: what they leave unanswered is worked out afresh in double precision, and examples/known.rs and examples/flow.rs compare them with known answers. src/check.rs bounds how far each answer of a part at rest is off. A flow has no such bound (docs/decisions/analyses.md, D362)."
 }

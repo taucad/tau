@@ -1,3 +1,5 @@
+import Elastic
+
 /-!
 # The cube
 
@@ -53,50 +55,98 @@ theorem Cube.nonneg (u : Corner → Rat) : 0 ≤ energy u := by
   have := s (u 3 - u 6); have := s (u 3 - u 4); have := s (u 4 - u 7); have := s (u 5 - u 6)
   grind
 
-/-! ## What can flow
+/-! ## In patterns
 
-The same bound as for a solid: the most that a balanced flow through a cube can cost. `mx` is the right half less the left half,
-and so on; the names are those of `Elastic.lean`. -/
+The same as for a solid: the cube falls apart into three small tables, for a material that conducts in any way it likes. The
+patterns are those of `Elastic.lean`. -/
 
-def Cube.m0 (v : Corner → Rat) : Rat := v 0 + v 1 + v 2 + v 3 + v 4 + v 5 + v 6 + v 7
-def Cube.mx (v : Corner → Rat) : Rat := v 1 - v 0 + v 3 - v 2 + v 5 - v 4 + v 7 - v 6
-def Cube.my (v : Corner → Rat) : Rat := v 2 - v 0 + v 3 - v 1 + v 6 - v 4 + v 7 - v 5
-def Cube.mz (v : Corner → Rat) : Rat := v 4 - v 0 + v 5 - v 1 + v 6 - v 2 + v 7 - v 3
-def Cube.mxy (v : Corner → Rat) : Rat := v 0 - v 1 - v 2 + v 3 + v 4 - v 5 - v 6 + v 7
-def Cube.myz (v : Corner → Rat) : Rat := v 0 + v 1 - v 2 - v 3 - v 4 - v 5 + v 6 + v 7
-def Cube.mzx (v : Corner → Rat) : Rat := v 0 - v 1 + v 2 - v 3 - v 4 + v 5 - v 6 + v 7
-def Cube.mxyz (v : Corner → Rat) : Rat := v 1 - v 0 + v 2 - v 3 + v 4 - v 5 - v 6 + v 7
+section
+open Elastic
 
 /-- `energy` is twelve times the true one, as `ke` is. In patterns it falls apart into seven squares. -/
-theorem Cube.modes (u : Corner → Rat) : energy u =
+theorem Cube.squares7 (u : Corner → Rat) : energy u =
     3 / 4 * (mx u ^ 2 + my u ^ 2 + mz u ^ 2) + 1 / 2 * (mxy u ^ 2 + myz u ^ 2 + mzx u ^ 2) + 1 / 4 * mxyz u ^ 2 := by
   rw [squares]; simp only [mx, my, mz, mxy, myz, mzx, mxyz]; grind
+
+/-- How fast the value rises at a point, along each axis. -/
+def Cube.rise (u : Corner → Rat) (x y z : Rat) : Nat → Rat
+  | 0 => dx u y z | 1 => dy u x z | 2 => dz u x y | _ => 0
+
+/-- Twice the energy of the cube, with `C` the 3 by 3 numbers of the material. -/
+def Cube.full (C : Table) (u : Corner → Rat) : Rat := mean fun x y z => quad 3 C (rise u x y z) (rise u x y z)
+
+def Cube.tables (C : Table) : Nat → Table
+  | 0 => C.times (1 / 16)
+  | 1 => fun i j => (match i, j with
+    | 0, 0 => C 0 0 + C 1 1 | 1, 1 => C 1 1 + C 2 2 | 2, 2 => C 0 0 + C 2 2
+    | 0, 1 => C 0 2 | 1, 0 => C 0 2 | 0, 2 => C 1 2 | 2, 0 => C 1 2 | 1, 2 => C 0 1 | 2, 1 => C 0 1 | _, _ => 0) * (1 / 48)
+  | _ => fun i j => if i = 0 ∧ j = 0 then (C 0 0 + C 1 1 + C 2 2) * (1 / 144) else 0
+
+def Cube.modes (u : Corner → Rat) : Nat → Nat → Rat
+  | 0, 0 => mx u | 0, 1 => my u | 0, 2 => mz u
+  | 1, 0 => mxy u | 1, 1 => myz u | 1, 2 => mzx u
+  | 2, 0 => mxyz u
+  | _, _ => 0
+
+def Cube.size : Nat → Nat | 0 => 3 | 1 => 3 | _ => 1
+
+def Cube.form (K : Nat → Table) (u v : Corner → Rat) : Rat := sum (List.range 3) fun k => quad (size k) (K k) (modes u k) (modes v k)
+
+theorem Cube.tables_mirror {C : Table} (h : Mirror C) (k : Nat) : Mirror (tables C k) := by
+  unfold tables
+  split
+  · exact Table.times_mirror h _
+  · intro i j; dsimp only; congr 1; split <;> (try split) <;> simp_all
+  · intro i j; dsimp only; simp only [And.comm]
+
+/-- The slope pattern by pattern: 1, x, y, z, yz, zx, xy. -/
+def Cube.patterns (u : Corner → Rat) : Nat → Nat → Rat
+  | 0, i => modes u 0 i / 4
+  | 1, 1 => mxy u / 4 | 1, 2 => mzx u / 4
+  | 2, 0 => mxy u / 4 | 2, 2 => myz u / 4
+  | 3, 0 => mzx u / 4 | 3, 1 => myz u / 4
+  | 4, 0 => mxyz u / 4 | 5, 1 => mxyz u / 4 | 6, 2 => mxyz u / 4
+  | _, _ => 0
+
+/-- The three tables are the cube. -/
+theorem Cube.full_is {C : Table} (h : Mirror C) (u : Corner → Rat) : full C u = form (tables C) u u := by
+  have e : full C u = mean fun x y z => quad 3 C (fun i => seven (fun k => patterns u k i) x y z) fun i => seven (fun k => patterns u k i) x y z := by
+    simp only [full]; congr 1; funext x y z
+    exact quad_same (fun _ _ _ _ => rfl) fun i hi => by
+      match i, hi with
+      | 0, _ | 1, _ | 2, _ => simp only [rise, seven, patterns, modes, dx, dy, dz]; grind
+  have h1 := h 0 1; have h2 := h 0 2; have h3 := h 1 2
+  have five : List.range 3 = [0, 1, 2] := by decide
+  have o : List.range 1 = [0] := by decide
+  rw [e, mean_quad]
+  simp only [form, quad, five, o, sum, List.foldr, size, tables, patterns, modes, Table.times, and_self, ite_true]
+  grind
+
+/-- For a material that is alike in all directions this is `k` times the matrix above. -/
+theorem Cube.alike (k : Rat) (u : Corner → Rat) : full (fun i j => if i = j then k else 0) u = k * (energy u / 12) := by
+  rw [full_is (fun i j => by simp only [eq_comm]), squares7]
+  have five : List.range 3 = [0, 1, 2] := by decide
+  have o : List.range 1 = [0] := by decide
+  simp [form, quad, five, o, sum, List.foldr, size, tables, modes, Table.times]
+  grind
 
 def Cube.work (f u : Corner → Rat) : Rat :=
   f 0 * u 0 + f 1 * u 1 + f 2 * u 2 + f 3 * u 3 + f 4 * u 4 + f 5 * u 5 + f 6 * u 6 + f 7 * u 7
 
-def Cube.cost (f : Corner → Rat) : Rat :=
-  1 / 4 * (mx f ^ 2 + my f ^ 2 + mz f ^ 2) + 3 / 8 * (mxy f ^ 2 + myz f ^ 2 + mzx f ^ 2) + 3 / 4 * mxyz f ^ 2
+def Cube.loads (f : Corner → Rat) (k i : Nat) : Rat := 2 * modes f k i
 
-/-- Whatever the temperatures, a flow that leaves as much as it brings is paid for by the energy and its cost. `k` is how well the
-cube conducts and `j` at least one over it. -/
-theorem Cube.paid {k j : Rat} (hk : 0 < k) (h : 1 ≤ k * j) (f u : Corner → Rat) (hf : m0 f = 0) :
-    2 * work f u ≤ k * (energy u / 12) + j * cost f := by
-  have two (x y : Rat) : 2 * x * y ≤ k * x ^ 2 + j * y ^ 2 := by
-    have a : 0 ≤ (k * x - y) ^ 2 := Lean.Grind.OrderedRing.sq_nonneg
-    have b := Rat.mul_nonneg (show 0 ≤ k * j - 1 by grind) (Lean.Grind.OrderedRing.sq_nonneg (a := y))
-    have c : 0 ≤ k * (k * x ^ 2 + j * y ^ 2 - 2 * x * y) := by grind
-    have := Rat.le_of_mul_le_mul_left (a := 0) (b := k * x ^ 2 + j * y ^ 2 - 2 * x * y) (c := k) (by grind) hk
-    grind
+theorem Cube.work_is (f u : Corner → Rat) (h : m0 f = 0) :
+    16 * work f u = sum (List.range 3) fun k => sum (List.range (size k)) fun i => modes u k i * loads f k i := by
   have w : 8 * work f u = m0 f * m0 u + mx f * mx u + my f * my u + mz f * mz u + mxy f * mxy u + myz f * myz u + mzx f * mzx u
       + mxyz f * mxyz u := by
     simp only [work, m0, mx, my, mz, mxy, myz, mzx, mxyz]; grind
-  rw [hf] at w
-  rw [modes]; simp only [cost]
-  have := two (mx u) (2 * mx f); have := two (my u) (2 * my f); have := two (mz u) (2 * mz f)
-  have := two (mxy u) (3 * mxy f); have := two (myz u) (3 * myz f); have := two (mzx u) (3 * mzx f)
-  have := two (mxyz u) (6 * mxyz f)
+  rw [h] at w
+  have five : List.range 3 = [0, 1, 2] := by decide
+  have o : List.range 1 = [0] := by decide
+  simp only [five, o, sum, List.foldr, size, modes, loads]
   grind
+
+end
 
 /-- Air that cools a node: `k` times its temperature flows off. The same again for one number. -/
 theorem Cube.film_paid {k j : Rat} (hk : 0 < k) (h : 1 ≤ k * j) (f u : Rat) : 2 * (f * u) ≤ k * u ^ 2 + j * f ^ 2 := by
@@ -113,6 +163,9 @@ end Analysis
 #print axioms Analysis.Cube.entries
 #print axioms Analysis.Cube.squares
 #print axioms Analysis.Cube.nonneg
-#print axioms Analysis.Cube.modes
-#print axioms Analysis.Cube.paid
+#print axioms Analysis.Cube.squares7
+#print axioms Analysis.Cube.tables_mirror
+#print axioms Analysis.Cube.full_is
+#print axioms Analysis.Cube.alike
+#print axioms Analysis.Cube.work_is
 #print axioms Analysis.Cube.film_paid

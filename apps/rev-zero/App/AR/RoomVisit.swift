@@ -27,7 +27,15 @@ final class RoomVisit {
         self.viewpoint = viewpoint
         self.isStill = isStill
         self.measurements = measurements
+        #if DEBUG
+        Self.newest = self
+        #endif
     }
+
+    #if DEBUG
+    /// The newest visit, for the demos.
+    static weak var newest: RoomVisit?
+    #endif
 
     func start() {
         guard camera == nil else { return }

@@ -22,8 +22,6 @@ struct HistoryPanel: View {
                     ForEach(open, id: \.view, content: idea)
                 } header: {
                     Text("Ideas")
-                } footer: {
-                    if isBusy { Text("The assistant is at work here. When it is done, or when you stop it, you can go to another idea.") }
                 }
             }
             Section {
@@ -36,7 +34,6 @@ struct HistoryPanel: View {
                     if !document.isFixed, document.sight == nil {
                         Button("Start an idea", systemImage: "arrow.triangle.branch", action: askName)
                             .styled(.action).textCase(nil).frame(minHeight: Theme.target)
-                            .disabled(isBusy)
                     }
                 }
             }
@@ -64,8 +61,6 @@ struct HistoryPanel: View {
         }
     }
 
-    /// While the assistant works the model on the screen is the one it works on, so the screen stays there.
-    private var isBusy: Bool { app.agent.isAtWork }
     private var open: [SceneViewed] { past.views.filter { $0.end == nil } }
     private var ended: [SceneViewed] { past.views.filter { $0.end != nil } }
     private var usualName: String { "Idea \(past.views.count)" }
@@ -101,7 +96,7 @@ struct HistoryPanel: View {
         if document.isLook, past.canGoBack, current?.end == nil {
             Button("Go back to this") { turn { await document.goBack(to: document.version) } }.buttonStyle(.borderedProminent).tint(Theme.accent).foregroundStyle(Theme.canvas)
         }
-        Button("Start an idea") { askName() }.buttonStyle(.bordered).disabled(isBusy)
+        Button("Start an idea") { askName() }.buttonStyle(.bordered)
         Button("Newest") { turn { await document.goOn() } }.buttonStyle(.bordered)
     }
 
@@ -121,7 +116,7 @@ struct HistoryPanel: View {
                     Image(systemName: isHere ? "checkmark.circle.fill" : "circle").styled(.words, isHere ? .usual : .back)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(title(of: view)).styled(.name)
-                        if let origin = origin(of: view) { Text(origin).styled(.detail) }
+                        if let words = workers(in: view) ?? origin(of: view) { Text(words).styled(.detail) }
                     }
                     Spacer(minLength: 0)
                 }
@@ -129,7 +124,6 @@ struct HistoryPanel: View {
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .disabled(isBusy && !isHere)
             .accessibilityAddTraits(isHere ? .isSelected : [])
             if view.name != nil {
                 Menu("What to do with \(title(of: view))", systemImage: "ellipsis") {
@@ -138,10 +132,15 @@ struct HistoryPanel: View {
                 }
                 .labelStyle(.iconOnly)
                 .frame(minWidth: Theme.target, minHeight: Theme.target)
-                .disabled(isBusy)
             }
         }
         .listRowBackground(Color.clear)
+    }
+
+    /// Who works in it now, whatever is on the screen.
+    private func workers(in view: SceneViewed) -> String? {
+        let names = app.agent.workers(in: view.view)
+        return names.isEmpty ? nil : "\(names.formatted(.list(type: .and))) at work"
     }
 
     private func origin(of view: SceneViewed) -> String? {
@@ -188,7 +187,6 @@ struct HistoryPanel: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .disabled(isBusy)
         .accessibilityAddTraits(isHere ? .isSelected : [])
         .accessibilityHint("Shows the model as it was then")
         .listRowBackground(Color.clear)
@@ -200,7 +198,7 @@ struct HistoryPanel: View {
     }
 }
 
-extension ModelDocument {
+extension ModelInWords {
     /// What the person said, for a step that an agent made for it.
     func request(of step: SceneStep) -> String? {
         guard !step.agents.isEmpty else { return nil }

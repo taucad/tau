@@ -65,7 +65,7 @@ enum Demo {
     /// The open model, as the assistant sees it.
     private static func closeUp(in app: AppModel, from direction: ViewDirection) async -> Data? {
         guard let scene = app.document?.scene else { return nil }
-        return await app.renderer?.closeUp(of: scene, from: direction, part: nil, size: 512)?.data
+        return await app.renderer?.closeUp(of: scene, from: direction, size: 512)
     }
 
     /// What was seen in some work: three pictures in one row, and one more after a change.
@@ -295,6 +295,7 @@ enum Demo {
             }
             if view == "glide" { return try await Glides.run(in: app) }
             if view == "build" { return try await buildAssembly(in: app) }
+            if view == "ideas-at-work" { return try await DemoTeam.workInIdeas(in: app) }
             if view == "team" { return try await DemoTeam.run(in: app) }
             if view.hasPrefix("questions-") { return try await DemoTeam.showQuestions(view, in: app) }
             if view.hasPrefix("threads-") { return try await DemoTeam.show(view, in: app) }
@@ -342,6 +343,7 @@ enum Demo {
                 guard try await enterRoom(in: app) else { return }
                 return print("demo ready: room-house in the room: \(app.isInRoom)") // lint: allow read by CI
             }
+            if view.hasPrefix("room-tried") { return try await DemoTrial.inRoom(view, in: app) }
             if view == "room-beside" { return try await placeBeside(in: app) }
             if ["room-gliding", "room-glided"].contains(view), let example = Example.with(id: "bearing-block") {
                 try await app.open(example)
@@ -496,7 +498,7 @@ enum Demo {
                 let model = AppleProvider.id, pack = app.content.pack
                 if let profile = pack.profile(for: model) {
                     let ask = DeviceAsk(words: "Make it deeper", pictures: 0, added: blocks, earlier: [], steps: [])
-                    let request = PlannedRequest(ask, for: model, profile, pack, of: app.document, in: app)
+                    let request = PlannedRequest(ask, for: model, profile, pack, of: app.document, on: nil, in: app)
                     for cut in [Cut.whole, .noHistory] {
                         let body = DeviceRequest(request.body(cut))
                         let words = [body.instructions.suffix(400), body.conversation[0].text.prefix(400)].joined(separator: " ")
@@ -548,14 +550,14 @@ enum Demo {
                 await app.agent.finished()
                 print("refused: \(app.agent.problem ?? "nothing")") // lint: allow read by CI
                 let before = app.document?.source
-                var work = TurnWork(base: app.document?.revision ?? 0, isBrief: true)
+                var work = await seen(in: app, isBrief: true)
                 let written = ToolCall(id: "refused", name: AgentTool.writeModel.rawValue, input: ["source": "// swastika\ncube(10);"])
                 let result = await app.run(written, work: &work, in: app.agent)
                 print("refused: written \(result.failed), model \(app.document?.source == before ? "as before" : "changed")") // lint: allow read by CI
             case "licences":
                 await app.close()
                 present(UIHostingController(rootView: NavigationStack { LicencesScreen() }.environment(app)))
-            case "things": try await showThings(in: app)
+            case "things", "things-open", "things-turning": try await showThings(view, in: app)
             case "real-things", "real-things-page": try await bringThings(in: app)
             case "history", "history-look", "history-ideas", "history-picture": try await showHistory(view, in: app)
             case "selection":
@@ -569,6 +571,14 @@ enum Demo {
         } catch {
             print("demo failed: \(error)") // lint: allow read by CI
         }
+    }
+
+    /// What the assistant is told of the model on the screen before it changes it.
+    static func seen(in app: AppModel, isBrief: Bool = false) async -> TurnWork {
+        var work = TurnWork(base: 0, isBrief: isBrief)
+        let now = await app.agent.reading(for: &work)
+        work.saw(now)
+        return work
     }
 
     /// A few steps by hand and by the assistant, one of them taken back, and ideas that were started, used and put away.
@@ -590,7 +600,8 @@ enum Demo {
             await document.show(main)
             // The rest is the assistant's, with its tool.
             await said("Try it very tall too, then use the low one", [:])
-            var work = TurnWork(base: document.revision, author: document.newestRequest.map { SceneAuthor(name: SceneAuthor.assistant, request: $0) })
+            var work = await seen(in: app)
+            work.author = document.newestRequest.map { SceneAuthor(name: SceneAuthor.assistant, request: $0) }
             for input: JSONValue in [
                 ["do": "start_idea", "name": "Tall"], ["do": "use_idea", "idea": "main"], ["do": "put_away", "idea": "tall"],
                 ["do": "use_idea", "idea": "low and wide"], ["do": "go_back", "step": 99],
@@ -604,12 +615,20 @@ enum Demo {
         }
         if view == "history-picture" {
             // What it looked at once, after the model has changed.
-            var work = TurnWork(base: document.revision)
+            var work = await seen(in: app)
             let input: JSONValue = ["from": "inside_from_right", "expecting": "A cup with a floor."]
             let result = await app.run(ToolCall(id: "demo", name: AgentTool.lookAtModel.rawValue, input: input), work: &work, in: app.agent)
+            guard result.sight != nil else { return print("demo failed: \(result.text)") } // lint: allow read by CI
+            // On from there: round to the back right, closer, and cut across the other axis.
+            let next: JSONValue = ["like": 1, "turn": [45, 30], "closer": .number(1.25), "cut": ["across": "y"], "expecting": "The same wall from above."]
+            let moved = await app.run(ToolCall(id: "demo", name: AgentTool.lookAtModel.rawValue, input: next), work: &work, in: app.agent)
+            guard let sight = moved.sight else { return print("demo failed: \(moved.text)") } // lint: allow read by CI
+            let kept = await app.store.capture(2, of: document.id)?.sight == sight
+            print("history: a picture from a picture: \(moved.text.prefix { !$0.isNewline }), kept: \(kept)") // lint: allow read by CI
+            let along = await app.run(ToolCall(id: "demo", name: AgentTool.lookAtModel.rawValue, input: ["from": "front", "cut": ["across": "x"], "expecting": ""]), work: &work, in: app.agent)
+            print("history: along the cut: \(along.failed)") // lint: allow read by CI
             _ = document.set(["cup_height": "60"])
             await document.settled()
-            guard let sight = result.sight else { return print("demo failed: \(result.text)") } // lint: allow read by CI
             app.look(like: sight)
             // The camera follows the version, which takes a busy Mac longer than a second.
             for _ in 0..<120 where document.sight != sight { try await Task.sleep(for: .milliseconds(250)) }
@@ -891,7 +910,7 @@ enum Demo {
     private static func list(_ numbers: [Int]) -> String { numbers.map(String.init).joined(separator: " ") }
 
     /// The first room of a run starts RealityKit, which takes a stalled machine a while.
-    private static func enterRoom(in app: AppModel) async throws -> Bool {
+    static func enterRoom(in app: AppModel) async throws -> Bool {
         _ = await app.go(to: .room)
         for _ in 0..<120 where app.roomPicture == nil { try await Task.sleep(for: .milliseconds(500)) }
         guard app.roomPicture != nil else {
@@ -1114,7 +1133,7 @@ enum Demo {
         await app.document?.settled()
         guard try await enterRoom(in: app) else { return }
         try await Task.sleep(for: .seconds(2))
-        var work = TurnWork(base: app.document?.revision ?? 0)
+        var work = await seen(in: app)
         func call(_ what: String, _ input: JSONValue) async {
             let result = await app.run(ToolCall(id: "demo", name: AgentTool.placeBeside.rawValue, input: input), work: &work, in: app.agent)
             let lines = result.text.split(separator: "\n")
@@ -1135,6 +1154,49 @@ enum Demo {
 
     private static let candlestick = "color(\"#c9a24b\") { cylinder(r=26, h=6); cylinder(r=5, h=110); translate([0, 0, 104]) cylinder(r=14, h=8); }"
 
+    /// A project with several things turns on the page as all of them, with nobody having it open.
+    private static func turnThings(of project: UUID, in app: AppModel) async throws {
+        await app.close()
+        await app.pictured()
+        _ = await app.go(to: .projects)
+        try await Task.sleep(for: .seconds(1))
+        let piece = Piece.ID.project(project)
+        app.spinner.touch(piece)
+        for _ in 0..<200 where !app.spinner.shows(piece) { try await Task.sleep(for: .milliseconds(100)) }
+        let isWhole = app.projects.first { $0.id == project }?.isMoreThanFiles == true
+        print("things: turns: \(app.spinner.shows(piece)), more than files: \(isWhole)") // lint: allow read by CI
+        // Far enough round that the photograph differs from the still picture.
+        try await Task.sleep(for: .seconds(2))
+    }
+
+    /// The thing whose sizes are shown when the panel opens.
+    static var openedThing: String?
+
+    /// A vase that stands there twice, once wider than its file says, and a box whose file has a mistake by now.
+    private static func showSizes(of document: ModelDocument) async throws {
+        func add(_ name: String, _ text: String, beside other: SceneItem) async {
+            let path = "\(name.lowercased()).scad"
+            let thing = ScenePlacing.Thing.new(name: name, path: path, files: [ProjectFile(path: path, bytes: Data(text.utf8))], traits: [])
+            _ = await document.place(ScenePlacing(thing: thing, beside: other.item, side: .right, gap: 20))
+        }
+        for item in document.items.dropFirst() { await document.change(item, [.there(is: false)]) }
+        guard let house = document.items.first else { return }
+        await add("Vase", "radius = 20; // [10:60]\nheight = 90; // [40:200]\ncolor(\"#2f6fb5\") cylinder(r1=radius, r2=radius * 1.4, h=height);", beside: house)
+        guard let vase = document.items.last else { return }
+        await add("Box", "color(\"#c8372d\") cube([50, 50, 40]);", beside: vase)
+        let problem = await document.add(another: vase)
+        guard let second = document.items.last, let radius = await document.controls(of: second).first(where: { $0.name == "radius" }) else { return }
+        document.set(radius, to: "40", of: second)
+        var files = document.files
+        files["box.scad"] = "color(\"#c8372d\") cube([50, 50, 40);"
+        _ = document.write(files, start: document.project.start)
+        await document.settled()
+        openedThing = second.item
+        let values = document.items.map { "\(document.title(of: $0)) \($0.values.map(\.literal).joined(separator: " "))" }.joined(separator: ", ")
+        let older = document.items.filter { document.older.contains($0.item) }.map(document.title).joined(separator: ", ")
+        print("things: values: \(values), older: \(older), problem: \(problem ?? "none")") // lint: allow read by CI
+    }
+
     private static let phoneStand = "Phone stand"
 
     /// A stand, and a phone put beside it as a tap on the page of real things does it. Then the assistant puts a card on the
@@ -1146,7 +1208,7 @@ enum Demo {
         await document.settled()
         if let phone = RealThing.with(id: "phone-6-1") { print("real: phone, \(await document.add(phone) ?? "there")") } // lint: allow read by CI
         await document.settled()
-        var work = TurnWork(base: document.revision)
+        var work = await seen(in: app)
         func call(_ input: JSONValue) async {
             let result = await app.run(ToolCall(id: "demo", name: AgentTool.placeBeside.rawValue, input: input), work: &work, in: app.agent)
             print("real: \(result.failed ? "failed, " : "")\(result.text.split(separator: "\n").first ?? "")") // lint: allow read by CI
@@ -1175,12 +1237,14 @@ enum Demo {
     }
 
     /// Two things beside the dollhouse, which the assistant and then the person give other colours and names.
-    private static func showThings(in app: AppModel) async throws {
+    private static func showThings(_ view: String, in app: AppModel) async throws {
         try await app.create(named: "Dollhouse")
         guard let document = app.document else { return }
         document.write(house)
         await document.settled()
-        var work = TurnWork(base: document.revision)
+        var work = await seen(in: app)
+        // Nobody else is at work, so “undo” means the newest change.
+        work.isAlone = true
         func call(_ tool: AgentTool, _ input: JSONValue) async {
             let result = await app.run(ToolCall(id: "demo", name: tool.rawValue, input: input), work: &work, in: app.agent)
             print("things: \(result.failed ? "failed, " : "")\(result.text.split(separator: "\n").first ?? "")") // lint: allow read by CI
@@ -1188,13 +1252,25 @@ enum Demo {
         await call(.placeBeside, ["name": "Candlestick", "file": "candlestick.scad", "text": .string(candlestick), "side": "right", "gap": 40, "expecting": ""])
         await call(.placeBeside, ["name": "Second candlestick", "file": "candlestick.scad", "side": "left", "gap": 40, "expecting": ""])
         await call(.changeThing, ["name": "candlestick", "colour": "#2f6fb5", "new_name": "Blue candlestick"])
+        // The next one takes the place of the first, and Undo gives it back.
         await call(.changeThing, ["name": "Dollhouse", "take_away": true])
+        print("things: without the first: \(document.items.map(document.title).joined(separator: ", ")), starts with \(document.project.start)") // lint: allow read by CI
+        await call(.undo, [:])
         await call(.changeThing, ["name": "Second candlestick", "take_away": true])
         print("things: \(document.items.map(document.title).joined(separator: ", "))") // lint: allow read by CI
         await document.undo()
         if let second = document.items.last { await document.change(second, [.finish(finish: SceneFinish(colour: 0xB4B8BD, metalness: 1, roughness: 0.35))]) }
         await document.settled()
         print("things: \(document.items.map(document.title).joined(separator: ", "))") // lint: allow read by CI
+        if view == "things-open" { try await showSizes(of: document) }
+        if view == "things" {
+            // The scene is in the project's folder as USD once it is saved.
+            await document.saveNow()
+            let layer = app.store.folder(document.id).appending(path: ".tau/scene/scene.usda")
+            let text = (try? String(contentsOf: layer, encoding: .utf8)) ?? ""
+            print("things: in USD: \(text.components(separatedBy: "prepend payload").count - 1)") // lint: allow read by CI
+        }
+        if view == "things-turning" { return try await turnThings(of: document.id, in: app) }
         _ = await app.go(to: .parts)
         try await Task.sleep(for: .seconds(1))
     }
@@ -1298,8 +1374,8 @@ enum Demo {
             await app.document?.settled()
             guard let document = app.document else { continue }
             let build = document.scene?.build
-            if let scene = document.scene, let picture = await app.renderer?.closeUp(of: scene, from: .corner, part: nil, size: 768) {
-                try picture.data.write(to: .documentsDirectory.appending(path: "sample-\(example.id).jpg"))
+            if let scene = document.scene, let picture = await app.renderer?.closeUp(of: scene, from: .corner, size: 768) {
+                try picture.write(to: .documentsDirectory.appending(path: "sample-\(example.id).jpg"))
                 // What the page of examples shows, to be put in the example's folder when it has changed.
                 try await app.renderer?.thumbnail(of: scene, size: 512)?.write(to: .documentsDirectory.appending(path: "sample-\(example.id).png"))
             }
@@ -1592,7 +1668,7 @@ enum Demo {
             for id in [AppleProvider.id, "device-other"] {
                 guard let profile = app.content.pack.profile(for: id) else { return print("demo failed: no profile for \(id)") } // lint: allow read by CI
                 let ask = DeviceAsk(words: "Make it wider", pictures: 0, added: [], earlier: [], steps: [])
-                let request = PlannedRequest(ask, for: id, profile, app.content.pack, of: app.document, in: app)
+                let request = PlannedRequest(ask, for: id, profile, app.content.pack, of: app.document, on: nil, in: app)
                 let cut = await request.plan(for: Capacity(window: 4_096) { Capacity.estimate($0) })
                 let body = DeviceRequest(request.body(cut))
                 _ = try AppleSchema.schema(from: body.schema)

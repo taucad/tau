@@ -159,12 +159,15 @@ said() {
     threads-usage) grep -Fxq 'use: 4 sessions, 40066400 tokens, rows 40066400: Clasp 29266000, Lid 6550000, Base 2422000, Feet 851000, main 247400, others 120000, untold 610000' "$log" ;;
     things)
       local line
-      for line in 'things: “Candlestick” has the new finish.' 'things: failed, The project starts with “Dollhouse”, so it cannot be taken away. Nothing was changed.' \
+      for line in 'things: “Candlestick” has the new finish.' 'things: “Dollhouse” is taken away. Its file main.scad is still in the project. The project starts with candlestick.scad now.' \
+        'things: without the first: Blue candlestick, Second candlestick, starts with candlestick.scad' \
         'things: “Second candlestick” is taken away. Its file candlestick.scad is still in the project.' 'things: Dollhouse, Blue candlestick' \
-        'things: Dollhouse, Blue candlestick, Second candlestick'; do
+        'things: Dollhouse, Blue candlestick, Second candlestick' 'things: in USD: 3'; do
         grep -Fxq "$line" "$log" || { echo "things: not said: $line"; return 1; }
       done
       ;;
+    things-turning) grep -Fxq 'things: turns: true, more than files: true' "$log" ;;
+    things-open) grep -Fxq 'things: values: Dollhouse , Box , Vase , Vase 2 40, older: Box, problem: none' "$log" || { grep '^things: values' "$log"; return 1; } ;;
     real-things)
       local line
       for line in 'real: phone, there' 'real: “Bank card” stands in front of “Phone stand”, 20 mm away.' \
@@ -176,7 +179,16 @@ said() {
       ;;
     history) grep -Fxq 'history: 1 views, in main, look: false, steps: you taken back, Assistant, you, you' "$log" ;;
     history-look) grep -Fxq 'history: 1 views, in main, look: true, steps: you taken back, Assistant, you, you' "$log" ;;
-    history-picture) grep -Fxq 'history: a look like the picture: true, true, 110' "$log" ;;
+    history-picture)
+      grep '^history: ' "$log" || true
+      grep -Fxq 'history: a look like the picture: true, true, 110' "$log" && grep -Fxq 'history: along the cut: true' "$log" \
+        && grep -Eq '^history: a picture from a picture: Picture 2\. The model from the back right, 30° above: \+X runs left and towards you, \+Y right and towards you, \+Z up\. It is cut open at Y = .*, kept: true$' "$log"
+      ;;
+    ideas-at-work)
+      grep '^ideas: ' "$log" || true
+      grep -Fxq 'ideas: thick: 10, thin: 3, on the screen: Main with 6, at work: Heavy foot, Light foot, problem: none' "$log" \
+        && grep -Fxq 'ideas: at that message: Thick with 6, a look: true' "$log"
+      ;;
     history-ideas)
       local line
       for line in 'history tool: The idea “Tall” is open now, and what you do next lands in it.' \
@@ -279,6 +291,12 @@ said() {
         && grep -Eq '^beside: moved: “Second candlestick” stands in front of “Candlestick”, 10 mm away\.' "$log" \
         && grep -Fxq 'beside: at the end: 3 and 2 files' "$log"
       ;;
+    # A phone falls onto its stand on the table, and a finger lifts it off.
+    room-tried*)
+      grep '^room-tried: ' "$log" || true
+      grep -Eq '^room-tried: the phone came down by [0-9]+ mm and rests on its stand: true$' "$log" || return 1
+      [[ "$1" == room-tried ]] || grep -Fxq 'room-tried: a finger lifts it: true, and the model stands where it stood: true' "$log"
+      ;;
     # Messages find their thread by its title, and one for nobody is told as lost.
     # The model said nothing at first, and in the second one never.
     threads-started) grep '^threads: ' "$log" || true; grep -Eq '^threads: answers: [2-9], by the app: 0, blank: 0$' "$log" ;;
@@ -345,6 +363,17 @@ said() {
         && grep -Fxq 'trial: after a change it starts again' "$log" \
         && grep -Fxq 'trial: kept as one step: true, one undo: true' "$log" \
         && grep -Eq '^trial: 16 trials, memory flat: true' "$log"
+      ;;
+    # The assistant's own trials: a short stand falls over with the phone, a longer one holds it, and the model stays as it is.
+    trial-asked)
+      grep '^asked: ' "$log" || true
+      cp "$(xcrun simctl get_app_container "$device" "$bundle" data)"/Documents/asked-*.jpg "$out/" || return 1
+      grep -q '^asked: short: IT DOES NOT STAY when it is let go: ' "$log" \
+        && grep -Fxq 'asked: nothing changed: true' "$log" \
+        && grep -q '^asked: longer: IT STAYS: ' "$log" \
+        && grep -Eq '^asked: leaning: IT GOES when the ground leans (19|2[0-3])(\.[0-9]+)?° to the front\.' "$log" \
+        && grep -Eq '^asked: pulled: IT GOES at [0-9.]+ N on “Phone, 6\.1 inch”, up\.' "$log" \
+        && grep -q '^asked: a wrong name: failed, .*Nothing that moves by itself is called' "$log"
       ;;
     # The value under a finger is the one of the result, another model has none of its colours, and nothing is left behind.
     analysis)
@@ -468,7 +497,7 @@ if wants phone; then
   views light working-list
 fi
 if wants work; then
-  views light assembly assembly-parameters assembly-parts assembly-copies assembly-shared alone alone-parts alone-copy alone-script engine-parts chess-parts chess-copies chess-steps quadcopter-parts arm arm-moved arm-parameters arm-broken arm-hand trial trial-pulled trial-stopped analysis analysis-offered analysis-bending analysis-cut analysis-heat analysis-flow analysis-results analysis-slideshow analysis-again box box-shared vase-shared link link-refused link-private repository
+  views light assembly assembly-parameters assembly-parts assembly-copies assembly-shared alone alone-parts alone-copy alone-script engine-parts chess-parts chess-copies chess-steps quadcopter-parts arm arm-moved arm-parameters arm-broken arm-hand trial trial-pulled trial-stopped trial-asked analysis analysis-offered analysis-bending analysis-cut analysis-heat analysis-flow analysis-results analysis-slideshow analysis-again box box-shared vase-shared link link-refused link-private repository
   # Copies of a part are one row with their number, from an assembly and from a script.
   grep -Fq 'Parts: Cap × 2, Bolt × 8, Housing, Core.' "$out/assembly-parts-light.log" || failed=1
   # Every part of it says what it is made of, so its weight has no reservation (D338).
@@ -514,8 +543,8 @@ if wants phone; then views light preview-list preview-landed tapped list-tapped 
 if wants dark; then views dark analysis analysis-cut analysis-heat analysis-results; fi
 if wants dark; then views dark preview-list preview-landed list-tapped turning; fi
 # The steps of a model and its ideas.
-if wants phone; then views light history history-look history-picture history-ideas things real-things real-things-page; fi
-if wants dark; then views dark history-look things real-things-page; fi
+if wants phone; then views light history history-look history-picture history-ideas ideas-at-work things things-open things-turning real-things real-things-page; fi
+if wants dark; then views dark history-look things things-open real-things-page; fi
 # The search, the filter and the picking of several on the page of projects.
 if wants phone; then views light projects-search projects-nothing projects-filter projects-pick; fi
 if wants dark; then views dark projects-search projects-pick; fi
@@ -727,7 +756,7 @@ if wants room; then
   stands 'pinched with the size locked' "$((east + 10)) $((up - 20)) $south" 100
   stands 'hardly pinched' "$((east + 10)) $((up - 20)) $south" 100
   stands pinched "$((east + 10)) $((up - 20)) $south" 200
-  views light room room-bright room-entering room-left room-parameters room-parts room-house room-beside room-gliding room-glided
+  views light room room-bright room-entering room-left room-parameters room-parts room-house room-beside room-tried room-tried-pulled room-gliding room-glided
   # Stopped first: a simulator that shuts down takes the graphics away while RealityKit draws, then kills the app for
   # not answering and writes that down as a crash.
   xcrun simctl terminate "$device" "$bundle" || true
@@ -747,7 +776,7 @@ if wants ipad; then
   views light threads-left threads-left-chat threads-left-open
   views light questions-open questions-answered questions-own
   views light projects-working list-tapped formatting formatting-wide
-  views light things real-things real-things-page history-ideas
+  views light things-open real-things real-things-page history-ideas
   views light analysis analysis-cut analysis-results
   views dark projects sidebar
   views light threads-held threads-held-main

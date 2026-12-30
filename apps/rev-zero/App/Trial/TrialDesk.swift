@@ -88,8 +88,11 @@ final class TrialDesk {
     }
 
     /// Whether a finger on this part moves it, and not the camera.
-    func canPull(_ part: Int, of scene: UUID) -> Bool {
-        trialIsShown(trial: state) && state.stage != .keeping && scene == self.scene && reading?.isLoose.indices.contains(part) == true && reading?.isLoose[part] == true
+    func canPull(_ part: Int, of scene: UUID) -> Bool { trialIsShown(trial: state) && state.stage != .keeping && isLoose(part, of: scene) }
+
+    /// Whether the trial can move this part.
+    func isLoose(_ part: Int, of scene: UUID) -> Bool {
+        scene == self.scene && reading?.isLoose.indices.contains(part) == true && reading?.isLoose[part] == true
     }
 
     // MARK: - What happens elsewhere
@@ -166,11 +169,15 @@ final class TrialDesk {
         let source = SolverSource { [weak document] in await document?.tried() ?? TrialModel(files: [], things: []) }
         problem = nil
         basis = Basis(document)
-        work = Task { [weak self] in
+        work = Task { [weak self, asks = document.asks] in
             do {
                 let reading = try await source.read(scene)
+                // The drawing of a change can be here before its items are. What is asked for later is no part of this drawing.
+                await document.answered()
+                let settled = document.asks == asks ? Basis(document) : nil
                 guard let self, !Task.isCancelled, state.run == run else { return }
                 (self.source, self.reading, self.scene) = (source, reading, scene.id)
+                if let settled { basis = settled }
                 shown = TrialFrame(places: scene.build.instances.map { simd_float4x4(columnMajor: $0.transform) })
                 send(.ready(run: run))
             } catch {

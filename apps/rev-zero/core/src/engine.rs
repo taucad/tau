@@ -70,8 +70,8 @@ pub struct Instance {
     pub color: Option<Vec<f32>>,
     pub finish: Finish,
     pub mode: DisplayMode,
-    /// Whether it is of a thing that stands beside the project's own model.
-    pub is_beside: bool,
+    /// The thing it is of, as [`crate::SceneItem::item`] names it. `None` for the project's own model.
+    pub beside: Option<String>,
     /// Byte range of the statement that made the part.
     pub source_start: Option<u32>,
     pub source_end: Option<u32>,
@@ -404,7 +404,7 @@ impl State {
                     color: color.map(Vec::from),
                     finish: part.finish,
                     mode,
-                    is_beside: false,
+                    beside: None,
                     source_start: part.span.map(|s| s.0),
                     source_end: part.span.map(|s| s.1),
                 });

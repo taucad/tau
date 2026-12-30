@@ -1,8 +1,10 @@
 /**
- * The app's side of a study in TypeScript. It is the first module that runs, and hands plain data over as lines of text,
- * because lines are what a script can give besides shapes. A line of ours starts with `=` and one of the script with `>`.
+ * The app's side of a study in TypeScript, and of a question about a model. It is the first module that runs, and hands
+ * plain data over as lines of text, because lines are what a script can give besides shapes. A line of ours starts with `=`
+ * and one of the script with `>`.
  */
 /* oxlint-disable typescript/no-restricted-types -- JSON has null for a point without a value. */
+import { measureVolume } from 'replicad';
 import { measures } from 'rev0/study';
 import type { Place, Point, Result, Study, Values } from 'rev0/study';
 
@@ -38,7 +40,7 @@ const tell = (value: unknown): readonly never[] => {
     (unit) => `\\u${unit.codePointAt(0)?.toString(16).padStart(4, '0')}`,
   );
   if (text.length > mostPieces * pieceLength) {
-    throw new Error('The study is too long');
+    throw new Error('The answer is too long');
   }
   for (let at = 0; at < text.length; at += pieceLength) {
     echo(`=${text.slice(at, at + pieceLength)}`);
@@ -143,4 +145,54 @@ export const measured = (asked: Asked): readonly never[] => {
       }),
     })),
   );
+};
+
+type Main = (values: Readonly<Record<string, unknown>>) => unknown;
+type Model = {
+  readonly default?: Main;
+  readonly main?: Main;
+  readonly defaultParams?: Readonly<Record<string, unknown>>;
+};
+type Box = { readonly bounds: readonly [readonly number[], readonly number[]] };
+type Solid = { readonly boundingBox: Box; readonly wrapped: unknown };
+
+const isSolid = (value: unknown): value is Solid =>
+  typeof value === 'object' && value !== null && 'wrapped' in value && 'boundingBox' in value;
+const rounded = (value: number): number => Number(value.toPrecision(8));
+
+/** A shape in numbers, and any number without the digits that rounding left. */
+const plain = (_: string, value: unknown): unknown => {
+  if (typeof value === 'number') {
+    return Number.isFinite(value) ? rounded(value) : String(value);
+  }
+  if (typeof value === 'function') {
+    return 'a function';
+  }
+  if (!isSolid(value)) {
+    return value;
+  }
+  const [low, high] = value.boundingBox.bounds;
+  return {
+    size: high.map((end, axis) => rounded(end - (low[axis] ?? 0))),
+    low: low.map((end) => rounded(end)),
+    volume: rounded(measureVolume(value as Parameters<typeof measureVolume>[0])),
+  };
+};
+
+/** What a question gives: `asks` is its default export, a value or a function of the model's values and of the model. */
+export const answered = async (
+  { default: asks }: { readonly default?: unknown },
+  { default: standard, main = standard, defaultParams }: Model,
+  given: Readonly<Record<string, unknown>>,
+): Promise<readonly never[]> => {
+  const values = { ...defaultParams, ...given };
+  const model = (other: Readonly<Record<string, unknown>> = {}): unknown => {
+    if (typeof main !== 'function') {
+      throw new TypeError('This file has no main function, so there is no model to call');
+    }
+    return main({ ...values, ...other });
+  };
+  const value: unknown =
+    typeof asks === 'function' ? await (asks as (...all: unknown[]) => unknown)(values, model) : asks;
+  return value === undefined ? [] : tell(JSON.stringify(value, plain));
 };

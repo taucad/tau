@@ -10,8 +10,9 @@ use openrscad_geom::{
 use openrscad_ir::Node;
 use openrscad_syntax::Program;
 
+use crate::contact::{self, Together};
 use crate::engine::{EngineError, ExportFormat, Finish};
-use crate::inspect::{CONTACT, Measured, MeasuredPart, Place, Surface};
+use crate::inspect::{CONTACT, Depth, LoosePart, MAXIMUM_TRIANGLES, Measured, Place, Surface};
 use crate::kernel::{Identity, Input, Kernel, KeyHasher, Part, Plan, Recipe, Region, Shape, ShapeKey, Stop, no_exact_surfaces, no_flat_pattern};
 use crate::libraries;
 use crate::materials::MadeOf;
@@ -122,7 +123,10 @@ fn restart_random_numbers(resolver: &Resolver<'_>) -> Result<(), EngineError> {
 }
 
 fn evaluate(input: &Input<'_>) -> Result<(EvalOutput, Program, Vec<String>), EngineError> {
-    let text = &*input.text()?;
+    evaluate_text(&input.text()?, input)
+}
+
+fn evaluate_text(text: &str, input: &Input<'_>) -> Result<(EvalOutput, Program, Vec<String>), EngineError> {
     let mut program = openrscad_syntax::parse(text)
         .map_err(|e| EngineError::Source { line: source::line_of(text, e.span.start), reason: e.message })?;
     let mut warnings = source::apply_overrides(&mut program, input.overrides);
@@ -174,6 +178,21 @@ impl Kernel for OpenRscad {
         Ok(Plan { parts, warnings, errors: Vec::new(), echoes: output.echoes, ..Plan::default() })
     }
 
+    /// The question comes after the model in the same text, so it sees all of its values, modules and functions.
+    fn ask(&self, input: &Input<'_>, about: &str, stop: &Stop) -> Result<Vec<String>, EngineError> {
+        let question = input.text()?;
+        let model = Input { path: about, ..*input }.text()?;
+        let above = model.matches('\n').count() as u32 + 1;
+        let (output, _, warnings) = evaluate_text(&format!("{model}\n{question}"), input).map_err(|error| match error {
+            EngineError::Source { line, reason } if line > above => EngineError::Source { line: line - above, reason },
+            EngineError::Source { line, reason } => EngineError::Geometry { reason: format!("{about}, line {line}: {reason}") },
+            error => error,
+        })?;
+        stop.check()?;
+        let said = output.echoes.iter().map(|line| line.strip_prefix("ECHO: ").unwrap_or(line).to_owned());
+        Ok(said.chain(warnings.into_iter().map(|warning| format!("Warning: {warning}"))).collect())
+    }
+
     fn export(&self, input: &Input<'_>, format: ExportFormat, stop: &Stop) -> Result<Vec<u8>, EngineError> {
         let (output, ..) = evaluate(input)?;
         stop.check()?;
@@ -198,7 +217,7 @@ impl Kernel for OpenRscad {
         })
     }
 
-    fn measure(&self, input: &Input<'_>, most: usize, stop: &Stop) -> Result<Measured, EngineError> {
+    fn measure(&self, input: &Input<'_>, depth: Depth, stop: &Stop) -> Result<Measured, EngineError> {
         let (output, ..) = evaluate(input)?;
         stop.check()?;
         let text = &*input.text()?;
@@ -208,7 +227,7 @@ impl Kernel for OpenRscad {
         let kernel = &self.kept.steps.until(stop);
         let mut measured = Measured { is_flat: geom::is_2d(&output.node), ..Measured::default() };
         let mut empty: Vec<Option<(u32, u32)>> = Vec::new();
-        let mut triangles = 0;
+        let (mut triangles, mut loose) = (0, Vec::new());
         for piece in parts::split(output.node.clone()) {
             if piece.mode == DisplayMode::Background {
                 continue;
@@ -220,33 +239,37 @@ impl Kernel for OpenRscad {
                 continue;
             }
             triangles += mesh.tris.len();
-            measured.parts.push(MeasuredPart {
-                own: None,
+            loose.push(LoosePart {
                 tris: None,
                 place: places.at(piece.span),
                 points: mesh.verts.iter().map(|v| piece.transform.apply(*v)).collect(),
             });
         }
         // A statement in a loop may make nothing on some rounds; only one that never does is a fault.
-        empty.retain(|span| measured.parts.iter().all(|part| part.place.span != *span));
+        empty.retain(|span| loose.iter().all(|part| part.place.span != *span));
         empty.sort_unstable();
         empty.dedup();
         measured.empty = empty.into_iter().map(|span| places.at(span)).collect();
-        if triangles > most {
-            return Ok(measured);
+        if triangles > MAXIMUM_TRIANGLES {
+            // Joining would take too long, so its parts are compared. The plan takes the cache itself.
+            drop(cache);
+            let plan = input.planner.plan_within(input.path, input.overrides, input.files, stop)?;
+            let place = |_: Option<&str>| Place { name: "Part".to_owned(), line: 1, span: None };
+            let found = contact::measured(&plan, &input.planner.contacts, Together::Joined, depth, place, stop)?;
+            return Ok(Measured { is_flat: measured.is_flat, empty: measured.empty, ..found });
         }
         stop.check()?;
         let (fused, diagnostics) = render_cached_diag(&output.node, kernel, &mut cache).map_err(failed)?;
         measured.errors = diagnostics.errors;
         let Mesh { verts, tris } = fused.welded(CONTACT);
-        measured.fused = Some(Surface { verts, tris });
+        let surface = Surface { verts, tris };
         let mut cuts = Cuts { kernel, cache: &mut cache, missed: BTreeMap::new() };
         cuts.walk(&output.node);
         // A stopped walk could call a good cut a miss.
         stop.check()?;
         measured.missed_cuts =
             cuts.missed.into_iter().filter(|(_, missed)| *missed).map(|(span, _)| places.at(Some(span))).collect();
-        Ok(measured)
+        Ok(measured.fused(loose, &surface, depth))
     }
 
     fn trim(&self, bytes: usize) {

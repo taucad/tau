@@ -3,12 +3,12 @@ import RevZeroCore
 import UIKit
 import simd
 
-/// Trials for CI to photograph. `--demo trial`, `trial-pulled`, `trial-tendons`, `trial-soft`, `trial-stopped`, `trial-still` and `trial-asked` run them.
+/// Trials for CI to photograph. `--demo trial`, `trial-pulled`, `trial-tendons`, `trial-tendon-pulled`, `trial-soft`, `trial-stopped`, `trial-still` and `trial-asked` run them.
 enum DemoTrial {
     static func run(_ view: String, in app: AppModel) async throws {
         if view == "trial-asked" { return try await ask(in: app) }
         // The arm stays as somebody leaves it, and the lid of the box falls shut.
-        let shown = ["trial-stopped": "keepsake-box", "trial-tendons": "elbow", "trial-soft": "pressed-sponge", "trial-still": "phone-stand"][view] ?? "robot-arm"
+        let shown = ["trial-stopped": "keepsake-box", "trial-tendons": "elbow", "trial-tendon-pulled": "hand", "trial-soft": "pressed-sponge", "trial-still": "phone-stand"][view] ?? "robot-arm"
         guard let example = Example.with(id: shown) else { return }
         try await app.open(example)
         await app.document?.settled()
@@ -44,6 +44,19 @@ enum DemoTrial {
             // The plate sinks into the sponge.
             try await reaches(.resting, desk)
             print("trial: \(canvas.bent) soft parts are bent") // lint: allow read by CI
+        case "trial-tendon-pulled":
+            // A tendon on the palm's side, and its finger bends.
+            desk.start()
+            try await reaches(.resting, desk)
+            guard let start = canvas.pullable("deep_flexor") else { throw AppError.noExample }
+            for step in 0..<12 {
+                canvas.pull(from: start, to: CGPoint(x: start.x + CGFloat(step), y: start.y + CGFloat(step) * 3))
+                try await Task.sleep(for: .milliseconds(16))
+            }
+            try await until { (desk.pull?.force ?? 0) > 1 }
+            // The finger comes after the tendon.
+            try await Task.sleep(for: .seconds(1))
+            print("trial: a finger pulls a tendon") // lint: allow read by CI
         case "trial-still":
             // The phone stands in a hollow of its stand. It stays there, and that is said.
             desk.start()

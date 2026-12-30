@@ -239,8 +239,11 @@ said() {
     title-long | title-long-conversation | threads-long)
       grep '^title: ' "$log" || true
       grep -Eq '^title: from .*, clear of them: true$' "$log" && ! grep -Eq '^title: from .*, clear of them: false$' "$log" || return 1
-      # Over a conversation without sessions the right side is free.
-      [[ "$1" == title-long-conversation ]] || grep -Eq '^title: from .*, buttons at the left: true, at the right: true,' "$log"
+      # Over a conversation without sessions the right side is free. In the wider iPad window the list stands beside the
+      # model, and the left side is.
+      local left=true
+      [[ "$1$prefix" != title-longipad-678- ]] || left=false
+      [[ "$1" == title-long-conversation ]] || grep -Eq "^title: from .*, buttons at the left: $left, at the right: true," "$log"
       ;;
     # What the app answers and does by itself.
     command)

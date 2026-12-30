@@ -4,6 +4,8 @@ import SwiftUI
 /// One model, full screen, with everything else a tap away.
 struct ProjectScreen: View {
     let document: ModelDocument
+    /// The button at the left of the title, which `HomeScreen` puts there. None while the list stands beside the model.
+    let left: BarSide
     @Environment(AppModel.self) private var app
     @State private var isRenaming = false
     @State private var name = ""
@@ -59,7 +61,7 @@ struct ProjectScreen: View {
         .navigationTitle(document.about.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
-        .barTitle(between: .one, and: buttons) { title }
+        .barTitle(between: left, and: buttons) { title }
         .alert("Rename project", isPresented: $isRenaming) {
             TextField("Name", text: $name)
             Button("Cancel", role: .cancel) {}

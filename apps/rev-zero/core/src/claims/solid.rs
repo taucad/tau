@@ -3,7 +3,7 @@
 //!
 //! Nothing here decides: what it finds is judged by the proved `triangles.rs`, and what it misses is said to be open.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use super::search::Found;
 use super::triangles::{Evidence, FAR, Mesh, P, TICKS, Zone, shows};
@@ -406,6 +406,12 @@ pub(crate) fn decide(mesh: &Mesh, kind: ClaimKind, region: &ClaimRegion, numbers
     places.retain(|(depth, ..)| *depth > 0.5);
     places.sort_by(|a, b| b.0.total_cmp(&a.0));
     places.dedup_by(|a, b| inner(less(a.1, b.1), less(a.1, b.1)) < 1e4 && a.2 == b.2);
+    // One place on each flat side comes first. Where two parts lie against each other many places are the same mistake.
+    let mut sides = HashSet::new();
+    let (first, more): (Vec<_>, Vec<_>) = places.into_iter().partition(|(_, p, out)| {
+        sides.insert((out.map(|x| (x * 1e4).round() as i64), (inner(*p, *out) / (0.01 * TICKS)).round() as i64))
+    });
+    let places = [first, more].concat();
     for (depth, p, out) in places.iter().take(MOST_PLACES) {
         for step in [depth / 2.0, depth / 16.0, 1e-3 * TICKS, 1e-4 * TICKS, 32.0] {
             let at = whole(along(*p, *out, if is_full { step } else { -step }));

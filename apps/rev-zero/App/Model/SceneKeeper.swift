@@ -314,11 +314,12 @@ actor SceneKeeper {
     /// What can be changed in the project's own model in a version, or `nil` when its text cannot be read.
     func controls(of version: String) -> [Parameter]? { host.controlsAt(version: version) }
 
-    /// Measure the project's own model in a version, with other values in place of its own. It takes its turn with the jobs.
-    func measure(_ version: String, with values: [ParameterOverride], expected: Expectation?) async throws -> Inspection {
+    /// Measure the project's own model in a version, with other values in place of its own, and judge it for how it is to be
+    /// made. It takes its turn with the jobs.
+    func measure(_ version: String, with values: [ParameterOverride], expected: Expectation?, for goal: DesignGoal?) async throws -> Inspection {
         let laid = values.map { SceneValue(name: $0.name, literal: $0.literal) }
         let measured: Inspection? = try await withCheckedThrowingContinuation { continuation in
-            jobs.async { [host] in continuation.resume(with: Result { try host.inspectAt(version: version, values: laid, expected: expected) }) }
+            jobs.async { [host] in continuation.resume(with: Result { try host.inspectAt(version: version, values: laid, expected: expected, design: goal?.rule) }) }
         }
         guard let measured else { throw EngineError.Geometry(reason: "This version is gone.") }
         return measured
@@ -770,8 +771,8 @@ final class ModelPage {
     func tried(_ reading: Reading) async -> TrialModel { await stage.trial(of: reading.plain, names: reading.items.map(reading.title)) }
 
     /// Measure a version, with other values in place of its own, which nobody else sees.
-    func measure(_ reading: Reading, with values: [ParameterOverride] = [], expected: Expectation? = nil) async throws -> Inspection {
-        try await stage.measure(reading.version, with: values, expected: expected)
+    func measure(_ reading: Reading, with values: [ParameterOverride] = [], expected: Expectation? = nil, for goal: DesignGoal? = nil) async throws -> Inspection {
+        try await stage.measure(reading.version, with: values, expected: expected, for: goal)
     }
 
     /// Prove or refuse what is said about a version. With `everywhere`, for every position of its sliders.

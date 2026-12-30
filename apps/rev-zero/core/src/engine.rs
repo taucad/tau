@@ -21,7 +21,7 @@ use crate::mesh::PartMesh;
 use crate::openrscad::OpenRscad;
 use crate::outline::{OutlineNode, outline};
 use crate::parts::DisplayMode;
-use crate::protocol::{SaveEffect, SaveEvent, SaveState, save_step};
+use crate::protocol::{Design, SaveEffect, SaveEvent, SaveState, save_step};
 use crate::reads::{Files, Planner, ProjectFiles, ReadSet, Recorder};
 use crate::saved::{Saved, build_key};
 use crate::source::{self, Parameter, ParameterOverride};
@@ -680,12 +680,14 @@ impl Engine {
     }
 
     /// Measure the model as it would be exported and report what looks wrong. Never part of a
-    /// build: it fuses every part, which dragging a slider must not wait for.
+    /// build: it fuses every part, which dragging a slider must not wait for. With a `design` it also says what would
+    /// go wrong when the model is made that way.
     pub fn inspect(
         &self,
         source: String,
         overrides: Vec<ParameterOverride>,
         expected: Option<Expectation>,
+        design: Option<Design>,
     ) -> Result<Inspection, EngineError> {
         let project = self.snapshot(&source);
         on_deep_stack(|| {
@@ -696,7 +698,7 @@ impl Engine {
             let measured =
                 self.planner.kernel(&project.entry)?.measure(&input, inspect::MAXIMUM_TRIANGLES, &self.stop);
             self.planner.trim(self.cache_bytes.saturating_sub(self.lock().trim()));
-            Ok(inspect::inspect(measured?, expected.as_ref()))
+            Ok(inspect::inspect(measured?, expected.as_ref(), design))
         })
     }
 

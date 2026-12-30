@@ -36,7 +36,11 @@ const nameOf = async (place: GitVersionPlace, revisionId: RevisionId): Promise<s
   if (!response.ok) {
     throw new ShareError('SHARE_PROVIDER_UNAVAILABLE', 'Tau Cloud cannot make a link to this version.');
   }
-  return versionNameSchema.parse(await response.json()).name;
+  try {
+    return versionNameSchema.parse(await response.json()).name;
+  } catch {
+    throw new ShareError('SHARE_PROVIDER_UNAVAILABLE', 'Tau Cloud gave an answer this app cannot read. Try again.');
+  }
 };
 
 /**

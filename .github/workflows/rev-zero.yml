@@ -290,7 +290,7 @@ jobs:
           app=true
           # What is only read or proved needs no Mac.
           paths=(apps/rev-zero libs/git-engine .github/workflows/rev-zero.yml .github/actions/rev-zero-core
-            ':!apps/rev-zero/docs' ':!apps/rev-zero/specs' ':!apps/rev-zero/core/proofs'
+            ':!apps/rev-zero/docs' ':!apps/rev-zero/specs' ':!apps/rev-zero/mathlib' ':!apps/rev-zero/core/proofs'
             ':!apps/rev-zero/README.md' ':!apps/rev-zero/AGENTS.md')
           if git diff --quiet HEAD^1 HEAD -- "${paths[@]}"; then app=false; fi
           # What the change itself does to the app, with the lines around it, wherever in a file the trunk has moved it.

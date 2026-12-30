@@ -1,6 +1,8 @@
 // The box: a deep tray on top and a slot for the drawer under it. The origin is in the middle of its bottom.
-// Thickness of the wood
-wall = 8; // [6:1:10]
+// With wood thicker than 8 mm, the drawer would not fit.
+
+// Thickness of the wood (mm)
+wall = 8; // [6:1:8]
 /* [Hidden] */
 size = [160, 110, 90];
 $fn = 32;

@@ -172,6 +172,7 @@ said() {
       ;;
     things-turning) grep -Fxq 'things: turns: true, more than files: true' "$log" ;;
     things-open) grep -Fxq 'things: values: Dollhouse , Box , Vase , Vase 2 40, older: Box, problem: none' "$log" || { grep '^things: values' "$log"; return 1; } ;;
+    known-answers) grep -Eq '^demo ready: known-answers, [1-9][0-9]* ready, [0-9]+ not yet, without a model: $' "$log" ;;
     real-things)
       local line
       for line in 'real: phone, there' 'real: “Bank card” stands in front of “Phone stand”, 20 mm away.' \
@@ -643,6 +644,9 @@ if wants dark; then views dark preview-list preview-landed list-tapped turning; 
 # The steps of a model and its ideas.
 if wants phone; then views light history history-look history-picture history-ideas ideas-at-work compare compare-two compare-kept variants-at-work variants-made variants-chosen things things-open things-turning real-things real-things-page; fi
 if wants dark; then views dark history-look compare variants-at-work things things-open real-things-page; fi
+# Every kind of analysis against its known answer.
+if wants phone; then views light known-answers; fi
+if wants dark; then views dark known-answers; fi
 # The search, the filter and the picking of several on the page of projects.
 if wants phone; then views light projects-search projects-nothing projects-filter projects-pick; fi
 if wants dark; then views dark projects-search projects-pick; fi
@@ -691,6 +695,7 @@ if wants text; then
   views light settings-notifications
   views light things history-look history-ideas compare
   views light real-things-page
+  views light known-answers
   views light composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft threads-pictures threads-forwarded threads-previous
   views light threads-writing threads-model
   views light threads-started threads-silent threads-gathered threads-lost threads-steps threads-marks threads-search threads-failed threads-stopped threads-unfinished threads-news

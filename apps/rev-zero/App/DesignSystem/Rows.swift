@@ -1,3 +1,4 @@
+import RevZeroCore
 import SwiftUI
 
 /// The two rows of buttons on every screen, one at the top and one at the bottom.
@@ -88,7 +89,7 @@ private struct InTitleRoom: ViewModifier {
 }
 
 /// As wide as what is in it, up to a limit, also where the system asks how wide it would like to be.
-private struct NoWider: Layout {
+private nonisolated struct NoWider: Layout {
     let most: CGFloat
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {

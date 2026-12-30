@@ -158,6 +158,8 @@ pub use parts::DisplayMode;
 pub use preview_picture::*;
 pub use protocol::*;
 pub use reads::model_path;
+#[cfg(feature = "replicad")]
+pub use replicad::surface_moves;
 pub use refusal::*;
 pub use reply::*;
 pub use reports::*;

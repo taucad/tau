@@ -382,7 +382,7 @@ final class ModelCanvas: MTKView, MTKViewDelegate {
     /// Move to where a picture was taken from.
     private func frame(like sight: Vantage) {
         spin = .zero
-        goal = shownCamera.facing(sight.direction).framing(low: sight.low, high: sight.high, aspect: shape).nearest(to: shownCamera)
+        goal = shownCamera.facing(sight.aim).framing(target: sight.target, radius: sight.radius, aspect: shape).nearest(to: shownCamera)
         wake()
     }
 

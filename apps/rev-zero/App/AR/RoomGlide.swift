@@ -57,6 +57,12 @@ final class RoomGlide {
         }
     }
 
+    /// Back from where a trial left the parts. `nil` when all are where they belong.
+    init?(backTo scene: ModelScene, from places: [simd_float4x4]) {
+        guard let tools = Self.tools, let motion = Motion(backTo: scene, from: places, palette: .light) else { return nil }
+        (self.tools, self.motion) = (tools, motion)
+    }
+
     /// The mesh that a bent part has on its way. Parts that bend alike share one.
     func mesh(for bend: Bend, of source: GPUMesh) throws -> MeshResource {
         let key = ObjectIdentifier(bend)

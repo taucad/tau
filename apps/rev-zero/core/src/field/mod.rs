@@ -22,10 +22,11 @@ use std::cell::LazyCell;
 use std::hash::Hash as _;
 use std::sync::Arc;
 
+use crate::claims::exactly::Skin;
 use crate::claims::{self, CheckedClaim, Claim, Slider};
 use crate::engine::{EngineError, ExportFormat, Finish};
 use crate::inspect::{Depth, Measured};
-use crate::kernel::{Identity, Input, Kernel, KeyHasher, Part, Plan, Recipe, Region, Shape, ShapeKey, Stop};
+use crate::kernel::{ExactShape, Identity, Input, Kernel, KeyHasher, Part, Plan, Recipe, Region, Shape, ShapeKey, Stop};
 use crate::materials::MadeOf;
 use crate::matrix::Matrix;
 use crate::parts::DisplayMode;
@@ -72,6 +73,10 @@ impl Kernel for Fields {
 
     fn export(&self, input: &Input<'_>, format: ExportFormat, stop: &Stop) -> Result<Vec<u8>, EngineError> {
         crate::usd::fused(&self.plan(input, stop)?, format, stop)
+    }
+
+    fn exact(&self, _input: &Input<'_>, _look: &mut dyn FnMut(&Skin) -> bool, _stop: &Stop) -> Result<ExactShape, EngineError> {
+        Ok(ExactShape::None)
     }
 
     fn measure(&self, input: &Input<'_>, depth: Depth, stop: &Stop) -> Result<Measured, EngineError> {

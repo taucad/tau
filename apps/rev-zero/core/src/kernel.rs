@@ -202,9 +202,9 @@ pub(crate) trait Kernel: Send + Sync {
 
     /// Hands over the triangles of the exact shape, each with how far that shape is from it, finer each time until `look` has seen
     /// enough. Answers why nothing is known when there is no such shape or no such number.
-    fn exact(&self, _input: &Input<'_>, _look: &mut dyn FnMut(&Skin) -> bool, _stop: &Stop) -> Result<ExactShape, EngineError> {
-        Ok(ExactShape::None)
-    }
+    ///
+    /// Every kernel says it itself: one that passes models on to others would else answer for them that there is none.
+    fn exact(&self, input: &Input<'_>, look: &mut dyn FnMut(&Skin) -> bool, stop: &Stop) -> Result<ExactShape, EngineError>;
 
     /// Prove or refuse claims about the model. One that is a formula is checked for every position of `sliders`, looking at no
     /// more than `most` pieces of space for each claim.

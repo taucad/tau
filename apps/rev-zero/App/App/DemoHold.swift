@@ -10,7 +10,7 @@ enum DemoHold {
     static func run(on name: String) async throws {
         // A busy machine is still placing the rows when the page is there, so it looks again for up to ten seconds.
         var under = "nothing"
-        for _ in 0..<40 {
+        for turn in 0..<40 {
             if let window = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first,
                // With large text a row can reach below the screen.
                let place = places[name]?.intersection(window.bounds), !place.isEmpty {
@@ -24,9 +24,21 @@ enum DemoHold {
                     view = here.superview
                 }
             }
+            // A list makes only the rows near the screen, and with large text not even the first may be one.
+            if places[name] == nil, turn >= 8 { scroll() }
             try await Task.sleep(for: .milliseconds(250))
         }
         print("demo failed: \(name) has no menu, but \(under)") // lint: allow read by CI
+    }
+
+    /// Moves the list in the middle of the screen on by a little, and not beyond its end.
+    private static func scroll() {
+        guard let window = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first else { return }
+        var view = window.hitTest(CGPoint(x: window.bounds.midX, y: window.bounds.midY), with: nil)
+        while let here = view, !(here is UIScrollView) { view = here.superview }
+        guard let list = view as? UIScrollView else { return }
+        let end = max(list.contentSize.height + list.adjustedContentInset.bottom - list.bounds.height, list.contentOffset.y)
+        list.contentOffset.y = min(list.contentOffset.y + 120, end)
     }
 
     private static func waitForMenu(of name: String, in window: UIWindow) async throws {

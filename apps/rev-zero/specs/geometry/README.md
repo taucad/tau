@@ -138,13 +138,37 @@ Any model of the app is triangles in the end. These files say what may be claime
 
 `Meet.lean` shows that a point in both of two parts leads to a place where the skin of the one is in the other: the first skin that a ray from there meets. So it is enough to keep the skins apart and to look from one point of each connected piece, which `Gap.lean` does.
 
+## Whether the triangles are the formula
+
+| Definition                       | Says                                                                                               |
+| -------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `Sloped`, `F.slope`              | The bounds of a formula over a box, and between which two planes it rises there                    |
+| `Model.form`                     | What one cell says of the formula: one sign, a sheet between two planes, or nothing                |
+| `Cells`, `Leaf`                  | How space is cut, and how much larger the room round a cell is that no unlisted triangle may enter |
+| `Mesh.state`                     | What is known of a room: no triangle, all of them between two planes, or crossed                   |
+| `told`                           | What a ray counts in each open part, looked at or handed on through a place that two parts share   |
+| `Mesh.matches`, `Mesh.matchesIn` | The whole check, everywhere or in one box                                                          |
+
+| Theorem                   | In plain words                                                                                          |
+| ------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `F.slope_holds`           | The planes enclose the formula at every point of the box, for every step that a `.field` file has       |
+| `form_holds`              | What a cell says of the formula is so at every point of it                                              |
+| `told_sound`              | What was handed on is what every fair ray from that part counts                                         |
+| `leaf_sound`              | In a cell that passes, a point is the same in both, or material and air of both are within the distance |
+| `match_sound`             | A mesh that passes represents its formula, everywhere                                                   |
+| `match_in`                | The same for the points of one box                                                                      |
+| `match_refused`           | What is refused does not represent it, not even in a box that has the place                             |
+| `mix_fits`, `across_fits` | The numbers of the check fit in 128 bits                                                                |
+
+`core/examples/follows.rs` cuts space round small made-up models, spoils some of what it finds, and compares the shipped checker with these definitions.
+
 `Cases.lean`, `SettingCases.lean`, `ShapeCases.lean`, `FaceCases.lean` and the ends of `Edges.lean` and `Around.lean` hold a true case for each check that is accepted, beside a false one that is refused. Most of the false ones are proved false; the others are refused outright, such as a length added to an angle or a mesh with a hole in it.
 
 ## What is assumed or not proved
 
-- **A proof about a formula is about the formula.** Nothing here says yet that a mesh stands for its formula. `Represents` says what that means, and a check of real meshes has to show it.
-- **The check that ships is Rust, and it is compared, not proved.** It follows `Kind.check` and, for triangles, `Mesh.freeAt`, `fullAt`, `wallAt`, `withinAt` and `gapAt`, and both answer the same made-up questions alike. Kani proves that its numbers are wide enough.
-- **A claim about triangles is about the triangles**, taken to 2⁻¹⁸ mm. Whether they are the shape that was meant is the business of `Represents`.
+- **A proof about a formula is about the formula.** For the mesh that is shown and printed, a claim that it represents the formula has to pass as well.
+- **The check that ships is Rust, and it is compared, not proved.** It follows `Kind.check` and, for triangles, `Mesh.freeAt`, `fullAt`, `wallAt`, `withinAt`, `gapAt`, `matches` and `matchesIn`, and both answer the same made-up questions alike. Kani proves that its numbers are wide enough.
+- **A claim about triangles is about the triangles**, taken to 2⁻¹⁸ mm. Whether they are the shape that was meant is a claim of its own, and only a `.field` model can make it.
 - **`check` for `E` has no counterpart in the app.** The app checks claims with `Kind.check`.
 - **The checks of faces, edges and the space near a triangle are Rust in the app too.** `near.rs`, `edge.rs` and `around.rs` in `core/src/faces/` answer 27,000 questions, and `PromisesOracle.lean` answers the same with what is proved (`corpus/faces.expected`). `core/examples/faces.rs` compares them.
 - **A face is a plane, a cylinder and so on without an end**, so `Near` says that the triangles are near the surface, and not that they cover the face. `side_near` says that their sides stay by its edges. That both together leave no part of the face out is by our own reasoning. It is what `Stands` asks for: the exact skin is the skin of the mesh, with no point of a triangle moved further than its number.
@@ -152,7 +176,7 @@ Any model of the app is triangles in the end. These files say what may be claime
 - **A check of units does not see a wrong meaning**: a radius for a diameter passes. An author's formula is only as good as `agrees` says.
 - **What a turn measures in degrees** is not known here, only that its cosine and sine belong together, or that four whole numbers give it.
 - **That a slope does not vanish** is what `formula_structure` and `formula_rate` ask for, and no check finds it yet.
-- **That sines, powers of e and the rest are as `Curves` says** has to be shown with Mathlib too.
+- **That sines, angles, powers of e and the rest are as `Curves` says** is shown with Mathlib in `mathlib/RealCurves.lean`, so every claim here is about real points and real sliders.
 - **That the real numbers are such numbers** is shown with Mathlib, in [a project of its own](../../mathlib). `mathlib/check.sh` checks it.
 - **Whoever reads a model and writes it down as a formula is trusted.** No reader is here.
 - Lengths are whole ticks of 0.0001 mm. `E` knows sums, the least, the greatest and roots of two squares, so no sines, no products and no divisions. `F` has them, and its bounds are whole parts of 2⁻³².

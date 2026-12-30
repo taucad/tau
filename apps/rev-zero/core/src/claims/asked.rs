@@ -64,6 +64,12 @@ fn claim(input: &Value) -> Result<Claim, &'static str> {
         let region = ClaimRegion::Volume { least: size("least", "needs the “least” volume")?, most: size("most", "needs the “most” volume")? };
         return Ok(Claim { name, kind: ClaimKind::Weighs, region });
     }
+    if input["material"].as_str() == Some("true_shape") {
+        let within = size("off", "needs “off”, how far it may be off")?;
+        // All of the model, or a box of it.
+        let (from, to) = if input["from"].is_null() && input["to"].is_null() { (Vec::new(), Vec::new()) } else { (from()?, to()?) };
+        return Ok(Claim { name, kind: ClaimKind::Follows, region: ClaimRegion::Surface { within, from, to } });
+    }
     let region = match input["shape"].as_str() {
         Some("box") => ClaimRegion::Box { from: from()?, to: to()? },
         Some("bar") => ClaimRegion::Rod { from: from()?, to: to()?, diameter: diameter()? },
@@ -79,7 +85,7 @@ fn claim(input: &Value) -> Result<Claim, &'static str> {
         Some("none") => ClaimKind::Free,
         Some("full") => ClaimKind::Solid,
         Some("all_within") => ClaimKind::Within,
-        _ => return Err("needs “material”: none, full, all_within, apart or volume"),
+        _ => return Err("needs “material”: none, full, all_within, apart, volume or true_shape"),
     };
     Ok(Claim { name, kind, region })
 }

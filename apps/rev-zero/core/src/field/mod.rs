@@ -88,7 +88,9 @@ impl Kernel for Fields {
         let numbers: Vec<String> = claims.iter().flat_map(|claim| claim.region.numbers()).collect();
         let free: Vec<String> = sliders.iter().map(|slider| slider.name.clone()).collect();
         let mut claimed = program::claimed(input, &free, &numbers)?;
-        Ok(claims::check(&mut claimed.form, claimed.model, claims, &claimed.numbers, sliders, most, stop))
+        Ok(claims::check(&mut claimed.form, claimed.model, claims, &claimed.numbers, sliders, most, stop, || {
+            self.measure(input, Depth::Claims, stop).ok()
+        }))
     }
 
     // Nothing is kept between builds.

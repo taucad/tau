@@ -26,6 +26,52 @@ fn ball(center: &str, diameter: &str) -> ClaimRegion {
     ClaimRegion::Ball { center: words(center), diameter: diameter.to_owned() }
 }
 
+/// Nowhere farther off than that, everywhere or in a box.
+fn follows(within: &str, from: &str, to: &str) -> ClaimRegion {
+    ClaimRegion::Surface { within: within.to_owned(), from: words(from), to: words(to) }
+}
+
+fn volume(least: &str, most: &str) -> ClaimRegion {
+    ClaimRegion::Volume { least: least.to_owned(), most: most.to_owned() }
+}
+
+/// Two balls that melt into one another.
+const PEBBLE: &str = "bounds = [[-21, -13, -13], [21, 13, 13]];
+function a(p) = norm(p - [8, 0, 0]) - 11;
+function b(p) = norm(p + [8, 0, 0]) - 9;
+function field(p) = (a(p) + b(p) - sqrt((a(p) - b(p)) * (a(p) - b(p)) + 16)) / 2;";
+/// Rounded all round, with two holes that have sharp edges.
+const PLATE: &str = "bounds = [[-31, -21, -1], [31, 21, 9]];
+function rounded(p, s) = norm([max(abs(p.x) - s.x, 0), max(abs(p.y) - s.y, 0), max(abs(p.z) - s.z, 0)]) - 2;
+function field(p) = max(rounded(p - [0, 0, 4], [28, 18, 2]), 5 - norm([p.x - 15, p.y]), 5 - norm([p.x + 15, p.y]));";
+
+/// What only the triangles of a formula can answer: how close they are to it, and how much they hold.
+fn mesh_cases() -> Vec<(String, String, Vec<Case>)> {
+    use ClaimKind::{Follows, Weighs};
+    let case = |name: &str, kind: ClaimKind, region: ClaimRegion, holds: bool| (name.to_owned(), false, kind, region, holds);
+    let gyroid = format!("{}/../content/examples/gyroid-ball/main.field", env!("CARGO_MANIFEST_DIR"));
+    let gyroid = std::fs::read_to_string(&gyroid).unwrap_or_else(|e| panic!("{gyroid}: {e}"));
+    vec![
+        ("pebble mesh".to_owned(), PEBBLE.to_owned(), vec![
+            case("off by 0.05 at most", Follows, follows("0.05", "", ""), true),
+            case("off by 0.005 at most", Follows, follows("0.005", "", ""), false),
+            case("off by 0.05 at most in a box", Follows, follows("0.05", "0 -13 0", "8 0 13"), true),
+            case("no less than 8 cm³", Weighs, volume("8000", "20000"), true),
+            case("off by 0.2 at most", Follows, follows("0.2", "", ""), true),
+            case("9 to 10 cm³", Weighs, volume("9000", "10000"), true),
+            case("no more than 8 cm³", Weighs, volume("0", "8000"), false),
+        ]),
+        ("plate mesh".to_owned(), PLATE.to_owned(), vec![
+            case("off by 0.5 at most", Follows, follows("0.5", "", ""), true),
+            case("off by 0.05 at most", Follows, follows("0.05", "", ""), false),
+        ]),
+        ("gyroid mesh".to_owned(), gyroid, vec![
+            case("off by 0.5 at most in a box", Follows, follows("0.5", "1 1 21", "4 4 24"), true),
+            case("off by 0.1 at most", Follows, follows("0.1", "", ""), false),
+        ]),
+    ]
+}
+
 /// Its name, whether it is about every position of the sliders, what it says, where, and whether that is true.
 type Case = (String, bool, ClaimKind, ClaimRegion, bool);
 
@@ -174,6 +220,7 @@ fn main() {
         models.push((name.to_owned(), model, cases));
     }
     models.extend(example_cases());
+    models.extend(mesh_cases());
     let mut wrong = 0;
     let all = models.into_iter().flat_map(|(model, text, cases)| {
         cases.into_iter().map(move |(name, all, kind, region, holds)| (format!("{model}: {name}"), text.clone(), all, kind, region, holds))

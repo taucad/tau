@@ -51,10 +51,10 @@ fn known() -> Vec<Known> {
     let even = |a: f64, b: f64| (a * a + b * b - a * b).sqrt();
     vec![
         // An arm of 30 by 5 with an even load, seen from its end.
-        Known { mix: Some("books"), ..at("wall-bracket", "full-shelf", "the arm in its middle", "Bracket", [60.0, 0.0, 0.0], (shelf + weight) * 90f64.powi(2) / 2.0 / 125.0) },
+        Known { mix: Some("books"), ..at("wall-bracket", "full-shelf", "the arm in its middle", "Bracket", [0.0, -60.0, 0.0], (shelf + weight) * 90f64.powi(2) / 2.0 / 125.0) },
         // A bend as a curved bar (Winkler), with what the straight arm brings to it. That is only near.
         Known { mix: Some("books"), ..row("wall-bracket", "full-shelf", "stress", 84.2, 0.12) },
-        at("wall-hook", "heavy-coat", "the peg", "Hook", [25.0, 0.0, 5.0], 60.0 * 25.0 / peg),
+        at("wall-hook", "heavy-coat", "the peg", "Hook", [0.0, -25.0, 5.0], 60.0 * 25.0 / peg),
         // Bent until it yields where it meets the plate. Its radius there is what this leaves out.
         row("wall-hook", "heavy-coat", "safety", 276.0 / (60.0 * 45.0 / peg), 0.15),
         at("snap-clip", "pressed-open", "the arm", "Clip", [20.0, 3.0, 6.0], 7.0 * 20.0 / 18.0),

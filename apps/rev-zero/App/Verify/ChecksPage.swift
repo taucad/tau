@@ -128,7 +128,7 @@ private struct TestRow: View {
         #if DEBUG && os(iOS)
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { DemoHold.places[test.test.title] = $0 }
         #endif
-        .contextMenu { TestActions(desk: desk, test: test) } // NATIVE
+        .holdMenu { TestActions(desk: desk, test: test) }
     }
 
     /// A result that no longer stands is said as one.

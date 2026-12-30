@@ -21,6 +21,14 @@ struct ExamplesPage: View {
             }
         }
         .navigationTitle("Examples")
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("Known answers", systemImage: "checkmark.seal") { app.showsKnownAnswers = true }
+                    .accessibilityHint("Shows how near each kind of check comes to an answer that is known")
+            }
+        }
+        .sheet(isPresented: Bindable(app).showsKnownAnswers) { KnownAnswersPage().environment(app) }
+        .onDisappear { app.showsKnownAnswers = false }
         .onAppear { app.stills.expect(Example.all.compactMap { app.still(of: .example($0.id)) }) }
     }
 }

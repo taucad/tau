@@ -21,7 +21,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 pub use hulls::{FINEST, Hull, Hulls};
 pub use sheet::Sheet;
-pub use soft::Solid;
+pub use soft::{Cut, Solid};
 pub use wire::Wire;
 
 use crate::kernel::Stop;
@@ -139,7 +139,7 @@ impl Shape {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum Wish {
     Hulls { within: u64, most: usize },
-    Solid { spacing: u64 },
+    Solid { spacing: u64, cut: Cut },
     Sheet { spacing: u64 },
     Wire { spacing: u64 },
 }
@@ -195,10 +195,10 @@ impl Solids {
         }
     }
 
-    /// Tetrahedra that fill the shape, with points about `spacing` apart.
-    pub fn solid(&self, key: u64, shape: &Shape, spacing: f64) -> Result<Arc<Solid>, Unfit> {
-        let make = || soft::solid(shape, spacing, &self.stop).map(|made| Body::Solid(Arc::new(made)));
-        match self.body(key, Wish::Solid { spacing: nanometres(spacing) }, make)? {
+    /// Tetrahedra that fill the shape, with points about `spacing` apart. A solid that takes dents needs the crossed cut.
+    pub fn solid(&self, key: u64, shape: &Shape, spacing: f64, cut: Cut) -> Result<Arc<Solid>, Unfit> {
+        let make = || soft::solid(shape, spacing, cut, &self.stop).map(|made| Body::Solid(Arc::new(made)));
+        match self.body(key, Wish::Solid { spacing: nanometres(spacing), cut }, make)? {
             Body::Solid(solid) => Ok(solid),
             _ => Err(Unfit::Empty),
         }

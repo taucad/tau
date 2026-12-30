@@ -1,11 +1,12 @@
 //! Fills a shape with tetrahedra.
 //!
-//! The solver bends a soft solid through a coarse grid of its own over the box around it and looks up which part of that
-//! box is filled, so these only have to fill the shape well; their own proportions do not matter.
+//! The solver bends most soft solids through a coarse grid of its own over the box around them and looks up which part of
+//! that box is filled. Then these only have to fill the shape well, and their own proportions do not matter. A solid that
+//! takes dents moves by the points themselves, so it asks for pieces that can flow ([`Cut::Crossed`]).
 
 use std::collections::HashMap;
 
-use super::rules::{Corner, Side, inside};
+use super::rules::{CROSSED, Corner, Side, crossed, inside, number};
 use super::space::{P, bounds, cross, dot, mix, sub};
 use super::surface::Surface;
 use super::{Shape, Unfit};
@@ -18,6 +19,25 @@ const OFF: f64 = 0.03;
 /// A point of the grid this near to the surface, in spacings, moves onto it.
 const NEAR: f64 = 0.3;
 
+/// How the boxes of the grid are cut.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Cut {
+    /// Six pieces along one diagonal. They are few, and too stiff to flow.
+    Along,
+    /// Twenty-four around a point in the middle, which can flow without changing their volume.
+    Crossed,
+}
+
+impl Cut {
+    /// Crossed boxes have five points each where others have one, so they are wider for points as far apart.
+    fn box_width(self) -> f64 {
+        match self {
+            Self::Along => 1.0,
+            Self::Crossed => 5.0_f64.cbrt(),
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Solid {
     pub points: Vec<P>,
@@ -25,37 +45,45 @@ pub struct Solid {
     pub tetrahedra: Vec<[u32; 4]>,
     /// What they hold, in cubic millimetres.
     pub volume: f64,
+    /// How many were turned over when points moved to the surface, so that they lie over others. A crossed cut has none.
+    pub turned: usize,
 }
 
 /// Tetrahedra that hold the volume of the shape but for a share of [`OFF`]. Where round walls are too thin for the
 /// spacing that was asked for, the grid is finer.
-pub fn solid(shape: &Shape, spacing: f64, stop: &Stop) -> Result<Solid, Unfit> {
+pub fn solid(shape: &Shape, spacing: f64, cut: Cut, stop: &Stop) -> Result<Solid, Unfit> {
     shape.check()?;
     let surface = Surface::new(&shape.points, &shape.triangles);
     let volume = shape.volume();
-    let mut spacing = if spacing.is_finite() { spacing.max(1e-3) } else { return Err(Unfit::TooCoarse) };
+    let mut spacing = if spacing.is_finite() { cut.box_width() * spacing.max(1e-3) } else { return Err(Unfit::TooCoarse) };
     loop {
-        match fill(shape, &surface, spacing, stop) {
-            Ok(made) if (made.volume - volume).abs() <= OFF * volume => return Ok(made),
+        match fill(shape, &surface, spacing, cut, stop) {
+            Ok(made) if (made.volume - volume).abs() <= OFF * volume && (cut == Cut::Along || made.turned == 0) => return Ok(made),
             Ok(_) | Err(Unfit::TooCoarse) => spacing *= 0.7,
             Err(reason) => return Err(reason),
         }
     }
 }
 
-fn fill(shape: &Shape, surface: &Surface, spacing: f64, stop: &Stop) -> Result<Solid, Unfit> {
+fn fill(shape: &Shape, surface: &Surface, spacing: f64, cut: Cut, stop: &Stop) -> Result<Solid, Unfit> {
     let lines: [Vec<f64>; 3] = std::array::from_fn(|axis| lines(shape, axis, spacing));
-    let [across, deep, high] = [lines[0].len(), lines[1].len(), lines[2].len()];
-    if across.saturating_mul(deep).saturating_mul(high) > 4 * MOST {
+    let count = [0, 1, 2].map(|axis| lines[axis].len());
+    let each = if cut == Cut::Crossed { 5 } else { 1 };
+    if count.into_iter().fold(each, usize::saturating_mul) > 4 * MOST {
         return Err(Unfit::TooFine);
     }
-    let name = |at: [usize; 3]| (at[0] + across * (at[1] + deep * at[2])) as u32;
-    let mut places = Vec::with_capacity(across * deep * high);
-    let mut sides = Vec::with_capacity(places.capacity());
-    for k in 0..high {
+    let corner = |at: [usize; 3]| number(count, at, [0; 3]);
+    let settle = |p: P, gap: f64| match surface.nearest(p, NEAR * gap) {
+        Some(near) => (near.at, Side::On),
+        None => (p, if surface.holds(p) { Side::Inside } else { Side::Outside }),
+    };
+    // Points in the middles stand half as far from each other.
+    let share = if cut == Cut::Crossed { 0.5 } else { 1.0 };
+    let mut spots = Vec::with_capacity(count.iter().product());
+    for k in 0..count[2] {
         stop.check()?;
-        for j in 0..deep {
-            for i in 0..across {
+        for j in 0..count[1] {
+            for i in 0..count[0] {
                 let p = [lines[0][i], lines[1][j], lines[2][k]];
                 // How far the next line is, the shortest way.
                 let gap = [(i, 0), (j, 1), (k, 2)]
@@ -66,61 +94,80 @@ fn fill(shape: &Shape, surface: &Surface, spacing: f64, stop: &Stop) -> Result<S
                     })
                     .flatten()
                     .fold(f64::INFINITY, f64::min);
-                match surface.nearest(p, NEAR * gap) {
-                    Some(near) => {
-                        places.push(near.at);
-                        sides.push(Side::On);
-                    }
-                    None => {
-                        places.push(p);
-                        sides.push(if surface.holds(p) { Side::Inside } else { Side::Outside });
+                spots.push(settle(p, share * gap));
+            }
+        }
+    }
+    if cut == Cut::Crossed {
+        let corners = spots.len();
+        spots.resize(each * corners, ([0.0; 3], Side::Outside));
+        for k in 1..count[2] {
+            stop.check()?;
+            for j in 1..count[1] {
+                for i in 1..count[0] {
+                    let low = [i - 1, j - 1, k - 1];
+                    let gap = (0..3).map(|axis| lines[axis][low[axis] + 1] - lines[axis][low[axis]]).fold(f64::INFINITY, f64::min);
+                    for spot in (0..CROSSED).step_by(4).map(|piece| crossed(piece)[1]).chain([[1; 3]]) {
+                        let middle = std::array::from_fn(|axis| {
+                            let line = &lines[axis][low[axis]..=low[axis] + 1];
+                            line[0] + (line[1] - line[0]) * f64::from(spot[axis]) / 2.0
+                        });
+                        spots[number(count, low, spot)] = settle(middle, share * gap);
                     }
                 }
             }
         }
     }
-    let mut made = Solid { points: Vec::new(), tetrahedra: Vec::new(), volume: 0.0 };
+    let mut made = Solid { points: Vec::new(), tetrahedra: Vec::new(), volume: 0.0, turned: 0 };
     let mut known: HashMap<Corner, u32> = HashMap::new();
-    for k in 1..high {
+    let mut add = |ids: [usize; 4]| -> Result<(), Unfit> {
+        let corners = ids.map(|id| (id as u32, spots[id].1));
+        if corners.iter().all(|(_, side)| *side == Side::On) && !surface.holds(middle(&corners, &spots)) {
+            return Ok(());
+        }
+        for tetrahedron in inside(all_on(corners)).into_iter().flatten() {
+            let places = tetrahedron.map(|corner| place(corner, &spots, surface));
+            let six = six_volumes(places);
+            if six.abs() < 1e-9 {
+                continue;
+            }
+            made.volume += six.abs() / 6.0;
+            // A piece that is cut may come in any order, so only whole ones say whether they were turned over.
+            let is_whole = tetrahedron.iter().all(|corner| matches!(corner, Corner::Old(_)));
+            made.turned += usize::from(is_whole && six * six_volumes(tetrahedron.map(|corner| first(corner, &lines, count))) < 0.0);
+            let mut ids: [u32; 4] = std::array::from_fn(|i| {
+                *known.entry(tetrahedron[i]).or_insert_with(|| {
+                    made.points.push(places[i]);
+                    made.points.len() as u32 - 1
+                })
+            });
+            if six < 0.0 {
+                ids.swap(2, 3);
+            }
+            made.tetrahedra.push(ids);
+        }
+        if made.points.len() > MOST { Err(Unfit::TooFine) } else { Ok(()) }
+    };
+    for k in 1..count[2] {
         stop.check()?;
-        for j in 1..deep {
-            for i in 1..across {
+        for j in 1..count[1] {
+            for i in 1..count[0] {
                 let low = [i - 1, j - 1, k - 1];
-                // Six tetrahedra along one diagonal of the box, one for every order to go through the axes. The
-                // diagonal runs the same way in all boxes, so neighbours fit.
-                for order in [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]] {
-                    let mut at = low;
-                    let mut corners = [name(low); 4];
-                    for (step, axis) in order.into_iter().enumerate() {
-                        at[axis] += 1;
-                        corners[step + 1] = name(at);
-                    }
-                    let corners = corners.map(|corner| (corner, sides[corner as usize]));
-                    if corners.iter().all(|(_, side)| *side == Side::On) && !surface.holds(middle(&corners, &places)) {
-                        continue;
-                    }
-                    for tetrahedron in inside(all_on(corners)).into_iter().flatten() {
-                        let spots = tetrahedron.map(|corner| place(corner, &places, surface));
-                        let [a, b, c, d] = spots;
-                        let six = dot(sub(b, a), cross(sub(c, a), sub(d, a)));
-                        if six.abs() < 1e-9 {
-                            continue;
+                match cut {
+                    Cut::Crossed => (0..CROSSED).try_for_each(|piece| add(crossed(piece).map(|spot| number(count, low, spot))))?,
+                    // One for every order to go through the axes. The diagonal runs the same way in all boxes, so
+                    // neighbours fit.
+                    Cut::Along => {
+                        for order in [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]] {
+                            let mut at = low;
+                            let mut corners = [corner(low); 4];
+                            for (step, axis) in order.into_iter().enumerate() {
+                                at[axis] += 1;
+                                corners[step + 1] = corner(at);
+                            }
+                            add(corners)?;
                         }
-                        made.volume += six.abs() / 6.0;
-                        let mut ids: [u32; 4] = std::array::from_fn(|i| {
-                            *known.entry(tetrahedron[i]).or_insert_with(|| {
-                                made.points.push(spots[i]);
-                                made.points.len() as u32 - 1
-                            })
-                        });
-                        if six < 0.0 {
-                            ids.swap(2, 3);
-                        }
-                        made.tetrahedra.push(ids);
                     }
-                }
-                if made.points.len() > MOST {
-                    return Err(Unfit::TooFine);
                 }
             }
         }
@@ -128,8 +175,25 @@ fn fill(shape: &Shape, surface: &Surface, spacing: f64, stop: &Stop) -> Result<S
     if made.tetrahedra.is_empty() { Err(Unfit::TooCoarse) } else { Ok(made) }
 }
 
-fn middle(corners: &[(u32, Side); 4], places: &[P]) -> P {
-    std::array::from_fn(|axis| corners.iter().map(|(corner, _)| places[*corner as usize][axis]).sum::<f64>() / 4.0)
+fn six_volumes([a, b, c, d]: [P; 4]) -> f64 {
+    dot(sub(b, a), cross(sub(c, a), sub(d, a)))
+}
+
+/// Where a point of the grid was before it moved to the surface.
+fn first(corner: Corner, lines: &[Vec<f64>; 3], count: [usize; 3]) -> P {
+    let (Corner::Old(id) | Corner::Between(id, _)) = corner;
+    let all: usize = count.iter().product();
+    let (range, at) = (id as usize / all, id as usize % all);
+    let at = [at % count[0], at / count[0] % count[1], at / count[0] / count[1]];
+    std::array::from_fn(|axis| {
+        let line = &lines[axis];
+        let is_half = range == 1 || (range > 1 && range - 2 != axis);
+        if is_half { (line[at[axis]] + line[at[axis] + 1]) / 2.0 } else { line[at[axis]] }
+    })
+}
+
+fn middle(corners: &[(u32, Side); 4], spots: &[(P, Side)]) -> P {
+    std::array::from_fn(|axis| corners.iter().map(|(corner, _)| spots[*corner as usize].0[axis]).sum::<f64>() / 4.0)
 }
 
 /// One with every corner on the surface was asked about above, and is inside.
@@ -138,11 +202,11 @@ fn all_on(corners: [(u32, Side); 4]) -> [(u32, Side); 4] {
 }
 
 /// The surface crosses this edge somewhere. The first crossing from inside is looked for along it.
-fn place(corner: Corner, places: &[P], surface: &Surface) -> P {
+fn place(corner: Corner, spots: &[(P, Side)], surface: &Surface) -> P {
     match corner {
-        Corner::Old(at) => places[at as usize],
+        Corner::Old(at) => spots[at as usize].0,
         Corner::Between(within, without) => {
-            let (from, to) = (places[within as usize], places[without as usize]);
+            let (from, to) = (spots[within as usize].0, spots[without as usize].0);
             let mut share = 1.0_f64;
             surface.crossings(from, sub(to, from), |far, _, leaves| {
                 if leaves {

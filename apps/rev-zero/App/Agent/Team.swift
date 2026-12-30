@@ -1131,7 +1131,7 @@ final class Team {
         /// So that words for somebody who is not found can be sent again to the right one.
         var nobody: ToolResult {
             let known = reach(of: member).map { "\($0.id) “\($0.title)”" }.joined(separator: ", ")
-            return .failure("\(Denial.noSuchAgent.words) Nothing was delivered. " + (known.isEmpty ? "You have started nobody yet." : "You can write to: \(known). Send it again to the right one, also when that one has finished: it goes on with it."))
+            return .failure("\(Denial.noSuchAgent.words) Nothing was delivered.\n" + (known.isEmpty ? "You have started nobody yet." : "You can write to: \(known). Send it again to the right one, also when that one has finished: it goes on with it."))
         }
         guard TeamTool.offered(to: member.role, in: topology, others: hasThreads).contains(tool),
               treeAllows(topology: topology, tree: tree, agent: seat, ticket: ticket, needs: toolNeeds(tool: tool.kind))
@@ -1139,7 +1139,7 @@ final class Team {
         switch tool {
         case .wait:
             // One that waits for nobody would ask its model again at once, for as long as there is credit.
-            guard treeWaitEnds(tree: tree, seat: seat) else { return .failure("Nobody at work reports to you, so nothing will arrive. Go on by yourself, or finish. To hear from a thread that works for the person, write to it.") }
+            guard treeWaitEnds(tree: tree, seat: seat) else { return .failure("Nobody at work reports to you, so nothing will arrive.\nGo on by yourself, or finish. To hear from a thread that works for the person, write to it.") }
             return ToolResult(text: "Whatever arrived follows.")
         case .startAgent:
             guard let role = input["role"]?.string.flatMap(AgentRole.init(name:)), let task = input["task"]?.string, !task.isEmpty else {
@@ -1154,7 +1154,7 @@ final class Team {
             // A second one for the same work would know nothing of the first, and the person would see both.
             if let same = namesake(of: title, role, startedBy: member) {
                 if same.halt == .fresh { return .failure(Self.halted(same)) }
-                return .failure("You already have “\(same.title)”, number \(same.id). Write to it with message_agent, and it goes on from what it knows. If this is other work, give the new one another title.")
+                return .failure("You already have “\(same.title)”, number \(same.id).\nWrite to it with message_agent, and it goes on from what it knows. If this is other work, give the new one another title.")
             }
             let forwards = input["forward"]?.number.flatMap { Int(exactly: $0) } ?? 0
             let passedOn = forwards > 0 ? forwarding(forwards, from: member, to: nil) : []
@@ -1403,7 +1403,7 @@ final class Team {
             if let member { note(for: member, tell) } else { session.note(tell) }
             return ToolResult(text: "Kept. The memory was full, so its oldest entry made room and is gone: “\(old.title)”: \(old.text)\nIf that still matters, save it again and take away something that does not.")
         case .full:
-            return .failure("Nothing was saved. The memory has \(mostRemembered()) entries, and all of them are always kept. Take one away that no longer matters, by writing it without text, or add this to an entry about the same thing.")
+            return .failure("Nothing was saved. The memory has \(mostRemembered()) entries, and all of them are always kept.\nTake one away that no longer matters, by writing it without text, or add this to an entry about the same thing.")
         }
     }
 

@@ -636,7 +636,7 @@ extension AppModel {
     private func takeBack(in document: ModelDocument, on page: ModelPage, work: inout TurnWork) async -> ToolResult {
         work.own.removeAll { !$0.isOf(document) }
         guard let last = work.own.last, let author = work.author else {
-            guard work.isAlone else { return .failure("None of your own changes is left to take back, and the newest change may be another agent's. Change back what is meant by yourself, or say in your report what to take back.") }
+            guard work.isAlone else { return .failure("None of your own changes is left to take back, and the newest change may be another agent's.\nChange back what is meant by yourself, or say in your report what to take back.") }
             // Nobody else is at work, so the newest change of all is the one that is meant.
             let steps = await document.past(of: page.view).steps
             let before = steps.indices.filter { steps[$0].counts }.dropFirst().first
@@ -755,7 +755,7 @@ extension AppModel {
             done = "The idea “\(name)” is open now, and what you do next lands in it."
         case .goToIdea:
             guard let idea else { return .failure("Say which idea.\n\(list())") }
-            guard idea.end == nil else { return .failure("“\(title(idea))” was used or put away, so it cannot be changed. To go on from it, the person can open it in the history and start an idea there.") }
+            guard idea.end == nil else { return .failure("“\(title(idea))” was used or put away, so it cannot be changed.\nTo go on from it, the person can open it in the history and start an idea there.") }
             work.moves(to: idea.view)
             answer = .done
             done = "“\(title(idea))” is open now, and what you do next lands in it."
@@ -774,7 +774,7 @@ extension AppModel {
         case .landed: work.changes += 1
         case .unchanged, .started, .done: break
         case .conflict(let things):
-            return .failure("Nothing was done: \(now.words(for: things)) changed in the idea and in what it was started from. Ask the person which one to keep. They can choose the idea's in the history, with “Use this idea”.")
+            return .failure("Nothing was done: \(now.words(for: things)) changed in the idea and in what it was started from.\nAsk the person which one to keep. They can choose the idea's in the history, with “Use this idea”.")
         case .held: return .failure("The person is changing the model at this moment. Nothing was done. Try it again.")
         case .outOfDate:
             var result = await report(on: page, work: &work, withSource: true)
@@ -828,7 +828,7 @@ extension AppModel {
         switch await document.place(ScenePlacing(thing: placing, beside: other.item, side: side.side, gap: gap), in: page.view, by: work.author, while: { [work] in !work.isStopped }) {
         case .notWanted: return .failure(AgentTool.stopped)
         case .nowhere(.tooNarrow(let item, let lacks)):
-            return .failure("It does not fit there: “\(title(item))” is in the way, and \(writtenNumber(number: lacks)) mm are missing. Nothing was changed. Take another side or a smaller gap, or move that thing first.")
+            return .failure("It does not fit there: “\(title(item))” is in the way, and \(writtenNumber(number: lacks)) mm are missing. Nothing was changed.\nTake another side or a smaller gap, or move that thing first.")
         case .nowhere(.noBox(let item, let trouble)):
             return .failure("“\(title(item))” \(trouble.map { "does not build. \($0)" } ?? "has nothing solid in it.")\nNothing was changed.")
         case .nowhere: return .failure("One of the two is gone. Nothing was changed.")
@@ -1334,7 +1334,7 @@ extension AppModel {
             guard let found = now.file(at: named) else { return .failure(now.noFile(at: named)) }
             file = found.path
         } else if now.project.isAssembly {
-            return .failure("Say which part it is about, with `file`. The files are: \(now.files.keys.filter { $0 != now.project.start }.sorted().joined(separator: ", ")).")
+            return .failure("Say which part it is about, with `file`.\nThe files are: \(now.files.keys.filter { $0 != now.project.start }.sorted().joined(separator: ", ")).")
         }
         do {
             let answer = try await page.answer(to: script, about: file, of: now)

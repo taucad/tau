@@ -40,7 +40,7 @@ Try it on Linux with `cargo run --release --features replicad --example tried`, 
 
 ## D610: A step that fails says why
 
-`StepEnd.failed` has the reason in it, so a failure cannot be written down without one. It is the first line of what the assistant was told (`step_reason`, proved in `why.rs`: one line, whole letters, never empty while there are words), and the list of steps shows it under the step without a tap. The text of the model stays behind one.
+`StepEnd.failed` has the reason in it, so a failure cannot be written down without one. It is the first line of what the assistant was told (`step_reason`, proved in `why.rs`: one line, whole letters, never empty while there are words), and the list of steps shows it under the step without a tap. So the first line of a refusal says what happened, and what the assistant should do next stands on the lines below. The text of the model stays behind one.
 
 ## D611: What an agent has read is known after the app was closed
 

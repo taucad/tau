@@ -203,6 +203,11 @@ struct ProjectScreen: View {
             && !isTalking && !app.isInRoom && document.isolated.isEmpty
     }
 
+    private var check: (() -> Void)? {
+        guard offersCheck else { return nil }
+        return { document.check.ask() }
+    }
+
     private var canTry: Bool {
         document.hasModel && document.isolated.isEmpty && document.keeper.question == nil
             && !isTalking && !app.isInRoom && (document.trial.isOn || !document.isFixed)
@@ -249,7 +254,7 @@ struct ProjectScreen: View {
                     app.projectInSettings = document.about
                 },
                 export: export,
-                check: offersCheck ? document.check.ask : nil
+                check: check
             )
             .environment(app)
             .environment(\.colorScheme, scheme)

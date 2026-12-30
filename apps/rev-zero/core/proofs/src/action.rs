@@ -3,15 +3,15 @@ use crate::protocol::*;
 /// Facts that can be true together. `has_model` and the rest are about the project that is open.
 fn any_facts() -> ActFacts {
     let facts: ActFacts = kani::any();
-    kani::assume(facts.has_project || !(facts.has_model || facts.can_undo || facts.can_redo || facts.has_parameters || facts.is_apart || facts.is_in_room));
-    kani::assume(facts.has_model || !facts.is_apart);
+    kani::assume(facts.has_project || !(facts.has_model || facts.can_undo || facts.can_redo || facts.has_parameters || facts.is_apart || facts.is_in_room || facts.is_fixed || facts.is_falling));
+    kani::assume(facts.has_model || !(facts.is_apart || facts.is_falling));
     kani::assume(facts.device.sees_room || !facts.is_in_room);
     facts
 }
 
 /// The list that menus are drawn from has every entry, and each once.
 #[kani::proof]
-#[kani::unwind(32)]
+#[kani::unwind(33)]
 fn every_entry_is_in_the_menus_once() {
     let act: Act = kani::any();
     assert!(ACTS.iter().filter(|other| **other == act).count() == 1);
@@ -55,6 +55,7 @@ fn what_is_offered_can_be_done() {
         Act::Room => assert!(facts.device.sees_room && (facts.has_model || facts.is_in_room)),
         Act::Fit | Act::Lines | Act::Grid => assert!(facts.has_model && !facts.is_in_room),
         Act::Whole => assert!(facts.is_apart),
+        Act::Gravity => assert!(facts.has_model && !facts.is_in_room && !facts.is_apart && !facts.is_fixed && !facts.is_falling),
         Act::Rename | Act::ProjectSettings | Act::Conversation | Act::History | Act::Parts => assert!(facts.has_project),
         Act::Photos | Act::Files => assert!(facts.pictures_left > 0),
         Act::Dictate => assert!(facts.device.hears && !facts.is_hearing),
@@ -83,6 +84,9 @@ fn a_reason_is_true() {
             WhyOff::NothingChanged => !facts.has_changed_parameters,
             WhyOff::AllShown => !facts.is_apart,
             WhyOff::InRoom => facts.is_in_room,
+            WhyOff::Apart => facts.is_apart,
+            WhyOff::Fixed => facts.is_fixed,
+            WhyOff::Falling => facts.is_falling,
             WhyOff::NoRoomForList => !facts.fits_list,
             WhyOff::EnoughPictures => facts.pictures_left == 0,
             WhyOff::NothingRuns => !facts.is_working,

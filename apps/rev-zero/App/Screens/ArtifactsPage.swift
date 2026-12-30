@@ -188,7 +188,7 @@ struct ShownArtifactPage: View {
             } header: {
                 Text("Link")
             } footer: {
-                Text(shown.artifact.link == nil ? "Only you, and people the project is shared with in Tau, can see this artifact." : "The link shows this artifact and its files, without signing in, and nothing else of the project. Turn it off and the link stops working for good.")
+                Text(shown.artifact.link == nil ? "Only you, and people the project is shared with in Tau, can see this artifact." : "The link shows this artifact and its files, without signing in, and nothing else of the project. Turn it off and the link stops working for good.").footnote()
             }
             ArtifactPlaceSection(name: shown.project.name, project: app.projects.first { TauPlace.id(of: $0) == shown.project.id })
             Section {
@@ -199,7 +199,7 @@ struct ShownArtifactPage: View {
                         Text("A link to it stops working. The project still has the report.")
                     }
             } footer: {
-                Text("Published \(shown.artifact.published.formatted(date: .long, time: .omitted)).")
+                Text("Published \(shown.artifact.published.formatted(date: .long, time: .omitted)).").footnote()
             }
         }
         .page(shown.artifact.title)

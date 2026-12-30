@@ -1,8 +1,10 @@
 //! Puts a conversation right before it is sent, so that no supplier refuses it for what is in it.
 //!
 //! The app composes a request as if nothing had ever changed. Here it is put right, from what is in it alone: thoughts that
-//! no longer fit are left out, each call gets one result, blank words go, and the person speaks first and last. The rules
-//! are in `protocol/replay.rs`.
+//! no longer fit are left out, each call gets one result, blank words go, and the person speaks first and last.
+//!
+//! Nothing here decides: the rules are in `protocol/replay.rs`, and `protocol/wire.rs` says how each supplier keeps
+//! thoughts.
 //!
 //! Whatever wire an answer came by, it is kept as blocks of one form: `text`, `tool_use`, and what the model thought.
 //! So a conversation can go on with another supplier's model.
@@ -13,7 +15,7 @@ use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 
 use crate::protocol::*;
-use crate::wire::{form, wire_of};
+use crate::wire::{form, supplier};
 
 /// Under what an answer was made: by which model, and after what. It is kept with the answer.
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
@@ -41,7 +43,7 @@ pub struct SealedRequest {
 pub fn seal_request(composed: String) -> SealedRequest {
     let mut body: Value = serde_json::from_str(&composed).unwrap_or(Value::Null);
     let model = text(&body["model"]).to_owned();
-    let wire = wire_of(model.clone()).unwrap_or(Wire::Messages);
+    let wire = supplier(&model).map_or(Wire::Messages, wire_for);
     let mut sealing = Sealing::new(&model, [&body["system"], &body["tools"]]);
     if let Value::Array(messages) = taken(&mut body, "messages") {
         messages.into_iter().for_each(|message| sealing.add(message));
@@ -51,18 +53,10 @@ pub fn seal_request(composed: String) -> SealedRequest {
     if !body.is_object() {
         body = json!({});
     }
-    body["messages"] = sealing.messages(thought_kind(&model, wire));
+    body["messages"] = sealing.messages(keeps_thoughts(supplier(&model)));
     let (path, headers, body) = form(wire, &model, body);
     // Sorted, so that what was sent before is sent the same way again and the supplier's cache holds.
     SealedRequest { wire, path, headers, body: canonical(&body).to_string(), made }
-}
-
-fn thought_kind(model: &str, wire: Wire) -> ThoughtKind {
-    match wire {
-        Wire::Messages | Wire::Responses => ThoughtKind::Bound,
-        Wire::Completions if model.starts_with("google-") => ThoughtKind::Marked,
-        Wire::Completions => ThoughtKind::Plain,
-    }
 }
 
 struct Entry {

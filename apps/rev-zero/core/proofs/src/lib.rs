@@ -54,6 +54,8 @@ mod near;
 mod physics_rules;
 #[path = "../../src/protocol/mod.rs"]
 mod protocol;
+#[path = "../../src/trial_host/halves.rs"]
+mod halves;
 #[path = "../../src/usd/skin.rs"]
 mod skin;
 #[path = "../../examples/physics/verdict.rs"]
@@ -111,6 +113,7 @@ mod install;
 mod kernel;
 mod landings;
 mod fine;
+mod halves_proofs;
 mod legend;
 mod lift;
 mod limits;

@@ -58,7 +58,7 @@ fn main() -> Result<(), Error> {
     engine.set_entry(entry.clone());
     engine.set_files(files.clone());
     let mut build = engine.build(source.clone(), values.clone(), Vec::new())?;
-    let meshes: BTreeMap<_, _> = build.instances.iter().filter_map(|one| Some((one.mesh_key, engine.take_mesh(one.mesh_key)?))).collect();
+    let mut meshes: BTreeMap<_, _> = build.instances.iter().filter_map(|one| Some((one.mesh_key, engine.take_mesh(one.mesh_key)?))).collect();
     let thing = TrialThing { item: "1".into(), name: "It".into(), model: entry.clone(), values, place: None };
     let mut things = vec![thing.clone()];
     if let Some([x, y, z]) = twice.as_deref() {
@@ -76,6 +76,9 @@ fn main() -> Result<(), Error> {
         let began = Instant::now();
         let trial = TrialRun::new(files.clone(), things.clone(), build.instances.clone())?;
         let ready = began.elapsed();
+        for skin in trial.take_skins() {
+            meshes.insert(build.instances[skin.part as usize].mesh_key, skin.mesh);
+        }
         let (mut worst, mut spent, mut frames, mut hardest) = (0f64, 0f64, 0u32, 0f64);
         let mut changed = 0f32;
         let part = pull.map(|(name, by)| -> Result<_, Error> {
@@ -128,10 +131,18 @@ fn main() -> Result<(), Error> {
             println!("  {} loose: {loose}, moved {:.2} {:.2} {:.2}", instance.name.as_deref().unwrap_or("the part"), way[0], way[1], way[2]);
         }
         println!("  {} parts are bent, and by {changed:.4} at most in the first frame", last.shapes.len());
+        for shape in &last.shapes {
+            let instance = &build.instances[shape.part as usize];
+            let ends = |bytes: &[u8]| -> Vec<(f32, f32)> {
+                let all = floats(bytes);
+                (0..3).map(|axis| all.iter().skip(axis).step_by(6).fold((f32::INFINITY, f32::NEG_INFINITY), |(low, high), at| (low.min(*at), high.max(*at)))).collect()
+            };
+            println!("  {} reaches {:.1?} and did {:.1?}", instance.name.as_deref().unwrap_or("the part"), ends(&shape.vertices), ends(&meshes[&instance.mesh_key].vertices));
+        }
         let kept = trial.kept(last.places.clone());
         kept.changes.iter().for_each(|change| println!("  keep {} {:?}", change.item, change.change));
-        println!("  could not be kept: {:?}", kept.broken);
-        if !last.shapes.is_empty() && twice.is_none() {
+        println!("  could not be kept: {:?}, bent {:?}", kept.broken, kept.bent);
+        if kept.bent.is_empty() && !last.shapes.is_empty() && twice.is_none() {
             // With the joints as they were kept, the files have to draw the same cords.
             let mut values = thing.values.clone();
             for change in &kept.changes {

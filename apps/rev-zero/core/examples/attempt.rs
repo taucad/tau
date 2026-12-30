@@ -86,6 +86,6 @@ fn main() -> Result<(), Error> {
     while !attempt.go_on() {}
     let answer = attempt.answer();
     println!("{}", answer.report);
-    println!("[read in {read:.2?}, answered after {:.2?}; picture from {:.0?} to {:.0?}]", began.elapsed(), answer.bounds.min, answer.bounds.max);
+    println!("[read in {read:.2?}, answered after {:.2?}; {} parts are bent; picture from {:.0?} to {:.0?}]", began.elapsed(), answer.shapes.len(), answer.bounds.min, answer.bounds.max);
     Ok(())
 }

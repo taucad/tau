@@ -1,20 +1,7 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-30T20:37:21.902Z",
+  "updatedAt": "2026-12-30T20:43:47.308Z",
   "ingested": [
-    {
-      "run": 49894409508,
-      "attempt": 1,
-      "event": "push",
-      "lineage": "push:main",
-      "sha": "f80f16dafff52e26c79732541f613ec9c3822d4f",
-      "at": "2026-12-16T20:43:16Z",
-      "conclusion": "failure",
-      "artifacts": 28,
-      "counted": 9222,
-      "replayed": 0,
-      "rejected": 0
-    },
     {
       "run": 49900309078,
       "attempt": 1,
@@ -17469,6 +17456,19 @@
       "sha": "59f53f9145ea4db7a1775df10dfa8865fd3b31a7",
       "at": "2026-12-30T20:29:25Z",
       "conclusion": "cancelled",
+      "artifacts": 0,
+      "counted": 0,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 52833771771,
+      "attempt": 1,
+      "event": "merge_group",
+      "lineage": "pr-4423",
+      "sha": "6d34185264d0fa763cc4b7644d2921b34f649d02",
+      "at": "2026-12-30T20:43:27Z",
+      "conclusion": "success",
       "artifacts": 0,
       "counted": 0,
       "replayed": 0,
@@ -112130,19 +112130,6 @@
       ],
       "openFailures": [
         {
-          "run": 49894409508,
-          "attempt": 1,
-          "at": "2026-12-16T20:43:16Z",
-          "hash": "11329403670068883870",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "f80f16dafff52e26c79732541f613ec9c3822d4f",
-          "lineage": "push:main",
-          "execution": 695,
-          "variantExecution": 694,
-          "error": "AssertionError: expected [ 'tau-versions-v3' ] to deeply equal []",
-          "shadow": true
-        },
-        {
           "run": 49907897108,
           "attempt": 1,
           "at": "2026-12-16T21:48:11Z",
@@ -151639,7 +151626,6 @@
     }
   },
   "shadowTimedRuns": [
-    51874712537,
     51876955543,
     51883323930,
     51885381456,
@@ -152038,6 +152024,7 @@
     52811369965,
     52826867282,
     52829355501,
+    52833771771,
     52834210989
   ],
   "quarantineTracks": {

@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 use std::hash::Hasher as _;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use openrscad_geom::Mesh;
 use rev_zero_replicad::Scripts;
@@ -26,13 +26,15 @@ const IDENTITY: Identity = Identity { id: "solidgrad", version: "SolidGrad 0.11.
 pub(crate) struct SolidGrad {
     scripts: Scripts,
     session: Arc<Session>,
+    /// One script at a time, as they share the steps that were made before.
+    turn: Mutex<()>,
 }
 
 impl Default for SolidGrad {
     fn default() -> Self {
         let session = Arc::new(Session::default());
         let steps = Arc::clone(&session);
-        Self { scripts: Scripts::new(Box::new(move |step| steps.answer(step))), session }
+        Self { scripts: Scripts::new(Box::new(move |step| steps.answer(step))), session, turn: Mutex::new(()) }
     }
 }
 
@@ -84,6 +86,8 @@ fn together(solids: &[Arc<Solid>], fineness: Fineness, stop: &Stop) -> Result<Me
 
 impl SolidGrad {
     fn run(&self, input: &Input<'_>, stop: &Stop) -> Result<Model, EngineError> {
+        let _turn = self.turn.lock().unwrap_or_else(PoisonError::into_inner);
+        stop.check()?;
         self.session.begin();
         let ((parts, echoes), mut warnings) =
             start(input, |program, values| self.scripts.run(program, values, &|| stop.check().is_err()))?;
@@ -235,12 +239,17 @@ impl Kernel for SolidGrad {
     }
 
     fn trim(&self, bytes: usize) {
-        self.scripts.trim(bytes);
+        // A script at work still needs its steps, and may be long.
+        if let Ok(_turn) = self.turn.try_lock() {
+            self.scripts.trim(bytes);
+        }
     }
 
     fn clear(&self) {
-        self.scripts.trim(0);
-        self.session.clear();
+        if let Ok(_turn) = self.turn.try_lock() {
+            self.scripts.trim(0);
+            self.session.clear();
+        }
     }
 }
 

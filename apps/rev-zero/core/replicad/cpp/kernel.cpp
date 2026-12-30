@@ -84,6 +84,14 @@ struct Turn {
   }
 };
 
+// While another kernel works, nothing here is in use, and its step can take long. Without this every other model would wait
+// for it. The turn that this one interrupts goes on as it was.
+struct Aside {
+  std::remove_reference_t<decltype(runtime())> mine = runtime(); decltype(RzStop::asked) asked = mine->asked; decltype(RzStop::who) who = mine->who;
+  Aside() { runtime() = nullptr; Turn::lock().unlock(); }
+  ~Aside() { Turn::lock().lock(); runtime() = mine; mine->asked = asked; mine->who = who; }
+};
+
 static JSObjectRef object(Ctx c, Val v) { return JSValueIsObject(c, v) ? const_cast<JSObjectRef>(v) : nullptr; }
 static Val get(Ctx c, JSObjectRef o, const char* k) { return JSObjectGetProperty(c, o, Str(k), nullptr); }
 static RzPlan* planOf(JSObjectRef f) { return static_cast<RzPlan*>(JSObjectGetPrivate(f)); }
@@ -111,7 +119,7 @@ static Val onSpend(Ctx c, JSObjectRef f, JSObjectRef, size_t, const Val*, Val* e
 static Val onSolid(Ctx c, JSObjectRef f, JSObjectRef, size_t n, const Val* v, Val* ex) {
   RzPlan* p = planOf(f); std::string asked = n ? text(c, v[0]) : "", answer;
   if (runtime()->stop()) { p->error = RzStopped; p->message = "Stopped"; *ex = error(c, p->message); return JSValueMakeUndefined(c); }
-  p->solids.ask(p->solids.who, {asked.data(), asked.size()}, &answer, [](void* to, RzText given) { *static_cast<std::string*>(to) = copy(given); });
+  { Aside aside; p->solids.ask(p->solids.who, {asked.data(), asked.size()}, &answer, [](void* to, RzText given) { *static_cast<std::string*>(to) = copy(given); }); }
   return string(c, answer);
 }
 

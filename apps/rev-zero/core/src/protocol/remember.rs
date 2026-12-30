@@ -8,7 +8,7 @@
 pub const MOST_TOLD: u32 = 32;
 
 /// How many characters one reading gives in full. An entry that is asked for by its title comes in full whatever it takes.
-pub const MOST_READ: u32 = 24_000;
+pub const MOST_LETTERS: u32 = 24_000;
 
 /// The text that came with a write.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -62,5 +62,5 @@ pub fn is_told(is_pinned: bool, newer: u32, pinned: u32) -> bool {
 /// which it can be asked for: then `is_asked`, and it always comes.
 #[cfg_attr(not(kani), uniffi::export)]
 pub fn reads_in_full(is_asked: bool, used: u32, length: u32) -> bool {
-    is_asked || used.checked_add(length).is_some_and(|all| all <= MOST_READ)
+    is_asked || used.checked_add(length).is_some_and(|all| all <= MOST_LETTERS)
 }

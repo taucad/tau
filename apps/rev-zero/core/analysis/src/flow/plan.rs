@@ -5,8 +5,9 @@ pub const FEWEST: u32 = 8;
 pub const MOST: u32 = 256;
 /// Below this the shape itself is too coarse, however slow the flow.
 const SHAPELY: u32 = 16;
-/// Fast flow is an estimate however fine the grid, so no more than this is spent on it.
-const FAST: [u32; 6] = [24, 20, 16, 12, 10, 8];
+/// Fast flow is an estimate however fine the grid, so no more than this is spent on it. A box in the wind came out 10% low
+/// on 8 cubes and 7% low on 16, which cost sixteen times as much and leaves the range as wide.
+const FAST: [u32; 3] = [12, 10, 8];
 /// Above three tenths of the speed of sound air is squeezed, which this engine does not work out.
 pub const SQUEEZED: u32 = 300;
 
@@ -183,4 +184,9 @@ pub fn wet(gap: u32, block: u32) -> Option<u32> {
         across -= 8;
     }
     None
+}
+
+/// How many cubes along each edge a picture puts into one, so that no more than `most` lie across the part.
+pub fn thinned(across: u32, most: u32) -> u32 {
+    across.div_ceil(most.max(1)).max(1)
 }

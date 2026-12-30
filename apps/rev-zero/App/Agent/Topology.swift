@@ -285,7 +285,7 @@ nonisolated enum TeamTool: String, CaseIterable, Sendable {
         case .readAgent:
             return object([
                 "agent": agent,
-                "last": ["type": "integer", "description": .string("How many of the newest messages, at most \(Team.mostRead). Leave out for \(Team.usuallyRead).")],
+                "last": ["type": "integer", "description": .string("How many of the newest messages, at most \(mostRead()). Leave out for \(usuallyRead()).")],
             ], ["agent"])
         case .renameAgent: return object(["agent": agent, "title": title], ["agent", "title"])
         case .wait: return object([:], [])

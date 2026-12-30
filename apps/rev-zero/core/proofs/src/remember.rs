@@ -96,8 +96,8 @@ fn whatever_is_saved_can_be_read() {
     let (used, length): (u32, u32) = kani::any();
     assert!(reads_in_full(true, used, length));
     if reads_in_full(false, used, length) {
-        assert!(used + length <= MOST_READ);
+        assert!(used + length <= MOST_LETTERS);
     } else {
-        assert!(u64::from(used) + u64::from(length) > u64::from(MOST_READ));
+        assert!(u64::from(used) + u64::from(length) > u64::from(MOST_LETTERS));
     }
 }

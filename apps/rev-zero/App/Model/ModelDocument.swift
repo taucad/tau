@@ -87,6 +87,9 @@ final class ModelDocument: Identifiable, ModelInWords {
     private(set) var isolated: Set<String> = []
     /// Why the newest text did not build. The last good geometry stays on screen.
     private(set) var failure: String?
+    /// What `failure` says while the disk does not take the project.
+    @ObservationIgnored private var unsaved: String?
+    @ObservationIgnored private var later: Task<Void, Never>?
     /// Whether the newest change is not drawn yet.
     private(set) var isBuilding = false
     /// Counts every change, so an edit prepared against older text can be refused.
@@ -1168,6 +1171,17 @@ final class ModelDocument: Identifiable, ModelInWords {
         await task.value
     }
 
+    /// The store tries again by itself. This goes on from there when it is written: the scene learns of it, and a version is recorded.
+    private func waitForDisk() async {
+        guard later == nil, await store.isUnwritten(.project(id)) else { return }
+        later = Task { [weak self, store, id] in
+            await store.written(.project(id))
+            guard let self, !hasLeft else { return }
+            later = nil
+            await saveNow()
+        }
+    }
+
     private func writeOut() async {
         // While another version's files are written, nothing else is, and the scene has that version when it goes on.
         let edit = await keeper.willSave()
@@ -1198,6 +1212,8 @@ final class ModelDocument: Identifiable, ModelInWords {
             isSaved = true
             self.unsure.subtract(paths)
             try await stage.copied(copy.version)
+            if failure == unsaved { failure = nil }
+            unsaved = nil
             // The project is whole without it, and an assembly with a mistake has none.
             do { try await store.saveLayer(stage.liveLayer(copy.version), of: id) } catch { store.log.notice("No USD of the scene: \(error)") }
         } catch {
@@ -1205,7 +1221,9 @@ final class ModelDocument: Identifiable, ModelInWords {
                 written = before
                 unsure.formUnion(paths)
             }
-            failure = "This project could not be saved: \(error.localizedDescription)"
+            unsaved = "This project could not be saved yet: \(error.localizedDescription) Rev0 keeps it and tries again. Leave the app open until there is room."
+            failure = unsaved
+            await waitForDisk()
         }
         keeper.didSave(edit, isSaved)
     }

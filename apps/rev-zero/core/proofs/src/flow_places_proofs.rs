@@ -34,3 +34,12 @@ fn a_cube_finds_all_its_links_and_no_others() {
     }
     assert!(met == theirs && met > 0);
 }
+
+/// A number that is none never passes for a small one, and what passes is off by 2% at most, whatever the others are.
+#[kani::proof]
+#[kani::unwind(5)]
+fn only_a_flow_that_adds_up_is_believed() {
+    let shares: [f64; 3] = kani::any();
+    let is_good = |share: f64| share.is_finite() && share.abs() <= 0.02;
+    assert!(adds_up(&shares) == shares.iter().all(|share| is_good(*share)));
+}

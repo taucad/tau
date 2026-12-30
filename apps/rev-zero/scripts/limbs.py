@@ -272,13 +272,16 @@ class Model:
         uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
 ''')
             for name, file, material, values, frame in body.parts:
+                # A bone is as good as its hull. The hull of the post would hold the whole arm, and nothing needs to touch it.
+                touched = "bool physics:collisionEnabled = 0" if name == "Post" else 'uniform token physics:approximation = "convexHull"'
                 out.append(f'''
         def Xform "{name}" (
-            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI", "PhysicsMeshCollisionAPI"]
             prepend payload = @./{file}@
         )
         {{
             rel material:binding = </{self.name}/Materials/{material}>
+            {touched}
 ''')
                 out += [f"            double tau:part:params:{key} = {n(value)}\n" for key, value in values.items()]
                 if frame:

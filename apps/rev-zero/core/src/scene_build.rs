@@ -38,7 +38,7 @@ use crate::saved::{
 use crate::source::{Parameter, ParameterOverride};
 use crate::store::{Kind, Store};
 use crate::weigh::{self, Weighing};
-use crate::usd::{Exported, Material, Pictured, live, package_scene};
+use crate::usd::{Exported, ItemPrims, Material, Pictured, live, package_scene, prims};
 
 /// Facts that are kept about one key. Undo of a change to a file that many read finds the older one.
 const FACTS_FOR_A_KEY: usize = 8;
@@ -709,6 +709,28 @@ impl SceneEngine {
         });
         self.planner.end_build();
         done
+    }
+
+    /// Where the parts of each item are in the live layer, or in the item's own file when there is no such layer.
+    pub(crate) fn prims(&self, reading: &Arc<dyn Reading>, items: &[Item], is_alone: bool) -> HashMap<Item, ItemPrims> {
+        on_deep_stack(|| {
+            let files = items.iter().filter_map(|item| {
+                let file = match *item {
+                    Item::FIRST => Register::Start,
+                    item => Register::Property { item, property: Property::Model },
+                };
+                let Some(Value::Text(file)) = reading.value(&file) else { return None };
+                Some((*item, file))
+            });
+            let version = VersionFiles { reading: Arc::clone(reading), lost: AtomicBool::new(false) };
+            let source = Arc::new(version) as Arc<dyn Files>;
+            let prims_of = |(index, (item, file)): (usize, (Item, String))| {
+                (item, prims(&self.planner, &source, index, &file, is_alone))
+            };
+            Ok(files.enumerate().map(prims_of).collect())
+        })
+        // It only names what is drawn already, so without it the parts have no such name.
+        .unwrap_or_default()
     }
 
     /// The files of the live layer, by their paths in the project. It runs no model, only reads what the scene says.

@@ -611,12 +611,12 @@ extension ProjectStore {
 
     private func arrive(_ project: CloudProject, _ versions: Versions, of account: String) throws -> Project {
         let folder = folder(project.here)
-        // Nothing of its own is here yet, so it becomes the cloud's newest.
-        if try versions.isBehind() { try versions.note(merge: nil) }
-        _ = try versions.land()
-        guard let manifest = (try? Data(contentsOf: folder.appending(path: ProjectParts.manifest))).flatMap({ readManifest(bytes: $0) }) else { throw DownloadError.notForRev0 }
-        var record = Project(name: manifest.name, entry: manifest.start)
-        guard record.isAssembly || record.isExact || record.hasOutline else { throw DownloadError.notForRev0 }
+        // The core writes the files before it says anything about them.
+        var record: Project
+        switch try versions.arrive() {
+        case .opens(let name, let start): record = Project(name: name, entry: start)
+        case .refused(let file, let fault): throw DownloadError.refused(file, fault)
+        }
         record.id = project.here
         (record.createdAt, record.updatedAt) = (project.changed, project.changed)
         (record.cloudAccount, record.cloudProject) = (account, project.id)
@@ -628,12 +628,14 @@ extension ProjectStore {
 }
 
 nonisolated enum DownloadError: LocalizedError {
-    case empty, notForRev0
+    case empty, refused(String, ArrivalFault)
 
     var errorDescription: String? {
         switch self {
         case .empty: "Nothing of this project has been sent yet. Open it once on the device it was made on."
-        case .notForRev0: "This project is of a kind that Rev0 cannot open yet. You can open it on tau.new."
+        case .refused(let file, .foreign): "This project now starts in “\(file)”, which is not a model that Rev0 can open. You can choose another start on tau.new."
+        case .refused(let file, .missing): "This project was sent without a file that it needs: \(file)."
+        case .refused(let file, .unreadable): "A file of this project cannot be read: \(file)."
         }
     }
 }

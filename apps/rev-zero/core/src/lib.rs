@@ -87,6 +87,7 @@ mod traffic;
 mod trial_host;
 mod usd;
 mod values;
+mod verify;
 mod version;
 mod weigh;
 mod wire;
@@ -143,6 +144,7 @@ pub use traffic::*;
 #[cfg(feature = "physics")]
 pub use trial_host::*;
 pub use values::*;
+pub use verify::*;
 pub use version::*;
 pub use weigh::*;
 pub use wire::*;

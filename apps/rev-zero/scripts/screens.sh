@@ -230,6 +230,12 @@ said() {
     # The app was closed while threads were at work. The bar and the end of the conversation offer to go on.
     threads-left | threads-left-chat | threads-left-open) grep -Fxq 'left: waits to go on: true' "$log" ;;
     # Every session stands still while the project is paused, and goes on from there.
+    no-credit-chat | no-credit-typing) grep -Fxq 'credit: opened again, waits to go on: true, needs credit: true' "$log" ;;
+    # Out of credit in the middle of it, put away, and resumed: the threads go on.
+    threads-no-credit*)
+      grep '^credit: ' "$log" || true
+      grep -Fxq 'credit: put away, waits to go on: true' "$log" && grep -Fxq 'credit: resumed, at work: true, no problem' "$log"
+      ;;
     threads-paused) grep -Fxq 'paused: Paused, then Waiting for “Spring”, then Paused' "$log" ;;
     # Git and GnuPG accept a version that the device's key signed. The Macs of CI have no GnuPG, and then only the app checks.
     settings-signatures)
@@ -394,6 +400,8 @@ said() {
       grep -Eq '^analysis: 12 checks, memory flat: true' "$log" \
         && grep -Fxq 'analysis: after a change the colours are gone: true, and it is offered again: true' "$log"
       ;;
+    trial-menu) grep '^hold: ' "$log" || true; grep -Fxq 'hold: title, menu shown: true' "$log" ;;
+    trial) grep -Fxq 'trial: turned on from a menu' "$log" ;;
     trial-pulled) grep -Fxq 'trial: a finger holds a part' "$log" ;;
     # Half a file takes neither the parameters nor their values away.
     arm-broken)
@@ -493,6 +501,7 @@ if wants phone; then
   views light threads-writing threads-model
   views light threads-hop threads-started threads-silent threads-gathered threads-lost threads-steps threads-marks threads-search threads-failed threads-stopped threads-unfinished threads-news
   views light threads-left threads-left-chat threads-left-open
+  views light no-credit-chat no-credit-typing threads-no-credit threads-no-credit-open
   views light questions-open questions-answered questions-opened questions-agent questions-forwarded questions-passed questions-own
   views light working-list
 fi
@@ -507,6 +516,7 @@ if wants work; then
   for line in 'a row: 2, Cap × 2 alone' 'one copy: 1, Cap alone' 'the same again: everything, nothing alone' 'the button: everything, nothing alone'; do
     grep -Fxq "alone: $line" "$out/alone-light.log" || { echo "alone: not said: $line"; grep '^alone' "$out/alone-light.log" || true; failed=1; }
   done
+  views light trial-menu
   views light alone-parameters alone-moving
   # That button goes from the panel to the bar when the panel closes, and back when it opens.
   cp "$(xcrun simctl get_app_container "$device" "$bundle" data)"/Documents/way-back-*.jpg "$out/" || failed=1
@@ -531,6 +541,7 @@ if wants dark; then
   views dark threads-writing threads-model
   views dark threads-started threads-silent threads-gathered threads-lost threads-steps threads-marks threads-search threads-failed threads-stopped threads-unfinished threads-news
   views dark threads-left-chat
+  views dark no-credit-chat threads-no-credit
   views dark questions-open questions-answered questions-own
   views dark working-conversation working-list working-typing working-waiting
 fi
@@ -594,12 +605,14 @@ if wants text; then
   views light threads-writing threads-model
   views light threads-started threads-silent threads-gathered threads-lost threads-steps threads-marks threads-search threads-failed threads-stopped threads-unfinished threads-news
   views light threads-left-chat
+  views light no-credit-chat no-credit-typing threads-no-credit threads-no-credit-open
   views light questions-open questions-answered questions-own
   views light working-list projects-working
   views light settings-flags project-zip settings-github project-github
   prefix=
   prefix=large-text- views light projects-search projects-pick
   prefix=large-text- views light alone alone-parameters
+  prefix=large-text- views light trial trial-menu
   prefix=large-text- views light analysis analysis-cut analysis-results
   xcrun simctl ui "$device" content_size large
   # Button Shapes, where the system draws a shape of its own behind a button that has no style.
@@ -773,6 +786,7 @@ if wants ipad; then
   views light threads-writing threads-model
   views light threads-started threads-silent threads-gathered threads-lost threads-steps threads-marks threads-search threads-failed threads-stopped threads-unfinished threads-news
   views light threads-left threads-left-chat threads-left-open
+  views light no-credit-chat no-credit-typing threads-no-credit threads-no-credit-open
   views light questions-open questions-answered questions-own
   views light projects-working list-tapped formatting formatting-wide
   views light things-open real-things real-things-page history-ideas

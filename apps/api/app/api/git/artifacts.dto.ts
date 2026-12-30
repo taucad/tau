@@ -1,6 +1,8 @@
 import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
 import { artifactIdSchema } from '@taucad/api-git-core/git-ids';
+import type { ProjectRole } from '@taucad/api-projects/collaboration/project-access.service';
+import type { ProjectId } from '@taucad/project-core/project-id';
 
 /** An artifact as tau-git has it. The key stays in the API, which makes the link of it. */
 export const heldArtifactSchema = z.object({
@@ -46,6 +48,17 @@ export class PublishArtifactDto extends createZodDto(publishArtifactSchema) {}
 export type ArtifactView = Omit<z.infer<typeof heldArtifactSchema>, 'key'> & {
   /** Where anyone can open it. Only while it is shared. */
   readonly link?: string;
+};
+
+/** An artifact among those of all projects. */
+export type AccountArtifact = ArtifactView & {
+  readonly project: { readonly id: ProjectId; readonly name: string; readonly role: ProjectRole };
+};
+
+/** All artifacts of all projects that somebody may read, and the projects of which that is not known now. */
+export type AccountArtifacts = {
+  readonly artifacts: readonly AccountArtifact[];
+  readonly unread: ReadonlyArray<{ readonly id: ProjectId; readonly name: string }>;
 };
 
 export type ArtifactFiles = { readonly files: z.infer<typeof filesSchema> };

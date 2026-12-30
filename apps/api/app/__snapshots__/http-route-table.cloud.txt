@@ -16,6 +16,7 @@ GET /account/signing-devices | v1 | AuthGuard | required | SigningDevicesControl
 GET /agents | v1 | AuthGuard | optional | HostsController.listDevices
 GET /agents/:id/runs | v1 | AuthGuard,AuthGuard | required | HostsController.listRuns
 GET /agents/worker-affinity | v1 | AuthGuard | public | HostsController.getWorkerAffinity
+GET /artifacts | v1 | AuthGuard | required | AccountArtifactsController.list
 GET /artifacts/:projectId/:artifactId | v1 | - | public | ArtifactVisitsController.visit
 GET /artifacts/:projectId/:artifactId/files | v1 | - | public | ArtifactVisitsController.file
 GET /billing/account-closure | v1 | AuthGuard | required | BillingController.getCurrentClosure

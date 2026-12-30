@@ -13,7 +13,14 @@ import {
   openArtifactSchema,
   visitedArtifactSchema,
 } from '#api/git/artifacts.dto.js';
-import type { ArtifactFiles, ArtifactView, PublishArtifactDto, VisitedArtifact } from '#api/git/artifacts.dto.js';
+import type {
+  AccountArtifact,
+  AccountArtifacts,
+  ArtifactFiles,
+  ArtifactView,
+  PublishArtifactDto,
+  VisitedArtifact,
+} from '#api/git/artifacts.dto.js';
 import { GitRepositoryService } from '#api/git/git.service.js';
 import type { GitAccess, GitAccessRequest } from '#api/git/git.service.js';
 
@@ -23,6 +30,13 @@ const memberAsksPerMinute = 1200;
 const visitorAsksPerMinute = 600;
 /** What all visitors together may ask of one project in a minute, so that a link that spreads cannot hold up its team. */
 const visitsPerProjectPerMinute = 6000;
+
+/** How often one account may ask for the artifacts of all its projects in a minute. */
+const accountAsksPerMinute = 30;
+/** The most projects that are asked for one answer: those that changed last. The others are named as not read. */
+const mostProjects = 500;
+/** How many projects are asked at once for one answer. */
+const projectsAtOnce = 8;
 
 /** Who asks, without what they want to do. */
 export type ArtifactCaller = Omit<GitAccessRequest, 'mode'>;
@@ -68,6 +82,52 @@ export class ArtifactsService {
     const access = await this.#reader(caller);
     const { artifacts } = await this.#ask({ access, operation: 'artifact-list', question: {} }, heldArtifactsSchema);
     return { artifacts: artifacts.map((held) => this.#view(caller.projectId, held)) };
+  }
+
+  /**
+   * Each project's own list, read when it is asked for, so there is no second record that could fall behind.
+   *
+   * @param caller - Who asks.
+   * @returns All artifacts of all projects the caller may read. A project that could not be read is named, so that nobody
+   *   takes a link for gone that is there.
+   */
+  public async listAll(caller: Omit<ArtifactCaller, 'projectId'>): Promise<AccountArtifacts> {
+    await this.#spend(`artifacts:account:${caller.userId}`, accountAsksPerMinute);
+    const projects = await this.repositories.readerAccesses(caller);
+    const waiting = projects.slice(0, mostProjects).entries();
+    const found = new Map<number, readonly AccountArtifact[]>();
+    const unread = new Map<number, AccountArtifacts['unread'][number]>();
+    const work = async (): Promise<void> => {
+      for (const [place, { access, name }] of waiting) {
+        const project = { id: access.projectId, name, role: access.role };
+        try {
+          // oxlint-disable-next-line no-await-in-loop -- each worker asks one project after the other
+          const { artifacts } = await this.#ask(
+            { access, operation: 'artifact-list', question: {} },
+            heldArtifactsSchema,
+          );
+          found.set(
+            place,
+            artifacts.map((held) => ({ ...this.#view(access.projectId, held), project })),
+          );
+        } catch (error) {
+          const status = error instanceof HttpException ? error.getStatus() : undefined;
+          if (status === 501) {
+            throw error;
+          }
+          /* It was deleted since the projects were read, so it has none. */
+          if (status !== 404 && status !== 410) {
+            unread.set(place, { id: access.projectId, name });
+          }
+        }
+      }
+    };
+    /* All take from one iterator, so each project is asked once. */
+    await Promise.all(Array.from({ length: projectsAtOnce }, work));
+    const inOrder = <T>(answers: ReadonlyMap<number, T>): readonly T[] =>
+      [...answers].sort(([one], [other]) => one - other).map(([, answer]) => answer);
+    const past = projects.slice(mostProjects).map(({ access, name }) => ({ id: access.projectId, name }));
+    return { artifacts: inOrder(found).flat(), unread: [...inOrder(unread), ...past] };
   }
 
   /**

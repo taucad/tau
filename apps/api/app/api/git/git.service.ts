@@ -784,6 +784,24 @@ export class GitRepositoryService implements PublicationRepositoryLeases {
   }
 
   /**
+   * Every project the caller may read, for {@link askArtifacts}, so that one answer can speak of all of them.
+   *
+   * @param caller - The authenticated caller.
+   * @param caller.userId - The account.
+   * @param caller.viaDevice - The cloud host the request came through, when it did.
+   * @returns The access to each and the project's name, the last changed first.
+   */
+  public async readerAccesses(
+    caller: Omit<GitAccessRequest, 'mode' | 'projectId'>,
+  ): Promise<ReadonlyArray<{ readonly access: GitAccess; readonly name: string }>> {
+    const all = await this.projectAccess.readAll(caller.userId);
+    return all.map(({ name, ...access }) => ({
+      name,
+      access: this.accessOf({ ...caller, projectId: access.projectId, mode: 'read' }, access, undefined),
+    }));
+  }
+
+  /**
    * What somebody with an artifact's link needs to ask for it, whoever they are.
    *
    * It allows nothing by itself: tau-git shows a visitor an artifact that is shared, given its key, and nothing else.

@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-30T00:16:14.127Z",
+  "updatedAt": "2026-12-30T00:24:26.534Z",
   "ingested": [
     {
       "run": 49679917351,
@@ -16,19 +16,6 @@
       "rejected": 0
     },
     {
-      "run": 49679917549,
-      "attempt": 1,
-      "event": "push",
-      "lineage": "push:main",
-      "sha": "00c94fb3b9f645b06777df5ceb9a2801404083ad",
-      "at": "2026-12-16T00:18:40Z",
-      "conclusion": "success",
-      "artifacts": 1,
-      "counted": 1,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
       "run": 49681405022,
       "attempt": 1,
       "event": "push",
@@ -38,19 +25,6 @@
       "conclusion": "cancelled",
       "artifacts": 0,
       "counted": 0,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 49681405104,
-      "attempt": 1,
-      "event": "push",
-      "lineage": "push:main",
-      "sha": "4578c537fb4cf5201313f054965b418a1381c42b",
-      "at": "2026-12-16T00:19:30Z",
-      "conclusion": "success",
-      "artifacts": 1,
-      "counted": 1,
       "replayed": 0,
       "rejected": 0
     },
@@ -17424,6 +17398,19 @@
       "counted": 0,
       "replayed": 0,
       "rejected": 0
+    },
+    {
+      "run": 52644207187,
+      "attempt": 1,
+      "event": "push",
+      "lineage": "push:main",
+      "sha": "049b13c4ae784b3c1c0d683b71b19df7d60ba236",
+      "at": "2026-12-30T00:24:05Z",
+      "conclusion": "success",
+      "artifacts": 1,
+      "counted": 1,
+      "replayed": 0,
+      "rejected": 0
     }
   ],
   "tasks": {
@@ -17770,14 +17757,14 @@
       }
     },
     "apps-runtime-e2e:vitest": {
-      "executions": 933,
-      "tests": 933,
+      "executions": 934,
+      "tests": 934,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:40:19Z",
-      "lastSeen": "2026-12-29T23:55:48Z",
+      "lastSeen": "2026-12-30T00:24:05Z",
       "targets": {
-        "vitest linux-x64 project=suites": 900
+        "vitest linux-x64 project=suites": 901
       }
     },
     "archive-core:test": {
@@ -152556,51 +152543,6 @@
         "run": 52637666456,
         "attempt": 1,
         "at": "2026-12-29T23:33:06Z"
-      }
-    },
-    "packages/host/quarantine.json [\"src/revisions.feed.test.ts > the disk host’s change feed (E1) > should call an in-place write dirty after the file was replaced by rename\",null,\"win32\",null] #357 2026-12-16": {
-      "path": "packages/host/quarantine.json",
-      "id": "host › src/revisions.feed.test.ts > the disk host’s change feed (E1) > should call an in-place write dirty after the file was replaced by rename",
-      "since": "2026-12-16T00:29:32.434Z",
-      "executions": 184,
-      "failures": 7,
-      "streak": 5,
-      "streakRuns": [
-        {
-          "run": 52614032460,
-          "attempt": 1,
-          "at": "2026-12-29T21:07:37Z",
-          "passes": 1
-        },
-        {
-          "run": 52617917467,
-          "attempt": 1,
-          "at": "2026-12-29T21:30:13Z",
-          "passes": 1
-        },
-        {
-          "run": 52624188811,
-          "attempt": 1,
-          "at": "2026-12-29T22:07:39Z",
-          "passes": 1
-        },
-        {
-          "run": 52635454894,
-          "attempt": 1,
-          "at": "2026-12-29T23:18:47Z",
-          "passes": 1
-        },
-        {
-          "run": 52637666456,
-          "attempt": 1,
-          "at": "2026-12-29T23:33:06Z",
-          "passes": 1
-        }
-      ],
-      "lastFailure": {
-        "run": 52511426929,
-        "attempt": 1,
-        "at": "2026-12-29T11:31:44Z"
       }
     },
     "packages/host/quarantine.json [\"src/revisions.release.test.ts > should refuse release when the pending queue cannot be written and keep the root usable\",null,\"win32\",null] #356 2026-12-29": {

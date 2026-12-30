@@ -342,6 +342,12 @@ final class ModelDocument: Identifiable, ModelInWords {
         isolate(names)
     }
 
+    /// The colours of a check belong to the model at rest.
+    func turnOnGravity() {
+        check.close()
+        trial.start()
+    }
+
     /// Back to the whole model. One of the parts that was tapped in the picture meanwhile stays selected.
     func showWhole() {
         if isolated.isEmpty || parts == isolated { (selection, parts) = (nil, []) }

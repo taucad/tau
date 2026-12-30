@@ -4,7 +4,7 @@ A check asks how a model does under load, heat or flow, and shows the answer on 
 
 ## D373: "Check it" is in the menu under the project's name, and a result belongs to one drawing
 
-Nothing of it stands over the model until somebody asks. Few models are checked, and few of those often, so a button on the main screen would be in the way of everybody else. While a check is on, a row over the bar has its controls, and it goes with the result. A check runs only when a person asks: it takes battery, and an answer nobody asked for is in the way.
+Nothing of it stands over the model until somebody asks. Few models are checked, and few of those often, so a button on the main screen would be in the way of everybody else. While a check is on, a row over the bar has its controls, and it goes with the result. Turning gravity on closes a result (D335). A check runs only when a person asks: it takes battery, and an answer nobody asked for is in the way.
 
 A result says something about each point of one drawing. When the model changes its colours go at once, and the menu says "Check again". `check.rs` proves that a result is never shown on another drawing, and that an answer which comes too late changes nothing. Stop works at every moment. Nothing is held in memory once the result is closed.
 

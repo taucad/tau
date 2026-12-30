@@ -3,6 +3,8 @@
 
 use std::collections::HashSet;
 
+use crate::protocol::{read_letters, write_letters};
+
 /// `hole_diameter` and `holeDiameter` both read “Hole diameter”.
 #[uniffi::export]
 pub fn name_words(name: &str) -> String {
@@ -132,18 +134,15 @@ pub fn literal_numbers(literal: &str) -> Option<Vec<f64>> {
 pub fn literal_text(literal: &str) -> Option<String> {
     let text = literal.strip_prefix('"')?.strip_suffix('"')?;
     let mut read = String::with_capacity(text.len());
-    let mut letters = text.chars().peekable();
-    while let Some(letter) = letters.next() {
-        // Only what `written_text` writes. Any other mark is the model's own.
-        let marked = if letter == '\\' { letters.next_if(|next| matches!(next, '\\' | '"')) } else { None };
-        read.push(marked.unwrap_or(letter));
-    }
+    read_letters(text.chars(), |letter| read.push(letter));
     Some(read)
 }
 
 #[uniffi::export]
 pub fn written_text(text: &str) -> String {
-    format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\"").replace('\n', " "))
+    let mut written = "\"".to_owned();
+    write_letters(text.chars(), |letter| written.push(letter));
+    written + "\""
 }
 
 /// At most four decimals and never an exponent, which OpenSCAD accepts but people do not expect.

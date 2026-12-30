@@ -55,10 +55,36 @@ pub fn why_stopped(ended: Ended, calls: bool, declined: bool) -> Stopped {
     }
 }
 
-/// Whether a piece of a call goes on with the last call of the same place in the list. Some suppliers give two calls the
-/// same place, and only their ids tell them apart. `differs`: both have an id, and not the same one.
-pub fn piece_goes_on(known: bool, differs: bool) -> bool {
-    known && !differs
+/// Which call a piece goes on with, by its place among those that began. `None`: it begins one. Each call has the index that
+/// the supplier gave it, and an id once that came. Some suppliers give two calls the same index, and only their ids tell
+/// them apart.
+pub fn piece_place<Id: PartialEq>(calls: &[(u64, Option<Id>)], index: u64, id: Option<Id>) -> Option<usize> {
+    let place = calls.iter().rposition(|call| call.0 == index)?;
+    let differs = id.is_some() && calls[place].1.is_some() && calls[place].1 != id;
+    (!differs).then_some(place)
+}
+
+/// The kinds of block that an answer of Anthropic's is made of, as far as the app knows them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
+pub enum BlockKind {
+    Text,
+    Call,
+    Thought,
+    SealedThought,
+    Unknown,
+}
+
+/// The members of a finished block that go back with the conversation. `None`: the block does not. An empty text is refused
+/// when it is sent back, and so is what the gateway does not know.
+pub fn block_keeps(kind: BlockKind, has_words: bool) -> Option<&'static [&'static str]> {
+    match kind {
+        BlockKind::Text => has_words.then_some(&["type", "text"]),
+        BlockKind::Call => Some(&["type", "id", "name", "input"]),
+        BlockKind::Thought => Some(&["type", "thinking", "signature"]),
+        BlockKind::SealedThought => Some(&["type", "data"]),
+        BlockKind::Unknown => None,
+    }
 }
 
 /// What a model is doing in a stream that mixes its thoughts with what it says.

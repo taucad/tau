@@ -25,15 +25,16 @@ enum DemoHold {
                 }
             }
             // A list makes only the rows near the screen, and with large text not even the first may be one.
-            if places[name] == nil, turn >= 8 { scroll() }
+            if turn >= 8 { scroll(to: places[name]) }
             try await Task.sleep(for: .milliseconds(250))
         }
         print("demo failed: \(name) has no menu, but \(under)") // lint: allow read by CI
     }
 
-    /// Moves the list in the middle of the screen on by a little, and not beyond its end.
-    private static func scroll() {
-        guard let window = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first else { return }
+    /// Moves the list in the middle of the screen on by a little, and not beyond its end, until the row is on the screen.
+    private static func scroll(to place: CGRect?) {
+        guard let window = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first,
+              place?.intersects(window.bounds) != true else { return }
         var view = window.hitTest(CGPoint(x: window.bounds.midX, y: window.bounds.midY), with: nil)
         while let here = view, !(here is UIScrollView) { view = here.superview }
         guard let list = view as? UIScrollView else { return }

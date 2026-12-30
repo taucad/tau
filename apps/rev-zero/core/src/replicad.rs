@@ -12,6 +12,7 @@ use openrscad_geom::Mesh;
 use rev_zero_replicad::{self as replicad, Error, Program};
 
 use crate::engine::{EngineError, ExportFormat, Finish};
+use crate::faces;
 use crate::inspect::{self, CONTACT, Measured, MeasuredPart, Place, Surface};
 use crate::kernel::{
     Identity, Input, Kernel, KeyHasher, Part, Plan, Recipe, Region, Shape, ShapeKey, Stop, no_exact_surfaces,
@@ -19,6 +20,7 @@ use crate::kernel::{
 };
 use crate::matrix::Matrix;
 use crate::parts::DisplayMode;
+use crate::protocol::FaceStray;
 use crate::reads::Files as _;
 use crate::source::{self, Parameter};
 
@@ -95,6 +97,24 @@ fn mesh(
 ) -> Result<Mesh, EngineError> {
     let mesh = engine.mesh(shapes, fineness.stray, fineness.turn, &|| stop.check().is_err()).map_err(failed)?;
     Ok(Mesh { verts: mesh.points, tris: mesh.triangles })
+}
+
+/// How far the triangles are from the exact faces they were made for, as a number that is proved.
+pub fn face_stray(mesh: &replicad::Mesh) -> FaceStray {
+    let surfaces: Vec<_> = mesh.surfaces.iter().map(exact_surface).collect();
+    faces::stray(&mesh.points, &mesh.triangles, &mesh.faces, &surfaces)
+}
+
+fn exact_surface(surface: &replicad::Surface) -> Option<faces::find::Surface> {
+    use faces::find::Surface;
+    Some(match *surface {
+        replicad::Surface::Plane { at, along } => Surface::Plane { at, along },
+        replicad::Surface::Cylinder { at, along, radius } => Surface::Cylinder { at, along, radius },
+        replicad::Surface::Cone { at, along, radius, growth } => Surface::Cone { at, along, radius, growth },
+        replicad::Surface::Ball { at, radius } => Surface::Ball { at, radius },
+        replicad::Surface::Torus { at, along, ring, tube } => Surface::Torus { at, along, ring, tube },
+        replicad::Surface::Free => return None,
+    })
 }
 
 /// Names for the parts of a script that makes several, as an assembly has them. Each is told from the others, because a

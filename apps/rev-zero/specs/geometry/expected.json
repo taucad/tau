@@ -15,9 +15,12 @@
       "Turned",
       "Mesh",
       "Assembly",
-      "ShapeCases"
+      "ShapeCases",
+      "Faces",
+      "FaceCases",
+      "FacesAsked"
     ],
     "axioms": ["propext", "Quot.sound", "Classical.choice"],
-    "oracle": ""
+    "oracle": "FacesOracle.lean"
   }
 }

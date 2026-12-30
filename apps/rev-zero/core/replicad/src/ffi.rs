@@ -132,6 +132,8 @@ unsafe extern "C" {
     fn rz_mesh_error(mesh: *const RawMesh, message: *mut Text) -> u32;
     fn rz_mesh_points(mesh: *const RawMesh, count: *mut usize) -> *const f64;
     fn rz_mesh_triangles(mesh: *const RawMesh, count: *mut usize) -> *const u32;
+    fn rz_mesh_faces(mesh: *const RawMesh, count: *mut usize) -> *const u32;
+    fn rz_mesh_surfaces(mesh: *const RawMesh, count: *mut usize) -> *const RawSurface;
     fn rz_mesh_free(mesh: *mut RawMesh);
     fn rz_step(
         engine: *mut RawEngine,
@@ -172,6 +174,46 @@ pub struct Shape(Owned<RawShape>);
 pub struct Mesh {
     pub points: Vec<[f64; 3]>,
     pub triangles: Vec<[u32; 3]>,
+    /// The face each triangle is on.
+    pub faces: Vec<u32>,
+    /// The exact surface of each face.
+    pub surfaces: Vec<Surface>,
+}
+
+/// An exact surface, in millimetres. `along` has length one.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Surface {
+    Plane { at: [f64; 3], along: [f64; 3] },
+    Cylinder { at: [f64; 3], along: [f64; 3], radius: f64 },
+    /// `radius` is that at `at`, and it changes by `growth` with each millimetre along the axis.
+    Cone { at: [f64; 3], along: [f64; 3], radius: f64, growth: f64 },
+    Ball { at: [f64; 3], radius: f64 },
+    /// `ring` is the radius of the circle in the middle of the tube.
+    Torus { at: [f64; 3], along: [f64; 3], ring: f64, tube: f64 },
+    /// Free-form, and all else that has no name here.
+    Free,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct RawSurface {
+    at: [f64; 3],
+    along: [f64; 3],
+    sizes: [f64; 2],
+    kind: u32,
+}
+
+impl From<RawSurface> for Surface {
+    fn from(RawSurface { at, along, sizes: [first, second], kind }: RawSurface) -> Self {
+        match kind {
+            1 => Self::Plane { at, along },
+            2 => Self::Cylinder { at, along, radius: first },
+            3 => Self::Cone { at, along, radius: first, growth: second },
+            4 => Self::Ball { at, radius: first },
+            5 => Self::Torus { at, along, ring: first, tube: second },
+            _ => Self::Free,
+        }
+    }
 }
 
 pub(crate) struct Engine(Option<Owned<RawEngine>>);
@@ -282,9 +324,13 @@ impl Engine {
             if points == 0 || triangles == 0 {
                 return Ok(Mesh::default());
             }
+            let (mut each, mut all) = (0, 0);
+            let (faces, surfaces) = (rz_mesh_faces(raw, &raw mut each), rz_mesh_surfaces(raw, &raw mut all));
             Ok(Mesh {
                 points: slice::from_raw_parts(at.cast::<[f64; 3]>(), points).to_vec(),
                 triangles: slice::from_raw_parts(corners.cast::<[u32; 3]>(), triangles).to_vec(),
+                faces: slice::from_raw_parts(faces, each).to_vec(),
+                surfaces: slice::from_raw_parts(surfaces, all).iter().map(|&surface| surface.into()).collect(),
             })
         }
     }

@@ -47,6 +47,15 @@ RzMesh* rz_mesh(RzEngine*, const RzShape* const* shapes, size_t count, double to
 RzError rz_mesh_error(const RzMesh*, RzText* message);
 const double* rz_mesh_points(const RzMesh*, size_t* count);
 const uint32_t* rz_mesh_triangles(const RzMesh*, size_t* count);
+// The face each triangle is on, counted as `TopExp_Explorer` meets them, from 0.
+const uint32_t* rz_mesh_faces(const RzMesh*, size_t* count);
+// The exact surface of each face, those without triangles too.
+enum RzKind : uint32_t { RzFree = 0, RzPlane = 1, RzCylinder = 2, RzCone = 3, RzBall = 4, RzTorus = 5 };
+// `at` is a point of a plane or an axis, or the middle of a ball or a torus. `along` is the direction of the axis, or across
+// a plane, and is of length one. `sizes`: the radius; for a cone the radius at `at` and how much it grows for each
+// millimetre along the axis; for a torus the radius of the ring and that of its tube.
+struct RzSurface { double at[3]; double along[3]; double sizes[2]; uint32_t kind; };
+const RzSurface* rz_mesh_surfaces(const RzMesh*, size_t* count);
 void rz_mesh_free(RzMesh*);
 
 // The shapes as a STEP file, each a product with the title beside it. Exact, in millimetres.

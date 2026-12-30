@@ -30,6 +30,8 @@ A proof is worth as much as the definitions it speaks of. These are the ones to 
 | `Turn`, `E.turned`                                       | A turn by four whole numbers, and the turned shape as a formula                                                      |
 | `Mesh.closed`, `Mesh.volume6`, `Mesh.solid`              | When a mesh is closed, six times its volume, and the points it stands for                                            |
 | `Fits`, `Together`                                       | An assembly: parts that keep a distance, and all of them as one set                                                  |
+| `Exact.on`                                               | Which points are on an exact face: a plane, a cylinder, a cone, a ball or a torus                                    |
+| `Near f e a b c`                                         | Every point of the triangle `a b c` has a point of the face within `e`                                               |
 
 ## What holds
 
@@ -55,15 +57,20 @@ A proof is worth as much as the definitions it speaks of. These are the ones to 
 | `closed_cancels`, `volume_anywhere`                              | On a closed mesh what the sides add up to cancels, so its volume is the same from wherever it is added up                                                               |
 | `solid_at`                                                       | One ray counted in whole ticks shows that a point is material                                                                                                           |
 | `fits_carries`, `together_represents`                            | What fits as shapes fits as meshes, less twice what each may be off. With more than four times that between the parts, the meshes together stand for the parts together |
+| `near_sound`                                                     | A distance that passes is true: no point of the triangle is further from its exact face                                                                                 |
+| `far_sound`                                                      | A distance that is refused with a place on the triangle is really too small                                                                                             |
+| `near_fits`, `far_fits`                                          | What the program asks of the numbers first is enough for every sum to fit in 128 bits                                                                                   |
 
 Two laws look right and are false. Lean has the counterexamples. Meshes that are good for two parts are not always good for the two joined, because a gap between them can close (`join_not_enough`). And surfaces that lie near one another do not make two solids alike: one can have a hollow where the other is full (`skins_not_enough`).
 
-`Cases.lean`, `SettingCases.lean` and `ShapeCases.lean` hold a true case for each check that is accepted, beside a false one that is refused. Most of the false ones are proved false; the others are refused outright, such as a length added to an angle or a mesh with a hole in it.
+`Cases.lean`, `SettingCases.lean`, `ShapeCases.lean` and `FaceCases.lean` hold a true case for each check that is accepted, beside a false one that is refused. Most of the false ones are proved false; the others are refused outright, such as a length added to an angle or a mesh with a hole in it.
 
 ## What is assumed or not proved
 
 - **A proof about a formula is about the formula.** Nothing here says yet that a mesh stands for its formula. `Represents` says what that means, and a check of real meshes has to show it.
-- **Nothing ties these files to the app's code yet.** The check that ships is Rust. It has to follow `check` here and run the same cases.
+- **Only the check of faces is tied to the app's code yet.** `core/src/faces/near.rs` answers 20,000 questions, and `FacesOracle.lean` answers the same with what is proved (`corpus/faces.expected`). `core/examples/faces.rs` compares them. The check of formulas in Rust has to follow `check` here in the same way.
+- **A face is a plane, a cylinder and so on without an end**, so `Near` says that the triangles are near the surface, and not that they cover the face or stop where it stops.
+- **An exact face in whole numbers is a rounded one.** By our own sums, not in Lean, rounding moves a corner and a face by less than 8 ticks of 2⁻¹⁸ mm together, and the app adds as much. That OpenCascade says truly which face a triangle is on is trusted.
 - **That another ray from the same point counts the same** in a closed mesh is not proved. `Mesh.solid` asks for one fair ray. So a point can be shown to be material, and not yet to be air.
 - **A check of units does not see a wrong meaning**: a radius for a diameter passes. An author's formula is only as good as `agrees` says.
 - **What a turn measures in degrees** is not known here, only that its cosine and sine belong together, or that four whole numbers give it.

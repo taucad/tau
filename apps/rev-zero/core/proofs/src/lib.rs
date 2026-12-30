@@ -28,6 +28,8 @@ mod cubes;
 mod electric;
 #[path = "../../src/field_passes.rs"]
 mod field_passes;
+#[path = "../../src/faces/near.rs"]
+mod near;
 #[path = "../../src/lines.rs"]
 mod lines;
 #[path = "../../src/materials/mod.rs"]
@@ -69,6 +71,7 @@ mod cubes_proofs;
 mod design;
 mod dictate;
 mod electric_proofs;
+mod faces;
 mod field_passes_proofs;
 mod field_run;
 mod follow;

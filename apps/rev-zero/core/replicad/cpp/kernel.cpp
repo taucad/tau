@@ -1,6 +1,7 @@
 // Runs a model and gives its shapes to Rust.
 #include "kernel.h"
 #include "bind.hpp"
+#include <BRepAdaptor_Surface.hxx>
 #include <BRepAlgoAPI_BuilderAlgo.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepBuilderAPI_Copy.hxx>
@@ -21,6 +22,11 @@
 #include <TopoDS_Iterator.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Face.hxx>
+#include <gp_Cone.hxx>
+#include <gp_Cylinder.hxx>
+#include <gp_Pln.hxx>
+#include <gp_Sphere.hxx>
+#include <gp_Torus.hxx>
 #include <algorithm>
 #include <cmath>
 #include <mutex>
@@ -52,7 +58,7 @@ struct RzPlan {
   std::vector<Part> parts; std::vector<std::string> echoes;
   int looks = 0;
 };
-struct RzMesh { RzError error = RzFine; std::string message; std::vector<double> points; std::vector<uint32_t> triangles; };
+struct RzMesh { RzError error = RzFine; std::string message; std::vector<double> points; std::vector<uint32_t> triangles, faces; std::vector<RzSurface> surfaces; };
 
 struct RzFile { RzError error = RzFine; std::string message, text; };
 
@@ -235,6 +241,22 @@ struct Watch : Message_ProgressIndicator {
 }
 
 static TopoDS_Shape shapeOf(const RzShape* s) { return *static_cast<TopoDS_Shape*>(cast(need(s->state), s->state->type, &classOf<TopoDS_Shape>())); }
+static RzSurface surface(const TopoDS_Face& face) {
+  RzSurface s{}; BRepAdaptor_Surface exact(face, false);
+  auto put = [&](RzKind kind, const gp_Ax3& place, double first, double second) {
+    s.kind = kind; s.sizes[0] = first; s.sizes[1] = second;
+    place.Location().Coord(s.at[0], s.at[1], s.at[2]); place.Direction().Coord(s.along[0], s.along[1], s.along[2]);
+  };
+  switch (exact.GetType()) {
+    case GeomAbs_Plane: put(RzPlane, exact.Plane().Position(), 0, 0); break;
+    case GeomAbs_Cylinder: put(RzCylinder, exact.Cylinder().Position(), exact.Cylinder().Radius(), 0); break;
+    case GeomAbs_Cone: { gp_Cone c = exact.Cone(); put(RzCone, c.Position(), c.RefRadius(), std::tan(c.SemiAngle())); break; }
+    case GeomAbs_Sphere: put(RzBall, exact.Sphere().Position(), exact.Sphere().Radius(), 0); break;
+    case GeomAbs_Torus: put(RzTorus, exact.Torus().Position(), exact.Torus().MajorRadius(), exact.Torus().MinorRadius()); break;
+    default: break;
+  }
+  return s;
+}
 static void mesh(RzMesh& out, const RzShape* const* shapes, size_t count, double tolerance, double angle) {
   auto check = [] { if (runtime()->stop()) throw Stopped(); };
   opencascade::handle<Watch> watch = new Watch;
@@ -257,14 +279,16 @@ static void mesh(RzMesh& out, const RzShape* const* shapes, size_t count, double
   IMeshTools_Parameters how; how.Deflection = tolerance; how.Angle = angle; how.InParallel = true;
   opencascade::handle<Watch> second = new Watch;
   BRepMesh_IncrementalMesh(whole, how, second->Start()); check();
-  for (TopExp_Explorer f(whole, TopAbs_FACE); f.More(); f.Next()) {
+  uint32_t number = 0;
+  for (TopExp_Explorer f(whole, TopAbs_FACE); f.More(); f.Next(), number++) {
     const TopoDS_Face& face = TopoDS::Face(f.Current());
+    out.surfaces.push_back(surface(face));
     TopLoc_Location at; auto t = BRep_Tool::Triangulation(face, at);
     if (t.IsNull()) continue;
     uint32_t base = static_cast<uint32_t>(out.points.size() / 3) - 1; gp_Trsf move = at.Transformation();
     for (int i = 1; i <= t->NbNodes(); i++) { gp_Pnt p = t->Node(i).Transformed(move); out.points.insert(out.points.end(), {p.X(), p.Y(), p.Z()}); }
     bool flip = (face.Orientation() == TopAbs_REVERSED) != move.IsNegative();
-    for (int i = 1; i <= t->NbTriangles(); i++) { int a, b, c; t->Triangle(i).Get(a, b, c); if (flip) std::swap(b, c); out.triangles.insert(out.triangles.end(), {base + a, base + b, base + c}); }
+    for (int i = 1; i <= t->NbTriangles(); i++) { int a, b, c; t->Triangle(i).Get(a, b, c); if (flip) std::swap(b, c); out.triangles.insert(out.triangles.end(), {base + a, base + b, base + c}); out.faces.push_back(number); }
   }
 }
 
@@ -348,6 +372,8 @@ RzMesh* rz_mesh(RzEngine* e, const RzShape* const* shapes, size_t count, double 
 RzError rz_mesh_error(const RzMesh* m, RzText* t) { *t = view(m->message); return m->error; }
 const double* rz_mesh_points(const RzMesh* m, size_t* n) { *n = m->points.size() / 3; return m->points.data(); }
 const uint32_t* rz_mesh_triangles(const RzMesh* m, size_t* n) { *n = m->triangles.size() / 3; return m->triangles.data(); }
+const uint32_t* rz_mesh_faces(const RzMesh* m, size_t* n) { *n = m->faces.size(); return m->faces.data(); }
+const RzSurface* rz_mesh_surfaces(const RzMesh* m, size_t* n) { *n = m->surfaces.size(); return m->surfaces.data(); }
 void rz_mesh_free(RzMesh* m) { delete m; }
 RzFile* rz_step(RzEngine* e, const RzShape* const* shapes, const RzText* titles, size_t count, RzStop stop) {
   auto* f = new RzFile; Turn t(e, stop);

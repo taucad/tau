@@ -43,8 +43,10 @@ jobs:
         include:
           - target: device
             triple: aarch64-apple-ios
+            examples: ''
           - target: simulator
             triple: aarch64-apple-ios-sim
+            examples: --example run --example scripts --example mends --example tried
     env:
       IPHONEOS_DEPLOYMENT_TARGET: '26.0'
     steps:
@@ -74,8 +76,9 @@ jobs:
           retention-days: 90
           compression-level: 0
           overwrite: true
+      # Only the examples that run below. To link every one of them takes longer than all the rest.
       - name: Build the kernel
-        run: cargo +1.98 build --locked --release --manifest-path core/Cargo.toml --target ${{ matrix.triple }} -p rev-zero-core -p rev-zero-replicad --features rev-zero-core/replicad --lib --examples
+        run: cargo +1.98 build --locked --release --manifest-path core/Cargo.toml --target ${{ matrix.triple }} -p rev-zero-core -p rev-zero-replicad --features rev-zero-core/replicad --lib ${{ matrix.examples }}
       - name: Run models in the simulator
         if: matrix.target == 'simulator'
         run: |

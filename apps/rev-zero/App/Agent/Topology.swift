@@ -249,7 +249,7 @@ nonisolated enum TeamTool: String, CaseIterable, Sendable {
             ["type": "object", "properties": properties, "required": required, "additionalProperties": false]
         }
         let agent: JSONValue = ["type": "integer", "description": "The agent's number."]
-        let forward: JSONValue = ["type": "integer", "description": .string("Passes on the person's own newest messages here, word for word and with their pictures: 1 for the last one, at most \(Forwarding.limit). The app copies them, and the person sees them there as theirs. Leave out when this is not about what they wrote.")]
+        let forward: JSONValue = ["type": "integer", "description": .string("Passes on the person's own newest messages here, word for word and with their pictures: 1 for the last one, at most \(passedOn(asked: .max)). The app copies them, and the person sees them there as theirs. Leave out when this is not about what they wrote.")]
         let title: JSONValue = ["type": "string", "description": "Two to four words for the work, in sentence case."]
         switch self {
         case .startAgent:

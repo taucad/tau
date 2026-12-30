@@ -76,6 +76,7 @@ pub mod solids;
 mod source;
 mod spoken;
 mod store;
+pub mod strength;
 mod study;
 mod talked;
 mod token_use;

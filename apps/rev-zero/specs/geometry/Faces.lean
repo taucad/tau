@@ -55,10 +55,10 @@ theorem mul_le (a b : V K) (x y : K) (hx : 0 ≤ x) (hy : 0 ≤ y) (ha : a.mul a
   have m1 := OrderedRing.mul_le_mul_of_nonneg_right ha (mul_self b)
   have m2 := OrderedRing.mul_le_mul_of_nonneg_left hb (show 0 ≤ x * x from square_nonneg x)
   rw [e, show x * y * (x * y) = x * x * (y * y) by grind]; grind
-/-- A mix of three. -/
-def mix (s t u : K) (a b c : V K) : V K := ⟨s*a.x + t*b.x + u*c.x, s*a.y + t*b.y + u*c.y, s*a.z + t*b.z + u*c.z⟩
-theorem mul_mix (s t u : K) (n a b c : V K) : n.mul (mix s t u a b c) = s * n.mul a + t * n.mul b + u * n.mul c := by
-  simp only [V.mul, mix]; grind
+/-- A blend of three. -/
+def blend (s t u : K) (a b c : V K) : V K := ⟨s*a.x + t*b.x + u*c.x, s*a.y + t*b.y + u*c.y, s*a.z + t*b.z + u*c.z⟩
+theorem mul_mix (s t u : K) (n a b c : V K) : n.mul (blend s t u a b c) = s * n.mul a + t * n.mul b + u * n.mul c := by
+  simp only [V.mul, blend]; grind
 /-- Shares of three numbers keep an order that each of the three has. -/
 theorem shares_le {s t u a b c a' b' c' : K} (hs : 0 ≤ s) (ht : 0 ≤ t) (hu : 0 ≤ u) (h1 : a ≤ a') (h2 : b ≤ b') (h3 : c ≤ c') :
     s*a + t*b + u*c ≤ s*a' + t*b' + u*c' := by
@@ -66,12 +66,12 @@ theorem shares_le {s t u a b c a' b' c' : K} (hs : 0 ≤ s) (ht : 0 ≤ t) (hu :
   have := OrderedRing.mul_le_mul_of_nonneg_left h3 hu; grind
 /-- No point of a triangle is further out than its corners' shares. -/
 theorem long_mix (s t u : K) (a b c : V K) (x y z : K) (hs : 0 ≤ s) (ht : 0 ≤ t) (hu : 0 ≤ u) (hx : 0 ≤ x) (hy : 0 ≤ y) (hz : 0 ≤ z)
-    (ha : a.mul a ≤ x*x) (hb : b.mul b ≤ y*y) (hc : c.mul c ≤ z*z) : (mix s t u a b c).long ≤ s*x + t*y + u*z := by
-  have h0 := long_nonneg (mix s t u a b c); have h1 := long_sq (mix s t u a b c)
-  have le := fun v w hw hv => mul_le (mix s t u a b c) v (mix s t u a b c).long w h0 hw (by rw [h1]; grind) hv
-  have m := mul_mix s t u (mix s t u a b c) a b c
+    (ha : a.mul a ≤ x*x) (hb : b.mul b ≤ y*y) (hc : c.mul c ≤ z*z) : (blend s t u a b c).long ≤ s*x + t*y + u*z := by
+  have h0 := long_nonneg (blend s t u a b c); have h1 := long_sq (blend s t u a b c)
+  have le := fun v w hw hv => mul_le (blend s t u a b c) v (blend s t u a b c).long w h0 hw (by rw [h1]; grind) hv
+  have m := mul_mix s t u (blend s t u a b c) a b c
   have k := shares_le hs ht hu (le a x hx ha) (le b y hy hb) (le c z hz hc)
-  generalize (mix s t u a b c).long = l at *
+  generalize (blend s t u a b c).long = l at *
   by_cases z0 : l ≤ s*x + t*y + u*z
   · exact z0
   · have p := OrderedRing.mul_nonneg hs hx; have q := OrderedRing.mul_nonneg ht hy; have r := OrderedRing.mul_nonneg hu hz
@@ -79,12 +79,12 @@ theorem long_mix (s t u : K) (a b c : V K) (x y z : K) (hs : 0 ≤ s) (ht : 0 �
     grind
 /-- Nor nearer in than what they have in one direction. -/
 theorem mix_long (s t u : K) (a b c g : V K) (w x y z : K) (hs : 0 ≤ s) (ht : 0 ≤ t) (hu : 0 ≤ u) (hw : 0 < w) (hg : g.mul g ≤ w*w)
-    (ha : x*w ≤ g.mul a) (hb : y*w ≤ g.mul b) (hc : z*w ≤ g.mul c) : s*x + t*y + u*z ≤ (mix s t u a b c).long := by
-  have h0 := long_nonneg (mix s t u a b c); have h1 := long_sq (mix s t u a b c)
+    (ha : x*w ≤ g.mul a) (hb : y*w ≤ g.mul b) (hc : z*w ≤ g.mul c) : s*x + t*y + u*z ≤ (blend s t u a b c).long := by
+  have h0 := long_nonneg (blend s t u a b c); have h1 := long_sq (blend s t u a b c)
   have k := shares_le hs ht hu ha hb hc
-  have le := mul_le g (mix s t u a b c) w _ (by grind) h0 hg (by rw [h1]; grind)
+  have le := mul_le g (blend s t u a b c) w _ (by grind) h0 hg (by rw [h1]; grind)
   rw [mul_mix] at le
-  generalize (mix s t u a b c).long = l at *
+  generalize (blend s t u a b c).long = l at *
   by_cases z0 : s*x + t*y + u*z ≤ l
   · exact z0
   · have := OrderedRing.mul_pos hw (show 0 < s*x + t*y + u*z - l by grind); grind
@@ -93,7 +93,7 @@ theorem mix_long (s t u : K) (a b c g : V K) (w x y z : K) (hs : 0 ≤ s) (ht : 
 theorem inv_pos {a : K} (h : 0 < a) : 0 < a⁻¹ ∧ a⁻¹ * a = 1 := ⟨Field.IsOrdered.inv_pos_iff.2 h, Field.inv_mul_cancel (by grind)⟩
 theorem zero_of_sq {a : K} (h : a * a = 0) : a = 0 := by grind
 /-- Some direction stands across the axis, as long as the axis, and the point lies out in it. -/
-theorem outward (n d : V K) (hn : 0 < n.mul n) : ∃ g : V K, g.mul n = 0 ∧ g.mul g = n.mul n ∧
+theorem stand_out (n d : V K) (hn : 0 < n.mul n) : ∃ g : V K, g.mul n = 0 ∧ g.mul g = n.mul n ∧
     (∀ i : K, i * n.mul n = 1 → d = ⟨i*(n.mul d * n.x + (d.cross n).long * g.x), i*(n.mul d * n.y + (d.cross n).long * g.y), i*(n.mul d * n.z + (d.cross n).long * g.z)⟩) := by
   have a0 := long_nonneg (d.cross n); have a2 := long_sq (d.cross n)
   generalize (d.cross n).long = a at *
@@ -143,7 +143,7 @@ theorem outward (n d : V K) (hn : 0 < n.mul n) : ∃ g : V K, g.mul n = 0 ∧ g.
 /-- **A point can be brought to any place beside the axis, by the way it is in the half plane.** -/
 theorem brought (c n : P) (p : V K) (hn : 0 < (n.v : V K).mul n.v) (r h : K) : ∃ q : V K, away2 c n q = r * r ∧ farAlong c n q = h ∧
     (n.v : V K).mul n.v * dist p q = (((p.off c).cross n.v).long - r) * (((p.off c).cross n.v).long - r) + (farAlong c n p - h) * (farAlong c n p - h) := by
-  obtain ⟨g, g0, g2, out⟩ := outward (n.v : V K) (p.off c) hn
+  obtain ⟨g, g0, g2, out⟩ := stand_out (n.v : V K) (p.off c) hn
   obtain ⟨_, i1⟩ := inv_pos hn
   have out := out _ i1
   unfold farAlong away2 at *
@@ -196,7 +196,7 @@ theorem mul_v (a b : P) : (a.v : V K).mul b.v = (a.mul b : K) := by simp only [V
 theorem cross_v (a b : P) : (a.v : V K).cross b.v = (a.cross b).v := by simp only [V.cross, P.cross, P.v, cast_sub, cast_mul]
 /-- **Every point of the triangle is out as far as its shares of the corners say.** -/
 theorem look_sound (l : Look) (a b c : P) (h : l.holds a b c = true) (s t u : K) (hs : 0 ≤ s) (ht : 0 ≤ t) (hu : 0 ≤ u) :
-    s*l.lo.1 + t*l.lo.2.1 + u*l.lo.2.2 ≤ (mix s t u a.v b.v c.v).long ∧ (mix s t u a.v b.v c.v).long ≤ s*l.hi.1 + t*l.hi.2.1 + u*l.hi.2.2 := by
+    s*l.lo.1 + t*l.lo.2.1 + u*l.lo.2.2 ≤ (blend s t u a.v b.v c.v).long ∧ (blend s t u a.v b.v c.v).long ≤ s*l.hi.1 + t*l.hi.2.1 + u*l.hi.2.2 := by
   simp only [Look.holds, out, Bool.and_eq_true, decide_eq_true_eq] at h
   obtain ⟨⟨⟨⟨hw, hg⟩, ⟨a1, a2⟩, a3⟩, ⟨b1, b2⟩, b3⟩, ⟨c1, c2⟩, c3⟩ := h
   have le : ∀ {x y : Int}, x ≤ y → (x : K) ≤ y := cast_le
@@ -207,12 +207,12 @@ theorem look_sound (l : Look) (a b c : P) (h : l.holds a b c = true) (s t u : K)
 theorem face_mix (c a1 a2 a3 : P) (p : V K) (s t u : K) (e : s + t + u = 1)
     (hp : p = ⟨s*(a1.from ⟨0, 0, 0⟩ : V K).x + t*(a2.from ⟨0, 0, 0⟩ : V K).x + u*(a3.from ⟨0, 0, 0⟩ : V K).x, s*(a1.from ⟨0, 0, 0⟩ : V K).y + t*(a2.from ⟨0, 0, 0⟩ : V K).y + u*(a3.from ⟨0, 0, 0⟩ : V K).y,
       s*(a1.from ⟨0, 0, 0⟩ : V K).z + t*(a2.from ⟨0, 0, 0⟩ : V K).z + u*(a3.from ⟨0, 0, 0⟩ : V K).z⟩) :
-    p.off c = mix s t u (a1.sub c).v (a2.sub c).v (a3.sub c).v := by
-  subst hp; simp only [V.off, mix, P.from, P.v, P.sub, cast_sub]
+    p.off c = blend s t u (a1.sub c).v (a2.sub c).v (a3.sub c).v := by
+  subst hp; simp only [V.off, blend, P.from, P.v, P.sub, cast_sub]
   have e' : u = 1 - s - t := by grind
   subst e'; congr 1 <;> grind
-theorem cross_mix (s t u : K) (a b c n : V K) : (mix s t u a b c).cross n = mix s t u (a.cross n) (b.cross n) (c.cross n) := by
-  simp only [V.cross, mix]; congr 1 <;> grind
+theorem cross_mix (s t u : K) (a b c n : V K) : (blend s t u a b c).cross n = blend s t u (a.cross n) (b.cross n) (c.cross n) := by
+  simp only [V.cross, blend]; congr 1 <;> grind
 
 /-! ## The five kinds, in the half plane -/
 /-- Within `x` of `y`, by a square. -/
@@ -353,7 +353,7 @@ theorem tube_most (ring most A h : K) (s t u : K) (lo hi d : V K) (hs : 0 ≤ s)
     have q := sq_le (long_nonneg _) m
     rw [long_sq] at q
     have k := shares_one e ring
-    simp only [mix, V.mul] at q
+    simp only [blend, V.mul] at q
     rw [show s*(v.x - ring) + t*(v.y - ring) + u*(v.z - ring) = s*v.x + t*v.y + u*v.z - ring by grind, ← hd] at q; grind
   have g1 := go lo l1 l2 l3; have g2 := go hi m1 m2 m3
   generalize s*lo.x + t*lo.y + u*lo.z = x at *; generalize s*hi.x + t*hi.y + u*hi.z = y at *
@@ -389,7 +389,7 @@ theorem near_sound (f : Exact) (e : Int) (w : Shown) (a b c : P) (h : f.near e w
   -- What every face with an axis has.
   have axis : ∀ o n : P, 0 < n.mul n → 0 ≤ w.k → w.k*w.k ≤ n.mul n → 0 < (n.v : V K).mul n.v ∧ (0 : K) ≤ w.k ∧ (w.k : K)*w.k ≤ (n.v : V K).mul n.v ∧
       farAlong o n p = s*(n.mul (a.sub o) : Int) + t*(n.mul (b.sub o) : Int) + u*(n.mul (c.sub o) : Int) ∧
-      ((p.off o).cross n.v).long = (mix s t u ((a.sub o).cross n).v ((b.sub o).cross n).v ((c.sub o).cross n).v).long := by
+      ((p.off o).cross n.v).long = (blend s t u ((a.sub o).cross n).v ((b.sub o).cross n).v ((c.sub o).cross n).v).long := by
     intro o n h1 h2 h3
     refine ⟨by rw [mul_v]; exact (cast_sign _).1.2 h1, by have := lift h2; rwa [cast_zero] at this, by rw [mul_v, ← cast_mul]; exact lift h3, ?_, ?_⟩
     · unfold farAlong; rw [at' o, mul_mix]; simp only [mul_v]
@@ -414,7 +414,7 @@ theorem near_sound (f : Exact) (e : Int) (w : Shown) (a b c : P) (h : f.near e w
     have x := shares_le hs ht hu (lift a1) (lift b1) (lift c1); have y := shares_le hs ht hu (lift a2) (lift b2) (lift c2)
     rw [shares_one one, cast_sub, cast_mul] at x; rw [shares_one one, cast_add, cast_mul] at y
     rw [hl]
-    have := sq_of_abs (d := (mix s t u ((a.sub o).cross n).v ((b.sub o).cross n).v ((c.sub o).cross n).v).long - (r : K)) (x := (e : K)*w.k) (by grind) (by grind)
+    have := sq_of_abs (d := (blend s t u ((a.sub o).cross n).v ((b.sub o).cross n).v ((c.sub o).cross n).v).long - (r : K)) (x := (e : K)*w.k) (by grind) (by grind)
     grind
   | .cone o n r t' w' =>
     simp only [Bool.and_eq_true, decide_eq_true_eq, List.all_cons, List.all_nil, Bool.and_true] at h
@@ -623,7 +623,7 @@ theorem far_sound (f : Exact) (e : Int) (w : Stray) (a b c : P) (h : f.far e w a
   have at' := fun o => face_mix o a b c _ _ _ _ one (rfl : (_ : V K) = _)
   generalize (⟨_, _, _⟩ : V K) = p at at' close
   have place : ∀ o : P, ((P.shares w.i w.j w.m (a.sub o) (b.sub o) (c.sub o)).v : V K) = ⟨S*(p.off o).x, S*(p.off o).y, S*(p.off o).z⟩ := by
-    intro o; rw [at' o]; simp only [mix, P.shares, P.v, cast_add, cast_mul]; congr 1 <;> grind
+    intro o; rw [at' o]; simp only [blend, P.shares, P.v, cast_add, cast_mul]; congr 1 <;> grind
   have axis : ∀ o n : P, 0 < n.mul n → 0 ≤ w.k → n.mul n ≤ w.k*w.k → (0 : K) ≤ w.k ∧
       ((n.mul (P.shares w.i w.j w.m (a.sub o) (b.sub o) (c.sub o)) : Int) : K) = S * farAlong o n p ∧
       ∀ a' : K, 0 ≤ a' → a'*a' = away2 o n q → (((p.off o).cross n.v).long - a')*(((p.off o).cross n.v).long - a') + (farAlong o n p - farAlong o n q)*(farAlong o n p - farAlong o n q) ≤ e*w.k*(e*w.k) := by
@@ -866,7 +866,7 @@ end Geo
 #print axioms Geo.mix_long
 #print axioms Geo.inv_pos
 #print axioms Geo.zero_of_sq
-#print axioms Geo.outward
+#print axioms Geo.stand_out
 #print axioms Geo.brought
 #print axioms Geo.mul_v
 #print axioms Geo.cross_v

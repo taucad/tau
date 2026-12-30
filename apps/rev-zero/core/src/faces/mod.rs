@@ -4,6 +4,8 @@
 //! as Lean proved it (`specs/geometry/Faces.lean`, `Edges.lean`), and `protocol/faces.rs` puts the answers together, as Kani
 //! proved it.
 
+#[allow(dead_code, reason = "for the claims about volumes, which come with `specs/geometry/Around.lean`")]
+pub mod around;
 pub mod edge;
 
 #[allow(dead_code, reason = "what refuses a distance is for claims about faces, which come next (D517)")]

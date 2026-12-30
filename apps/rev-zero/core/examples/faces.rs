@@ -5,6 +5,8 @@
 //! which `node tools/formal/src/cli.ts update apps/rev-zero` has Lean answer them.
 
 // The check's own source, as the app has it.
+#[path = "../src/faces/around.rs"]
+mod around;
 #[path = "../src/faces/edge.rs"]
 mod edge;
 #[allow(dead_code)]
@@ -13,6 +15,7 @@ mod find;
 #[path = "../src/faces/near.rs"]
 mod near;
 
+use around::Around;
 use edge::{PARTS, Pin};
 use find::Surface;
 use near::{Exact, FAR, P, SHARES, Shown, Stray, TURN, WIDE};
@@ -136,6 +139,39 @@ fn side(trace: &mut Trace, chance: &mut Chance) {
             _ => pins[place].1 = chance.below(PARTS as u64 + 1) as i64,
         }
         ask(trace, if chance.one_in(2) { e } else { FAR }, ends[0], ends[1], &pins);
+    }
+}
+
+/// A triangle and how much space lies near it, at the edge of what is enough.
+fn round(trace: &mut Trace, chance: &mut Chance) {
+    let (size, off) = ([6, 5_000, 1 << 24, 1 << 28][chance.below(4) as usize], [3, 40, 9_000, 1 << 20][chance.below(4) as usize]);
+    let first = [0; 3].map(|_| chance.below(2 * size + 1) as i64 - size as i64);
+    let near = [2, size / 8 + 1, size][chance.below(3) as usize];
+    let corners = [0; 3].map(|_| first.map(|side| (side + chance.below(2 * near + 1) as i64 - near as i64).clamp(-(1 << 28), 1 << 28)));
+    let e = chance.below(off + 1) as i64;
+    let Some((most, shown)) = find::around(e, corners) else { return };
+    let ask = |trace: &mut Trace, e: i64, most: i128, shown: Around, corners: [P; 3]| {
+        let Around { low, high, sides } = shown;
+        let question = format!("U {e} {most} {} {low},{high},{}", listed(corners.as_flattened()), listed(&sides));
+        trace.ask(&question, around::is_enough(e, most, &shown, corners));
+    };
+    ask(trace, e, most, shown, corners);
+    ask(trace, e, most - 1, shown, corners);
+    // As large as may be, and one more.
+    let largest = (1 << 126) / shown.low;
+    ask(trace, e, largest + i128::from(chance.one_in(2)), shown, corners);
+    for _ in 0..4 {
+        let (mut e, mut shown, mut corners, i) = (e, shown, corners, chance.below(3) as usize);
+        let axis = chance.below(3) as usize;
+        match chance.below(5) {
+            0 => shown.low = moved(shown.low, 1 << 61, chance),
+            1 => shown.high = moved(shown.high, 1 << 61, chance),
+            2 => move_whole(&mut shown.sides[i], 1 << 30, chance),
+            3 => move_whole(&mut corners[i][axis], 1 << 28, chance),
+            _ => move_whole(&mut e, 1 << 20, chance),
+        }
+        let most = if chance.one_in(2) { most } else { (1 << 126) / shown.low.max(1) };
+        ask(trace, e, most, shown, corners);
     }
 }
 
@@ -356,6 +392,9 @@ fn main() {
     for _ in 0..600 {
         side(&mut trace, &mut chance);
     }
+    for _ in 0..500 {
+        round(&mut trace, &mut chance);
+    }
     let (asked, expected) = (format!("{corpus}/faces.trace"), format!("{corpus}/faces.expected"));
     if std::env::args().any(|word| word == "--write") {
         std::fs::write(&asked, &trace.asked).expect("the corpus can be written");
@@ -372,7 +411,7 @@ fn main() {
         println!("answer {}: here {rust}, in Lean {lean}: {}", at + 1, asked[*at]);
     }
     println!("{} answers, {} of them different from Lean's", trace.answered.len(), differ.len());
-    for kind in ["K plane", "K cylinder", "K cone", "K ball", "K torus", "J plane", "J cylinder", "J cone", "J ball", "J torus", "E "] {
+    for kind in ["K plane", "K cylinder", "K cone", "K ball", "K torus", "J plane", "J cylinder", "J cone", "J ball", "J torus", "E ", "U "] {
         let of = |answer: &str| asked.iter().zip(&trace.answered).filter(|(line, given)| line.starts_with(kind) && **given == answer).count();
         println!("{kind}: {} times yes, {} times no", of("yes"), of("no"));
     }

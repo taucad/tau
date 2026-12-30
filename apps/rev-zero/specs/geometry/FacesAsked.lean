@@ -1,4 +1,4 @@
-import Edges
+import Around
 /-!
 Answers a question about triangles and their exact faces with the proved definitions. A question that asks more than fits in the
 128 bits of the program is answered `no`, as the program does.
@@ -6,11 +6,13 @@ Answers a question about triangles and their exact faces with the proved definit
 - `K <face> <within> <corners> <look> <rest>`   whether that shows the triangle to be within that many ticks of the face
 - `J <face> <within> <corners> <place>`   whether that place on the triangle is shown to be further away
 - `E <within> <ends> <pins>`   whether the edge between those control points is shown to be within that many ticks of the side
+- `U <within> <most> <corners> <sizes>`   whether no more than so many cubic ticks are shown to lie that near a triangle
 
 A face is `plane`, `cylinder`, `cone`, `ball` or `torus` and its numbers, in the order of `Exact`. A look is a direction, its length
 from above, and for each corner how far out it is at least and then for each at most. The rest is `k`, `l`, a turn and its length
 from above. A place is three shares and `k`, `l`, `lo`, `hi` and `gap`. A pin is
-a control point and its place on the side, in 65536ths. All are joined with commas.
+a control point and its place on the side, in 65536ths. Sizes
+are twice the area from below and from above, and three sides. All are joined with commas.
 -/
 namespace Geo
 
@@ -52,5 +54,11 @@ def aboutFace (line : String) : Option String :=
     match e.toInt?, numbers ends, pinsOf (numbers pins) with
     | some e, [a, b, c, d, g, h], some pins => yes (sideFits (2^16) e ⟨a, b, c⟩ ⟨d, g, h⟩ pins && sideNear (2^16) e ⟨a, b, c⟩ ⟨d, g, h⟩ pins)
     | _, _, _ => some "unread"
+  | ["U", e, most, corners, sizes] =>
+    match e.toInt?, most.toInt?, numbers corners, numbers sizes with
+    | some e, some most, [a, b, c, d, g, h, i, j, k], [low, high, x, y, z] =>
+      let s : Around := ⟨low, high, (x, y, z)⟩
+      yes (roundFits e most s ⟨a, b, c⟩ ⟨d, g, h⟩ ⟨i, j, k⟩ && roundMost e most s ⟨a, b, c⟩ ⟨d, g, h⟩ ⟨i, j, k⟩)
+    | _, _, _, _ => some "unread"
   | _ => none
 end Geo

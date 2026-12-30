@@ -1,6 +1,7 @@
 //! Finds how far triangles are from their exact faces, and what shows it. Nothing here decides: what it finds counts only when
 //! `near.rs` says yes, and a bad guess makes a bound wider or leaves it open, never wrong.
 
+use super::around::Around;
 use super::edge::{self, PARTS, Pin};
 use super::near::{FAR, Exact, Look, P, Q, SHARES, Shown, Stray, TICKS, TURN, WIDE, cross, mul, reach, square, sub};
 
@@ -276,4 +277,17 @@ pub fn side(a: P, b: P, controls: &[P]) -> Option<(i64, Vec<Pin>)> {
     }
     let most = pins.iter().map(|(control, share)| edge::gap(a, b, *control, *share)).max()?;
     Some((divided_up(root_above(most), i128::from(PARTS)) as i64, pins))
+}
+
+/// The least space that is surely enough for all that lies within `e` of the triangle, in cubic ticks, and what shows it.
+pub fn around(e: i64, corners: [P; 3]) -> Option<(i128, Around)> {
+    let [a, b, c] = corners;
+    let ways = [sub(b, a)?, sub(c, b)?, sub(c, a)?];
+    let flat = square(cross(ways[0], ways[2]));
+    let sides = ways.map(|way| root_above(mul(way, way)) as i64);
+    let shown = Around { low: root(flat), high: root_above(flat), sides };
+    let e = i128::from(e);
+    let along = e * sides.iter().map(|side| i128::from(*side)).sum::<i128>();
+    let corners = along.checked_mul(along)?.checked_mul(e)?;
+    (shown.low > 0).then(|| (e * shown.high + 2 * e * along + divided_up(corners, shown.low), shown))
 }

@@ -317,3 +317,42 @@ private nonisolated extension GPUMesh {
         return PartMesh(vertices: bytes(vertices), indices: bytes(indices), edges: Data(), triangleCount: UInt32(indexCount / 3))
     }
 }
+
+extension ExportedFile {
+    /// The model as USDZ, and over it a layer with how each part's checks stand, zipped together with the files that ask them.
+    static func checked(_ document: ModelDocument) async throws -> ExportedFile {
+        let model = try await document.export(.usdz)
+        // The model may have changed while it was written, and then these are the checks of another one.
+        guard document.checks.isCurrent, let list = document.checks.answer?.list else { throw AppError.comparing }
+        let report = checksReport(list: list)
+        return try await write(model: model, report: document.about.isAssembly ? report : checksByName(file: report), files: document.files, name: safe(document.about.name))
+    }
+
+    @concurrent private static func write(model: Data, report: ChecksFile, files: [String: String], name: String) async throws -> ExportedFile {
+        let disk = FileManager.default
+        let place = URL.temporaryDirectory.appending(path: "Checked", directoryHint: .isDirectory)
+        // The one made before goes, so there is never more than one.
+        if disk.fileExists(atPath: place.path(percentEncoded: false)) { try disk.removeItem(at: place) }
+        let folder = place.appending(path: name, directoryHint: .isDirectory)
+        try disk.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? disk.removeItem(at: folder) }
+
+        let layer = try checksOverModel(file: report, name: "model.usdz", model: model)
+        try model.write(to: folder.appending(path: "model.usdz"))
+        try Data(layer.utf8).write(to: folder.appending(path: "checks.usda"))
+        for test in report.tests {
+            let path: String
+            switch test.asks {
+            case .study(let file), .claim(let file): path = file
+            case .rule: continue
+            }
+            guard let text = files[path] else { continue }
+            let url = folder.appending(path: path)
+            try disk.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data(text.utf8).write(to: url)
+        }
+        let url = place.appending(path: "\(name) with checks.zip")
+        try DebugZip.zip(folder, to: url)
+        return ExportedFile(url: url)
+    }
+}

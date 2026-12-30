@@ -878,7 +878,7 @@ final class Team {
         switch error {
         case is CancellationError: failed(.transient)
         case AccountError.signedOut: pause(.signedOut, for: error)
-        case GatewayError.status(402, _): pause(.noCredit, for: error)
+        case GatewayError.credit: pause(.noCredit, for: error)
         case is PermissionError: pause(.modelPaused, for: error)
         case GatewayError.status(let code, _):
             guard code == 404 || code == 429 || code >= 500 else { return failed(.rejected) }

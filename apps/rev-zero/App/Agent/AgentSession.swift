@@ -534,10 +534,10 @@ final class AgentSession {
     var trouble: Trouble? {
         guard !isWorking, !isPaused, problem != nil || canResume else { return nil }
         let (cause, isCleared): (TroubleCause, Bool) = needsSignIn ? (.signedOut, app.account.isSignedIn)
-            : needsCredit ? (.noCredit, app.credit.added != nil)
+            : needsCredit ? (.noCredit, app.credit.topUp == .enough)
             : problem == nil || wasLeftOpen ? (.paused, false)
             : canResume ? (.noAnswer, false) : (.told, false)
-        return Trouble(cause: cause, waits: canResume, isShared: team?.isPaused == true, isCleared: isCleared, hasOther: alternative != nil)
+        return Trouble(cause: cause, waits: canResume, isShared: team?.isPaused == true, isCleared: isCleared, isComing: needsCredit && app.credit.topUp == .coming, hasOther: alternative != nil)
     }
 
     /// Go on with a request that did not come to its end. It can cost credit, so only the person's tap does this.
@@ -607,7 +607,8 @@ final class AgentSession {
         // Without its pictures it would be another request.
         guard pictures.count == asked.pictures ?? 0 else { return }
         problem = last.text
-        needsCredit = last.text == message(for: GatewayError.status(402, nil))
+        needsCredit = last.text == message(for: GatewayError.credit(needs: nil))
+        if needsCredit { app.credit.recallRefusal() }
         unanswered = Request(words: asked.text, pictures: pictures, answers: asked.answers, isSaid: true, isForAssistant: true)
         // It is no news, so it waits in the conversation.
         isPutAway = true
@@ -669,7 +670,7 @@ final class AgentSession {
         // An agent that was woken by a report may have begun already.
         if log == nil || request.team == .new { log = WorkLog() }
         needsSignIn = false
-        needsCredit = false
+        forgetCredit()
         needsPermission = false
         canGoOn = false
         wasCutShort = false
@@ -967,9 +968,9 @@ final class AgentSession {
         problem = message(for: error)
         if case AccountError.signedOut = error { needsSignIn = true }
         if case PermissionError.missing(let company) = error { ask(for: company) }
-        if case GatewayError.status(402, _) = error {
+        if case GatewayError.credit(let needs) = error {
             needsCredit = true
-            app.credit.forgetAdded()
+            app.credit.refused(needs: needs)
         }
     }
 
@@ -1089,7 +1090,7 @@ final class AgentSession {
 
     /// Whether Tau could not answer at all: offline, signed out, without credit or permission, or down.
     private static func isOutOfReach(_ error: any Error) -> Bool {
-        if case GatewayError.status(402, _) = error { return true }
+        if case GatewayError.credit = error { return true }
         return error is URLError || error is AccountError || error is PermissionError || isFailure(of: error)
     }
 
@@ -1143,6 +1144,14 @@ final class AgentSession {
         isPutAway = true
     }
 
+    /// There is enough credit again. That is news, also to somebody who put the refusal away.
+    func creditArrived() { if needsCredit { isPutAway = false } }
+
+    private func forgetCredit() {
+        if needsCredit { app.credit.settled() }
+        needsCredit = false
+    }
+
     /// The person signed in, so that is no longer in the way.
     func signedIn() { if !canResume { dismiss() } }
 
@@ -1150,7 +1159,7 @@ final class AgentSession {
         clearReply()
         problem = nil
         needsSignIn = false
-        needsCredit = false
+        forgetCredit()
         needsPermission = false
         canGoOn = false
         alternative = nil
@@ -1407,7 +1416,7 @@ final class AgentSession {
             reply = scripted.text
             return scripted
         }
-        if Demo.view?.hasPrefix("no-credit") == true { throw GatewayError.status(402, nil) }
+        if Demo.view?.hasPrefix("no-credit") == true { throw GatewayError.credit(needs: Demo.price) }
         #endif
         // Only the newest reply is shown; what came before a tool call was a step, not the answer.
         clearReply()

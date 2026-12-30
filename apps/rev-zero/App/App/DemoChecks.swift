@@ -77,6 +77,9 @@ enum DemoChecks {
         Task { await desk.follow() }
         try await DemoTrial.until { desk.isCurrent && desk.answer?.list.count.notRun == 0 && desk.answer?.running.isEmpty == true }
         say("\(desk.said.words). \(desk.answer?.list.count.openWords ?? "Nothing is open")")
+        let file = try await ExportedFile.checked(document)
+        try FileManager.default.copyItem(at: file.url, to: .documentsDirectory.appending(path: "checked.zip"))
+        say("with the model: \(file.url.lastPathComponent)")
         desk.open()
         try await Task.sleep(for: .seconds(2))
         print("demo ready: checks-real") // lint: allow read by CI

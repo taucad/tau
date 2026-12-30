@@ -35,7 +35,36 @@ final class CreditStore {
     private(set) var problem: String?
     /// Purchases that were paid for and that Tau has not added yet.
     private(set) var waiting: Set<UInt64> = []
+    /// The request that was refused last, until it goes on or is dismissed.
+    private(set) var refusal: Refusal?
+    /// Tau is being asked because the person wants to know now.
+    private(set) var isLooking = false
 
+    /// What has happened since a request was refused for want of credit.
+    struct Refusal {
+        /// What Tau would have set aside for it.
+        var needs: Int64?
+        /// Read since. What was there before says nothing, because it was not enough.
+        var left: Int64?
+        var added: Int64 = 0
+        /// A purchase waits for somebody's approval.
+        var isAsked = false
+    }
+
+    /// How far the credit is that the refused request waits for. The core decides.
+    var topUp: TopUp {
+        guard let refusal else { return .missing }
+        return RevZeroCore.topUp(news: CreditNews(
+            needs: refusal.needs, left: refusal.left, wasAdded: refusal.added > 0, isPaid: !sending.isEmpty || !waiting.isEmpty, isAsked: refusal.isAsked
+        ))
+    }
+
+    /// Called when there is enough for the refused request.
+    @ObservationIgnored var onEnough: () -> Void = {}
+    @ObservationIgnored private var refusals = 0
+    @ObservationIgnored private var looks: Task<Void, Never>?
+    /// On their way to Tau now.
+    private var sending: Set<UInt64> = []
     @ObservationIgnored private var states: [UInt64: PurchaseState] = [:]
     @ObservationIgnored private var updates: Task<Void, Never>?
     @ObservationIgnored private let account: Account
@@ -57,6 +86,82 @@ final class CreditStore {
     func offerOpen() async {
         guard account.isSignedIn else { return }
         for await result in Transaction.unfinished { await offer(result) }
+    }
+
+    /// The app is in front again. The person may have paid somewhere else meanwhile.
+    func returned() async {
+        if refusal != nil { look() }
+        await offerOpen()
+    }
+
+    // MARK: - After a refusal
+
+    /// A request was refused for want of credit. From here on Tau is asked now and then whether there is enough.
+    func refused(needs: Int64?) {
+        refusals += 1
+        refusal = Refusal(needs: needs)
+        UserDefaults.standard.set(needs.map(Int.init(clamping:)), forKey: Self.neededKey)
+        look()
+    }
+
+    /// The same for a request that was refused before the app was closed.
+    func recallRefusal() {
+        refusals += 1
+        refusal = Refusal(needs: (UserDefaults.standard.object(forKey: Self.neededKey) as? Int).map(Int64.init))
+        look()
+    }
+
+    #if DEBUG
+    /// As when Apple has taken a payment that Tau has not added, and as when it has.
+    func pretend(paid: Bool, added credits: Int64 = 0) {
+        if paid { waiting.insert(1) } else { waiting.remove(1) }
+        if credits > 0 { learn { $0.added += credits } }
+        look()
+    }
+    #endif
+
+    /// The request goes on, or was dismissed.
+    func settled() {
+        looks?.cancel()
+        (looks, refusal) = (nil, nil)
+    }
+
+    /// The person wants to know now.
+    func check() async {
+        guard !isLooking else { return }
+        isLooking = true
+        defer { isLooking = false }
+        await offerOpen()
+        await readBalance()
+        look()
+    }
+
+    private static let neededKey = "creditNeeded"
+
+    /// Ask at once, and then less and less often, until there is enough.
+    private func look() {
+        looks?.cancel()
+        guard refusal != nil, topUp != .enough else { return }
+        looks = Task { [weak self] in
+            var count: UInt32 = 0
+            while !Task.isCancelled {
+                await self?.readBalance()
+                guard let self, !Task.isCancelled, refusal != nil, topUp != .enough else { return }
+                if !waiting.isEmpty { await offerOpen() }
+                guard topUp != .enough, let pause = nextCreditLook(looks: count, isComing: topUp == .coming) else { return }
+                count += 1
+                do { try await Task.sleep(for: .seconds(Int(pause))) } catch { return }
+            }
+        }
+    }
+
+    /// Something was learned about the account.
+    private func learn(_ change: (inout Refusal) -> Void) {
+        guard var news = refusal else { return }
+        let before = topUp
+        change(&news)
+        refusal = news
+        if before != .enough, topUp == .enough { onEnough() }
     }
 
     // MARK: - The page
@@ -99,7 +204,9 @@ final class CreditStore {
             guard let owner = try await offers().owner else { throw AccountError.unreachable }
             switch try await confirm(product, [.appAccountToken(owner)]) {
             case .success(let result): await offer(result)
-            case .pending: notice = "This purchase waits for approval. The credit is added when it is approved."
+            case .pending:
+                learn { $0.isAsked = true }
+                notice = "This purchase waits for approval. The credit is added when it is approved."
             case .userCancelled: break
             @unknown default: break
             }
@@ -109,8 +216,6 @@ final class CreditStore {
         }
     }
 
-    func forgetAdded() { added = nil }
-
     // MARK: - Tau
 
     /// What Tau sells through Apple, and whom a purchase is for.
@@ -119,12 +224,18 @@ final class CreditStore {
         return (offers.owner.flatMap { UUID(uuidString: $0) }, Dictionary(offers.packs.map { ($0.product, $0.atoms) }) { _, last in last })
     }
 
-    private func readBalance() async {
+    /// Whether Tau said.
+    @discardableResult private func readBalance() async -> Bool {
+        let asked = refusals
         do {
             let standing = readCreditStanding(answer: try await account.text(at: "v1/billing/credits", ["pageSize": "1"]))
             (left, owed) = (standing.left, standing.owed)
+            // An answer to a question from before the refusal is from before it too.
+            if asked == refusals { learn { $0.left = standing.left ?? $0.left } }
+            return standing.left != nil
         } catch {
             log.notice("Balance not read: \(error, privacy: .public)")
+            return false
         }
     }
 
@@ -132,6 +243,9 @@ final class CreditStore {
         // Tau checks Apple's signature itself, and nothing is given here, so the app's own check would add nothing.
         let transaction = result.unsafePayloadValue
         guard account.isSignedIn, step(transaction.id, .offered) == .send else { return }
+        sending.insert(transaction.id)
+        // Until its credit has been read too, so that it is never spoken of as missing in between.
+        defer { sending.remove(transaction.id) }
         var credits: Int64?
         do {
             let answer = try await account.text(at: "v1/billing/apple/transactions", sending: ["signedTransaction": .string(result.jwsRepresentation)])
@@ -147,7 +261,14 @@ final class CreditStore {
         waiting.remove(transaction.id)
         // Nothing is left of a purchase that was refunded.
         if credits > 0 { added = (added ?? 0) + credits }
-        await readBalance()
+        let isRead = await readBalance()
+        guard credits > 0 else { return }
+        learn { news in
+            (news.added, news.isAsked) = (news.added + credits, false)
+            // What was read before it says nothing any more.
+            if !isRead { news.left = nil }
+        }
+        look()
     }
 
     private func step(_ id: UInt64, _ event: PurchaseEvent) -> PurchaseEffect {

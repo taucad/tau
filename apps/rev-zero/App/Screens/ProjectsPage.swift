@@ -63,7 +63,7 @@ struct ProjectsPage: View {
 
     private var choices: some View {
         @Bindable var app = app
-        return Menu { // NATIVE
+        return MenuButton {
             Picker("Show", selection: $app.projectKind) {
                 ForEach(ProjectKind.allCases) { Label($0.title, systemImage: $0.symbol).tag($0) }
             }

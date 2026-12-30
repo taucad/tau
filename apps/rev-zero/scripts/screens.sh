@@ -227,6 +227,13 @@ said() {
       grep -q '^quick: 100 and 2.8, one undo is as written and as written$' "$log" \
         && grep -q '^quick: the assistant was asked, cup as written$' "$log"
       ;;
+    # The menu of the title closes, and the glass of its button is not in the picture that the system cuts for that (D579).
+    title-menu)
+      grep '^title menu: ' "$log" || true
+      cp "$(xcrun simctl get_app_container "$device" "$bundle" data)"/Documents/title-menu-*.jpg "$out/" || return 1
+      grep -Eq '^title menu: [0-9]+ points are kept, enough: true, glass under it is 44 high, in it: false$' "$log" \
+        && grep -Fxq 'title menu: open: true' "$log" && grep -Fxq 'title menu: closed: true' "$log"
+      ;;
     # What the app answers and does by itself.
     command)
       local line
@@ -254,6 +261,15 @@ said() {
     threads-left | threads-left-chat | threads-left-open) grep -Fxq 'left: waits to go on: true' "$log" ;;
     # Every session stands still while the project is paused, and goes on from there.
     no-credit-chat | no-credit-typing) grep -Fxq 'credit: opened again, waits to go on: true, needs credit: true' "$log" ;;
+    # Credit that comes in is seen, also from the web, and only then is resuming the main button.
+    no-credit-coming | no-credit-short | no-credit-added | no-credit-enough)
+      grep '^top-up: ' "$log" || true
+      grep -Fxq 'top-up: missing, addCredit first' "$log" && case "$view" in
+        no-credit-coming) grep -Fxq 'top-up: coming, checkCredit first' "$log" ;;
+        no-credit-short) grep -Fxq 'top-up: short, addCredit first' "$log" ;;
+        *) grep -Fxq 'top-up: enough, resume first' "$log" ;;
+      esac
+      ;;
     # Out of credit in the middle of it, put away, and resumed: the threads go on.
     threads-no-credit*)
       grep '^credit: ' "$log" || true
@@ -444,7 +460,11 @@ said() {
     # Nothing made up: the app's own tests of each part, run by themselves.
     checks-real)
       grep '^checks: ' "$log" || true
-      grep -Eq '^checks: 18 of 20 checks pass' "$log"
+      grep -Eq '^checks: 18 of 20 checks pass' "$log" && grep -Fxq 'checks: with the model: Heat exchanger with checks.zip' "$log" || return 1
+      # The file that goes to somebody else: the model, and over it the layer with its checks.
+      cp "$(xcrun simctl get_app_container "$device" "$bundle" data)/Documents/checked.zip" "$out/" || return 1
+      unzip -l "$out/checked.zip" | tee "$out/checked.txt"
+      grep -q 'model.usdz' "$out/checked.txt" && grep -q 'checks.usda' "$out/checked.txt"
       ;;
     checks-held) grep -Fxq 'hold: Weighs at most 1 kg, menu shown: true' "$log" ;;
     checks-ran)
@@ -582,8 +602,10 @@ if wants phone; then
   views light threads-hop threads-started threads-silent threads-gathered threads-lost threads-steps threads-marks threads-search threads-failed threads-stopped threads-unfinished threads-news
   views light threads-left threads-left-chat threads-left-open
   views light no-credit-chat no-credit-typing threads-no-credit threads-no-credit-open
+  views light no-credit-coming no-credit-short no-credit-added no-credit-enough
   views light questions-open questions-answered questions-opened questions-agent questions-forwarded questions-passed questions-own
   views light working-list
+  views light title-menu
 fi
 if wants work; then
   views light assembly assembly-parameters assembly-parts assembly-copies assembly-shared alone alone-parts alone-copy alone-script engine-parts chess-parts chess-copies chess-steps quadcopter-parts arm arm-moved arm-parameters arm-broken arm-hand trial trial-pulled trial-stopped trial-asked passing analysis analysis-offered analysis-bending analysis-cut analysis-heat analysis-flow analysis-results analysis-slideshow analysis-report analysis-live analysis-steps analysis-again box box-shared vase-shared link link-refused link-private repository
@@ -622,6 +644,7 @@ if wants dark; then
   views dark threads-started threads-silent threads-gathered threads-lost threads-steps threads-marks threads-search threads-failed threads-stopped threads-unfinished threads-news
   views dark threads-left-chat
   views dark no-credit-chat threads-no-credit
+  views dark no-credit-coming no-credit-added no-credit-enough
   views dark questions-open questions-answered questions-own
   views dark working-conversation working-list working-typing working-waiting
 fi
@@ -668,8 +691,8 @@ if wants phone; then
 fi
 if wants dark; then views dark formatting formatting-lists formatting-wide; fi
 # The choice of what models are designed for.
-if wants phone; then views light designs; fi
-if wants dark; then views dark designs; fi
+if wants phone; then views light designs composer-projects; fi
+if wants dark; then views dark designs composer-projects; fi
 # Every style of text on every surface.
 if wants phone; then views light styles styles-more; fi
 if wants dark; then views dark styles styles-more; fi
@@ -689,12 +712,14 @@ if wants text; then
   views light threads-started threads-silent threads-gathered threads-lost threads-steps threads-marks threads-search threads-failed threads-stopped threads-unfinished threads-news
   views light threads-left-chat
   views light no-credit-chat no-credit-typing threads-no-credit threads-no-credit-open
+  views light no-credit-coming no-credit-short no-credit-added no-credit-enough
   views light questions-open questions-answered questions-own
   views light working-list projects-working
   views light settings-flags project-zip settings-github project-github
   prefix=
   prefix=large-text- views light projects-search projects-pick
   prefix=large-text- views light alone alone-parameters
+  prefix=large-text- views light composer-projects
   prefix=large-text- views light trial trial-menu
   prefix=large-text- views light analysis analysis-cut analysis-results analysis-live
   prefix=large-text- views light checks checks-test checks-parts
@@ -871,6 +896,7 @@ if wants ipad; then
   views light threads-started threads-silent threads-gathered threads-lost threads-steps threads-marks threads-search threads-failed threads-stopped threads-unfinished threads-news
   views light threads-left threads-left-chat threads-left-open
   views light no-credit-chat no-credit-typing threads-no-credit threads-no-credit-open
+  views light no-credit-coming no-credit-short no-credit-added no-credit-enough
   views light questions-open questions-answered questions-own
   views light projects-working list-tapped formatting formatting-wide
   views light things things-open real-things real-things-page history-ideas compare

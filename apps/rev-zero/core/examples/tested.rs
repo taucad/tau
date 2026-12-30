@@ -8,8 +8,8 @@ use std::path::Path;
 use std::time::Instant;
 
 use rev_zero_core::{
-    AskedStudy, Build, Checklist, Design, DrawnPiece, Engine, LimitSide, PartMesh, PartStanding, ProjectFile, StudyBound, StudyCheck, StudyFinding,
-    StudyOff, StudyOutcome, StudyUnit, TestPiece, TestRecord, TestState, mesh_name, needed_tests, study_from_json, study_result, tested_parts,
+    AskedStudy, Build, Checklist, Design, DrawnPiece, Engine, ExportFormat, LimitSide, PartMesh, PartStanding, ProjectFile, StudyBound, StudyCheck, StudyFinding,
+    StudyOff, StudyOutcome, StudyUnit, TestPiece, TestRecord, TestState, checks_by_name, checks_from_usd, checks_over_model, checks_report, mesh_name, needed_tests, study_from_json, study_result, tested_parts,
 };
 
 type Error = Box<dyn std::error::Error>;
@@ -114,6 +114,14 @@ fn main() -> Result<(), Error> {
             println!("  {:?} {}: {}", one.state, one.test.id, one.result.as_ref().map_or("", |result| &result.words));
         }
         assert!(bench.work(&drawn)?.is_empty(), "something runs twice");
+
+        // For somebody else: the model as USDZ, and over it a layer that says how each part stands.
+        let model = bench.engine.export(bench.text.clone(), vec![], ExportFormat::Usdz)?;
+        let is_script = !bench.entry.ends_with(".usda");
+        let report = if is_script { checks_by_name(checks_report(&list)) } else { checks_report(&list) };
+        let layer = checks_over_model(report.clone(), "model.usdz", &model)?;
+        assert_eq!(checks_from_usd(layer)?, report, "a check is lost on the way out");
+        println!("  exported with {} checks", report.tests.len());
 
         // Copies of a part stand in one group, and there no two tests may read the same.
         let mut titles: Vec<&str> = list.parts.iter().flat_map(|part| &part.tests).filter(|one| one.test.id.starts_with("clear/")).map(|one| one.test.title.as_str()).filter(|title| !title.starts_with("It ")).collect();

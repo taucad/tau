@@ -313,6 +313,7 @@ final class AppModel {
         ProjectTests.open(in: self)
         await reload()
         await store.dropTiles()
+        credit.onEnough = { [weak self] in self?.agent.creditArrived() }
         credit.start()
         #if DEBUG
         await Demo.run(in: self)
@@ -1553,13 +1554,14 @@ nonisolated enum News {
 }
 
 nonisolated enum AppError: LocalizedError {
-    case noGraphics, noExample, atWork, left, noColors
+    case noGraphics, noExample, atWork, left, noColors, comparing
     var errorDescription: String? {
         switch self {
         case .noGraphics: "This device cannot draw 3D models."
         case .atWork: "The assistant is at work in that project."
         case .left: "This project was closed."
         case .noColors: "This result has only numbers, and nothing to show on the model."
+        case .comparing: "The checks are still being compared with the model. Try again in a moment."
         case .noExample: "That example is not in this version of the app."
         }
     }

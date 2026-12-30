@@ -54,6 +54,8 @@ Both forms are read back as soon as they are written and compared, as for studie
 
 For an export the layer has the model as its layer below (`checks_over_model`), so whoever opens `checks.usda` sees the model with its checks, and `model.usdz` stays the file that a phone shows. USD takes the unit and the way up from the uppermost layer only, so both are copied from the model. A part that the model does not have is refused and not made up. The files of studies and claims go beside the layer. `scripts/checks.py` opens all of it with OpenUSD's own reader and rules.
 
+A person gets this as one zip from the project's menu, Share, "Model with its checks (USD)". It is offered while the list is of the model on the screen. The parts of a script are no prims in the file that it is exported as. Its checks name their parts and lead to none.
+
 ## D571: A result is found by the name of what it read, whichever test it was for
 
 A copy that becomes a part of its own, a part with another name and two tests that ask the same all find the result that is there. So each result is kept twice: under its test, for the history that an undo needs, and under its name. A name says how the answer was worked out, so two kinds of test never share one.

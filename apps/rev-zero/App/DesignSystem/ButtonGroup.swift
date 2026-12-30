@@ -8,7 +8,7 @@ struct ButtonGroup<Buttons: View>: View {
 
     var body: some View {
         HStack(spacing: 0) { buttons }
-            .glassEffect(.regular.interactive(), in: .capsule) // NATIVE: Liquid Glass
+            .glass(.regular.interactive(), in: .capsule)
     }
 }
 

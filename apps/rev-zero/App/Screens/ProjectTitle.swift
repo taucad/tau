@@ -17,6 +17,8 @@ struct ProjectTitle: View {
     let rename: () -> Void
     let showSettings: () -> Void
     let export: (ExportFormat) -> Void
+    /// Shares the model together with how its checks stand. Nothing while there are none of the model on the screen.
+    var exportChecked: (() -> Void)?
     /// Nothing while the model on the screen cannot be tried.
     var turnOnGravity: (() -> Void)?
     /// Works out how the model does. None while there is nothing to check.
@@ -25,7 +27,7 @@ struct ProjectTitle: View {
 
     var body: some View {
         // CUSTOM: the system's own title menu can show neither the size nor that a build failed.
-        Menu {
+        MenuButton {
             if let failure = document.failure { Section("Not built") { Text(failure) } }
             if let visit { roomItems(visit.room) } else { viewerItems }
             Section {
@@ -51,12 +53,12 @@ struct ProjectTitle: View {
                     .contentTransition(.numericText())
                 Image(systemName: "chevron.down").mark(beside: .detail).accessibilityHidden(true)
             }
-            // The menu that comes out of it is the system's and moves by itself, so this does not answer to the finger as well.
-            .titlePill()
-            .frame(maxWidth: width)
-            .contentShape(.rect)
+            .titleRoom()
         }
         .buttonStyle(.plain)
+        // The menu that comes out of it is the system's and moves by itself, so this does not answer to the finger as well.
+        .titleGlass()
+        .frame(maxWidth: width)
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .animation(Theme.quick, value: title)
         .accessibilityHint(visit == nil ? "Project and viewer settings" : "Size and project settings")
@@ -127,6 +129,7 @@ struct ProjectTitle: View {
                 if document.hasFlatPattern { Button("For a sheet metal workshop (DXF)") { export(.dxf) } }
                 Button("For Apple’s viewers and AR (USDZ)") { export(.usdz) }
                 Button("For drawing and animation (OBJ)") { export(.obj) }
+                if let exportChecked { Button("Model with its checks (USD)", action: exportChecked) }
             }
             .disabled(!document.hasModel || document.isBuilding || isBusy)
         }

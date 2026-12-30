@@ -35,7 +35,7 @@ struct CheckBar: View {
                 if desk.isShown { CheckScale(desk: desk).transition(.opacity) }
                 // The largest letters leave no room for it beside the buttons.
                 if desk.isShown, desk.fields.count > 1, textSize.isAccessibilitySize {
-                    fields.padding(.horizontal, 6).glassEffect(.regular.interactive(), in: .capsule) // NATIVE: Liquid Glass
+                    fields.padding(.horizontal, 6).glass(.regular.interactive(), in: .capsule)
                 }
                 HStack(spacing: 0) {
                     switch desk.stage {
@@ -57,7 +57,7 @@ struct CheckBar: View {
                     }
                 }
                 .padding(.horizontal, 6)
-                .glassEffect(.regular.interactive(), in: .capsule) // NATIVE: Liquid Glass
+                .glass(.regular.interactive(), in: .capsule)
             }
         }
         .surface(.bar)
@@ -70,7 +70,7 @@ struct CheckBar: View {
     }
 
     private var fields: some View {
-        Menu { // NATIVE
+        MenuButton {
             Picker("Shown on the model", selection: Binding(get: { desk.place }, set: { desk.show($0) })) {
                 ForEach(desk.fields.indices, id: \.self) { Text(desk.fields[$0].name).tag($0) }
             }

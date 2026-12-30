@@ -266,6 +266,7 @@ struct ProjectScreen: View {
                     app.projectInSettings = document.about
                 },
                 export: export,
+                exportChecked: document.checks.isCurrent && document.checks.answer?.list.parts.contains { !$0.tests.isEmpty } == true ? exportChecked : nil,
                 turnOnGravity: turnOnGravity,
                 check: check
             )
@@ -323,12 +324,19 @@ struct ProjectScreen: View {
     }
 
     private func export(_ format: ExportFormat) {
+        export { try await ExportedFile.write(data: document.export(format), name: document.about.name, format: format) }
+    }
+
+    private func exportChecked() {
+        export { try await ExportedFile.checked(document) }
+    }
+
+    private func export(_ write: @escaping () async throws -> ExportedFile) {
         isExporting = true
         Task {
             defer { isExporting = false }
             do {
-                let data = try await document.export(format)
-                exported = try await ExportedFile.write(data: data, name: document.about.name, format: format)
+                exported = try await write()
             } catch {
                 app.problem = message(for: error)
             }

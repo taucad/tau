@@ -104,7 +104,7 @@ nonisolated struct DebugZip: Sendable {
     }
 
     // NATIVE: the system zips a folder that is read for an upload. The zip is gone once the closure ends.
-    private static func zip(_ folder: URL, to url: URL) throws {
+    static func zip(_ folder: URL, to url: URL) throws {
         var fault: NSError?
         var copied = Result<Void, any Error>.failure(CocoaError(.fileWriteUnknown))
         NSFileCoordinator().coordinate(readingItemAt: folder, options: .forUploading, error: &fault) { made in

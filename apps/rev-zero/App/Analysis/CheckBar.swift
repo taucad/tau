@@ -1,11 +1,11 @@
 import RevZeroCore
 import SwiftUI
 
-/// The row over the bar that asks for a check, and what there is to do with its result. While nothing goes on, "Try it"
-/// stands beside it. While one of the two is on, it has the row to itself.
+/// The row over the bar that asks for a check, and what there is to do with its result. While gravity
+/// is on, its buttons have the row instead.
 struct CheckRow: View {
     let check: CheckDesk
-    /// The model with gravity on, where that is offered.
+    /// The model with gravity on, where that can be.
     let trial: TrialDesk?
     @Environment(AppModel.self) private var app
 
@@ -14,7 +14,7 @@ struct CheckRow: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            if let trial, !check.isOn { TrialBar(desk: trial) }
+            if let trial, trial.isOn { TrialBar(desk: trial) }
             if trial?.isOn != true { CheckBar(desk: check) }
         }
         .padding(.horizontal, Theme.pad)

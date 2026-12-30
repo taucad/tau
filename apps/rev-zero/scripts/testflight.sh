@@ -40,6 +40,7 @@ if [[ "$action" == archive ]]; then
     -clonedSourcePackagesDirPath build/packages \
     COMPILATION_CACHE_ENABLE_CACHING=YES COMPILATION_CACHE_CAS_PATH="$PWD/build/compiled"
   entitle
+  scripts/whole.sh "$bundle"
   # Seen in every pull request, so that a fault here is not first met by an upload.
   codesign --display --entitlements - "$bundle" | grep "$needed" > /dev/null
   exit 0

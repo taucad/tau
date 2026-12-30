@@ -73,7 +73,7 @@ struct PlannedRequest {
         let own = [app.standingInstructions(in: document)].filter { !$0.isEmpty }
         system = [["type": "text", "text": .string((instructions + own).joined(separator: "\n\n"))]]
             + (profile.examples ?? []).map { ["type": "example", "ask": .string($0.ask), "step": .string($0.step)] }
-        tools = AgentTool.definitions(for: profile, document: now ?? document)
+        tools = AgentTool.definitions(for: profile, document: now ?? document, variants: app.makesVariants(in: document))
         words = ask.words + (ask.pictures > 0 ? "\n(They added pictures here: \(ask.pictures). You cannot see them.)" : "")
         added = ask.added.map { $0["text"]?.string ?? "(You cannot see it.)" }.joined(separator: "\n")
         whole = app.screen(profile.screen.flatMap(ModelDetail.init(rawValue:)) ?? .source, of: document, on: now)

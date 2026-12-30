@@ -29,6 +29,8 @@ struct TurnWork {
     /// What it changed beside others, the newest last, for the tool that takes it back. It outlives a turn, because “take
     /// that back” begins one.
     var own: [ModelDocument.OwnChange] = []
+    /// It has a variant of its own that is not started yet, so it only reads where it is.
+    var isOnlyReading = false
     /// Whether nobody else is at work, so that the newest change of all is the one that is meant.
     var isAlone = false
     /// The texts of the model as it knows them. `nil` until it was shown all that there is to show.
@@ -115,6 +117,14 @@ struct TurnWork {
         if seen != nil { seen = [:] }
     }
 
+    /// It goes on in an idea that was just started from the version it knows, so all that it knows still holds.
+    mutating func goesOn(in now: ModelPage.Reading) {
+        guard !version.isEmpty else { return moves(to: now.view) }
+        let (unread, expectation) = (unread, expectation)
+        saw(now, withText: texts != nil)
+        (self.unread, self.expectation) = (unread, expectation)
+    }
+
     /// Its own change landed on the version `shown`. When it had seen everything of that and nobody else had changed
     /// anything, it has seen this one too. `inverse` takes it back.
     mutating func landed(_ answer: SceneAnswer?, _ change: SceneChange, on shown: String, of page: ModelPage, undoneBy inverse: SceneChange? = nil) {
@@ -153,6 +163,9 @@ nonisolated struct Known: Codable, Sendable {
     let things: [Recollection.Change]
     let unread: Set<String>
     let draft: ModelDraft?
+
+    /// The same in an idea that was started from that view.
+    func moved(to view: String) -> Known { Known(view: view, things: things, unread: unread, draft: draft) }
 }
 
 /// Text of a model that does not build. It is kept beside the model and never in it, so that whoever wrote it can go on from

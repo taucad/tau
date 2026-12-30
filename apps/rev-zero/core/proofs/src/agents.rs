@@ -573,6 +573,12 @@ fn every_tool_on_offer_can_be_run() {
         let agent = tree.agents[usize::from(by)];
         if agent.role == role && agent.grants == rules.roles[usize::from(role)].grants {
             assert!(tool_allowed(&rules, &tree, by, ticket, tool_needs(tool)), "the machine lets an agent run every tool it is offered");
+            let seat = any_seat();
+            let thread = tree.agents[seat];
+            let is_its_own = usize::from(thread.parent) == usize::from(by) && thread.variant == thread.id && seat_of(&tree, thread.id) == Some(seat);
+            if tool == ToolKind::ChooseVariant && seat != ROOT && is_its_own {
+                assert!(adoption_target(&rules, &tree, by, ticket, thread.id) == Some(agent.variant), "whoever is offered the choice can take the variant of every thread it started");
+            }
         }
     }
     if offered(tool) {
@@ -593,7 +599,7 @@ fn every_tool_on_offer_can_be_run() {
 /// Whether a tool leaves something other than it was: the model, the project, the app or the memory.
 fn changes(tool: ToolKind) -> bool {
     use ToolKind::*;
-    let model = matches!(tool, WriteModel | WriteExactModel | WriteAssembly | EditModel | SetParameters | PlaceBeside | ChangeThing | History | Undo | WriteFeatures);
+    let model = matches!(tool, WriteModel | WriteExactModel | WriteAssembly | EditModel | SetParameters | PlaceBeside | ChangeThing | History | Undo | WriteFeatures | ChooseVariant);
     model || matches!(tool, WriteMemory | CreateProject | OpenProject | RenameProject | PinProject | Show | SetAppearance | SetChoices | SetInstructions | WriteReport | ShareReport)
 }
 
@@ -622,12 +628,14 @@ fn who_has_which_tool() {
     // One of them holds the project and hears whether others may see it, and one that can be written to speaks with the
     // person.
     let person = (role != 0 && matches!(tool, CreateProject | OpenProject | ShareReport)) || (role >= 2 && tool == AskPerson);
+    // Only threads have a variant of their own, and only the coordinator starts threads.
+    let chooses = tool == ChooseVariant && !(role == 0 && (which == 2 || others));
     // The model that answers, and where the app has a place for a list.
     let host = tool == WriteFeatures || (tool == LookAtModel && !sees) || (tool == SetTasks && role == 0);
     // One that is alone goes through the history. Beside others each takes back its own.
     let is_alone = role == 0 && !starts && !others;
     let back = (tool == History && !is_alone) || (tool == Undo && is_alone);
-    assert!(has == !(shape || handed_on || explores || person || host || back), "nobody lacks a tool but for one of these reasons");
+    assert!(has == !(shape || handed_on || explores || person || chooses || host || back), "nobody lacks a tool but for one of these reasons");
     // What it takes to finish a piece of work alone.
     if matches!(tool, ReadModel | MeasureModel | TryModel | AskModel | LookUpLibrary) || (model && !back && (role == 1 || role == 2 || (role == 0 && which == 0))) {
         assert!(has, "whoever does the work can read, change, measure, ask, try and take back without anybody else");

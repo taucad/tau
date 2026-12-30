@@ -1111,7 +1111,8 @@ impl SceneEngine {
             match gone.kind {
                 Kind::Facts => self.forget((Holds::Facts, gone.key)),
                 Kind::Shape | Kind::Failure => self.forget((Holds::Shape, gone.key)),
-                Kind::Build => {}
+                // Results of tests have a folder of their own.
+                Kind::Build | Kind::Tested => {}
             }
         }
     }

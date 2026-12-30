@@ -38,6 +38,8 @@ mod look;
 mod materials;
 #[path = "../../src/measure.rs"]
 mod measure;
+#[path = "../../replicad/src/moves_rules.rs"]
+mod moves;
 #[path = "../../physics/src/rules.rs"]
 mod physics_rules;
 #[path = "../../src/protocol/mod.rs"]
@@ -110,6 +112,7 @@ mod partners;
 mod physics;
 mod question;
 mod model_memory;
+mod moves_proofs;
 mod placing;
 mod pointer;
 mod recall;
@@ -144,6 +147,7 @@ mod trial;
 mod turns;
 mod usage;
 mod verdict_proofs;
+mod verify;
 mod visit;
 mod weight;
 mod wire;

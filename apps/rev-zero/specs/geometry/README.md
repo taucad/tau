@@ -57,6 +57,7 @@ A proof is worth as much as the definitions it speaks of. These are the ones to 
 | `winds_any`, `winds_all`                                         | On a closed mesh every fair ray from a point counts the same, and where no triangle enters a region without dents, one ray speaks for all of it                         |
 | `air`, `full`                                                    | One ray shows that such a region holds nothing, or is all material                                                                                                      |
 | `fits_carries`, `together_represents`                            | What fits as shapes fits as meshes, less twice what each may be off. With more than four times that between the parts, the meshes together stand for the parts together |
+| `two_builds`, `two_builds_near`, `jump_shows`                    | Two builds beside a value give the rate of what moves evenly and bends with the square, and of anything else to twelve times what is left over; a jump shows            |
 
 ## What holds in ordinary space
 

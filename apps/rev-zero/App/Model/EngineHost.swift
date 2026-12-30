@@ -130,9 +130,10 @@ actor EngineHost {
     /// Of the values only those count that choose a variant, which can bring something to change.
     nonisolated func controls(source: String, overrides: [ParameterOverride] = []) -> [Parameter]? { engine.controls(source: source, overrides: overrides) }
 
-    /// Measure the model. Meshes stay in the engine, so nothing on screen changes.
-    func inspect(source: String, overrides: [ParameterOverride], expected: Expectation?) throws -> Inspection {
-        try engine.inspect(source: source, overrides: overrides, expected: expected)
+    /// Measure the model. Meshes stay in the engine, so nothing on screen changes. `goal` adds what would go wrong when it is
+    /// made that way.
+    func inspect(source: String, overrides: [ParameterOverride], expected: Expectation?, for goal: DesignGoal? = nil) throws -> Inspection {
+        try engine.inspect(source: source, overrides: overrides, expected: expected, design: goal?.rule)
     }
 
     /// What each part weighs. Nothing on screen changes.

@@ -220,6 +220,16 @@ A thing's values belong to it and not to its file, so two vases from one file ca
 
 A thing whose file has a mistake keeps its last shape. Beside others it is drawn nearly grey and its row says that it shows an older shape, because the words about the mistake alone do not show which one is meant. One thing alone keeps its colours: the card over the bar already speaks of it.
 
+## D265: Ideas are compared side by side, to one scale, and one is kept
+
+Going from one idea to another shows one at a time, and a difference of a few millimetres is not remembered from one screen to the next. Compare, beside the heading of the ideas once two or more are open, puts the main model and every open idea on one page. All are framed by the box around all of them, so what looks larger is larger, and one finger turns them together. Nothing can be picked or worked there: the page is for looking and choosing.
+
+Keep takes one idea in where it was started, and puts the others away that were on the page. Those that the kept idea goes into stay, and so does an idea that was started meanwhile, because the person has not seen it. Keeping the main one only puts the others away. If the idea and what it goes into changed at the same place, nothing is done before the person has been told what, and one Undo brings theirs back. Ideas that are put away stay in the history.
+
+`compare_tiles` shares out the window: every model is as large as it can be with all in sight, and from the point where that is too small to see anything the page scrolls. `passed_over` says which ideas are put away. Both are in `compare.rs`, and the proofs say that no tile is ever smaller than can be read, that no other arrangement shows the models larger, that nothing unseen is put away, and that what is left of what was seen is one line from the main model to the kept one.
+
+The assistant opens the page with the tool `show`, and waits for the person to choose. While somebody works in one of them nothing can be kept, because that work would be lost or go on somewhere else.
+
 ## D310: A picture has a place of its own, which the next one can start from
 
 An agent could look from ten named sides only. To see the hinge of a lid from a little higher it had to take what a side happened to show. Now the place of a camera is numbers: where it looks, from which side, how wide, where the model is cut open and what the rest is faded for. `look_at_model` still begins with a named side, a part or a whole thing. From there the agent gives the number of an earlier picture and says only what is to change: turn, come closer, look at a point, move the cut. It never works out where a camera stands.

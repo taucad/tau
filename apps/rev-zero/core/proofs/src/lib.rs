@@ -72,6 +72,7 @@ mod choice;
 mod closing;
 mod columns;
 mod command;
+mod compare;
 mod composer;
 mod context;
 mod credit;
